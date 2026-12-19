@@ -87,7 +87,21 @@ impl Engine {
             let c = self.out.corona.lock().unwrap();
             self.out.status.coronagraph = CoronagraphStatus { enabled: c.enabled, scale: c.scale };
             self.out.status.capture.direct_io.wanted = self.capture.direct_io;
-            let col = self.out.colour.lock().unwrap();
+            let mut col = self.out.colour.lock().unwrap();
+            let cam = self.out.status.camera.as_ref().map(|c| c.name.clone());
+            if let (Some(cam), Some((was, g))) = (cam.as_ref(), col.pending.clone()) {
+                // the saved automatic gains go back once, to the camera they belong to, until a live frame measures its own
+                if col.mode == "auto" && *cam == was && col.applied == [1.0; 3] { col.applied = g; }
+                col.pending = None;
+            }
+            if let (Some(cam), "auto") = (cam, col.mode) {
+                let (a, s) = (col.applied, col.saved);
+                if a != [1.0; 3] && (0..3).any(|i| (a[i] - s[i]).abs() > 0.03 * s[i]) {
+                    col.saved = a;
+                    let v = json!({ "mode": col.mode, "r": col.r, "b": col.b, "applied": a, "camera": cam });
+                    let _ = crate::config::set(self.storage.config_file(), "colour", v);
+                }
+            }
             self.out.status.colour = ColourStatus { mode: col.mode, r: col.r, b: col.b, applied: col.applied };
         }
     }

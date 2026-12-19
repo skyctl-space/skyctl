@@ -29,9 +29,13 @@ pub struct Colour {
     pub b: f64,
     /// Gains in effect now (auto: measured on the latest frame, smoothed; manual: the sliders).
     pub applied: [f64; 3],
+    /// Auto gains saved before a restart and the camera (by name) they were measured with: given back once, to that camera only.
+    pub pending: Option<(String, [f64; 3])>,
+    /// The gains last written to the settings file.
+    pub saved: [f64; 3],
 }
 impl Default for Colour {
-    fn default() -> Self { Colour { mode: "auto", r: 1.0, b: 1.0, applied: [1.0; 3] } }
+    fn default() -> Self { Colour { mode: "auto", r: 1.0, b: 1.0, applied: [1.0; 3], pending: None, saved: [1.0; 3] } }
 }
 pub type SharedColour = Arc<std::sync::Mutex<Colour>>;
 

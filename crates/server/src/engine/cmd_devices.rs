@@ -365,6 +365,8 @@ impl Engine {
             c.r = r;
             c.b = b;
             c.applied = [1.0; 3];
+            c.saved = [1.0; 3];
+            c.pending = None;
         }
         crate::config::set(self.storage.config_file(), "colour", json!({ "mode": mode, "r": r, "b": b }))?;
         Ok(json!({}))
