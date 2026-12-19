@@ -4,6 +4,7 @@
 //! (see ADR 0005). Mount types are adapted from Vidoxide (MIT).
 
 pub mod camera;
+pub mod clock;
 pub mod cover;
 pub mod error;
 pub mod filterwheel;

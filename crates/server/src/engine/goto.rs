@@ -101,7 +101,7 @@ impl Engine {
     pub(super) fn goto_second_look(&mut self) -> bool {
         let Some((body, attempt, target)) = self.goto.state.as_ref().and_then(|g| g.body.map(|b| (b, g.attempt, g.target))) else { return false };
         let Some(site) = self.site_time.site else { return false };
-        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+        let now = skyctl_core::clock::sky_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
         let (ra, dec) = skyctl_tracking::bodies::equatorial(body, now, site.latitude, site.longitude);
         let Some(mut m) = self.mnt.mount.port() else { return false };
         let Some((mra, mdec)) = m.equatorial().ok().flatten() else { return false };

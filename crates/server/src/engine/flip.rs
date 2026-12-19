@@ -200,7 +200,7 @@ impl Engine {
         if self.flip.auto_late || self.flip.auto_done || !self.mnt.mount.connected() || self.flip.state.is_some() || self.goto.state.is_some() || mins < -90.0 {
             return;
         }
-        let now_unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+        let now_unix = skyctl_core::clock::sky_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
         if self.flip.auto_pre.is_none() && mins <= self.flip.auto.record_min && self.mnt.tracking && self.out.status.sun.is_some() {
             match self.snapshot_pre(now_unix) {
                 Ok(pre) => {
@@ -449,7 +449,7 @@ impl Engine {
         let test_level = self.flip.test_level;
         let level_now = test_level.unwrap_or(self.cam.last_mean);
         let hold_until_sighted = self.flip.test_hold_until_sighted;
-        let now_unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+        let now_unix = skyctl_core::clock::sky_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
         // the looks of the search and the corrections stay on the side of the meridian the flip turned the mount to (None: not known, or the aim itself is not on it)
         let side_filter = self.flip.state.as_ref().and_then(|f| {
             let st = self.site_time.site?;
@@ -1097,7 +1097,7 @@ impl Engine {
         let t = *self.flip.jump_learn.as_mut().map(|j| j.steady_since.get_or_insert(now)).unwrap();
         if now.saturating_duration_since(t) < Duration::from_secs(5) { return; }
         let Some(jl) = self.flip.jump_learn.take() else { return };
-        let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+        let unix = skyctl_core::clock::sky_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
         let (Some(target_body), Some(key)) = (self.target_body(), self.flip_jump_key()) else { return };
         let (Some(truth), Some(((ra, dec), _))) = (self.target_equatorial(Some(target_body), unix), self.mnt.pointing) else { return };
         let now_off = crate::pointing::measure((ra, dec), truth);

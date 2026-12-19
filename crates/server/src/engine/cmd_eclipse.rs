@@ -62,7 +62,7 @@ impl Engine {
     }
     pub(super) fn cmd_eclipse_next(&mut self, days: f64) -> Reply {
         let st = self.site_time.site.ok_or("the site is not set (Settings, Site and clock): the eclipse times need to know where you are")?;
-        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+        let now = skyctl_core::clock::sky_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
         let days = days.clamp(1.0, 3700.0);
         Ok(match skyctl_tracking::eclipse::next_eclipse(now, days, st.latitude, st.longitude) {
             Some(c) => json!({ "found": true, "kind": c.kind, "c1": c.c1, "c2": c.c2, "max": c.max, "c3": c.c3, "c4": c.c4, "totality_s": c.totality_s(), "magnitude": c.max_magnitude, "obscuration": c.max_obscuration, "sun_altitude_deg": c.sun_altitude_deg, "accuracy_s": skyctl_tracking::eclipse::CONTACT_ACCURACY_S, "now": now }),

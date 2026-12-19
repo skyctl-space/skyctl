@@ -175,7 +175,7 @@ async fn a_go_to_that_times_out_ends_with_our_stop() {
 /// Finding 5: the same for a flip that gave up after 25 minutes.
 #[tokio::test]
 async fn a_flip_that_times_out_ends_with_our_stop() {
-    let s = Scn::start("mount-stop-flip-timeout").await;
+    let s = Scn::start_at_the_fixed_sky("mount-stop-flip-timeout").await;
     super::cases::set_site_with_the_sun_past_the_meridian(&s).await;
     s.ok(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await;
     s.ok(Command::SetProfile { id: "sun_ha".into() }).await;

@@ -488,7 +488,13 @@ impl Scn {
     /// The same, with something put in the data folder before the engine starts (a motion-intent record a killed process left, say).
     pub async fn start_with(name: &'static str, prepare: impl FnOnce(&Path)) -> Scn { Scn::start_with_mode(name, prepare, camera_thread_from_env()).await }
 
-    pub async fn start_with_mode(name: &'static str, prepare: impl FnOnce(&Path), camera_thread: bool) -> Scn {
+    /// As `start`, on the fixed sky clock (`fix_the_sky_clock`): for a scenario whose geometry (the Sun's place, the sidereal time) must not depend on
+    /// the date and the time of day it runs. Its helpers read the clock with `skyctl_core::clock::sky_now()`.
+    pub async fn start_at_the_fixed_sky(name: &'static str) -> Scn { Scn::start_full(name, |_| {}, camera_thread_from_env(), true).await }
+
+    pub async fn start_with_mode(name: &'static str, prepare: impl FnOnce(&Path), camera_thread: bool) -> Scn { Scn::start_full(name, prepare, camera_thread, false).await }
+
+    async fn start_full(name: &'static str, prepare: impl FnOnce(&Path), camera_thread: bool, fixed_sky: bool) -> Scn {
         let turn = crate::engine::real_time_turn().await;
         let dir = std::env::temp_dir().join(format!("skyctl-scenario-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -504,6 +510,7 @@ impl Scn {
         let frames = Arc::new(FrameLedger::default());
         ledger::register(storage.dir(), frames.clone());
         let sky = SimSky::new();
+        if fixed_sky { crate::engine::fix_the_sky_clock(&sky); }
         let (h, _jh) = spawn_with_camera_thread(storage.clone(), Arc::new(AtomicBool::new(false)), Arc::new(preview::Demand::default()), sky.clone(), camera_thread);
         Scn { name, h, sky, dir, storage, mount: Arc::new(Ledger::default()), camera, switches: Arc::new(MountSwitches::default()), checkpoints: Vec::new(), scrub_flip_outcome: false, drop_status: Vec::new(), frames, frames_only: false, _turn: turn }
     }

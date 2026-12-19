@@ -171,7 +171,7 @@ impl Engine {
         if self.site_time.ntp_sync == Some(false) && !allow_unsynced_clock {
             return Err(crate::msg::keyed("error.the_pi_s_clock_is_not_2", &[("name", crate::msg::term(id))]));
         }
-        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+        let now = skyctl_core::clock::sky_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
         let (ra, dec) = match body {
             None => skyctl_tracking::solar::sun_equatorial(now),
             Some(b) => skyctl_tracking::bodies::equatorial(b, now, site.latitude, site.longitude),
@@ -225,7 +225,7 @@ impl Engine {
         if self.site_time.ntp_sync == Some(false) && !allow_unsynced_clock {
             return Err(crate::msg::keyed("error.the_pi_s_clock_is_not_3", &[("name", crate::msg::term(if body.is_none() { "sun" } else { target.as_str() }))]));
         }
-        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+        let now = skyctl_core::clock::sky_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
         let (ra, dec) = match body {
             None => skyctl_tracking::solar::sun_equatorial(now),
             Some(b) => skyctl_tracking::bodies::equatorial(b, now, site.latitude, site.longitude),
@@ -384,7 +384,7 @@ impl Engine {
         if !record_only {
             self.require_position_trusted()?;
         }
-        let now_unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+        let now_unix = skyctl_core::clock::sky_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
         let pre = if restore {
             self.flip.last_flip.as_ref().and_then(|v| v.get("pre")).cloned().ok_or("no recorded position: record one before the flip")?
         } else {

@@ -86,7 +86,7 @@ struct Judged {
     now: f64,
 }
 
-fn unix_now() -> f64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0) }
+fn unix_now() -> f64 { skyctl_core::clock::sky_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0) }
 
 fn arcmin(v: f64) -> i64 { (v * 60.0).round() as i64 }
 
