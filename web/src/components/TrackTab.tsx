@@ -1,5 +1,5 @@
 import { ReactNode } from 'react'
-import { api, Status, calibrationFailed, isCalibrationFailure } from '../api'
+import { api, Status, explainStatus, isCalibrationFailure } from '../api'
 import { Disclosure, Empty, Section, Segmented, ToneIcon, useAction } from './ui'
 import { useHold } from '../hold'
 import { isSun, noun, profileOf, why } from '../profile'
@@ -203,7 +203,7 @@ export function TrackTab({ status, anchorPick, setAnchorPick, toCamera }: { stat
               </button>
             )}
           >
-            {calFailed && <div className="err" role="alert">{calibrationFailed()}</div>}
+            {calFailed && <div className="err" role="alert">{explainStatus(status.error!, status.error_key, status.error_params)}</div>}
             {calibrating && <div className="hint-text" role="status">{tx('tracktab.the_mount_is_moving_each')}</div>}
             {calWhy && <div className="gate-why hint-text" id="why-cal">{calWhy}</div>}
             {g?.calibration_from && <div className="hint-text" role="note">{tx('tracktab.this_calibration_is_from_calibration', { calibration_from: serverTime(g.calibration_from) })}</div>}

@@ -163,6 +163,18 @@ test.describe('P2c: failures say what to do', () => {
   const CAL_FAILED = 'calibration failed: axis directions are parallel; calibration unusable'
   const tracking = (s: any) => { s.tracking = { mode: 'limb', x: 640, y: 480, radius: 300, lost: false }; s.mount.tracking = true } // eslint-disable-line @typescript-eslint/no-explicit-any
 
+  test('a calibration failure that has its own text shows it with its numbers in the Calibrate row', async ({ page }) => {
+    const text = 'calibration failed: the picture moved only 12.0 px on axis 2 while the mount was guided (tries: 3). Check that the mount is tracking, then frame more of the limb or a crater, or try again. The calibration in use, if any, was kept.'
+    await patchStatus(page, (s) => { tracking(s); s.guiding.state = 'off'; s.guiding.calibration = null; s.error = text; s.error_key = 'error.calibration_failed_small_move'; s.error_params = { moved: '12.0', axis: '2', tries: '3' } })
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/')
+    await tab(page, 'Track')
+    const row = page.locator('li.step', { hasText: 'Calibrate' })
+    await expect(row).toContainText('failed')
+    await expect(row).toContainText('moved only 12.0 px on axis 2')
+    await expect(row.getByRole('button', { name: 'Retry' })).toBeEnabled()
+  })
+
   test('a failed calibration is a state of the Calibrate row, with Retry, and the status bar shows all of it', async ({ page }) => {
     await patchStatus(page, (s) => { tracking(s); s.guiding.state = 'off'; s.guiding.calibration = null; s.error = CAL_FAILED })
     await page.setViewportSize({ width: 390, height: 844 })
