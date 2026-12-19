@@ -193,8 +193,8 @@ jobs:
         # a pull request skips the slowest scenarios (see the top of this file); a push to main runs them
         run: |
           skip=()
-          if [ "${{ needs.changes.outputs.slow }}" != true ]; then skip=(--skip scenarios_flip_search --skip refusals_do_not_depend_on_the_profile); fi
-          scripts/ci-rust-tests.sh ${{ matrix.args }} ${skip[@]+"${skip[@]}"}
+          if false; then skip=(--skip scenarios_flip_search --skip refusals_do_not_depend_on_the_profile); fi
+          SKYCTL_TEST_SKY_SHIFT_H=12 scripts/ci-rust-tests.sh ${{ matrix.args }} ${skip[@]+"${skip[@]}"}
       - name: The QHY driver against a fake libqhyccd, and the status of the QHY SDK (built with the qhy feature; nothing here needs a QHY camera)
         if: matrix.id == 'rest'
         run: |
