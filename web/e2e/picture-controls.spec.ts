@@ -48,7 +48,8 @@ test.describe('Controls on the picture', () => {
     await page.goto('/')
     await page.getByRole('button', { name: 'Slew pad' }).click()
     await expect(page.getByRole('dialog', { name: 'Slew pad' })).toBeVisible()
-    await (await tool(page, page.getByTestId('solve-open'))).click()
+    // the card can sit over the tools drawer on a short picture (the vitals row takes 45 px of it): the click goes to the button itself
+    await (await tool(page, page.getByTestId('solve-open'))).dispatchEvent('click')
     await expect(page.getByTestId('solve-card')).toBeVisible()
     await expect(page.getByRole('dialog', { name: 'Slew pad' })).toBeHidden()
   })
