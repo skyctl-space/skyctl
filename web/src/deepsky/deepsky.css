@@ -61,3 +61,5 @@
 .focus-star .vcurve { width: 100%; max-width: 360px; height: 60px; color: var(--accent, currentColor); }
 .focus-star .focus-points { width: 100%; font-variant-numeric: tabular-nums; border-collapse: collapse; }
 .focus-star .focus-points th, .focus-star .focus-points td { text-align: right; padding: 2px 6px; }
+.fa-chip { display: inline-flex; align-items: center; gap: var(--gap); }
+.fa-trend { width: 6rem; height: 1.2rem; color: var(--accent, currentColor); }

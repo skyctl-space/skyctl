@@ -1,0 +1,70 @@
+import { expect, Page, test } from '@playwright/test'
+import { resetSimulators, stopCapture } from './reset'
+
+// Focus assist and the focus loop in the Monitor's live view, on the simulated star field (Sim scene 4).
+const status = async (page: Page) => (await page.request.get('/api/status')).json()
+const put = (page: Page, path: string, data: unknown) => page.request.put(`/api${path}`, { data })
+const live = (page: Page) => page.locator('[data-panel="ds.live_view"]')
+
+test.beforeEach(async ({ page }, info) => {
+  test.skip(info.project.name.includes('phone'), 'a phone shows the picture only')
+  await page.goto('/')
+  await resetSimulators(page)
+  await page.request.post('/api/focuser/close')
+  await page.request.put('/api/box', { data: { mode: 'deepsky' } })
+  await page.setViewportSize({ width: 1440, height: 900 })
+})
+test.afterEach(async ({ page }, info) => {
+  if (info.project.name.includes('phone')) return
+  await page.request.post('/api/night/autofocus/stop', { data: {} })
+  await stopCapture(page)
+  await page.request.post('/api/focuser/close')
+  await put(page, '/camera/control', { id: 'sim_scene', value: 0 })
+  await put(page, '/camera/manual-exposure', { enabled: false })
+  await put(page, '/camera/control', { id: 'exposure_us', value: 2000 })
+  await put(page, '/profile', { id: 'sun_ha' })
+  await page.request.put('/api/box', { data: { mode: 'solar' } })
+})
+
+const stars = async (page: Page) => {
+  await put(page, '/profile', { id: 'other' })
+  await put(page, '/camera/control', { id: 'sim_scene', value: 4 })
+  await put(page, '/camera/manual-exposure', { enabled: true })
+  await put(page, '/camera/control', { id: 'exposure_us', value: 2_000_000 })
+  await expect.poll(async () => (await status(page)).camera.manual_exposure).toBe(true)
+}
+
+test('Focus assist is greyed with its reason on the Sun profile', async ({ page }) => {
+  await page.goto('/#/monitor')
+  await expect(live(page).getByTestId('ds-fa-toggle')).toBeDisabled()
+  await expect(live(page).locator('#ds-fa-why')).toContainText('Star size is measured on stars')
+})
+
+test('Focus assist puts the HFR of the last finished frame on the picture', async ({ page }) => {
+  await stars(page)
+  await page.request.post('/api/camera/expose')
+  await expect.poll(async () => (await status(page)).camera.picture_ready, { timeout: 30_000 }).toBe(true)
+  await page.goto('/#/monitor')
+  await live(page).getByTestId('ds-fa-toggle').click()
+  await expect(live(page).getByTestId('ds-fa-hfr')).toContainText(/HFR \d+\.\d+ px, \d+ stars/, { timeout: 30_000 })
+  await live(page).getByTestId('ds-fa-toggle').click()
+  await expect(live(page).getByTestId('ds-fa')).toHaveCount(0)
+})
+
+test('the focus loop is greyed while a sequence exposes and on when it is idle', async ({ page }) => {
+  await stars(page)
+  await page.request.post('/api/focuser/open', { data: { driver: 'simulator', id: 'sim_eaf' } })
+  await page.goto('/#/monitor')
+  const loop = live(page).getByTestId('ds-fa-loop')
+  await expect(loop).toBeEnabled()
+  await page.request.post('/api/camera/expose')
+  await expect.poll(async () => (await status(page)).camera.picture_ready, { timeout: 30_000 }).toBe(true)
+  await expect.poll(async () => (await page.request.post('/api/capture/sequence', { data: { frames: 5, format: 'fits' } })).ok(), { timeout: 20_000 }).toBe(true)
+  await expect(loop).toBeDisabled()
+  await expect(live(page).locator('#ds-fa-loop-why')).toContainText('A sequence is exposing')
+  await stopCapture(page)
+  await expect(loop).toBeEnabled()
+  await loop.click()
+  await live(page).getByRole('button', { name: 'Autofocus on stars' }).click()
+  await expect.poll(async () => (await status(page)).star_focus?.phase, { timeout: 60_000 }).toBeTruthy()
+})
