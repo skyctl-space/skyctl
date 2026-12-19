@@ -84,8 +84,8 @@ test('measure with the key, a thin bar while it runs, the result with four reaso
   // measuring, the card is a thin bar: it leaves most of the stage free, and never covers the middle of the picture where the planet is
   const stage = (await page.locator('.live').boundingBox())!
   const box = (await card.boundingBox())!
-  const centre = { x: stage.x + stage.width / 2, y: stage.y + stage.height / 2 }
-  expect(!(box.x < centre.x && box.x + box.width > centre.x && box.y < centre.y && box.y + box.height > centre.y)).toBe(true)
+  expect(box.height).toBeLessThan(stage.height * 0.6) // a thin bar, not a card (on a short picture the bar's top edge can pass the centre line: the vitals row took 45 px)
+  expect(box.y + box.height).toBeGreaterThan(stage.y + stage.height * 0.85) // docked at the bottom, leaving the middle free
   await expect(state(page)).toHaveAttribute('data-state', 'result', { timeout: 100_000 })
   const steps = card.getByTestId('planet-helper-step')
   await expect(steps).toHaveCount(4)

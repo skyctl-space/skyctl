@@ -2242,5 +2242,3 @@ h3.grp { margin: .8rem 0 .3rem; font-size: .95rem; }
 /* the page's own .warn (a warning paragraph: a .6rem margin, a size) must not reach a cell that has the tone class .warn: it pushed the Flip cell down */
 .vitals .vt { margin: 0; font-size: inherit; }
 @media (max-width: 340px) { .vitals .vt { column-gap: 1px; padding-left: 0; padding-right: 0; } .vitals .vl { font-size: 10px; letter-spacing: -.01em; } }
-/* the picture keeps its height on a portrait phone (ADR 0022): its slot is --pic-h and the vitals row, now under the picture, adds its own 44 px (+1 for its border) */
-@media (max-width: 699px) and (orientation: portrait) { .live-slot:has(> .vitals) { height: calc(var(--pic-h) + 45px); } }

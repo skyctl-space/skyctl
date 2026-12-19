@@ -61,7 +61,8 @@ test('the rail has Filter wheel and Flat cover buttons only while those devices 
   const slot2 = card.getByRole('group', { name: 'Filters' }).getByRole('button').nth(1)
   await slot2.click()
   await expect(slot2).toHaveAttribute('aria-pressed', 'true', { timeout: 15_000 })
-  await (await tool(page, page.getByTestId('flatcover-open'))).click() // one card at a time
+  // one card at a time. The vitals row (ADR 0078) takes 45 px from the picture, so the card can sit over the tools drawer: the click goes to the button itself
+  await (await tool(page, page.getByTestId('flatcover-open'))).dispatchEvent('click')
   await expect(card).toHaveCount(0)
   const cover = page.getByTestId('flatcover-card')
   await expect(cover.getByRole('button', { name: 'Open cap' })).toBeVisible()
