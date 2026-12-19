@@ -23,9 +23,12 @@ test.afterEach(async ({ page }) => {
   await page.request.put('/api/box', { data: { mode: 'solar' } })
 })
 
+// the Monitor has no Video or Still: the mode is chosen in the Sequence's Target form, then the person goes back to the Monitor
 const still = async (page: Page) => {
-  await panel(page, 'live_view').getByRole('radio', { name: 'Still' }).click()
+  await page.getByTestId('ds-nav-sequence').click()
+  await panel(page, 'target_form').getByRole('radio', { name: 'Still' }).click()
   await expect.poll(async () => (await status(page)).camera.manual_exposure).toBe(true)
+  await page.getByTestId('ds-nav-monitor').click()
 }
 
 test('a test exposure, the faint stretch and the histogram', async ({ page }, info) => {
@@ -44,6 +47,22 @@ test('a test exposure, the faint stretch and the histogram', async ({ page }, in
   await live.getByRole('button', { name: 'Histogram' }).click()
   await expect(live.getByTestId('ds-histogram')).toBeVisible()
   expect((await overflowing(page)).filter((o) => !o.clippedBy)).toEqual([])
+})
+
+test('the Monitor has no Video and follows a running sequence with a progress bar', async ({ page }, info) => {
+  test.skip(info.project.name.includes('phone'), 'the sequence is not on a phone')
+  await page.getByTestId('ds-nav-monitor').click()
+  await still(page)
+  const live = panel(page, 'live_view')
+  await expect(live.getByRole('radio', { name: 'Video' })).toHaveCount(0)
+  await expect(live.getByTestId('ds-follow')).toHaveCount(0)
+  await live.getByLabel('Long exposure time').selectOption('1')
+  await panel(page, 'run_state').getByTestId('ds-start').click()
+  await expect.poll(async () => (await status(page)).capture.state).toBe('sequence')
+  const bar = live.getByTestId('ds-follow')
+  await expect(bar).toBeVisible()
+  await expect(bar).toContainText(/Frame \d+ of 30/)
+  await expect(bar).toHaveAttribute('aria-valuemax', '1')
 })
 
 test('the target form starts FITS frames with the name, and Run state counts them', async ({ page }, info) => {
