@@ -219,6 +219,27 @@ pub fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Writes `bytes` to `path` so a power cut leaves the old file or the new one, never an empty or half one: the temporary file `tmp` is
+/// written and flushed to the disk (`sync_all`), renamed over `path`, and the folder is flushed too where the platform allows.
+/// The file keeps the ordinary mode (settings and plans are not secrets; for a secret use `write_private`).
+pub fn write_durable(path: &Path, tmp: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    {
+        let mut f = std::fs::File::create(tmp)?;
+        f.write_all(bytes)?;
+        f.sync_all()?;
+    }
+    if let Err(e) = std::fs::rename(tmp, path) {
+        let _ = std::fs::remove_file(tmp);
+        return Err(e);
+    }
+    if let Some(d) = path.parent() {
+        if let Ok(dir) = std::fs::File::open(d) {
+            let _ = dir.sync_all();
+        }
+    }
+    Ok(())
+}
+
 impl Store {
     /// Opens (or starts) the store in `dir`. A missing file is a box with no password; one that cannot be read or understood is `Locked`.
     pub fn open(dir: &Path) -> Store {
@@ -522,6 +543,17 @@ fn token_info(t: &TokenRec) -> TokenInfo {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn write_durable_replaces_the_file_and_leaves_no_temp() {
+        let d = tmp("durable");
+        let f = d.join("x.json");
+        let t = d.join("x.json.tmp");
+        write_durable(&f, &t, b"one").unwrap();
+        write_durable(&f, &t, b"two").unwrap();
+        assert_eq!(std::fs::read(&f).unwrap(), b"two");
+        assert!(!t.exists());
+    }
 
     fn tmp(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("skyctl-access-{name}-{}-{}", std::process::id(), crate::new_id("")));

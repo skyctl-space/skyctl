@@ -76,11 +76,11 @@ pub fn path(config_file: &Path) -> PathBuf {
     config_file.with_file_name("sequence.plan")
 }
 
-/// Writes the plan: to a temp file next to it, then a rename, so a power cut leaves the old file or the new one, never half of one.
+/// Writes the plan: to a temp file next to it, synced to the disk, then a rename, so a power cut leaves the old file or the new one, never half of one.
 pub fn save(file: &Path, plan: &Plan) -> Result<(), String> {
     let tmp = file.with_extension("plan.tmp");
     let body = serde_json::to_vec_pretty(plan).map_err(|e| e.to_string())?;
-    std::fs::write(&tmp, body).and_then(|_| std::fs::rename(&tmp, file)).map_err(|e| format!("cannot save the sequence plan to {}: {e}", file.display()))
+    skyctl_access::store::write_durable(file, &tmp, &body).map_err(|e| format!("cannot save the sequence plan to {}: {e}", file.display()))
 }
 
 pub fn clear(file: &Path) {

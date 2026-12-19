@@ -20,8 +20,7 @@ pub fn set(file: &Path, key: &str, value: Value) -> Result<(), String> {
     let mut m = read(file);
     m.insert(key.to_string(), value);
     let tmp = file.with_extension("json.tmp");
-    std::fs::write(&tmp, serde_json::to_vec_pretty(&Value::Object(m)).unwrap_or_default())
-        .and_then(|_| std::fs::rename(&tmp, file))
+    skyctl_access::store::write_durable(file, &tmp, &serde_json::to_vec_pretty(&Value::Object(m)).unwrap_or_default())
         .map_err(|e| format!("cannot save settings to {}: {e}", file.display()))
 }
 
@@ -31,8 +30,7 @@ pub fn update(file: &Path, change: impl FnOnce(&mut Map<String, Value>)) -> Resu
     let mut m = read(file);
     change(&mut m);
     let tmp = file.with_extension("json.tmp");
-    std::fs::write(&tmp, serde_json::to_vec_pretty(&Value::Object(m)).unwrap_or_default())
-        .and_then(|_| std::fs::rename(&tmp, file))
+    skyctl_access::store::write_durable(file, &tmp, &serde_json::to_vec_pretty(&Value::Object(m)).unwrap_or_default())
         .map_err(|e| format!("cannot save settings to {}: {e}", file.display()))
 }
 
@@ -40,6 +38,20 @@ pub fn update(file: &Path, change: impl FnOnce(&mut Map<String, Value>)) -> Resu
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_settings_write_is_durable_and_leaves_no_temp_file() {
+        let d = std::env::temp_dir().join(format!("skyctl-config-durable-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let f = d.join("config.json");
+        set(&f, "a", json!(1)).unwrap();
+        update(&f, |m| { m.insert("b".into(), json!(2)); }).unwrap();
+        let m = read(&f);
+        assert_eq!(m["a"], json!(1));
+        assert_eq!(m["b"], json!(2));
+        assert!(!f.with_extension("json.tmp").exists());
+        std::fs::remove_dir_all(&d).ok();
+    }
 
     #[test]
     fn keys_do_not_clobber_each_other() {
