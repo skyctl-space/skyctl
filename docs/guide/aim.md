@@ -57,6 +57,8 @@ The Go to section of this tab is one primary button, named for what it does: **G
 
 Under the button, one line says where the object is in the picture, as a plain fact (*Sun: 33 px from the middle of the picture.*) and never as a fault: you frame the object as you like, and on a ZWO mount the app corrects for its distance from the middle. While the mount slews the line says only *Slewing.*
 
+**A Go to ends the tracker.** When you go anywhere that is not the body the tracker follows (a star, a catalogue object, a coordinate, or another body), SkyCtl stops the picture tracker and guiding by itself and says so in a notice (*Tracking of the Moon stopped: Go to Mel 22.*): the picture will not hold the new target, and a tracker left on and lost would keep the Still exposure button away. The mount's own tracking is not touched. A Go to the same body that is tracked leaves the tracker as it is, and a meridian flip keeps tracking the Sun or Moon as before. Start the tracker again once you are on a Sun, Moon or planet. Tested on the simulator only.
+
 **Go to Sun** sends your site and the time to the mount, slews to where the Sun is now and then switches on solar tracking by itself. It asks for confirmation, and **STOP** cancels. It needs:
 
 - your site set in [Settings > Site and clock](settings.md#site-and-clock),
