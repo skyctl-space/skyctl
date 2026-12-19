@@ -108,10 +108,15 @@ test.describe('the map in the Sky sheet', () => {
     const sent = posts(page)
     await page.goto('/#sky')
     await expect.poll(() => mapState(page), { timeout: 60_000 }).toBe('ready')
-    // bring the object to a known place under the finger, then tap it there
-    const at = await el(page).evaluate((e: any) => { // eslint-disable-line @typescript-eslint/no-explicit-any
-      const p = e.hostPosition('dso:NGC 224'); e.setView(p[0], p[1] - 6, 20)
-      return new Promise<number[] | null>((res) => setTimeout(() => { e.selectHostId('dso:NGC 224'); setTimeout(() => res(e.getState().selection), 400) }, 400))
+    // bring the object to a known place under the finger (clear of the slider and the buttons on the map), then tap it there
+    const at = await el(page).evaluate(async (e: any) => { // eslint-disable-line @typescript-eslint/no-explicit-any
+      const p = e.hostPosition('dso:NGC 224'), wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+      for (const dy of [-6, -3, 0, 3, 6, 10, -10]) { // the first place where nothing of the sheet lies over the object (the slider, the buttons, the panel)
+        e.setView(p[0], p[1] + dy, 20); await wait(400); e.selectHostId('dso:NGC 224'); await wait(400)
+        const sel = e.getState().selection, r = e.getBoundingClientRect()
+        if (sel && document.elementFromPoint(r.x + sel[0], r.y + sel[1]) === e) return sel
+      }
+      return null
     })
     expect(at).not.toBeNull()
     const box = (await el(page).boundingBox())!
@@ -163,6 +168,65 @@ test.describe('the map in the Sky sheet', () => {
     await expect.poll(() => mapState(page), { timeout: 60_000 }).toBe('ready')
     await expect.poll(() => el(page).evaluate((e: any) => e.layers.constellation_lines), { timeout: 30_000 }).toBe(false) // eslint-disable-line @typescript-eslint/no-explicit-any
     await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('rf-sky-layers-')).forEach((k) => localStorage.removeItem(k)))
+  })
+
+  test('the time slider moves the map\'s time and never the mount; Now is always there and puts it back', async ({ page }) => {
+    needArtifact()
+    await serveArtifact(page)
+    await stubSky(page)
+    const sent = posts(page)
+    await page.goto('/#sky')
+    await expect.poll(() => mapState(page), { timeout: 60_000 }).toBe('ready')
+    const slider = page.getByTestId('sky-time-slider'), now = page.getByTestId('sky-time-now')
+    await expect(page.getByTestId('sky-time-read')).toHaveText('Now')
+    await expect(now).toBeDisabled()
+    expect((await now.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    expect((await slider.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    await slider.focus()
+    for (let i = 0; i < 40; i++) await page.keyboard.press('ArrowRight') // 200 thousandths of the track: some half an hour ahead
+    await expect(now).toBeEnabled()
+    await expect(page.getByTestId('sky-time-read')).not.toHaveText('Now')
+    await expect.poll(() => el(page).evaluate((e: any) => e.time !== null && e.time.getTime() > Date.now() + 600_000), { timeout: 30_000 }).toBe(true) // eslint-disable-line @typescript-eslint/no-explicit-any
+    expect(sent.filter((x) => /mount|goto|slew/.test(x))).toEqual([])
+    expect(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight && document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+    await now.click()
+    await expect(page.getByTestId('sky-time-read')).toHaveText('Now')
+    await expect(now).toBeDisabled()
+    await expect.poll(() => el(page).evaluate((e: any) => e.time), { timeout: 30_000 }).toBeNull() // eslint-disable-line @typescript-eslint/no-explicit-any
+    expect(sent.filter((x) => /mount|goto|slew/.test(x))).toEqual([])
+  })
+
+  test('the Frame button puts the camera field on the selected object, and back on the mount; the Layers sheet offers the planets\' moons', async ({ page }) => {
+    needArtifact()
+    await serveArtifact(page)
+    await stubSky(page)
+    let patch: (s: Record<string, any>) => void = () => {} // eslint-disable-line @typescript-eslint/no-explicit-any
+    await page.routeWebSocket(/\/api\/ws/, (ws) => {
+      const server = ws.connectToServer()
+      server.onMessage((m) => { try { const s = JSON.parse(String(m)); patch(s); ws.send(JSON.stringify(s)) } catch { ws.send(m) } })
+      ws.onMessage((m) => server.send(m))
+    })
+    patch = (s) => {
+      s.camera = { ...(s.camera ?? { driver: 'sim', id: 'x', name: 'Cam', controls: [], temperature_c: null, bits: 16, fps: 0, mean: 0, saturated: 0, histogram: [] }), width: 3008, height: 3008, binning: 1 }
+      s.optics = { ...s.optics, focal_length_mm: 1500, focal_multiplier: 1.25, effective_focal_mm: 1875, pixel_size_um: 3.76, binning: 1 }
+    }
+    await page.goto('/#sky')
+    await expect.poll(() => mapState(page), { timeout: 60_000 }).toBe('ready')
+    const frame = page.getByTestId('sky-frame')
+    await expect(frame).toBeEnabled()
+    expect((await frame.boundingBox())!.width).toBeGreaterThanOrEqual(44)
+    await page.getByTestId('sky-search').fill('m31')
+    await page.getByTestId('sky-result').click()
+    await expect(page.getByTestId('sky-card')).toBeVisible()
+    await frame.click()
+    await expect(frame).toHaveAttribute('aria-pressed', 'true')
+    const near = await el(page).evaluate((e: any) => { const p = e.hostPosition('dso:NGC 224'), c = e.frameCentre; return !!c && Math.abs(c.ra_deg - p[0]) < 0.01 && Math.abs(c.dec_deg - p[1]) < 0.01 }) // eslint-disable-line @typescript-eslint/no-explicit-any
+    expect(near).toBe(true)
+    await frame.click()
+    await expect(frame).toHaveAttribute('aria-pressed', 'false')
+    await page.getByTestId('sky-card').getByRole('button', { name: 'Close' }).click().catch(() => {})
+    await page.getByTestId('sky-layers-open').click()
+    await expect(page.getByTestId('sky-layer-planet_moons')).toHaveAttribute('role', 'switch')
   })
 
   test('Layers opens without a map too, and says there is nothing to switch', async ({ page }) => {

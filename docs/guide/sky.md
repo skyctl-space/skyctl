@@ -40,7 +40,9 @@ Deep-sky objects are drawn as outlines at their size: a **dark nebula** (Lynds' 
 
 **Tapping an object on the map only selects it**: it opens the same card as picking it in the search, and nothing moves. Moving the mount is always the card's **Go to…** and its question. The red **Stop** strip that shows while the mount moves lies over everything, the map and the panel included.
 
-**Layers** (top left of the map) switches what is drawn: stars and their names, galaxies, clusters and nebulae, the Sun, Moon and planets, the constellation lines, the meridian, the equator, the grids, the horizon, where the mount points, the camera's field, your list and your own objects. A layer that draws nothing in this version is greyed and says so. The choice is kept on this phone, for each profile.
+**Layers** (top left of the map) switches what is drawn: stars and their names, galaxies, clusters and nebulae, the Sun, Moon and planets, the constellation lines, the meridian, the equator, the grids, the horizon, where the mount points, the camera's field, your list and your own objects. A layer that draws nothing in this version is greyed and says so. The moons of the planets are a layer too. The choice is kept on this phone, for each profile.
+
+**Time on the map** (the slider at the bottom left) shows the sky, with the Sun, Moon and planets, at another time, up to three days before or after now. It changes the map only, never the mount or the box's clock; **Now** brings the map back to the present. **Frame** (next to the zoom) puts the camera's field on the object you picked and centres the map on it; press it again to put the field back on the mount. It is greyed until the box knows the camera and the optics.
 
 The map follows the app's theme; in the **red** theme it is the map's own strict red. If the map cannot start (no WebGL on the phone, or the sky data is not installed on the box) the sheet says so and the search, the card and Go to keep working; **Try again** asks again.
 

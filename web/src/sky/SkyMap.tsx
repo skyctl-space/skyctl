@@ -20,7 +20,7 @@ interface SkyViewEl extends HTMLElement {
   viewMode: 'horizon' | 'sky'
   layers: Record<string, boolean>
   layerDefs: LayerDef[]
-  bodies: unknown[]
+  bodies: unknown[] | null
   readonly packInfo: PackInfo | null
   addSurvey(def: { id: number; order_min: number; order_max: number; tile_w: number }, source: (order: number, npix: number) => Promise<Blob | null>): void
   setSite(latDeg: number, lstDeg: number): void
@@ -32,7 +32,12 @@ interface SkyViewEl extends HTMLElement {
   hostPosition(id: string): [number, number] | null
   precess(ra: number, dec: number, toDate?: boolean): [number, number]
   getState(): { w: number; h: number; theme: string }
+  setTime(time: number): void
+  clearTime(): void
+  setFrame(raDeg: number, decDeg: number): void
+  clearFrame(): void
 }
+interface SkyViewClass { coordsReady?: () => Promise<void>; scrubOffset?: (pos: number) => number; scrubPosition?: (s: number) => number }
 export interface PackInfo { notice: string; pack_version: string; sources: { id: string; name: string; spdx: string; attribution: string; url: string; non_commercial: boolean }[] }
 
 /** What the sheet may ask of the map. */
@@ -41,6 +46,10 @@ export interface MapApi {
   recentre(): void
   layerDefs(): LayerDef[]
   packInfo(): PackInfo | null
+  /** the time slider's track: seconds from the box's clock for a position -1..1 (skyview's own maths; a straight line of three days until it is loaded) */
+  scrubOffset(pos: number): number
+  /** the Frame button: the camera's field on the selected object (and the view on it), or back on the mount when it already is */
+  frame(): void
 }
 
 export type MapState = 'loading' | 'ready' | 'failed'
@@ -51,7 +60,7 @@ const withField = (l: Record<string, boolean>, has: boolean) => (has ? l : { ...
 
 const safe = <T,>(f: () => T): T | undefined => { try { return f() } catch (e) { console.warn('sky map:', (e as Error)?.message ?? e); return undefined } }
 
-export function SkyMap({ status, theme, selectedId, covered, layers, apiRef, onSuggest, onState, onWidth }: {
+export function SkyMap({ status, theme, selectedId, covered, layers, timeOffset, apiRef, onSuggest, onState, onWidth, onFramed }: {
   status: Status | null
   /** the app's theme (`data-theme`) */
   theme: string
@@ -59,18 +68,24 @@ export function SkyMap({ status, theme, selectedId, covered, layers, apiRef, onS
   covered: Covered
   /** the person's layer changes (only what differs from the component's defaults) */
   layers: Record<string, boolean>
+  /** seconds the map's time is from the box's clock (the time slider); 0 is live */
+  timeOffset: number
   apiRef: MutableRefObject<MapApi | null>
   onSuggest: (id: string) => void
   onState: (s: MapState) => void
   onWidth?: (deg: number) => void
+  /** the field was put on the selected object (true) or back on the mount (false) */
+  onFramed?: (on: boolean) => void
 }) {
   const host = useRef<HTMLDivElement>(null)
   const elRef = useRef<SkyViewEl | null>(null)
   const [state, setState] = useState<MapState>('loading')
   const [attempt, setAttempt] = useState(0)
   countRender('SkyMap')
-  const latest = useRef({ status, covered, selectedId, layers, onSuggest, onWidth })
-  latest.current = { status, covered, selectedId, layers, onSuggest, onWidth }
+  const latest = useRef({ status, covered, selectedId, layers, timeOffset, onSuggest, onWidth, onFramed })
+  latest.current = { status, covered, selectedId, layers, timeOffset, onSuggest, onWidth, onFramed }
+  const framed = useRef(false)
+  const timed = useRef(false) // the component has a time of its own set (the slider is off the present)
   const clock = useRef<{ serverMs?: number; at: number }>({ at: 0 })
   const placed = useRef(false)
   const loc = useRef<Located | null>(null)
@@ -79,7 +94,7 @@ export function SkyMap({ status, theme, selectedId, covered, layers, apiRef, onS
   // the box's clock: the last time it reported and when this page received it, never the phone's own clock
   useEffect(() => { clock.current = { serverMs: status?.server_time_unix_ms, at: performance.now() } }, [status?.server_time_unix_ms])
 
-  const centreOn = useCallback((id: string | null) => {
+  const centreOn = useCallback((id: string | null, fovWanted?: number) => {
     const el = elRef.current
     if (!el || !id) return
     safe(() => {
@@ -87,7 +102,7 @@ export function SkyMap({ status, theme, selectedId, covered, layers, apiRef, onS
       const pos = el.hostPosition(id)
       if (!pos) return
       const v = el.getView()
-      const fov = Math.min(Math.max(v.fov_deg, MIN_FOV), 30)
+      const fov = Math.min(Math.max(fovWanted ?? v.fov_deg, MIN_FOV), 30)
       const width = el.getBoundingClientRect().width
       const site = latest.current.status?.site, now = boxNow(clock.current.serverMs, clock.current.at, performance.now())
       if (site && now != null) {
@@ -142,6 +157,8 @@ export function SkyMap({ status, theme, selectedId, covered, layers, apiRef, onS
       elRef.current = el
       await Promise.race([Promise.all([el.ready, packed]), new Promise((_, no) => window.setTimeout(() => no(new Error('timeout')), 20000))])
       if (dead) return
+      await safe(() => (el.constructor as unknown as SkyViewClass).coordsReady?.())
+      if (dead) return
       safe(() => { el.layers = withField(latest.current.layers, !!fieldRect(latest.current.status)) })
       // the DSS2 colour tiles the package carries (read from the box, never from the internet); a box without them keeps the pack's own all-sky picture
       void colourTiles(at).then((c) => {
@@ -164,6 +181,21 @@ export function SkyMap({ status, theme, selectedId, covered, layers, apiRef, onS
       recentre: () => { if (latest.current.selectedId) centreOn(latest.current.selectedId); else home() },
       layerDefs: () => safe(() => elRef.current?.layerDefs ?? []) ?? [],
       packInfo: () => safe(() => elRef.current?.packInfo ?? null) ?? null,
+      scrubOffset: (pos) => safe(() => { const f = (elRef.current?.constructor as unknown as SkyViewClass | undefined)?.scrubOffset; return f ? f(pos) : undefined })?? pos * 3 * 86400,
+      frame: () => {
+        const el = elRef.current, id = latest.current.selectedId
+        if (!el) return
+        safe(() => {
+          if (framed.current || !id) { el.clearFrame(); framed.current = false; latest.current.onFramed?.(false); return }
+          const pos = el.hostPosition(id)
+          if (!pos) return
+          el.setFrame(pos[0], pos[1])
+          framed.current = true
+          latest.current.onFramed?.(true)
+          const fr = fieldRect(latest.current.status)
+          centreOn(id, fr ? Math.max(fr.w, fr.h) * 3 : undefined)
+        })
+      },
     }
     return () => { apiRef.current = null }
   }, [apiRef, centreOn, home])
@@ -185,9 +217,10 @@ export function SkyMap({ status, theme, selectedId, covered, layers, apiRef, onS
       const now = boxNow(clock.current.serverMs, clock.current.at, performance.now())
       if (!el || now == null) return
       safe(() => {
-        el.setEpochJd(julianDay(now))
+        const at = now + latest.current.timeOffset * 1000 // the slider moves the map's time, never the mount's
+        el.setEpochJd(julianDay(at))
         if (site) {
-          el.setSite(site.latitude, lstDeg(now, site.longitude))
+          el.setSite(site.latitude, lstDeg(at, site.longitude))
           if (el.viewMode !== 'horizon') el.viewMode = 'horizon'
           if (!placed.current) { placed.current = true; if (latest.current.selectedId) centreOn(latest.current.selectedId); else home() }
         } else if (!placed.current) placed.current = true
@@ -198,11 +231,21 @@ export function SkyMap({ status, theme, selectedId, covered, layers, apiRef, onS
     return () => window.clearInterval(id)
   }, [state, centreOn, home])
 
-  // the Sun, Moon and planets the box computed
-  const bodiesKey = JSON.stringify([status?.sky_sun, status?.sky_targets])
+  // the time slider: the component draws the sky (and the bodies it computes) for the time; back at the present it forgets the time and the box's bodies return
   useEffect(() => {
     const el = elRef.current
     if (state !== 'ready' || !el) return
+    safe(() => {
+      const now = boxNow(clock.current.serverMs, clock.current.at, performance.now())
+      if (timeOffset !== 0 && now != null) { timed.current = true; el.setTime(now + timeOffset * 1000); el.bodies = null } else if (timed.current) { timed.current = false; el.clearTime(); applyBodies() }
+    })
+  }, [state, timeOffset]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // the Sun, Moon and planets the box computed
+  const bodiesKey = JSON.stringify([status?.sky_sun, status?.sky_targets])
+  const applyBodies = () => {
+    const el = elRef.current
+    if (!el || latest.current.timeOffset !== 0) return // while the slider is off the present the component computes them for its time
     safe(() => {
       // the pictures' phase and bright-limb angle: the component's own tables for the box's clock; positions stay the box's
       const now = boxNow(clock.current.serverMs, clock.current.at, performance.now())
@@ -214,7 +257,8 @@ export function SkyMap({ status, theme, selectedId, covered, layers, apiRef, onS
       }
       el.bodies = bodiesFrom(latest.current.status, t('sky.map.sun'), looks)
     })
-  }, [state, bodiesKey])
+  }
+  useEffect(() => { if (state === 'ready') applyBodies() }, [state, bodiesKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // the mount's crosshair (J2000 degrees; the mount reports of date)
   const mp = mountPoint(status)
@@ -244,6 +288,9 @@ export function SkyMap({ status, theme, selectedId, covered, layers, apiRef, onS
       el.layers = withField(latest.current.layers, !!frKey)
     })
   }, [state, frKey])
+
+  // another object was picked: the field goes back to the mount (it was framed on the one before)
+  useEffect(() => { const el = elRef.current; if (framed.current && el) { framed.current = false; safe(() => el.clearFrame()); latest.current.onFramed?.(false) } }, [selectedId])
 
   // the selection: the same id the card shows
   useEffect(() => { if (state === 'ready') centreOn(selectedId) }, [state, selectedId, centreOn])

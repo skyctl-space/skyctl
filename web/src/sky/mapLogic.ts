@@ -116,7 +116,7 @@ export function boxNow(serverMs: number | undefined, receivedAtPerf: number, per
 export type LayerGroup = 'sky' | 'lines' | 'overlays'
 export const LAYER_NAMES: Record<string, string> = {
   stars: 'sky.layers.stars', star_labels: 'sky.layers.star_labels', deep_sky_objects: 'sky.layers.deep_sky_objects', deep_sky_labels: 'sky.layers.deep_sky_labels',
-  planets: 'sky.layers.planets', allsky: 'sky.layers.allsky', milky_way: 'sky.layers.milky_way', satellites: 'sky.layers.satellites', comets: 'sky.layers.comets',
+  planets: 'sky.layers.planets', planet_moons: 'sky.layers.planet_moons', allsky: 'sky.layers.allsky', milky_way: 'sky.layers.milky_way', satellites: 'sky.layers.satellites', comets: 'sky.layers.comets',
   constellation_lines: 'sky.layers.constellation_lines', constellation_names: 'sky.layers.constellation_names', constellation_boundaries: 'sky.layers.constellation_boundaries',
   meridian: 'sky.layers.meridian', equator: 'sky.layers.equator', ecliptic: 'sky.layers.ecliptic', grid_equatorial: 'sky.layers.grid_equatorial', grid_altaz: 'sky.layers.grid_altaz',
   horizon: 'sky.layers.horizon', horizon_fill: 'sky.layers.horizon_fill', cardinals: 'sky.layers.cardinals', landscape: 'sky.layers.landscape',
