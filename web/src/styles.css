@@ -2242,3 +2242,8 @@ h3.grp { margin: .8rem 0 .3rem; font-size: .95rem; }
 /* the page's own .warn (a warning paragraph: a .6rem margin, a size) must not reach a cell that has the tone class .warn: it pushed the Flip cell down */
 .vitals .vt { margin: 0; font-size: inherit; }
 @media (max-width: 340px) { .vitals .vt { column-gap: 1px; padding-left: 0; padding-right: 0; } .vitals .vl { font-size: 10px; letter-spacing: -.01em; } }
+
+/* The Video | Still control with the reason Still is off (tracking or guiding runs) and the one action that stops them and switches. */
+.mode-wrap { display: flex; flex-direction: column; gap: .2rem; flex: none; }
+.mode-why { display: flex; flex-direction: column; align-items: flex-start; gap: .2rem; }
+.mode-why .hint-text { margin: 0; font-size: .75rem; }

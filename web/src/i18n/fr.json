@@ -1366,7 +1366,7 @@
   "longexposure.seconds_ms": "{seconds} ms",
   "longexposure.short_exposures_many_pictures_a": "Expositions courtes, beaucoup d'images par seconde : pour le Soleil, la Lune et les planètes. Choisissez <b>Photo</b> à côté du bouton d'enregistrement pour les étoiles.",
   "longexposure.still": "Photo",
-  "longexposure.switching_to_still_the_camera": "Passage en Photo (la caméra était occupée ; elle reste en Photo et réessaie)",
+  "longexposure.switching_to_still_the_camera": "Passage en Photo",
   "longexposure.switching_to_video": "Passage en Vidéo",
   "longexposure.video": "Vidéo",
   "longexposure.waiting_for_the_picture": "En attente de l'image…",
@@ -2533,7 +2533,7 @@
   "srv.error.this_mount_s_driver_cannot_sync": "le pilote de cette monture ne sait pas encore synchroniser",
   "srv.error.this_saves_the_picture_of_the": "ceci enregistre l'image de la dernière exposition : choisissez le mode Long et appuyez d'abord sur Exposer",
   "srv.error.this_wheel_cannot_be_set_to": "cette roue ne peut pas être réglée sur {n} positions",
-  "srv.error.tracking_and_guiding_need_the_live": "le suivi et le guidage ont besoin de l'image en direct : arrêtez d'abord le suivi, puis utilisez les longues expositions",
+  "srv.error.tracking_and_guiding_need_the_live": "le suivi et le guidage ont besoin de l'image en direct. Arrêtez d'abord le suivi.",
   "srv.error.tracking_lost": "suivi perdu : {why}",
   "srv.error.tracking_lost_for_too_long_guiding": "suivi perdu depuis trop longtemps : guidage en pause jusqu'à ce que l'objet ({noun}) revienne",
   "srv.error.tracking_lost_guiding_goes_on_from": "suivi perdu : {why}. Le guidage continue d'après la dérive mesurée",
@@ -4908,5 +4908,7 @@
   "sky.time.note": "Change la carte seulement, jamais la monture.",
   "sky.map.frame": "Cadrer le champ sur l’objet",
   "sky.map.frame_back": "Remettre le champ sur la monture",
-  "sky.map.frame_needs": "Le champ de la caméra demande la caméra et l’optique"
+  "sky.map.frame_needs": "Le champ de la caméra demande la caméra et l’optique",
+  "longexposure.stop_tracking_and_switch": "Arrêter le suivi et passer en Photo",
+  "longexposure.still_needs_live_picture": "Photo est indisponible pendant le suivi ou le guidage : ils ont besoin de l'image en direct."
 }

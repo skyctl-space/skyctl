@@ -237,7 +237,7 @@ export function StatusStrip({ status, storage, goto, onStop, hide = [], clockOpe
             </span>
           </button>
           )}
-          {mode === 'video' && <button type="button" onClick={() => quickCall('/capture/single', {})}>{tx('statusstrip.snap')}</button>}
+          {!longExpose && <button type="button" data-testid="quick-snap" onClick={() => quickCall('/capture/single', {})}>{tx('statusstrip.snap')}</button>}
           {longExpose && <button type="button" disabled={exposing || pictureSaved} title={tx('statusstrip.save_the_picture_of_the')} aria-describedby={pictureSaved ? 'save-why' : undefined} onClick={savePicture}>{tx('statusstrip.save')}{pictureSaved && <span className="qr-keep gate-why" id="save-why">{tx('statusstrip.this_picture_is_saved_expose')}</span>}</button>}
         </div>
       )}

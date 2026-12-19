@@ -479,9 +479,13 @@ impl Engine {
     }
     pub(super) fn cmd_set_manual_exposure(&mut self, enabled: bool) -> Reply {
         let cam_open = self.cam.camera.is_open();
+        // a change of mode while a recording or burst runs is refused, not applied: the screen greys the control with the reason
+        if enabled != self.cam.manual_exposure && !matches!(self.capture.job, Job::Idle) { return Err(crate::msg::keyed("error.a_recording_is_running", &[])); }
         if enabled && cam_open && (self.sun.tracker.is_some() || !matches!(self.guide.state, GuideState::Off)) {
             return Err(crate::msg::keyed("error.tracking_and_guiding_need_the_live", &[]));
         }
+        // Whatever the camera was doing (the video stream, or the exposure in flight) is abandoned first and the new mode starts from an idle camera.
+        // The abort is silent: the user asked for this switch, so it is not a notice.
         self.cam.manual_exposure = enabled && cam_open;
         self.cam.expose_pending = false;
         self.cam.last_frame = None; // the picture of the last exposure is what a plate solve and Save use: not one from the live view before

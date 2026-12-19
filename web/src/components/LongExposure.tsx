@@ -67,6 +67,10 @@ export function ModeSwitch({ status }: { status: Status | null }) {
   const [stretch] = useStretch()
   const exp = status?.camera?.controls.find((c) => c.id === 'exposure_us')
   const idle = status?.capture.state === 'idle'
+  // Still needs the camera free of the tracker and the guider (they read the live picture): the control says so before the press (ADR 0021), and
+  // one explicit button stops them and switches; nothing is stopped by itself.
+  const blocked = !!status?.tracking || (status?.guiding?.state ?? 'off') !== 'off'
+  const [stopping, setStopping] = useState(false)
   // The server has one mode. This page sends its own when it loads (or a camera is opened: the server starts in Video) and when the user presses a
   // button; any other difference means another page changed it, and this page follows (sending it back made two pages in different modes take
   // turns every 2 s, #358).
@@ -85,6 +89,8 @@ export function ModeSwitch({ status }: { status: Status | null }) {
   const camId = cameraKey(status?.camera)
   useEffect(() => {
     if (!status?.camera || have === undefined) return
+    // Still cannot start while tracking or guiding runs: the page does not show a mode the server will refuse (it would hide Snap and Expose)
+    if (blocked && want && have === false && !stopping) { adoptMode('video'); return }
     // The status can lag behind a push the server has just answered (#474): it still shows the mode before it, which may be the one the user pressed in the
     // meantime. Then it is not "in agreement": the server has what the push said, and the user's press is sent.
     const ack = acked.current && Date.now() - acked.current.at < 2500 ? acked.current.v : null
@@ -114,12 +120,18 @@ export function ModeSwitch({ status }: { status: Status | null }) {
       }).catch((e) => {
         inflight.current = false
         sent.current = null
-        if (tries.current++ >= 4) reportError(e, wantRef.current ? tx('longexposure.switching_to_still_the_camera') : tx('longexposure.switching_to_video'))
+        if (tries.current++ >= 4) {
+          // given up: the page follows the server again (it stays in the mode it has) instead of showing a mode the camera is not in
+          reportError(e, wantRef.current ? tx('longexposure.switching_to_still_the_camera') : tx('longexposure.switching_to_video'))
+          tries.current = 0; pushWanted.current = false
+          adoptMode(have ? 'long' : 'video')
+          return
+        }
         setTimeout(() => setRetry((n) => n + 1), 2000)
       })
     }
     send(want)
-  }, [want, have, idle, camId, retry]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [want, have, idle, camId, retry, blocked]) // eslint-disable-line react-hooks/exhaustive-deps
   // each mode keeps its own exposure and stretch for this camera: a change made while in the mode is remembered. The page puts a mode's setting on the
   // box only when it has just changed the box's mode itself (a press, or its push after a camera was opened); a page that loads while the box already
   // is in its mode follows the box and never sends what it remembers (it reset the exposure of a running box to an old value, 2026-12-17)
@@ -153,13 +165,31 @@ export function ModeSwitch({ status }: { status: Status | null }) {
   }, [camKey, mode, exp?.value, stretch, inSync, idle]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!exp) return null
   const opt = (id: 'video' | 'long', text: string, name: string) => (
-    <button type="button" role="radio" aria-checked={mode === id} aria-label={name} className={mode === id ? 'on' : ''} disabled={!idle} onClick={() => { pushWanted.current = true; if (camKey && id !== mode) pressed.current = `${camKey}|${id}`; setMode(id, { exposureUs: exp.value, stretch }, camKey) }}>{text}</button>
+    <button type="button" role="radio" aria-checked={mode === id} aria-label={name} className={mode === id ? 'on' : ''} disabled={!idle || (id === 'long' && blocked && mode !== 'long')} aria-describedby={id === 'long' && blocked && mode !== 'long' ? 'still-why' : undefined} onClick={() => { pushWanted.current = true; if (camKey && id !== mode) pressed.current = `${camKey}|${id}`; setMode(id, { exposureUs: exp.value, stretch }, camKey) }}>{text}</button>
   )
+  const stopAndSwitch = async () => {
+    setStopping(true)
+    try {
+      if (status?.guiding && status.guiding.state !== 'off') await api('POST', '/guiding/stop')
+      if (status?.tracking) await api('POST', '/tracking/stop')
+      pushWanted.current = true
+      if (camKey) pressed.current = `${camKey}|long`
+      setMode('long', { exposureUs: exp.value, stretch }, camKey)
+      window.setTimeout(() => setStopping(false), 4000) // the status catches up (tracking off) before the page may follow the server again
+    } catch (e) { reportError(e, tx('longexposure.switching_to_still_the_camera')); setStopping(false) }
+  }
   return (
-    <div className="seg mode-seg" role="radiogroup" aria-label={tx('longexposure.exposure_mode')} data-tour="exposure-mode">
-      {opt('video', tx('longexposure.video'), tx('longexposure.video'))}
-      {opt('long', tx('longexposure.still'), tx('longexposure.still'))}
+    <div className="mode-wrap">
+      <div className="seg mode-seg" role="radiogroup" aria-label={tx('longexposure.exposure_mode')} data-tour="exposure-mode">
+        {opt('video', tx('longexposure.video'), tx('longexposure.video'))}
+        {opt('long', tx('longexposure.still'), tx('longexposure.still'))}
+      </div>
+      {blocked && mode !== 'long' && (
+        <div className="mode-why" data-testid="still-blocked">
+          <span className="hint-text gate-why" id="still-why">{tx('longexposure.still_needs_live_picture')}</span>
+          <button type="button" className="small" disabled={!idle || stopping} onClick={() => void stopAndSwitch()}>{tx('longexposure.stop_tracking_and_switch')}</button>
+        </div>
+      )}
     </div>
   )
 }
-
