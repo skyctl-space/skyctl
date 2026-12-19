@@ -15,6 +15,8 @@ import { GotoFoot, Why } from './GotoFoot'
 import { MapApi, MapState, SkyMap } from './SkyMap'
 import { Covered, layerChanges, NOTHING, readLayerChoice } from './mapLogic'
 import { LayersSheet } from './Layers'
+import { TimeBar } from './TimeBar'
+import { fieldRect } from './mapLogic'
 import { useMoreBelow } from './moreBelow'
 import { objectCard, ObjectAnswer, Problem, searchObjects, SkyObject, Visibility } from './skyApi'
 import { formatTime } from '../timeofday'
@@ -299,6 +301,9 @@ export function SkySheet({ status, connected, toCamera, toAim, openGuides }: { s
   const [level, setLevel] = useState<Level>(readLevel)
   const mapApi = useRef<MapApi | null>(null)
   const [layersOpen, setLayersOpen] = useState(false)
+  const [timeOffset, setTimeOffset] = useState(0)
+  const [framed, setFramed] = useState(false)
+  const hasField = !!fieldRect(status)
   const layerKey = `rf-sky-layers-${profileOf(status)}`
   const [choice, setChoice] = useState<Record<string, boolean>>(() => { try { return readLayerChoice(localStorage.getItem(layerKey)) } catch { return {} } })
   const changeLayer = (id: string, on: boolean) => {
@@ -429,7 +434,7 @@ export function SkySheet({ status, connected, toCamera, toAim, openGuides }: { s
       </header>
       {recording && status && <RecBar status={status} />}
       <div className="sky-mapwrap" ref={mapWrap} data-hidden={typing ? '1' : undefined} style={{ ['--sky-cov-t' as string]: `${covered.top}px`, ['--sky-cov-b' as string]: `${covered.bottom}px`, ['--sky-cov-r' as string]: `${covered.right}px` }}>
-        <SkyMap status={status} theme={appTheme} selectedId={route.id} covered={covered} layers={choice} apiRef={mapApi} onSuggest={suggest} onState={setMapState} onWidth={widthBus.emit} />
+        <SkyMap status={status} theme={appTheme} selectedId={route.id} covered={covered} layers={choice} timeOffset={timeOffset} onFramed={setFramed} apiRef={mapApi} onSuggest={suggest} onState={setMapState} onWidth={widthBus.emit} />
         {!typing && (
           <div className="sky-tools" data-testid="sky-tools">
             <div className="sky-tools-left">
@@ -438,11 +443,13 @@ export function SkySheet({ status, connected, toCamera, toAim, openGuides }: { s
                 <span>{t('sky.layers.button')}</span>
               </button>
             </div>
+            {mapState === 'ready' && <TimeBar nowMs={status?.server_time_unix_ms} offsetOf={(p) => mapApi.current?.scrubOffset(p) ?? p * 3 * 86400} onOffset={setTimeOffset} />}
             {mapState === 'ready' && (
             <div className="sky-tools-right">
               <SkyWidth bus={widthBus} />
               <button type="button" className="sky-tool" onClick={() => mapApi.current?.zoom(1 / 1.6)} aria-label={t('sky.map.zoom_in')} data-testid="sky-zoom-in"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg></button>
               <button type="button" className="sky-tool" onClick={() => mapApi.current?.zoom(1.6)} aria-label={t('sky.map.zoom_out')} data-testid="sky-zoom-out"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M3 8h10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg></button>
+              <button type="button" className="sky-tool" onClick={() => mapApi.current?.frame()} disabled={!hasField} aria-pressed={framed} aria-label={!hasField ? t('sky.map.frame_needs') : framed ? t('sky.map.frame_back') : t('sky.map.frame')} title={!hasField ? t('sky.map.frame_needs') : undefined} data-testid="sky-frame"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M2 5V2h3M11 2h3v3M14 11v3h-3M5 14H2v-3" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><rect x="5.5" y="5.5" width="5" height="5" rx="1" fill="none" stroke="currentColor" strokeWidth="1.4" /></svg></button>
               <button type="button" className="sky-tool" onClick={() => mapApi.current?.recentre()} aria-label={t('sky.map.recentre')} data-testid="sky-recentre"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><circle cx="8" cy="8" r="3.2" fill="none" stroke="currentColor" strokeWidth="1.8" /><path d="M8 1v3M8 12v3M1 8h3M12 8h3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg></button>
             </div>
             )}

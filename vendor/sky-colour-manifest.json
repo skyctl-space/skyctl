@@ -1,14 +1,14 @@
 {
  "_comment": "The DSS2 colour tiles the sky map draws when zoomed in (skyview's colour tile folder, a SEPARATE pack: Norder*/Dir*/Npix*.webp, manifest.json, properties and its data licence, NON-COMMERCIAL use only). One archive, an asset of a skyview release, pinned by sha256; scripts/fetch-sky-colour.sh downloads it, verifies it and unpacks it into vendor/.cache/sky-colour/<version>/; scripts/build-deb.sh stages it (it ends up in /opt/skyctl/sky/colour/<version>/, about 86 MB more in the package) and the server serves it read-only at /sky/colour/<version>/. Never downloaded at request time (issue #654). A change of this file is a pin bump: a pull request that names the skyview commit.",
- "version": "0.1.0-beta.3",
- "release": "v0.1.0-beta.3",
+ "version": "0.1.0-beta.5",
+ "release": "v0.1.0-beta.5",
  "repo": "skyctl-space/skyview",
- "base_url": "https://github.com/skyctl-space/skyview/releases/download/v0.1.0-beta.3",
+ "base_url": "https://github.com/skyctl-space/skyview/releases/download/v0.1.0-beta.5",
  "archive": {
-  "path": "skyview-colour-0.1.0-beta.3.tgz",
-  "top_dir": "skyview-colour-0.1.0-beta.3",
-  "bytes": 83364895,
-  "sha256": "a607345dc50bf0de372a39803102c7fad4fc374d561717e4d6c3fcf2e8cdf2a5"
+  "path": "skyview-colour-0.1.0-beta.5.tgz",
+  "top_dir": "skyview-colour-0.1.0-beta.5",
+  "bytes": 83365120,
+  "sha256": "66c52d51b3d3e7df2ce959ec49bb819b859b05e1ef0af0028a42927c20ce4cb2"
  },
  "licence": "LICENSE-DATA-sky-DSS2-colour.txt",
  "tile_files": 3563

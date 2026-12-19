@@ -2217,3 +2217,12 @@ h3.grp { margin: .8rem 0 .3rem; font-size: .95rem; }
 .strip > .recbar.flip-ask .t2 b { width: 0; min-width: 100%; } /* the first line gives way (it is in full on Aim), it does not set the width */
 .strip > .recbar.flip-ask .t2 small { order: -1; color: var(--fg); font-weight: 700; }
 .strip > .recbar.flip-ask button:not(.rec-stop):not(.t2) { padding: 0 .5rem; }
+/* the time slider of the sky map (moves the map's time only) */
+.sky-time { pointer-events: none; position: absolute; left: .5rem; right: calc(.5rem + 44px + 8px); bottom: calc(var(--sky-cov-b, 0px) + 12px); display: grid; gap: 2px; justify-items: start; }
+.sky-time-read { font-size: .8rem; font-weight: 650; padding: 2px 8px; background: var(--surface); border: 1px solid var(--line-soft); border-radius: 999px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sky-time-row { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 44px; padding: 0 6px; background: var(--surface); border: 1px solid var(--line-soft); border-radius: 22px; box-sizing: border-box; }
+.sky-time-row input[type='range'] { flex: 1; min-width: 0; height: 44px; margin: 0; accent-color: var(--accent, currentColor); }
+.sky-time-now { min-width: 44px; min-height: 44px; padding: 0 .6rem; font-weight: 700; border-radius: 22px; }
+.sky-tool[aria-pressed='true'] { outline: 2px solid var(--accent, currentColor); }
+.sky-time > * { pointer-events: auto; }
+.sky-time-read { width: fit-content; }

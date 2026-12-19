@@ -4899,5 +4899,13 @@
   "focustab.star_size_needs_stars": "requiere el perfil Otro",
   "sky.ask.nothing_moves": "No se envía nada a la montura hasta que pulses el botón de abajo.",
   "sky.ask.closing": "Esta pregunta se cierra en {seconds} s.",
-  "sky.ask.again": "Preguntar de nuevo"
+  "sky.ask.again": "Preguntar de nuevo",
+  "sky.layers.planet_moons": "Lunas de los planetas",
+  "sky.time.slider": "Hora en el mapa",
+  "sky.time.now": "Ahora",
+  "sky.time.back_to_now": "Volver a la hora actual",
+  "sky.time.note": "Cambia solo el mapa, nunca la montura.",
+  "sky.map.frame": "Encuadrar el campo en el objeto",
+  "sky.map.frame_back": "Volver a poner el campo en la montura",
+  "sky.map.frame_needs": "El campo de la cámara necesita la cámara y la óptica"
 }

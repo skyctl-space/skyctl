@@ -20,7 +20,7 @@ const openGuides = async (page: Page) => {
 // steps whose control only exists in some states of the simulators: the tour then leaves its caption in the middle
 // Calibrate, Guiding and the guiding settings appear once tracking runs
 const BEFORE: Record<string, (page: Page) => Promise<unknown>> = { calibrate: (page) => page.request.post('/api/tracking/start', { data: { mode: 'limb' } }), solve: (page) => page.request.put('/api/profile', { data: { id: 'moon' } }) }
-const MAY_BE_MISSING: Record<string, string> = { connect: 'the Connect button is not there once the mount is connected' }
+const MAY_BE_MISSING: Record<string, string> = { connect: 'the Connect button is not there once the mount is connected', time: 'the time slider is drawn once the map runs, and this box has no sky data' }
 
 for (const wide of [false, true]) test(`every step of every guide points at a control that is on the screen${wide ? ' (wide fonts)' : ''}`, async ({ page }) => {
   test.setTimeout(240_000)

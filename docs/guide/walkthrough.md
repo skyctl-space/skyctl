@@ -137,4 +137,5 @@ Find a star, a galaxy or a planet, see it on the map and when it is up. Needs a 
 4. **The panel and the card.** The panel under the map holds the solar system, your lists and, for the object you picked, its card: what it is, when it is up and how far the Moon is. Go to… asks the box what it would do and says it in words; only the red button under Cancel moves the mount. The handle at the top makes the panel taller or shorter; the map keeps its size.
 5. **Stop is always at the bottom.** While the mount moves for a Go to, a red strip with Stop lies over the bottom of the sheet. Nothing on the map or in the panel can cover it, and the panel ends above it.
 6. **Layers.** Layers switches what the map draws: stars and names, galaxies, the Sun, Moon and planets, the lines, the horizon and where the mount points. The choice is kept on this phone, for each profile.
+7. **Time on the map.** The slider at the bottom of the map shows the sky at another time, up to three days each way. It changes the map only, never the mount; Now brings the map back to the present. The Frame button next to the zoom puts the camera's field on the object you picked.
 
