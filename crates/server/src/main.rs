@@ -69,6 +69,7 @@ mod skystoreapi;
 mod skytonight;
 mod gotoapi;
 mod night;
+mod nightnodes;
 mod starhfr;
 mod starfocus;
 mod starsize;

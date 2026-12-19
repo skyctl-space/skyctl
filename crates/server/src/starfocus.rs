@@ -247,6 +247,23 @@ impl Ops for Real {
     }
 }
 
+/// The autofocus of a night plan (`nightnodes::autofocus`): the caller is between frames. Sets the same status as the route, runs the sweep and returns
+/// how it ended; `None` when the plan was stopped before it began. The plan's Stop reaches it through `focus_stop` (`night::stop`).
+pub(crate) async fn run_for_plan(st: &AppState, req: &FocusRequest) -> Option<StarFocusStatus> {
+    let night = st.opts.night.clone();
+    if night.stop.load(Ordering::Relaxed) { return None }
+    {
+        let mut g = night.focus.lock().unwrap_or_else(|e| e.into_inner());
+        let (message, message_key, message_params) = say("night.focus_starting", &[]);
+        night.focus_stop.store(false, Ordering::Relaxed);
+        *g = Some(StarFocusStatus { phase: "running", message, message_key, message_params, points: vec![], planned: 0, pass: 1, passes: 1, best: None, best_hfr_px: None, started_unix: unix_now(), ended_unix: None });
+    }
+    let real = Real { st: st.clone(), seconds: req.exposure_s };
+    run_loop(&real, req).await;
+    let done = night.focus.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    done
+}
+
 fn refuse(status: StatusCode, e: String) -> Response { (status, Json(error_body(&e))).into_response() }
 
 /// `POST /api/night/autofocus`: sweeps the focuser, measures the stars at each position and goes to the minimum. MOVES the focuser. Answers at once.

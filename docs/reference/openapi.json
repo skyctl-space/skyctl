@@ -38,6 +38,51 @@
         ],
         "type": "object"
       },
+      "ActionLog": {
+        "description": "One start or end node that ran.",
+        "properties": {
+          "at_unix": {
+            "format": "double",
+            "type": "number"
+          },
+          "message": {
+            "type": "string"
+          },
+          "message_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message_params": {
+            "additionalProperties": true,
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "node": {
+            "description": "`cover_open`, `cover_close`, `panel_light_on` or `panel_light_off`.",
+            "type": "string"
+          },
+          "phase": {
+            "description": "`done` or `failed`.",
+            "type": "string"
+          },
+          "when": {
+            "description": "`start` or `end`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at_unix",
+          "message",
+          "node",
+          "phase",
+          "when"
+        ],
+        "type": "object"
+      },
       "AfterBurstStatus": {
         "description": "What happens after each burst (docs/guide/recording-modes.md), and whether the stacker is there to do it.",
         "properties": {
@@ -2887,6 +2932,65 @@
         ],
         "type": "object"
       },
+      "NodeLog": {
+        "description": "What a counter node says about itself (`status.filter_plan.autofocus` and `.reconnect`).",
+        "properties": {
+          "at_unix": {
+            "format": "double",
+            "type": "number"
+          },
+          "best": {
+            "description": "Autofocus only: where it went and the radius it measured there (pixels).",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "best_hfr_px": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "count": {
+            "description": "Times it ran, and times it did not work out.",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "failed": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "message": {
+            "type": "string"
+          },
+          "message_key": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message_params": {
+            "additionalProperties": true,
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "at_unix",
+          "count",
+          "failed",
+          "message"
+        ],
+        "type": "object"
+      },
       "Notice": {
         "description": "Something the user should know about that stays on screen until they dismiss it: a fallback, a lost frame, a failed stack.",
         "properties": {
@@ -3356,6 +3460,22 @@
       "PlanStatus2": {
         "description": "What the page reads (`status.filter_plan`).",
         "properties": {
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/ActionLog"
+            },
+            "type": "array"
+          },
+          "autofocus": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NodeLog"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "dither": {
             "anyOf": [
               {
@@ -3408,6 +3528,14 @@
             "minimum": 0.0,
             "type": "integer"
           },
+          "loop_ends_at_unix": {
+            "description": "A loop for a time: when no new round is started any more.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
           "message": {
             "type": "string"
           },
@@ -3428,6 +3556,16 @@
             "description": "\"running\", \"done\", \"stopped\" (by you), \"ended\" (by its own limit: dawn or the target too low) or \"failed\".",
             "type": "string"
           },
+          "reconnect": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NodeLog"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "round": {
             "format": "uint32",
             "minimum": 0.0,
@@ -3437,6 +3575,15 @@
             "format": "uint32",
             "minimum": 0.0,
             "type": "integer"
+          },
+          "skipped": {
+            "description": "The numbers (1 to `steps_total`) of the steps that are switched off and were skipped.",
+            "items": {
+              "format": "uint32",
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            "type": "array"
           },
           "started_unix": {
             "format": "double",
@@ -3455,12 +3602,14 @@
           }
         },
         "required": [
+          "actions",
           "frames_done",
           "frames_total",
           "message",
           "phase",
           "round",
           "rounds",
+          "skipped",
           "started_unix",
           "step",
           "steps_total"
@@ -11857,7 +12006,7 @@
         "x-skyctl-role": "device"
       },
       "post": {
-        "description": "Body `{name?, steps: [{filter?, frames, exposure_s?, gain?}], rounds?, format?, on_full?, home_when_done?}` (at most 12 steps, 100 rounds, 100000 frames a step, an exposure up to 3600 s). The steps are taken one after the other through the engine's own sequence command (the wheel is read back before the first frame; the format is `fits` unless said), `rounds` times (L R G B, L R G B: a cloud then costs every filter a little). A folder per step is named `<name>_<filter>`. Answers at once with `{steps_total, frames_total, rounds}`; the progress is `status.filter_plan` (`phase` running, done, stopped or failed; `step`, `filter`, `frames_done`, `frames_total`). The night's own limits: `end_when_sun_above_deg` (-30 to 0; -12 ends at the end of astronomical twilight; needs the site), `end_when_below_deg` (0 to 80, read from the mount's position; needs the site and a mount that reads) end the plan by itself (`phase` `ended`, the frames taken are kept, the step is stopped like a recording) and `then` (`none`, `home`, `park`) says where the mount goes after the plan is done or ended; never after Stop or a failure. A plan whose limit is already met is refused at the start. `409` while a plan or a recording runs. A restart of the server forgets the plan: the engine resumes the step that was cut off and the next ones are not started.",
+        "description": "Body `{name?, steps: [{filter?, frames, exposure_s?, gain?}], rounds?, format?, on_full?, home_when_done?}` (at most 12 steps, 100 rounds, 100000 frames a step, an exposure up to 3600 s). The steps are taken one after the other through the engine's own sequence command (the wheel is read back before the first frame; the format is `fits` unless said), `rounds` times (L R G B, L R G B: a cloud then costs every filter a little). A folder per step is named `<name>_<filter>`. Answers at once with `{steps_total, frames_total, rounds}`; the progress is `status.filter_plan` (`phase` running, done, stopped or failed; `step`, `filter`, `frames_done`, `frames_total`). The night's own limits: `end_when_sun_above_deg` (-30 to 0; -12 ends at the end of astronomical twilight; needs the site), `end_when_below_deg` (0 to 80, read from the mount's position; needs the site and a mount that reads) end the plan by itself (`phase` `ended`, the frames taken are kept, the step is stopped like a recording) and `then` (`none`, `home`, `park`) says where the mount goes after the plan is done or ended; never after Stop or a failure. A plan whose limit is already met is refused at the start. `409` while a plan or a recording runs. A restart of the server forgets the plan: the engine resumes the step that was cut off and the next ones are not started. Sequencer nodes (all optional; a plan without them runs as it did, each is refused with `400` and its reason when the box cannot do it): `steps[].disabled` (the step stays in the numbering and is skipped; `status.filter_plan.skipped` lists the step numbers; every step off is refused); `loop_for_s` (60 to 172800, instead of `rounds`, not both, with no `home_when_done`: after the last step another round starts while the time since the start has not passed, the round in progress is finished; `status.filter_plan.loop_ends_at_unix`, and `rounds`, `steps_total` and `frames_total` grow with each round; `rounds` is the loop for N iterations); `autofocus` `{every_frames` (1 to 10000), `span`, `points`, `exposure_s`, `then_finer}` (the star autofocus of `POST /api/night/autofocus` after every N frames, between frames, never after the last and never while a frame exposes; MOVES the focuser; needs a focuser, the long exposure mode and not the Sun, Moon or planet profiles; a sweep that fails is said in `status.filter_plan.autofocus` `{count, failed, best, best_hfr_px, message}` and the night goes on); `reconnect_camera` `{attempts` (1 to 5, default 3), `wait_s` (10 to 600, default 90)`}` (a camera that went away is brought back by the engine's own re-plug handling, asked for again by its driver and id when it is late, the engine's own resume of the cut recording is cancelled, the cooler setpoint, exposure, gain, filter and focuser position are put back, and the frames that are left are taken; never sends the mount anything; `status.filter_plan.reconnect`); `start_nodes` and `end_nodes` (lists of `{\"node\": \"cover_open\"}`, `{\"node\": \"cover_close\"}` or `{\"node\": \"panel_light\", \"on\", \"brightness\"?}` through the connected flat cover, the same commands as `POST /api/flat-cover/cap` and `/light`; the start nodes run before the first frame and a failure ends the plan before any frame, the end nodes run when the plan is done or ended by itself, before `then`, never after Stop or a failure; refused without a flat cover connected, without a light or with a brightness over the device's maximum; `status.filter_plan.actions[]` `{node, when, phase, message}`). Safety tags: the route stays `session`; the nodes that MOVE something are `autofocus` (focuser), the cover nodes (the cap) and `reconnect_camera` (nothing but the camera), none moves the mount.",
         "operationId": "post_api_night_plan",
         "requestBody": {
           "content": {
@@ -11890,7 +12039,7 @@
             "description": "Refused: the reason is in `error`."
           }
         },
-        "summary": "Starts a plan: several filters in turn, N frames each, one folder per step.",
+        "summary": "Starts a plan: several filters in turn, N frames each, one folder per step, with optional sequencer nodes.",
         "tags": [
           "session"
         ],
