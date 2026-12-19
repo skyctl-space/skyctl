@@ -18,6 +18,7 @@ async function toPlanet(page: Page) {
 async function openCard(page: Page) {
   await page.goto('/')
   await page.getByRole('tab', { name: /^Camera/ }).click()
+  await page.locator('.profile-pick > summary').click()
   await page.getByTestId('planet-helper-button').click()
   const card = page.getByTestId('planet-helper-card')
   await expect(card).toBeVisible()
@@ -37,6 +38,7 @@ test.afterEach(async ({ page }) => {
 test('off the Planet profile the button is greyed with its reason written under it, and the API still answers', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('tab', { name: /^Camera/ }).click()
+  await page.locator('.profile-pick > summary').click()
   const b = page.getByTestId('planet-helper-button')
   await expect(b).toBeVisible()
   await expect(b).toBeDisabled()

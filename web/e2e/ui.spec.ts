@@ -1242,6 +1242,7 @@ test.describe('use profiles: the words and the enabled tools follow what is imag
   test('the picker on the Camera tab changes the profile and the chip says so', async ({ page }) => {
     await page.goto('/')
     await page.getByRole('tab', { name: /^Camera/ }).click()
+    await page.locator('.profile-pick > summary').click()
     const pick = page.getByRole('combobox', { name: 'What are you imaging?' })
     await expect(pick).toBeVisible()
     await pick.selectOption('moon')

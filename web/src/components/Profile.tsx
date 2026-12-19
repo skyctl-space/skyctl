@@ -11,14 +11,18 @@ export function Why({ id, text, subject }: { id: string; text: string | null; /*
   return text ? <div className="gate-why hint-text" id={id} role="note">{subject ? <>{rich('profile.subject_is_off', { subject })}{' '}</> : null}{text}</div> : null
 }
 
-/** Step 1 of a session: what is being imaged. One compact row (the choice), one line of what it means, and the long sentence only on request. */
-export function ProfilePicker({ status, helper = false }: { status: Status | null; /** the planet helper's button (Camera tab) */ helper?: boolean }) {
+/**
+ * What is being imaged. Without a camera it is the first thing on the tab: one row (the choice), one line of what it means, the long sentence on request.
+ * With a camera it is the FIRST ROW of the Camera tab's Setup group (decision 5 of the 2026-12-18 review): a closed section whose summary names the choice,
+ * and the planet helper's button sits beside the picker inside it.
+ */
+export function ProfilePicker({ status, helper = false }: { status: Status | null; /** the Setup group's row, with the planet helper's button (Camera tab, a camera open) */ helper?: boolean }) {
   const { err, run } = useAction()
   const [what, setWhat] = useState(false)
   const p = profileOf(status)
   const cur = PROFILES.find((x) => x.id === p)
-  return (
-    <div className="profile-pick">
+  const body = (
+    <>
       <div className="profile-row">
         <select aria-label={t('profile.what_are_you_imaging')} value={p} onChange={(e) => { run(() => api('PUT', '/profile', { id: e.target.value })) }}>
           {PROFILES.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
@@ -32,6 +36,17 @@ export function ProfilePicker({ status, helper = false }: { status: Status | nul
         <p className="hint-text" id="profile-what">{t('profile.blurb_the_words_and_the', { blurb: cur?.blurb })}</p>
       )}
       <ErrorLine error={err} />
-    </div>
+    </>
+  )
+  if (!helper) return <div className="profile-pick">{body}</div>
+  return (
+    <details className="disc profile-pick profile-setup">
+      <summary>
+        <span className="disc-title">{t('profile.imaging')}</span>
+        <span className="disc-sum">{cur?.label}</span>
+        <svg className="chev" viewBox="0 0 12 12" width="14" height="14" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+      </summary>
+      <div className="disc-body">{body}</div>
+    </details>
   )
 }

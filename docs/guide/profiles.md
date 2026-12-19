@@ -2,7 +2,7 @@
 
 SkyCtl began as a solar imaging server, so most of its words and tools assume the Sun. The **profile** tells it what you are imaging, so the words fit and the tools that make no sense for the target are switched off.
 
-Choose it at the top of the **Camera** tab (*What are you imaging?*, one compact list; **What is this?** shows the longer sentence). The profile never changes the mount's tracking rate: on **Aim**, when the profile's natural rate (Lunar for the Moon, Star for planets) differs from the mount's, one tap offers to switch it. Choosing a rate there changes the rate only: tracking stays on or off as it was.
+Choose it in the **Imaging** row at the top of the **Setup** group of the **Camera** tab (*What are you imaging?*, one compact list; **What is this?** shows the longer sentence). The profile never changes the mount's tracking rate: on **Aim**, when the profile's natural rate (Lunar for the Moon, Star for planets) differs from the mount's, one tap offers to switch it. Choosing a rate there changes the rate only: tracking stays on or off as it was.
 
 | Profile | For | What changes |
 |---|---|---|

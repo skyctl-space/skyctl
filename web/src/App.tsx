@@ -238,7 +238,7 @@ export function App() {
       <main ref={panelBoth} className={`panel${region.active ? ' choosing' : ''}`} id="panel" role="tabpanel" aria-label={region.active ? tx('app.choose_the_region') : TABS.find((x) => x.id === tab)?.label} tabIndex={-1}>
         {region.active && <RegionPanel region={region} />}
         {!region.active && <RegionDone region={region} />}
-        {!region.active && tab === 'camera' && <CameraTab status={status} region={region} next={() => goto('aim')} openOptics={() => setOpticsOpen(true)} openCalibration={() => setCalOpen('flat')} />}
+        {!region.active && tab === 'camera' && <CameraTab status={status} region={region} openOptics={() => setOpticsOpen(true)} openCalibration={() => setCalOpen('flat')} />}
         {!region.active && tab === 'focus' && <FocusTab status={status} />}
         {!region.active && tab === 'aim' && <AimTab status={status} next={() => goto('track')} openMore={openMore} focus={aimFocus} onClockOpen={setClockOpen} />}
         {!region.active && tab === 'track' && <TrackTab status={status} anchorPick={anchorPick} setAnchorPick={setAnchorPick} goto={() => goto('aim')} next={() => goto('record')} toCamera={() => setTab('camera')} />}

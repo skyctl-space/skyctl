@@ -4847,5 +4847,9 @@
   "messages.flip_off_framing": "Retournement terminé : à {px} px de son cadrage",
   "messages.flip_off_framing_detail": "L'objet ({body}) n'est pas revenu à son cadrage dans le temps accordé, le retournement a donc continué depuis sa position. Vérifiez l'image ; les notes du fichier gardent la position visée et celle atteinte.",
   "glossary.flip-jump.term": "Saut du retournement",
-  "glossary.flip-jump.short": "De combien l'image se déplace entre les deux côtés de la monture. Après un retournement la monture vise le même endroit du ciel, mais la cible tombe ailleurs dans l'image, car aucun télescope n'est parfaitement d'équerre sur sa monture. SkyCtl mesure cette distance à chaque retournement réussi et l'ajoute au suivant, la cible est donc dans l'image tout de suite et aucune recherche n'est nécessaire. Oubliez-le (Pointer, Décalage de pointage) quand vous changez le montage du télescope ou de la caméra."
+  "glossary.flip-jump.short": "De combien l'image se déplace entre les deux côtés de la monture. Après un retournement la monture vise le même endroit du ciel, mais la cible tombe ailleurs dans l'image, car aucun télescope n'est parfaitement d'équerre sur sa monture. SkyCtl mesure cette distance à chaque retournement réussi et l'ajoute au suivant, la cible est donc dans l'image tout de suite et aucune recherche n'est nécessaire. Oubliez-le (Pointer, Décalage de pointage) quand vous changez le montage du télescope ou de la caméra.",
+  "cameratab.setup": "Réglages",
+  "cameratab.readout_fps": "{fps} fps",
+  "cameratab.readout_sensor": "capteur {temp} °C",
+  "profile.imaging": "Imagerie"
 }

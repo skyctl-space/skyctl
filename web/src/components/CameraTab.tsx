@@ -178,7 +178,7 @@ function Slider({ c, marks, run: calRun }: { c: Control; marks?: { v: number; la
 const PRIMARY = ['exposure_us', 'gain']
 
 /** Step 1: open the camera, then get a good exposure (histogram, no clipping). */
-export function CameraTab({ status, region, next, openOptics, openCalibration }: { status: Status | null; region: RegionApi; next: () => void; /** opens Flats and darks */ openCalibration: () => void; /** opens the Optical setups dialog */ openOptics: () => void }) {
+export function CameraTab({ status, region, openOptics, openCalibration }: { status: Status | null; region: RegionApi; /** opens Flats and darks */ openCalibration: () => void; /** opens the Optical setups dialog */ openOptics: () => void }) {
   const [list, setList] = useState<CameraInfo[]>([])
   const [sel, setSel] = useSetting('camera.selected', '')
   const { err, busy, run } = useAction()
@@ -257,37 +257,45 @@ export function CameraTab({ status, region, next, openOptics, openCalibration }:
   return (
     <>
       <h2 className="sr-only">{t('cameratab.what_are_you_imaging')}</h2>
-      <ProfilePicker status={status} helper />
       <Section error={err}>
         {status?.optics?.setup?.active && <button type="button" className="setup-line quiet" aria-label={t('cameratab.optical_setup_in_use_active', { active: status.optics.setup.active })} onClick={openOptics}>{t('cameratab.in_use_active', { active: status.optics.setup.active })}{status.optics.setup.modified ? t('cameratab.modified') : ''}{status.optics.scale_arcsec_per_px ? t('cameratab.scale_arcsec_per_px_px', { scale_arcsec_per_px: status.optics.scale_arcsec_per_px.toFixed(2) }) : ''}</button>}
         {cam.histogram.length > 0 && <div data-tour="histogram"><Histogram bins={cam.histogram} saturated={cam.saturated} rgb={cam.histogram_rgb} saturatedRgb={cam.saturated_rgb} planetClip={profileOf(status) === 'planet' ? clipping(cam, 'planet') : null} /></div>}
+        <p className="cam-readout" role="status" data-testid="cam-readout">
+          <span>{t('cameratab.readout_fps', { fps: Math.round(cam.fps) })}</span>
+          {cam.temperature_c != null && <span>{t('cameratab.readout_sensor', { temp: cam.temperature_c.toFixed(1) })}</span>}
+          <span className={darkView(status).temp && !status?.flats?.differs.length ? 'ok' : undefined} data-testid="cal-line">{calibrationLine(status)}</span>
+        </p>
         {primary.map((c) => {
           const marks = c.id === 'gain' && cat ? gainMarks(cat) : undefined
           return <Slider key={c.id} c={c} marks={marks} run={status?.capture.calibration?.kind} />
         })}
         <LongExposure status={status} />
       </Section>
-      {cam.cooler?.available && <CoolerPanel cooler={cam.cooler} />}
+      <div className="cal-row" data-tour="flats-darks">
+        <div className="cal-line">{rich('cameratab.flats_and_darks')}</div>
+        <button type="button" onClick={openCalibration}>{t('cameratab.manage')}</button>
+      </div>
+      <div className="setup-group">
+      <h3 className="grp">{t('cameratab.setup')}</h3>
+      <ProfilePicker status={status} helper />
+      <Disclosure tour="frame-size" title={t('cameratab.frame_size')} summary={((status?.camera?.binning_modes?.length ?? 0) > 1 ? `binning ${status?.camera?.binning && status.camera.binning > 1 ? `${status.camera.binning}×${status.camera.binning}` : 'off'} · ` : '') + (status?.roi ? regionLabel({ x: status.roi.x, y: status.roi.y, w: status.roi.width, h: status.roi.height }, { w: status.roi.sensor_width, h: status.roi.sensor_height }, status.roi.limits, status.camera?.binning ?? 1) : '')}>
+        <ChoiceControl status={status} />
+        <RoiControl status={status} region={region} />
+      </Disclosure>
       {rest.length > 0 && (
         <Disclosure tour="extra-controls" title={t('cameratab.extra_controls')} summary={rest.map((c) => controlLabel(c.id, c.label).split(' (')[0]).join(', ')}>
           {rest.map((c) => <Slider key={c.id} c={c} run={status?.capture.calibration?.kind} />)}
         </Disclosure>
       )}
+      {cam.cooler?.available && <CoolerPanel cooler={cam.cooler} />}
       {status?.camera?.bayer && (
         <Disclosure title={t('cameratab.colour')} summary={t('cameratab.white_balance_mode', { mode: status.colour?.mode ?? "" })}>
           <ColourControl status={status} />
         </Disclosure>
       )}
-      <Disclosure tour="frame-size" title={t('cameratab.frame_size')} summary={((status?.camera?.binning_modes?.length ?? 0) > 1 ? `binning ${status?.camera?.binning && status.camera.binning > 1 ? `${status.camera.binning}×${status.camera.binning}` : 'off'} · ` : '') + (status?.roi ? regionLabel({ x: status.roi.x, y: status.roi.y, w: status.roi.width, h: status.roi.height }, { w: status.roi.sensor_width, h: status.roi.sensor_height }, status.roi.limits, status.camera?.binning ?? 1) : '')}>
-        <ChoiceControl status={status} />
-        <RoiControl status={status} region={region} />
-      </Disclosure>
       {devices}
-      <div className="cal-row" data-tour="flats-darks">
-        <div className="cal-line">{rich('cameratab.flats_and_darks')}<span className={darkView(status).temp && !status?.flats?.differs.length ? 'hint-text ok' : 'hint-text'} role="status" data-testid="cal-line">{calibrationLine(status)}</span></div>
-        <button type="button" onClick={openCalibration}>{t('cameratab.manage')}</button>
-      </div>
       <DeviceCard kind="camera" data={sheet} />
+      </div>
       {askClose && (
         <div className="confirm" role="alertdialog" aria-label={t('cameratab.disconnect_the_camera')}>
           <p>{t('cameratab.disconnecting_the_camera_ends')}{' '}{running.join(' and ')}.</p>
@@ -299,7 +307,6 @@ export function CameraTab({ status, region, next, openOptics, openCalibration }:
       )}
       <div className="btnrow end">
         <button type="button" className="quiet" onClick={askClosing}>{t('cameratab.disconnect_camera')}</button>
-        <button type="button" className="primary" onClick={next}>{t('cameratab.next_aim')}</button>
       </div>
     </>
   )

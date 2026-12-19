@@ -137,6 +137,8 @@ test.describe('compact profile picker and what-is-this (P1a, P2a)', () => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/')
     await tab(page, 'Camera')
+    // with a camera open the picker is the first row of the Setup group: a closed row that names the choice, opened by a tap
+    await page.locator('.profile-pick > summary').click()
     const pick = page.getByRole('combobox', { name: 'What are you imaging?' })
     await expect(pick).toBeVisible()
     expect((await pick.boundingBox())!.height).toBeLessThan(60)
@@ -151,14 +153,14 @@ test.describe('compact profile picker and what-is-this (P1a, P2a)', () => {
     await expect(page.locator('.profile-pick')).not.toContainText('Star-rate tracking')
   })
 
-  test('the first screen of Camera shows the picture, Start, the profile and the exposure', async ({ page }) => {
+  test('the first screen of Camera shows the picture, Start, the readout and the exposure (the profile is in Setup, below)', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/')
     await tab(page, 'Camera')
     const vis = async (l: Locator) => { const b = (await l.boundingBox())!; return b.y + b.height <= 844 - 53 - 45 + 1 }
     expect(await vis(page.locator('.live'))).toBe(true)
     expect(await vis(page.getByRole('button', { name: /^Start/ }))).toBe(true)
-    expect(await vis(page.getByRole('combobox', { name: 'What are you imaging?' }))).toBe(true)
+    expect(await vis(page.getByTestId('cam-readout'))).toBe(true)
     expect(await vis(page.getByRole('slider', { name: 'Exposure' }))).toBe(true)
   })
 

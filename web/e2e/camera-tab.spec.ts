@@ -28,22 +28,22 @@ test('with no camera the Camera tab still offers the filter wheel, the rotator a
   expect((await status(page)).camera).toBeNull()
 })
 
-test('the profile picker sits in the same place with and without a camera', async ({ page }) => {
-  const offset = async () => {
+test('the profile picker is on the tab with and without a camera (the first row of Setup once a camera is open)', async ({ page }) => {
+  const reach = async () => {
     await page.goto('/')
     await page.getByRole('tab', { name: /^Camera/ }).click()
-    const pick = page.getByLabel('What are you imaging?')
-    await expect(pick).toBeVisible()
-    const [a, b] = await Promise.all([pick.boundingBox(), page.getByRole('tabpanel').boundingBox()])
-    return (a?.y ?? 0) - (b?.y ?? 0)
+    const row = page.locator('.profile-pick > summary')
+    if (await row.count()) await row.click()
+    await expect(page.getByLabel('What are you imaging?')).toBeVisible()
   }
   expect((await post(page, '/camera/close')).ok()).toBe(true)
   await expect.poll(async () => (await status(page)).camera, { timeout: 10_000 }).toBeNull()
-  const closed = await offset()
+  await reach()
   expect((await post(page, '/camera/open', { driver: 'simulator', id: 'sim0' })).ok()).toBe(true)
   await expect.poll(async () => (await status(page)).camera?.name, { timeout: 15_000 }).toBeTruthy()
-  const open = await offset()
-  expect(Math.abs(open - closed)).toBeLessThan(6)
+  await reach()
+  // with a camera it is the first row after the Setup heading
+  await expect(page.locator('.setup-group > h3 + details')).toHaveClass(/profile-pick/)
 })
 
 test('the rail has Filter wheel and Flat cover buttons only while those devices are connected, and the cards hold the controls', async ({ page }) => {

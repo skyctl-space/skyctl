@@ -4847,5 +4847,9 @@
   "messages.flip_off_framing": "Giro hecho: a {px} px de su encuadre",
   "messages.flip_off_framing_detail": "{body} no volvió a su encuadre en el tiempo que permite el giro, así que siguió desde donde estaba. Revisa la imagen; las notas del archivo guardan dónde estaba y dónde acabó.",
   "glossary.flip-jump.term": "Salto del giro",
-  "glossary.flip-jump.short": "Cuánto se mueve la imagen entre los dos lados de la montura. Tras un giro la montura apunta al mismo lugar del cielo, pero el objetivo cae en otro sitio de la imagen, porque ningún telescopio está perfectamente escuadrado en su montura. SkyCtl mide esa distancia en cada giro que termina bien y la suma al siguiente, así el objetivo queda a la vista enseguida y no hace falta buscar. Bórralo (Apuntar, bloque de apuntado) cuando cambies cómo está montado el telescopio o la cámara."
+  "glossary.flip-jump.short": "Cuánto se mueve la imagen entre los dos lados de la montura. Tras un giro la montura apunta al mismo lugar del cielo, pero el objetivo cae en otro sitio de la imagen, porque ningún telescopio está perfectamente escuadrado en su montura. SkyCtl mide esa distancia en cada giro que termina bien y la suma al siguiente, así el objetivo queda a la vista enseguida y no hace falta buscar. Bórralo (Apuntar, bloque de apuntado) cuando cambies cómo está montado el telescopio o la cámara.",
+  "cameratab.setup": "Ajustes",
+  "cameratab.readout_fps": "{fps} fps",
+  "cameratab.readout_sensor": "sensor {temp} °C",
+  "profile.imaging": "Captura"
 }
