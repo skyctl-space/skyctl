@@ -85,7 +85,7 @@ function useClearPlaces() {
     all.sort((a, b) => Number(b.dataset.hud === lastMoved) - Number(a.dataset.hud === lastMoved))
     const boxes = (sel: string) => [...document.querySelectorAll<HTMLElement>(sel)].map((x) => x.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0)
       .map((r) => ({ x: r.left - L.left, y: r.top - L.top, w: r.width, h: r.height }))
-    const fixed = boxes('.chips-wrap .chip-item, .live-tools, .vitals, .hud-layer > .hud-w[data-drag]')
+    const fixed = boxes('.chips-wrap .chip-item, .live-tools, .vitals, .fpill, .hud-layer > .hud-w[data-drag]')
     const wanted = all.map((x) => {
       const w = x.offsetWidth, h = x.offsetHeight
       return { x: parseFloat(x.style.getPropertyValue('--fx')) * Math.max(0, L.width - w), y: parseFloat(x.style.getPropertyValue('--fy')) * Math.max(0, L.height - h), w, h }
@@ -101,7 +101,7 @@ function useClearPlaces() {
     let frame = 0
     const later = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => run.current()) }
     const size = new ResizeObserver(later)
-    const watch = () => { const el = layer.current; size.disconnect(); if (el) { size.observe(el); for (const c of el.children) size.observe(c) } later() }
+    const watch = () => { const el = layer.current; size.disconnect(); if (el) { size.observe(el); for (const c of el.children) size.observe(c) } document.querySelectorAll('.fpill').forEach((f) => size.observe(f)); later() }
     const tree = new MutationObserver(watch)
     tree.observe(document.querySelector('.app') ?? document.body, { childList: true, subtree: true })
     watch()

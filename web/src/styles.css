@@ -2209,3 +2209,10 @@ h3.grp { margin: .8rem 0 .3rem; font-size: .95rem; }
 .profile-setup .profile-row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 .profile-setup .profile-row select { flex: 1 1 10rem; min-width: 0; }
 .profile-setup .profile-row button { flex: 0 0 auto; }
+
+/* Validation fixes (2026-12-18): the flip pill's reason is read in full (two short lines), and the strip's flip question keeps its countdown on a narrow phone */
+.fpill .fp-head { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.15; overflow-wrap: anywhere; }
+.strip > .recbar.flip-ask { gap: 6px; }
+.strip > .recbar.flip-ask .t2 { flex: 1 1 auto; }
+.strip > .recbar.flip-ask .t2 small { order: -1; color: var(--fg); font-weight: 700; }
+.strip > .recbar.flip-ask button:not(.rec-stop):not(.t2) { padding: 0 .5rem; }
