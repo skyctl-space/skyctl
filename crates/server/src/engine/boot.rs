@@ -76,6 +76,11 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
             g.mode = match v.get("mode").and_then(|m| m.as_str()) { Some("off") => "off", Some("manual") => "manual", _ => "auto" };
             g.r = v.get("r").and_then(|x| x.as_f64()).unwrap_or(1.0).clamp(0.25, 4.0);
             g.b = v.get("b").and_then(|x| x.as_f64()).unwrap_or(1.0).clamp(0.25, 4.0);
+            // the last automatic gains, for the camera they were measured with (the picture is not grey until a target is seen)
+            let ap = v.get("applied").and_then(|a| a.as_array()).map(|a| a.iter().filter_map(|x| x.as_f64()).collect::<Vec<_>>());
+            if let (Some(ap), Some(cam)) = (ap, v.get("camera").and_then(|c| c.as_str())) {
+                if ap.len() == 3 && ap.iter().all(|x| (0.25..=4.0).contains(x)) { g.pending = Some((cam.to_string(), [ap[0], ap[1], ap[2]])); g.saved = [ap[0], ap[1], ap[2]]; }
+            }
         }
     }
     {
