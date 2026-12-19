@@ -1,3 +1,4 @@
+import { countRender } from './renderCount'
 import { MutableRefObject, useCallback, useEffect, useRef, useState } from 'react'
 import type { Status } from '../api'
 import { t } from '../i18n'
@@ -67,6 +68,7 @@ export function SkyMap({ status, theme, selectedId, covered, layers, apiRef, onS
   const elRef = useRef<SkyViewEl | null>(null)
   const [state, setState] = useState<MapState>('loading')
   const [attempt, setAttempt] = useState(0)
+  countRender('SkyMap')
   const latest = useRef({ status, covered, selectedId, layers, onSuggest, onWidth })
   latest.current = { status, covered, selectedId, layers, onSuggest, onWidth }
   const clock = useRef<{ serverMs?: number; at: number }>({ at: 0 })
@@ -117,7 +119,7 @@ export function SkyMap({ status, theme, selectedId, covered, layers, apiRef, onS
     ;(async () => {
       const at = await loadSkyview()
       if (dead) return
-      loc.current = at
+      loc.current = at; mountSet.current = null
       const el = document.createElement('sky-view') as SkyViewEl
       el.setAttribute('role', 'img')
       el.setAttribute('aria-label', t('sky.map.label'))
@@ -216,11 +218,16 @@ export function SkyMap({ status, theme, selectedId, covered, layers, apiRef, onS
 
   // the mount's crosshair (J2000 degrees; the mount reports of date)
   const mp = mountPoint(status)
+  const mountSet = useRef<{ ra: number; dec: number } | null>(null)
   useEffect(() => {
     const el = elRef.current
     if (state !== 'ready' || !el) return
     safe(() => {
-      if (!mp) { el.removeAttribute('mount'); return }
+      if (!mp) { el.removeAttribute('mount'); mountSet.current = null; return }
+      // a tracking mount's reading moves a little every second: the crosshair is redrawn only when it moved by more than 0.01 degree
+      const was = mountSet.current
+      if (was && Math.abs(was.ra - mp.ra) * Math.cos(mp.dec * Math.PI / 180) < 0.01 && Math.abs(was.dec - mp.dec) < 0.01) return
+      mountSet.current = { ra: mp.ra, dec: mp.dec }
       const [ra, dec] = el.precess(mp.ra, mp.dec, false)
       el.setAttribute('mount', `${ra.toFixed(4)},${dec.toFixed(4)}`)
     })
