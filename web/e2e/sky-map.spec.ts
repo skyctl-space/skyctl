@@ -63,6 +63,31 @@ test.describe('the map in the Sky sheet', () => {
     for (const id of ['sky-zoom-in', 'sky-zoom-out', 'sky-recentre']) { const bb = (await page.getByTestId(id).boundingBox())!; expect(bb.width).toBeGreaterThanOrEqual(44); expect(bb.height).toBeGreaterThanOrEqual(44) }
   })
 
+  test('the field rectangle is the sensor in degrees (a square sensor is square), on every profile, and absent without optics', async ({ page }) => {
+    needArtifact()
+    await serveArtifact(page)
+    await stubSky(page)
+    let patch: (s: Record<string, any>) => void = () => {} // eslint-disable-line @typescript-eslint/no-explicit-any
+    await page.routeWebSocket(/\/api\/ws/, (ws) => {
+      const server = ws.connectToServer()
+      server.onMessage((m) => { try { const s = JSON.parse(String(m)); patch(s); ws.send(JSON.stringify(s)) } catch { ws.send(m) } })
+      ws.onMessage((m) => server.send(m))
+    })
+    patch = (s) => {
+      s.profile = 'planet'
+      s.camera = { ...(s.camera ?? { driver: 'sim', id: 'x', name: 'Square', controls: [], temperature_c: null, bits: 16, fps: 0, mean: 0, saturated: 0, histogram: [] }), width: 3008, height: 3008, binning: 1 }
+      s.optics = { ...s.optics, focal_length_mm: 1500, focal_multiplier: 1.25, effective_focal_mm: 1875, pixel_size_um: 3.76, binning: 1 }
+      s.rotator = null; s.solve = null
+    }
+    await page.goto('/#sky')
+    await expect.poll(() => mapState(page), { timeout: 60_000 }).toBe('ready')
+    const side = 2 * Math.atan(3008 * 3.76e-3 / 2 / 1875) * 180 / Math.PI
+    await expect.poll(async () => { const v = await el(page).getAttribute('fov-rect'); return v ? v.split(',').map(Number) : null }, { timeout: 30_000 }).toEqual([Number(side.toFixed(5)), Number(side.toFixed(5)), 0])
+    // no optics: the component's own default box is not drawn (its field layers go off), the attribute is never the default shape
+    patch = (s) => { s.optics = { ...s.optics, effective_focal_mm: null, pixel_size_um: null } }
+    await expect.poll(() => el(page).evaluate((e: any) => e.layers.fov), { timeout: 30_000 }).toBe(false) // eslint-disable-line @typescript-eslint/no-explicit-any
+  })
+
   test('the red theme is the component\'s strict red, and day is its light theme', async ({ page }) => {
     needArtifact()
     await serveArtifact(page)

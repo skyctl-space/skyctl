@@ -93,6 +93,20 @@ export function mountPoint(status: Pick<Status, 'mount'> | null | undefined): { 
   return p && Number.isFinite(p.ra_hours) && Number.isFinite(p.dec_deg) ? { ra: p.ra_hours * 15, dec: p.dec_deg } : null
 }
 
+/**
+ * The camera's field on the map, in degrees: `2 atan(side / 2f)` of the sensor's sides, the same flat-sky rectangle the server gives (`skyctl_sky::setup::fov`,
+ * `/api/sky/setup`), read from the same status: the frame's (binned, region-aware) pixels, the pixel size times the binning, the effective focal length. The angle is
+ * the rotator's sky angle, else the last solve's rotation, else 0. `null` while the optics, the camera or its first frame are missing: the map then draws no field.
+ */
+export function fieldRect(status: Pick<Status, 'camera' | 'optics' | 'rotator' | 'solve'> | null | undefined): { w: number; h: number; rot: number } | null {
+  const cam = status?.camera, f = status?.optics?.effective_focal_mm, px = status?.optics?.pixel_size_um
+  if (!cam || !f || !px || !(f > 0) || !(px > 0) || !(cam.width > 0) || !(cam.height > 0)) return null
+  const pixelMm = px * Math.max(1, cam.binning ?? 1) / 1000
+  const side = (n: number) => 2 * Math.atan(n * pixelMm / 2 / f) * 180 / Math.PI
+  const a = [status?.rotator?.sky_pa_deg, status?.solve?.rotation_deg].find((v) => typeof v === 'number' && Number.isFinite(v)) as number | undefined
+  return { w: side(cam.width), h: side(cam.height), rot: a == null ? 0 : ((a % 360) + 360) % 360 }
+}
+
 /** The box's clock now: its last reported time plus the time since the page received it (monotonic), never the phone's own clock. */
 export function boxNow(serverMs: number | undefined, receivedAtPerf: number, perfNow: number): number | null {
   return typeof serverMs === 'number' && Number.isFinite(serverMs) ? serverMs + Math.max(0, perfNow - receivedAtPerf) : null
