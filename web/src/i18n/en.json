@@ -435,7 +435,7 @@
   "aimtab.worked_out_from_the_other": "worked out from the other side of the pier",
   "aimtab.you_are_on_the": "You are on the",
   "aimtab.zwo_usb_cable": "ZWO · USB cable",
-  "api.calibration_failed": "Calibration failed: the picture did not move along two different directions. Check that the Sun is in view and the mount is tracking, then Calibrate again.",
+  "api.calibration_failed": "Calibration failed: the picture did not move along two different directions. Check that the target is in view and the mount is tracking, then Calibrate again.",
   "api.no_answer": "The Pi did not answer. Check the connection and the status: the command may have been carried out.",
   "api.read_timed_out": "The Pi did not answer within {seconds} seconds. Check the connection and try again.",
   "api.timed_out": "No answer yet after {seconds} seconds: the command may still be running. Check the status.",
@@ -5051,5 +5051,11 @@
   "cameratab.setup": "Setup",
   "cameratab.readout_fps": "{fps} fps",
   "cameratab.readout_sensor": "sensor {temp} °C",
-  "profile.imaging": "Imaging"
+  "profile.imaging": "Imaging",
+  "srv.error.calibration_failed_unsteady": "calibration failed: the picture was not steady enough while calibrating ({noun_the} came back {back} px from where it started after moving {moved} px, {percent} percent; up to {limit} percent is accepted; tries: {tries}). Axis 1 moved {moved1} px and came back {back1} px; axis 2 moved {moved2} px and came back {back2} px (a mount with play in its gears comes back short on the axis that reverses, and a longer move makes the play count for less). Frame more of the limb or a crater, or try again in steadier air or light. The calibration in use, if any, was kept.",
+  "srv.error.calibration_failed_unsteady_moon": "calibration failed: the picture was not steady enough while calibrating ({noun_the} came back {back} px from where it started after moving {moved} px, {percent} percent; up to {limit} percent is accepted; tries: {tries}). Axis 1 moved {moved1} px and came back {back1} px; axis 2 moved {moved2} px and came back {back2} px (a mount with play in its gears comes back short on the axis that reverses, and a longer move makes the play count for less). Put the tracker on a crater (Anchor, near the middle of the picture) instead of the edge of {noun_the}, whose fit moves with the seeing and with what little of the limb is in view, or try again in steadier air. The calibration in use, if any, was kept.",
+  "srv.error.calibration_failed_small_move": "calibration failed: the picture moved only {moved} px on axis {axis} while the mount was guided (tries: {tries}). Check that the mount is tracking, then frame more of the limb or a crater, or try again. The calibration in use, if any, was kept.",
+  "srv.error.calibration_failed_small_move_cut": "calibration failed: {noun_the} came near the edge of the frame before the picture had moved enough to measure ({moved} px on axis {axis}; tries: {tries}). The field is too tight for the move: centre {noun_the} or use a wider field, then try again. The calibration in use, if any, was kept.",
+  "srv.notice.calibration_retry": "The picture moved too little for a sure calibration: trying again with a longer move ({secs} s per axis, about {predicted} px; attempt {attempt} of {total}).",
+  "srv.notice.calibration_no_longer_move": "The calibration move is not made longer: the picture already moved {moved} px and a calibration may take {noun_the} {limit} px at most. Frame more of the limb or a crater instead."
 }
