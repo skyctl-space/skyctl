@@ -123,14 +123,8 @@ export function t(key: string, params?: Params): string {
  * server sent (the fallback, and what an older page or a script reads). The server's keys are under `srv.` in the resource files.
  */
 export function tr(key: string | null | undefined, params: Params | null | undefined, text: string): string {
-  return nameShim(trRaw(key, params, text))
+  return trRaw(key, params, text)
 }
-
-/**
- * SHIM (removed with server PR D, which rewrites the server's texts): the server still says "press Hold position"; the button is called Guiding now
- * . This is the one place a server text is turned into a screen text, so the one place that maps the old phrase.
- */
-const nameShim = (text: string): string => text.replace(/\bpress Hold position\b/g, 'press Start guiding').replace(/\bHold position\b/g, 'Start guiding')
 
 function trRaw(key: string | null | undefined, params: Params | null | undefined, text: string): string {
   // a time the server wrote into a message ("the calibration from 2026-12-12 21:04") follows the browser's clock too
