@@ -59,7 +59,7 @@ test('each workspace has its panels, and a placeholder says what will be there',
     for (const id of ids) await expect(panel(page, id), `${ws} ${id}`).toBeVisible()
   }
   await page.getByTestId('ds-nav-frame').click()
-  await expect(panel(page, 'framing')).toContainText('Coming soon')
+  await expect(panel(page, 'framing_numbers')).toContainText('Coming soon')
 })
 
 test('a panel is collapsed, floated, hidden and brought back from its menu, and the choice is kept', async ({ page }, info) => {

@@ -39,6 +39,8 @@ export interface PanelCtx {
   phone: boolean
   /** the phone's destination the panel is drawn on */
   screen?: Destination
+  /** the workspace the panel is drawn in (a panel placed in several tells them apart by it; the shell still names no panel) */
+  workspace?: WorkspaceId
 }
 export type PanelState =
   | { kind: 'ready' }
@@ -66,6 +68,8 @@ export interface PanelExtensions {
   minSize?: PerClass<Size>
   canHide?: boolean
   canUndock?: boolean
+  /** the workspaces under which More lists the panel on a phone (default: the first of its placements) */
+  phoneIn?: WorkspaceId[]
   summary?: (c: { status: Status | null }) => { text: Msg; tone?: 'ok' | 'warn' | 'bad' }
 }
 export type PanelSpec = PanelCore & PanelExtensions

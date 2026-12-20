@@ -4266,7 +4266,6 @@
   "deepsky.p_safety_soon": "Fuentes de tiempo y techo, el veredicto y qué hace el equipo cuando no es seguro.",
   "deepsky.p_journal": "Diario",
   "deepsky.p_framing": "Mapa del cielo y encuadre",
-  "deepsky.p_framing_soon": "El cielo con el campo de la cámara, rotación y teselas de mosaico, deslizador de tiempo y horizonte.",
   "deepsky.p_target_planner": "Planificador de objetos",
   "deepsky.p_target_planner_soon": "Candidatos ordenados para esta noche, con visibilidad y distancia a la Luna.",
   "deepsky.p_target_card": "Ficha del objeto",
@@ -4923,5 +4922,8 @@
   "sky.map.frame_back": "Volver a poner el campo en la montura",
   "sky.map.frame_needs": "El campo de la cámara necesita la cámara y la óptica",
   "longexposure.stop_tracking_and_switch": "Detener el seguimiento y pasar a Fija",
-  "longexposure.still_needs_live_picture": "Fija no está disponible mientras el seguimiento o el guiado funcionan: necesitan la imagen en directo."
+  "longexposure.still_needs_live_picture": "Fija no está disponible mientras el seguimiento o el guiado funcionan: necesitan la imagen en directo.",
+  "sky.map.frame_phone": "Encuadrar necesita un iPad o un portátil",
+  "sky.map.waits_chip": "Hay una grabación en curso: las búsquedas nuevas esperan a que termine",
+  "deepsky.map_in_sheet": "El cielo está abierto en la hoja del cielo. Ciérrala para ver el mapa aquí."
 }

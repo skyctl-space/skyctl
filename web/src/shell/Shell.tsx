@@ -102,8 +102,8 @@ export function Shell(p: ShellProps) {
 
 /** A phone shows one screen per destination, built from the panels' phone forms (C.4): status, and the rescue actions. */
 function PhoneScreen({ dest, ctx }: { dest: Destination; ctx: Omit<PanelCtx, 'region'> }) {
-  const [more, setMore] = useState<string | null>(null)
-  const c: PanelCtx = { ...ctx, region: 'main', screen: dest }
+  const [more, setMore] = useState<{ id: string; ws: WorkspaceId } | null>(null)
+  const c: PanelCtx = { ...ctx, region: 'main', screen: dest, workspace: more?.ws }
   const order = (s: PanelSpec) => (s.phone.kind === 'glance' ? s.phone.order : 99)
   const on = (s: PanelSpec) => s.phone.kind === 'screen' && s.phone.destination === dest
   const card = (s: PanelSpec) => (
@@ -118,15 +118,15 @@ function PhoneScreen({ dest, ctx }: { dest: Destination; ctx: Omit<PanelCtx, 're
   else if (dest === 'run') list = allPanels().filter((s) => on(s) || s.phone.kind === 'glance' && s.phone.order === 1)
   else list = allPanels().filter(on)
   if (dest === 'more') {
-    const open = more ? panelById(more) : undefined
+    const open = more ? panelById(more.id) : undefined
     return (
       <div className="phone-screen" data-scrolls="" data-testid="phone-more">
         {open ? (<><button type="button" className="phone-back" onClick={() => setMore(null)}>{t('shell.back')}</button>{card(open)}</>)
           : (['plan', 'frame', 'sequence', 'review', 'equipment', 'logs'] as const).map((w) => {
-            const items = list.filter((s) => s.workspaces[0]?.workspace === w)
+            const items = list.filter((s) => (s.phoneIn ?? [s.workspaces[0]?.workspace]).includes(w))
             return items.length > 0 && (
               <div key={w} className="phone-group"><h3>{t(`shell.ws_${w}`)}</h3>
-                {items.map((s) => <button key={s.id} type="button" onClick={() => setMore(s.id)}>{t(s.title)}</button>)}</div>
+                {items.map((s) => <button key={s.id} type="button" onClick={() => setMore({ id: s.id, ws: w })}>{t(s.title)}</button>)}</div>
             )
           })}
       </div>

@@ -60,7 +60,7 @@ const withField = (l: Record<string, boolean>, has: boolean) => (has ? l : { ...
 
 const safe = <T,>(f: () => T): T | undefined => { try { return f() } catch (e) { console.warn('sky map:', (e as Error)?.message ?? e); return undefined } }
 
-export function SkyMap({ status, theme, selectedId, covered, layers, timeOffset, apiRef, onSuggest, onState, onWidth, onFramed }: {
+export function SkyMap({ status, theme, selectedId, covered, layers, timeOffset, apiRef, onSuggest, onState, onWidth, onFramed, start = 'selected' }: {
   status: Status | null
   /** the app's theme (`data-theme`) */
   theme: string
@@ -76,14 +76,16 @@ export function SkyMap({ status, theme, selectedId, covered, layers, timeOffset,
   onWidth?: (deg: number) => void
   /** the field was put on the selected object (true) or back on the mount (false) */
   onFramed?: (on: boolean) => void
+  /** where the view starts and what a selection zooms to: the selected object as it is, or the camera's field at three times its larger side (the Frame view) */
+  start?: 'selected' | 'framing'
 }) {
   const host = useRef<HTMLDivElement>(null)
   const elRef = useRef<SkyViewEl | null>(null)
   const [state, setState] = useState<MapState>('loading')
   const [attempt, setAttempt] = useState(0)
   countRender('SkyMap')
-  const latest = useRef({ status, covered, selectedId, layers, timeOffset, onSuggest, onWidth, onFramed })
-  latest.current = { status, covered, selectedId, layers, timeOffset, onSuggest, onWidth, onFramed }
+  const latest = useRef({ status, covered, selectedId, layers, timeOffset, onSuggest, onWidth, onFramed, start })
+  latest.current = { status, covered, selectedId, layers, timeOffset, onSuggest, onWidth, onFramed, start }
   const framed = useRef(false)
   const timed = useRef(false) // the component has a time of its own set (the slider is off the present)
   const clock = useRef<{ serverMs?: number; at: number }>({ at: 0 })
@@ -122,6 +124,25 @@ export function SkyMap({ status, theme, selectedId, covered, layers, timeOffset,
     if (!el || !s) return
     safe(() => el.setViewAltAz(45, s.latitude >= 0 ? 180 : 0, 90))
   }, [])
+
+  /** the zoom a selection gets in this view: the Frame view shows the field at three times its larger side; the others keep the zoom */
+  const selFov = useCallback(() => {
+    const fr = latest.current.start === 'framing' ? fieldRect(latest.current.status) : null
+    return fr ? Math.max(fr.w, fr.h) * 3 : undefined
+  }, [])
+  /** the first view and the re-centre: the selected object, else (the Frame view) the mount, else the horizon to the south */
+  const place = useCallback(() => {
+    const el = elRef.current
+    const id = latest.current.selectedId
+    if (id) { centreOn(id, selFov()); return }
+    const mp = mountPoint(latest.current.status)
+    if (el && mp && latest.current.start === 'framing') {
+      const fr = fieldRect(latest.current.status)
+      safe(() => { const [ra, dec] = el.precess(mp.ra, mp.dec, false); el.setView(ra, dec, Math.min(Math.max(fr ? Math.max(fr.w, fr.h) * 3 : el.getView().fov_deg, MIN_FOV), 30)) })
+      return
+    }
+    home()
+  }, [centreOn, home, selFov])
 
   // starts the component (once per attempt)
   useEffect(() => {
@@ -178,7 +199,7 @@ export function SkyMap({ status, theme, selectedId, covered, layers, timeOffset,
   useEffect(() => {
     apiRef.current = {
       zoom: (f) => { const el = elRef.current; if (el) safe(() => { const v = el.getView(); el.setView(v.ra_deg, v.dec_deg, Math.min(MAX_FOV, Math.max(MIN_FOV, v.fov_deg * f))) }) },
-      recentre: () => { if (latest.current.selectedId) centreOn(latest.current.selectedId); else home() },
+      recentre: () => place(),
       layerDefs: () => safe(() => elRef.current?.layerDefs ?? []) ?? [],
       packInfo: () => safe(() => elRef.current?.packInfo ?? null) ?? null,
       scrubOffset: (pos) => safe(() => { const f = (elRef.current?.constructor as unknown as SkyViewClass | undefined)?.scrubOffset; return f ? f(pos) : undefined })?? pos * 3 * 86400,
@@ -198,7 +219,7 @@ export function SkyMap({ status, theme, selectedId, covered, layers, timeOffset,
       },
     }
     return () => { apiRef.current = null }
-  }, [apiRef, centreOn, home])
+  }, [apiRef, centreOn, home, place])
 
   // the app's theme, and a change of it
   useEffect(() => {
@@ -222,14 +243,14 @@ export function SkyMap({ status, theme, selectedId, covered, layers, timeOffset,
         if (site) {
           el.setSite(site.latitude, lstDeg(at, site.longitude))
           if (el.viewMode !== 'horizon') el.viewMode = 'horizon'
-          if (!placed.current) { placed.current = true; if (latest.current.selectedId) centreOn(latest.current.selectedId); else home() }
+          if (!placed.current) { placed.current = true; place() }
         } else if (!placed.current) placed.current = true
       })
     }
     tick()
     const id = window.setInterval(tick, 1000)
     return () => window.clearInterval(id)
-  }, [state, centreOn, home])
+  }, [state, place])
 
   // the time slider: the component draws the sky (and the bodies it computes) for the time; back at the present it forgets the time and the box's bodies return
   useEffect(() => {
@@ -293,7 +314,7 @@ export function SkyMap({ status, theme, selectedId, covered, layers, timeOffset,
   useEffect(() => { const el = elRef.current; if (framed.current && el) { framed.current = false; safe(() => el.clearFrame()); latest.current.onFramed?.(false) } }, [selectedId])
 
   // the selection: the same id the card shows
-  useEffect(() => { if (state === 'ready') centreOn(selectedId) }, [state, selectedId, centreOn])
+  useEffect(() => { if (state === 'ready') centreOn(selectedId, selFov()) }, [state, selectedId, centreOn, selFov])
 
   // the panel changed height (a card opened, the handle was used): the selected object goes to the middle of what still shows
   useEffect(() => { if (state === 'ready' && latest.current.selectedId) centreOn(latest.current.selectedId) }, [state, covered.top, covered.bottom, covered.right, centreOn])

@@ -23,6 +23,7 @@ import type { PanelCtx, WorkspaceId } from '../shell/types'
 import { useFollowBoxMode } from '../entry'
 import { Wizard } from '../setup/Wizard'
 import { useWizardOpen } from '../setup/state'
+import { layerSettingKey } from '../sky/views'
 import { registerDeepSkyPanels } from './panels'
 import { GLOVES_KEY, registerDeepSkySettings } from './settings'
 import './deepsky.css'
@@ -31,7 +32,7 @@ const SkySheet = lazy(() => import('../sky/SkySheet').then((m) => ({ default: m.
 
 registerDeepSkyPanels()
 registerDeepSkySettings()
-const loaded = loadDeviceSettings([LAYOUT_KEY, GLOVES_KEY, 'workspace'])
+const loaded = loadDeviceSettings([LAYOUT_KEY, GLOVES_KEY, 'workspace', layerSettingKey('plan'), layerSettingKey('frame')])
 
 export function DeepSkyApp() {
   useLanguage()
