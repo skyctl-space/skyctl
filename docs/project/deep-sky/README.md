@@ -10,6 +10,7 @@ Read this before touching the deep-sky UI (`web/src/deepsky/`, `web/src/shell/`,
 | [sizes.md](sizes.md) | Densities, size classes, target devices |
 | [sequencer.md](sequencer.md) | The sequence model, the run rules, every NINA piece and where it lives |
 | [polar-alignment.md](polar-alignment.md) | Three-point polar alignment: the sheet, the method, the engine operation, API, tests (screens approved, not built) |
+| [sky-map.md](sky-map.md) | The sky map: one component and one panel (`ds.framing`) in Plan, Frame and Sequence, a view profile per placement, Sequence layout A, the Sky sheet on the same component; its open questions |
 | [panels.md](panels.md) | **The list**: every panel, its place, frame, release, status, missing backend |
 | [plan.md](plan.md) | Order of work, what can run in parallel, how status stays current |
 
@@ -33,6 +34,10 @@ Owner's decisions of **2026-12-17**:
 14. The **polar alignment screens** (`PA-*`) are approved, including the bullseye as the primary error display, *Repeat* and saving per optical setup ([polar-alignment.md](polar-alignment.md)). Its open questions are not decided.
 15. **Polar alignment comes right after aiming** (stage 3 of [plan.md](plan.md)), before focus. This orders the work; it does not say which release it is in.
 
+Owner's decisions of **2026-12-19**:
+
+16. **The sky map is in Plan, Frame and Sequence**: `ds.framing` is the main area of all three; Sequence uses layout A of the 2026-12-19 mockups (the map main, the plan in a tabbed side panel, a map-only collapse); the map may show wherever it makes sense, tuned per view ([sky-map.md](sky-map.md)). The Monitor uses option C of the same mockups (one view that follows the sequence, Focus assist).
+
 Agreed on 2026-12-14: one shell; seven workspaces on a left rail (Plan, Frame, Sequence, Monitor, Review, Equipment, Logs) with the fleet above them; layouts are kept on the device; the first release is one box (no roof or dome control, no scheduler, no live stack, no joined heads); native guiding only (no PHD2 bridge); the deep-sky UI and the planetarium are AGPL-3.0, while the engine, server, client, shell and kit stay MIT.
 
 Other tracked decisions win over anything here that disagrees: the red theme is **strict red** (2026-12-16, [ui-guidelines.md](../ui-guidelines.md)), remote access is Tailscale only and roles are Admin and Device (ADRs [0064](../../adr/0064-sessions-and-an-argon2id-password-replace-http-basic.md), [0065](../../adr/0065-roles-come-from-the-route-tags-and-pairing-by-a-qr-code-or-a-6-digit-code.md), [0069](../../adr/0069-remote-access-is-tailscale-only-through-a-loopback-listener-that-always-authenticates.md)), Go to by coordinates is decided by the server ([0070](../../adr/0070-go-to-a-coordinate-the-server-is-the-authority.md)), framing angles are as in [0071](../../adr/0071-framing-angles-and-parity.md).
@@ -46,7 +51,7 @@ Other tracked decisions win over anything here that disagrees: the red theme is 
 | Density and the Monitor / Frame layout on a tablet | `DN-B-Tiered-Main`, `DN-B-Tiered-Frame` | `Main`, `WS-Monitor`, `WS-Frame` (32 px, small text); `S0-*-44`; `DN-A-*`, `DN-C-*` (not chosen) |
 | Gloves density | `S0-Main-56`, `S0-Frame-56`, `S0-Monitor-56`, `S0-OneScope-56`, `S0-Glance-56` (sizes) | |
 | Guiding | `GM-Main`, `GM-Expanded`, `GM-States`, `GM-Phone` | the guiding panel in every other frame |
-| Sequencer | `SQ-Form`, `SQ-Run`, `SQ-Edit`, `SQ-Dry`, `SQ-End`, `SQ-States`, `SP-Palette`, `SP-Pickers` | `WS-Sequence`, `Shell-Laptop` (their tree; "close roof"); the draft and *Apply to the running sequence* in `SQ-Edit` |
+| Sequencer | `SQ-Form`, `SQ-Run`, `SQ-Edit`, `SQ-Dry`, `SQ-End`, `SQ-States`, `SP-Palette`, `SP-Pickers` (their content); the **layout** of Sequence is `seq-A-tablet` and `seq-A-laptop` in `docs/project/mockups-deepsky-sequence-monitor-2026-12-19/` | the tree as the main area in `SQ-*` (now the side panel, [sky-map.md](sky-map.md)); `WS-Sequence`, `Shell-Laptop` (their tree; "close roof"); the draft and *Apply to the running sequence* in `SQ-Edit` |
 | Equipment extras and other homes | `SP-Safety`, `SP-Homes` | |
 | Plan, Review (layout and content; sizes per density B) | `WS-Plan`, `WS-Review` | their header strip, rail and button sizes |
 | Laptop and desktop arrangement | `Shell-Laptop`, `Shell-Desktop` (which panels, where) | their sizes, "Recalibrate", roof rows, the `Scopes` rail item |
@@ -69,6 +74,7 @@ Do not decide them in code review. Ask the owner; record the answer here.
 4. Proposals in the shell contract never confirmed by the owner: six rescue actions, gloves as a density, one-ink state in the red theme, *seen* and *acknowledged* as two states with 10-minute repeats, `Shift+P` to pause, layouts keyed by tablet orientation, take-over with a 5 s *Keep control*. They are written in [shell.md](shell.md) as the working rule.
 5. How the fleet's *observer* seat and soft lock fit the two roles of ADR 0065 (observers are deferred there).
 6. Polar alignment: the questions at the end of [polar-alignment.md](polar-alignment.md#open-questions).
+7. The sky map: the questions at the end of [sky-map.md](sky-map.md#open-questions-for-the-owner) (a Monitor locator, the Review track, Run state in map-only, searching during a sequence, and others).
 
 ## How the design changes
 

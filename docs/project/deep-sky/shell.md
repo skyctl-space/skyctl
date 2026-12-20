@@ -38,17 +38,19 @@ With one known scope there is no fleet chrome. Safe-area insets go to the top ba
 
 * `#/<workspace>`, `#fleet` (the screen above the workspaces), `#settings[/section]` (ADR 0056), `#kit[/...]` (gallery for tests).
 * Regions: `main` (always, at least 480 x 320), `right` (300 to 560 px), `float` (one at a time on a tablet) **[v1]**; `left`, `bottom`, windows **[later]**. A region holds **stacks** (tabs). The map never undocks to a window.
+* **The right region's width** is a device layout setting per size class and orientation: a drag on its edge with *Narrower*, *Wider* (24 px a step) and *Reset width* in its menu; a workspace may narrow the range so its main panel keeps a share of the width (Sequence: the map at least 60 percent; [sky-map.md](sky-map.md), its Q12).
+* **Map only** (Sequence, 2026-12-19, layout A): a 44 px control at the top of the right region's edge, and in its menu, hides the right region; the main area takes the width. It is remembered with the layout and never changes by itself. A panel that cannot be hidden and has rescue actions (Run state) stays as a 48 px bar at the foot of the workspace with its headline and those buttons (proposal, [sky-map.md](sky-map.md) Q4).
 * The frame draws title, summary and one 44 px menu button (stack, collapse, float, hide, move), with a menu twin for every drag. A collapsed panel is a strip that keeps its headline; a panel that needs a decision shows itself as a strip.
 * Live view and Run state cannot be hidden in Monitor.
 * Layouts are a **device** setting, keyed by size class (tablet also by orientation), never pixels. A saved layout that does not match the registry is repaired (unknown ids dropped, new panels added once, sizes clamped, unknown version reset). *Reset workspace* and *Reset all* always work. Migrations, user presets beyond reset, *publish to this box* **[later]**.
 
 ## The panel registry [v1]
 
-Required: `id` (`ds.name`, stable for ever), `title`, `icon`, `workspaces` (with a default dock per size class), `minRole`, `data`, `actions`, `phone` (a Glance card, a screen, or a sentence why not), `state` (ready, empty with a next step, grey with a reason, busy with step, progress and Cancel), `render`. Optional: `minSize`, `canHide`, `canUndock`, `summary`; **[later]** selection, `glanceCard`, map `layers`, `lifecycle`, `requires`, versioning. The frame also shows *error* (the panel stopped, Reload) and *stale*.
+Required: `id` (`ds.name`, stable for ever), `title`, `icon`, `workspaces` (with a default dock per size class), `minRole`, `data`, `actions`, `phone` (a Glance card, a screen, or a sentence why not), `state` (ready, empty with a next step, grey with a reason, busy with step, progress and Cancel), `render`. The frame passes the panel its context, including the **workspace it is drawn in** (`PanelCtx.workspace`), so one panel placed in several workspaces can tune itself (the sky map's view profiles, [sky-map.md](sky-map.md)) without the shell naming it. Optional: `minSize`, `canHide`, `canUndock`, `summary`; **[later]** selection, `glanceCard`, map `layers`, `lifecycle`, `requires`, versioning. The frame also shows *error* (the panel stopped, Reload) and *stale*.
 
 Patterns, so no panel invents its own:
 
-* **Selection across panels** is a shell store per workspace (target, sequence row, frame, mosaic tile, device). Panels never import each other.
+* **Selection across panels** is a shell store per workspace (target, sequence row, frame, mosaic tile, device). Panels never import each other. Opening another workspace with something selected (*Open in Plan*, *Frame this target*) is a shell call that sets that workspace's selection. Who writes and reads each selection of the sky map: [sky-map.md](sky-map.md#selection-across-panels).
 * **A long operation**: what runs, which step, a bar, Cancel (never asks). Never a spinner alone.
 * **A draft**: labelled, with Undo, Redo, Apply, Discard; applying to something running asks first. The map edits only a draft. Editing a running sequence does **not** use a draft: it applies at once, with Undo (2026-12-17).
 * **A multi-step flow on a tablet** (polar alignment, flat wizard) is a 480 px task sheet beside the live view **[later]**.
