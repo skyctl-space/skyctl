@@ -2620,7 +2620,7 @@
   "srv.notice.the_stack_of_was_not_made_2": "Le stack de {rel} n'a pas été créé : {err}. {what}",
   "srv.notice.the_stacker_stopped_during_a_recording": "Le stacker s'est arrêté pendant un enregistrement : le reste est enregistré en vidéo.",
   "srv.notice.this_sequence_cannot_be_resumed_by": "{e} : cette séquence ne peut pas être reprise toute seule après une déconnexion ou un redémarrage.",
-  "srv.notice.night_plan_interrupted_by_restart": "L'application s'est arrêtée au milieu d'un plan de nuit. L'étape en cours n'a pas été reprise (ses images sont conservées telles quelles) et le plan n'a pas continué : relancez le plan de nuit.",
+  "srv.notice.night_plan_interrupted_by_restart": "L'application s'est arrêtée au milieu d'un plan de nuit. L'étape en cours n'a pas été reprise (ses images sont conservées telles quelles) et le plan n'a pas continué : relancez le plan de nuit.",
   "srv.notice.was_running_when_the_app_ended": "{what} était en cours quand l'application s'est arrêtée. Elle n'a pas été relancée : la reprise d'une séquence interrompue est désactivée (Plus).",
   "srv.notice.was_running_when_the_app_ended_2": "{what} était en cours quand l'application s'est arrêtée. Elle n'a pas été relancée : {why}.",
   "srv.notice.your_could_not_be_loaded_it": "Votre {label} n'a pas pu être chargé : {why}. Il sera réessayé quand le disque sera revenu.",
