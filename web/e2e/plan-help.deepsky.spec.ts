@@ -174,10 +174,12 @@ test('autofocus on stars asks first and ends with No stars on the simulator, whi
   await readsTerm(page, body, 'HFR and autofocus on stars', /needs stars/i)
   const start = body.getByTestId('ds-focus-start')
   await expect(start).toBeEnabled()
+  // the server keeps the last focus run's result until the next one (an earlier spec's focus loop leaves a "stopped" one): cancelling must change nothing
+  const before = (await status(page)).star_focus ?? null
   await start.click()
   await expect(body.getByText('This moves the focuser through a sweep')).toBeVisible()
   await body.getByRole('button', { name: 'Cancel' }).click()
-  expect((await status(page)).star_focus ?? null).toBeNull()
+  expect((await status(page)).star_focus ?? null).toEqual(before)
   await start.click()
   await body.getByRole('button', { name: 'Autofocus on stars', exact: true }).last().click()
   await expect(body.getByTestId('ds-focus-result')).toContainText('No stars were found', { timeout: 60_000 })
