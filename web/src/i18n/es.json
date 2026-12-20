@@ -2615,6 +2615,7 @@
   "srv.notice.the_stack_of_was_not_made_2": "No se hizo el stack de {rel}: {err}. {what}",
   "srv.notice.the_stacker_stopped_during_a_recording": "El stacker se detuvo durante una grabación: el resto se graba como vídeo.",
   "srv.notice.this_sequence_cannot_be_resumed_by": "{e}: esta secuencia no se puede reanudar sola tras una desconexión o un reinicio.",
+  "srv.notice.night_plan_interrupted_by_restart": "La app terminó en medio de un plan de noche. El paso en curso no se repitió (sus imágenes se conservan tal como están) y el plan no continuó: inicia el plan de noche de nuevo.",
   "srv.notice.was_running_when_the_app_ended": "{what} estaba en marcha cuando terminó la app. No se volvió a iniciar: la reanudación de una secuencia interrumpida está desactivada (Más).",
   "srv.notice.was_running_when_the_app_ended_2": "{what} estaba en marcha cuando terminó la app. No se volvió a iniciar: {why}.",
   "srv.notice.your_could_not_be_loaded_it": "No se pudo cargar tu {label}: {why}. Se reintenta cuando vuelva la unidad.",

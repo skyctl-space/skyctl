@@ -174,6 +174,15 @@ impl Engine {
 
     /// At the first tick after a start: a plan on file was running when the app ended.
     pub(super) fn load_plan_at_start(&mut self) {
+        // a night plan was running: its step is never taken again from frame 1 (the cut-off burst stays as the partial it is), the night starts again
+        let mark = crate::seqplan::night_mark(self.storage.config_file());
+        if mark.exists() {
+            let _ = std::fs::remove_file(&mark);
+            crate::seqplan::clear(&self.plan_file());
+            self.event("night_plan_interrupted", json!({ "after": "restart" }));
+            self.notice_key("warning", "notice.night_plan_interrupted_by_restart", &[]);
+            return;
+        }
         match crate::seqplan::load(&self.plan_file()) {
             crate::seqplan::Loaded::None => {}
             crate::seqplan::Loaded::Ignored(why) => self.notice_key("warning", "notice.it_was_ignored_no_sequence_was", &[("why", why.to_string())]),

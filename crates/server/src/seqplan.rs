@@ -76,6 +76,13 @@ pub fn path(config_file: &Path) -> PathBuf {
     config_file.with_file_name("sequence.plan")
 }
 
+/// The mark of a night plan (`night.run`, next to `sequence.plan`): it is on disk while a night plan runs and is removed when the plan ends by itself
+/// or by a Stop. If it is found at a start, the app ended in the middle of a night plan, and the recording plan of its step is NOT resumed: that
+/// resume takes a single step again from its first frame, with none of the night's rules (stopgap until the persistent run, ADR 0034 amendment).
+pub fn night_mark(config_file: &Path) -> PathBuf {
+    config_file.with_file_name("night.run")
+}
+
 /// Writes the plan: to a temp file next to it, synced to the disk, then a rename, so a power cut leaves the old file or the new one, never half of one.
 pub fn save(file: &Path, plan: &Plan) -> Result<(), String> {
     let tmp = file.with_extension("plan.tmp");

@@ -4243,6 +4243,7 @@
   "srv.notice.the_stack_of_was_not_made_2": "The stack of {rel} was not made: {err}. {what}",
   "srv.notice.the_stacker_stopped_during_a_recording": "The stacker stopped during a recording: the rest of it is recorded as video.",
   "srv.notice.this_sequence_cannot_be_resumed_by": "{e}: this sequence cannot be resumed by itself after a drop or a restart.",
+  "srv.notice.night_plan_interrupted_by_restart": "The app ended in the middle of a night plan. The step that was running was not taken again (its frames are kept as they are) and the plan was not carried on: start the night plan again.",
   "srv.notice.was_running_when_the_app_ended": "{what} was running when the app ended. It was not started again: resuming an interrupted sequence is switched off (More).",
   "srv.notice.was_running_when_the_app_ended_2": "{what} was running when the app ended. It was not started again: {why}.",
   "srv.notice.your_could_not_be_loaded_it": "Your {label} could not be loaded: {why}. It is retried when the drive is back.",
