@@ -9,7 +9,7 @@ The Sequence workspace's main area is the **sky map** (`ds.framing`, view `seque
 ## The document and the run
 
 * **One document**: the *Target form* (targets x filters x counts, dusk to dawn) generates the *tree*; editing either edits the same versioned JSON (`schema_version`, a JSON Schema, a stable id on every node, unknown kinds kept).
-* Configuration and run state are separate. Run state is written atomically at every boundary; a frozen copy of the plan and a decision log sit next to the frames.
+* Configuration and run state are separate. Run state is written atomically at every boundary; a frozen copy of the plan and a decision log are kept with it on the box's own disk, never on the capture drive ([persistent-run.md](persistent-run.md#a-what-is-saved)).
 * Areas: **Start**, **Targets**, **End** (End is the finally: it also runs after *Skip to End*), plus **global triggers**.
 * Containers: `sequential`, `parallel`, `if`, `loop` (`until`, `while`), `target`; later `scheduler`, `template_ref`.
 * A **target** holds coordinates and angle, `acquire` (slew, solve, centre, rotate), `constraints`, a `plan` per filter (exposure, gain, offset, bin, wanted), `plan_order`, `triggers`, `until`.
@@ -23,6 +23,7 @@ The Sequence workspace's main area is the **sky map** (`ds.framing`, view `seque
 ## Run rules (owner's decisions, 2026-12-17)
 
 * After a restart or power cut: carry on by itself **only if nothing has to move**; otherwise wait for *Resume* (no countdown). The interrupted frame is not counted.
+  How (what is kept, the recovery prologue, the decision per step, the window, safety, tests): [persistent-run.md](persistent-run.md) and [persistent-run-testing.md](persistent-run-testing.md), [ADR 0080](../../adr/0080-a-deep-sky-run-is-a-document-on-the-box-and-carries-on-after-a-power-cut.md) (proposed; its questions are open).
 * All guide stars lost: **keep exposing**, tag frames unguided; no pause, skip or park for this. Unsafe, flip and mount limits still apply. (This replaces "finish the frame, wait, skip" in older text.)
 * The end of a night chooses **Park** or **Send home**; a mount with no park of its own uses the position the box keeps ([#718](https://github.com/skyctl-space/skyctl/issues/718)). The commands exist ([ADR 0074](../../adr/0074-park-and-home-are-separate-and-the-box-parks-a-mount-without-a-park.md)); the `park`, `unpark` and `home` instructions use them, and the sequencer itself is not built. A `park` step: stop guiding and end the capture (a park is refused while one runs), send park, wait until `status.mount.park` is `parked`; `unparked` with `status.error` means it failed (on error: notify, and still warm the camera). Then `warm_camera` or cooler off, cover, power off. `unpark` moves nothing and comes before the first slew.
 * Editing a running sequence applies **at once, with undo**; no draft or *Apply*. The running step is never changed.

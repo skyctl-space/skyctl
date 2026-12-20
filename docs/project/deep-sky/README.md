@@ -11,6 +11,7 @@ Read this before touching the deep-sky UI (`web/src/deepsky/`, `web/src/shell/`,
 | [sequencer.md](sequencer.md) | The sequence model, the run rules, every NINA piece and where it lives |
 | [polar-alignment.md](polar-alignment.md) | Three-point polar alignment: the sheet, the method, the engine operation, API, tests (screens approved, not built) |
 | [sky-map.md](sky-map.md) | The sky map: one component and one panel (`ds.framing`) in Plan, Frame and Sequence, a view profile per placement, Sequence layout A, the Sky sheet on the same component; its open questions |
+| [persistent-run.md](persistent-run.md) | A run that survives a power cut: what is kept on the box's disk, the recovery prologue, carry on or wait for Resume per step, the night as the window, safety ([ADR 0080](../../adr/0080-a-deep-sky-run-is-a-document-on-the-box-and-carries-on-after-a-power-cut.md), proposed); its tests and simulators in [persistent-run-testing.md](persistent-run-testing.md); its open questions |
 | [panels.md](panels.md) | **The list**: every panel, its place, frame, release, status, missing backend |
 | [plan.md](plan.md) | Order of work, what can run in parallel, how status stays current |
 
@@ -75,6 +76,7 @@ Do not decide them in code review. Ask the owner; record the answer here.
 5. How the fleet's *observer* seat and soft lock fit the two roles of ADR 0065 (observers are deferred there).
 6. Polar alignment: the questions at the end of [polar-alignment.md](polar-alignment.md#open-questions).
 7. The sky map: the questions at the end of [sky-map.md](sky-map.md#open-questions-for-the-owner) (a Monitor locator, the Review track, Run state in map-only, searching during a sequence, and others).
+8. A run after a power cut: the questions at the end of [persistent-run.md](persistent-run.md#questions-for-the-owner) (what counts as a move, the window, frames the journal does not know, cooling while waiting, Resume from a phone, an untrusted clock, and others).
 
 ## How the design changes
 
