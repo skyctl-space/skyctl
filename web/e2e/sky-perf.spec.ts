@@ -42,15 +42,20 @@ test.describe('the Sky sheet does not re-render with the status', () => {
   })
 
   test('ten keystrokes render the sheet at most once each and the results at most twice', async ({ page }) => {
+    let frames = 0
+    page.on('websocket', (ws) => ws.on('framereceived', () => { frames++ }))
     await page.goto('/#sky')
     const input = page.getByTestId('sky-search')
     await expect(input).toBeVisible()
     const before = await counts(page)
-    await input.pressSequentially('ngc 2 3 4 5', { delay: 0 })
+    const typed = 'ngc 2 3 4 5'
+    const f0 = frames
+    await input.pressSequentially(typed, { delay: 0 })
     await expect(page.getByTestId('sky-result')).toHaveCount(20)
+    const ticks = frames - f0
     const after = await counts(page)
     expect((after.SkyResults ?? 0)).toBeLessThanOrEqual(2)
-    // each keystroke renders the sheet once; the answer and the status ticks that came meanwhile are the slack
-    expect((after.SkySheet ?? 0) - (before.SkySheet ?? 0)).toBeLessThanOrEqual(10 + 6)
+    // each keystroke renders the sheet once, each status message that arrived while typing at most once, and the answer once more: counted, not a fixed slack
+    expect((after.SkySheet ?? 0) - (before.SkySheet ?? 0)).toBeLessThanOrEqual(typed.length + ticks + 2)
   })
 })
