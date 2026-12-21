@@ -92,6 +92,7 @@ mod skynights;
 mod gotoapi;
 mod night;
 mod mountwatch;
+mod trackguard;
 mod nightnodes;
 mod starhfr;
 mod starfocus;

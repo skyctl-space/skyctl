@@ -429,7 +429,7 @@ fn fields(v: Value) -> Map<String, Value> {
 
 /// One line, written through a journal opened for it and closed again: the night runner may start another run (and end this one) at any time, so
 /// no handle is kept. Only while the run is still the active one and still waiting.
-fn line(store: &RunStore, run_id: &str, k: &str, f: Value, how: Sync) -> bool {
+pub(crate) fn line(store: &RunStore, run_id: &str, k: &str, f: Value, how: Sync) -> bool {
     let Loaded::Run(found) = store.load_active() else { return false };
     if found.run_id != run_id || found.state.status != "waiting_for_resume" {
         return false;
@@ -438,7 +438,7 @@ fn line(store: &RunStore, run_id: &str, k: &str, f: Value, how: Sync) -> bool {
     j.append(&t(), k, fields(f), how).is_ok()
 }
 
-fn still_waiting(store: &RunStore, run_id: &str) -> bool {
+pub(crate) fn still_waiting(store: &RunStore, run_id: &str) -> bool {
     matches!(store.load_active(), Loaded::Run(f) if f.run_id == run_id && f.state.status == "waiting_for_resume")
 }
 
