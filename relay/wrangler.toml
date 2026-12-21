@@ -1,0 +1,22 @@
+# Deployment template. No secret is ever written here: the DNS token is a Worker secret (see README, "Deployment").
+# The ids below are placeholders for the owner to fill in at deployment.
+name = "skyctl-relay"
+main = "src/worker.ts"
+compatibility_date = "2026-12-01"
+workers_dev = false
+
+[vars]
+BOX_ZONE = "box.skyctl.space"
+CF_ZONE_ID = "REPLACE_WITH_THE_ZONE_ID"
+
+[[kv_namespaces]]
+binding = "RELAY_KV"
+id = "REPLACE_WITH_THE_KV_NAMESPACE_ID"
+
+[triggers]
+crons = ["*/10 * * * *"]
+
+# Secret (never here): wrangler secret put CF_API_TOKEN
+
+[observability]
+enabled = false

@@ -1,0 +1,76 @@
+# SkyCtl Secure address relay
+
+The small service behind the Secure address ([ADR 0085](../docs/adr/0085-a-secure-address-a-trusted-https-name-for-the-box-through-a-project-run-dns-relay.md), design in [secure-address.md](../docs/project/secure-address.md), slice H1). A box registers, then publishes its **private** address as `<id>.<box-zone>` and puts the `_acme-challenge` TXT value for its Let's Encrypt DNS-01 order. That is all it does. **Nothing here is deployed**, and nothing in the tests calls a real service.
+
+It is a separate package: not in the web build, not in the cargo workspace. CI: `.github/workflows/relay.yml`, only when `relay/**` changes.
+
+## Architecture
+
+```
+box --signed HTTPS--> Worker (src/worker.ts) --> handler (src/handler.ts)
+                                                  |-- Store + RateLimiter (Workers KV; memory in tests)
+                                                  `-- BoxDns (names built from a validated id only) --> DnsProvider
+                                                         CloudflareDns (the zone's DNS API)  |  FakeDns (tests)
+```
+
+- `DnsProvider` (`src/types.ts`) is the only thing that knows the DNS host. Another host replaces `CloudflareDns` by implementing five methods.
+- `BoxDns` is the only way the handler reaches DNS. It builds every name from the validated id (`<id>.<zone>`, `_acme-challenge.<id>.<zone>`) and re-parses it before each call, so no request can name the apex, `_psl`, NS records, a wildcard or another box.
+- The domain is one constant, `DEFAULT_BOX_ZONE` in `src/config.ts` (placeholder `box.skyctl.space`), overridden by the `BOX_ZONE` variable.
+- No dependency at runtime: Web Crypto (Ed25519, SHA-256) and hand-written validators. Dev dependencies: `typescript`, `@types/node` (pinned, lockfile committed). Tests use `node:test` and Node's built-in TypeScript support (Node 22.18 or later).
+
+## API
+
+Full wire format, canonical string, errors: [PROTOCOL.md](PROTOCOL.md). Vectors: [test-vectors.json](test-vectors.json) (`npm run vectors` rewrites it).
+
+| Call | What |
+| --- | --- |
+| `POST /v1/register {box_pubkey}` | random id and full name; signed by the key itself; rate limited (5 per source address and 200 in all, per hour) |
+| `PUT /v1/address {ip}` | A record, private IPv4 only (10/8, 172.16/12, 192.168/16, 100.64/10) |
+| `PUT /v1/challenge {token}` | TXT `_acme-challenge`, 43-character base64url, at most 2, gone after 10 minutes |
+| `DELETE /v1/challenge`, `DELETE /v1/box` | clean up |
+| `GET /v1/health` | `{"ok":true,"v":1}` |
+
+Develop: `cd relay && npm ci && npm run check` (type-check and 34 tests).
+
+## Threat model
+
+| Threat | What stops it |
+| --- | --- |
+| Someone registers thousands of names | Per-source and global registration limits; registration needs a signature by the key it registers (cheap, but it costs a request each); no id is derived from input |
+| A name outside the box's own is written (apex, `_psl`, NS, wildcard, another box) | `BoxDns` builds names itself from the signed id; `parseOwnName` re-checks; request bodies never carry a name; tested with traversal, case, unicode, dot, wildcard attacks |
+| A public or odd address is published (the relay as a naming service for public hosts) | Strict IPv4 parser (no hex, octal, short forms, spaces, signs), allow list of four private ranges, IPv6 refused whole (so IPv4-mapped tricks cannot pass) |
+| A request is forged | Ed25519 over method, path, time, nonce, id and body hash; same `unauthorized` for an unknown id and a bad signature |
+| A request is replayed | 5-minute clock window plus a nonce store, filled only after a valid signature |
+| A captured TXT or address stays forever | TXT values expire after 10 minutes (cleaned on the box's next call and by a scheduled sweep every 10 minutes); `DELETE /v1/box` |
+| Request flooding, large bodies | 1024-byte body limit, per-box 60 calls per hour, Cloudflare's own edge protection |
+| The log reveals who runs a box | The code never logs (a test fails on any `console.` call and on any console output); aggregate counters are not implemented |
+| The DNS token leaks | It is a Worker secret scoped to the one zone's DNS edit; never in the repository |
+| The relay is compromised | An attacker could point names elsewhere or get a certificate for an id, but only for private addresses and only people on the same network are exposed; boxes keep working over plain http. This is the residual risk named in ADR 0085 |
+| Weak KV consistency | Rate limits and the nonce check are best effort across data centres (KV has no atomic increment). A Durable Object can implement `Store` and `RateLimiter` if abuse appears |
+
+## What the relay learns, and what it does not hold
+
+- Learns: the box id, the box's public key, the private address the box publishes, and the source address of each request (used in memory to rate limit, stored only as a one-hour hashed counter, never logged). The DNS host sees ordinary DNS queries.
+- Does **not** hold: any private key (the box's TLS key and signing key stay on the box), a password, a site, a coordinate or any traffic. It never sees the certificate.
+- Cloudflare itself (the platform) has its own request logs and dashboards; the project cannot switch those off. The `workers_dev` hostname is disabled, and observability stays off in `wrangler.toml`.
+
+## Deployment (for the owner; nothing is done yet)
+
+Nothing below has been run. Values in angle brackets are yours; no secret goes in the repository.
+
+1. Domain: in Namecheap add NS records for `box` pointing at the nameservers of a new Cloudflare zone for `box.skyctl.space` (the delegated subdomain; ADR 0085, O1). Wait for delegation.
+2. Cloudflare: create the zone `box.skyctl.space`; note its zone id. Create an API token with only "Zone / DNS / Edit" on that one zone.
+3. Create a KV namespace: `npx wrangler@4 kv namespace create RELAY_KV`; put the ids in `wrangler.toml` (the placeholders `REPLACE_WITH_...`).
+4. Secret: `npx wrangler@4 secret put CF_API_TOKEN` (paste the token when asked; it is stored by the platform only).
+5. Deploy: `cd relay && npm ci && npx wrangler@4 deploy`; attach the route or custom domain for the relay (for example `relay.skyctl.space`, not under `box.`).
+6. Check `GET /v1/health`; set up the delegation monitor on it and on a test name; run one registration from a test box against Let's Encrypt **staging** first (slice H2).
+
+### Checklist before the first real box
+
+- [ ] The zone answers for `box.skyctl.space` from the public internet
+- [ ] The token is scoped to that zone only, expiry noted in a calendar
+- [ ] `workers_dev` off, logs/observability off, no Logpush
+- [ ] KV namespace created, `CF_ZONE_ID` and the namespace id filled in
+- [ ] Health monitor and an alert to the person on call (O2)
+- [ ] Public Suffix List decision for `box.skyctl.space` (Let's Encrypt limit of 50 certificates per week per registered domain, ADR 0085)
+- [ ] Privacy text for Settings > Secure address says what is in the section above

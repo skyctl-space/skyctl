@@ -1,0 +1,19 @@
+{
+  "name": "skyctl-relay",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The Secure address relay: publishes DNS records (private addresses only) for SkyCtl boxes. Not part of the web build or the cargo workspace.",
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "engines": { "node": ">=22.18" },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test \"test/*.test.ts\"",
+    "vectors": "node scripts/gen-vectors.ts",
+    "check": "npm run typecheck && npm test"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "typescript": "5.9.3"
+  }
+}

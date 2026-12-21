@@ -1,0 +1,33 @@
+name: Relay
+
+# The Secure address relay (relay/, ADR 0085) is its own small package: it runs only when something under relay/ (or this file) changes and is not part
+# of "CI passed". scripts/ci-scope.sh treats relay/ as low risk so the app checks do not start for it.
+on:
+  push:
+    branches: [main]
+    paths: ["relay/**", ".github/workflows/relay.yml"]
+  pull_request:
+    paths: ["relay/**", ".github/workflows/relay.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  relay:
+    name: Relay type-check and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: relay
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: relay/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm run check
+      - name: The test vectors are up to date
+        run: npm run vectors && git diff --exit-code test-vectors.json
