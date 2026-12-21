@@ -210,6 +210,8 @@ pub struct Night {
     /// Held by an edit of the running plan (`runedit.rs`) from its check to its write, and by the executor when it enters a target (`planrun.rs`), so
     /// that an edit never lands on a target that is being entered.
     pub(crate) edit_gate: Mutex<()>,
+    /// The plan's revision the run holds and the revision an Undo would take back (`runedit.rs`); shown in `status.plan_run`.
+    pub(crate) edit_info: Mutex<(u64, Option<u64>)>,
     /// Set when the mount did not do what it was told (a Go to that timed out, a flip that did not turn over): the night's End then sends only stops
     /// (error-handling.md, section 3 and question 7). Cleared when a plan starts and taken when its End runs.
     pub(crate) mount_fault: Mutex<Option<&'static str>>,
@@ -237,6 +239,15 @@ pub fn stamp(s: &mut crate::status::Status, n: &Night) {
     s.star_focus = n.focus.lock().unwrap_or_else(|e| e.into_inner()).clone();
     s.run_recovery = n.recovery.lock().unwrap_or_else(|e| e.into_inner()).clone();
     s.plan_run = n.exec.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    if let Some(e) = s.plan_run.as_mut() {
+        let (rev, undo) = *n.edit_info.lock().unwrap_or_else(|e| e.into_inner());
+        (e.revision, e.undo_revision) = (rev, undo);
+        if !matches!(e.state, "done" | "ended" | "stopped" | "failed") {
+            let mut ids: std::collections::BTreeSet<String> = n.log.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|l| crate::runedit::begun_ids(&l.state)).unwrap_or_default();
+            ids.extend(e.target_id.clone());
+            e.locked_targets = ids.into_iter().collect();
+        }
+    }
 }
 
 pub(crate) fn unix_now() -> f64 {
