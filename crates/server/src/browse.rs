@@ -42,7 +42,7 @@ fn mtime(md: &std::fs::Metadata) -> Option<u64> {
 
 /// Things the user never needs to see: the "complete" markers, half-written files and the thumbnail cache.
 fn hidden(name: &str) -> bool {
-    name.ends_with(".ready") || name.ends_with(".tmp") || name.ends_with(".png.tmp") || name == ".thumbs" || name.starts_with('.')
+    name.ends_with(".ready") || name.ends_with(".tmp") || name.ends_with(skyctl_core::durable::PART_SUFFIX) || name.ends_with(".png.tmp") || name == ".thumbs" || name.starts_with('.')
 }
 
 /// (bytes, files, capped) below a folder.
@@ -602,6 +602,11 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn a_part_file_is_never_listed() {
+        assert!(hidden("frame_000001.fits.part") && hidden("stack_x.fits.part") && !hidden("frame_000001.fits"));
     }
 
     #[test]

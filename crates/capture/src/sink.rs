@@ -6,7 +6,7 @@
 //! waits and what the writer cannot keep up with is overwritten and counted.
 //! On a write error the writer keeps draining (and discarding) so the capture side can never deadlock.
 
-use crate::{write_fits, write_png, FitsMeta, SerWriter};
+use crate::{write_fits_with, write_png, FitsMeta, SerWriter};
 use skyctl_core::Frame;
 use skyctl_ring::{Consumer, Full, FrameMeta, Geometry, Next, Producer, Ring};
 use std::collections::VecDeque;
@@ -777,7 +777,7 @@ impl Active {
             Format::Fits => {
                 std::fs::create_dir_all(&self.spec.stem).map_err(|e| format!("{}: {e}", self.spec.stem.display()))?;
                 let p = self.spec.stem.join(format!("frame_{:06}.fits", self.frames + 1));
-                write_fits(&p, &f.to_frame(), &self.spec.fits_meta).map_err(|e| e.to_string())?;
+                write_fits_with(&p, &f.to_frame(), &self.spec.fits_meta, skyctl_core::durable::Sync::File).map_err(|e| e.to_string())?;
             }
             Format::Ser => {
                 if let (Some(w), Some(max)) = (self.ser.as_ref(), self.spec.max_file_bytes) {
@@ -816,6 +816,9 @@ impl Active {
             Format::Ser => self.spec.stem.parent().map(|p| p.to_path_buf()).unwrap_or_default(),
         };
         flush_filesystem(&dir);
+        if self.spec.format == Format::Fits {
+            skyctl_core::durable::sync_dir(&dir); // the frames' renames, once for the burst (on a drive that cannot, logged once)
+        }
         let rate = self.started.map_or(0.0, |t| self.bytes as f64 / t.elapsed().as_secs_f64().max(1e-3));
         let path = match self.spec.format {
             Format::Ser => self.part_path(1),

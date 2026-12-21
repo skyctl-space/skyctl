@@ -166,6 +166,21 @@ async fn run() -> std::io::Result<()> {
     // an existing box never sees the first-run setup (ADR 0060): decided before the engine writes anything of its own
     boxinfo::migrate(storage.config_file());
     log::info!("captures go to {}", storage.dir().display());
+    #[cfg(feature = "sim-faults")]
+    crashpoints::install_file_hook();
+    // a save that was cut leaves `.part` files and, from older versions, short frames: set right before anything can write (no writer is alive yet)
+    {
+        let sw = skyctl_core::durable::sweep_fits(&storage.dir(), 200_000);
+        for p in &sw.removed_parts {
+            log::warn!("removed the leftover of an interrupted save: {}", p.display());
+        }
+        for p in &sw.whole_parts {
+            log::warn!("a whole frame was never renamed (the power went between its sync and its rename); left as {}", p.display());
+        }
+        for p in &sw.short_files {
+            log::warn!("this FITS file is shorter than its header says (an interrupted save); it is not deleted and must not be counted: {}", p.display());
+        }
+    }
     let stretch = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(config::read(storage.config_file()).get("preview_stretch").and_then(|v| v.as_bool()).unwrap_or(false)));
     let demand = std::sync::Arc::new(preview::Demand::default());
     let (handle, engine_thread) = engine::spawn(storage.clone(), stretch.clone(), demand.clone());

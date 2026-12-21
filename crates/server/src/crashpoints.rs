@@ -28,6 +28,17 @@ pub mod points {
     pub const JOURNAL_BEFORE_SYNC: &str = "run.journal.before_sync";
     /// A line is synced: it is on the disk, the caller has not acted on it yet.
     pub const JOURNAL_AFTER_SYNC: &str = "run.journal.after_sync";
+    /// CP05 to CP07: a FITS frame (`skyctl_core::durable::write_atomic`): its `.part` is written and not synced, synced and not renamed, renamed
+    /// and the folder not synced. The names are the ones the core crate calls the hook with.
+    pub const FITS_PART_WRITTEN: &str = skyctl_core::durable::points::PART_WRITTEN;
+    pub const FITS_PART_SYNCED: &str = skyctl_core::durable::points::PART_SYNCED;
+    pub const FITS_RENAMED: &str = skyctl_core::durable::points::RENAMED;
+}
+
+/// Lets the core crate's file saver reach the named points above (a test build or `sim-faults` only; the package never calls it).
+#[cfg(any(test, feature = "sim-faults"))]
+pub fn install_file_hook() {
+    skyctl_core::durable::set_hook(reached);
 }
 
 /// Every name above, for the tests that arm each point in turn.
@@ -42,6 +53,9 @@ pub const ALL: &[&str] = &[
     points::JOURNAL_MID_LINE,
     points::JOURNAL_BEFORE_SYNC,
     points::JOURNAL_AFTER_SYNC,
+    points::FITS_PART_WRITTEN,
+    points::FITS_PART_SYNCED,
+    points::FITS_RENAMED,
 ];
 
 /// The panic payload of a crash point that fired.
@@ -126,5 +140,38 @@ pub fn catch<R>(f: impl FnOnce() -> R) -> Result<R, &'static str> {
             Ok(c) => Err(c.0),
             Err(other) => std::panic::resume_unwind(other),
         },
+    }
+}
+
+#[cfg(test)]
+mod fits_points {
+    use super::*;
+
+    #[test]
+    fn a_cut_at_each_fits_step_leaves_no_short_file_under_its_name() {
+        install_file_hook();
+        let d = std::env::temp_dir().join(format!("skyctl-fits-cp-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let frame = skyctl_core::Frame::new(4, 4, skyctl_core::PixelFormat::Mono16, vec![9; 32]);
+        for (i, name) in [points::FITS_PART_WRITTEN, points::FITS_PART_SYNCED, points::FITS_RENAMED].into_iter().enumerate() {
+            let p = d.join(format!("f{i}.fits"));
+            arm(name, 1);
+            let r = catch(|| skyctl_capture::write_fits(&p, &frame, &Default::default()));
+            disarm();
+            assert_eq!(r.err(), Some(name));
+            if name == points::FITS_RENAMED {
+                let n = skyctl_core::durable::fits_expected_len(&p).unwrap();
+                assert_eq!(n, Some(std::fs::metadata(&p).unwrap().len()), "after the rename the file is whole");
+            } else {
+                assert!(!p.exists(), "{name}: the final name must not exist yet");
+                assert!(skyctl_core::durable::part_path(&p).exists());
+            }
+        }
+        // the sweep at the next start sets the leftovers right
+        let s = skyctl_core::durable::sweep_fits(&d, 100);
+        assert_eq!(s.removed_parts.len() + s.whole_parts.len(), 2);
+        assert!(s.short_files.is_empty());
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

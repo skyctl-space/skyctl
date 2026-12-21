@@ -6,6 +6,7 @@
 pub mod camera;
 pub mod clock;
 pub mod cover;
+pub mod durable;
 pub mod error;
 pub mod filterwheel;
 pub mod focuser;

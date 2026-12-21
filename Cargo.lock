@@ -1751,6 +1751,7 @@ name = "skyctl-core"
 version = "0.26.0"
 dependencies = [
  "libc",
+ "log",
  "schemars",
  "serde",
  "serialport",

@@ -111,7 +111,11 @@ pub fn write_verified_with(path: &Path, w: usize, h: usize, data: &[f32], extra:
                 return Err("the frame count in the master read back differs from the one written".into());
             }
         }
-        std::fs::rename(&tmp, path).map_err(|e| format!("{}: {e}", path.display()))
+        std::fs::rename(&tmp, path).map_err(|e| format!("{}: {e}", path.display()))?;
+        if let Some(dir) = path.parent() {
+            skyctl_core::durable::sync_dir(dir); // the rename itself, before the caller deletes the frames (ADR 0033)
+        }
+        Ok(())
     })();
     if attempt.is_err() {
         let _ = std::fs::remove_file(&tmp);
