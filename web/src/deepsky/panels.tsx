@@ -2,7 +2,7 @@
 import { registerMapOnly, registerPanel, registerToolbar } from '../shell/registry'
 import type { PanelSpec, Placement } from '../shell/types'
 import { liveView, runState, targetForm } from './real'
-import { cameraExtras, cover, devices, optics } from './devices'
+import { calibration, cameraExtras, cover, devices, optics } from './devices'
 import { audit, diagnostics, journal, mountLog } from './logs'
 import { focus } from './focus'
 import { framing } from './framing'
@@ -47,7 +47,7 @@ export function registerDeepSkyPanels() {
   panel('ready', 'glance', [{ workspace: 'equipment', order: 5, defaultDock: { '*': { region: 'right', collapsed: true } } }, { workspace: 'sequence', order: 70, defaultDock: { '*': 'hidden' } }], { kind: 'none', why: 'deepsky.phone_none' })
   panel('devices', 'equipment', [{ workspace: 'equipment', order: 10, defaultDock: { '*': { region: 'main' } } }, { workspace: 'monitor', order: 90, defaultDock: { '*': 'hidden' } }], { kind: 'screen', destination: 'more', readOnly: true }, devices)
   panel('optics', 'live', [{ workspace: 'equipment', order: 30, defaultDock: { '*': { region: 'right' } } }], { kind: 'none', why: 'deepsky.phone_none' }, optics)
-  panel('calibration', 'review', [{ workspace: 'equipment', order: 40, defaultDock: { '*': { region: 'right' } } }], { kind: 'none', why: 'deepsky.phone_none' })
+  panel('calibration', 'review', [{ workspace: 'equipment', order: 40, defaultDock: { '*': { region: 'right' } } }], { kind: 'none', why: 'deepsky.phone_none' }, calibration)
   panel('polar', 'plan', [{ workspace: 'equipment', order: 20, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'none', why: 'deepsky.phone_none' }, polar)
   panel('topology', 'scopes', [{ workspace: 'equipment', order: 90, defaultDock: { '*': { region: 'right', collapsed: true } } }, { workspace: 'monitor', order: 99, defaultDock: { '*': 'hidden' } }], { kind: 'none', why: 'deepsky.phone_none' })
   panel('guide_log', 'monitor', [{ workspace: 'logs', order: 20, defaultDock: { '*': { region: 'right' } } }], { kind: 'screen', destination: 'more', readOnly: true })

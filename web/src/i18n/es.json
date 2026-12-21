@@ -4411,6 +4411,8 @@
   "deepsky.camera_extras_on": "Refrigeración activada",
   "deepsky.camera_extras_off": "Refrigeración apagada",
   "deepsky.camera_extras_none": "Esta cámara no tiene refrigeración.",
+  "deepsky.calibration_line": "{line}",
+  "deepsky.calibration_no_camera": "Abra una cámara para ver sus darks y flats.",
   "deepsky.camera_extras_no_camera": "No hay ninguna cámara conectada.",
   "deepsky.fa_loop_why_sequence": "Una secuencia está exponiendo: póngala en pausa para ejecutar un bucle de enfoque.",
   "deepsky.test_exposure": "Exposición de prueba",
