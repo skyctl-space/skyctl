@@ -4266,7 +4266,6 @@
   "deepsky.p_safety_soon": "Sources météo et toit, le verdict et ce que fait le boîtier quand ce n’est pas sûr.",
   "deepsky.p_journal": "Journal",
   "deepsky.p_framing": "Carte du ciel et cadrage",
-  "deepsky.p_framing_soon": "Le ciel avec le champ de la caméra, la rotation et les tuiles de mosaïque, curseur de temps et horizon.",
   "deepsky.p_target_planner": "Choix des cibles",
   "deepsky.p_target_planner_soon": "Les cibles possibles cette nuit, classées, avec visibilité et distance à la Lune.",
   "deepsky.p_target_card": "Fiche de la cible",
@@ -4923,5 +4922,8 @@
   "sky.map.frame_back": "Remettre le champ sur la monture",
   "sky.map.frame_needs": "Le champ de la caméra demande la caméra et l’optique",
   "longexposure.stop_tracking_and_switch": "Arrêter le suivi et passer en Photo",
-  "longexposure.still_needs_live_picture": "Photo est indisponible pendant le suivi ou le guidage : ils ont besoin de l'image en direct."
+  "longexposure.still_needs_live_picture": "Photo est indisponible pendant le suivi ou le guidage : ils ont besoin de l'image en direct.",
+  "sky.map.frame_phone": "Le cadrage demande un iPad ou un ordinateur portable",
+  "sky.map.waits_chip": "Un enregistrement est en cours : les nouvelles recherches attendent sa fin",
+  "deepsky.map_in_sheet": "Le ciel est ouvert dans la feuille du ciel. Fermez-la pour voir la carte ici."
 }

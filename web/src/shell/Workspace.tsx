@@ -53,7 +53,7 @@ export function Workspace({ place, ctx, layout }: { place: PlaceId; ctx: Ctx; la
     const tab = layout.layout.tabs[`${place}/${s.id}`]
     const p = s.panels.find((x) => x.spec.id === tab) ?? s.panels[0]
     const title = t(p.spec.title)
-    const c: PanelCtx = { ...ctx, region: s.region }
+    const c: PanelCtx = { ...ctx, region: s.region, workspace: place === 'fleet' ? undefined : place }
     return (
       <section key={`${s.region}/${s.id}`} className={`pf${p.collapsed ? ' strip' : ''}`} data-panel={p.spec.id} aria-label={title}>
         <header className="pf-head">

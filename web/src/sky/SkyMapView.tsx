@@ -1,0 +1,125 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import type { Status } from '../api'
+import { t } from '../i18n'
+import { LayersSheet } from './Layers'
+import { Covered, fieldRect, layerChanges } from './mapLogic'
+import { MapApi, MapState, SkyMap } from './SkyMap'
+import { TimeBar } from './TimeBar'
+import { VIEWS, ViewId, viewDefs, viewLayers } from './views'
+
+/**
+ * The map and its tools row (Layers, the time bar, the width label, zoom, Frame, re-centre), for every place the map is drawn (docs/project/deep-sky/sky-map.md).
+ * It knows nothing of panels, stores or routes: it takes props and calls back. What differs per place is `VIEWS[view]` (views.ts), nothing else branches on the view.
+ * It draws as siblings: the host's wrapper (`.sky-mapwrap` in the sheet, `.ds-map` in a panel) is the positioned box, and measures what it covers.
+ */
+
+/** The map's width in degrees changes on every frame of a pinch: it goes to the one small label that shows it (a subscription), never through the host's state. */
+function makeWidthBus() {
+  let value: number | null = null
+  const subs = new Set<() => void>()
+  let raf = 0
+  return {
+    get: () => value,
+    emit: (deg: number) => {
+      value = deg
+      if (raf) return
+      raf = requestAnimationFrame(() => { raf = 0; subs.forEach((f) => f()) })
+    },
+    sub: (f: () => void) => { subs.add(f); return () => { subs.delete(f) } },
+  }
+}
+type WidthBus = ReturnType<typeof makeWidthBus>
+function SkyWidth({ bus }: { bus: WidthBus }) {
+  const [fov, setFov] = useState<number | null>(bus.get())
+  useEffect(() => { setFov(bus.get()); return bus.sub(() => setFov(bus.get())) }, [bus])
+  if (fov == null) return null
+  return <span className="sky-width" data-testid="sky-width" aria-live="off">{t('sky.map.width', { deg: fov < 10 ? fov.toFixed(1) : String(Math.round(fov)) })}</span>
+}
+
+/** Where the person's layer changes are kept (only what differs from the view's defaults). */
+export interface LayerStore { get(): Record<string, boolean>; set(changes: Record<string, boolean>): void }
+
+export interface SkyMapViewProps {
+  view: ViewId
+  status: Status | null
+  theme: string
+  selectedId: string | null
+  /** a tap's suggestion; the profile says whether it is passed on */
+  onSelect: (id: string) => void
+  /** what the host lays over the map, so "centre" lands in the part that shows */
+  covered: Covered
+  layerStore: LayerStore
+  /** the Layers list is open (the host decides where it shows: `layersSlot`, else a pop-over on the map) */
+  layersOpen: boolean
+  onLayersOpen: (open: boolean) => void
+  layersSlot?: HTMLElement | null
+  /** the list shows in `layersSlot` (the sheet's panel), even before the slot exists */
+  layersInSlot?: boolean
+  /** the tools row is not drawn (the sheet while a search is typed) */
+  hideTools?: boolean
+  /** a phone: the actions are greyed with their reason (select, zoom and Layers stay) */
+  phone?: boolean
+  /** a recording runs: new searches wait (ADR 0072) */
+  recording?: boolean
+}
+
+export function SkyMapView({ view, status, theme, selectedId, onSelect, covered, layerStore, layersOpen, onLayersOpen, layersSlot, layersInSlot, hideTools, phone, recording }: SkyMapViewProps) {
+  const profile = VIEWS[view]
+  const mapApi = useRef<MapApi | null>(null)
+  const [mapState, setMapState] = useState<MapState>('loading')
+  const [timeOffset, setTimeOffset] = useState(0)
+  const [framed, setFramed] = useState(false)
+  const [widthBus] = useState(makeWidthBus)
+  const [choice, setChoice] = useState<Record<string, boolean>>(() => layerStore.get())
+  const hasField = !!fieldRect(status)
+  const actions = !(phone && profile.readOnlyOnPhone)
+
+  const changeLayer = (id: string, on: boolean) => {
+    const next = { ...choice, [id]: on }
+    setChoice(next)
+    layerStore.set(layerChanges(viewDefs(view, mapApi.current?.layerDefs() ?? []), next))
+  }
+  const suggest = useCallback((id: string) => { if (profile.tapSelects) onSelect(id) }, [profile.tapSelects, onSelect])
+
+  // the Frame view puts the field on the selected target at the start and on every new selection
+  useEffect(() => {
+    if (mapState === 'ready' && profile.framePressed && selectedId && hasField && actions) mapApi.current?.frame()
+  }, [mapState, selectedId, hasField, profile.framePressed, actions])
+
+  const layers = (
+    <LayersSheet defs={viewDefs(view, mapApi.current?.layerDefs() ?? [])} state={choice} onChange={changeLayer} onClose={() => onLayersOpen(false)} />
+  )
+  const frameLabel = !actions ? t('sky.map.frame_phone') : !hasField ? t('sky.map.frame_needs') : framed ? t('sky.map.frame_back') : t('sky.map.frame')
+  return (
+    <>
+      <SkyMap status={status} theme={theme} selectedId={selectedId} covered={covered} layers={viewLayers(view, choice)} timeOffset={timeOffset} onFramed={setFramed} apiRef={mapApi}
+        onSuggest={suggest} onState={setMapState} onWidth={widthBus.emit} start={profile.start} />
+      {profile.waitsChip && recording && <div className="sky-map-chip" role="status" data-testid="sky-map-waits">{t('sky.map.waits_chip')}</div>}
+      {!hideTools && (
+        <div className="sky-tools" data-testid="sky-tools" data-view={view}>
+          <div className="sky-tools-left">
+            <button type="button" className="sky-layers-btn" onClick={() => onLayersOpen(!layersOpen)} aria-expanded={layersOpen} data-tour="sky-layers" data-testid="sky-layers-open">
+              <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M10 3l7 3.5-7 3.5-7-3.5zM3 10l7 3.5 7-3.5M3 13.5L10 17l7-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" /></svg>
+              <span>{t('sky.layers.button')}</span>
+            </button>
+          </div>
+          {mapState === 'ready' && profile.timeBar && <TimeBar nowMs={status?.server_time_unix_ms} offsetOf={(p) => mapApi.current?.scrubOffset(p) ?? p * 3 * 86400} onOffset={setTimeOffset} />}
+          {mapState === 'ready' && (
+            <div className="sky-tools-right">
+              <SkyWidth bus={widthBus} />
+              <button type="button" className="sky-tool" onClick={() => mapApi.current?.zoom(1 / 1.6)} aria-label={t('sky.map.zoom_in')} data-testid="sky-zoom-in"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg></button>
+              <button type="button" className="sky-tool" onClick={() => mapApi.current?.zoom(1.6)} aria-label={t('sky.map.zoom_out')} data-testid="sky-zoom-out"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M3 8h10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg></button>
+              {profile.frameButton && (
+                <button type="button" className="sky-tool" onClick={() => mapApi.current?.frame()} disabled={!hasField || !actions} aria-pressed={framed} aria-label={frameLabel} title={!hasField || !actions ? frameLabel : undefined} data-testid="sky-frame"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M2 5V2h3M11 2h3v3M14 11v3h-3M5 14H2v-3" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><rect x="5.5" y="5.5" width="5" height="5" rx="1" fill="none" stroke="currentColor" strokeWidth="1.4" /></svg></button>
+              )}
+              <button type="button" className="sky-tool" onClick={() => mapApi.current?.recentre()} aria-label={t('sky.map.recentre')} data-testid="sky-recentre"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><circle cx="8" cy="8" r="3.2" fill="none" stroke="currentColor" strokeWidth="1.8" /><path d="M8 1v3M8 12v3M1 8h3M12 8h3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg></button>
+            </div>
+          )}
+          {layersOpen && !layersInSlot && <div className="sky-layers-pop" data-testid="sky-layers-pop">{layers}</div>}
+        </div>
+      )}
+      {layersOpen && layersSlot && createPortal(layers, layersSlot)}
+    </>
+  )
+}
