@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { ReactNode, useEffect, useState } from 'react'
 import type { Status } from '../api'
 import { t } from '../i18n'
 import { ErrorLine, ToneIcon } from '../components/ui'
@@ -34,7 +34,7 @@ export const remember = (o: { id: string; name: string; kind: string }) => {
   try { localStorage.setItem(RECENTS, JSON.stringify([{ id: o.id, name: o.name, kind: o.kind }, ...readRecents().filter((r) => r.id !== o.id)].slice(0, 8))) } catch { /* not kept: still works */ }
 }
 
-function clock(unix: number | null | undefined, tz?: string): string {
+export function clock(unix: number | null | undefined, tz?: string): string {
   if (unix == null) return ''
   const f = (zone?: string) => formatTime(new Date(unix * 1000), { hour: '2-digit', minute: '2-digit', timeZone: zone })
   try { return f(tz) } catch { return f() }
@@ -96,7 +96,9 @@ function sizeText(o: ObjectAnswer['object']): string | null {
   return minor != null && Math.abs(minor - major) > 0.05 ? t('sky.card.size_two', { major: num(major, 1), minor: num(minor, 1) }) : t('sky.card.size_one', { size: num(major, 1) })
 }
 
-export function ObjectCard({ a, status, close, toAim, readOnly = false }: { a: ObjectAnswer; status: Status | null; close: () => void; toAim: () => void; readOnly?: boolean }) {
+/** `slots` are for the Plan's target card (ds.target_card): what it adds after the facts (the altitude curve) and in place of the two plan buttons (the target's own line and actions). */
+export interface CardSlots { facts?: ReactNode; actions?: ReactNode }
+export function ObjectCard({ a, status, close, toAim, readOnly = false, slots }: { a: ObjectAnswer; status: Status | null; close: () => void; toAim: () => void; readOnly?: boolean; slots?: CardSlots }) {
   const scrollRef = useMoreBelow()
   const deep = useEntry() === 'deepsky'
   const o = a.object, v = a.visibility
@@ -133,6 +135,7 @@ export function ObjectCard({ a, status, close, toAim, readOnly = false }: { a: O
             {v.now.alt_deg < 0 && v.rise != null && <><dt>{t('sky.facts.rises')}</dt><dd>{clock(v.rise, tz)}</dd></>}
             <dt>{t('sky.facts.moon')}</dt><dd>{t('sky.facts.moon_value', { sep: num(v.moon.separation_deg) })}</dd>
           </dl>
+          {slots?.facts}
           <p className="hint-text sky-geometric">{t('sky.card.geometric')}</p>
         </>
       ) : (
@@ -143,7 +146,7 @@ export function ObjectCard({ a, status, close, toAim, readOnly = false }: { a: O
       )}
       <FramingBlock o={o} status={status} />
       {!readOnly && <AddToList id={o.id} name={o.name} />}
-      {deep && <PlanActions id={o.id} name={o.name} phone={readOnly} />}
+      {deep && (slots?.actions ?? <PlanActions id={o.id} name={o.name} phone={readOnly} />)}
       </div>
       {!readOnly && <GotoFoot id={o.id} name={o.name} why={reason} status={status} vis={v} toAim={toAim} openSite={() => openSettings('site')} />}
     </section>

@@ -32,8 +32,12 @@ export interface Visibility {
   transit: number | null
   set: number | null
   transit_alt_deg: number | null
-  sun: { alt_deg: number; separation_deg: number }
+  sun: { alt_deg: number; separation_deg: number; sunset?: number | null; sunrise?: number | null }
   moon: { separation_deg: number }
+  /** the altitude through the night, 25 points from sunset to sunrise: `[unix seconds, altitude in degrees]` */
+  curve?: [number, number][]
+  /** where the Sun is below the astronomical limit: `[{start, end}]` in Unix seconds */
+  dark_windows?: { start: number; end: number }[]
 }
 
 export interface ObjectAnswer { object: SkyObject; visibility: Visibility | null; visibility_reason?: string }

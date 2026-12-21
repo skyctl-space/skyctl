@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import { requestSignIn } from '../../access/auth'
 import { t, tr } from '../../i18n'
 import { getDeviceSetting, loadDeviceSettings, setDeviceSetting } from '../../shell/device'
@@ -9,11 +9,30 @@ import { getDeviceSetting, loadDeviceSettings, setDeviceSetting } from '../../sh
  * moves the mount, a plan is a document). The first plan, *Plan 1*, is made once, from the page's old device setting `capture-plan` when it has one
  * (and with NO target), under a fixed id: a second tab or device that makes it at the same time gets `409 error.plan.exists` and uses the one that is there.
  */
-export interface PlanObject { id: string; name: string }
-export interface PlanTargetDoc { id: string; object: PlanObject }
-export interface PlanDoc { id: string; rev: number; name: string; night?: string | null; form: { targets: PlanTargetDoc[]; [k: string]: unknown }; [k: string]: unknown }
-export interface PlanSummary { id: string; name: string; rev: number; targets: number }
-export interface Problem { kind: 'read_only' | 'full' | 'busy' | 'stale' | 'failed'; text: string }
+export interface PlanObject { id: string; name: string; ra_deg?: number; dec_deg?: number }
+export interface PlanBlock { id: string; enabled: boolean; filter: string; exposure_s: number; count: number; gain?: number | null; [k: string]: unknown }
+export interface PlanTargetDoc {
+  id: string; object: PlanObject; enabled?: boolean; note?: string
+  start?: { rule: 'asap' | 'at_time' | 'when_up'; at_local: string | null }
+  framing?: { angle_deg: number | null; [k: string]: unknown }
+  constraints?: { min_alt_deg?: number | null; [k: string]: unknown }
+  blocks?: PlanBlock[]; rounds?: number
+  [k: string]: unknown
+}
+export type PlanForm = { targets: PlanTargetDoc[]; [k: string]: unknown }
+export interface PlanDoc { id: string; rev: number; name: string; night?: string | null; form: PlanForm; [k: string]: unknown }
+export interface PlanSummary { id: string; name: string; rev: number; targets: number; running_run_id?: string | null }
+
+/** What `GET /api/plans/{id}/check` answers (PL3): the structural checks always, the model night when the box knows its place and no recording runs. Texts are the server's own keys with parameters. */
+export interface When { t: number; t_utc: string; t_local: string }
+export interface CheckIssue { blocking?: boolean; target_id: string | null; key: string; params: Record<string, string>; text: string }
+export interface CheckTarget { id: string; number: number; status: 'off' | 'imaged' | 'skipped'; reason: string | null; start: When | null; end: When | null; frames_done: number; frames_total: number }
+export interface CheckDoc {
+  plan_id: string; rev: number; night: string | null; blocking: CheckIssue[]; warnings: CheckIssue[]; targets: CheckTarget[]
+  dark: { start: When; end: When } | null; sky_checked: boolean; sky_note: { key: string; params?: Record<string, string>; text: string } | null
+  totals: { targets: number; frames: number; exposure_s: number }
+}
+export interface Problem { kind: 'read_only' | 'full' | 'busy' | 'stale' | 'running' | 'failed'; text: string }
 
 /** The one id of the plan the page makes by itself (a UUID, shaped as a random one). */
 export const FIRST_PLAN_ID = '5c1f7a52-0e9d-4a6b-9a4d-5b0b6f1c2e01'
@@ -21,7 +40,14 @@ const MIGRATED = 'plan-migrated'
 const OLD_PLAN = 'capture-plan'
 
 interface Wire { status: number; json: Record<string, unknown>; rev: number | null }
+/** One request; a write the box turned away for coming too fast (it keeps 10 writes a second for all plans) is asked again once, after a second. */
 async function call(method: string, path: string, body?: unknown, ifMatch?: number): Promise<Wire> {
+  const w = await callOnce(method, path, body, ifMatch)
+  if (w.status !== 429 || method === 'GET') return w
+  await new Promise((ok) => window.setTimeout(ok, 1100))
+  return callOnce(method, path, body, ifMatch)
+}
+async function callOnce(method: string, path: string, body?: unknown, ifMatch?: number): Promise<Wire> {
   const headers: Record<string, string> = {}
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   if (ifMatch != null) headers['If-Match'] = `"${ifMatch}"`
@@ -40,12 +66,13 @@ function problem(w: Wire): Problem {
   if (key === 'error.plan.too_many_targets') return { kind: 'full', text }
   if (w.status === 429) return { kind: 'busy', text }
   if (key === 'error.sky.stale') return { kind: 'stale', text }
+  if (key === 'error.plan.running') return { kind: 'running', text }
   return { kind: 'failed', text }
 }
 
 // ------------------------------------------------------------------ the store
-interface State { loaded: boolean; plans: PlanSummary[]; active: string | null; doc: PlanDoc | null; selected: string | null }
-let state: State = { loaded: false, plans: [], active: null, doc: null, selected: null }
+interface State { loaded: boolean; plans: PlanSummary[]; active: string | null; doc: PlanDoc | null; selected: string | null; check: CheckDoc | null; conflict: boolean }
+let state: State = { loaded: false, plans: [], active: null, doc: null, selected: null, check: null, conflict: false }
 const listeners = new Set<() => void>()
 const set = (p: Partial<State>) => { state = { ...state, ...p }; listeners.forEach((f) => f()) }
 const subscribe = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f) } }
@@ -61,7 +88,7 @@ export async function refreshPlans(): Promise<void> {
     const d = await call('GET', `/${encodeURIComponent(active)}`)
     if (ok(d)) doc = { ...(d.json as unknown as PlanDoc), rev: d.rev ?? Number(d.json.rev ?? 0) }
   }
-  set({ loaded: true, plans, active, doc })
+  set({ loaded: true, plans, active, doc, conflict: false })
 }
 
 /** The migration, once: no plan on the box and the old device setting exists. A lock keeps two tabs of one browser from both asking; the fixed id keeps two devices from both making it. */
@@ -95,10 +122,18 @@ export function startPlans(): void {
   void loadDeviceSettings([OLD_PLAN, MIGRATED]).then(refreshPlans).then(migrate).catch(() => { started = false })
 }
 
-export function usePlans(): State & { target: { id: string; object: PlanObject } | null } {
-  const s = useSyncExternalStore(subscribe, () => state)
-  return { ...s, target: targetOf(s) }
+/** A Plan panel was drawn: the plans are read again (another device or page may have changed them since the page first read them). */
+export function showPlans(): void {
+  if (!started) startPlans()
+  else void refreshPlans()
 }
+
+export function usePlans(): State & { target: { id: string; object: PlanObject } | null; running: string | null } {
+  const s = useSyncExternalStore(subscribe, () => state)
+  return { ...s, target: targetOf(s), running: s.plans.find((p) => p.id === s.active)?.running_run_id ?? null }
+}
+/** Chooses a target of the plan (the Target form's, the Plan list's, the card's): the one selected stays until another is chosen. */
+export function selectTarget(id: string | null): void { set({ selected: id }) }
 /** The Target form's selected target: the one chosen (a chooser comes with U3), else the plan's first. null: the plan has none, or there is no plan. */
 export function targetOf(s: State = state): PlanTargetDoc | null {
   const ts = s.doc?.form.targets ?? []
@@ -154,4 +189,169 @@ export async function undoUse(done: Done): Promise<Problem | null> {
   set({ doc: { ...(w.json as unknown as PlanDoc), rev: w.rev ?? Number(w.json.rev ?? 0) }, selected: state.selected })
   void refreshPlans()
   return null
+}
+
+// ------------------------------------------------------------------ the edits of the Plan workspace (U2)
+// Every edit is one `PUT /api/plans/{id}` of the whole form with the revision the page read (`If-Match`). A stale revision changes nothing: the page says so and
+// offers to read the plan again (`conflict`); it never writes over the other device's change by itself. While a run of the plan is active the box refuses (`running`).
+export type Edit = { ok: true; before: PlanDoc; doc: PlanDoc } | { ok: false; problem: Problem }
+const bodyOf = (d: PlanDoc) => { const { rev: _r, tree: _t, ...b } = d as PlanDoc & { tree?: unknown }; void _r; void _t; return b }
+const freshDoc = (w: Wire): PlanDoc => ({ ...(w.json as unknown as PlanDoc), rev: w.rev ?? Number(w.json.rev ?? 0) })
+
+/** The plan list of the box without reading the active plan again (after an edit, whose answer is the plan). */
+async function refreshSummaries(): Promise<void> {
+  const w = await call('GET', '')
+  if (!ok(w)) return
+  set({ plans: (w.json.plans as PlanSummary[] | undefined) ?? [], active: typeof w.json.active === 'string' ? w.json.active : null })
+}
+
+/** Changes the active plan's form (and its name) in one request. */
+export async function editPlan(mutate: (form: PlanForm) => void, patch: { name?: string } = {}): Promise<Edit> {
+  const before = state.doc
+  if (!before) return { ok: false, problem: { kind: 'failed', text: t('plan.failed') } }
+  const form = structuredClone(before.form)
+  mutate(form)
+  const w = await call('PUT', `/${encodeURIComponent(before.id)}`, { ...bodyOf(before), ...patch, form }, before.rev)
+  if (ok(w)) { const doc = freshDoc(w); set({ doc, conflict: false }); void refreshSummaries(); return { ok: true, before, doc } }
+  const p = problem(w)
+  if (p.kind === 'stale') set({ conflict: true })
+  return { ok: false, problem: p }
+}
+
+/** Reads the plans again after a conflict: what the box has now replaces what the page showed. */
+export async function reloadPlans(): Promise<void> { await refreshPlans() }
+
+/** Puts the plan back as it was before an edit (Undo). */
+export async function restore(before: PlanDoc): Promise<Problem | null> {
+  const now = state.doc
+  if (!now || now.id !== before.id) return { kind: 'failed', text: t('plan.failed') }
+  const w = await call('PUT', `/${encodeURIComponent(before.id)}`, bodyOf(before), now.rev)
+  if (!ok(w)) { const p = problem(w); if (p.kind === 'stale') set({ conflict: true }); return p }
+  set({ doc: freshDoc(w), conflict: false })
+  void refreshSummaries()
+  return null
+}
+
+const clock = /^(\d{1,2})[:.h]?(\d{2})$/
+/** A time as the person typed it to `HH:MM`, or null when it is not a time of day. */
+export function parseClock(text: string): string | null {
+  const m = clock.exec(text.trim())
+  if (!m) return null
+  const h = Number(m[1]), mi = Number(m[2])
+  return h < 24 && mi < 60 ? `${String(h).padStart(2, '0')}:${String(mi).padStart(2, '0')}` : null
+}
+/** Where a clock time falls on the plan's night, which begins at noon: 01:30 belongs to the evening before (plan-workspace.md, (e)). */
+export const nightMinute = (hhmm: string): number => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m + (h < 12 ? 1440 : 0) }
+
+const find = (f: PlanForm, id: string) => f.targets.findIndex((x) => x.id === id)
+export const edits = {
+  move: (id: string, by: number) => (f: PlanForm) => { const i = find(f, id), j = i + by; if (i < 0 || j < 0 || j >= f.targets.length) return; const [x] = f.targets.splice(i, 1); f.targets.splice(j, 0, x) },
+  remove: (id: string) => (f: PlanForm) => { f.targets = f.targets.filter((x) => x.id !== id) },
+  enable: (id: string, on: boolean) => (f: PlanForm) => { const x = f.targets[find(f, id)]; if (x) x.enabled = on },
+  /** `null` takes the time away: the target starts when the one before it ends. */
+  start: (id: string, hhmm: string | null) => (f: PlanForm) => { const x = f.targets[find(f, id)]; if (x) x.start = hhmm ? { rule: 'at_time', at_local: hhmm } : { rule: 'asap', at_local: null } },
+  note: (id: string, note: string) => (f: PlanForm) => { const x = f.targets[find(f, id)]; if (x) x.note = note },
+  angle: (id: string, deg: number | null) => (f: PlanForm) => { const x = f.targets[find(f, id)]; if (x) x.framing = { ...(x.framing ?? {}), angle_deg: deg } },
+  /** The targets that have a time take the places of those that have one, in time order; the others stay where they are. */
+  sortByStart: () => (f: PlanForm) => {
+    const slots = f.targets.map((x, i) => (x.start?.rule === 'at_time' && x.start.at_local ? i : -1)).filter((i) => i >= 0)
+    const timed = slots.map((i) => f.targets[i]).sort((a, b) => nightMinute(a.start!.at_local!) - nightMinute(b.start!.at_local!))
+    slots.forEach((i, k) => { f.targets[i] = timed[k] })
+  },
+}
+/** Whether the start times go down along the plan's order (what *Sort by start time* fixes). */
+export function startsOutOfOrder(targets: PlanTargetDoc[]): boolean {
+  let last = -1
+  for (const x of targets) {
+    if (x.enabled === false || x.start?.rule !== 'at_time' || !x.start.at_local) continue
+    const m = nightMinute(x.start.at_local)
+    if (m < last) return true
+    last = m
+  }
+  return false
+}
+
+// ------------------------------------------------------------------ the plans themselves: switch, new, copy, rename, delete, import
+export async function switchPlan(id: string): Promise<Problem | null> {
+  const w = await call('PUT', '/active', { id })
+  if (!ok(w)) return problem(w)
+  set({ selected: null })
+  await refreshPlans()
+  return null
+}
+/** A new plan (empty, or a copy of the active one) becomes the active plan. */
+export async function createPlan(name: string, copyOf?: string): Promise<Problem | null> {
+  const w = await call('POST', '', { name, ...(copyOf ? { from_plan: copyOf } : {}) })
+  if (!ok(w)) return problem(w)
+  return switchPlan(String(w.json.id ?? ''))
+}
+export async function renamePlan(name: string): Promise<Problem | null> {
+  const r = await editPlan(() => undefined, { name })
+  return r.ok ? null : r.problem
+}
+/** Deletes the active plan (the box refuses while it runs); the answer is the plan, so *Undo* can post it back with its id. */
+export async function deletePlan(): Promise<{ doc: PlanDoc } | { problem: Problem }> {
+  const d = state.doc
+  if (!d) return { problem: { kind: 'failed', text: t('plan.failed') } }
+  const w = await call('DELETE', `/${encodeURIComponent(d.id)}`, undefined, d.rev)
+  if (!ok(w)) { const p = problem(w); if (p.kind === 'stale') set({ conflict: true }); return { problem: p } }
+  set({ selected: null })
+  await refreshPlans()
+  const next = state.plans[0]
+  if (next) await switchPlan(next.id)
+  return { doc: d }
+}
+export async function undoDelete(doc: PlanDoc): Promise<Problem | null> {
+  const w = await call('POST', '', { id: doc.id, name: doc.name, ...(doc.night !== undefined ? { night: doc.night } : {}), form: doc.form })
+  if (!ok(w) && w.status !== 409) return problem(w)
+  return switchPlan(doc.id)
+}
+/** A plan's own JSON (an export) becomes a new plan; `dry` only asks whether the box would take it. */
+export async function importPlan(text: string, dry = false): Promise<Problem | null> {
+  let body: unknown
+  try { body = JSON.parse(text) } catch { return { kind: 'failed', text: t('plan.import_bad') } }
+  const w = await call('POST', `/import${dry ? '?dry_run=true' : ''}`, body)
+  if (!ok(w)) return problem(w)
+  if (dry) return null
+  return typeof w.json.id === 'string' ? switchPlan(w.json.id) : null
+}
+
+// ------------------------------------------------------------------ the check
+let checkKey = ''
+/** Reads the plan's check when the plan (or whether a recording runs) is not the one it was read for: the structural checks always, the sky's while no recording runs. */
+export function ensureCheck(recording: boolean): void {
+  const d = state.doc
+  if (!d) { if (state.check) set({ check: null }); checkKey = ''; return }
+  const key = `${d.id}|${d.rev}|${recording}`
+  if (key === checkKey) return
+  checkKey = key
+  void call('GET', `/${encodeURIComponent(d.id)}/check`).then((w) => {
+    if (checkKey !== key || !ok(w)) return
+    const j = w.json as Partial<CheckDoc>
+    set({ check: { ...(j as CheckDoc), blocking: j.blocking ?? [], warnings: j.warnings ?? [], targets: j.targets ?? [] } })
+  })
+}
+export const checkIssues = (c: CheckDoc | null, targetId: string | null): CheckIssue[] => (c ? [...c.blocking.map((i) => ({ ...i, blocking: true })), ...c.warnings] : []).filter((i) => i.target_id === targetId)
+export const checkTarget = (c: CheckDoc | null, id: string): CheckTarget | null => c?.targets.find((x) => x.id === id) ?? null
+
+/** The check of the active plan, read again when the plan changes (or a recording starts or ends: the sky's part waits for it). */
+export function useCheck(recording: boolean): CheckDoc | null {
+  const s = useSyncExternalStore(subscribe, () => state)
+  const id = s.doc?.id, rev = s.doc?.rev
+  useEffect(() => { ensureCheck(recording) }, [id, rev, recording])
+  return s.check
+}
+
+/** The plan that was just deleted, for *Undo* (10 seconds). */
+let deleted: PlanDoc | null = null
+let deletedTimer = 0
+const deletedListeners = new Set<() => void>()
+export function rememberDeleted(doc: PlanDoc | null): void {
+  deleted = doc
+  window.clearTimeout(deletedTimer)
+  if (doc) deletedTimer = window.setTimeout(() => rememberDeleted(null), 10_000)
+  deletedListeners.forEach((f) => f())
+}
+export function useDeleted(): PlanDoc | null {
+  return useSyncExternalStore((f) => { deletedListeners.add(f); return () => { deletedListeners.delete(f) } }, () => deleted)
 }

@@ -1,0 +1,386 @@
+import { expect, Page, Route, test } from '@playwright/test'
+import { resetSimulators } from './reset'
+import { activePlan, cardFor, clearPlans, planWithTargets } from './plan-target'
+import { needArtifact, serveArtifact } from './skyview'
+
+// The Plan workspace (U2 of docs/project/deep-sky/plan-workspace.md): ds.plan_targets (the numbered list, reorder, remove, not-before times), the plan picker,
+// ds.target_card, the numbered targets and the path on the map, the If-Match conflict and the greyed states. Runs on the deep-sky server against the simulators.
+const json = (route: Route, status: number, body: unknown) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
+const panel = (page: Page, id: string) => page.locator(`[data-panel="ds.${id}"]`)
+const rows = (page: Page) => panel(page, 'plan_targets').getByTestId('plan-row')
+const names = async (page: Page) => (await rows(page).getByTestId('plan-pick').allInnerTexts()).map((x) => x.replace(/^\d+\s*/, '').replace(/\s*Off$/, '').trim())
+const planPut = (page: Page) => page.waitForRequest((r) => r.method() === 'PUT' && /\/api\/plans\/[0-9a-f-]{36}$/.test(r.url()))
+const NOW = Math.floor(Date.now() / 1000)
+const when = (hhmm: string, t: number) => ({ t, t_utc: '', t_local: hhmm })
+const issue = (target_id: string | null, key: string, params: Record<string, string>, text: string, blocking = false) => ({ blocking, target_id, key, params, text })
+
+/** The check as the box answers it with the sky: a window for every target, and the issues the test gives. */
+async function stubCheck(page: Page, issues: (targets: { id: string }[]) => { blocking: unknown[]; warnings: unknown[] } = () => ({ blocking: [], warnings: [] })) {
+  await page.route(/\/api\/plans\/[0-9a-f-]{36}\/check/, async (route) => {
+    const id = /plans\/([0-9a-f-]{36})\/check/.exec(route.request().url())![1]
+    const plan = await (await page.request.get(`/api/plans/${id}`)).json()
+    const ts: { id: string }[] = plan.form.targets
+    const found = issues(ts)
+    await json(route, 200, {
+      plan_id: id, rev: plan.rev, night: '2026-12-21', blocking: found.blocking, warnings: found.warnings, timeline: [], dark: null, sky_checked: true, sky_note: null,
+      targets: ts.map((x, i) => ({ id: x.id, number: i + 1, status: 'imaged', reason: 'done', start: when(`2${i}:00`, NOW - 7200 + i * 3600), end: when(`2${i}:40`, NOW - 7200 + i * 3600 + 2400), frames_done: 20, frames_total: 20 })),
+      totals: { targets: ts.length, frames: 20 * ts.length, exposure_s: 2400 * ts.length },
+    })
+  })
+}
+
+test.beforeEach(async ({ page }, info) => {
+  test.skip(info.project.name.includes('phone') && !/phone/i.test(info.title), 'a phone only reads the plan: see the phone test')
+  await page.goto('/')
+  await resetSimulators(page)
+  await clearPlans(page)
+  await page.request.put('/api/site', { data: { latitude: 40, longitude: -105 } })
+  await page.request.put('/api/box', { data: { mode: 'deepsky' } })
+})
+test.afterEach(async ({ page }, info) => {
+  if (info.project.name.includes('phone') && !/phone/i.test(info.title)) return
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+  await clearPlans(page)
+  await page.request.put('/api/box', { data: { mode: 'solar' } })
+})
+
+test('the list is the plan in order, numbered; a row menu moves a target and writes the whole form with If-Match; Remove asks nothing and Undo puts it back', async ({ page }) => {
+  const { plan } = await planWithTargets(page, ['Alpha Field', 'Beta Field', 'Gamma Field'])
+  await stubCheck(page)
+  await page.goto('/#/plan')
+  await expect(rows(page)).toHaveCount(3)
+  expect(await names(page)).toEqual(['Alpha Field', 'Beta Field', 'Gamma Field'])
+  await expect(rows(page).first().locator('.plan-num')).toHaveText('1')
+  await expect(rows(page).nth(1).getByTestId('plan-window')).toHaveText('21:00 to 21:40')
+  const rev = (await activePlan(page)).rev
+
+  // Move up on the second row: one PUT of the whole form with the revision that was read
+  const put = planPut(page)
+  await rows(page).nth(1).getByTestId('plan-row-menu').click()
+  await page.getByTestId('plan-up').click()
+  const req = await put
+  expect(req.headers()['if-match']).toBe(`"${rev}"`)
+  expect(req.postDataJSON().form.targets.map((x: { object: { name: string } }) => x.object.name)).toEqual(['Beta Field', 'Alpha Field', 'Gamma Field'])
+  await expect.poll(() => names(page)).toEqual(['Beta Field', 'Alpha Field', 'Gamma Field'])
+  expect((await activePlan(page)).form.targets.map((x: { object: { name: string } }) => x.object.name)).toEqual(['Beta Field', 'Alpha Field', 'Gamma Field'])
+  // the first row cannot go further up, the last cannot go down
+  await rows(page).first().getByTestId('plan-row-menu').click()
+  await expect(page.getByTestId('plan-up')).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await rows(page).last().getByTestId('plan-row-menu').click()
+  await expect(page.getByTestId('plan-down')).toBeDisabled()
+  await page.keyboard.press('Escape')
+
+  // Turn off: the row stays, struck through and marked Off
+  await rows(page).nth(1).getByTestId('plan-row-menu').click()
+  await page.getByTestId('plan-toggle').click()
+  await expect(rows(page).nth(1)).toHaveAttribute('data-off', '')
+  await expect.poll(async () => (await activePlan(page)).form.targets[1].enabled).toBe(false)
+
+  // Remove: gone at once, with Undo for 10 seconds
+  await rows(page).first().getByTestId('plan-row-menu').click()
+  await page.getByTestId('plan-remove').click()
+  await expect(rows(page)).toHaveCount(2)
+  await expect(page.getByTestId('plan-removed')).toContainText('Beta Field was removed from Orion night.')
+  await page.getByTestId('plan-undo-remove').click()
+  await expect(rows(page)).toHaveCount(3)
+  expect(await names(page)).toEqual(['Beta Field', 'Alpha Field', 'Gamma Field'])
+  expect((await activePlan(page)).id).toBe(plan)
+})
+
+test('a start time is a not-before field: it is written as at_time, an empty field puts it back to at once, and a bad time is refused where it is typed', async ({ page }) => {
+  await planWithTargets(page, ['Alpha Field', 'Beta Field'])
+  await page.goto('/#/plan')
+  const field = rows(page).nth(1).getByTestId('plan-start')
+  await expect(field).toHaveAttribute('placeholder', 'at once')
+  // nothing is sent for a bad time
+  const sent: string[] = []
+  page.on('request', (r) => { if (r.method() === 'PUT' && /\/api\/plans\/[0-9a-f-]{36}$/.test(r.url())) sent.push(r.url()) })
+  await field.fill('25:99')
+  await field.blur()
+  await expect(rows(page).nth(1)).toContainText('A time is written HH:MM')
+  expect(sent).toEqual([])
+  // a good time
+  const put = planPut(page)
+  await field.fill('2330')
+  await field.blur()
+  const body = (await put).postDataJSON()
+  expect(body.form.targets[1].start).toEqual({ rule: 'at_time', at_local: '23:30' })
+  await expect(field).toHaveValue('23:30')
+  await expect(page.getByTestId('plan-starts-note')).toContainText('Start times need the new run (coming soon)')
+  expect((await activePlan(page)).form.targets[1].start).toEqual({ rule: 'at_time', at_local: '23:30' })
+  // an earlier time on the next target: the list says they go down, and Sort by start time puts them in order
+  const first = rows(page).first().getByTestId('plan-start')
+  await first.fill('23:50'); await first.blur()
+  await expect(page.getByTestId('plan-order-note')).toBeVisible()
+  await rows(page).first().getByTestId('plan-row-menu').click()
+  await page.getByTestId('plan-sort').click()
+  await expect.poll(() => names(page)).toEqual(['Beta Field', 'Alpha Field'])
+  await expect(page.getByTestId('plan-order-note')).toHaveCount(0)
+  // an empty field: at once again
+  const second = rows(page).nth(1).getByTestId('plan-start')
+  await second.fill(''); await second.blur()
+  await expect.poll(async () => (await activePlan(page)).form.targets[1].start).toEqual({ rule: 'asap', at_local: null })
+})
+
+test('a change on another device is not written over: the page says so and offers to read the plan again', async ({ page }) => {
+  const { plan } = await planWithTargets(page, ['Alpha Field', 'Beta Field'])
+  await page.goto('/#/plan')
+  await expect(rows(page)).toHaveCount(2)
+  // the other device renames the plan and drops Beta
+  const cur = await activePlan(page)
+  const other = await page.request.put(`/api/plans/${plan}`, { data: { name: 'Changed elsewhere', form: { ...cur.form, targets: cur.form.targets.slice(0, 1) } }, headers: { 'If-Match': `"${cur.rev}"` } })
+  expect(other.status()).toBe(200)
+  const put = planPut(page)
+  await rows(page).first().getByTestId('plan-row-menu').click()
+  await page.getByTestId('plan-down').click()
+  expect((await put).headers()['if-match']).toBe(`"${cur.rev}"`)
+  await expect(panel(page, 'plan_targets').getByTestId('plan-conflict')).toContainText('changed on another device')
+  // nothing of ours was kept, and the rows are greyed until it is read again
+  expect((await activePlan(page)).name).toBe('Changed elsewhere')
+  await expect(rows(page).first().getByTestId('plan-start')).toBeDisabled()
+  await page.getByTestId('plan-reload').click()
+  await expect(page.getByTestId('plan-conflict')).toHaveCount(0)
+  await expect(rows(page)).toHaveCount(1)
+  await expect(page.getByTestId('plan-name')).toHaveText('Plan: Changed elsewhere')
+  await expect(rows(page).first().getByTestId('plan-start')).toBeEnabled()
+})
+
+test('the plan picker makes, switches, duplicates, renames, exports, imports and deletes plans; delete asks first and has Undo', async ({ page }) => {
+  const { plan } = await planWithTargets(page, ['Alpha Field', 'Beta Field'])
+  await page.goto('/#/plan')
+  const picker = page.getByTestId('plan-picker')
+  await expect(picker).toHaveText(/Plan: Orion night/)
+  await expect(page.getByTestId('plan-night')).toContainText('Tonight')
+
+  // a new plan
+  await picker.click()
+  await page.getByTestId('plan-new').click()
+  const post = page.waitForRequest((r) => r.method() === 'POST' && /\/api\/plans$/.test(r.url()))
+  await page.getByTestId('plan-name-input').fill('Second night')
+  await page.getByTestId('plan-name-ok').click()
+  expect((await post).postDataJSON()).toMatchObject({ name: 'Second night' })
+  await expect(picker).toHaveText(/Plan: Second night/)
+  await expect(page.getByTestId('plan-empty')).toBeVisible()
+
+  // switch back
+  await picker.click()
+  await expect(page.getByTestId('plan-switch')).toHaveCount(2)
+  const sw = page.waitForRequest((r) => r.method() === 'PUT' && r.url().endsWith('/api/plans/active'))
+  await page.locator(`[data-testid="plan-switch"][data-plan="${plan}"]`).click()
+  expect((await sw).postDataJSON()).toEqual({ id: plan })
+  await expect(picker).toHaveText(/Plan: Orion night/)
+  await expect(rows(page)).toHaveCount(2)
+
+  // rename (If-Match, the whole plan)
+  await picker.click()
+  await page.getByTestId('plan-rename').click()
+  const rev = (await activePlan(page)).rev
+  const put = planPut(page)
+  await page.getByTestId('plan-name-input').fill('Orion, renamed')
+  await page.getByTestId('plan-name-ok').click()
+  const r = await put
+  expect(r.headers()['if-match']).toBe(`"${rev}"`)
+  expect(r.postDataJSON().name).toBe('Orion, renamed')
+  await expect(picker).toHaveText(/Orion, renamed/)
+
+  // duplicate: a copy of the plan, active
+  await picker.click()
+  const dup = page.waitForRequest((r) => r.method() === 'POST' && /\/api\/plans$/.test(r.url()))
+  await page.getByTestId('plan-copy').click()
+  expect((await dup).postDataJSON()).toEqual({ name: 'Orion, renamed (copy)', from_plan: plan })
+  await expect(picker).toHaveText(/Orion, renamed \(copy\)/)
+  await expect(rows(page)).toHaveCount(2)
+
+  // export is the box's own file; import reads one back as a new plan
+  await picker.click()
+  await expect(page.getByTestId('plan-export')).toHaveAttribute('href', /\/api\/plans\/[0-9a-f-]{36}\/export\?format=json$/)
+  const exported = await (await page.request.get((await page.getByTestId('plan-export').getAttribute('href'))!)).text()
+  const imp = page.waitForRequest((r) => r.method() === 'POST' && /\/api\/plans\/import$/.test(r.url()))
+  await page.getByTestId('plan-import-file').setInputFiles({ name: 'plan.json', mimeType: 'application/json', buffer: Buffer.from(exported) })
+  expect((await imp).postDataJSON().kind).toBe('skyctl.sequence')
+  await expect.poll(async () => (await (await page.request.get('/api/plans')).json()).plans.length).toBe(4)
+  await expect(page.getByTestId('plan-picker-pop')).toHaveCount(0)
+
+  // a file that is not a plan is refused in words, and nothing is added
+  await picker.click()
+  await page.getByTestId('plan-import-file').setInputFiles({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('not json') })
+  await expect(page.getByTestId('plan-picker-pop')).toContainText('This file is not a SkyCtl plan.')
+  await page.keyboard.press('Escape')
+
+  // delete asks, names the plan and its targets, and sends nothing until it is confirmed
+  const sent: string[] = []
+  page.on('request', (q) => { if (q.method() === 'DELETE') sent.push(q.url()) })
+  await picker.click()
+  await page.getByTestId('plan-delete').click()
+  await expect(page.getByTestId('plan-delete-ask')).toContainText('Delete')
+  await expect(page.getByTestId('plan-delete-ask')).toContainText('2 targets')
+  expect(sent).toEqual([])
+  const del = page.waitForRequest((q) => q.method() === 'DELETE')
+  const before = (await activePlan(page)).id
+  await page.getByTestId('plan-delete-yes').click()
+  expect((await del).url()).toContain(before)
+  await expect(page.getByTestId('plan-deleted')).toBeVisible()
+  await expect.poll(async () => (await (await page.request.get('/api/plans')).json()).plans.length).toBe(3)
+  await page.getByTestId('plan-undo-delete').click()
+  await expect.poll(async () => (await (await page.request.get('/api/plans')).json()).plans.length).toBe(4)
+  await expect.poll(async () => (await activePlan(page))?.id).toBe(before)
+})
+
+test('the target card shows the plan\'s place, the altitude curve and the check\'s words, and edits the note and the angle with If-Match', async ({ page }) => {
+  const { ids } = await planWithTargets(page, ['Alpha Field', 'Beta Field'])
+  await cardFor(page, ids[1], 'Beta Field')
+  await stubCheck(page, (ts) => ({
+    blocking: [],
+    warnings: ts.length < 2 ? [] : [issue(ts[1].id, 'plan.check.short_window.dawn', { target: 'Beta Field', minutes: '40', frames: '12', total: '20' }, 'Beta Field gets 40 minutes before dawn: 12 of 20 frames.')],
+  }))
+  await page.goto('/#/plan')
+  await expect(panel(page, 'target_card').getByTestId('plan-card-empty')).toBeVisible()
+  await rows(page).nth(1).getByTestId('plan-pick').click()
+  const card = panel(page, 'target_card')
+  await expect(card.getByTestId('plan-card')).toHaveAttribute('data-in-plan', '')
+  await expect(card.getByTestId('plan-card-position')).toHaveText('Target 2 of 2 in Orion night')
+  await expect(card.getByTestId('plan-curve')).toBeVisible()
+  await expect(card.getByTestId('plan-curve-band')).toBeVisible()
+  await expect(card.getByTestId('plan-curve-now')).toBeAttached()
+  await expect(card.getByTestId('plan-card-window')).toHaveText('21:00 to 21:40')
+  // the check's own message, from its key and parameters, in the card and as a count in the list
+  await expect(card.getByTestId('plan-card-issues')).toContainText('Beta Field gets 40 minutes before dawn: 12 of 20 frames.')
+  await expect(rows(page).nth(1).getByTestId('plan-issue-count')).toHaveText('1 warning')
+  await expect(rows(page).first().getByTestId('plan-issue-count')).toHaveCount(0)
+
+  // the note and the sky angle are one PUT each, with the revision read
+  const rev = (await activePlan(page)).rev
+  let put = planPut(page)
+  await card.getByTestId('plan-card-note').fill('Needs the roof clear')
+  await card.getByTestId('plan-card-note').blur()
+  let req = await put
+  expect(req.headers()['if-match']).toBe(`"${rev}"`)
+  expect(req.postDataJSON().form.targets[1].note).toBe('Needs the roof clear')
+  put = planPut(page)
+  await card.getByTestId('plan-angle-more').click()
+  req = await put
+  expect(req.postDataJSON().form.targets[1].framing.angle_deg).toBe(1)
+  await expect(card.getByTestId('plan-card-angle')).toHaveValue('1')
+  put = planPut(page)
+  await card.getByTestId('plan-card-angle').fill('92.5')
+  await card.getByTestId('plan-card-angle').blur()
+  expect((await put).postDataJSON().form.targets[1].framing.angle_deg).toBe(92.5)
+
+  // Edit in Sequence makes it the Target form's target
+  await card.getByTestId('plan-edit-seq').click()
+  await expect(panel(page, 'target_form').getByTestId('ds-current-target')).toContainText('Target: Beta Field')
+  await page.getByTestId('ds-nav-plan').click()
+  await expect(card.getByTestId('plan-card-position')).toHaveText('Target 2 of 2 in Orion night')
+  // Remove from plan
+  await card.getByTestId('plan-card-remove').click()
+  await expect(rows(page)).toHaveCount(1)
+  await expect(card.getByTestId('plan-card-empty')).toBeVisible()
+  await expect.poll(async () => (await activePlan(page)).form.targets.length).toBe(1)
+})
+
+test('the check\'s message is shown in the page\'s language from its key', async ({ page }) => {
+  const { ids } = await planWithTargets(page, ['Alpha Field'])
+  await cardFor(page, ids[0], 'Alpha Field')
+  await stubCheck(page, (ts) => ({
+    blocking: ts.length < 1 ? [] : [issue(ts[0].id, 'plan.check.never_up', { target: 'Alpha Field', alt: '30', date: '2026-12-21' }, 'Alpha Field never rises above 30 degrees in the night of 2026-12-21.', true)],
+    warnings: [],
+  }))
+  await page.evaluate(() => localStorage.setItem('rf-lang', 'fr'))
+  await page.goto('/#/plan')
+  await page.reload()
+  await rows(page).first().getByTestId('plan-pick').click()
+  const text = await panel(page, 'target_card').getByTestId('plan-card-issues').innerText()
+  expect(text).not.toContain('never rises')
+  expect(text).toContain('Alpha Field')
+  await page.evaluate(() => localStorage.removeItem('rf-lang'))
+})
+
+test('an object that is not in the plan gets Use as target and Add to plan on the card, and adding it numbers it last', async ({ page }) => {
+  const { ids } = await planWithTargets(page, ['Alpha Field'])
+  const extra = await (async () => {
+    const rev = (await (await page.request.get('/api/sky/user-objects')).json()).rev
+    const r = await page.request.post('/api/sky/user-objects', { data: { name: 'Delta Field', ra_deg: 200, dec_deg: 10, epoch: 'j2000', kind: 'galaxy' }, headers: { 'If-Match': `"${rev}"` } })
+    return (await r.json()).object.id as string
+  })()
+  void ids
+  await cardFor(page, extra, 'Delta Field')
+  await page.goto('/#/plan')
+  await page.evaluate((id) => { location.hash = `#sky/${encodeURIComponent(id)}` }, extra)
+  await expect(page.getByTestId('plan-add-to-plan')).toBeVisible()
+  await page.getByTestId('plan-add-to-plan').click()
+  await expect(page.getByTestId('plan-ack')).toContainText('Delta Field was added to Orion night')
+  await page.goto('/#/plan')
+  await expect.poll(() => names(page)).toEqual(['Alpha Field', 'Delta Field'])
+})
+
+test('while a run of the plan is active the plan is greyed with the reason, and the box\'s refusal is shown in words', async ({ page }) => {
+  const { plan } = await planWithTargets(page, ['Alpha Field', 'Beta Field'])
+  await page.route(/\/api\/plans$/, async (route) => {
+    const r = await route.fetch()
+    const body = await r.json()
+    body.plans = body.plans.map((p: { id: string }) => (p.id === plan ? { ...p, running_run_id: 'run-1' } : p))
+    await route.fulfill({ response: r, json: body })
+  })
+  await page.goto('/#/plan')
+  await expect(rows(page)).toHaveCount(2)
+  await expect(rows(page).first().getByTestId('plan-start')).toBeDisabled()
+  await expect(page.getByTestId('plan-list-why')).toContainText('A run of this plan is going. Change it through the run.')
+  await rows(page).first().getByTestId('plan-row-menu').click()
+  await expect(page.getByTestId('plan-remove')).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await page.getByTestId('plan-picker').click()
+  await expect(page.getByTestId('plan-delete')).toBeDisabled()
+  await expect(page.getByTestId('plan-rename')).toBeDisabled()
+})
+
+test('a recording does not stop plan edits; the check says its sky part waits', async ({ page }) => {
+  await planWithTargets(page, ['Alpha Field'])
+  await page.route(/\/api\/plans\/[0-9a-f-]{36}\/check/, async (route) => {
+    const r = await route.fetch()
+    const body = await r.json()
+    await route.fulfill({ response: r, json: { ...body, sky_checked: false, sky_note: { key: 'plan.check.sky_waits_for_recording', params: {}, text: 'The times and the sky checks are worked out again when the recording ends.' } } })
+  })
+  await page.goto('/#/plan')
+  await expect(page.getByTestId('plan-sky-note')).toContainText('worked out again when the recording ends')
+  await expect(rows(page).first().getByTestId('plan-start')).toBeEnabled()
+})
+
+test('a phone reads the plan: the list is in More, with its reason, and nothing can be changed', async ({ page }, info) => {
+  test.skip(!info.project.name.includes('phone'), 'a phone only')
+  await planWithTargets(page, ['Alpha Field', 'Beta Field'])
+  await page.goto('/')
+  await page.getByTestId('ds-nav-more').click()
+  await page.getByTestId('phone-more').getByRole('button', { name: 'Plan', exact: true }).click()
+  await expect(rows(page)).toHaveCount(2)
+  await expect(page.getByTestId('plan-phone-note')).toContainText('Plans are edited on a tablet or a computer.')
+  await expect(rows(page).first().getByTestId('plan-start')).toBeDisabled()
+  await expect(page.getByTestId('plan-list-why')).toContainText('A phone only reads the plan.')
+  await rows(page).first().getByTestId('plan-row-menu').click()
+  await expect(page.getByTestId('plan-remove')).toBeDisabled()
+  await expect(page.getByTestId('plan-add-search')).toHaveCount(0)
+})
+
+test.describe('with the sky drawn', () => {
+  test.setTimeout(120_000)
+  test.beforeEach(async ({ page }, info) => { test.skip(info.project.name.includes('phone'), 'a phone shows the map under More'); needArtifact(); await serveArtifact(page) })
+
+  test('the plan\'s targets are drawn on the map in plan order, and the order follows a move; a tap on a plan target selects its row and the card', async ({ page }) => {
+    const { ids } = await planWithTargets(page, ['Alpha Field', 'Beta Field', 'Gamma Field'])
+    await cardFor(page, ids[1], 'Beta Field')
+    await page.goto('/#/plan')
+    const map = panel(page, 'framing').getByTestId('sky-map')
+    await expect(map).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
+    await expect(map).toHaveAttribute('data-list', ids.join(' '))
+    await expect(panel(page, 'framing').getByTestId('ds-map-plan')).toHaveAttribute('data-view', 'plan')
+    // Move the third target to the top: the map is told the new order
+    await rows(page).nth(2).getByTestId('plan-row-menu').click(); await page.getByTestId('plan-up').click()
+    await rows(page).nth(1).getByTestId('plan-row-menu').click(); await page.getByTestId('plan-up').click()
+    await expect(map).toHaveAttribute('data-list', [ids[2], ids[0], ids[1]].join(' '))
+    // a tap on a plan target (the map's own suggestion) selects its row and opens the card
+    await page.locator('sky-view').evaluate((e, host_id) => e.dispatchEvent(new CustomEvent('sky-tap', { detail: { host_id } })), ids[1])
+    await expect(rows(page).nth(2)).toHaveAttribute('aria-current', 'true')
+    await expect(panel(page, 'target_card').getByTestId('plan-card-position')).toHaveText('Target 3 of 3 in Orion night')
+    // nothing was sent to the mount
+  })
+})

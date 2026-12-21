@@ -3,7 +3,7 @@ import { Term } from '../components/Term'
 import { useRef, useState } from 'react'
 import { t } from '../i18n'
 import { PanelBody, PanelMenu, summaryOf, type MenuItem } from './PanelFrame'
-import { mapOnlyFoot, panelById, toolbarFor } from './registry'
+import { mapOnlyFoot, panelById, toolbarFor, toolbarSlotFor } from './registry'
 import { resolve, rightRange, type LayoutApi, type Placed } from './layout'
 import type { PanelCtx, PlaceId, Region } from './types'
 
@@ -28,6 +28,7 @@ export function Workspace({ place, ctx, layout }: { place: PlaceId; ctx: Ctx; la
   const hidden = placed.filter((p) => p.hidden)
   const floating = shown.filter((p) => p.region === 'float')
   const tools = toolbarFor(place)
+  const Slot = toolbarSlotFor(place)
   // the right region beside the main area: its width is a layout setting with twins in the menu; a workspace may hide it (*Map only*)
   const beside = ctx.size !== 'phone' && !(ctx.size === 'tablet' && ctx.orientation === 'portrait')
   const range = rightRange(place, ctx.size)
@@ -114,10 +115,11 @@ export function Workspace({ place, ctx, layout }: { place: PlaceId; ctx: Ctx; la
   const footSpec = footId ? panelById(footId) : undefined
   return (
     <div className="ws">
-      {tools.length > 0 && (
+      {(tools.length > 0 || Slot) && (
         <div className="ws-tools" role="toolbar" aria-label={t('shell.toolbar')} data-scrolls="">
+          {Slot && <Slot />}
           {tools.map((k) => <button key={k} type="button" disabled aria-describedby="ws-tools-why">{t(k)}</button>)}
-          <span id="ws-tools-why" className="hint-text" data-why="">{t('shell.coming_soon')}</span>
+          {tools.length > 0 && <span id="ws-tools-why" className="hint-text" data-why="">{t('shell.coming_soon')}</span>}
         </div>
       )}
       <div ref={docks} className={`ws-docks${right.length && !mapOnly ? '' : ' one'}`} data-map-only={mapOnly ? '' : undefined}

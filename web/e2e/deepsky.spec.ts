@@ -51,7 +51,7 @@ test('the screen is fixed in every place, at phone, tablet and laptop sizes, in 
 test('each workspace has its panels, and a placeholder says what will be there', async ({ page }, info) => {
   test.skip(info.project.name.includes('phone'), 'the phone has destinations, not workspaces')
   for (const [ws, ids] of Object.entries({
-    plan: ['framing', 'target_planner', 'target_card', 'tonight'], frame: ['framing', 'framing_numbers', 'last_solve', 'mount', 'rotator'],
+    plan: ['framing', 'plan_targets', 'target_planner', 'target_card', 'tonight'], frame: ['framing', 'framing_numbers', 'last_solve', 'mount', 'rotator'],
     sequence: ['framing', 'target_form', 'run_state', 'flip'], monitor: ['live_view', 'run_state', 'guiding', 'flip', 'image_history'],
     review: ['library', 'viewer', 'session_report', 'storage'], equipment: ['devices', 'optics', 'calibration', 'polar'], logs: ['journal', 'guide_log', 'mount_log', 'audit'],
   })) {

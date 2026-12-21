@@ -82,7 +82,7 @@ Sizes from [sizes.md](sizes.md); the workspace is the width right of the rail (1
 * `SkySheet.tsx` keeps what is the sheet's own: the head and search, the object card, the recents, the Stop strip, the panel heights (`peek`, `half`, `full`) and the `covered` measure. It draws `<SkyMapView view="sheet" ...>` for the map and its tools; the props replace the state it holds today (`mapApi`, layer choice, time offset, width bus, framed).
 * Its behaviour, its test ids (`sky-map`, `sky-tools`, `sky-frame`, `sky-time`, ...) and its tour anchors (`sky-layers`, `sky-time`, `sky-panel`) do not change; the solar screens' specs and `tour.spec.ts` pass unchanged. A panel instance uses the same test ids inside its panel region.
 * On the deep-sky screen the sheet still opens from the Target form's *Find target* and from the Mount panel's sky row until [Q7](#open-questions-for-the-owner) is answered.
-* Until `ds.target_card` is built, Plan's target card shows the sheet's object card (visibility, Framing block, *Add to list*, Go to); *Add to plan* waits for the walk-through's decisions 2 and 3 (an explicit *Use as target*; lists as plans), which this design does not take.
+* `ds.target_card` is built (U2): Plan's card is its own panel in the right column (the sheet's object card with the altitude curve and the target's place in the plan), and the plan's targets are numbered on the map with the path. On a phone, which has no column, the card stays on the map, read only.
 
 ## Selection across panels
 
