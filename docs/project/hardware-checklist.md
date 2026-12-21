@@ -445,6 +445,19 @@ Two cameras of ONE maker in one process (two ZWO cameras through libasi, opened 
 
 On a box with Tailscale signed in and HTTPS certificates still off in the tailnet: the "HTTPS is off" block shows `<machine name>.<tailnet>.ts.net` exactly as `tailscale status` shows it for the machine. With a host name you chose (not `raspberrypi`), it says SkyCtl cannot rename it and lists the Tailscale admin console (Machines, Edit machine name) and `hostnamectl`; with a stock host name, it offers Settings, Box, Network name. Change the machine name in the admin console and press Check again: the shown name follows. Turn HTTPS on and confirm the certificate is for that name. Tested on simulators and a stand-in `tailscale` only.
 
+## Secure address (ADR 0085; nothing built, the checks are listed so they are not forgotten)
+
+| Check | How | Why |
+| --- | --- | --- |
+| A Home Screen icon made from an https address is fast | On an iPhone, open a Tailscale https address (or later the Secure address), add it to the Home Screen, open the icon, open the sky map | The WebKit rule is on the scheme; unverified for an icon |
+| A QR-scanned https address is fast | Scan a QR code of the https address with the camera, open it, open the map | A QR code is probably a navigation the person started; unverified on iOS |
+| A self-signed exception is fast | Facts only: an https page with a certificate the person clicked through | Settles whether a bypassed certificate error is a secure context; not a product path |
+| A Home Screen icon from an http address is still slow | Same, from `http://<name>.local:8080` | Expected slow; one minute |
+| The hotspot's name resolves with and without mobile data | A phone on the box's hotspot, once with mobile data on and once off, open the box's name | The hotspot's own-names DNS (ADR 0081 addendum) |
+| iOS uses the box's DNS on a Wi-Fi with no router | Same, with mobile data off | iOS may ignore a DNS server on a network without a default route; the riskiest point |
+| The captive-portal sheet | Join the hotspot and watch for the sheet and for "No Internet Connection" | The box refuses `captive.apple.com`, never spoofs it |
+| The home router's DNS rebinding protection | From the home Wi-Fi, resolve a public name that points at a private address (the Secure address once it exists) | Some routers block it; the page falls back to http |
+
 ## Measurements wanted for 1.0 (field day; [#90](https://github.com/skyctl-space/skyctl/issues/90), [#227](https://github.com/skyctl-space/skyctl/issues/227))
 
 - [ ] **The stacker while the camera streams ([#90](https://github.com/skyctl-space/skyctl/issues/90)).** On a Pi 5, stack the same 100-frame burst twice: once with the camera closed and once with it open and streaming at full rate. Use `scripts/analysis/stack_telemetry.py` for both and keep the output. Earlier numbers (a 1944x1472 burst): about 5 s closed against 7.2 to 7.9 s streaming, with the stacker pinned to cores 2 and 3 and the recorder to cores 0 and 1. Try the ideas in the issue one at a time: memory-bandwidth contention (compare with a smaller frame), the camera and the drive both interrupting core 0 (move one to another core and read `/proc/interrupts` before and after), and the stacker's cache use. Pass: the cause is named with a number (the time of each run, the cores' load, the interrupts' split) and a change that brings the streaming run close to the closed one, or a written reason that it cannot. Fail: a change made without the telemetry to show it helped.

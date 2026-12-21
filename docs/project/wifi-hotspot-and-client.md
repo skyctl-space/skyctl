@@ -166,6 +166,8 @@ What the design does on one radio, from those facts:
   profile made by netplan (Ubuntu) or living under `/run` is shown read-only with its reason ("made by netplan: change it there"); a
   computer where NetworkManager does not manage Wi-Fi gets the whole section read-only.
 
+**Addendum (2026-12-21): the box's own names (ADR 0085).** The `port=0` and "no DNS server sent" above hold while the Secure address is off. With it on, the same `dnsmasq` answers DNS for the box's own names only (`<id>.<dedicated-domain>`, its IP-encoding names, the box's `.local` name) with `10.42.0.1`, refuses every other query (also `captive.apple.com`, which is never spoofed), has no upstream (`no-resolv`, no `server=`), and DHCP option 6 points at the box; option 3 stays empty and the forwarding drop stays, so there is still no routing. Unverified: whether iOS uses a DNS server on a Wi-Fi without a router, how a phone with mobile data behaves, and the captive-portal sheet (hardware-checklist rows). See the [ADR 0081 addendum](../adr/0081-the-box-manages-its-wi-fi-through-a-root-helper-with-confirm-or-revert.md) and [secure-address.md](secure-address.md).
+
 ### 3.4 Detecting radios
 
 Read without root, every time `GET /api/wifi` is asked:
