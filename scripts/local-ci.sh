@@ -178,6 +178,7 @@ lane_docs() (
   sh scripts/test-postinst-bind-migration.sh
   sh scripts/test-postinst-first-install.sh
   sh scripts/test-skyctl-remote.sh
+  sh scripts/test-skyctl-wifi.sh
   bash scripts/test-fetch-skyview.sh
   python3 scripts/test_skyctl_mcp.py
   python3 scripts/test_skyctl_diag.py

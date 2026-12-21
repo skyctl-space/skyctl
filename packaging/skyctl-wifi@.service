@@ -1,0 +1,15 @@
+[Unit]
+Description=SkyCtl Wi-Fi helper (%i)
+Documentation=https://github.com/skyctl-space/skyctl
+After=NetworkManager.service
+
+[Service]
+# Started on request by the app (the polkit rule of the package lets the service account start the app's verbs and nothing else) or by systemd's own
+# timers and the boot units; never enabled. The helper takes the instance name as its one argument and refuses any other (ADR 0081).
+Type=oneshot
+ExecStart=/usr/lib/skyctl/skyctl-wifi-helper %i
+# the rescue pass waits up to 90 seconds after boot before it looks
+TimeoutStartSec=300
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes

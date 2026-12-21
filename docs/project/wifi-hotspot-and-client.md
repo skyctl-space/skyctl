@@ -482,8 +482,8 @@ The results go into 3.2 and settle the hardware rows they cover.
 
 None touches `crates/server/src/engine*` (ADR 0068's window is respected: Wi-Fi is not the engine's).
 
-1. **Helper crate and its tests**: `crates/wifi-helper/` (new). No packaging yet.
-2. **Packaging**: `packaging/skyctl-wifi@.service`, `packaging/skyctl-wifi-boot.service`, a `tmpfiles.d` line, the polkit rule in
+1. **Helper crate and its tests**: `crates/wifi-helper/` (new). **Built** (PR 1; the packaging was folded into it, see 10.1).
+2. **Packaging (done in PR 1)**: `packaging/skyctl-wifi@.service`, `packaging/skyctl-wifi-boot.service`, a `tmpfiles.d` line, the polkit rule in
    `packaging/skyctl-user` (`write_polkit_rules`), `packaging/postinst` (enable the boot unit), `scripts/build-deb.sh` (install the
    helper, `Depends: iw`), `packaging/skyctl-wifi-dhcp.service`, `scripts/test-skyctl-wifi.sh`, `.github/workflows/ci.yml` (one line
    in the docs and scripts job), `scripts/ci-scope.sh` and its tests. `skyctl-hotspot` stays until PR 4.
@@ -496,6 +496,25 @@ None touches `crates/server/src/engine*` (ADR 0068's window is respected: Wi-Fi 
    More's Setup group), `web/src/content/glossary.json` (Hotspot, Base station, Fixed address) and a tour step if wanted,
    `web/e2e/wifi.spec.ts`, `docs/guide/hotspot.md` (the UI and the ssh lines), the regenerated guide pages, and the retirement of
    `skyctl-hotspot` (section 8) in the same release.
+
+### 10.1 As built (the helper crate, PR 1)
+
+Where the build differs from the design above, and why:
+
+- **State folder `/var/lib/skyctl-wifi/`**, not `/var/lib/skyctl/wifi/`: `/var/lib/skyctl` belongs to the app's account, which could rename a folder inside it
+  and so feed the root helper a last known good of its own making. The new folder and its parent are root's; `state.json` and `config.json` are 0644 (no secret).
+- **Verb names**: the instance is `confirm` (the design's word; the route says Keep). App verbs (in the polkit rule): `status`, `plan`, `apply`, `confirm`,
+  `revert`, `scan`, `hotspot-on`, `hotspot-off`, `hotspot-extend`, `password`, `reveal`, `country`, `unblock`, `adopt`. System verbs (started by systemd, not
+  in the rule): `boot`, `start`, `revert-timer`, `hotspot-expire`.
+- **No `nmcli ... add` with a password**: the helper writes the keyfiles itself (atomic, 0600), so a password is in no command line, unit name or log; the helper also
+  blanks every secret it knows from its own log lines and error details.
+- **Two boot units**: `skyctl-wifi-boot.service` (before NetworkManager: the last-known-good check) and `skyctl-wifi-start.service` (after it: the hotspot that
+  starts by itself and the rescue, which waits until 90 s of uptime and repeats after a rescue ends). Both do nothing until a hotspot has been made from the
+  Settings page; the postinst only enables them, never starts them.
+- **The DHCP server's files** (`dnsmasq.conf`, leases) are in `/run/skyctl-wifi-dhcp/`, root's, not in the app's request folder.
+- **The old `hotspot.previous` file is not read** (the adoption reads the old profile itself and the confirm window keeps its file for the way back).
+- **Packaging was done in the same PR as the crate** (the plan had it as PR 2): `packaging/skyctl-wifi*.service`, the rule and the tmpfiles file written by
+  `skyctl-user --write-rules`, `scripts/test-skyctl-wifi.sh`. PR 2 is now the real-network checks of 9.1 and the hardware rows.
 
 ## 11. Risks
 

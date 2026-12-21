@@ -1890,6 +1890,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "skyctl-wifi-helper"
+version = "0.26.0"
+dependencies = [
+ "libc",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "slab"
 version = "0.4.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"

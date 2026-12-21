@@ -1,0 +1,14 @@
+[Unit]
+Description=SkyCtl Wi-Fi: the hotspot that starts by itself, and the rescue hotspot when nothing is connected
+Documentation=https://github.com/skyctl-space/skyctl
+After=NetworkManager.service skyctl-wifi-boot.service
+Wants=NetworkManager.service
+
+[Service]
+# Does nothing until a hotspot has been made from the Settings page (ADR 0081, decisions 3 and 10). The rescue waits until 90 seconds after boot.
+Type=oneshot
+ExecStart=/usr/lib/skyctl/skyctl-wifi-helper start
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target

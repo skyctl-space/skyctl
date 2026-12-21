@@ -1,0 +1,88 @@
+#!/bin/sh
+# Tests the packaging of the Wi-Fi helper (ADR 0081): the units, the polkit rule that lets the app's account start the helper's app verbs and nothing else,
+# the request folder, and that the package scripts never change the network. The helper's own behaviour is tested in crates/wifi-helper (cargo test).
+# Run by the CI job "Docs, translations and script checks". POSIX sh; nothing here needs root or touches a network.
+set -u
+here="$(cd "$(dirname "$0")" && pwd)"
+pk="$here/../packaging"
+tmpd=$(mktemp -d)
+trap 'rm -rf "$tmpd"' EXIT
+fail=0
+ok() { [ "$1" = "$2" ] || { echo "FAIL: $3 (expected '$2', got '$1')"; fail=1; }; }
+has() { grep -q -- "$2" "$1" || { echo "FAIL: $3"; fail=1; }; }
+hasnt() { grep -q -- "$2" "$1" && { echo "FAIL: $3"; fail=1; }; return 0; }
+
+# 1. the template passes the instance name as the helper's one argument, and nothing else
+has "$pk/skyctl-wifi@.service" '^ExecStart=/usr/lib/skyctl/skyctl-wifi-helper %i$' "the template's ExecStart is the helper with %i only"
+hasnt "$pk/skyctl-wifi@.service" '^\[Install\]' "the template is never enabled"
+has "$pk/skyctl-wifi@.service" '^Type=oneshot' "the template is a oneshot"
+# 2. the boot check runs before NetworkManager reads its files; it and the start unit are the only enabled ones
+has "$pk/skyctl-wifi-boot.service" '^Before=.*NetworkManager.service' "the boot check runs before NetworkManager"
+has "$pk/skyctl-wifi-boot.service" '^ExecStart=/usr/lib/skyctl/skyctl-wifi-helper boot$' "the boot check runs the boot verb"
+has "$pk/skyctl-wifi-start.service" '^After=.*NetworkManager.service' "the start unit runs after NetworkManager"
+hasnt "$pk/skyctl-wifi-dhcp.service" '^\[Install\]' "the hotspot's DHCP is started by the helper, never enabled"
+has "$pk/skyctl-wifi-dhcp.service" 'conf-file=/run/skyctl-wifi-dhcp/dnsmasq.conf' "the DHCP server reads the helper's own file"
+
+# 3. the polkit rule lists exactly the app verbs of the helper (model.rs), the account, "start", and no system verb
+sed -n '/^pub const APP_VERBS/,/^\];/p' "$here/../crates/wifi-helper/src/model.rs" | grep -o '"[a-z-]*"' | tr -d '"' | sort > "$tmpd/app_verbs"
+sed -n '/^pub const SYSTEM_VERBS/,/;$/p' "$here/../crates/wifi-helper/src/model.rs" | grep -o '"[a-z-]*"' | tr -d '"' | sort > "$tmpd/sys_verbs"
+[ -s "$tmpd/app_verbs" ] && [ -s "$tmpd/sys_verbs" ] || { echo "FAIL: cannot read the verbs from model.rs"; exit 1; }
+export SKYCTL_ROOT="$tmpd/root"
+mkdir -p "$SKYCTL_ROOT/etc/polkit-1/rules.d" "$SKYCTL_ROOT/etc/tmpfiles.d"
+cat > "$tmpd/systemctl" <<'F'
+#!/bin/sh
+exit 0
+F
+sh -c ". /dev/stdin; write_polkit_rules phil" <<EOT
+ROOT="$SKYCTL_ROOT"
+$(sed -n '/# wifi-tmpfiles:begin/,/# wifi-tmpfiles:end/p;/# rules:begin/,/# rules:end/p' "$pk/skyctl-user")
+EOT
+rule="$SKYCTL_ROOT/etc/polkit-1/rules.d/50-skyctl-wifi.rules"
+[ -s "$rule" ] || { echo "FAIL: no wifi rule was written"; exit 1; }
+sed -n 's/^    var verbs = \[\(.*\)\];$/\1/p' "$rule" | tr ',' '\n' | tr -d ' "' | sort > "$tmpd/rule_verbs"
+cmp -s "$tmpd/app_verbs" "$tmpd/rule_verbs" || { echo "FAIL: the rule's verbs differ from the helper's app verbs"; diff "$tmpd/app_verbs" "$tmpd/rule_verbs"; fail=1; }
+while read -r v; do
+    grep -qx "$v" "$tmpd/rule_verbs" && { echo "FAIL: the rule lets the app start the system verb $v"; fail=1; }
+done < "$tmpd/sys_verbs"
+has "$rule" 'subject.user == "phil"' "the rule names the account"
+has "$rule" 'action.lookup("verb") == "start"' "the rule allows start only"
+has "$rule" 'manage-units' "the rule is about starting units"
+hasnt "$rule" 'stop\|restart\|kill' "the rule never lets the app stop or restart"
+# the request folder belongs to the account; the DHCP folder to root
+tm="$SKYCTL_ROOT/etc/tmpfiles.d/skyctl-wifi.conf"
+has "$tm" '^d /run/skyctl-wifi 0700 phil ' "the request folder is the account's, closed to others"
+has "$tm" '^d /run/skyctl-wifi-dhcp 0755 root root' "the DHCP folder is root's"
+# running it again changes nothing
+cp "$rule" "$tmpd/rule1"; cp "$tm" "$tmpd/tm1"
+sh -c ". /dev/stdin; write_polkit_rules phil" <<EOT
+ROOT="$SKYCTL_ROOT"
+$(sed -n '/# wifi-tmpfiles:begin/,/# wifi-tmpfiles:end/p;/# rules:begin/,/# rules:end/p' "$pk/skyctl-user")
+EOT
+cmp -s "$rule" "$tmpd/rule1" && cmp -s "$tm" "$tmpd/tm1" || { echo "FAIL: writing the rule twice changes it"; fail=1; }
+
+# 4. the package scripts never change a network: no nmcli, iw, ip, rfkill or NetworkManager in them, the Wi-Fi units are only ENABLED (never started), and only the two boot-time ones
+for s in postinst prerm postrm preinst; do
+    f="$pk/$s"
+    grep -v '^[[:space:]]*#' "$f" | grep -nE '(^|[^a-z-])(nmcli|iw|ip|rfkill|ifconfig|wpa_cli|dhclient)[[:space:]]|NetworkManager|networking' > "$tmpd/net" && { echo "FAIL: $s touches the network:"; cat "$tmpd/net"; fail=1; }
+    grep -v '^[[:space:]]*#' "$f" | grep -E 'systemctl[[:space:]]+(start|restart|reload|try-restart|reload-or-restart|stop|kill|mask)[[:space:]].*skyctl-wifi' > "$tmpd/st" && { echo "FAIL: $s starts or stops a Wi-Fi unit:"; cat "$tmpd/st"; fail=1; }
+done
+grep -v '^[[:space:]]*#' "$pk/postinst" | grep -E 'systemctl[[:space:]]+enable.*skyctl-wifi' | grep -vE 'skyctl-wifi-(boot|start)\.service' && { echo "FAIL: postinst enables a Wi-Fi unit other than the boot check and the start unit"; fail=1; }
+has "$pk/postinst" 'systemctl enable skyctl-wifi-boot.service' "the boot check is enabled"
+# the units that must never be enabled by the package
+grep -v '^[[:space:]]*#' "$pk/postinst" | grep -E 'enable.*(skyctl-wifi@|skyctl-wifi-dhcp)' && { echo "FAIL: the template or the DHCP unit is enabled"; fail=1; }
+# the polkit rule and the tmpfiles file are removed with the package, the state folder is not (the last known good stays)
+has "$pk/postrm" '50-skyctl-wifi.rules' "postrm removes the wifi rule"
+hasnt "$pk/postrm" 'skyctl-wifi/\|/var/lib/skyctl-wifi' "postrm leaves the helper's state alone"
+
+# 5. the package carries the helper and its units, and needs iw
+cargo_toml="$here/../crates/server/Cargo.toml"
+for a in 'target/release/skyctl-wifi-helper", "usr/lib/skyctl/", "755"' 'skyctl-wifi@.service", "lib/systemd/system/", "644"' 'skyctl-wifi-boot.service' 'skyctl-wifi-start.service' 'skyctl-wifi-dhcp.service'; do
+    has "$cargo_toml" "$a" "the package does not list $a"
+done
+grep -E '^depends = ' "$cargo_toml" | grep -q ', iw"' || { echo "FAIL: the package does not depend on iw"; fail=1; }
+has "$here/build-deb.sh" 'cargo zigbuild --release -p skyctl-wifi-helper' "build-deb.sh builds the helper"
+# skyctl-hotspot stays until the release that ships the Settings section (ADR 0081, decision 9)
+has "$cargo_toml" 'packaging/skyctl-hotspot' "skyctl-hotspot is still in the package"
+
+[ "$fail" = 0 ] && echo "ok: the Wi-Fi helper's units, rule and package scripts"
+exit $fail
