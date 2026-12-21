@@ -43,12 +43,18 @@ pub fn document(req: &PlanRequest, flat: &Flat) -> Document {
     doc
 }
 
-pub fn begin(night: &Night, req: &PlanRequest, flat: &Flat) {
+pub fn begin(night: &Night, req: &PlanRequest, flat: &Flat, st: &crate::status::Status) {
     let Some(d) = lock(&night.runs).clone() else { return };
     let mut started = Map::new();
     started.insert("kind".into(), json!("night_plan"));
     if let Some(t) = req.end_at_unix {
         started.insert("night_ends_unix".into(), json!(t));
+    }
+    // what the devices were when the night began: the recovery prologue (`runcheck.rs`) looks at the same ones
+    started.insert("had_mount".into(), json!(st.mount.is_some()));
+    started.insert("had_rotator".into(), json!(st.rotator.is_some()));
+    if let Some(f) = req.flip_after_min {
+        started.insert("flip_after_min".into(), json!(f));
     }
     let boot = crate::runrec::boot_now().boot_id;
     match RunLog::start(RunStore::in_state_dir(&d.state_dir), d.data_dir, &document(req, flat), started, &boot) {

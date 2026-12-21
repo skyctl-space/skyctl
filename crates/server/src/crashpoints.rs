@@ -41,6 +41,10 @@ pub mod points {
     pub const RECOVER_AFTER_RENAME: &str = "run.recover.after_rename";
     /// S3, recovery: the `interrupted` line is written and synced, the decision's line is not.
     pub const RECOVER_BEFORE_DECISION: &str = "run.recover.before_decision";
+    /// S4, the prologue: an action (a stop, tracking off, the cooler) was sent and its line is not written; the checks are written and the
+    /// decision's line is not. Tested in `runcheck.rs` (not in `ALL`: the script of the run store does not reach them).
+    pub const PROLOGUE_AFTER_ACTION: &str = "run.prologue.after_action";
+    pub const PROLOGUE_AFTER_CHECKS: &str = "run.prologue.after_checks";
 }
 
 /// Lets the core crate's file saver reach the named points above (a test build or `sim-faults` only; the package never calls it).

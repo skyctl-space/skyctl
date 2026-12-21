@@ -403,6 +403,11 @@ impl RunStore {
     }
 
     /// The file layer, so that the code around the store opens its journals on the same disk.
+    #[cfg(test)]
+    pub fn root_for_tests(&self) -> PathBuf {
+        self.root.clone()
+    }
+
     pub fn fs(&self) -> Arc<dyn RunFs> {
         self.fs.clone()
     }

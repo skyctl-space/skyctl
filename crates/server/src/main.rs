@@ -57,6 +57,7 @@ mod rundoc;
 mod runfs;
 mod runstore;
 mod runrec;
+mod runcheck;
 mod nightrun;
 #[cfg(test)]
 mod simdisk;
@@ -225,8 +226,14 @@ async fn run() -> std::io::Result<()> {
     opts.sky.preload();
     // the persistent run (S3): what a power cut left of a night is read, its frames are counted once and it is decided whether it can go on; the
     // night plan's journal is kept from now on. Moves nothing.
-    runrec::recover_at_start(&state_dir, &storage.dir());
+    let recovered = runrec::recover_at_start(&state_dir, &storage.dir());
     opts.night.set_runs(state_dir.clone(), storage.dir());
+    // S4: once the devices are up the box READS them, stops a move of its own that was left running, and says what has to move. Moves nothing.
+    if let Some(p) = recovered.and_then(|r| r.pending) {
+        let rig = runcheck::EngineRig { engine: handle.clone(), night: opts.night.clone() };
+        let store = runstore::RunStore::in_state_dir(&state_dir);
+        tokio::spawn(async move { runcheck::prologue(&rig, &store, &p, &runcheck::Config::default()).await; });
+    }
     opts.skyview_dirs = skyview::default_dirs(&state_dir);
     opts.colour_dirs = skyview::colour_dirs(&state_dir);
     let app = api::router(api::AppState { engine: handle, storage, stretch, demand, opts, access }, args.web_dir);
