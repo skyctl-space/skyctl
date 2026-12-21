@@ -13779,6 +13779,50 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/polar/check": {
+      "post": {
+        "description": "Body `{direction: \"west\"|\"east\", step_deg?: 30 (20 to 45), tube_side?: \"west\"|\"east\", counterweight_down?: false, limits?: {min_altitude_deg, ha_min_hours, ha_max_hours}, margin_deg?: 5}`. `{ok: true, refusal: null, total_deg, step_deg, direction}` or `{ok: false, refusal {key, params, text}}`. Judges from the status (a connected equatorial mount that is not parked, moving, capturing or guiding, with a known position) and then the whole planned turn, twice `step_deg`, sampled every degree: never toward the meridian (the side from the hour angle, or `tube_side` within 5 degrees of it), near the pole (declination over 75) only with `counterweight_down` and at most 80 degrees, above the lowest altitude and inside the hour angle range of `limits` (widened by `margin_deg`), and at least 15 degrees from the Sun while the Sun is above -1 degree. Keys: `polar.check.*`, `polar.turn.*`. 409 `polar.error.no_site`; 400 `polar.check.bad_direction`, `polar.check.bad_step`. It is arithmetic on the status: it moves nothing, and the turn itself is not built (it needs an engine operation); the person turns the mount by hand or with the pad.",
+        "operationId": "post_api_polar_check",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Polar alignment: whether the right-ascension axis may be turned from here, and why not.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
     "/api/polar/measure": {
       "post": {
         "description": "Body `{points: [{ra_j2000_hours, dec_j2000_deg, at_unix}], refraction?: true}`: the solved centres (J2000, from `status.solve`) and the time each picture was taken, in the order they were taken. `{error {axis_alt_deg, axis_az_deg, target_alt_deg, target_az_deg, total_arcmin, move_alt_arcmin, move_az_arcmin}, fit_rms_arcmin, circle_radius_deg, spread_deg, points, reference, refraction}`: `move_alt_arcmin` is how far to RAISE the axis (negative: lower), `move_az_arcmin` how far to move it toward the EAST (negative: west). 422 with a key: `polar.error.need_three`, `too_little_turn` (under 15 degrees between the first and the furthest picture), `too_near_the_pole` (circle under 10 degrees), `scatter` (the points are more than 3 arcminutes off a circle: a solve was wrong), `bad_point`; 409 `polar.error.no_site`. Arithmetic only: no side effect, nothing is stored.",

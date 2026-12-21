@@ -201,6 +201,9 @@ pub fn measure(fixes: &[Fix], site: Site, refraction: bool) -> Result<Measuremen
 /// The sidereal rate, degrees of turn about the polar axis in one second.
 const SIDEREAL_DEG_PER_S: f64 = 360.985_647_366_29 / 86400.0;
 
+/// More than this (arcminutes) left between the new picture and the two-knob model and the model is wrong: the picture moved some other way or a solve failed.
+pub const MAX_ADJUST_RESIDUAL_ARCMIN: f64 = 3.0;
+
 /// What a new solve says about the knobs: the axis after the person has turned them, found from where the picture points now compared with where it
 /// would point had the knobs not been touched.
 #[derive(Clone, Debug, Serialize)]
@@ -229,6 +232,8 @@ pub fn adjust(axis_alt_deg: f64, axis_az_deg: f64, reference: &Fix, now: &Fix, t
         if angle_deg(a, sky) <= angle_deg(b, sky) { a } else { b }
     } else { p0 };
     let (up, east) = ([0.0, 0.0, 1.0], [0.0, 1.0, 0.0]);
+    // the two knobs move the picture independently only with a north-south component (the design's limit: at least 0.3)
+    if skyctl_sky::polar::screw_condition(p1) < skyctl_sky::polar::MIN_SCREW_CONDITION { return Err(refuse("polar.error.cannot_tell_the_knobs", &[])); }
     // the mount turned by `dz` about the vertical and `dy` about the east-west line: the point moves with it
     let turned = |p: V, dz: f64, dy: f64| rotate(rotate(p, east, dy), up, dz);
     let (mut dz, mut dy) = (0.0, 0.0);
@@ -245,6 +250,9 @@ pub fn adjust(axis_alt_deg: f64, axis_az_deg: f64, reference: &Fix, now: &Fix, t
         dz += (a22 * r1 - a12 * r2) / det;
         dy += (a11 * r2 - a12 * r1) / det;
     }
+    // a step that did not converge, or leaves more than the solves' own noise, is never shown as a number
+    let left = angle_deg(p1, turned(predicted, dz, dy)) * 60.0;
+    if !left.is_finite() || left > MAX_ADJUST_RESIDUAL_ARCMIN { return Err(refuse("polar.error.no_fit", &[("arcmin", format!("{left:.1}")), ("max", format!("{MAX_ADJUST_RESIDUAL_ARCMIN:.0}"))])); }
     let n1 = unit(turned(n0, dz, dy));
     Ok(Adjusted { error: error_of(n1, site, refraction), turned_az_arcmin: dz.to_degrees() * 60.0, turned_alt_arcmin: dy.to_degrees() * 60.0 })
 }
@@ -376,11 +384,24 @@ pub async fn plan_route(State(st): State<AppState>) -> Json<Value> {
 
 fn default_true() -> bool { true }
 
+/// The bullseye of an error, seen facing the visible pole (docs/project/deep-sky/polar-alignment.md): `x_arcmin` to the right (east in the north, west in the
+/// south: the southern mirroring is unverified), `y_arcmin` up (axis too high), both as angles on the sky; `total_arcmin` is the distance from the
+/// centre; `ring_arcmin` the outer ring (`previous_ring` keeps it from flickering).
+pub fn bullseye(e: &PolarError, site: Site, previous_ring: Option<f64>) -> Value {
+    // `move_*` is the move to make; the dot shows where the axis IS, so the signs turn
+    let (x, y) = skyctl_sky::polar::bullseye_xy(-e.move_alt_arcmin, -e.move_az_arcmin / site.lat_deg.to_radians().cos().max(1e-6), site.lat_deg);
+    let x = if site.lat_deg < 0.0 { -x } else { x };
+    json!({ "x_arcmin": x, "y_arcmin": y, "total_arcmin": e.total_arcmin, "ring_arcmin": skyctl_sky::polar::ring_scale(e.total_arcmin, previous_ring) })
+}
+
 #[derive(Deserialize)]
 pub struct MeasureBody {
     pub points: Vec<Fix>,
     #[serde(default = "default_true")]
     pub refraction: bool,
+    /// The outer ring on screen now, so a small change in the error does not zoom the rings back and forth.
+    #[serde(default)]
+    pub previous_ring_arcmin: Option<f64>,
 }
 
 /// `POST /api/polar/measure`: the axis and its error from three or more solved pictures, in the order they were taken. No side effect.
@@ -388,7 +409,7 @@ pub async fn measure_route(State(st): State<AppState>, Json(b): Json<MeasureBody
     let Some(site) = site_of(&st.engine.status.borrow()) else { return refusal_response(StatusCode::CONFLICT, &refuse("polar.error.no_site", &[])) };
     if b.points.len() > 20 { return refusal_response(StatusCode::BAD_REQUEST, &refuse("polar.error.bad_point", &[])); }
     match measure(&b.points, site, b.refraction) {
-        Ok(m) => Json(serde_json::to_value(m).unwrap_or_default()).into_response(),
+        Ok(m) => { let mut v = serde_json::to_value(&m).unwrap_or_default(); v["bullseye"] = bullseye(&m.error, site, b.previous_ring_arcmin); Json(v).into_response() }
         Err(r) => refusal_response(StatusCode::UNPROCESSABLE_ENTITY, &r),
     }
 }
@@ -403,6 +424,8 @@ pub struct AdjustBody {
     pub tracking: bool,
     #[serde(default = "default_true")]
     pub refraction: bool,
+    #[serde(default)]
+    pub previous_ring_arcmin: Option<f64>,
 }
 
 /// `POST /api/polar/adjust`: the error after the knobs were turned, from one new solved picture. No side effect.
@@ -412,8 +435,79 @@ pub async fn adjust_route(State(st): State<AppState>, Json(b): Json<AdjustBody>)
         return refusal_response(StatusCode::BAD_REQUEST, &refuse("polar.error.bad_point", &[]));
     }
     match adjust(b.axis_alt_deg, b.axis_az_deg, &b.reference, &b.point, b.tracking, site, b.refraction) {
-        Ok(a) => Json(serde_json::to_value(a).unwrap_or_default()).into_response(),
+        Ok(a) => { let mut v = serde_json::to_value(&a).unwrap_or_default(); v["bullseye"] = bullseye(&a.error, site, b.previous_ring_arcmin); Json(v).into_response() }
         Err(r) => refusal_response(StatusCode::UNPROCESSABLE_ENTITY, &r),
+    }
+}
+
+// ---- the check of a turn ----
+
+fn default_step() -> f64 { 30.0 }
+fn default_margin() -> f64 { 5.0 }
+
+#[derive(Deserialize)]
+pub struct CheckBody {
+    /// `west` or `east`.
+    pub direction: String,
+    /// The turn between two pictures, degrees (20 to 45; the whole turn is twice it).
+    #[serde(default = "default_step")]
+    pub step_deg: f64,
+    /// Within 5 degrees of the meridian: the side the tube is on, by the person's word (`west` or `east`).
+    #[serde(default)]
+    pub tube_side: Option<String>,
+    /// The mount is at home or the counterweight is down, by the person's word (needed near the pole).
+    #[serde(default)]
+    pub counterweight_down: bool,
+    /// The limits of the active optical setup (the page has them from `/api/setups`).
+    #[serde(default)]
+    pub limits: Option<crate::mountlimits::MountLimits>,
+    /// Added to every limit: how far the mount's own reading may be off (5 degrees until an axis has been measured).
+    #[serde(default = "default_margin")]
+    pub margin_deg: f64,
+}
+
+fn dir_of(s: &str) -> Option<skyctl_sky::polar::Direction> {
+    match s { "west" => Some(skyctl_sky::polar::Direction::West), "east" => Some(skyctl_sky::polar::Direction::East), _ => None }
+}
+
+/// The reasons the box could not turn the mount for a measurement, from the status alone, before the turn itself is judged: a key and nothing else.
+fn precondition(s: &crate::status::Status) -> Option<&'static str> {
+    let Some(m) = s.mount.as_ref() else { return Some("polar.check.no_mount") };
+    if m.alt_az == Some(true) { return Some("polar.check.alt_az") }
+    if matches!(m.park, Some(skyctl_core::ParkState::Parked) | Some(skyctl_core::ParkState::Parking)) { return Some("polar.check.parked") }
+    if m.slewing == Some(true) || s.goto.is_some() { return Some("polar.check.moving") }
+    if s.capture.state != "idle" { return Some("polar.check.capturing") }
+    if s.guiding.state != "off" { return Some("polar.check.guiding") }
+    if m.pointing.is_none() { return Some("polar.check.no_position") }
+    None
+}
+
+/// `POST /api/polar/check`: judges the planned turn of the right-ascension axis (the preconditions from the status, then the meridian side, the limits and the
+/// Sun along the whole arc) and says why not, in a key. It moves nothing; the move itself is not built yet (it needs a new engine operation).
+pub async fn check_route(State(st): State<AppState>, Json(b): Json<CheckBody>) -> Response {
+    let (site, s) = { let s = st.engine.status.borrow(); (site_of(&s), s.clone()) };
+    let Some(site) = site else { return refusal_response(StatusCode::CONFLICT, &refuse("polar.error.no_site", &[])) };
+    let Some(direction) = dir_of(&b.direction) else { return refusal_response(StatusCode::BAD_REQUEST, &refuse("polar.check.bad_direction", &[])) };
+    if !(20.0..=45.0).contains(&b.step_deg) || !b.margin_deg.is_finite() || !(0.0..=30.0).contains(&b.margin_deg) { return refusal_response(StatusCode::BAD_REQUEST, &refuse("polar.check.bad_step", &[("min", "20".into()), ("max", "45".into())])) }
+    let say = |key: &'static str, params: &[(&'static str, String)]| { let p: Vec<(&str, String)> = params.to_vec(); json!({ "ok": false, "refusal": { "key": key, "params": params.iter().cloned().collect::<std::collections::BTreeMap<_, _>>(), "text": crate::msg::keyed(key, &p) } }) };
+    if let Some(key) = precondition(&s) { return Json(say(key, &[])).into_response(); }
+    let Some(p) = s.mount.as_ref().and_then(|m| m.pointing.as_ref()) else { return Json(say("polar.check.no_position", &[])).into_response() };
+    let now = crate::skyapi::now_unix();
+    let (sun_ra, sun_dec) = skyctl_tracking::solar::sun_equatorial(now);
+    let sun = skyctl_sky::polar::SunNow { ra_hours: sun_ra, dec_deg: sun_dec, altitude_deg: alt_az(sun_ra, sun_dec, now, site).0 };
+    let turn = skyctl_sky::polar::Turn {
+        site, ra_hours: p.ra_hours, dec_deg: p.dec_deg, at_unix: now, direction, total_deg: 2.0 * b.step_deg,
+        tube_side: b.tube_side.as_deref().and_then(dir_of), counterweight_down: b.counterweight_down,
+    };
+    let limits = b.limits.map(|l| skyctl_sky::polar::TurnLimits { min_altitude_deg: l.min_altitude_deg, ha_min_hours: l.ha_min_hours, ha_max_hours: l.ha_max_hours }).unwrap_or_default();
+    match skyctl_sky::polar::check_turn(&turn, &limits, Some(sun), b.margin_deg) {
+        Ok(()) => Json(json!({ "ok": true, "refusal": null, "total_deg": turn.total_deg, "step_deg": b.step_deg, "direction": b.direction })).into_response(),
+        Err(r) => {
+            let mut params = vec![("at".to_string(), r.at_deg.map(|a| format!("{a:.0}")).unwrap_or_default()), ("value".to_string(), r.value.map(|v| format!("{v:.1}")).unwrap_or_default())];
+            params.sort();
+            let p: Vec<(&str, String)> = params.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
+            Json(json!({ "ok": false, "refusal": { "key": r.key, "params": params.iter().cloned().collect::<std::collections::BTreeMap<_, _>>(), "text": crate::msg::keyed(r.key, &p) } })).into_response()
+        }
     }
 }
 
@@ -610,5 +704,49 @@ mod tests {
         let past = (lst_h - 2.0).rem_euclid(24.0);
         assert_eq!(plan(SITE, (past, 30.0), T0, Some(26.0)).refusal.unwrap().key, "polar.plan.past_the_meridian");
         assert_eq!(plan(SITE, (ra, -40.0), T0, Some(26.0)).refusal.unwrap().key, "polar.plan.too_low");
+    }
+
+    #[test]
+    fn the_bullseye_puts_the_dot_where_the_axis_is() {
+        // an axis too high and too far east, seen facing the pole: the dot is up and to the right
+        let m = measure(&pictures(axis_with(0.3, 0.5, false), aim(), &[0.0, 20.0, 40.0], false), SITE, false).unwrap();
+        let b = bullseye(&m.error, SITE, None);
+        assert!(b["x_arcmin"].as_f64().unwrap() > 10.0 && b["y_arcmin"].as_f64().unwrap() > 10.0, "{b}");
+        close(b["total_arcmin"].as_f64().unwrap(), m.error.total_arcmin, 1e-9, "total");
+        // the ring has room for the error, and a previous ring is kept while the error shrinks only a little
+        let ring = b["ring_arcmin"].as_f64().unwrap();
+        assert!(ring >= 1.25 * m.error.total_arcmin);
+        // an axis too low and west: the dot is down and to the left
+        let m = measure(&pictures(axis_with(-0.3, -0.5, false), aim(), &[0.0, 20.0, 40.0], false), SITE, false).unwrap();
+        let b = bullseye(&m.error, SITE, None);
+        assert!(b["x_arcmin"].as_f64().unwrap() < -10.0 && b["y_arcmin"].as_f64().unwrap() < -10.0, "{b}");
+    }
+
+    #[test]
+    fn a_new_picture_is_a_number_or_a_refusal_never_nan() {
+        let m = measure(&pictures(axis_with(0.4, 0.3, false), aim(), &[0.0, 20.0, 40.0], false), SITE, false).unwrap();
+        // the camera moved 20 arcminutes along a path the knobs cannot make: a turn about the north-south line leaves both knob rotations unable to explain it
+        let p = apparent_vec(&m.reference, SITE, false);
+        let north = [1.0, 0.0, 0.0];
+        let moved = rotate(p, north, (20.0f64 / 60.0).to_radians());
+        let now = fix_of(moved, m.reference.at_unix + 1.0, SITE, false);
+        let r = adjust(m.error.axis_alt_deg, m.error.axis_az_deg, &m.reference, &now, false, SITE, false);
+        // a tilt about north IS partly a knob turn for a picture away from the north-south line: accept a number only when the leftover is small
+        match r { Ok(a) => assert!(a.error.total_arcmin.is_finite()), Err(e) => assert!(e.key == "polar.error.no_fit" || e.key == "polar.error.cannot_tell_the_knobs", "{}", e.key) }
+        // a jump of many degrees is either a finite answer or a refusal, never NaN
+        let far = fix_of(vec_of(10.0, 150.0), m.reference.at_unix + 1.0, SITE, false);
+        match adjust(m.error.axis_alt_deg, m.error.axis_az_deg, &m.reference, &far, false, SITE, false) { Ok(a) => assert!(a.error.total_arcmin.is_finite()), Err(e) => assert!(e.key.starts_with("polar.error.")) }
+    }
+
+    #[test]
+    fn a_picture_looking_east_cannot_tell_the_knobs_apart() {
+        let east = fix_of(vec_of(40.0, 90.0), T0, SITE, false);
+        assert_eq!(adjust(41.0, 0.0, &east, &east, false, SITE, false).unwrap_err().key, "polar.error.cannot_tell_the_knobs");
+    }
+
+    #[test]
+    fn without_a_mount_the_first_reason_is_the_mount() {
+        let s = crate::status::Status::default();
+        assert_eq!(precondition(&s), Some("polar.check.no_mount"));
     }
 }

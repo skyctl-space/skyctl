@@ -1227,6 +1227,13 @@
   "description": "Body `{axis_alt_deg, axis_az_deg, reference: {ra_j2000_hours, dec_j2000_deg, at_unix}, point: {...}, tracking?: true, refraction?: true}`: the axis and last point of `POST /api/polar/measure`, and a new solved picture. `{error: (as measure), turned_az_arcmin, turned_alt_arcmin}`: how far the whole mount turned about the vertical (azimuth knob) and about the east-west line (altitude knob) since the measurement. `tracking` says whether the mount tracked at the sidereal rate meanwhile. 422 `polar.error.cannot_tell_the_knobs` for a picture on the vertical or on the east-west line. Arithmetic only: no side effect."
  },
  {
+  "method": "POST",
+  "path": "/api/polar/check",
+  "tag": "read",
+  "summary": "Polar alignment: whether the right-ascension axis may be turned from here, and why not.",
+  "description": "Body `{direction: \"west\"|\"east\", step_deg?: 30 (20 to 45), tube_side?: \"west\"|\"east\", counterweight_down?: false, limits?: {min_altitude_deg, ha_min_hours, ha_max_hours}, margin_deg?: 5}`. `{ok: true, refusal: null, total_deg, step_deg, direction}` or `{ok: false, refusal {key, params, text}}`. Judges from the status (a connected equatorial mount that is not parked, moving, capturing or guiding, with a known position) and then the whole planned turn, twice `step_deg`, sampled every degree: never toward the meridian (the side from the hour angle, or `tube_side` within 5 degrees of it), near the pole (declination over 75) only with `counterweight_down` and at most 80 degrees, above the lowest altitude and inside the hour angle range of `limits` (widened by `margin_deg`), and at least 15 degrees from the Sun while the Sun is above -1 degree. Keys: `polar.check.*`, `polar.turn.*`. 409 `polar.error.no_site`; 400 `polar.check.bad_direction`, `polar.check.bad_step`. It is arithmetic on the status: it moves nothing, and the turn itself is not built (it needs an engine operation); the person turns the mount by hand or with the pad."
+ },
+ {
   "method": "GET",
   "path": "/api/sky/setup",
   "tag": "read",
