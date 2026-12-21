@@ -9,7 +9,7 @@ interface Found { driver: string; id: string; name: string }
  * The filter wheel on the Camera tab: connect one, name the filters and say how many slots it has. The filter buttons are on the picture: once a wheel is connected a Filter wheel
  * button appears in the rail (FilterWheelCard). It never turns by itself.
  */
-export function FilterWheelPanel({ status }: { status: Status | null }) {
+export function FilterWheelPanel({ status, inList }: { status: Status | null; inList?: boolean }) {
   const w = status?.filter_wheel ?? null
   const { err, run } = useAction()
   const [list, setList] = useState<Found[]>([])
@@ -89,7 +89,7 @@ export function FilterWheelPanel({ status }: { status: Status | null }) {
           )}
           <div className="btnrow tight">
             <button type="button" className="grow" onClick={() => setEditing(true)}>{t('filterwheelpanel.name_the_filters')}</button>
-            <button type="button" className="quiet" onClick={() => run(() => api('POST', '/filter-wheel/close'))}>{t('filterwheelpanel.disconnect')}</button>
+            {!inList && <button type="button" className="quiet" onClick={() => run(() => api('POST', '/filter-wheel/close'))}>{t('filterwheelpanel.disconnect')}</button>}
           </div>
         </>
       )}

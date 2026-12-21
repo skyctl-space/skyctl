@@ -2,7 +2,7 @@
 import { registerMapOnly, registerPanel, registerToolbar } from '../shell/registry'
 import type { PanelSpec, Placement } from '../shell/types'
 import { liveView, runState, targetForm } from './real'
-import { cover, devices, optics } from './devices'
+import { cameraExtras, cover, devices, optics } from './devices'
 import { audit, diagnostics, journal, mountLog } from './logs'
 import { focus } from './focus'
 import { framing } from './framing'
@@ -57,7 +57,7 @@ export function registerDeepSkyPanels() {
   panel('roof', 'equipment', [{ workspace: 'equipment', order: 91, defaultDock: { '*': { region: 'main', collapsed: true } } }], { kind: 'none', why: 'deepsky.phone_none' })
   panel('power_box', 'equipment', [{ workspace: 'equipment', order: 92, defaultDock: { '*': { region: 'main', collapsed: true } } }], { kind: 'none', why: 'deepsky.phone_none' })
   panel('cover', 'equipment', [{ workspace: 'equipment', order: 93, defaultDock: { '*': { region: 'main', collapsed: true } } }], { kind: 'none', why: 'deepsky.phone_none' }, cover)
-  panel('camera_extras', 'equipment', [{ workspace: 'equipment', order: 94, defaultDock: { '*': { region: 'main', collapsed: true } } }], { kind: 'none', why: 'deepsky.phone_none' })
+  panel('camera_extras', 'equipment', [{ workspace: 'equipment', order: 94, defaultDock: { '*': { region: 'main', collapsed: true } } }], { kind: 'none', why: 'deepsky.phone_none' }, cameraExtras)
   panel('connect', 'equipment', [{ workspace: 'equipment', order: 95, defaultDock: { '*': { region: 'main', collapsed: true } } }], { kind: 'none', why: 'deepsky.phone_none' })
   panel('uploads', 'equipment', [{ workspace: 'review', order: 60, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'none', why: 'deepsky.phone_none' })
   panel('projects', 'plan', [{ workspace: 'plan', order: 50, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'none', why: 'deepsky.phone_none' })

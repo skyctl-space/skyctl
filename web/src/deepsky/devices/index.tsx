@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
+import { CoolerPanel } from '../../components/CoolerPanel'
+import { FilterWheelPanel } from '../../components/FilterWheelPanel'
 import { FlatCoverBody } from '../../components/FlatCoverCard'
 import { OpticalSetupPicker, OpticalSetupsModal } from '../../components/OpticalSetups'
 import { t } from '../../i18n'
@@ -13,9 +15,32 @@ const connects: ActionSpec[] = list.flatMap((k) => [
 
 export const devices: Partial<PanelSpec> = {
   data: { status: ['camera.*', 'mount.*', 'focuser.*', 'filter_wheel.*', 'rotator.*', 'flat_cover.*'] },
-  actions: connects,
+  actions: [...connects, { id: 'filter_settings', route: 'PUT /api/filter-wheel/settings', tag: 'settings', confirm: 'none' }],
   summary: (c) => ({ text: { key: 'deepsky.devices.connected_count', params: { count: c.status ? list.filter((k) => k.name(c.status!) !== null).length : 0 } } }),
-  render: (c) => c.status && <div className="ds-devices">{list.map((k) => <Device key={k.id} kind={k} status={c.status!} readOnly={c.phone} />)}</div>,
+  render: (c) => c.status && (
+    <div className="ds-devices">
+      {list.map((k) => (
+        <Fragment key={k.id}>
+          <Device kind={k} status={c.status!} readOnly={c.phone} />
+          {/* the solar screen's filter names and slot count, under the wheel's own row (a phone only reads) */}
+          {k.id === 'filter_wheel' && c.status!.filter_wheel && !c.phone && <div className="ds-device-extra" data-testid="ds-filter-names"><FilterWheelPanel status={c.status} inList /></div>}
+        </Fragment>
+      ))}
+    </div>
+  ),
+}
+
+/** The camera's cooler, the solar screen's own section (switch, target, power, history, fan, anti-dew); the person's controls, never sent from code. */
+export const cameraExtras: Partial<PanelSpec> = {
+  data: { status: ['camera.cooler', 'camera.name'] },
+  actions: [{ id: 'cooler', route: 'PUT /api/camera/cooler', tag: 'moves', confirm: 'none' }],
+  summary: (c) => { const k = c.status?.camera?.cooler; return k?.available ? { text: { key: k.on ? 'deepsky.camera_extras_on' : 'deepsky.camera_extras_off' } } : { text: { key: 'deepsky.camera_extras_none' } } },
+  render: (c) => {
+    const k = c.status?.camera?.cooler
+    if (!c.status?.camera) return <p className="hint-text" data-why="">{t('deepsky.camera_extras_no_camera')}</p>
+    if (!k?.available) return <p className="hint-text" data-why="">{t('deepsky.camera_extras_none')}</p>
+    return <div data-testid="ds-cooler"><CoolerPanel cooler={k} /></div>
+  },
 }
 
 function Optics({ c }: { c: PanelCtx }) {
