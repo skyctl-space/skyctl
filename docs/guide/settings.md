@@ -3,7 +3,7 @@
 The **gear** at the top right of every screen opens Settings: the things that belong to the box (the computer and what it is attached to) rather than to one imaging session. The things you set for a session (optical setup, stacking, plate solving, eclipse, sequences) stay in the [More tab](more.md).
 
 - On a **phone** Settings is a full-screen sheet in two levels: the list of sections first, then one section's page with a back arrow at the top left. The **X** closes it from anywhere.
-- On a **tablet or a computer** it is a dialog with the list of sections at its left and the page at its right.
+- On a **tablet or a computer** it is a dialog with the list of sections at its left and the page at its right, as tall as the window allows (up to 820 px). It always opens on the first section (**Box**); a link such as `#settings/storage` opens the section it names.
 - The browser's **Back** button closes it (on a phone, from a page it goes to the list first), and **Escape** closes it. The address has a hash, `#settings` or `#settings/storage`, so a link or a bookmark opens a section directly.
 - The live picture keeps running behind it, and a recording keeps running: **the gear always opens, also while recording**. A control that would disturb a recording (choosing another drive, the RAM buffer) is greyed with its reason written under it, and a small padlock in the list marks a section that has such controls. A red bar at the top of Settings shows the recording and has a **Stop** (it asks once).
 - **Hide controls** hides the header and so the gear. Settings can still open from a message in the status bar (a drive notice, for example) and closes back to the full-screen picture.

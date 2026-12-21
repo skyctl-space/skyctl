@@ -269,10 +269,11 @@ for (const [w, h] of [[320, 568], [390, 844], [1180, 800]] as const) {
         await page.goBack()
         await expect(dialog(page)).toHaveCount(0)
       } else {
-        // a desktop: a dialog of about 880 x 600 with the list at the left and a page at the right
+        // a desktop: a dialog of up to 880 x 820, the height of the window less a margin, with the list at the left and a page at the right
         expect(d!.width).toBeLessThanOrEqual(880)
         expect(d!.width).toBeGreaterThan(800)
-        expect(d!.height).toBeLessThanOrEqual(600)
+        expect(d!.height).toBeLessThanOrEqual(820)
+        expect(d!.height).toBeGreaterThan(h - 48)
         await expect(page.getByTestId('settings-list')).toBeVisible()
         await expect(page.getByTestId('settings-page')).toBeVisible()
         const list = (await page.getByTestId('settings-list').boundingBox())!

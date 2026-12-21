@@ -70,7 +70,7 @@ export function Shell(p: ShellProps) {
   )
 
   const navItem = (id: string, label: string, on: boolean, go: () => void) => (
-    <button key={id} type="button" className={`nav-item${on ? ' on' : ''}`} aria-current={on ? 'page' : undefined} data-testid={`ds-nav-${id}`} onClick={go}><Icon name={id} /><span>{label}</span></button>
+    <button key={id} type="button" className={`nav-item${on ? ' on' : ''}`} aria-current={on ? 'page' : undefined} data-testid={`ds-nav-${id}`} title={label} onClick={go}><Icon name={id} /><span>{label}</span></button>
   )
   const nav = portrait ? null : (
     <nav className="rail" data-slot="rail" aria-label={t('shell.workspaces')} data-scrolls="">

@@ -1639,7 +1639,7 @@ fieldset.locked:disabled { opacity: .55; }
 @media (min-width: 700px) and (min-height: 521px), (min-width: 951px) {
   .settings-back { background: rgba(0, 0, 0, .66); display: grid; place-items: center; }
   .app:has(.tour) .settings-back { background: transparent } /* the tour has its own dim */
-  .settings-dialog { position: relative; inset: auto; width: min(880px, calc(100vw - 24px)); height: min(600px, calc(100vh - 24px)); padding: 0; border: 1px solid var(--line-soft); border-radius: 12px; box-shadow: 0 18px 60px rgba(0, 0, 0, .55); overflow: hidden; }
+  .settings-dialog { position: relative; inset: auto; width: min(880px, calc(100vw - 24px)); height: min(820px, calc(100vh - 32px)); height: min(820px, calc(100dvh - 32px)); padding: 0; border: 1px solid var(--line-soft); border-radius: 12px; box-shadow: 0 18px 60px rgba(0, 0, 0, .55); overflow: hidden; }
   .settings-body { display: grid; grid-template-columns: 252px minmax(0, 1fr); padding: 0; overflow: hidden; }
   .settings-body[data-level='1'] { grid-template-columns: minmax(0, 1fr); }
   .settings-list { overflow-y: auto; overscroll-behavior: contain; padding: 0 .5rem 1rem; border-right: 1px solid var(--line-soft); }
