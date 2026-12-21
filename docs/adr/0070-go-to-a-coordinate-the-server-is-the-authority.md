@@ -2,6 +2,7 @@
 
 - Status: Proposed (design only: this record changes no engine code; the code that follows is milestone I2 of the sky plan, and the page, I3)
 - Date: 2026-12-16
+- Amended: R5's sentence on a run by [0082](0082-a-run-from-a-plan-moves-the-mount-on-its-own-record.md) (2026-12-20): a run from a plan has its own record and the unattended rules in place of a dead-man lease; a list still never moves the mount
 - Related: [0021](0021-use-profiles.md) (profiles adapt, the API refuses nothing because of one), [0030](0030-confirm-our-own-stops-never-interfere.md), [0031](0031-name-files-in-local-time.md), [0053](0053-translate-the-interface-by-key-and-let-the-server-send-keys.md) (the server sends keys), [0064](0064-sessions-and-an-argon2id-password-replace-http-basic.md) to [0067](0067-the-audit-log.md) (who may call what, the audit), [0068](0068-the-engine-is-split-by-moves-first.md) (the engine move window), [0071](0071-framing-angles-and-parity.md)
 
 ## Context
@@ -57,7 +58,7 @@ never in a status, a log or a journal) and at most eight are outstanding. A blin
 never carry the override. `allow_below_horizon` stays a plain per-request field (it is not an exposure to light), also never stored (R3).
 
 **R5. One press, one move; no route moves the mount from a list.** No route takes a list id (or a plan, a tour, a queue) and moves the mount.
-Setting the "next" item of a list moves nothing. "Run the list" is not built without its own record, a dead-man lease, and no Sun override at all. A
+Setting the "next" item of a list moves nothing. "Run the list" is not built without its own record, a dead-man lease, and no Sun override at all. *(Amended 2026-12-20 by [0082](0082-a-run-from-a-plan-moves-the-mount-on-its-own-record.md): for a run from a plan, the run's own record and the unattended rules replace the dead-man lease; a list of targets still never moves the mount.)* A
 route-table test (`no_route_that_moves_takes_a_list`, in this pull request) fails when a route tagged `moves` names a list or the sky store in its path,
 or when a route under `/api/sky/` is tagged `moves`; I1 and I2 add the matching test of the request bodies. A Go to is always `POST /api/mount/goto`,
 once per confirmation.
