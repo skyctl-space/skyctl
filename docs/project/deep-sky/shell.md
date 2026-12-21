@@ -29,7 +29,7 @@ rail layout (tablet, laptop, desktop, phone landscape)      phone portrait
 | Top bar **[v1]** | mark, scope switcher (name, box beneath), link chip, journal bell, role badge, theme, help, Settings gear | a panel's controls, a tab bar. Switcher, link, bell and gear never go into an overflow |
 | Rail **[v1]** | Plan, Frame, Sequence, Monitor, Review, Equipment, Logs: icon and one word, fixed order, badge dot | tools, toggles, the fleet |
 | Bottom bar (phone portrait) | Glance, Live, Run, Alerts, Scopes, More (More: Plan, Frame, Review read-only, Equipment, Logs) | more than six |
-| Workspace | a toolbar (Plan: Tonight, Month, Projects, Search; Sequence: Start, Save, Undo, Redo), then the docked panels | anything outside a panel frame |
+| Workspace | a toolbar (Plan: Tonight, Month, Projects, with no Search since ADR 0084, the search is on the map; Sequence: Start, Save, Undo, Redo), then the docked panels | anything outside a panel frame |
 | Status bar **[v1]** | the **run sentence** when nothing needs action (never collapses), else the worst message; acknowledgement line; free space, write rate, box clock with zone when it differs, box name and version | a control that moves hardware, a routine countdown, a second line |
 
 With one known scope there is no fleet chrome. Safe-area insets go to the top bar, rail and status or bottom bar. A skip link goes to the main area; each panel is a labelled region.

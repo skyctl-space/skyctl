@@ -10,7 +10,8 @@ Read this before touching the deep-sky UI (`web/src/deepsky/`, `web/src/shell/`,
 | [sizes.md](sizes.md) | Densities, size classes, target devices |
 | [sequencer.md](sequencer.md) | The sequence model, the run rules, every NINA piece and where it lives |
 | [polar-alignment.md](polar-alignment.md) | Three-point polar alignment: the sheet, the method, the engine operation, API, tests (screens approved, not built) |
-| [sky-map.md](sky-map.md) | The sky map: one component and one panel (`ds.framing`) in Plan, Frame and Sequence, a view profile per placement, Sequence layout A, the Sky sheet on the same component; its open questions |
+| [sky-map.md](sky-map.md) | The sky map: one component and one panel (`ds.framing`) in Plan, Frame and Sequence, a view profile per placement, Sequence layout A, the Sky sheet on the same component on the solar screens; its open questions |
+| [map-component.md](map-component.md) | The map component (ADR 0084, designed, not built): search on the map, a rail of Target, Plan and Frame tabs docked at 880 px or a sheet inside the panel, view profiles, slices S1 to S7 |
 | [persistent-run.md](persistent-run.md) | A run that survives a power cut: what is kept on the box's disk, the recovery prologue, carry on or wait for Resume per step, the night as the window, safety ([ADR 0080](../../adr/0080-a-deep-sky-run-is-a-document-on-the-box-and-carries-on-after-a-power-cut.md), proposed); its tests and simulators in [persistent-run-testing.md](persistent-run-testing.md); the owner's decisions of 2026-12-20 and the one open point |
 | [unattended-nights.md](unattended-nights.md) | Unattended nights (decided 2026-12-20): every wait gets a deadline and a fallback, pre-authorised recovery at Start inside hard limits, holds are not pauses |
 | [notifications.md](notifications.md) | How a *needs you* reaches the phone: the push services compared, ntfy by default and Pushover as the alternative, the secret, no internet |
