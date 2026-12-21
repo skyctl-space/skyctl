@@ -15,6 +15,7 @@ Read this before touching the deep-sky UI (`web/src/deepsky/`, `web/src/shell/`,
 | [unattended-nights.md](unattended-nights.md) | Unattended nights (decided 2026-12-20): every wait gets a deadline and a fallback, pre-authorised recovery at Start inside hard limits, holds are not pauses |
 | [notifications.md](notifications.md) | How a *needs you* reaches the phone: the push services compared, ntfy by default and Pushover as the alternative, the secret, no internet |
 | [plan-workspace.md](plan-workspace.md) | The Plan (proposed, not decided): the plan as the sequence document's form, its store on the box, the routes, the Plan workspace and target card, the explicit *Use as target*, start times and their waits, the build plan, questions for the owner |
+| [guiding-sources.md](guiding-sources.md) | Guiding from a guide camera (a Devices slot, a second camera in the engine) and from the main camera (between frames); calibration per source and side, the guide log, unattended rules, build slices G1 to G10, questions (proposed, not built) |
 | [panels.md](panels.md) | **The list**: every panel, its place, frame, release, status, missing backend |
 | [plan.md](plan.md) | Order of work, what can run in parallel, how status stays current |
 
