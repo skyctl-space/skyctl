@@ -5902,5 +5902,11 @@
   "deepsky.history.col_exposure": "Secondes",
   "deepsky.history.col_temp": "Capteur (°C)",
   "deepsky.history.note": "Mesuré sur les fichiers des poses. L’erreur de guidage n’est pas encore affichée.",
-  "deepsky.history.summary": "Pose par pose"
+  "deepsky.history.summary": "Pose par pose",
+  "srv.night.focus_recentre": "La mise au point n’est pas dans le premier balayage : un balayage de plus, centré sur {pos}",
+  "deepsky.focus_fit": "Courbe ajustée avec {dropped} écartées comme aberrantes ; dispersion {rms} px ; jeu de {backlash} pas rattrapé.",
+  "deepsky.focus_recentred": "Le premier balayage a manqué la mise au point d’un côté, un autre a donc été fait vers elle.",
+  "deepsky.focus_keep": "Garder cette mise au point pour la configuration",
+  "deepsky.focus_keep_why": "Choisissez ou enregistrez d’abord une configuration optique : la mise au point est gardée avec elle.",
+  "deepsky.focus_keep_note": "Le focuseur est déjà sur la réponse. Garder ne fait que mémoriser la position pour la configuration optique, afin d’y revenir."
 }

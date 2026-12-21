@@ -1750,6 +1750,29 @@
         ],
         "type": "object"
       },
+      "FitSummary": {
+        "properties": {
+          "dropped": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "rms_px": {
+            "format": "double",
+            "type": "number"
+          },
+          "slope_px_per_step": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "dropped",
+          "rms_px",
+          "slope_px_per_step"
+        ],
+        "type": "object"
+      },
       "FlatCoverStatus": {
         "description": "An open flat cover (a motorised cap, with a flat light behind it or not).",
         "properties": {
@@ -5287,6 +5310,12 @@
       },
       "StarFocusStatus": {
         "properties": {
+          "backlash": {
+            "description": "The focuser's backlash (steps) the sweeps took up.",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
           "best": {
             "description": "Where it went, and the radius the curve says is there (pixels).",
             "format": "uint32",
@@ -5309,6 +5338,17 @@
               "number",
               "null"
             ]
+          },
+          "fit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FitSummary"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How well the curve of the last sweep fitted: the points that were left out as outliers, the RMS of the rest (pixels) and the slope of the arms (pixels per step). `None` until a sweep has been fitted."
           },
           "message": {
             "type": "string"
@@ -5359,18 +5399,24 @@
             },
             "type": "array"
           },
+          "recentred": {
+            "description": "The first sweep missed the focus on one side and the run went one more sweep toward it.",
+            "type": "boolean"
+          },
           "started_unix": {
             "format": "double",
             "type": "number"
           }
         },
         "required": [
+          "backlash",
           "message",
           "pass",
           "passes",
           "phase",
           "planned",
           "points",
+          "recentred",
           "started_unix"
         ],
         "type": "object"
