@@ -167,7 +167,7 @@ New lines of the run journal ([persistent-run.md](persistent-run.md#the-run-jour
 | 8. Doubtful clock: wait and refuse moves | partly: the whole night may be lost to a clock | keep the refusal of moves (the Sun guard needs the time); add W3's imaging without a move and the dawn by sky brightness (decision 6); the manual recommends the clock battery (decision 5) |
 | 9. A paused run stays paused | no, for a person's pause | keep; a box's hold is not a pause (table above); offer *Pause until* (decision 7) |
 | 10. Stopgap for the night-step retake | no | keep |
-| 11. A failing box disk is an error of the run | no | keep; the deep-sky default stays the open point of error-handling question 1 |
+| 11. A failing box disk is an error of the run | no | keep; the deep-sky default (keep exposing, say once) was confirmed the same day |
 | README item 5: "if the mount must move it waits for Resume (no countdown)" | yes | keep it as the default (*Wait for me*). Only a person's pre-authorisation replaces it, and then with a grace that is announced rather than a countdown on a screen |
 | error-handling question 3 (mount-fault rule) | yes, it can lose a night | keep it fixed, with no exception (decision 9) |
 | error-handling question 4 (unpark after unsafe by default) | it would be an automatic move with nothing pre-authorised | make it part of the pre-authorisation (W11) instead of a default for everyone |
@@ -208,12 +208,12 @@ The owner answered the eleven questions of this review on 2026-12-20, each as re
 8. **Recording to the box's own disk when the capture drive is gone is a pre-authorised switch, off by default** (a folder of its own for that night, never mixed with the drive's folder, stopping at the box disk's reserve).
 9. **The mount-fault rule has no exception**: a mount that did not do what it was told gets only stops until a person has looked, and never parks by itself.
 10. **A hold lasts 20 minutes by default**, then the error's fallback outcome takes over.
-11. **Alerts go through one push service chosen in Settings, Notifications.** The research is in [notifications.md](notifications.md): ntfy by default, Pushover as the alternative.
+11. **Alerts go through one push service chosen in Settings, Notifications.** The research is in [notifications.md](notifications.md): ntfy by default (confirmed), Pushover as the alternative.
 
-### Still open
+### Confirmed later the same day
 
-* The deep-sky default of the on-error policy when the box's own disk fails ([persistent-run.md](persistent-run.md#still-open), error-handling question 1): not part of this review and still not confirmed.
-* Which push service is the default ([notifications.md](notifications.md) recommends ntfy): to confirm before it is built.
+* **ntfy is the default push service**, Pushover the alternative ([notifications.md](notifications.md)).
+* **The deep-sky default for a box disk that fails**: keep exposing, retry, and say once that the run can no longer be resumed; settable per run; planetary and solar stop ([persistent-run.md](persistent-run.md#confirmed-later-the-same-day)).
 
 ## What could not be verified
 

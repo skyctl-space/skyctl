@@ -46,13 +46,13 @@ Owner's decisions of **2026-12-20** (a run after a power cut, [persistent-run.md
 17. **"Has to move" is the mount, the rotator and a cover's arm**; the wheel, the focuser and the panel light are put back by themselves, and the camera is cooled again by itself, also while waiting for Resume.
 18. **The window is the run's own night**, with a guard of 3 resumes in a row with no frame accepted. A frame complete on the drive but missing from the journal is counted once it reads back whole.
 19. **While waiting**, tracking is switched off at the flip limit, and a move of ours left running is stopped (known from the run journal). **Resume works from a phone.** A doubtful clock: wait and refuse moves, with an Admin *Use this device's time*. A paused run stays paused after a restart.
-20. **A failing box disk is an error of the run** (its on-error policy); a planetary or solar recording stops. The night-step retake gets a **stopgap fix now** in `engine*`, approved despite the move window.
+20. **A failing box disk is an error of the run** (its on-error policy); a planetary or solar recording stops, a deep-sky run keeps exposing and says once that it can no longer be resumed (the default, settable per run). The night-step retake gets a **stopgap fix now** in `engine*`, approved despite the move window.
 
 Owner's decisions of **2026-12-20** (unattended nights, [unattended-nights.md](unattended-nights.md#decisions-owner-2026-12-20)):
 
 21. **At Start, *Wait for me* (default) or *Go back to the plan***: with the second, after a 3 minute grace with *Wait* on every screen, the box proves the pointing by a solve, goes to the plan's own target by the server's Go to and carries on; at most 3 times a night, 120 degrees of slew, 30 degrees from the Sun, 20 degrees up, solve within 1 degree. A mount whose position the solve contradicts is never moved automatically; the mount-fault rule has no exception.
 22. **Every wait has a deadline**: a hold lasts 20 minutes, then the error's fallback. Pause offers *Pause until a time*. Recording to the box's own disk when the drive is gone is a pre-authorised switch, off by default.
-23. **The clock**: the manual recommends the Pi 5's clock battery and the box trusts it after a power cut; without a trusted clock, dawn is noticed from the sky's brightness. **Alerts** go through one push service in Settings, Notifications ([notifications.md](notifications.md)).
+23. **The clock**: the manual recommends the Pi 5's clock battery and the box trusts it after a power cut; without a trusted clock, dawn is noticed from the sky's brightness. **Alerts** go through one push service in Settings, Notifications, **ntfy** by default and Pushover as the alternative ([notifications.md](notifications.md)).
 
 Agreed on 2026-12-14: one shell; seven workspaces on a left rail (Plan, Frame, Sequence, Monitor, Review, Equipment, Logs) with the fleet above them; layouts are kept on the device; the first release is one box (no roof or dome control, no scheduler, no live stack, no joined heads); native guiding only (no PHD2 bridge); the deep-sky UI and the planetarium are AGPL-3.0, while the engine, server, client, shell and kit stay MIT.
 
@@ -91,8 +91,6 @@ Do not decide them in code review. Ask the owner; record the answer here.
 5. How the fleet's *observer* seat and soft lock fit the two roles of ADR 0065 (observers are deferred there).
 6. Polar alignment: the questions at the end of [polar-alignment.md](polar-alignment.md#open-questions).
 7. The sky map: the questions at the end of [sky-map.md](sky-map.md#open-questions-for-the-owner) (a Monitor locator, the Review track, Run state in map-only, searching during a sequence, and others).
-8. A run after a power cut: the deep-sky default of the on-error policy when the box's own disk fails ([persistent-run.md](persistent-run.md#still-open)).
-9. Unattended nights: which push service is the default ([notifications.md](notifications.md) recommends ntfy).
 
 ## How the design changes
 

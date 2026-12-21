@@ -40,9 +40,12 @@ A small design, written before anything is built. On 2026-12-20 the owner decide
 * A repeat stops when the message is acknowledged, when its cause is over ("the capture drive is back"), or at the night's end, which sends one last summary.
 * A message that fails to send is tried again three times in the background and never fails the run (`notify_failed`, [error-handling.md](error-handling.md)).
 
-## Recommendation
+## The choice (owner, 2026-12-20)
 
-* **Default: ntfy**, on the public server by default and on the owner's own server if he has one. No account, no third party holding a password of ours, an open-source server that can be self-hosted, one HTTPS POST, and an iPhone app. Its topic is made by the box and shown as a QR code.
+The owner confirmed ntfy as the default on 2026-12-20. Still to check before the build: the public ntfy server's free limits, the iOS delivery path of a self-hosted ntfy server, and Pushover's prices.
+
+
+* **Default: ntfy** (decided), on the public server by default and on the owner's own server if he has one. No account, no third party holding a password of ours, an open-source server that can be self-hosted, one HTTPS POST, and an iPhone app. Its topic is made by the box and shown as a QR code.
 * **The alternative in the same section: Pushover**, for an owner who wants messages that ring in silent mode and are acknowledged on the phone (its emergency priority and receipts), at the price of an account and the app.
 * One channel is active at a time, as decided. Telegram and email are not offered in the first build.
 

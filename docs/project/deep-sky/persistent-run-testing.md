@@ -118,7 +118,7 @@ In `crates/server/src/engine/tests/` (a new `run_recovery_tests.rs`) and `crates
 * `three_restarts_without_a_frame_give_up` (the boot-loop guard).
 * `a_damaged_or_newer_run_file_is_kept_and_not_resumed`.
 * `a_user_stop_is_never_resumed` and `a_paused_run_stays_paused`.
-* `a_box_disk_that_fails_is_an_error_of_the_run`: the on-error policy decides (decision 11); a solar or planetary recording stops; the deep-sky default (not confirmed by the owner) keeps exposing and says the run can no longer be resumed.
+* `a_box_disk_that_fails_is_an_error_of_the_run`: the on-error policy decides (decision 11); a solar or planetary recording stops; the deep-sky default (confirmed by the owner on 2026-12-20) keeps exposing and says the run can no longer be resumed.
 * `the_wheel_and_the_focuser_are_put_back_by_themselves_and_the_rotator_waits` (decision 1).
 * **The stopgap fix of risk 1** (decision 10 of the design, approved by the owner on 2026-12-20 despite the move window; the sequencer replaces it): `a_night_step_is_not_resumed_by_the_solar_plan_path`.
 
