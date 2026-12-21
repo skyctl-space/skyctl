@@ -231,7 +231,13 @@ runs); a later step *Field Wi-Fi* may be added there (decision 1).
    - **When it starts**: *Only when I turn it on* / *At start-up* / *When no known Wi-Fi is found* (the rescue hotspot, see 6.4).
    - **On now**: [Turn on] with *for 30 min / 1 h / 4 h / until I turn it off*; when on: the countdown, [Extend 30 min], [Turn off].
    - In dual mode the duration defaults to *until I turn it off* (nothing to go back to); with switching, to 30 minutes.
-6. **Advanced** (closed): *Country* (regulatory domain), the confirm window (5 minutes; 2, 5 or 10), interface names and MACs,
+6. **Network status** (added 2026-12-21, at the owner's request, inside this page, below *Hotspot* and above *Advanced*; one collapsible
+   section, closed on a phone and open on a wide screen, nothing remembered): `GET /api/network`: each interface that is up in words
+   (kind, up, speed, MTU), its addresses with prefix and a 44 px copy icon (the clipboard, or the old `copy` command on plain `http://`,
+   or the text selected with a message when the browser refuses), a Wi-Fi radio's role, network name, band, channel and signal, the line
+   *Internet goes out through eth0 via 192.0.2.1*, the DNS servers (copyable) and a nested closed *Routes* table. It reads on opening and
+   every 10 seconds only while open and the tab is visible. Not available: the box's reason and nothing else. No MAC address.
+7. **Advanced** (closed): *Country* (regulatory domain), the confirm window (5 minutes; 2, 5 or 10), interface names and MACs,
    *Unblock radio* when rfkill blocks it.
 
 Every change is a draft until **Apply**. Apply opens a short sheet that says what will change and, when the change cuts the path this
@@ -402,11 +408,12 @@ plan:
   checklist's hotspot rows, `docs/guide/install.md` and `docs/guide/hotspot.md` are rewritten for the section (the guide keeps its
   name and place, *Field networking*, and its links from `getting-started.md`, `phone-setup.md`, `pi-setup.md` and `features.md` stay
   valid); ADR 0010's mention is history and stays.
-- **Profiles made by the old command keep working**: on its first read the helper finds an existing access-point profile (the one
-  `skyctl-hotspot create` made, `SkyCtl-hotspot`, or the one an older version made under the product's old name) and the section
-  offers *Use this hotspot* (Admin), which adopts it as the hotspot with its network name and password unchanged (a phone that saved it
-  keeps joining), binds it to the managed radio, and converts it from `shared` to the no-routing setup of 3.3 through a normal confirm window.
-  The old `hotspot.previous` file is read once as a last known good when none exists, then removed.
+- **Profiles made by the old command (removed from the page 2026-12-21, at the owner's request)**: the helper still finds an existing
+  access-point profile on its first read and still has the `adopt` verb and the route `POST /api/wifi/adopt` (the answer of
+  `GET /api/wifi` still lists `adoptable`), but the page no longer offers *Use this hotspot* (a section called "A hotspot made earlier"
+  was confusing). A box that has such a profile therefore shows the page as for any box with no hotspot made by this page: the hotspot row
+  says none and *Make a hotspot* creates a new one with its own name and password (the old profile is left alone and unused). The old
+  `hotspot.previous` file is read once as a last known good when none exists, then removed.
 - **Over ssh a field user types** the helper's units through `systemctl` (6.4) or plain `nmcli`; there is no new command (decision 16).
   The guide lists those lines.
 

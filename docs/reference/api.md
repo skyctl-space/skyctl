@@ -224,7 +224,7 @@ The app never changes the network itself: each route below writes one request fi
 | POST | `/api/wifi/reveal` | `security` | → `{ssid, password, qr}`; always audited |
 | POST | `/api/wifi/country` | `security` | `{country}` (two capitals) |
 | POST | `/api/wifi/unblock` | `security` | no body |
-| POST | `/api/wifi/adopt` | `security` | `{profile}` |
+| POST | `/api/wifi/adopt` | `security` | `{profile}`; the Wi-Fi page no longer offers it (removed 2026-12-21), the route stays |
 
 ## Settings the screen keeps in the engine
 

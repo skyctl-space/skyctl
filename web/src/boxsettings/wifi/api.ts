@@ -28,7 +28,6 @@ export interface WifiInfo {
   trial?: WifiTrial | null
   hotspot?: WifiHotspotRun | null
   last?: { kind: string; by: string } | null
-  adoptable?: { profile: string; ssid: string }[]
 }
 export interface ScanNet { ssid: string; signal: number; security: string; channel: number; freq: string }
 /**
@@ -93,4 +92,31 @@ export async function wifiPost(what: string, body?: unknown): Promise<WifiResult
   } finally {
     window.clearTimeout(timer)
   }
+}
+
+/** `GET /api/network` (Admin only): the box's network interfaces, routes and DNS servers. No MAC address, no key; documentation addresses in the simulator. */
+export type NetKind = 'ethernet' | 'wifi' | 'hotspot' | 'usb_gadget' | 'bridge' | 'virtual' | 'other'
+export interface NetAddress { family: string; address: string; prefix: number; scope?: string }
+export interface NetWifi { phy?: string; mode?: string; role?: string; connected?: boolean; ssid?: string | null; frequency_mhz?: number | null; channel?: number | null; band?: string | null; signal_dbm?: number | null; rx_mbps?: number | null; tx_mbps?: number | null }
+export interface NetInterface { name: string; kind: NetKind; up: boolean; state?: string; carrier?: boolean | null; speed_mbps?: number | null; mtu?: number | null; addressing?: string | null; addresses: NetAddress[]; wifi?: NetWifi }
+export interface NetRoute { family: string; destination: string; gateway: string | null; interface: string; metric?: number | null; source?: string | null }
+export interface NetworkInfo {
+  available: boolean
+  backend?: string
+  reason?: { key: string; text: string }
+  interfaces?: NetInterface[]
+  default_route?: NetRoute | null
+  default_route_v6?: NetRoute | null
+  routes?: NetRoute[]
+  dns?: string[]
+}
+
+/** `null` when the box did not answer or is not an Admin's to read (the page keeps what it showed). */
+export async function getNetwork(): Promise<NetworkInfo | null> {
+  try {
+    const r = await fetch('/api/network', { credentials: 'same-origin', headers: { accept: 'application/json' } })
+    if (!r.ok) return null
+    const j = (await r.json().catch(() => null)) as NetworkInfo | null
+    return j && typeof j === 'object' && typeof j.available === 'boolean' ? j : null
+  } catch { return null }
 }
