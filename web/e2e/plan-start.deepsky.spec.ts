@@ -115,14 +115,17 @@ test('Start asks first and says what it will do; cancel sends nothing, confirm s
   await expect(ask).toContainText('It moves the mount')
   // the plan has no cooler target: it says so, it does not stay silent
   await expect(ask).toContainText('It does not touch the cooler')
-  await expect(ask).toContainText('If the power is cut')
+  await expect(ask.getByTestId('plan-start-choice')).toContainText('If the night is interrupted and nobody answers')
+  // the box moves nothing by itself unless the person chose it: Wait for me is selected every time
+  await expect(ask.getByTestId('plan-start-choice-wait_for_me')).toBeChecked()
+  await expect(ask.getByTestId('plan-start-choice-go_back_to_the_plan')).not.toBeChecked()
   await ask.getByTestId('plan-start-cancel').click()
   await expect(ask).toHaveCount(0)
   expect(bodies).toHaveLength(0)
   await p.getByTestId('plan-start').click()
   await p.getByTestId('plan-start-yes').click()
   await expect.poll(() => bodies.length).toBe(1)
-  expect(bodies[0]).toEqual({ plan_id: plan })
+  expect(bodies[0]).toEqual({ plan_id: plan, preauth: 'wait_for_me' })
   await expect(ask).toHaveCount(0)
 })
 

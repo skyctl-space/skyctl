@@ -88,3 +88,12 @@
 .plan-run-ask li { margin: 2px 0; }
 .plan-start { display: flex; flex-direction: column; gap: 4px; }
 .plan-run-state p { margin: 2px 0; }
+/* the Start choice and the recovery of a cut run (U6): 44 px targets, no new line moves the controls */
+.plan-run-choice { border: 0; margin: 4px 0 8px; padding: 0; }
+.plan-run-choice legend { padding: 0; margin-bottom: 4px; font-weight: 600; }
+.plan-run-choice-opt { display: flex; gap: 8px; align-items: flex-start; min-height: 44px; padding: 4px 0; cursor: pointer; }
+.plan-run-choice-opt input { margin-top: 4px; width: 20px; height: 20px; flex: none; }
+.run-recovery-checks { margin: 4px 0; padding-left: 1.2em; }
+.run-recovery-checks li[data-state='failed'] { color: var(--warn, inherit); }
+.run-recovery-grace { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 4px 0; }
+.run-recovery .rescue { min-height: 44px; }
