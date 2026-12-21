@@ -1,5 +1,7 @@
 # The sky map: where it goes and how each view tunes it
 
+**2026-12-21 (owner, layout A; [ADR 0084](../../adr/0084-one-map-component-owns-search-selection-plan-and-framing.md), [map-component.md](map-component.md); designed, not built):** `ds.framing` becomes one self-contained component with the search on the map and a rail of Target, Plan and Frame tabs (docked at a panel width of 880 px, a sheet inside the panel below). Where this file says the toolbar's Search, the Sky sheet on deep sky or a separate target card, the ADR and map-component.md win. Q7 is answered by it (Plan's map search, not the sheet).
+
 Owner's decisions of **2026-12-19**: the big sky map sits in **Plan and Frame** (`ds.framing`, the main area) **and in Sequence** (option A of `mockups-deepsky-sequence-monitor-2026-12-19/`: the map is the main area, the plan in a tabbed side panel, a map-only collapse); and "the map can show wherever it makes sense, and can be optimised for that view if needed". This file turns that into something exact to build. What the owner has not decided is in [Open questions](#open-questions-for-the-owner); the code does not fill those gaps.
 
 The order of the work (one pull request at a time on `web/src/deepsky` and `web/src/shell`): **P1** takes the map out of the Sky sheet into one component with a `view` prop, and registers `ds.framing` in Plan and Frame; **P2** adds the Sequence placement, layout A and the map-only collapse. Any other placement waits for its open question.
@@ -10,7 +12,7 @@ The order of the work (one pull request at a time on `web/src/deepsky` and `web/
 * **One table of view profiles**, `web/src/sky/views.ts`: pure (no DOM), unit-tested like `mapLogic.ts`. The component reads its behaviour from `VIEWS[view]`; nothing else branches on the view.
 * **One panel id, `ds.framing`**, registered in Plan, Frame and Sequence. Why one id and not three: it is the same thing in each (the sky, the targets, the camera's field), layouts are already kept per workspace, the registry already places one panel in several workspaces (`ds.run_state`, `ds.tonight`), and one row in [panels.md](panels.md) keeps the registry test simple. What differs per workspace is the profile, which the panel picks from the workspace it is drawn in. That needs **one generic shell addition: `PanelCtx.workspace`** (the shell still names no panel). The title stays *Sky map and framing*; `canHide: false` in every placement.
 * **A placement with another role gets its own id**: the small Monitor locator, if the owner wants it, is `ds.sky_locator` (hideable, read-only, a right-column size), not a fourth profile of `ds.framing`. See [Q1](#open-questions-for-the-owner).
-* **At most one `<sky-view>` is mounted at a time** (one WebGL context): only one workspace is shown, and the Sky sheet, when it opens over a workspace that has the map, makes the panel let go of its element until the sheet closes. The pack's files stay in the browser's cache, so the second start is quick.
+* **At most one `<sky-view>` is mounted at a time** (one WebGL context): only one workspace is shown, and on the solar screens the Sky sheet has the map (the deep-sky screen has no sheet, ADR 0084). The pack's files stay in the browser's cache, so the second start is quick.
 
 ```
 SkyMapView props (P1)
@@ -81,8 +83,8 @@ Sizes from [sizes.md](sizes.md); the workspace is the width right of the rail (1
 
 * `SkySheet.tsx` keeps what is the sheet's own: the head and search, the object card, the recents, the Stop strip, the panel heights (`peek`, `half`, `full`) and the `covered` measure. It draws `<SkyMapView view="sheet" ...>` for the map and its tools; the props replace the state it holds today (`mapApi`, layer choice, time offset, width bus, framed).
 * Its behaviour, its test ids (`sky-map`, `sky-tools`, `sky-frame`, `sky-time`, ...) and its tour anchors (`sky-layers`, `sky-time`, `sky-panel`) do not change; the solar screens' specs and `tour.spec.ts` pass unchanged. A panel instance uses the same test ids inside its panel region.
-* On the deep-sky screen the sheet still opens from the Target form's *Find target* and from the Mount panel's sky row until [Q7](#open-questions-for-the-owner) is answered.
-* `ds.target_card` is built (U2): Plan's card is its own panel in the right column (the sheet's object card with the altitude curve and the target's place in the plan), and the plan's targets are numbered on the map with the path. On a phone, which has no column, the card stays on the map, read only.
+* **Superseded 2026-12-21 ([ADR 0084](../../adr/0084-one-map-component-owns-search-selection-plan-and-framing.md), designed, not built):** the Sky sheet is removed from the deep-sky screen (`#sky` goes to `#/plan`); the Target form's *Find a target* focuses the map's search in Plan; the Mount panel's sky row is removed. Until slice S4 is built the sheet still opens from them on `main`.
+* `ds.target_card` is built (U2) and is **retired by ADR 0084 (designed, not built: its body becomes the Target tab, slice S2)**: Plan's card is its own panel in the right column (the sheet's object card with the altitude curve and the target's place in the plan), and the plan's targets are numbered on the map with the path. On a phone, which has no column, the card stays on the map, read only.
 
 ## Selection across panels
 
@@ -90,7 +92,7 @@ As [shell.md](shell.md): **a shell store per workspace**; panels never import ea
 
 | Workspace | What is selected | Who writes | Who reads |
 |---|---|---|---|
-| Plan | `target` (an object id) | the map's tap, the planner's rows, the toolbar's Search | the map (ring and centre), the target card |
+| Plan | `target` (an object id) | the map's tap, a search result on the map, the planner's rows | the map (ring and centre), the target card |
 | Frame | `target`, and later `tile` | the map's tap, the numbers panel (snap to object) | the map, the numbers panel, Last solve |
 | Sequence | `row` (a target node's id) | the side panel's rows, the map's tap on a plan target | the map (centre, field), the Inspector |
 
