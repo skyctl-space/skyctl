@@ -755,7 +755,12 @@ pub async fn run(engine: Handle, night: Arc<Night>, req: PlanRequest, flat: Flat
         let _ = skyctl_access::store::write_durable(m, &m.with_extension("run.tmp"), b"night\n");
     }
     crate::nightrun::begin(&night, &req, &flat, &engine.status_now());
-    run_plan(engine, night.clone(), req, flat, reach).await;
+    let _ = take_mount_fault(&night);
+    *night.outcome.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    let watch = crate::mountwatch::spawn(engine.clone(), night.clone());
+    run_plan(engine.clone(), night.clone(), req.clone(), flat, reach).await;
+    watch.abort();
+    finish_failed_night(&engine, &night, &req).await;
     crate::nightrun::finish(&night);
     if let Some(m) = &mark { let _ = std::fs::remove_file(m); }
 }
@@ -949,8 +954,30 @@ async fn early(engine: &Handle, night: &Night, req: &PlanRequest, frames: u32, w
     after(engine, night, req).await;
 }
 
+/// The form's runner (`POST /api/night/plan`) after an error, like the plan runner (`planrun.rs`, error-handling.md question 7): the End area runs (cover,
+/// cooler, park or home) with only stops for the mount after a mount fault, never after a Stop by the person; THEN the plan's phase says `failed`. A fault
+/// that asked the run to stop (`mountwatch.rs`) is an error, not a Stop.
+async fn finish_failed_night(engine: &Handle, night: &Night, req: &PlanRequest) {
+    let fault = take_mount_fault(night);
+    let stopped_by_fault = fault.is_some() && night.plan_status().is_some_and(|p| p.phase == "stopped");
+    let outcome = night.outcome.lock().unwrap_or_else(|e| e.into_inner()).take();
+    let msg = match (outcome, stopped_by_fault) {
+        (Some(("failed", m)), _) => m,
+        (_, true) => say("run.end_mount_fault", &[("why", fault.unwrap_or("mount_fault").to_string())]),
+        _ => return,
+    };
+    end_area(engine, night, req, match fault { Some(w) => End::MountFault(w), None => End::Failed }).await;
+    let msg = if fault.is_some() { say("run.end_mount_fault", &[("why", fault.unwrap_or("mount_fault").to_string())]) } else { msg };
+    night.set(|p| {
+        p.phase = "failed";
+        p.ended_unix = Some(unix_now());
+        (p.message, p.message_key, p.message_params) = msg;
+    });
+}
+
 fn end(night: &Night, phase: &'static str, frames_done: u32, msg: (String, Option<String>, Option<serde_json::Map<String, serde_json::Value>>)) {
-    if night.hold.load(Ordering::Relaxed) {
+    // an error that ends the form's runner: the phase is set after the End area has run (`finish_failed_night`)
+    if night.hold.load(Ordering::Relaxed) || phase == "failed" {
         // a target of a plan run: say how it ended, and leave the phase to the executor
         *night.outcome.lock().unwrap_or_else(|e| e.into_inner()) = Some((phase, msg.clone()));
         night.set(|p| { p.frames_done = frames_done; (p.message, p.message_key, p.message_params) = msg; });
@@ -1382,6 +1409,43 @@ mod tests {
         until_mount(&h, "never parked", |s| s.mount.as_ref().and_then(|m| m.park) == Some(skyctl_core::ParkState::Parked)).await;
         until_mount(&h, "the cooler is still on", |s| s.camera.as_ref().is_some_and(|c| !c.cooler.on)).await;
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The form's runner after an error, like the plan runner: the End area runs (the cooler goes off, the mount is parked), THEN the phase says failed;
+    /// after a Stop by the person it does not run; after a mount fault the mount is not parked.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_forms_runner_runs_the_end_area_after_an_error_but_not_after_a_stop() {
+        for case in ["error", "mount_fault", "stop"] {
+            let (h, dir, n, mut r) = end_rig(&format!("form-end-{case}"), Some("park")).await;
+            r.steps = vec![step(Some(if case == "stop" { "L" } else { "UVIR" }), if case == "stop" { 100_000 } else { 2 })];
+            let flat = check(&r).unwrap();
+            begin(&n, &flat);
+            if case == "mount_fault" {
+                // the fault is raised while the run starts: `run` clears an old marker, so it is raised from the filter failure's place by a second task
+                let n2 = n.clone();
+                tokio::spawn(async move { for _ in 0..300 { raise_mount_fault(&n2, "flip_failed"); tokio::time::sleep(Duration::from_millis(20)).await; } });
+            }
+            tokio::spawn(run(h.clone(), n.clone(), r, flat, None));
+            if case == "stop" {
+                let t0 = Instant::now();
+                while h.status_now().capture.state == "idle" { assert!(t0.elapsed().as_secs() < 30, "never started"); tokio::time::sleep(Duration::from_millis(100)).await; }
+                n.stop.store(true, Ordering::Relaxed);
+                assert!(phase_is(&n, "stopped", 90).await, "{:?}", n.plan_status());
+                tokio::time::sleep(Duration::from_millis(500)).await;
+                assert!(h.status_now().camera.unwrap().cooler.on && h.status_now().mount.unwrap().tracking, "a Stop by the person runs no End");
+            } else {
+                assert!(phase_is(&n, "failed", 60).await, "{case}: {:?}", n.plan_status());
+                until_mount(&h, "the cooler is still on", |s| s.camera.as_ref().is_some_and(|c| !c.cooler.on)).await;
+                let parked = h.status_now().mount.and_then(|m| m.park) == Some(skyctl_core::ParkState::Parked);
+                if case == "error" {
+                    until_mount(&h, "never parked", |s| s.mount.as_ref().and_then(|m| m.park) == Some(skyctl_core::ParkState::Parked)).await;
+                } else {
+                    tokio::time::sleep(Duration::from_millis(500)).await;
+                    assert!(!parked && !h.status_now().mount.unwrap().tracking, "after a mount fault: tracking off and no park");
+                }
+            }
+            let _ = std::fs::remove_dir_all(&dir);
+        }
     }
 
     #[tokio::test(flavor = "multi_thread")]
