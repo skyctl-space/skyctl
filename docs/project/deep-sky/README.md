@@ -28,7 +28,7 @@ Owner's decisions of **2026-12-17**:
 3. **Multistar guiding** shows only the marked stars and a count: no star list, no per-star numbers or controls, no multistar switch. The guider picks and replaces stars itself; detail goes to the log.
 4. **Park and Send home are separate actions.** A mount with no park of its own gets a park position **kept by the box**, moved to by a safe path ([#718](https://github.com/skyctl-space/skyctl/issues/718), [#430](https://github.com/skyctl-space/skyctl/issues/430)).
 5. **After a restart or power cut** the run carries on by itself only if nothing has to move; if the mount must move it **waits for Resume** (no countdown).
-6. **All guide stars lost**: keep exposing, tag the frames *unguided*; no pause, skip or park for that reason. Unsafe, flip and limit rules are unchanged.
+6. **All guide stars lost**: by default keep exposing, tag the frames *unguided*; no pause, skip or park for that reason (a person may choose `wait` or `skip_target` after a number of unguided minutes, 2026-12-21). Unsafe, flip and limit rules are unchanged.
 7. The **focused box reconnects by itself** with backoff, with *Stop retrying*.
 8. **Our own sequencer design is authoritative** (NINA is a source of requirements). Every NINA piece has a place; later ones are drawn as *Coming soon*.
 9. **`SKYCTL_DEEPSKY` only gates the mode** until it ships. The mode is built in its final form and **chosen on first run**.
@@ -54,6 +54,10 @@ Owner's decisions of **2026-12-20** (unattended nights, [unattended-nights.md](u
 
 21. **At Start, *Wait for me* (default) or *Go back to the plan***: with the second, after a 3 minute grace with *Wait* on every screen, the box proves the pointing by a solve, goes to the plan's own target by the server's Go to and carries on; at most 3 times a night, 120 degrees of slew, 30 degrees from the Sun, 20 degrees up, solve within 1 degree. A mount whose position the solve contradicts is never moved automatically; the mount-fault rule has no exception.
 22. **Every wait has a deadline**: a hold lasts 20 minutes, then the error's fallback. Pause offers *Pause until a time*. Recording to the box's own disk when the drive is gone is a pre-authorised switch, off by default.
+Owner's decisions of **2026-12-21** ([error-handling.md](error-handling.md#7-questions-for-the-owner), all as recommended; the file says what is built and what is not):
+
+24. **Error handling**: the default for lost guide stars stays *keep exposing*, and a person may choose `wait` or `skip_target` after a number of unguided minutes; the mount-fault rule is fixed (only stops until a person has looked); after an unsafe period the run unparks, goes back and carries on by itself **by default** (a switch the person can turn off; no safety source exists yet); a plan silent about its end ends with **tracking off, no move** (the Target form offers *Park* first); every wait, and a run aborted by a policy, switches tracking off at the flip limit; an error that ends the night runs the End area **except after a mount fault**; no presets in the first release; a *needs you* stays until read, one alert and one more after 10 minutes; no engine restart for a stuck camera in the first release (the run goes to `wait`).
+
 23. **The clock**: the manual recommends the Pi 5's clock battery and the box trusts it after a power cut; without a trusted clock, dawn is noticed from the sky's brightness. **Alerts** go through one push service in Settings, Notifications, **ntfy** by default and Pushover as the alternative ([notifications.md](notifications.md)).
 
 Agreed on 2026-12-14: one shell; seven workspaces on a left rail (Plan, Frame, Sequence, Monitor, Review, Equipment, Logs) with the fleet above them; layouts are kept on the device; the first release is one box (no roof or dome control, no scheduler, no live stack, no joined heads); native guiding only (no PHD2 bridge); the deep-sky UI and the planetarium are AGPL-3.0, while the engine, server, client, shell and kit stay MIT.
@@ -89,7 +93,7 @@ Do not decide them in code review. Ask the owner; record the answer here.
 1. **Where Start lives.** `SQ-Dry` draws it in the Dry run panel; the usability review puts it in Run state, which cannot be hidden. The shell being built follows the latter.
 2. **Order of the meridian flip's steps.**
 3. **Releases that our documents disagree on**: conditional blocks, dry run, the tree editor with undo and templates, estimates. The parity table draws them in the first release except where marked.
-4. Proposals in the shell contract never confirmed by the owner: six rescue actions, gloves as a density, one-ink state in the red theme, *seen* and *acknowledged* as two states with 10-minute repeats, `Shift+P` to pause, layouts keyed by tablet orientation, take-over with a 5 s *Keep control*. They are written in [shell.md](shell.md) as the working rule.
+4. Proposals in the shell contract never confirmed by the owner: six rescue actions, gloves as a density, one-ink state in the red theme, *seen* and *acknowledged* as two states (the 10-minute repeat is now decided: a *needs you* stays until read, one alert and one more after 10 minutes, 2026-12-21), `Shift+P` to pause, layouts keyed by tablet orientation, take-over with a 5 s *Keep control*. They are written in [shell.md](shell.md) as the working rule.
 5. How the fleet's *observer* seat and soft lock fit the two roles of ADR 0065 (observers are deferred there).
 6. Polar alignment: the questions at the end of [polar-alignment.md](polar-alignment.md#open-questions).
 7. The sky map: the questions at the end of [sky-map.md](sky-map.md#open-questions-for-the-owner) (a Monitor locator, the Review track, Run state in map-only, searching during a sequence, and others).
