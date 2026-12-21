@@ -1,4 +1,5 @@
 import { expect, Page, test } from '@playwright/test'
+import { clearPlans, planWithTarget } from './plan-target'
 import { resetSimulators, stopCapture } from './reset'
 
 // The Deep sky controls of the night's plan (a filter plan with Rounds, Centre on an object, a night that ends by itself, autofocus on stars) and the
@@ -11,6 +12,7 @@ test.beforeEach(async ({ page }, info) => {
   test.skip(info.project.name.includes('phone'), 'the sequence and its panels are not on a phone')
   await page.goto('/')
   await resetSimulators(page)
+  await clearPlans(page)
   await page.request.put('/api/box', { data: { mode: 'deepsky' } })
   await page.goto('/')
   await expect(page.getByTestId('deepsky')).toBeVisible()
@@ -23,6 +25,7 @@ test.afterEach(async ({ page }) => {
   await page.request.post('/api/focuser/close')
   await page.request.put('/api/camera/manual-exposure', { data: { enabled: false } })
   await page.request.put('/api/camera/control', { data: { id: 'exposure_us', value: 2000 } })
+  await clearPlans(page)
   await page.request.put('/api/box', { data: { mode: 'solar' } })
 })
 
@@ -97,7 +100,7 @@ test('the end-by-itself switches say what they need, and a limit that is already
 
 test('the meridian flip and the dither say what they need, and the plan carries them to the box', async ({ page }) => {
   test.setTimeout(120_000)
-  await page.addInitScript(() => localStorage.setItem('rf-sky-recents', JSON.stringify([{ id: 'dso:M 31', name: 'M 31' }])))
+  await planWithTarget(page, 'M 31') // the plan's target, chosen with Use as target: what was looked at last is not read
   await page.goto('/')
   await still(page)
   await page.request.post('/api/mount/disconnect')
@@ -137,7 +140,7 @@ test('the meridian flip and the dither say what they need, and the plan carries 
 })
 
 test('Centre on an object asks before it moves the mount, and cancelling moves nothing', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('rf-sky-recents', JSON.stringify([{ id: 'dso:m31', name: 'M 31' }])))
+  await planWithTarget(page, 'M 31') // the plan's target, chosen with Use as target: what was looked at last is not read
   await page.goto('/')
   await still(page)
   const form = await sequence(page)
@@ -156,11 +159,11 @@ test('Centre on an object asks before it moves the mount, and cancelling moves n
 })
 
 test('Centre on an object says why it is greyed when the camera is not in Still mode', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('rf-sky-recents', JSON.stringify([{ id: 'dso:m31', name: 'M 31' }])))
+  await planWithTarget(page, 'M 31') // the plan's target, chosen with Use as target: what was looked at last is not read
   await page.goto('/')
   const form = await sequence(page)
   await expect(form.getByTestId('ds-centre-ask')).toBeDisabled()
-  await expect(form.getByText('Switch to Still (long exposure) first: the loop takes its pictures one by one.')).toBeVisible()
+  await expect(form.getByTestId('ds-centre').getByText('Switch to Still (long exposure) first: the loop takes its pictures one by one.')).toBeVisible()
 })
 
 test('autofocus on stars asks first and ends with No stars on the simulator, which has none', async ({ page }) => {

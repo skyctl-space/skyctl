@@ -9,6 +9,8 @@ import { GotoFoot, Why } from './GotoFoot'
 import { useMoreBelow } from './moreBelow'
 import { objectCard, ObjectAnswer, Problem, Visibility } from './skyApi'
 import { formatTime } from '../timeofday'
+import { useEntry } from '../entry'
+import { PlanActions } from '../deepsky/plan/PlanActions'
 
 /** The object card of the Sky sheet (search answer, visibility, Framing block, Add to list, Go to), shared by the sheet and the deep-sky Plan map until the target card exists. */
 const KIND_KEYS: Record<string, string> = {
@@ -96,6 +98,7 @@ function sizeText(o: ObjectAnswer['object']): string | null {
 
 export function ObjectCard({ a, status, close, toAim, readOnly = false }: { a: ObjectAnswer; status: Status | null; close: () => void; toAim: () => void; readOnly?: boolean }) {
   const scrollRef = useMoreBelow()
+  const deep = useEntry() === 'deepsky'
   const o = a.object, v = a.visibility
   const tz = status?.server_tz?.name
   const common = o.names.find((n) => n !== o.name) ?? ''
@@ -140,6 +143,7 @@ export function ObjectCard({ a, status, close, toAim, readOnly = false }: { a: O
       )}
       <FramingBlock o={o} status={status} />
       {!readOnly && <AddToList id={o.id} name={o.name} />}
+      {deep && <PlanActions id={o.id} name={o.name} phone={readOnly} />}
       </div>
       {!readOnly && <GotoFoot id={o.id} name={o.name} why={reason} status={status} vis={v} toAim={toAim} openSite={() => openSettings('site')} />}
     </section>
