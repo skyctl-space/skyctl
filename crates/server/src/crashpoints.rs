@@ -1,0 +1,130 @@
+//! Named crash points of the persistent run (docs/project/deep-sky/persistent-run-testing.md, "The crash-point model").
+//!
+//! A crash point is a place in the code where the box could lose power. `crash_point!(points::NAME)` compiles to nothing unless the build is a
+//! test build or has the `sim-faults` feature; the name is a constant listed here, so a test that names a point that no longer exists does not
+//! compile. A test never sleeps to reach a point: it arms the point on its own thread (`arm`), runs the code, and the point stops it at that line
+//! with a panic carrying `Crashed` (`catch`); the files are then exactly what a power cut at that line leaves (the process model: what was
+//! written to the file system stays, what was not never was). On the real binary built with `sim-faults`, `SKYCTL_CRASH_AT=<name>[:<count>]`
+//! aborts the process there (no destructors, as a power cut). The package never has the feature.
+
+#![allow(dead_code)]
+
+/// The ids of the crash-point model that the run's own files have (the id in the comment is the row of the table).
+pub mod points {
+    /// CP01: the run folder and its document are written, `run_started` is not.
+    pub const START_BEFORE_RUN_STARTED: &str = "run.start.before_run_started";
+    /// CP01: the `active` pointer, before its rename and after.
+    pub const ACTIVE_BEFORE_RENAME: &str = "run.active.before_rename";
+    pub const ACTIVE_AFTER_RENAME: &str = "run.active.after_rename";
+    /// CP20: the document (a new revision), before its rename and after.
+    pub const DOCUMENT_BEFORE_RENAME: &str = "run.document.before_rename";
+    pub const DOCUMENT_AFTER_RENAME: &str = "run.document.after_rename";
+    /// CP08, CP09: the snapshot `run.state`, before its rename and after.
+    pub const STATE_BEFORE_RENAME: &str = "run.state.before_rename";
+    pub const STATE_AFTER_RENAME: &str = "run.state.after_rename";
+    /// CP10: half of a journal line is written (the other half never was).
+    pub const JOURNAL_MID_LINE: &str = "run.journal.mid_line";
+    /// CP10: a whole line is written, not yet synced.
+    pub const JOURNAL_BEFORE_SYNC: &str = "run.journal.before_sync";
+    /// A line is synced: it is on the disk, the caller has not acted on it yet.
+    pub const JOURNAL_AFTER_SYNC: &str = "run.journal.after_sync";
+}
+
+/// Every name above, for the tests that arm each point in turn.
+pub const ALL: &[&str] = &[
+    points::START_BEFORE_RUN_STARTED,
+    points::ACTIVE_BEFORE_RENAME,
+    points::ACTIVE_AFTER_RENAME,
+    points::DOCUMENT_BEFORE_RENAME,
+    points::DOCUMENT_AFTER_RENAME,
+    points::STATE_BEFORE_RENAME,
+    points::STATE_AFTER_RENAME,
+    points::JOURNAL_MID_LINE,
+    points::JOURNAL_BEFORE_SYNC,
+    points::JOURNAL_AFTER_SYNC,
+];
+
+/// The panic payload of a crash point that fired.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Crashed(pub &'static str);
+
+#[cfg(any(test, feature = "sim-faults"))]
+mod armed {
+    use std::cell::RefCell;
+
+    thread_local! {
+        /// (name, how many more times it may be reached before it fires), per thread, so tests that run side by side never see each other's.
+        static ARMED: RefCell<Option<(&'static str, u32)>> = const { RefCell::new(None) };
+    }
+
+    pub fn arm(name: &'static str, nth: u32) {
+        ARMED.with(|a| *a.borrow_mut() = Some((name, nth.max(1))));
+    }
+
+    pub fn disarm() {
+        ARMED.with(|a| *a.borrow_mut() = None);
+    }
+
+    pub fn reached(name: &'static str) {
+        let fire = ARMED.with(|a| {
+            let mut a = a.borrow_mut();
+            match a.as_mut() {
+                Some((n, left)) if *n == name => {
+                    *left -= 1;
+                    *left == 0
+                }
+                _ => false,
+            }
+        });
+        if fire {
+            disarm();
+            std::panic::resume_unwind(Box::new(super::Crashed(name)));
+        }
+        #[cfg(all(feature = "sim-faults", not(test)))]
+        from_env(name);
+    }
+
+    /// `SKYCTL_CRASH_AT=<name>[:<count>]`: the Nth time the point is reached the process aborts, as a power cut would.
+    #[cfg(all(feature = "sim-faults", not(test)))]
+    fn from_env(name: &str) {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        static SEEN: AtomicU32 = AtomicU32::new(0);
+        let Ok(spec) = std::env::var("SKYCTL_CRASH_AT") else { return };
+        let (want, count) = match spec.split_once(':') {
+            Some((n, c)) => (n.to_string(), c.parse::<u32>().unwrap_or(1).max(1)),
+            None => (spec.clone(), 1),
+        };
+        if want == name && SEEN.fetch_add(1, Ordering::SeqCst) + 1 >= count {
+            std::process::abort();
+        }
+    }
+}
+
+#[cfg(any(test, feature = "sim-faults"))]
+#[allow(unused_imports)]
+pub use armed::{arm, disarm, reached};
+
+/// Compiles to nothing in the package.
+macro_rules! crash_point {
+    ($name:expr) => {{
+        #[cfg(any(test, feature = "sim-faults"))]
+        $crate::crashpoints::reached($name);
+        #[cfg(not(any(test, feature = "sim-faults")))]
+        {
+            let _ = $name;
+        }
+    }};
+}
+pub(crate) use crash_point;
+
+/// Runs `f` and says whether the point fired in it (`Err(name)`) or not; any other panic goes on.
+#[cfg(test)]
+pub fn catch<R>(f: impl FnOnce() -> R) -> Result<R, &'static str> {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
+        Ok(r) => Ok(r),
+        Err(p) => match p.downcast::<Crashed>() {
+            Ok(c) => Err(c.0),
+            Err(other) => std::panic::resume_unwind(other),
+        },
+    }
+}
