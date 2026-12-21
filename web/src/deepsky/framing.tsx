@@ -10,6 +10,7 @@ import { ObjectCard, ProblemNote, useCard } from '../sky/skyCard'
 import { NOTHING, type Covered } from '../sky/mapLogic'
 import type { MapList } from '../sky/SkyMap'
 import { startPlans, usePlans } from './plan/api'
+import { MapSearch } from './MapSearch'
 import { layerSettingKey, VIEWS, type ViewId } from '../sky/views'
 
 /**
@@ -69,9 +70,10 @@ function MapBody({ view, c }: { view: ViewId; c: Parameters<NonNullable<PanelSpe
   }, [showCard, card?.s])
 
   return (
-    <div className="ds-map" ref={wrap} data-view={view} data-testid={`ds-map-${view}`} style={{ ['--sky-cov-t' as string]: '0px', ['--sky-cov-b' as string]: `${covered.bottom}px`, ['--sky-cov-r' as string]: '0px' }}>
+    <div className="ds-map" ref={wrap} data-view={view} data-search={chip ? undefined : ''} data-testid={`ds-map-${view}`} style={{ ['--sky-cov-t' as string]: '0px', ['--sky-cov-b' as string]: `${covered.bottom}px`, ['--sky-cov-r' as string]: '0px' }}>
       <SkyMapView view={view} status={c.status} theme={theme} selectedId={selected} onSelect={chip ? setTapped : select} covered={covered} layerStore={layerStore}
         layersOpen={layersOpen} onLayersOpen={setLayersOpen} phone={c.phone} recording={recording} list={list} />
+      {!chip && <MapSearch status={c.status} phone={c.phone} select={select} />}
       {chip && tapped && (
         <div className="sky-map-chip ds-map-tap" role="status" data-testid="ds-map-tap">
           <span>{tappedCard?.s === 'ok' ? tappedCard.a.object.name : tapped}</span>

@@ -1,0 +1,148 @@
+import { expect, Page, Route, test } from '@playwright/test'
+import { resetSimulators } from './reset'
+import { activePlan, clearPlans, makeObject } from './plan-target'
+
+// The sky search on the deep-sky map (ds.framing, docs/project/deep-sky/map-component.md, slice S1): the field, the chips, the floating results, a pick that
+// only selects, the quick + with Undo, and the buttons that focus it. Runs on the deep-sky server. The map itself is not needed (the search draws without it).
+const NOW = Math.floor(Date.now() / 1000)
+const obj = (id: string, name: string, kind = 'galaxy') => ({ id, name, names: [name, `${name} alias`], kind, group: 'dso', source: 'catalogue', epoch: 'j2000', ra_hours: 0.7123, dec_deg: 41.27, mag: 3.4, size_arcmin: [190, 60], pa_deg: 35, constellation: 'Andromeda', match: 'designation', copies_catalogue: false })
+const m31 = obj('dso:NGC 224', 'M 31')
+const vis = { site: { lat_deg: 40, lon_deg: -105 }, t: NOW, limit_deg: 30, now: { alt_deg: 58, az_deg: 225, above_limit: true }, state: 'crosses', rise: NOW + 3600, transit: NOW + 7200, set: NOW + 20000, transit_alt_deg: 71, sun: { alt_deg: -30, separation_deg: 124 }, moon: { separation_deg: 95 } }
+const json = (route: Route, status: number, body: unknown) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
+const panel = (page: Page) => page.locator('[data-panel="ds.framing"]')
+const box = async (l: ReturnType<Page['locator']>) => { const b = await l.boundingBox(); expect(b).not.toBeNull(); return b! }
+const apart = (a: { x: number; y: number; width: number; height: number }, b: { x: number; y: number; width: number; height: number }) =>
+  a.x + a.width <= b.x + 0.5 || b.x + b.width <= a.x + 0.5 || a.y + a.height <= b.y + 0.5 || b.y + b.height <= a.y + 0.5
+
+let found: unknown[] = [m31]
+test.beforeEach(async ({ page }) => {
+  found = [m31]
+  await page.goto('/')
+  await resetSimulators(page)
+  await page.request.put('/api/site', { data: { latitude: 40, longitude: -105 } })
+  await page.request.put('/api/box', { data: { mode: 'deepsky' } })
+  await page.route(/\/api\/sky\/objects(\?|\/)/, (r) => {
+    const u = new URL(r.request().url())
+    if (u.pathname === '/api/sky/objects') return json(r, 200, { objects: found })
+    return json(r, 200, { object: m31, visibility: vis })
+  })
+})
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+  await page.request.put('/api/box', { data: { mode: 'solar' } })
+})
+
+/** The map's panel on the workspace: on a phone it is under More. */
+async function open(page: Page, ws: 'plan' | 'frame', info: { project: { name: string } }) {
+  await page.goto(`/#/${ws}`)
+  await expect(page.getByTestId('deepsky')).toBeVisible()
+  if (info.project.name.includes('phone')) {
+    await page.getByTestId('ds-nav-more').click()
+    await page.getByTestId('phone-more').getByRole('button', { name: 'Sky map and framing' }).first().click()
+  }
+  await expect(page.getByTestId('ds-map-search')).toBeVisible()
+}
+
+for (const ws of ['plan', 'frame'] as const) {
+  test(`the search is a field on the map in ${ws}: typing lists results, a pick selects, Escape closes`, async ({ page }, info) => {
+    await open(page, ws, info)
+    const field = page.getByTestId('ds-search-input')
+    await field.fill('m31')
+    await expect(page.getByTestId('ds-search-result')).toHaveCount(1)
+    await page.keyboard.press('Escape')
+    await expect(page.getByTestId('ds-search-pop')).toHaveCount(0)
+    await field.fill('m31')
+    const sent: string[] = []
+    page.on('request', (r) => { if (r.method() !== 'GET' && /\/api\/(mount|plans|night)/.test(r.url())) sent.push(`${r.method()} ${new URL(r.url()).pathname}`) })
+    await page.getByTestId('ds-search-result').click()
+    await expect(page.getByTestId('ds-search-pop')).toHaveCount(0)
+    await expect(field).toHaveValue('')
+    // the card shows what was picked: on a wide screen in its own panel, on a phone on the map
+    if (ws === 'plan') await expect(page.getByTestId('sky-card').first()).toContainText('M 31')
+    expect(sent).toEqual([])
+  })
+}
+
+test('/ focuses the field when no text field has focus', async ({ page }, info) => {
+  test.skip(info.project.name.includes('phone'), 'a keyboard shortcut')
+  await open(page, 'plan', info)
+  await page.locator('body').click({ position: { x: 2, y: 2 } })
+  await page.keyboard.press('/')
+  await expect(page.getByTestId('ds-search-input')).toBeFocused()
+  expect(await page.getByTestId('ds-search-input').inputValue()).toBe('')
+})
+
+test('the chips switch the lists under the field and Escape closes them', async ({ page }, info) => {
+  await open(page, 'plan', info)
+  await page.getByTestId('ds-chip-solar').click()
+  await expect(page.getByTestId('ds-search-pop').getByTestId('sky-solar')).toBeVisible()
+  await page.getByTestId('ds-chip-lists').click()
+  await expect(page.getByTestId('ds-search-pop').getByTestId('sky-lists')).toBeVisible()
+  await expect(page.getByTestId('ds-chip-lists')).toHaveAttribute('aria-pressed', 'true')
+  await page.getByTestId('ds-chip-recent').click()
+  await expect(page.getByTestId('ds-search-pop')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByTestId('ds-search-pop')).toHaveCount(0)
+  // the list floats over the map and keeps its own height: the map's box does not change
+  const before = await box(page.getByTestId('ds-map-plan'))
+  await page.getByTestId('ds-chip-solar').click()
+  expect(await box(page.getByTestId('ds-map-plan'))).toEqual(before)
+})
+
+test('the field, its chips and the Layers button do not overlap, and the page does not scroll', async ({ page }, info) => {
+  await open(page, 'plan', info)
+  const sizes = info.project.name.includes('phone') ? [null] : [{ width: 768, height: 900 }, { width: 1280, height: 800 }]
+  for (const s of sizes) {
+    if (s) await page.setViewportSize(s)
+    await expect(page.getByTestId('ds-map-search')).toBeVisible()
+    const layers = await box(page.getByTestId('sky-layers-open'))
+    expect(apart(await box(page.getByTestId('ds-search-input')), layers)).toBe(true)
+    for (const c of ['solar', 'recent', 'lists']) expect(apart(await box(page.getByTestId(`ds-chip-${c}`)), layers)).toBe(true)
+    await page.getByTestId('ds-chip-solar').click()
+    const pop = await box(page.getByTestId('ds-search-pop'))
+    expect(apart(pop, layers)).toBe(true)
+    const map = await box(page.getByTestId('ds-map-plan'))
+    expect(pop.x).toBeGreaterThanOrEqual(map.x - 1)
+    expect(pop.x + pop.width).toBeLessThanOrEqual(map.x + map.width + 1)
+    expect(pop.y + pop.height).toBeLessThanOrEqual(map.y + map.height + 1)
+    await page.getByTestId('ds-chip-solar').click()
+    expect(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1)).toBe(true)
+  }
+})
+
+test.describe('with the plan', () => {
+  test.beforeEach(async ({ page }, info) => { test.skip(info.project.name.includes('phone'), 'a phone only looks'); await clearPlans(page) })
+
+  test('the quick + adds the result to the plan with an Undo, and Add from search focuses the field', async ({ page }, info) => {
+    const id = await makeObject(page, 'Quick one')
+    found = [obj(id, 'Quick one')]
+    await open(page, 'plan', info)
+    await page.getByTestId('ds-search-input').fill('quick')
+    await page.getByTestId('ds-search-add').click()
+    await expect(page.getByTestId('ds-search-ack')).toContainText('Quick one')
+    await expect.poll(async () => (await activePlan(page))?.form.targets.length).toBe(1)
+    await page.getByTestId('ds-search-undo').click()
+    await expect(page.getByTestId('ds-search-ack')).toHaveCount(0)
+    await expect.poll(async () => (await activePlan(page))?.form.targets.length ?? 0).toBe(0)
+    await page.keyboard.press('Escape')
+    await page.getByTestId('plan-add-search').click()
+    await expect(page.getByTestId('ds-search-input')).toBeFocused()
+    await expect(page.getByTestId('sky-sheet')).toHaveCount(0)
+  })
+})
+
+test('a phone has no + on a result', async ({ page }, info) => {
+  test.skip(!info.project.name.includes('phone'), 'a phone only')
+  await open(page, 'plan', info)
+  await page.getByTestId('ds-search-input').fill('m31')
+  await expect(page.getByTestId('ds-search-result')).toHaveCount(1)
+  await expect(page.getByTestId('ds-search-add')).toHaveCount(0)
+})
+
+test('in Sequence there is no search and Find a target still opens the Sky sheet', async ({ page }, info) => {
+  test.skip(info.project.name.includes('phone'), 'the Target form is not on a phone')
+  await page.goto('/#/sequence')
+  await expect(page.getByTestId('ds-map-search')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Find a target' }).click()
+  await expect(page.getByTestId('sky-sheet')).toBeVisible()
+})

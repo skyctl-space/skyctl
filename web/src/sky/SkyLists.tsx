@@ -4,7 +4,7 @@ import { Status } from '../api'
 import { profileOf } from '../profile'
 import { TonightList } from './SkyTonight'
 import { SolarList, defaultTab, tabOrder, SolarTab } from './SkySolar'
-import { selectSky } from './route'
+import { usePick } from './pick'
 import { createList, deleteList, getList, listLists, listObjects, ListDoc, ListSummary, removeObject, addObject, saveList, StoreProblem, UserObject, Damaged } from './listsApi'
 import { problemText, refLabel } from './listsText'
 import { ObjectForm } from './ObjectForm'
@@ -21,15 +21,13 @@ let kept: { tab: Tab | null; list: string | null } = { tab: null, list: null }
 
 interface Toast { text: string; undo?: () => Promise<void> }
 
-export function SkyHome({ recent, status }: { recent: ReactNode; status: Status | null }) {
-  const profile = profileOf(status)
-  const [chosen, setTab] = useState<Tab | null>(kept.tab)
-  const tab = chosen ?? defaultTab(profile)
+/** The lists with their toast (and its Undo, 10 s): the Lists tab of the sheet and the "My lists" chip of the map's search draw this one. */
+export function ListsPane() {
   const [list, setList] = useState<string | null>(kept.list)
   const [toast, setToast] = useState<Toast | null>(null)
   const timer = useRef(0)
   const [epoch, setEpoch] = useState(0)
-  useEffect(() => { kept = { tab: chosen, list } }, [chosen, list])
+  useEffect(() => { kept = { ...kept, list } }, [list])
   useEffect(() => () => window.clearTimeout(timer.current), [])
   const notify = useCallback((tt: Toast | null) => {
     window.clearTimeout(timer.current); setToast(tt)
@@ -37,16 +35,28 @@ export function SkyHome({ recent, status }: { recent: ReactNode; status: Status 
   }, [])
   const undo = async () => { const u = toast?.undo; setToast(null); if (u) { await u(); setEpoch((e) => e + 1) } }
   return (
+    <>
+      <Lists key={epoch} list={list} setList={setList} notify={notify} />
+      <div className="sky-toast-slot" aria-live="polite">
+        {toast && <div className="sky-toast" role="status" data-testid="sky-toast"><span>{toast.text}</span>{toast.undo && <button type="button" onClick={() => { void undo() }} data-testid="sky-undo">{t('sky.lists.undo')}</button>}</div>}
+      </div>
+    </>
+  )
+}
+
+export function SkyHome({ recent, status }: { recent: ReactNode; status: Status | null }) {
+  const profile = profileOf(status)
+  const [chosen, setTab] = useState<Tab | null>(kept.tab)
+  const tab = chosen ?? defaultTab(profile)
+  useEffect(() => { kept = { ...kept, tab: chosen } }, [chosen])
+  return (
     <div className="sky-home" data-testid="sky-home">
       <div className="seg sky-tabs" role="tablist" aria-label={t('sky.lists.tabs')}>
         {tabOrder(profile).map((k) => (
           <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)} data-testid={`sky-tab-${k}`} data-tour={k === 'lists' ? 'sky-lists' : undefined}>{k === 'tonight' ? t('sky.tonight.tab') : k === 'recent' ? t('sky.lists.tab_recent') : k === 'lists' ? t('sky.lists.tab_lists') : t('sky.solar.tab')}</button>
         ))}
       </div>
-      {tab === 'tonight' ? <TonightList tz={status?.server_tz?.name} /> : tab === 'solar' ? <SolarList status={status} /> : tab === 'recent' ? recent : <Lists key={epoch} list={list} setList={setList} notify={notify} />}
-      <div className="sky-toast-slot" aria-live="polite">
-        {toast && <div className="sky-toast" role="status" data-testid="sky-toast"><span>{toast.text}</span>{toast.undo && <button type="button" onClick={() => { void undo() }} data-testid="sky-undo">{t('sky.lists.undo')}</button>}</div>}
-      </div>
+      {tab === 'tonight' ? <TonightList tz={status?.server_tz?.name} /> : tab === 'solar' ? <SolarList status={status} /> : tab === 'recent' ? recent : <ListsPane />}
     </div>
   )
 }
@@ -59,12 +69,14 @@ type Load<T> = { s: 'loading' } | { s: 'ok'; v: T } | { s: 'problem'; p: StorePr
 
 function Lists({ list, setList, notify }: { list: string | null; setList: (id: string | null) => void; notify: (t: Toast | null) => void }) {
   const [form, setForm] = useState(false)
-  if (form) return <ObjectForm onCancel={() => setForm(false)} onSaved={(o) => { setForm(false); notify({ text: t('sky.obj.saved', { name: o.name }) }); selectSky(o.id) }} />
+  const pick = usePick()
+  if (form) return <ObjectForm onCancel={() => setForm(false)} onSaved={(o) => { setForm(false); notify({ text: t('sky.obj.saved', { name: o.name }) }); pick(o.id) }} />
   if (list) return <ListView id={list} back={() => setList(null)} notify={notify} />
   return <Index open={setList} notify={notify} newObject={() => setForm(true)} />
 }
 
 function Index({ open, notify, newObject }: { open: (id: string) => void; notify: (t: Toast | null) => void; newObject: () => void }) {
+  const pick = usePick()
   const [lists, setLists] = useState<Load<{ lists: ListSummary[]; max: number; damaged: Damaged[] }>>({ s: 'loading' })
   const [own, setOwn] = useState<UserObject[]>([])
   const [creating, setCreating] = useState(false)
@@ -125,7 +137,7 @@ function Index({ open, notify, newObject }: { open: (id: string) => void; notify
       <ul className="sky-results">
         {own.map((o) => (
           <li key={o.id} className="sky-ownrow">
-            <button type="button" className="sky-row" onClick={() => selectSky(o.id)} data-testid="sky-own-row"><span className="sky-row-name">{o.name}</span><span className="sky-row-meta">{t('sky.own.mark')}</span></button>
+            <button type="button" className="sky-row" onClick={() => pick(o.id)} data-testid="sky-own-row"><span className="sky-row-name">{o.name}</span><span className="sky-row-meta">{t('sky.own.mark')}</span></button>
             <button type="button" className="sky-iconbtn" aria-label={t('sky.obj.delete_named', { name: o.name })} onClick={() => { void dropObject(o) }} data-testid="sky-own-delete"><Cross /></button>
           </li>
         ))}
@@ -140,6 +152,7 @@ const Arrow = ({ up }: { up: boolean }) => <svg viewBox="0 0 16 16" width="16" h
 const Pen = () => <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 13l1-4 7-7 3 3-7 7-4 1z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" /></svg>
 
 function ListView({ id, back, notify }: { id: string; back: () => void; notify: (t: Toast | null) => void }) {
+  const pick = usePick()
   const [doc, setDoc] = useState<ListDoc | null>(null)
   const [own, setOwn] = useState<UserObject[]>([])
   const [problem, setProblem] = useState<StoreProblem | null>(null)
@@ -279,7 +292,7 @@ function ListView({ id, back, notify }: { id: string; back: () => void; notify: 
             return (
               <li key={it.ref} className="sky-item" data-testid="sky-item" data-ref={it.ref}>
                 <span className="sky-num" aria-hidden="true">{i + 1}</span>
-                <button type="button" className="sky-row sky-itemmain" onClick={() => selectSky(it.ref)} data-testid="sky-item-open">
+                <button type="button" className="sky-row sky-itemmain" onClick={() => pick(it.ref)} data-testid="sky-item-open">
                   <span className="sky-row-name">{label}</span>
                   <ul className="sky-dots sky-row-meta">{[isOwn ? t('sky.own.mark') : null, nextRef === it.ref ? t('sky.lists.next') : null].filter((x): x is string => !!x).map((x) => <li key={x}>{x}</li>)}</ul>
                   {it.note ? <span className="sky-note-text" data-testid="sky-item-note">{it.note}</span> : null}

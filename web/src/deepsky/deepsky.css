@@ -88,3 +88,27 @@
 .ds-device-extra { margin: 0 0 var(--gap); padding-left: var(--pad); }
 .ds-calibration .modal-body { overflow: visible; padding: 0; }
 .ds-calibration .modal-foot { padding: .6rem 0 0; }
+
+/* The sky search on the map (MapSearch.tsx, ADR 0084): the field at the top left, the chips under it, the results floating over the map and scrolling inside themselves; the map is never resized (ADR 0022).
+   Layers moves to the top right so the two share the row; the recording chip goes to the foot. */
+.ds-search { position: absolute; left: .5rem; top: .5rem; bottom: .5rem; right: 9rem; max-width: 26rem; z-index: 2; display: grid; grid-template-rows: auto auto minmax(0, max-content) auto; align-content: start; gap: 6px; pointer-events: none; }
+.ds-search > * { pointer-events: auto; }
+.ds-search .sky-search { background: var(--surface); border-radius: var(--radius); }
+.ds-search-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ds-chip { min-height: 44px; padding: 0 .85rem; border-radius: 999px; background: var(--surface); font-size: var(--font-small); font-weight: 650; }
+.ds-chip.on { border-color: var(--fg); }
+.ds-chip-note { align-self: center; padding: 2px 10px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); font-size: var(--font-small); }
+.ds-search-pop { min-height: 0; max-height: 26rem; overflow-y: auto; overscroll-behavior: contain; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-shell); padding: 0 var(--pad); }
+.ds-search-toast { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-height: 44px; padding: .15rem .15rem .15rem .75rem; background: var(--surface); border: 1.5px solid var(--fg); border-radius: var(--radius); }
+.ds-search-toast span { min-width: 0; overflow-wrap: anywhere; }
+.ds-search-toast button { flex: none; min-height: 44px; }
+.sky-result-add { display: flex; align-items: center; gap: .25rem; }
+.sky-result-add .sky-row { flex: 1 1 auto; min-width: 0; }
+.sky-result-plus { flex: none; width: 44px; min-width: 44px; padding: 0; display: grid; place-items: center; font-size: 1.4rem; line-height: 1; }
+.ds-map[data-search] .sky-tools-left { left: auto; right: .5rem; }
+.ds-map[data-search] .sky-layers-pop { left: auto; right: .5rem; }
+.ds-map[data-search] > .sky-map-chip { top: auto; bottom: .5rem; left: .5rem; transform: none; max-width: calc(100% - 7rem); }
+@media (max-width: 640px) {
+  .ds-search { max-width: none; }
+  .ds-search-pop, .ds-search-toast { width: calc(100% + 8.5rem); max-width: calc(100vw - 1rem); }
+}

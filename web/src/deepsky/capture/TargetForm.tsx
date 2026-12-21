@@ -6,6 +6,7 @@ import { Term } from '../../components/Term'
 import { t } from '../../i18n'
 import { goTo } from '../../shell/route'
 import { openSky } from '../../sky/route'
+import { focusMapSearch } from '../../sky/searchFocus'
 import type { PanelCtx } from '../../shell/types'
 import { checkIssues, selectTarget, useCheck, usePlans, type Problem } from '../plan/api'
 import { Conflict, Issues } from '../plan/PlanTargets'
@@ -77,7 +78,7 @@ export function TargetForm({ c }: { c: PanelCtx }) {
         {(id) => <input id={id} type="text" maxLength={60} value={core.name} disabled={!idle} onChange={(e) => core.setName(e.target.value)} />}
       </Field>
       <div className="btnrow">
-        <button type="button" onClick={() => openSky()}>{t('deepsky.find_target')}</button>
+        <button type="button" onClick={() => { if (!focusMapSearch()) openSky() }}>{t('deepsky.find_target')}</button>
         {core.named && core.planned && <button type="button" disabled={!idle} onClick={() => core.setName(null)}>{t('deepsky.use_name', { name: tg.object.name })}</button>}
       </div>
       <Centre status={status} idle={idle} still={still} />

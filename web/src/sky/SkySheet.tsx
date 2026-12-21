@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef, useState, ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, ReactNode } from 'react'
 import { countRender } from './renderCount'
 import { api, reportError, Status } from '../api'
 import { t } from '../i18n'
@@ -8,62 +8,15 @@ import { isSun, profileOf } from '../profile'
 import { SkyHome } from './SkyLists'
 import { closeSky, selectSky, useSkyRoute } from './route'
 import { kindWord, num, ObjectCard, ProblemNote, readRecents, useCard } from './skyCard'
+import { SearchBox, SearchResults, useSearch } from './SkySearch'
 import { SkyMapView, LayerStore } from './SkyMapView'
 import { Covered, NOTHING, readLayerChoice } from './mapLogic'
-import { Problem, searchObjects, SkyObject } from './skyApi'
 
 /**
  * The Sky sheet without the map (milestone I3 of the sky plan): search, the object card, and a Go to that is shown greyed with its reason until the
  * server can take an object (milestone I2). A full-screen layer over the app, in three rows that never change height: the head, the body and (while
  * the mount moves) the 64 px Stop strip lying over the foot of the body. The status bar of the app stays visible under it. The page never scrolls.
  */
-
-
-type Search =
-  | { s: 'idle' }
-  | { s: 'loading' }
-  | { s: 'ok'; q: string; objects: SkyObject[] }
-  | { s: 'problem'; problem: Problem }
-
-/** What the search box has asked: debounced, the stale request aborted, a busy pool asked again after its Retry-After. */
-function useSearch(query: string): Search {
-  const [state, setState] = useState<Search>({ s: 'idle' })
-  useEffect(() => {
-    const q = query.trim()
-    if (!q) { setState({ s: 'idle' }); return }
-    setState((s) => (s.s === 'ok' ? s : { s: 'loading' }))
-    const ctl = new AbortController()
-    let timer = 0
-    const ask = async (tries: number) => {
-      const r = await searchObjects(q, ctl.signal)
-      if (ctl.signal.aborted) return
-      if (r.ok) { setState({ s: 'ok', q, objects: r.value.objects }); return }
-      if (r.problem.kind === 'aborted') return
-      setState({ s: 'problem', problem: r.problem })
-      if (r.problem.kind === 'busy' && tries < 4) timer = window.setTimeout(() => { void ask(tries + 1) }, r.problem.retryS * 1000)
-    }
-    timer = window.setTimeout(() => { void ask(0) }, 250)
-    return () => { ctl.abort(); window.clearTimeout(timer) }
-  }, [query])
-  return state
-}
-
-/** The search results: rendered again only when the answer changes, not on a status update or a keystroke that has no new answer yet. */
-const ResultsList = memo(function ResultsList({ objects, onPick }: { objects: SkyObject[]; onPick: (id: string) => void }) {
-  countRender('SkyResults')
-  return (
-    <ul className="sky-results" data-testid="sky-results" aria-label={t('sky.results')}>
-      {objects.map((o) => (
-        <li key={o.id}>
-          <button type="button" className="sky-row" onClick={() => onPick(o.id)} data-testid="sky-result">
-            <span className="sky-row-name">{o.name}</span>
-            <ul className="sky-dots sky-row-meta">{[o.names.find((n) => n !== o.name) ?? null, kindWord(o.kind), o.mag != null ? t('sky.card.mag', { mag: num(o.mag, 1) }) : null].filter((x): x is string => !!x).map((x) => <li key={x}>{x}</li>)}</ul>
-          </button>
-        </li>
-      ))}
-    </ul>
-  )
-})
 
 
 /** Where a running move's Stop lives while the sheet is open: 64 px, at the foot of the body, nothing within 12 px of it. */
@@ -215,15 +168,7 @@ export function SkySheet({ status, connected, toCamera, toAim, openGuides }: { s
 
   let body: ReactNode
   if (typing) {
-    if (search.s === 'ok' && search.objects.length) {
-      body = (
-        <ResultsList objects={search.objects} onPick={pick} />
-      )
-    } else if (search.s === 'ok') {
-      body = <div className="sky-empty" role="status" data-testid="sky-none"><b>{t('sky.none.title', { text: search.q })}</b><p>{t('sky.none.text')}</p></div>
-    } else if (search.s === 'problem') {
-      body = <ProblemNote p={search.problem} />
-    } else body = <p className="hint-text sky-empty" role="status">{t('sky.searching')}</p>
+    body = <SearchResults search={search} onPick={pick} />
   } else if (route.id) {
     body = !card || card.s === 'loading' ? <p className="hint-text sky-empty" role="status">{t('sky.loading')}</p>
       : card.s === 'problem' ? <><ProblemNote p={card.problem} id={route.id} /><div className="btnrow"><button type="button" onClick={() => selectSky(null)}>{t('sky.back_to_search')}</button></div></>
@@ -251,10 +196,7 @@ export function SkySheet({ status, connected, toCamera, toAim, openGuides }: { s
       <header className="sky-head">
         <button type="button" className="sky-back" onClick={closeSky} aria-label={t('sky.back_aria')} data-tour="sky-back"><svg viewBox="0 0 12 12" width="14" height="14" aria-hidden="true"><path d="M8 2L4 6l4 4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg><span>{t('sky.back')}</span></button>
         <h2 className="sky-title">{t('sky.title')}</h2>
-        <div className="sky-search" data-tour="sky-search">
-          <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" strokeWidth="1.8" /><path d="M13 13l4 4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
-          <input ref={input} type="search" enterKeyHint="search" autoComplete="off" autoCapitalize="off" spellCheck={false} maxLength={64} value={query} onChange={(e) => setQuery(e.target.value)} onFocus={(e) => e.currentTarget.select()} placeholder={t('sky.search_placeholder')} aria-label={t('sky.search_label')} data-testid="sky-search" />
-        </div>
+        <SearchBox inputRef={input} value={query} onChange={setQuery} testid="sky-search" tour="sky-search" />
         <button type="button" className="sky-help" onClick={openGuides} aria-label={t('sky.guides')}>?</button>
       </header>
       {recording && status && <RecBar status={status} />}
