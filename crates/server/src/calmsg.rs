@@ -1,10 +1,8 @@
 //! Which message says why a guiding calibration failed or is trying again (ADR 0053): the choice by reason, kept apart from the engine so
 //! it is tested alone. The engine calls these where it raises the messages (`engine/guide.rs`, `calibration_failure_text` and the
 //! `CalEvent::Retry` arm).
-#![allow(dead_code)] // the engine's call sites follow once the engine move window is over (ADR 0068)
 
-use skyctl_tracking::guiding::CalCause;
-use skyctl_tracking::{CalFailure, CalNoRetry, CalRetryReason};
+use skyctl_tracking::{CalCause, CalFailure, CalNoRetry, CalRetryReason};
 
 /// The text of a failed calibration with its numbers, the body (`noun`, a term id) and what to try. `moon` picks the advice that names a crater.
 pub fn failure_text(f: CalFailure, moon: bool, noun: String) -> String {

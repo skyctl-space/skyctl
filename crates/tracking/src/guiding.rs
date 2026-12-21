@@ -1665,7 +1665,7 @@ impl Calibrator {
                         let dot = c.primary_dir.x * c.secondary_dir.x + c.primary_dir.y * c.secondary_dir.y;
                         let apart = dot.clamp(-1.0, 1.0).acos().to_degrees();
                         if (90.0 - apart).abs() > 25.0 || c.rate.iter().any(|r| !(r.is_finite() && *r > 0.0)) {
-                            self.abort_with(now, format!("the two axes came out {apart:.0} degrees apart and they should be near 90: the tracker did not follow one feature while the mount moved. Calibrate on a sharp feature (a crater or the whole disc), not on a partial edge"))
+                            self.abort_with(now, format!("the two axes came out {apart:.0} degrees apart and they should be near 90: the tracker did not follow one feature while the mount moved. Calibrate on a sharp feature (a crater or the whole disc), not on a partial edge."))
                         } else {
                             self.result = Some(c);
                             self.start_return(now)
