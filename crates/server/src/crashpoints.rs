@@ -48,6 +48,9 @@ pub mod points {
     /// S5, a move of the night runner (CP12, CP13, CP22): its `motion_intent` is synced and the move is not sent yet; the move is over and its
     /// `motion_done` is not written. Tested in `nightrun.rs` (not in `ALL`, for the same reason as the prologue's).
     pub const MOTION_AFTER_INTENT: &str = "run.motion.after_intent";
+    /// S6 part 2: a run is taken up again (`resumed` line), before the line and after it, synced. Tested in `runresume.rs` (not in `ALL`).
+    pub const RESUME_BEFORE_LINE: &str = "run.resume.before_line";
+    pub const RESUME_AFTER_LINE: &str = "run.resume.after_line";
     pub const MOTION_BEFORE_DONE: &str = "run.motion.before_done";
     /// S5, the meridian flip (CP16): a stage's line is written and the flip goes on.
     pub const FLIP_AFTER_STAGE: &str = "run.flip.after_stage";

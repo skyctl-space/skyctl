@@ -1,0 +1,11 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/run/:id/wait with a body of keys []",
+  "route": "POST /api/run/:id/wait",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "params": {}
+  },
+  "status": 404
+}

@@ -307,6 +307,9 @@ pub struct RunRecovery {
     /// What the cooler was asked and where it is, while the run cools.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cooler: Option<CoolerProgress>,
+    /// "Go back to the plan": the moment the box goes back to the plan's target by itself unless a person says Wait (`POST /api/run/{id}/wait`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub grace_until_unix: Option<f64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
@@ -346,6 +349,7 @@ pub fn view(run_id: &str, cause: &str, gap_s: Option<f64>, a: Option<&Assessment
         will_move: a.map(|a| a.moves.iter().map(|w| w.word().to_string()).collect()).unwrap_or_default(),
         waiting_for: a.map(|a| a.waiting_for.iter().map(|s| s.to_string()).collect()).unwrap_or_default(),
         cooler: run.cooler_target_c.map(|t| CoolerProgress { target_c: t, temp_c: dev.cooler.as_ref().and_then(|c| c.temp_c) }),
+        grace_until_unix: None,
     }
 }
 
@@ -362,6 +366,13 @@ pub trait Rig {
     fn event(&self, name: &str, detail: Value);
     /// Where the person reads it.
     fn show(&self, v: Option<RunRecovery>);
+    /// Nothing has to move and the clock is good: take the run up again by itself (S6 part 2, `runresume.rs`). `true`: it was taken up, the prologue's
+    /// job is over. The default (a fake, a build with no executor) does not: the run waits as it did.
+    async fn carry_on(&self, _run_id: &str) -> bool {
+        false
+    }
+    /// The run waits because the mount or the rotator must move: start the pre-authorised chain, if the run has one (it returns at once).
+    fn go_back_to_the_plan(&self, _run_id: &str) {}
 }
 
 /// What the start left for the prologue: the run and what was decided without the devices.
@@ -472,9 +483,19 @@ pub async fn prologue<R: Rig>(rig: &R, store: &RunStore, p: &Pending, cfg: &Conf
     let mut why: Vec<&str> = a.moves.iter().map(|w| w.word()).collect();
     let words = |a: &Assessment| -> Vec<&'static str> { a.waiting_for.clone() };
     if matches!(decision, Decision::CarryOn) && a.waiting_for.is_empty() {
+        // the executor takes the run up again by itself: the line is written first (a cut here finds a run that waits, and carries on again)
+        line(store, &p.run_id, "recovery_wait", json!({"why": ["carrying_on"], "waiting_for": []}), Sync::Now);
+        if rig.carry_on(&p.run_id).await {
+            rig.show(None);
+            return Some(Done { decision, assessment: a, actions_done: done });
+        }
         why.push("no_executor");
     }
-    if matches!(decision, Decision::Wait(_) | Decision::CarryOn) {
+    if matches!(&decision, Decision::Wait(w) if !w.is_empty() && w.iter().all(|x| matches!(x, Why::MountMustMove | Why::RotatorMustMove))) {
+        line(store, &p.run_id, "recovery_wait", json!({"why": why, "waiting_for": words(&a)}), Sync::Now);
+        rig.show(Some(view(&p.run_id, p.cause, p.gap_s, Some(&a), &dev, &run)));
+        rig.go_back_to_the_plan(&p.run_id);
+    } else if matches!(decision, Decision::Wait(_) | Decision::CarryOn) {
         line(store, &p.run_id, "recovery_wait", json!({"why": why, "waiting_for": words(&a)}), Sync::Now);
     }
     rig.show(Some(view(&p.run_id, p.cause, p.gap_s, Some(&a), &dev, &run)));
@@ -517,6 +538,8 @@ pub async fn prologue<R: Rig>(rig: &R, store: &RunStore, p: &Pending, cfg: &Conf
 pub struct EngineRig {
     pub engine: crate::engine::Handle,
     pub night: std::sync::Arc<crate::night::Night>,
+    /// The box's state: set in the server, so that a run can be taken up again by itself. `None` (a test): the run waits.
+    pub app: Option<crate::api::AppState>,
 }
 
 pub fn facts_of(st: &crate::status::Status) -> DeviceFacts {
@@ -556,7 +579,30 @@ impl Rig for EngineRig {
         self.engine.journal.append(json!({"t": chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true), "event": name, "detail": detail}));
     }
     fn show(&self, v: Option<RunRecovery>) {
-        *self.night.recovery.lock().unwrap_or_else(|e| e.into_inner()) = v;
+        let mut g = self.night.recovery.lock().unwrap_or_else(|e| e.into_inner());
+        // the grace of the pre-authorised chain belongs to the run, not to one reading of the devices
+        let grace = g.as_ref().and_then(|r| r.grace_until_unix);
+        *g = v.map(|mut r| {
+            r.grace_until_unix = r.grace_until_unix.or(grace);
+            r
+        });
+    }
+    fn go_back_to_the_plan(&self, run_id: &str) {
+        let Some(st) = self.app.clone() else { return };
+        let id = run_id.to_string();
+        tokio::spawn(async move {
+            let _ = crate::unattended::chain(st, id, crate::unattended::Limits::default()).await;
+        });
+    }
+    async fn carry_on(&self, run_id: &str) -> bool {
+        let Some(st) = self.app.clone() else { return false };
+        match crate::runresume::resume(st, run_id, crate::runresume::How::CarryOn).await {
+            Ok(_) => true,
+            Err(e) => {
+                self.event("run_carry_on_refused", json!({"run": run_id, "why": e.key()}));
+                false
+            }
+        }
     }
 }
 

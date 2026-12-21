@@ -181,6 +181,13 @@ pub(crate) async fn run_for(st: &AppState, object_id: &str, allow_unsynced_clock
     }
 }
 
+/// One picture and a plate solve where the mount says it points, nothing moved and nothing synced: the offset in arcminutes between the solve and the
+/// mount's own position (the proof of `unattended.rs`: a mount whose position the solve contradicts is never moved by itself).
+pub(crate) async fn prove_position(st: &AppState, exposure_s: f64) -> Result<f64, String> {
+    let real = Real { st: st.clone(), req: RecentreRequest { object_id: String::new(), confirm: false, tolerance_arcmin: None, max_rounds: None, exposure_s: Some(exposure_s), allow_unsynced_clock: false }, seconds: Some(exposure_s) };
+    real.look().await
+}
+
 /// The real one: the server's Go to and the engine's commands.
 struct Real {
     st: AppState,

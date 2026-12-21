@@ -5368,5 +5368,14 @@
   "plan.dry.totals_one": "{count} objetivo, {frames} imágenes, {hours} h {minutes} min de exposición.",
   "plan.dry.totals_other": "{count} objetivos, {frames} imágenes, {hours} h {minutes} min de exposición.",
   "plan.dry.estimates": "Estimaciones, no medidas: Go to y centrado {centre} min, enfoque automático {autofocus} min, vuelta de meridiano {flip} min. Sin nubes.",
-  "plan.dry.refresh": "Calcular de nuevo"
+  "plan.dry.refresh": "Calcular de nuevo",
+  "srv.error.run.bad_preauth": "preauth es wait_for_me o go_back_to_the_plan",
+  "srv.error.run.no_such_run": "no existe esa ejecución, o no es la que está esperando",
+  "srv.error.run.not_waiting": "esta ejecución no está esperando a Reanudar",
+  "srv.error.run.not_resumable": "esta ejecución no se inició desde un plan guardado y no se puede retomar",
+  "srv.error.run.plan_gone": "el plan de esta ejecución ya no existe",
+  "srv.error.run.plan_changed": "el plan cambió desde que empezó la ejecución: no se puede retomar",
+  "srv.error.run.journal_failed": "no se pudo escribir el diario de la ejecución: no se retomó",
+  "srv.error.run.confirm_the_moves": "Reanudar moverá: {moves}. Confirma para continuar",
+  "srv.run.resumed": "La ejecución continúa ({how})"
 }
