@@ -4,6 +4,8 @@ import { InlineConfirm } from '../../components/InlineConfirm'
 import { ErrorLine, useAction } from '../../components/ui'
 import { Term } from '../../components/Term'
 import { t, tr } from '../../i18n'
+import { FocuserPanel } from '../../components/FocuserPanel'
+import { StarSize } from '../../components/StarSize'
 import { StarCurve } from '../../components/StarCurve'
 import type { PanelCtx, PanelSpec } from '../../shell/types'
 
@@ -21,6 +23,9 @@ function FocusBody({ c }: { c: PanelCtx }) {
   return (
     <div className="focus-star" data-testid="ds-focus">
       {f && <p className="ds-facts">{t('deepsky.focus_at', { position: f.position, max: f.max_step })}</p>}
+      {/* the solar screen's focuser pad (position, step size, - and +, Stop; greyed with its reason while a recording runs) and its star-size readout */}
+      {f && <div data-testid="ds-focus-pad"><FocuserPanel status={status} part="pad" /></div>}
+      <div data-testid="ds-focus-size"><StarSize status={status} /></div>
       {running ? (
         <>
           <p className="ds-facts" role="status">{t('deepsky.focus_running', { done: run.points.length, total: run.planned })}</p>
@@ -54,6 +59,8 @@ function FocusBody({ c }: { c: PanelCtx }) {
 export const focus: Partial<PanelSpec> = {
   data: { status: ['focuser.*', 'star_focus', 'camera.manual_exposure', 'capture.state'] },
   actions: [
+    { id: 'move', route: 'POST /api/focuser/move', tag: 'moves', confirm: 'none' },
+    { id: 'halt', route: 'POST /api/focuser/halt', tag: 'session', confirm: 'none' },
     { id: 'start', route: 'POST /api/night/autofocus', tag: 'moves', confirm: 'inline' },
     { id: 'stop', route: 'POST /api/night/autofocus/stop', tag: 'session', confirm: 'none', rescue: true },
   ],

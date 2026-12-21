@@ -62,6 +62,8 @@
 .focus-star .focus-points { width: 100%; font-variant-numeric: tabular-nums; border-collapse: collapse; }
 .focus-star .focus-points th, .focus-star .focus-points td { text-align: right; padding: 2px 6px; }
 .fa-chip { display: inline-flex; align-items: center; gap: var(--gap); }
+.fa-zoom { display: inline-flex; padding: 4px; }
+.fa-zoom canvas { width: 8rem; height: 8rem; image-rendering: pixelated; display: block; }
 .fa-trend { width: 6rem; height: 1.2rem; color: var(--accent, currentColor); }
 
 /* Sky map and framing (ds.framing): the Sky sheet's map in Plan and Frame; the picture keeps its size, the card and the chips lie over it (ADR 0022) */
@@ -73,3 +75,6 @@
 .ds-map-card .sky-card { min-height: 0; flex: 1; }
 .ds-map-yield { padding: var(--gap); }
 .ds-map .sky-tools { z-index: 3; }
+
+/* Equipment: the filter names under the wheel's row */
+.ds-device-extra { margin: 0 0 var(--gap); padding-left: var(--pad); }

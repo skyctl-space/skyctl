@@ -1,0 +1,137 @@
+import { expect, Page, test } from '@playwright/test'
+import { resetSimulators, stopCapture } from './reset'
+
+// The solar screen's cooler, filter-wheel names, focuser pad and star size in the deep-sky Equipment panels, and the star zoom of Focus assist, on the simulators.
+const status = async (page: Page) => (await page.request.get('/api/status')).json()
+const put = (page: Page, path: string, data: unknown) => page.request.put(`/api${path}`, { data })
+const post = (page: Page, path: string, data: unknown = {}) => page.request.post(`/api${path}`, { data })
+const panel = (page: Page, id: string) => page.locator(`[data-panel="ds.${id}"]`)
+
+test.beforeEach(async ({ page }, info) => {
+  test.skip(info.project.name.includes('phone'), 'a phone only reads')
+  await page.goto('/')
+  await resetSimulators(page)
+  await post(page, '/focuser/close')
+  await post(page, '/filter-wheel/close')
+  await put(page, '/box', { mode: 'deepsky' })
+  await page.setViewportSize({ width: 1440, height: 900 })
+})
+test.afterEach(async ({ page }, info) => {
+  if (info.project.name.includes('phone')) return
+  await stopCapture(page)
+  await put(page, '/camera/cooler', { on: false })
+  await post(page, '/focuser/close')
+  await post(page, '/filter-wheel/close')
+  await post(page, '/camera/close')
+  await put(page, '/camera/control', { id: 'sim_scene', value: 0 })
+  await put(page, '/camera/manual-exposure', { enabled: false })
+  await put(page, '/profile', { id: 'sun_ha' })
+  await put(page, '/box', { mode: 'solar' })
+})
+
+const openCooled = async (page: Page) => {
+  await post(page, '/camera/close')
+  await post(page, '/camera/open', { driver: 'simulator', id: 'sim_cooled' })
+  await expect.poll(async () => (await status(page)).camera?.cooler?.available).toBe(true)
+}
+async function equipment(page: Page) {
+  await page.goto('/#/equipment')
+  await expect(page.getByTestId('deepsky')).toBeVisible()
+}
+const expand = async (page: Page, id: string) => {
+  const p = panel(page, id)
+  const toggle = page.getByTestId(`pc-ds.${id}`)
+  await expect(toggle).toBeVisible()
+  if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  return p
+}
+const stars = async (page: Page) => {
+  await put(page, '/profile', { id: 'other' })
+  await put(page, '/camera/control', { id: 'sim_scene', value: 4 })
+  await put(page, '/camera/manual-exposure', { enabled: true })
+  await put(page, '/camera/control', { id: 'exposure_us', value: 2_000_000 })
+  await expect.poll(async () => (await status(page)).camera.manual_exposure).toBe(true)
+  await page.request.post('/api/camera/expose')
+  await expect.poll(async () => (await status(page)).camera.picture_ready, { timeout: 30_000 }).toBe(true)
+}
+
+test('the cooler is the person\'s: the state shows, the switch and the target call the solar screen\'s route', async ({ page }) => {
+  await openCooled(page)
+  await equipment(page)
+  const p = await expand(page, 'camera_extras')
+  await expect(p.getByTestId('ds-cooler')).toBeVisible()
+  expect((await status(page)).camera.cooler.on).toBe(false)
+  await p.locator('summary').click()
+  const req = page.waitForRequest((r) => r.method() === 'PUT' && r.url().endsWith('/api/camera/cooler') && r.postDataJSON().on === true)
+  await p.getByRole('switch', { name: 'Cooler' }).click()
+  await req
+  await expect.poll(async () => (await status(page)).camera.cooler.on).toBe(true)
+  await expect(p.getByTestId('cooler-temp')).toBeVisible()
+})
+
+test('a camera without a cooler says so, and nothing is sent', async ({ page }) => {
+  await equipment(page)
+  const p = await expand(page, 'camera_extras')
+  await expect(p).toContainText('no cooler')
+  await expect(p.getByRole('switch')).toHaveCount(0)
+})
+
+test('the filter names are named under the wheel in Devices, with the solar screen\'s route', async ({ page }) => {
+  expect((await post(page, '/filter-wheel/open', { driver: 'simulator', id: '0' })).ok()).toBe(true)
+  await equipment(page)
+  const p = panel(page, 'devices')
+  const names = p.getByTestId('ds-filter-names')
+  await expect(names).toBeVisible()
+  await names.getByRole('button', { name: 'Name the filters' }).click()
+  await names.getByLabel('Slot 1', { exact: true }).fill('Lum')
+  const req = page.waitForRequest((r) => r.method() === 'PUT' && r.url().endsWith('/api/filter-wheel/settings'))
+  await names.getByRole('button', { name: 'Save names' }).click()
+  expect((await req).postDataJSON().names[0]).toBe('Lum')
+  await expect.poll(async () => (await status(page)).filter_wheel.filters[0]).toBe('Lum')
+})
+
+test('the Focus panel has the focuser pad and the star size, greyed with a reason while a sequence runs', async ({ page }) => {
+  await post(page, '/focuser/open', { driver: 'simulator', id: 'sim_eaf' })
+  await stars(page)
+  await equipment(page)
+  const p = await expand(page, 'focus')
+  const pad = p.getByTestId('ds-focus-pad')
+  await expect(pad).toBeVisible()
+  const before = (await status(page)).focuser.position as number
+  const req = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/api/focuser/move'))
+  await pad.getByRole('button', { name: /^Move 50 steps up/ }).click()
+  expect((await req).postDataJSON()).toEqual({ by: 50 })
+  await expect.poll(async () => (await status(page)).focuser.position).toBe(before + 50)
+  // the star size, measured on request on the same route as the solar screen
+  const size = p.getByTestId('ds-focus-size')
+  const measure = page.waitForRequest((r) => r.method() === 'GET' && r.url().endsWith('/api/focus/star-size'))
+  await size.getByTestId('star-size-measure').click()
+  await measure
+  await expect(size.getByTestId('star-size-result').or(size.getByTestId('star-size-none'))).toBeVisible()
+  // a sequence is a recording: the pad is greyed with its reason
+  await expect.poll(async () => (await page.request.post('/api/capture/sequence', { data: { frames: 5, format: 'fits' } })).ok(), { timeout: 20_000 }).toBe(true)
+  await expect(pad.getByRole('button', { name: /^Move 50 steps up/ })).toBeDisabled()
+  await expect(pad.locator('#focuser-why')).toBeVisible()
+})
+
+test('the star size is greyed with its reason on the Sun profile', async ({ page }) => {
+  await equipment(page)
+  const p = await expand(page, 'focus')
+  await expect(p.getByTestId('star-size-measure')).toBeDisabled()
+  await expect(p.locator('#star-size-why')).toContainText('Star size is measured on stars')
+})
+
+test('the star zoom shows the brightest star and changes its level', async ({ page }) => {
+  await stars(page)
+  await page.goto('/#/monitor')
+  const live = panel(page, 'live_view')
+  await live.getByTestId('ds-fa-toggle').click()
+  const zoom = live.getByTestId('ds-fa-zoom')
+  await expect(zoom).toHaveAttribute('data-state', 'found', { timeout: 30_000 })
+  await expect(zoom).toHaveAttribute('data-level', '4')
+  await live.getByTestId('ds-fa-zoom-levels').getByRole('radio', { name: '8×' }).click()
+  await expect(zoom).toHaveAttribute('data-level', '8')
+  await live.getByTestId('ds-fa-toggle').click()
+  await expect(live.getByTestId('ds-fa-zoom')).toHaveCount(0)
+})

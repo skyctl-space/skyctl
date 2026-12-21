@@ -7,7 +7,7 @@ import { t } from '../../i18n'
 import { useStretchMode, type StretchMode } from '../../stretch'
 import type { PanelCtx } from '../../shell/types'
 import { ExposureSelect } from './Exposure'
-import { FocusControls, FocusOverlay, useFocusAssist } from './FocusAssist'
+import { FocusControls, FocusOverlay, StarZoom, useFocusAssist, ZoomLevels, type Zoom } from './FocusAssist'
 import { exposureOf, span } from './store'
 
 const STRETCH: StretchMode[] = ['off', 'auto', 'faint']
@@ -58,6 +58,7 @@ function Tools({ c }: { c: PanelCtx }) {
   const [stretch, setStretch] = useStretchMode()
   const [histogram, setHistogram] = useState(false)
   const [assistOn, setAssistOn] = useState(false)
+  const [zoom, setZoom] = useState<Zoom>(4)
   const assist = useFocusAssist(status, assistOn)
   const progress = useExposureProgress(status)
   const { err, busy, run } = useAction()
@@ -75,6 +76,7 @@ function Tools({ c }: { c: PanelCtx }) {
             {progress && <ExposureBar p={progress} />}
             {!progress && <FollowBar status={status} />}
             {assistOn && !assist.off && <FocusOverlay assist={assist} />}
+            {assistOn && !assist.off && <StarZoom zoom={zoom} />}
           </div>
           {cam && histogram && cam.histogram.length > 0 && <div className="lv-hist" data-testid="ds-histogram"><Histogram bins={cam.histogram} saturated={cam.saturated} rgb={cam.histogram_rgb} saturatedRgb={cam.saturated_rgb} /></div>}
         </div>
@@ -87,6 +89,7 @@ function Tools({ c }: { c: PanelCtx }) {
         </div>
         <button type="button" aria-pressed={histogram} onClick={() => setHistogram(!histogram)}>{t('deepsky.histogram')}</button>
         <FocusControls status={status} assist={assist} on={assistOn} setOn={setAssistOn} />
+        {assistOn && !assist.off && <ZoomLevels zoom={zoom} setZoom={setZoom} />}
       </div>
       {!still && idle && <p className="hint-text" id="ds-expose-why" data-why="">{t('deepsky.why_not_still')}</p>}
       <ErrorLine error={err} />
