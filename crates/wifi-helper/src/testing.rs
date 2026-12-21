@@ -27,6 +27,10 @@ pub struct World {
     pub fail: Vec<(String, Option<u32>)>,
     pub second_radio: bool,
     pub raspi_config: bool,
+    /// `iw dev` does not list the built-in radio (only a second one does, when `second_radio` is set).
+    pub no_builtin: bool,
+    /// `nft` and `dnsmasq` are not installed.
+    pub missing_tools: bool,
 }
 
 pub struct Fake {
@@ -34,6 +38,9 @@ pub struct Fake {
     pub mono: Cell<u64>,
     pub boot: RefCell<String>,
     pub root: std::path::PathBuf,
+    /// Set when the clock is told to sleep while another process holds the helper's lock (the start verb must wait BEFORE it takes it).
+    pub slept_with_lock: Cell<bool>,
+    pub slept: Cell<bool>,
 }
 
 impl Fake {
@@ -57,10 +64,14 @@ impl Fake {
                 fail: vec![],
                 second_radio: false,
                 raspi_config: false,
+                no_builtin: false,
+                missing_tools: false,
             }),
             mono: Cell::new(1_000_000),
             boot: RefCell::new("boot-1".into()),
             root: root.to_path_buf(),
+            slept_with_lock: Cell::new(false),
+            slept: Cell::new(false),
         };
         let net = root.join("sys/class/net/wlan0");
         std::fs::create_dir_all(net.join("device")).unwrap();
@@ -155,7 +166,10 @@ impl Runner for Fake {
         let a: Vec<&str> = args.to_vec();
         match (prog, a.as_slice()) {
             ("iw", ["dev"]) => {
-                let mut s = String::from("phy#0\n\tInterface wlan0\n\t\tifindex 3\n\t\ttype managed\n");
+                // while the hotspot sits on the radio itself, `iw` says the interface is an access point
+                let hosting = w.active.iter().any(|(n, d)| d == "wlan0" && self.profile_on_disk(n).map(|t| t.contains("mode=ap")).unwrap_or(false));
+                let kind = if hosting { "AP" } else { "managed" };
+                let mut s = if w.no_builtin { String::new() } else { format!("phy#0\n\tInterface wlan0\n\t\tifindex 3\n\t\ttype {kind}\n") };
                 if w.ap0 {
                     s += "phy#0\n\tInterface ap0\n\t\tifindex 4\n\t\ttype __ap\n";
                 }
@@ -263,6 +277,11 @@ impl Runner for Fake {
             }
             ("systemd-run", rest) => {
                 let unit = rest.iter().find_map(|x| x.strip_prefix("--unit=")).unwrap_or("").to_string();
+                // systemd refuses a transient unit that has the name of a packaged one
+                let packaged = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packaging");
+                if packaged.join(format!("{unit}.service")).exists() || packaged.join(format!("{unit}.timer")).exists() {
+                    return out(1, "", &format!("Failed to start transient timer unit: Unit {unit}.service already exists."));
+                }
                 let secs = rest.iter().find_map(|x| x.strip_prefix("--on-active=")).and_then(|x| x.trim_end_matches('s').parse().ok()).unwrap_or(0);
                 let target = rest.last().unwrap_or(&"").to_string();
                 w.timers.retain(|t| t.0 != unit);
@@ -281,6 +300,13 @@ impl Runner for Fake {
             ("systemctl", ["stop", u]) => {
                 w.services.retain(|s| s != u);
                 out(0, "", "")
+            }
+            ("nft", ["--version"]) | ("dnsmasq", ["--version"]) => {
+                if w.missing_tools {
+                    out(127, "", "not found")
+                } else {
+                    out(0, "version", "")
+                }
             }
             ("nft", ["-f", "-"]) => {
                 w.nft_table = true;
@@ -313,6 +339,14 @@ impl Clock for Fake {
         self.boot.borrow().clone()
     }
     fn sleep_ms(&self, ms: u64) {
+        use std::os::fd::AsRawFd;
+        self.slept.set(true);
+        if let Ok(f) = std::fs::OpenOptions::new().write(true).open(self.root.join("var/lib/skyctl-wifi/lock")) {
+            // a second descriptor on the same file: if the lock is taken (by this very run), it cannot be had
+            if unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+                self.slept_with_lock.set(true);
+            }
+        }
         self.mono.set(self.mono.get() + ms);
     }
 }

@@ -79,7 +79,17 @@ cargo_toml="$here/../crates/server/Cargo.toml"
 for a in 'target/release/skyctl-wifi-helper", "usr/lib/skyctl/", "755"' 'skyctl-wifi@.service", "lib/systemd/system/", "644"' 'skyctl-wifi-boot.service' 'skyctl-wifi-start.service' 'skyctl-wifi-dhcp.service'; do
     has "$cargo_toml" "$a" "the package does not list $a"
 done
-grep -E '^depends = ' "$cargo_toml" | grep -q ', iw"' || { echo "FAIL: the package does not depend on iw"; fail=1; }
+grep -E '^depends = ' "$cargo_toml" | grep -q ', iw,' || { echo "FAIL: the package does not depend on iw"; fail=1; }
+grep -E '^depends = ' "$cargo_toml" | grep -q 'dnsmasq-base' && grep -E '^depends = ' "$cargo_toml" | grep -q 'nftables' || { echo "FAIL: dnsmasq-base and nftables must be Depends (without them the hotspot and the rescue cannot start)"; fail=1; }
+# the helper's own unit names are not the names of packaged units (systemd refuses a transient unit that has a packaged one's name)
+for t in skyctl-wifi-revert skyctl-wifi-hotspot skyctl-wifi-rescue; do
+    [ -e "$pk/$t.service" ] || [ -e "$pk/$t.timer" ] && { echo "FAIL: $t is also a packaged unit"; fail=1; }
+    grep -q "\"$t\"" "$here/../crates/wifi-helper/src/infra.rs" || { echo "FAIL: $t is not a timer name of the helper"; fail=1; }
+done
+# the prerm puts a pending change back in the keyfiles only
+has "$pk/prerm" 'skyctl-wifi-helper revert-files' "prerm does not revert a pending trial's keyfiles"
+# the start unit must not hold multi-user.target while the rescue waits
+has "$pk/skyctl-wifi-start.service" '^Type=simple' "the start unit is Type=simple"
 has "$here/build-deb.sh" 'cargo zigbuild --release -p skyctl-wifi-helper' "build-deb.sh builds the helper"
 # skyctl-hotspot stays until the release that ships the Settings section (ADR 0081, decision 9)
 has "$cargo_toml" 'packaging/skyctl-hotspot' "skyctl-hotspot is still in the package"

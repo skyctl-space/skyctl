@@ -147,6 +147,8 @@ pub struct Ctx<'a> {
     pub logs: RefCell<Vec<String>>,
     pub echo: bool,
     pub crash_after: RefCell<Option<usize>>,
+    /// How long dual mode waits for the client's channel (the start verb waits BEFORE it takes the lock and then sets this to 0).
+    pub client_wait_ms: std::cell::Cell<u64>,
     pub steps_done: RefCell<usize>,
 }
 
@@ -161,6 +163,7 @@ impl<'a> Ctx<'a> {
             logs: RefCell::new(Vec::new()),
             echo: false,
             crash_after: RefCell::new(None),
+            client_wait_ms: std::cell::Cell::new(60_000),
             steps_done: RefCell::new(0),
         }
     }
@@ -221,6 +224,13 @@ impl<'a> Ctx<'a> {
 
 /// Writes a file atomically: a temporary file in the same folder, fsync, rename. Mode is set before the secret is written.
 pub fn write_atomic(path: &Path, content: &str, mode: u32) -> std::io::Result<()> {
+    write_atomic_owned(path, content, mode, None)
+}
+
+/// Like `write_atomic`, and gives the file to `owner` through the OPEN DESCRIPTOR before it is renamed into place. Never a path-based chown: in a folder
+/// the app's account owns, a link swapped in after the rename would send a root `chown` to any file on the box.
+pub fn write_atomic_owned(path: &Path, content: &str, mode: u32, owner: Option<u32>) -> std::io::Result<()> {
+    use std::os::fd::AsRawFd;
     use std::os::unix::fs::OpenOptionsExt;
     let dir = path.parent().ok_or_else(|| std::io::Error::other("no folder"))?;
     std::fs::create_dir_all(dir)?;
@@ -228,6 +238,10 @@ pub fn write_atomic(path: &Path, content: &str, mode: u32) -> std::io::Result<()
     let _ = std::fs::remove_file(&tmp);
     let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(mode).open(&tmp)?;
     f.write_all(content.as_bytes())?;
+    if let Some(uid) = owner {
+        // best effort: a test as a plain user owns the file already
+        unsafe { libc::fchown(f.as_raw_fd(), uid, u32::MAX) };
+    }
     f.sync_all()?;
     drop(f);
     std::fs::rename(&tmp, path)?;

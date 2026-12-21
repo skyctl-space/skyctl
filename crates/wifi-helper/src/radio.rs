@@ -219,21 +219,31 @@ pub fn is_mac(s: &str) -> bool {
     p.len() == 6 && p.iter().all(|x| x.len() == 2 && x.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()))
 }
 
-/// The one radio the helper manages: the first non-USB `managed` interface (on a Pi the built-in one on the SDIO bus), else the first one.
-/// `ap0` (created by the helper) and any other interface are never the radio. A second (USB) radio is listed by the caller as "not used".
+/// A radio's own interface: `managed`, or `AP` while the hotspot sits on the radio itself. `ap0` (made by the helper) is never the radio.
+fn is_radio_iface(i: &Iface) -> bool {
+    matches!(i.kind.as_str(), "managed" | "AP") && i.name != crate::keyfile::AP_IFACE
+}
+
+/// The one radio the helper manages: the first non-USB one (on a Pi the built-in one on the SDIO bus). A USB radio is never managed on a Pi (no dongle
+/// support: it is listed read-only by the caller as "not used"); on another computer with no built-in radio the first one is used.
 pub fn managed_radio(ctx: &Ctx) -> Option<Radio> {
     let o = ctx.run("iw", &["dev"], None);
     if !o.ok() {
         return None;
     }
-    let ifs: Vec<Iface> = parse_iw_dev(&o.stdout).into_iter().filter(|i| i.kind == "managed" && i.name != crate::keyfile::AP_IFACE).collect();
-    let pick = ifs.iter().find(|i| bus_of(ctx, &i.name).as_deref() != Some("usb")).or_else(|| ifs.first())?;
+    let ifs: Vec<Iface> = parse_iw_dev(&o.stdout).into_iter().filter(is_radio_iface).collect();
+    let builtin = ifs.iter().find(|i| bus_of(ctx, &i.name).as_deref() != Some("usb"));
+    let pick = match builtin {
+        Some(b) => b,
+        None if is_raspberry_pi(ctx) => return None,
+        None => ifs.first()?,
+    };
     Some(Radio { iface: pick.name.clone(), phy: pick.phy.clone(), mac: permanent_mac(ctx, &pick.name), builtin: bus_of(ctx, &pick.name).as_deref() != Some("usb") })
 }
 
 pub fn other_radios(ctx: &Ctx, managed: &Radio) -> Vec<String> {
     let o = ctx.run("iw", &["dev"], None);
-    parse_iw_dev(&o.stdout).into_iter().filter(|i| i.kind == "managed" && i.name != managed.iface && i.name != crate::keyfile::AP_IFACE).map(|i| i.name).collect()
+    parse_iw_dev(&o.stdout).into_iter().filter(|i| is_radio_iface(i) && i.name != managed.iface).map(|i| i.name).collect()
 }
 
 pub fn is_raspberry_pi(ctx: &Ctx) -> bool {

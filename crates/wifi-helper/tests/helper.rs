@@ -66,6 +66,11 @@ impl T {
         self.logs.borrow_mut().extend(ctx.logs.borrow().iter().cloned());
         res
     }
+    /// The revert timer's moment: the trial's five minutes pass on the monotonic clock, then systemd starts the verb.
+    fn fire_revert_timer(&self) -> Result<Value, HelperError> {
+        self.fake.mono.set(self.fake.mono.get() + 301_000);
+        self.run_bare("revert-timer")
+    }
     fn nm(&self, name: &str) -> Option<String> {
         std::fs::read_to_string(self.paths().nm_dir().join(format!("{name}.nmconnection"))).ok()
     }
@@ -234,7 +239,7 @@ fn go_back_restores_and_deletes_what_the_trial_made() {
     std::fs::write(x.paths().nm_dir().join(format!("{}.nmconnection", net_name())), before).unwrap();
     x.run("apply", json!({"id": "r1", "plan": home_plan()})).unwrap();
     assert!(!x.nm(&net_name()).unwrap().contains("HomeNet")); // the ssid is written as bytes
-    let r = x.run_bare("revert-timer").unwrap();
+    let r = x.fire_revert_timer().unwrap();
     assert_eq!(r["reverted"], true);
     assert_eq!(x.nm(&net_name()).unwrap(), before, "the file that existed is back as it was");
     assert!(!x.trial_pending());
@@ -285,7 +290,7 @@ fn killed_between_any_two_steps_the_way_back_still_works() {
         match res {
             Err(e) if e.code == "crashed" => {
                 // recovery by the timer
-                let rv = x.run_bare("revert-timer").unwrap();
+                let rv = x.fire_revert_timer().unwrap();
                 if x.paths().state().exists() || rv["reverted"] == true {
                     assert!(!x.trial_pending(), "crash at {n}: still a trial");
                 }
@@ -324,7 +329,7 @@ fn killed_during_keep_is_not_kept() {
         match run_verb(&ctx, "confirm", Some(&r)) {
             Err(e) if e.code == "crashed" => {
                 // before the state was written the trial is still pending and the timer reverts it; after it, the timer finds nothing to do
-                x.run_bare("revert-timer").unwrap();
+                x.fire_revert_timer().unwrap();
                 assert!(!x.trial_pending());
                 let kept = load_state(&x.paths()).last.map(|l| l.kind) == Some("kept".into());
                 assert_eq!(x.nm(&net_name()).is_some(), kept, "step {n}: kept means the profile stays, not kept means it goes");
@@ -597,7 +602,7 @@ fn hotspot_until_turned_off_without_dual_mode_is_a_trial() {
     let on = x.run("hotspot-on", json!({})).unwrap();
     assert!(on["trial"]["id"].is_string(), "it takes the radio off its network: it needs a way back");
     assert!(x.trial_pending());
-    x.run_bare("revert-timer").unwrap();
+    x.fire_revert_timer().unwrap();
     assert!(load_state(&x.paths()).hotspot.is_none());
     assert!(x.fake.w.borrow().active.iter().any(|(n, _)| n == &net_name()));
 }
@@ -629,7 +634,7 @@ fn rescue_hotspot_comes_up_ninety_seconds_after_boot_when_nothing_is_connected()
     // when the rescue ends it repeats
     x.fake.mono.set(x.fake.mono.get() + 1_801_000);
     x.run_bare("hotspot-expire").unwrap();
-    assert_eq!(x.fake.timer("skyctl-wifi-start").unwrap().1, "skyctl-wifi@start.service");
+    assert_eq!(x.fake.timer("skyctl-wifi-rescue").unwrap().1, "skyctl-wifi@start.service");
 }
 
 #[test]
@@ -719,7 +724,7 @@ fn password_change_reveal_and_the_qr() {
     x.run("hotspot-on", json!({"minutes": 20})).unwrap();
     let t2 = x.run("password", json!({"id": "p3", "password": "third-new-pass"})).unwrap();
     assert!(t2["trial"]["id"].is_string());
-    x.run_bare("revert-timer").unwrap();
+    x.fire_revert_timer().unwrap();
     assert!(!the_hotspot(&x).contains("third-new-pass"));
 }
 
@@ -798,7 +803,6 @@ fn every_value_is_validated_before_anything_is_run() {
         json!({"mode": "client", "network": {"ssid": "A", "address": {"address": "10.0.0.5/33", "gateway": "10.0.0.1"}}}),
         json!({"mode": "client", "network": {"ssid": "A", "address": {"address": "10.0.0.5/24", "gateway": "10.1.0.1"}}}),
         json!({"mode": "client", "confirm_minutes": 7, "network": {"ssid": "A"}}),
-        json!({"mode": "hotspot", "hotspot": {"ssid": "A", "password": "12345678", "channel": 60}}),
     ];
     for p in bad {
         let e = x.run("apply", json!({"plan": p.clone()})).unwrap_err();
@@ -834,4 +838,251 @@ fn the_real_runner_runs_no_shell_and_a_clean_environment() {
     let vars: Vec<&str> = o.stdout.lines().filter(|l| !l.starts_with("_=") && !l.starts_with("PWD=") && !l.starts_with("SHLVL=")).collect();
     assert!(vars.iter().all(|l| l.starts_with("PATH=") || l.starts_with("LC_ALL=")), "{vars:?}");
     assert_eq!(r.run("definitely-not-a-program", &[], None).status, 127);
+}
+
+// ---- the review of PR 846 ------------------------------------------------------------------------------------------------------
+
+#[test]
+fn the_answer_is_owned_through_the_open_file_never_by_path() {
+    // a link planted where the answer goes is replaced, never followed, and the helper source has no path-based chown/chmod in the app's folder
+    let x = t("answer");
+    let target = x.paths().root.join("victim");
+    std::fs::write(&target, "precious").unwrap();
+    std::os::unix::fs::symlink(&target, x.paths().answer()).unwrap();
+    skyctl_wifi_helper::request::write_answer(&x.paths(), Some(unsafe { libc::geteuid() }), &json!({"ok": true})).unwrap();
+    assert_eq!(std::fs::read_to_string(&target).unwrap(), "precious");
+    let md = std::fs::symlink_metadata(x.paths().answer()).unwrap();
+    assert!(md.is_file() && !md.file_type().is_symlink());
+    for f in ["../src/request.rs", "../src/sys.rs", "../src/ops.rs", "../src/main.rs"] {
+        let src = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join(f)).unwrap();
+        assert!(!src.contains("libc::chown(") && !src.contains("libc::chmod(") && !src.contains("set_permissions"), "{f} uses a path-based owner or mode change");
+    }
+    let sys = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/sys.rs")).unwrap();
+    assert!(sys.contains("libc::fchown(f.as_raw_fd()"), "the owner is set on the descriptor");
+}
+
+#[test]
+fn dual_mode_with_the_network_out_of_range_serves_the_hotspot_on_the_radio() {
+    let x = t("field");
+    make_hotspot_and_keep(&x, "both");
+    x.fake.reboot();
+    x.run_bare("boot").unwrap();
+    x.fake.w.borrow_mut().ethernet = false; // nothing at all: the home network is out of range
+    let r = x.run_bare("start").unwrap();
+    assert_eq!((r["started"].clone(), r["rescue"].clone()), (json!(true), json!(true)));
+    let run = load_state(&x.paths()).hotspot.unwrap();
+    assert_eq!((run.profile.as_str(), run.iface.as_str(), run.rescue), ("skyctl-hotspot-radio", "wlan0", true));
+    assert!(run.deadline_ms.is_some());
+    let f = x.nm("skyctl-hotspot-radio").unwrap();
+    assert!(f.contains("mac-address=2c:cf:67:aa:bb:cc") && f.contains(&format!("psk={HOTSPOT_PW}")) && f.contains("method=manual"));
+    assert!(x.fake.w.borrow().nft_table && x.fake.w.borrow().services.contains(&"skyctl-wifi-dhcp.service".to_string()));
+    // the rescue repeats when it ends
+    x.fake.mono.set(x.fake.mono.get() + 1_801_000);
+    x.run_bare("hotspot-expire").unwrap();
+    assert!(x.fake.timer("skyctl-wifi-rescue").is_some());
+}
+
+#[test]
+fn the_helpers_transient_units_never_take_a_packaged_unit_name() {
+    let pk = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packaging");
+    for n in [skyctl_wifi_helper::infra::REVERT_TIMER, skyctl_wifi_helper::infra::HOTSPOT_TIMER, skyctl_wifi_helper::infra::RESCUE_TIMER] {
+        assert!(!pk.join(format!("{n}.service")).exists() && !pk.join(format!("{n}.timer")).exists(), "{n}");
+    }
+    // and the fake systemd refuses such a name, so a collision would have failed a test
+    let x = t("collide");
+    let o = skyctl_wifi_helper::sys::Runner::run(&x.fake, "systemd-run", &["--unit=skyctl-wifi-start", "--on-active=60s", "x"], None);
+    assert!(!o.ok());
+}
+
+#[test]
+fn a_failure_to_schedule_is_logged_not_swallowed() {
+    let x = t("sched");
+    make_hotspot_and_keep(&x, "client");
+    x.run("hotspot-on", json!({"minutes": 10})).unwrap();
+    x.fake.fail("systemd-run", None);
+    let ctx = x.ctx();
+    let e = skyctl_wifi_helper::infra::schedule(&ctx, "skyctl-wifi-rescue", 60, "start").unwrap_err();
+    assert_eq!(e.code, "command_failed");
+    assert!(ctx.logs.borrow().iter().any(|l| l.contains("could not schedule")));
+}
+
+#[test]
+fn the_radio_is_found_while_the_hotspot_sits_on_it() {
+    let x = t("apkind");
+    make_hotspot_and_keep(&x, "client");
+    x.fake.w.borrow_mut().active = vec![(net_name(), "wlan0".into())];
+    x.run("hotspot-on", json!({"minutes": 30})).unwrap();
+    assert!(skyctl_wifi_helper::sys::Runner::run(&x.fake, "iw", &["dev"], None).stdout.contains("type AP"));
+    let s = x.run_bare("status").unwrap();
+    assert_eq!(s["radio"]["iface"], "wlan0", "the radio does not vanish while it serves the hotspot");
+    // and a plan can still be made from the hotspot (the main field flow)
+    assert!(x.run("plan", json!({"plan": {"mode": "client", "network": {"ssid": "HomeNet"}}})).is_ok());
+    // a hotspot on the radio is not an uplink
+    x.fake.w.borrow_mut().ethernet = false;
+    assert!(!skyctl_wifi_helper::infra::any_uplink(&x.ctx()));
+}
+
+#[test]
+fn no_usb_radio_is_ever_managed_on_a_pi() {
+    let x = t("dongle");
+    {
+        let mut w = x.fake.w.borrow_mut();
+        w.no_builtin = true;
+        w.second_radio = true;
+        w.ethernet = true;
+    }
+    // the second radio sits on the USB bus
+    let usb = x.paths().root.join("sys/bus/usb");
+    std::fs::create_dir_all(&usb).unwrap();
+    let net = x.paths().root.join("sys/class/net/wlan1/device");
+    std::fs::create_dir_all(&net).unwrap();
+    std::os::unix::fs::symlink(&usb, net.join("subsystem")).unwrap();
+    assert!(x.run_bare("status").unwrap()["radio"].is_null(), "a Pi with only a dongle has no managed radio");
+    assert_eq!(x.run("apply", json!({"plan": home_plan()})).unwrap_err().code, "no_radio");
+    assert!(!x.fake.calls().iter().any(|c| c.starts_with("nmcli connection")));
+}
+
+#[test]
+fn a_revert_starts_an_earlier_hotspot_again_with_its_dhcp_drop_state_and_time() {
+    let x = t("revert-hotspot");
+    make_hotspot_and_keep(&x, "client");
+    x.fake.w.borrow_mut().active = vec![(net_name(), "wlan0".into())];
+    x.run("hotspot-on", json!({"minutes": 30})).unwrap();
+    // a new network is tried while the hotspot is on; it is not kept
+    let a = x.run("apply", json!({"id": "n2", "plan": {"mode": "client", "network": {"ssid": "Other", "password": "other-pass-123"}}})).unwrap();
+    assert_eq!(a["changed"], true);
+    assert!(load_state(&x.paths()).hotspot.is_none() && !x.fake.w.borrow().nft_table);
+    x.fire_revert_timer().unwrap();
+    let run = load_state(&x.paths()).hotspot.expect("the hotspot is running again");
+    assert_eq!(run.profile, "skyctl-hotspot-ap");
+    assert!(x.fake.w.borrow().nft_table, "the forwarding drop is back");
+    assert!(x.fake.w.borrow().services.contains(&"skyctl-wifi-dhcp.service".to_string()), "and its DHCP");
+    assert!(x.fake.timer("skyctl-wifi-hotspot").is_some(), "and its expiry");
+    assert!(run.deadline_ms.is_some());
+}
+
+#[test]
+fn the_start_unit_waits_before_it_takes_the_lock() {
+    let x = t("prewait");
+    make_hotspot_and_keep(&x, "client");
+    x.fake.reboot();
+    x.run_bare("boot").unwrap();
+    x.fake.w.borrow_mut().ethernet = false;
+    x.fake.slept.set(false);
+    x.fake.slept_with_lock.set(false);
+    x.run_bare("start").unwrap();
+    assert!(x.fake.slept.get(), "it did wait for the 90 seconds");
+    assert!(!x.fake.slept_with_lock.get(), "and held no lock while it waited: the app's verbs are never blocked by it");
+    // dual mode: the wait for the client's channel is also outside the lock
+    let y = t("prewait2");
+    make_hotspot_and_keep(&y, "both");
+    y.fake.reboot();
+    y.run_bare("boot").unwrap();
+    y.fake.slept.set(false);
+    y.fake.slept_with_lock.set(false);
+    y.run_bare("start").unwrap();
+    assert!(y.fake.slept.get() && !y.fake.slept_with_lock.get());
+}
+
+#[test]
+fn without_nft_or_dnsmasq_a_hotspot_is_refused_before_anything_changes() {
+    let x = t("tools");
+    x.fake.w.borrow_mut().ethernet = true;
+    x.fake.w.borrow_mut().missing_tools = true;
+    let e = x.run("apply", json!({"plan": both_plan(true)})).unwrap_err();
+    assert_eq!(e.code, "tools_missing");
+    assert!(e.detail.contains("dnsmasq-base") && e.detail.contains("nftables"));
+    assert!(!x.trial_pending() && x.nm(&net_name()).is_none() && x.nm("skyctl-hotspot-ap").is_none());
+    assert!(!x.fake.called("systemd-run") && !x.fake.called("nmcli connection"));
+    // a plan with no hotspot needs neither
+    assert!(x.run("apply", json!({"plan": home_plan()})).is_ok());
+}
+
+#[test]
+fn removing_the_package_during_a_trial_puts_the_keyfiles_back_and_touches_no_live_network() {
+    let x = t("prerm");
+    let before = "[connection]\nid=old\n";
+    std::fs::write(x.paths().nm_dir().join(format!("{}.nmconnection", net_name())), before).unwrap();
+    apply_home(&x);
+    let n = x.fake.calls().len();
+    let r = x.run_bare("revert-files").unwrap();
+    assert_eq!(r["reverted"], true);
+    assert_eq!(x.nm(&net_name()).unwrap(), before);
+    assert!(!x.trial_pending());
+    assert!(!x.fake.calls()[n..].iter().any(|c| c.starts_with("nmcli") || c.starts_with("iw")), "{:?}", &x.fake.calls()[n..]);
+    // with nothing pending it does nothing
+    assert_eq!(x.run_bare("revert-files").unwrap()["reverted"], false);
+}
+
+#[test]
+fn keyfiles_that_networkmanager_rewrote_are_still_handled() {
+    use skyctl_wifi_helper::keyfile::{get, psk_of, set};
+    // NetworkManager drops default-valued keys: no autoconnect line, no wifi-security section
+    let rewritten = "[connection]\nid=x\ntype=wifi\n\n[wifi]\nssid=abc\n\n[ipv4]\nmethod=auto\n";
+    let t1 = set(rewritten, "connection", "autoconnect", "false");
+    assert_eq!(get(&t1, "connection", "autoconnect").as_deref(), Some("false"));
+    assert!(t1.contains("[wifi]\nssid=abc") && t1.contains("[ipv4]\nmethod=auto"), "the rest is kept: {t1}");
+    let t2 = set(rewritten, "wifi-security", "psk", "newpassword");
+    assert_eq!(psk_of(&t2).as_deref(), Some("newpassword"));
+    // a key at the end of the last section, with and without a trailing newline
+    assert_eq!(get(&set("[connection]\nid=x", "connection", "autoconnect", "true"), "connection", "autoconnect").as_deref(), Some("true"));
+    // set twice: one line
+    assert_eq!(set(&t1, "connection", "autoconnect", "true").matches("autoconnect=").count(), 1);
+    // end to end: the trial copy of a profile with no autoconnect line does not join by itself, and Keep writes the final value
+    let x = t("rewritten");
+    x.fake.w.borrow_mut().ethernet = true;
+    std::fs::write(x.paths().nm_dir().join(format!("{}.nmconnection", net_name())), rewritten).unwrap();
+    let a = x.run("apply", json!({"id": "w1", "plan": {"mode": "client", "network": {"ssid": "HomeNet", "password": HOME_PW}}})).unwrap();
+    assert!(x.nm(&net_name()).unwrap().contains("autoconnect=false"));
+    x.run("confirm", json!({"trial_id": a["trial"]["id"]})).unwrap();
+    assert!(x.nm(&net_name()).unwrap().contains("autoconnect=true"));
+}
+
+#[test]
+fn an_early_run_of_the_revert_timer_changes_nothing() {
+    let x = t("early");
+    apply_home(&x);
+    let r = x.run_bare("revert-timer").unwrap();
+    assert_eq!(r["early"], true);
+    assert!(x.trial_pending() && x.nm(&net_name()).is_some());
+    // when its time has come it reverts
+    assert_eq!(x.fire_revert_timer().unwrap()["reverted"], true);
+}
+
+#[test]
+fn a_lost_state_file_does_not_forget_a_pending_trial() {
+    let x = t("corrupt");
+    apply_home(&x);
+    std::fs::write(x.paths().state(), "{ not json").unwrap();
+    assert!(!x.trial_pending());
+    let b = x.run_bare("boot").unwrap();
+    assert_eq!(b["reverted_at_boot"], true, "the snapshot says a change was in progress");
+    assert!(x.nm(&net_name()).is_none());
+}
+
+#[test]
+fn extending_the_hotspot_is_capped() {
+    let x = t("cap");
+    make_hotspot_and_keep(&x, "client");
+    x.run("hotspot-on", json!({"minutes": 30})).unwrap();
+    assert_eq!(x.run("hotspot-extend", json!({"minutes": 24 * 60})).unwrap_err().code, "invalid");
+    assert!(x.run("hotspot-extend", json!({"minutes": 60})).is_ok());
+}
+
+#[test]
+fn the_forwarding_drop_is_in_before_the_access_point_and_out_after_it() {
+    let x = t("order2");
+    x.fake.w.borrow_mut().ethernet = true;
+    let a = x.run("apply", json!({"id": "o1", "plan": both_plan(true)})).unwrap();
+    let c = x.fake.calls();
+    let nft = c.iter().position(|l| l == "nft -f -").unwrap();
+    let up = c.iter().position(|l| l.starts_with("nmcli connection up id skyctl-hotspot-ap")).unwrap();
+    assert!(nft < up, "the drop comes first: {c:?}");
+    x.run("confirm", json!({"trial_id": a["trial"]["id"]})).unwrap();
+    let n = x.fake.calls().len();
+    x.run("hotspot-off", json!({})).unwrap();
+    let c = x.fake.calls();
+    let down = c[n..].iter().position(|l| l.starts_with("nmcli connection down id skyctl-hotspot-ap")).unwrap();
+    let del = c[n..].iter().position(|l| l.starts_with("nft delete table")).unwrap();
+    assert!(down < del, "the access point goes down before its drop is removed");
 }

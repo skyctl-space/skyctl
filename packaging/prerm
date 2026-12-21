@@ -9,6 +9,8 @@ remove|deconfigure)
     systemctl stop skyctl.service || true
     systemctl disable skyctl.service >/dev/null 2>&1 || true
     systemctl disable skyctl-reset.service >/dev/null 2>&1 || true
+    # a change of the Wi-Fi that was never kept goes back in the KEYFILES (nothing live is touched), so the next boot does not find a half-made change with no way back
+    /usr/lib/skyctl/skyctl-wifi-helper revert-files >/dev/null 2>&1 || true
     # only the two boot-time units are disabled; a running hotspot or a trial in progress is left exactly as it is (removing the package changes no network)
     systemctl disable skyctl-wifi-boot.service >/dev/null 2>&1 || true
     systemctl disable skyctl-wifi-start.service >/dev/null 2>&1 || true

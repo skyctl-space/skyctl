@@ -12,7 +12,7 @@ pub const APP_VERBS: &[&str] = &[
     "status", "plan", "apply", "confirm", "revert", "scan", "hotspot-on", "hotspot-off", "hotspot-extend", "password", "reveal", "country", "unblock",
     "adopt",
 ];
-pub const SYSTEM_VERBS: &[&str] = &["boot", "start", "revert-timer", "hotspot-expire"];
+pub const SYSTEM_VERBS: &[&str] = &["boot", "start", "revert-timer", "hotspot-expire", "revert-files"];
 
 pub fn is_verb(v: &str) -> bool {
     APP_VERBS.contains(&v) || SYSTEM_VERBS.contains(&v)
@@ -101,8 +101,6 @@ pub struct HotspotPlan {
     pub password: Option<String>,
     /// `bg` (2.4 GHz, the default) or `a` (5 GHz, a non-radar channel).
     pub band: Option<String>,
-    /// A channel for the hotspot on its own radio (not used in dual mode: it follows the network).
-    pub channel: Option<u32>,
     pub start_rule: Option<StartRule>,
 }
 
@@ -265,11 +263,6 @@ impl Plan {
             if band != "bg" && band != "a" {
                 return Err(HelperError::invalid("plan.hotspot.band", "the hotspot band is bg (2.4 GHz) or a (5 GHz)"));
             }
-            if let Some(c) = h.channel {
-                if !channel_allowed_for_band(band, c) {
-                    return Err(HelperError::new("ap_channel_not_allowed", format!("channel {c} cannot host a hotspot on that band")));
-                }
-            }
         }
         Ok(())
     }
@@ -304,8 +297,9 @@ impl Request {
             validate_profile_name("profile", p)?;
         }
         if let Some(w) = &self.who {
-            if !matches!(w.as_str(), "person" | "timer" | "boot") {
-                return Err(HelperError::invalid("who", "who is person, timer or boot"));
+            // the app can only ever be a person: `timer`, `boot` and `package` are what the helper writes itself
+            if w != "person" {
+                return Err(HelperError::invalid("who", "who is person"));
             }
         }
         if let Some(p) = &self.plan {
@@ -332,9 +326,9 @@ impl Request {
     }
 }
 
-/// A profile (file) name the helper may touch: letters, digits, `.`, `_`, `-`, `+`, ` `? No spaces: nothing that is a path.
+/// A profile (file) name the helper may touch: starts with a letter or digit, then letters, digits, `.`, `_`, `-`. Nothing that is a path or an option.
 pub fn validate_profile_name(field: &str, s: &str) -> Result<()> {
-    if s.is_empty() || s.len() > 64 || s.starts_with('.') || !s.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-')) {
+    if s.is_empty() || s.len() > 64 || !s.as_bytes()[0].is_ascii_alphanumeric() || !s.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-')) {
         return Err(HelperError::invalid(field, "a profile name is letters, digits, . _ - only"));
     }
     Ok(())
@@ -417,6 +411,17 @@ mod tests {
         let r: Request = serde_json::from_str(r#"{"v":2,"verb":"apply"}"#).unwrap();
         assert!(r.validate("apply").is_err());
         assert!(serde_json::from_str::<Request>(r#"{"v":1,"verb":"apply","profile":"../etc/passwd"}"#).unwrap().validate("apply").is_err());
+    }
+
+    #[test]
+    fn who_and_names() {
+        for who in ["timer", "boot", "package", "x"] {
+            let r: Request = serde_json::from_str(&format!(r#"{{"v":1,"verb":"revert","who":"{who}"}}"#)).unwrap();
+            assert!(r.validate("revert").is_err(), "{who}");
+        }
+        assert!(validate_profile_name("p", "-evil").is_err());
+        assert!(validate_profile_name("p", ".hidden").is_err());
+        assert!(validate_profile_name("p", "SkyCtl-hotspot").is_ok());
     }
 
     #[test]

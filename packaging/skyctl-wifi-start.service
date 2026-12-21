@@ -6,7 +6,8 @@ Wants=NetworkManager.service
 
 [Service]
 # Does nothing until a hotspot has been made from the Settings page (ADR 0081, decisions 3 and 10). The rescue waits until 90 seconds after boot.
-Type=oneshot
+# simple, not oneshot: the rescue waits for the 90th second after boot, and multi-user.target must not wait for it
+Type=simple
 ExecStart=/usr/lib/skyctl/skyctl-wifi-helper start
 TimeoutStartSec=300
 

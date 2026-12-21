@@ -513,6 +513,12 @@ Where the build differs from the design above, and why:
   Settings page; the postinst only enables them, never starts them.
 - **The DHCP server's files** (`dnsmasq.conf`, leases) are in `/run/skyctl-wifi-dhcp/`, root's, not in the app's request folder.
 - **The old `hotspot.previous` file is not read** (the adoption reads the old profile itself and the confirm window keeps its file for the way back).
+- **After the review of PR 846**: the answer file is given to the app's account on the open descriptor before the rename (never a path-based `chown`); in dual mode
+  with the base station out of range the rescue puts the hotspot on the radio itself (profile `skyctl-hotspot-radio`); the rescue's transient timer is
+  `skyctl-wifi-rescue` (a transient unit cannot take a packaged unit's name); the radio is found while it serves the hotspot (`iw` says `AP`) and on a Pi only the
+  built-in radio is ever managed; a revert starts an earlier hotspot again through the hotspot's own path; the start unit is `Type=simple` and waits before the
+  lock; `dnsmasq-base` and `nftables` are `Depends` (and a hotspot is refused with `tools_missing` before anything changes); the prerm runs the system verb
+  `revert-files` (keyfiles only); `keyfile::set` inserts a missing key; the app can only label a revert `person`; `hotspot.channel` is not in the schema.
 - **Packaging was done in the same PR as the crate** (the plan had it as PR 2): `packaging/skyctl-wifi*.service`, the rule and the tmpfiles file written by
   `skyctl-user --write-rules`, `scripts/test-skyctl-wifi.sh`. PR 2 is now the real-network checks of 9.1 and the hardware rows.
 

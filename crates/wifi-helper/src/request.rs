@@ -3,7 +3,7 @@
 
 use crate::error::{HelperError, Result};
 use crate::model::{Request, MAX_REQUEST_BYTES};
-use crate::sys::{write_atomic, Paths};
+use crate::sys::{write_atomic_owned, Paths};
 use std::io::Read;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::Path;
@@ -78,12 +78,7 @@ fn schema_hint(e: &serde_json::Error) -> String {
 
 /// Writes the answer for the app (0600, the service account's), replacing the last one.
 pub fn write_answer(paths: &Paths, owner: Option<u32>, value: &serde_json::Value) -> Result<()> {
-    let path = paths.answer();
-    write_atomic(&path, &value.to_string(), 0o600)?;
-    if let Some(uid) = owner {
-        let c = std::ffi::CString::new(path.as_os_str().as_encoded_bytes()).map_err(|_| HelperError::new("io", "bad path"))?;
-        // best effort: a test as a plain user owns the file already
-        unsafe { libc::chown(c.as_ptr(), uid, u32::MAX) };
-    }
+    // the owner is set on the open file before the rename: no path-based chown in a folder the app's account controls
+    write_atomic_owned(&paths.answer(), &value.to_string(), 0o600, owner)?;
     Ok(())
 }

@@ -14,7 +14,6 @@ use std::path::PathBuf;
 
 pub const RESCUE_AFTER_MS: u64 = 90_000;
 pub const RESCUE_MINUTES: u32 = 30;
-const WAIT_CLIENT_MS: u64 = 60_000;
 
 // ---------------------------------------------------------------------------------------------------------------------------------
 // the lock and the entry point
@@ -42,6 +41,11 @@ pub fn run_verb(ctx: &Ctx, verb: &str, req: Option<&Request>) -> Result<Value> {
         r.validate(verb)?;
         ctx.add_secrets(r.secrets());
     }
+    // the start unit's waiting (the rescue's 90 seconds, the client's channel) happens BEFORE the lock, so the app's own verbs are never held up by it
+    if verb == "start" {
+        prewait_start(ctx);
+        ctx.client_wait_ms.set(0);
+    }
     let _lock = Lock::take(ctx)?;
     // a retried request with the same id is the same change
     if let (Some(id), true) = (req.and_then(|r| r.id.as_ref()), matches!(verb, "apply" | "hotspot-on" | "hotspot-off" | "hotspot-extend" | "password" | "adopt" | "country" | "unblock")) {
@@ -59,7 +63,12 @@ pub fn run_verb(ctx: &Ctx, verb: &str, req: Option<&Request>) -> Result<Value> {
         "apply" => apply(ctx, need_plan(req)?, req.and_then(|r| r.id.clone()))?,
         "confirm" => confirm(ctx, req)?,
         "revert" => revert_verb(ctx, req.and_then(|r| r.who.clone()).unwrap_or_else(|| "person".into()), true)?,
-        "revert-timer" => revert_verb(ctx, "timer".into(), true)?,
+        "revert-timer" => revert_timer(ctx)?,
+        // for the package's prerm: the keyfiles of a pending trial go back, and the live network is not touched
+        "revert-files" => {
+            let r = do_revert(ctx, "package", false)?;
+            json!({"ok": true, "reverted": r})
+        }
         "scan" => scan(ctx)?,
         "hotspot-on" => hotspot_on_verb(ctx, req.and_then(|r| r.minutes), req.and_then(|r| r.id.clone()))?,
         "hotspot-off" => hotspot_off(ctx, false)?,
@@ -274,6 +283,9 @@ fn check_plan(ctx: &Ctx, plan: &Plan, old: &Config) -> Result<Checked> {
 }
 
 fn check_hotspot_possible(ctx: &Ctx, radio: &Radio) -> Result<()> {
+    if !hotspot_tools_present(ctx) {
+        return Err(HelperError::new("tools_missing", "the hotspot needs the programs dnsmasq and nft: install the packages dnsmasq-base and nftables"));
+    }
     match radio::country(ctx) {
         Some(c) if c != "00" => {}
         _ => return Err(HelperError::new("country_unset", "set the country first: the radio may not transmit as a hotspot until then")),
@@ -314,7 +326,13 @@ fn begin_change(ctx: &Ctx, id: &str, summary: &str, names: &[String], minutes: u
         return Err(HelperError::new("trial_pending", "keep or go back first"));
     }
     ctx.step("lkg")?;
-    take_lkg(&ctx.paths, names, active_connections(ctx))?;
+    let mut manifest = take_lkg(&ctx.paths, names, active_connections(ctx))?;
+    if let Some(h) = st.hotspot.clone() {
+        let now = ctx.clock.mono_ms();
+        manifest.hotspot_minutes_left = h.deadline_ms.map(|d| (d.saturating_sub(now) / 60_000 + 1) as u32);
+        manifest.hotspot = Some(h);
+        save_manifest(&ctx.paths, &manifest)?;
+    }
     ctx.step("timer")?;
     schedule(ctx, REVERT_TIMER, minutes as u64 * 60, "revert-timer")?;
     ctx.step("state")?;
@@ -371,7 +389,7 @@ fn apply(ctx: &Ctx, plan: &Plan, req_id: Option<String>) -> Result<Value> {
         mode: eff.mode,
         lock_24: eff.lock_24,
         client: eff.client.as_ref().map(|c| ClientCfg { profile: c.profile.clone(), ssid: c.ssid.clone(), autoconnect: c.autoconnect }),
-        hotspot: eff.hotspot.as_ref().map(|h| HotspotCfg { profile: h.profile.clone(), ssid: h.ssid.clone(), band: h.band.clone(), channel: None, start_rule: h.start_rule }),
+        hotspot: eff.hotspot.as_ref().map(|h| HotspotCfg { profile: h.profile.clone(), ssid: h.ssid.clone(), band: h.band.clone(), start_rule: h.start_rule }),
         rescue: eff.rescue,
         confirm_minutes: eff.confirm_minutes,
     };
@@ -485,7 +503,7 @@ fn wait_client_channel(ctx: &Ctx, radio: &Radio, limit_ms: u64) -> Result<(u32, 
 
 /// Dual mode: follow the client's channel, refuse one an access point may not use, create `ap0`, wait for it, write the profile, bring it up.
 fn start_hotspot_dual(ctx: &Ctx, radio: &Radio, eff: &Eff, h: &HotspotEff, minutes: Option<u32>, rescue: bool) -> Result<()> {
-    let (ch, mhz) = wait_client_channel(ctx, radio, WAIT_CLIENT_MS)?;
+    let (ch, mhz) = wait_client_channel(ctx, radio, ctx.client_wait_ms.get())?;
     if let Some(info) = radio::phy_info(ctx, radio) {
         if let Some(why) = radio::ap_channel_problem(&radio::parse_phy_channels(&info), ch, mhz) {
             return Err(HelperError::new("ap_channel_not_allowed", why));
@@ -508,6 +526,8 @@ fn start_hotspot_dual(ctx: &Ctx, radio: &Radio, eff: &Eff, h: &HotspotEff, minut
         write_profile(ctx, &h.profile, &on_disk)?;
         nm_reload(ctx)?;
     }
+    ctx.step("forward-drop")?;
+    install_forward_drop(ctx, AP_IFACE)?;
     ctx.step("up-hotspot")?;
     nm_up(ctx, &h.profile, Some(AP_IFACE))?;
     ctx.step("dhcp")?;
@@ -517,6 +537,7 @@ fn start_hotspot_dual(ctx: &Ctx, radio: &Radio, eff: &Eff, h: &HotspotEff, minut
 
 fn start_hotspot_on_radio(ctx: &Ctx, radio: &Radio, profile: &str, minutes: Option<u32>, rescue: bool) -> Result<()> {
     let previous = active_connections(ctx).into_iter().find(|(n, d)| d == &radio.iface && n != profile).map(|(n, _)| n);
+    install_forward_drop(ctx, &radio.iface)?;
     nm_up(ctx, profile, None)?;
     ctx.step("dhcp")?;
     start_dhcp(ctx, &radio.iface)?;
@@ -540,10 +561,13 @@ fn record_hotspot(ctx: &Ctx, iface: &str, profile: &str, minutes: Option<u32>, r
 fn stop_hotspot_run(ctx: &Ctx, rejoin: bool) -> Result<()> {
     let mut st = load_state(&ctx.paths);
     let run = st.hotspot.take();
-    stop_dhcp(ctx);
     cancel(ctx, HOTSPOT_TIMER);
+    // the access point goes down first, then its DHCP and the forwarding drop (never a moment with the hotspot up and unguarded)
     if let Some(r) = &run {
         nm_down(ctx, &r.profile);
+    }
+    stop_dhcp(ctx);
+    if let Some(r) = &run {
         if rejoin && r.iface != AP_IFACE {
             if let Some(p) = &r.previous {
                 let _ = nm_up(ctx, p, None);
@@ -597,6 +621,16 @@ fn confirm(ctx: &Ctx, req: Option<&Request>) -> Result<Value> {
     Ok(json!({"ok": true, "kept": true}))
 }
 
+/// The timer's run: only when the trial's time is really up (a queued run of an old timer must not undo a change that was kept and a new one begun).
+fn revert_timer(ctx: &Ctx) -> Result<Value> {
+    if let Some(t) = load_state(&ctx.paths).trial {
+        if t.boot_id == ctx.clock.boot_id() && ctx.clock.mono_ms() < t.deadline_ms {
+            return Ok(json!({"ok": true, "reverted": false, "early": true}));
+        }
+    }
+    revert_verb(ctx, "timer".into(), true)
+}
+
 fn revert_verb(ctx: &Ctx, by: String, nm_running: bool) -> Result<Value> {
     let reverted = do_revert(ctx, &by, nm_running)?;
     Ok(json!({"ok": true, "reverted": reverted, "by": by}))
@@ -605,14 +639,36 @@ fn revert_verb(ctx: &Ctx, by: String, nm_running: bool) -> Result<Value> {
 /// Puts the last known good back. Safe to run again after a kill: every step can be repeated. Returns whether a trial was pending.
 fn do_revert(ctx: &Ctx, by: &str, nm_running: bool) -> Result<bool> {
     let st = load_state(&ctx.paths);
-    let Some(trial) = st.trial.clone() else {
-        cancel(ctx, REVERT_TIMER);
-        return Ok(false);
+    let manifest = load_manifest(&ctx.paths);
+    let trial = match (st.trial.clone(), &manifest) {
+        (Some(t), _) => t,
+        // the state file was lost or unreadable but a snapshot is waiting: a change was in progress, and it goes back
+        (None, Some(_)) => Trial {
+            id: "unknown".into(),
+            boot_id: String::new(),
+            started_ms: 0,
+            deadline_ms: 0,
+            summary: String::new(),
+            finalize: vec![],
+            planned_up: vec![],
+            created_ap0: false,
+            new_config: load_config(&ctx.paths),
+        },
+        (None, None) => {
+            cancel(ctx, REVERT_TIMER);
+            return Ok(false);
+        }
     };
     ctx.step("revert-stop")?;
+    // the access point first, then its DHCP and the forwarding drop
+    if nm_running {
+        if let Some(h) = &st.hotspot {
+            nm_down(ctx, &h.profile);
+        }
+    }
     stop_dhcp(ctx);
     cancel(ctx, HOTSPOT_TIMER);
-    if let Some(m) = load_manifest(&ctx.paths) {
+    if let Some(m) = &manifest {
         for n in &m.files {
             check_name(n)?;
             if let Ok(text) = std::fs::read_to_string(lkg_files(&ctx.paths).join(format!("{n}.nmconnection"))) {
@@ -633,13 +689,11 @@ fn do_revert(ctx: &Ctx, by: &str, nm_running: bool) -> Result<bool> {
             ctx.step("revert-reload")?;
             let _ = nm_reload(ctx);
             if trial.created_ap0 {
-                if let Some(h) = load_state(&ctx.paths).hotspot {
-                    nm_down(ctx, &h.profile);
-                }
                 remove_ap0(ctx);
             }
             for (name, dev) in &m.active {
-                if !dev.is_empty() && dev != "--" {
+                // a hotspot that was running comes back through the hotspot's own path below (DHCP, forwarding drop, state, expiry), not as a bare connection
+                if !dev.is_empty() && dev != "--" && name != keyfile::HOTSPOT_PROFILE && name != keyfile::HOTSPOT_RADIO_PROFILE {
                     let _ = nm_up(ctx, name, None);
                 }
             }
@@ -654,8 +708,18 @@ fn do_revert(ctx: &Ctx, by: &str, nm_running: bool) -> Result<bool> {
     cancel(ctx, REVERT_TIMER);
     drop_lkg(&ctx.paths);
     if nm_running {
-        // what was running before (a hotspot of the saved configuration) comes back
-        let _ = start_by_config(ctx, false);
+        if let Some(m) = &manifest {
+            if let Some(prev) = &m.hotspot {
+                if prev.boot_id == ctx.clock.boot_id() {
+                    let cfg = load_config(&ctx.paths);
+                    if let Err(e) = hotspot_up(ctx, &cfg, m.hotspot_minutes_left, prev.rescue) {
+                        ctx.log(&format!("the hotspot that was on could not be started again: {}", e.code));
+                    }
+                }
+            }
+        }
+        // what the saved configuration starts by itself comes back
+        let _ = start_by_config(ctx);
     }
     Ok(true)
 }
@@ -665,10 +729,11 @@ fn boot(ctx: &Ctx) -> Result<Value> {
     let _ = std::fs::create_dir_all(ctx.paths.dhcp_dir());
     let st = load_state(&ctx.paths);
     let mut reverted = false;
-    if let Some(t) = &st.trial {
-        if t.boot_id != ctx.clock.boot_id() {
-            reverted = do_revert(ctx, "boot", false)?;
-        }
+    match &st.trial {
+        Some(t) if t.boot_id != ctx.clock.boot_id() => reverted = do_revert(ctx, "boot", false)?,
+        // no readable trial but a snapshot is waiting: a change was cut short and the state file with it
+        None if load_manifest(&ctx.paths).is_some() => reverted = do_revert(ctx, "boot", false)?,
+        _ => {}
     }
     let mut st = load_state(&ctx.paths);
     if st.hotspot.as_ref().map(|h| h.boot_id != ctx.clock.boot_id()).unwrap_or(false) {
@@ -681,12 +746,39 @@ fn boot(ctx: &Ctx) -> Result<Value> {
 // ---------------------------------------------------------------------------------------------------------------------------------
 // the hotspot on its own, the rescue, the duration
 
-/// After NetworkManager is up: the hotspot that starts by itself, or the rescue. `wait` lets the rescue wait for its 90 seconds.
+/// After NetworkManager is up: the hotspot that starts by itself, or the rescue.
 fn start(ctx: &Ctx) -> Result<Value> {
-    start_by_config(ctx, true)
+    start_by_config(ctx)
 }
 
-fn start_by_config(ctx: &Ctx, wait: bool) -> Result<Value> {
+/// The waiting of the start unit, done before the lock is taken: the 90 seconds of the rescue, or the client's channel in dual mode.
+fn prewait_start(ctx: &Ctx) {
+    let cfg = load_config(&ctx.paths);
+    let st = load_state(&ctx.paths);
+    let Some(h) = &cfg.hotspot else { return };
+    if st.hotspot.is_some() {
+        return;
+    }
+    if matches!(cfg.mode, Mode::Hotspot | Mode::Both) || h.start_rule == StartRule::Boot {
+        if cfg.mode == Mode::Both {
+            if let Some(radio) = radio::managed_radio(ctx) {
+                let _ = wait_client_channel(ctx, &radio, 60_000);
+            }
+        }
+        return;
+    }
+    if cfg.rescue || h.start_rule == StartRule::NoKnown {
+        while ctx.clock.mono_ms() < RESCUE_AFTER_MS {
+            let left = RESCUE_AFTER_MS - ctx.clock.mono_ms();
+            ctx.clock.sleep_ms(left.min(5000));
+            if any_uplink(ctx) && ctx.clock.mono_ms() >= RESCUE_AFTER_MS / 3 {
+                break; // a connection came up by itself: nothing to rescue
+            }
+        }
+    }
+}
+
+fn start_by_config(ctx: &Ctx) -> Result<Value> {
     let cfg = load_config(&ctx.paths);
     let st = load_state(&ctx.paths);
     if st.trial.as_ref().map(|t| t.boot_id == ctx.clock.boot_id()).unwrap_or(false) || st.hotspot.is_some() {
@@ -694,26 +786,35 @@ fn start_by_config(ctx: &Ctx, wait: bool) -> Result<Value> {
     }
     let Some(h) = &cfg.hotspot else { return Ok(json!({"ok": true, "started": false})) };
     if matches!(cfg.mode, Mode::Hotspot | Mode::Both) || h.start_rule == StartRule::Boot {
-        hotspot_up(ctx, &cfg, None, false)?;
-        return Ok(json!({"ok": true, "started": true, "rescue": false}));
-    }
-    if cfg.rescue || h.start_rule == StartRule::NoKnown {
-        if wait {
-            while ctx.clock.mono_ms() < RESCUE_AFTER_MS {
-                let left = RESCUE_AFTER_MS - ctx.clock.mono_ms();
-                ctx.clock.sleep_ms(left.min(5000));
-                if any_uplink(ctx) && ctx.clock.mono_ms() >= RESCUE_AFTER_MS / 3 {
-                    // a connection came up by itself: nothing to rescue
-                    break;
-                }
+        match hotspot_up(ctx, &cfg, None, false) {
+            Ok(()) => return Ok(json!({"ok": true, "started": true, "rescue": false})),
+            // dual mode with the base station out of range (the box is in a field): the hotspot takes the radio itself, as the rescue
+            Err(e) if e.code == "client_not_up" => {
+                ctx.log("the network is not in range: the hotspot takes the radio (rescue)");
+                hotspot_on_radio_fallback(ctx, &cfg, Some(RESCUE_MINUTES), true)?;
+                return Ok(json!({"ok": true, "started": true, "rescue": true}));
             }
+            Err(e) => return Err(e),
         }
-        if !any_uplink(ctx) {
-            hotspot_up(ctx, &cfg, Some(RESCUE_MINUTES), true)?;
-            return Ok(json!({"ok": true, "started": true, "rescue": true}));
-        }
+    }
+    if (cfg.rescue || h.start_rule == StartRule::NoKnown) && !any_uplink(ctx) {
+        hotspot_up(ctx, &cfg, Some(RESCUE_MINUTES), true)?;
+        return Ok(json!({"ok": true, "started": true, "rescue": true}));
     }
     Ok(json!({"ok": true, "started": false}))
+}
+
+/// The hotspot on the radio itself, from the saved (dual) hotspot's name and password: a profile of its own, bound by the permanent MAC.
+fn hotspot_on_radio_fallback(ctx: &Ctx, cfg: &Config, minutes: Option<u32>, rescue: bool) -> Result<()> {
+    let radio = need_radio(ctx)?;
+    check_hotspot_possible(ctx, &radio)?;
+    let h = cfg.hotspot.as_ref().ok_or_else(|| HelperError::new("no_hotspot", "there is no hotspot yet"))?;
+    let text = read_profile(ctx, &h.profile).ok_or_else(|| HelperError::new("no_hotspot", "the hotspot's profile is gone"))?;
+    let psk = keyfile::psk_of(&text).ok_or_else(|| HelperError::new("no_hotspot", "the hotspot has no password"))?;
+    let eff = HotspotEff { profile: keyfile::HOTSPOT_RADIO_PROFILE.into(), ssid: h.ssid.clone(), psk, band: "bg".into(), start_rule: h.start_rule };
+    write_profile(ctx, keyfile::HOTSPOT_RADIO_PROFILE, &hotspot_file(&eff, Mode::Hotspot, &radio, None))?;
+    nm_reload(ctx)?;
+    start_hotspot_on_radio(ctx, &radio, keyfile::HOTSPOT_RADIO_PROFILE, minutes, rescue)
 }
 
 /// Brings the saved hotspot up now (dual mode on `ap0`, else on the radio).
@@ -782,7 +883,8 @@ fn hotspot_expire(ctx: &Ctx) -> Result<Value> {
     stop_hotspot_run(ctx, true)?;
     if run.rescue {
         // the rescue repeats: the radio tries the known networks, and if there is still nothing the hotspot comes back
-        let _ = schedule(ctx, START_TIMER, 60, "start");
+        // (a failure is logged by `schedule`; the next boot starts the rescue again at the latest)
+        let _ = schedule(ctx, RESCUE_TIMER, 60, "start");
     }
     Ok(json!({"ok": true, "expired": true}))
 }
@@ -794,6 +896,9 @@ fn hotspot_extend(ctx: &Ctx, minutes: Option<u32>) -> Result<Value> {
     let Some(d) = run.deadline_ms else { return Err(HelperError::new("no_duration", "the hotspot runs until it is turned off")) };
     let now = ctx.clock.mono_ms();
     let nd = d.max(now) + m as u64 * 60_000;
+    if nd - now > 24 * 3600 * 1000 {
+        return Err(HelperError::invalid("minutes", "a hotspot runs for 24 hours at most at a time"));
+    }
     run.deadline_ms = Some(nd);
     save_state(&ctx.paths, &st)?;
     schedule(ctx, HOTSPOT_TIMER, (nd - now) / 1000, "hotspot-expire")?;
@@ -830,6 +935,9 @@ fn password(ctx: &Ctx, given: Option<String>, req_id: Option<String>) -> Result<
     ctx.add_secrets(vec![new.clone()]);
     let text = read_profile(ctx, &h.profile).ok_or_else(|| HelperError::new("no_hotspot", "the hotspot's profile is gone"))?;
     let updated = keyfile::set(&text, "wifi-security", "psk", &keyfile::escape_psk(&new));
+    if keyfile::psk_of(&updated).as_deref() != Some(new.as_str()) {
+        return Err(HelperError::new("internal", "the new password could not be written into the profile"));
+    }
     let running = load_state(&ctx.paths).hotspot.is_some();
     if !running {
         write_profile(ctx, &h.profile, &updated)?;
@@ -958,7 +1066,7 @@ fn adopt(ctx: &Ctx, profile: Option<String>, req_id: Option<String>) -> Result<V
     let band = keyfile::get(&old, "wifi", "band").or_else(|| keyfile::get(&old, "802-11-wireless", "band")).filter(|b| b == "a").unwrap_or_else(|| "bg".into());
     let radio = need_radio(ctx)?;
     let mut cfg = load_config(&ctx.paths);
-    cfg.hotspot = Some(HotspotCfg { profile: HOTSPOT_PROFILE.into(), ssid: ssid.clone(), band: band.clone(), channel: None, start_rule: StartRule::Manual });
+    cfg.hotspot = Some(HotspotCfg { profile: HOTSPOT_PROFILE.into(), ssid: ssid.clone(), band: band.clone(), start_rule: StartRule::Manual });
     let eff_h = HotspotEff { profile: HOTSPOT_PROFILE.into(), ssid, psk, band, start_rule: StartRule::Manual };
     let content = hotspot_file(&eff_h, cfg.mode, &radio, None);
     let tid = new_trial_id(ctx, req_id);

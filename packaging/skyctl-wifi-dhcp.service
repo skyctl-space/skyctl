@@ -2,6 +2,8 @@
 Description=SkyCtl hotspot DHCP (no DNS, no router and no DNS server in the lease)
 Documentation=https://github.com/skyctl-space/skyctl
 ConditionPathExists=/run/skyctl-wifi-dhcp/dnsmasq.conf
+StartLimitIntervalSec=120
+StartLimitBurst=5
 
 [Service]
 # Started and stopped by the Wi-Fi helper with the hotspot, never enabled. dnsmasq (from dnsmasq-base) serves DHCP on the hotspot's interface only
@@ -9,4 +11,10 @@ ConditionPathExists=/run/skyctl-wifi-dhcp/dnsmasq.conf
 Type=simple
 ExecStart=/usr/sbin/dnsmasq --keep-in-foreground --conf-file=/run/skyctl-wifi-dhcp/dnsmasq.conf --pid-file=
 Restart=on-failure
-RestartSec=2
+RestartSec=5
+ProtectHome=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=/run/skyctl-wifi-dhcp
+ProtectKernelModules=yes
+NoNewPrivileges=yes

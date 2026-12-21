@@ -4,6 +4,8 @@
 use crate::model::parse_cidr;
 
 pub const HOTSPOT_PROFILE: &str = "skyctl-hotspot-ap";
+/// The hotspot on the radio itself (no dual mode, or the fallback when the client network is out of range): bound by the radio's permanent MAC.
+pub const HOTSPOT_RADIO_PROFILE: &str = "skyctl-hotspot-radio";
 pub const AP_IFACE: &str = "ap0";
 pub const AP_ADDRESS: &str = "10.42.0.1/24";
 
@@ -160,19 +162,28 @@ pub fn psk_of(content: &str) -> Option<String> {
     get(content, "wifi-security", "psk").or_else(|| get(content, "802-11-wireless-security", "psk"))
 }
 
-/// Replaces the value of `key` in the first `[section]` that has it (used for autoconnect and a new password); the text is otherwise kept as it is.
+/// Sets `key` in `[section]`: replaced where it is, inserted when the section lacks it (NetworkManager drops default-valued keys when it rewrites a
+/// profile), the section appended when there is none. The rest of the text is kept as it is.
 pub fn set(content: &str, section: &str, key: &str, value: &str) -> String {
     let mut out = String::new();
     let mut in_sec = false;
     let mut done = false;
+    let mut seen_section = false;
     for line in content.lines() {
         let l = line.trim_end();
         if l.starts_with('[') && l.ends_with(']') {
+            if in_sec && !done {
+                out += &format!("{key}={value}\n");
+                done = true;
+            }
             in_sec = &l[1..l.len() - 1] == section;
+            if in_sec {
+                seen_section = true;
+            }
         } else if in_sec && !done {
             if let Some((k, _)) = l.split_once('=') {
                 if k.trim() == key {
-                    out += &format!("{key}={}\n", value);
+                    out += &format!("{key}={value}\n");
                     done = true;
                     continue;
                 }
@@ -180,6 +191,12 @@ pub fn set(content: &str, section: &str, key: &str, value: &str) -> String {
         }
         out += line;
         out.push('\n');
+    }
+    if !done {
+        if !seen_section {
+            out += &format!("\n[{section}]\n");
+        }
+        out += &format!("{key}={value}\n");
     }
     out
 }

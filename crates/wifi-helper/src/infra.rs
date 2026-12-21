@@ -8,7 +8,8 @@ use crate::sys::{write_atomic, Ctx};
 
 pub const REVERT_TIMER: &str = "skyctl-wifi-revert";
 pub const HOTSPOT_TIMER: &str = "skyctl-wifi-hotspot";
-pub const START_TIMER: &str = "skyctl-wifi-start";
+/// Not "skyctl-wifi-start": a transient unit cannot have the name of a packaged one (systemd refuses it).
+pub const RESCUE_TIMER: &str = "skyctl-wifi-rescue";
 pub const DHCP_UNIT: &str = "skyctl-wifi-dhcp.service";
 pub const NFT_TABLE: &str = "skyctl_wifi";
 
@@ -34,7 +35,10 @@ pub fn ethernet_up(ctx: &Ctx) -> bool {
 
 /// Wi-Fi or Ethernet connected, not counting the virtual `ap0` (the hotspot is no way in for the box itself).
 pub fn any_uplink(ctx: &Ctx) -> bool {
-    devices(ctx).iter().any(|(d, t, s)| (t == "ethernet" || t == "wifi") && s == "connected" && d != AP_IFACE)
+    let active = active_connections(ctx);
+    // a radio that is serving the hotspot is "connected" to nothing
+    let serving = |dev: &str| active.iter().any(|(n, d)| d == dev && (n == crate::keyfile::HOTSPOT_PROFILE || n == crate::keyfile::HOTSPOT_RADIO_PROFILE));
+    devices(ctx).iter().any(|(d, t, s)| (t == "ethernet" || t == "wifi") && s == "connected" && d != AP_IFACE && !serving(d))
 }
 
 pub fn nm_reload(ctx: &Ctx) -> Result<()> {
@@ -116,15 +120,26 @@ fn check_iface(iface: &str) -> Result<()> {
     Ok(())
 }
 
-pub fn start_dhcp(ctx: &Ctx, iface: &str) -> Result<()> {
+/// The forwarding drop goes in BEFORE the access point comes up, so there is no window in which the hotspot could be routed.
+pub fn install_forward_drop(ctx: &Ctx, iface: &str) -> Result<()> {
     check_iface(iface)?;
-    write_atomic(&ctx.paths.dhcp_dir().join("dnsmasq.conf"), &dnsmasq_conf(iface), 0o644)?;
     let o = ctx.run("nft", &["-f", "-"], Some(&nft_rules(iface)));
     if !o.ok() {
         return Err(HelperError::new("command_failed", "could not install the forwarding drop (nft)"));
     }
+    Ok(())
+}
+
+pub fn start_dhcp(ctx: &Ctx, iface: &str) -> Result<()> {
+    check_iface(iface)?;
+    write_atomic(&ctx.paths.dhcp_dir().join("dnsmasq.conf"), &dnsmasq_conf(iface), 0o644)?;
     ctx.must("systemctl", &["restart", DHCP_UNIT])?;
     Ok(())
+}
+
+/// The hotspot needs `nft` and `dnsmasq`: say so before anything is changed.
+pub fn hotspot_tools_present(ctx: &Ctx) -> bool {
+    ctx.run("nft", &["--version"], None).ok() && ctx.run("dnsmasq", &["--version"], None).ok()
 }
 
 pub fn stop_dhcp(ctx: &Ctx) {
@@ -138,7 +153,11 @@ pub fn schedule(ctx: &Ctx, timer: &str, secs: u64, verb: &str) -> Result<()> {
     let unit = format!("--unit={timer}");
     let on = format!("--on-active={}s", secs.max(1));
     let target = format!("skyctl-wifi@{verb}.service");
-    ctx.must("systemd-run", &[&unit, &on, "--collect", "systemctl", "start", "--no-block", &target]).map(|_| ())
+    let r = ctx.must("systemd-run", &[&unit, &on, "--collect", "systemctl", "start", "--no-block", &target]).map(|_| ());
+    if let Err(e) = &r {
+        ctx.log(&format!("could not schedule {timer}: {e}"));
+    }
+    r
 }
 
 pub fn cancel(ctx: &Ctx, timer: &str) {

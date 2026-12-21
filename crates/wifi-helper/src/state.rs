@@ -20,7 +20,6 @@ pub struct HotspotCfg {
     pub profile: String,
     pub ssid: String,
     pub band: String,
-    pub channel: Option<u32>,
     pub start_rule: StartRule,
 }
 
@@ -118,6 +117,11 @@ pub struct LkgManifest {
     /// Connections that were active, as (name, device): a revert brings them up again.
     pub active: Vec<(String, String)>,
     pub config_present: bool,
+    /// The hotspot that was running before the change, and how many minutes of it were left (`None`: until turned off): a revert starts it again properly.
+    #[serde(default)]
+    pub hotspot: Option<HotspotRun>,
+    #[serde(default)]
+    pub hotspot_minutes_left: Option<u32>,
 }
 
 pub fn lkg_files(paths: &Paths) -> PathBuf {
