@@ -215,6 +215,9 @@ pub struct Night {
     /// Set when the mount did not do what it was told (a Go to that timed out, a flip that did not turn over): the night's End then sends only stops
     /// (error-handling.md, section 3 and question 7). Cleared when a plan starts and taken when its End runs.
     pub(crate) mount_fault: Mutex<Option<&'static str>>,
+    /// Set when the camera has been stuck in its driver long enough that the run waits (`stallwatch.rs`): the seconds it had been stalled. Cleared when a plan
+    /// starts and taken when the run ends.
+    pub(crate) camera_wait: Mutex<Option<u32>>,
 }
 
 impl Night {

@@ -4850,6 +4850,7 @@
   "srv.run.imaging": "Taking the frames of {target}",
   "srv.run.lost_track": "The run lost track of its target and stopped",
   "srv.run.recovery.checking": "The box restarted ({cause}). Checking before going on.",
+  "srv.run.recovery.camera_stalled": "The camera has not answered for {seconds} s (it is stuck inside its driver). The run waits for you; nothing was moved. Check the camera, then Resume.",
   "srv.run.recovery.mount_fault": "The mount did not do what it was told ({why}). Only stops were sent. Look at it, then Resume.",
   "srv.run.recovery.no_executor": "Nothing has to move, but this version of the box cannot carry the run on by itself yet.",
   "srv.run.recovery.waiting": "Waiting for you: the mount must move.",
