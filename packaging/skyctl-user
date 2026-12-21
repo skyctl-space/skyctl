@@ -17,10 +17,31 @@ STACK_DIR=$ROOT/etc/systemd/system/skyctl-stack.service.d
 STACK_DROPIN="$STACK_DIR/user.conf"
 # Writes the polkit rules for the account the service runs as (the postinst calls this, and so does a change of account). Run as root.
 # SKYCTL_ROOT is a prefix for tests only; a computer without polkit (no rules.d folder) gets no rules.
+# wifi-tmpfiles:begin
+# The Wi-Fi helper (ADR 0081) reads its request from /run/skyctl-wifi, a tmpfs folder that belongs to the account the app runs as (the helper trusts the owner
+# of that folder, which only root could have set) and keeps its DHCP files in a root-only one. Written by tmpfiles.d so the folders exist at every boot; creating
+# them now touches no network. A computer without tmpfiles.d gets nothing.
+write_wifi_tmpfiles() {
+    TMPF_DIR="${SKYCTL_ROOT:-}/etc/tmpfiles.d"
+    [ -d "$TMPF_DIR" ] || return 0
+    TMPF=$(mktemp $TMPF_DIR/.skyctl-wifi.XXXXXX)
+    cat > "$TMPF" <<TMP
+# written by skyctl-user; the account that runs the app owns the request folder of the Wi-Fi helper
+d /run/skyctl-wifi 0700 $1 - -
+d /run/skyctl-wifi-dhcp 0755 root root -
+TMP
+    chmod 644 "$TMPF"
+    mv -f "$TMPF" $TMPF_DIR/skyctl-wifi.conf
+    if [ -z "${SKYCTL_ROOT:-}" ] && command -v systemd-tmpfiles >/dev/null 2>&1; then
+        systemd-tmpfiles --create $TMPF_DIR/skyctl-wifi.conf >/dev/null 2>&1 || true
+    fi
+}
+# wifi-tmpfiles:end
 # rules:begin
 write_polkit_rules() {
     RUN_USER="$1"
     RULES_DIR="${SKYCTL_ROOT:-}/etc/polkit-1/rules.d"
+    write_wifi_tmpfiles "$RUN_USER"
     [ -d "$RULES_DIR" ] || return 0
         cat > $RULES_DIR/50-skyctl-stack.rules <<RULE
 // Lets the recorder (account "$RUN_USER") start the stacker service again if it stopped, and nothing else.
@@ -94,6 +115,25 @@ polkit.addRule(function (action, subject) {
 RULE
         chmod 644 "$REMOTE_RULE"
         mv -f "$REMOTE_RULE" $RULES_DIR/50-skyctl-remote.rules
+        # lets the recorder start the Wi-Fi helper's instances (ADR 0081): the verbs the Settings page asks for, only "start", and nothing else. The
+        # helper's own timers and boot units are started by systemd and are NOT in this list. The helper reads one validated request file from /run/skyctl-wifi.
+        WIFI_RULE=$(mktemp $RULES_DIR/.50-skyctl-wifi.XXXXXX)
+        cat > "$WIFI_RULE" <<RULE
+// Lets the recorder (account "$RUN_USER") start the Wi-Fi helper's app verbs (status, plan, apply, confirm, revert, scan, hotspot-on, hotspot-off, hotspot-extend, password, reveal, country, unblock, adopt), and nothing else.
+polkit.addRule(function (action, subject) {
+    var verbs = ["status", "plan", "apply", "confirm", "revert", "scan", "hotspot-on", "hotspot-off", "hotspot-extend", "password", "reveal", "country", "unblock", "adopt"];
+    var unit = action.lookup("unit");
+    if (action.id == "org.freedesktop.systemd1.manage-units" &&
+        action.lookup("verb") == "start" &&
+        subject.user == "$RUN_USER" &&
+        typeof unit == "string" &&
+        verbs.some(function (v) { return unit == "skyctl-wifi@" + v + ".service"; })) {
+        return polkit.Result.YES;
+    }
+});
+RULE
+        chmod 644 "$WIFI_RULE"
+        mv -f "$WIFI_RULE" $RULES_DIR/50-skyctl-wifi.rules
 }
 # rules:end
 RESTART=1

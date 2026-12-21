@@ -48,13 +48,13 @@ ok "$(first_install_user '' "$tmpd/dropin" phil)" "" "a drop-in is there already
 
 # (2) the whole story on a fake root
 export SKYCTL_ROOT="$tmpd/root"
-mkdir -p "$SKYCTL_ROOT/etc/polkit-1/rules.d" "$SKYCTL_ROOT/var/lib/skyctl"
+mkdir -p "$SKYCTL_ROOT/etc/polkit-1/rules.d" "$SKYCTL_ROOT/etc/tmpfiles.d" "$SKYCTL_ROOT/var/lib/skyctl"
 SUF="$here/../packaging/skyctl-user"
 su() { sh "$SUF" "$@"; }
 DROP="$SKYCTL_ROOT/etc/systemd/system/skyctl.service.d/user.conf"
 rules_for() { # the account named by every rule
     n=0; for f in "$SKYCTL_ROOT"/etc/polkit-1/rules.d/50-skyctl-*.rules; do n=$((n+1)); grep -q "subject.user == \"$1\"" "$f" || { echo "FAIL: $f does not name $1"; fail=1; }; done
-    ok "$n" 5 "five rules are there"
+    ok "$n" 6 "six rules are there"
 }
 postinst_step() { # what the postinst does with $1 = previous version, SUDO_USER = $2
     u=$(first_install_user "$1" "$DROP" "$2")

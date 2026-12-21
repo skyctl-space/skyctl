@@ -140,6 +140,8 @@ jobs:
         run: sh scripts/test-postinst-first-install.sh
       - name: The remote-access helper refuses every verb but its two and pins Tailscale's source to the supported systems (ADR 0069)
         run: sh scripts/test-skyctl-remote.sh
+      - name: The Wi-Fi helper's units, polkit rule and package scripts (ADR 0081; installing changes no network, the rule lists only the app's verbs)
+        run: sh scripts/test-skyctl-wifi.sh
       - name: The skyview pin (the fetch script refuses placeholders, a changed file and a changed archive; the pin script writes a manifest from a release)
         run: bash scripts/test-fetch-skyview.sh
       - name: The MCP server for agents (against a mock Pi that serves the committed API description)
@@ -589,6 +591,10 @@ jobs:
           # the remote-access helper (ADR 0069): present, and refusing any verb but its two (nothing is installed from the network in CI)
           test -x /usr/lib/skyctl/skyctl-remote && test -e /lib/systemd/system/skyctl-remote@.service
           rc=0; /usr/lib/skyctl/skyctl-remote not-a-verb >/dev/null 2>&1 || rc=$?; test "$rc" = 64
+          # the Wi-Fi helper (ADR 0081): present, refusing any verb but its own, and nothing about Wi-Fi was started or changed by the install
+          test -x /usr/lib/skyctl/skyctl-wifi-helper && test -e /lib/systemd/system/skyctl-wifi@.service && test -e /lib/systemd/system/skyctl-wifi-boot.service
+          rc=0; /usr/lib/skyctl/skyctl-wifi-helper not-a-verb >/dev/null 2>&1 || rc=$?; test "$rc" = 64
+          test ! -e /var/lib/skyctl-wifi/config.json
           # not a Raspberry Pi: no core pinning out of the box
           test ! -e /etc/systemd/system/skyctl-stack.service.d/10-cpu-pinning.conf
           # the missing library of the Player One SDK or libusb would show here
@@ -676,7 +682,7 @@ jobs:
         run: |
           # a container has no polkit, so the postinst wrote none: stand in for what it writes on a computer that has it
           mkdir -p /etc/polkit-1/rules.d
-          for r in stack poweroff diag hostname remote; do touch /etc/polkit-1/rules.d/50-skyctl-$r.rules; done
+          for r in stack poweroff diag hostname remote wifi; do touch /etc/polkit-1/rules.d/50-skyctl-$r.rules; done
           DEBIAN_FRONTEND=noninteractive apt-get remove -y skyctl
           ls /etc/polkit-1/rules.d
           test -z "$(ls /etc/polkit-1/rules.d | grep skyctl)"

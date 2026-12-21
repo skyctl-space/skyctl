@@ -52,6 +52,8 @@ fi
 cargo zigbuild --release -p skyctl-server --features playerone,playerone-wheel,asi,eaf,efw,caa,ble,toupcam,qhy --target "$TARGET.$GLIBC"
 # the stacker: no native dependencies, a separate low-priority program (docs/project/proposal-onboard-stacking.md)
 cargo zigbuild --release -p skyctl-stack --target "$TARGET.$GLIBC"
+# the Wi-Fi helper (ADR 0081): a root helper, std and serde only, started as skyctl-wifi@<verb>.service
+cargo zigbuild --release -p skyctl-wifi-helper --target "$TARGET.$GLIBC"
 
 # ZWO's libraries (camera, filter wheel, EAF, rotator), Player One's filter wheel, ToupTek's libtoupcam and QHY's libqhyccd (with its firmware) ship in the package, in /opt/skyctl/lib (ADR 0043). They are not in the repository: the fetch script
 # downloads them from the release named in vendor/sdk-manifest.json (or takes them from SKYCTL_VENDOR_DIR) and checks every sha256 (it skips

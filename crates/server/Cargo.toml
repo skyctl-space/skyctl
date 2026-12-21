@@ -74,8 +74,8 @@ license-file = ["../../LICENSE", "0"]
 extended-description = "Headless web-controlled solar and planetary imaging for a Raspberry Pi or an x86-64 Linux computer: Player One and ZWO cameras, ZWO, iOptron, OnStep and Sky-Watcher mounts, tracking, guiding, flats."
 section = "science"
 priority = "optional"
-depends = "libc6 (>= 2.35), libstdc++6, libgcc-s1, libusb-1.0-0, libudev1, usbutils, python3, curl, ca-certificates"
-# usbutils (lsusb: the first thing a camera that is not found needs) and pciutils (lspci: which USB controller) are read by skyctl-diag; ZWO's libraries (camera, filter wheel, EAF) ship in the package under /opt/skyctl/lib (ADR 0043), so libasi is no longer wanted; libstdc++6 and libudev1 are what those libraries need; bluez is for a Bluetooth mount; avahi-daemon gives the <name>.local address; astrometry.net is the plate solver (its index files are downloaded from More, Plate solving)
+depends = "libc6 (>= 2.35), libstdc++6, libgcc-s1, libusb-1.0-0, libudev1, usbutils, python3, curl, ca-certificates, iw, dnsmasq-base, nftables"
+# iw is read by the Wi-Fi helper and the app (what the radio can do, ADR 0081); dnsmasq-base serves the hotspot's DHCP and nftables drops its forwarding (both needed: without them the hotspot, the rescue included, cannot start); usbutils (lsusb: the first thing a camera that is not found needs) and pciutils (lspci: which USB controller) are read by skyctl-diag; ZWO's libraries (camera, filter wheel, EAF) ship in the package under /opt/skyctl/lib (ADR 0043), so libasi is no longer wanted; libstdc++6 and libudev1 are what those libraries need; bluez is for a Bluetooth mount; avahi-daemon gives the <name>.local address; astrometry.net is the plate solver (its index files are downloaded from More, Plate solving)
 recommends = "bluez, avahi-daemon, astrometry.net, pciutils"
 maintainer-scripts = "../../packaging/"
 conf-files = ["/etc/default/skyctl"]
@@ -106,6 +106,12 @@ assets = [
   ["../../packaging/skyctl-user", "usr/bin/", "755"],
   ["../../packaging/skyctl-remote", "usr/lib/skyctl/", "755"],
   ["../../packaging/skyctl-remote@.service", "lib/systemd/system/", "644"],
+  # the Wi-Fi helper (ADR 0081): a root helper started as skyctl-wifi@<verb>.service, its boot and start units and its hotspot DHCP; nothing is started or changed on install
+  ["target/release/skyctl-wifi-helper", "usr/lib/skyctl/", "755"],
+  ["../../packaging/skyctl-wifi@.service", "lib/systemd/system/", "644"],
+  ["../../packaging/skyctl-wifi-boot.service", "lib/systemd/system/", "644"],
+  ["../../packaging/skyctl-wifi-start.service", "lib/systemd/system/", "644"],
+  ["../../packaging/skyctl-wifi-dhcp.service", "lib/systemd/system/", "644"],
   ["../../scripts/skyctl-diag", "usr/bin/", "755"],
   ["../../packaging/skyctl-diag-watch.service", "lib/systemd/system/", "644"],
   ["../../packaging/skyctl-diag-collect.service", "lib/systemd/system/", "644"],

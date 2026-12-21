@@ -36,6 +36,9 @@ scope "true true true" packaging/skyctl.postinst
 scope "true true true" scripts/build-deb.sh
 scope "true true true" scripts/test-skyctl-remote.sh
 scope "true true true" packaging/skyctl-remote@.service
+scope "true true true" crates/wifi-helper/src/ops.rs
+scope "true true true" scripts/test-skyctl-wifi.sh
+scope "true true true" packaging/skyctl-wifi@.service
 scope "true true true" vendor/sdk-manifest.json
 scope "true true true" crates/stack/Cargo.toml
 scope "true true true" crates/server/build.rs

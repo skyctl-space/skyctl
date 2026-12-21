@@ -1,0 +1,20 @@
+[package]
+name = "skyctl-wifi-helper"
+publish = false
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The root helper that changes the box's Wi-Fi (ADR 0081): run as skyctl-wifi@<verb>.service, reads one validated request file, applies through NetworkManager and iw, confirm or revert. No network, no async."
+
+[lib]
+name = "skyctl_wifi_helper"
+path = "src/lib.rs"
+
+[[bin]]
+name = "skyctl-wifi-helper"
+path = "src/main.rs"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+libc = "0.2"

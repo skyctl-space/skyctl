@@ -1,0 +1,19 @@
+[Unit]
+Description=SkyCtl Wi-Fi: go back to the last settings that worked if a trial was cut short by a restart
+Documentation=https://github.com/skyctl-space/skyctl
+# before NetworkManager reads its files, so a change that was not kept never takes effect (ADR 0081)
+DefaultDependencies=no
+After=local-fs.target
+Before=network-pre.target NetworkManager.service
+Wants=network-pre.target
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+# Does nothing on a box with no Wi-Fi settings of SkyCtl's own: it only reads /var/lib/skyctl-wifi and, when a trial from another boot is there, puts the keyfiles back.
+Type=oneshot
+ExecStart=/usr/lib/skyctl/skyctl-wifi-helper boot
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
