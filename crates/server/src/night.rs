@@ -5,8 +5,9 @@
 //! a step has ended. So every rule of a recording (the wheel is read back before the first frame, a folder per burst, the buffer, the resume
 //! after a camera drop) is the engine's, not copied here. What this adds is the order, the count and the exposure of each step.
 //!
-//! A plan survives nothing: if the server restarts, the engine resumes the step that was cut off (ADR 0032) and the steps after it are not
-//! started; the page says so (`state` `interrupted` is not kept: the plan is simply gone). This is written down in the hardware checklist.
+//! A plan survives nothing: if the server restarts, the step that was cut off is NOT taken again (the engine finds the plan's mark, `night.run`,
+//! and drops the recording plan of the step instead of resuming it, ADR 0034 amendment) and the steps after it are not started; a notice says to
+//! start the night plan again. The persistent run (design PR #834) replaces this.
 
 use crate::api::{error_body, AppState};
 use crate::engine::{Command, Handle};
@@ -191,6 +192,8 @@ pub struct Night {
     /// The autofocus on stars (`starfocus.rs`).
     pub(crate) focus: Mutex<Option<crate::starfocus::StarFocusStatus>>,
     pub(crate) focus_stop: AtomicBool,
+    /// Where the night plan's mark is written (`seqplan::night_mark`); set by the start route. None (a test, or a runner with no disk): no mark.
+    pub(crate) mark: Mutex<Option<std::path::PathBuf>>,
 }
 
 impl Night {
@@ -626,6 +629,17 @@ async fn dither_once(cx: &Ctx<'_>, d: &mut Dither, skipped_total: &mut u32, coun
 
 /// Runs the plan to its end. Ends in `done`, `stopped`, `ended` or `failed`; never panics the server. `reach` is the box's Go to and re-centre (needed by the flip).
 pub async fn run(engine: Handle, night: Arc<Night>, req: PlanRequest, flat: Flat, reach: Option<Reach>) {
+    // the mark stays on disk if the app ends in the middle (no guard: a task cut off at shutdown must not remove it), so that the next start does
+    // not take the step again from frame 1 with the old resume (ADR 0034, amendment)
+    let mark = night.mark.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    if let Some(m) = &mark {
+        let _ = skyctl_access::store::write_durable(m, &m.with_extension("run.tmp"), b"night\n");
+    }
+    run_plan(engine, night, req, flat, reach).await;
+    if let Some(m) = &mark { let _ = std::fs::remove_file(m); }
+}
+
+async fn run_plan(engine: Handle, night: Arc<Night>, req: PlanRequest, flat: Flat, reach: Option<Reach>) {
     let total: u32 = flat.list.iter().filter(|s| !s.disabled).map(|s| s.frames).sum();
     let steps_total = flat.list.len() as u32;
     let mut before = 0u32;
@@ -863,6 +877,7 @@ pub async fn start(State(st): State<AppState>, Json(req): Json<PlanRequest>) -> 
     let frames_total: u32 = flat.list.iter().filter(|s| !s.disabled).map(|s| s.frames).sum();
     let (message, message_key, message_params) = say("night.plan_starting", &[]);
     night.stop.store(false, Ordering::Relaxed);
+    *night.mark.lock().unwrap_or_else(|e| e.into_inner()) = Some(crate::seqplan::night_mark(st.storage.config_file()));
     *night.plan.lock().unwrap_or_else(|e| e.into_inner()) = Some(PlanStatus { phase: "running", message, message_key, message_params, step: 0, steps_total: flat.list.len() as u32, round: 1, rounds: flat.rounds, filter: None, frames_done: 0, frames_total, started_unix: unix_now(), ended_unix: None, ends_at_unix: req.end_at_unix, flip: None, dither: None, nodes: Default::default() });
     let out = json!({ "steps_total": flat.list.len(), "frames_total": frames_total, "rounds": flat.rounds });
     tokio::spawn(run(st.engine.clone(), night, req, flat, Some(Reach { st: st.clone() })));
