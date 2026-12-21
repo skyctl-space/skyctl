@@ -482,7 +482,7 @@ mod tests {
         let _turn = crate::engine::real_time_turn().await;
         let r = rig("edit").await;
         let z = chrono::Local;
-        let at = crate::plannight::local_hhmm(&z, crate::night::unix_now() + 30.0);
+        let at = crate::plannight::local_hhmm(&z, crate::night::unix_now() + 90.0);
         let plan = make_plan(&r, plan_form(Some(&at)));
         let (s, v) = call(&r.app, "POST", "/api/run", json!({ "plan_id": plan.id })).await;
         assert_eq!(s, axum::http::StatusCode::OK, "{v}");
