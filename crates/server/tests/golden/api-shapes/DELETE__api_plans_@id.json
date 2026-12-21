@@ -1,0 +1,11 @@
+{
+  "content_type": "application/json",
+  "request": "DELETE /api/plans/:id",
+  "route": "DELETE /api/plans/:id",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "params": {}
+  },
+  "status": 404
+}

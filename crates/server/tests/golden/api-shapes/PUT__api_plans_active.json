@@ -1,0 +1,9 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/plans/active with a body of keys []",
+  "route": "PUT /api/plans/active",
+  "shape": {
+    "active": "null"
+  },
+  "status": 200
+}

@@ -54,6 +54,10 @@ mod shutdown;
 mod seqplan;
 mod crashpoints;
 mod rundoc;
+mod plandoc;
+mod plancompile;
+mod planstore;
+mod planapi;
 mod runfs;
 mod runstore;
 mod runrec;
@@ -224,6 +228,7 @@ async fn run() -> std::io::Result<()> {
     let mut opts = api::Options::from_env();
     opts.sky = std::sync::Arc::new(skyapi::Sky::new(skyapi::Sky::default_dirs(&state_dir)).with_store(skystore::SkyStore::open(&state_dir.join("sky"))));
     opts.sky.preload();
+    opts.plans = std::sync::Arc::new(planstore::PlanStore::open(&state_dir.join("plans")));
     // the persistent run (S3): what a power cut left of a night is read, its frames are counted once and it is decided whether it can go on; the
     // night plan's journal is kept from now on. Moves nothing.
     let recovered = runrec::recover_at_start(&state_dir, &storage.dir());

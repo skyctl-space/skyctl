@@ -12805,6 +12805,445 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/plans": {
+      "get": {
+        "description": "`{plans: [{id, name, rev, night, targets, created_utc, changed_utc}], active, limits, damaged}`. Memory only; no side effect. At most 200 plans. A plan saved by a newer SkyCtl is listed with `read_only: true`.",
+        "operationId": "get_api_plans",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Your plans: id, name, revision, night, number of targets, and which is active.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      },
+      "post": {
+        "description": "Body `{name, night?, id?, from_list?, from_plan?, from_device_plan?, form?}`; at most one of the four sources. `from_list` copies a list's items as targets with the plan's default blocks (an item that does not resolve is returned in `left_out`, never guessed); `from_plan` duplicates (new ids); `from_device_plan` is the page's old `capture-plan` setting and makes the blocks and choices with NO target; `form` is the form as the page edits it. `201` with the plan `{schema_version, kind, id, rev, name, night, created_utc, changed_utc, form, tree, ..., dropped, left_out}` and its `ETag`. A free `id` is kept (Undo of a delete). The server makes every target's object copy from the catalogue or your own objects (a name or position in the request is never read) and compiles the tree; a `tree` in the request is ignored. Text is cleaned (`clean_text`); an override field (`allow_near_sun`, `allow_below_horizon`, `near_sun_ticket`) is dropped and counted in `dropped`. At most 200 plans, 50 targets a plan, 12 blocks a target (`413`), a file of 2 MiB. `429` with `Retry-After` over 10 writes a second. A plan is a document: no route here moves the mount (ADR 0070 R5, ADR 0082). Held in the box's memory and saved in its state folder (`plans/`), never on the capture drive.",
+        "operationId": "post_api_plans",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Make a plan (empty, a copy, from an observation list, or from the old device setting).",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/plans/active": {
+      "put": {
+        "description": "Body `{id}`, or `{id: null}` for none. `404` for a plan that is not there, `409` for one of a newer schema. Answers `{active}`. Kept in the file `plans/active` of the state folder.",
+        "operationId": "put_api_plans_active",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Choose the active plan (the one the Sequence workspace shows and starts).",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/plans/import": {
+      "post": {
+        "description": "Body at most 2 MiB, a plan as exported. Query `dry_run=true` returns what would be made and saves nothing; `name` for the new plan. Always a NEW plan with new ids, never an overwrite; every object is looked up again (an id the catalogue and your objects do not know is left out and listed in `skipped`), every text is cleaned, override fields are dropped (`dropped`), the server's own fields and tree are made again. `400` `error.plan.import_bad` / `error.plan.import_newer`; `413` over a cap. `201` with the plan.",
+        "operationId": "post_api_plans_import",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Import a plan's JSON as a new plan (with a dry run).",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/plans/{id}": {
+      "delete": {
+        "description": "`If-Match` is required. The file and its backup are removed (there is no trash folder); if it was the active plan there is none after.",
+        "operationId": "delete_api_plans_id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Delete a plan; the answer is the plan, so Undo can post it back with its id.",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      },
+      "get": {
+        "description": "The plan as stored. `404` `error.plan.no_such_plan` for an id that is not a UUID or not there (no file is opened by a name); `409` `error.sky.read_only` for a plan of a newer schema (left as it is).",
+        "operationId": "get_api_plans_id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "One plan, with its form, its generated tree and its revision (ETag).",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      },
+      "put": {
+        "description": "Body `{name, night?, form}` (the whole form; fields this build does not know are kept). `If-Match` is the revision read: `428` without, `409` `error.sky.stale` with `current` (the plan as it is now) and its ETag when stale. Targets and blocks without an id get one; an id that is sent is kept and must be unique. Objects are resolved by the server (R1): only `object.id` is read. Same limits, cleaning and override rule as `POST /api/plans`. Answers the plan with its new tree and `dropped`.",
+        "operationId": "put_api_plans_id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Save a whole plan (name, night, form); the server compiles the tree.",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/plans/{id}/check": {
+      "get": {
+        "description": "`{plan_id, rev, night, blocking: [{target_id, key, params, text}], warnings, timeline, sky_checked, totals}`. In this version only the structural checks run (no target, a block-less target, start times going down along the order, two targets at the same time, autofocus every N frames not yet tried); `timeline` is empty and `sky_checked` is false until the night's dry run exists. A blocking error will refuse Start; there is no \"start anyway\". Memory only; no sky maths.",
+        "operationId": "get_api_plans_id_check",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Validate a plan: what refuses Start and what is only warned.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/plans/{id}/export": {
+      "get": {
+        "description": "`?format=json` (default) the whole plan, which `POST /api/plans/import` reads; `?as=list&format=csv|json` its targets as an observation list (references and notes only, the list formats of `GET /api/sky/lists/:uuid/export`). `Content-Disposition: attachment` with a file name made from the plan's id, never its name.",
+        "operationId": "get_api_plans_id_export",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Export a plan as JSON, or its targets as a list (CSV or JSON).",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/plans/{id}/targets": {
+      "post": {
+        "description": "Body `{object_id, mode?: \"add\" | \"replace\", target_id?, at?}`; `object_id` is `dso:`, `star:` or `user:` (a `body:` id is refused, `error.plan.body_target`). `add` (default) inserts a target with the plan's default blocks at `at` (or at the end); `replace` changes the object of `target_id` and keeps its blocks and times (its framing angle is reset). `If-Match` required. Answers the plan with `target_id`. It moves nothing: the Go to is its own request.",
+        "operationId": "post_api_plans_id_targets",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Use as target / Add to plan: put an object into the plan; the server resolves the id.",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
     "/api/polar/adjust": {
       "post": {
         "description": "Body `{axis_alt_deg, axis_az_deg, reference: {ra_j2000_hours, dec_j2000_deg, at_unix}, point: {...}, tracking?: true, refraction?: true}`: the axis and last point of `POST /api/polar/measure`, and a new solved picture. `{error: (as measure), turned_az_arcmin, turned_alt_arcmin}`: how far the whole mount turned about the vertical (azimuth knob) and about the east-west line (altitude knob) since the measurement. `tracking` says whether the mount tracked at the sidereal rate meanwhile. 422 `polar.error.cannot_tell_the_knobs` for a picture on the vertical or on the east-west line. Arithmetic only: no side effect.",

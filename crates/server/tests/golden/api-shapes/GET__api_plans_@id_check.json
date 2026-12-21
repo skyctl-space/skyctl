@@ -1,0 +1,11 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/plans/:id/check",
+  "route": "GET /api/plans/:id/check",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "params": {}
+  },
+  "status": 404
+}

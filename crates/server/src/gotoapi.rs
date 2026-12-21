@@ -62,13 +62,13 @@ fn valid_point(ra: f64, dec: f64) -> bool {
 }
 
 /// What an id is: a position of the catalogue or a body.
-enum Found {
+pub(crate) enum Found {
     /// `own`: a person's object (words "your own coordinates", R6).
     Point { ra: f64, dec: f64, name: String, own: bool },
     Body(String),
 }
 
-async fn resolve_id(st: &AppState, id: &str) -> Result<Found, Response> {
+pub(crate) async fn resolve_id(st: &AppState, id: &str) -> Result<Found, Response> {
     let scheme = id.split(':').next().unwrap_or("");
     if id.chars().count() > 128 || !id.contains(':') || !["dso", "star", "body", "user"].contains(&scheme) {
         return Err(refuse(StatusCode::BAD_REQUEST, "error.sky.bad_id", &[]));

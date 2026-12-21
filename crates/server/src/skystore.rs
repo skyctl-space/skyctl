@@ -230,7 +230,7 @@ pub fn parse_uuid(s: &str) -> Option<String> {
     Some(l)
 }
 
-fn new_uuid() -> String {
+pub(crate) fn new_uuid() -> String {
     let mut b = skyctl_access::random_bytes::<16>();
     b[6] = (b[6] & 0x0f) | 0x40;
     b[8] = (b[8] & 0x3f) | 0x80;
@@ -248,6 +248,19 @@ pub fn count_overrides(v: &Value) -> usize {
     match v {
         Value::Object(m) => m.iter().map(|(k, v)| usize::from(OVERRIDES.contains(&k.as_str())) + count_overrides(v)).sum(),
         Value::Array(a) => a.iter().map(count_overrides).sum(),
+        _ => 0,
+    }
+}
+
+/// Removes the override fields (R3) from a request, anywhere in it, and says how many there were (a plan's form has them dropped the same way).
+pub fn strip_overrides(v: &mut Value) -> usize {
+    match v {
+        Value::Object(m) => {
+            let before = m.len();
+            m.retain(|k, _| !OVERRIDES.contains(&k.as_str()));
+            (before - m.len()) + m.values_mut().map(strip_overrides).sum::<usize>()
+        }
+        Value::Array(a) => a.iter_mut().map(strip_overrides).sum(),
         _ => 0,
     }
 }
@@ -339,7 +352,7 @@ fn make_items(items: &[ItemIn]) -> Res<Vec<Item>> {
     Ok(out)
 }
 
-fn tmp_clean(dir: &Path) {
+pub(crate) fn tmp_clean(dir: &Path) {
     // leftovers of a write that was cut short: `<name>.tmp-<hex>` (never read, never listed)
     for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         if e.file_name().to_string_lossy().contains(".tmp-") {
@@ -379,7 +392,7 @@ fn read_file<T: for<'de> Deserialize<'de>>(path: &Path) -> Load<T> {
     }
 }
 
-fn set_aside(path: &Path) {
+pub(crate) fn set_aside(path: &Path) {
     let stamp = chrono::Utc::now().timestamp();
     let to = PathBuf::from(format!("{}.damaged-{stamp}", path.display()));
     if std::fs::rename(path, &to).is_err() {
