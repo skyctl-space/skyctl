@@ -276,12 +276,12 @@ export const currentPlan = (): PlanDoc | null => state.doc
 
 /** Changes the active plan's form (and its name) in one request. Edits go one after the other: each reads the revision the one before it made (a second edit made while the first is still on its way is not a conflict). */
 let editing: Promise<unknown> = Promise.resolve()
-export function editPlan(mutate: (form: PlanForm) => void, patch: { name?: string } = {}): Promise<Edit> {
+export function editPlan(mutate: (form: PlanForm) => void, patch: { name?: string; night?: string | null } = {}): Promise<Edit> {
   const next = editing.then(() => editNow(mutate, patch))
   editing = next.catch(() => undefined)
   return next
 }
-async function editNow(mutate: (form: PlanForm) => void, patch: { name?: string }): Promise<Edit> {
+async function editNow(mutate: (form: PlanForm) => void, patch: { name?: string; night?: string | null }): Promise<Edit> {
   const before = state.doc
   if (!before) return { ok: false, problem: { kind: 'failed', text: t('plan.failed') } }
   const form = structuredClone(before.form)

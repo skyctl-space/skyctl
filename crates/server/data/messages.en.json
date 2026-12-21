@@ -432,6 +432,7 @@
   "error.the_tracking_rate_of_this_mount_is_not_known": "the tracking rate of this mount is not known (it was already tracking when SkyCtl found it, and it cannot say at what rate): choose a rate first (Solar, Lunar or Sidereal)",
   "error.sky.bad_types": "types is at most {max} words of lower-case letters separated by commas: dso, star, user, or a kind such as galaxy",
   "error.sky.bad_date": "date is a day written as YYYY-MM-DD, within 100 years of today",
+  "error.sky.bad_month": "month is a month written as YYYY-MM, within 100 years of today",
   "sky.tonight.too_low": "This object is not above your minimum altitude during the dark hours of this night",
   "sky.tonight.moon_near": "The Moon is up and within 30 degrees of this object at its best time: its light will wash the object out",
   "error.sky.no_data": "no sky data yet: the sky pack is not installed on this box",

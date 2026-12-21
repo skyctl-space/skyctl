@@ -1,0 +1,28 @@
+/* The month of nights (Plan's toolbar): a calendar in a pop-over. */
+.plan-pop:has(.mo) { left: 4px !important; width: min(24rem, calc(100vw - 8px)); max-width: none; }
+.ws-tools .mo-open, .ws-tools .mo-tonight { flex: none; }
+.mo { display: flex; flex-direction: column; gap: var(--gap-ctl); min-width: 0; }
+.mo-head { display: flex; align-items: center; gap: var(--gap); }
+.mo-head h3 { flex: 1; margin: 0; text-align: center; font-size: 1rem; text-transform: capitalize; }
+.mo-head button { min-width: var(--hit); min-height: var(--hit); justify-content: center; }
+.mo-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+.mo-dow { text-align: center; color: var(--muted); font-size: var(--font-small); }
+.mo-day { min-height: max(var(--hit), 36px); padding: 2px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 1px; border: 1px solid var(--line-soft); border-radius: 4px; background: transparent; font-weight: 600; }
+.plan-pop .mo-day { justify-content: space-between; }
+.mo-day[data-tonight] { border-color: var(--info); }
+.mo-day[aria-pressed='true'] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.mo-day:disabled { opacity: .45; }
+.mo-n { font-variant-numeric: tabular-nums; line-height: 1; }
+.mo-lit { display: block; width: 80%; height: 4px; border-radius: 2px; background: var(--line-soft); overflow: hidden; }
+.mo-lit i { display: block; height: 100%; background: var(--faint); }
+.mo-day[aria-pressed='true'] .mo-lit { background: var(--accent-ink); opacity: .5; }
+.mo-dots { height: .6rem; line-height: .6rem; color: var(--warn); font-size: .8rem; letter-spacing: -1px; }
+.mo-day[aria-pressed='true'] .mo-dots { color: var(--accent-ink); }
+.mo-legend { margin: 0; }
+.mo-sub { margin: 0; font-size: var(--font-small); color: var(--muted); font-weight: 600; }
+.mo-targets { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.mo-targets li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap); font-size: var(--font-small); }
+.mo-name { flex: 1; min-width: 6rem; font-weight: 700; overflow-wrap: anywhere; }
+.mo-dates { display: flex; gap: 4px; flex-wrap: wrap; }
+.mo-dates time { padding: 0 8px; border: 1px solid var(--warn); border-radius: 999px; color: var(--warn); }
+.mo-none { color: var(--muted); }
