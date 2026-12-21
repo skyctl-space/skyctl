@@ -2,7 +2,7 @@
 /* Every size of the shell is a density token, set here and nowhere else (docs: contract B.2). --ctl is what is drawn, --pad-hit the invisible pad on each side. */
 .ds {
   /* fine (a mouse or trackpad): the compact sizes, no pad */
-  --ctl: 32px; --pad-hit: 0px; --head-h: 30px; --rescue-h: 44px; --tb-h: 44px; --sb-h: 36px; --rail-w: 72px; --rail-item-h: 52px;
+  --ctl: 32px; --pad-hit: 0px; --head-h: 30px; --rescue-h: 44px; --tb-h: 44px; --sb-h: 36px; --rail-w: 76px; --rail-item-h: 52px;
   --gap: 6px; --gap-ctl: 8px; --pad: 10px; --font: 13px; --font-small: 12px; --font-head: 13px; --icon: 20px; --radius-shell: 8px;
   --right-def: 372px; --right-min: 300px; --right-max: 560px; --strip-w: 40px;
 }
@@ -38,7 +38,7 @@
 .rail { grid-area: rail; display: flex; flex-direction: column; gap: 4px; min-height: 0; overflow-y: auto; padding: 6px 2px 6px calc(2px + var(--sal)); border-right: 1px solid var(--line-soft); }
 .nav-item { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 0; border: 0; background: none; color: var(--muted); font-size: var(--font-small); font-weight: 600; overflow: hidden; }
 .ds .nav-item { min-height: var(--rail-item-h); }
-.nav-item span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav-item span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; letter-spacing: -.01em; }
 .nav-item.on { background: var(--raised); color: var(--fg); box-shadow: inset 3px 0 var(--accent); }
 .ds.fleet .rail { opacity: .55; }
 .bottombar { grid-area: nav; display: flex; border-top: 1px solid var(--line); background: var(--surface); padding-bottom: var(--sab); }

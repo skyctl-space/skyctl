@@ -15,9 +15,6 @@ import { closeSettings, isSheet, openSettings, parseHash, upInSettings, useSetti
  * screen. It owns the dialog, the list, the hash routes and the deep links, and it names no section: it shows what `registerSection` was given.
  * The page behind it keeps running (the live view is never paused); the dialog is a `Modal` (focus trap, Escape, the page behind inert).
  */
-const LAST = 'rf-settings-last'
-const lastUsed = () => { try { return localStorage.getItem(LAST) } catch { return null } }
-const remember = (id: string) => { try { localStorage.setItem(LAST, id) } catch { /* not kept: still shown */ } }
 
 function useSheet(): boolean {
   return useSyncExternalStore(
@@ -84,11 +81,11 @@ function Open({ route, mode, status, storage, openFiles, role }: { route: NonNul
   const all = groups.flatMap((g) => g.items)
   // an id nobody registered (a link from a later version, a deep-sky id on a solar box) opens the list and says nothing
   const asked = route.id ? all.find((v) => v.section.id === route.id) : undefined
-  const fallback = all.find((v) => v.section.id === lastUsed()) ?? all[0]
+  // a plain #settings opens on the FIRST section, always (not on the one used last: the owner found it on Help and records); a deep link names its own
+  const fallback = all[0]
   const current = asked ?? (sheet ? undefined : fallback)
   const level2 = !!current && (!sheet || !!asked)
 
-  useEffect(() => { if (asked) remember(asked.section.id) }, [asked?.section.id]) // eslint-disable-line react-hooks/exhaustive-deps
   // the new level or page is announced: focus goes to its title (the dialog's title on the first open)
   useEffect(() => { titleRef.current?.focus() }, [level2 && current?.section.id, route.task]) // eslint-disable-line react-hooks/exhaustive-deps
   // when the dialog goes, focus returns to what opened it (Modal does that); when that is gone, to the gear

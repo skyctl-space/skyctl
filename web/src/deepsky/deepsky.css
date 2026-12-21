@@ -112,3 +112,12 @@
   .ds-search { max-width: none; }
   .ds-search-pop, .ds-search-toast { width: calc(100% + 8.5rem); max-width: calc(100vw - 1rem); }
 }
+
+/* the Optics card takes the height of its content (never cut off at the pixel size row), as the rescue actions do */
+.ds-optics { display: flex; flex-direction: column; gap: var(--gap-ctl); }
+.ws-right > .pf:has(.ds-optics):not(.strip) { flex: 0 0 auto; }
+/* the Calibration library is as narrow as a side column: its three steps stack, whatever the window's width (the sheet's 3-column grid needs a wide dialog) */
+.ds-calibration .calline-steps { display: flex; flex-direction: column; gap: .75rem; }
+.ds-calibration .cb { display: block; }
+.ds-calibration .cb-main { height: auto; }
+.ds-calibration .cb:not(:last-child) > .cb-main::after { content: ''; left: 1.35rem; top: 100%; height: .75rem; width: 2px; background: var(--control-line); text-align: left; }

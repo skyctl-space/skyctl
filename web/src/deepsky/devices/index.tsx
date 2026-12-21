@@ -58,7 +58,7 @@ function Optics({ c }: { c: PanelCtx }) {
   const o = c.status?.optics
   const row = (label: string, value: string | null) => <><dt>{t(label)}</dt><dd>{value ?? t('deepsky.devices.unknown')}</dd></>
   return (
-    <>
+    <div className="ds-optics">
       <OpticalSetupPicker status={c.status} openManager={() => setManage(true)} modalOpen={manage} />
       <dl className="ds-facts">
         {row('deepsky.devices.focal_length', o?.effective_focal_mm != null ? `${Math.round(o.effective_focal_mm)} mm` : null)}
@@ -67,7 +67,7 @@ function Optics({ c }: { c: PanelCtx }) {
       </dl>
       <p className="hint-text" data-why="">{t('deepsky.devices.offsets_soon')}</p>
       {manage && <OpticalSetupsModal status={c.status} onClose={() => setManage(false)} />}
-    </>
+    </div>
   )
 }
 
