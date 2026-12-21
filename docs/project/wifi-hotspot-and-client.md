@@ -45,6 +45,12 @@ builds, is **access point (AP) mode**, which is what `skyctl-hotspot` already us
 6. **Finding the box.** Every address the box has (each with the network it is on) is listed in Settings and reachable from the status
    bar, so a person on one path can tell another device where to go.
 
+## Owner's decisions of 2026-12-21
+
+* **Saved networks** (forget a network, set its order) are **not for 1.0**: they would need new root-helper verbs.
+* The **hotspot on 5 GHz** (a band selector in dual mode) is **not now**.
+* **Release 0.31 is planned to ship the Wi-Fi section**, so the old `skyctl-hotspot` command is removed in that release's commit (the files are listed in lane L10 of [plan-1.0.md](plan-1.0.md)).
+
 ## 3. What the radios can do (research, with sources)
 
 ### 3.1 The radio matrix

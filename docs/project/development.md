@@ -135,6 +135,10 @@ The split is done by moves first (no line of code changes), then by seams. Three
 
 **Merge discipline.** One refactor pull request is open at a time, and each names its step (`P4.4: PR 9+10 ...`). During the move window (about two weeks) no feature pull request touches `crates/server/src/engine*`; a bug fix for the solar product goes first and the refactor is generated again on top of it. A branch that was open across a move: rebase, take main's side for `engine.rs`, and re-apply the hunk in the file `scripts/refactor/where.py <fn>` names. A refactor pull request enters the merge queue alone, and says "tested on simulators only" or names the session on the Pi.
 
+### Engine-window exceptions
+
+A feature pull request touches `crates/server/src/engine*` during or after the move window only under an exception the owner gave, one lane and one pull request at a time ([ADR 0068](../adr/0068-the-engine-is-split-by-moves-first.md); [plan-1.0.md](plan-1.0.md), lanes). The exceptions so far: the stopgap retake (#835), the calibration wiring (#858), S3 (#856), S4 (#861), S6, G3 (#872), and the guiding lane L7 from G5 on. **2026-12-21:** lane L7 is authorised for G5 to G8 and then, in this order, (1) stamping each accepted frame with its guide RMS (for Image history) and (2) the polar-alignment engine operation the design needs ([polar-alignment.md](deep-sky/polar-alignment.md)); it stays one lane, one pull request at a time, and every other lane stays out of `engine*`.
+
 ### Golden files of the engine
 
 The engine refactor (stage 1) is held in place by scenarios: tests in `crates/server/src/engine/scenarios/` (`cases.rs`, the harness in `harness.rs`) that drive the real engine on the simulators and compare what it DID with recorded files under `crates/server/tests/golden/<scenario>/`. A step that is meant to change no behaviour (a move, a seam) must leave every golden as it is.
