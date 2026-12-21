@@ -80,9 +80,9 @@ test('the target form starts FITS frames with the name, and Run state counts the
   const sent = page.waitForRequest((r) => r.url().endsWith('/api/capture/sequence') && r.method() === 'POST')
   await form.getByTestId('ds-form-start').click()
   expect((await sent).postDataJSON()).toEqual({ name: 'M 42', frames: 3, format: 'fits' })
-  await expect.poll(async () => (await status(page)).capture.state, { timeout: 30_000 }).toBe('idle')
+  // idle also is the state before the sequence has started: wait for the finished sequence (its folder named after the target), not for idle alone
+  await expect.poll(async () => { const c = (await status(page)).capture; return c.state === 'idle' && String(c.last_file ?? '').includes('M_42') }, { timeout: 30_000 }).toBe(true)
   const file = (await status(page)).capture.last_file as string
-  expect(file).toContain('M_42')
   const list = await (await page.request.get(`/api/files/list?path=${encodeURIComponent(file)}`)).json()
   expect(list.entries.filter((e: { name: string }) => e.name.endsWith('.fits'))).toHaveLength(3)
 })
