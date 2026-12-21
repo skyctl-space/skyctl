@@ -16,3 +16,4 @@ li[data-kind='target'] > .seq-row .seq-line { font-weight: 700; }
 .seq-mark[data-mark='interrupted'] { color: var(--warn); border-color: var(--warn); }
 .seq-mark[data-mark='done'] { color: var(--ok); border-color: var(--ok); }
 li[data-mark='done'] > .seq-row .seq-line { color: var(--muted); }
+.seq-bar-saved, .seq-bar-why { flex: none; padding: 0 var(--gap); }

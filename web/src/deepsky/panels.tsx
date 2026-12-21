@@ -14,6 +14,7 @@ import { DryRun } from './plan/DryRun'
 import { polar } from './polar'
 import { library, storage, viewer } from './review'
 import { Inspector } from './sequence/Inspector'
+import { SequenceBar } from './sequence/SequenceBar'
 import { SequenceTree } from './sequence/Tree'
 import { GuidingSoon, Soon } from './Soon'
 
@@ -101,5 +102,5 @@ export function registerDeepSkyPanels() {
   registerToolbar('plan', ['deepsky.tool_tonight', 'deepsky.tool_month', 'deepsky.tool_projects'])
   registerToolbarSlot('plan', PlanBar)
   registerMapOnly('sequence', 'ds.run_state')
-  registerToolbar('sequence', ['deepsky.tool_save', 'deepsky.tool_undo', 'deepsky.tool_redo'])
+  registerToolbarSlot('sequence', SequenceBar)
 }
