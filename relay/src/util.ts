@@ -1,0 +1,59 @@
+const B64 = /^[A-Za-z0-9_-]*$/;
+
+export function b64uEncode(bytes: Uint8Array): string {
+  let s = "";
+  for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+/** Strict base64url without padding; null when it is anything else. */
+export function b64uDecode(s: string): Uint8Array<ArrayBuffer> | null {
+  if (!B64.test(s) || s.length % 4 === 1) return null;
+  try {
+    const bin = atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4));
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    // reject non-canonical encodings (stray low bits): it must encode back to the same text
+    return b64uEncode(out) === s ? out : null;
+  } catch {
+    return null;
+  }
+}
+
+export function toHex(bytes: Uint8Array): string {
+  let s = "";
+  for (const b of bytes) s += b.toString(16).padStart(2, "0");
+  return s;
+}
+
+export async function sha256Hex(data: Uint8Array | string): Promise<string> {
+  const bytes = typeof data === "string" ? new TextEncoder().encode(data) : data;
+  return toHex(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes as BufferSource)));
+}
+
+/** Comparison whose time does not depend on where the texts differ. */
+export function constantTimeEqual(a: string, b: string): boolean {
+  const x = new TextEncoder().encode(a);
+  const y = new TextEncoder().encode(b);
+  let diff = x.length ^ y.length;
+  const n = Math.max(x.length, y.length);
+  for (let i = 0; i < n; i++) diff |= (x[i] ?? 0) ^ (y[i] ?? 0);
+  return diff === 0;
+}
+
+const ALPHABET = "abcdefghijklmnopqrstuvwxyz234567";
+
+/** `len` base32 characters (lower case, a-z2-7) drawn uniformly from random bytes. */
+export function randomBase32(len: number, random: (n: number) => Uint8Array): string {
+  let out = "";
+  while (out.length < len) {
+    for (const b of random(len)) {
+      if (out.length < len) out += ALPHABET[b & 31];
+    }
+  }
+  return out;
+}
+
+export function systemRandom(n: number): Uint8Array {
+  return crypto.getRandomValues(new Uint8Array(n));
+}

@@ -1,0 +1,258 @@
+{
+  "description": "Test vectors for PROTOCOL.md. Both the relay and the box implementation must reproduce them. The key is a published TEST key.",
+  "zone": "box.example.test",
+  "test_key": {
+    "seed_hex": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "public_key": "A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg"
+  },
+  "signing": [
+    {
+      "name": "register (id is a dash, the body carries the key)",
+      "method": "POST",
+      "path": "/v1/register",
+      "id": "-",
+      "body": "{\"box_pubkey\":\"A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg\"}",
+      "timestamp": "1800000000",
+      "nonce": "AAECAwQFBgcICQoLDA0ODw",
+      "body_sha256": "32f5d9db82652f193461e7eba211d7d8155bc274cfe1b3c0d2d0c81e2554704f",
+      "canonical": "SKYCTL-RELAY-V1\nPOST\n/v1/register\n1800000000\nAAECAwQFBgcICQoLDA0ODw\n-\n32f5d9db82652f193461e7eba211d7d8155bc274cfe1b3c0d2d0c81e2554704f",
+      "signature": "xl_Cb2O9jMmF8E_Lscc25rWreECAXtf8DxTBAk6Jqn9QsxqCZxyIecRlOX5n0xFPAZ_qqbGAVbPV9zxtRGuwCA"
+    },
+    {
+      "name": "publish an address",
+      "method": "PUT",
+      "path": "/v1/address",
+      "id": "kq7xw2bnd4fe",
+      "body": "{\"ip\":\"192.168.1.20\"}",
+      "timestamp": "1800000000",
+      "nonce": "AAECAwQFBgcICQoLDA0ODw",
+      "body_sha256": "af911e45fda3e8c9bcebecdbd717713f4f599072b7af9f6998738662b2cb7312",
+      "canonical": "SKYCTL-RELAY-V1\nPUT\n/v1/address\n1800000000\nAAECAwQFBgcICQoLDA0ODw\nkq7xw2bnd4fe\naf911e45fda3e8c9bcebecdbd717713f4f599072b7af9f6998738662b2cb7312",
+      "signature": "9Wgv1KxOejnFqvU-AtPnOjgkd9l6Q2DMm7hDfiA37Tns9lVgYxGqukwN0bjzmZ4r4iXQZA_PvCI2rEqlkrQuAg"
+    },
+    {
+      "name": "set a challenge",
+      "method": "PUT",
+      "path": "/v1/challenge",
+      "id": "kq7xw2bnd4fe",
+      "body": "{\"token\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"}",
+      "timestamp": "1800000000",
+      "nonce": "AAECAwQFBgcICQoLDA0ODw",
+      "body_sha256": "2f03d145d16d7850cd9a4c338fb2f086500202c2556fbfbda842eec8a47d41ae",
+      "canonical": "SKYCTL-RELAY-V1\nPUT\n/v1/challenge\n1800000000\nAAECAwQFBgcICQoLDA0ODw\nkq7xw2bnd4fe\n2f03d145d16d7850cd9a4c338fb2f086500202c2556fbfbda842eec8a47d41ae",
+      "signature": "qU3g4Ypmu88m87wTJiJzzt3BBf2-unNyGCN-9VMDv4Y6_ofkZ3RIlpIra8BYf8Ouns6SVKIypYs6jKgvY22EAw"
+    },
+    {
+      "name": "delete the challenge (empty body)",
+      "method": "DELETE",
+      "path": "/v1/challenge",
+      "id": "kq7xw2bnd4fe",
+      "body": "",
+      "timestamp": "1800000000",
+      "nonce": "AAECAwQFBgcICQoLDA0ODw",
+      "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "canonical": "SKYCTL-RELAY-V1\nDELETE\n/v1/challenge\n1800000000\nAAECAwQFBgcICQoLDA0ODw\nkq7xw2bnd4fe\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "signature": "2eSlmfvtlKePG6mVN-B-6DzzwpQPQEw5y2ggxAe-VdrAtizdmNIhcwAUcK6dJSgeRSRHJ_d3qLYEIxo-cQUqDQ"
+    },
+    {
+      "name": "delete the box (empty body)",
+      "method": "DELETE",
+      "path": "/v1/box",
+      "id": "kq7xw2bnd4fe",
+      "body": "",
+      "timestamp": "1800000000",
+      "nonce": "AAECAwQFBgcICQoLDA0ODw",
+      "body_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "canonical": "SKYCTL-RELAY-V1\nDELETE\n/v1/box\n1800000000\nAAECAwQFBgcICQoLDA0ODw\nkq7xw2bnd4fe\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "signature": "jXFdvkTJ0tekAh4kl7sEZvAqBQDRz0QmkTPoinjlWz7ZbCg-0EoSPZwP5nsCK_GopUEuSZ6ezrVpV938OREpCQ"
+    }
+  ],
+  "verify": [
+    {
+      "name": "valid",
+      "public_key": "A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg",
+      "canonical": "SKYCTL-RELAY-V1\nPUT\n/v1/address\n1800000000\nAAECAwQFBgcICQoLDA0ODw\nkq7xw2bnd4fe\naf911e45fda3e8c9bcebecdbd717713f4f599072b7af9f6998738662b2cb7312",
+      "signature": "9Wgv1KxOejnFqvU-AtPnOjgkd9l6Q2DMm7hDfiA37Tns9lVgYxGqukwN0bjzmZ4r4iXQZA_PvCI2rEqlkrQuAg",
+      "valid": true
+    },
+    {
+      "name": "body changed",
+      "public_key": "A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg",
+      "canonical": "SKYCTL-RELAY-V1\nPUT\n/v1/address\n1800000000\nAAECAwQFBgcICQoLDA0ODw\nkq7xw2bnd4fe\n5a2fce163b08cbc2279902b3af8226d9fa4f4a53a5b996da22681004397d4737",
+      "signature": "9Wgv1KxOejnFqvU-AtPnOjgkd9l6Q2DMm7hDfiA37Tns9lVgYxGqukwN0bjzmZ4r4iXQZA_PvCI2rEqlkrQuAg",
+      "valid": false
+    },
+    {
+      "name": "path changed",
+      "public_key": "A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg",
+      "canonical": "SKYCTL-RELAY-V1\nPUT\n/v1/challenge\n1800000000\nAAECAwQFBgcICQoLDA0ODw\nkq7xw2bnd4fe\naf911e45fda3e8c9bcebecdbd717713f4f599072b7af9f6998738662b2cb7312",
+      "signature": "9Wgv1KxOejnFqvU-AtPnOjgkd9l6Q2DMm7hDfiA37Tns9lVgYxGqukwN0bjzmZ4r4iXQZA_PvCI2rEqlkrQuAg",
+      "valid": false
+    },
+    {
+      "name": "signature of another message",
+      "public_key": "A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg",
+      "canonical": "SKYCTL-RELAY-V1\nPUT\n/v1/address\n1800000000\nAAECAwQFBgcICQoLDA0ODw\nkq7xw2bnd4fe\naf911e45fda3e8c9bcebecdbd717713f4f599072b7af9f6998738662b2cb7312",
+      "signature": "qU3g4Ypmu88m87wTJiJzzt3BBf2-unNyGCN-9VMDv4Y6_ofkZ3RIlpIra8BYf8Ouns6SVKIypYs6jKgvY22EAw",
+      "valid": false
+    }
+  ],
+  "private_addresses": [
+    {
+      "ip": "10.0.0.1",
+      "allowed": true
+    },
+    {
+      "ip": "10.255.255.255",
+      "allowed": true
+    },
+    {
+      "ip": "172.16.0.1",
+      "allowed": true
+    },
+    {
+      "ip": "172.31.255.255",
+      "allowed": true
+    },
+    {
+      "ip": "192.168.1.20",
+      "allowed": true
+    },
+    {
+      "ip": "100.64.0.1",
+      "allowed": true
+    },
+    {
+      "ip": "100.127.255.255",
+      "allowed": true
+    },
+    {
+      "ip": "8.8.8.8",
+      "allowed": false
+    },
+    {
+      "ip": "127.0.0.1",
+      "allowed": false
+    },
+    {
+      "ip": "169.254.1.1",
+      "allowed": false
+    },
+    {
+      "ip": "224.0.0.1",
+      "allowed": false
+    },
+    {
+      "ip": "255.255.255.255",
+      "allowed": false
+    },
+    {
+      "ip": "0.0.0.0",
+      "allowed": false
+    },
+    {
+      "ip": "172.32.0.1",
+      "allowed": false
+    },
+    {
+      "ip": "100.128.0.1",
+      "allowed": false
+    },
+    {
+      "ip": "192.169.0.1",
+      "allowed": false
+    },
+    {
+      "ip": "010.0.0.1",
+      "allowed": false
+    },
+    {
+      "ip": "10.0.0.1 ",
+      "allowed": false
+    },
+    {
+      "ip": "10.0.0",
+      "allowed": false
+    },
+    {
+      "ip": "0xa.0.0.1",
+      "allowed": false
+    },
+    {
+      "ip": "::1",
+      "allowed": false
+    },
+    {
+      "ip": "fd00::1",
+      "allowed": false
+    },
+    {
+      "ip": "::ffff:10.0.0.1",
+      "allowed": false
+    }
+  ],
+  "own_names": [
+    {
+      "name": "kq7xw2bnd4fe.box.example.test",
+      "own": true
+    },
+    {
+      "name": "_acme-challenge.kq7xw2bnd4fe.box.example.test",
+      "own": true
+    },
+    {
+      "name": "box.example.test",
+      "own": false
+    },
+    {
+      "name": "*.kq7xw2bnd4fe.box.example.test",
+      "own": false
+    },
+    {
+      "name": "_psl.box.example.test",
+      "own": false
+    },
+    {
+      "name": "KQ7XW2BND4FE.box.example.test",
+      "own": false
+    },
+    {
+      "name": "kq7xw2bnd4fe.box.example.test.",
+      "own": false
+    },
+    {
+      "name": "x.kq7xw2bnd4fe.box.example.test",
+      "own": false
+    },
+    {
+      "name": "kq7xw2bnd4fe.other.example.test",
+      "own": false
+    }
+  ],
+  "challenge_tokens": [
+    {
+      "token": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "valid": true
+    },
+    {
+      "token": "a-_9a-_9a-_9a-_9a-_9a-_9a-_9a-_9a-_9a-_9abc",
+      "valid": true
+    },
+    {
+      "token": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "valid": false
+    },
+    {
+      "token": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "valid": false
+    },
+    {
+      "token": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "valid": false
+    },
+    {
+      "token": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA+",
+      "valid": false
+    }
+  ]
+}

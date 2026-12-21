@@ -162,7 +162,7 @@ None found. The WebKit bug names only the testing flag "Enable EnhancedSecurity 
 | Slice | What | State |
 | --- | --- | --- |
 | H0 | Skyview slow mode (timing detection, gesture-time simplification, caps) and a guide paragraph | building |
-| H1 | The relay service: DNS zone, synthesised private-range answers, signed registration and TXT API, rate limits, Let's Encrypt staging tests, and the domain | unlocked 2026-12-21: relay code in the repository, deployment by the owner ([secure-address-owner-setup.md](secure-address-owner-setup.md)); the long-term operator is still open |
+| H1 | The relay service: DNS zone, synthesised private-range answers, signed registration and TXT API, rate limits, Let's Encrypt staging tests, and the domain | unlocked 2026-12-21: relay code built in `relay/` (wire format `relay/PROTOCOL.md`, vectors `relay/test-vectors.json`), not deployed; deployment by the owner ([secure-address-owner-setup.md](secure-address-owner-setup.md)); the long-term operator is still open |
 | H2 | Box: key and id, registration, ACME DNS-01 (Let's Encrypt staging first, then production, ARI renewals), certificate storage mode 0600 | after H1's API shape |
 | H3 | Box: a TLS listener on a second port next to http :8080 with hot reload, the Host and Origin lists, `Secure` cookies on it, the reachability route, the expiry warning. Plain http is never replaced | after H2 |
 | H4 | Hotspot DNS for the box's own names (root helper, ADR 0081 addendum) | after the addendum; Pi test |

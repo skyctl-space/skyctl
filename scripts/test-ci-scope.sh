@@ -15,6 +15,8 @@ scope "false false false" docs/project/plan-1.0.md assets/brand/mark.svg mkdocs.
 scope "false false false" .github/pull_request_template.md CONTRIBUTING.md AGENTS.md
 scope "false false false" scripts/ci-scope.sh scripts/test-ci-scope.sh
 scope "false false false" scripts/local-playwright.sh
+# the Secure address relay is its own small job (.github/workflows/relay.yml): it starts none of the app checks
+scope "false false false" relay/src/handler.ts relay/package-lock.json relay/test-vectors.json
 scope "false false false" ""
 # the API description is read by a Rust test: not a document
 scope "true true false" docs/reference/openapi.json
