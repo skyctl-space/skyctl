@@ -30,6 +30,21 @@ function recordingMinutes(cur: StorageInfo, status: Status | null) {
   }
 }
 
+/**
+ * What is left in frames of the camera's current exposure (the deep-sky screen's way: a night is many long frames, not video at the live view's rate).
+ * A frame is the sensor's full size as raw data; null with no camera or no exposure, so no line is better than a wrong one.
+ */
+function framesLeft(cur: StorageInfo, status: Status | null) {
+  const cam = status?.camera
+  const us = cam?.controls.find((c) => c.id === 'exposure_us')?.value
+  if (!cam || cur.free == null || !us || us <= 0 || !(cam.width * cam.height > 0)) return null
+  const frames = Math.floor(Math.max(0, cur.free - (cur.reserve_bytes ?? 0)) / (cam.width * cam.height * (cam.bits / 8)))
+  const seconds = frames * us / 1e6
+  const exposure = us >= 1e6 ? tx('storage.seconds_short', { value: +(us / 1e6).toFixed(1) }) : tx('storage.ms_short', { value: +(us / 1e3).toFixed(1) })
+  const duration = seconds >= 7200 ? tx('storage.hours_short', { hours: (seconds / 3600).toFixed(1) }) : tx('storage.minutes_min', { minutes: Math.round(seconds / 60) })
+  return { frames, exposure, duration }
+}
+
 /** The Pi's own SD card: fine for a short burst at full speed, slow for a long recording; always keeps a reserve free. */
 function InternalNote({ cur }: { cur: StorageInfo }) {
   if (!cur.internal) return null
@@ -70,7 +85,7 @@ export function StorageLine({ status, onChange }: { status: Status | null; onCha
 }
 
 /** Where captures are written: pick a USB drive, see free space and recording time left. */
-export function StorageSettings({ status }: { status: Status | null }) {
+export function StorageSettings({ status, deepSky }: { status: Status | null; /** the deep-sky screen counts frames of the current exposure, not minutes of video at the live view's rate */ deepSky?: boolean }) {
   const { data, load } = useStorage()
   const [sel, setSel] = useState('')
   const [folder, setFolder] = useState('')
@@ -80,7 +95,9 @@ export function StorageSettings({ status }: { status: Status | null }) {
   if (!data) return <div className="muted">{tx('storage.loading')}</div>
   const cur = data.current
   const cam = status?.camera
-  const { minutes, limit } = recordingMinutes(cur, status)
+  const { minutes: videoMinutes, limit } = recordingMinutes(cur, status)
+  const minutes = deepSky ? null : videoMinutes
+  const left = deepSky ? framesLeft(cur, status) : null
   const used = cur.total && cur.free != null ? 1 - cur.free / cur.total : 0
   const canEject = !!cur.mount_point && !cur.fixed && cur.available && data.candidates.some((c) => c.mount_point === cur.mount_point)
   const others = data.candidates.filter((c) => c.path !== cur.path)
@@ -97,6 +114,7 @@ export function StorageSettings({ status }: { status: Status | null }) {
           <progress max={1} value={used} aria-label={tx('storage.used')} />
           {cur.folder_used != null && <div className="hint-text">{tx('storage.this_folder_holds_folder_used', { folder_used: gb(cur.folder_used) })}</div>}
           <div className="hint-text">{tx('storage.free_free_of_total', { free: gb(cur.free), total: gb(cur.total) })}{cur.fstype ? ` · ${cur.fstype}` : ''}{minutes != null ? ` · ≈ ${minutes >= 120 ? `${(minutes / 60).toFixed(1)} h` : tx('storage.minutes_min', { minutes: minutes.toFixed(0) })} of recording at ${cam!.fps.toFixed(0)} fps` : ''}</div>
+          {left && <div className="hint-text" data-testid="storage-frames-left">{tx('storage.frames_left', { count: left.frames, exposure: left.exposure, duration: left.duration })}</div>}
         </>
       ) : (
         !ejected && <div className="err">{tx('storage.not_available_problem_2', { problem: cur.problem })}</div>

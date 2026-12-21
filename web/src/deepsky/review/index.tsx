@@ -104,7 +104,7 @@ function Viewer() {
 
 function Storage({ c }: { c: PanelCtx }) {
   const { data } = useStorage()
-  if (!c.phone) return <StorageSettings status={c.status} />
+  if (!c.phone) return <StorageSettings status={c.status} deepSky />
   const cur = data?.current
   return cur ? <p>{cur.available ? t('deepsky.review.free_on', { label: cur.label, free: gb(cur.free) }) : t('deepsky.review.unavailable', { label: cur.label })}</p> : null
 }

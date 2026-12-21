@@ -64,6 +64,10 @@
 /* Logs: one line per event or command. */
 .ds-log { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
 .ds-detail { display: block; }
+.ds-key { font-size: .85em; color: var(--muted); }
+.ds-raw { margin-top: 2px; }
+.ds-raw summary { min-height: var(--hit, 32px); display: flex; align-items: center; cursor: pointer; color: var(--muted); }
+.ds-raw pre { margin: 0 0 4px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .85em; }
 
 /* Autofocus on stars: the curve of the stars' size and the table of the sweep */
 .focus-star .vcurve { width: 100%; max-width: 360px; height: 60px; color: var(--accent, currentColor); }

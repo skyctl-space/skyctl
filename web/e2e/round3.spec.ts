@@ -280,9 +280,10 @@ test.describe('P2c: failures say what to do', () => {
 
   test('the meridian flip "late" message stays dismissed while its minutes change, and has no overlay card to get stuck', async ({ page }) => {
     const flip = { min: 4 }
+    const mountTracking = { on: true } // the message is said while the mount tracks; with the mount idle it is not (next test)
     await page.routeWebSocket(/\/api\/ws/, (ws) => {
       const server = ws.connectToServer()
-      server.onMessage((m) => { try { const s = JSON.parse(String(m)); s.notices = []; s.error = null; s.tracking = null; s.guiding.held = false; s.auto_flip = { enabled: true, record_min: 2, flip_min: 1, stage: 'late', resume_pending: false, message: `Switched on ${flip.min} min after the meridian with no position recorded before it, so there is no flip this time: the mount may already be flipped. It acts at the next crossing.` }; ws.send(JSON.stringify(s)) } catch { ws.send(m) } })
+      server.onMessage((m) => { try { const s = JSON.parse(String(m)); s.notices = []; s.error = null; s.tracking = null; s.guiding.held = false; s.mount.tracking = mountTracking.on; s.auto_flip = { enabled: true, record_min: 2, flip_min: 1, stage: 'late', resume_pending: false, message: `Switched on ${flip.min} min after the meridian with no position recorded before it, so there is no flip this time: the mount may already be flipped. It acts at the next crossing.` }; ws.send(JSON.stringify(s)) } catch { ws.send(m) } })
       ws.onMessage((m) => server.send(m))
     })
     await page.goto('/')
@@ -295,6 +296,19 @@ test.describe('P2c: failures say what to do', () => {
     flip.min = 5 // a minute later the words change: it must stay dismissed (same stage)
     await page.waitForTimeout(2500)
     await expect(page.locator('.sbar-btn')).toContainText('Ready')
+  })
+
+  test('the meridian flip "late" message is not a constant line: with the mount idle (not tracking) the status bar does not say it', async ({ page }) => {
+    await page.routeWebSocket(/\/api\/ws/, (ws) => {
+      const server = ws.connectToServer()
+      server.onMessage((m) => { try { const s = JSON.parse(String(m)); s.notices = []; s.error = null; s.tracking = null; s.guiding.held = false; s.mount.tracking = false; s.plan_run = null; s.auto_flip = { enabled: true, record_min: 2, flip_min: 1, stage: 'late', resume_pending: false, message: 'Switched on 4 min after the meridian with no position recorded before it, so there is no flip this time.' }; ws.send(JSON.stringify(s)) } catch { ws.send(m) } })
+      ws.onMessage((m) => server.send(m))
+    })
+    await page.goto('/')
+    await page.evaluate(() => localStorage.removeItem('rf.msgGone'))
+    await page.reload()
+    await expect(page.locator('.sbar-btn')).toContainText('Ready')
+    await expect(page.locator('.sbar-btn')).not.toContainText('No meridian flip this time')
   })
 
   test('a camera on the USB bus whose SDK is missing is said in the status bar, with the steps, instead of being silently not listed', async ({ page }) => {

@@ -14,9 +14,40 @@ const when = (iso: string) => { const ms = Date.parse(iso); return Number.isFini
 
 const SHOWN = 200
 
+/**
+ * Words first: the sentence for an event kind (a literal key each, so the catalogs are checked); an event with no sentence shows its key as the primary text. The raw key is
+ * always kept as small secondary text and the raw fields are behind Details.
+ */
+const WORDS: Record<string, string> = {
+  frame_gap: 'deepsky.logs.ev_frame_gap', frames_dropped: 'deepsky.logs.ev_frames_dropped', mount_rate_from_record: 'deepsky.logs.ev_mount_rate_from_record', mount_rate_at_connect: 'deepsky.logs.ev_mount_rate_at_connect',
+  mount_sync: 'deepsky.logs.ev_mount_sync', mount_slew_finished: 'deepsky.logs.ev_mount_slew_finished', mount_reconnected: 'deepsky.logs.ev_mount_reconnected', mount_link_lost: 'deepsky.logs.ev_mount_link_lost',
+  mount_tracking_changed: 'deepsky.logs.ev_mount_tracking_changed', mount_stopped_tracking: 'deepsky.logs.ev_mount_stopped_tracking', mount_moving_not_ours: 'deepsky.logs.ev_mount_moving_not_ours',
+  capture_start: 'deepsky.logs.ev_capture_start', capture_end: 'deepsky.logs.ev_capture_end', capture_abort: 'deepsky.logs.ev_capture_abort', capture_resumed: 'deepsky.logs.ev_capture_resumed', capture_stopped_early: 'deepsky.logs.ev_capture_stopped_early',
+  goto: 'deepsky.logs.ev_goto', goto_residual: 'deepsky.logs.ev_goto_residual', plate_solve: 'deepsky.logs.ev_plate_solve',
+  guiding_start: 'deepsky.logs.ev_guiding_start', guiding_stop: 'deepsky.logs.ev_guiding_stop', guiding_diverged: 'deepsky.logs.ev_guiding_diverged',
+  calibration_started: 'deepsky.logs.ev_calibration_started', calibration_done: 'deepsky.logs.ev_calibration_done', calibration_failed: 'deepsky.logs.ev_calibration_failed',
+  filter_wheel_open: 'deepsky.logs.ev_filter_wheel_open', filter_wheel_move: 'deepsky.logs.ev_filter_wheel_move', filter_wheel_at: 'deepsky.logs.ev_filter_wheel_at',
+  focuser_open: 'deepsky.logs.ev_focuser_open', focuser_move: 'deepsky.logs.ev_focuser_move', focuser_halt: 'deepsky.logs.ev_focuser_halt',
+  rotator_open: 'deepsky.logs.ev_rotator_open', rotator_move: 'deepsky.logs.ev_rotator_move', stack_done: 'deepsky.logs.ev_stack_done', usb_trouble: 'deepsky.logs.ev_usb_trouble',
+  cooler_off_armed: 'deepsky.logs.ev_cooler_off_armed', cooler_off_when_done: 'deepsky.logs.ev_cooler_off_when_done', optics_setup_applied: 'deepsky.logs.ev_optics_setup_applied',
+  flip_done: 'deepsky.logs.ev_flip_done', 'security.wifi_applied': 'deepsky.logs.ev_wifi_applied', home: 'deepsky.logs.ev_home', search_home: 'deepsky.logs.ev_search_home',
+}
+/** What the Sun model and the Sun tracker say: noise on the deep-sky screens (filtered, never deleted: a switch shows it). */
+const SUN_NOISE = /^(sun_predicted|tracking_(found|lost|resumed)|tracker_reseeded|dead_reckoning_\w+|eclipse_\w+|disc_position_missing|rehearsal_(start|end)|guiding_held_wrong_radius)$/
+/** A site's coordinates are private (a screenshot leaks them): fields that carry them are masked until the person asks. */
+const SITE_FIELD = /^(lat|latitude|lon|lng|longitude)(_deg|_east_deg)?$/i
+const MASK = '••••'
+const maskSite = (v: unknown, show: boolean): unknown => {
+  if (show || v == null || typeof v !== 'object') return v
+  if (Array.isArray(v)) return v.map((x) => maskSite(x, show))
+  return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, SITE_FIELD.test(k) ? MASK : maskSite(x, show)]))
+}
+
 function Journal({ c }: { c: PanelCtx }) {
   const [events, setEvents] = useState<JournalEvent[] | null>(null)
   const [only, setOnly] = useState<'all' | 'warn' | 'error'>('all')
+  const [sun, setSun] = useState(false)
+  const [site, setSite] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   // read again when the box has journalled something new
   const head = c.status?.event_head
@@ -28,20 +59,38 @@ function Journal({ c }: { c: PanelCtx }) {
       .catch((e: Error) => { if (alive) setErr(e.message) })
     return () => { alive = false }
   }, [head])
-  const shown = (events ?? []).filter((e) => only === 'all' || e.severity === 'error' || (only === 'warn' && e.severity === 'warn'))
+  const bySeverity = (events ?? []).filter((e) => only === 'all' || e.severity === 'error' || (only === 'warn' && e.severity === 'warn'))
+  const hidden = bySeverity.filter((e) => SUN_NOISE.test(e.event) && e.severity !== 'warn' && e.severity !== 'error').length
+  const shown = sun ? bySeverity : bySeverity.filter((e) => !(SUN_NOISE.test(e.event) && e.severity !== 'warn' && e.severity !== 'error'))
   return (
     <>
       <Segmented label={t('deepsky.logs.filter')} value={only} onChange={setOnly} options={[{ id: 'all', label: t('deepsky.logs.all') }, { id: 'warn', label: t('deepsky.logs.warnings') }, { id: 'error', label: t('deepsky.logs.errors') }]} />
       <ErrorLine error={err} />
+      {(hidden > 0 || sun) && (
+        <p className="hint-text" data-testid="ds-sun-noise">
+          {sun ? t('deepsky.logs.sun_shown') : t('deepsky.logs.sun_hidden', { count: hidden })}{' '}
+          <button type="button" className="quiet small" aria-pressed={sun} onClick={() => setSun(!sun)}>{sun ? t('deepsky.logs.hide') : t('deepsky.logs.show')}</button>
+        </p>
+      )}
       {events && shown.length === 0 && <p className="hint-text">{t('deepsky.logs.no_events')}</p>}
       <ul className="ds-log" data-testid="ds-journal">
-        {shown.map((e) => (
-          <li key={e.seq}>
-            {(e.severity === 'warn' || e.severity === 'error') && <><ToneIcon tone={e.severity === 'warn' ? 'warn' : 'bad'} size={12} />{' '}</>}
-            <span className="hint-text">{when(e.t)}</span> <code>{e.event}</code>
-            {e.detail && <span className="hint-text ds-detail">{Object.entries(e.detail).map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : String(v)}`).join(' · ')}</span>}
-          </li>
-        ))}
+        {shown.map((e) => {
+          const words = e.event === 'notice' && typeof e.detail?.text === 'string' ? e.detail.text : WORDS[e.event] ? t(WORDS[e.event]) : null
+          const raw = e.detail ? JSON.stringify(maskSite(e.detail, site), null, 2) : null
+          return (
+            <li key={e.seq} data-event={e.event}>
+              {(e.severity === 'warn' || e.severity === 'error') && <><ToneIcon tone={e.severity === 'warn' ? 'warn' : 'bad'} size={12} />{' '}</>}
+              <span className="hint-text">{when(e.t)}</span> {words ? <><b className="ds-words">{words}</b> <code className="ds-key">{e.event}</code></> : <code>{e.event}</code>}
+              {raw && (
+                <details className="ds-raw">
+                  <summary>{t('deepsky.logs.details')}</summary>
+                  <pre>{raw}</pre>
+                  {raw.includes(MASK) || site ? <button type="button" className="quiet small" aria-pressed={site} onClick={() => setSite(!site)}>{site ? t('deepsky.logs.hide_site') : t('deepsky.logs.show_site')}</button> : null}
+                </details>
+              )}
+            </li>
+          )
+        })}
       </ul>
     </>
   )
@@ -49,9 +98,13 @@ function Journal({ c }: { c: PanelCtx }) {
 
 interface Exchange { t: string; cmd: string; reply?: string; error?: string; ms: number }
 
+/** The commands whose reply or argument is the site's coordinates (the ZWO site read-back :GMGE and its set, the LX200 latitude and longitude, and the setters): masked until asked. */
+const SITE_CMD = /^:(GMGE|SMGE|Gt|Gg|St|Sg|GL|SL)/
+
 function MountLog() {
   const [lines, setLines] = useState<Exchange[] | null>(null)
   const [err, setErr] = useState<string | null>(null)
+  const [site, setSite] = useState(false)
   useEffect(() => {
     let alive = true
     const load = () => api<Exchange[]>('GET', '/debug/mount?n=100&skip_polls=1')
@@ -64,11 +117,15 @@ function MountLog() {
   return (
     <>
       <p className="hint-text">{t('deepsky.logs.mount_hint')}</p>
+      <p className="hint-text" data-testid="ds-site-mask">
+        {site ? t('deepsky.logs.site_shown') : t('deepsky.logs.site_hidden')}{' '}
+        <button type="button" className="quiet small" aria-pressed={site} onClick={() => setSite(!site)}>{site ? t('deepsky.logs.hide') : t('deepsky.logs.show')}</button>
+      </p>
       <ErrorLine error={err} />
       {lines && lines.length === 0 && <p className="hint-text">{t('deepsky.logs.no_commands')}</p>}
       <ul className="ds-log">
         {(lines ?? []).map((l, i) => (
-          <li key={`${l.t}-${i}`}><span className="hint-text">{when(l.t)}</span> <code>{l.cmd}</code> <code>{l.error ? t('deepsky.logs.failed', { error: l.error }) : l.reply}</code> <span className="hint-text">{t('deepsky.logs.ms', { value: l.ms })}</span></li>
+          <li key={`${l.t}-${i}`}><span className="hint-text">{when(l.t)}</span> {(() => { const priv = !site && SITE_CMD.test(l.cmd); return <><code>{priv ? l.cmd.replace(/^(:[A-Za-z]+)[^#]+/, `$1${MASK}`) : l.cmd}</code> <code>{l.error ? t('deepsky.logs.failed', { error: l.error }) : priv ? MASK : l.reply}</code></> })()} <span className="hint-text">{t('deepsky.logs.ms', { value: l.ms })}</span></li>
         ))}
       </ul>
     </>

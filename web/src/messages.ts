@@ -89,7 +89,10 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
   else if (lost) out.push({ id: 'target', sig: held ? 'lost_held' : 'lost', severity: 'bad', text: held ? tx('messages.target_lost_guiding_is_paused') : tx('messages.target_lost_slew_it_back') })
   else if (held) out.push({ id: 'target', sig: 'held', severity: 'warn', text: tx('messages.guiding_is_paused_until_the') })
   else if (status.sun_held) out.push({ id: 'sun.held', sig: 'held', severity: 'warn', text: tx(who === 'sun' ? 'messages.target_hidden_or_unclear_cloud_sun' : who === 'moon' ? 'messages.target_hidden_or_unclear_cloud_moon' : who === 'planet' ? 'messages.target_hidden_or_unclear_cloud_planet' : 'messages.target_hidden_or_unclear_cloud_other') })
-  if (status.mount && status.auto_flip?.message && status.auto_flip.stage !== 'off') out.push({ id: 'flip.plan', sig: status.auto_flip.stage, severity: 'warn', ...(status.auto_flip.stage === 'late' ? { text: tx('messages.flip_late'), detail: status.auto_flip.message } : { text: status.auto_flip.message }) }) // the stage, not the text: the text counts seconds and minutes, and a dismissal must hold
+  // "No meridian flip this time" is only worth the status bar while it is meaningful: the mount is tracking (or a run from a plan goes). With the mount idle it was a constant line;
+  // its reason stays in the Aim tab's Meridian flip card and, on the deep-sky screen, in the note under Plan settings (`flipWhy`).
+  const flipMeaningful = status.auto_flip?.stage !== 'late' || !!status.mount?.tracking || (!!status.plan_run && !['done', 'ended', 'stopped'].includes(status.plan_run.state))
+  if (status.mount && flipMeaningful && status.auto_flip?.message && status.auto_flip.stage !== 'off') out.push({ id: 'flip.plan', sig: status.auto_flip.stage, severity: 'warn', ...(status.auto_flip.stage === 'late' ? { text: tx('messages.flip_late'), detail: status.auto_flip.message } : { text: status.auto_flip.message }) }) // the stage, not the text: the text counts seconds and minutes, and a dismissal must hold
 
   // a run from a plan goes: said on every screen while it does (the headline is the box's own text, in its key)
   const pr = status.plan_run
