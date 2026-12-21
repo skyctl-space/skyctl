@@ -91,6 +91,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 **Focal length**
 :   The telescope's focal length in millimetres, with any Barlow or reducer. It sets how large things appear.
 
+**Focus assist**
+:   A switch on the deep-sky Monitor that puts the HFR and the number of stars of the last finished frame on the picture, with a short trend of the last 20 frames. It takes no extra exposure. It is not the Sun and Moon focus assist of the solar screen, which measures surface texture and is no use on stars.
+
 **Frames per second**
 :   How many pictures the camera delivers each second. A smaller region or a shorter exposure raises it.
 
@@ -124,11 +127,17 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 **Index files**
 :   The star patterns plate solving matches against. A longer focal length sees less sky and needs bigger files, so you choose your longest focal length and the storage to spare, and they download in the background.
 
+**Layers (on the sky map)**
+:   What the map draws: stars, names, constellation lines, the camera's field, the horizon, the Moon and planets. Each view (the Sky sheet, Plan, Frame, Sequence) keeps its own choice on this device, so a change in one does not change the others. Layers only change the drawing, never the mount.
+
 **Limb**
 :   The edge of the Sun, Moon or a planet's disc.
 
 **Lucky imaging**
 :   Recording thousands of frames and keeping only the sharpest few percent, which the seeing happened to hold still. They are aligned and added together.
+
+**Map only**
+:   On the deep-sky Sequence screen, hides the column beside the map so the map takes the whole width. Run state stays as a thin bar at the foot with its sentence, Stop motion and Pause run. It never opens or closes by itself. Show plan brings the column back.
 
 **Master (dark or flat)**
 :   A dark or flat kept as one float FITS file, made from the frames of a calibration run; the frames themselves are then deleted. Each camera keeps its own library of masters, and each master says whether it fits the camera now.

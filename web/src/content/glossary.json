@@ -368,5 +368,20 @@
     "id": "dither",
     "term": "Dither",
     "short": "A small move of the mount between frames, to a new place within a few arcseconds of where the plan began, so that hot pixels and noise do not fall on the same pixels in every frame. It waits for the mount to settle and never moves during a frame; the same seed gives the same moves."
+  },
+  {
+    "id": "map-only",
+    "term": "Map only",
+    "short": "On the deep-sky Sequence screen, hides the column beside the map so the map takes the whole width. Run state stays as a thin bar at the foot with its sentence, Stop motion and Pause run. It never opens or closes by itself. Show plan brings the column back."
+  },
+  {
+    "id": "sky-layers",
+    "term": "Layers (on the sky map)",
+    "short": "What the map draws: stars, names, constellation lines, the camera's field, the horizon, the Moon and planets. Each view (the Sky sheet, Plan, Frame, Sequence) keeps its own choice on this device, so a change in one does not change the others. Layers only change the drawing, never the mount."
+  },
+  {
+    "id": "focus-assist",
+    "term": "Focus assist",
+    "short": "A switch on the deep-sky Monitor that puts the HFR and the number of stars of the last finished frame on the picture, with a short trend of the last 20 frames. It takes no extra exposure. It is not the Sun and Moon focus assist of the solar screen, which measures surface texture and is no use on stars."
   }
 ]
