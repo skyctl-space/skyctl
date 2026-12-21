@@ -85,7 +85,7 @@ A registered placeholder says *Coming soon* on screen. **Status below is what is
 | Settings: Safety policy | Settings | `SP-Safety` | 0.1 | coming soon |
 | Settings: Sequencer defaults | Settings | `SQ-End` | 0.1 | coming soon |
 | Remote seat states (stills, lost, while you were away) | the shell | `Remote-Seat`, `Remote-Lost`, `Remote-Away` | not set | not started |
-| Workspace toolbars (Plan, Sequence) | the shell | `WS-Plan`, `SQ-Edit` | 0.1 | coming soon |
+| Workspace toolbars (Plan, Sequence) | the shell | `WS-Plan`, `SQ-Edit` | 0.1 | coming soon (Plan's Tonight, Month, Projects). **Sequence built (L8d-3, 2026-12-21):** *Save*, *Undo*, *Redo*. The plan is saved on the box at every change (plan-workspace.md: no Save button), so *Save* is greyed with that reason and a line says "Saved on the box, revision N". *Undo* and *Redo* put back the changes made from this page: the page keeps the plan as it was before each of its own edits (`editPlan`, `web/src/deepsky/sequence/history.ts`) and an Undo is one `PUT` with `If-Match`, so a change from another device is never written over (the entry ends and the button says the plan was changed elsewhere). While a run holds the plan, Undo is the run's own (`POST /api/run/{id}/undo`, the newest change only) and there is no Redo. Not built: a history that outlives the page, keyboard shortcuts, a named *Save a copy* (open question for the owner: what Save should mean beyond autosave) |
 | Status bar, top bar, rail, bottom bar | the shell | `DN-B-Tiered-Main`, `Shell-Phone` | 0.1 | on simulators (no run sentence, latency or drag docking) |
 
 ## Hook: the Aggressiveness setting for the deep-sky Guiding panel (2026-12-17)

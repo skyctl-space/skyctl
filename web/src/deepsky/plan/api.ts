@@ -268,6 +268,12 @@ async function refreshSummaries(): Promise<void> {
   set({ plans: (w.json.plans as PlanSummary[] | undefined) ?? [], active: typeof w.json.active === 'string' ? w.json.active : null })
 }
 
+/** Observers of the edits this page makes to a plan that no run holds (the Sequence toolbar's Undo and Redo keep what to put back): the plan before and the plan after. */
+const editObservers = new Set<(before: PlanDoc, after: PlanDoc) => void>()
+export function onPlanEdited(f: (before: PlanDoc, after: PlanDoc) => void): () => void { editObservers.add(f); return () => { editObservers.delete(f) } }
+/** The active plan as the page has it now (null: none). */
+export const currentPlan = (): PlanDoc | null => state.doc
+
 /** Changes the active plan's form (and its name) in one request. Edits go one after the other: each reads the revision the one before it made (a second edit made while the first is still on its way is not a conflict). */
 let editing: Promise<unknown> = Promise.resolve()
 export function editPlan(mutate: (form: PlanForm) => void, patch: { name?: string } = {}): Promise<Edit> {
@@ -283,7 +289,7 @@ async function editNow(mutate: (form: PlanForm) => void, patch: { name?: string 
   const run = runOf(state)
   if (run) return editLive(run, before, form)
   const w = await call('PUT', `/${encodeURIComponent(before.id)}`, { ...bodyOf(before), ...patch, form }, before.rev)
-  if (ok(w)) { const doc = freshDoc(w); set({ doc, conflict: false }); void refreshSummaries(); return { ok: true, before, doc } }
+  if (ok(w)) { const doc = freshDoc(w); set({ doc, conflict: false }); void refreshSummaries(); editObservers.forEach((f) => f(before, doc)); return { ok: true, before, doc } }
   const p = problem(w)
   if (p.kind === 'stale') set({ conflict: true })
   return { ok: false, problem: p }
