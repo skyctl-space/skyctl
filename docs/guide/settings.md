@@ -12,6 +12,7 @@ The **gear** at the top right of every screen opens Settings: the things that be
 | --- | --- |
 | [Box](#box) | The box's name and mode, how to reach it, its time zone, its number, and the first-run setup. |
 | [Security](#security) | The password, the devices that have access, Add a device (a code or a QR code), tokens for scripts and the security log. |
+| [Alerts](#alerts) | An alert on your phone (through the free ntfy app) when a run needs you: one at once and one more after 10 minutes, nothing after that. |
 | [Wi-Fi](#wi-fi) | The network the box joins, its own hotspot, the country, and the Keep or Go back window that undoes a change by itself. |
 | [Remote access](#remote) | Reaching the box from away with Tailscale: install, sign in, the secure address, who comes in, sharing it with a friend. |
 | [Language](#language) | The language of the page, on this phone. |
@@ -41,6 +42,19 @@ Set or change the password, see which devices have access and sign one out, add 
 ## Wi-Fi
 
 The network the box joins and its own hotspot, for the Admin. A change is a draft until *Apply*; the box then waits for *Keep* (a banner and a status-bar message count down) and goes back by itself if nobody presses it. Everything is greyed with its reason during a recording. The whole page, step by step, is in [Field networking](hotspot.md).
+
+## Alerts
+
+For the Admin. When a run needs you (it waits for you to press Resume, the box would not go back to the plan by itself, a meridian flip asks what to do, the plan run stopped because of a problem, or the mount stopped answering for a minute during a run), the box can send **one alert to your phone at once and one more after 10 minutes** if nobody has read it on the box. Then nothing more. It is off until you turn it on.
+
+1. Install the free **ntfy** app (App Store or Google Play).
+2. In Settings, **Alerts**, turn on *Send alerts to my phone*. In the app add a subscription: scan the code on the page, or paste the **topic name**. The box made the topic name at random and it is the secret: anyone who knows it can read your alerts. *Make a new topic name* replaces it (and you subscribe again).
+3. Press **Send a test alert**. It should arrive within a few seconds.
+
+Under *Server and access token* you can use your own ntfy server instead of the public ntfy.sh, and give an access token if that server is protected (the box keeps it and never shows it again). An alert leaves the box and goes to that server, then to your phone. It names this box and says what happened; it has no place, serial number, network name or target name, and it may show on a locked screen. It needs the box to have internet: if the send fails, it tries three times and then gives up (the run goes on).
+
+!!! note "Status"
+    Tested on the simulators and a stand-in server only. Delivery to a real iPhone and Android phone has not been checked yet.
 
 ## Remote access
 
