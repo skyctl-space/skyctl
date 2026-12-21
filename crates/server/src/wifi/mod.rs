@@ -13,6 +13,7 @@
 //! - the request file is removed after every call, whatever happened.
 
 pub mod helper;
+pub mod netinfo;
 pub mod read;
 pub mod routes;
 pub mod sim;
@@ -135,6 +136,7 @@ pub struct Wifi {
     backend: Box<dyn Backend>,
     view: Mutex<Option<(Instant, Option<WifiStatus>)>>,
     read: Mutex<Option<(Instant, Value)>>,
+    net: Mutex<Option<(Instant, Value)>>,
 }
 
 impl Default for Wifi {
@@ -146,7 +148,7 @@ impl Default for Wifi {
 
 impl Wifi {
     pub fn new(backend: Box<dyn Backend>) -> Wifi {
-        Wifi { backend, view: Mutex::new(None), read: Mutex::new(None) }
+        Wifi { backend, view: Mutex::new(None), read: Mutex::new(None), net: Mutex::new(None) }
     }
 
     /// The backend of this machine: the simulator when `SKYCTL_WIFI_SIM=1`, the helper when it is installed, else "not available here".
@@ -204,6 +206,35 @@ impl Wifi {
             *g = Some((Instant::now(), v.clone()));
         }
         Ok(v)
+    }
+
+    /// The other network interfaces (`GET /api/network`), kept for two seconds: the simulator's fixed set, the machine's own facts when the helper is
+    /// installed, `None` where this box cannot say (no helper, or not Linux).
+    pub fn network(&self) -> Option<Value> {
+        let sim = self.backend.name() == "sim";
+        if !sim && self.backend.unavailable().is_some() {
+            return None;
+        }
+        if let Ok(g) = self.net.lock() {
+            if let Some((at, v)) = g.as_ref() {
+                if at.elapsed() < Duration::from_secs(2) {
+                    return Some(v.clone());
+                }
+            }
+        }
+        let v = if sim {
+            netinfo::sim_answer()
+        } else {
+            let sys = netinfo::System::new();
+            if !netinfo::supported(&sys) {
+                return None;
+            }
+            netinfo::collect(&sys)
+        };
+        if let Ok(mut g) = self.net.lock() {
+            *g = Some((Instant::now(), v.clone()));
+        }
+        Some(v)
     }
 
     fn invalidate(&self) {

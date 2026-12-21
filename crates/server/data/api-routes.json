@@ -1575,6 +1575,14 @@
   "description": "Admin only (it names the saved networks). `{available, backend, recording, radio, other_radios, dual, country, client_channel, config, trial, hotspot, last, adoptable}` from the root helper's `status`; the radio's MAC address is left out and no password is ever in it. A box without the helper (a computer that does not run the package) answers 200 `{available: false, backend, reason: {key, text}}`: Wi-Fi is not available here. `status.wifi` carries the short form (mode, names, countdowns) for everyone."
  },
  {
+  "method": "GET",
+  "path": "/api/network",
+  "tag": "read",
+  "min_role": "admin",
+  "summary": "The box's network interfaces that are up (Ethernet, Wi-Fi radios, the hotspot) with their addresses, the routes and the DNS servers.",
+  "description": "Admin only. `{available, backend, interfaces: [{name, kind: ethernet|wifi|hotspot|usb_gadget|bridge|virtual|other, up, state, carrier, speed_mbps, mtu, addressing: static|null, addresses: [{family, address, prefix, scope}], wifi?: {phy, mode: client|ap, role: client|hotspot|idle, connected, ssid, frequency_mhz, channel, band, signal_dbm, rx_mbps, tx_mbps}}], default_route, default_route_v6, routes: [{family, destination, gateway, interface, metric, source}], dns: [address]}`, read from the kernel and `iw`, never from the Wi-Fi helper. No MAC address, no key; IPv6 link-local addresses are left out. A box that cannot say (no helper, not Linux) answers 200 `{available: false, reason: {key, text}}`. `SKYCTL_WIFI_SIM=1` answers a fixed set of documentation addresses."
+ },
+ {
   "method": "POST",
   "path": "/api/wifi/scan",
   "tag": "security",

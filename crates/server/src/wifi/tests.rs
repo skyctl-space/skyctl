@@ -710,3 +710,28 @@ fn the_real_view_is_the_state_files_and_calls_are_one_at_a_time() {
     assert_eq!(t1.join().unwrap().unwrap()["country"], "FR");
     assert_eq!(t2.join().unwrap().unwrap()["country"], "FR");
 }
+
+// ------------------------------------------------------------------------------------------------------------------------ the network page's read
+
+#[tokio::test]
+async fn the_network_read_is_the_admins_and_says_not_available_without_a_helper() {
+    // no helper: an answer, not a failure
+    let t = boxed_with("net-none", Wifi::default());
+    let g = t.send("GET", "/api/network", &[], None).await;
+    assert_eq!(g.status, StatusCode::OK, "{}", g.text);
+    assert_eq!(g.json["available"], false);
+    assert_eq!(g.json["reason"]["key"], "error.wifi.no_helper");
+    // a paired phone is refused, the admin is answered, with no MAC address and nothing cached
+    let t = boxed_with("net-sim", Wifi::new(Box::new(super::sim::Sim::new())));
+    let admin = t.set_password().await;
+    let phone = t.pair(&admin).await;
+    assert_eq!(t.send("GET", "/api/network", &[("cookie", &phone)], None).await.status, StatusCode::FORBIDDEN);
+    let g = t.as_admin(&admin, "GET", "/api/network", None).await;
+    assert_eq!(g.status, StatusCode::OK, "{}", g.text);
+    assert_eq!(g.headers["cache-control"], "no-store");
+    assert_eq!(g.json["available"], true);
+    assert_eq!(g.json["backend"], "sim");
+    let names: Vec<&str> = g.json["interfaces"].as_array().unwrap().iter().map(|i| i["name"].as_str().unwrap()).collect();
+    assert_eq!(names, vec!["eth0", "wlan0", "ap0"]);
+    assert!(!g.text.to_lowercase().contains("mac") && !g.text.contains("aa:bb"), "{}", g.text);
+}

@@ -4122,6 +4122,7 @@
   "srv.error.nothing_is_being_captured": "nothing is being captured",
   "srv.error.number_of_bursts_must_be_positive": "number of bursts must be positive",
   "srv.error.number_of_cycles_must_be_positive": "number of cycles must be positive",
+  "srv.error.network.not_here": "network details are not available on this computer",
   "srv.error.only_a_running_sequence_or_lane": "only a running sequence or lane recording can be paused",
   "srv.error.out_of_range_window_2_60": "out of range: window 2-60 s, dead band 0-30 px, gain 0.05-1, speeds 0.1-0.9, fast above 2-200 px",
   "srv.error.park.a_park_is_running": "a park is running: press STOP first",

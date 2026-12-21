@@ -12568,6 +12568,39 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/network": {
+      "get": {
+        "description": "Admin only. `{available, backend, interfaces: [{name, kind: ethernet|wifi|hotspot|usb_gadget|bridge|virtual|other, up, state, carrier, speed_mbps, mtu, addressing: static|null, addresses: [{family, address, prefix, scope}], wifi?: {phy, mode: client|ap, role: client|hotspot|idle, connected, ssid, frequency_mhz, channel, band, signal_dbm, rx_mbps, tx_mbps}}], default_route, default_route_v6, routes: [{family, destination, gateway, interface, metric, source}], dns: [address]}`, read from the kernel and `iw`, never from the Wi-Fi helper. No MAC address, no key; IPv6 link-local addresses are left out. A box that cannot say (no helper, not Linux) answers 200 `{available: false, reason: {key, text}}`. `SKYCTL_WIFI_SIM=1` answers a fixed set of documentation addresses.",
+        "operationId": "get_api_network",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "The box's network interfaces that are up (Ethernet, Wi-Fi radios, the hotspot) with their addresses, the routes and the DNS servers.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      }
+    },
     "/api/night/autofocus": {
       "get": {
         "description": "The same object as `status.star_focus`.",
