@@ -1,0 +1,18 @@
+/* The Sequence tree and the Inspector (ds.sequence_tree, ds.inspector). The frame, the slots and the colours are the shell's; the hit height is 44 px (density B). */
+.seq-tree { display: flex; flex-direction: column; gap: var(--gap-ctl); min-width: 0; }
+.seq-area { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.seq-area h3 { margin: 0; font-size: var(--font-small); color: var(--muted); text-transform: none; font-weight: 700; }
+.seq-area ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.seq-area ul ul { padding-left: 1.1rem; border-left: 1px solid var(--line-soft); margin-left: .9rem; }
+.seq-row { display: flex; align-items: center; gap: 2px; min-width: 0; border: 1px solid transparent; border-radius: var(--radius-shell); }
+.seq-row[data-selected] { border-color: var(--accent); }
+.seq-toggle, .seq-toggle-gap { flex: none; width: 1.75rem; min-height: var(--hit); }
+.seq-toggle { border: 0; background: transparent; padding: 0; }
+.seq-pick { flex: 1; min-width: 0; min-height: var(--hit); display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; text-align: left; border: 0; background: transparent; }
+.seq-line { min-width: 0; overflow-wrap: anywhere; }
+li[data-kind='target'] > .seq-row .seq-line { font-weight: 700; }
+.seq-chip, .seq-mark { flex: none; font-size: var(--font-small); padding: 0 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.seq-mark[data-mark='running'] { color: var(--accent); border-color: var(--accent); }
+.seq-mark[data-mark='interrupted'] { color: var(--warn); border-color: var(--warn); }
+.seq-mark[data-mark='done'] { color: var(--ok); border-color: var(--ok); }
+li[data-mark='done'] > .seq-row .seq-line { color: var(--muted); }

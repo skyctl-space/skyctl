@@ -105,13 +105,12 @@ test('the kit page shows the components and every panel', async ({ page }) => {
   await expect(page.getByTestId('kit').locator('[data-panel]')).toHaveCount(1)
 })
 
-test('the sequencer opens on the target form, with Inspector, Dry run and Tonight as tabs beside it and the sky map as its main area', async ({ page }, info) => {
+test('the sequencer opens on the target form, with Sequence tree, Inspector, Dry run and Tonight as tabs beside it and the sky map as its main area', async ({ page }, info) => {
   test.skip(info.project.name.includes('phone'), 'the sequence is not on a phone')
   await page.getByTestId('ds-nav-sequence').click()
   await expect(panel(page, 'target_form')).toBeVisible()
   await expect(panel(page, 'framing')).toBeVisible()
-  await expect(page.getByRole('tab', { name: 'Sequence tree' })).toHaveCount(0)
-  for (const [tab, id] of [['Inspector', 'inspector'], ['Dry run', 'dry_run'], ['Tonight', 'tonight']]) {
+  for (const [tab, id] of [['Sequence tree', 'sequence_tree'], ['Inspector', 'inspector'], ['Dry run', 'dry_run'], ['Tonight', 'tonight']]) {
     await page.getByRole('tab', { name: tab }).click()
     await expect(panel(page, id)).toBeVisible()
   }

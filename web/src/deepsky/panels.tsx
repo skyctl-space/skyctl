@@ -13,14 +13,15 @@ import { PlanBar } from './plan/PlanBar'
 import { DryRun } from './plan/DryRun'
 import { polar } from './polar'
 import { library, storage, viewer } from './review'
-import { GuidingSoon, SequenceSoon, Soon, StepSoon } from './Soon'
+import { SequenceTree } from './sequence/Tree'
+import { GuidingSoon, Soon, StepSoon } from './Soon'
 
 type Extra = Partial<Omit<PanelSpec, 'id' | 'title' | 'icon' | 'workspaces' | 'phone'>>
 function panel(id: string, icon: string, workspaces: Placement[], phone: PanelSpec['phone'], extra: Extra = {}) {
   registerPanel({ id: `ds.${id}`, title: `deepsky.p_${id}`, icon, workspaces, phone, minRole: 'controller', data: {}, actions: [], state: () => ({ kind: 'ready' }), render: () => <Soon line={`deepsky.p_${id}_soon`} />, ...extra })
 }
 
-/** Sequence, layout A: the side panel's tabs are one stack (Target form, Inspector, Dry run, Tonight; the tree comes first when it is built), the shown tab is remembered with the layout. */
+/** Sequence, layout A: the side panel's tabs are one stack (Target form, Inspector, Dry run, Tonight; the tree is the second tab, Q10 of sky-map.md is still open), the shown tab is remembered with the layout. */
 const TABS = 'ds.target_form'
 
 export function registerDeepSkyPanels() {
@@ -52,7 +53,11 @@ export function registerDeepSkyPanels() {
   panel('last_solve', 'glance', [{ workspace: 'frame', order: 30, defaultDock: { '*': { region: 'right' } } }], { kind: 'none', why: 'deepsky.phone_none' })
   panel('mount', 'scopes', [{ workspace: 'frame', order: 40, defaultDock: { '*': { region: 'right', collapsed: true } } }, { workspace: 'monitor', order: 95, defaultDock: { '*': 'hidden' } }], { kind: 'none', why: 'deepsky.phone_none' }, mount)
   panel('rotator', 'theme', [{ workspace: 'frame', order: 50, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'none', why: 'deepsky.phone_none' }, rotator)
-  panel('sequence_tree', 'sequence', [{ workspace: 'sequence', order: 10, defaultDock: { '*': 'hidden' } }], { kind: 'none', why: 'deepsky.phone_none' }, { render: () => <SequenceSoon /> })
+  panel('sequence_tree', 'sequence', [{ workspace: 'sequence', order: 10, defaultDock: { '*': { region: 'right', stack: TABS } } }], { kind: 'none', why: 'deepsky.phone_none' }, {
+    data: { status: ['plan_run', 'run_recovery'] },
+    actions: [],
+    render: (c) => <SequenceTree c={c} />,
+  })
   panel('target_form', 'plan', [{ workspace: 'sequence', order: 5, defaultDock: { '*': { region: 'right', stack: TABS } } }], { kind: 'none', why: 'deepsky.phone_none' }, targetForm)
   panel('inspector', 'more', [{ workspace: 'sequence', order: 20, defaultDock: { '*': { region: 'right', stack: TABS } } }], { kind: 'none', why: 'deepsky.phone_none' }, { render: () => <StepSoon /> })
   panel('dry_run', 'run', [{ workspace: 'sequence', order: 40, defaultDock: { '*': { region: 'right', stack: TABS } } }], { kind: 'none', why: 'deepsky.phone_none' }, {

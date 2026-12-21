@@ -39,10 +39,10 @@ const menu = async (page: Page, id: string, item: string) => {
 const columnWidth = async (page: Page) => Math.round((await box(page, '.ws-right')).width)
 const mapShare = async (page: Page) => (await box(page, '[data-slot=main]')).width / (await box(page, '.area')).width
 
-test('layout A: the map is the main area; the tabs are Target form, Inspector, Dry run, Tonight; Run state under them; Flip a strip; no tree tab yet', async ({ page }) => {
+test('layout A: the map is the main area; the tabs are Target form, Sequence tree, Inspector, Dry run, Tonight; Run state under them; Flip a strip', async ({ page }) => {
   await expect(page.locator('[data-slot=main] [data-panel="ds.framing"]')).toBeVisible()
   const right = page.locator('[data-slot=right]')
-  await expect(right.getByRole('tab')).toHaveText(['Target form', 'Inspector', 'Dry run', 'Tonight timeline'])
+  await expect(right.getByRole('tab')).toHaveText(['Target form', 'Sequence tree', 'Inspector', 'Dry run', 'Tonight timeline'])
   await expect(panel(page, 'target_form')).toBeVisible()
   const order = await right.locator('> [data-panel]').evaluateAll((els) => els.map((e) => e.getAttribute('data-panel')))
   expect(order).toEqual(['ds.target_form', 'ds.run_state', 'ds.flip', ...(page.viewportSize()!.width >= 1280 ? ['ds.decision_log'] : [])])
