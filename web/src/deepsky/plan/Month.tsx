@@ -11,14 +11,14 @@ import './month.css'
  * maths) and, for the plan's targets, the three best nights of each, by the plan's own limits (its minimum altitude and Moon distance, the ones the dry run
  * uses). Tapping a night makes it the plan's night, a plan edit like any other (refused with its reason while a run holds the plan). Nothing here moves a device.
  */
-interface Night { date: string; dark_s: number; moon_up_dark_s: number; moon_illuminated: number }
-interface MonthTarget { id: string; name: string; number: number; min_alt_deg: number; hours: number[]; usable: number[]; best: string[] }
-interface MonthDoc { month: string; tonight: string; nights: Night[]; targets: MonthTarget[] }
+export interface Night { date: string; dark_s: number; moon_up_dark_s: number; moon_illuminated: number }
+export interface MonthTarget { id: string; name: string; number: number; min_alt_deg: number; hours: number[]; usable: number[]; best: string[] }
+export interface MonthDoc { month: string; tonight: string; nights: Night[]; targets: MonthTarget[] }
 type Read = { kind: 'loading' } | { kind: 'ok'; doc: MonthDoc } | { kind: 'nosite' } | { kind: 'failed'; text: string }
 
-const shift = (m: string, by: number) => { const y = Number(m.slice(0, 4)), n = Number(m.slice(5, 7)) - 1 + by; const yy = y + Math.floor(n / 12); return `${String(yy).padStart(4, '0')}-${String(((n % 12) + 12) % 12 + 1).padStart(2, '0')}` }
-const dateOf = (iso: string) => new Date(Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10))))
-const short = (iso: string) => fmtDate(dateOf(iso), { month: 'short', day: 'numeric', timeZone: 'UTC' })
+export const shift = (m: string, by: number) => { const y = Number(m.slice(0, 4)), n = Number(m.slice(5, 7)) - 1 + by; const yy = y + Math.floor(n / 12); return `${String(yy).padStart(4, '0')}-${String(((n % 12) + 12) % 12 + 1).padStart(2, '0')}` }
+export const dateOf = (iso: string) => new Date(Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10))))
+export const short = (iso: string) => fmtDate(dateOf(iso), { month: 'short', day: 'numeric', timeZone: 'UTC' })
 const hoursText = (s: number) => fmtNumber(Math.round(s / 360) / 10, { maximumFractionDigits: 1 })
 
 function useMonth(month: string | null, plan: string | null, rev: number | null): [Read, () => void] {
@@ -118,8 +118,19 @@ export function MonthBody({ close }: { close: () => void }) {
   )
 }
 
-/** The toolbar's two items. */
+/** Opens the Projects panel where the layout has it (it is a strip in the right column by default): the panel's own collapse button is pressed, so the layout keeps its way of remembering it. */
+function showProjects(): boolean {
+  const panel = document.querySelector('[data-panel="ds.projects"]')
+  if (!panel) return false
+  const b = panel.querySelector<HTMLButtonElement>('button.pf-collapse')
+  if (b?.getAttribute('aria-expanded') === 'false') b.click()
+  panel.scrollIntoView({ block: 'nearest' })
+  return true
+}
+
+/** The toolbar's items after the chips: *Tonight*, *Month* and *Projects*. */
 export function PlanViews() {
+  const [hidden, setHidden] = useState(false)
   const p = usePlans()
   useEffect(() => { showPlans() }, [])
   const locked = !!p.running
@@ -130,6 +141,8 @@ export function PlanViews() {
       <button type="button" className="mo-tonight" data-testid="tool-tonight" aria-pressed={tonight} disabled={!p.doc || locked || tonight} title={tonight ? undefined : why}
         onClick={() => void editPlan(() => undefined, { night: null })}>{t('deepsky.tool_tonight')}</button>
       <Menu label={t('plan.month.open')} testid="tool-month" className="mo-open" text={t('deepsky.tool_month')}>{(close) => <MonthBody close={close} />}</Menu>
+      <button type="button" className="mo-projects" data-testid="tool-projects" onClick={() => setHidden(!showProjects())}>{t('deepsky.tool_projects')}</button>
+      {hidden && <span className="hint-text" role="status" data-testid="tool-projects-hidden">{t('plan.projects.hidden')}</span>}
     </>
   )
 }
