@@ -11,6 +11,7 @@ import { PlanTargets } from './plan/PlanTargets'
 import { TargetCard } from './plan/TargetCard'
 import { PlanBar } from './plan/PlanBar'
 import { DryRun } from './plan/DryRun'
+import { Tonight } from './plan/Tonight'
 import { polar } from './polar'
 import { library, storage, viewer } from './review'
 import { Inspector } from './sequence/Inspector'
@@ -49,7 +50,7 @@ export function registerDeepSkyPanels() {
     actions: [{ id: 'targets', route: 'POST /api/plans/{id}/targets', tag: 'settings', confirm: 'none' }],
     render: (c) => <TargetCard c={c} />,
   })
-  panel('tonight', 'sequence', [{ workspace: 'plan', order: 40, defaultDock: { '*': { region: 'right', collapsed: true }, laptop: { region: 'right' }, desktop: { region: 'right' } } }, { workspace: 'sequence', order: 50, defaultDock: { '*': { region: 'right', stack: TABS } } }], { kind: 'screen', destination: 'more', readOnly: true })
+  panel('tonight', 'sequence', [{ workspace: 'plan', order: 40, defaultDock: { '*': { region: 'right', collapsed: true }, laptop: { region: 'right' }, desktop: { region: 'right' } } }, { workspace: 'sequence', order: 50, defaultDock: { '*': { region: 'right', stack: TABS } } }], { kind: 'screen', destination: 'more', readOnly: true }, { data: { status: ['capture.state'] }, actions: [], render: (c) => <Tonight c={c} /> })
   panel('framing_numbers', 'more', [{ workspace: 'frame', order: 20, defaultDock: { '*': { region: 'right' } } }], { kind: 'none', why: 'deepsky.phone_none' }, { minSize: { '*': { w: 420, h: 220 } } })
   panel('last_solve', 'glance', [{ workspace: 'frame', order: 30, defaultDock: { '*': { region: 'right' } } }], { kind: 'none', why: 'deepsky.phone_none' })
   panel('mount', 'scopes', [{ workspace: 'frame', order: 40, defaultDock: { '*': { region: 'right', collapsed: true } } }, { workspace: 'monitor', order: 95, defaultDock: { '*': 'hidden' } }], { kind: 'none', why: 'deepsky.phone_none' }, mount)
