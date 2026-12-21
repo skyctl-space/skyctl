@@ -9,6 +9,8 @@ description = "Headless web-controlled solar and planetary imaging server"
 
 [features]
 default = []
+# Crash points that abort the process at SKYCTL_CRASH_AT (persistent-run-testing.md). Never in the package.
+sim-faults = []
 playerone = ["skyctl-camera/playerone"]
 asi = ["skyctl-camera/asi"]
 # ToupTek cameras and EFW filter wheels: libtoupcam (bundled in the package, ADR 0043) is loaded at run time
