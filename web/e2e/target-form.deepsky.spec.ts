@@ -6,11 +6,20 @@ import { activePlan, clearPlans, planWithTargets } from './plan-target'
 // end rules, autofocus every N, the plan's settings, and the greyed states. Runs on the deep-sky server against the simulators.
 const panel = (page: Page, id: string) => page.locator(`[data-panel="ds.${id}"]`)
 const planPut = (page: Page) => page.waitForRequest((r) => r.method() === 'PUT' && /\/api\/plans\/[0-9a-f-]{36}$/.test(r.url()))
+/** A write of the plan in a test's setup: the box keeps 10 plan writes a second (the setup just wrote a few), so a 429 is asked again after a second, as the page does. */
+async function putPlan(page: Page, plan: string, data: object, rev: number) {
+  for (let i = 0; i < 4; i++) {
+    const r = await page.request.put(`/api/plans/${plan}`, { data, headers: { 'If-Match': `"${rev}"` } })
+    if (r.status() !== 429) return r.status()
+    await new Promise((ok) => setTimeout(ok, 1100))
+  }
+  return 429
+}
 /** The plan's targets get one block each (a target made with the routes has none; *Use as target* copies the plan's defaults). */
 async function giveBlocks(page: Page, plan: string, blocks: object[] = [{ enabled: true, filter: null, exposure_s: 120, count: 20, gain: null }]) {
   const cur = await activePlan(page)
   for (const x of cur.form.targets) x.blocks = structuredClone(blocks)
-  expect((await page.request.put(`/api/plans/${plan}`, { data: { name: cur.name, form: cur.form }, headers: { 'If-Match': `"${cur.rev}"` } })).status()).toBe(200)
+  expect(await putPlan(page, plan, { name: cur.name, form: cur.form }, cur.rev)).toBe(200)
 }
 const form = async (page: Page) => { await page.goto('/'); await page.goto('/#/sequence'); const f = panel(page, 'target_form'); await expect(f.getByTestId('ds-target-chooser')).toBeVisible(); return f }
 
@@ -36,7 +45,7 @@ test('the chooser switches the target and the form shows that target; an edit is
   // give the second target its own blocks
   const cur = await activePlan(page)
   cur.form.targets[1].blocks = [{ enabled: true, filter: null, exposure_s: 60, count: 7, gain: 90 }]
-  expect((await page.request.put(`/api/plans/${plan}`, { data: { name: cur.name, form: cur.form }, headers: { 'If-Match': `"${cur.rev}"` } })).status()).toBe(200)
+  expect(await putPlan(page, plan, { name: cur.name, form: cur.form }, cur.rev)).toBe(200)
   await page.goto('/')
   const f = await form(page)
   await expect(f.getByTestId('ds-current-target')).toContainText('Target: Alpha Field')
@@ -131,7 +140,7 @@ test('a change on another device is not written over: the form says so and reads
   await giveBlocks(page, plan)
   const f = await form(page)
   const cur = await activePlan(page)
-  expect((await page.request.put(`/api/plans/${plan}`, { data: { name: 'Changed elsewhere', form: cur.form }, headers: { 'If-Match': `"${cur.rev}"` } })).status()).toBe(200)
+  expect(await putPlan(page, plan, { name: 'Changed elsewhere', form: cur.form }, cur.rev)).toBe(200)
   await f.getByLabel('Frames 1').fill('5')
   await f.getByLabel('Frames 1').press('Enter')
   await expect(f.getByTestId('plan-conflict')).toContainText('changed on another device')

@@ -1,0 +1,82 @@
+// Start from a plan and the run's state (U5 of docs/project/deep-sky/plan-workspace.md): `POST /api/run` (tag `moves`: it asks first), `status.plan_run`, and the reasons Start is greyed.
+// The page sends only what the API accepts today: `{plan_id}`. The Start choice (*Wait for me* / *Go back to the plan*), Resume and the edits of a running plan are not on the box yet.
+import { useEffect } from 'react'
+import { api, type PlanRunStatus, type Status } from '../../api'
+import { t, tr } from '../../i18n'
+import { formatTime } from '../../timeofday'
+import { activeBlocks } from '../capture/model'
+import { refreshPlans, type CheckDoc, type PlanDoc } from './api'
+
+const ENDED = ['done', 'ended', 'stopped', 'failed']
+
+/** The run of a plan that is going now (its executor has not ended), or null. */
+export function activeRun(status: Status | null): PlanRunStatus | null {
+  const r = status?.plan_run
+  return r && !ENDED.includes(r.state) ? r : null
+}
+
+/** The last run's end (`done`, `ended`, `stopped`, `failed`), or null while one is going or none has run. */
+export function endedRun(status: Status | null): PlanRunStatus | null {
+  const r = status?.plan_run
+  return r && ENDED.includes(r.state) ? r : null
+}
+
+/** The box says a run is going, so the plan's lock (read from the plan list) is read again when it starts and when it ends: the Plan panels and the Target form grey and free together. */
+export function useRunSync(status: Status | null): void {
+  const active = activeRun(status)
+  const id = active ? (active.run_id ?? active.plan_id) : null
+  useEffect(() => { void refreshPlans() }, [id])
+}
+
+/** Starts the run of a plan (the caller has asked the person). The box's refusal comes back as an Error with its own text. */
+export function startPlanRun(planId: string): Promise<unknown> {
+  return api('POST', '/run', { plan_id: planId })
+}
+
+/** Stops the run wherever it is: the same stop as the night's. It never asks, it is never greyed. */
+export function stopPlanRun(): Promise<unknown> {
+  return api('POST', '/night/plan/stop')
+}
+
+/** Why Start of the plan cannot be pressed now, or null. In the order a person would fix them. */
+export function startWhy(status: Status | null, doc: PlanDoc | null, lockedBy: string | null, check: CheckDoc | null): string | null {
+  if (!doc) return t('plan.run.why.no_plan')
+  if (activeRun(status) || status?.filter_plan?.phase === 'running') return t('plan.run.why.running')
+  if (lockedBy) return t('plan.run.why.locked')
+  if (status && status.capture.state !== 'idle') return t('plan.run.why.recording')
+  if (!status?.camera) return t('plan.run.why.no_camera')
+  if (!status.mount) return t('plan.run.why.no_mount')
+  if (status.mount.park === 'parked') return t('plan.run.why.parked')
+  if (!doc.form.targets.some((x) => x.enabled !== false && activeBlocks(x).length > 0)) return t('plan.run.why.no_target')
+  if (!check) return t('plan.run.why.checking')
+  if (check.blocking.length > 0) return t('plan.run.why.blocking', { count: check.blocking.length })
+  return null
+}
+
+/** The enabled targets and the frames the plan has now (rounds included), for the question. */
+export function planSize(doc: PlanDoc): { targets: number; frames: number } {
+  const ts = doc.form.targets.filter((x) => x.enabled !== false && activeBlocks(x).length > 0)
+  return { targets: ts.length, frames: ts.reduce((a, x) => a + activeBlocks(x).reduce((n, b) => n + b.count, 0) * (x.rounds ?? 1), 0) }
+}
+
+/** What the box says it does now, in the person's language (the server's own key, else its English). */
+export function runHeadline(r: PlanRunStatus): string {
+  return tr(r.message_key, r.message_params ?? null, r.message)
+}
+
+/** "Waiting until 22:00, in 18 minutes", on the BOX's clock (its time in the status, so a phone with a wrong clock reads the same), or null when the run is not waiting for a known time. */
+export function waitingLine(r: PlanRunStatus, serverMs: number | undefined): string | null {
+  if (r.state !== 'waiting' || r.waiting_until_unix == null) return null
+  const left = serverMs ? Math.max(0, Math.round(r.waiting_until_unix - serverMs / 1000)) : null
+  const time = formatTime(new Date(r.waiting_until_unix * 1000))
+  if (left == null) return t('plan.run.waiting_until', { time })
+  const minutes = Math.floor(left / 60)
+  return minutes >= 1 ? t('plan.run.waiting_until_in', { time, minutes: String(minutes) }) : t('plan.run.waiting_until_soon', { time })
+}
+
+/** The one line of the chip and the status bar: the plan, the target and where it is. */
+export function runChipText(r: PlanRunStatus): string {
+  return r.targets_total > 0 && r.target_index > 0
+    ? t('plan.run.chip_target', { n: String(r.target_index), total: String(r.targets_total), target: r.target_name ?? '' })
+    : t('plan.run.chip', { plan: r.plan_name })
+}

@@ -4,6 +4,7 @@ import { t } from '../../i18n'
 import { createPlan, deletePlan, importPlan, rememberDeleted, renamePlan, showPlans, switchPlan, usePlans, type Problem } from './api'
 import { DryRunChip } from './DryRun'
 import { Menu } from './Menu'
+import { RunChip } from './RunChip'
 import './plan.css'
 
 type Mode = 'menu' | 'new' | 'rename' | 'delete'
@@ -98,6 +99,7 @@ export function PlanBar() {
       <Menu label={t('plan.bar.menu')} text={<>{label}<span aria-hidden="true"> {'\u25be'}</span></>} testid="plan-picker" className="plan-picker">{(close) => <Plans close={close} />}</Menu>
       <span className="plan-night" data-testid="plan-night">{t('plan.bar.night', { night: p.doc?.night ?? t('plan.bar.tonight') })}</span>
       <DryRunChip />
+      <RunChip />
     </>
   )
 }

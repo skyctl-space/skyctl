@@ -80,3 +80,11 @@
 .dry-chip-n[data-blocking] { border-color: var(--bad); color: var(--bad); }
 .plan-pop:has(.dry-pop) { left: 4px !important; width: min(28rem, calc(100vw - 8px)); max-width: none; }
 .plan-pop .dry-run .btnrow button { justify-content: center; }
+
+/* Start of the plan and the run's state (U5) */
+.ws-tools .plan-run-chip { flex: none; display: inline-flex; align-items: center; min-height: var(--hit); padding: 0 10px; border: 1px solid var(--accent, currentColor); border-radius: 999px; font-size: var(--font-small); max-width: 22em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plan-run-chip[data-state='failed'] { border-color: var(--bad); color: var(--bad); }
+.plan-run-ask { margin: 4px 0 8px; padding-left: 1.2em; }
+.plan-run-ask li { margin: 2px 0; }
+.plan-start { display: flex; flex-direction: column; gap: 4px; }
+.plan-run-state p { margin: 2px 0; }
