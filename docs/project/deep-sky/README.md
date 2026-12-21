@@ -11,6 +11,7 @@ Read this before touching the deep-sky UI (`web/src/deepsky/`, `web/src/shell/`,
 | [sequencer.md](sequencer.md) | The sequence model, the run rules, every NINA piece and where it lives |
 | [polar-alignment.md](polar-alignment.md) | Three-point polar alignment: the sheet, the method, the engine operation, API, tests (screens approved, not built) |
 | [sky-map.md](sky-map.md) | The sky map: one component and one panel (`ds.framing`) in Plan, Frame and Sequence, a view profile per placement, Sequence layout A, the Sky sheet on the same component; its open questions |
+| [persistent-run.md](persistent-run.md) | A run that survives a power cut: what is kept on the box's disk, the recovery prologue, carry on or wait for Resume per step, the night as the window, safety ([ADR 0080](../../adr/0080-a-deep-sky-run-is-a-document-on-the-box-and-carries-on-after-a-power-cut.md), proposed); its tests and simulators in [persistent-run-testing.md](persistent-run-testing.md); the owner's decisions of 2026-12-20 and the one open point |
 | [panels.md](panels.md) | **The list**: every panel, its place, frame, release, status, missing backend |
 | [plan.md](plan.md) | Order of work, what can run in parallel, how status stays current |
 
@@ -64,6 +65,13 @@ Other tracked decisions win over anything here that disagrees: the red theme is 
 | Polar alignment (approved 2026-12-17; not built) | `PA-Start`, `PA-Solving`, `PA-Adjust`, `PA-Done`, `PA-Failures`, `PA-Phone`, `PA-Far` | the polar alignment card in `SP-Homes` |
 | Flows | `Workflows` | |
 
+Owner's decisions of **2026-12-20** (a run after a power cut, [persistent-run.md](persistent-run.md#decisions-owner-2026-12-20)):
+
+17. **"Has to move" is the mount, the rotator and a cover's arm**; the wheel, the focuser and the panel light are put back by themselves, and the camera is cooled again by itself, also while waiting for Resume.
+18. **The window is the run's own night**, with a guard of 3 resumes in a row with no frame accepted. A frame complete on the drive but missing from the journal is counted once it reads back whole.
+19. **While waiting**, tracking is switched off at the flip limit, and a move of ours left running is stopped (known from the run journal). **Resume works from a phone.** A doubtful clock: wait and refuse moves, with an Admin *Use this device's time*. A paused run stays paused after a restart.
+20. **A failing box disk is an error of the run** (its on-error policy); a planetary or solar recording stops. The night-step retake gets a **stopgap fix now** in `engine*`, approved despite the move window.
+
 ## Open: nobody has decided these
 
 Do not decide them in code review. Ask the owner; record the answer here.
@@ -75,6 +83,7 @@ Do not decide them in code review. Ask the owner; record the answer here.
 5. How the fleet's *observer* seat and soft lock fit the two roles of ADR 0065 (observers are deferred there).
 6. Polar alignment: the questions at the end of [polar-alignment.md](polar-alignment.md#open-questions).
 7. The sky map: the questions at the end of [sky-map.md](sky-map.md#open-questions-for-the-owner) (a Monitor locator, the Review track, Run state in map-only, searching during a sequence, and others).
+8. A run after a power cut: the deep-sky default of the on-error policy when the box's own disk fails ([persistent-run.md](persistent-run.md#still-open)).
 
 ## How the design changes
 

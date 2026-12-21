@@ -1,0 +1,173 @@
+# A run that survives a power cut: how the tests and the simulators prove it
+
+The test and mocking plan for [persistent-run.md](persistent-run.md) across the backend. **Nothing here is built.** All of it runs without hardware, except the last section. The rules of [development.md](../development.md#flaky-tests-the-rules) hold everywhere: tests wait for conditions, never for times; engine tests that play on the wall clock take `real_time_turn()`; a crash point is a named place in the code, never a sleep.
+
+## What already covers a piece
+
+| Piece | Where | What it proves | What it does not |
+|---|---|---|---|
+| Durable write | `crates/access/src/store.rs`, `write_durable_replaces_the_file_and_leaves_no_temp` | the file is replaced and the temp file is gone | what a power cut between the steps leaves |
+| ADR 0034's plan file | `crates/server/src/seqplan.rs` tests (`a_plan_round_trips_and_is_written_atomically`, `a_corrupt_or_foreign_file_is_ignored_with_a_reason_and_removed`, `a_stale_plan_or_one_resumed_too_often_is_refused`, `the_next_burst_continues_the_counter`) | round trip, an empty or damaged file, the 15-minute and 6-an-hour limits, numbering | a night; a frame-level count |
+| Restart of the engine on the same folder | `crates/server/src/engine/tests/sequence_resume_tests.rs` (`a_restart_with_a_plan_on_file_carries_on_after_it`, `a_user_stop_is_never_resumed_and_the_switch_and_cancel_work`, `a_stale_corrupt_or_overused_plan_is_ignored_with_a_notice`, `the_seventh_drop_in_an_hour_is_not_resumed`, `a_sequence_is_not_resumed_into_a_camera_that_was_given_up`, `pause_and_resume_keep_the_name_and_the_counter`) | the pattern this plan reuses: drop the engine's handle, spawn a new engine on the same data folder (`spawn_at`), wait for the status | the devices keep nothing across it: every simulator starts fresh |
+| A camera that drops during a night | `crates/server/src/night.rs` tests (the reconnect test and `without_the_option_a_camera_drop_fails_the_plan_as_it_did`), `Command::SimCameraDrop`, `POST /api/debug/sim-camera-drop` | the runner brings the camera and its settings (cooler target, wheel, focuser) back | a restart of the process |
+| Restart or reboot | `crates/server/src/engine/cooler_restore.rs`, `is_service_restart` (boot id and the stop record) | how a service restart is told from a reboot | a crash (no stop record) inside a run |
+| Every frame has a fate | `crates/server/src/engine/scenarios/ledger.rs` (properties A and B) | no frame vanishes between the camera and the recording | across a restart |
+| A mount that stops answering | `crates/server/src/engine/scenarios/harness.rs`, `MountSwitches::link_dead` | the engine drops a mount after three failed polls | a mount that comes back with lost tracking or a 2017 clock |
+| The mount's clock | `POST /api/debug/sim-mount-clock` (`Command::SimMountClock`) | a mount whose clock or site is off | a reset to 2017 at a power cut |
+| A recording resumed after a flip | `scripts/sim/autoflip-resume.sh` | pause and resume of a lane recording around a flip, on the real binary | a killed process |
+| What the page shows for a pending resume | `web/e2e/resume.spec.ts` | the switch in More, the chip and Cancel | the deep-sky Run state |
+
+## The crash-point model
+
+Every place in a night where the box can lose power, what is on disk at that moment, and what the recovery must do. Each row becomes a named crash point (below) and at least one test.
+
+| Id | Where | On disk at that moment | Expected after the restart |
+|---|---|---|---|
+| CP01 | the run is being started, before `run_started` is synced | maybe `document.json`, no journal line | no run (`active` not written, or pointing at a run with no `run_started`: cleared with a notice) |
+| CP02 | between two frames, at rest | journal up to the last `frame_accepted` | carry on if nothing has to move; frame numbers continue |
+| CP03 | during an exposure | the same | the interrupted frame is not counted; carry on or wait |
+| CP04 | during the download of a frame from the camera | the same | as CP03 |
+| CP05 | while the FITS is written (before its sync) | a temp file, short | the temp file is kept and logged, not counted |
+| CP06 | after the FITS rename, before `frame_accepted` is synced | a complete file with no line | orphan check: counted once after the read-back (decision 3), never twice |
+| CP07 | in a group of short frames, before the group's sync | up to 10 lines missing | the orphans are found and counted once |
+| CP08 | while `run.state` is written (before the rename) | the old snapshot and a temp file | the old snapshot plus the journal give the same state |
+| CP09 | after the rename of `run.state`, before the folder's sync | either snapshot | either gives the same state with the journal |
+| CP10 | a journal line half written | a last line with no end or a bad checksum | that line is dropped; the state is the one before it |
+| CP11 | during `switch_filter` | `node_started`, the wheel between slots | the switch again, by itself (decision 1) |
+| CP12 | during a Go to or a `slew_center` | `motion_intent`, no `motion_done` | wait for Resume; never a Go to by itself |
+| CP13 | during a dither (a pad move with its lease) | `motion_intent` of kind `pad` | the move is stopped as ours if the mount still moves; then carry on or wait |
+| CP14 | during a plate solve | `node_started` | the solve again (it moves nothing) |
+| CP15 | in the middle of an autofocus sweep | `node_started`, focuser positions in `decision` lines | autofocus from its start (or wait) |
+| CP16 | in the middle of a meridian flip (each of its stages) | `flip started`, maybe `turned_over` | wait for Resume; the flip from its start |
+| CP17 | during cool-down or warm-up | a `cooler` line | cooling again to the target, lights wait for it |
+| CP18 | during flats or darks | `node_started`, frames of the calibration | the calibration again from its first frame (a master is made only from one unbroken run) |
+| CP19 | during a `wait_until` | `node_started` | the wait is evaluated again with the time now |
+| CP20 | while the plan is edited (an `edit` line, `document.json` being replaced) | the old or the new revision | the revision of the last synced `edit` line; never a mix |
+| CP21 | during Stop, after the click and before `stopped_by_user` is synced | no stop line | seen as interrupted; carries on only if nothing moves (said in Run state) |
+| CP22 | during the park at the end | `motion_intent` of kind `park` | the night is over: nothing moves, *Park now* is offered |
+| CP23 | twice in a row within a minute | two `interrupted` lines | the gaps add up; the boot-loop guard counts |
+| CP24 | during the recovery itself (in the prologue, while cooling, while waiting) | recovery lines | the next recovery starts from the same journal and reaches the same decision |
+
+## The power-cut fault for the simulators
+
+Today a restart in a test spawns a new engine whose simulators start fresh: the mount at its fixed start position, the camera warm, the wheel at slot 0 (`crates/mount/src/simulator.rs`, `SimMount::new`; `crates/camera/src/simulator.rs`). A real power cut is different: some devices keep their state, some lose it, and the box's disk keeps what was synced.
+
+**A simulated rig that outlives the engine.** A `SimRig` (in `crates/core/src/sim.rs`, beside `SimSky`, which tests already share with the engine through `spawn_with_sky`) holds the state a real device keeps in itself: the mount's position, tracking, park state, clock and any move in progress; the wheel's slot; the focuser's step count; the camera's cooler and sensor temperature; the cover's arm. The simulated drivers read and write it instead of their own fields. A test keeps a clone and passes it to the next engine.
+
+**The power cut** is one call, `SimRig::power_cut(&PowerCut)`, with what each device does, defaulting to what a real one is expected to do (each default is a hardware-checklist item, see the end):
+
+| Device | Default at a power cut | Options |
+|---|---|---|
+| Mount | keeps its position (a mount with encoders) and loses tracking; a move in progress stops | `keeps_power` (the computer alone lost power: tracking and any move go on), `loses_position` (believes it is at home), `clock_reset` (the HAE69C: back to 2017-01-01 14:00 UTC) |
+| Camera | forgets every control; the cooler is off; the sensor warms towards the ambient | `keeps_power` (a camera with its own supply; still re-enumerated on USB) |
+| Filter wheel | keeps its slot | `rehomes` (some wheels turn to their first slot at power on) |
+| Focuser | keeps its position | `loses_count` (reads 0) |
+| Rotator | keeps its angle | |
+| Cover | keeps the arm where it was | |
+| Capture drive | present | `late(ms)`, `read_only`, `absent`, `another_drive` |
+| Box disk | what was synced survives | `truncate_last_write` (the last unsynced write is cut at a chosen byte), `full`, `read_only` |
+
+**Killing the box at a named point.** Two levels, both deterministic:
+
+* **In a Rust test (the engine level).** The crash point stops the run's executor and the engine at that line (the thread unwinds with a marker the test catches, or the test drops the handle once the crash point reports it was reached). The test then calls `power_cut`, applies the disk model below to the data folder, and spawns a new engine on the same folder with the same `SimRig`. This extends what `sequence_resume_tests.rs` does with `spawn_at`.
+* **On the real binary (the process level).** The server built with a `sim-faults` Cargo feature reads `SKYCTL_CRASH_AT=<crash point>[:<count>]` (the Nth time it is reached) and calls `std::process::abort()` there: no destructors, no `suspended` line, as a power cut. A script restarts it on the same data folder. The rig's state must outlive the process too: with the feature, the simulators keep it in a small file in the data folder (written synchronously, test builds only). The feature is never on in the package; `scripts/smoke.sh` checks that the release binary ignores `SKYCTL_CRASH_AT`.
+
+**Crash points.** `crash_point!("run.frame.after_rename")` is a macro that compiles to nothing unless `cfg(test)` or the `sim-faults` feature is on. The names are the ids of the table above (`CP06` is `run.frame.after_rename`), listed in one file (`crates/server/src/crashpoints.rs`) so a test that names a point that no longer exists fails to compile. A test never sleeps to reach a point: it arms the point and waits (`until`) for the point's "reached" flag, then for the engine to be gone.
+
+**A power cut by time** ("after N ms") is offered only to the seeded night scenario below; every other test cuts at a named point.
+
+## The disk-level harness for the write rule
+
+Proves that a power cut at any moment of a write leaves a state that recovery reads correctly.
+
+* **A file system that records.** The run's writes go through a small trait (`create`, `write`, `sync`, `rename`, `sync_dir`, `append`, `remove`) with the real implementation over `std::fs` (beside `write_durable`, `crates/access/src/store.rs`) and a test implementation that keeps every operation in a list.
+* **The crash states.** For a list of operations, the harness makes every state a power cut could leave: for each prefix of the list, every way that the writes after the last sync of each file can be lost or cut short, and the renames after the last folder sync undone. This is the model the file system gives on Linux's ext4 with its default ordering; it is stricter than the real disk, which is the point.
+* **The check.** For each crash state, recovery runs on it and must give: a state equal to the state after some prefix of the journal lines that were synced; never a run counted twice; never a frame lost that had its line synced; no panic; a notice in words when it refuses.
+* **Cases:** `write_durable` itself (CP08, CP09); a journal append (CP10); the frame order of file, sync, rename, line (CP05, CP06); a group of short frames (CP07); an edit (CP20); `active` (CP01).
+* Lives in `crates/server/src/runstore.rs` (the run's files) with its tests in the same file, and the recording file system in `crates/access/src/store.rs` next to `write_durable` so the settings and the access store can use it too.
+
+## Property tests
+
+Seeded and repeatable (a failing seed is printed and kept as a fixed case). `proptest` as a dev-dependency (MIT or Apache-2.0: the licence check allows it), or the repository's own seeded generator if adding a crate is not wanted.
+
+1. **Every prefix replays.** For a generated run (random documents within the schema, random results per node, random edits), the journal is written; the state after each prefix of it is computed; it never fails and the counts never go down.
+2. **Snapshot equals replay.** For every prefix, the snapshot written at that point, plus the lines after it, equals the replay of the whole prefix.
+3. **Never double counted, never lost.** With a power cut at a random line and the crash states of the disk harness: the frames counted after recovery are exactly the frames with a synced `frame_accepted` line plus the adopted orphans, each once; every file of the run on the drive is either counted, or logged as not counted with a reason.
+4. **The remaining work is the same.** The plan left after recovery equals the plan left in the run that was not interrupted at the same journal line (nodes, plan lines, frames per filter), except for the frame that was being exposed.
+5. **Recovery is idempotent.** Recovering, then cutting the power again in the prologue (CP24), then recovering again, reaches the same decision.
+6. **The decision table holds.** For every step kind and every combination of check results, the decision is the one of the table in [persistent-run.md](persistent-run.md#4-the-decision-per-interrupted-step), and a decision of *carry on* never includes a move of the mount, the rotator or a cover's arm.
+7. **The night.** With a generated site, date and gap, a run whose night has ended is never carried on or resumed toward a target; a target that has set is skipped with its reason.
+
+These live with the run's pure core (the journal, the replay, the decision table: no hardware, no engine), which [plan.md](plan.md) stage 6 says can start early.
+
+## Engine tests and scenarios
+
+In `crates/server/src/engine/tests/` (a new `run_recovery_tests.rs`) and `crates/server/src/engine/scenarios/` (a new `power_cut.rs` with goldens under `crates/server/tests/golden/power_cut*/`). When the executor lives outside `engine/`, its tests go beside it, as `night.rs`'s do. During the move window ([ADR 0068](../../adr/0068-the-engine-is-split-by-moves-first.md)) nothing here touches `engine*` files without the owner's word (the owner gave it for the stopgap of decision 10 only).
+
+* For each crash point of the table: the run, the cut, the recovery, and the expected end state (counts, files, decision, the commands sent to each device). The scenario harness's ledgers (`harness.rs`, `RecMount`) prove the mount was sent nothing but a stop during the prologue.
+* `a_power_cut_between_frames_carries_on_and_numbers_continue` (CP02, mount keeps power).
+* `a_power_cut_of_the_whole_rig_waits_for_resume_and_resume_goes_to_the_target_and_centres` (CP02, mount loses tracking).
+* `a_dither_left_running_is_stopped_as_ours_after_a_crash` (CP13 with `keeps_power`), and its pair: a move with no intent of ours is left alone (ADR 0030).
+* `a_night_that_ended_during_the_gap_is_ended_and_nothing_moves` (the sky clock moved past dawn by `SimSky`'s clock offset).
+* `a_target_that_set_during_the_gap_is_skipped_and_resume_goes_to_the_next`.
+* `the_hae69c_clock_back_at_2017_is_set_before_anything_moves` (with `clock_reset`).
+* `an_untrusted_box_clock_waits_and_offers_no_go_to` (a fake clock source that says "not synchronised").
+* `the_cooler_is_brought_back_and_lights_wait_for_it` (CP17).
+* `three_restarts_without_a_frame_give_up` (the boot-loop guard).
+* `a_damaged_or_newer_run_file_is_kept_and_not_resumed`.
+* `a_user_stop_is_never_resumed` and `a_paused_run_stays_paused`.
+* `a_box_disk_that_fails_is_an_error_of_the_run`: the on-error policy decides (decision 11); a solar or planetary recording stops; the deep-sky default (not confirmed by the owner) keeps exposing and says the run can no longer be resumed.
+* `the_wheel_and_the_focuser_are_put_back_by_themselves_and_the_rotator_waits` (decision 1).
+* **The stopgap fix of risk 1** (decision 10 of the design, approved by the owner on 2026-12-20 despite the move window; the sequencer replaces it): `a_night_step_is_not_resumed_by_the_solar_plan_path`.
+
+## Browser tests
+
+In `web/e2e/` as `run-recovery.deepsky.spec.ts`, on the shared server, against a run folder that a test route puts in place: `POST /api/debug/sim-run-recovery` (only with `SKYCTL_TEST_ROUTES=1`, as the other simulator routes, [ADR 0057](../../adr/0057-the-box-never-depends-on-a-connected-client.md) item 7) loads a synthetic run folder, applies a `PowerCut` to the simulators and runs the prologue as at boot, without stopping the HTTP server. `resetSimulators` clears it.
+
+* Run state shows *Checking*, then *Carrying on* with the status-bar message (no countdown, no chip).
+* *Waiting for Resume* lists the moves in words; Resume asks first with the same list; after it, the mount goes and the run carries on.
+* *Waiting for the capture drive* turns into *Carrying on* by itself when the drive comes back.
+* *End the night* asks for each move of the End area.
+* The phone (Glance card 1) shows the headline and Resume (decision 7).
+* Map-only in Sequence: the foot bar shows the recovery headline and its buttons.
+* Every text is a key (the i18n check fails otherwise).
+
+## A night of power cuts on the real binary
+
+`scripts/sim/power-cut-night.sh`, listed in `scripts/sim/README.md`. It builds nothing; it needs the binary built with `--features sim-faults`.
+
+* A model night on the simulators: three targets, three filters, 1 s frames, a dither every 3 frames, an autofocus every 20, a flip, the end by a chosen time a few minutes away, then park.
+* A seed chooses N crash points (and the `PowerCut` options of each: mount keeps power or not, clock reset or not, drive late or not). For each, the script arms `SKYCTL_CRASH_AT`, waits for the process to end, restarts it on the same data folder, and presses Resume through the API when the status says the run waits (as a person would).
+* At the end it checks: every frame file on the drive is counted once or logged as not counted; the counts per target and filter equal the plan (or the plan minus what the night's end cut); no Go to was sent while the status said *waiting*; End ran; the run journal parses. It prints the seed so a failure can be run again.
+* Not a pull-request check (it is long): it runs on main and in the nightly run, as the other slow lanes ([development.md](../development.md#flaky-tests-the-rules)).
+
+## Definition of done for the sequencer's pull requests
+
+Persistence is built into the sequencer from its first commit, not added after. Each pull request of [plan.md](plan.md) stage 6 meets the rows that apply to it; a reviewer checks them.
+
+| Pull request | It is not done until |
+|---|---|
+| S1. The document, its schema and validation | `schema_version`; a stable id on every node; unknown kinds and fields kept through a load and a save; a test that a newer schema is refused without being changed |
+| S2. The run journal and the replay (pure, no hardware) | the journal format with checksums; replay of any prefix; the snapshot; the disk harness on every write (CP01, CP05 to CP10, CP20); property tests 1 to 3 |
+| S3. The executor, one target, `expose` and `switch_filter` | every action is a journal line written before (intents) or after (results) it happens; the crash points of its steps exist; a restart test for each; the frame order (temp file, sync, rename, line); the solar plan path leaves its recordings alone |
+| S4. The recovery prologue | the cause table; the checks; the decision table for every step kind built so far; *carry on* never moves the mount (tested on the scenario ledgers); property tests 4 to 6; the boot-loop guard; Run state's recovery states with their keys |
+| S5. Slew, centre, solve, park, flip, dither | `motion_intent` and `motion_done` around every move; the stop of a move left running; the flip's lines; their crash points (CP12, CP13, CP16, CP22) |
+| S6. Triggers (dither, autofocus, flip, reconnect) | trigger memory in the journal; a restart keeps it (an "autofocus after 1 degree" keeps its reference) |
+| S7. The night's limits | the night re-evaluated at recovery (dawn, a set target, the meridian), property test 7 |
+| S8. The editor (edits while running, undo) | every edit is a journal line; CP20 |
+| Every one | `docs/project/deep-sky/panels.md` updated in the same pull request; any new crash point in `crashpoints.rs` with a test; the hardware-checklist rows that it adds |
+
+## What only real hardware can show
+
+For `docs/project/hardware-checklist.md` (a section "A run after a power cut"), each with the device and what to write down:
+
+* **The box's disk keeps what it synced.** Pull the power of a Pi with its SD card (and with a USB SSD as the system disk) during a run, ten times: the run journal parses and holds the last synced line. Some SD cards say a write is done before it is. Measure the time of one sync (typical and worst) on the owner's card.
+* **The capture drive after a power cut.** exFAT and ext4 drives: does Linux mount it again by itself, read-only, or only after a check; how long until it is writable; is the last FITS short.
+* **The clock.** A Pi 4 (no clock), a Pi 5 without and with the clock battery, a mini PC: what time the box has after a power cut with no internet, and how long a time server takes over the owner's phone hotspot.
+* **Each mount after its power comes back** (ZWO AM3, HAE69C, CEM70, OnStep, Sky-Watcher): does it keep its position; tracking on or off; parked or not; its clock (the HAE69C at 2017 is known); does it believe it is at home.
+* **A pad move when the computer dies.** On each mount: start a pad move at the slowest speed, pull the Pi's power: does the mount stop by itself, and after how long. This says how much decision 6 of the design matters.
+* **A computer that dies while the mount keeps power**: does the mount track on (and stop at its limit: the AM3 about 19 minutes past the meridian).
+* **The camera after a power cut**: the cooler's state and how long it takes to reach its target again (the owner's cooled camera); whether a camera with its own supply keeps its cooler on.
+* **The filter wheel**: keeps its slot, or turns to its first at power on (a ZWO EFW is reported to turn at power on: to check).
+* **The focuser**: keeps its count (the EAF is powered from the camera's hub, so it loses power with the camera).
+* **The time from power back to *Checking* and to the first frame**, written down for the manual.
