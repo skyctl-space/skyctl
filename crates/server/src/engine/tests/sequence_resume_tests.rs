@@ -478,3 +478,49 @@ async fn pause_and_resume_keep_the_name_and_the_counter() {
     assert_eq!((after.1["resumed_after"].clone(), after.1["name"].clone()), (json!("pause"), json!("pausable")));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A single take (frames, no interval): what a night plan's step is to the engine, and what a solar `seq` is.
+fn a_single_take_plan(name: &str, alive_ago_s: u64) -> crate::seqplan::Plan {
+    let now = unix_now();
+    crate::seqplan::Plan {
+        version: crate::seqplan::new_version(),
+        spec: ResumeSpec::Bursts { name: Some(name.into()), frames: Some(1_000_000), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, filter: None },
+        lanes_dir: None, burst_no: 0, bursts_total: None, started_unix: now - 600, last_burst_unix: now - alive_ago_s, alive_unix: now - alive_ago_s, resumes: vec![],
+    }
+}
+
+/// The bug of the design review (ADR 0034 amendment): a night plan's step was taken again from frame 1 after a restart, so frames were counted twice,
+/// and none of the night's rules came with it. Now the mark `night.run` says the plan on file is a night's: it is dropped, nothing is taken, a notice says so.
+#[tokio::test]
+async fn a_restart_in_a_night_plan_step_does_not_take_the_step_again() {
+    let (h, dir) = engine_in("night-restart", |d| {
+        let cfg = d.join("cfg.json");
+        crate::seqplan::save(&crate::seqplan::path(&cfg), &a_single_take_plan("night_L", 20)).unwrap();
+        std::fs::write(crate::seqplan::night_mark(&cfg), b"night\n").unwrap();
+    });
+    open(&h).await;
+    until(&h, 15.0, "the notice", |s| s.notices.iter().any(|n| n.key.as_deref() == Some("notice.night_plan_interrupted_by_restart"))).await;
+    assert!(h.status.borrow().capture.resume_pending.is_none(), "no resume was pending");
+    assert_eq!(h.status.borrow().capture.state, "idle");
+    assert!(plan_on_file(&dir).is_none() && !crate::seqplan::path(&dir.join("cfg.json")).exists(), "the recording plan is gone");
+    assert!(!crate::seqplan::night_mark(&dir.join("cfg.json")).exists(), "the mark is gone: the next start is clean");
+    // a recording made after that is an ordinary one again
+    start(&h, || Command::CaptureBursts { name: Some("after".into()), frames: Some(2), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, filter: None }).await;
+    until(&h, 30.0, "taken", |s| s.capture.state == "idle" && s.capture.last_file.is_some()).await;
+    assert!(h.status.borrow().capture.last_resume.is_none(), "nothing was resumed");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The same single take with no mark (a solar sequence) is resumed as before: a night's rule must not change the solar product.
+#[tokio::test]
+async fn a_restart_in_a_plain_single_take_still_takes_it_again() {
+    let (h, dir) = engine_in("single-restart", |d| {
+        crate::seqplan::save(&crate::seqplan::path(&d.join("cfg.json")), &a_single_take_plan("solarseq", 20)).unwrap();
+    });
+    open(&h).await;
+    until(&h, 30.0, "resumed", |s| s.capture.last_resume.as_ref().is_some_and(|l| l.after == "restart")).await;
+    assert!(!h.status.borrow().notices.iter().any(|n| n.key.as_deref() == Some("notice.night_plan_interrupted_by_restart")));
+    h.call(Command::CaptureStop).await.unwrap();
+    until(&h, 20.0, "stopped", |s| s.capture.state == "idle").await;
+    let _ = std::fs::remove_dir_all(&dir);
+}
