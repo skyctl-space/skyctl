@@ -12,9 +12,13 @@ pub mod flip;
 pub mod focus;
 pub mod guiding;
 pub mod lunar;
+pub mod guidelog;
 pub mod simguide;
 pub mod solar;
+pub mod starcal;
+pub mod stardither;
 pub mod starguide;
+pub mod starwatch;
 pub mod tracker;
 
 pub use guiding::{plan_move, move_limit_px, CalAction, CalCause, CalEvent, CalFailure, CalNoRetry, CalRetryReason, CalField, CalReport, Calibration, Calibrator, DeadReckoning, DriftModel, GuideBoost, GuideCommand, GuideParams, Guider};
