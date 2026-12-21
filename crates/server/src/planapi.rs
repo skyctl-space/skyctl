@@ -122,7 +122,7 @@ async fn resolve_object(st: &AppState, id: &str) -> Result<Object, Response> {
 }
 
 /// Makes every target's object copy the server's own: the copy kept in the stored plan when the id is the same, else resolved now.
-async fn fill_objects(st: &AppState, stored: Option<&Form>, form: &mut Form) -> Result<(), Response> {
+pub(crate) async fn fill_objects(st: &AppState, stored: Option<&Form>, form: &mut Form) -> Result<(), Response> {
     let mut known: HashMap<String, Object> = HashMap::new();
     for t in stored.into_iter().flat_map(|f| &f.targets) {
         known.entry(t.object.id.clone()).or_insert_with(|| t.object.clone());

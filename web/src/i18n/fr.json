@@ -5411,5 +5411,13 @@
   "plan.run.chip": "Exécution : {plan}",
   "plan.run.chip_target": "Exécution : {n} sur {total}, {target}",
   "plan.run.chip_label": "{text}. {state}",
-  "plan.run.status_bar": "{plan} : cible {n} sur {total}. {state}"
+  "plan.run.status_bar": "{plan} : cible {n} sur {total}. {state}",
+  "srv.error.run.not_running": "cette exécution n'est pas en cours",
+  "srv.error.run.edit_stale": "le plan a changé depuis que vous l'avez ouvert : relisez-le",
+  "srv.error.run.bad_edit": "cette modification est impossible : {why}",
+  "srv.error.run.edit_targets_only": "seules les cibles se modifient pendant une exécution",
+  "srv.error.run.edit_running_step": "{target} est en cours ou déjà commencée : on ne peut ni la changer, ni la déplacer, ni la retirer",
+  "srv.error.run.undo_not_newest": "seule la dernière modification peut être annulée",
+  "srv.error.run.nothing_to_undo": "il n'y a aucune modification à annuler",
+  "srv.error.run.undo_blocked": "la modification ne peut plus être annulée : {target} a commencé depuis"
 }

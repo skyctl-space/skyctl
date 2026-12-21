@@ -51,6 +51,10 @@ pub mod points {
     /// S6 part 2: a run is taken up again (`resumed` line), before the line and after it, synced. Tested in `runresume.rs` (not in `ALL`).
     pub const RESUME_BEFORE_LINE: &str = "run.resume.before_line";
     pub const RESUME_AFTER_LINE: &str = "run.resume.after_line";
+    /// S6 part 3: an edit or an undo of a running plan: the journal line is written first, the plan file after it. Tested in `runedit.rs` (not in `ALL`).
+    pub const EDIT_BEFORE_LINE: &str = "run.edit.before_line";
+    pub const EDIT_AFTER_LINE: &str = "run.edit.after_line";
+    pub const EDIT_AFTER_PLAN: &str = "run.edit.after_plan";
     pub const MOTION_BEFORE_DONE: &str = "run.motion.before_done";
     /// S5, the meridian flip (CP16): a stage's line is written and the flip goes on.
     pub const FLIP_AFTER_STAGE: &str = "run.flip.after_stage";

@@ -770,5 +770,13 @@
   "error.run.plan_changed": "the plan was changed since the run started: the run cannot be taken up again",
   "error.run.journal_failed": "the run's journal could not be written: it was not taken up",
   "error.run.confirm_the_moves": "Resume will move: {moves}. Say confirm to go on",
-  "run.resumed": "The run goes on ({how})"
+  "run.resumed": "The run goes on ({how})",
+  "error.run.not_running": "this run is not running now",
+  "error.run.edit_stale": "the plan was changed since you opened it: read it again",
+  "error.run.bad_edit": "this edit cannot be made: {why}",
+  "error.run.edit_targets_only": "only the targets are edited while a run lives",
+  "error.run.edit_running_step": "{target} is running or was begun: it cannot be changed, moved or removed",
+  "error.run.undo_not_newest": "only the newest edit can be undone",
+  "error.run.nothing_to_undo": "there is no edit to undo",
+  "error.run.undo_blocked": "the edit cannot be undone now: {target} was begun since"
 }
