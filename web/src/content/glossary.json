@@ -383,5 +383,20 @@
     "id": "focus-assist",
     "term": "Focus assist",
     "short": "A switch on the deep-sky Monitor that puts the HFR and the number of stars of the last finished frame on the picture, with a short trend of the last 20 frames. It takes no extra exposure. It is not the Sun and Moon focus assist of the solar screen, which measures surface texture and is no use on stars."
+  },
+  {
+    "id": "hotspot",
+    "term": "Hotspot",
+    "short": "The box's own Wi-Fi network. A phone or tablet joins it directly, with no router in between. A phone on it reaches only the box, not the internet."
+  },
+  {
+    "id": "base-station",
+    "term": "Base station",
+    "short": "The Wi-Fi network the box joins: your home router, or the Personal Hotspot of a phone."
+  },
+  {
+    "id": "fixed-address",
+    "term": "Fixed address",
+    "short": "A number the box keeps on one Wi-Fi network instead of taking whichever the network hands out. On a phone's Personal Hotspot it is the way to find the box, because its name often does not work there."
   }
 ]

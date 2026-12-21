@@ -22,6 +22,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 **Barlow**
 :   A lens that lengthens the focal length, for example 2x. The real factor grows with the distance behind it to the camera.
 
+**Base station**
+:   The Wi-Fi network the box joins: your home router, or the Personal Hotspot of a phone.
+
 **Binning**
 :   The camera adds up neighbouring pixels (2×2, 4×4) into one: a smaller picture, more light in each pixel, a higher frame rate. A ZWO colour camera keeps its colour (it bins pixels of the same colour); darks and flats must be retaken.
 
@@ -76,6 +79,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 **Filter wheel**
 :   A motorised wheel of filters in front of the camera. A recording or each HDR lane can name its filter: the wheel turns to it before the first frame, and a flat is taken, and used, per filter.
 
+**Fixed address**
+:   A number the box keeps on one Wi-Fi network instead of taking whichever the network hands out. On a phone's Personal Hotspot it is the way to find the box, because its name often does not work there.
+
 **Flat**
 :   A frame of an evenly lit surface. It records vignetting and dust shadows so they can be divided out.
 
@@ -120,6 +126,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 
 **Histogram**
 :   A chart of how many pixels sit at each brightness: dark on the left, bright on the right.
+
+**Hotspot**
+:   The box's own Wi-Fi network. A phone or tablet joins it directly, with no router in between. A phone on it reaches only the box, not the internet.
 
 **Image scale**
 :   How much sky each pixel covers, in arcseconds. It follows from the focal length, any Barlow and the pixel size.

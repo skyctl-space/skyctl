@@ -40,7 +40,7 @@ const sequence = async (page: Page) => {
 }
 /** The small i beside a glossary word opens its one sentence. */
 const readsTerm = async (page: Page, scope: ReturnType<typeof panel>, term: string, text: RegExp) => {
-  await scope.getByRole('button', { name: `What is ${term}?` }).click()
+  await scope.getByRole('button', { name: `What is ${term}?`, exact: true }).first().click() // a panel can hold the same term twice (the Focus panel names HFR twice): the first one reads it
   await expect(page.getByRole('dialog', { name: term })).toContainText(text)
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog', { name: term })).toHaveCount(0)

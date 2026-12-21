@@ -144,6 +144,8 @@ export interface Status {
   notices?: Notice[]
   /** Whether the box has a password (`open`: none, everyone is an Admin); `reminder` drives the chip and the gear's dot (ADR 0064). */
   access?: { mode: 'open' | 'password'; reminder: boolean; /** the box's password file could not be read: it refuses every sign-in and only a reset code recovers it */ locked?: boolean; /** many wrong tries from many addresses: sign-in is paced for everyone who is not signed in yet */ throttled?: boolean; /** the old SKYCTL_PASSWORD line is still in /etc/default/skyctl */ env_password_left?: boolean }
+  /** The box's Wi-Fi as the helper's state files say it (absent where Wi-Fi cannot be managed from here): what the status bar and the Settings list need every second (ADR 0081). */
+  wifi?: { mode: 'client' | 'hotspot' | 'both' | 'off'; ssid: string | null; hotspot_ssid: string | null; hotspot: { rescue: boolean; seconds_left: number | null } | null; trial: { id: string; seconds_left: number; summary: string } | null; last: { kind: string; by: string } | null } | null
   /** A pairing code that is waiting, for the live "Phone connected" on the Add a device page (ADR 0065). */
   pairing?: { id: string; state: 'waiting' | 'used' | 'expired' | 'burned' } | null
   /** The filter plan of a night (several filters in turn): the step it is in and how far it is. */

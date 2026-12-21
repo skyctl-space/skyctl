@@ -1,6 +1,22 @@
 # Field networking
 
-Out in a field there may be no Wi-Fi. `skyctl-hotspot` turns the Pi into a Wi-Fi hotspot that your phone joins directly.
+## In the app: Settings, Wi-Fi
+
+Open the gear in the header, then **Wi-Fi** (or **More**, the **Setup** group, **Wi-Fi**, then *Open the Wi-Fi settings*). It is for the Admin: with a password set, sign in first. It needs the Wi-Fi helper that the package installs; on a box without it the page says *Not available here* and changes nothing.
+
+- **What the Wi-Fi does**: *Join a network*, *Hotspot only*, *Both at once* (a Raspberry Pi only, on its one built-in radio; greyed with its reason elsewhere) or *Off*.
+- **Network connection**: type the network's name or *Scan for networks* and pick one, give its password (write-only: the box saves it and never shows it again) and, if its name does not work (a phone's Personal Hotspot), choose a **Fixed** address with its gateway and DNS servers.
+- **Hotspot**: its name, its password (*Show the password* asks the box, shows it with a QR code that joins it, and is recorded in the audit log; *New password* makes another), *When it starts* (only when you turn it on, at start-up, or when no known Wi-Fi is found), and *Turn on for* 30 minutes, 1 hour, 4 hours or until you turn it off, with the countdown, *Add 30 minutes* and *Turn off now*. A phone on the hotspot reaches only the box: it keeps using mobile data for the internet and may say *No Internet Connection*; that is expected.
+- **Advanced**: the **country** (the hotspot stays greyed until it is set), the time to press Keep (2, 5 or 10 minutes), the rescue hotspot and *Unblock the radio*.
+
+Every change is a draft until **Apply**. Apply first says what will change and **where to find the box afterwards** (for example *Join SkyCtl-Aleph1 and open http://10.42.0.1*), then *Apply and keep for 5 minutes*. A banner on the page and a message in the status bar count down: press **Keep** to make the change permanent, or **Go back now**. If nobody presses Keep in time, or the box restarts first, it goes back to the Wi-Fi settings that worked by itself, so a mistake cannot lock you out. While a trial waits, every other Wi-Fi change is greyed. During a recording every change is greyed too (a network change could cut the page's own path); only Keep, Go back, *Turn off now* and *Add 30 minutes* still work.
+
+!!! note "Status"
+    The page is tested on the Wi-Fi simulator and in a desktop browser. It has not been tried on a real Pi and a real phone yet.
+
+## The older command, `skyctl-hotspot`
+
+It stays in the package for now and is removed in the release that ships the page above. Out in a field there may be no Wi-Fi. `skyctl-hotspot` turns the Pi into a Wi-Fi hotspot that your phone joins directly.
 
 **With one Wi-Fi radio** (the Pi's built-in one): while the hotspot is on, the Pi is *not* on your home network (and an ssh session over Wi-Fi ends). That is why `up` needs `--yes` and switches back by itself after a time limit unless you ask it to stay.
 

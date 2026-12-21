@@ -81,7 +81,7 @@ function InviteCard({ address }: { address: string | null }) {
 }
 
 /** A QR code that opens `text` on the phone: behind a button where the theme is a night one (a bright square beside dark-adapted eyes is a choice). */
-function QrBlock({ text, label, id }: { text: string; label: string; id: string }) {
+export function QrBlock({ text, label, id }: { text: string; label: string; id: string }) {
   const night = document.documentElement.dataset.theme !== 'day'
   const [bright, setBright] = useState(!night)
   return bright

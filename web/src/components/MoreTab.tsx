@@ -2,6 +2,7 @@ import { ReactNode, useEffect, useState } from 'react'
 import { t } from '../i18n'
 import { GONE_FROM_MORE, MOVED_TO_SETTINGS } from '../boxsettings/moved'
 import { Status } from '../api'
+import { openSettings } from '../boxsettings/route'
 import { Disclosure, ErrorLine, useAction } from './ui'
 import { Stacking, stackSummary, useStackInfo } from './Stacking'
 import { SequenceSettings } from './SequenceSettings'
@@ -55,6 +56,12 @@ export function MoreTab({ status, focus, openFiles, openOptics, opticsOpen }: { 
       {item('optics', t('moretab.optical_setup'), (o?.setup?.active ? `${o.setup.active}${o.setup.modified ? ' (modified)' : ''} · ` : '') + (o && differs(o) ? t('moretab.size_check_suggests_suggested_multiplier', { suggested_multiplier: o.suggested_multiplier!.toFixed(2), focal_multiplier: o.focal_multiplier }) : mismatch ? t('moretab.check_radius') : o?.focal_length_mm ? `${o.focal_multiplier !== 1 ? t('moretab.focal_with_multiplier', { effective: Math.round(o.focal_length_mm * o.focal_multiplier), focal: o.focal_length_mm, multiplier: o.focal_multiplier }) : `${o.focal_length_mm} mm`}${o.scale_arcsec_per_px ? t('moretab.scale_arcsec_per_px_px', { scale_arcsec_per_px: o.scale_arcsec_per_px.toFixed(2) }) : ''}` : t('moretab.not_set')), <OpticsSettings status={status} openOptics={openOptics} opticsOpen={opticsOpen} />)}
       {item('stacking', t('moretab.stacking'), stackSummary(stackInfo), <Stacking info={stackInfo} status={status} reload={reloadStack} onOpenFiles={() => openFiles('stacks')} />)}
       {item('platesolve', t('moretab.plate_solving'), status?.solver ? (status.solver.download.running ? t('moretab.downloading_value', { value: Math.round(100 * status.solver.download.bytes_done / Math.max(1, status.solver.download.bytes_total)) }) : status.solver.ready ? 'ready' : status.solver.program ? t('moretab.needs_index_files') : t('moretab.solver_not_installed')) : '', <PlateSolveSettings status={status} />)}
+      {item('wifi', t('moretab.wifi'), status?.wifi ? (status.wifi.trial ? t('moretab.wifi_summary_trial') : status.wifi.hotspot ? t('moretab.wifi_summary_hotspot') : status.wifi.ssid ? t('moretab.wifi_summary_network', { ssid: status.wifi.ssid }) : t('moretab.wifi_summary_none')) : t('moretab.wifi_summary_unavailable'), (
+        <>
+          <p className="hint-text">{t('moretab.wifi_body')}</p>
+          <div className="btnrow"><button type="button" className="wide" data-testid="more-wifi-open" onClick={() => openSettings('wifi')}>{t('moretab.wifi_open')}</button></div>
+        </>
+      ))}
       <p className="hint-text more-box-hint" data-testid="more-box-hint">{t('moretab.box_settings_hint')}</p>
     </>
   )
