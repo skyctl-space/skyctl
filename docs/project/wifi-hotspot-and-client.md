@@ -298,7 +298,7 @@ open `http://<the fixed address>`"), computed by the server from the plan. Then 
    `autoconnect no` during the trial.
 3. The server reads the trial state and reports it (`GET /api/wifi`, `status.wifi.trial`): the status-bar message and the section's bar.
 4. **Keep** (`POST /api/wifi/confirm {trial_id}`) from any device that reaches the box: the helper checks that the planned connections
-   are up (else it answers `not_up`, and the page offers *Keep anyway*), stops the revert timer, sets each profile's autoconnect to its
+   are up (else it answers `not_up`, and the page offers *Keep anyway*) (built 2026-12-21: the page sends `{trial_id, force: true}`, the server forwards `force` to the helper, which then skips only that check; the change keeps waiting after a `not_up`), stops the revert timer, sets each profile's autoconnect to its
    planned value and makes this the new LKG.
 5. **No Keep** within the window: the timer runs the helper's `revert`: the LKG keyfiles are put back, the trial's new profiles are
    deleted (and a same-radio `ap0` it created is removed), NetworkManager reloads, the remembered connections are brought up. A journal

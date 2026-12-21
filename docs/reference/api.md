@@ -217,7 +217,7 @@ The app never changes the network itself: each route below writes one request fi
 | POST | `/api/wifi/scan` | `security` | → `{networks: [{ssid, signal, security, channel, freq}]}` (names made safe text) |
 | POST | `/api/wifi/plan` | `security` | `{plan}` → `{find_me: [{kind, ssid, address}], confirm_minutes}`; changes nothing |
 | POST | `/api/wifi/apply` | `security` | `{plan}` → `{changed, trial: {id, seconds_left}|null, find_me}`; goes back by itself unless kept |
-| POST | `/api/wifi/confirm` | `security` | `{trial_id?}` → `{kept: true}` (Keep) |
+| POST | `/api/wifi/confirm` | `security` | `{trial_id?, force?}` → `{kept: true}` (Keep); 409 `error.wifi.not_up` while a planned connection is not up, and `force: true` (Keep anyway) keeps it regardless |
 | POST | `/api/wifi/revert` | `security` | → `{reverted, by}` (Go back) |
 | POST | `/api/wifi/hotspot/on` / `off` / `extend` | `security` | `{minutes?}` (1 to 1440) |
 | POST | `/api/wifi/password` | `security` | `{password?}`; without one the answer carries the made password once |

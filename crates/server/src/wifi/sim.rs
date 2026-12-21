@@ -8,6 +8,8 @@ use skyctl_wifi_helper::model::{Plan, StartRule};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+/// A network name the simulator never joins: Keep says `not_up` until it is forced.
+pub const SIM_UNREACHABLE: &str = "Sim Unreachable";
 pub const SIM_PASSWORD: &str = "sim-not-a-real-password";
 
 #[derive(Clone, Default)]
@@ -168,6 +170,11 @@ impl Backend for Sim {
                 if body["trial_id"].as_str().is_some_and(|id| id != t.id) {
                     s.trial = Some(t);
                     return Err(fail("no_trial", "that change is not the one waiting"));
+                }
+                // the simulator's one network that never comes up, so the page's Keep anyway can be tried
+                if s.cfg.ssid.as_deref() == Some(SIM_UNREACHABLE) && body["force"].as_bool() != Some(true) {
+                    s.trial = Some(t);
+                    return Err(fail("not_up", "the network is not up yet"));
                 }
                 s.last = Some(("kept".into(), "person".into()));
                 Ok(json!({"ok": true, "kept": true}))

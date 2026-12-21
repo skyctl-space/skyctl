@@ -5388,6 +5388,8 @@
   "wifi.hotspot_title": "Hotspot",
   "wifi.intro": "The Wi-Fi of this box: the network it joins and its own hotspot. A change goes back by itself after a few minutes unless you press Keep, so a mistake cannot lock you out.",
   "wifi.keep": "Keep",
+  "wifi.keep_anyway": "Keep anyway",
+  "wifi.keep_anyway_hint": "The box could not confirm that the new network is up. Keep it anyway only if you can still reach the box; otherwise do nothing and it goes back by itself.",
   "wifi.keep_hint": "If you cannot reach the box after the change, do nothing: it goes back by itself.",
   "wifi.keep_question": "Keep these Wi-Fi settings? Going back in {minutes}:{seconds}.",
   "wifi.loading": "Reading the Wi-Fi of the box…",

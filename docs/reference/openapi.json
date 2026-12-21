@@ -16930,7 +16930,7 @@
     },
     "/api/wifi/confirm": {
       "post": {
-        "description": "Body `{trial_id?}`. Answers `{kept: true}`. 409 `error.wifi.no_trial` when nothing waits, or the time has passed and the box went back. Allowed during a recording. Admin only and audited.",
+        "description": "Body `{trial_id?, force?}`. Answers `{kept: true}`. 409 `error.wifi.no_trial` when nothing waits, or the time has passed and the box went back; 409 `error.wifi.not_up` when a planned connection is not up yet (the change keeps waiting; the page then offers Keep anyway, which sends `force: true`). Allowed during a recording. Admin only and audited.",
         "operationId": "post_api_wifi_confirm",
         "requestBody": {
           "content": {

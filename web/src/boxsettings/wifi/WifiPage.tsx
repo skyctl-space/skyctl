@@ -103,6 +103,8 @@ export function WifiPage({ c }: { c: Ctx }) {
   const [draft, setDraft] = useState<Draft | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
+  // the box said the planned network is not up: the page then offers Keep anyway, for this change only
+  const [notUp, setNotUp] = useState<string | null>(null)
   const [scan, setScan] = useState<ScanRow[] | null>(null)
   const [review, setReview] = useState<{ find: FindMe[]; minutes: number } | null>(null)
   const [secret, setSecret] = useState<{ ssid: string; password: string; qr?: string; fresh?: boolean } | null>(null)
@@ -138,9 +140,12 @@ export function WifiPage({ c }: { c: Ctx }) {
   /** One action: its error says why, its success reads the box again. */
   const act = async (name: string, f: () => Promise<WifiResult>, after?: (r: WifiResult) => void, resetDraft = false) => {
     setBusy(name); setErr(null)
+    if (name !== 'keep') setNotUp(null)
     const r = await f()
     if (!alive.current) return
     setBusy(null)
+    if (name === 'keep' && !r.ok && r.status === 409 && r.data.key === 'error.wifi.not_up') setNotUp(trial?.id ?? '')
+    else if (name === 'keep') setNotUp(null)
     if (!r.ok) setErr(r.status === 0 ? t('wifi.no_answer') : r.message ?? t('wifi.no_answer'))
     else after?.(r)
     await load(resetDraft && r.ok)
@@ -210,8 +215,10 @@ export function WifiPage({ c }: { c: Ctx }) {
       {trial && (
         <div className="needs" role="alert" data-testid="wifi-trial">
           <p><b>{t('wifi.keep_question', clock(trial.seconds_left))}</b> {t('wifi.keep_hint')}</p>
+          {notUp === trial.id && <p className="hint-text" role="note" data-testid="wifi-not-up">{t('wifi.keep_anyway_hint')}</p>}
           <div className="btnrow">
             <button type="button" className="primary" data-testid="wifi-keep" disabled={busy != null} onClick={() => void act('keep', () => wifiPost('confirm', { trial_id: trial.id }), undefined, true)}>{t('wifi.keep')}</button>
+            {notUp === trial.id && <button type="button" data-testid="wifi-keep-anyway" disabled={busy != null} onClick={() => void act('keep', () => wifiPost('confirm', { trial_id: trial.id, force: true }), undefined, true)}>{t('wifi.keep_anyway')}</button>}
             <button type="button" data-testid="wifi-revert" disabled={busy != null} onClick={() => void act('revert', () => wifiPost('revert'), undefined, true)}>{t('wifi.go_back_now')}</button>
           </div>
         </div>
