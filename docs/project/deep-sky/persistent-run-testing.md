@@ -1,6 +1,6 @@
 # A run that survives a power cut: how the tests and the simulators prove it
 
-The test and mocking plan for [persistent-run.md](persistent-run.md) across the backend. **Nothing here is built.** All of it runs without hardware, except the last section. The rules of [development.md](../development.md#flaky-tests-the-rules) hold everywhere: tests wait for conditions, never for times; engine tests that play on the wall clock take `real_time_turn()`; a crash point is a named place in the code, never a sleep.
+The test and mocking plan for [persistent-run.md](persistent-run.md) across the backend. **Built so far: the document, the run folder, the journal and the replay (S1, and the pure core of S2; see "What is built" below).** All of it runs without hardware, except the last section. The rules of [development.md](../development.md#flaky-tests-the-rules) hold everywhere: tests wait for conditions, never for times; engine tests that play on the wall clock take `real_time_turn()`; a crash point is a named place in the code, never a sleep.
 
 The tests of pre-authorised recovery and of the deadlines of every wait (crash points CP25 to CP29, a clock the test controls) are in [unattended-nights.md](unattended-nights.md#the-tests), and those of the alerts in [notifications.md](notifications.md#tests) (decided 2026-12-20).
 
@@ -149,8 +149,8 @@ Persistence is built into the sequencer from its first commit, not added after. 
 
 | Pull request | It is not done until |
 |---|---|
-| S1. The document, its schema and validation | `schema_version`; a stable id on every node; unknown kinds and fields kept through a load and a save; a test that a newer schema is refused without being changed |
-| S2. The run journal and the replay (pure, no hardware) | the journal format with checksums; replay of any prefix; the snapshot; the disk harness on every write (CP01, CP05 to CP10, CP20); property tests 1 to 3 |
+| S1. The document, its schema and validation (**done**, `rundoc.rs`) | `schema_version`; a stable id on every node; unknown kinds and fields kept through a load and a save; a test that a newer schema is refused without being changed |
+| S2. The run journal and the replay (pure, no hardware) (**partly done**, `runstore.rs`: see below) | the journal format with checksums; replay of any prefix; the snapshot; the disk harness on every write (CP01, CP05 to CP10, CP20); property tests 1 to 3 |
 | S3. The executor, one target, `expose` and `switch_filter` | every action is a journal line written before (intents) or after (results) it happens; the crash points of its steps exist; a restart test for each; the frame order (temp file, sync, rename, line); the solar plan path leaves its recordings alone |
 | S4. The recovery prologue | the cause table; the checks; the decision table for every step kind built so far; *carry on* never moves the mount (tested on the scenario ledgers); property tests 4 to 6; the boot-loop guard; Run state's recovery states with their keys |
 | S5. Slew, centre, solve, park, flip, dither | `motion_intent` and `motion_done` around every move; the stop of a move left running; the flip's lines; their crash points (CP12, CP13, CP16, CP22) |
@@ -158,6 +158,13 @@ Persistence is built into the sequencer from its first commit, not added after. 
 | S7. The night's limits | the night re-evaluated at recovery (dawn, a set target, the meridian), property test 7 |
 | S8. The editor (edits while running, undo) | every edit is a journal line; CP20 |
 | Every one | `docs/project/deep-sky/panels.md` updated in the same pull request; any new crash point in `crashpoints.rs` with a test; the hardware-checklist rows that it adds |
+
+## What is built (PR S1)
+
+* **S1, done.** `crates/server/src/rundoc.rs`: the document (`schema_version` 1, areas, a stable `id` on every node, `ensure_ids`, a JSON Schema from the types), unknown node kinds and unknown fields kept through a load and a save (tested on a document with a kind from the future), a newer schema refused by `parse` and the file never rewritten, `validate` (a node with no id, a duplicate id and an unknown kind block Start; the document still loads and saves).
+* **S2, the pure core, done:** `crates/server/src/runstore.rs`: the run folder (`<state dir>/runs/<run>/` with `active`, `document.json`, `run.state`, `run.journal`), the journal format (`{json}#{crc32}` per line, `n` counting up, a half-written last line dropped at every byte, a bad line elsewhere or a gap is damage and the file is left alone), `Sync::Now` and `Sync::Later` for the groups of short frames, the replay (`RunState`, a frame file counted once), the snapshot plus the lines after it equal the replay, and `load_active` (a newer or damaged document or journal refuses the run, never panics, never writes). Property tests 1 and 2, and 3 for the process-level cut (the seeds are fixed; a failure names its seed).
+* **Crash points** in `crates/server/src/crashpoints.rs` (`crash_point!` compiles to nothing in the package; the `sim-faults` feature adds `SKYCTL_CRASH_AT=<name>[:<count>]`, which aborts the process): `run.start.before_run_started` (CP01), `run.active.before_rename` and `.after_rename` (CP01), `run.document.before_rename` and `.after_rename` (CP20), `run.state.before_rename` and `.after_rename` (CP08, CP09), `run.journal.mid_line`, `.before_sync` and `.after_sync` (CP10). One test cuts the whole script at every point at every visit and checks: the run loads, no accepted frame is lost, none counted twice, the snapshot and the replay agree, numbering continues.
+* **What remains of S2:** the recording file system and the disk harness (the crash states of unsynced writes and un-synced renames: the tests above model a process cut, where what was written stays), the `frame_accepted` order of file, sync, rename, line (CP05 to CP07, S3), the retention of 30 runs or 50 MB, and the `scripts/smoke.sh` check that the release binary ignores `SKYCTL_CRASH_AT`. **S3 onwards** is untouched: no executor, no recovery prologue, no route, nothing calls these modules yet (they are `allow(dead_code)` until S3).
 
 ## What only real hardware can show
 
