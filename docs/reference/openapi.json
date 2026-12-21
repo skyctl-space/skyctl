@@ -15262,6 +15262,49 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/run/{id}/frames": {
+      "get": {
+        "description": "`:id` is a run id or `active` (the run on the status). One record per frame the run's journal counted, in its order: `file`, `node`, `filter`, `t` (the frame's `DATE-OBS`, UTC), `exposure_s`, `temp_c`, `hfr_px`, `fwhm_px` (null with no stars), `stars`, `guide_rms_arcsec` (null: the guider's log is not tied to a frame yet). The records are measured from the frames' files at the first request, six at a time, and kept in the run's folder (`frames.jsonl`); `pending` is how many are still to do, so ask again until it is 0. Moves nothing. `404` with no such run.",
+        "operationId": "get_api_run_id_frames",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Image history: the radius of the stars, their count, the exposure, the sensor temperature and the time of every frame of a run.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
     "/api/run/{id}/resume": {
       "post": {
         "description": "Body `{confirm?}`. The run must be the active one and wait for Resume (`status.run_recovery.phase` `waiting_for_resume`, `will_move` lists what has to move). While something has to move the body must say `{\"confirm\": true}`, otherwise `409 error.run.confirm_the_moves` with `will_move`. The executor then takes the run up again from its journal (a `resumed` line, `by` `person`): it asks only for the frames not yet counted, goes to the target in hand through the server's Go to (the Sun guard and the limits hold), centres, and carries on. `404` no such run or plan; `409` the run does not wait, the plan was changed since the run started (`error.run.plan_changed`), another run or a night plan is on. Answers `{run_id, plan_id, how, targets, frames_left}`. A run that has nothing to move is taken up again by itself after a restart (`how` `carry_on`), without this route.",

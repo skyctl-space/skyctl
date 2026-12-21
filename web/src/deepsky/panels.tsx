@@ -5,6 +5,7 @@ import { liveView, runState, targetForm } from './real'
 import { calibration, cameraExtras, cover, devices, optics } from './devices'
 import { audit, diagnostics, journal, mountLog } from './logs'
 import { focus } from './focus'
+import { imageHistory } from './history'
 import { framing } from './framing'
 import { mount, rotator } from './mount'
 import { PlanBar } from './plan/PlanBar'
@@ -35,7 +36,7 @@ export function registerDeepSkyPanels() {
   panel('run_state', 'run', [{ workspace: 'monitor', order: 20, defaultDock: { '*': { region: 'right' } } }, { workspace: 'sequence', order: 30, defaultDock: { '*': { region: 'right' } } }], { kind: 'glance', order: 1 }, { canHide: false, ...runState })
   panel('guiding', 'monitor', [{ workspace: 'monitor', order: 30, defaultDock: { '*': { region: 'right' } } }, { workspace: 'equipment', order: 60, defaultDock: { '*': 'hidden' } }], { kind: 'glance', order: 3 }, { data: { status: ['guide_camera.*'] }, render: (c) => <GuidingSoon phone={c.phone} status={c.status} /> })
   panel('flip', 'sequence', [{ workspace: 'monitor', order: 40, defaultDock: { '*': { region: 'right', collapsed: true }, tablet: { region: 'right' }, desktop: { region: 'right' } } }, { workspace: 'sequence', order: 60, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'glance', order: 2 })
-  panel('image_history', 'review', [{ workspace: 'monitor', order: 50, defaultDock: { '*': { region: 'right', collapsed: true }, tablet: { region: 'right' }, desktop: { region: 'main' } } }, { workspace: 'review', order: 50, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'none', why: 'deepsky.phone_none' })
+  panel('image_history', 'review', [{ workspace: 'monitor', order: 50, defaultDock: { '*': { region: 'right', collapsed: true }, tablet: { region: 'right' }, desktop: { region: 'main' } } }, { workspace: 'review', order: 50, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'screen', destination: 'more', readOnly: true }, imageHistory)
   panel('focus', 'frame', [{ workspace: 'monitor', order: 60, defaultDock: { '*': 'hidden', desktop: { region: 'right', collapsed: true } } }, { workspace: 'equipment', order: 50, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'none', why: 'deepsky.phone_none' }, focus)
   panel('safety', 'alerts', [{ workspace: 'monitor', order: 70, defaultDock: { '*': 'hidden', desktop: { region: 'right', collapsed: true } } }, { workspace: 'equipment', order: 70, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'none', why: 'deepsky.phone_none' })
   panel('journal', 'logs', [{ workspace: 'logs', order: 10, defaultDock: { '*': { region: 'main' } } }, { workspace: 'monitor', order: 80, defaultDock: { '*': 'hidden', desktop: { region: 'right', collapsed: true } } }], { kind: 'screen', destination: 'more', readOnly: true }, journal)

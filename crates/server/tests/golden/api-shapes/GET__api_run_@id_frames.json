@@ -1,0 +1,11 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/run/:id/frames",
+  "route": "GET /api/run/:id/frames",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "params": {}
+  },
+  "status": 404
+}

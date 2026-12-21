@@ -63,6 +63,7 @@ mod planstore;
 mod planapi;
 mod planrun;
 mod runresume;
+mod imagehistory;
 mod runedit;
 mod bgtasks;
 mod unattended;
