@@ -109,6 +109,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 **Go to**
 :   Telling the mount to slew to where a target is now. It needs the correct time and your place.
 
+**Guide camera**
+:   A second, small camera on a guide scope or an off-axis guider that only watches stars so the mount can be corrected. It never takes your pictures. Tell SkyCtl its scope’s focal length and its pixel size and it works out the scale in arcseconds per pixel.
+
 **Guiding**
 :   Small corrections from the app that cancel the slow drift left after the mount tracks. It never chases the seeing.
 
@@ -159,6 +162,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 
 **Meridian flip of a night target**
 :   Past its meridian a German equatorial mount has to turn over. The plan pauses between frames at the minutes you set, goes to the same target again (the mount turns over), waits for it to settle, centres it with a solve and carries on. If the mount was already past that point when the plan started, no flip is made, because which side of the pier it is on cannot be told.
+
+**Off-axis guider**
+:   A small prism in front of the main camera that sends a sliver of the same telescope’s light to a guide camera. It shares the main telescope’s focal length, so the guide camera’s focal length is the main telescope’s: use Same as the main telescope.
 
 **Offset**
 :   A small constant added so the darkest pixels are not cut off at zero. It sets the black level.

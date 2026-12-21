@@ -398,5 +398,15 @@
     "id": "fixed-address",
     "term": "Fixed address",
     "short": "A number the box keeps on one Wi-Fi network instead of taking whichever the network hands out. On a phone's Personal Hotspot it is the way to find the box, because its name often does not work there."
+  },
+  {
+    "id": "guide-camera",
+    "term": "Guide camera",
+    "short": "A second, small camera on a guide scope or an off-axis guider that only watches stars so the mount can be corrected. It never takes your pictures. Tell SkyCtl its scope’s focal length and its pixel size and it works out the scale in arcseconds per pixel."
+  },
+  {
+    "id": "off-axis-guider",
+    "term": "Off-axis guider",
+    "short": "A small prism in front of the main camera that sends a sliver of the same telescope’s light to a guide camera. It shares the main telescope’s focal length, so the guide camera’s focal length is the main telescope’s: use Same as the main telescope."
   }
 ]
