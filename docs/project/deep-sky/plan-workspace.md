@@ -245,7 +245,7 @@ One row a target, in plan order: the number, the name, the start (a time, *at on
 
 Why a new panel and not `ds.target_planner`: the planner ranks what is worth observing tonight (the catalogue), the list is what this plan does. Two jobs, two panels (Q10).
 
-### The target card (`ds.target_card`)
+### The target card (`ds.target_card`, since slice S2 of map-component.md the Target tab of the map panel's rail or sheet; the panel is retired)
 
 Built from the sheet's `ObjectCard` content, in the right column:
 

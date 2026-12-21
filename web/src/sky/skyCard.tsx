@@ -96,9 +96,10 @@ function sizeText(o: ObjectAnswer['object']): string | null {
   return minor != null && Math.abs(minor - major) > 0.05 ? t('sky.card.size_two', { major: num(major, 1), minor: num(minor, 1) }) : t('sky.card.size_one', { size: num(major, 1) })
 }
 
-/** `slots` are for the Plan's target card (ds.target_card): what it adds after the facts (the altitude curve) and in place of the two plan buttons (the target's own line and actions). */
+/** `slots` are for the Plan's target card (the Target tab): what it adds after the facts (the altitude curve) and in place of the two plan buttons (the target's own line and actions). */
 export interface CardSlots { facts?: ReactNode; actions?: ReactNode }
-export function ObjectCard({ a, status, close, toAim, readOnly = false, slots }: { a: ObjectAnswer; status: Status | null; close: () => void; toAim: () => void; readOnly?: boolean; slots?: CardSlots }) {
+export function ObjectCard({ a, status, close, toAim, readOnly = false, slots, listMenu = false }: { a: ObjectAnswer; status: Status | null; close: () => void; toAim: () => void; readOnly?: boolean; slots?: CardSlots; listMenu?: boolean }) {
+  const [menu, setMenu] = useState(false)
   const scrollRef = useMoreBelow()
   const deep = useEntry() === 'deepsky'
   const o = a.object, v = a.visibility
@@ -122,10 +123,12 @@ export function ObjectCard({ a, status, close, toAim, readOnly = false, slots }:
           <h3>{o.name}</h3>
           {common && <p className="sky-common">{common}</p>}
         </div>
+        {listMenu && !readOnly && <button type="button" className="sky-x sky-more" onClick={() => setMenu((m) => !m)} aria-expanded={menu} aria-label={t('sky.card.more')} data-testid="sky-card-menu"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="3" cy="8" r="1.4" fill="currentColor" /><circle cx="8" cy="8" r="1.4" fill="currentColor" /><circle cx="13" cy="8" r="1.4" fill="currentColor" /></svg></button>}
         <button type="button" className="sky-x" onClick={close} aria-label={t('sky.card.close')}><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg></button>
       </header>
       <ul className="sky-dots sky-meta" data-testid="sky-meta">{meta.map((m) => <li key={m}>{m}</li>)}</ul>
       <OwnMark o={o} />
+      {listMenu && !readOnly && menu && <AddToList id={o.id} name={o.name} />}
       {v ? (
         <>
           <div className="sky-verdict-row"><ToneIcon tone={v.now.above_limit ? 'ok' : 'warn'} size={14} /><ul className="sky-dots sky-verdict" data-testid="sky-verdict">{verdict.map((x) => <li key={x}>{x}</li>)}</ul></div>
@@ -145,7 +148,7 @@ export function ObjectCard({ a, status, close, toAim, readOnly = false, slots }:
         </div>
       )}
       <FramingBlock o={o} status={status} />
-      {!readOnly && <AddToList id={o.id} name={o.name} />}
+      {!readOnly && !listMenu && <AddToList id={o.id} name={o.name} />}
       {deep && (slots?.actions ?? <PlanActions id={o.id} name={o.name} phone={readOnly} />)}
       </div>
       {!readOnly && <GotoFoot id={o.id} name={o.name} why={reason} status={status} vis={v} toAim={toAim} openSite={() => openSettings('site')} />}

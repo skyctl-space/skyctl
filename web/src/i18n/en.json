@@ -5805,5 +5805,9 @@
   "wifi.why_no_hotspot": "There is no hotspot yet. Make one first, then apply.",
   "wifi.why_no_radio": "This computer has no Wi-Fi radio that SkyCtl can manage.",
   "wifi.why_recording": "A recording is running and a Wi-Fi change could cut the network under it. You can change the Wi-Fi when it ends.",
-  "wifi.why_trial": "A change is waiting for Keep. Keep it or go back first."
+  "wifi.why_trial": "A change is waiting for Keep. Keep it or go back first.",
+  "deepsky.rail.label": "Target, plan and frame",
+  "deepsky.rail.size": "Change the height of the panel",
+  "deepsky.rail.target": "Target",
+  "sky.card.more": "More actions for this object"
 }

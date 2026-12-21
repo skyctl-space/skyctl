@@ -235,9 +235,9 @@ test('the target card shows the plan\'s place, the altitude curve and the check\
     warnings: ts.length < 2 ? [] : [issue(ts[1].id, 'plan.check.short_window.dawn', { target: 'Beta Field', minutes: '40', frames: '12', total: '20' }, 'Beta Field gets 40 minutes before dawn: 12 of 20 frames.')],
   }))
   await page.goto('/#/plan')
-  await expect(panel(page, 'target_card').getByTestId('plan-card-empty')).toBeVisible()
+  await expect(panel(page, 'framing').getByTestId('plan-card-empty')).toBeVisible()
   await rows(page).nth(1).getByTestId('plan-pick').click()
-  const card = panel(page, 'target_card')
+  const card = panel(page, 'framing')
   await expect(card.getByTestId('plan-card')).toHaveAttribute('data-in-plan', '')
   await expect(card.getByTestId('plan-card-position')).toHaveText('Target 2 of 2 in Orion night')
   await expect(card.getByTestId('plan-curve')).toBeVisible()
@@ -290,7 +290,7 @@ test('the check\'s message is shown in the page\'s language from its key', async
   await page.goto('/#/plan')
   await page.reload()
   await rows(page).first().getByTestId('plan-pick').click()
-  const text = await panel(page, 'target_card').getByTestId('plan-card-issues').innerText()
+  const text = await panel(page, 'framing').getByTestId('plan-card-issues').innerText()
   expect(text).not.toContain('never rises')
   expect(text).toContain('Alpha Field')
   await page.evaluate(() => localStorage.removeItem('rf-lang'))
@@ -375,7 +375,7 @@ test.describe('with the sky drawn', () => {
     // a tap on a plan target (the map's own suggestion) selects its row and opens the card
     await page.locator('sky-view').evaluate((e, host_id) => e.dispatchEvent(new CustomEvent('sky-tap', { detail: { host_id } })), ids[1])
     await expect(rows(page).nth(2)).toHaveAttribute('aria-current', 'true')
-    await expect(panel(page, 'target_card').getByTestId('plan-card-position')).toHaveText('Target 3 of 3 in Orion night')
+    await expect(panel(page, 'framing').getByTestId('plan-card-position')).toHaveText('Target 3 of 3 in Orion night')
     // nothing was sent to the mount
   })
 })

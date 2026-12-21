@@ -67,8 +67,8 @@ test.describe('with the sky drawn', () => {
     await expect(panel(page).getByTestId('sky-map')).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
     await expect(panel(page).getByTestId('sky-frame')).toHaveAttribute('aria-pressed', 'false')
     await tap(page, m31.id)
-    // the card is its own panel in the right column (ds.target_card), not a sheet over the map
-    const card = page.locator('[data-panel="ds.target_card"]')
+    // the card is its own panel in the right column (the map panel), not a sheet over the map
+    const card = page.locator('[data-panel="ds.framing"]')
     await expect(card.getByTestId('sky-card')).toContainText('M 31')
     await expect(panel(page).getByTestId('sky-card')).toHaveCount(0)
     await expect(panel(page).getByTestId('sky-frame')).toHaveAttribute('aria-pressed', 'false')

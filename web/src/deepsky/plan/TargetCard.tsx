@@ -92,7 +92,6 @@ function InPlan({ doc, x, n, locked, why }: { doc: PlanDoc; x: PlanTargetDoc; n:
       </div>
       <div className="btnrow">
         <button type="button" data-testid="plan-edit-seq" disabled={doc.form.targets.length === 0} onClick={() => { selectTarget(x.id); goTo('#/sequence') }}>{t('plan.card.edit_seq')}</button>
-        <button type="button" data-testid="plan-frame-target" onClick={() => { setSelection('frame', x.object.id); goTo('#/frame') }}>{t('plan.card.frame')}</button>
         <button type="button" data-testid="plan-card-remove" disabled={locked} aria-describedby={why ? 'plan-card-why' : undefined} onClick={() => void save(edits.remove(x.id), true)}>{t('plan.card.remove')}</button>
       </div>
       {why && <p className="hint-text" id="plan-card-why" data-why="">{why}</p>}
@@ -102,9 +101,9 @@ function InPlan({ doc, x, n, locked, why }: { doc: PlanDoc; x: PlanTargetDoc; n:
   )
 }
 
-/** `ds.target_card`: the object card of what is selected in Plan (the map's tap or a row), with tonight's altitude curve and, when the object is in the plan, the target's place in it (plan-workspace.md, (d)). */
-export function TargetCard({ c }: { c: PanelCtx }) {
-  const [selected, select] = useSelection('plan')
+/** The Target tab of the map panel (`ds.framing`, ADR 0084; the panel `ds.target_card` it replaces is retired): the object card of what is selected in `ws` (the map's tap, a row or a search pick), with tonight's altitude curve and, when the object is in the plan, the target's place in it (plan-workspace.md, (d)). */
+export function TargetCard({ c, ws = 'plan' }: { c: PanelCtx; ws?: 'plan' | 'frame' }) {
+  const [selected, select] = useSelection(ws)
   const card = useCard(selected)
   const p = usePlans()
   const recording = !!c.status && c.status.capture.state !== 'idle'
@@ -129,7 +128,7 @@ export function TargetCard({ c }: { c: PanelCtx }) {
   return (
     <div className="plan-card" data-testid="plan-card" data-in-plan={x ? '' : undefined}>
       <Conflict />
-      <ObjectCard a={card.a} status={c.status} close={() => select(null)} toAim={() => goTo('#/equipment')} readOnly={c.phone}
+      <ObjectCard a={card.a} status={c.status} close={() => select(null)} toAim={() => goTo('#/equipment')} readOnly={c.phone} listMenu
         slots={{ facts, actions: x && doc ? <InPlan doc={doc} x={x} n={idx + 1} locked={locked} why={why} /> : <PlanActions id={o.id} name={o.name} phone={c.phone} /> }} />
     </div>
   )
