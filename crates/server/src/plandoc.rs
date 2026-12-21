@@ -717,12 +717,12 @@ pub struct CheckIssue {
     pub text: String,
 }
 
-fn issue(blocking: bool, target_id: Option<&str>, key: &str, params: &[(&str, String)]) -> CheckIssue {
+pub(crate) fn issue(blocking: bool, target_id: Option<&str>, key: &str, params: &[(&str, String)]) -> CheckIssue {
     let m = crate::msg::msg(key, params);
     CheckIssue { blocking, target_id: target_id.map(str::to_string), key: m.key, params: m.params, text: m.text }
 }
 
-fn shown(t: &Target, n: usize) -> String {
+pub(crate) fn shown(t: &Target, n: usize) -> String {
     if t.object.name.is_empty() { format!("#{n}") } else { t.object.name.clone() }
 }
 

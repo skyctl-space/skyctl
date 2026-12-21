@@ -67,6 +67,11 @@ fn failed(e: StoreError, current: Option<PlanDoc>) -> Response {
         StoreError::NeedsIfMatch => keyed(StatusCode::PRECONDITION_REQUIRED, "error.sky.needs_if_match", &[]),
         StoreError::Exists => keyed(StatusCode::CONFLICT, "error.plan.exists", &[]),
         StoreError::ReadOnly => keyed(StatusCode::CONFLICT, "error.sky.read_only", &[]),
+        StoreError::Running(run) => {
+            let mut b = error_body(&crate::msg::keyed("error.plan.running", &[("run_id", run.clone())]));
+            b["running_run_id"] = json!(run);
+            (StatusCode::CONFLICT, Json(b)).into_response()
+        }
         StoreError::Stale => {
             let mut b = error_body(&crate::msg::keyed("error.sky.stale", &[]));
             let rev = current.as_ref().map(|c| c.rev);
@@ -159,27 +164,83 @@ pub async fn plan_get(State(st): State<AppState>, Path(id): Path<String>) -> Res
     }
 }
 
-/// The structural check (PL1): what refuses Start and what is only said. The sky checks and the dry run are PL3 (`timeline` is empty until then).
+/// The check of a plan: the structural validation (PL1, always) and, when the box has its place and no recording runs, the model night with the sky checks
+/// (PL3, `plannight.rs`): the timeline of targets, the start times worked out, the Sun, Moon, altitude and window warnings. Worked out on the sky's own pool
+/// (the same `429`, cache and recording rule as the sky routes): **while a recording runs only the structural checks and an answer already in the cache**
+/// (plan-workspace.md, question 6, default). `sky_checked` says which. Nothing here touches the engine thread, a camera or the mount.
 pub async fn plan_check(State(st): State<AppState>, Path(id): Path<String>, Query(q): Query<HashMap<String, String>>) -> Response {
     let Some(d) = st.opts.plans.get(&id) else { return not_found() };
     if q.get("night").is_some_and(|n| !plandoc::valid_night(n)) {
         return keyed(StatusCode::BAD_REQUEST, "error.plan.bad_night", &[]);
     }
-    let issues = plandoc::check(&d.form);
-    let (blocking, warnings): (Vec<_>, Vec<_>) = issues.into_iter().partition(|i| i.blocking);
+    let night = q.get("night").cloned().or(d.night.clone());
+    let structural = plandoc::check(&d.form);
     let enabled = d.form.targets.iter().filter(|t| t.enabled).count();
     let frames: u64 = d.form.targets.iter().filter(|t| t.enabled).flat_map(|t| t.blocks.iter().filter(|b| b.enabled).map(move |b| b.count as u64 * t.rounds as u64)).sum();
     let exposure_s: f64 = d.form.targets.iter().filter(|t| t.enabled).flat_map(|t| t.blocks.iter().filter(|b| b.enabled).map(move |b| b.count as f64 * t.rounds as f64 * b.exposure_s)).sum();
+
+    let (site, solver_ready, focal) = {
+        let s = st.engine.status.borrow();
+        let site = s.site.as_ref().filter(|x| x.latitude.is_finite() && x.longitude.is_finite()).map(|x| skyctl_sky::Site::new((x.latitude * 100.0).round() / 100.0, (x.longitude * 100.0).round() / 100.0));
+        (site, s.solver.ready, s.optics.effective_focal_mm)
+    };
+    let rec = crate::skyapi::recording(&st);
+    let now = crate::skyapi::now_unix();
+    let mut sky: Option<Arc<Value>> = None;
+    let mut note: Option<&str> = None;
+    match site {
+        None => note = Some("plan.check.sky_no_site"),
+        Some(site) => {
+            let key = format!("plancheck|{}|{}|{}|{:.2},{:.2}|{solver_ready}|{focal:?}|{}|{}", d.id, d.rev, night.as_deref().unwrap_or("tonight"), site.lat_deg, site.lon_east_deg, (now / 60.0).floor(), st.opts.sky.pack_info());
+            let form = d.form.clone();
+            let night2 = night.clone();
+            let r = st
+                .opts
+                .sky
+                .run(key, std::time::Duration::from_secs(30), rec, move |_| {
+                    let z = chrono::Local;
+                    let n = crate::plannight::night_of(site, night2.as_deref(), now, &z);
+                    let run_start = if n.t0 <= now && now < n.t1() {
+                        now
+                    } else {
+                        skyctl_sky::twilight::sun_limit(site, n.t0, skyctl_sky::twilight::SUNRISE_DEG).down.unwrap_or(n.t0)
+                    };
+                    let facts = crate::plannight::Facts { form: &form, site, night: n, run_start, zone: &z, solver_ready, focal_mm: focal };
+                    let dry = crate::plannight::dry_run(&facts);
+                    let mut v = crate::plannight::to_json(&dry, &z);
+                    v["issues"] = serde_json::to_value(&dry.issues).unwrap_or(Value::Null);
+                    v["night"] = json!(crate::plannight::date_text(n.evening));
+                    Ok(v)
+                })
+                .await;
+            match r {
+                Ok(v) => sky = Some(v),
+                Err(crate::skyapi::SkyError::Recording) => note = Some("plan.check.sky_waits_for_recording"),
+                Err(e) => return crate::skyapi::respond(Err(e), || json!({})),
+            }
+        }
+    }
+    let mut issues: Vec<Value> = structural.iter().filter_map(|i| serde_json::to_value(i).ok()).collect();
+    if let Some(v) = &sky {
+        issues.extend(v["issues"].as_array().cloned().unwrap_or_default());
+    }
+    let (blocking, warnings): (Vec<Value>, Vec<Value>) = issues.into_iter().partition(|i| i["blocking"] == json!(true));
+    let get = |k: &str| sky.as_ref().map(|v| v[k].clone());
+    let dt = |k: &str| sky.as_ref().map_or(json!(0), |v| v["totals"][k].clone());
     etag(
         Json(json!({
             "plan_id": d.id,
             "rev": d.rev,
-            "night": q.get("night").cloned().or(d.night.clone()),
+            "night": sky.as_ref().and_then(|v| v["night"].as_str().map(str::to_string)).or(night),
             "blocking": blocking,
             "warnings": warnings,
-            "timeline": [],
-            "sky_checked": false,
-            "totals": { "targets": enabled, "frames": frames, "exposure_s": exposure_s },
+            "timeline": get("timeline").unwrap_or(json!([])),
+            "targets": get("targets").unwrap_or(json!([])),
+            "dark": get("dark").unwrap_or(Value::Null),
+            "estimates": sky.as_ref().map_or_else(|| json!({ "guess": true, "centre_s": crate::plannight::CENTRE_S, "autofocus_s": crate::plannight::AUTOFOCUS_S, "flip_s": crate::plannight::FLIP_S }), |v| v["estimates"].clone()),
+            "sky_checked": sky.is_some(),
+            "sky_note": note.map(|k| crate::msg::msg(k, &[])),
+            "totals": { "targets": enabled, "frames": frames, "exposure_s": exposure_s, "imaged": dt("imaged"), "skipped": dt("skipped"), "short": dt("short"), "frames_done": dt("frames_done"), "exposure_done_s": dt("exposure_s") },
         }))
         .into_response(),
         d.rev,
@@ -555,6 +616,8 @@ mod tests {
     struct Rig {
         app: axum::Router,
         dir: std::path::PathBuf,
+        h: crate::engine::Handle,
+        plans: Arc<PlanStore>,
     }
 
     fn rig(name: &str) -> Rig {
@@ -566,9 +629,9 @@ mod tests {
         let (h, _t) = crate::engine::spawn(storage.clone(), Default::default(), Default::default());
         let sky = Arc::new(crate::skyapi::Sky::with_pool(vec![dir.join("pack")], crate::skyapi::SkyPool::new(2, 8)).with_store(crate::skystore::SkyStore::memory().unlimited()));
         let plans = Arc::new(PlanStore::open(&dir.join("state").join("plans")).unlimited());
-        let opts = crate::api::Options { sky, plans, ..Default::default() };
-        let app = router(AppState { engine: h, storage, stretch: Default::default(), demand: Default::default(), access: crate::access_http::Access::temp(), opts }, dir.clone());
-        Rig { app, dir }
+        let opts = crate::api::Options { sky, plans: plans.clone(), ..Default::default() };
+        let app = router(AppState { engine: h.clone(), storage, stretch: Default::default(), demand: Default::default(), access: crate::access_http::Access::temp(), opts }, dir.clone());
+        Rig { app, dir, h, plans }
     }
 
     async fn call(app: &axum::Router, method: &str, uri: &str, if_match: Option<&str>, body: Vec<u8>) -> (StatusCode, HeaderMap, Value, String) {
@@ -657,6 +720,71 @@ mod tests {
         assert_eq!((l["plans"].as_array().unwrap().len(), l["active"].clone()), (0, Value::Null));
         let (s, _, v) = send(&r.app, "POST", "/api/plans", None, json!({ "id": id, "name": gone["name"], "form": gone["form"] })).await;
         assert_eq!((s, v["id"].clone(), v["form"]["targets"][1]["id"].clone()), (StatusCode::CREATED, json!(id), json!(tid)), "{v}");
+        let _ = std::fs::remove_dir_all(&r.dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn the_check_works_out_the_night_once_the_box_knows_its_place() {
+        let r = rig("check-sky");
+        let (_, _, v) = send(&r.app, "POST", "/api/plans", None, json!({ "name": "Night", "night": "2026-12-21" })).await;
+        let id = v["id"].as_str().unwrap().to_string();
+        let (s, _, v) = send(&r.app, "POST", &format!("/api/plans/{id}/targets"), Some("1"), json!({ "object_id": "dso:NGC 224" })).await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        let (_, _, c) = send(&r.app, "GET", &format!("/api/plans/{id}/check"), None, Value::Null).await;
+        assert_eq!((c["sky_checked"].clone(), c["timeline"].clone(), c["sky_note"]["key"].clone()), (json!(false), json!([]), json!("plan.check.sky_no_site")), "{c}");
+        // a fictitious place
+        r.h.call(crate::engine::Command::SetSite { latitude: 47.0, longitude: 8.0 }).await.unwrap();
+        let t0 = std::time::Instant::now();
+        let c = loop {
+            let (s, _, c) = send(&r.app, "GET", &format!("/api/plans/{id}/check"), None, Value::Null).await;
+            assert_eq!(s, StatusCode::OK, "{c}");
+            if c["sky_checked"] == json!(true) {
+                break c;
+            }
+            assert!(t0.elapsed().as_secs_f64() < 30.0 * crate::engine::test_slack(), "never checked: {c}");
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        };
+        assert_eq!(c["night"], json!("2026-12-21"));
+        let kinds: Vec<&str> = c["timeline"].as_array().unwrap().iter().filter_map(|l| l["kind"].as_str()).collect();
+        assert!(kinds.contains(&"start") && kinds.contains(&"end") && kinds.contains(&"finish"), "{kinds:?}");
+        let l = &c["timeline"][0];
+        assert!(l["t_utc"].is_string() && l["t_local"].is_string() && l["key"].is_string() && l["text"].is_string() && l["params"].is_object(), "{l}");
+        assert_eq!((c["estimates"]["guess"].clone(), c["targets"][0]["status"].clone()), (json!(true), json!("imaged")));
+        // no plate solver is ready on a bare box: a blocking error that says so
+        assert!(c["blocking"].as_array().unwrap().iter().any(|i| i["key"].as_str().is_some_and(|k| k.starts_with("plan.check.no_solver"))), "{c}");
+        // another night through the query
+        let (_, _, c2) = send(&r.app, "GET", &format!("/api/plans/{id}/check?night=2026-06-21"), None, Value::Null).await;
+        assert_eq!(c2["night"], json!("2026-06-21"));
+        let _ = std::fs::remove_dir_all(&r.dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_plan_that_is_running_is_written_only_by_its_run() {
+        let r = rig("running");
+        let (_, _, v) = send(&r.app, "POST", "/api/plans", None, json!({ "name": "Night" })).await;
+        let id = v["id"].as_str().unwrap().to_string();
+        r.plans.set_running(&id, "run_A").unwrap();
+        assert!(matches!(r.plans.set_running(&id, "run_B"), Err(StoreError::Running(x)) if x == "run_A"), "one run a plan");
+        let (_, _, l) = send(&r.app, "GET", "/api/plans", None, Value::Null).await;
+        assert_eq!(l["plans"][0]["running_run_id"], json!("run_A"), "{l}");
+        let (s, _, v) = send(&r.app, "PUT", &format!("/api/plans/{id}"), Some("1"), json!({ "name": "Other", "form": {} })).await;
+        assert_eq!((s, v["running_run_id"].clone(), v["key"].clone()), (StatusCode::CONFLICT, json!("run_A"), json!("error.plan.running")), "{v}");
+        let (s, _, v) = send(&r.app, "POST", &format!("/api/plans/{id}/targets"), Some("1"), json!({ "object_id": "dso:NGC 224" })).await;
+        assert_eq!((s, v["running_run_id"].clone()), (StatusCode::CONFLICT, json!("run_A")), "{v}");
+        let (s, _, _) = send(&r.app, "DELETE", &format!("/api/plans/{id}"), Some("1"), Value::Null).await;
+        assert_eq!(s, StatusCode::CONFLICT);
+        // reads are free, and the run itself may write
+        let (s, ..) = send(&r.app, "GET", &format!("/api/plans/{id}/check"), None, Value::Null).await;
+        assert_eq!(s, StatusCode::OK);
+        let cur = r.plans.get(&id).unwrap();
+        assert!(matches!(r.plans.replace_by_run(&id, "run_B", "x", None, cur.form.clone(), Default::default(), Some(1)), Err(StoreError::Running(_))), "another run is no writer");
+        let d = r.plans.replace_by_run(&id, "run_A", "From the run", None, cur.form.clone(), Default::default(), Some(1)).unwrap();
+        assert_eq!((d.rev, d.name.as_str()), (2, "From the run"));
+        r.plans.clear_running(&id, "run_B");
+        assert_eq!(r.plans.running_run(&id).as_deref(), Some("run_A"), "only the run that set it clears it");
+        r.plans.clear_running(&id, "run_A");
+        let (s, ..) = send(&r.app, "PUT", &format!("/api/plans/{id}"), Some("2"), json!({ "name": "Other", "form": {} })).await;
+        assert_eq!(s, StatusCode::OK);
         let _ = std::fs::remove_dir_all(&r.dir);
     }
 
