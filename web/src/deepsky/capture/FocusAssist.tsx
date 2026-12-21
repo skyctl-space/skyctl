@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Term } from '../../components/Term'
 import { api, type StarSize, type Status } from '../../api'
 import { InlineConfirm } from '../../components/InlineConfirm'
 import { starSizeOff } from '../../components/StarSize'
@@ -71,6 +72,7 @@ export function FocusControls({ status, assist, on, setOn }: { status: Status | 
   return (
     <>
       <button type="button" data-testid="ds-fa-toggle" aria-pressed={on && !assist.off} disabled={!!assist.off} aria-describedby={assist.off ? 'ds-fa-why' : undefined} onClick={() => setOn(!on)}>{t('deepsky.fa_toggle')}</button>
+      <Term id="focus-assist"><></></Term>
       {running ? (
         <button type="button" className="rescue stop" data-testid="ds-fa-stop" onClick={() => void act.run(() => api('POST', '/night/autofocus/stop'))}>{t('deepsky.focus_stop')}</button>
       ) : ask ? (
