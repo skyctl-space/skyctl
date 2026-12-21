@@ -241,11 +241,12 @@ async fn run() -> std::io::Result<()> {
     // S4: once the devices are up the box READS them, stops a move of its own that was left running, and says what has to move. Moves nothing.
     opts.skyview_dirs = skyview::default_dirs(&state_dir);
     opts.colour_dirs = skyview::colour_dirs(&state_dir);
-    let state = api::AppState { engine: handle.clone(), storage, stretch, demand, opts, access };
+    let state = api::AppState { engine: handle, storage, stretch, demand, opts, access };
+    let mut prologue_task = None;
     if let Some(p) = recovered.and_then(|r| r.pending) {
-        let rig = runcheck::EngineRig { engine: handle.clone(), night: state.opts.night.clone(), app: Some(state.clone()) };
+        let rig = runcheck::EngineRig { engine: state.engine.clone(), night: state.opts.night.clone(), app: Some(state.clone()) };
         let store = runstore::RunStore::in_state_dir(&state_dir);
-        tokio::spawn(async move { runcheck::prologue(&rig, &store, &p, &runcheck::Config::default()).await; });
+        prologue_task = Some(tokio::spawn(async move { runcheck::prologue(&rig, &store, &p, &runcheck::Config::default()).await; }));
     }
     let app = api::router(state, args.web_dir);
     // SIGTERM (systemctl stop and restart, apt) and Ctrl-C end the same way: the engine's shutdown() runs once the servers are down
@@ -330,6 +331,8 @@ async fn run() -> std::io::Result<()> {
     }
     // `app` (and the engine handle inside it) is dropped here; the engine stops the mount and exits.
     if let Some(w) = stall_watch { w.abort(); let _ = w.await; }
+    // the prologue holds the box's state (and so a handle to the engine) while it waits for the devices: it ends here, or the join below would wait for it
+    if let Some(w) = prologue_task { w.abort(); let _ = w.await; }
     let _ = tokio::task::spawn_blocking(move || engine_thread.join()).await;
     Ok(())
 }
