@@ -337,3 +337,24 @@ test('the first lines of the page are not hidden under the dialog header, also a
   const i = (await intro.boundingBox())!
   expect(i.y).toBeGreaterThanOrEqual(h.y + h.height - 1)
 })
+
+test('Keep says the network is not up yet: Keep anyway is offered and sends force', async ({ page }) => {
+  await open(page)
+  const net = await row(page, 'network')
+  await net.getByTestId('wifi-ssid').fill('Sim Unreachable')
+  await page.getByTestId('wifi-apply').click()
+  await page.getByTestId('wifi-apply-keep').click()
+  await expect(keepBanner(page)).toContainText(COUNTDOWN)
+  await expect(page.getByTestId('wifi-keep-anyway')).toHaveCount(0)
+  await page.getByTestId('wifi-keep').click()
+  await expect(page.getByTestId('wifi-not-up')).toContainText('could not confirm')
+  await expect(keepBanner(page)).toContainText(COUNTDOWN)
+  await page.getByTestId('wifi-keep-anyway').click()
+  await expect(keepBanner(page)).toHaveCount(0)
+  await expect.poll(async () => (await (await page.request.get('/api/status')).json()).wifi?.ssid).toBe('Sim Unreachable')  // leave the simulator as the next test expects it
+  await net.getByTestId('wifi-ssid').fill('Sim Home')
+  await page.getByTestId('wifi-apply').click()
+  await page.getByTestId('wifi-apply-keep').click()
+  await page.getByTestId('wifi-keep').click()
+  await expect(keepBanner(page)).toHaveCount(0)
+})

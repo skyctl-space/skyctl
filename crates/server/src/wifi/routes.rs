@@ -134,6 +134,11 @@ fn read_body(spec: &Spec, body: &Bytes) -> Result<(Map<String, Value>, Option<St
                 validate_id("trial_id", id).map_err(|e| invalid("trial_id", &e.detail))?;
                 out.insert("trial_id".into(), json!(id));
             }
+            // Keep anyway, after the helper said `not_up`: the person has looked and decides the planned connection need not be up yet
+            if let Some(f) = o.get("force").filter(|v| !v.is_null()) {
+                let f = f.as_bool().ok_or_else(|| invalid("force", "force is true or false"))?;
+                out.insert("force".into(), json!(f));
+            }
         }
         "hotspot-on" | "hotspot-extend" => minutes(&o, &mut out)?,
         "password" => {

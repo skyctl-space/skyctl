@@ -5110,6 +5110,8 @@
   "wifi.hotspot_title": "Point d'accès",
   "wifi.intro": "Le Wi-Fi de ce boîtier : le réseau qu'il rejoint et son propre point d'accès. Un changement est annulé tout seul au bout de quelques minutes si vous n'appuyez pas sur Conserver, donc une erreur ne peut pas vous enfermer dehors.",
   "wifi.keep": "Conserver",
+  "wifi.keep_anyway": "Conserver quand même",
+  "wifi.keep_anyway_hint": "Le boîtier n'a pas pu confirmer que le nouveau réseau est actif. Ne conservez quand même que si vous pouvez encore joindre le boîtier ; sinon ne faites rien : il revient en arrière tout seul.",
   "wifi.keep_hint": "Si vous ne pouvez plus joindre le boîtier après le changement, ne faites rien : il revient en arrière tout seul.",
   "wifi.keep_question": "Conserver ces réglages Wi-Fi ? Retour en arrière dans {minutes}:{seconds}.",
   "wifi.loading": "Lecture du Wi-Fi du boîtier…",

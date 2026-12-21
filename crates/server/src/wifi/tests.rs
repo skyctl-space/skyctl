@@ -235,6 +235,7 @@ async fn bad_input_is_a_400_that_names_the_field_and_the_helper_is_not_asked() {
         ("/api/wifi/adopt", r#"{"profile":"../etc/passwd"}"#.into(), "profile"),
         ("/api/wifi/adopt", "{}".into(), "profile"),
         ("/api/wifi/confirm", r#"{"trial_id":"a b"}"#.into(), "trial_id"),
+        ("/api/wifi/confirm", r#"{"force":"yes"}"#.into(), "force"),
         ("/api/wifi/apply", "{}".into(), "plan"),
         ("/api/wifi/apply", r#"{"plan":{"mode":"client","evil":1}}"#.into(), "plan"),
         ("/api/wifi/apply", r#"{"plan":{"mode":"sideways"}}"#.into(), "plan"),
@@ -510,6 +511,29 @@ async fn the_status_carries_wifi_when_it_can_be_managed() {
 }
 
 // ------------------------------------------------------------------------------------------------------------------------ the simulator
+
+#[tokio::test]
+async fn keep_anyway_is_offered_after_not_up_and_only_a_forced_keep_goes_through() {
+    let t = boxed_with("keepanyway", Wifi::new(Box::new(sim::Sim::with_window(std::time::Duration::from_secs(300)))));
+    let admin = t.set_password().await;
+    let call = |path: &'static str, body: Value| {
+        let (t, admin) = (&t, admin.clone());
+        async move { t.as_admin(&admin, "POST", path, Some(body)).await }
+    };
+    let r = call("/api/wifi/apply", json!({ "plan": { "mode": "client", "network": { "ssid": sim::SIM_UNREACHABLE } } })).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    let id = r.json["trial"]["id"].as_str().unwrap().to_string();
+    let r = call("/api/wifi/confirm", json!({ "trial_id": id })).await;
+    assert_eq!((r.status, r.json["key"].as_str()), (StatusCode::CONFLICT, Some("error.wifi.not_up")), "{}", r.text);
+    // a refused Keep leaves the trial waiting
+    let st = t.as_admin(&admin, "GET", "/api/status", None).await;
+    assert!(st.json["wifi"]["trial"]["seconds_left"].as_u64().is_some());
+    let r = call("/api/wifi/confirm", json!({ "trial_id": id, "force": false })).await;
+    assert_eq!(r.json["key"], "error.wifi.not_up");
+    let r = call("/api/wifi/confirm", json!({ "trial_id": id, "force": true })).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(r.json["kept"], true);
+}
 
 #[tokio::test]
 async fn the_simulator_follows_the_rules_in_the_small() {

@@ -5110,6 +5110,8 @@
   "wifi.hotspot_title": "Punto de acceso",
   "wifi.intro": "El Wi-Fi de esta caja: la red a la que se une y su propio punto de acceso. Un cambio se deshace solo pasados unos minutos si no pulsa Conservar, así que un error no puede dejarle fuera.",
   "wifi.keep": "Conservar",
+  "wifi.keep_anyway": "Conservar de todos modos",
+  "wifi.keep_anyway_hint": "La caja no pudo confirmar que la nueva red esté activa. Conserve de todos modos solo si aún puede llegar a la caja; si no, no haga nada: se deshace solo.",
   "wifi.keep_hint": "Si no puede llegar a la caja tras el cambio, no haga nada: se deshace solo.",
   "wifi.keep_question": "¿Conservar estos ajustes de Wi-Fi? Se deshacen en {minutes}:{seconds}.",
   "wifi.loading": "Leyendo el Wi-Fi de la caja…",
