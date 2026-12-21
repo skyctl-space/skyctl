@@ -1,0 +1,19 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/notify with a body of keys []",
+  "route": "PUT /api/notify",
+  "shape": {
+    "active": "int",
+    "app_url": "string",
+    "default_server": "string",
+    "enabled": "bool",
+    "last": "null",
+    "repeat_after_minutes": "int",
+    "server": "string",
+    "sim": "bool",
+    "subscribe_url": "string",
+    "token_set": "bool",
+    "topic": "string"
+  },
+  "status": 200
+}

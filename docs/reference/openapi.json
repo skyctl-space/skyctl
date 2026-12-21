@@ -13353,6 +13353,169 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/notify": {
+      "get": {
+        "description": "Admin only (the topic is the secret: whoever knows it can read the alerts). `{enabled, server, default_server, topic, subscribe_url, app_url, token_set, repeat_after_minutes, sim, active, last}`; the access token is never returned (`token_set` says whether there is one). Answered `no-store`. Alerts leave the box to the configured server (ntfy by default).",
+        "operationId": "get_api_notify",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Alerts to your phone: on or off, the server, the topic to subscribe to, the last result.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      },
+      "put": {
+        "description": "Body `{enabled?, server?, token?, new_topic?}`, any subset, all or nothing. `server` is `https://host[:port]` (`http://` only for a machine of your own network). `token` is an access token for a protected server, or null to clear it. `new_topic: true` makes a new random topic (the old one stops working). 400 `error.notify.invalid` names the field, never the value. Admin only and audited (`security.notify_changed`: what kind of change, never a value); answers like `GET /api/notify`. Allowed during a recording.",
+        "operationId": "put_api_notify",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Alerts: switch them on or off, set the server, set or clear the access token, make a new topic.",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      }
+    },
+    "/api/notify/read": {
+      "post": {
+        "description": "No body. Answers `{read: n}`, the number of waiting alerts marked read. A run that needs you sends one alert at once and one more after 10 minutes unless this was called or the situation ended.",
+        "operationId": "post_api_notify_read",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Says that what needs you has been read: the one repeat after 10 minutes is not sent.",
+        "tags": [
+          "session"
+        ],
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/notify/test": {
+      "post": {
+        "description": "No body. Sends one test alert whether or not alerts are on and answers `{ok: true}`, or 502 `error.notify.send_failed` with the code. Admin only and audited (`security.notify_tested`). With `SKYCTL_NOTIFY_SIM=1` nothing leaves the box.",
+        "operationId": "post_api_notify_test",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Sends a test alert to the configured server now.",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      }
+    },
     "/api/openapi.json": {
       "get": {
         "description": "The OpenAPI 3.1 description of this API, with the Status schema and a safety tag on every operation. A copy for reading without the Pi is docs/reference/openapi.json.",

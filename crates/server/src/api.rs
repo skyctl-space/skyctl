@@ -61,6 +61,8 @@ pub struct Options {
     pub plans: std::sync::Arc<crate::planstore::PlanStore>,
     /// The Secure address (`securename/`, ADR 0085). The default has no folder: it is off and does nothing, ever.
     pub secure: crate::securename::SecureName,
+    /// Alerts to the owner's phone when a run needs them (`notify.rs`). The default is in memory and off.
+    pub notify: std::sync::Arc<crate::notify::Notify>,
 }
 
 impl std::fmt::Debug for Options {
@@ -71,7 +73,7 @@ impl std::fmt::Debug for Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Options { ws_ping_interval: WS_PING_INTERVAL, ws_missed_pings: WS_MISSED_PINGS, test_routes: false, sky: Default::default(), skyview_dirs: Vec::new(), colour_dirs: Vec::new(), night: Default::default(), downloads: Default::default(), wifi: Default::default(), plans: Default::default(), secure: Default::default() }
+        Options { ws_ping_interval: WS_PING_INTERVAL, ws_missed_pings: WS_MISSED_PINGS, test_routes: false, sky: Default::default(), skyview_dirs: Vec::new(), colour_dirs: Vec::new(), night: Default::default(), downloads: Default::default(), wifi: Default::default(), plans: Default::default(), secure: Default::default(), notify: Default::default() }
     }
 }
 
@@ -348,6 +350,9 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/auth/tokens/:id", axum::routing::delete(crate::access_http::token_delete))
         .route("/api/security", get(crate::access_http::security_get).put(crate::access_http::security_put))
         .route("/api/audit", get(crate::access_http::audit_get))
+        .route("/api/notify", get(crate::notify::get).put(crate::notify::put))
+        .route("/api/notify/test", post(crate::notify::test))
+        .route("/api/notify/read", post(crate::notify::read))
         .route("/api/wifi", get(crate::wifi::routes::get))
         .route("/api/network", get(crate::wifi::routes::network))
         .route("/api/wifi/scan", post(crate::wifi::routes::scan))
