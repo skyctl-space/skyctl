@@ -343,6 +343,25 @@ pub fn fault_wait_view(run_id: &str, why: &str, will_move: Vec<String>) -> RunRe
     }
 }
 
+/// What the page reads while a run waits because the camera is stuck inside its driver (`stallwatch.rs`): nothing has to move, a person looks at the camera.
+pub fn stall_wait_view(run_id: &str, seconds: u32) -> RunRecovery {
+    let p = [("seconds", seconds.to_string())];
+    RunRecovery {
+        run_id: run_id.to_string(),
+        phase: "waiting_for_resume",
+        cause: "camera_stalled".to_string(),
+        gap_s: None,
+        headline: crate::msg::keyed("run.recovery.camera_stalled", &[("seconds", seconds.to_string())]),
+        headline_key: "run.recovery.camera_stalled".to_string(),
+        headline_params: params_of(&p),
+        checks: vec![],
+        will_move: vec![],
+        waiting_for: vec![],
+        cooler: None,
+        grace_until_unix: None,
+    }
+}
+
 pub fn view(run_id: &str, cause: &str, gap_s: Option<f64>, a: Option<&Assessment>, dev: &DeviceFacts, run: &RunFacts) -> RunRecovery {
     // each call names its key as a literal (the catalog test reads them)
     let (phase, headline, headline_key, params): (&'static str, String, &str, Vec<(&str, String)>) = match a {

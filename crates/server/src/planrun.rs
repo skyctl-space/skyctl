@@ -592,9 +592,12 @@ pub async fn execute(st: AppState, plan: PlanDoc, run_id: Option<String>, target
     let _ = crate::night::take_mount_fault(&night);
     crate::runedit::set_edit_info(&night, run_id.as_deref(), plan.rev);
     x.show("starting", 0, None, None, say("night.plan_starting", &[]));
+    *night.camera_wait.lock().unwrap_or_else(|e| e.into_inner()) = None;
     let watch = crate::mountwatch::spawn(st.engine.clone(), night.clone());
+    let stall_watch = crate::stallwatch::spawn(st.engine.clone(), night.clone());
     let over = x.all(targets).await;
     watch.abort();
+    stall_watch.abort();
     // the plan's own end: the cooler, the cover, then the mount. It runs when the run ended by itself and when an error ended it (question 7), with
     // only stops for the mount after a mount fault (question 3); never after a Stop by the person
     let mut over = over;
@@ -604,7 +607,12 @@ pub async fn execute(st: AppState, plan: PlanDoc, run_id: Option<String>, target
     if over.phase == "stopped" && fault.is_some() {
         over = Over { phase: "failed", say: say("run.end_mount_fault", &[("why", fault.unwrap_or("mount_fault").to_string())]) };
     }
-    if matches!(over.phase, "done" | "ended" | "failed") {
+    // a camera stuck in its driver for two minutes (question 10): the run waits; nothing is moved and no End runs (a person looks at the camera first)
+    let stalled = night.camera_wait.lock().unwrap_or_else(|e| e.into_inner()).take().filter(|_| over.phase == "stopped" && fault.is_none());
+    if let Some(secs) = stalled {
+        over = Over { phase: "failed", say: say("run.recovery.camera_stalled", &[("seconds", secs.to_string())]) };
+    }
+    if matches!(over.phase, "done" | "ended" | "failed") && stalled.is_none() {
         x.show("finishing", x.targets_total.load(Ordering::Relaxed) as usize, None, None, say("run.finishing", &[]));
         let mut req = blank_request();
         req.cooler_off = plan.form.end.cooler_off;
@@ -648,12 +656,24 @@ pub async fn execute(st: AppState, plan: PlanDoc, run_id: Option<String>, target
         }
         _ => None,
     };
-    let waited = waits.is_some();
+    // the camera wait: nothing to move, nothing skipped
+    let stall_waits = match (stalled, &run_id) {
+        (Some(secs), Some(_)) => crate::nightrun::wait_for_resume(&night, &["camera_stalled"], &[]).then_some(secs),
+        _ => None,
+    };
+    let waited = waits.is_some() || stall_waits.is_some();
     match waits {
         Some((w, not_done)) => {
             let mut will_move = vec!["mount_must_move".to_string()];
             will_move.extend(not_done.iter().map(|s| format!("end_{s}_not_done")));
             *night.recovery.lock().unwrap_or_else(|e| e.into_inner()) = Some(crate::runcheck::fault_wait_view(run_id.as_deref().unwrap_or(""), w, will_move));
+            if let Some(e) = night.exec.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+                e.state = "waiting";
+                e.waiting_for = Some("resume");
+            }
+        }
+        None if stall_waits.is_some() => {
+            *night.recovery.lock().unwrap_or_else(|e| e.into_inner()) = Some(crate::runcheck::stall_wait_view(run_id.as_deref().unwrap_or(""), stall_waits.unwrap_or(0)));
             if let Some(e) = night.exec.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
                 e.state = "waiting";
                 e.waiting_for = Some("resume");
@@ -1064,6 +1084,45 @@ pub(crate) mod tests {
         // a limit that is not reached: the guard does not touch a mount that tracks (it ends when tracking is off)
         r.h.call(Command::MountTracking { enabled: Some(true), rate: None }).await.unwrap();
         assert!(!crate::trackguard::past_the_limit(&r.h.status_now(), 10_000.0), "nowhere near 10000 minutes past the meridian");
+    }
+
+    /// A camera stuck in its driver for two minutes (here: the marker and the stop `stallwatch.rs` raises): the run WAITS, nothing is moved, no End runs
+    /// (the cooler and tracking stay as they are), the journal says `camera_stalled`, and Resume needs no confirmation because nothing has to move.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_stalled_camera_leaves_the_run_waiting_and_moves_nothing() {
+        let _turn = crate::engine::real_time_turn().await;
+        let r = rig("stall-wait").await;
+        let at = crate::plannight::local_hhmm(&chrono::Local, unix_now() + 150.0);
+        let mut form = plan_form(Some(&at));
+        form.end.then = "park".into();
+        let plan = make_plan(&r, form);
+        let (s, v) = call(&r.app, "POST", "/api/run", json!({ "plan_id": plan.id })).await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        let run_id = v["run_id"].as_str().unwrap().to_string();
+        until_state(&r, &["waiting"], 120).await;
+        let night = r.st.opts.night.clone();
+        *night.camera_wait.lock().unwrap() = Some(130);
+        night.stop.store(true, Ordering::Relaxed);
+        let t0 = Instant::now();
+        loop {
+            let v = plan_run(&r).await;
+            if v["waiting_for"] == "resume" {
+                break;
+            }
+            assert!(t0.elapsed().as_secs() < 60, "the run never waits: {v}");
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        let status = call(&r.app, "GET", "/api/status", json!({})).await.1;
+        assert_eq!((status["run_recovery"]["headline_key"].as_str(), status["run_recovery"]["will_move"].as_array().map(Vec::len)), (Some("run.recovery.camera_stalled"), Some(0)), "{status}");
+        let store = RunStore::in_state_dir(&r.dir.join("state"));
+        let j = read_journal(&store.journal_path(&run_id)).unwrap();
+        let k: Vec<&str> = j.entries.iter().map(|e| e.k.as_str()).collect();
+        assert!(!k.contains(&"end_decision") && k.contains(&"recovery_wait"), "{k:?}");
+        assert!(matches!(store.load_active(), crate::runstore::Loaded::Run(f) if f.state.status == "waiting_for_resume"));
+        let (s, v) = call(&r.app, "POST", &format!("/api/run/{run_id}/resume"), json!({})).await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        let _ = call(&r.app, "POST", "/api/night/plan/stop", json!({})).await;
+        until_state(&r, &["stopped", "done", "ended", "failed"], 120).await;
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

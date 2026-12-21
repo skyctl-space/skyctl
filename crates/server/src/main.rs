@@ -94,6 +94,7 @@ mod gotoapi;
 mod night;
 mod mountwatch;
 mod trackguard;
+mod stallwatch;
 mod nightnodes;
 mod starhfr;
 mod starfocus;

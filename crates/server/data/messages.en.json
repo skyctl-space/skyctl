@@ -682,6 +682,7 @@
   "run.recovery.waiting": "Waiting for you: the mount must move.",
   "run.recovery.waiting_for": "Waiting for: {what}.",
   "run.recovery.mount_fault": "The mount did not do what it was told ({why}). Only stops were sent. Look at it, then Resume.",
+  "run.recovery.camera_stalled": "The camera has not answered for {seconds} s (it is stuck inside its driver). The run waits for you; nothing was moved. Check the camera, then Resume.",
   "run.recovery.no_executor": "Nothing has to move, but this version of the box cannot carry the run on by itself yet.",
   "error.plan.no_such_plan": "no such plan",
   "error.plan.exists": "a plan with this id is already there",
