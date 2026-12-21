@@ -648,6 +648,7 @@ pub async fn execute(st: AppState, plan: PlanDoc, run_id: Option<String>, target
         }
         _ => None,
     };
+    let waited = waits.is_some();
     match waits {
         Some((w, not_done)) => {
             let mut will_move = vec!["mount_must_move".to_string()];
@@ -659,6 +660,10 @@ pub async fn execute(st: AppState, plan: PlanDoc, run_id: Option<String>, target
             }
         }
         None => crate::nightrun::finish(&night),
+    }
+    // a run that waits, or that an error ended by itself, is not left tracking for ever: tracking goes off at the flip limit (question 6)
+    if over.phase == "failed" {
+        crate::trackguard::after_failure(&st, plan.form.flip.after_min, run_id.clone().filter(|_| waited));
     }
     if let Some(r) = &run_id {
         st.opts.plans.clear_running(&plan.id, r);
@@ -1044,6 +1049,21 @@ pub(crate) mod tests {
         assert_eq!(crate::runrec::unresolved_mount_fault(&j.entries), None);
         let _ = call(&r.app, "POST", "/api/night/plan/stop", json!({})).await;
         until_state(&r, &["stopped", "done", "ended", "failed"], 120).await;
+    }
+
+    /// A run that an error ended (or that waits) is not left tracking: the guard switches tracking off past the limit and leaves a mount alone that a new
+    /// run owns.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn the_guard_after_a_failed_run_switches_tracking_off_at_the_limit() {
+        let _turn = crate::engine::real_time_turn().await;
+        let r = rig("track-guard").await;
+        assert_eq!(r.h.status_now().mount.map(|m| m.tracking), Some(true));
+        // the limit is far in the past of any meridian: it is reached at once
+        crate::trackguard::guard(r.st.clone(), -10_000.0, None).await;
+        assert_eq!(r.h.status_now().mount.map(|m| m.tracking), Some(false), "tracking is off");
+        // a limit that is not reached: the guard does not touch a mount that tracks (it ends when tracking is off)
+        r.h.call(Command::MountTracking { enabled: Some(true), rate: None }).await.unwrap();
+        assert!(!crate::trackguard::past_the_limit(&r.h.status_now(), 10_000.0), "nowhere near 10000 minutes past the meridian");
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
