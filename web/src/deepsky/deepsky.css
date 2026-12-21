@@ -116,6 +116,7 @@
   .ds-search { max-width: none; }
   .ds-search-pop, .ds-search-toast { width: calc(100% + 8.5rem); max-width: calc(100vw - 1rem); }
 }
+<<<<<<< HEAD
 
 /* the Optics card takes the height of its content (never cut off at the pixel size row), as the rescue actions do */
 .ds-optics { display: flex; flex-direction: column; gap: var(--gap-ctl); }
@@ -125,3 +126,8 @@
 .ds-calibration .cb { display: block; }
 .ds-calibration .cb-main { height: auto; }
 .ds-calibration .cb:not(:last-child) > .cb-main::after { content: ''; left: 1.35rem; top: 100%; height: .75rem; width: 2px; background: var(--control-line); text-align: left; }
+=======
+/* a greyed button says why inside itself (ADR 0021) */
+.ds button.rescue.why-in { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; line-height: 1.15; padding-block: 2px; }
+.ds button.rescue.why-in small { font-size: var(--font-small); font-weight: 500; }
+>>>>>>> ad370f03 (L5-4: buttons and empty states (Stop motion red only while something moves, unbuilt buttons say why inside themselves))

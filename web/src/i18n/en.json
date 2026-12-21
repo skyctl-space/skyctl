@@ -5553,5 +5553,6 @@
   "deepsky.logs.show_site": "Show the site coordinates",
   "deepsky.logs.hide_site": "Hide the site coordinates",
   "deepsky.logs.site_hidden": "The site’s coordinates are hidden in the replies (a screenshot would show where you are).",
-  "deepsky.logs.site_shown": "The site’s coordinates are shown in the replies."
+  "deepsky.logs.site_shown": "The site’s coordinates are shown in the replies.",
+  "deepsky.abort_idle": "Nothing is running"
 }

@@ -11,6 +11,7 @@ import { RunRecovery } from './RunRecovery'
 import { activeRun, endedRun, runHeadline, stopPlanRun, useRunSync, waitingLine } from '../plan/run'
 import { useStart } from './model'
 import { exposureOf, span } from './store'
+import { motionNow } from '../motion'
 
 /** The one line that says what runs (the panel's headline and the foot bar's). */
 function runSentence(status: PanelCtx['status'], progress: ReturnType<typeof useExposureProgress>): string {
@@ -55,7 +56,7 @@ export function RunFoot({ c }: { c: PanelCtx }) {
         </div>
       ) : (
         <>
-          <button type="button" className="rescue stop" data-testid="ds-foot-stop-motion" onClick={() => { void act.run(() => api('POST', '/mount/stop')) }}>{t('deepsky.stop_motion')}</button>
+          <button type="button" className={motionNow(status) ? 'rescue stop' : 'rescue'} data-testid="ds-foot-stop-motion" onClick={() => { void act.run(() => api('POST', '/mount/stop')) }}>{t('deepsky.stop_motion')}</button>
           <button type="button" className="rescue" data-testid="ds-foot-pause" disabled={!pausable} onClick={() => (spoils ? setAsking(true) : pause())}>{t(paused ? 'deepsky.resume_run' : 'deepsky.pause_run')}</button>
         </>
       )}
@@ -88,7 +89,8 @@ export function RunState({ c }: { c: PanelCtx }) {
   const pause = () => { setAsking(null); void act.run(() => api('POST', paused ? '/capture/resume' : '/capture/pause')) }
   // pausing cuts the exposure that is running off: it asks when that is worth asking about (contract A.4)
   const spoils = !paused && !!exp && exp.value >= 10e6
-  const soon = (key: string, minor = false) => <button key={key} type="button" className={minor ? 'rescue minor' : 'rescue'} disabled aria-describedby="rescue-why">{t(key)}</button>
+  // a button that is not built is greyed with its reason inside it (ADR 0021), not in a line below the row
+  const soon = (key: string, minor = false) => <button key={key} type="button" className={minor ? 'rescue minor why-in' : 'rescue why-in'} disabled title={t('deepsky.coming_soon')}>{t(key)}<small>{t('deepsky.coming_soon')}</small></button>
 
   const sentence = runSentence(status, progress)
   const pausable = !fp && (paused || (!!cap && cap.state === 'sequence' && !cap.stopping))
@@ -132,18 +134,17 @@ export function RunState({ c }: { c: PanelCtx }) {
       ) : (
         <div className="rescue-grid">
           {/* never asks, never greyed */}
-          <button type="button" className="rescue stop" data-testid="ds-stop-motion" onClick={() => { void act.run(() => api('POST', '/mount/stop')) }}>{t('deepsky.stop_motion')}</button>
+          <button type="button" className={motionNow(status) ? 'rescue stop' : 'rescue'} data-testid="ds-stop-motion" onClick={() => { void act.run(() => api('POST', '/mount/stop')) }}>{t('deepsky.stop_motion')}</button>
           <button type="button" className="rescue" data-testid="ds-pause" disabled={!pausable} onClick={() => (spoils ? setAsking('pause') : pause())}>{t(paused ? 'deepsky.resume_run' : 'deepsky.pause_run')}</button>
           {/* the hardware buttons keep their rows, apart from Skip and Refocus */}
           {all && [
             soon('deepsky.park'),
-            <button key="abort" type="button" className={running || paused ? 'rescue stop' : 'rescue'} data-testid="ds-abort" disabled={!running && !paused} onClick={() => (status && stopAsks(status) && !paused ? setAsking('abort') : stop())}>{t('deepsky.abort')}</button>,
+            <button key="abort" type="button" className={running || paused ? 'rescue stop' : 'rescue why-in'} data-testid="ds-abort" disabled={!running && !paused} onClick={() => (status && stopAsks(status) && !paused ? setAsking('abort') : stop())}>{t('deepsky.abort')}{!running && !paused && <small>{t('deepsky.abort_idle')}</small>}</button>,
             soon('deepsky.skip', true), soon('deepsky.refocus', true),
           ]}
         </div>
       )}
       <ErrorLine error={act.err || startErr} />
-      {all && <p id="rescue-why" className="hint-text" data-why="">{t('deepsky.rescue_soon')}</p>}
     </div>
   )
 }
