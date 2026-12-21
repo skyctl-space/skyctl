@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { t } from '../i18n'
 import type { Ctx } from '../boxsettings/registry'
+import { Segmented } from '../components/ui'
 import { locate } from './skyviewAssets'
+import { readSlowSetting, SlowSetting, writeSlowSetting } from './jitProbe'
 
 /**
  * Settings > Sky (milestone I6): the place the sky uses (it lives in Site and clock: one row that goes there), and the credits of the data the map draws,
@@ -36,8 +38,15 @@ function useCredits(): Credits {
 export function SkyPage({ c }: { c: Ctx }) {
   const site = c.status?.site
   const credits = useCredits()
+  const [slow, setSlow] = useState<SlowSetting>(readSlowSetting)
   return (
     <div data-testid="sky-settings">
+      <section aria-labelledby="ss-slow" data-testid="sky-slow-setting">
+        <h2 className="subhead" id="ss-slow">{t('settings.sky_slow_title')}</h2>
+        <p className="hint-text">{t('settings.sky_slow_hint')}</p>
+        <Segmented<SlowSetting> label={t('settings.sky_slow_title')} value={slow} onChange={(v) => { setSlow(v); writeSlowSetting(v) }}
+          options={[{ id: 'auto', label: t('settings.sky_slow_auto') }, { id: 'always', label: t('settings.sky_slow_always') }, { id: 'never', label: t('settings.sky_slow_never') }]} />
+      </section>
       <section aria-labelledby="ss-site">
         <h2 className="subhead" id="ss-site">{t('settings.sky_site_title')}</h2>
         <p className="hint-text">{site ? t('settings.sky_site_set', { lat: site.latitude.toFixed(2), lon: site.longitude.toFixed(2) }) : t('settings.sky_site_unset')}</p>

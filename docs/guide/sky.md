@@ -60,6 +60,17 @@ The map follows the app's theme; in the **red** theme it is the map's own strict
 
 *Tried on the simulators only; not on a phone or tablet in the field.*
 
+## Slow mode
+
+On a page whose address starts with `http://` (not `https://`) and is not the computer's own, **Safari** runs the map's engine without its fast mode (Apple says this is intended), and the map can be about twenty times slower to draw. The map then notices it by itself: when it starts it times a short loop (it never looks at which browser you use), and when the loop is that slow a small note appears on the map, **Slow mode: this page is not secure, so Safari runs the map without its fast engine**, with **How to speed it up** and a close button (the mode stays on for the visit). In slow mode the map draws fewer things: the names of stars, objects, constellations and the moons of planets are off and only stars down to magnitude 6.5 are drawn. A layer you switch on yourself in **Layers** stays on.
+
+**How to speed it up:**
+
+* Use the **Tailscale HTTPS address** of the box (Settings, Remote access) or open the page in **Chrome**: neither is affected. A Home Screen icon made from the https address is fast too.
+* A secure address for the box on your own Wi-Fi is planned; until it exists, slow mode is the way the map stays usable on a plain address.
+
+**Settings, Sky, Slow mode** has **Automatic** (the default: follow the timing), **Always** (slow mode on, with the note) and **Never** (the map draws everything, slow or not). It is a setting of this phone or computer, not of the box.
+
 ## My lists and my own objects
 
 The sheet opens on tabs: **Solar system**, **Searched before** and **My lists**, and on the deep-sky profile a first one, **Tonight**: the objects that stay high enough for long enough in the dark, with the best time, the greatest height, the hours in the dark and a line when the Moon is near (without a site it says so and opens Settings). Your profile chooses the one it opens on and nothing is locked by it: on the Sun, Moon and planet profiles the sheet opens on **Solar system** (on the deep-sky profile it opens on Tonight and Solar system is the last tab). On a Sun profile the first row is the Sun, with the reminder that a solar filter comes first; on the Moon profile the Moon is first and says how much of it is lit, and when it rises or sets; on the planet profile the planets that are up now come first, the highest first. A body that is down is quieter and says "Below the horizon now" but still opens, and a body within 15 degrees of the Sun says that a Go to will ask for the solar filter. By day the other profiles say that stars and deep-sky objects are not visible now. Search is always there, on every profile. Once you pick a tab yourself, the sheet remembers it. A list is yours, ordered, and kept on the box (not on the capture drive), so every phone and computer that opens the box sees the same lists.

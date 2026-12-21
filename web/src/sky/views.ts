@@ -38,15 +38,26 @@ export const VIEWS: Record<ViewId, ViewProfile> = {
   sequence: { layers: { deep_sky_objects: false, deep_sky_labels: false, constellation_lines: false, star_labels: false, observation_list: true, planets: true, meridian: true }, timeBar: true, frameButton: false, framePressed: false, start: 'plan', moveFrame: 'never', tapSelects: true, waitsChip: false, readOnlyOnPhone: true, tapChip: true, neverMoves: true, planList: false },
 }
 
+/**
+ * Slow mode (jitProbe.ts): what the map draws less of while the engine runs without its JIT. Only layers and the star limit are asked of skyview (they are all it exposes: no frame rate and no pixel ratio);
+ * the person's own layer choices still win. `mag_limit` is the faintest star drawn (null is automatic, which follows the zoom).
+ */
+export const SLOW_LAYERS: Record<string, boolean> = { star_labels: false, deep_sky_labels: false, constellation_names: false, planet_moons: false, ecliptic: false }
+export const SLOW_MAG_LIMIT = 6.5
+
 /** The component's layer definitions with this view's defaults in place of its own: what the Layers list shows and what a change is measured against. */
-export function viewDefs(view: ViewId, defs: LayerDef[]): LayerDef[] {
-  const own = VIEWS[view].layers
+export function viewDefs(view: ViewId, defs: LayerDef[], slow = false): LayerDef[] {
+  const own = slow ? { ...VIEWS[view].layers, ...SLOW_LAYERS } : VIEWS[view].layers
   return defs.map((d) => (typeof own[d.id] === 'boolean' ? { ...d, default: own[d.id] } : d))
 }
 
 /** The layers to hand the component: the profile's changes with the person's on top. */
-export function viewLayers(view: ViewId, choice: Record<string, boolean>): Record<string, boolean> {
-  return { ...VIEWS[view].layers, ...choice }
+export type SlowMode = 'off' | 'on' | 'back'
+export function viewLayers(view: ViewId, choice: Record<string, boolean>, slow: SlowMode = 'off'): Record<string, boolean | number | null> {
+  const own = VIEWS[view].layers
+  // 'back': slow mode was on and is not now. The component merges what it is given, so what slow mode switched off is named again, at the profile's value (else the component's default, on)
+  const back = slow === 'back' ? Object.fromEntries(Object.keys(SLOW_LAYERS).map((id) => [id, own[id] ?? true])) : {}
+  return { ...own, ...back, ...(slow === 'on' ? SLOW_LAYERS : {}), ...choice, ...(slow === 'on' ? { mag_limit: SLOW_MAG_LIMIT } : slow === 'back' ? { mag_limit: null } : {}) }
 }
 
 /** Whether the framing rectangle can be dragged now (`Move frame` unlocked, and the numbers panel is there). */

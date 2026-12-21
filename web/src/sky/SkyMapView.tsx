@@ -8,6 +8,7 @@ import { Covered, fieldRect, layerChanges } from './mapLogic'
 import { MapApi, MapList, MapState, SkyMap } from './SkyMap'
 import { TimeBar } from './TimeBar'
 import { VIEWS, ViewId, viewDefs, viewLayers } from './views'
+import { useSlowMode } from './jitProbe'
 
 /**
  * The map and its tools row (Layers, the time bar, the width label, zoom, Frame, re-centre), for every place the map is drawn (docs/project/deep-sky/sky-map.md).
@@ -67,6 +68,9 @@ export interface SkyMapViewProps {
   list?: MapList | null
 }
 
+/** Where the guide explains slow mode (docs/guide/sky.md). */
+export const SLOW_HELP_URL = 'https://github.com/skyctl-space/skyctl/blob/main/docs/guide/sky.md#slow-mode'
+
 export function SkyMapView({ view, status, theme, selectedId, onSelect, covered, layerStore, layersOpen, onLayersOpen, layersSlot, layersInSlot, hideTools, phone, recording, list }: SkyMapViewProps) {
   const profile = VIEWS[view]
   const mapApi = useRef<MapApi | null>(null)
@@ -75,13 +79,18 @@ export function SkyMapView({ view, status, theme, selectedId, onSelect, covered,
   const [framed, setFramed] = useState(false)
   const [widthBus] = useState(makeWidthBus)
   const [choice, setChoice] = useState<Record<string, boolean>>(() => layerStore.get())
+  const { slow, setting } = useSlowMode()
+  const [slowShut, setSlowShut] = useState(false) // the chip is closed for this visit; the mode stays
+  const wasSlow = useRef(false)
+  if (slow) wasSlow.current = true
+  const slowMode = slow ? 'on' : wasSlow.current ? 'back' : 'off'
   const hasField = !!fieldRect(status)
   const actions = !(phone && profile.readOnlyOnPhone)
 
   const changeLayer = (id: string, on: boolean) => {
     const next = { ...choice, [id]: on }
     setChoice(next)
-    layerStore.set(layerChanges(viewDefs(view, mapApi.current?.layerDefs() ?? []), next))
+    layerStore.set(layerChanges(viewDefs(view, mapApi.current?.layerDefs() ?? [], slow), next))
   }
   const suggest = useCallback((id: string) => { if (profile.tapSelects) onSelect(id) }, [profile.tapSelects, onSelect])
 
@@ -91,13 +100,20 @@ export function SkyMapView({ view, status, theme, selectedId, onSelect, covered,
   }, [mapState, selectedId, hasField, profile.framePressed, actions])
 
   const layers = (
-    <LayersSheet defs={viewDefs(view, mapApi.current?.layerDefs() ?? [])} state={choice} onChange={changeLayer} onClose={() => onLayersOpen(false)} />
+    <LayersSheet defs={viewDefs(view, mapApi.current?.layerDefs() ?? [], slow)} state={choice} onChange={changeLayer} onClose={() => onLayersOpen(false)} />
   )
   const frameLabel = !actions ? t('sky.map.frame_phone') : !hasField ? t('sky.map.frame_needs') : framed ? t('sky.map.frame_back') : t('sky.map.frame')
   return (
     <>
-      <SkyMap status={status} theme={theme} selectedId={selectedId} covered={covered} layers={viewLayers(view, choice)} timeOffset={timeOffset} onFramed={setFramed} apiRef={mapApi}
+      <SkyMap status={status} theme={theme} selectedId={selectedId} covered={covered} layers={viewLayers(view, choice, slowMode)} timeOffset={timeOffset} onFramed={setFramed} apiRef={mapApi}
         onSuggest={suggest} onState={setMapState} onWidth={widthBus.emit} start={profile.start === 'framing' ? 'framing' : 'selected'} list={profile.planList ? list : null} />
+      {slow && !slowShut && (
+        <div className="sky-slow-chip" role="status" data-testid="sky-slow-chip">
+          <span>{setting === 'always' ? t('sky.map.slow_chip_chosen') : t('sky.map.slow_chip')}</span>
+          <a href={SLOW_HELP_URL} target="_blank" rel="noopener noreferrer">{t('sky.map.slow_help')}</a>
+          <button type="button" onClick={() => setSlowShut(true)} aria-label={t('sky.map.slow_close')} data-testid="sky-slow-close">×</button>
+        </div>
+      )}
       {profile.waitsChip && recording && <div className="sky-map-chip" role="status" data-testid="sky-map-waits">{t('sky.map.waits_chip')}</div>}
       {!hideTools && (
         <div className="sky-tools" data-testid="sky-tools" data-view={view}>
