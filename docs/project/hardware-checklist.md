@@ -456,6 +456,7 @@ On a box with Tailscale signed in and HTTPS certificates still off in the tailne
 | The hotspot's name resolves with and without mobile data | A phone on the box's hotspot, once with mobile data on and once off, open the box's name | The hotspot's own-names DNS (ADR 0081 addendum) |
 | iOS uses the box's DNS on a Wi-Fi with no router | Same, with mobile data off | iOS may ignore a DNS server on a network without a default route; the riskiest point |
 | The captive-portal sheet | Join the hotspot and watch for the sheet and for "No Internet Connection" | The box refuses `captive.apple.com`, never spoofs it |
+| Namecheap accepts NS records on a subdomain host; HSTS of `skyctl.space` does not break plain http on `<box-zone>` | Owner: Namecheap Advanced DNS, then `dig NS <box-zone>` and `curl -sI https://skyctl.space` | Unverified assumptions of the delegated subdomain (ADR 0085) |
 | The home router's DNS rebinding protection | From the home Wi-Fi, resolve a public name that points at a private address (the Secure address once it exists) | Some routers block it; the page falls back to http |
 
 ## Measurements wanted for 1.0 (field day; [#90](https://github.com/skyctl-space/skyctl/issues/90), [#227](https://github.com/skyctl-space/skyctl/issues/227))

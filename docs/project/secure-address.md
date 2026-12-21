@@ -54,10 +54,10 @@ Steps are counted from "box powered on, person has the box's address" to "map is
 - **Verdict:** a cheap experiment, not a product. It is worth one test on the owner's iPhone, because it decides whether an "advanced" escape hatch helps at all.
 
 ### 4) A real public certificate for a name that points to the box's private address (the Plex and Home Assistant model)
-- **How it works:** the box makes its own key and a random id. A small relay service, run by the project, owns a dedicated domain (`<dedicated-domain>`, a dedicated domain, separate from the project site). The relay:
-  - (a) answers DNS for `<id>.<dedicated-domain>`, and for IP-encoded names `10-42-0-1.<id>.<dedicated-domain>` (synthesised, private ranges only, so it is not a free certificate service for public hosts);
+- **How it works:** the box makes its own key and a random id. A small relay service, run by the project, owns a dedicated domain (`<box-zone>`, a dedicated domain, separate from the project site). The relay:
+  - (a) answers DNS for `<id>.<box-zone>`, and for IP-encoded names `10-42-0-1.<id>.<box-zone>` (synthesised, private ranges only, so it is not a free certificate service for public hosts);
   - (b) publishes the `_acme-challenge` TXT record that the box asks for, with the request signed by the box's registration key.
-  The box obtains a Let's Encrypt certificate for `*.<id>.<dedicated-domain>` by DNS-01. The private key never leaves the box. On the hotspot the box's own dnsmasq answers the same names, so no internet is needed at use time. A wildcard keeps the box's IPs out of the Certificate Transparency log, which shows only the id.
+  The box obtains a Let's Encrypt certificate for `*.<id>.<box-zone>` by DNS-01. The private key never leaves the box. On the hotspot the box's own dnsmasq answers the same names, so no internet is needed at use time. A wildcard keeps the box's IPs out of the Certificate Transparency log, which shows only the id.
 - **Let's Encrypt limits** (rate-limits page, updated 2026-08-05): 50 new certificates per **registered domain** per 7 days, across all accounts, with overrides on request. 5 per exact identifier set per 7 days, with no overrides. Renewals through ARI are exempt from all limits. So a project domain allows about **50 new boxes a week**. More needs an override, or a Public Suffix List entry so that each `<id>` counts as its own registered domain. Checked on the PSL today: `ui.nabu.casa` (Home Assistant) and `ts.net` are listed; `plex.direct` is not.
 - **Lifetime** (LE profiles page): classic 90 days today, with a 45-day `tlsserver` profile available. The industry maximum falls to 100 days on 2027-03-15 and to 47 days on 2029-03-15. **The box needs internet about once a month**, and from 2029 about every 3 weeks. If it goes without, the certificate expires: the browser blocks the https address and the person uses the http address (slow Safari, but working). The Settings page warns 3 weeks before expiry. The box's clock (no RTC, ADR 0023) does not decide validity, because the phone checks it. The box only needs a roughly right time to schedule renewals and to talk to ACME, and it has that whenever it has internet.
 - **DNS rebinding protection** blocks public names that resolve to private addresses:
@@ -69,12 +69,12 @@ Steps are counted from "box powered on, person has the box's address" to "map is
   - A phone with cellular data then resolves the name through the mobile network, gets `10.42.0.1` from the public DNS, and reaches the box over Wi-Fi. That should work, but it is unverified.
   - In a field with no signal, the box must serve DNS: dnsmasq on port 53 answering only its own names and refusing the rest, with option 6 pointing at the box. Whether iOS uses a Wi-Fi DNS server on a network that has no default route is **unverified**, and this is the riskiest point of the option.
 - **Captive portal:** iOS will mark the hotspot "No Internet Connection". The design already tells the person to stay connected. With DNS on the box, its answers must not look like a portal, so it refuses `captive.apple.com` rather than spoofing it. Unverified on iOS 27.
-- **The address problem:** a bookmark or Home Screen icon is tied to one host name, and origin storage is per host. A stable `<id>.<dedicated-domain>` that points to the home address in public DNS and to `10.42.0.1` in the box's hotspot DNS gives one icon that works in both places. It fails only on the hotspot with cellular DNS and no box DNS. Still open (O3 below).
-- **Steps for the person:** 1 open `http://<name>.local:8080` (as today), 2 Settings > Secure address > Turn on (the box registers and gets its certificate in a minute or so; needs internet once), 3 open the shown `https://<id>.<dedicated-domain>` by QR code or by typing it, 4 Add to Home Screen. That is **3 to 4 steps, no accounts, nothing installed on the phone**, and later devices need only steps 3 and 4. If it is on by default at first run, step 2 disappears.
+- **The address problem:** a bookmark or Home Screen icon is tied to one host name, and origin storage is per host. A stable `<id>.<box-zone>` that points to the home address in public DNS and to `10.42.0.1` in the box's hotspot DNS gives one icon that works in both places. It fails only on the hotspot with cellular DNS and no box DNS. Still open (O3 below).
+- **Steps for the person:** 1 open `http://<name>.local:8080` (as today), 2 Settings > Secure address > Turn on (the box registers and gets its certificate in a minute or so; needs internet once), 3 open the shown `https://<id>.<box-zone>` by QR code or by typing it, 4 Add to Home Screen. That is **3 to 4 steps, no accounts, nothing installed on the phone**, and later devices need only steps 3 and 4. If it is on by default at first run, step 2 disappears.
 - **Privacy:** the relay learns the box id, the box's registration key, the public IP of each registration and renewal call (keep no logs beyond a short-lived rate-limit counter), and DNS queries arriving from resolvers (the ISP or a public resolver, not the phone). Whether it learns the home private IP depends on Q4. It learns no site, no password and no traffic. Certificate Transparency shows the count of ids and when they renew.
 - **Security:**
   - A real certificate. The password and cookie are encrypted, and cookies become `Secure`.
-  - The relay is a new trust anchor. If it were compromised, an attacker could point names elsewhere or get certificates for an id, but would still have to be on the person's network to use them. The relay holds a DNS-provider token scoped to `<dedicated-domain>` only.
+  - The relay is a new trust anchor. If it were compromised, an attacker could point names elsewhere or get certificates for an id, but would still have to be on the person's network to use them. The relay holds a DNS-provider token scoped to `<box-zone>` only.
   - Abuse: names resolve only to private ranges, and registrations are rate-limited per source IP.
   - **This is an exception to ADR 0069 decision 1** ("no relay of our own, no service run by the project"), decided 2026-12-21 in [ADR 0085](../adr/0085-a-secure-address-a-trusted-https-name-for-the-box-through-a-project-run-dns-relay.md).
 - **Implementation size:**
@@ -128,7 +128,7 @@ None found. The WebKit bug names only the testing flag "Enable EnhancedSecurity 
 ## 5. The chosen design (2026-12-21)
 
 1. **Now:** option 6, the slow mode for Safari on http (slice H0, building), and option 1 made one tap (H7, building).
-2. **Primary path: option 4, the "Secure address"**, a project-run DNS relay that publishes only DNS records. Opt-in in Settings first, the default later (proposed, O4).
+2. **Primary path: option 4, the "Secure address"**, a project-run DNS relay that publishes only DNS records. Opt-in in Settings first, the default later (proposed, O4). The names live under a delegated subdomain of `skyctl.space` (decided 2026-12-21; the setup is in [secure-address-owner-setup.md](secure-address-owner-setup.md)).
 3. **Remote and fallback: option 1, Tailscale serve.**
 4. **Never redirect** from http to https: it does not help (section 1) and a broken certificate would lock people out. The UI offers the address with a QR code and a typed name, checks it is reachable first, and says "add it to your Home Screen". The plain http listener on :8080 is never replaced.
 5. Options 2 and 3 stay out. Option 3 gets one iPhone test for the facts only.
@@ -137,9 +137,9 @@ None found. The WebKit bug names only the testing flag "Enable EnhancedSecurity 
 
 | | Question | Proposed |
 | --- | --- | --- |
-| O1 | Which dedicated domain | a new, cheap domain, not the project site's, so it can go on the Public Suffix List later |
-| O2 | Who runs and pays for the relay | one maintainer's account on a managed DNS with an API, the function in its free tier, one person on call, a status line in Settings when the relay is unreachable |
-| O3 | Is the home private IP published under one stable name `<id>.<dedicated-domain>`, or only IP-encoding names | the stable name, the IP-encoding names as fallbacks shown in Settings |
+| O1 | Which domain | **decided 2026-12-21:** a delegated subdomain of `skyctl.space` (working name `box.skyctl.space`, the owner confirms), NS-delegated at Namecheap; mitigations in ADR 0085 |
+| O2 | Who runs and pays for the relay | **host decided 2026-12-21:** a free DNS zone plus a serverless function (Cloudflare free tier assumed), the owner's account and a zone-only token. **Open:** the long-term operator and a handover; a status line in Settings when the relay is unreachable |
+| O3 | Is the home private IP published under one stable name `<id>.<box-zone>`, or only IP-encoding names | the stable name, the IP-encoding names as fallbacks shown in Settings |
 | O4 | Opt-in first, default later | opt-in for one release, then the first-run wizard once tested on iPhones and two kinds of home router |
 | O5 | The iPhone and router hardware checks (section 6) | run them before the default changes |
 
@@ -162,7 +162,7 @@ None found. The WebKit bug names only the testing flag "Enable EnhancedSecurity 
 | Slice | What | State |
 | --- | --- | --- |
 | H0 | Skyview slow mode (timing detection, gesture-time simplification, caps) and a guide paragraph | building |
-| H1 | The relay service: DNS zone, synthesised private-range answers, signed registration and TXT API, rate limits, Let's Encrypt staging tests, and the domain | waits for the domain (O1) and a person to run it (O2) |
+| H1 | The relay service: DNS zone, synthesised private-range answers, signed registration and TXT API, rate limits, Let's Encrypt staging tests, and the domain | unlocked 2026-12-21: relay code in the repository, deployment by the owner ([secure-address-owner-setup.md](secure-address-owner-setup.md)); the long-term operator is still open |
 | H2 | Box: key and id, registration, ACME DNS-01 (Let's Encrypt staging first, then production, ARI renewals), certificate storage mode 0600 | after H1's API shape |
 | H3 | Box: a TLS listener on a second port next to http :8080 with hot reload, the Host and Origin lists, `Secure` cookies on it, the reachability route, the expiry warning. Plain http is never replaced | after H2 |
 | H4 | Hotspot DNS for the box's own names (root helper, ADR 0081 addendum) | after the addendum; Pi test |
