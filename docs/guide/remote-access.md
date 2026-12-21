@@ -37,6 +37,8 @@ Nothing is cached on the phone and the page does not work without the box: if th
 
 On a device that is not an Admin, the Remote access page says that it is for the Admin and shows nothing else; the box refuses its calls as well.
 
+**Safari and the map.** Safari runs the sky map and the other heavy pages much faster on a secure address than on a plain `http://` one (Apple turns the fast code path off for plain pages). Once remote access is on, the page shows **Open the secure address** as a large button, with the copy link and the QR code beneath it; open it on the phone, then use Share, *Add to Home Screen*, so the icon opens the secure address. A page opened on a plain address shows a short hint with the same button and *Not now* (shown once per session). On the secure address the page says *You are on the secure address.* When Tailscale's HTTPS is not yet on, *Turn on HTTPS in Tailscale* opens the DNS page of your account, where you consent once.
+
 ## What the page shows, top to bottom
 
 1. **Remote access** (status): connected or not, the one next step, and once it is on, the remote address with *Copy link*, *Share* (where the browser has a share sheet) and its QR code. A Tailscale key that ends within 14 days is a red warning here; further off it is a calm note under *Details*.

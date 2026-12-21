@@ -211,6 +211,7 @@ test('connected, HTTPS off: the DNS page, the public name and a neutral name; th
   await expect(off.getByTestId('remote-https-published')).toContainText(NAME)
   await expect(off.getByTestId('remote-https-label')).toContainText('only a label')
   await expect(pg.getByTestId('remote-serve')).toHaveCount(0)
+  await expect(off.getByTestId('remote-https-consent')).toHaveAttribute('href', /login\.tailscale\.com\/admin\/dns/)
   await shot(page, '8-https-off')
   // the same box with its HTTPS certificates on and a key that does not expire
   f.put('status.json', statusJson({ state: 'Running', https: true }))
@@ -265,6 +266,10 @@ test('Turn on remote access serves the address with its QR code; Turn off undoes
   await expect(remotePage(page)).toHaveAttribute('data-state', 'serving')
   await expect(on.getByLabel('Remote address')).toHaveValue(`https://${NAME}`)
   await seeQr(page, 'remote-serving')
+  // a page on plain http (127.0.0.1 here) is offered the secure address as a big link, and says why
+  await expect(on.getByTestId('remote-open-secure')).toHaveAttribute('href', `https://${NAME}`)
+  await expect(on.getByTestId('remote-secure-why')).toContainText('Safari is much faster on a secure address')
+  await expect(on.getByTestId('remote-on-secure')).toHaveCount(0)
   expect(f.calls()).toContain('serve --bg --https=443 http://127.0.0.1:8081')
   await shot(page, '10-serving')
   // somebody turned a funnel on by hand: the page says the box is open to the whole internet
@@ -296,6 +301,14 @@ test('on a plain http page the link and an invitation are copied, and the page s
   const on = pg.getByTestId('remote-serving')
   await expect(on).toBeVisible({ timeout: 15_000 })
   await expect(on.getByRole('button', { name: 'Share' })).toHaveCount(0)
+  // the gentle hint: once per session, gone when dismissed
+  const hint = pg.getByTestId('remote-secure-hint')
+  await expect(hint.getByTestId('remote-hint-open')).toHaveAttribute('href', `https://${NAME}`)
+  await hint.getByTestId('remote-hint-dismiss').click()
+  await expect(hint).toHaveCount(0)
+  await page.reload()
+  await openRemote(page, 'serving')
+  await expect(pg.getByTestId('remote-secure-hint')).toHaveCount(0)
   const invite = pg.getByTestId('remote-share')
   await expect(invite.getByTestId('remote-nothing-sent')).toContainText('SkyCtl sends no email or message')
   // what reached the clipboard is read back by pasting it

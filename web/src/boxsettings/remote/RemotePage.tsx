@@ -36,6 +36,10 @@ function CopyLine({ text, label, copyLabel }: { text: string; label: string; cop
 const CONSOLE_URL = 'https://login.tailscale.com/admin/machines'
 /** A key that ends within this many days is a warning; further off it is a calm note. */
 const KEY_SOON_DAYS = 14
+/** Where the one-time HTTPS consent is given in a Tailscale account (the DNS page). */
+const HTTPS_CONSENT_URL = 'https://login.tailscale.com/admin/dns'
+const HINT_KEY = 'skyctl.secure_hint_dismissed'
+
 
 /** The phone's share sheet, where the browser has one (a secure page only): the address goes to whatever app the person picks. */
 function ShareButton({ address }: { address: string }) {
@@ -108,6 +112,7 @@ export function RemotePage({ c, nav }: { c: Ctx; nav: Nav }) {
   const [elapsed, setElapsed] = useState(0)
   const [lostLink, setLostLink] = useState(false)
   const [askOut, setAskOut] = useState(false)
+  const [hintGone, setHintGone] = useState(() => { try { return sessionStorage.getItem(HINT_KEY) === '1' } catch { return false } })
   const alive = useRef(true)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
 
@@ -168,11 +173,23 @@ export function RemotePage({ c, nav }: { c: Ctx; nav: Nav }) {
   const recording = c.recording
   const shownState = !info.password_set ? 'needs-password' : ts.state === 'running' ? (ts.serving ? 'serving' : ts.https ? 'connected' : 'https-off') : ts.state === 'not_installed' ? 'not-installed' : ts.state === 'unknown' ? 'trouble' : 'signed-out'
   const address = ts.dns_name ? `https://${ts.dns_name}` : null
+  const onSecure = window.location.protocol === 'https:'
+  const showHint = !!address && ts.https && ts.serving === true && !onSecure && !hintGone
   const keySoon = !!ts.key_expiry && Date.parse(ts.key_expiry) - Date.now() < KEY_SOON_DAYS * 86_400_000
 
   return (
     <div data-testid="remote-page" data-state={shownState}>
       <p className="hint-text">{t('remote.intro')}</p>
+
+      {showHint && (
+        <div className="needs" role="note" data-testid="remote-secure-hint">
+          <p>{t('remote.plain_hint')}</p>
+          <div className="btnrow tight">
+            <a className="btn-link grow" href={address ?? undefined} data-testid="remote-hint-open">{t('remote.open_secure')}</a>
+            <button type="button" className="grow" data-testid="remote-hint-dismiss" onClick={() => { try { sessionStorage.setItem(HINT_KEY, '1') } catch { /* private mode */ } setHintGone(true) }}>{t('remote.plain_hint_dismiss')}</button>
+          </div>
+        </div>
+      )}
 
       {!info.password_set && (
         <div className="needs" data-testid="remote-needs-password">
@@ -275,6 +292,7 @@ export function RemotePage({ c, nav }: { c: Ctx; nav: Nav }) {
               ) : (
                 <p className="hint-text">{t('remote.https_neutral_name')}</p>
               )}
+              <a className="btn-link" href={HTTPS_CONSENT_URL} target="_blank" rel="noopener noreferrer" data-testid="remote-https-consent">{t('remote.https_consent_button')}</a>
               <div className="btnrow">
                 {info.host_rename === false
                   ? <a className="btn-link" href={CONSOLE_URL} target="_blank" rel="noopener noreferrer" data-testid="remote-https-console">{t('remote.admin_console')}</a>
@@ -294,6 +312,10 @@ export function RemotePage({ c, nav }: { c: Ctx; nav: Nav }) {
           {ts.https && ts.serving !== false && address && (
             <div className="setup-result" data-testid="remote-serving">
               {ts.serving && <p><b>{t('remote.serving_title')}</b></p>}
+              <p className="hint-text" data-testid="remote-secure-why">{t('remote.secure_why')}</p>
+              {onSecure
+                ? <p role="status" data-testid="remote-on-secure"><b>{t('remote.on_secure')}</b></p>
+                : <a className="btn-link" href={address} data-testid="remote-open-secure">{t('remote.open_secure')}</a>}
               <p className="hint-text">{t('remote.serving_address')}</p>
               <CopyLine text={address} label={t('remote.serving_address_label')} copyLabel={t('remote.copy_link')} />
               <div className="btnrow"><ShareButton address={address} /></div>
