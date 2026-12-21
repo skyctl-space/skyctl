@@ -250,8 +250,7 @@ impl Engine {
     fn star_failed(&mut self, msg: &str) {
         log::warn!("{msg}");
         self.out.status.error = Some(msg.to_string());
-        self.star.seg_end = None;
-        self.end_pulse();
+        // a stop is still sent (the mount refused one command, not necessarily the next): `star_stop` sends it while a part is marked running
         self.star_stop("mount_refused");
     }
 
