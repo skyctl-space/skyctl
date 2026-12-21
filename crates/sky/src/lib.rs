@@ -13,6 +13,7 @@ pub mod horizon;
 pub mod nutation;
 pub mod pack;
 pub mod phase;
+pub mod polar;
 pub mod setup;
 pub mod separation;
 pub mod target;
