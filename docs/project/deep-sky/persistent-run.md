@@ -27,7 +27,7 @@ Read from the code on `main` (2026-12-20); tested on simulators only.
 
 Both are fixed by the design below. The first gets a small stopgap fix now, before the sequencer exists (decision 10).
 
-> **Proposed change (2026-12-20):** [unattended-nights.md](unattended-nights.md) reviews every wait below for the owner's direction "safe, but no night lost to a wait": each wait gets a deadline and a fallback that does not move, and the person may pre-authorise at Start the moves the box may repeat by itself to get back to the plan. Until the owner answers it, this file holds as written.
+> **Changed by the owner's decisions of 2026-12-20 (ADR 0080, Amendment):** [unattended-nights.md](unattended-nights.md) reviews every wait below for the owner's direction "safe, but no night lost to a wait": each wait gets a deadline and a fallback that does not move, and the person may pre-authorise at Start the moves the box may repeat by itself to get back to the plan. Where the two differ, unattended-nights.md wins; with *Wait for me* (the default) this file holds as written.
 
 ## Words used here
 

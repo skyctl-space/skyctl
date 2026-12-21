@@ -12,7 +12,8 @@ Read this before touching the deep-sky UI (`web/src/deepsky/`, `web/src/shell/`,
 | [polar-alignment.md](polar-alignment.md) | Three-point polar alignment: the sheet, the method, the engine operation, API, tests (screens approved, not built) |
 | [sky-map.md](sky-map.md) | The sky map: one component and one panel (`ds.framing`) in Plan, Frame and Sequence, a view profile per placement, Sequence layout A, the Sky sheet on the same component; its open questions |
 | [persistent-run.md](persistent-run.md) | A run that survives a power cut: what is kept on the box's disk, the recovery prologue, carry on or wait for Resume per step, the night as the window, safety ([ADR 0080](../../adr/0080-a-deep-sky-run-is-a-document-on-the-box-and-carries-on-after-a-power-cut.md), proposed); its tests and simulators in [persistent-run-testing.md](persistent-run-testing.md); the owner's decisions of 2026-12-20 and the one open point |
-| [unattended-nights.md](unattended-nights.md) | Unattended nights (proposal, 2026-12-20): every wait gets a deadline and a fallback, pre-authorised recovery at Start inside hard limits, holds are not pauses; its questions |
+| [unattended-nights.md](unattended-nights.md) | Unattended nights (decided 2026-12-20): every wait gets a deadline and a fallback, pre-authorised recovery at Start inside hard limits, holds are not pauses |
+| [notifications.md](notifications.md) | How a *needs you* reaches the phone: the push services compared, ntfy by default and Pushover as the alternative, the secret, no internet |
 | [panels.md](panels.md) | **The list**: every panel, its place, frame, release, status, missing backend |
 | [plan.md](plan.md) | Order of work, what can run in parallel, how status stays current |
 
@@ -46,6 +47,12 @@ Owner's decisions of **2026-12-20** (a run after a power cut, [persistent-run.md
 18. **The window is the run's own night**, with a guard of 3 resumes in a row with no frame accepted. A frame complete on the drive but missing from the journal is counted once it reads back whole.
 19. **While waiting**, tracking is switched off at the flip limit, and a move of ours left running is stopped (known from the run journal). **Resume works from a phone.** A doubtful clock: wait and refuse moves, with an Admin *Use this device's time*. A paused run stays paused after a restart.
 20. **A failing box disk is an error of the run** (its on-error policy); a planetary or solar recording stops. The night-step retake gets a **stopgap fix now** in `engine*`, approved despite the move window.
+
+Owner's decisions of **2026-12-20** (unattended nights, [unattended-nights.md](unattended-nights.md#decisions-owner-2026-12-20)):
+
+21. **At Start, *Wait for me* (default) or *Go back to the plan***: with the second, after a 3 minute grace with *Wait* on every screen, the box proves the pointing by a solve, goes to the plan's own target by the server's Go to and carries on; at most 3 times a night, 120 degrees of slew, 30 degrees from the Sun, 20 degrees up, solve within 1 degree. A mount whose position the solve contradicts is never moved automatically; the mount-fault rule has no exception.
+22. **Every wait has a deadline**: a hold lasts 20 minutes, then the error's fallback. Pause offers *Pause until a time*. Recording to the box's own disk when the drive is gone is a pre-authorised switch, off by default.
+23. **The clock**: the manual recommends the Pi 5's clock battery and the box trusts it after a power cut; without a trusted clock, dawn is noticed from the sky's brightness. **Alerts** go through one push service in Settings, Notifications ([notifications.md](notifications.md)).
 
 Agreed on 2026-12-14: one shell; seven workspaces on a left rail (Plan, Frame, Sequence, Monitor, Review, Equipment, Logs) with the fleet above them; layouts are kept on the device; the first release is one box (no roof or dome control, no scheduler, no live stack, no joined heads); native guiding only (no PHD2 bridge); the deep-sky UI and the planetarium are AGPL-3.0, while the engine, server, client, shell and kit stay MIT.
 
@@ -85,7 +92,7 @@ Do not decide them in code review. Ask the owner; record the answer here.
 6. Polar alignment: the questions at the end of [polar-alignment.md](polar-alignment.md#open-questions).
 7. The sky map: the questions at the end of [sky-map.md](sky-map.md#open-questions-for-the-owner) (a Monitor locator, the Review track, Run state in map-only, searching during a sequence, and others).
 8. A run after a power cut: the deep-sky default of the on-error policy when the box's own disk fails ([persistent-run.md](persistent-run.md#still-open)).
-9. Unattended nights ("safe, but no night lost to a wait", the owner's direction of 2026-12-20): the questions at the end of [unattended-nights.md](unattended-nights.md#questions-for-the-owner) (pre-authorised recovery and its limits, the grace, deadlines of holds, the clock in the field, notifications).
+9. Unattended nights: which push service is the default ([notifications.md](notifications.md) recommends ntfy).
 
 ## How the design changes
 

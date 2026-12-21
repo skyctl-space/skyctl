@@ -2,7 +2,7 @@
 
 The test and mocking plan for [persistent-run.md](persistent-run.md) across the backend. **Nothing here is built.** All of it runs without hardware, except the last section. The rules of [development.md](../development.md#flaky-tests-the-rules) hold everywhere: tests wait for conditions, never for times; engine tests that play on the wall clock take `real_time_turn()`; a crash point is a named place in the code, never a sleep.
 
-The tests of pre-authorised recovery and of the deadlines of every wait (crash points CP25 to CP29, a clock the test controls) are in [unattended-nights.md](unattended-nights.md#the-tests) (proposal).
+The tests of pre-authorised recovery and of the deadlines of every wait (crash points CP25 to CP29, a clock the test controls) are in [unattended-nights.md](unattended-nights.md#the-tests), and those of the alerts in [notifications.md](notifications.md#tests) (decided 2026-12-20).
 
 ## What already covers a piece
 
