@@ -13,8 +13,9 @@ import { PlanBar } from './plan/PlanBar'
 import { DryRun } from './plan/DryRun'
 import { polar } from './polar'
 import { library, storage, viewer } from './review'
+import { Inspector } from './sequence/Inspector'
 import { SequenceTree } from './sequence/Tree'
-import { GuidingSoon, Soon, StepSoon } from './Soon'
+import { GuidingSoon, Soon } from './Soon'
 
 type Extra = Partial<Omit<PanelSpec, 'id' | 'title' | 'icon' | 'workspaces' | 'phone'>>
 function panel(id: string, icon: string, workspaces: Placement[], phone: PanelSpec['phone'], extra: Extra = {}) {
@@ -59,7 +60,14 @@ export function registerDeepSkyPanels() {
     render: (c) => <SequenceTree c={c} />,
   })
   panel('target_form', 'plan', [{ workspace: 'sequence', order: 5, defaultDock: { '*': { region: 'right', stack: TABS } } }], { kind: 'none', why: 'deepsky.phone_none' }, targetForm)
-  panel('inspector', 'more', [{ workspace: 'sequence', order: 20, defaultDock: { '*': { region: 'right', stack: TABS } } }], { kind: 'none', why: 'deepsky.phone_none' }, { render: () => <StepSoon /> })
+  panel('inspector', 'more', [{ workspace: 'sequence', order: 20, defaultDock: { '*': { region: 'right', stack: TABS } } }], { kind: 'none', why: 'deepsky.phone_none' }, {
+    data: { status: ['plan_run', 'camera.*', 'filter_wheel', 'capture.state'] },
+    actions: [
+      { id: 'edit', route: 'PUT /api/plans/{id}', tag: 'settings', confirm: 'none' },
+      { id: 'run_edit', route: 'POST /api/run/{id}/edit', tag: 'session', confirm: 'none' },
+    ],
+    render: (c) => <Inspector c={c} />,
+  })
   panel('dry_run', 'run', [{ workspace: 'sequence', order: 40, defaultDock: { '*': { region: 'right', stack: TABS } } }], { kind: 'none', why: 'deepsky.phone_none' }, {
     data: { status: ['capture.state'] },
     actions: [],

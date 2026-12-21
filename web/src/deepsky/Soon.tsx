@@ -29,16 +29,3 @@ export const GuidingSoon = ({ phone, status }: { phone: boolean; status?: Status
     </div>
   </>
 )
-
-/** The inspector of the selected row: its settings, what happens on an error, and why it runs or is skipped. */
-export const StepSoon = () => (
-  <>
-    <p className="soon-tag">{t('deepsky.coming_soon')}</p>
-    {['seq_settings', 'seq_on_error', 'seq_why'].map((k) => (
-      <section key={k} className="seq-area" aria-label={t(`deepsky.${k}`)}>
-        <h3>{t(`deepsky.${k}`)}</h3>
-        <p>{t(`deepsky.${k}_soon`)}</p>
-      </section>
-    ))}
-  </>
-)

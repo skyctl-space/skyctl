@@ -25,7 +25,7 @@ export const selectNode = (id: string | null): void => { if (view.selected !== i
 export const setOpen = (id: string, on: boolean): void => put({ open: { ...view.open, [id]: on } })
 
 // ------------------------------------------------------------------ finding things
-export const flatten = (n: TreeNode): TreeNode[] => [n, ...(n.children ?? []).flatMap(flatten)]
+export const flatten = (n: TreeNode): TreeNode[] => [n, ...(n.children ?? []).flatMap(flatten), ...(n.kind === 'target' ? targetTriggers(n) : [])]
 export const allNodes = (d: TreeDoc): TreeNode[] => [...d.start, ...d.targets, ...d.end, ...d.triggers].flatMap(flatten)
 export const findNode = (d: TreeDoc | null, id: string | null): TreeNode | null => (d && id ? allNodes(d).find((n) => n.id === id) ?? null : null)
 /** The target a node belongs to (the node itself when it is one): a generated id starts with its target's id and a dot. */
