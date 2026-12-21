@@ -4142,7 +4142,6 @@
   "srv.error.sky.too_many_lists": "{max} listes au plus",
   "srv.error.sky.too_many_objects": "{max} objets à vous au plus",
   "srv.error.sky.writes_busy": "trop de changements à la fois : réessayez dans une seconde",
-  "srv.error.sky.bad_month": "month est un mois écrit AAAA-MM, à moins de 100 ans d'aujourd'hui",
   "srv.error.plan.no_such_plan": "ce plan n'existe pas",
   "srv.error.plan.exists": "un plan avec cet id existe déjà",
   "srv.error.plan.bad_name": "un plan a besoin d'un nom",
