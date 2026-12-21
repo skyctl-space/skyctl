@@ -40,10 +40,13 @@ export interface PlanSummary { id: string; name: string; rev: number; targets: n
 export interface When { t: number; t_utc: string; t_local: string }
 export interface CheckIssue { blocking?: boolean; target_id: string | null; key: string; params: Record<string, string>; text: string }
 export interface CheckTarget { id: string; number: number; status: 'off' | 'imaged' | 'skipped'; reason: string | null; start: When | null; end: When | null; frames_done: number; frames_total: number }
+/** One line of the model night: when, what kind of step, the reason as a key and its parameters; `guess` is true when the time rests on an estimate that no Pi has measured. */
+export interface DryLine extends When { kind: string; target_id: string | null; node_id?: string | null; key: string; params: Record<string, string>; text: string; guess: boolean }
 export interface CheckDoc {
   plan_id: string; rev: number; night: string | null; blocking: CheckIssue[]; warnings: CheckIssue[]; targets: CheckTarget[]
   dark: { start: When; end: When } | null; sky_checked: boolean; sky_note: { key: string; params?: Record<string, string>; text: string } | null
-  totals: { targets: number; frames: number; exposure_s: number }
+  totals: { targets: number; frames: number; exposure_s: number; imaged?: number; skipped?: number; short?: number; frames_planned?: number; frames_done?: number }
+  timeline?: DryLine[]; estimates?: { guess: boolean; centre_s: number; autofocus_s: number; flip_s: number }
 }
 export interface Problem { kind: 'read_only' | 'full' | 'busy' | 'stale' | 'running' | 'failed'; text: string }
 
@@ -337,19 +340,23 @@ export async function importPlan(text: string, dry = false): Promise<Problem | n
 
 // ------------------------------------------------------------------ the check
 let checkKey = ''
+let checking = 0
 /** Reads the plan's check when the plan (or whether a recording runs) is not the one it was read for: the structural checks always, the sky's while no recording runs. */
-export function ensureCheck(recording: boolean): void {
+export function ensureCheck(recording: boolean, force = false): void {
   const d = state.doc
   if (!d) { if (state.check) set({ check: null }); checkKey = ''; return }
   const key = `${d.id}|${d.rev}|${recording}`
-  if (key === checkKey) return
+  if (key === checkKey && !force) return
   checkKey = key
+  const mine = ++checking
   void call('GET', `/${encodeURIComponent(d.id)}/check`).then((w) => {
-    if (checkKey !== key || !ok(w)) return
+    if (checkKey !== key || checking !== mine || !ok(w)) return
     const j = w.json as Partial<CheckDoc>
     set({ check: { ...(j as CheckDoc), blocking: j.blocking ?? [], warnings: j.warnings ?? [], targets: j.targets ?? [] } })
   })
 }
+/** The Dry run's *Work out again*: the same read, asked for even when the plan is the one it was read for (the sky, the Moon and the clock move on). */
+export function refreshCheck(recording: boolean): void { ensureCheck(recording, true) }
 export const checkIssues = (c: CheckDoc | null, targetId: string | null): CheckIssue[] => (c ? [...c.blocking.map((i) => ({ ...i, blocking: true })), ...c.warnings] : []).filter((i) => i.target_id === targetId)
 export const checkTarget = (c: CheckDoc | null, id: string): CheckTarget | null => c?.targets.find((x) => x.id === id) ?? null
 
