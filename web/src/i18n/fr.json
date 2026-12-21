@@ -4935,5 +4935,11 @@
   "shell.resize_right": "Largeur de la colonne latérale",
   "deepsky.open_in_plan": "Ouvrir dans Plan",
   "deepsky.close": "Fermer",
-  "deepsky.recovery_soon": "Après un redémarrage ou une coupure de courant, ce panneau dira ce que le boîtier a vérifié et attendra Reprendre. Bientôt disponible."
+  "deepsky.recovery_soon": "Après un redémarrage ou une coupure de courant, ce panneau dira ce que le boîtier a vérifié et attendra Reprendre. Bientôt disponible.",
+  "glossary.map-only.term": "Carte seule",
+  "glossary.map-only.short": "Sur l'écran Séquence du ciel profond, masque la colonne à côté de la carte pour que la carte prenne toute la largeur. L'état de l'exécution reste en barre fine au pied, avec sa phrase, Arrêter le mouvement et Pause. Elle ne s'ouvre ni ne se ferme jamais d'elle-même. Afficher le plan ramène la colonne.",
+  "glossary.sky-layers.term": "Calques (sur la carte du ciel)",
+  "glossary.sky-layers.short": "Ce que dessine la carte : étoiles, noms, lignes des constellations, le champ de la caméra, l'horizon, la Lune et les planètes. Chaque vue (la feuille du ciel, Plan, Cadrage, Séquence) garde son propre choix sur cet appareil : un changement dans l'une ne change pas les autres. Les calques ne changent que le dessin, jamais la monture.",
+  "glossary.focus-assist.term": "Aide à la mise au point",
+  "glossary.focus-assist.short": "Un interrupteur du Moniteur du ciel profond qui met sur l'image le HFR et le nombre d'étoiles de la dernière image terminée, avec une courte tendance des 20 dernières images. Il ne fait aucune pose de plus. Ce n'est pas l'aide à la mise au point du Soleil et de la Lune de l'écran solaire, qui mesure la texture de la surface et ne sert à rien sur les étoiles."
 }
