@@ -125,6 +125,8 @@ async fn a_flip_waits_for_the_target_to_come_back_while_it_centres() {
     r.until(15.0, "the flip slews", |s| s.flip.as_ref().is_some_and(|f| f.phase == "slewing")).await;
     r.sky.nudge(Vec2::new(-400.0, -200.0));
     r.until(60.0, "centring", |s| s.flip.as_ref().is_some_and(|f| f.phase == "centring" || f.phase == "nudging")).await;
+    r.until(15.0, "the guider has its target", |s| s.guiding.target.is_some()).await;
+    let (tx, ty) = r.h.status.borrow().guiding.target.unwrap();
     r.sky.nudge(Vec2::new(3000.0, 0.0)); // the target goes out of view (a cloud, a limb arc too thin to fit)
     r.until(20.0, "the tracker loses it", |s| s.tracking.as_ref().is_some_and(|t| t.lost)).await;
     let t0 = Instant::now();
@@ -132,7 +134,12 @@ async fn a_flip_waits_for_the_target_to_come_back_while_it_centres() {
         assert!(r.h.status.borrow().flip.is_some(), "the flip gave up after {:.0} s: {:?}", t0.elapsed().as_secs_f64(), r.h.status.borrow().last_flip);
         tokio::time::sleep(Duration::from_millis(200)).await;
     }
-    r.sky.nudge(Vec2::new(-3000.0, 0.0));
+    // The cloud passes and the Sun is back at its framing. The simulated Sun drifts about 1.5 px a second while nothing guides it, and the guider's
+    // turned-over calibration in the simulator (which never turns the picture) cannot take out an error of tens of pixels before it stops itself
+    // after three divergences: a push back as big as the push out would bring the Sun back off by an amount that grows with how long the test waited
+    // (a loaded machine waits longer). The test is about the flip waiting, not about that.
+    let (fw, fh) = { let s = r.h.status.borrow(); let c = s.camera.as_ref().unwrap(); (c.width as f64, c.height as f64) };
+    r.sky.nudge(Vec2::new(tx - fw / 2.0, ty - fh / 2.0) - r.sky.offset());
     let l = r.finished(180.0).await;
     assert!(l["result"].as_str().unwrap().starts_with("done"), "{l}");
     assert_eq!(r.h.status.borrow().guiding.state, "guiding", "guiding went on by itself");
