@@ -23,6 +23,7 @@ mod calkey;
 mod calmaster;
 mod calmsg;
 mod calstore;
+mod star_calstore;
 mod pointing;
 mod flipsearch;
 mod flipjump;

@@ -875,5 +875,16 @@
   "notice.guide.no_star": "The star guider found no star in the guide camera's pictures within 30 seconds, and stopped. Check the focus and the exposure.",
   "notice.guide.stars_lost": "Guiding lost its stars: frames are tagged unguided.",
   "notice.guide.stars_back": "Guiding found its stars again.",
-  "notice.guide.diverged": "The star guider stopped: the error kept growing. The calibration may not fit (after a flip or a turned camera): calibrate again."
+  "notice.guide.diverged": "The star guider stopped: the error kept growing. The calibration may not fit (after a flip or a turned camera): calibrate again.",
+  "error.guide.optics_needed": "the guide camera needs its guide optics (the guide scope's focal length and the pixel size) before it can be calibrated",
+  "notice.guide.calibrated": "The star guider is calibrated.",
+  "notice.guide.calibration_restored": "The star guider's calibration from {when} is in use. If the guide camera was turned since, calibrate again.",
+  "notice.guide.calibration_restored_turned": "The star guider's calibration from {when} is in use, turned over because the mount is on the other side of the pier than when it was made (a meridian flip since).",
+  "notice.guide.calibration_too_little_motion": "The star guider's calibration failed: the star moved too little when the mount was guided. Check that the mount is tracking, the guide scope's focal length and the exposure.",
+  "notice.guide.calibration_not_perpendicular": "The star guider's calibration failed: the two axes are not at right angles in the picture. A loose camera or a wrong guide rate may be the cause.",
+  "notice.guide.calibration_not_returned": "The star guider's calibration failed: the star did not come back to where it began. The mount may have backlash or drift too much: try again.",
+  "notice.guide.calibration_star_lost": "The star guider's calibration failed: the star was lost. Check the focus and the exposure, and try again.",
+  "notice.guide.calibration_too_noisy": "The star guider's calibration failed: the star's steps scatter too much (seeing, wind or a loose mount). Try again.",
+  "notice.guide.calibration_bad_params": "The star guider's calibration failed: its steps could not be sized. Check the guide optics.",
+  "notice.guide.calibration_aborted": "The star guider's calibration was stopped."
 }

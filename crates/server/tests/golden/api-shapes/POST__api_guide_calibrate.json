@@ -1,0 +1,11 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/guide/calibrate with a body of keys []",
+  "route": "POST /api/guide/calibrate",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "params": {}
+  },
+  "status": 400
+}

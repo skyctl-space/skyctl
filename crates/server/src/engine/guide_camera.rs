@@ -140,6 +140,7 @@ impl Engine {
         self.guide_cam.port.close();
         self.guide_cam.open = None;
         self.out.status.guide_camera = None;
+        self.refresh_star_status();
         self.guide_cam.jpeg_tx.send_replace(None);
     }
 
@@ -216,7 +217,7 @@ impl Engine {
     }
 
     pub(super) fn refresh_guide_status(&mut self) {
-        let Some(o) = self.guide_cam.open.as_ref() else { self.out.status.guide_camera = None; return };
+        let Some(o) = self.guide_cam.open.as_ref() else { self.out.status.guide_camera = None; self.refresh_star_status(); return };
         let value = |id: &str| o.controls.iter().find(|c| c.id == id).map(|c| c.value);
         let pixel_um = o.settings.pixel_um.or(o.driver_pixel_um);
         let scale = match (o.settings.focal_mm, pixel_um) {
@@ -229,6 +230,7 @@ impl Engine {
             focal_mm: o.settings.focal_mm, pixel_um, scale_arcsec_px: scale, width: o.size.map(|s| s.0), height: o.size.map(|s| s.1),
             loop_running: true, frames: o.frames, last_frame_unix: o.last_frame_unix, stars: None, stalled_s: self.guide_cam.port.stalled_s(),
         });
+        self.refresh_star_status();
     }
 
     /// Lets the camera thread take the next guide frame (nothing when one is already out).
