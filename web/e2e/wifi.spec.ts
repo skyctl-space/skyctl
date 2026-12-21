@@ -66,6 +66,26 @@ test('the hotspot, Hotspot only and Both at once are greyed with their reasons u
   await expect(hs.getByTestId('wifi-country-why')).toContainText('Set the country first')
 })
 
+test('a scan lists one row per network name: the strongest signal, every security mode, strongest first, no hidden network', async ({ page }) => {
+  await open(page)
+  const net = await row(page, 'network')
+  await page.route('**/api/wifi/scan', (r) => r.fulfill({ json: { networks: [
+    { ssid: 'Mesh Test', signal: 55, security: 'WPA2', channel: 36, freq: '5180 MHz' },
+    { ssid: 'Lone Test', signal: 70, security: 'WPA2', channel: 1, freq: '2412 MHz' },
+    { ssid: 'Mesh Test', signal: 90, security: 'WPA2', channel: 6, freq: '2437 MHz' },
+    { ssid: '', signal: 99, security: 'WPA2', channel: 11, freq: '2462 MHz' },
+    { ssid: 'Mesh Test', signal: 30, security: 'WPA3', channel: 44, freq: '5220 MHz' },
+    { ssid: 'Open Test', signal: 20, security: '', channel: 3, freq: '2422 MHz' },
+  ] } }))
+  await net.getByTestId('wifi-scan').click()
+  const items = net.getByTestId('wifi-networks').locator('li')
+  await expect(items).toHaveCount(3)
+  await expect(items.nth(0)).toContainText('Mesh Test, signal 90%, WPA2 / WPA3')
+  await expect(items.nth(1)).toContainText('Lone Test, signal 70%')
+  await expect(items.nth(2)).toContainText('Open Test')
+  await page.unroute('**/api/wifi/scan')
+})
+
 test('join a network: scan, choose, Apply says where to find the box, a banner counts down, Keep clears it; the page never scrolls', async ({ page }) => {
   await open(page)
   const net = await row(page, 'network')
