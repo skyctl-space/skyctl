@@ -30,25 +30,6 @@ export const GuidingSoon = ({ phone, status }: { phone: boolean; status?: Status
   </>
 )
 
-/** The tree's three areas (our design, architecture 2.11): what runs at the start, the targets with their conditions and triggers, the end of the night. */
-const AREAS = [
-  ['seq_start', ['seq_unpark', 'seq_wait_dark', 'seq_cool']],
-  ['seq_targets', ['seq_target', 'seq_acquire', 'seq_guide', 'seq_exposures', 'seq_conditions', 'seq_triggers']],
-  ['seq_end', ['seq_warm', 'seq_park_or_home']],
-] as const
-
-export const SequenceSoon = () => (
-  <>
-    <p className="soon-tag">{t('deepsky.coming_soon')}</p>
-    {AREAS.map(([area, steps]) => (
-      <section key={area} className="seq-area" aria-label={t(`deepsky.${area}`)}>
-        <h3>{t(`deepsky.${area}`)}</h3>
-        <ul>{steps.map((k) => <li key={k}>{t(`deepsky.${k}`)}</li>)}</ul>
-      </section>
-    ))}
-  </>
-)
-
 /** The inspector of the selected row: its settings, what happens on an error, and why it runs or is skipped. */
 export const StepSoon = () => (
   <>
