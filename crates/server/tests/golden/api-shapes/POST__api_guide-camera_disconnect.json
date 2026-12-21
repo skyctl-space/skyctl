@@ -1,0 +1,7 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/guide-camera/disconnect with a body of keys []",
+  "route": "POST /api/guide-camera/disconnect",
+  "shape": {},
+  "status": 200
+}

@@ -1,0 +1,8 @@
+{
+  "content_type": "",
+  "request": "GET /guide.jpg",
+  "route": "GET /guide.jpg",
+  "shape": "null",
+  "status": "2xx",
+  "top_level_only": "a picture exists only while a guide camera is connected (none in this scenario): 204"
+}

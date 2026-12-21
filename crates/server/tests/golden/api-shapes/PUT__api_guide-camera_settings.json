@@ -1,0 +1,11 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/guide-camera/settings with a body of keys [\"exposure_s\"]",
+  "route": "PUT /api/guide-camera/settings",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "params": {}
+  },
+  "status": 400
+}
