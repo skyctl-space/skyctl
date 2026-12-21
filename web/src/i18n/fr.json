@@ -2688,7 +2688,7 @@
   "srv.notice.was_running_when_the_app_ended_2": "{what} était en cours quand l'application s'est arrêtée. Elle n'a pas été relancée : {why}.",
   "srv.notice.your_could_not_be_loaded_it": "Votre {label} n'a pas pu être chargé : {why}. Il sera réessayé quand le disque sera revenu.",
   "srv.notice.your_was_loaded": "Votre {label} a été chargé : {rel}.",
-  "srv.run.carried_on": "Le boîtier a redémarré ({cause}) et la session a repris seule : rien n'avait à bouger.",
+  "srv.run.carried_on": "Le boîtier a redémarré ({cause}) et la session a repris seule : rien n'avait à bouger.",
   "srv.run.recovery.cause.camera_stalled": "caméra bloquée",
   "srv.run.recovery.cause.crash": "plantage de SkyCtl",
   "srv.run.recovery.cause.mount_fault": "défaut de la monture",
