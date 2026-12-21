@@ -1,0 +1,7 @@
+{
+  "content_type": "text/plain",
+  "request": "POST /api/polar/check with a body of keys []",
+  "route": "POST /api/polar/check",
+  "shape": "string",
+  "status": 422
+}
