@@ -1702,6 +1702,76 @@
   "description": "Body at most 1 MiB, `Content-Type: text/csv` (`415` otherwise, or `application/json`, our own export). Query `dry_run=true` returns what would be created and saves nothing; `create_objects=true` lets rows the catalogue does not know (with a position) become objects of the person's own (else they are listed in `skipped`); `ra_unit=hours|degrees` for a bare decimal right ascension; `name` for the list. It always makes a NEW list with new ids and never overwrites. CSV: the first row is the header (`name`, `id`/`catalogue entry`, `ra`, `dec`, `type`, `magnitude`, `note`, `size_arcmin`; other columns are dropped and counted; a column twice is refused); the unit of the right ascension comes from the header (`ra_deg`, `ra_hours`), a bare `ra` in sexagesimal text is hours, a bare decimal is ambiguous and is refused until `ra_unit` says (`ra_unit.needed` in the dry run, with the range). A row whose id or name is a catalogue designation takes the catalogue's own object; the coordinates in the file are ignored. Answer: `{dry_run, format, pack, rows, list, counts, errors: [{row, key, params, text}], skipped, duplicates, ra_unit, preview}` (a commit is `201` `{list, objects, report, dropped}` with the list's `ETag`). `400` with a key for a file that is not UTF-8, has a NUL byte, an open quote, a duplicate header or a newer version; `413` over 1 MiB or 5,000 rows; `429` when the pool is busy or over the write limit; `503` while a recording runs. It never moves the mount (R5)."
  },
  {
+  "method": "GET",
+  "path": "/api/plans",
+  "tag": "read",
+  "summary": "Your plans: id, name, revision, night, number of targets, and which is active.",
+  "description": "`{plans: [{id, name, rev, night, targets, created_utc, changed_utc}], active, limits, damaged}`. Memory only; no side effect. At most 200 plans. A plan saved by a newer SkyCtl is listed with `read_only: true`."
+ },
+ {
+  "method": "POST",
+  "path": "/api/plans",
+  "tag": "settings",
+  "summary": "Make a plan (empty, a copy, from an observation list, or from the old device setting).",
+  "description": "Body `{name, night?, id?, from_list?, from_plan?, from_device_plan?, form?}`; at most one of the four sources. `from_list` copies a list's items as targets with the plan's default blocks (an item that does not resolve is returned in `left_out`, never guessed); `from_plan` duplicates (new ids); `from_device_plan` is the page's old `capture-plan` setting and makes the blocks and choices with NO target; `form` is the form as the page edits it. `201` with the plan `{schema_version, kind, id, rev, name, night, created_utc, changed_utc, form, tree, ..., dropped, left_out}` and its `ETag`. A free `id` is kept (Undo of a delete). The server makes every target's object copy from the catalogue or your own objects (a name or position in the request is never read) and compiles the tree; a `tree` in the request is ignored. Text is cleaned (`clean_text`); an override field (`allow_near_sun`, `allow_below_horizon`, `near_sun_ticket`) is dropped and counted in `dropped`. At most 200 plans, 50 targets a plan, 12 blocks a target (`413`), a file of 2 MiB. `429` with `Retry-After` over 10 writes a second. A plan is a document: no route here moves the mount (ADR 0070 R5, ADR 0082). Held in the box's memory and saved in its state folder (`plans/`), never on the capture drive."
+ },
+ {
+  "method": "GET",
+  "path": "/api/plans/:id",
+  "tag": "read",
+  "summary": "One plan, with its form, its generated tree and its revision (ETag).",
+  "description": "The plan as stored. `404` `error.plan.no_such_plan` for an id that is not a UUID or not there (no file is opened by a name); `409` `error.sky.read_only` for a plan of a newer schema (left as it is)."
+ },
+ {
+  "method": "PUT",
+  "path": "/api/plans/:id",
+  "tag": "settings",
+  "summary": "Save a whole plan (name, night, form); the server compiles the tree.",
+  "description": "Body `{name, night?, form}` (the whole form; fields this build does not know are kept). `If-Match` is the revision read: `428` without, `409` `error.sky.stale` with `current` (the plan as it is now) and its ETag when stale. Targets and blocks without an id get one; an id that is sent is kept and must be unique. Objects are resolved by the server (R1): only `object.id` is read. Same limits, cleaning and override rule as `POST /api/plans`. Answers the plan with its new tree and `dropped`."
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/plans/:id",
+  "tag": "settings",
+  "summary": "Delete a plan; the answer is the plan, so Undo can post it back with its id.",
+  "description": "`If-Match` is required. The file and its backup are removed (there is no trash folder); if it was the active plan there is none after."
+ },
+ {
+  "method": "PUT",
+  "path": "/api/plans/active",
+  "tag": "settings",
+  "summary": "Choose the active plan (the one the Sequence workspace shows and starts).",
+  "description": "Body `{id}`, or `{id: null}` for none. `404` for a plan that is not there, `409` for one of a newer schema. Answers `{active}`. Kept in the file `plans/active` of the state folder."
+ },
+ {
+  "method": "POST",
+  "path": "/api/plans/:id/targets",
+  "tag": "settings",
+  "summary": "Use as target / Add to plan: put an object into the plan; the server resolves the id.",
+  "description": "Body `{object_id, mode?: \"add\" | \"replace\", target_id?, at?}`; `object_id` is `dso:`, `star:` or `user:` (a `body:` id is refused, `error.plan.body_target`). `add` (default) inserts a target with the plan's default blocks at `at` (or at the end); `replace` changes the object of `target_id` and keeps its blocks and times (its framing angle is reset). `If-Match` required. Answers the plan with `target_id`. It moves nothing: the Go to is its own request."
+ },
+ {
+  "method": "GET",
+  "path": "/api/plans/:id/check",
+  "tag": "read",
+  "summary": "Validate a plan: what refuses Start and what is only warned.",
+  "description": "`{plan_id, rev, night, blocking: [{target_id, key, params, text}], warnings, timeline, sky_checked, totals}`. In this version only the structural checks run (no target, a block-less target, start times going down along the order, two targets at the same time, autofocus every N frames not yet tried); `timeline` is empty and `sky_checked` is false until the night's dry run exists. A blocking error will refuse Start; there is no \"start anyway\". Memory only; no sky maths."
+ },
+ {
+  "method": "GET",
+  "path": "/api/plans/:id/export",
+  "tag": "read",
+  "summary": "Export a plan as JSON, or its targets as a list (CSV or JSON).",
+  "description": "`?format=json` (default) the whole plan, which `POST /api/plans/import` reads; `?as=list&format=csv|json` its targets as an observation list (references and notes only, the list formats of `GET /api/sky/lists/:uuid/export`). `Content-Disposition: attachment` with a file name made from the plan's id, never its name."
+ },
+ {
+  "method": "POST",
+  "path": "/api/plans/import",
+  "tag": "settings",
+  "summary": "Import a plan's JSON as a new plan (with a dry run).",
+  "description": "Body at most 2 MiB, a plan as exported. Query `dry_run=true` returns what would be made and saves nothing; `name` for the new plan. Always a NEW plan with new ids, never an overwrite; every object is looked up again (an id the catalogue and your objects do not know is left out and listed in `skipped`), every text is cleaned, override fields are dropped (`dropped`), the server's own fields and tree are made again. `400` `error.plan.import_bad` / `error.plan.import_newer`; `413` over a cap. `201` with the plan."
+ },
+ {
   "method": "POST",
   "path": "/api/night/plan",
   "tag": "session",

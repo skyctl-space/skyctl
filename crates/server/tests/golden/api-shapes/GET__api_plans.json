@@ -1,0 +1,16 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/plans",
+  "route": "GET /api/plans",
+  "shape": {
+    "active": "null",
+    "damaged": [],
+    "limits": {
+      "max_blocks": "int",
+      "max_plans": "int",
+      "max_targets": "int"
+    },
+    "plans": []
+  },
+  "status": 200
+}

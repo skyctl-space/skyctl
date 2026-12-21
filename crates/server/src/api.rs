@@ -57,6 +57,8 @@ pub struct Options {
     pub downloads: std::sync::Arc<crate::downloads::DownloadGovernor>,
     /// The box's Wi-Fi, through the root helper (`wifi/`, ADR 0081). The default has no helper: every Wi-Fi route answers "not available here".
     pub wifi: std::sync::Arc<crate::wifi::Wifi>,
+    /// The person's plans (`planstore.rs`, `/api/plans`). The default is in memory only.
+    pub plans: std::sync::Arc<crate::planstore::PlanStore>,
 }
 
 impl std::fmt::Debug for Options {
@@ -67,7 +69,7 @@ impl std::fmt::Debug for Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Options { ws_ping_interval: WS_PING_INTERVAL, ws_missed_pings: WS_MISSED_PINGS, test_routes: false, sky: Default::default(), skyview_dirs: Vec::new(), colour_dirs: Vec::new(), night: Default::default(), downloads: Default::default(), wifi: Default::default() }
+        Options { ws_ping_interval: WS_PING_INTERVAL, ws_missed_pings: WS_MISSED_PINGS, test_routes: false, sky: Default::default(), skyview_dirs: Vec::new(), colour_dirs: Vec::new(), night: Default::default(), downloads: Default::default(), wifi: Default::default(), plans: Default::default() }
     }
 }
 
@@ -295,6 +297,13 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/polar/adjust", post(crate::polar::adjust_route))
         .route("/api/sky/framing", get(crate::skyapi::framing))
         .route("/api/sky/tonight", get(crate::skytonight::tonight))
+        .route("/api/plans", get(crate::planapi::plans_get).post(crate::planapi::plan_post).layer(axum::extract::DefaultBodyLimit::max(crate::plandoc::MAX_FILE_BYTES)))
+        .route("/api/plans/active", put(crate::planapi::active_put).layer(axum::extract::DefaultBodyLimit::max(crate::skystore::MAX_BODY_BYTES)))
+        .route("/api/plans/import", post(crate::planapi::plan_import).layer(axum::extract::DefaultBodyLimit::max(crate::plandoc::MAX_FILE_BYTES)))
+        .route("/api/plans/:id/targets", post(crate::planapi::targets_post).layer(axum::extract::DefaultBodyLimit::max(crate::skystore::MAX_BODY_BYTES)))
+        .route("/api/plans/:id/check", get(crate::planapi::plan_check))
+        .route("/api/plans/:id/export", get(crate::planapi::plan_export))
+        .route("/api/plans/:id", get(crate::planapi::plan_get).put(crate::planapi::plan_put).delete(crate::planapi::plan_delete).layer(axum::extract::DefaultBodyLimit::max(crate::plandoc::MAX_FILE_BYTES)))
         .route("/api/sky/user-objects", get(crate::skystoreapi::objects_get).post(crate::skystoreapi::object_post).layer(axum::extract::DefaultBodyLimit::max(crate::skystore::MAX_BODY_BYTES)))
         .route("/api/sky/user-objects/:uuid", put(crate::skystoreapi::object_put).delete(crate::skystoreapi::object_delete).layer(axum::extract::DefaultBodyLimit::max(crate::skystore::MAX_BODY_BYTES)))
         .route("/api/sky/lists", get(crate::skystoreapi::lists_get).post(crate::skystoreapi::list_post).layer(axum::extract::DefaultBodyLimit::max(crate::skystore::MAX_BODY_BYTES)))

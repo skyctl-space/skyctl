@@ -25,8 +25,11 @@ pub const INSTRUCTION_KINDS: &[&str] = &[
     "set_switch", "recover", "save_checkpoint", "annotation",
 ];
 
+/// The kinds of a trigger (sequencer.md, "Trigger order, fixed"): they sit in `Document::triggers`, not in the areas.
+pub const TRIGGER_KINDS: &[&str] = &["meridian_flip", "recentre", "autofocus", "dither", "reconnect", "on_unsafe"];
+
 pub fn is_known_kind(kind: &str) -> bool {
-    CONTAINER_KINDS.contains(&kind) || INSTRUCTION_KINDS.contains(&kind)
+    CONTAINER_KINDS.contains(&kind) || INSTRUCTION_KINDS.contains(&kind) || TRIGGER_KINDS.contains(&kind)
 }
 
 /// One node of the tree. `kind` is a string, not an enum, so a kind from a newer build survives a load and a save; whatever else the node carries

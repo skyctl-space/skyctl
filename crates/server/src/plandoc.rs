@@ -1,0 +1,981 @@
+//! The Plan's document (docs/project/deep-sky/plan-workspace.md, "The data model"; PR PL1): a plan is a sequence document (`rundoc.rs`) whose
+//! **form** a person edits and whose **tree** the server generates from the form (`plancompile.rs`). Pure: no clock, no disk, no device.
+//!
+//! * `schema_version` starts at 1. A newer version is refused whole (`parse` says `Newer`), never rewritten in the old shape.
+//! * Every struct keeps the fields it does not know (`extra`, a flattened map), at every level, so a plan saved by a newer editor survives a load and a
+//!   save here.
+//! * Ids: a target is `tgt_<13 characters>` and a block `blk_<13 characters>`, made by the server once and never changed by an edit; the nodes of the
+//!   tree take theirs from them (`plancompile.rs`), so the run journal's lines stay true across edits.
+//! * `normalize` is the one place a form is made storable: ids minted or checked, text cleaned (`clean_text`), numbers and words checked against the
+//!   limits below, the override fields (ADR 0070 R3) are not fields of anything stored. A target's object name and position are a copy the SERVER
+//!   makes (the API fills them from the catalogue or the store, R1); `normalize` only checks their shape.
+//! * `check` is the structural validation (no sky): what refuses Start (`blocking`) and what is only said (`warning`), each a key of
+//!   `crates/server/data/messages.en.json` with its parameters. The sky checks (altitude, Moon, Sun, meridian) are `GET /api/plans/{id}/check` in PL3.
+
+#![allow(dead_code)]
+
+use crate::rundoc;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Map, Value};
+use skyctl_core::text::{clean_text, TextLimit};
+use std::collections::HashSet;
+
+/// The schema of a plan file this build writes and reads.
+pub const SCHEMA_VERSION: u32 = 1;
+pub const KIND: &str = "skyctl.sequence";
+pub const MAX_PLANS: usize = 200;
+pub const MAX_TARGETS: usize = 50;
+/// Blocks a target (or the defaults) may have: the night runner's steps.
+pub const MAX_BLOCKS: usize = crate::night::MAX_STEPS;
+pub const MAX_ROUNDS: u32 = crate::night::MAX_ROUNDS;
+pub const MAX_FRAMES: u32 = crate::night::MAX_FRAMES;
+pub const MAX_EXPOSURE_S: f64 = crate::night::MAX_EXPOSURE_S;
+pub const MAX_FILE_BYTES: usize = 2 * 1024 * 1024;
+
+const RESERVED: [&str; 7] = ["schema_version", "kind", "id", "rev", "created_utc", "changed_utc", "tree"];
+
+// ------------------------------------------------------------------ errors
+
+/// Why a form or a file cannot be kept: a key of the server's catalog with its parameters (`400`, or `413` for a count over its cap).
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlanError {
+    pub key: &'static str,
+    pub params: Vec<(&'static str, String)>,
+    pub too_big: bool,
+}
+
+impl PlanError {
+    fn bad(key: &'static str) -> PlanError {
+        PlanError { key, params: vec![], too_big: false }
+    }
+    fn field(field: &str) -> PlanError {
+        PlanError { key: "error.plan.bad_value", params: vec![("field", field.to_string())], too_big: false }
+    }
+    fn big(key: &'static str, max: usize) -> PlanError {
+        PlanError { key, params: vec![("max", max.to_string())], too_big: true }
+    }
+}
+
+type Res<T> = Result<T, PlanError>;
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum DocError {
+    /// Not JSON, or not a plan (the reason is for the log; the file is left alone or set aside by the store).
+    Damaged(String),
+    /// Written by a newer build: never read further, never rewritten.
+    Newer { found: u64, known: u32 },
+}
+
+// ------------------------------------------------------------------ the form
+
+fn t() -> bool {
+    true
+}
+fn one() -> u32 {
+    1
+}
+fn s_fits() -> String {
+    "fits".into()
+}
+fn s_in_turn() -> String {
+    "in_turn".into()
+}
+fn s_asap() -> String {
+    "asap".into()
+}
+fn s_park() -> String {
+    "park".into()
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct Block {
+    /// `blk_...`; empty only in the defaults' blocks (they are templates).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub id: String,
+    #[serde(default = "t")]
+    pub enabled: bool,
+    /// The filter's name; none: the wheel is left as it is.
+    pub filter: Option<String>,
+    pub exposure_s: f64,
+    pub count: u32,
+    pub gain: Option<f64>,
+    pub offset: Option<f64>,
+    #[serde(default = "one")]
+    pub bin: u32,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+impl Default for Block {
+    fn default() -> Self {
+        Block { id: String::new(), enabled: true, filter: Some("L".into()), exposure_s: 120.0, count: 20, gain: None, offset: None, bin: 1, extra: Map::new() }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct Constraints {
+    pub min_alt_deg: Option<f64>,
+    pub moon_min_sep_deg: Option<f64>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct Autofocus {
+    pub at_start: bool,
+    pub every_frames: Option<u32>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct Dither {
+    pub every_frames: u32,
+    pub arcsec: f64,
+    pub settle_s: f64,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+impl Default for Dither {
+    fn default() -> Self {
+        Dither { every_frames: 1, arcsec: 5.0, settle_s: 10.0, extra: Map::new() }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct Defaults {
+    pub blocks: Vec<Block>,
+    pub constraints: Constraints,
+    #[serde(default = "t")]
+    pub centre_on_start: bool,
+    pub autofocus: Autofocus,
+    pub dither: Option<Dither>,
+    #[serde(default = "s_fits")]
+    pub format: String,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+impl Default for Defaults {
+    fn default() -> Self {
+        Defaults {
+            blocks: vec![Block::default()],
+            constraints: Constraints { min_alt_deg: Some(30.0), moon_min_sep_deg: None, extra: Map::new() },
+            centre_on_start: true,
+            autofocus: Autofocus::default(),
+            dither: None,
+            format: "fits".into(),
+            extra: Map::new(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct Cool {
+    pub target_c: Option<f64>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+impl Default for Cool {
+    fn default() -> Self {
+        Cool { target_c: None, extra: Map::new() }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct PlanStart {
+    pub when_sun_below_deg: f64,
+    pub cool: Cool,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+impl Default for PlanStart {
+    fn default() -> Self {
+        PlanStart { when_sun_below_deg: -12.0, cool: Cool::default(), extra: Map::new() }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct PlanEnd {
+    pub when_sun_above_deg: f64,
+    pub at_local: Option<String>,
+    /// `park`, `home` or `none`.
+    #[serde(default = "s_park")]
+    pub then: String,
+    #[serde(default = "t")]
+    pub cooler_off: bool,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+impl Default for PlanEnd {
+    fn default() -> Self {
+        PlanEnd { when_sun_above_deg: -12.0, at_local: None, then: "park".into(), cooler_off: true, extra: Map::new() }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct Flip {
+    pub after_min: f64,
+    #[serde(default = "t")]
+    pub recentre: bool,
+    pub settle_s: f64,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+impl Default for Flip {
+    fn default() -> Self {
+        Flip { after_min: 5.0, recentre: true, settle_s: 10.0, extra: Map::new() }
+    }
+}
+
+/// The object of a target: always an id (`dso:`, `star:` or `user:`); the rest is a copy the server made.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct Object {
+    pub id: String,
+    pub name: String,
+    pub ra_deg: f64,
+    pub dec_deg: f64,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct TargetStart {
+    /// `asap` (when the previous target ends), `at_time` (not before `at_local`) or `when_up` (not before it rises above its minimum).
+    #[serde(default = "s_asap")]
+    pub rule: String,
+    /// `HH:MM`, the box's local time on the plan's night.
+    pub at_local: Option<String>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+impl Default for TargetStart {
+    fn default() -> Self {
+        TargetStart { rule: "asap".into(), at_local: None, extra: Map::new() }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct TargetEnd {
+    #[serde(default = "t")]
+    pub when_done: bool,
+    #[serde(default = "t")]
+    pub at_next_start: bool,
+    pub at_local: Option<String>,
+    pub below_alt_deg: Option<f64>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+impl Default for TargetEnd {
+    fn default() -> Self {
+        TargetEnd { when_done: true, at_next_start: true, at_local: None, below_alt_deg: None, extra: Map::new() }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct Framing {
+    pub angle_deg: Option<f64>,
+    /// Later (tiles); kept as it is.
+    pub mosaic: Option<Value>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct Target {
+    /// `tgt_...`, made by the server.
+    pub id: String,
+    pub object: Object,
+    #[serde(default = "t")]
+    pub enabled: bool,
+    pub note: String,
+    pub start: TargetStart,
+    pub end: TargetEnd,
+    pub constraints: Constraints,
+    pub framing: Framing,
+    #[serde(default = "t")]
+    pub centre_on_start: bool,
+    pub autofocus: Autofocus,
+    pub dither: Option<Dither>,
+    /// `in_turn` (L R G B, L R G B) or `one_after_another` (all L, then all R).
+    #[serde(default = "s_in_turn")]
+    pub order: String,
+    #[serde(default = "one")]
+    pub rounds: u32,
+    pub blocks: Vec<Block>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+impl Default for Target {
+    fn default() -> Self {
+        Target {
+            id: String::new(),
+            object: Object::default(),
+            enabled: true,
+            note: String::new(),
+            start: TargetStart::default(),
+            end: TargetEnd::default(),
+            constraints: Constraints::default(),
+            framing: Framing::default(),
+            centre_on_start: true,
+            autofocus: Autofocus::default(),
+            dither: None,
+            order: "in_turn".into(),
+            rounds: 1,
+            blocks: vec![],
+            extra: Map::new(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct Form {
+    pub defaults: Defaults,
+    pub start: PlanStart,
+    pub end: PlanEnd,
+    pub flip: Flip,
+    pub targets: Vec<Target>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+impl Form {
+    /// A target with the plan's defaults (blocks, constraints, centring, autofocus, dither) and no id yet.
+    pub fn new_target(&self, object: Object) -> Target {
+        let d = &self.defaults;
+        Target {
+            object,
+            constraints: Constraints { extra: Map::new(), ..d.constraints.clone() },
+            centre_on_start: d.centre_on_start,
+            autofocus: d.autofocus.clone(),
+            dither: d.dither.clone(),
+            blocks: d.blocks.iter().map(|b| Block { id: String::new(), ..b.clone() }).collect(),
+            ..Target::default()
+        }
+    }
+}
+
+// ------------------------------------------------------------------ the document
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct PlanDoc {
+    pub schema_version: u32,
+    pub kind: String,
+    pub id: String,
+    pub rev: u64,
+    pub name: String,
+    /// The evening the plan is for (`YYYY-MM-DD`); none: the next night that has not ended ("Tonight").
+    #[serde(default)]
+    pub night: Option<String>,
+    pub created_utc: String,
+    pub changed_utc: String,
+    pub form: Form,
+    /// Generated from the form by `plancompile::compile`, never sent by a client.
+    pub tree: rundoc::Document,
+    /// Everything this build does not know (`unattended`, `on_error`, `resolved_defaults`, a newer editor's fields), kept as it was.
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+impl PlanDoc {
+    /// Reads a plan file. The schema version is looked at first, on the bare JSON, so a newer plan is refused whatever else it holds.
+    pub fn parse(bytes: &[u8]) -> Result<PlanDoc, DocError> {
+        let v: Value = serde_json::from_slice(bytes).map_err(|e| DocError::Damaged(e.to_string()))?;
+        let obj = v.as_object().ok_or_else(|| DocError::Damaged("not a JSON object".into()))?;
+        let found = obj.get("schema_version").and_then(Value::as_u64).ok_or_else(|| DocError::Damaged("no schema_version".into()))?;
+        if found == 0 {
+            return Err(DocError::Damaged("schema_version 0".into()));
+        }
+        if found > SCHEMA_VERSION as u64 {
+            return Err(DocError::Newer { found, known: SCHEMA_VERSION });
+        }
+        if obj.get("kind").and_then(Value::as_str) != Some(KIND) {
+            return Err(DocError::Damaged("not a sequence document".into()));
+        }
+        serde_json::from_value(v).map_err(|e| DocError::Damaged(e.to_string()))
+    }
+
+    pub fn to_vec(&self) -> Vec<u8> {
+        serde_json::to_vec_pretty(self).unwrap_or_default()
+    }
+
+    /// A plan around a form that `normalize` has already accepted: the tree is compiled now.
+    pub fn assemble(id: String, name: String, night: Option<String>, form: Form, extra: Map<String, Value>, now: &str) -> PlanDoc {
+        let mut d = PlanDoc {
+            schema_version: SCHEMA_VERSION,
+            kind: KIND.into(),
+            id,
+            rev: 1,
+            name,
+            night,
+            created_utc: now.into(),
+            changed_utc: now.into(),
+            tree: rundoc::Document::new(),
+            form,
+            extra,
+        };
+        d.recompile();
+        d
+    }
+
+    /// The tree of the form as it is now (also called after every change of the form).
+    pub fn recompile(&mut self) {
+        self.tree = crate::plancompile::compile(&self.form, &self.name, self.rev);
+    }
+
+    /// What a list of plans shows.
+    pub fn summary(&self) -> Value {
+        json!({ "id": self.id, "name": self.name, "rev": self.rev, "night": self.night, "targets": self.form.targets.len(), "created_utc": self.created_utc, "changed_utc": self.changed_utc })
+    }
+
+    /// The JSON Schema of the plan file.
+    pub fn json_schema() -> Value {
+        serde_json::to_value(schemars::schema_for!(PlanDoc)).unwrap_or(Value::Null)
+    }
+
+    /// The keys of `extra` a request may not set (they are the server's).
+    pub fn strip_reserved(extra: &mut Map<String, Value>) {
+        for k in RESERVED {
+            extra.remove(k);
+        }
+    }
+}
+
+// ------------------------------------------------------------------ ids
+
+const CROCKFORD: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+/// A new id: the prefix and 13 characters (65 random bits). Not in `taken`.
+pub fn mint(prefix: &str, taken: &HashSet<String>) -> String {
+    loop {
+        let b = skyctl_access::random_bytes::<9>();
+        let mut n: u128 = 0;
+        for x in b {
+            n = (n << 8) | x as u128;
+        }
+        let id: String = format!("{prefix}_{}", (0..13).map(|i| CROCKFORD[((n >> (5 * i)) & 31) as usize] as char).collect::<String>());
+        if !taken.contains(&id) {
+            return id;
+        }
+    }
+}
+
+fn id_ok(id: &str, prefix: &str) -> bool {
+    id.strip_prefix(prefix).and_then(|r| r.strip_prefix('_')).is_some_and(|r| !r.is_empty() && r.len() <= 32 && r.bytes().all(|c| c.is_ascii_alphanumeric()))
+}
+
+// ------------------------------------------------------------------ small checks
+
+/// `HH:MM` (two digits each, 00:00 to 23:59) as minutes after midnight.
+pub fn parse_hhmm(s: &str) -> Option<u32> {
+    let b = s.as_bytes();
+    if b.len() != 5 || b[2] != b':' || !b[..2].iter().chain(&b[3..]).all(u8::is_ascii_digit) {
+        return None;
+    }
+    let (h, m) = (s[..2].parse::<u32>().ok()?, s[3..].parse::<u32>().ok()?);
+    (h < 24 && m < 60).then_some(h * 60 + m)
+}
+
+/// Where a local time falls in the night, which runs from local noon: 12:00 is 0, 18:00 is 360, 01:30 is 810, 11:59 is 1439. Start times must not go
+/// down along this.
+pub fn night_minute(hhmm: &str) -> Option<u32> {
+    parse_hhmm(hhmm).map(|m| (m + 1440 - 720) % 1440)
+}
+
+pub fn valid_night(s: &str) -> bool {
+    s.len() == 10 && chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").is_ok()
+}
+
+fn within(v: f64, lo: f64, hi: f64) -> bool {
+    v.is_finite() && v >= lo && v <= hi
+}
+
+fn opt_within(v: Option<f64>, lo: f64, hi: f64) -> bool {
+    v.is_none_or(|v| within(v, lo, hi))
+}
+
+/// A plan's or a target's name: cleaned, 1 to 120 characters.
+pub fn clean_name(s: &str) -> Res<String> {
+    let c = clean_text(s, TextLimit::NAME);
+    if c.is_empty() {
+        return Err(PlanError::bad("error.plan.bad_name"));
+    }
+    Ok(c)
+}
+
+fn check_constraints(c: &Constraints, at: &str) -> Res<()> {
+    if !opt_within(c.min_alt_deg, 0.0, 90.0) || !opt_within(c.moon_min_sep_deg, 0.0, 180.0) {
+        return Err(PlanError::field(&format!("{at}.constraints")));
+    }
+    Ok(())
+}
+
+fn check_autofocus(a: &Autofocus, at: &str) -> Res<()> {
+    if a.every_frames.is_some_and(|n| !(1..=10_000).contains(&n)) {
+        return Err(PlanError::field(&format!("{at}.autofocus")));
+    }
+    Ok(())
+}
+
+fn check_dither(d: &Option<Dither>, at: &str) -> Res<()> {
+    if let Some(d) = d {
+        if !(1..=10_000).contains(&d.every_frames) || !within(d.arcsec, 0.1, 60.0) || !within(d.settle_s, 0.0, 300.0) {
+            return Err(PlanError::field(&format!("{at}.dither")));
+        }
+    }
+    Ok(())
+}
+
+fn normalize_block(b: &mut Block, at: &str) -> Res<()> {
+    if let Some(f) = &b.filter {
+        let c = clean_text(f, TextLimit::LABEL);
+        b.filter = (!c.is_empty()).then_some(c);
+    }
+    if !(b.exposure_s.is_finite() && b.exposure_s > 0.0 && b.exposure_s <= MAX_EXPOSURE_S) {
+        return Err(PlanError::field(&format!("{at}.exposure_s")));
+    }
+    if b.count == 0 || b.count > MAX_FRAMES {
+        return Err(PlanError::field(&format!("{at}.count")));
+    }
+    if !opt_within(b.gain, 0.0, 100_000.0) || !opt_within(b.offset, 0.0, 100_000.0) {
+        return Err(PlanError::field(&format!("{at}.gain")));
+    }
+    if !(1..=8).contains(&b.bin) {
+        return Err(PlanError::field(&format!("{at}.bin")));
+    }
+    Ok(())
+}
+
+impl Form {
+    /// Makes a form storable or says why not. `taken` are the ids of the targets and blocks that already exist in the plan (a block or target that
+    /// arrives with an id keeps it; one with none gets a new one; an id twice is refused). Idempotent: a form that is already normal stays as it is.
+    pub fn normalize(&mut self) -> Res<()> {
+        let d = &mut self.defaults;
+        if d.blocks.len() > MAX_BLOCKS {
+            return Err(PlanError::big("error.plan.too_many_blocks", MAX_BLOCKS));
+        }
+        for (i, b) in d.blocks.iter_mut().enumerate() {
+            b.id.clear();
+            normalize_block(b, &format!("defaults.blocks[{i}]"))?;
+        }
+        check_constraints(&d.constraints, "defaults")?;
+        check_autofocus(&d.autofocus, "defaults")?;
+        check_dither(&d.dither, "defaults")?;
+        if !["fits", "ser"].contains(&d.format.as_str()) {
+            return Err(PlanError::field("defaults.format"));
+        }
+        if !within(self.start.when_sun_below_deg, -30.0, 0.0) || !opt_within(self.start.cool.target_c, -60.0, 40.0) {
+            return Err(PlanError::field("start"));
+        }
+        if !within(self.end.when_sun_above_deg, -30.0, 0.0) || !["park", "home", "none"].contains(&self.end.then.as_str()) {
+            return Err(PlanError::field("end"));
+        }
+        if self.end.at_local.as_deref().is_some_and(|t| parse_hhmm(t).is_none()) {
+            return Err(PlanError::bad("error.plan.bad_time"));
+        }
+        if !within(self.flip.after_min, 0.0, 15.0) || !within(self.flip.settle_s, 0.0, 300.0) {
+            return Err(PlanError::field("flip"));
+        }
+        if self.targets.len() > MAX_TARGETS {
+            return Err(PlanError::big("error.plan.too_many_targets", MAX_TARGETS));
+        }
+        // ids that arrive are kept, once each
+        let mut taken: HashSet<String> = HashSet::new();
+        for t in &self.targets {
+            if !t.id.is_empty() {
+                if !id_ok(&t.id, "tgt") {
+                    return Err(PlanError::bad("error.plan.bad_id"));
+                }
+                if !taken.insert(t.id.clone()) {
+                    return Err(PlanError::bad("error.plan.duplicate_id"));
+                }
+            }
+            if t.blocks.len() > MAX_BLOCKS {
+                return Err(PlanError::big("error.plan.too_many_blocks", MAX_BLOCKS));
+            }
+            for b in &t.blocks {
+                if !b.id.is_empty() {
+                    if !id_ok(&b.id, "blk") {
+                        return Err(PlanError::bad("error.plan.bad_id"));
+                    }
+                    if !taken.insert(b.id.clone()) {
+                        return Err(PlanError::bad("error.plan.duplicate_id"));
+                    }
+                }
+            }
+        }
+        for (i, t) in self.targets.iter_mut().enumerate() {
+            let at = format!("targets[{i}]");
+            if t.id.is_empty() {
+                t.id = mint("tgt", &taken);
+                taken.insert(t.id.clone());
+            }
+            normalize_object(&mut t.object)?;
+            t.note = clean_text(&t.note, TextLimit::NOTE);
+            match (t.start.rule.as_str(), &t.start.at_local) {
+                ("asap", _) | ("when_up", _) => {}
+                ("at_time", Some(h)) if parse_hhmm(h).is_some() => {}
+                ("at_time", _) => return Err(PlanError::bad("error.plan.bad_time")),
+                _ => return Err(PlanError::field(&format!("{at}.start.rule"))),
+            }
+            if t.start.rule != "at_time" {
+                t.start.at_local = None;
+            }
+            if t.end.at_local.as_deref().is_some_and(|h| parse_hhmm(h).is_none()) {
+                return Err(PlanError::bad("error.plan.bad_time"));
+            }
+            if !opt_within(t.end.below_alt_deg, 0.0, 80.0) {
+                return Err(PlanError::field(&format!("{at}.end")));
+            }
+            check_constraints(&t.constraints, &at)?;
+            if !opt_within(t.framing.angle_deg, -360.0, 360.0) {
+                return Err(PlanError::field(&format!("{at}.framing")));
+            }
+            check_autofocus(&t.autofocus, &at)?;
+            check_dither(&t.dither, &at)?;
+            if !["in_turn", "one_after_another"].contains(&t.order.as_str()) {
+                return Err(PlanError::field(&format!("{at}.order")));
+            }
+            if t.rounds == 0 || t.rounds > MAX_ROUNDS {
+                return Err(PlanError::field(&format!("{at}.rounds")));
+            }
+            for (j, b) in t.blocks.iter_mut().enumerate() {
+                if b.id.is_empty() {
+                    b.id = mint("blk", &taken);
+                    taken.insert(b.id.clone());
+                }
+                normalize_block(b, &format!("{at}.blocks[{j}]"))?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Checks the shape of an object copy: an id of the three kinds a plan may target, and a position on the sky.
+fn normalize_object(o: &mut Object) -> Res<()> {
+    o.id = clean_text(&o.id, TextLimit { chars: 128, bytes: 512 });
+    let Some((scheme, rest)) = o.id.split_once(':') else { return Err(PlanError { key: "error.plan.bad_object", params: vec![("id", o.id.clone())], too_big: false }) };
+    let ok = match scheme {
+        "dso" => !rest.trim().is_empty(),
+        "star" => !rest.is_empty() && rest.len() <= 9 && rest.bytes().all(|b| b.is_ascii_digit()),
+        "user" => crate::skystore::parse_uuid(rest).is_some_and(|u| u == rest),
+        "body" => return Err(PlanError::bad("error.plan.body_target")),
+        _ => false,
+    };
+    if !ok {
+        return Err(PlanError { key: "error.plan.bad_object", params: vec![("id", o.id.clone())], too_big: false });
+    }
+    o.name = clean_text(&o.name, TextLimit::NAME);
+    if !within(o.ra_deg, 0.0, 360.0) || o.ra_deg >= 360.0 || !within(o.dec_deg, -90.0, 90.0) {
+        return Err(PlanError { key: "error.plan.bad_object", params: vec![("id", o.id.clone())], too_big: false });
+    }
+    Ok(())
+}
+
+/// Reads a body into a form and the top-level fields it does not know: overrides stripped (their number is returned), the client's tree ignored.
+pub fn read_body(mut v: Value) -> Res<(Value, usize)> {
+    let dropped = crate::skystore::strip_overrides(&mut v);
+    if let Some(o) = v.as_object_mut() {
+        o.remove("tree");
+    }
+    Ok((v, dropped))
+}
+
+// ------------------------------------------------------------------ the check
+
+/// One thing the check found. `blocking` refuses Start; a warning is read and logged.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct CheckIssue {
+    pub blocking: bool,
+    pub target_id: Option<String>,
+    pub key: String,
+    pub params: Map<String, Value>,
+    pub text: String,
+}
+
+fn issue(blocking: bool, target_id: Option<&str>, key: &str, params: &[(&str, String)]) -> CheckIssue {
+    let m = crate::msg::msg(key, params);
+    CheckIssue { blocking, target_id: target_id.map(str::to_string), key: m.key, params: m.params, text: m.text }
+}
+
+fn shown(t: &Target, n: usize) -> String {
+    if t.object.name.is_empty() { format!("#{n}") } else { t.object.name.clone() }
+}
+
+/// The structural validation of a form (no sky, no clock, pure): the same answer for the same form, in the plan's order.
+pub fn check(form: &Form) -> Vec<CheckIssue> {
+    let mut out = Vec::new();
+    let on: Vec<(usize, &Target)> = form.targets.iter().enumerate().filter(|(_, t)| t.enabled).collect();
+    if on.is_empty() {
+        out.push(issue(true, None, "plan.check.no_targets", &[]));
+    }
+    // start times along the plan's order (the night runs from local noon: 01:30 comes after 23:30)
+    let mut last: Option<(u32, &str, String)> = None;
+    for (i, t) in &on {
+        let name = shown(t, i + 1);
+        if !t.blocks.iter().any(|b| b.enabled) {
+            out.push(issue(true, Some(&t.id), "plan.check.no_frames", &[("target", name.clone())]));
+        }
+        if t.autofocus.every_frames.is_some() {
+            out.push(issue(false, Some(&t.id), "plan.check.autofocus_untried", &[("n", t.autofocus.every_frames.unwrap_or(0).to_string())]));
+        }
+        if t.start.rule == "at_time" {
+            let Some(h) = t.start.at_local.as_deref() else { continue };
+            let Some(m) = night_minute(h) else { continue };
+            if let Some((pm, ph, pname)) = &last {
+                if m < *pm {
+                    out.push(issue(true, Some(&t.id), "plan.check.start_before_previous", &[("target", name.clone()), ("time", h.to_string()), ("previous", pname.clone()), ("previous_time", ph.to_string())]));
+                } else if m == *pm {
+                    out.push(issue(true, Some(&t.id), "plan.check.same_start", &[("target", name.clone()), ("other", pname.clone()), ("time", h.to_string())]));
+                }
+            }
+            last = Some((m, h, name));
+        }
+    }
+    out
+}
+
+// ------------------------------------------------------------------ the old device setting
+
+/// *Plan 1* from the page's device setting `capture-plan` (the old `RunPlan`): its blocks, rounds, end, flip, dither and cooler choices and **no
+/// target** (the old implicit "last object looked at" never comes back through the migration). Anything missing or wrong takes the default; the
+/// result is not yet normalized.
+pub fn form_from_run_plan(v: &Value) -> Form {
+    let mut f = Form::default();
+    let num = |k: &str| v.get(k).and_then(Value::as_f64);
+    let frames = num("frames").filter(|n| *n >= 1.0 && *n <= MAX_FRAMES as f64).map_or(30, |n| n as u32);
+    let filt = |s: Option<&Value>| s.and_then(Value::as_str).map(|x| clean_text(x, TextLimit::LABEL)).filter(|x| !x.is_empty());
+    let mut blocks = vec![Block { filter: filt(v.get("filter")), count: frames, ..Block::default() }];
+    for x in v.get("extra").and_then(Value::as_array).into_iter().flatten().take(MAX_BLOCKS - 1) {
+        let count = x.get("frames").and_then(Value::as_f64).filter(|n| *n >= 1.0 && *n <= MAX_FRAMES as f64).map_or(frames, |n| n as u32);
+        let exposure_s = x.get("seconds").and_then(Value::as_f64).filter(|s| *s > 0.0 && *s <= MAX_EXPOSURE_S).unwrap_or(120.0);
+        blocks.push(Block { filter: filt(x.get("filter")), count, exposure_s, ..Block::default() });
+    }
+    f.defaults.blocks = blocks;
+    if v.get("format").and_then(Value::as_str) == Some("ser") {
+        f.defaults.format = "ser".into();
+    }
+    if v.get("endDawn").and_then(Value::as_bool) == Some(false) {
+        f.end.when_sun_above_deg = 0.0;
+    }
+    f.end.at_local = v.get("endAt").and_then(Value::as_str).filter(|h| parse_hhmm(h).is_some()).map(str::to_string);
+    if let Some(a) = num("minAlt").filter(|a| (0.0..=80.0).contains(a)) {
+        f.defaults.constraints.min_alt_deg = Some(a);
+    }
+    if let Some(th) = v.get("then").and_then(Value::as_str).filter(|x| ["none", "home", "park"].contains(x)) {
+        f.end.then = th.into();
+    }
+    f.end.cooler_off = v.get("coolerOff").and_then(Value::as_bool).unwrap_or(false);
+    if let Some(m) = num("flipMin").filter(|m| (0.0..=15.0).contains(m)) {
+        f.flip.after_min = m;
+    }
+    if let Some(d) = v.get("dither").filter(|d| d.is_object()) {
+        let every = d.get("every").and_then(Value::as_u64).filter(|n| (1..=10_000).contains(n)).map_or(1, |n| n as u32);
+        let arcsec = d.get("arcsec").and_then(Value::as_f64).filter(|a| (0.1..=60.0).contains(a)).unwrap_or(5.0);
+        let settle_s = d.get("settle").and_then(Value::as_f64).filter(|s| (0.0..=300.0).contains(s)).unwrap_or(10.0);
+        f.defaults.dither = Some(Dither { every_frames: every, arcsec, settle_s, extra: Map::new() });
+    }
+    f.defaults.autofocus = Autofocus::default();
+    f
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+
+    pub(crate) fn object(n: u32) -> Object {
+        Object { id: format!("dso:M {n}"), name: format!("Object {n}"), ra_deg: (n as f64 * 7.0) % 360.0, dec_deg: -5.0 + n as f64, extra: Map::new() }
+    }
+
+    pub(crate) fn sample_form(targets: u32) -> Form {
+        let mut f = Form::default();
+        for n in 1..=targets {
+            let mut t = f.new_target(object(n));
+            if n == 2 {
+                t.start = TargetStart { rule: "at_time".into(), at_local: Some("23:30".into()), extra: Map::new() };
+            }
+            f.targets.push(t);
+        }
+        f.normalize().unwrap();
+        f
+    }
+
+    #[test]
+    fn a_new_plan_has_the_documented_defaults() {
+        let f = Form::default();
+        assert_eq!((f.defaults.blocks.len(), f.defaults.format.as_str(), f.defaults.centre_on_start, f.start.when_sun_below_deg), (1, "fits", true, -12.0));
+        assert_eq!((f.defaults.autofocus.at_start, f.defaults.autofocus.every_frames, f.defaults.dither.is_none()), (false, None, true), "autofocus and dither are off");
+        assert_eq!((f.end.then.as_str(), f.end.cooler_off, f.flip.after_min), ("park", true, 5.0));
+        // the example of the design loads as it is written
+        let doc: Form = serde_json::from_value(json!({ "targets": [ { "object": { "id": "dso:M 42", "name": "Orion Nebula", "ra_deg": 83.82, "dec_deg": -5.39 }, "start": { "rule": "at_time", "at_local": "23:30" }, "blocks": [ { "id": "blk_01JFX3KA2M", "filter": "Ha", "exposure_s": 300, "count": 24, "gain": 200 } ] } ] })).unwrap();
+        assert!(doc.targets[0].enabled && doc.targets[0].centre_on_start && doc.targets[0].order == "in_turn" && doc.targets[0].blocks[0].bin == 1);
+    }
+
+    #[test]
+    fn ids_are_minted_once_and_kept() {
+        let mut f = sample_form(3);
+        let before: Vec<String> = f.targets.iter().flat_map(|t| std::iter::once(t.id.clone()).chain(t.blocks.iter().map(|b| b.id.clone()))).collect();
+        assert!(before.iter().all(|i| i.len() == 17 && (i.starts_with("tgt_") || i.starts_with("blk_"))), "{before:?}");
+        assert_eq!(before.iter().collect::<HashSet<_>>().len(), before.len(), "unique");
+        f.normalize().unwrap();
+        let again: Vec<String> = f.targets.iter().flat_map(|t| std::iter::once(t.id.clone()).chain(t.blocks.iter().map(|b| b.id.clone()))).collect();
+        assert_eq!(before, again, "a second normalize changes nothing");
+        f.targets[1].id = f.targets[0].id.clone();
+        assert_eq!(f.normalize().unwrap_err().key, "error.plan.duplicate_id");
+        f.targets[1].id = "no good".into();
+        assert_eq!(f.normalize().unwrap_err().key, "error.plan.bad_id");
+    }
+
+    #[test]
+    fn limits_are_checked_and_say_which() {
+        let mut f = sample_form(1);
+        f.targets[0].blocks = (0..13).map(|_| Block::default()).collect();
+        let e = f.normalize().unwrap_err();
+        assert_eq!((e.key, e.too_big, e.params[0].1.as_str()), ("error.plan.too_many_blocks", true, "12"));
+        let mut f = Form::default();
+        f.targets = (0..51).map(|n| f.new_target(object(n))).collect();
+        assert_eq!(f.normalize().unwrap_err().key, "error.plan.too_many_targets");
+        for (what, ok) in [("exposure_s", 3601.0), ("exposure_s", 0.0), ("exposure_s", f64::NAN)] {
+            let mut f = sample_form(1);
+            if what == "exposure_s" {
+                f.targets[0].blocks[0].exposure_s = ok;
+            }
+            assert_eq!(f.normalize().unwrap_err().key, "error.plan.bad_value", "{ok}");
+        }
+        let mut f = sample_form(1);
+        f.targets[0].blocks[0].count = 100_001;
+        assert!(f.normalize().is_err());
+        let mut f = sample_form(1);
+        f.targets[0].rounds = 101;
+        assert!(f.normalize().is_err());
+    }
+
+    #[test]
+    fn a_target_has_an_id_never_a_body_and_its_text_is_clean() {
+        let mut f = sample_form(1);
+        f.targets[0].object.id = "body:Moon".into();
+        assert_eq!(f.normalize().unwrap_err().key, "error.plan.body_target");
+        for bad in ["M 42", "dso:", "star:abc", "user:not-a-uuid", "foo:1", ""] {
+            let mut f = sample_form(1);
+            f.targets[0].object.id = bad.into();
+            assert_eq!(f.normalize().unwrap_err().key, "error.plan.bad_object", "{bad}");
+        }
+        let mut f = sample_form(1);
+        f.targets[0].note = "a\u{202e}b\u{7}c".into();
+        f.targets[0].object.name = "x\u{200b}y".into();
+        f.targets[0].blocks[0].filter = Some("H\u{202e}a".into());
+        f.normalize().unwrap();
+        assert_eq!((f.targets[0].note.as_str(), f.targets[0].object.name.as_str(), f.targets[0].blocks[0].filter.as_deref()), ("abc", "xy", Some("Ha")));
+    }
+
+    #[test]
+    fn times_are_hh_mm_and_the_night_runs_from_noon() {
+        for ok in ["00:00", "23:59", "01:30"] {
+            assert!(parse_hhmm(ok).is_some(), "{ok}");
+        }
+        for bad in ["24:00", "1:30", "12:60", "12-30", "12:3", " 12:30", "ab:cd", "", "12:30:00"] {
+            assert!(parse_hhmm(bad).is_none(), "{bad}");
+        }
+        assert!(night_minute("23:30") < night_minute("01:30"), "01:30 belongs to the night that began the evening before");
+        assert!(night_minute("12:00") < night_minute("18:00"));
+        assert!(valid_night("2026-12-21") && !valid_night("2026-13-01") && !valid_night("2026-2-1") && !valid_night("tonight"));
+        let mut f = sample_form(2);
+        f.targets[1].start.at_local = Some("25:00".into());
+        assert_eq!(f.normalize().unwrap_err().key, "error.plan.bad_time");
+        f.targets[1].start.at_local = None;
+        assert_eq!(f.normalize().unwrap_err().key, "error.plan.bad_time", "at_time needs its time");
+        f.targets[1].start.rule = "sometime".into();
+        assert_eq!(f.normalize().unwrap_err().key, "error.plan.bad_value");
+        f.targets[1].start = TargetStart { rule: "asap".into(), at_local: Some("23:30".into()), extra: Map::new() };
+        f.normalize().unwrap();
+        assert_eq!(f.targets[1].start.at_local, None, "a time on a rule that does not use it is not kept");
+    }
+
+    #[test]
+    fn the_check_blocks_what_refuses_start_and_says_why_in_keys() {
+        assert_eq!(check(&Form::default())[0].key, "plan.check.no_targets");
+        assert!(check(&Form::default())[0].blocking);
+        let mut f = sample_form(3);
+        assert!(check(&f).is_empty(), "{:?}", check(&f));
+        // start times must not go down along the order, and two the same refuse
+        f.targets[2].start = TargetStart { rule: "at_time".into(), at_local: Some("22:00".into()), extra: Map::new() };
+        let c = check(&f);
+        assert_eq!((c.len(), c[0].key.as_str(), c[0].blocking, c[0].target_id.clone()), (1, "plan.check.start_before_previous", true, Some(f.targets[2].id.clone())), "{c:?}");
+        assert!(c[0].text.contains("22:00") && c[0].text.contains("23:30"), "{}", c[0].text);
+        f.targets[2].start.at_local = Some("23:30".into());
+        assert_eq!(check(&f)[0].key, "plan.check.same_start");
+        f.targets[2].start.at_local = Some("01:30".into());
+        assert!(check(&f).is_empty(), "after midnight is later in the night");
+        // a target with no block on refuses, a disabled one is not judged
+        f.targets[0].blocks.iter_mut().for_each(|b| b.enabled = false);
+        assert_eq!(check(&f)[0].key, "plan.check.no_frames");
+        f.targets[0].enabled = false;
+        assert!(check(&f).is_empty());
+        f.targets[1].autofocus.every_frames = Some(10);
+        let c = check(&f);
+        assert_eq!((c[0].key.as_str(), c[0].blocking), ("plan.check.autofocus_untried", false));
+        // the same form always gives the same answer
+        assert_eq!(check(&f), check(&f.clone()));
+    }
+
+    #[test]
+    fn unknown_fields_and_a_newer_schema() {
+        let mut v = serde_json::to_value(PlanDoc::assemble("5b0c1111-2222-4333-8444-555566667777".into(), "Tonight".into(), None, sample_form(2), Map::new(), "2026-12-20T00:00:00Z")).unwrap();
+        v["future_top"] = json!({ "a": [1, { "b": null }] });
+        v["form"]["future_form"] = json!(7);
+        v["form"]["defaults"]["future_defaults"] = json!("x");
+        v["form"]["targets"][1]["future_target"] = json!([1, 2]);
+        v["form"]["targets"][1]["blocks"][0]["future_block"] = json!(true);
+        v["form"]["targets"][1]["object"]["future_object"] = json!(null);
+        v["unattended"] = json!({ "choice": "wait" });
+        let doc = PlanDoc::parse(v.to_string().as_bytes()).unwrap();
+        let back: Value = serde_json::from_slice(&doc.to_vec()).unwrap();
+        assert_eq!(back, v, "nothing is dropped");
+        let newer = json!({ "schema_version": 2, "kind": KIND, "form": "another shape" });
+        assert_eq!(PlanDoc::parse(newer.to_string().as_bytes()), Err(DocError::Newer { found: 2, known: 1 }));
+        for bad in [&b""[..], b"[]", b"{}", br#"{"schema_version":1}"#, br#"{"schema_version":1,"kind":"other"}"#, br#"{"schema_version":0,"kind":"skyctl.sequence"}"#] {
+            assert!(matches!(PlanDoc::parse(bad), Err(DocError::Damaged(_))), "{}", String::from_utf8_lossy(bad));
+        }
+    }
+
+    #[test]
+    fn the_old_device_setting_becomes_a_form_with_no_target() {
+        let f = form_from_run_plan(&json!({ "name": null, "frames": 40, "format": "ser", "filter": "Ha", "extra": [ { "filter": "OIII", "frames": 20, "seconds": 300 } ], "rounds": 2, "endDawn": true, "minAlt": 35, "then": "home", "endAt": "04:30", "coolerOff": true, "flipMin": 7, "dither": { "every": 3, "arcsec": 4, "settle": 8 } }));
+        let mut f2 = f.clone();
+        f2.normalize().unwrap();
+        assert!(f.targets.is_empty());
+        assert_eq!((f.defaults.blocks.len(), f.defaults.blocks[0].count, f.defaults.blocks[1].exposure_s, f.defaults.format.as_str()), (2, 40, 300.0, "ser"));
+        assert_eq!((f.end.then.as_str(), f.end.at_local.as_deref(), f.end.cooler_off, f.flip.after_min, f.defaults.constraints.min_alt_deg), ("home", Some("04:30"), true, 7.0, Some(35.0)));
+        assert_eq!(f.defaults.dither.as_ref().map(|d| d.every_frames), Some(3));
+        // rubbish becomes the defaults and still normalizes
+        for v in [json!(null), json!("x"), json!({ "frames": -3, "flipMin": 99, "then": "fly", "endAt": "soon", "extra": 7, "dither": 5 })] {
+            let mut f = form_from_run_plan(&v);
+            f.normalize().unwrap();
+            assert!(f.targets.is_empty());
+        }
+    }
+}
