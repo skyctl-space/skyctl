@@ -1,11 +1,11 @@
 // Start from a plan and the run's state (U5 of docs/project/deep-sky/plan-workspace.md): `POST /api/run` (tag `moves`: it asks first), `status.plan_run`, and the reasons Start is greyed.
-// U6 adds the Start choice (`preauth`: *Wait for me* / *Go back to the plan*) and the recovery (`recovery.ts`). The edits of a running plan with Undo are not on the box yet.
+// U6 adds the Start choice (`preauth`: *Wait for me* / *Go back to the plan*) and the recovery (`recovery.ts`). The edits of a running plan with Undo are U7 (`api.ts`, `editLive`).
 import { useEffect } from 'react'
 import { api, type PlanRunStatus, type Status } from '../../api'
 import { t, tr } from '../../i18n'
 import { formatTime } from '../../timeofday'
 import { activeBlocks } from '../capture/model'
-import { refreshPlans, type CheckDoc, type PlanDoc } from './api'
+import { refreshPlans, setRunInfo, type CheckDoc, type PlanDoc } from './api'
 
 const ENDED = ['done', 'ended', 'stopped', 'failed']
 
@@ -26,6 +26,8 @@ export function useRunSync(status: Status | null): void {
   const active = activeRun(status)
   const id = active ? (active.run_id ?? active.plan_id) : null
   useEffect(() => { void refreshPlans() }, [id])
+  const cur = active?.target_id ?? null, n = active?.target_index ?? 0
+  useEffect(() => { setRunInfo(id ? { target_id: cur, target_index: n } : null) }, [id, cur, n])
 }
 
 /** What the box may do by itself if the night is interrupted and nobody answers (unattended-nights.md): nothing that moves (the default), or go back to the plan. */
@@ -48,8 +50,7 @@ export function startWhy(status: Status | null, doc: PlanDoc | null, lockedBy: s
   if (lockedBy) return t('plan.run.why.locked')
   if (status && status.capture.state !== 'idle') return t('plan.run.why.recording')
   if (!status?.camera) return t('plan.run.why.no_camera')
-  if (!status.mount) return t('plan.run.why.no_mount')
-  if (status.mount.park === 'parked') return t('plan.run.why.parked')
+  if (status.mount?.park === 'parked') return t('plan.run.why.parked')
   if (!doc.form.targets.some((x) => x.enabled !== false && activeBlocks(x).length > 0)) return t('plan.run.why.no_target')
   if (!check) return t('plan.run.why.checking')
   if (check.blocking.length > 0) return t('plan.run.why.blocking', { count: check.blocking.length })

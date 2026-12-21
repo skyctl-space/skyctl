@@ -4,8 +4,9 @@ import { t, tr } from '../../i18n'
 import { goTo } from '../../shell/route'
 import { setSelection, useSelection } from '../../shell/selection'
 import type { PanelCtx } from '../../shell/types'
-import { checkIssues, checkTarget, edits, parseClock, reloadPlans, restore, selectTarget, showPlans, startsOutOfOrder, undoDelete, useCheck, useDeleted, usePlans, editPlan, rememberDeleted, type CheckIssue, type PlanDoc, type PlanTargetDoc, type Problem } from './api'
+import { checkIssues, checkTarget, edits, parseClock, reloadPlans, restore, runLockedWhy, selectTarget, undoRunEdit, showPlans, startsOutOfOrder, undoDelete, useCheck, useDeleted, usePlans, editPlan, rememberDeleted, type CheckIssue, type PlanDoc, type PlanTargetDoc, type Problem } from './api'
 import { Menu } from './Menu'
+import { useRunSync } from './run'
 import './plan.css'
 
 const ACK_MS = 10_000
@@ -33,18 +34,19 @@ export function Issues({ issues, testid }: { issues: CheckIssue[]; testid: strin
   )
 }
 
-/** Why the plan cannot be changed here now, or null. A recording does not stop edits: the plan is a document (only the sky's part of its check waits, and says so). */
-export function lockWhy(phone: boolean, running: string | null, hasPlan: boolean): string | null {
+/** Why the plan cannot be changed here now, or null. A recording does not stop edits: the plan is a document (only the sky's part of its check waits, and says so). A live run does not stop them either: the targets that have not begun are edited through the run (`api.ts`, `editLive`), and the ones it protects are locked one by one (`runLockedWhy`). */
+export function lockWhy(phone: boolean, hasPlan: boolean): string | null {
   if (phone) return t('plan.why.phone_read_only')
-  if (running) return t('plan.why.running')
   return hasPlan ? null : t('plan.why.no_plan')
 }
 
 const num = (v: number) => (Number.isInteger(v) ? String(v) : String(Math.round(v * 100) / 100))
 
-function Row({ x, n, total, locked, selected, onDone, onError }: { x: PlanTargetDoc; n: number; total: number; locked: boolean; selected: boolean; onDone: (d: PlanDoc, name: string) => void; onError: (p: Problem | null) => void }) {
+function Row({ x, n, total, locked: planLocked, imaging, prevLocked, selected, onDone, onError }: { x: PlanTargetDoc; n: number; total: number; locked: boolean; imaging: boolean; prevLocked: boolean; selected: boolean; onDone: (d: PlanDoc, name: string) => void; onError: (p: Problem | null) => void }) {
   const p = usePlans()
   const [bad, setBad] = useState(false)
+  const held = runLockedWhy(x, p)
+  const locked = planLocked || !!held
   const info = checkTarget(p.check, x.id)
   const issues = checkIssues(p.check, x.id)
   const rule = x.start?.rule ?? 'asap'
@@ -54,7 +56,7 @@ function Row({ x, n, total, locked, selected, onDone, onError }: { x: PlanTarget
     onError(null)
     const r = await editPlan(f)
     if (!r.ok) { onError(r.problem); return }
-    if (removed) onDone(r.before, x.object.name)
+    if (removed && !p.running) onDone(r.before, x.object.name)
   }
   const pick = () => { selectTarget(x.id); setSelection('plan', x.object.id) }
   const commit = (text: string) => {
@@ -67,12 +69,13 @@ function Row({ x, n, total, locked, selected, onDone, onError }: { x: PlanTarget
   }
   const name = x.object.name
   return (
-    <li className="plan-row" data-testid="plan-row" data-target={x.id} data-object={x.object.id} data-off={off ? '' : undefined} aria-current={selected ? 'true' : undefined}>
+    <li className="plan-row" data-testid="plan-row" data-target={x.id} data-object={x.object.id} data-off={off ? '' : undefined} data-locked={held ? '' : undefined} data-imaging={imaging ? '' : undefined} aria-current={selected ? 'true' : undefined}>
       <div className="plan-row-top">
         <button type="button" className="plan-pick" data-testid="plan-pick" onClick={pick}>
           <span className="plan-num" aria-hidden="true">{n}</span>
           <span className="plan-name">{name}</span>
           {off && <span className="plan-off">{t('plan.list.off')}</span>}
+          {imaging && <span className="plan-imaging" data-testid="plan-imaging">{t('plan.row.imaging')}</span>}
         </button>
         {issues.length > 0 && <span className="plan-count" data-testid="plan-issue-count" data-blocking={issues.some((i) => i.blocking) ? '' : undefined}>{t('plan.list.issues', { count: issues.length })}</span>}
         <Menu label={t('plan.row.menu', { name })} text={'\u22ef'} testid="plan-row-menu" className="plan-more">
@@ -80,12 +83,12 @@ function Row({ x, n, total, locked, selected, onDone, onError }: { x: PlanTarget
             const item = (id: string, label: string, go: () => void, disabled = false) => <button key={id} type="button" role="menuitem" data-testid={`plan-${id}`} disabled={disabled || locked} onClick={() => { close(); go() }}>{label}</button>
             return (
               <>
-                {item('up', t('plan.row.up'), () => void run(edits.move(x.id, -1)), n === 1)}
+                {item('up', t('plan.row.up'), () => void run(edits.move(x.id, -1)), n === 1 || prevLocked)}
                 {item('down', t('plan.row.down'), () => void run(edits.move(x.id, 1)), n === total)}
                 {item('sort', t('plan.row.sort'), () => void run(edits.sortByStart()))}
                 {item('toggle', off ? t('plan.row.on') : t('plan.row.off'), () => void run(edits.enable(x.id, off)))}
                 {item('remove', t('plan.row.remove'), () => void run(edits.remove(x.id), true))}
-                {locked && <p className="hint-text" data-why="">{t('plan.row.locked')}</p>}
+                {locked && <p className="hint-text" data-why="">{held ?? t('plan.row.locked')}</p>}
               </>
             )
           }}
@@ -101,6 +104,7 @@ function Row({ x, n, total, locked, selected, onDone, onError }: { x: PlanTarget
         {info?.start && info.end && <span className="plan-window" data-testid="plan-window">{t('plan.list.window', { start: info.start.t_local, end: info.end.t_local })}</span>}
       </div>
       {bad && <p className="err" id={`plan-bad-${x.id}`} role="alert">{t('plan.list.bad_time')}</p>}
+      {held && <p className="hint-text" data-why="" data-testid="plan-row-why">{held}</p>}
       <div className="plan-blocks" data-testid="plan-blocks">
         {(x.blocks ?? []).filter((b) => b.enabled !== false).map((b) => <span key={b.id} className="plan-block">{t('plan.list.block', { filter: b.filter, count: b.count, seconds: num(b.exposure_s) })}</span>)}
       </div>
@@ -126,8 +130,15 @@ export function PlanTargets({ c }: { c: PanelCtx }) {
   }, [done])
   const doc = p.doc
   const targets = doc?.form.targets ?? []
-  const locked = !!lockWhy(c.phone, p.running, !!doc) || p.conflict
-  const why = lockWhy(c.phone, p.running, !!doc)
+  useRunSync(c.status)
+  const why = lockWhy(c.phone, !!doc)
+  const locked = !!why || p.conflict
+  const [undoErr, setUndoErr] = useState<Problem | null>(null)
+  const undoRun = async () => {
+    setBusy(true)
+    setUndoErr(await undoRunEdit())
+    setBusy(false)
+  }
   const undo = async () => {
     if (!done) return
     setBusy(true)
@@ -156,10 +167,15 @@ export function PlanTargets({ c }: { c: PanelCtx }) {
       {doc && targets.length === 0 && <p className="hint-text" data-testid="plan-empty">{t('plan.list.empty')}</p>}
       {targets.length > 0 && (
         <ol className="plan-rows" data-testid="plan-rows">
-          {targets.map((x, i) => <Row key={x.id} x={x} n={i + 1} total={targets.length} locked={locked} selected={selObj === x.object.id} onDone={(before, name) => setDone({ before, name })} onError={setErr} />)}
+          {targets.map((x, i) => <Row key={x.id} x={x} n={i + 1} total={targets.length} locked={locked} imaging={!!p.running && !!c.status?.plan_run?.target_id && c.status.plan_run.target_id === x.id && c.status.plan_run.state === 'imaging'} prevLocked={i > 0 && !!runLockedWhy(targets[i - 1], p)} selected={selObj === x.object.id} onDone={(before, name) => setDone({ before, name })} onError={setErr} />)}
         </ol>
       )}
       {why && doc && <p className="hint-text" id="plan-list-why" data-why="" data-testid="plan-list-why">{why}</p>}
+      {p.running && p.edit && !c.phone && (
+        <p className="hint-text" role="status" data-testid="plan-run-edited">{t('plan.run.edited')}{' '}
+          <button type="button" data-testid="plan-run-undo" disabled={busy} onClick={() => void undoRun()}>{t('plan.undo')}</button></p>
+      )}
+      <ErrorLine error={undoErr && undoErr.kind !== 'stale' ? undoErr.text : null} />
       {done && (
         <p className="hint-text" role="status" data-testid="plan-removed">{t('plan.removed', { name: done.name, plan: doc?.name ?? '' })}{' '}
           <button type="button" data-testid="plan-undo-remove" disabled={busy} onClick={() => void undo()}>{t('plan.undo')}</button></p>

@@ -314,7 +314,7 @@ test('an object that is not in the plan gets Use as target and Add to plan on th
   await expect.poll(() => names(page)).toEqual(['Alpha Field', 'Delta Field'])
 })
 
-test('while a run of the plan is active the plan is greyed with the reason, and the box\'s refusal is shown in words', async ({ page }) => {
+test('while a run holds the plan its own actions (rename, delete) stay greyed; the targets are edited through the run (plan-run-edit.deepsky.spec.ts)', async ({ page }) => {
   const { plan } = await planWithTargets(page, ['Alpha Field', 'Beta Field'])
   await page.route(/\/api\/plans$/, async (route) => {
     const r = await route.fetch()
@@ -324,11 +324,6 @@ test('while a run of the plan is active the plan is greyed with the reason, and 
   })
   await page.goto('/#/plan')
   await expect(rows(page)).toHaveCount(2)
-  await expect(rows(page).first().getByTestId('plan-start')).toBeDisabled()
-  await expect(page.getByTestId('plan-list-why')).toContainText('A run of this plan is going. Change it through the run.')
-  await rows(page).first().getByTestId('plan-row-menu').click()
-  await expect(page.getByTestId('plan-remove')).toBeDisabled()
-  await page.keyboard.press('Escape')
   await page.getByTestId('plan-picker').click()
   await expect(page.getByTestId('plan-delete')).toBeDisabled()
   await expect(page.getByTestId('plan-rename')).toBeDisabled()

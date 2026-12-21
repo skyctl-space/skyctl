@@ -152,21 +152,10 @@ test('a change on another device is not written over: the form says so and reads
   await expect(f.getByTestId('ds-current-target')).toContainText('plan Changed elsewhere')
 })
 
-test('while a run of the plan is active the form is greyed with the reason, and a target edited in the tree is read only', async ({ page }) => {
+test('a target edited in the tree is read only (a live run\'s own locks are in plan-run-edit.deepsky.spec.ts)', async ({ page }) => {
   const { plan } = await planWithTargets(page, ['Alpha Field', 'Beta Field'])
   await giveBlocks(page, plan)
-  let running = true
-  await page.route(/\/api\/plans$/, async (route) => {
-    const r = await route.fetch()
-    const body = await r.json()
-    if (running) body.plans = body.plans.map((p: { id: string }) => (p.id === plan ? { ...p, running_run_id: 'run-1' } : p))
-    await route.fulfill({ response: r, json: body })
-  })
   const f = await form(page)
-  await expect(f.getByLabel('Frames 1')).toBeDisabled()
-  await expect(f.getByTestId('ds-form-lock')).toContainText('A run of this plan is going. Change it through the run.')
-  await expect(f.getByTestId('ds-add-step')).toBeDisabled()
-  running = false
   // a target that was edited in the tree (the server keeps the mark) is read only, with the words
   await page.route(new RegExp(`/api/plans/${plan}$`), async (route) => {
     if (route.request().method() !== 'GET') return route.continue()
