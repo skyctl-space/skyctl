@@ -125,3 +125,7 @@ denied" on a fresh box; run on a signed-in node, `tailscale login` also signed i
 - The commands shown when the install cannot run are now `curl ... | sh` and `sudo tailscale up --operator=<account>` (sign in and permission in one).
 
 Tested on a stand-in `tailscale` only; the real flow (the link in `status --json` while `up` waits, `debug prefs` output, a second press) is a Pi check.
+
+## Addendum (2026-12-21): one exception for the Secure address
+
+Decision 1 ("no relay of our own, no service run by the project") was written for remote access and still holds for it. For local use only, [ADR 0085](0085-a-secure-address-a-trusted-https-name-for-the-box-through-a-project-run-dns-relay.md) allows one project-run service that publishes DNS records for boxes' private addresses and the ACME DNS-01 challenge, with no logs. Remote access stays Tailscale only.

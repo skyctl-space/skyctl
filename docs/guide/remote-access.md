@@ -96,6 +96,10 @@ Good to know:
 
 `tailscale serve --bg` is meant to keep its setting, but this has not been checked on a real box. As a precaution SkyCtl notes that you turned serving on and, when it starts, applies it again if Tailscale no longer has it. If the secure address does not answer after a reboot, open Settings, Remote access and tap **Turn on remote access** again, and tell us.
 
+## Safari and the secure address
+
+Safari, and every browser on an iPhone or iPad, runs a page opened over plain `http://` on your own network without its fast JavaScript engine, so the sky map is slower there. Opening the page through Tailscale's `https://` address (above) fixes it, and the map's slow mode keeps it usable over http. Being sent from the http page to an https address does not help: open the https address yourself (type it, or add it to the Home Screen from there). A planned **Secure address** (an https name that works on your home network and on the box's hotspot with nothing to install, [ADR 0085](../adr/0085-a-secure-address-a-trusted-https-name-for-the-box-through-a-project-run-dns-relay.md)) is designed but not built.
+
 ## For scripts and agents
 
 `POST /api/remote/tailscale/{install|login|serve|unserve|logout}` (tag `security`, role Admin): see the [API reference](../reference/api.md).

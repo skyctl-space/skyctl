@@ -99,3 +99,13 @@ while the client kept its connection and internet; with the client on a 5 GHz ra
   built-in radio cannot hold dual mode for a night, the person switches between client and hotspot.
 - Unverified on hardware: a phone joining the same-radio hotspot, our own `dnsmasq` there, the behaviour across a channel change and a
   reboot (the steps are in the design, 9.1), Bluetooth coexistence with the AM3 on the built-in chip, and avahi answering per interface; listed as hardware-checklist rows.
+
+## Addendum (2026-12-21): the hotspot's dnsmasq answers the box's own names only
+
+Decision 8 ("no routing on the box"; `port=0`, no DNS server and no DNS in the lease) stays true in what matters: a phone on the hotspot reaches only the box, and nothing is routed or forwarded. One thing changes, for the Secure address ([ADR 0085](0085-a-secure-address-a-trusted-https-name-for-the-box-through-a-project-run-dns-relay.md)), decided by the owner on 2026-12-21: with no internet in the field a phone cannot resolve `<id>.<dedicated-domain>`, so the helper's own `dnsmasq` for the hotspot interface becomes a DNS server for the box's own names only.
+
+- It answers the box's own names (`<id>.<dedicated-domain>` and the IP-encoding names under it, and the box's `.local` name) with the hotspot address `10.42.0.1`, and **refuses every other query** (REFUSED, not an empty or invented answer). That includes `captive.apple.com`: the box must not look like a captive portal, so it is refused, never spoofed.
+- **No forwarding and no resolv file**: `no-resolv`, no `server=` line, no upstream. `dnsmasq` listens on the hotspot interface only (`interface=`, `bind-dynamic`).
+- **Still no routing**: no router (option 3 stays empty), the `nftables` table that drops forwarded traffic stays, `ipv4.never-default` stays. Only DHCP option 6 changes, to `10.42.0.1`, and only while the Secure address is turned on; with it off, the hotspot is exactly as decided before (`port=0`, no DNS in the lease).
+- The helper writes the names from the box's own configuration, never from a request's free text, and validates them like every other value it takes.
+- **Unverified on hardware**: whether iOS uses a DNS server handed out on a Wi-Fi network that has no router (it may ignore it), whether an iPhone with mobile data then resolves the name through the box or through the mobile network (either answer is `10.42.0.1` only if the relay published that address; see O3 of ADR 0085), and what the captive-portal sheet does. These are hardware-checklist rows; nothing here changes until they are run.
