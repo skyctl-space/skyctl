@@ -2509,6 +2509,27 @@
         ],
         "type": "object"
       },
+      "HotspotRun": {
+        "properties": {
+          "rescue": {
+            "description": "It is the rescue hotspot (no connection was up after boot), not one the person asked for.",
+            "type": "boolean"
+          },
+          "seconds_left": {
+            "description": "Seconds until it turns itself off; `null` when it runs until turned off.",
+            "format": "uint64",
+            "minimum": 0.0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "rescue"
+        ],
+        "type": "object"
+      },
       "Installed": {
         "description": "What is installed: the bands found in `dirs`, with the files and bytes of each.",
         "properties": {
@@ -2538,6 +2559,23 @@
           "files",
           "of",
           "series"
+        ],
+        "type": "object"
+      },
+      "Last": {
+        "properties": {
+          "by": {
+            "description": "`person`, `timer`, `boot`.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "`kept` or `reverted`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "by",
+          "kind"
         ],
         "type": "object"
       },
@@ -5390,6 +5428,17 @@
           "version": {
             "description": "The software version, and for a local build the commit it was built from (`0.7.1 (local 48fb5bc)`): shown in a corner of every screen.",
             "type": "string"
+          },
+          "wifi": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WifiStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The box's Wi-Fi as the root helper keeps it (ADR 0081): the mode, the base station and hotspot names, the hotspot's countdown, the change that waits for Keep and how the last one ended. Absent on a box where Wi-Fi control is not available. Set by the HTTP side."
           }
         },
         "required": [
@@ -5578,6 +5627,27 @@
         ],
         "type": "object"
       },
+      "Trial": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "seconds_left": {
+            "format": "uint64",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "summary": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "seconds_left",
+          "summary"
+        ],
+        "type": "object"
+      },
       "UsbLinkStatus": {
         "properties": {
           "slow": {
@@ -5672,6 +5742,66 @@
         "required": [
           "x",
           "y"
+        ],
+        "type": "object"
+      },
+      "WifiStatus": {
+        "description": "Where the box's Wi-Fi is, for the status (`status.wifi`) and for the status bar: read from the helper's own state files, never from a command. Absent from the status on a box where Wi-Fi control is not available.",
+        "properties": {
+          "hotspot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HotspotRun"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The hotspot while it runs."
+          },
+          "hotspot_ssid": {
+            "description": "The name of the hotspot that is made, if any.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Last"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How the last change ended."
+          },
+          "mode": {
+            "description": "What the person chose: `client`, `hotspot`, `both` or `off`.",
+            "type": "string"
+          },
+          "ssid": {
+            "description": "The base station the box is set to join (its saved name), if any.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "trial": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Trial"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A change waiting for Keep: it goes back by itself when the seconds run out (or at a reboot)."
+          }
+        },
+        "required": [
+          "mode"
         ],
         "type": "object"
       }
@@ -15291,6 +15421,611 @@
         "x-safety": "settings",
         "x-skyctl-public": false,
         "x-skyctl-role": "device"
+      }
+    },
+    "/api/wifi": {
+      "get": {
+        "description": "Admin only (it names the saved networks). `{available, backend, recording, radio, other_radios, dual, country, client_channel, config, trial, hotspot, last, adoptable}` from the root helper's `status`; the radio's MAC address is left out and no password is ever in it. A box without the helper (a computer that does not run the package) answers 200 `{available: false, backend, reason: {key, text}}`: Wi-Fi is not available here. `status.wifi` carries the short form (mode, names, countdowns) for everyone.",
+        "operationId": "get_api_wifi",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Wi-Fi: whether it can be managed here and, if so, what the helper says (radio, country, saved networks, hotspot, a change waiting for Keep).",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      }
+    },
+    "/api/wifi/adopt": {
+      "post": {
+        "description": "Body `{profile}` (one of `adoptable` in `GET /api/wifi`). 422 `error.wifi.not_editable` when it is not one the helper can adopt. Admin only (tag `security`: the root helper cannot tell who is calling, so the server decides) and audited; refused with 409 `error.wifi.refused_while_recording` while a recording runs.",
+        "operationId": "post_api_wifi_adopt",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Wi-Fi: take over a hotspot profile an older version or the old script made, keeping its name and password.",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      }
+    },
+    "/api/wifi/apply": {
+      "post": {
+        "description": "Body as for `plan`. The helper keeps the last known good, applies, and goes back after `confirm_minutes` (default 5) unless `POST /api/wifi/confirm` (Keep) arrives from any device that reaches the box; a reboot during the trial counts as not kept. Answers `{changed, trial: {id, seconds_left}|null, find_me}`. 409 `error.wifi.trial_pending` while another change waits. Admin only (tag `security`: the root helper cannot tell who is calling, so the server decides) and audited; refused with 409 `error.wifi.refused_while_recording` while a recording runs. Passwords in the plan go to the helper's request file and nowhere else.",
+        "operationId": "post_api_wifi_apply",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Wi-Fi: make a change that goes back by itself unless it is kept.",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      }
+    },
+    "/api/wifi/confirm": {
+      "post": {
+        "description": "Body `{trial_id?}`. Answers `{kept: true}`. 409 `error.wifi.no_trial` when nothing waits, or the time has passed and the box went back. Allowed during a recording. Admin only and audited.",
+        "operationId": "post_api_wifi_confirm",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Wi-Fi: Keep the change that waits (it becomes the last known good).",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      }
+    },
+    "/api/wifi/country": {
+      "post": {
+        "description": "Body `{country}`, two capital letters (FR, US, DE). Admin only (tag `security`: the root helper cannot tell who is calling, so the server decides) and audited; refused with 409 `error.wifi.refused_while_recording` while a recording runs.",
+        "operationId": "post_api_wifi_country",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Wi-Fi: set the country (the radio may not transmit as a hotspot until it is).",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      }
+    },
+    "/api/wifi/hotspot/extend": {
+      "post": {
+        "description": "Body `{minutes?}` (1 to 1440). Answers `{seconds_left}`. 409 `error.wifi.no_duration` when it runs until turned off. Allowed during a recording. Admin only and audited.",
+        "operationId": "post_api_wifi_hotspot_extend",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Wi-Fi: give the running hotspot more minutes.",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      }
+    },
+    "/api/wifi/hotspot/off": {
+      "post": {
+        "description": "No body. Answers `{was_on}`. Allowed during a recording. Admin only and audited.",
+        "operationId": "post_api_wifi_hotspot_off",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Wi-Fi: turn the hotspot off.",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      }
+    },
+    "/api/wifi/hotspot/on": {
+      "post": {
+        "description": "Body `{minutes?}` (1 to 1440). Answers `{trial, already?}`. 409 `error.wifi.no_hotspot` before one is made, 409 `error.wifi.country_unset` before the country is set. Admin only (tag `security`: the root helper cannot tell who is calling, so the server decides) and audited; refused with 409 `error.wifi.refused_while_recording` while a recording runs.",
+        "operationId": "post_api_wifi_hotspot_on",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Wi-Fi: turn the hotspot on, for a number of minutes or until it is turned off.",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      }
+    },
+    "/api/wifi/password": {
+      "post": {
+        "description": "Body `{password?}` (8 to 63 printable ASCII characters). Without a password the helper makes one and the answer carries it once as `password`; a given password is never sent back. `no-store`, never kept for an idempotent replay. Admin only (tag `security`: the root helper cannot tell who is calling, so the server decides) and audited; refused with 409 `error.wifi.refused_while_recording` while a recording runs.",
+        "operationId": "post_api_wifi_password",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Wi-Fi: change the hotspot's password (a given one, or one the helper makes).",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      }
+    },
+    "/api/wifi/plan": {
+      "post": {
+        "description": "Body `{plan: {mode: client|hotspot|both|off, lock_24?, network?: {ssid, password?, address?: {address, gateway, dns?}, autoconnect?, priority?}, hotspot?: {ssid, password?, band?: bg|a, start_rule?: manual|boot|no_known}, confirm_minutes?: 2|5|10, hotspot_minutes?, rescue?}}`. Answers `{find_me: [{kind, ssid, address}], confirm_minutes}`. 400 `error.wifi.invalid` names the field, never the value; 422 `error.wifi.would_lock_out` when the plan leaves no way in. Changes nothing, so it is allowed during a recording. Admin only.",
+        "operationId": "post_api_wifi_plan",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Wi-Fi: check a plan and say how to find the box afterwards, changing nothing.",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      }
+    },
+    "/api/wifi/reveal": {
+      "post": {
+        "description": "No body. Answers `{ssid, password, qr}`: the one place a password is shown. Admin only, always audited (`security.wifi_password_revealed`), `no-store`, never kept for an idempotent replay. Allowed during a recording (it changes nothing).",
+        "operationId": "post_api_wifi_reveal",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Wi-Fi: show the hotspot's name and password (and the text of its QR code).",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      }
+    },
+    "/api/wifi/revert": {
+      "post": {
+        "description": "No body. Answers `{reverted, by}`. Allowed during a recording. Admin only and audited.",
+        "operationId": "post_api_wifi_revert",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Wi-Fi: Go back to the last known good now.",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      }
+    },
+    "/api/wifi/scan": {
+      "post": {
+        "description": "No body. Answers `{networks: [{ssid, signal, security, channel, freq}]}`; the names are made safe text. 409 `error.wifi.hotspot_on` while the radio serves the hotspot. Admin only (tag `security`: the root helper cannot tell who is calling, so the server decides) and audited; refused with 409 `error.wifi.refused_while_recording` while a recording runs.",
+        "operationId": "post_api_wifi_scan",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Wi-Fi: look for networks (the radio scans).",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      }
+    },
+    "/api/wifi/unblock": {
+      "post": {
+        "description": "No body (`rfkill unblock wifi`). Admin only (tag `security`: the root helper cannot tell who is calling, so the server decides) and audited; refused with 409 `error.wifi.refused_while_recording` while a recording runs.",
+        "operationId": "post_api_wifi_unblock",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Wi-Fi: switch the radio on when it is blocked by software.",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
       }
     },
     "/api/ws": {

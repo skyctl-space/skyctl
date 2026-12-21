@@ -1159,6 +1159,9 @@ pub struct Status {
     /// Downloads from the file manager that run or wait, and whether a capture slows them (`downloads.rs`). Absent when none. Set by the HTTP side.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub downloads: Option<crate::downloads::DownloadsStatus>,
+    /// The box's Wi-Fi as the root helper keeps it (ADR 0081): the mode, the base station and hotspot names, the hotspot's countdown, the change that waits for Keep and how the last one ended. Absent on a box where Wi-Fi control is not available. Set by the HTTP side.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wifi: Option<crate::wifi::WifiStatus>,
     /// The autofocus on stars (`POST /api/night/autofocus`): the half-flux radius at each position of the sweep, and where it went. Set by the HTTP side.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub star_focus: Option<crate::starfocus::StarFocusStatus>,
@@ -1251,6 +1254,7 @@ impl Default for Status {
             filter_plan: None,
             recentre: None,
             star_focus: None,
+            wifi: None,
             downloads: None,
             camera_gave_up: None,
             camera_sdk: vec![],

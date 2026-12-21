@@ -55,6 +55,8 @@ pub struct Options {
     pub night: std::sync::Arc<crate::night::Night>,
     /// Downloads give way to the capture (`downloads.rs`): how many at once and how fast while a capture runs.
     pub downloads: std::sync::Arc<crate::downloads::DownloadGovernor>,
+    /// The box's Wi-Fi, through the root helper (`wifi/`, ADR 0081). The default has no helper: every Wi-Fi route answers "not available here".
+    pub wifi: std::sync::Arc<crate::wifi::Wifi>,
 }
 
 impl std::fmt::Debug for Options {
@@ -65,7 +67,7 @@ impl std::fmt::Debug for Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Options { ws_ping_interval: WS_PING_INTERVAL, ws_missed_pings: WS_MISSED_PINGS, test_routes: false, sky: Default::default(), skyview_dirs: Vec::new(), colour_dirs: Vec::new(), night: Default::default(), downloads: Default::default() }
+        Options { ws_ping_interval: WS_PING_INTERVAL, ws_missed_pings: WS_MISSED_PINGS, test_routes: false, sky: Default::default(), skyview_dirs: Vec::new(), colour_dirs: Vec::new(), night: Default::default(), downloads: Default::default(), wifi: Default::default() }
     }
 }
 
@@ -77,6 +79,7 @@ impl Options {
             o.ws_ping_interval = Duration::from_millis(ms);
         }
         o.downloads = std::sync::Arc::new(crate::downloads::DownloadGovernor::from_env());
+        o.wifi = std::sync::Arc::new(crate::wifi::Wifi::from_env());
         o.test_routes = std::env::var("SKYCTL_TEST_ROUTES").is_ok_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
         o
     }
@@ -318,6 +321,20 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/auth/tokens/:id", axum::routing::delete(crate::access_http::token_delete))
         .route("/api/security", get(crate::access_http::security_get).put(crate::access_http::security_put))
         .route("/api/audit", get(crate::access_http::audit_get))
+        .route("/api/wifi", get(crate::wifi::routes::get))
+        .route("/api/wifi/scan", post(crate::wifi::routes::scan))
+        .route("/api/wifi/plan", post(crate::wifi::routes::plan))
+        .route("/api/wifi/apply", post(crate::wifi::routes::apply))
+        .route("/api/wifi/confirm", post(crate::wifi::routes::confirm))
+        .route("/api/wifi/revert", post(crate::wifi::routes::revert))
+        .route("/api/wifi/hotspot/on", post(crate::wifi::routes::hotspot_on))
+        .route("/api/wifi/hotspot/off", post(crate::wifi::routes::hotspot_off))
+        .route("/api/wifi/hotspot/extend", post(crate::wifi::routes::hotspot_extend))
+        .route("/api/wifi/password", post(crate::wifi::routes::password))
+        .route("/api/wifi/reveal", post(crate::wifi::routes::reveal))
+        .route("/api/wifi/country", post(crate::wifi::routes::country))
+        .route("/api/wifi/unblock", post(crate::wifi::routes::unblock))
+        .route("/api/wifi/adopt", post(crate::wifi::routes::adopt))
         .route("/api/remote", get(crate::remote::get))
         .route("/api/remote/identities", put(crate::remote::put_identities))
         .route("/api/box/hostname", put(crate::hostname::put))
@@ -384,6 +401,7 @@ async fn status(State(st): State<AppState>) -> Json<Value> {
     stamp_access(&mut s, &st.access);
     crate::night::stamp(&mut s, &st.opts.night);
     crate::downloads::stamp(&mut s, &st.opts.downloads);
+    crate::wifi::stamp(&mut s, &st.opts.wifi);
     Json(serde_json::to_value(s).unwrap_or_default())
 }
 
@@ -398,7 +416,8 @@ async fn ws(State(st): State<AppState>, axum::Extension(who): axum::Extension<cr
     let access = st.access.clone();
     let night = st.opts.night.clone();
     let downloads = st.opts.downloads.clone();
-    up.on_upgrade(move |sock| ws_loop(sock, st.engine.clone(), st.storage.config_file().to_path_buf(), access, night, downloads, who, every, missed))
+    let wifi = st.opts.wifi.clone();
+    up.on_upgrade(move |sock| ws_loop(sock, st.engine.clone(), st.storage.config_file().to_path_buf(), access, night, downloads, wifi, who, every, missed))
 }
 
 /// `GET /api/events?since=<seq>&limit=<n>&epoch=<id>`: the journal (ADR 0054). Events after `since`, oldest first; `gap` when the ring no
@@ -414,7 +433,7 @@ async fn journal_events(State(st): State<AppState>, axum::extract::Query(q): axu
     Json(json!({ "box_id": j.box_id(), "epoch": j.epoch(), "head": page.head, "more": page.more, "events": page.events, "gap": gap }))
 }
 
-async fn ws_loop(mut sock: WebSocket, engine: crate::engine::Handle, config_file: PathBuf, access: std::sync::Arc<crate::access_http::Access>, night: std::sync::Arc<crate::night::Night>, downloads: std::sync::Arc<crate::downloads::DownloadGovernor>, who: crate::access_http::Principal, ping_every: Duration, missed_pings: u32) {
+async fn ws_loop(mut sock: WebSocket, engine: crate::engine::Handle, config_file: PathBuf, access: std::sync::Arc<crate::access_http::Access>, night: std::sync::Arc<crate::night::Night>, downloads: std::sync::Arc<crate::downloads::DownloadGovernor>, wifi: std::sync::Arc<crate::wifi::Wifi>, who: crate::access_http::Principal, ping_every: Duration, missed_pings: u32) {
     // keep-alive: a ping every `ping_every`; a client that has said nothing for `missed_pings` intervals is gone (a dead link that never closed)
     let mut ping = tokio::time::interval_at(tokio::time::Instant::now() + ping_every, ping_every);
     ping.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -437,6 +456,7 @@ async fn ws_loop(mut sock: WebSocket, engine: crate::engine::Handle, config_file
             stamp_access(&mut now, &access);
             crate::night::stamp(&mut now, &night);
             crate::downloads::stamp(&mut now, &downloads);
+            crate::wifi::stamp(&mut now, &wifi);
             was_stalled = now.engine_stalled_s.is_some();
             let txt = serde_json::to_string(&now).unwrap_or_default();
             if sock.send(Message::Text(txt)).await.is_err() {

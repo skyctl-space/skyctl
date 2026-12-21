@@ -1,0 +1,14 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/wifi",
+  "route": "GET /api/wifi",
+  "shape": {
+    "available": "bool",
+    "backend": "string",
+    "reason": {
+      "key": "string",
+      "text": "string"
+    }
+  },
+  "status": 200
+}

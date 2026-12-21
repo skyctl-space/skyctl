@@ -1847,6 +1847,7 @@ dependencies = [
  "skyctl-sky",
  "skyctl-stack",
  "skyctl-tracking",
+ "skyctl-wifi-helper",
  "tokio",
  "tokio-tungstenite",
  "tower 0.4.13",

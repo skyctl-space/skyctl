@@ -162,7 +162,7 @@ fn fingerprint(method: &Method, target: &str, body: &[u8]) -> String {
 /// The middleware (see the module text).
 pub async fn layer(State(store): State<Store>, req: Request, next: Next) -> Response {
     // an answer that holds a session cookie or a token is never kept for a replay (review of #507, M8): sign-in, pairing and the rest of /api/auth
-    let secret_path = req.uri().path().starts_with("/api/auth/");
+    let secret_path = req.uri().path().starts_with("/api/auth/") || matches!(req.uri().path(), "/api/wifi/reveal" | "/api/wifi/password");
     let changes = matches!(*req.method(), Method::POST | Method::PUT | Method::DELETE) && !secret_path;
     let Ok(key) = client_key(req.headers()) else {
         return error(StatusCode::BAD_REQUEST, "Idempotency-Key and X-Request-Id are 1 to 128 printable characters without spaces");
