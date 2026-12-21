@@ -5692,5 +5692,6 @@
   "deepsky.logs.show_site": "Afficher les coordonnées du site",
   "deepsky.logs.hide_site": "Masquer les coordonnées du site",
   "deepsky.logs.site_hidden": "Les coordonnées du site sont masquées dans les réponses (une capture d’écran montrerait où vous êtes).",
-  "deepsky.logs.site_shown": "Les coordonnées du site sont affichées dans les réponses."
+  "deepsky.logs.site_shown": "Les coordonnées du site sont affichées dans les réponses.",
+  "deepsky.abort_idle": "Rien n’est en cours"
 }
