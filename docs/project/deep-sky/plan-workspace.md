@@ -481,3 +481,8 @@ Not changed in this pull request (other work may touch [panels.md](panels.md)); 
 * Whether `GET /api/sky/visibility`'s 25-point curve is fine enough for the card's band and start mark was not checked against a drawing.
 * api.md still says "`user:` ids do not exist yet" for `POST /api/mount/goto`, while `gotoapi.rs`'s tests send a `user:` id; this design relies on `user:` targets working for Go to and *Centre on*, which should be confirmed before PL2.
 * The estimates of the dry run (3 minutes to centre, 4 to autofocus, 5 to flip) are guesses until measured.
+
+## Owner's decisions of 2026-12-21
+
+* The Inspector's **If it fails** becomes a per-step policy field of the plan (see [error-handling.md](error-handling.md) and [sequencer.md](sequencer.md)); it stays *Coming soon* until lane L2 adds the field to the plan document.
+* The plan is autosaved on the box: *Save* stays greyed with "saved on the box, revision N"; a named snapshot comes later only if asked.

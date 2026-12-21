@@ -331,3 +331,7 @@ A `SimFaults` value beside `SimRig`, set by a test or by one route (`PUT /api/de
 * Whether the temperature of each frame is written to its file was not checked.
 * The research notes are local files; where this file follows them it says so, and the tracked design wins where they differ.
 * Every number not cited to a file is a proposal to be tuned in the field.
+
+## Owner's decision of 2026-12-21: a per-step "If it fails"
+
+The plan gets a per-step **If it fails** policy (the owner accepted it in chat on 2026-12-21). It is the "step" scope of the four scopes in section 1: a plan schema change owned by lane L2 (`crates/server/src/plandoc.rs`), and the Inspector's *If it fails* ([plan-workspace.md](plan-workspace.md)) stays *Coming soon* until the field is in the plan document.

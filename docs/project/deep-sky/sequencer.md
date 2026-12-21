@@ -97,3 +97,9 @@ Every piece has a home. "0.1" is the first deep-sky release; "later" is drawn as
 | Remote observatory basics; multi-camera synchronised dithering; interop (Alpaca, target imports); sky clarity sensor | switches, barriers, imports, a safety source | Equipment; Topology; Plan; Safety | later |
 
 An agent can call the same API the screen uses; the JSON Schema and route tags are part of the design.
+
+## Decisions of 2026-12-21 (owner, in chat)
+
+* **Save stays greyed.** The plan is saved by itself on the box (autosave), so the toolbar's *Save* is greyed and says "saved on the box, revision N". A **named snapshot** of a plan is built only later, if somebody asks for it.
+* **Each step has an "If it fails" policy** (attempts, timeout, what comes next). It is a change of the plan document (a per-step field, schema owned by lane L2 and `plandoc.rs`), described in [error-handling.md](error-handling.md) and shown in the Inspector's *If it fails* ([plan-workspace.md](plan-workspace.md)), which says *Coming soon* until the field exists.
+* **Hand runs get a run id.** A run started by hand (*Start N frames*) is given a run id like a plan's run, so its frames appear in Image history.

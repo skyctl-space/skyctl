@@ -18,7 +18,7 @@ On the deep-sky screen the sky is in two places: the big map panel (`ds.framing`
 5. **Three panel ids are retired and never reused**: `ds.target_card`, `ds.plan_targets`, `ds.framing_numbers`. Their bodies move into the tabs; a saved layout that names one is repaired by the shell.
 6. **Looking never changes anything, and the server decides.** The component sends no move of its own: *Go there now* asks inline and goes through the existing coordinate Go to, where the server resolves the id, applies the Sun guard and refuses what it must (ADR 0070 R1 to R7). Adding to a plan or using a target is an explicit button with *Undo*.
 
-The dimensions (880 and 344 px), the hidden workspace column behind a *Column* button on an iPad in landscape, removing the Mount row, mosaic later, the quick + on results and the read-only phone Target tab were proposed with layout A and are open to change by the owner; the decision above does not depend on their exact values.
+The dimensions (880 and 344 px), the hidden workspace column behind a *Column* button on an iPad in landscape, removing the Mount row, mosaic later, the quick + on results and the read-only phone Target tab were proposed with layout A and **accepted by the owner on 2026-12-21** (all seven); the decision above does not depend on their exact values.
 
 ## Alternatives considered
 
@@ -32,5 +32,5 @@ The dimensions (880 and 344 px), the hidden workspace column behind a *Column* b
 - A panel that absorbs three others is a new pattern (shell.md: "a new pattern needs an ADR first"); this is that ADR. The panels keep their bodies, which are moved, not rewritten, and their tests move with them.
 - ADR 0022 holds: the rail never resizes the map; the search, results, peek and sheet lie over it.
 - The deep-sky user loses the sheet's solar-first home; the solar sheet and its specs stay. The browser tests that open `#sky` on the deep-sky screen move to the new search; the tour is the solar screen's and is unaffected.
-- On an iPad in landscape the workspace column starts hidden so the rail can dock (proposed).
+- On an iPad in landscape the workspace column starts hidden so the rail can dock (accepted 2026-12-21).
 - Web only; no route and no engine file changes (ADR 0068 window is respected). The work is seven slices, S1 to S7, in [map-component.md](../project/deep-sky/map-component.md), each updating panels.md in the same pull request (ADR 0073).

@@ -9,9 +9,9 @@
 * *Searched before*, *My lists* and *Solar system* become **chips under the search field**; *Add to list* moves to the target card's menu.
 * **Layout A:** the map panel `ds.framing` is **one self-contained component** that owns the map, the search with its chips and a **rail with three tabs: Target, Plan, Frame**.
 
-## Defaults proposed with layout A (the owner may change them)
+## Defaults proposed with layout A: accepted 2026-12-21
 
-The owner answered only "layout A is great, proceed". These came with it and are **proposed, open to change**:
+The owner first answered only "layout A is great, proceed". These came with it as proposals, and on 2026-12-21 (evening) he **accepted all seven**:
 
 1. The rail docks at a panel width of **880 px** with the rail **344 px** wide (the map keeps at least 536 px).
 2. The Mount panel's **Search the sky** row is removed (Frame's map has the search).
