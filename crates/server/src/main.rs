@@ -52,7 +52,10 @@ mod shutdown;
 mod seqplan;
 mod crashpoints;
 mod rundoc;
+mod runfs;
 mod runstore;
+#[cfg(test)]
+mod simdisk;
 mod boxinfo;
 mod boxtime;
 mod servertz;

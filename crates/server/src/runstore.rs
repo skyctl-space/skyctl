@@ -18,12 +18,16 @@
 
 use crate::crashpoints::{crash_point, points};
 use crate::rundoc::{DocError, Document};
+use crate::runfs::{parent_of, RealFs, RunFs};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs::{File, OpenOptions};
-use std::io::{Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+/// How many runs the box keeps, and how many bytes of them (persistent-run.md: "30 runs or 50 MB", taken as 50 MiB).
+pub const KEEP_RUNS: usize = 30;
+pub const KEEP_BYTES: u64 = 50 * 1024 * 1024;
 
 /// The schema of `run.state` and of the journal's lines.
 pub const STATE_SCHEMA: u32 = 1;
@@ -132,7 +136,11 @@ pub fn read_bytes(bytes: &[u8]) -> Result<Read_, JournalError> {
 }
 
 pub fn read_journal(path: &Path) -> Result<Read_, JournalError> {
-    match std::fs::read(path) {
+    read_journal_on(&RealFs, path)
+}
+
+pub fn read_journal_on(fs: &dyn RunFs, path: &Path) -> Result<Read_, JournalError> {
+    match fs.read(path) {
         Ok(b) => read_bytes(&b),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Read_::default()),
         Err(e) => Err(JournalError::Io(e.to_string())),
@@ -149,23 +157,30 @@ pub enum Sync {
 }
 
 pub struct Journal {
-    file: File,
+    fs: Arc<dyn RunFs>,
+    path: PathBuf,
     next_n: u64,
 }
 
 impl Journal {
     /// Opens the journal for appending. A half-written last line is cut off first (and the cut synced), so the next line starts clean. A damaged
-    /// journal is an error and is not touched.
+    /// journal is an error and is not touched. A journal that did not exist is created, and the folder is synced so that its name outlives a power cut.
     pub fn open(path: &Path) -> Result<Journal, JournalError> {
+        Journal::open_on(Arc::new(RealFs), path)
+    }
+
+    pub fn open_on(fs: Arc<dyn RunFs>, path: &Path) -> Result<Journal, JournalError> {
         let io = |e: std::io::Error| JournalError::Io(e.to_string());
-        let read = read_journal(path)?;
-        let mut file = OpenOptions::new().create(true).read(true).write(true).truncate(false).open(path).map_err(io)?;
-        if read.dropped_tail > 0 {
-            file.set_len(read.good_len).map_err(io)?;
-            file.sync_all().map_err(io)?;
+        let read = read_journal_on(fs.as_ref(), path)?;
+        if !fs.exists(path) {
+            fs.append(path, &[]).map_err(io)?;
+            fs.sync_file(path).map_err(io)?;
+            fs.sync_dir(&parent_of(path));
+        } else if read.dropped_tail > 0 {
+            fs.truncate(path, read.good_len).map_err(io)?;
+            fs.sync_file(path).map_err(io)?;
         }
-        file.seek(SeekFrom::Start(read.good_len)).map_err(io)?;
-        Ok(Journal { file, next_n: read.entries.last().map(|e| e.n + 1).unwrap_or(1) })
+        Ok(Journal { fs, path: path.to_path_buf(), next_n: read.entries.last().map(|e| e.n + 1).unwrap_or(1) })
     }
 
     pub fn next_n(&self) -> u64 {
@@ -177,12 +192,12 @@ impl Journal {
         let e = Entry { n: self.next_n, t: t.to_string(), k: k.to_string(), fields };
         let bytes = encode(&e);
         let half = bytes.len() / 2;
-        self.file.write_all(&bytes[..half])?;
+        self.fs.append(&self.path, &bytes[..half])?;
         crash_point!(points::JOURNAL_MID_LINE);
-        self.file.write_all(&bytes[half..])?;
+        self.fs.append(&self.path, &bytes[half..])?;
         crash_point!(points::JOURNAL_BEFORE_SYNC);
         if how == Sync::Now {
-            self.file.sync_data()?;
+            self.fs.sync_file(&self.path)?;
             crash_point!(points::JOURNAL_AFTER_SYNC);
         }
         self.next_n += 1;
@@ -190,7 +205,7 @@ impl Journal {
     }
 
     pub fn sync(&mut self) -> std::io::Result<()> {
-        self.file.sync_data()
+        self.fs.sync_file(&self.path)
     }
 }
 
@@ -316,26 +331,19 @@ pub fn valid_run_id(id: &str) -> bool {
 }
 
 /// The file, its sync, a named point, the rename, a named point, the folder's sync: a power cut leaves the old file or the new one.
-fn write_atomic(path: &Path, bytes: &[u8], before_rename: &'static str, after_rename: &'static str) -> std::io::Result<()> {
+fn write_atomic(fs: &dyn RunFs, path: &Path, bytes: &[u8], before_rename: &'static str, after_rename: &'static str) -> std::io::Result<()> {
     let mut tmp = path.as_os_str().to_owned();
     tmp.push(".tmp");
     let tmp = PathBuf::from(tmp);
-    {
-        let mut f = File::create(&tmp)?;
-        f.write_all(bytes)?;
-        f.sync_all()?;
-    }
+    fs.write_new(&tmp, bytes)?;
+    fs.sync_file(&tmp)?;
     crash_point!(before_rename);
-    if let Err(e) = std::fs::rename(&tmp, path) {
-        let _ = std::fs::remove_file(&tmp);
+    if let Err(e) = fs.rename(&tmp, path) {
+        let _ = fs.remove_file(&tmp);
         return Err(e);
     }
     crash_point!(after_rename);
-    if let Some(d) = path.parent() {
-        if let Ok(dir) = File::open(d) {
-            let _ = dir.sync_all();
-        }
-    }
+    fs.sync_dir(&parent_of(path));
     Ok(())
 }
 
@@ -375,11 +383,17 @@ pub struct Found {
 
 pub struct RunStore {
     root: PathBuf,
+    fs: Arc<dyn RunFs>,
 }
 
 impl RunStore {
     pub fn new(root: impl Into<PathBuf>) -> RunStore {
-        RunStore { root: root.into() }
+        RunStore { root: root.into(), fs: Arc::new(RealFs) }
+    }
+
+    /// The same store over another file layer (the power-cut disk of the tests).
+    pub fn with_fs(root: impl Into<PathBuf>, fs: Arc<dyn RunFs>) -> RunStore {
+        RunStore { root: root.into(), fs }
     }
 
     /// The state folder's `runs` folder (`/var/lib/skyctl/runs` in the package).
@@ -401,40 +415,102 @@ impl RunStore {
         if !valid_run_id(run_id) {
             return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "not a run id"));
         }
-        std::fs::create_dir_all(self.run_dir(run_id))?;
+        self.fs.create_dir_all(&self.run_dir(run_id))?;
+        // the folders' own names must outlive a power cut before anything is acknowledged inside them (`active`'s sync covers the run's name)
+        self.fs.sync_dir(&self.root);
+        self.fs.sync_dir(&parent_of(&self.root));
         self.write_document(run_id, doc)?;
         crash_point!(points::START_BEFORE_RUN_STARTED);
-        let mut j = Journal::open(&self.journal_path(run_id)).map_err(|e| std::io::Error::other(format!("{e:?}")))?;
+        let mut j = Journal::open_on(self.fs.clone(), &self.journal_path(run_id)).map_err(|e| std::io::Error::other(format!("{e:?}")))?;
         j.append(t, "run_started", run_started, Sync::Now)?;
         self.set_active(run_id)?;
         Ok(j)
     }
 
     pub fn write_document(&self, run_id: &str, doc: &Document) -> std::io::Result<()> {
-        write_atomic(&self.run_dir(run_id).join(DOCUMENT), &doc.to_vec(), points::DOCUMENT_BEFORE_RENAME, points::DOCUMENT_AFTER_RENAME)
+        write_atomic(self.fs.as_ref(), &self.run_dir(run_id).join(DOCUMENT), &doc.to_vec(), points::DOCUMENT_BEFORE_RENAME, points::DOCUMENT_AFTER_RENAME)
     }
 
     pub fn write_state(&self, state: &RunState) -> std::io::Result<()> {
         let body = serde_json::to_vec_pretty(state).map_err(std::io::Error::other)?;
-        write_atomic(&self.run_dir(&state.run_id).join(STATE), &body, points::STATE_BEFORE_RENAME, points::STATE_AFTER_RENAME)
+        write_atomic(self.fs.as_ref(), &self.run_dir(&state.run_id).join(STATE), &body, points::STATE_BEFORE_RENAME, points::STATE_AFTER_RENAME)
     }
 
     pub fn set_active(&self, run_id: &str) -> std::io::Result<()> {
-        write_atomic(&self.root.join(ACTIVE), run_id.as_bytes(), points::ACTIVE_BEFORE_RENAME, points::ACTIVE_AFTER_RENAME)
+        write_atomic(self.fs.as_ref(), &self.root.join(ACTIVE), run_id.as_bytes(), points::ACTIVE_BEFORE_RENAME, points::ACTIVE_AFTER_RENAME)
     }
 
     pub fn clear_active(&self) {
-        let _ = std::fs::remove_file(self.root.join(ACTIVE));
-        let _ = std::fs::remove_file(self.root.join("active.tmp"));
-        if let Ok(dir) = File::open(&self.root) {
-            let _ = dir.sync_all();
+        let _ = self.fs.remove_file(&self.root.join(ACTIVE));
+        let _ = self.fs.remove_file(&self.root.join("active.tmp"));
+        self.fs.sync_dir(&self.root);
+    }
+
+    /// Removes the oldest finished runs beyond `max_runs` runs or `max_bytes` bytes together (the plan keeps 30 runs or 50 MiB:
+    /// `KEEP_RUNS`, `KEEP_BYTES`). Never removed: the active run, a run that is not over (its journal says anything but `stopped` or `ended`: a
+    /// resume may be pending), and any run whose files cannot be read or are of a newer schema or damaged (a person looks at those, a newer build
+    /// wrote them). Oldest first by the time of its `run_started` line, then by id, so the same folder always gives the same removals. Call it when no
+    /// run is being started. Returns the ids removed, oldest first.
+    pub fn prune(&self, max_runs: usize, max_bytes: u64) -> std::io::Result<Vec<String>> {
+        let active = self.fs.read(&self.root.join(ACTIVE)).ok().map(|b| String::from_utf8_lossy(&b).trim().to_string());
+        struct Candidate {
+            id: String,
+            started: String,
+            bytes: u64,
+            protected: bool,
         }
+        let mut runs = Vec::new();
+        for e in self.fs.list(&self.root)? {
+            if !e.is_dir || !valid_run_id(&e.name) {
+                continue;
+            }
+            let dir = self.root.join(&e.name);
+            let bytes = self.dir_bytes(&dir);
+            let mut protected = active.as_deref() == Some(e.name.as_str());
+            let mut started = String::new();
+            match read_journal_on(self.fs.as_ref(), &dir.join(JOURNAL)) {
+                Ok(j) => {
+                    started = j.entries.first().map(|e| e.t.clone()).unwrap_or_default();
+                    let state = replay(&e.name, &j.entries);
+                    if !j.entries.is_empty() && state.status != "stopped" && state.status != "ended" {
+                        protected = true;
+                    }
+                }
+                Err(_) => protected = true,
+            }
+            // a folder with no document never became a run; one with a document that does not parse is for a person to look at
+            if self.fs.read(&dir.join(DOCUMENT)).is_ok_and(|b| Document::parse(&b).is_err()) {
+                protected = true;
+            }
+            runs.push(Candidate { id: e.name, started, bytes, protected });
+        }
+        runs.sort_by(|a, b| (&a.started, &a.id).cmp(&(&b.started, &b.id)));
+        let mut count = runs.len();
+        let mut total: u64 = runs.iter().map(|r| r.bytes).sum();
+        let mut removed = Vec::new();
+        for r in runs.iter().filter(|r| !r.protected) {
+            if count <= max_runs && total <= max_bytes {
+                break;
+            }
+            self.fs.remove_dir_all(&self.run_dir(&r.id))?;
+            count -= 1;
+            total -= r.bytes;
+            removed.push(r.id.clone());
+        }
+        if !removed.is_empty() {
+            self.fs.sync_dir(&self.root);
+        }
+        Ok(removed)
+    }
+
+    fn dir_bytes(&self, dir: &Path) -> u64 {
+        self.fs.list(dir).map(|v| v.iter().map(|e| if e.is_dir { self.dir_bytes(&dir.join(&e.name)) } else { e.len }).sum()).unwrap_or(0)
     }
 
     /// What is on disk for the run that was not finished. Reads only (apart from clearing an `active` that points at nothing): a refused run's
     /// files are never changed, and nothing here panics or stops the app from starting.
     pub fn load_active(&self) -> Loaded {
-        let text = match std::fs::read_to_string(self.root.join(ACTIVE)) {
+        let text = match self.fs.read(&self.root.join(ACTIVE)).map(|b| String::from_utf8_lossy(&b).into_owned()) {
             Ok(t) => t,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Loaded::None,
             Err(_) => return Loaded::Refused { run_id: None, why: Refusal::BadActive },
@@ -446,7 +522,7 @@ impl RunStore {
         let refuse = |why| Loaded::Refused { run_id: Some(run_id.clone()), why };
         let mut notes = Vec::new();
 
-        let journal = match read_journal(&self.journal_path(&run_id)) {
+        let journal = match read_journal_on(self.fs.as_ref(), &self.journal_path(&run_id)) {
             Ok(j) => j,
             Err(JournalError::Damaged { line, why }) => return refuse(Refusal::DamagedJournal(format!("line {line}: {why}"))),
             Err(JournalError::Io(e)) => return refuse(Refusal::Unreadable(e)),
@@ -457,7 +533,7 @@ impl RunStore {
             notes.push(format!("{run_id} had no run_started line: nothing was running, `active` is cleared"));
             return Loaded::None;
         }
-        let document = match std::fs::read(self.run_dir(&run_id).join(DOCUMENT)) {
+        let document = match self.fs.read(&self.run_dir(&run_id).join(DOCUMENT)) {
             Ok(b) => match Document::parse(&b) {
                 Ok(d) => d,
                 Err(DocError::Newer { found, .. }) => return refuse(Refusal::NewerSchema { found }),
@@ -465,7 +541,7 @@ impl RunStore {
             },
             Err(e) => return refuse(Refusal::Unreadable(e.to_string())),
         };
-        let snapshot = match std::fs::read(self.run_dir(&run_id).join(STATE)) {
+        let snapshot = match self.fs.read(&self.run_dir(&run_id).join(STATE)) {
             Ok(b) => match serde_json::from_slice::<RunState>(&b) {
                 Ok(s) => Some(s),
                 Err(e) => {
@@ -828,5 +904,284 @@ mod tests {
                 assert_eq!(read.entries, es[..complete], "seed {seed}, cut {cut}");
             }
         }
+    }
+
+    // ---- the power-cut disk (simdisk.rs): unsynced data and unsynced names are lost ----
+
+    use crate::simdisk::{Choice, DataFate, SimFs};
+
+    const BASE: &str = "/sim";
+
+    fn sim_store() -> (Arc<SimFs>, RunStore) {
+        let fs = Arc::new(SimFs::new(BASE));
+        let store = RunStore::with_fs(format!("{BASE}/runs"), fs.clone());
+        (fs, store)
+    }
+
+    /// What the script was told came back, and at which operation: a power cut before that operation may lose it, one after never may.
+    #[derive(Default)]
+    struct Rec {
+        started_at: Option<usize>,
+        acked: Vec<(usize, String)>,
+    }
+
+    fn sim_script(store: &RunStore, fs: &SimFs, rec: &mut Rec) -> std::io::Result<()> {
+        let mut d = doc();
+        let mut j = store.start(RUN, &d, T, fields(json!({"boot": "b1"})))?;
+        rec.started_at = Some(fs.op_count());
+        let mut state = RunState::new(RUN);
+        state.apply(&Entry { n: 1, t: T.into(), k: "run_started".into(), fields: Map::new() });
+        for i in 0..6 {
+            let file = format!("f{i}.fits");
+            let n = j.append(T, "frame_accepted", frame("e1", "L", &file), Sync::Now)?;
+            rec.acked.push((fs.op_count(), file.clone()));
+            state.apply(&Entry { n, t: T.into(), k: "frame_accepted".into(), fields: frame("e1", "L", &file) });
+            if i == 2 {
+                store.write_state(&state)?;
+            }
+            if i == 3 {
+                d.revision = 2;
+                store.write_document(RUN, &d)?;
+                j.append(T, "edit", fields(json!({"revision": 2})), Sync::Now)?;
+            }
+        }
+        // a group of short frames: their lines are synced once, at the end
+        let mut group = Vec::new();
+        for i in 6..10 {
+            let file = format!("f{i}.fits");
+            j.append(T, "frame_accepted", frame("e1", "L", &file), Sync::Later)?;
+            group.push(file);
+        }
+        j.sync()?;
+        for f in group {
+            rec.acked.push((fs.op_count(), f));
+        }
+        Ok(())
+    }
+
+    /// Everything a recovery must hold on a disk after a power cut at operation `k`.
+    fn check_cut(fs: &SimFs, rec: &Rec, k: usize, choice: &Choice, may_refuse: bool) {
+        let ctx = format!("cut after op {k} with {choice:?}");
+        let crashed = Arc::new(fs.crash(k, choice));
+        let store = RunStore::with_fs(format!("{BASE}/runs"), crashed.clone());
+        let before = crashed.dump();
+        let acked: Vec<&String> = rec.acked.iter().filter(|(at, _)| *at <= k).map(|(_, f)| f).collect();
+        match store.load_active() {
+            Loaded::None => {
+                assert!(acked.is_empty(), "{ctx}: frames were acknowledged but the run is gone");
+                assert!(rec.started_at.is_none_or(|s| s > k), "{ctx}: the run had started (active synced) and is gone");
+            }
+            Loaded::Run(f) => {
+                for a in &acked {
+                    assert!(f.state.frame_files.contains(*a), "{ctx}: lost the acknowledged frame {a}");
+                }
+                assert!(f.state.frame_files.len() <= 10, "{ctx}: more frames than were ever written");
+                assert_eq!(f.state.frames_total() as usize, f.state.frame_files.len(), "{ctx}: a frame counted twice");
+                let journal = read_journal_on(crashed.as_ref(), &store.journal_path(RUN)).unwrap();
+                assert_eq!(f.state, replay(RUN, &journal.entries), "{ctx}: the snapshot and the replay differ");
+                assert!(f.state.document_revision <= f.document.revision, "{ctx}: an edit line without its document revision");
+                assert!(f.document.revision == 1 || f.document.revision == 2, "{ctx}: a mixed document");
+                // the next start carries on: numbering continues, a new frame counts once
+                let mut j = Journal::open_on(crashed.clone(), &store.journal_path(RUN)).unwrap();
+                assert_eq!(j.next_n(), f.state.journal_n + 1, "{ctx}");
+                j.append(T, "frame_accepted", frame("e1", "L", "after.fits"), Sync::Now).unwrap();
+                assert_eq!(loaded_run_on(&store).state.frames_total(), f.state.frames_total() + 1, "{ctx}");
+            }
+            Loaded::Refused { why, .. } => {
+                assert!(may_refuse, "{ctx}: a power cut must never refuse the run: {why:?}");
+                assert_eq!(crashed.dump(), before, "{ctx}: a refused run's files must not change");
+            }
+        }
+    }
+
+    fn loaded_run_on(store: &RunStore) -> Found {
+        loaded_run(store)
+    }
+
+    fn scripted_disk() -> (Arc<SimFs>, Rec) {
+        let (fs, store) = sim_store();
+        let mut rec = Rec::default();
+        sim_script(&store, &fs, &mut rec).unwrap();
+        (fs, rec)
+    }
+
+    #[test]
+    fn the_script_on_the_power_cut_disk_ends_with_everything_counted() {
+        let (fs, store) = sim_store();
+        let mut rec = Rec::default();
+        sim_script(&store, &fs, &mut rec).unwrap();
+        assert_eq!(loaded_run(&store).state.frames_total(), 10);
+        // and when nothing is cut every file is there after the last operation, whatever the fate of unsynced data
+        for data in [DataFate::Lost, DataFate::Kept, DataFate::Torn(3)] {
+            check_cut(&fs, &rec, fs.op_count(), &Choice::Level { dirs: 0, data }, false);
+        }
+    }
+
+    #[test]
+    fn a_power_cut_after_every_operation_with_every_fate_of_the_unsynced_leaves_a_run_that_loads() {
+        let (fs, rec) = scripted_disk();
+        let n = fs.op_count();
+        assert!(n > 40, "the script made {n} operations");
+        let mut cases = 0;
+        for k in 0..=n {
+            for dirs in 0..=4 {
+                for data in [DataFate::Lost, DataFate::Kept, DataFate::Torn(1), DataFate::Torn(4), DataFate::Torn(7)] {
+                    check_cut(&fs, &rec, k, &Choice::Level { dirs, data }, false);
+                    cases += 1;
+                }
+            }
+        }
+        assert!(cases > 400);
+    }
+
+    #[test]
+    fn seeded_power_cuts_cut_a_write_at_any_byte_and_lose_any_unsynced_name() {
+        let (fs, rec) = scripted_disk();
+        for seed in 1..=400u64 {
+            let k = (seed as usize * 7) % (fs.op_count() + 1);
+            check_cut(&fs, &rec, k, &Choice::Random { seed, holes: false }, false);
+        }
+    }
+
+    #[test]
+    fn a_disk_that_leaves_holes_in_unsynced_appends_never_breaks_the_run_it_loads_or_refuses_it_untouched() {
+        let (fs, rec) = scripted_disk();
+        for seed in 1..=400u64 {
+            let k = (seed as usize * 5) % (fs.op_count() + 1);
+            check_cut(&fs, &rec, k, &Choice::Random { seed, holes: true }, true);
+        }
+    }
+
+    #[test]
+    fn a_run_cut_twice_in_a_row_still_loads_and_never_loses_what_was_acknowledged() {
+        let (fs, _rec) = scripted_disk();
+        for seed in 1..=60u64 {
+            let k = (seed as usize * 11) % (fs.op_count() + 1);
+            let first = Arc::new(fs.crash(k, &Choice::Random { seed, holes: false }));
+            let store = RunStore::with_fs(format!("{BASE}/runs"), first.clone());
+            let Loaded::Run(f) = store.load_active() else { continue };
+            let before: BTreeSet<String> = f.state.frame_files.clone();
+            // the run carries on after the first cut: a frame, a snapshot, a frame; then the power goes again
+            let mut j = Journal::open_on(first.clone(), &store.journal_path(RUN)).unwrap();
+            j.append(T, "interrupted", Map::new(), Sync::Now).unwrap();
+            j.append(T, "frame_accepted", frame("e1", "L", "g1.fits"), Sync::Now).unwrap();
+            let acked_at = first.op_count();
+            store.write_state(&loaded_run(&store).state).unwrap();
+            j.append(T, "frame_accepted", frame("e1", "L", "g2.fits"), Sync::Now).unwrap();
+            for k2 in 0..=first.op_count() {
+                for dirs in [0, 1, 9] {
+                    for data in [DataFate::Lost, DataFate::Kept, DataFate::Torn(4)] {
+                        let second = Arc::new(first.crash(k2, &Choice::Level { dirs, data }));
+                        let s2 = RunStore::with_fs(format!("{BASE}/runs"), second);
+                        let Loaded::Run(g) = s2.load_active() else { panic!("seed {seed} k2 {k2}: the run was lost") };
+                        assert!(before.is_subset(&g.state.frame_files), "seed {seed} k2 {k2}: a frame that was on the disk before is gone");
+                        if k2 >= acked_at {
+                            assert!(g.state.frame_files.contains("g1.fits"), "seed {seed} k2 {k2}");
+                        }
+                        assert_eq!(g.state.frames_total() as usize, g.state.frame_files.len());
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_run_whose_folder_names_were_never_synced_would_be_lost_and_this_store_syncs_them() {
+        // the lines of the journal are synced, the run is acknowledged: the names of runs/, the run and run.journal must be durable too
+        let (fs, store) = sim_store();
+        let mut j = store.start(RUN, &doc(), T, Map::new()).unwrap();
+        j.append(T, "frame_accepted", frame("e1", "L", "a.fits"), Sync::Now).unwrap();
+        let crashed = Arc::new(fs.crash(fs.op_count(), &Choice::Level { dirs: 0, data: DataFate::Lost }));
+        let s = RunStore::with_fs(format!("{BASE}/runs"), crashed);
+        assert_eq!(loaded_run(&s).state.frames_total(), 1);
+    }
+
+    // ---- retention ----
+
+    fn finished_run(store: &RunStore, id: &str, t: &str, kind: &str, pad: usize) {
+        let mut j = store.start(id, &doc(), t, Map::new()).unwrap();
+        j.append(t, "frame_accepted", frame("e1", "L", &format!("{id}.fits")), Sync::Now).unwrap();
+        if !kind.is_empty() {
+            j.append(t, kind, Map::new(), Sync::Now).unwrap();
+        }
+        std::fs::write(store.run_dir(id).join("big.bin"), vec![0u8; pad]).unwrap();
+    }
+
+    fn run_ids(store: &RunStore) -> Vec<String> {
+        let mut v: Vec<String> = std::fs::read_dir(&store.root).unwrap().filter_map(|e| e.ok()).filter(|e| e.path().is_dir()).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+        v.sort();
+        v
+    }
+
+    #[test]
+    fn retention_removes_the_oldest_finished_runs_beyond_the_count_and_never_the_active_or_an_unfinished_one() {
+        let store = RunStore::new(tmp("keep-count"));
+        for i in 0..8 {
+            finished_run(&store, &format!("run_{i:02}"), &format!("2026-12-{:02}T22:00:00Z", 10 + i), "ended", 10);
+        }
+        // run_00, the oldest, was never finished (a resume may be pending), run_01 is stopped; the newest is the active one
+        std::fs::remove_dir_all(store.run_dir("run_00")).unwrap();
+        finished_run(&store, "run_00", "2026-12-09T22:00:00Z", "", 10);
+        store.set_active("run_07").unwrap();
+        let removed = store.prune(4, u64::MAX).unwrap();
+        assert_eq!(removed, vec!["run_01", "run_02", "run_03", "run_04"], "oldest first, run_00 is not over");
+        assert_eq!(run_ids(&store), vec!["run_00", "run_05", "run_06", "run_07"]);
+        // the same folder gives the same answer again, and nothing more goes
+        assert!(store.prune(4, u64::MAX).unwrap().is_empty());
+        // asking for fewer than the protected ones leaves them
+        let removed = store.prune(1, u64::MAX).unwrap();
+        assert_eq!(removed, vec!["run_05", "run_06"]);
+        assert_eq!(run_ids(&store), vec!["run_00", "run_07"]);
+        assert!(matches!(store.load_active(), Loaded::Run(_)));
+    }
+
+    #[test]
+    fn retention_by_size_removes_the_oldest_until_the_rest_fits() {
+        let store = RunStore::new(tmp("keep-bytes"));
+        for i in 0..5 {
+            finished_run(&store, &format!("run_{i}"), &format!("2026-12-1{i}T22:00:00Z"), "stopped_by_user", 1000);
+        }
+        let one = store.dir_bytes(&store.run_dir("run_0"));
+        assert!(one > 1000);
+        let removed = store.prune(100, one * 2 + 10).unwrap();
+        assert_eq!(removed, vec!["run_0", "run_1", "run_2"]);
+        assert_eq!(run_ids(&store), vec!["run_3", "run_4"]);
+    }
+
+    #[test]
+    fn retention_leaves_a_run_it_cannot_read_or_of_a_newer_schema_and_one_a_person_has_not_looked_at() {
+        let store = RunStore::new(tmp("keep-odd"));
+        finished_run(&store, "run_a", "2026-12-01T22:00:00Z", "ended", 1);
+        finished_run(&store, "run_b", "2026-12-02T22:00:00Z", "ended", 1);
+        finished_run(&store, "run_c", "2026-12-03T22:00:00Z", "ended", 1);
+        std::fs::write(store.run_dir("run_a").join(JOURNAL), b"garbage\nmore garbage\n").unwrap();
+        let mut newer: Value = serde_json::from_slice(&std::fs::read(store.run_dir("run_b").join(DOCUMENT)).unwrap()).unwrap();
+        newer["schema_version"] = json!(99);
+        std::fs::write(store.run_dir("run_b").join(DOCUMENT), serde_json::to_vec(&newer).unwrap()).unwrap();
+        store.clear_active(); // the last one started is the active one
+        let removed = store.prune(0, 0).unwrap();
+        assert_eq!(removed, vec!["run_c"]);
+        assert_eq!(run_ids(&store), vec!["run_a", "run_b"]);
+    }
+
+    #[test]
+    fn retention_ignores_what_is_not_a_run_folder_and_a_missing_root() {
+        let store = RunStore::new(tmp("keep-other"));
+        std::fs::create_dir_all(store.root.join("not-a-run")).unwrap();
+        std::fs::write(store.root.join("stray.txt"), b"x").unwrap();
+        assert!(store.prune(0, 0).unwrap().is_empty());
+        assert!(store.root.join("not-a-run").exists());
+    }
+
+    #[test]
+    fn retention_works_on_the_power_cut_disk_too_and_what_it_removed_stays_removed_only_once_synced() {
+        let (fs, store) = sim_store();
+        for i in 0..3 {
+            let mut j = store.start(&format!("run_{i}"), &doc(), &format!("2026-12-1{i}T22:00:00Z"), Map::new()).unwrap();
+            j.append(T, "ended", Map::new(), Sync::Now).unwrap();
+        }
+        assert_eq!(store.prune(1, u64::MAX).unwrap(), vec!["run_0", "run_1"]);
+        let crashed = fs.crash(fs.op_count(), &Choice::Level { dirs: 0, data: DataFate::Lost });
+        assert_eq!(RunStore::with_fs(format!("{BASE}/runs"), Arc::new(crashed)).prune(100, u64::MAX).unwrap(), Vec::<String>::new());
     }
 }
