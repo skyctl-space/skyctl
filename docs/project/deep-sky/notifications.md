@@ -5,7 +5,7 @@ A small design, written before anything is built. On 2026-12-20 the owner decide
 ## What it has to do
 
 * Send a *needs you* ([error-handling.md](error-handling.md#2-the-catalogue-of-failure-classes)) and the decisions of an unattended night (a fallback taken, an automatic recovery started) to a phone, an iPhone included, within seconds.
-* Repeat a message nobody has acknowledged at once, after 10 minutes, after 30 minutes, then every hour ([unattended-nights.md](unattended-nights.md#messages-that-reach-the-owner)), and stop when it is acknowledged or when what it was about is over.
+* Say a message that nobody has acknowledged at once and once more after 10 minutes (owner, 2026-12-21; [unattended-nights.md](unattended-nights.md#messages-that-reach-the-owner)), and stop when it is acknowledged or when what it was about is over.
 * Work when the box's internet comes and goes (in a field it is often the owner's own phone hotspot), and do something sensible when there is none.
 * Leak nothing: no secret in a log, the journal or a diagnostic bundle, and no private data in the message.
 
@@ -36,7 +36,7 @@ A small design, written before anything is built. On 2026-12-20 the owner decide
 ## Acknowledgement and repeats
 
 * A *needs you* is acknowledged by: reading it on any page of the box (as today), a button in the message where the service has one (ntfy's action to the box over Tailscale, Telegram's button), or Pushover's receipt.
-* The repeats (at once, 10 minutes, 30 minutes, then hourly) are the box's own, so they are the same for every service; with Pushover's emergency priority the phone repeats as well, and the box's repeats then wait for the receipt.
+* The repeat (at once and once after 10 minutes, decided 2026-12-21; the 30 minute and hourly steps of the first design are dropped as the default) is the box's own, so they are the same for every service; with Pushover's emergency priority the phone repeats as well, and the box's repeats then wait for the receipt.
 * A repeat stops when the message is acknowledged, when its cause is over ("the capture drive is back"), or at the night's end, which sends one last summary.
 * A message that fails to send is tried again three times in the background and never fails the run (`notify_failed`, [error-handling.md](error-handling.md)).
 
@@ -52,7 +52,7 @@ The owner confirmed ntfy as the default on 2026-12-20. Still to check before the
 ## Tests
 
 * A fake push server in the tests (an HTTP listener that records what it receives): the message text has no private keys; the secret never appears in the logs, the events, the run journal or the diagnostic bundle of the same run (a search for it in every file the run wrote).
-* The repeat schedule on a clock the test controls: at once, 10, 30, 60 minutes; stopped by an acknowledgement and by the cause ending.
+* The repeat schedule on a clock the test controls: at once and 10 minutes; stopped by an acknowledgement and by the cause ending.
 * No internet: the server unreachable for an hour of the test clock, then reachable: one summary is sent, not the backlog.
 * A restart in the middle: the schedule goes on from the run journal, with no message sent twice.
 
