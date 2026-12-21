@@ -238,6 +238,28 @@ mod tests {
         }
     }
 
+    /// A cut right after the End area's decision line: the line is on the disk (what it will do and skip, and why), nothing of it is done, no move
+    /// is open, and a restart waits and adds nothing.
+    #[test]
+    fn a_cut_after_the_end_decision_leaves_the_line_and_no_open_move() {
+        let d = tmp("cut-end-decision");
+        let mut l = open(&d);
+        let id = l.run_id.clone();
+        crashpoints::arm(points::END_AFTER_DECISION, 1);
+        let cut = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            l.note("end_decision", json!({"ending": "mount_fault", "then": "park", "skipped": ["park"], "why": "flip_failed"}));
+        }));
+        crashpoints::disarm();
+        assert!(cut.is_err(), "the end decision's point was never reached");
+        drop(l);
+        let (f, kinds) = facts(&d, &id);
+        assert!(kinds.iter().any(|k| k == "end_decision"), "{kinds:?}");
+        assert!(f.open_motions.is_empty());
+        let store = RunStore::in_state_dir(&d.join("state"));
+        let r = recover(&store, &d.join("data"), &boot("boot-b")).expect("the run loads");
+        assert!(matches!(r.decision, crate::runrec::Decision::Wait(_)), "{:?}", r.decision);
+    }
+
     #[test]
     fn no_journal_means_no_line_and_no_panic() {
         let n = Night::default();

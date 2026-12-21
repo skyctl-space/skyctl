@@ -210,6 +210,9 @@ pub struct Night {
     /// Held by an edit of the running plan (`runedit.rs`) from its check to its write, and by the executor when it enters a target (`planrun.rs`), so
     /// that an edit never lands on a target that is being entered.
     pub(crate) edit_gate: Mutex<()>,
+    /// Set when the mount did not do what it was told (a Go to that timed out, a flip that did not turn over): the night's End then sends only stops
+    /// (error-handling.md, section 3 and question 7). Cleared when a plan starts and taken when its End runs.
+    pub(crate) mount_fault: Mutex<Option<&'static str>>,
 }
 
 impl Night {
@@ -328,14 +331,73 @@ pub(crate) fn sky_now(st: &crate::status::Status) -> (Option<f64>, Option<f64>) 
 /// What is done when a plan ends by itself: the cooler off when asked, then the mount where `then` says. (Powering the Pi off stays the engine's own rule
 /// for a recording that finishes: it is armed in More > Power and acts when the last recording ends by itself; a plan that ends early at dawn, low or
 /// by the clock does not trigger it, so the hardware checklist says to use the cooler and Home here and the power-off switch for the last frames.)
+/// `then` left out (or `tracking_off`) switches tracking off and moves nothing (decided 2026-12-21, question 5); `none` leaves the mount as it is.
 pub(crate) async fn after(engine: &Handle, night: &Night, req: &PlanRequest) {
+    end_area(engine, night, req, End::Normal).await
+}
+
+/// Why the End area runs. After an error the End area runs too (question 7), except that after a mount fault the mount gets only stops.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum End {
+    /// The run ended by itself (done, dawn, its end time).
+    Normal,
+    /// An error ended the night (a camera, a drive, a plan that cannot go on).
+    Failed,
+    /// The mount did not do what it was told: no park, no home, no second move; tracking off is a stop and is still sent.
+    MountFault(&'static str),
+}
+
+/// A mount fault was seen: the End area will send only stops. The first reason is kept; the line is journalled.
+pub(crate) fn raise_mount_fault(night: &Night, why: &'static str) {
+    let mut g = night.mount_fault.lock().unwrap_or_else(|e| e.into_inner());
+    if g.is_none() {
+        *g = Some(why);
+        drop(g);
+        crate::nightrun::note(night, "mount_fault", serde_json::json!({"why": why}));
+    }
+}
+
+pub(crate) fn take_mount_fault(night: &Night) -> Option<&'static str> {
+    night.mount_fault.lock().unwrap_or_else(|e| e.into_inner()).take()
+}
+
+pub(crate) async fn end_area(engine: &Handle, night: &Night, req: &PlanRequest, why: End) {
+    let then = req.then.as_deref().unwrap_or("tracking_off");
+    let fault = matches!(why, End::MountFault(_));
+    // the decision first, on the disk: what this End will do and what it will not, and why
+    let skipped: Vec<&str> = if fault && matches!(then, "home" | "park") { vec![then] } else { vec![] };
+    crate::nightrun::note(night, "end_decision", serde_json::json!({
+        "ending": match why { End::Normal => "normal", End::Failed => "failed", End::MountFault(_) => "mount_fault" },
+        "then": then, "cooler_off": req.cooler_off, "skipped": skipped,
+        "why": match why { End::MountFault(w) => Some(w), _ => None },
+    }));
     // the end nodes first (a cover that closes), then the mount; one that fails is said and the rest still run
     if let Err(m) = crate::nightnodes::run_nodes(engine, night, &req.end_nodes, "end").await { let _ = m; }
     if req.cooler_off && engine.status_now().camera.as_ref().is_some_and(|c| c.cooler.available && c.cooler.on) {
         let r = engine.call(Command::SetCooler { req: skyctl_core::CoolerRequest { on: Some(false), target_c: None, fan: None, heater: None } }).await;
         crate::nightrun::note(night, "cooler_off", serde_json::json!({"ok": r.is_ok()}));
     }
-    let kind = match req.then.as_deref() { Some("home") => "home", Some("park") => "park", _ => return };
+    // after a mount fault the mount is not moved, whatever the plan says: tracking off is the one thing sent, and a person looks
+    let kind = match then {
+        "home" | "park" if fault => {
+            crate::nightrun::note(night, "end_skipped", serde_json::json!({"step": then, "why": "mount_fault"}));
+            "tracking_off"
+        }
+        "home" => "home",
+        "park" => "park",
+        "tracking_off" => "tracking_off",
+        _ => return,
+    };
+    if kind == "tracking_off" {
+        // a stop, never a move; a mount that is not there, or does not track, gets nothing
+        if engine.status_now().mount.as_ref().is_some_and(|m| m.tracking && m.park != Some(skyctl_core::ParkState::Parked)) {
+            let r = engine.call(Command::MountTracking { enabled: Some(false), rate: None }).await;
+            crate::nightrun::note(night, "tracking_off", serde_json::json!({"ok": r.is_ok(), "why": "end"}));
+        } else {
+            crate::nightrun::note(night, "end_skipped", serde_json::json!({"step": "tracking_off", "why": "not_tracking"}));
+        }
+        return;
+    }
     // the intent first: a cut in the middle of the park is found by the prologue (it leaves a park to finish and never stops or repeats it)
     let id = crate::nightrun::motion_intent(night, kind);
     let r = if kind == "home" { engine.call(Command::MountHome { switched_on_at_home: false }).await } else { engine.call(Command::MountPark).await };
@@ -376,7 +438,7 @@ pub fn check(req: &PlanRequest) -> Result<Flat, String> {
     if req.end_when_sun_above_deg.is_some_and(|d| !(-30.0..=0.0).contains(&d)) || req.end_when_below_deg.is_some_and(|d| !(0.0..=80.0).contains(&d)) {
         return Err(crate::msg::keyed("error.night.plan_limits", &[]));
     }
-    if !matches!(req.then.as_deref(), None | Some("none") | Some("home") | Some("park")) {
+    if !matches!(req.then.as_deref(), None | Some("none") | Some("tracking_off") | Some("home") | Some("park")) {
         return Err(crate::msg::keyed("error.night.plan_then", &[]));
     }
     let now = unix_now();
@@ -755,7 +817,7 @@ pub(crate) async fn run_plan(engine: Handle, night: Arc<Night>, req: PlanRequest
                 match flipped {
                     Ok(()) => { flip_armed = false; if let Some(d) = dither.as_mut() { d.reset() } }
                     Err(m) if night.stop.load(Ordering::Relaxed) => return end(&night, "stopped", before, m),
-                    Err(m) => { flip_phase(&night, "failed"); return end(&night, "failed", before, m); }
+                    Err(m) => { flip_phase(&night, "failed"); raise_mount_fault(&night, "flip_failed"); return end(&night, "failed", before, m); }
                 }
             }
             // the autofocus trigger: between frames only, never after the last one (this point is the top of a stretch that still has frames to take)
@@ -1278,6 +1340,77 @@ mod tests {
         h.call(Command::MountTracking { enabled: Some(true), rate: None }).await.unwrap();
     }
 
+    async fn until_mount(h: &Handle, what: &str, f: impl Fn(&crate::status::Status) -> bool) {
+        let t0 = Instant::now();
+        while !f(&h.status_now()) { assert!(t0.elapsed().as_secs() < 60, "{what}"); tokio::time::sleep(Duration::from_millis(100)).await; }
+    }
+
+    /// A tracking mount, the cooler on, and a plan request that parks and switches the cooler off.
+    async fn end_rig(name: &str, then: Option<&str>) -> (Handle, PathBuf, Arc<Night>, PlanRequest) {
+        let (h, dir) = engine(name);
+        ready(&h).await;
+        tracking_mount(&h).await;
+        h.call(Command::SetCooler { req: skyctl_core::CoolerRequest { on: Some(true), target_c: Some(-5.0), fan: None, heater: None } }).await.unwrap();
+        until_mount(&h, "the cooler never came on", |s| s.camera.as_ref().is_some_and(|c| c.cooler.on)).await;
+        let mut r = req(vec![step(Some("L"), 1)]);
+        r.then = then.map(String::from);
+        r.cooler_off = true;
+        let n = Arc::new(Night::default());
+        n.set_runs(dir.join("state"), dir.join("data"));
+        (h, dir, n, r)
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn an_error_that_ends_the_night_runs_the_end_area_park_and_cooler_included() {
+        let (h, dir, n, r) = end_rig("end-failed", Some("park")).await;
+        end_area(&h, &n, &r, End::Failed).await;
+        until_mount(&h, "never parked", |s| s.mount.as_ref().and_then(|m| m.park) == Some(skyctl_core::ParkState::Parked)).await;
+        until_mount(&h, "the cooler is still on", |s| s.camera.as_ref().is_some_and(|c| !c.cooler.on)).await;
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn after_a_mount_fault_the_end_area_sends_only_stops_and_says_what_it_did_not_do() {
+        let (h, dir, n, r) = end_rig("end-fault", Some("park")).await;
+        raise_mount_fault(&n, "flip_failed");
+        assert_eq!(take_mount_fault(&n), Some("flip_failed"));
+        end_area(&h, &n, &r, End::MountFault("flip_failed")).await;
+        // tracking is off (a stop), the cooler is off (no mount needed), and the mount is NOT parked and was never sent a park
+        until_mount(&h, "tracking is still on", |s| s.mount.as_ref().is_some_and(|m| !m.tracking)).await;
+        until_mount(&h, "the cooler is still on", |s| s.camera.as_ref().is_some_and(|c| !c.cooler.on)).await;
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert_ne!(h.status_now().mount.unwrap().park, Some(skyctl_core::ParkState::Parked));
+        assert!(take_mount_fault(&n).is_none(), "taken once");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_plan_that_says_nothing_about_the_mount_switches_tracking_off_and_moves_nothing() {
+        let (h, dir, n, mut r) = end_rig("end-default", None).await;
+        r.cooler_off = false;
+        let before = h.status_now().mount.unwrap().pointing.map(|p| (p.ra_hours, p.dec_deg));
+        after(&h, &n, &r).await;
+        until_mount(&h, "tracking is still on", |s| s.mount.as_ref().is_some_and(|m| !m.tracking)).await;
+        let m = h.status_now().mount.unwrap();
+        assert_ne!(m.park, Some(skyctl_core::ParkState::Parked));
+        assert!(m.slewing != Some(true));
+        let (a, b) = (before.unwrap(), m.pointing.map(|p| (p.ra_hours, p.dec_deg)).unwrap());
+        assert!((a.0 - b.0).abs() < 0.05 && (a.1 - b.1).abs() < 0.5, "nothing moved: {a:?} {b:?}");
+        // already off: nothing is sent, and the line says why
+        after(&h, &n, &r).await;
+        assert!(h.status_now().camera.unwrap().cooler.on, "cooler_off was not asked for");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn an_explicit_none_leaves_the_mount_tracking() {
+        let (h, dir, n, r) = end_rig("end-none", Some("none")).await;
+        after(&h, &n, &r).await;
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert!(h.status_now().mount.unwrap().tracking);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[tokio::test(flavor = "multi_thread")]
     async fn a_dither_nudges_the_mount_between_frames_and_never_after_the_last() {
         // the simulated mount reports the same position whatever the pad does: the sky it shares with the camera is what moves, so that is measured
@@ -1426,7 +1559,7 @@ mod tests {
         let before = goto_events();
         let (s, v) = call(&app, "POST", "/api/night/plan", json!({
             "name": "M31", "format": "fits", "steps": [{ "frames": 40, "exposure_s": 1.0 }],
-            "object_id": "dso:M 31", "flip_after_min": 0.0, "flip_recentre": false, "flip_settle_s": 1.0, "allow_unsynced_clock": true,
+            "object_id": "dso:M 31", "flip_after_min": 0.0, "flip_recentre": false, "flip_settle_s": 1.0, "allow_unsynced_clock": true, "then": "none",
         })).await;
         assert_eq!(s, StatusCode::OK, "{v}");
         let t0 = Instant::now();
