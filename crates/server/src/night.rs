@@ -194,9 +194,15 @@ pub struct Night {
     pub(crate) focus_stop: AtomicBool,
     /// Where the night plan's mark is written (`seqplan::night_mark`); set by the start route. None (a test, or a runner with no disk): no mark.
     pub(crate) mark: Mutex<Option<std::path::PathBuf>>,
+    /// Where the run journals live (`nightrun.rs`); set at start by main. None: no journal.
+    pub(crate) runs: Mutex<Option<crate::nightrun::RunsDirs>>,
+    pub(crate) log: Mutex<Option<crate::runrec::RunLog>>,
 }
 
 impl Night {
+    pub fn set_runs(&self, state_dir: std::path::PathBuf, data_dir: std::path::PathBuf) {
+        *self.runs.lock().unwrap_or_else(|e| e.into_inner()) = Some(crate::nightrun::RunsDirs { state_dir, data_dir });
+    }
     pub fn plan_status(&self) -> Option<PlanStatus> {
         self.plan.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
@@ -423,6 +429,19 @@ enum Took {
 /// One recording of `frames` frames of a step, followed to its end. Looks at the stop, the limits and the meridian every quarter of a second.
 #[allow(clippy::too_many_arguments)]
 async fn take(engine: &Handle, night: &Night, req: &PlanRequest, flat: &Flat, step: &PlanStep, frames: u32, home_when_done: bool, flip_armed: bool) -> Took {
+    // the run journal: the step begins; its frames are written as lines after they are whole on the drive (`runrec.rs`)
+    let node = crate::nightrun::node_started(night, step.filter.as_deref());
+    let before = engine.status_now().capture.last_file;
+    let took = take_inner(engine, night, req, flat, step, frames, home_when_done, flip_armed, &node).await;
+    let last = engine.status_now().capture.last_file;
+    if last != before { crate::nightrun::seen(night, &node, &last); }
+    let result = match &took { Took::Failed(..) => "failed", Took::Stopped(_) => "stopped", _ => "done" };
+    crate::nightrun::node_ended(night, &node, step.filter.as_deref(), result);
+    took
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn take_inner(engine: &Handle, night: &Night, req: &PlanRequest, flat: &Flat, step: &PlanStep, frames: u32, home_when_done: bool, flip_armed: bool, node: &str) -> Took {
     let last_file = engine.status_now().capture.last_file;
     let start = Command::CaptureBursts {
         name: step_name(&flat.name, step.filter.as_deref()),
@@ -465,6 +484,7 @@ async fn take(engine: &Handle, night: &Night, req: &PlanRequest, flat: &Flat, st
             return Took::Failed(done_here, say("night.reconnect_camera_gone", &[]));
         }
         if c.state != "idle" {
+            crate::nightrun::seen(night, node, &c.file);
             saw_active = true;
             done_here = c.done.min(frames);
             continue;
@@ -635,7 +655,9 @@ pub async fn run(engine: Handle, night: Arc<Night>, req: PlanRequest, flat: Flat
     if let Some(m) = &mark {
         let _ = skyctl_access::store::write_durable(m, &m.with_extension("run.tmp"), b"night\n");
     }
-    run_plan(engine, night, req, flat, reach).await;
+    crate::nightrun::begin(&night, &req, &flat);
+    run_plan(engine, night.clone(), req, flat, reach).await;
+    crate::nightrun::finish(&night);
     if let Some(m) = &mark { let _ = std::fs::remove_file(m); }
 }
 
@@ -1014,6 +1036,35 @@ mod tests {
         let f = folders(&dir).join(" ");
         assert!(f.contains("M31_L") && f.contains("M31_Ha"), "folders: {f}");
         assert_eq!(h.status_now().filter_wheel.unwrap().position, Some(1));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_plan_with_a_run_folder_journals_its_steps_and_counts_each_frame_once() {
+        let (h, dir) = engine("journal");
+        ready(&h).await;
+        let mut r = req(vec![step(Some("L"), 3), step(Some("Ha"), 2)]);
+        r.name = Some("M31".into());
+        let flat = check(&r).unwrap();
+        let n = Arc::new(Night::default());
+        n.set_runs(dir.join("state"), dir.join("data"));
+        begin(&n, &flat);
+        tokio::spawn(run(h.clone(), n.clone(), r, flat, None));
+        assert!(phase_is(&n, "done", 120).await);
+        // the journal is closed after the plan's last word; wait for `active` to go
+        let store = crate::runstore::RunStore::in_state_dir(&dir.join("state"));
+        let t0 = Instant::now();
+        while dir.join("state/runs/active").exists() { assert!(t0.elapsed().as_secs() < 30, "the run never ended"); tokio::time::sleep(Duration::from_millis(50)).await; }
+        let id = std::fs::read_dir(dir.join("state/runs")).unwrap().flatten().find(|e| e.path().is_dir()).unwrap().file_name().to_string_lossy().into_owned();
+        let j = crate::runstore::read_journal(&store.journal_path(&id)).unwrap();
+        let kinds: Vec<&str> = j.entries.iter().map(|e| e.k.as_str()).collect();
+        assert_eq!(kinds.first(), Some(&"run_started"));
+        assert_eq!(kinds.last(), Some(&"ended"));
+        assert_eq!(kinds.iter().filter(|k| **k == "node_started").count(), 2);
+        assert_eq!(kinds.iter().filter(|k| **k == "node_ended").count(), 2);
+        let st = crate::runstore::replay(&id, &j.entries);
+        assert_eq!(st.frame_files.len(), 5, "every frame of the plan is counted once: {kinds:?}");
+        assert_eq!(st.frames_total(), 5);
+        assert_eq!(st.frames.values().map(|m| m.len()).sum::<usize>(), 2, "per node and filter");
     }
 
     #[tokio::test(flavor = "multi_thread")]

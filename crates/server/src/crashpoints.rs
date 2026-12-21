@@ -33,6 +33,14 @@ pub mod points {
     pub const FITS_PART_WRITTEN: &str = skyctl_core::durable::points::PART_WRITTEN;
     pub const FITS_PART_SYNCED: &str = skyctl_core::durable::points::PART_SYNCED;
     pub const FITS_RENAMED: &str = skyctl_core::durable::points::RENAMED;
+    /// S3, the frame order: the frame file is whole on the drive, its journal line is not written yet; the line is written and synced.
+    pub const FRAME_BEFORE_LINE: &str = "run.frame.before_line";
+    pub const FRAME_AFTER_LINE: &str = "run.frame.after_line";
+    /// S3, recovery: a whole `.part` is about to be renamed to its `.recovered.fits` name; it is renamed (the line is not written).
+    pub const RECOVER_BEFORE_RENAME: &str = "run.recover.before_rename";
+    pub const RECOVER_AFTER_RENAME: &str = "run.recover.after_rename";
+    /// S3, recovery: the `interrupted` line is written and synced, the decision's line is not.
+    pub const RECOVER_BEFORE_DECISION: &str = "run.recover.before_decision";
 }
 
 /// Lets the core crate's file saver reach the named points above (a test build or `sim-faults` only; the package never calls it).
@@ -56,6 +64,11 @@ pub const ALL: &[&str] = &[
     points::FITS_PART_WRITTEN,
     points::FITS_PART_SYNCED,
     points::FITS_RENAMED,
+    points::FRAME_BEFORE_LINE,
+    points::FRAME_AFTER_LINE,
+    points::RECOVER_BEFORE_RENAME,
+    points::RECOVER_AFTER_RENAME,
+    points::RECOVER_BEFORE_DECISION,
 ];
 
 /// The panic payload of a crash point that fired.

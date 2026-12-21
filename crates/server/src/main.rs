@@ -55,6 +55,8 @@ mod crashpoints;
 mod rundoc;
 mod runfs;
 mod runstore;
+mod runrec;
+mod nightrun;
 #[cfg(test)]
 mod simdisk;
 mod boxinfo;
@@ -220,6 +222,10 @@ async fn run() -> std::io::Result<()> {
     let mut opts = api::Options::from_env();
     opts.sky = std::sync::Arc::new(skyapi::Sky::new(skyapi::Sky::default_dirs(&state_dir)).with_store(skystore::SkyStore::open(&state_dir.join("sky"))));
     opts.sky.preload();
+    // the persistent run (S3): what a power cut left of a night is read, its frames are counted once and it is decided whether it can go on; the
+    // night plan's journal is kept from now on. Moves nothing.
+    runrec::recover_at_start(&state_dir, &storage.dir());
+    opts.night.set_runs(state_dir.clone(), storage.dir());
     opts.skyview_dirs = skyview::default_dirs(&state_dir);
     opts.colour_dirs = skyview::colour_dirs(&state_dir);
     let app = api::router(api::AppState { engine: handle, storage, stretch, demand, opts, access }, args.web_dir);
