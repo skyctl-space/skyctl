@@ -14,6 +14,10 @@ fn tmp(name: &str) -> PathBuf {
     d
 }
 
+fn id_of(w: &World) -> String {
+    Store::open(&w.dir).unwrap().persisted().id.expect("registered")
+}
+
 struct World {
     dir: PathBuf,
     host: Arc<TestHost>,
@@ -83,8 +87,9 @@ async fn enabling_registers_publishes_the_address_orders_and_cleans_up_its_chall
     let w = World::new("issue").await;
     let n = issued(&w).await;
     let st = n.status().unwrap();
-    let id = proto::box_id(&Store::open(&w.dir).unwrap().public_key().unwrap());
+    let id = id_of(&w);
     assert_eq!(st.name.as_deref(), Some(format!("{id}.{ZONE}").as_str()));
+    assert!(!id.is_empty());
     assert!(!st.production, "staging unless production was chosen");
     assert!(st.expires.is_some() && st.last_error.is_none());
     let rs = w.relay.state.lock().unwrap();
@@ -93,9 +98,11 @@ async fn enabling_registers_publishes_the_address_orders_and_cleans_up_its_chall
     let calls = rs.calls.clone();
     drop(rs);
     let pos = |what: &str| calls.iter().position(|c| c == what).unwrap_or_else(|| panic!("{what} is not in {calls:?}"));
-    assert!(pos("POST /v1/register") < pos(&format!("PUT /v1/boxes/{id}/address")));
-    assert!(pos(&format!("PUT /v1/boxes/{id}/address")) < pos(&format!("PUT /v1/boxes/{id}/challenge")));
-    assert!(pos(&format!("PUT /v1/boxes/{id}/challenge")) < pos(&format!("DELETE /v1/boxes/{id}/challenge")));
+    assert!(pos("POST /v1/register") < pos("PUT /v1/address"));
+    assert!(pos("PUT /v1/address") < pos("PUT /v1/challenge"));
+    assert!(pos("PUT /v1/challenge") < pos("DELETE /v1/challenge"));
+    assert_eq!(calls.iter().filter(|c| *c == "PUT /v1/challenge").count(), 2, "the name and its wildcard: two values for one label");
+    assert!(proto::id_ok(&id));
     // the certificate: a chain and the key made here, for the name and its wildcard
     let c = n.certificate().expect("the certificate for the listener");
     assert_eq!(c.names, vec![format!("{id}.{ZONE}"), format!("*.{id}.{ZONE}")]);
@@ -258,10 +265,29 @@ async fn a_refusal_of_the_relay_has_its_own_message_and_a_rate_limit_too() {
     n.set(Some(true), None).unwrap();
     n.step().await;
     assert_eq!(n.status().unwrap().last_error.unwrap().key, "error.secure_address.relay_rate_limited");
+    // PROTOCOL.md: a 4xx other than rate_limited and clock_skew is not retried: the longest wait there is
     w.relay.state.lock().unwrap().refuse = Some((403, "banned".into()));
     n.set(Some(true), None).unwrap();
-    n.step().await;
+    let wait = n.step().await;
     assert_eq!(n.status().unwrap().last_error.unwrap().key, "error.secure_address.relay_refused");
+    assert_eq!(wait, Duration::from_secs(6 * 3600));
+}
+
+#[tokio::test]
+async fn the_relays_clock_skew_and_retry_after_are_understood() {
+    let w = World::new("skew").await;
+    let n = w.start();
+    n.set(Some(true), None).unwrap();
+    // the box's time is far from the relay's: the relay says so, and the box says its clock is the reason
+    w.relay.state.lock().unwrap().skew = 1000;
+    n.step().await;
+    let st = n.status().unwrap();
+    assert_eq!((st.state, st.last_error.unwrap().key.as_str()), (State::Error, "error.secure_address.clock"));
+    // a rate limit carries its own wait: at least an hour
+    w.relay.state.lock().unwrap().skew = 0;
+    w.relay.state.lock().unwrap().refuse = Some((429, "rate_limited".into()));
+    n.set(Some(true), None).unwrap();
+    assert_eq!(n.step().await, Duration::from_secs(3600));
 }
 
 #[tokio::test]
@@ -284,14 +310,14 @@ async fn a_private_address_is_required_and_a_missing_one_is_said() {
 async fn a_new_address_is_published_and_the_same_one_is_not_sent_again() {
     let w = World::new("addr").await;
     let n = issued(&w).await;
-    let puts = |w: &World| w.relay_calls().iter().filter(|c| c.starts_with("PUT /v1/boxes/") && c.ends_with("/address")).count();
+    let puts = |w: &World| w.relay_calls().iter().filter(|c| *c == "PUT /v1/address").count();
     assert_eq!(puts(&w), 1);
     n.step().await;
     assert_eq!(puts(&w), 1);
     *w.host.ip.lock().unwrap() = Some("10.0.0.7".parse().unwrap());
     n.step().await;
     assert_eq!(puts(&w), 2);
-    let id = proto::box_id(&Store::open(&w.dir).unwrap().public_key().unwrap());
+    let id = id_of(&w);
     assert_eq!(w.relay.state.lock().unwrap().boxes[&id].address.as_deref(), Some("10.0.0.7"));
 }
 
@@ -333,7 +359,7 @@ async fn a_restart_in_the_middle_of_an_order_removes_the_challenge_that_was_left
     let n = issued(&w).await;
     drop(n);
     let store = Store::open(&w.dir).unwrap();
-    let id = proto::box_id(&store.public_key().unwrap());
+    let id = id_of(&w);
     // what a cut order leaves: a value at the relay and the mark in the state file
     w.relay.state.lock().unwrap().boxes.get_mut(&id).unwrap().txt = vec!["left-over".into()];
     let mut p = store.persisted();
@@ -393,7 +419,7 @@ async fn issue_now_orders_at_once_but_not_twice_in_ten_minutes_and_not_while_off
 async fn forget_tells_the_relay_and_removes_every_key_and_certificate() {
     let w = World::new("forget").await;
     let n = issued(&w).await;
-    let id = proto::box_id(&Store::open(&w.dir).unwrap().public_key().unwrap());
+    let id = id_of(&w);
     assert!(w.relay.state.lock().unwrap().boxes.contains_key(&id));
     assert_eq!(n.forget().await, Ok(true));
     assert!(!w.relay.state.lock().unwrap().boxes.contains_key(&id));
@@ -405,7 +431,7 @@ async fn forget_tells_the_relay_and_removes_every_key_and_certificate() {
     n.set(Some(true), None).unwrap();
     n.step().await;
     assert_eq!(n.status().unwrap().state, State::Issued);
-    assert_ne!(proto::box_id(&Store::open(&w.dir).unwrap().public_key().unwrap()), id);
+    assert_ne!(id_of(&w), id);
     // with no relay to tell, it still forgets locally and says so
     w.relay.state.lock().unwrap().down = true;
     assert_eq!(n.forget().await, Ok(false));

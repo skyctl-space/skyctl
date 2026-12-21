@@ -58,11 +58,14 @@ pub struct RelayBox {
 
 #[derive(Default)]
 pub struct RelayState {
+    /// By id.
     pub boxes: HashMap<String, RelayBox>,
     pub seen: HashSet<String>,
     /// `METHOD path` of every call that was accepted or refused, in order.
     pub calls: Vec<String>,
     pub down: bool,
+    /// The relay's clock is this many seconds ahead of the box's.
+    pub skew: i64,
     /// Answer every signed call with this status and error code (a 429 rate limit).
     pub refuse: Option<(u16, String)>,
 }
@@ -73,70 +76,118 @@ pub struct FakeRelay {
     pub url: String,
 }
 
-fn answer(status: u16, v: Value) -> Response {
-    Response::builder().status(status).header("content-type", "application/json").body(Body::from(v.to_string())).unwrap()
+impl FakeRelay {
+    /// The id of the only box registered.
+    pub fn only_id(&self) -> String {
+        self.state.lock().unwrap().boxes.keys().next().cloned().expect("a box is registered")
+    }
 }
 
+fn answer(status: u16, v: Value) -> Response {
+    let mut r = Response::builder().status(status).header("content-type", "application/json").header("cache-control", "no-store");
+    if status == 429 {
+        r = r.header("retry-after", "3600");
+    }
+    r.body(Body::from(v.to_string())).unwrap()
+}
+
+/// 12 characters `[a-z2-7]` chosen at random, as the relay does.
+fn random_id() -> String {
+    const A: &[u8] = b"abcdefghijklmnopqrstuvwxyz234567";
+    skyctl_access::random_bytes::<12>().iter().map(|b| A[(*b as usize) % 32] as char).collect()
+}
+
+/// The fake follows `relay/PROTOCOL.md`: the headers, the canonical string, the 300 s window, one use of a nonce, the exact keys of a body, the content type.
 async fn relay_handler(State((st, host)): State<(Arc<Mutex<RelayState>>, Arc<TestHost>)>, req: Request<Body>) -> Response {
     let method = req.method().as_str().to_string();
     let path = req.uri().path().to_string();
-    let (box_id, ts, nonce, sig) = {
+    let (id, ts, nonce, sig, ctype) = {
         let h = |n: &str| req.headers().get(n).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-        (h(proto::H_BOX), h(proto::H_TIME), h(proto::H_NONCE), h(proto::H_SIG))
+        (h(proto::H_ID), h(proto::H_TIME), h(proto::H_NONCE), h(proto::H_SIG), h("content-type"))
     };
     let body = to_bytes(req.into_body(), 1 << 20).await.unwrap().to_vec();
     let mut s = st.lock().unwrap();
     s.calls.push(format!("{method} {path}"));
     if s.down {
-        return answer(503, json!({ "error": "down" }));
+        return answer(503, json!({ "error": "try_again" }));
+    }
+    if body.len() > 1024 {
+        return answer(413, json!({ "error": "too_large" }));
+    }
+    if method != "DELETE" && ctype != "application/json" {
+        return answer(415, json!({ "error": "bad_content_type" }));
+    }
+    let Ok(ts_n) = ts.parse::<i64>() else { return answer(401, json!({ "error": "unauthorized" })) };
+    if (ts_n - (host.now.load(Ordering::SeqCst) + s.skew)).abs() > 300 {
+        return answer(401, json!({ "error": "clock_skew" }));
+    }
+    if proto::b64_decode(&nonce).is_none_or(|n| !(16..=32).contains(&n.len())) {
+        return answer(401, json!({ "error": "unauthorized" }));
+    }
+    let canon = proto::canonical(&method, &path, ts_n, &nonce, &id, &body);
+    let json_body: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+    let keys = |v: &Value| -> Vec<String> { v.as_object().map(|o| o.keys().cloned().collect()).unwrap_or_default() };
+    // who signs: the key being registered, or the box named by the id
+    let pk: Vec<u8> = if method == "POST" && path == "/v1/register" {
+        if id != "-" || keys(&json_body) != ["box_pubkey"] {
+            return answer(400, json!({ "error": "bad_request" }));
+        }
+        match json_body["box_pubkey"].as_str().and_then(proto::b64_decode).filter(|k| k.len() == 32) {
+            Some(k) => k,
+            None => return answer(400, json!({ "error": "bad_request" })),
+        }
+    } else {
+        match s.boxes.get(&id) {
+            Some(b) => b.public_key.clone(),
+            None => return answer(401, json!({ "error": "unauthorized" })),
+        }
+    };
+    if !proto::verify(&pk, &canon, &sig) {
+        return answer(401, json!({ "error": "unauthorized" }));
+    }
+    if !s.seen.insert(nonce) {
+        return answer(401, json!({ "error": "replay" }));
     }
     if let Some((c, e)) = s.refuse.clone() {
         return answer(c, json!({ "error": e }));
     }
-    let Ok(ts_n) = ts.parse::<i64>() else { return answer(400, json!({ "error": "bad_time" })) };
-    if (ts_n - host.now.load(Ordering::SeqCst)).abs() > 60 {
-        return answer(400, json!({ "error": "bad_time" }));
-    }
-    if !s.seen.insert(nonce.clone()) {
-        return answer(400, json!({ "error": "replay" }));
-    }
-    let canon = proto::canonical(&method, &path, &box_id, ts_n, &nonce, &body);
-    let json_body: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
-    if method == "POST" && path == "/v1/register" {
-        let Some(pk) = json_body["public_key"].as_str().and_then(proto::b64_decode) else { return answer(400, json!({ "error": "bad_key" })) };
-        if proto::box_id(&pk) != box_id || !proto::verify(&pk, &canon, &sig) {
-            return answer(401, json!({ "error": "bad_signature" }));
+    match (method.as_str(), path.as_str()) {
+        ("POST", "/v1/register") => {
+            if let Some((bid, _)) = s.boxes.iter().find(|(_, b)| b.public_key == pk) {
+                return answer(200, json!({ "id": bid, "name": format!("{bid}.{ZONE}") }));
+            }
+            let bid = random_id();
+            s.boxes.insert(bid.clone(), RelayBox { public_key: pk, ..Default::default() });
+            answer(201, json!({ "id": bid, "name": format!("{bid}.{ZONE}") }))
         }
-        let e = s.boxes.entry(box_id.clone()).or_default();
-        if !e.public_key.is_empty() && e.public_key != pk {
-            return answer(409, json!({ "error": "name_taken" }));
+        ("PUT", "/v1/address") => {
+            if keys(&json_body) != ["ip"] {
+                return answer(400, json!({ "error": "bad_request" }));
+            }
+            let ok = json_body["ip"].as_str().and_then(|a| a.parse::<Ipv4Addr>().ok()).filter(|a| a.is_private() || (a.octets()[0] == 100 && (64..128).contains(&a.octets()[1])));
+            let Some(ip) = ok else { return answer(422, json!({ "error": "ip_not_allowed" })) };
+            s.boxes.get_mut(&id).unwrap().address = Some(ip.to_string());
+            answer(200, json!({ "name": format!("{id}.{ZONE}"), "ttl": 120 }))
         }
-        e.public_key = pk;
-        return answer(200, json!({ "name": format!("{box_id}.{ZONE}") }));
-    }
-    let Some(rest) = path.strip_prefix("/v1/boxes/") else { return answer(404, json!({ "error": "not_found" })) };
-    let (id, what) = rest.split_once('/').unwrap_or((rest, ""));
-    let Some(b) = s.boxes.get_mut(id) else { return answer(404, json!({ "error": "unknown_box" })) };
-    if id != box_id || !proto::verify(&b.public_key, &canon, &sig) {
-        return answer(401, json!({ "error": "bad_signature" }));
-    }
-    match (method.as_str(), what) {
-        ("PUT", "address") => {
-            let Some(ip) = json_body["ipv4"].as_str().and_then(|a| a.parse::<Ipv4Addr>().ok()).filter(|a| a.is_private()) else { return answer(400, json!({ "error": "not_private" })) };
-            b.address = Some(ip.to_string());
-            answer(200, json!({}))
+        ("PUT", "/v1/challenge") => {
+            if keys(&json_body) != ["token"] {
+                return answer(400, json!({ "error": "bad_request" }));
+            }
+            let Some(t) = json_body["token"].as_str().filter(|t| proto::token_ok(t)) else { return answer(422, json!({ "error": "bad_token" })) };
+            let b = s.boxes.get_mut(&id).unwrap();
+            b.txt.push(t.to_string());
+            if b.txt.len() > 2 {
+                b.txt.remove(0);
+            }
+            answer(200, json!({ "name": format!("_acme-challenge.{id}.{ZONE}"), "ttl": 60, "expires_in": 600 }))
         }
-        ("PUT", "challenge") => {
-            b.txt = json_body["txt"].as_array().map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect()).unwrap_or_default();
-            answer(200, json!({}))
+        ("DELETE", "/v1/challenge") => {
+            s.boxes.get_mut(&id).unwrap().txt.clear();
+            answer(200, json!({ "ok": true }))
         }
-        ("DELETE", "challenge") => {
-            b.txt.clear();
-            answer(200, json!({}))
-        }
-        ("DELETE", "") => {
-            s.boxes.remove(id);
-            answer(200, json!({}))
+        ("DELETE", "/v1/box") => {
+            s.boxes.remove(&id);
+            answer(200, json!({ "ok": true }))
         }
         _ => answer(404, json!({ "error": "not_found" })),
     }

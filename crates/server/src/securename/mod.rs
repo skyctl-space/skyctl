@@ -389,12 +389,12 @@ impl SecureName {
         store.set_settings(&s).map_err(|_| Refuse(500, "error.secure_address.store_failed"))?;
         let mut told = false;
         let p = store.persisted();
-        if p.name.is_some() && was_on || p.challenge_pending {
+        if p.id.is_some() && (was_on || p.challenge_pending) {
             // only a box that was registered and can be believed about the time tells the relay; the clock is not asked for the sake of this alone
             if let (Ok(key), Ok(relay)) = (store.relay_key(), relay::Relay::new(&self.inner.cfg.relay_url)) {
-                if p.name.is_some() && self.host_trusted().await {
+                if self.host_trusted().await {
                     let now = self.inner.host.now();
-                    told = relay.forget(&key, now).await.is_ok();
+                    told = relay.forget(&key, p.id.as_deref().unwrap_or(""), now).await.is_ok();
                 }
             }
         }
@@ -451,9 +451,25 @@ impl SecureName {
         })
     }
 
+    /// A failure of the relay: its `Retry-After` is a floor for the wait, and a refusal the protocol says not to retry waits the longest time.
+    fn fail_relay(&self, p: &mut Persisted, e: &relay::RelayError, now: i64) -> Duration {
+        let (key, code) = (e.key(), e.code());
+        self.fail_with(p, key, &code, now, e.retry_after().map(|s| s as i64), e.permanent())
+    }
+
     fn fail(&self, p: &mut Persisted, key: &str, code: &str, now: i64) -> Duration {
+        self.fail_with(p, key, code, now, None, false)
+    }
+
+    fn fail_with(&self, p: &mut Persisted, key: &str, code: &str, now: i64, floor: Option<i64>, permanent: bool) -> Duration {
         p.failures += 1;
-        let wait = backoff_secs(p.failures, self.inner.cfg.backoff_base);
+        let mut wait = backoff_secs(p.failures, self.inner.cfg.backoff_base);
+        if permanent {
+            wait = 6 * 3600;
+        }
+        if let Some(f) = floor {
+            wait = wait.max(f.min(6 * 3600));
+        }
         p.next_attempt = Some(now + wait);
         p.last_error_key = Some(key.to_string());
         if let Some(s) = &self.inner.store {
@@ -509,30 +525,32 @@ impl SecureName {
             }
         };
         // 2. a challenge a stop cut short is removed first
-        if p.challenge_pending && p.name.is_some() {
-            match relay.clear_challenge(&key, now).await {
+        if p.challenge_pending && p.id.is_some() {
+            match relay.clear_challenge(&key, p.id.as_deref().unwrap_or(""), now).await {
                 Ok(()) => {
                     p.challenge_pending = false;
                     let _ = store.set_persisted(&p);
                 }
-                Err(e) => return self.fail(&mut p, e.key(), &e.code(), now),
+                Err(e) => return self.fail_relay(&mut p, &e, now),
             }
         }
         // 3. registered
-        if p.name.is_none() {
+        if p.name.is_none() || p.id.is_none() {
             self.set_state(State::Registering, None);
             match relay.register(&key, now).await {
                 Ok(r) => {
+                    p.id = Some(r.id.clone());
                     p.name = Some(r.name.clone());
                     let _ = store.set_persisted(&p);
                     if let Ok(mut l) = self.inner.live.lock() {
                         l.name = Some(r.name);
                     }
                 }
-                Err(e) => return self.fail(&mut p, e.key(), &e.code(), now),
+                Err(e) => return self.fail_relay(&mut p, &e, now),
             }
         }
         let name = p.name.clone().unwrap_or_default();
+        let id = p.id.clone().unwrap_or_default();
         // 4. the address
         let h2 = host.clone();
         let ip = tokio::task::spawn_blocking(move || h2.private_ipv4()).await.ok().flatten();
@@ -541,13 +559,13 @@ impl SecureName {
         };
         let ip_text = ip.to_string();
         if p.address.as_deref() != Some(ip_text.as_str()) || p.address_sent_at.is_none_or(|t| now - t >= cfg.resend_after) {
-            match relay.put_address(&key, now, ip).await {
+            match relay.put_address(&key, &id, now, ip).await {
                 Ok(()) => {
                     p.address = Some(ip_text);
                     p.address_sent_at = Some(now);
                     let _ = store.set_persisted(&p);
                 }
-                Err(e) => return self.fail(&mut p, e.key(), &e.code(), now),
+                Err(e) => return self.fail_relay(&mut p, &e, now),
             }
         }
         // 5. the certificate
@@ -580,7 +598,7 @@ impl SecureName {
                 let _ = store.set_persisted(&q);
             }
         };
-        let result = acme::issue(store, settings.production, &directory, &name, &relay, &key, &now_fn, &marker).await;
+        let result = acme::issue(store, settings.production, &directory, &name, &relay, &key, &id, &now_fn, &marker).await;
         p = pend.into_inner().unwrap_or(p);
         match result {
             Ok(issued) => match parse_validity(&issued.chain_pem) {
@@ -609,12 +627,11 @@ impl SecureName {
                 if let acme::AcmeFail::Acme(t) | acme::AcmeFail::Store(t) = &e {
                     log::warn!("secure address: the order failed: {}", t.chars().take(300).collect::<String>());
                 }
-                let code = match &e {
-                    acme::AcmeFail::Relay(r) => r.code(),
-                    acme::AcmeFail::Acme(_) => "acme".into(),
-                    acme::AcmeFail::Store(_) => "store".into(),
-                };
-                self.fail(&mut p, e.key(), &code, now)
+                if let acme::AcmeFail::Relay(r) = &e {
+                    return self.fail_relay(&mut p, r, now);
+                }
+                let code = if matches!(e, acme::AcmeFail::Store(_)) { "store" } else { "acme" };
+                self.fail(&mut p, e.key(), code, now)
             }
         }
     }

@@ -1,8 +1,8 @@
-//! How a request to the relay is signed (the canonical string, the nonce and the timestamp; `relay/PROTOCOL.md` of the relay slice H1 is the other half).
+//! How a request to the relay is signed: `relay/PROTOCOL.md` (wire format version 1), checked against `relay/test-vectors.json` by the tests here.
 //!
-//! The box's key is an Ed25519 key made on the box and never sent anywhere; the relay knows its public half. One request is signed as a whole:
-//! the method, the path, the box id, the time, a fresh nonce and the SHA-256 of the body, so a captured request cannot be replayed (the relay refuses a
-//! time off by more than a minute and a nonce it has seen) and cannot be changed (a different body or path is a different string).
+//! The box's key is an Ed25519 key made on the box and never sent anywhere; the relay knows its public half. One request is signed as a whole: the method,
+//! the path, the time, a fresh nonce, the box's id (`-` when registering) and the SHA-256 of the body, so a captured request cannot be replayed (the relay
+//! refuses a time more than 300 s off and a nonce it has seen) and cannot be changed (a different body or path is a different string).
 
 use base64::Engine as _;
 use ring::signature::{Ed25519KeyPair, KeyPair, UnparsedPublicKey, ED25519};
@@ -10,7 +10,7 @@ use ring::signature::{Ed25519KeyPair, KeyPair, UnparsedPublicKey, ED25519};
 /// The first line of every canonical string: a version, so the string can change one day without a signature of the old kind being valid.
 pub const TAG: &str = "SKYCTL-RELAY-V1";
 
-pub const H_BOX: &str = "x-skyctl-box";
+pub const H_ID: &str = "x-skyctl-id";
 pub const H_TIME: &str = "x-skyctl-timestamp";
 pub const H_NONCE: &str = "x-skyctl-nonce";
 pub const H_SIG: &str = "x-skyctl-signature";
@@ -23,13 +23,15 @@ pub fn b64_encode(b: &[u8]) -> String {
     b64().encode(b)
 }
 
+/// Canonical base64url without padding only: the text must be what re-encoding the decoded bytes gives.
 pub fn b64_decode(s: &str) -> Option<Vec<u8>> {
-    b64().decode(s).ok()
+    let b = b64().decode(s).ok()?;
+    (b64().encode(&b) == s).then_some(b)
 }
 
-/// The string that is signed. Lines joined by `\n`, no trailing newline; the method upper case; the path as sent (with no query).
-pub fn canonical(method: &str, path: &str, box_id: &str, timestamp: i64, nonce: &str, body: &[u8]) -> String {
-    format!("{TAG}\n{}\n{path}\n{box_id}\n{timestamp}\n{nonce}\n{}", method.to_ascii_uppercase(), skyctl_access::sha_hex_bytes(body))
+/// The seven lines, joined by `\n`, no trailing newline. The method upper case; the path as sent (no query); `id` is `-` for the registration.
+pub fn canonical(method: &str, path: &str, timestamp: i64, nonce: &str, id: &str, body: &[u8]) -> String {
+    format!("{TAG}\n{}\n{path}\n{timestamp}\n{nonce}\n{id}\n{}", method.to_ascii_uppercase(), skyctl_access::sha_hex_bytes(body))
 }
 
 pub fn sign(key: &Ed25519KeyPair, canonical: &str) -> String {
@@ -46,61 +48,91 @@ pub fn public_key_b64(key: &Ed25519KeyPair) -> String {
     b64_encode(key.public_key().as_ref())
 }
 
-/// The box's id: the first 80 bits of the SHA-256 of its public key, in lower-case base32 (16 characters: a DNS label). Made by the box and by the relay
-/// from the same key, so neither can be talked into another's id.
-pub fn box_id(public_key: &[u8]) -> String {
-    use sha2::{Digest, Sha256};
-    const ALPHABET: &[u8] = b"abcdefghijklmnopqrstuvwxyz234567";
-    let d = Sha256::digest(public_key);
-    let mut out = String::with_capacity(16);
-    let mut bits: u32 = 0;
-    let mut have = 0;
-    for byte in d.iter().take(10) {
-        bits = (bits << 8) | *byte as u32;
-        have += 8;
-        while have >= 5 {
-            have -= 5;
-            out.push(ALPHABET[((bits >> have) & 31) as usize] as char);
-        }
-    }
-    out
+/// A DNS-01 value as the relay accepts it: 43 characters of canonical base64url (a SHA-256).
+pub fn token_ok(t: &str) -> bool {
+    t.len() == 43 && b64_decode(t).is_some_and(|b| b.len() == 32)
+}
+
+/// An id as the relay makes it: 12 characters `[a-z2-7]`.
+pub fn id_ok(id: &str) -> bool {
+    id.len() == 12 && id.bytes().all(|c| c.is_ascii_lowercase() || (b'2'..=b'7').contains(&c))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::Value;
 
-    fn key() -> Ed25519KeyPair {
-        let doc = Ed25519KeyPair::generate_pkcs8(&ring::rand::SystemRandom::new()).unwrap();
-        Ed25519KeyPair::from_pkcs8(doc.as_ref()).unwrap()
+    const VECTORS: &str = include_str!("../../../../relay/test-vectors.json");
+
+    fn vectors() -> Value {
+        serde_json::from_str(VECTORS).unwrap()
+    }
+
+    #[test]
+    fn the_relays_own_signing_vectors_are_reproduced_byte_for_byte() {
+        let v = vectors();
+        let seed: Vec<u8> = (0..32).map(|i| u8::from_str_radix(&v["test_key"]["seed_hex"].as_str().unwrap()[i * 2..i * 2 + 2], 16).unwrap()).collect();
+        let key = Ed25519KeyPair::from_seed_unchecked(&seed).unwrap();
+        assert_eq!(public_key_b64(&key), v["test_key"]["public_key"].as_str().unwrap());
+        let cases = v["signing"].as_array().unwrap();
+        assert_eq!(cases.len(), 5);
+        for c in cases {
+            let name = c["name"].as_str().unwrap();
+            let body = c["body"].as_str().unwrap();
+            assert_eq!(skyctl_access::sha_hex_bytes(body.as_bytes()), c["body_sha256"].as_str().unwrap(), "{name}");
+            let canon = canonical(c["method"].as_str().unwrap(), c["path"].as_str().unwrap(), c["timestamp"].as_str().unwrap().parse().unwrap(), c["nonce"].as_str().unwrap(), c["id"].as_str().unwrap(), body.as_bytes());
+            assert_eq!(canon, c["canonical"].as_str().unwrap(), "{name}");
+            assert_eq!(sign(&key, &canon), c["signature"].as_str().unwrap(), "{name}: Ed25519 is deterministic, the signature is the same");
+        }
+    }
+
+    #[test]
+    fn the_relays_verify_vectors_are_judged_the_same_way() {
+        for c in vectors()["verify"].as_array().unwrap() {
+            let pk = b64_decode(c["public_key"].as_str().unwrap()).unwrap();
+            assert_eq!(verify(&pk, c["canonical"].as_str().unwrap(), c["signature"].as_str().unwrap()), c["valid"].as_bool().unwrap(), "{}", c["name"]);
+        }
+    }
+
+    #[test]
+    fn the_relays_token_vectors_and_the_id_shape_are_judged_the_same_way() {
+        for c in vectors()["challenge_tokens"].as_array().unwrap() {
+            assert_eq!(token_ok(c["token"].as_str().unwrap()), c["valid"].as_bool().unwrap(), "{}", c["token"]);
+        }
+        assert!(id_ok("kq7xw2bnd4fe") && !id_ok("KQ7XW2BND4FE") && !id_ok("kq7xw2bnd4f") && !id_ok("kq7xw2bnd4f1"));
+    }
+
+    #[test]
+    fn the_addresses_the_box_sends_are_always_among_those_the_relay_allows() {
+        // the box sends 10/8, 172.16/12 and 192.168/16 only (not 100.64/10, which the relay also takes): never one the relay refuses
+        for c in vectors()["private_addresses"].as_array().unwrap() {
+            let ip = c["ip"].as_str().unwrap();
+            if let Ok(a) = ip.parse::<std::net::Ipv4Addr>() {
+                if super::super::is_private_v4(a) {
+                    assert!(c["allowed"].as_bool().unwrap(), "{ip} would be sent and the relay refuses it");
+                }
+            }
+        }
     }
 
     #[test]
     fn a_signature_covers_every_part_of_the_string() {
-        let k = key();
+        let doc = Ed25519KeyPair::generate_pkcs8(&ring::rand::SystemRandom::new()).unwrap();
+        let k = Ed25519KeyPair::from_pkcs8(doc.as_ref()).unwrap();
         let pk = k.public_key().as_ref().to_vec();
-        let c = canonical("put", "/v1/boxes/abc/address", "abc", 1_800_000_000, "n1", b"{\"ipv4\":\"192.168.1.5\"}");
+        let c = canonical("put", "/v1/address", 1_800_000_000, "n1", "abcdefghijkl", b"{\"ip\":\"192.168.1.5\"}");
         let s = sign(&k, &c);
         assert!(verify(&pk, &c, &s));
         for other in [
-            canonical("post", "/v1/boxes/abc/address", "abc", 1_800_000_000, "n1", b"{\"ipv4\":\"192.168.1.5\"}"),
-            canonical("put", "/v1/boxes/abd/address", "abc", 1_800_000_000, "n1", b"{\"ipv4\":\"192.168.1.5\"}"),
-            canonical("put", "/v1/boxes/abc/address", "abd", 1_800_000_000, "n1", b"{\"ipv4\":\"192.168.1.5\"}"),
-            canonical("put", "/v1/boxes/abc/address", "abc", 1_800_000_001, "n1", b"{\"ipv4\":\"192.168.1.5\"}"),
-            canonical("put", "/v1/boxes/abc/address", "abc", 1_800_000_000, "n2", b"{\"ipv4\":\"192.168.1.5\"}"),
-            canonical("put", "/v1/boxes/abc/address", "abc", 1_800_000_000, "n1", b"{\"ipv4\":\"192.168.1.6\"}"),
+            canonical("post", "/v1/address", 1_800_000_000, "n1", "abcdefghijkl", b"{\"ip\":\"192.168.1.5\"}"),
+            canonical("put", "/v1/challenge", 1_800_000_000, "n1", "abcdefghijkl", b"{\"ip\":\"192.168.1.5\"}"),
+            canonical("put", "/v1/address", 1_800_000_001, "n1", "abcdefghijkl", b"{\"ip\":\"192.168.1.5\"}"),
+            canonical("put", "/v1/address", 1_800_000_000, "n2", "abcdefghijkl", b"{\"ip\":\"192.168.1.5\"}"),
+            canonical("put", "/v1/address", 1_800_000_000, "n1", "abcdefghijkm", b"{\"ip\":\"192.168.1.5\"}"),
+            canonical("put", "/v1/address", 1_800_000_000, "n1", "abcdefghijkl", b"{\"ip\":\"192.168.1.6\"}"),
         ] {
             assert!(!verify(&pk, &other, &s), "{other}");
         }
-        assert!(c.starts_with("SKYCTL-RELAY-V1\nPUT\n/v1/boxes/abc/address\nabc\n1800000000\nn1\n"));
-    }
-
-    #[test]
-    fn the_box_id_is_a_16_character_dns_label_of_the_key() {
-        let a = box_id(b"one key");
-        assert_eq!(a.len(), 16);
-        assert!(a.bytes().all(|c| c.is_ascii_lowercase() || (b'2'..=b'7').contains(&c)));
-        assert_eq!(a, box_id(b"one key"));
-        assert_ne!(a, box_id(b"another key"));
     }
 }

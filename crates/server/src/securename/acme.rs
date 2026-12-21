@@ -85,12 +85,12 @@ async fn account(store: &Store, production: bool, url: &str) -> Result<Account, 
 
 /// One order for `name` and `*.name`. The challenge values are published through the relay and are removed again whatever happened (the caller also records
 /// that one was published, so a restart that cut this short removes it).
-pub async fn issue(store: &Store, production: bool, directory: &str, name: &str, relay: &Relay, key: &Ed25519KeyPair, now: &(dyn Fn() -> i64 + Send + Sync), on_published: &(dyn Fn(bool) + Send + Sync)) -> Result<Issued, AcmeFail> {
+pub async fn issue(store: &Store, production: bool, directory: &str, name: &str, relay: &Relay, key: &Ed25519KeyPair, id: &str, now: &(dyn Fn() -> i64 + Send + Sync), on_published: &(dyn Fn(bool) + Send + Sync)) -> Result<Issued, AcmeFail> {
     let acct = account(store, production, directory).await?;
     let published = std::sync::atomic::AtomicBool::new(false);
-    let result = tokio::time::timeout(ORDER_TIMEOUT, order(&acct, name, relay, key, now, on_published, &published)).await.unwrap_or_else(|_| Err(AcmeFail::Acme("the order timed out".into())));
+    let result = tokio::time::timeout(ORDER_TIMEOUT, order(&acct, name, relay, key, id, now, on_published, &published)).await.unwrap_or_else(|_| Err(AcmeFail::Acme("the order timed out".into())));
     if published.load(std::sync::atomic::Ordering::SeqCst) {
-        match relay.clear_challenge(key, now()).await {
+        match relay.clear_challenge(key, id, now()).await {
             Ok(()) => on_published(false),
             Err(e) => log::warn!("secure address: the challenge value could not be removed now ({}); it is tried again at the next start", e.code()),
         }
@@ -98,7 +98,7 @@ pub async fn issue(store: &Store, production: bool, directory: &str, name: &str,
     result
 }
 
-async fn order(acct: &Account, name: &str, relay: &Relay, key: &Ed25519KeyPair, now: &(dyn Fn() -> i64 + Send + Sync), on_published: &(dyn Fn(bool) + Send + Sync), published: &std::sync::atomic::AtomicBool) -> Result<Issued, AcmeFail> {
+async fn order(acct: &Account, name: &str, relay: &Relay, key: &Ed25519KeyPair, id: &str, now: &(dyn Fn() -> i64 + Send + Sync), on_published: &(dyn Fn(bool) + Send + Sync), published: &std::sync::atomic::AtomicBool) -> Result<Issued, AcmeFail> {
     let fail = |e: instant_acme::Error| AcmeFail::Acme(e.to_string());
     let wildcard = format!("*.{name}");
     let ids = [Identifier::Dns(name.to_string()), Identifier::Dns(wildcard.clone())];
@@ -122,7 +122,10 @@ async fn order(acct: &Account, name: &str, relay: &Relay, key: &Ed25519KeyPair, 
             published.store(true, std::sync::atomic::Ordering::SeqCst);
             values.sort();
             values.dedup();
-            relay.set_challenge(key, now(), &values).await.map_err(AcmeFail::Relay)?;
+            // the relay keeps two values for the label (the name and its wildcard share it)
+            for v in &values {
+                relay.set_challenge(key, id, now(), v).await.map_err(AcmeFail::Relay)?;
+            }
         }
     }
     let mut authzs = order.authorizations();

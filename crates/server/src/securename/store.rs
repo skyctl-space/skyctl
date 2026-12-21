@@ -34,6 +34,8 @@ impl Default for Settings {
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Persisted {
+    /// The id the relay chose (12 characters).
+    pub id: Option<String>,
     /// The name the relay gave the box (`<id>.<zone>`), once registered.
     pub name: Option<String>,
     /// The last private address the relay was told.
