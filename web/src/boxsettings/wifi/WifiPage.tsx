@@ -5,7 +5,7 @@ import { Term } from '../../components/Term'
 import { t, tr } from '../../i18n'
 import type { Ctx } from '../registry'
 import { countryOptions } from './countries'
-import { getWifi, wifiPost, type FindMe, type ScanNet, type StartRule, type WifiInfo, type WifiMode, type WifiPlan, type WifiResult } from './api'
+import { getWifi, oneRowPerNetwork, wifiPost, type FindMe, type ScanNet, type ScanRow, type StartRule, type WifiInfo, type WifiMode, type WifiPlan, type WifiResult } from './api'
 import { rememberWifi } from './section'
 
 /** The page's draft: everything the person can change before Apply. A password field is empty until it is typed in (write-only: the box never sends one back). */
@@ -102,7 +102,7 @@ export function WifiPage({ c }: { c: Ctx }) {
   const [draft, setDraft] = useState<Draft | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
-  const [scan, setScan] = useState<ScanNet[] | null>(null)
+  const [scan, setScan] = useState<ScanRow[] | null>(null)
   const [review, setReview] = useState<{ find: FindMe[]; minutes: number } | null>(null)
   const [secret, setSecret] = useState<{ ssid: string; password: string; qr?: string; fresh?: boolean } | null>(null)
   const [country, setCountry] = useState('')
@@ -179,7 +179,7 @@ export function WifiPage({ c }: { c: Ctx }) {
   const hotspotKeepWhy = trial ? t('wifi.why_trial') : null
   const tag = (id: string) => (changeWhy ? id : undefined)
 
-  const doScan = () => act('scan', () => wifiPost('scan'), (r) => setScan(Array.isArray(r.data.networks) ? (r.data.networks as ScanNet[]) : []))
+  const doScan = () => act('scan', () => wifiPost('scan'), (r) => setScan(oneRowPerNetwork(Array.isArray(r.data.networks) ? (r.data.networks as ScanNet[]) : [])))
   const doPlan = () => act('plan', () => wifiPost('plan', { plan: planFrom(draft, info) }), (r) => {
     setReview({ find: Array.isArray(r.data.find_me) ? (r.data.find_me as FindMe[]) : [], minutes: typeof r.data.confirm_minutes === 'number' ? r.data.confirm_minutes : draft.confirm })
   })
@@ -246,7 +246,7 @@ export function WifiPage({ c }: { c: Ctx }) {
             <ul className="remote-cmds" data-testid="wifi-networks" aria-label={t('wifi.networks_seen')}>
               {scan.length === 0 && <li className="hint-text">{t('wifi.networks_none')}</li>}
               {scan.map((n) => (
-                <li key={`${n.ssid}-${n.channel}`}>
+                <li key={n.ssid}>
                   <button type="button" className="wide" aria-pressed={draft.netSsid === n.ssid} disabled={!!changeWhy} onClick={() => set({ netSsid: n.ssid })}>
                     {n.security ? t('wifi.network_row', { ssid: n.ssid, signal: n.signal, security: n.security }) : t('wifi.network_row_open', { ssid: n.ssid, signal: n.signal })}
                   </button>

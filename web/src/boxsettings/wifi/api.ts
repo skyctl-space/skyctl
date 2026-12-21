@@ -31,6 +31,25 @@ export interface WifiInfo {
   adoptable?: { profile: string; ssid: string }[]
 }
 export interface ScanNet { ssid: string; signal: number; security: string; channel: number; freq: string }
+/**
+ * One row per network name: a mesh (or one router on two bands) answers the scan once per access point, with the same name. The row keeps the STRONGEST
+ * signal, lists the distinct security modes of its entries (an open entry is dropped when a secured one exists), counts the access points, and the rows
+ * go strongest first. A hidden network (an empty name) is not listed.
+ */
+export interface ScanRow { ssid: string; signal: number; security: string; aps: number }
+export function oneRowPerNetwork(nets: ScanNet[]): ScanRow[] {
+  const by = new Map<string, ScanRow>()
+  for (const n of nets) {
+    if (!n.ssid) continue
+    const sec = n.security ?? ''
+    const r = by.get(n.ssid)
+    if (!r) { by.set(n.ssid, { ssid: n.ssid, signal: n.signal, security: sec, aps: 1 }); continue }
+    r.aps += 1
+    r.signal = Math.max(r.signal, n.signal)
+    if (sec && !r.security.split(' / ').includes(sec)) r.security = r.security ? `${r.security} / ${sec}` : sec
+  }
+  return [...by.values()].sort((a, b) => b.signal - a.signal || a.ssid.localeCompare(b.ssid))
+}
 export interface FindMe { kind: 'network' | 'hotspot'; ssid: string; address: string | null }
 
 /** What the page sends to `plan` and `apply` (the helper's closed schema: unknown keys are refused). */
