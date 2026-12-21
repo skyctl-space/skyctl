@@ -1,6 +1,6 @@
 # 0081. The box manages its Wi-Fi through a root helper, with confirm or revert, and a dual mode on the Raspberry Pi only
 
-- Status: Proposed (design only, nothing built; the owner decided questions 1 to 10 on 2026-12-20, 11 to 17 are open in the design)
+- Status: Proposed (design only, nothing built; every question of the design decided by the owner on 2026-12-20)
 - Date: 2026-12-20
 - Related: [0056](0056-box-level-settings-live-in-a-settings-modal-opened-from-the-header.md) (the Settings modal), [0057](0057-the-box-never-depends-on-a-connected-client.md) (the box never depends on a client), [0064](0064-sessions-and-an-argon2id-password-replace-http-basic.md) to [0067](0067-the-audit-log.md) (password, roles, reset, audit), [0069](0069-remote-access-is-tailscale-only-through-a-loopback-listener-that-always-authenticates.md) (the root helper started through systemd and polkit), [0021](0021-use-profiles.md) (greyed with a reason)
 - Design: [docs/project/wifi-hotspot-and-client.md](../project/wifi-hotspot-and-client.md)
@@ -24,15 +24,14 @@ while the client kept its connection and internet; with the client on a 5 GHz ra
 ## Decision
 
 1. **Wi-Fi control is a Settings section for any box** whose Wi-Fi NetworkManager manages (`#settings/wifi`, group *Box*), with one row in
-   More's *Setup* group that opens it: the addresses of the box (each with its network, and the one this page uses), the radios and their
-   jobs, the networks to join with a write-only password and an optional fixed address (*Always use this address here*), the hotspot
+   More's *Setup* group that opens it: the addresses of the box (each with its network, and the one this page uses), the mode of the
+   one managed radio, the networks to join with a write-only password and an optional fixed address (*Always use this address here*), the hotspot
    (name, password, band, when it starts, on for a duration), the country.
 2. **Dual mode** (a hotspot and a base-station connection at once) **is offered on a Raspberry Pi only**, behind a capability check the
-   server computes: the device tree names a Raspberry Pi, and either a second radio with access point mode (the recommended setup: a
-   USB dongle with an in-kernel driver, MediaTek MT7612U or MT7610U; no Realtek until a trial) hosts the hotspot, or the built-in radio
-   offers the combination and its client is on a channel that allows an access point. On one radio the hotspot runs on a virtual `ap0`
-   on the client's channel, the base-station connection always wins (the hotspot follows a channel change or waits), and *Lock this
-   network to 2.4 GHz* is offered (ticked by default) because a radar channel cannot host the hotspot. Elsewhere dual mode is greyed
+   server computes: the device tree names a Raspberry Pi, its **one built-in radio** offers a client and an access point together, and
+   the client is on a channel that allows an access point. The hotspot runs on a virtual `ap0` that the helper creates (at boot too, and
+   again if it vanishes), activated only once NetworkManager lists it as disconnected, on the client's channel; the base-station connection always wins (the hotspot follows a channel change or waits), and *Lock this
+   network to 2.4 GHz* is ticked by default because a radar channel cannot host the hotspot. Elsewhere dual mode is greyed
    with its reason in words, never hidden.
 3. **Every change goes through a root helper**, `skyctl-wifi-helper` (a small Rust binary of its own crate), started as
    `skyctl-wifi@<verb>.service`; the polkit rule written by `skyctl-user` lets the service account start exactly those instances. Unlike
@@ -50,8 +49,9 @@ while the client kept its connection and internet; with the client on a 5 GHz ra
    live only in NetworkManager's root-only keyfiles; no answer, log, journal event, audit record or diagnostics file carries one, except
    the hotspot password once after it is made and on an explicit, audited Admin *Show*. Changes are refused during a recording, except
    *Keep*, *Go back*, *Turn off* and *Extend*.
-7. **Radios are named by their permanent MAC**, never by `wlan0`/`wlan1`; every profile the helper writes is bound to it (the virtual
-   `ap0` by the name the helper gave it on the right radio). Only keyfile profiles in `/etc/NetworkManager/system-connections` are
+7. **One radio is managed**: on a Pi the built-in one, identified by its permanent MAC, never by its interface name; every profile the
+   helper writes is bound to that MAC (the virtual `ap0` by the name the helper gave it on that radio). **No USB Wi-Fi dongle is
+   supported**: a second radio is listed read-only, "not used by SkyCtl", and never touched. Only keyfile profiles in `/etc/NetworkManager/system-connections` are
    changed; one made by netplan is shown read-only with its reason.
 8. **No routing on the box.** A phone on the hotspot reaches only the box. The hotspot profile is `ipv4.method manual` with
    `10.42.0.1/24` and `never-default`, not NetworkManager's `shared` (which always forwards and NATs); the helper runs its own `dnsmasq`
@@ -60,14 +60,17 @@ while the client kept its connection and internet; with the client on a 5 GHz ra
    *No Internet Connection*, and that this is expected.
 9. **`skyctl-hotspot` is retired**, removed in the release that ships the Settings section and not before. Access-point profiles it (or
    an older version) made are adopted through *Use this hotspot*, keeping their network name and password. Over ssh the helper's own
-   units (`sudo systemctl start skyctl-wifi@revert.service`) and plain `nmcli` remain; a new command is not part of this decision.
-10. **Owner's choices** (2026-12-20): a dongle on a Pi hosts the hotspot by default; the rescue hotspot is on by default; the confirm
-   window is 5 minutes; the hotspot is 2.4 GHz and WPA2 only in the first build.
+   units (`sudo systemctl start skyctl-wifi@revert.service`) and plain `nmcli` remain; there is no new command.
+10. **The owner's other choices** (2026-12-20): the rescue hotspot is on by default; the confirm window is 5 minutes; the hotspot is
+   2.4 GHz and WPA2 only in the first build; the country is set from the section and the hotspot is greyed until it is; no hidden
+   network name; a fixed address both by *Always use this address here* and by typed fields; no "share the box's internet" switch.
 
 ## Alternatives considered
 
 - **Grant the service account NetworkManager's polkit actions and run `nmcli` as the app**: no new root code, but the account could
   rewrite any profile (Ethernet included) with no last known good, and the way back would depend on the app being alive.
+- **A USB Wi-Fi dongle for the hotspot** (no shared-channel limit, no 5 GHz restriction): the owner declined any dongle support; one
+  known radio is what we build and test.
 - **Keep the helper input-free like ADR 0069** (parameters in the unit's instance name): a password would appear in unit names, the
   journal and `systemctl` output.
 - **A socket-activated root daemon** (a Unix socket with peer credentials): equally safe, but a long-lived root process and a second
@@ -75,7 +78,7 @@ while the client kept its connection and internet; with the client on a 5 GHz ra
 - **Dual mode on every computer**: we neither know nor test other machines' radios and drivers; the control is general, the dual mode is
   where we can stand behind it.
 - **Same-radio dual mode not offered at all**: the measurement shows it works on 2.4 GHz and non-radar channels; offering it with the
-  channel rule and greyed reasons serves the person without a dongle.
+  channel rule and greyed reasons gives both at once on the one radio we support.
 - **Fixed addresses for known phone hotspots** (an iPhone `/28` written into the app): Apple does not document it; the box freezes the
   lease the network gave instead.
 - **NetworkManager's `shared` mode plus a firewall rule that drops forwarding**: no routing, but the phone would still be given a
@@ -89,9 +92,10 @@ while the client kept its connection and internet; with the client on a 5 GHz ra
 - A person can switch networks, run a hotspot and fix an address from a phone without ssh, and a mistake undoes itself.
 - A phone on the hotspot has no internet through the box, by design; a phone that leaves a Wi-Fi without internet loses the box (a
   hardware row).
-- A new root binary, three units (the helper, the boot check, the hotspot's DHCP), a polkit rule, a boot unit and a package dependency on `iw` to build and test (fake `nmcli`/`iw` on
-  `PATH`, a simulator mode for the browser tests).
-- Same-radio dual mode depends on the base station's channel; the page must explain it in words, and channel changes briefly drop the
-  hotspot's phones.
-- Unverified on hardware: a phone joining the same-radio hotspot, the behaviour across a channel change and a reboot, a dongle at all,
-  Bluetooth coexistence with the AM3 on the built-in chip, and avahi answering per interface; listed as hardware-checklist rows.
+- A new root binary, three units (the helper, the boot check, the hotspot's DHCP), a polkit rule and a package dependency on `iw` to
+  build and test (fake `nmcli`/`iw` on `PATH`, a simulator mode for the browser tests).
+- Dual mode depends on the base station's channel: a 5 GHz base station is used on 2.4 GHz while dual mode is on; the page explains it
+  in words, and channel changes briefly drop the hotspot's phones. With no dongle there is no other hardware to fall back to: if the
+  built-in radio cannot hold dual mode for a night, the person switches between client and hotspot.
+- Unverified on hardware: a phone joining the same-radio hotspot, our own `dnsmasq` there, the behaviour across a channel change and a
+  reboot (the steps are in the design, 9.1), Bluetooth coexistence with the AM3 on the built-in chip, and avahi answering per interface; listed as hardware-checklist rows.
