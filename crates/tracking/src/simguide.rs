@@ -11,7 +11,9 @@
 //! * the camera: Gaussian stars whose signal grows with the exposure, a sky background, dark current, read and shot noise, hot pixels;
 //! * events on the simulated clock: cloud (transmission), a satellite trail, saturation.
 //!
-//! Not modelled: the Dec backlash of a real mount, field rotation, star colour, hot columns, frame transfer time. Unverified against a
+//! * optionally (`dec_backlash_arcsec`, off by default) the Dec backlash: after a reversal the first part of a Dec pulse's travel is lost.
+//!
+//! Not modelled: field rotation, star colour, hot columns, frame transfer time. Unverified against a
 //! real sky: the numbers are plausible, not measured.
 //!
 //! The engine's own simulated cameras are not touched; a later slice wraps this type in the `Camera` trait.
@@ -103,6 +105,8 @@ pub struct SimGuideConfig {
     /// Shot noise on or off (with `read_noise` 0 and this false a frame is noiseless).
     pub shot_noise: bool,
     pub full_scale: f64,
+    /// Dec backlash (arc seconds of travel lost after every reversal of the Dec pulses, and before the first one). 0 is none.
+    pub dec_backlash_arcsec: f64,
     pub events: Vec<SimEvent>,
 }
 
@@ -138,6 +142,7 @@ impl Default for SimGuideConfig {
             hot_height: 6000.0,
             shot_noise: true,
             full_scale: 65535.0,
+            dec_backlash_arcsec: 0.0,
             events: Vec::new(),
         }
     }
@@ -176,6 +181,9 @@ pub struct SimGuideCamera {
     /// Which way the image moves for each axis (turned by a flip).
     flip: bool,
     seeing: (f64, f64),
+    /// Dec backlash still to be taken up (pixels), and the sign of the last Dec pulse (0 before the first).
+    lash_left: f64,
+    last_dec_sign: f64,
 }
 
 impl SimGuideCamera {
@@ -201,7 +209,8 @@ impl SimGuideCamera {
             hot.push((2 + (rng.uniform() * (cfg.width as f64 - 4.0)) as usize, 2 + (rng.uniform() * (cfg.height as f64 - 4.0)) as usize));
         }
         let seeing = (rng.gauss() * cfg.seeing_arcsec, rng.gauss() * cfg.seeing_arcsec);
-        SimGuideCamera { cfg, rng, stars, hot, t: 0.0, pulsed: (0.0, 0.0), flip: false, seeing }
+        let cfg_lash = cfg.dec_backlash_arcsec.max(0.0) / cfg.scale();
+        SimGuideCamera { cfg, rng, stars, hot, t: 0.0, pulsed: (0.0, 0.0), flip: false, seeing, lash_left: cfg_lash, last_dec_sign: 0.0 }
     }
 
     pub fn config(&self) -> &SimGuideConfig {
@@ -251,7 +260,16 @@ impl SimGuideCamera {
         self.pulsed.0 += self.pulse_rates_px_s().0 * ms / 1000.0;
     }
     pub fn pulse_dec(&mut self, ms: f64) {
-        self.pulsed.1 += self.pulse_rates_px_s().1 * ms / 1000.0;
+        let dist = self.pulse_rates_px_s().1 * ms / 1000.0;
+        let sign = if dist > 0.0 { 1.0 } else if dist < 0.0 { -1.0 } else { return };
+        let lash = self.cfg.dec_backlash_arcsec.max(0.0) / self.cfg.scale();
+        if self.last_dec_sign != 0.0 && sign != self.last_dec_sign {
+            self.lash_left = lash;
+        }
+        self.last_dec_sign = sign;
+        let absorbed = dist.abs().min(self.lash_left);
+        self.lash_left -= absorbed;
+        self.pulsed.1 += dist - sign * absorbed;
     }
     /// The mount flipped over the pier: the picture turns by 180 degrees (the motions reverse).
     pub fn flip_pier(&mut self) {
@@ -621,5 +639,22 @@ mod tests {
     fn guiding_continues_after_a_flip_with_the_turned_over_calibration() {
         let g = run(true, true);
         assert!(g < 1.2, "guided across a flip {g}");
+    }
+    #[test]
+    fn dec_backlash_is_off_by_default_and_eats_the_first_travel_after_a_reversal() {
+        let mut off = SimGuideCamera::new(SimGuideConfig::perfect());
+        off.pulse_dec(1000.0);
+        off.pulse_dec(-1000.0);
+        assert!(off.truth().len() < 1e-9, "no lash: out and back is zero");
+        let cfg = SimGuideConfig { dec_backlash_arcsec: 4.0, ..SimGuideConfig::perfect() };
+        let lash_px = 4.0 / cfg.scale();
+        let mut on = SimGuideCamera::new(cfg);
+        let rate = on.pulse_rates_px_s().1;
+        on.pulse_dec(1000.0);
+        assert!((on.truth().len() - (rate - lash_px)).abs() < 1e-9, "the first pulse takes up the lash too");
+        on.pulse_dec(1000.0);
+        assert!((on.truth().len() - (2.0 * rate - lash_px)).abs() < 1e-9, "the same direction loses nothing more");
+        on.pulse_dec(-1000.0);
+        assert!((on.truth().len() - rate).abs() < 1e-9, "a reversal loses the lash again");
     }
 }
