@@ -37,3 +37,14 @@ test('a recording is found in the library and the viewer says what is in it', as
   await expect(panel(page, 'storage').getByLabel('Save to')).toBeVisible()
   expect((await overflowing(page)).filter((o) => !o.clippedBy)).toEqual([])
 })
+
+test('Storage on the deep-sky screen counts frames of the current exposure, never minutes of video at the live view\'s rate', async ({ page }, info) => {
+  test.skip(info.project.name.includes('phone'), 'a phone reads the free space only')
+  await page.request.post('/api/camera/open', { data: { driver: 'simulator', id: 'sim_cooled' } })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/#/review')
+  const s = panel(page, 'storage')
+  await expect(s.getByTestId('storage-frames-left')).toContainText(/more frames? of .* of exposure/)
+  await expect(s).not.toContainText('fps')
+  await expect(s).not.toContainText('of recording')
+})
