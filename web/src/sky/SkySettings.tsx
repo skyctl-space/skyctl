@@ -4,6 +4,7 @@ import type { Ctx } from '../boxsettings/registry'
 import { Segmented } from '../components/ui'
 import { locate } from './skyviewAssets'
 import { readSlowSetting, SlowSetting, writeSlowSetting } from './jitProbe'
+import { readStarDensity, StarDensity, writeStarDensity } from './starDensity'
 
 /**
  * Settings > Sky (milestone I6): the place the sky uses (it lives in Site and clock: one row that goes there), and the credits of the data the map draws,
@@ -39,8 +40,15 @@ export function SkyPage({ c }: { c: Ctx }) {
   const site = c.status?.site
   const credits = useCredits()
   const [slow, setSlow] = useState<SlowSetting>(readSlowSetting)
+  const [density, setDensity] = useState<StarDensity>(readStarDensity)
   return (
     <div data-testid="sky-settings">
+      <section aria-labelledby="ss-density" data-testid="sky-density-setting">
+        <h2 className="subhead" id="ss-density">{t('settings.sky_density_title')}</h2>
+        <p className="hint-text">{t('settings.sky_density_hint')}</p>
+        <Segmented<StarDensity> label={t('settings.sky_density_title')} value={density} onChange={(v) => { setDensity(v); writeStarDensity(v) }}
+          options={[{ id: 'fewer', label: t('settings.sky_density_fewer') }, { id: 'standard', label: t('settings.sky_density_standard') }, { id: 'more', label: t('settings.sky_density_more') }]} />
+      </section>
       <section aria-labelledby="ss-slow" data-testid="sky-slow-setting">
         <h2 className="subhead" id="ss-slow">{t('settings.sky_slow_title')}</h2>
         <p className="hint-text">{t('settings.sky_slow_hint')}</p>

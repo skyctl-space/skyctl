@@ -53,11 +53,11 @@ export function viewDefs(view: ViewId, defs: LayerDef[], slow = false): LayerDef
 
 /** The layers to hand the component: the profile's changes with the person's on top. */
 export type SlowMode = 'off' | 'on' | 'back'
-export function viewLayers(view: ViewId, choice: Record<string, boolean>, slow: SlowMode = 'off'): Record<string, boolean | number | null> {
+export function viewLayers(view: ViewId, choice: Record<string, boolean>, slow: SlowMode = 'off', starOffset?: number): Record<string, boolean | number | null> {
   const own = VIEWS[view].layers
   // 'back': slow mode was on and is not now. The component merges what it is given, so what slow mode switched off is named again, at the profile's value (else the component's default, on)
   const back = slow === 'back' ? Object.fromEntries(Object.keys(SLOW_LAYERS).map((id) => [id, own[id] ?? true])) : {}
-  return { ...own, ...back, ...(slow === 'on' ? SLOW_LAYERS : {}), ...choice, ...(slow === 'on' ? { mag_limit: SLOW_MAG_LIMIT } : slow === 'back' ? { mag_limit: null } : {}) }
+  return { ...own, ...back, ...(slow === 'on' ? SLOW_LAYERS : {}), ...choice, ...(slow === 'on' ? { mag_limit: SLOW_MAG_LIMIT } : slow === 'back' ? { mag_limit: null } : {}), ...(starOffset === undefined ? {} : { star_offset: starOffset }) }
 }
 
 /** Whether the framing rectangle can be dragged now (`Move frame` unlocked, and the numbers panel is there). */

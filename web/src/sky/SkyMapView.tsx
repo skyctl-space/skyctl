@@ -9,6 +9,7 @@ import { MapApi, MapList, MapState, SkyMap } from './SkyMap'
 import { TimeBar } from './TimeBar'
 import { VIEWS, ViewId, viewDefs, viewLayers } from './views'
 import { useSlowMode } from './jitProbe'
+import { useStarOffset } from './starDensity'
 
 /**
  * The map and its tools row (Layers, the time bar, the width label, zoom, Frame, re-centre), for every place the map is drawn (docs/project/deep-sky/sky-map.md).
@@ -80,6 +81,7 @@ export function SkyMapView({ view, status, theme, selectedId, onSelect, covered,
   const [widthBus] = useState(makeWidthBus)
   const [choice, setChoice] = useState<Record<string, boolean>>(() => layerStore.get())
   const { slow, setting } = useSlowMode()
+  const starOffset = useStarOffset()
   const [slowShut, setSlowShut] = useState(false) // the chip is closed for this visit; the mode stays
   const wasSlow = useRef(false)
   if (slow) wasSlow.current = true
@@ -105,7 +107,7 @@ export function SkyMapView({ view, status, theme, selectedId, onSelect, covered,
   const frameLabel = !actions ? t('sky.map.frame_phone') : !hasField ? t('sky.map.frame_needs') : framed ? t('sky.map.frame_back') : t('sky.map.frame')
   return (
     <>
-      <SkyMap status={status} theme={theme} selectedId={selectedId} covered={covered} layers={viewLayers(view, choice, slowMode)} timeOffset={timeOffset} onFramed={setFramed} apiRef={mapApi}
+      <SkyMap status={status} theme={theme} selectedId={selectedId} covered={covered} layers={viewLayers(view, choice, slowMode, starOffset)} timeOffset={timeOffset} onFramed={setFramed} apiRef={mapApi}
         onSuggest={suggest} onState={setMapState} onWidth={widthBus.emit} start={profile.start === 'framing' ? 'framing' : 'selected'} list={profile.planList ? list : null} />
       {slow && !slowShut && (
         <div className="sky-slow-chip" role="status" data-testid="sky-slow-chip">
