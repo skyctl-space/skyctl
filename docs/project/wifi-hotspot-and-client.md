@@ -1,6 +1,6 @@
 # Wi-Fi: a hotspot and a base-station connection at the same time
 
-- Status: design for the owner's review (nothing built). Decision record: [ADR 0081](../adr/0081-the-box-manages-its-wi-fi-through-a-root-helper-with-confirm-or-revert.md).
+- Status: design; the owner answered questions 1 to 10 on 2026-12-20 (section 12), 11 to 15 are still open. Nothing built. Decision record: [ADR 0081](../adr/0081-the-box-manages-its-wi-fi-through-a-root-helper-with-confirm-or-revert.md).
 - Date: 2026-12-20
 - Builds on: [ADR 0056](../adr/0056-box-level-settings-live-in-a-settings-modal-opened-from-the-header.md) (Settings modal), [ADR 0057](../adr/0057-the-box-never-depends-on-a-connected-client.md) (the box never depends on a client), [ADR 0064](../adr/0064-sessions-and-an-argon2id-password-replace-http-basic.md) to [ADR 0067](../adr/0067-the-audit-log.md) (password, roles, reset, audit), [ADR 0069](../adr/0069-remote-access-is-tailscale-only-through-a-loopback-listener-that-always-authenticates.md) (the root helper pattern), [ADR 0021](../adr/0021-use-profiles.md) (greyed with a reason, never hidden), [Field networking](../guide/hotspot.md) (`skyctl-hotspot` today).
 
@@ -85,7 +85,7 @@ sudo nmcli connection add type wifi ifname ap0 con-name <profile> autoconnect no
 sudo nmcli connection up <profile> ifname ap0
 ```
 
-   `ap0` came up with `10.42.0.1/24`; `wlan0` stayed on the home Wi-Fi on the same channel and kept its internet (ping). A harmless
+   `ap0` came up with `10.42.0.1/24` (that test used `ipv4.method shared`; the product does not, see 3.4 and the hardware rows); `wlan0` stayed on the home Wi-Fi on the same channel and kept its internet (ping). A harmless
    `dnsmasq` warning (`chown of PID file failed: CAP_CHOWN`) appeared. `ap0`'s MAC is a locally administered one, different from
    `wlan0`'s.
 
@@ -140,15 +140,31 @@ from the Pi's USB 3 ports and metal helps; USB 3 is a known source of 2.4 GHz no
 
 ### 3.4 NetworkManager details that matter
 
-- **Shared mode** (`ipv4.method shared`): NetworkManager gives the interface `10.42.x.1/24`, runs its own DHCP server and DNS forwarder
-  (a private `dnsmasq`, from `dnsmasq-base`) and sets up NAT. Two shared connections get different `x`; our profile therefore **pins
-  `ipv4.addresses 10.42.0.1/24`** so the hotspot's address never moves (the guide and the UI print it).
-- **NAT means internet for the phone** when the box has a base-station connection with internet (the box forwards). Useful (the phone
-  keeps internet over Wi-Fi) and a choice (Question 7).
+- **No routing on the box (the owner's decision of 2026-12-20).** A phone on the hotspot reaches the box and nothing else: not the
+  internet, not the home network. NetworkManager's shared mode (`ipv4.method shared`) cannot do that: it always turns forwarding on and
+  sets up NAT, and its own per-connection `ipv4.forwarding` switch (NetworkManager 1.54 and later; Debian 13 ships 1.52) is documented as
+  ignored for `shared`. A shared profile plus a firewall rule dropping the forwarded traffic would still hand the phone a default gateway
+  and DNS that lead nowhere. So the hotspot profile is **`ipv4.method manual`, `ipv4.addresses 10.42.0.1/24`, `ipv4.never-default yes`**
+  (`ipv6.method link-local`), and the helper runs **its own `dnsmasq`** for that interface only (the `dnsmasq` binary from
+  `dnsmasq-base`, already installed; a unit `skyctl-wifi-dhcp.service` started and stopped with the hotspot) with:
+  `interface=<hotspot interface>`, `bind-dynamic`, `port=0` (no DNS server at all), `dhcp-range=10.42.0.10,10.42.0.100,12h`,
+  `dhcp-option=3` and `dhcp-option=6` with no value (no router, no DNS server sent), `dhcp-authoritative`, a lease file under
+  `/run/skyctl-wifi/`. As a second line, while the hotspot is up the helper installs an `nftables` table of its own (`inet skyctl_wifi`)
+  that drops forwarded traffic into and out of the hotspot interface, so nothing else on the box (another shared connection, Tailscale,
+  a container runtime) that turns forwarding on can route the hotspot.
+- **What the phone does then.** With no router in its lease, an iPhone treats the Wi-Fi as local only and keeps using mobile data for
+  the internet (an empty router option is how accessories get that behaviour, per Apple's developer forum); it may show *No Internet
+  Connection* under the network name. Android may ask whether to stay connected to a network without internet. The hotspot card says
+  so, once, in words: "Phones on this hotspot reach only this box. Your phone keeps using mobile data for the internet and may say
+  *No Internet Connection* here: that is expected. If it asks, choose to stay connected." The box is reached at `http://10.42.0.1` (and
+  `<name>.local`, which mDNS resolves without a DNS server).
+- **The address is pinned** (`10.42.0.1/24`) so it never moves; the guide and the UI print it.
+- **Sharing the box's internet** with the hotspot is not offered in the first build; whether an Advanced switch (default off) comes
+  later is still open (section 12).
 - **Security**: `wifi-sec.key-mgmt wpa-psk` (WPA2-Personal) for the hotspot; `sae` (WPA3) is offered only where the radio lists SAE for AP
-  mode, and not in the first build (Question 9). `pmf optional`. No open hotspot (key-mgmt `none` is refused).
+  mode, and not in the first build (decision 9). `pmf optional`. No open hotspot (key-mgmt `none` is refused).
 - **Hidden SSID** (`802-11-wireless.hidden`) is not offered: it does not hide the network from anyone who looks, and makes joining from
-  an iPhone harder (Question 13).
+  an iPhone harder (open question 13).
 - **Country (regulatory domain)**: a fresh Pi has country `00` (`iw reg get`); Wi-Fi may be blocked (rfkill) until a country is set,
   and the allowed channels and AP use depend on it. The section shows the country and sets it through the helper (Raspberry Pi OS:
   `raspi-config nonint do_wifi_country <CC>`; elsewhere `iw reg set` plus the distribution's persistent setting); the hotspot is greyed
@@ -204,7 +220,7 @@ first-run setup (ADR 0060), or the *Setup* group of closed rows on every tab and
 tonight's session, so by ADR 0056 it is a **Settings section**: `registerSection({ id: 'wifi', group: 'box', order: 25, scope: 'box',
 safeDuringRecording: true })`, deep link `#settings/wifi`. The *Setup* group on More gets one closed row, *Wi-Fi: Home network, hotspot
 off*, that opens it (`openSettings('wifi')`). The first-run setup gets nothing new now (the box is already reachable when the wizard
-runs); a later step *Field Wi-Fi* may be added there (Question 1).
+runs); a later step *Field Wi-Fi* may be added there (decision 1).
 
 ## 5. The Wi-Fi section
 
@@ -227,8 +243,8 @@ runs); a later step *Field Wi-Fi* may be added there (Question 1).
    - **When it starts**: *Only when I turn it on* / *At start-up* / *When no known Wi-Fi is found* (the rescue hotspot, see 6.4).
    - **On now**: [Turn on] with *for 30 min / 1 h / 4 h / until I turn it off*; when on: the countdown, [Extend 30 min], [Turn off].
    - In dual mode the duration defaults to *until I turn it off* (nothing to go back to); with switching, to 30 minutes.
-6. **Advanced** (closed): *Country* (regulatory domain), the confirm window (5 minutes; 2, 5 or 10), *Share the box's internet with the
-   hotspot* (Question 7), interface names and MACs, *Unblock radio* when rfkill blocks it.
+6. **Advanced** (closed): *Country* (regulatory domain), the confirm window (5 minutes; 2, 5 or 10), interface names and MACs,
+   *Unblock radio* when rfkill blocks it.
 
 Every change is a draft until **Apply**. Apply opens a short sheet that says what will change and, when the change cuts the path this
 page uses, **where to find the box afterwards** ("Join *SkyCtl-xxxx* and open `http://10.42.0.1`", or "Join *your phone's hotspot* and
@@ -252,10 +268,10 @@ open `http://<the fixed address>`"), computed by the server from the plan. Then 
 | No Wi-Fi radio | Radios, Network connection, Hotspot | "This computer has no Wi-Fi radio." Addresses still listed |
 | NetworkManager absent or not managing Wi-Fi | every change | "SkyCtl changes Wi-Fi through NetworkManager, which does not manage it on this computer." |
 | A profile made by netplan or living in `/run` | that profile's fields | "Made by netplan: change it there." |
-| Helper or its polkit rule missing (a hand install) | every change | "The package's Wi-Fi helper is missing." plus the `sudo skyctl-hotspot` lines to copy |
+| Helper or its polkit rule missing (a hand install) | every change | "The package's Wi-Fi helper is missing: reinstall the package." |
 | Not signed in as Admin (a password is set) | every change, Show password | "Admin only: sign in with the password." |
 | A trial is pending | every change but Keep and Go back | "Keep or go back first." |
-| A recording runs | Apply, Change network, Turn on | "Would change the network during the recording; you can do it when it ends." Keep, Go back, Turn off and Extend stay (Question 5) |
+| A recording runs | Apply, Change network, Turn on | "Would change the network during the recording; you can do it when it ends." Keep, Go back, Turn off and Extend stay (decision 5) |
 | Country not set | Hotspot (all of it) | "Set the country first (Advanced): the radio may not transmit as a hotspot until then." |
 | Radio without AP mode | its *Host the hotspot* | "This radio's driver does not offer access point mode." |
 | Not a Raspberry Pi | *Both* and two-radio dual mode | "Both at once is offered on a Raspberry Pi only." |
@@ -282,7 +298,7 @@ open `http://<the fixed address>`"), computed by the server from the plan. Then 
    trial rule, the dual-mode capability), writes the request for the helper and starts `skyctl-wifi@apply.service`.
 2. The helper (root) validates it again, **copies the keyfiles it will touch** to `/var/lib/skyctl/wifi/lkg/` (root, 0600) and records
    the active connection per radio: that is the *last known good* (LKG). It **schedules the way back first** (`systemd-run
-   --on-active=<N>m --unit=skyctl-wifi-revert ... revert`), as `skyctl-hotspot up` does today, then writes the trial state (id, boot id,
+   --on-active=<N>m --unit=skyctl-wifi-revert ... revert`), as the old `skyctl-hotspot up` did, then writes the trial state (id, boot id,
    monotonic deadline, the summary), and only then changes the profiles and activates them. New profiles are written with
    `autoconnect no` during the trial.
 3. The server reads the trial state and reports it (`GET /api/wifi`, `status.wifi.trial`): the status-bar message and the section's bar.
@@ -313,12 +329,14 @@ power cut (the same concern as PR #834's Q8).
 
 - **The lock-out rule**: the server and the helper refuse a plan after which the box would have no way in: no client connection
   configured to join automatically, no hotspot that starts by itself, and no Ethernet link (409 `error.wifi.would_lock_out`).
-- **The rescue hotspot** (default on once a hotspot profile exists; Question 3): `skyctl-wifi-boot.service` has a second step after
+- **The rescue hotspot** (on by default once a hotspot profile exists; decision 3): `skyctl-wifi-boot.service` has a second step after
   NetworkManager is up: if no Wi-Fi or Ethernet connection is active after 90 s, it starts the hotspot for 30 minutes, then lets the
   radio try the known networks again, and repeats. In dual mode the hotspot simply starts with the box.
 - **The person connected through the radio being changed** is told before Apply (5.1) where to find the box, and the window gives them
   time to get there and press Keep; if they cannot, the box goes back.
-- `sudo skyctl-hotspot down` and `sudo skyctl-hotspot revert` over ssh or the console always work; a reboot during a trial goes back (6.3).
+- Over ssh or the console, `sudo systemctl start skyctl-wifi@revert.service` goes back to the last known good and
+  `sudo systemctl start skyctl-wifi@hotspot-off.service` turns the hotspot off (the helper's own units, no new program); a reboot during
+  a trial goes back (6.3). Plain `nmcli` still works too, and the helper takes NetworkManager's live state as the truth at its next read.
 
 ## 7. Server routes
 
@@ -385,16 +403,25 @@ bar can show the countdown; the status golden changes in the server PR.
   interface add ap0 type __ap`); wait until NetworkManager lists `ap0` as `disconnected` (up to 10 s); write or update the hotspot
   profile on `ap0` with `band` and `channel` set to the client's; `nmcli connection up <profile> ifname ap0`; then watch: the client's
   channel changing (restart the hotspot on the new one, or keep it down with the reason) and `ap0` vanishing (recreate it, a few times an
-  hour at most). Without dual mode the hotspot profile stays on the radio itself (`mode ap`, `band bg`, `shared`), as today.
+  hour at most). Without dual mode the hotspot profile sits on the radio itself (`mode ap`, `band bg`, the no-routing setup of 3.4).
 - **Reads need no root**: the app runs `nmcli -t` (no `-s`), `iw`, `ip -j`, `rfkill -J` and reads `/run/skyctl-wifi/state.json` itself.
 
-**What `skyctl-hotspot` becomes.** It stays as the field CLI with the same commands and flags (`status`, `create`, `up --minutes N
---keep --yes`, `down`, `--iface`, `--dry-run`), plus `revert`, and becomes a thin shell wrapper around `skyctl-wifi-helper`'s CLI mode
-(run as root by `sudo`). Reason: two programs keeping their own idea of "the previous network" (today's `hotspot.previous`) would fight
-the boot check and the LKG; one implementation of the profile writing, the timers and the way back means the UI and an ssh session see
-and undo each other's changes. The CLI keeps working with the app stopped. `--iface` is still accepted and mapped to the radio's id; the
-old `hotspot.previous` is read once as an LKG when no LKG exists, then removed. The existing hotspot profile (`SkyCtl-hotspot`) is
-adopted as the hotspot (its name and password kept), bound to its radio's MAC on the first change.
+**`skyctl-hotspot` is retired (the owner's decision of 2026-12-20).** The helper, the API and the Settings section replace it. The
+plan:
+
+- It stays in the package until the release that ships the Settings section, and is removed in that same release, never before (a
+  box must always have a way to run its hotspot): `packaging/skyctl-hotspot` and its install line in `crates/server/Cargo.toml` (the
+  package's asset list) go; the postinst leaves no `/usr/bin/skyctl-hotspot` behind; `docs/reference/configuration.md`, the hardware
+  checklist's hotspot rows, `docs/guide/install.md` and `docs/guide/hotspot.md` are rewritten for the section (the guide keeps its
+  name and place, *Field networking*, and its links from `getting-started.md`, `phone-setup.md`, `pi-setup.md` and `features.md` stay
+  valid); ADR 0010's mention is history and stays.
+- **Profiles made by the old command keep working**: on its first read the helper finds an existing access-point profile (the one
+  `skyctl-hotspot create` made, `SkyCtl-hotspot`, or the one an older version made under the product's old name) and the section
+  offers *Use this hotspot* (Admin), which adopts it as the hotspot with its network name and password unchanged (a phone that saved it
+  keeps joining), binds it to its radio, and converts it from `shared` to the no-routing setup of 3.4 through a normal confirm window.
+  The old `hotspot.previous` file is read once as a last known good when none exists, then removed.
+- **Over ssh a field user types** the helper's units through `systemctl` (6.4) or plain `nmcli`; a small `skyctl-wifi` command over the
+  helper is **not** approved and is listed as an open question (section 12).
 
 ## 9. Testing plan
 
@@ -405,8 +432,8 @@ adopted as the hotspot (its name and password kept), bound to its radio's MAC on
   and another boot id, the rescue step, the lock-out rule, `ap0` created on the right `phy` and recreated once after it vanishes,
   adoption of `hotspot.previous` and of the old profile.
 - **Packaging**: `scripts/test-skyctl-wifi.sh` (like `test-skyctl-remote.sh`): the template refuses unknown instances, the polkit rule
-  names only the listed units and the service account, `skyctl-hotspot --dry-run` prints the helper calls; the postinst test checks the
-  boot unit is enabled. Added to the docs and scripts CI job and to `scripts/ci-scope.sh`'s packaging pattern.
+  names only the listed units and the service account; the postinst test checks the boot unit is enabled and, in the release that
+  retires it, that no `skyctl-hotspot` is left. Added to the docs and scripts CI job and to `scripts/ci-scope.sh`'s packaging pattern.
 - **Server (Rust)**: a `WifiBackend` trait with the real backend (programs found on a `PATH` carried by `Env`, as in
   `remote/helper.rs`) and a simulator backend. Route tests with fake programs: no secret in any answer (a test greps every answer, log
   line, journal event and audit record for the test password), the roles (a Device gets 403 on every `security` route), the recording
@@ -429,6 +456,7 @@ adopted as the hotspot (its name and password kept), bound to its radio's MAC on
 - [ ] Pi with two radios (built-in + MT7612U dongle on a black USB 2 port): built-in joins home, dongle hosts the hotspot, a night; no drop in `dmesg`.
 - [ ] Swap the dongle to another port and reboot: the roles follow the radios (by permanent MAC), not `wlan0`/`wlan1`. Unplug it while it hosts the hotspot: the section says so; plug it back: the hotspot returns.
 - [ ] Confirm window: apply a change that cuts the page's path, do not press Keep: the box goes back within the window plus 30 s. Again, and pull the power during the window: after the reboot the box is on the old settings and the page says it went back.
+- [ ] No routing: an iPhone and an Android phone on the hotspot get `10.42.0.x` with no router and no DNS, open `http://10.42.0.1` and `<name>.local`, keep their mobile data for the internet, and reach nothing else (`ping` to the home router and to the internet fail from a laptop on the hotspot); same-radio dual mode works with our `dnsmasq` as it did with `shared`.
 - [ ] Rescue hotspot: power the box where no known network exists: the hotspot appears within 2 minutes.
 - [ ] iPhone Personal Hotspot: join it from the box, press *Always use this address here*, reboot: the box comes back on the same address and the iPhone and an iPad on that hotspot reach it by that address.
 - [ ] mDNS on two interfaces: from a phone on the hotspot `<name>.local` resolves to `10.42.0.1`, from a laptop at home to the home address (avahi answers per interface).
@@ -443,7 +471,7 @@ None touches `crates/server/src/engine*` (ADR 0068's window is respected: Wi-Fi 
 1. **Helper crate and its tests**: `crates/wifi-helper/` (new). No packaging yet.
 2. **Packaging**: `packaging/skyctl-wifi@.service`, `packaging/skyctl-wifi-boot.service`, a `tmpfiles.d` line, the polkit rule in
    `packaging/skyctl-user` (`write_polkit_rules`), `packaging/postinst` (enable the boot unit), `scripts/build-deb.sh` (install the
-   helper, `Depends: iw`), `packaging/skyctl-hotspot` (the wrapper), `scripts/test-skyctl-wifi.sh`, `.github/workflows/ci.yml` (one line
+   helper, `Depends: iw`), `packaging/skyctl-wifi-dhcp.service`, `scripts/test-skyctl-wifi.sh`, `.github/workflows/ci.yml` (one line
    in the docs and scripts job), `scripts/ci-scope.sh` and its tests, `docs/guide/hotspot.md` (the CLI's `revert`, dual mode, the rescue).
 3. **Server**: `crates/server/src/wifi/` (`mod.rs`, `read.rs`, `helper.rs`, `sim.rs`, `routes.rs`, `tests.rs`), the router wiring,
    `crates/server/data/api-routes.json`, `docs/reference/openapi.json`, `crates/server/data/messages.en.json`, the audit kinds, the
@@ -468,35 +496,44 @@ None touches `crates/server/src/engine*` (ADR 0068's window is respected: Wi-Fi 
   `/etc/NetworkManager/system-connections`; anything else is read-only with its reason.
 - **A fixed address chosen badly** can hide the box; mitigated by duplicate-address detection, the confirm window and the rescue hotspot.
 - **iOS changes** to Personal Hotspot can change what works; the fixed address is the robust path.
-- **NAT forwarding** lets hotspot clients reach the home network through the box (Question 7).
+- **No routing** means a phone on the hotspot has no internet through it; the page explains it, and a phone that drops a Wi-Fi
+  without internet (some Android versions, if the person declines to stay connected) loses the box: a hardware row.
+- **Our own `dnsmasq`** for the hotspot replaces NetworkManager's: one more unit to keep right (lease file, interface coming and going).
 
-## 12. Questions for the owner
+## 12. Decisions and open questions
 
-1. **Where does Wi-Fi live?** Recommended: a *Wi-Fi* section in Settings (the gear, ADR 0056) and one row in More's *Setup* group that
-   opens it; nothing in the first-run setup yet. Default: that.
-2. **Dual mode on one radio or on two?** On a Pi both are offered when the check passes; recommended default for a Pi with a dongle:
-   the dongle hosts the hotspot (keeps the built-in chip for the client and the mount's Bluetooth). Default: that.
-3. **The rescue hotspot** (start the hotspot when no known Wi-Fi is found 90 s after start-up): recommended on by default once a hotspot
-   exists. Default: on.
-4. **The confirm window**: 5 minutes, with 2 and 10 under Advanced. Default: 5.
-5. **During a recording**: refuse Apply, Change network and Turn on; allow Keep, Go back, Turn off and Extend. Recommended (the
-   recording does not depend on Wi-Fi, but the built-in radio shares its chip with the mount's Bluetooth). Default: that.
-6. **Who may change Wi-Fi**: Admin only (the `security` tag) for every change and for showing the hotspot password. Default: Admin.
-7. **Internet for the phone through the box** (shared mode forwards by default, so a phone on the hotspot also reaches the home network
-   and the internet through the box): recommended allow (NetworkManager's default; iPhones stay on a Wi-Fi with internet more willingly).
-   Default: allow, with a switch under Advanced.
-8. **Hotspot band**: 2.4 GHz by default for range; 5 GHz on a radio and country that allow it; in same-radio mode it follows the
-   network. Default: 2.4 GHz.
-9. **WPA3**: WPA2 only in the first build; WPA3 later where the radio lists it for AP mode. Default: WPA2.
-10. **`skyctl-hotspot`**: keep it as the field CLI over the same helper (recommended), or retire it. Default: keep.
+### Decided by the owner (2026-12-20)
+
+1. **Where**: a *Wi-Fi* section in Settings (the gear, ADR 0056) and one row in More's *Setup* group that opens it; nothing in the
+   first-run setup yet.
+2. **With a dongle on a Pi, the dongle hosts the hotspot** by default (the built-in chip keeps the client and the mount's Bluetooth).
+3. **The rescue hotspot is on by default** once a hotspot exists: it starts when no connection is up 90 s after boot.
+4. **The confirm window is 5 minutes** (2 and 10 under Advanced).
+5. **During a recording** every Wi-Fi change is refused except *Keep*, *Go back*, *Turn off* and *Extend*.
+6. **Admin only** for every change and for showing the hotspot password.
+7. **No routing on the box**: a phone on the hotspot reaches only the box, not the internet and not the home network (no gateway and no
+   DNS in its lease, our own `dnsmasq`, forwarding dropped; 3.4). The page explains the phone's *No Internet Connection*.
+8. **The hotspot is 2.4 GHz by default**; 5 GHz on a radio and country that allow it; in same-radio dual mode it follows the network.
+9. **WPA2 only** in the first build.
+10. **`skyctl-hotspot` is retired**: removed in the release that ships the section (section 8); its profiles keep working through
+    *Use this hotspot*.
+
+### Still open (recommendation and default in each)
+
 11. **A dongle for the two-radio trial**: an MT7612U adapter (for example the ALFA AWUS036ACM); an MT7610U (AWUS036ACHM) for 2.4 GHz
-    range. No Realtek until a trial. Default: MT7612U.
-12. **Country** set from this section, and the hotspot greyed until it is set. Default: yes.
-13. **Hidden network name**: not offered. Default: not offered.
-14. **A fixed address**: offer *Always use this address here* (freeze what the network gave) and typed fields under it. Default: both.
+    range. No Realtek until a trial. Recommended and default: MT7612U.
+12. **Country** set from this section, and the hotspot greyed until it is set. Recommended and default: yes.
+13. **Hidden network name**: not offered. Recommended and default: not offered.
+14. **A fixed address**: offer *Always use this address here* (freeze what the network gave) and typed fields under it. Recommended
+    and default: both.
 15. **Same-radio dual mode and 5 GHz**: on the built-in radio the base station must be on 2.4 GHz or a non-DFS 5 GHz channel. Turning
     dual mode on ticks *Lock this network to 2.4 GHz* by default (the measured working setup; slower than 5 GHz but longer range).
-    Recommended: ticked by default, with the reason shown. Default: ticked.
+    Recommended and default: ticked, with the reason shown.
+16. **A command over ssh** after `skyctl-hotspot` is gone: recommended none (the helper's units through `sudo systemctl start
+    skyctl-wifi@<verb>.service`, documented in the guide, and plain `nmcli`); the alternative is a minimal `skyctl-wifi` command over
+    the helper. Default: none.
+17. **Sharing the box's internet with the hotspot later** (an Advanced switch, off by default, that would turn routing on): recommended
+    not offered (it makes the box a router, against decision 7). Default: not offered.
 
 ## Sources
 
@@ -510,6 +547,10 @@ None touches `crates/server/src/engine*` (ADR 0068's window is respected: Wi-Fi 
   the NetworkManager feature request: https://gitlab.freedesktop.org/NetworkManager/NetworkManager/-/issues/989
 - In-kernel USB Wi-Fi drivers and AP mode by chipset (morrownr): https://github.com/morrownr/USB-WiFi/blob/main/home/USB_WiFi_Adapters_that_are_supported_with_Linux_in-kernel_drivers.md ;
   MT7612U: https://github.com/morrownr/7612u ; MT7921AU AP from 5.19: https://github.com/morrownr/USB-WiFi/discussions/88
+- NetworkManager 1.54's per-connection `ipv4.forwarding` (ignored for `shared`, which always forwards):
+  https://networkmanager.dev/blog/networkmanager-1-54/ , https://issues.redhat.com/browse/RHEL-89582
+- An empty router option makes an iPhone keep mobile data for the internet: https://developer.apple.com/forums/thread/692768 ; `dnsmasq`
+  sending no gateway (`dhcp-option=3` with no value): https://lists.thekelleys.org.uk/pipermail/dnsmasq-discuss/2023q1/016885.html
 - NetworkManager settings (`ipv4.method shared` gives 10.42.x.1/24, DHCP, DNS and NAT; `802-11-wireless.mac-address` matches the
   permanent MAC; `mode ap`; `band`; `hidden`; `key-mgmt` values incl. `sae`; `pmf`): https://networkmanager.dev/docs/api/latest/nm-settings-nmcli.html
 - Shared mode's 10.42.0.1 default and its `dnsmasq`: https://bugs.launchpad.net/ubuntu/+source/network-manager/+bug/1098362 ,

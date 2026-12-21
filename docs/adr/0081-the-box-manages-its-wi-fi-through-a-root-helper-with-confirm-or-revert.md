@@ -1,6 +1,6 @@
 # 0081. The box manages its Wi-Fi through a root helper, with confirm or revert, and a dual mode on the Raspberry Pi only
 
-- Status: Proposed (design only, nothing built; the owner answers the questions in the design first)
+- Status: Proposed (design only, nothing built; the owner decided questions 1 to 10 on 2026-12-20, 11 to 17 are open in the design)
 - Date: 2026-12-20
 - Related: [0056](0056-box-level-settings-live-in-a-settings-modal-opened-from-the-header.md) (the Settings modal), [0057](0057-the-box-never-depends-on-a-connected-client.md) (the box never depends on a client), [0064](0064-sessions-and-an-argon2id-password-replace-http-basic.md) to [0067](0067-the-audit-log.md) (password, roles, reset, audit), [0069](0069-remote-access-is-tailscale-only-through-a-loopback-listener-that-always-authenticates.md) (the root helper started through systemd and polkit), [0021](0021-use-profiles.md) (greyed with a reason)
 - Design: [docs/project/wifi-hotspot-and-client.md](../project/wifi-hotspot-and-client.md)
@@ -53,8 +53,16 @@ while the client kept its connection and internet; with the client on a 5 GHz ra
 7. **Radios are named by their permanent MAC**, never by `wlan0`/`wlan1`; every profile the helper writes is bound to it (the virtual
    `ap0` by the name the helper gave it on the right radio). Only keyfile profiles in `/etc/NetworkManager/system-connections` are
    changed; one made by netplan is shown read-only with its reason.
-8. **`skyctl-hotspot` stays** as the field command, with its commands and flags, as a thin wrapper over the same helper, so the app
-   and an ssh session share one last known good and one way back.
+8. **No routing on the box.** A phone on the hotspot reaches only the box. The hotspot profile is `ipv4.method manual` with
+   `10.42.0.1/24` and `never-default`, not NetworkManager's `shared` (which always forwards and NATs); the helper runs its own `dnsmasq`
+   for that interface with no DNS server, no router and no DNS in the lease, and drops forwarded traffic to and from the hotspot
+   interface in an `nftables` table of its own. An iPhone then keeps its mobile data for the internet; the page says it may show
+   *No Internet Connection*, and that this is expected.
+9. **`skyctl-hotspot` is retired**, removed in the release that ships the Settings section and not before. Access-point profiles it (or
+   an older version) made are adopted through *Use this hotspot*, keeping their network name and password. Over ssh the helper's own
+   units (`sudo systemctl start skyctl-wifi@revert.service`) and plain `nmcli` remain; a new command is not part of this decision.
+10. **Owner's choices** (2026-12-20): a dongle on a Pi hosts the hotspot by default; the rescue hotspot is on by default; the confirm
+   window is 5 minutes; the hotspot is 2.4 GHz and WPA2 only in the first build.
 
 ## Alternatives considered
 
@@ -70,12 +78,18 @@ while the client kept its connection and internet; with the client on a 5 GHz ra
   channel rule and greyed reasons serves the person without a dongle.
 - **Fixed addresses for known phone hotspots** (an iPhone `/28` written into the app): Apple does not document it; the box freezes the
   lease the network gave instead.
+- **NetworkManager's `shared` mode plus a firewall rule that drops forwarding**: no routing, but the phone would still be given a
+  gateway and a DNS server that lead nowhere, so it would try to use the hotspot for the internet; `ipv4.forwarding no` (NetworkManager
+  1.54) is ignored for `shared` and is not in Debian 13's 1.52 anyway.
+- **Keep `skyctl-hotspot` as a wrapper over the helper**: the owner chose one way to manage Wi-Fi, the Settings section.
 - **A wall-clock deadline for the revert**: a Pi without a clock battery may come back hours off after a power cut.
 
 ## Consequences
 
 - A person can switch networks, run a hotspot and fix an address from a phone without ssh, and a mistake undoes itself.
-- A new root binary, two units, a polkit rule, a boot unit and a package dependency on `iw` to build and test (fake `nmcli`/`iw` on
+- A phone on the hotspot has no internet through the box, by design; a phone that leaves a Wi-Fi without internet loses the box (a
+  hardware row).
+- A new root binary, three units (the helper, the boot check, the hotspot's DHCP), a polkit rule, a boot unit and a package dependency on `iw` to build and test (fake `nmcli`/`iw` on
   `PATH`, a simulator mode for the browser tests).
 - Same-radio dual mode depends on the base station's channel; the page must explain it in words, and channel changes briefly drop the
   hotspot's phones.
