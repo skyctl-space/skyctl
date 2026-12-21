@@ -18,7 +18,7 @@ interface SkyViewEl extends HTMLElement {
   density?: number
   dataSource: ((path: string) => Promise<ArrayBuffer>) | null
   viewMode: 'horizon' | 'sky'
-  layers: Record<string, boolean>
+  layers: Record<string, boolean | number | null>
   layerDefs: LayerDef[]
   bodies: unknown[] | null
   readonly packInfo: PackInfo | null
@@ -61,7 +61,7 @@ export type MapState = 'loading' | 'ready' | 'failed'
 const MIN_FOV = 0.5, MAX_FOV = 180
 
 /** Without a field (no optics, camera or frame) the component's own default box must not be drawn: the field layers go off. */
-const withField = (l: Record<string, boolean>, has: boolean) => (has ? l : { ...l, fov: false, fov_compass: false })
+const withField = (l: Record<string, boolean | number | null>, has: boolean) => (has ? l : { ...l, fov: false, fov_compass: false })
 
 const safe = <T,>(f: () => T): T | undefined => { try { return f() } catch (e) { console.warn('sky map:', (e as Error)?.message ?? e); return undefined } }
 
@@ -71,8 +71,8 @@ export function SkyMap({ status, theme, selectedId, covered, layers, timeOffset,
   theme: string
   selectedId: string | null
   covered: Covered
-  /** the person's layer changes (only what differs from the component's defaults) */
-  layers: Record<string, boolean>
+  /** the person's layer changes (only what differs from the component's defaults), and `mag_limit` (a number, or null for automatic) in slow mode */
+  layers: Record<string, boolean | number | null>
   /** seconds the map's time is from the box's clock (the time slider); 0 is live */
   timeOffset: number
   apiRef: MutableRefObject<MapApi | null>
