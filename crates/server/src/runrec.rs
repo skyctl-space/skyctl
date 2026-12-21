@@ -148,6 +148,9 @@ pub enum Why {
     ClockDoubtful,
     MountMustMove,
     RotatorMustMove,
+    /// S4: the mount (or the rotator) the run had is not connected after the devices had time to come up.
+    MountNotConnected,
+    RotatorNotConnected,
     /// S3 has not looked at the devices (that is the recovery prologue of S4): the mount and the rotator are taken as having to move.
     DevicesNotChecked,
 }
@@ -159,6 +162,8 @@ impl Why {
             Why::ClockDoubtful => "clock_doubtful",
             Why::MountMustMove => "mount_must_move",
             Why::RotatorMustMove => "rotator_must_move",
+            Why::MountNotConnected => "mount_not_connected",
+            Why::RotatorNotConnected => "rotator_not_connected",
             Why::DevicesNotChecked => "devices_not_checked",
         }
     }
@@ -178,7 +183,7 @@ pub enum Decision {
     Wait(Vec<Why>),
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Facts {
     /// The run's status from its journal: `running`, `paused`, `waiting_for_resume`, `stopped`, `ended`...
     pub status: String,
@@ -413,6 +418,8 @@ pub struct Recovered {
     pub decision: Decision,
     pub adopted: u32,
     pub left: u32,
+    /// Set when the decision waited only because the devices were not looked at: the prologue (`runcheck.rs`) takes it from here.
+    pub pending: Option<crate::runcheck::Pending>,
 }
 
 /// Reads the run that was not finished and decides. Sends nothing to a device. Writes (in this order, each synced): the frames the journal did not
@@ -455,7 +462,7 @@ pub fn recover(store: &RunStore, data_dir: &Path, boot: &Boot) -> Option<Recover
     if over {
         store.clear_active();
         let _ = store.prune(KEEP_RUNS, KEEP_BYTES);
-        return Some(Recovered { run_id, cause: "not_interrupted", decision: Decision::Over, adopted: 0, left: 0 });
+        return Some(Recovered { run_id, cause: "not_interrupted", decision: Decision::Over, adopted: 0, left: 0, pending: None });
     }
 
     // what was on the drive when the power went: the frames no line names
@@ -508,6 +515,10 @@ pub fn recover(store: &RunStore, data_dir: &Path, boot: &Boot) -> Option<Recover
         moves: vec![Why::DevicesNotChecked],
     };
     let decision = decide(&facts);
+    let pending = match &decision {
+        Decision::Wait(w) if w.contains(&Why::DevicesNotChecked) => Some(crate::runcheck::Pending { run_id: run_id.clone(), cause, gap_s: gap, facts: facts.clone() }),
+        _ => None,
+    };
     match &decision {
         Decision::Wait(w) => {
             let words: Vec<&str> = w.iter().map(|x| x.word()).collect();
@@ -531,7 +542,7 @@ pub fn recover(store: &RunStore, data_dir: &Path, boot: &Boot) -> Option<Recover
         store.clear_active();
         let _ = store.prune(KEEP_RUNS, KEEP_BYTES);
     }
-    Some(Recovered { run_id, cause, decision, adopted, left })
+    Some(Recovered { run_id, cause, decision, adopted, left, pending })
 }
 
 /// The box's own facts: the time, whether a time server set it (`timedatectl`), the boot id. Linux only; elsewhere the clock is not synced.
@@ -549,13 +560,12 @@ pub fn boot_now() -> Boot {
 }
 
 /// Called once when the server starts, after the leftovers of cut saves are swept and before the engine's first tick matters. Never fails the start.
-pub fn recover_at_start(state_dir: &Path, data_dir: &Path) {
+pub fn recover_at_start(state_dir: &Path, data_dir: &Path) -> Option<Recovered> {
     let store = RunStore::in_state_dir(state_dir);
     let boot = boot_now();
-    match recover(&store, data_dir, &boot) {
-        None => {}
-        Some(r) => log::warn!("a run was found at start: {} ({}): {:?}; {} frame(s) adopted, {} file(s) left and not counted", r.run_id, r.cause, r.decision, r.adopted, r.left),
-    }
+    let r = recover(&store, data_dir, &boot)?;
+    log::warn!("a run was found at start: {} ({}): {:?}; {} frame(s) adopted, {} file(s) left and not counted", r.run_id, r.cause, r.decision, r.adopted, r.left);
+    Some(r)
 }
 
 #[cfg(test)]

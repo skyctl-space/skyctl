@@ -664,5 +664,9 @@
   "error.calibration_failed_axis_ratio": "calibration failed: declination moved the picture {dec} px but right ascension only {ra} px for the same pulse, which a mount cannot do, so the tracker did not follow one feature while the mount moved. The mount was stopped and {noun_the} was brought back. Put the tracker on a crater or a sharp feature (Anchor, near the middle of the picture) instead of an edge and try again. The calibration in use, if any, was kept.",
   "notice.calibration_retry_residual": "The target did not come back to where it started after the calibration moves (the picture drifted, or the tracker did not hold the same feature): trying again with a longer move ({secs} s per axis, about {predicted} px; attempt {attempt} of {total}).",
   "notice.calibration_retry": "The picture moved too little for a sure calibration: trying again with a longer move ({secs} s per axis, about {predicted} px; attempt {attempt} of {total}).",
-  "notice.calibration_no_longer_move": "The calibration move is not made longer: the picture already moved {moved} px and a calibration may take {noun_the} {limit} px at most. Frame more of the limb or a crater instead."
+  "notice.calibration_no_longer_move": "The calibration move is not made longer: the picture already moved {moved} px and a calibration may take {noun_the} {limit} px at most. Frame more of the limb or a crater instead.",
+  "run.recovery.checking": "The box restarted ({cause}). Checking before going on.",
+  "run.recovery.waiting": "Waiting for you: the mount must move.",
+  "run.recovery.waiting_for": "Waiting for: {what}.",
+  "run.recovery.no_executor": "Nothing has to move, but this version of the box cannot carry the run on by itself yet."
 }

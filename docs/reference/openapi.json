@@ -912,6 +912,29 @@
         ],
         "type": "object"
       },
+      "Check": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "reason": {
+            "description": "The word for why, when it is not passed: `parked`, `at_home`, `not_tracking`, `moving`, `flip_due`, `not_connected`, `off_angle`, `cooling`...",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "state": {
+            "description": "`passed`, `failed`, `waiting` (goes on by itself) or `not_applicable`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "state"
+        ],
+        "type": "object"
+      },
       "ChoiceDesc": {
         "description": "A choice from a short list that a camera offers (the screen shows a labelled select): the first of them is the read mode. `label` is the English name of the setting (the page has its own text by `control.<id>`); the options are the driver's own words.",
         "properties": {
@@ -1063,6 +1086,25 @@
           "min",
           "step",
           "value"
+        ],
+        "type": "object"
+      },
+      "CoolerProgress": {
+        "properties": {
+          "target_c": {
+            "format": "double",
+            "type": "number"
+          },
+          "temp_c": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "target_c"
         ],
         "type": "object"
       },
@@ -4277,6 +4319,79 @@
         ],
         "type": "object"
       },
+      "RunRecovery": {
+        "properties": {
+          "cause": {
+            "type": "string"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/Check"
+            },
+            "type": "array"
+          },
+          "cooler": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoolerProgress"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the cooler was asked and where it is, while the run cools."
+          },
+          "gap_s": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "headline": {
+            "type": "string"
+          },
+          "headline_key": {
+            "type": "string"
+          },
+          "headline_params": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "phase": {
+            "description": "`checking`, `waiting_for_resume` (something has to move), `waiting_for` (something goes on by itself), `no_executor` (nothing has to move, this build cannot carry the run on yet).",
+            "type": "string"
+          },
+          "run_id": {
+            "type": "string"
+          },
+          "waiting_for": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "will_move": {
+            "description": "The `Why` words of what has to move, in order: `mount_must_move`, `rotator_must_move`, `mount_not_connected`...",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "cause",
+          "checks",
+          "headline",
+          "headline_key",
+          "headline_params",
+          "phase",
+          "run_id",
+          "waiting_for",
+          "will_move"
+        ],
+        "type": "object"
+      },
       "SdkProblem": {
         "description": "One camera that is on the USB bus and cannot be used for want of its vendor library.",
         "properties": {
@@ -5285,6 +5400,17 @@
               }
             ],
             "description": "The rotator (camera angle adjuster), when one is open."
+          },
+          "run_recovery": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunRecovery"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the box found and did after a restart that cut a deep-sky run (`runcheck.rs`); absent when no run was interrupted."
           },
           "seq": {
             "format": "uint64",

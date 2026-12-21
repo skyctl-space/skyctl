@@ -197,6 +197,8 @@ pub struct Night {
     /// Where the run journals live (`nightrun.rs`); set at start by main. None: no journal.
     pub(crate) runs: Mutex<Option<crate::nightrun::RunsDirs>>,
     pub(crate) log: Mutex<Option<crate::runrec::RunLog>>,
+    /// What the recovery prologue found after a restart (`runcheck.rs`); shown as `status.run_recovery`.
+    pub(crate) recovery: Mutex<Option<crate::runcheck::RunRecovery>>,
 }
 
 impl Night {
@@ -219,6 +221,7 @@ pub fn stamp(s: &mut crate::status::Status, n: &Night) {
     s.filter_plan = n.plan_status();
     s.recentre = n.recentre.lock().unwrap_or_else(|e| e.into_inner()).clone();
     s.star_focus = n.focus.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    s.run_recovery = n.recovery.lock().unwrap_or_else(|e| e.into_inner()).clone();
 }
 
 pub(crate) fn unix_now() -> f64 {
@@ -655,7 +658,7 @@ pub async fn run(engine: Handle, night: Arc<Night>, req: PlanRequest, flat: Flat
     if let Some(m) = &mark {
         let _ = skyctl_access::store::write_durable(m, &m.with_extension("run.tmp"), b"night\n");
     }
-    crate::nightrun::begin(&night, &req, &flat);
+    crate::nightrun::begin(&night, &req, &flat, &engine.status_now());
     run_plan(engine, night.clone(), req, flat, reach).await;
     crate::nightrun::finish(&night);
     if let Some(m) = &mark { let _ = std::fs::remove_file(m); }

@@ -1153,6 +1153,9 @@ pub struct Status {
     /// The filter plan of the night (`POST /api/night/plan`): the step it is in and how far it is. Set by the HTTP side.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub filter_plan: Option<crate::night::PlanStatus>,
+    /// What the box found and did after a restart that cut a deep-sky run (`runcheck.rs`); absent when no run was interrupted.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub run_recovery: Option<crate::runcheck::RunRecovery>,
     /// The re-centre loop on a catalogue object (`POST /api/night/recentre`): where it is and the offsets it measured. Set by the HTTP side.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recentre: Option<crate::recentre::RecentreStatus>,
@@ -1252,6 +1255,7 @@ impl Default for Status {
             access: None,
             pairing: None,
             filter_plan: None,
+            run_recovery: None,
             recentre: None,
             star_focus: None,
             wifi: None,
