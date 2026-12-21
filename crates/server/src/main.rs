@@ -90,6 +90,7 @@ mod skystoreapi;
 mod skytonight;
 mod gotoapi;
 mod night;
+mod mountwatch;
 mod nightnodes;
 mod starhfr;
 mod starfocus;

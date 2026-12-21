@@ -4767,6 +4767,7 @@
   "srv.run.imaging": "Taking the frames of {target}",
   "srv.run.lost_track": "The run lost track of its target and stopped",
   "srv.run.recovery.checking": "The box restarted ({cause}). Checking before going on.",
+  "srv.run.recovery.mount_fault": "The mount did not do what it was told ({why}). Only stops were sent. Look at it, then Resume.",
   "srv.run.recovery.no_executor": "Nothing has to move, but this version of the box cannot carry the run on by itself yet.",
   "srv.run.recovery.waiting": "Waiting for you: the mount must move.",
   "srv.run.recovery.waiting_for": "Waiting for: {what}.",

@@ -333,6 +333,10 @@ pub(crate) fn sky_now(st: &crate::status::Status) -> (Option<f64>, Option<f64>) 
 /// by the clock does not trigger it, so the hardware checklist says to use the cooler and Home here and the power-off switch for the last frames.)
 /// `then` left out (or `tracking_off`) switches tracking off and moves nothing (decided 2026-12-21, question 5); `none` leaves the mount as it is.
 pub(crate) async fn after(engine: &Handle, night: &Night, req: &PlanRequest) {
+    // a target of a plan run (`planrun.rs`): the run's own End area runs once, when the whole run is over, never at the end of each target
+    if night.hold.load(Ordering::Relaxed) {
+        return;
+    }
     end_area(engine, night, req, End::Normal).await
 }
 

@@ -322,6 +322,27 @@ fn params_of(params: &[(&str, String)]) -> Map<String, Value> {
     params.iter().map(|(k, v)| (k.to_string(), Value::String(v.clone()))).collect()
 }
 
+/// What the page reads while a run waits after a mount fault (`planrun.rs`): the mount did not do what it was told, only stops were sent, and a person
+/// must look. `will_move` has `mount_must_move` (Resume sends the Go to again and asks the person to confirm) and one `end_<step>_not_done` word for each
+/// moving step of the End that was not done.
+pub fn fault_wait_view(run_id: &str, why: &str, will_move: Vec<String>) -> RunRecovery {
+    let p = [("why", why.to_string())];
+    RunRecovery {
+        run_id: run_id.to_string(),
+        phase: "waiting_for_resume",
+        cause: "mount_fault".to_string(),
+        gap_s: None,
+        headline: crate::msg::keyed("run.recovery.mount_fault", &[("why", why.to_string())]),
+        headline_key: "run.recovery.mount_fault".to_string(),
+        headline_params: params_of(&p),
+        checks: vec![],
+        will_move,
+        waiting_for: vec![],
+        cooler: None,
+        grace_until_unix: None,
+    }
+}
+
 pub fn view(run_id: &str, cause: &str, gap_s: Option<f64>, a: Option<&Assessment>, dev: &DeviceFacts, run: &RunFacts) -> RunRecovery {
     // each call names its key as a literal (the catalog test reads them)
     let (phase, headline, headline_key, params): (&'static str, String, &str, Vec<(&str, String)>) = match a {

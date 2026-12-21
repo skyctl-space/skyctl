@@ -153,6 +153,9 @@ pub enum Why {
     RotatorNotConnected,
     /// S3 has not looked at the devices (that is the recovery prologue of S4): the mount and the rotator are taken as having to move.
     DevicesNotChecked,
+    /// A mount fault (`night::raise_mount_fault`) was journaled and no Resume has followed: only a person who has looked takes the run up again
+    /// (error-handling.md, question 3). Nothing carries on by itself.
+    MountFault,
 }
 
 impl Why {
@@ -165,6 +168,7 @@ impl Why {
             Why::MountNotConnected => "mount_not_connected",
             Why::RotatorNotConnected => "rotator_not_connected",
             Why::DevicesNotChecked => "devices_not_checked",
+            Why::MountFault => "mount_fault",
         }
     }
 }
@@ -219,6 +223,20 @@ pub fn decide(f: &Facts) -> Decision {
     } else {
         Decision::Wait(f.moves.clone())
     }
+}
+
+/// The reason of a mount fault the journal holds that no Resume has answered (`mount_fault` line, then nothing named `resumed`). A run with one never
+/// carries on by itself, wherever the cut fell: before the `recovery_wait` line that follows it, or after.
+pub fn unresolved_mount_fault(entries: &[Entry]) -> Option<String> {
+    let mut why = None;
+    for e in entries {
+        match e.k.as_str() {
+            "mount_fault" => why = Some(e.fields.get("why").and_then(Value::as_str).unwrap_or("mount_fault").to_string()),
+            "resumed" => why = None,
+            _ => {}
+        }
+    }
+    why
 }
 
 /// The clock may be used when the box's time is not before the run's last line and either a time server set it or the gap is short (a real-time
@@ -459,6 +477,16 @@ impl RunLog {
         }
     }
 
+    /// The run stops here and waits for a person (`recovery_wait`, status `waiting_for_resume`): the journal is closed and the run stays ACTIVE, so that
+    /// `POST /api/run/{id}/resume` finds it. `why` are the words of the reasons, `end_not_done` the End's moving steps that were NOT done.
+    pub fn wait_for_resume(&mut self, why: &[&str], end_not_done: &[&str]) {
+        crash_point!(points::WAIT_BEFORE_LINE);
+        self.put("recovery_wait", fields(json!({"why": why, "waiting_for": [], "end_not_done": end_not_done})), Sync::Now);
+        crash_point!(points::WAIT_AFTER_LINE);
+        self.snapshot();
+        self.journal = None;
+    }
+
     /// The run is over: `ended` or `stopped_by_user`, `active` cleared, then the oldest finished runs are pruned (the one place that does).
     pub fn finish(&mut self, kind: &str, reason: &str) {
         self.put(kind, fields(json!({"reason": reason})), Sync::Now);
@@ -584,7 +612,10 @@ pub fn recover(store: &RunStore, data_dir: &Path, boot: &Boot) -> Option<Recover
         resumes_without_frame: resumes_without_frame(&entries),
         moves: vec![Why::DevicesNotChecked],
     };
-    let decision = decide(&facts);
+    let mut decision = decide(&facts);
+    if matches!(decision, Decision::CarryOn | Decision::Wait(_)) && unresolved_mount_fault(&entries).is_some() {
+        decision = Decision::Wait(vec![Why::MountFault]);
+    }
     let pending = match &decision {
         Decision::Wait(w) if w.contains(&Why::DevicesNotChecked) => Some(crate::runcheck::Pending { run_id: run_id.clone(), cause, gap_s: gap, facts: facts.clone() }),
         _ => None,
@@ -903,6 +934,41 @@ mod tests {
         }
         if data.join("s1").exists() && data.join("s1/5.fits.part").exists() {
             assert!(std::fs::metadata(data.join("s1/5.fits.part")).unwrap().len() == 50, "{ctx}: a short file is never touched");
+        }
+    }
+
+    /// Power cut around the run's wait after a mount fault (`wait_for_resume`): whichever side of the `recovery_wait` line the cut falls on, the next start
+    /// finds a run that waits for a person (`Why::MountFault`) and never one that carries on by itself; after a Resume the fault is answered.
+    #[test]
+    fn a_cut_around_the_wait_after_a_mount_fault_never_carries_on_by_itself() {
+        for (cut, nth) in [(None, 0u32), (Some(points::WAIT_BEFORE_LINE), 1), (Some(points::WAIT_AFTER_LINE), 1)] {
+            let tag = format!("fault-{}", cut.unwrap_or("none").replace('.', "_"));
+            let (state, data) = (tmp(&format!("{tag}-s")), tmp(&format!("{tag}-d")));
+            let store = RunStore::in_state_dir(&state);
+            let mut l = start(RunStore::in_state_dir(&state), &data);
+            l.node_started("step1", Some("L"));
+            l.note("mount_fault", json!({"why": "stop_unconfirmed"}));
+            l.note("end_decision", json!({"ending": "mount_fault", "then": "park", "skipped": ["park"], "why": "stop_unconfirmed"}));
+            if let Some(c) = cut {
+                arm(c, nth);
+            }
+            let fired = catch(|| l.wait_for_resume(&["mount_fault", "stop_unconfirmed"], &["park"])).is_err();
+            crashpoints::disarm();
+            assert_eq!(fired, cut.is_some(), "{tag}");
+            let Loaded::Run(f) = store.load_active() else { panic!("{tag}: the run stays active") };
+            if cut.is_none() || cut == Some(points::WAIT_AFTER_LINE) {
+                assert_eq!(f.state.status, "waiting_for_resume", "{tag}");
+            }
+            let r = recover(&store, &data, &boot("boot-b")).unwrap();
+            assert_eq!(r.decision, Decision::Wait(vec![Why::MountFault]), "{tag}");
+            assert!(r.pending.is_none(), "{tag}: nothing assesses the devices and carries on");
+            // a Resume by a person answers the fault
+            let mut again = RunLog::reopen(RunStore::in_state_dir(&state), data.clone(), &r.run_id, "person", json!({}), "boot-c").unwrap();
+            again.note("tick", json!({}));
+            drop(again);
+            let Loaded::Run(f) = store.load_active() else { panic!() };
+            let read = read_journal_on(store.fs().as_ref(), &store.journal_path(&f.run_id)).unwrap();
+            assert_eq!(unresolved_mount_fault(&read.entries), None, "{tag}");
         }
     }
 

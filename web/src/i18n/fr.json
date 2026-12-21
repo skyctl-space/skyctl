@@ -5473,6 +5473,7 @@
   "srv.run.done": "L'exécution est terminée : {targets} cibles",
   "srv.run.lost_track": "L'exécution a perdu sa cible et s'est arrêtée",
   "srv.run.end_mount_fault": "La nuit s'est terminée parce que la monture n'a pas fait ce qu'on lui demandait ({why}). La monture n'a PAS été parquée et ne sera plus déplacée : le suivi est coupé. Vérifiez-la, puis utilisez Parquer maintenant",
+  "srv.run.recovery.mount_fault": "La monture n'a pas fait ce qu'on lui demandait ({why}). Seuls des arrêts ont été envoyés. Allez la voir, puis Reprendre.",
   "plan.dry.chip": "Simulation",
   "plan.dry.chip_label_one": "Simulation, {count} point à voir",
   "plan.dry.chip_label_other": "Simulation, {count} points à voir",

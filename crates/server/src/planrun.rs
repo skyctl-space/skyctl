@@ -578,11 +578,18 @@ pub async fn execute(st: AppState, plan: PlanDoc, run_id: Option<String>, target
     let x = X { st: st.clone(), night: night.clone(), plan: plan.clone(), plan_end, run_id: run_id.clone(), limits, started: unix_now(), targets_total: std::sync::atomic::AtomicU32::new(targets.len() as u32), seen_rev: Mutex::new(plan.rev), opts };
     let _ = crate::night::take_mount_fault(&night);
     x.show("starting", 0, None, None, say("night.plan_starting", &[]));
+    let watch = crate::mountwatch::spawn(st.engine.clone(), night.clone());
     let over = x.all(targets).await;
+    watch.abort();
     // the plan's own end: the cooler, the cover, then the mount. It runs when the run ended by itself and when an error ended it (question 7), with
     // only stops for the mount after a mount fault (question 3); never after a Stop by the person
     let mut over = over;
     let fault = crate::night::take_mount_fault(&night);
+    // a fault that asked the run to stop (an unconfirmed stop, a position that cannot be trusted) is not a Stop by the person: it is an error that ends
+    // the night, and the mount-fault rule applies
+    if over.phase == "stopped" && fault.is_some() {
+        over = Over { phase: "failed", say: say("run.end_mount_fault", &[("why", fault.unwrap_or("mount_fault").to_string())]) };
+    }
     if matches!(over.phase, "done" | "ended" | "failed") {
         x.show("finishing", x.targets_total.load(Ordering::Relaxed) as usize, None, None, say("run.finishing", &[]));
         let mut req = blank_request();
@@ -618,7 +625,27 @@ pub async fn execute(st: AppState, plan: PlanDoc, run_id: Option<String>, target
         e.message_params = message_params;
     }
     night.node_ids.lock().unwrap_or_else(|e| e.into_inner()).clear();
-    crate::nightrun::finish(&night);
+    // after a mount fault the run does not end: it waits for a person (error-handling.md, question 3). The journal says what the End did not do, the run
+    // stays active so that Resume finds it, and the status says it waits. No journal: the run just ends, as it did.
+    let waits = match (fault, &run_id) {
+        (Some(w), Some(_)) if over.phase == "failed" => {
+            let not_done: Vec<&str> = match plan.form.end.then.as_str() { t @ ("home" | "park") => vec![t], _ => vec![] };
+            crate::nightrun::wait_for_resume(&night, &["mount_fault", w], &not_done).then(|| (w, not_done))
+        }
+        _ => None,
+    };
+    match waits {
+        Some((w, not_done)) => {
+            let mut will_move = vec!["mount_must_move".to_string()];
+            will_move.extend(not_done.iter().map(|s| format!("end_{s}_not_done")));
+            *night.recovery.lock().unwrap_or_else(|e| e.into_inner()) = Some(crate::runcheck::fault_wait_view(run_id.as_deref().unwrap_or(""), w, will_move));
+            if let Some(e) = night.exec.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+                e.state = "waiting";
+                e.waiting_for = Some("resume");
+            }
+        }
+        None => crate::nightrun::finish(&night),
+    }
     if let Some(r) = &run_id {
         st.opts.plans.clear_running(&plan.id, r);
     }
@@ -944,6 +971,65 @@ pub(crate) mod tests {
             assert!(t0.elapsed().as_secs() < secs, "wanted {want:?}, the run says {v}");
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
+    }
+
+    /// A mount fault (here: the marker and the stop that `mountwatch.rs` raises for an unconfirmed stop) ends the run as an error, the End sends only
+    /// stops, and the run WAITS: its journal says so (what the End did not do), it stays active, the status says it waits for Resume, and Resume asks the
+    /// person to confirm because the mount must move again.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_mount_fault_leaves_the_run_waiting_for_a_person_who_has_looked() {
+        let _turn = crate::engine::real_time_turn().await;
+        let r = rig("fault-wait").await;
+        let at = crate::plannight::local_hhmm(&chrono::Local, unix_now() + 150.0);
+        let mut form = plan_form(Some(&at));
+        form.end.then = "park".into();
+        let plan = make_plan(&r, form);
+        let (s, v) = call(&r.app, "POST", "/api/run", json!({ "plan_id": plan.id })).await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        let run_id = v["run_id"].as_str().unwrap().to_string();
+        let w = until_state(&r, &["waiting"], 120).await;
+        assert_eq!(w["waiting_for"], "start_time", "{w}");
+        let night = r.st.opts.night.clone();
+        crate::night::raise_mount_fault(&night, "stop_unconfirmed");
+        night.stop.store(true, Ordering::Relaxed);
+        let t0 = Instant::now();
+        let v = loop {
+            let v = plan_run(&r).await;
+            if v["waiting_for"] == "resume" {
+                break v;
+            }
+            assert!(t0.elapsed().as_secs() < 60, "the run never waits: {v}");
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        };
+        assert_eq!(v["state"], "waiting", "{v}");
+        let status = call(&r.app, "GET", "/api/status", json!({})).await.1;
+        assert_eq!((status["run_recovery"]["headline_key"].as_str(), status["run_recovery"]["phase"].as_str()), (Some("run.recovery.mount_fault"), Some("waiting_for_resume")), "{status}");
+        let will_move: Vec<&str> = status["run_recovery"]["will_move"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+        assert_eq!(will_move, ["mount_must_move", "end_park_not_done"]);
+        assert!(r.st.opts.plans.running_run(&plan.id).is_none(), "the plan is free to be looked at");
+        assert_eq!(r.h.status_now().mount.map(|m| m.tracking), Some(false), "tracking is off: the one stop of the End");
+        // the journal: the fault, the End's decision (the park skipped), the wait with what was not done; the run is still the active one
+        let store = RunStore::in_state_dir(&r.dir.join("state"));
+        let j = read_journal(&store.journal_path(&run_id)).unwrap();
+        let k: Vec<&str> = j.entries.iter().map(|e| e.k.as_str()).collect();
+        let at_of = |name: &str| k.iter().position(|x| *x == name).unwrap_or_else(|| panic!("no {name}: {k:?}"));
+        assert!(at_of("mount_fault") < at_of("end_decision") && at_of("end_decision") < at_of("recovery_wait"), "{k:?}");
+        assert!(!k.contains(&"motion_intent") || !j.entries.iter().any(|e| e.k == "motion_intent" && e.text("kind") == Some("park")), "no park was sent");
+        assert_eq!(k.iter().filter(|x| **x == "end_decision").count(), 1, "the End runs once, at the end of the run, not at the end of each target: {k:?}");
+        let w = j.entries.iter().find(|e| e.k == "recovery_wait").unwrap();
+        assert_eq!(w.fields["end_not_done"], json!(["park"]));
+        assert!(matches!(store.load_active(), crate::runstore::Loaded::Run(f) if f.run_id == run_id && f.state.status == "waiting_for_resume"));
+        // Resume asks the person to confirm
+        let path = format!("/api/run/{run_id}/resume");
+        let (s, v) = call(&r.app, "POST", &path, json!({})).await;
+        assert_eq!((s, v["will_move"].is_array()), (StatusCode::CONFLICT, true), "{v}");
+        let (s, v) = call(&r.app, "POST", &path, json!({ "confirm": true })).await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        let j = read_journal(&store.journal_path(&run_id)).unwrap();
+        assert!(j.entries.iter().any(|e| e.k == "resumed"), "the resume is journaled");
+        assert_eq!(crate::runrec::unresolved_mount_fault(&j.entries), None);
+        let _ = call(&r.app, "POST", "/api/night/plan/stop", json!({})).await;
+        until_state(&r, &["stopped", "done", "ended", "failed"], 120).await;
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
