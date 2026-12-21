@@ -995,6 +995,63 @@ pub enum CalNoRetry {
     CutShort,
     /// The picture already moved as far as a calibration may take it (`move_limit_px`): no room for a longer move.
     NoRoom { moved_px: f64, limit_px: f64 },
+    /// The move was large against the picture's own scatter (`CAL_RETRY_MIN_SNR` times it or more), so a longer move would not help: what
+    /// failed is the drift or the tracker, not the size of the move. `scatter_px` is the measured scatter of the still picture.
+    SteadyMove { moved_px: f64, scatter_px: f64 },
+}
+
+/// Why a calibration was ended at once because what it measured cannot be true (typed, for the engine's message).
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub enum CalCause {
+    /// An axis moved the picture more than `CAL_PLAUSIBLE_FACTOR` times what the optics predict: the tracker followed something else
+    /// (a limb fit sliding along a nearly straight edge). `expected_px` is the prediction.
+    MoveTooBig { axis: usize, moved_px: f64, expected_px: f64 },
+    /// Declination moved the picture more than `CAL_PLAUSIBLE_FACTOR` times what right ascension did for the same pulse.
+    AxisRatio { dec_px: f64, ra_px: f64 },
+}
+
+/// The smallest drift (px/s) the calibrator takes out of its measurements. Below it nothing is subtracted, so a Sun or a planet (a polar
+/// alignment residual of a fraction of a pixel a second) is calibrated exactly as it always was. The Moon with a Barlow, polar aligned by
+/// compass, drifted 5.5 px/s (0.9 arcsec/s).
+pub const CAL_DRIFT_MIN_PX_S: f64 = 2.0;
+/// A drift counts only when its length is this many times the standard error of one component.
+const CAL_DRIFT_SIGNIFICANCE: f64 = 3.0;
+/// A failed return is repeated with a longer move only while the biggest move is under this many times the still picture's scatter (a longer
+/// move then improves the odds); above it the move was plenty and the failure is the drift or the tracker. Only where drift was taken out or the target is the Moon.
+pub const CAL_RETRY_MIN_SNR: f64 = 10.0;
+/// A measured move (Moon) above this times the optics' prediction, or Dec above this times RA, means the tracker lost the feature.
+pub const CAL_PLAUSIBLE_FACTOR: f64 = 2.0;
+/// The Moon is watched this long before the first move (drift is measured over it: a limb fit that scatters by 20 px needs about 10 s to see 5 px/s); the Sun and planets 1.5 s.
+const MOON_INIT_WINDOW: Duration = Duration::from_secs(10);
+
+/// The drift of the picture measured while it stood still (px/s), the error of that, and the scatter of a position.
+#[derive(Copy, Clone, Debug, PartialEq)]
+struct DriftEstimate {
+    v: Vec2,
+    /// standard error of one component of `v`
+    se: f64,
+    /// scatter (robust standard deviation) of a position's length about the still line
+    scatter: f64,
+}
+
+fn median_f(mut v: Vec<f64>) -> Option<f64> {
+    if v.is_empty() { return None; }
+    v.sort_by(|a, b| a.total_cmp(b));
+    Some(v[v.len() / 2])
+}
+
+/// Theil-Sen velocity (px/s) of timed positions: the median of the slopes of pairs at least `min_dt` apart (at most 60 samples used).
+fn theil_sen(s: &[(f64, Vec2)], min_dt: f64) -> Option<Vec2> {
+    let step = s.len().div_ceil(60).max(1);
+    let sub: Vec<(f64, Vec2)> = s.iter().step_by(step).copied().collect();
+    let (mut sx, mut sy) = (vec![], vec![]);
+    for i in 0..sub.len() {
+        for j in i + 1..sub.len() {
+            let dt = sub[j].0 - sub[i].0;
+            if dt >= min_dt { sx.push((sub[j].1.x - sub[i].1.x) / dt); sy.push((sub[j].1.y - sub[i].1.y) / dt); }
+        }
+    }
+    Some(Vec2::new(median_f(sx)?, median_f(sy)?))
 }
 
 impl CalFailure {
@@ -1008,7 +1065,7 @@ impl CalFailure {
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub enum CalFailure {
     /// The target came back `back_px` from where it began after the smaller move of `moved_px`.
-    Residual { moved_px: f64, back_px: f64, percent: f64, limit_percent: f64, attempts: u8, no_retry: Option<CalNoRetry>, moved: [f64; 2], recovered: [Option<f64>; 2] },
+    Residual { moved_px: f64, back_px: f64, percent: f64, limit_percent: f64, attempts: u8, no_retry: Option<CalNoRetry>, moved: [f64; 2], recovered: [Option<f64>; 2], drift_px_s: Option<f64>, scatter_px: Option<f64> },
     /// The picture moved only `moved_px` on `axis` (1 or 2); `cut` says the move was stopped at the frame edge.
     TooLittle { axis: usize, moved_px: f64, attempts: u8, cut: bool, no_retry: Option<CalNoRetry> },
 }
@@ -1047,6 +1104,12 @@ pub struct CalReport {
     pub residual_limit: f64,
     /// Pixels each axis was brought back by the return move (None when it was not measured): a mount with play in its gears recovers less than it moved.
     pub recovered_px: [Option<f64>; 2],
+    /// The drift (px/s) taken out of the moves and the return, when it was big enough to matter (`CAL_DRIFT_MIN_PX_S`). Not serialised yet: the event's shape is the server's golden.
+    #[serde(skip)]
+    pub drift_px_s: Option<f64>,
+    /// The return residual with that drift taken out (`residual_fraction` is judged on it when present; `residual_px` stays as measured).
+    #[serde(skip)]
+    pub residual_corrected_px: Option<f64>,
 }
 
 #[derive(Copy, Clone)]
@@ -1059,6 +1122,8 @@ struct Move {
     planned: Duration,
     issued: Duration,
     ret: bool,
+    /// when (seconds since the calibration began) the picture was where `from` says, for the drift
+    from_t: f64,
 }
 
 enum Phase {
@@ -1109,6 +1174,17 @@ pub struct Calibrator {
     events: Vec<CalEvent>,
     /// length of the guide pulse just handed out (a mount that takes the length in its command is told it)
     pulse: Option<Duration>,
+    /// timed positions while the picture stood still (before the first move, between the moves), for the drift and the scatter
+    still: Vec<Vec<(f64, Vec2)>>,
+    cur_still: Vec<(f64, Vec2)>,
+    /// timed positions while the move in progress runs, for the line fit
+    cur_move: Vec<(f64, Vec2)>,
+    /// the move of each axis from a line fit through it (Moon): its displacement over the pulse, drift out
+    fit_motion: [Option<Vec2>; 2],
+    start_t: f64,
+    residual_corrected: Option<f64>,
+    drift_used: Option<f64>,
+    cause: Option<CalCause>,
 }
 
 impl Calibrator {
@@ -1144,6 +1220,14 @@ impl Calibrator {
             residual: None,
             events: vec![],
             pulse: None,
+            still: vec![],
+            cur_still: vec![],
+            cur_move: vec![],
+            fit_motion: [None; 2],
+            start_t: 0.0,
+            residual_corrected: None,
+            drift_used: None,
+            cause: None,
         }
     }
 
@@ -1194,10 +1278,68 @@ impl Calibrator {
             residual_px: self.residual,
             returned: self.returning,
             cut_short: self.cut,
-            residual_fraction: self.residual.and_then(|r| residual_fraction(self.motion, r)),
+            residual_fraction: self.residual_corrected.or(self.residual).and_then(|r| residual_fraction(self.motion, r)),
             residual_limit: CAL_MAX_RESIDUAL_FRACTION,
             recovered_px: self.recovered,
+            drift_px_s: self.drift_used,
+            residual_corrected_px: self.residual_corrected,
         }
+    }
+
+    /// Why the calibration was ended at once, when what it measured could not be true.
+    pub fn cause(&self) -> Option<CalCause> {
+        self.cause
+    }
+
+    /// Seconds since the calibration began.
+    fn secs(&self, now: Instant) -> f64 {
+        self.started.map_or(0.0, |s| now.duration_since(s).as_secs_f64())
+    }
+
+    /// How long the picture is watched before the first move.
+    fn init_window(&self) -> Duration {
+        if self.moon { MOON_INIT_WINDOW } else { Duration::from_millis(1500) }
+    }
+
+    /// The drift of the still picture over every stretch it stood still (Theil-Sen inside each stretch, so a limb fit that jumps cannot
+    /// make one), and how much a position scatters about it.
+    fn drift_estimate(&self) -> Option<DriftEstimate> {
+        let mut segs: Vec<&[(f64, Vec2)]> = self.still.iter().map(|v| v.as_slice()).collect();
+        if !self.cur_still.is_empty() { segs.push(&self.cur_still); }
+        segs.retain(|s| s.len() >= 6);
+        let (mut sx, mut sy) = (vec![], vec![]);
+        let mut stt = 0.0;
+        for s in &segs {
+            let step = s.len().div_ceil(60).max(1);
+            let sub: Vec<(f64, Vec2)> = s.iter().step_by(step).copied().collect();
+            for i in 0..sub.len() {
+                for j in i + 1..sub.len() {
+                    let dt = sub[j].0 - sub[i].0;
+                    if dt >= 0.4 { sx.push((sub[j].1.x - sub[i].1.x) / dt); sy.push((sub[j].1.y - sub[i].1.y) / dt); }
+                }
+            }
+            let tm = s.iter().map(|(t, _)| *t).sum::<f64>() / s.len() as f64;
+            stt += s.iter().map(|(t, _)| (t - tm) * (t - tm)).sum::<f64>();
+        }
+        if stt < 0.5 { return None; }
+        let v = Vec2::new(median_f(sx)?, median_f(sy)?);
+        let (mut devx, mut devy) = (vec![], vec![]);
+        for s in &segs {
+            let rx: Vec<f64> = s.iter().map(|(t, p)| p.x - v.x * t).collect();
+            let ry: Vec<f64> = s.iter().map(|(t, p)| p.y - v.y * t).collect();
+            let (mx, my) = (median_f(rx.clone())?, median_f(ry.clone())?);
+            devx.extend(rx.iter().map(|r| (r - mx).abs()));
+            devy.extend(ry.iter().map(|r| (r - my).abs()));
+        }
+        // the worse axis counts: a limb fit scatters along the edge and hardly across it
+        let sigma = 1.4826 * median_f(devx)?.max(median_f(devy)?);
+        Some(DriftEstimate { v, se: sigma / stt.sqrt(), scatter: sigma * std::f64::consts::SQRT_2 })
+    }
+
+    /// The drift to take out: only one that is big enough to matter and well measured.
+    fn drift_in_use(&self) -> Option<DriftEstimate> {
+        let e = self.drift_estimate()?;
+        (e.v.len() >= CAL_DRIFT_MIN_PX_S && e.v.len() >= CAL_DRIFT_SIGNIFICANCE * e.se).then_some(e)
     }
 
     fn cmd(&self, axis: usize, sign: f64) -> GuideCommand {
@@ -1241,8 +1383,10 @@ impl Calibrator {
         CalAction::Guide(self.cmd(mv.axis, mv.sign))
     }
 
-    fn begin(&mut self, now: Instant, axis: usize, sign: f64, planned: Duration, from: Vec2, ret: bool) -> CalAction {
-        let mut mv = Move { axis, sign, since: now, from, planned, issued: Duration::ZERO, ret };
+    fn begin(&mut self, now: Instant, axis: usize, sign: f64, planned: Duration, from: (Vec2, f64), ret: bool) -> CalAction {
+        let (from, from_t) = from;
+        let mut mv = Move { axis, sign, since: now, from, planned, issued: Duration::ZERO, ret, from_t };
+        self.cur_move.clear();
         let a = self.issue(&mut mv);
         if matches!(a, CalAction::Guide(_)) { self.phase = Phase::Moving(mv); }
         self.edge_hits = 0;
@@ -1277,7 +1421,7 @@ impl Calibrator {
             Some((axis, sign, dur)) => {
                 let last = self.recent.back().map_or(Vec2::default(), |(_, p)| *p);
                 let from = self.median(now, Duration::from_millis(500)).unwrap_or(last);
-                self.begin(now, axis, sign, dur, from, true)
+                self.begin(now, axis, sign, dur, (from, 0.0), true)
             }
             None => self.finish(now),
         }
@@ -1287,6 +1431,14 @@ impl Calibrator {
         self.pulse = None;
         self.phase = Phase::Init;
         self.residual = match (self.start_pos, self.median(now, self.settle_time)) { (Some(s), Some(e)) if self.returning => Some((e - s).len()), _ => None };
+        // the drift of the picture over the calibration is not the mount's failure to come back: take it out of the return (a drift big enough only)
+        let t_end = self.secs(now) - self.settle_time.as_secs_f64() / 2.0;
+        let drift = self.drift_in_use();
+        self.drift_used = drift.map(|d| d.v.len());
+        self.residual_corrected = match (drift, self.start_pos, self.median(now, self.settle_time)) {
+            (Some(d), Some(s), Some(e)) if self.returning => Some(((e - s) - d.v * (t_end - self.start_t)).len()),
+            _ => None,
+        };
         if let Some(msg) = self.abort.take() {
             if let Some((axis, moved)) = self.abort_small.take() {
                 let (retry, no_retry) = self.plan_retry(moved.max(self.motion.iter().flatten().map(|m| m.len()).fold(0.0, f64::max)));
@@ -1296,14 +1448,23 @@ impl Calibrator {
             let tail = match self.residual { Some(r) => format!(" The target was moved back to within {r:.0} px of where it started."), None => String::new() };
             return CalAction::Failed(format!("{msg}{tail}"));
         }
-        if let (Some(_), Some(r)) = (self.result.as_ref(), self.residual) {
+        if let (Some(_), Some(raw)) = (self.result.as_ref(), self.residual) {
+            let r = self.residual_corrected.unwrap_or(raw);
             if let Some(f) = residual_fraction(self.motion, r).filter(|f| *f > CAL_MAX_RESIDUAL_FRACTION) {
                 self.result = None;
                 let moved = self.motion[0].unwrap().len().min(self.motion[1].unwrap().len());
                 let biggest = self.motion[0].unwrap().len().max(self.motion[1].unwrap().len());
-                let (retry, no_retry) = self.plan_retry(biggest);
+                // a move that was big against the picture's own scatter was big enough: a longer one only adds drift, so say what failed instead
+                let scatter = self.drift_estimate().map(|e| e.scatter);
+                let steady = (self.moon || drift.is_some()) && scatter.is_some_and(|sc| biggest >= CAL_RETRY_MIN_SNR * sc);
+                let (retry, no_retry) = if steady { (None, Some(CalNoRetry::SteadyMove { moved_px: biggest, scatter_px: scatter.unwrap_or(0.0) })) } else { self.plan_retry(biggest) };
                 if let Some((secs, predicted, prev)) = retry { return self.retry(CalRetryReason::Residual, secs, predicted, prev); }
-                self.failure = Some(CalFailure::Residual { moved_px: moved, back_px: r, percent: f * 100.0, limit_percent: CAL_MAX_RESIDUAL_FRACTION * 100.0, attempts: self.attempt, no_retry, moved: self.moved_lens(), recovered: self.recovered });
+                self.failure = Some(CalFailure::Residual { moved_px: moved, back_px: r, percent: f * 100.0, limit_percent: CAL_MAX_RESIDUAL_FRACTION * 100.0, attempts: self.attempt, no_retry, moved: self.moved_lens(), recovered: self.recovered, drift_px_s: self.drift_used, scatter_px: scatter });
+                if steady {
+                    let sc = scatter.unwrap_or(0.0);
+                    let drift_note = match self.drift_used { Some(d) => format!(" The picture drifted {d:.1} px/s while the mount stood still (take that out by polar alignment; it was subtracted here)."), None => String::new() };
+                    return CalAction::Failed(format!("the picture was not steady enough while calibrating (the target came back {r:.0} px from where it started after moving {moved:.0} px, {:.0} percent; up to {:.0} percent is accepted), and the moves were large against the picture's own scatter ({sc:.0} px), so a longer move would not help: the tracker did not follow one feature while the mount moved.{drift_note} {}", f * 100.0, CAL_MAX_RESIDUAL_FRACTION * 100.0, if self.moon { "Calibrate with the tracker on a crater (Anchor, near the middle of the picture) instead of the Moon's edge, which is nearly straight at this focal length. The calibration in use was kept" } else { "Calibrate again with more of the Sun's edge in view. The calibration in use was kept" }));
+                }
                 return CalAction::Failed(format!("the picture was not steady enough while calibrating (the target came back {r:.0} px from where it started after moving {moved:.0} px, {:.0} percent; up to {:.0} percent is accepted): {}", f * 100.0, CAL_MAX_RESIDUAL_FRACTION * 100.0, if self.moon { "calibrate again in steadier air, with the tracker on a crater (Anchor, near the middle of the picture) instead of the Moon's edge, whose fit moves with the seeing and with what little of the edge is in view. The calibration in use was kept" } else { "calibrate again in steadier light, with more of the Sun's edge in view. The calibration in use was kept" }));
             }
         }
@@ -1357,6 +1518,13 @@ impl Calibrator {
         self.back.clear();
         self.returning = false;
         self.residual = None;
+        self.residual_corrected = None;
+        self.drift_used = None;
+        self.still.clear();
+        self.cur_still.clear();
+        self.cur_move.clear();
+        self.fit_motion = [None; 2];
+        self.cause = None;
         self.pulse = None;
         self.events.push(CalEvent::Retry { attempt: self.attempt, of: self.max_retries + 1, secs: secs.as_secs_f64(), predicted_px, previous_moved_px, reason, moved, recovered });
         CalAction::None
@@ -1379,17 +1547,23 @@ impl Calibrator {
         while self.recent.front().is_some_and(|(t, _)| now.duration_since(*t) > Duration::from_secs(3)) {
             self.recent.pop_front();
         }
+        // positions of the standing picture feed the drift; of a moving one, the line fit
+        let t = self.secs(now);
+        let still = match &self.phase { Phase::Init => true, Phase::Moving(_) => false, Phase::Settling { since, .. } => now.duration_since(*since) >= Duration::from_millis(500) };
+        if still { self.cur_still.push((t, pos)); } else if !self.cur_still.is_empty() { let seg = std::mem::take(&mut self.cur_still); self.still.push(seg); }
+        if let Phase::Moving(mv) = &self.phase { if !mv.ret { self.cur_move.push((t, pos)); } }
         match std::mem::replace(&mut self.phase, Phase::Init) {
             Phase::Init => {
-                // look at the Sun for a moment first: the start of the first move is the median of that
+                // look at the target for a moment first: the start of the first move is the median of that (the Moon is watched longer, for its drift)
                 let since = *self.init_since.get_or_insert(now);
-                if now.duration_since(since) < Duration::from_millis(1500) {
+                if now.duration_since(since) < self.init_window() {
                     return CalAction::None;
                 }
                 let from = self.median(now, Duration::from_millis(1500)).unwrap_or(pos);
                 self.start_pos = Some(from);
+                self.start_t = t - 0.75;
                 let planned = self.move_time;
-                self.begin(now, 0, 1.0, planned, from, false)
+                self.begin(now, 0, 1.0, planned, (from, t - 0.75), false)
             }
             Phase::Moving(mut mv) => {
                 let elapsed = now.duration_since(mv.since);
@@ -1435,19 +1609,55 @@ impl Calibrator {
                 }
                 let axis = mv.axis;
                 let end = self.median(now, self.settle_time).unwrap_or(pos);
-                let d = end - mv.from;
+                let t_end = t - self.settle_time.as_secs_f64() / 2.0;
+                // what the picture did on its own meanwhile is not the mount's move
+                let drift = self.drift_in_use();
+                self.drift_used = drift.map(|e| e.v.len());
+                let dv = drift.map_or(Vec2::default(), |e| e.v);
+                let d = (end - mv.from) - dv * (t_end - mv.from_t);
                 self.executed[axis] = executed;
                 if d.len() < self.min_move_px {
                     let why = if self.cut { "the field is too tight for the default move: the target came near the edge of the frame before the image had moved enough to measure" } else { "is sky tracking on and the guide rate adequate?" };
                     self.abort_small = Some((axis, d.len()));
                     return self.abort_with(now, format!("image moved only {:.1}px on axis {} ({why})", d.len(), axis + 1));
                 }
+                // the Moon, a Barlow, wind: a measured move far beyond the optics' prediction, or Dec far beyond RA, is the tracker slipping along
+                // the edge, and no pulse that follows would go the right way
+                if self.moon {
+                    if let Some(p) = self.predicted_px.filter(|p| *p > 0.0) {
+                        if d.len() > CAL_PLAUSIBLE_FACTOR * p {
+                            self.cause = Some(CalCause::MoveTooBig { axis: axis + 1, moved_px: d.len(), expected_px: p });
+                            return self.abort_with(now, format!("the picture moved {:.0} px on axis {} where the optics predict {p:.0} px: the tracker did not follow one feature while the mount moved. Calibrate with the tracker on a crater (Anchor, near the middle of the picture) instead of the Moon's edge, which is nearly straight at this focal length", d.len(), axis + 1));
+                        }
+                    }
+                    if let (1, Some(m0)) = (axis, self.motion[0]) {
+                        if m0.len() > 0.0 && d.len() > CAL_PLAUSIBLE_FACTOR * m0.len() {
+                            self.cause = Some(CalCause::AxisRatio { dec_px: d.len(), ra_px: m0.len() });
+                            return self.abort_with(now, format!("axis 2 moved the picture {:.0} px and axis 1 only {:.0} px for the same pulse: the tracker did not follow one feature while the mount moved. Calibrate with the tracker on a crater (Anchor, near the middle of the picture) instead of the Moon's edge, which is nearly straight at this focal length", d.len(), m0.len()));
+                        }
+                    }
+                }
                 self.motion[axis] = Some(d);
+                // the Moon: the rate from a line through the move after its dead time (its first second, or 40 percent), not end minus start, which leaves out a
+                // mount's dead time at the start of an axis (a gear's play) and under-measures that axis
+                if self.moon {
+                    let skip = (executed.as_secs_f64() * 0.4).max(1.0);
+                    let t0 = mv.since.duration_since(self.started.unwrap_or(mv.since)).as_secs_f64() + skip;
+                    let t1 = mv.since.duration_since(self.started.unwrap_or(mv.since)).as_secs_f64() + executed.as_secs_f64();
+                    let seg: Vec<(f64, Vec2)> = self.cur_move.iter().filter(|(ts, _)| *ts >= t0 && *ts <= t1).copied().collect();
+                    if seg.len() >= 10 && seg.last().zip(seg.first()).is_some_and(|(b, a)| b.0 - a.0 >= 1.0) {
+                        if let Some(v) = theil_sen(&seg, 0.5).map(|v| v - dv) {
+                            let fit = v * executed.as_secs_f64();
+                            // only when it points where the end-minus-start says (a limb fit that slid gives a line that does not)
+                            if fit.len() > 0.0 && (fit.x * d.x + fit.y * d.y) / (fit.len() * d.len()) > 0.8 { self.fit_motion[axis] = Some(fit); }
+                        }
+                    }
+                }
                 if axis == 0 {
                     let planned = self.move_time;
-                    return self.begin(now, 1, 1.0, planned, end, false);
+                    return self.begin(now, 1, 1.0, planned, (end, t_end), false);
                 }
-                match Calibration::from_motion_axes(self.motion[0].unwrap(), self.motion[1].unwrap(), [self.executed[0].as_secs_f64(), self.executed[1].as_secs_f64()], self.speed) {
+                match Calibration::from_motion_axes(self.fit_motion[0].or(self.motion[0]).unwrap(), self.fit_motion[1].or(self.motion[1]).unwrap(), [self.executed[0].as_secs_f64(), self.executed[1].as_secs_f64()], self.speed) {
                     Some(c) => {
                         // RA and Dec are perpendicular on the sky, so on the picture too (a mirror or a rotation does not change that):
                         // axes far from 90 degrees mean the tracker followed something else while the mount moved (a partial edge, the
@@ -1479,11 +1689,11 @@ mod tests {
 
     /// Fake world: the true image position integrates drift + commanded guide motion in 100 ms steps;
     /// measurements add seeing jitter (deterministic pseudo-random, uniform within +-`jitter` px).
-    struct World { t0: Instant, now: Instant, pos: Vec2, cmd: GuideCommand, cmd_age: f64, drift: Vec2, jitter: f64, rng: u64, axes: Option<(Vec2, Vec2)>, wander: Option<(Vec2, f64, f64)>, pulse_limit: Option<f64>, pps: f64, dec_fault: Option<(f64, f64)>, sec_run: f64, sec_nom: f64, tail: Option<(f64, f64)>, tail_vel: Vec2, tail_left: f64, backlash: f64, backlash_axis: Option<usize>, dir_last: [f64; 2], slack: [f64; 2] }
+    struct World { t0: Instant, now: Instant, pos: Vec2, cmd: GuideCommand, cmd_age: f64, drift: Vec2, jitter: f64, rng: u64, axes: Option<(Vec2, Vec2)>, wander: Option<(Vec2, f64, f64)>, pulse_limit: Option<f64>, pps: f64, dec_fault: Option<(f64, f64)>, sec_run: f64, sec_nom: f64, tail: Option<(f64, f64)>, tail_vel: Vec2, tail_left: f64, backlash: f64, backlash_axis: Option<usize>, dir_last: [f64; 2], slack: [f64; 2], edge: Option<(Vec2, f64)> }
     impl World {
         fn new(drift: Vec2, jitter: f64) -> World {
             let t = Instant::now();
-            World { t0: t, now: t, pos: Vec2::new(640.0, 480.0), cmd: GuideCommand::STOP, cmd_age: 0.0, drift, jitter, rng: 0x2545F4914F6CDD1D, axes: None, wander: None, pulse_limit: None, pps: PX_PER_SIDEREAL, dec_fault: None, sec_run: 0.0, sec_nom: 0.0, tail: None, tail_vel: Vec2::default(), tail_left: 0.0, backlash: 0.0, backlash_axis: None, dir_last: [0.0; 2], slack: [0.0; 2] }
+            World { t0: t, now: t, pos: Vec2::new(640.0, 480.0), cmd: GuideCommand::STOP, cmd_age: 0.0, drift, jitter, rng: 0x2545F4914F6CDD1D, axes: None, wander: None, pulse_limit: None, pps: PX_PER_SIDEREAL, dec_fault: None, sec_run: 0.0, sec_nom: 0.0, tail: None, tail_vel: Vec2::default(), tail_left: 0.0, backlash: 0.0, backlash_axis: None, dir_last: [0.0; 2], slack: [0.0; 2], edge: None }
         }
         /// A mount with backlash: the first `backlash` px of a move that reverses the last direction of an axis are lost (the first move is not).
         fn through_backlash(&mut self, i: usize, v: f64) -> f64 {
@@ -1496,10 +1706,11 @@ mod tests {
             self.slack[i] -= eaten;
             v * (mv - eaten) / mv
         }
-        fn noise(&mut self) -> f64 {
+        fn unit(&mut self) -> f64 {
             self.rng ^= self.rng << 13; self.rng ^= self.rng >> 7; self.rng ^= self.rng << 17;
-            ((self.rng >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0) * self.jitter
+            (self.rng >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0
         }
+        fn noise(&mut self) -> f64 { self.unit() * self.jitter }
         /// Sends a command to the mount: it restarts the mount's own 3 s timer.
         fn issue(&mut self, c: GuideCommand) { self.cmd = c; self.cmd_age = 0.0; self.pulse_limit = None; }
         /// As `issue`, for a pulse of known length (a mount that takes it in the command ends it by itself).
@@ -1542,7 +1753,11 @@ mod tests {
             self.now += Duration::from_millis(100);
         }
         /// What the tracker would report: the true position plus seeing jitter.
-        fn measured(&mut self) -> Vec2 { let (nx, ny) = (self.noise(), self.noise()); self.pos + Vec2::new(nx, ny) }
+        fn measured(&mut self) -> Vec2 {
+            let (nx, ny) = (self.noise(), self.noise());
+            let along = match self.edge { Some((dir, amp)) => dir * (self.unit() * amp), None => Vec2::default() };
+            self.pos + Vec2::new(nx, ny) + along
+        }
         fn elapsed(&self) -> f64 { self.now.duration_since(self.t0).as_secs_f64() }
     }
 
@@ -3037,4 +3252,153 @@ mod tests {
         assert!(backoffs <= 2, "{backoffs} back-offs");
         assert!(worst_late < 15.0, "worst true error {worst_late:.1} px late in the run");
     }
+    // ---- the Moon with a Barlow, 2026-12-19/20: drift, a Dec axis with play, a limb that slides along the edge
+
+    /// 3008 px frame, the optics predict 180 px for a 4 s move at 0.5x (90 px/s at 1x), 5.5 px/s of drift along Dec, 50 px of play on Dec
+    /// (the last move of Dec was the other way), 4.6 px of seeing and a position along Dec that scatters by about 12 px (the limb's tangent).
+    fn moon_field() -> CalField { CalField { width: 3008.0, height: 3008.0, radius: Some(6042.0), px_per_sec_1x: Some(90.0), edge_margin: 240.0 } }
+    fn moon_world() -> World {
+        let (_, q) = axis_dirs();
+        let mut w = World::new(q * 5.5, 8.0);
+        w.pps = 90.0;
+        w.pos = Vec2::new(1504.0, 1504.0);
+        w.backlash = 50.0;
+        w.backlash_axis = Some(1);
+        w.dir_last[1] = -1.0;
+        w.edge = Some((q, 20.0));
+        w
+    }
+    fn moon_calibrator() -> Calibrator {
+        let mut c = Calibrator::for_field(moon_field());
+        c.moon = true;
+        c
+    }
+
+    #[test]
+    fn a_moon_calibration_through_drift_play_and_edge_noise_passes_where_the_old_rule_refused_it() {
+        let mut w = moon_world();
+        let (cal, c, _) = calibrate_with(&mut w, moon_calibrator());
+        let rep = c.report();
+        let cal = cal.unwrap_or_else(|e| panic!("{e} {rep:?}"));
+        // what the old rule saw: the raw return against the smaller move is far beyond the limit
+        let smaller = rep.moved_px[0].min(rep.moved_px[1]);
+        assert!(rep.residual_px.unwrap() / smaller > CAL_MAX_RESIDUAL_FRACTION, "the old rule would have accepted this: {rep:?}");
+        assert!(rep.residual_fraction.unwrap() < CAL_MAX_RESIDUAL_FRACTION, "{rep:?}");
+        let d = rep.drift_px_s.expect("drift measured");
+        assert!((d - 5.5).abs() < 2.5, "drift {d}");
+        // the rates are the mount's (90 px/s at 1x on both axes), the play left out of Dec by the line fit
+        assert!((cal.rate[0] - 90.0).abs() < 12.0 && (cal.rate[1] - 90.0).abs() < 18.0, "{:?}", cal.rate);
+        assert_eq!(c.attempt(), 1);
+    }
+
+    #[test]
+    fn the_moon_line_fit_gives_dec_its_true_rate_where_end_minus_start_under_measures_it() {
+        let mut w = World::new(Vec2::default(), 1.0);
+        w.pps = 90.0;
+        w.pos = Vec2::new(1504.0, 1504.0);
+        w.backlash = 50.0;
+        w.backlash_axis = Some(1);
+        w.dir_last[1] = -1.0;
+        let (cal_old, _, _) = calibrate_with(&mut w, Calibrator::for_field(moon_field()));
+        let cal_old = cal_old.unwrap();
+        let mut w2 = World::new(Vec2::default(), 1.0);
+        w2.pps = 90.0;
+        w2.pos = Vec2::new(1504.0, 1504.0);
+        w2.backlash = 50.0;
+        w2.backlash_axis = Some(1);
+        w2.dir_last[1] = -1.0;
+        let (cal_new, _, _) = calibrate_with(&mut w2, moon_calibrator());
+        let cal_new = cal_new.unwrap();
+        assert!(cal_old.rate[1] < 0.8 * 90.0, "end minus start: {:?}", cal_old.rate);
+        assert!(cal_new.rate[1] > 0.9 * 90.0 && cal_new.rate[1] < 1.1 * 90.0, "line fit: {:?}", cal_new.rate);
+    }
+
+    #[test]
+    fn a_calibration_in_which_the_picture_really_moves_too_little_still_says_so() {
+        let mut w = moon_world();
+        w.pps = 0.3; // 0.6 px in 4 s, 2.4 px in 16 s
+        w.edge = None;
+        w.jitter = 0.2;
+        let (cal, c, _) = calibrate_with(&mut w, moon_calibrator());
+        assert!(cal.is_err());
+        assert!(matches!(c.failure(), Some(CalFailure::TooLittle { attempts: 3, .. })), "{:?}", c.failure());
+    }
+
+    #[test]
+    fn a_move_far_beyond_the_optics_or_dec_far_beyond_ra_stops_the_moon_calibration_at_once() {
+        // the tracker slid: Dec moved the picture 3 times too far (the 2353 and 2541 px of the night)
+        let mut w = moon_world();
+        w.edge = None;
+        w.drift = Vec2::default();
+        let (p, q) = axis_dirs();
+        w.axes = Some((p, q * 3.0));
+        w.backlash = 0.0;
+        let (cal, mut c, _) = calibrate_with(&mut w, moon_calibrator());
+        let why = cal.expect_err("accepted");
+        assert!(matches!(c.cause(), Some(CalCause::MoveTooBig { axis: 2, .. })), "{:?} {why}", c.cause());
+        assert!(why.contains("did not follow one feature") && why.contains("Anchor"), "{why}");
+        assert_eq!(c.attempt(), 1);
+        assert!(c.take_events().iter().all(|e| !matches!(e, CalEvent::Retry { .. })));
+        assert!(c.report().returned, "the target is brought back");
+        // with no prediction (no optics) the ratio of the axes says the same
+        let mut w = World::new(Vec2::default(), 0.5);
+        w.axes = Some((p, q * 2.5));
+        let mut c = Calibrator::new();
+        c.moon = true;
+        let (cal, c, _) = calibrate_with(&mut w, c);
+        assert!(cal.is_err());
+        assert!(matches!(c.cause(), Some(CalCause::AxisRatio { .. })), "{:?}", c.cause());
+        // the Sun is not judged by this rule
+        let mut w = World::new(Vec2::default(), 0.5);
+        w.axes = Some((p, q * 2.5));
+        let (cal, c, _) = calibrate_with(&mut w, Calibrator::new());
+        assert!(cal.is_ok() && c.cause().is_none());
+    }
+
+    #[test]
+    fn a_failed_return_with_big_moves_against_small_scatter_does_not_try_a_longer_move_on_the_moon() {
+        // the sky runs away at 1.2 px/s (under what is subtracted): on the Moon a longer move is not tried when the move was 100 times the scatter
+        let make = || { let mut w = World::new(Vec2::new(1.2, 0.0), 0.5); w.pps = 20.0; w };
+        let field = CalField { width: 6000.0, height: 4000.0, radius: None, px_per_sec_1x: None, edge_margin: 0.0 };
+        let mut c = Calibrator::for_field(field);
+        c.moon = true;
+        let (cal, mut c, _) = calibrate_with(&mut make(), c);
+        assert!(cal.expect_err("accepted").contains("not steady enough"));
+        assert_eq!(c.attempt(), 1);
+        assert!(matches!(c.failure(), Some(CalFailure::Residual { attempts: 1, no_retry: Some(CalNoRetry::SteadyMove { .. }), .. })), "{:?}", c.failure());
+        assert!(c.take_events().iter().all(|e| !matches!(e, CalEvent::Retry { .. })));
+    }
+
+    /// A constant drift, whatever it is, changes neither the calibrated rates nor the axis directions (Sun and Moon).
+    #[test]
+    fn a_constant_drift_leaves_the_calibrated_rates_and_directions_unchanged() {
+        let calibrated = |drift: Vec2, moon: bool| {
+            let mut w = World::new(drift, 0.5);
+            w.pps = 40.0;
+            let mut c = Calibrator::new();
+            c.moon = moon;
+            let (cal, c, _) = calibrate_with(&mut w, c);
+            (cal.unwrap_or_else(|e| panic!("drift {drift:?} moon {moon}: {e}")), c.report())
+        };
+        for moon in [false, true] {
+            let (base, _) = calibrated(Vec2::default(), moon);
+            for d in [Vec2::new(0.0, 3.0), Vec2::new(-4.0, 0.0), Vec2::new(3.0, -5.5), Vec2::new(-2.5, -2.5), Vec2::new(0.0, 6.0)] {
+                let (cal, rep) = calibrated(d, moon);
+                assert!(rep.drift_px_s.is_some(), "drift {d:?} not seen: {rep:?}");
+                for i in 0..2 { assert!((cal.rate[i] - base.rate[i]).abs() < 0.03 * base.rate[i], "drift {d:?} moon {moon}: {:?} against {:?}", cal.rate, base.rate); }
+                assert!((cal.primary_dir - base.primary_dir).len() < 0.03 && (cal.secondary_dir - base.secondary_dir).len() < 0.03, "drift {d:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_drift_under_the_threshold_is_left_alone_so_the_sun_and_planets_calibrate_as_before() {
+        for d in [Vec2::default(), TRACKING_DRIFT, Vec2::new(0.0, 1.2), Vec2::new(0.0, 1.5)] {
+            let mut w = World::new(d, 0.5);
+            let (_, c, _) = calibrate_with(&mut w, Calibrator::new());
+            let rep = c.report();
+            assert!(rep.drift_px_s.is_none() && rep.residual_corrected_px.is_none(), "{d:?}: {rep:?}");
+        }
+    }
+
 }
