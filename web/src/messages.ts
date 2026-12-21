@@ -12,7 +12,7 @@ import { formatTime } from './timeofday'
  * A chip on the picture is about what you are looking at; a message is about the setup. See docs/project/proposal-record-tab.md.
  */
 export type Severity = 'bad' | 'warn' | 'info'
-export type MessageGo = 'storage' | 'stacking' | 'files' | 'camera' | 'calibration' | 'security' | 'box'
+export type MessageGo = 'storage' | 'stacking' | 'files' | 'camera' | 'calibration' | 'security' | 'box' | 'wifi'
 export interface Message {
   /** Stable and readable (`drive.usb3`), never derived from the wording. */
   id: string
@@ -101,6 +101,13 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
   const gu = status.camera_gave_up
   if (gu) out.push({ id: 'camera.gave_up', sig: String(gu.at), severity: 'bad', text: tx('messages.camera_sends_no_picture_not'),
     detail: tx('messages.the_camera_opened_tries_times', { tries: gu.tries, last_error: gu.last_error }), action: { label: tx('messages.camera'), go: 'camera' } })
+  // a Wi-Fi change waits for Keep and goes back by itself (ADR 0081): said on every screen, with the way to the page that has Keep and Go back
+  const wt = status.wifi?.trial
+  if (wt) {
+    const left = { minutes: Math.floor(wt.seconds_left / 60), seconds: String(wt.seconds_left % 60).padStart(2, '0') }
+    out.push({ id: 'network.wifi_trial', sig: wt.id, severity: 'warn', fixed: true, text: tx('messages.wifi_keep', left), detail: tx('messages.wifi_keep_detail'), action: { label: tx('messages.wifi_open'), go: 'wifi' } })
+  }
+  if (status.wifi?.hotspot?.rescue) out.push({ id: 'network.wifi_rescue', sig: 'rescue', severity: 'info', text: tx('messages.wifi_rescue'), detail: tx('messages.wifi_rescue_detail'), action: { label: tx('messages.wifi_open'), go: 'wifi' } })
   const ut = status.usb_trouble
   if (ut && Date.now() / 1000 - ut.last_at < 3600 && (ut.camera_drops_hour > 0 || ut.drive_losses_hour > 0)) {
     const parts = [

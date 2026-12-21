@@ -12,6 +12,7 @@ The **gear** at the top right of every screen opens Settings: the things that be
 | --- | --- |
 | [Box](#box) | The box's name and mode, how to reach it, its time zone, its number, and the first-run setup. |
 | [Security](#security) | The password, the devices that have access, Add a device (a code or a QR code), tokens for scripts and the security log. |
+| [Wi-Fi](#wi-fi) | The network the box joins, its own hotspot, the country, and the Keep or Go back window that undoes a change by itself. |
 | [Remote access](#remote) | Reaching the box from away with Tailscale: install, sign in, the secure address, who comes in, sharing it with a friend. |
 | [Language](#language) | The language of the page, on this phone. |
 | [Site and clock](#site-and-clock) | Your latitude and longitude, and whether the clock is synchronised. |
@@ -36,6 +37,10 @@ Everything the [first-run setup](first-run.md) asked, and a little more.
 Set or change the password, see which devices have access and sign one out, add a phone with a six-digit code or a QR code, make tokens for scripts, and read the security log. There are two roles: an **Admin** (the password) and a **Device** (an added phone or a token), and only an Admin can change anything here; a device sees the controls greyed with the reason. While the box has no password a chip on the picture, the dot on the gear and a status-bar advice say so. Everything is explained in [Passwords, devices and who can do what](passwords-and-devices.md).
 
 <a id="remote"></a>
+
+## Wi-Fi
+
+The network the box joins and its own hotspot, for the Admin. A change is a draft until *Apply*; the box then waits for *Keep* (a banner and a status-bar message count down) and goes back by itself if nobody presses it. Everything is greyed with its reason during a recording. The whole page, step by step, is in [Field networking](hotspot.md).
 
 ## Remote access
 
