@@ -7,6 +7,7 @@ pub mod disc;
 pub mod fft2;
 pub mod fits;
 pub mod image;
+pub mod live;
 pub mod master;
 pub mod measure;
 pub mod multipoint;
