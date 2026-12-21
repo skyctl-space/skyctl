@@ -28,11 +28,12 @@ export const devices: Partial<PanelSpec> = {
     <div className="ds-devices">
       {list.map((k) => (
         <Fragment key={k.id}>
-          <Device kind={k} status={c.status!} readOnly={c.phone} />
+          {/* the solar screen's filter names and slot count are inside the wheel's own card (a phone only reads) */}
+          <Device kind={k} status={c.status!} readOnly={c.phone}>
+            {k.id === 'filter_wheel' && c.status!.filter_wheel && !c.phone && <div className="ds-device-extra" data-testid="ds-filter-names"><FilterWheelPanel status={c.status} inList /></div>}
+          </Device>
           {/* a second camera that only guides (ADR 0083): its own row under the main camera's */}
           {k.id === 'camera' && <GuideCameraDevice status={c.status!} readOnly={c.phone} />}
-          {/* the solar screen's filter names and slot count, under the wheel's own row (a phone only reads) */}
-          {k.id === 'filter_wheel' && c.status!.filter_wheel && !c.phone && <div className="ds-device-extra" data-testid="ds-filter-names"><FilterWheelPanel status={c.status} inList /></div>}
         </Fragment>
       ))}
     </div>

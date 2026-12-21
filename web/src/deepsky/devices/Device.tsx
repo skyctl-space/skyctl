@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { api, Status } from '../../api'
 import { MountConnect } from '../../components/AimTab'
 import { ErrorLine, ToneIcon, useAction } from '../../components/ui'
@@ -45,7 +45,7 @@ function Connect({ kind }: { kind: Kind }) {
 }
 
 /** A row of the Devices list: the state in words and a shape, and (not on a phone) connect or disconnect. */
-export function Device({ kind, status, readOnly }: { kind: Kind; status: Status; readOnly?: boolean }) {
+export function Device({ kind, status, readOnly, children }: { kind: Kind; status: Status; readOnly?: boolean; children?: ReactNode }) {
   const { err, run } = useAction()
   const name = kind.name(status)
   const why = name && busy(kind, status) ? t('deepsky.devices.in_use') : null
@@ -61,6 +61,7 @@ export function Device({ kind, status, readOnly }: { kind: Kind; status: Status;
         </>
       ) : kind.id === 'mount' ? <MountConnect /> : <Connect kind={kind} />)}
       <ErrorLine error={err} />
+      {children}
     </section>
   )
 }

@@ -85,7 +85,7 @@
 .ds-map .sky-tools { z-index: 3; }
 
 /* Equipment: the filter names under the wheel's row */
-.ds-device-extra { margin: 0 0 var(--gap); padding-left: var(--pad); }
+.ds-device-extra { align-self: stretch; margin: 0; min-width: 0; }
 .ds-calibration .modal-body { overflow: visible; padding: 0; }
 .ds-calibration .modal-foot { padding: .6rem 0 0; }
 
