@@ -6,6 +6,8 @@ import { endsText, ErrorLine, useAction } from '../../components/ui'
 import { t, tr } from '../../i18n'
 import type { PanelCtx } from '../../shell/types'
 import { PlanStart } from '../plan/PlanStart'
+import { recoveryHeadline, recoveryOf } from '../plan/recovery'
+import { RunRecovery } from './RunRecovery'
 import { activeRun, endedRun, runHeadline, stopPlanRun, useRunSync, waitingLine } from '../plan/run'
 import { useStart } from './model'
 import { exposureOf, span } from './store'
@@ -18,6 +20,8 @@ function runSentence(status: PanelCtx['status'], progress: ReturnType<typeof use
   const running = (!!cap && cap.state !== 'idle') || !!fp
   const pr = activeRun(status ?? null)
   if (pr) return runHeadline(pr)
+  const rec = recoveryOf(status ?? null)
+  if (rec) return recoveryHeadline(rec)
   if (fp) return t('deepsky.plan_running', { step: fp.step, steps: fp.steps_total, filter: fp.filter ?? t('deepsky.plan_no_filter'), done: fp.frames_done, total: fp.frames_total })
   if (cap && (running || paused)) {
     const done = cap.total ? t('deepsky.run_frames', { done: cap.done, total: cap.total }) : t('deepsky.run_count', { done: cap.done })
@@ -71,6 +75,7 @@ export function RunState({ c }: { c: PanelCtx }) {
   useAskTimeout(asking, () => setAsking(null))
   const fp = status?.filter_plan?.phase === 'running' ? status.filter_plan : null
   const planRun = activeRun(status)
+  const recovery = planRun ? null : recoveryOf(status ?? null)
   const running = (!!cap && cap.state !== 'idle') || !!fp || !!planRun
   useRunSync(status)
   // a paused run is idle on the box, which keeps what is left of it
@@ -90,7 +95,7 @@ export function RunState({ c }: { c: PanelCtx }) {
 
   return (
     <div className="runstate" data-testid="ds-run">
-      <p className="ds-run-text" role="status">{sentence}</p>
+      {recovery ? <RunRecovery r={recovery} serverMs={status?.server_time_unix_ms} phone={!!c.phone} /> : <p className="ds-run-text" role="status">{sentence}</p>}
       {planRun && (
         <div className="plan-run-state" data-testid="plan-run" data-state={planRun.state}>
           <p className="hint-text" data-testid="plan-run-target">{t('plan.run.target_of', { n: planRun.target_index, total: planRun.targets_total, target: planRun.target_name ?? '' })}</p>
@@ -139,7 +144,6 @@ export function RunState({ c }: { c: PanelCtx }) {
       )}
       <ErrorLine error={act.err || startErr} />
       {all && <p id="rescue-why" className="hint-text" data-why="">{t('deepsky.rescue_soon')}</p>}
-      {all && <p className="hint-text" data-testid="ds-recovery-soon">{t('deepsky.recovery_soon')}</p>}
     </div>
   )
 }

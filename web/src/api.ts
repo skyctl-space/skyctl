@@ -50,6 +50,17 @@ export interface PlanRunStatus {
   message: string; message_key?: string; message_params?: Record<string, string>; started_unix: number; ended_unix: number | null
 }
 
+/** What the box found after a restart that cut a run (`status.run_recovery`, persistent-run.md). Words (`reason`, `will_move`, `waiting_for`, `cause`) are the server's codes: the page says them in its own language. */
+export interface RunRecoveryCheck { name: string; state: 'passed' | 'failed' | 'waiting' | 'not_applicable'; reason?: string }
+export interface RunRecovery {
+  run_id: string; phase: 'checking' | 'waiting_for_resume' | 'waiting_for' | 'no_executor'; cause: string; gap_s: number | null
+  headline: string; headline_key: string; headline_params: Record<string, string>
+  checks: RunRecoveryCheck[]; will_move: string[]; waiting_for: string[]
+  cooler?: { target_c: number; temp_c: number | null }
+  /** "Go back to the plan": when the box goes back by itself unless a person says Wait (seconds of the box's clock). */
+  grace_until_unix?: number
+}
+
 export interface Status {
   /** The deep-sky preview screen is switched on for review (`SKYCTL_DEEPSKY=1`); absent otherwise. */
   deepsky?: boolean
@@ -165,6 +176,8 @@ export interface Status {
   downloads?: { active: number; waiting: number; throttled: boolean }
   /** The executor of a run started from a plan (`POST /api/run`, S6): where it is, what it waits for and until when (the box's clock). `done`, `ended`, `stopped` and `failed` are its last states. */
   plan_run?: PlanRunStatus | null
+  /** What the box found and did after a restart that cut a run; absent when none was interrupted. */
+  run_recovery?: RunRecovery | null
   filter_plan?: { phase: 'running' | 'done' | 'stopped' | 'ended' | 'failed'; message: string; message_key?: string; message_params?: Record<string, string>; step: number; steps_total: number; round: number; rounds: number; filter: string | null; frames_done: number; frames_total: number; started_unix: number; ended_unix: number | null; ends_at_unix?: number | null; flip?: NightFlip | null; dither?: NightDither | null } | null
   /** USB trouble that was seen (never predicted): absent until a camera drop or a lost drive happened. */
   usb_trouble?: UsbTrouble | null
@@ -321,7 +334,8 @@ export async function api<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'DELETE'
     const e = j as { error?: string; key?: string; params?: Params }
     const english = e.error ?? r.statusText
     const hinted = withHint(english)
-    throw new Error(hinted !== english ? hinted : tr(e.key, e.params, english))
+    // the answer's whole body rides on the error, for a caller that asks again with more (Resume: `will_move`)
+    throw Object.assign(new Error(hinted !== english ? hinted : tr(e.key, e.params, english)), { status: r.status, body: j })
   }
   return j as T
 }

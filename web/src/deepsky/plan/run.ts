@@ -1,5 +1,5 @@
 // Start from a plan and the run's state (U5 of docs/project/deep-sky/plan-workspace.md): `POST /api/run` (tag `moves`: it asks first), `status.plan_run`, and the reasons Start is greyed.
-// The page sends only what the API accepts today: `{plan_id}`. The Start choice (*Wait for me* / *Go back to the plan*), Resume and the edits of a running plan are not on the box yet.
+// U6 adds the Start choice (`preauth`: *Wait for me* / *Go back to the plan*) and the recovery (`recovery.ts`). The edits of a running plan with Undo are not on the box yet.
 import { useEffect } from 'react'
 import { api, type PlanRunStatus, type Status } from '../../api'
 import { t, tr } from '../../i18n'
@@ -28,9 +28,12 @@ export function useRunSync(status: Status | null): void {
   useEffect(() => { void refreshPlans() }, [id])
 }
 
-/** Starts the run of a plan (the caller has asked the person). The box's refusal comes back as an Error with its own text. */
-export function startPlanRun(planId: string): Promise<unknown> {
-  return api('POST', '/run', { plan_id: planId })
+/** What the box may do by itself if the night is interrupted and nobody answers (unattended-nights.md): nothing that moves (the default), or go back to the plan. */
+export type Preauth = 'wait_for_me' | 'go_back_to_the_plan'
+
+/** Starts the run of a plan (the caller has asked the person, with the choice shown). The box's refusal comes back as an Error with its own text. */
+export function startPlanRun(planId: string, preauth: Preauth = 'wait_for_me'): Promise<unknown> {
+  return api('POST', '/run', { plan_id: planId, preauth })
 }
 
 /** Stops the run wherever it is: the same stop as the night's. It never asks, it is never greyed. */

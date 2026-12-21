@@ -6,6 +6,7 @@ import { listText, wordText } from './calline'
 import { noun, profileOf } from './profile'
 import { offFraming } from './flipTimeline'
 import { formatTime } from './timeofday'
+import { recoveryHeadline } from './deepsky/plan/recovery'
 
 /**
  * The status bar's messages: advice or a warning about the equipment or the plan, short enough to read at arm's length, with the long form behind a tap.
@@ -97,6 +98,9 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
       ? { id: 'planrun', sig: `failed|${pr.run_id ?? ''}`, severity: 'bad', text: tr(pr.message_key, pr.message_params ?? null, pr.message) }
       : { id: 'planrun', sig: 'going', severity: 'info', fixed: true, text: tx('plan.run.status_bar', { plan: pr.plan_name, n: pr.target_index, total: pr.targets_total, state: tr(pr.message_key, pr.message_params ?? null, pr.message) }) })
   }
+  // a run that a restart cut: what the box found, said on every screen (a phone has the card and the button too); it stays while the box waits for a person
+  const rr = status.run_recovery
+  if (rr) out.push({ id: 'runrecovery', sig: rr.phase, severity: rr.phase === 'waiting_for_resume' ? 'warn' : 'info', fixed: rr.phase === 'waiting_for_resume', text: recoveryHeadline(rr) })
   if (saved) out.push({ id: 'recording.saved', sig: saved.file, severity: saved.early ? 'warn' : 'info', text: tx(saved.size != null ? (saved.early ? 'messages.saved_size_early' : 'messages.saved_size') : (saved.early ? 'messages.saved_early' : 'messages.saved'), { name: saved.name, size: saved.size != null ? sizeText(saved.size) : '' }), action: { label: tx('messages.open_in_files'), go: 'files', path: saved.dir } })
   if (storage) {
     if (!storage.available) out.push({ id: 'drive.missing', sig: `${storage.label}|${storage.problem ?? ''}`, severity: 'bad', text: storage.problem ? tx('messages.drive_not_available_problem', { problem: storage.problem }) : tx('messages.drive_not_available'), action: { label: tx('messages.change'), go: 'storage' } })

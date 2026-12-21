@@ -136,8 +136,9 @@ test('the Map only choice survives a reload', async ({ page }) => {
   await page.getByTestId('ws-show-plan').click()
 })
 
-test('Run state says what is still to come after a restart', async ({ page }) => {
-  await expect(page.getByTestId('ds-recovery-soon')).toContainText('Coming soon')
+test('Run state has no recovery to show when the box found no cut run', async ({ page }) => {
+  await expect(page.getByTestId('ds-recovery-soon')).toHaveCount(0)
+  await expect(page.getByTestId('run-recovery')).toHaveCount(0)
 })
 
 test.describe('with the sky drawn', () => {
