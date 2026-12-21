@@ -3,7 +3,7 @@ import { Status } from '../api'
 import { t } from '../i18n'
 import { ProfileId, isSun, profileOf } from '../profile'
 import { separation } from '../components/GotoCard'
-import { selectSky } from './route'
+import { usePick } from './pick'
 import { objectCard, Visibility } from './skyApi'
 import { formatTime } from '../timeofday'
 import './solar.css'
@@ -78,6 +78,7 @@ function MoonLine({ status, bodies }: { status: Status; bodies: Body[] }) {
 }
 
 export function SolarList({ status }: { status: Status | null }) {
+  const pick = usePick()
   const profile = profileOf(status)
   const bodies = allBodies(status)
   if (!bodies.length) return <div className="needs sky-note" role="note" data-testid="sky-solar-nosite"><p>{t('sky.solar.no_site')}</p></div>
@@ -103,7 +104,7 @@ export function SolarList({ status }: { status: Status | null }) {
           const down = b.altitude_deg < 0
           return (
             <li key={b.id}>
-              <button type="button" className={`sky-row sky-solar-row${down ? ' down' : ''}`} onClick={() => selectSky(`body:${b.name}`)} data-testid="sky-solar-row" data-body={b.id}>
+              <button type="button" className={`sky-row sky-solar-row${down ? ' down' : ''}`} onClick={() => pick(`body:${b.name}`)} data-testid="sky-solar-row" data-body={b.id}>
                 <span className="sky-row-name">{b.name}</span>
                 <ul className="sky-dots sky-row-meta">{why(b).map((x) => <li key={x}>{x}</li>)}</ul>
                 {b.id === 'moon' && (profile === 'moon' || profile === 'other') ? <MoonLine status={status!} bodies={bodies} /> : null}

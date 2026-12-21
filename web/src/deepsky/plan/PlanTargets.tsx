@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ErrorLine, ToneIcon } from '../../components/ui'
 import { t, tr } from '../../i18n'
 import { goTo } from '../../shell/route'
+import { focusMapSearch } from '../../sky/searchFocus'
 import { setSelection, useSelection } from '../../shell/selection'
 import type { PanelCtx } from '../../shell/types'
 import { checkIssues, checkTarget, edits, parseClock, reloadPlans, restore, runLockedWhy, selectTarget, undoRunEdit, showPlans, startsOutOfOrder, undoDelete, useCheck, useDeleted, usePlans, editPlan, rememberDeleted, type CheckIssue, type PlanDoc, type PlanTargetDoc, type Problem } from './api'
@@ -187,7 +188,7 @@ export function PlanTargets({ c }: { c: PanelCtx }) {
       {check?.sky_note && !check.sky_checked && <p className="hint-text" data-testid="plan-sky-note">{tr(check.sky_note.key, check.sky_note.params ?? null, check.sky_note.text)}</p>}
       {!c.phone && (
         <div className="btnrow">
-          <button type="button" data-testid="plan-add-search" onClick={() => goTo('#sky')}>{t('plan.list.add_search')}</button>
+          <button type="button" data-testid="plan-add-search" onClick={() => { if (!focusMapSearch()) goTo('#sky') }}>{t('plan.list.add_search')}</button>
         </div>
       )}
     </div>

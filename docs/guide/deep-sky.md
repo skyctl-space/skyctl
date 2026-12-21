@@ -15,6 +15,7 @@ Plan and Frame show the same sky map as the Sky sheet, each tuned for its job. N
 * **Frame** presses the **Frame** button for you at the start: the map opens on the selected object (or on the mount) at three times the camera field's larger side. A chip says so while a recording runs.
 * **Layers** (the button on the map) chooses what is drawn: stars, names, constellation lines, the camera's field, the horizon, the Moon and planets and so on. **Each view keeps its own choice**: switching a layer off in Plan does not change Frame, nor the Sky sheet. The choice is kept on this device.
 * On a **phone** Plan and Frame are in **More**, read only: you can look, zoom and change Layers, but not act.
+* **The search is on the map** (Plan and Frame): the field at the top left finds an object by name or catalogue number (press `/` to go to it, Escape to close the list). The chips under it show the **Solar system**, **Searched before** and **My lists**. Picking a result selects it: the map moves there and the card shows it; nothing is added and nothing moves. The **+** beside a result is *Add to plan* (with Undo for 10 seconds; not on a phone, which only looks). *Add from search* in Plan and *Find a target* in Sequence's form take you to this field (Sequence has no search of its own, so there *Find a target* still opens the Sky sheet).
 * While the Sky sheet is open the workspace's own map lets go of the picture until you close the sheet.
 
 ## The Sequence workspace
