@@ -7,6 +7,54 @@ import { t, tr } from '../../i18n'
 import type { PanelCtx } from '../../shell/types'
 import { exposureOf, span, usePlan, useStart } from './store'
 
+/** The one line that says what runs (the panel's headline and the foot bar's). */
+function runSentence(status: PanelCtx['status'], progress: ReturnType<typeof useExposureProgress>): string {
+  const cap = status?.capture
+  const fp = status?.filter_plan?.phase === 'running' ? status.filter_plan : null
+  const paused = !!cap?.paused
+  const running = (!!cap && cap.state !== 'idle') || !!fp
+  if (fp) return t('deepsky.plan_running', { step: fp.step, steps: fp.steps_total, filter: fp.filter ?? t('deepsky.plan_no_filter'), done: fp.frames_done, total: fp.frames_total })
+  if (cap && (running || paused)) {
+    const done = cap.total ? t('deepsky.run_frames', { done: cap.done, total: cap.total }) : t('deepsky.run_count', { done: cap.done })
+    return paused ? t('deepsky.run_paused', { frames: done }) : cap.eta_s != null ? t('deepsky.run_recording_ends', { frames: done, ends: endsText(cap.eta_s) }) : t('deepsky.run_recording', { frames: done })
+  }
+  if (progress) return progress.into >= progress.total ? t('longexposure.waiting_for_the_picture') : t('longexposure.exposing_into_of_total', { into: progress.into.toFixed(0), total: span(progress.total) })
+  return t('deepsky.idle')
+}
+
+/** The foot bar of Map only (shell.md): the headline and the two rescue buttons that never wait, Stop motion (never asks) and Pause run (asks when it would cut an exposure off). */
+export function RunFoot({ c }: { c: PanelCtx }) {
+  const status = c.status
+  const cap = status?.capture
+  const act = useAction()
+  const progress = useExposureProgress(status)
+  const [asking, setAsking] = useState(false)
+  useAskTimeout(asking ? 'pause' : null, () => setAsking(false))
+  const fp = status?.filter_plan?.phase === 'running' ? status.filter_plan : null
+  const paused = !!cap?.paused
+  const exp = exposureOf(status)
+  const pausable = !fp && (paused || (!!cap && cap.state === 'sequence' && !cap.stopping))
+  const pause = () => { setAsking(false); void act.run(() => api('POST', paused ? '/capture/resume' : '/capture/pause')) }
+  const spoils = !paused && !!exp && exp.value >= 10e6
+  return (
+    <>
+      <p className="ds-run-text ws-foot-text" role="status" data-testid="ds-foot-text">{runSentence(status, progress)}</p>
+      {asking ? (
+        <div className="btnrow" role="alertdialog" aria-label={t('deepsky.pause_ask')}>
+          <button type="button" autoFocus onClick={() => setAsking(false)}>{t('statusstrip.keep_recording')}</button>
+          <button type="button" className="danger" onClick={pause}>{t('deepsky.pause_run')}</button>
+        </div>
+      ) : (
+        <>
+          <button type="button" className="rescue stop" data-testid="ds-foot-stop-motion" onClick={() => { void act.run(() => api('POST', '/mount/stop')) }}>{t('deepsky.stop_motion')}</button>
+          <button type="button" className="rescue" data-testid="ds-foot-pause" disabled={!pausable} onClick={() => (spoils ? setAsking(true) : pause())}>{t(paused ? 'deepsky.resume_run' : 'deepsky.pause_run')}</button>
+        </>
+      )}
+      <ErrorLine error={act.err} />
+    </>
+  )
+}
+
 /** What runs now and the rescue actions. Start, Pause and Abort act on the run of the Target form; Park, Skip and Refocus wait for their engine. */
 export function RunState({ c }: { c: PanelCtx }) {
   const status = c.status
@@ -31,12 +79,7 @@ export function RunState({ c }: { c: PanelCtx }) {
   const spoils = !paused && !!exp && exp.value >= 10e6
   const soon = (key: string, minor = false) => <button key={key} type="button" className={minor ? 'rescue minor' : 'rescue'} disabled aria-describedby="rescue-why">{t(key)}</button>
 
-  let sentence = t('deepsky.idle')
-  if (fp) sentence = t('deepsky.plan_running', { step: fp.step, steps: fp.steps_total, filter: fp.filter ?? t('deepsky.plan_no_filter'), done: fp.frames_done, total: fp.frames_total })
-  else if (cap && (running || paused)) {
-    const done = cap.total ? t('deepsky.run_frames', { done: cap.done, total: cap.total }) : t('deepsky.run_count', { done: cap.done })
-    sentence = paused ? t('deepsky.run_paused', { frames: done }) : cap.eta_s != null ? t('deepsky.run_recording_ends', { frames: done, ends: endsText(cap.eta_s) }) : t('deepsky.run_recording', { frames: done })
-  } else if (progress) sentence = progress.into >= progress.total ? t('longexposure.waiting_for_the_picture') : t('longexposure.exposing_into_of_total', { into: progress.into.toFixed(0), total: span(progress.total) })
+  const sentence = runSentence(status, progress)
   const pausable = !fp && (paused || (!!cap && cap.state === 'sequence' && !cap.stopping))
 
   return (
@@ -80,6 +123,7 @@ export function RunState({ c }: { c: PanelCtx }) {
       )}
       <ErrorLine error={act.err || startErr} />
       {all && <p id="rescue-why" className="hint-text" data-why="">{t('deepsky.rescue_soon')}</p>}
+      {all && <p className="hint-text" data-testid="ds-recovery-soon">{t('deepsky.recovery_soon')}</p>}
     </div>
   )
 }

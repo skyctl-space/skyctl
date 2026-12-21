@@ -94,7 +94,7 @@ export function SkyMapView({ view, status, theme, selectedId, onSelect, covered,
   return (
     <>
       <SkyMap status={status} theme={theme} selectedId={selectedId} covered={covered} layers={viewLayers(view, choice)} timeOffset={timeOffset} onFramed={setFramed} apiRef={mapApi}
-        onSuggest={suggest} onState={setMapState} onWidth={widthBus.emit} start={profile.start} />
+        onSuggest={suggest} onState={setMapState} onWidth={widthBus.emit} start={profile.start === 'framing' ? 'framing' : 'selected'} />
       {profile.waitsChip && recording && <div className="sky-map-chip" role="status" data-testid="sky-map-waits">{t('sky.map.waits_chip')}</div>}
       {!hideTools && (
         <div className="sky-tools" data-testid="sky-tools" data-view={view}>

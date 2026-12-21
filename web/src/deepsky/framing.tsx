@@ -3,12 +3,12 @@ import type { PanelSpec } from '../shell/types'
 import { t } from '../i18n'
 import { useDeviceSetting } from '../shell/device'
 import { goTo } from '../shell/route'
-import { useSelection } from '../shell/selection'
+import { setSelection, useSelection } from '../shell/selection'
 import { useSkyRoute } from '../sky/route'
 import { SkyMapView, type LayerStore } from '../sky/SkyMapView'
 import { ObjectCard, ProblemNote, useCard } from '../sky/skyCard'
 import { NOTHING, type Covered } from '../sky/mapLogic'
-import { layerSettingKey, type ViewId } from '../sky/views'
+import { layerSettingKey, VIEWS, type ViewId } from '../sky/views'
 
 /**
  * Sky map and framing (`ds.framing`): one panel in Plan and Frame, the Sky sheet's map with the profile of the workspace it is drawn in
@@ -26,8 +26,12 @@ const useTheme = () => {
 }
 
 function MapBody({ view, c }: { view: ViewId; c: Parameters<NonNullable<PanelSpec['render']>>[0] }) {
-  const ws = view === 'frame' ? 'frame' : 'plan'
+  const ws = view === 'frame' ? 'frame' : view === 'sequence' ? 'sequence' : 'plan'
   const [selected, select] = useSelection(ws)
+  // Sequence: a tap selects nothing of the run and moves nothing; it names the object with a way to Plan (sky-map.md, Q6)
+  const [tapped, setTapped] = useState<string | null>(null)
+  const chip = VIEWS[view].tapChip
+  const tappedCard = useCard(chip ? tapped : null)
   const [stored, setStored] = useDeviceSetting<Record<string, boolean>>(layerSettingKey(view), {})
   const [layersOpen, setLayersOpen] = useState(false)
   const theme = useTheme()
@@ -54,8 +58,15 @@ function MapBody({ view, c }: { view: ViewId; c: Parameters<NonNullable<PanelSpe
 
   return (
     <div className="ds-map" ref={wrap} data-view={view} data-testid={`ds-map-${view}`} style={{ ['--sky-cov-t' as string]: '0px', ['--sky-cov-b' as string]: `${covered.bottom}px`, ['--sky-cov-r' as string]: '0px' }}>
-      <SkyMapView view={view} status={c.status} theme={theme} selectedId={selected} onSelect={select} covered={covered} layerStore={layerStore}
+      <SkyMapView view={view} status={c.status} theme={theme} selectedId={selected} onSelect={chip ? setTapped : select} covered={covered} layerStore={layerStore}
         layersOpen={layersOpen} onLayersOpen={setLayersOpen} phone={c.phone} recording={recording} />
+      {chip && tapped && (
+        <div className="sky-map-chip ds-map-tap" role="status" data-testid="ds-map-tap">
+          <span>{tappedCard?.s === 'ok' ? tappedCard.a.object.name : tapped}</span>
+          <button type="button" data-testid="ds-map-open-plan" onClick={() => { setSelection('plan', tapped); setTapped(null); goTo('#/plan') }}>{t('deepsky.open_in_plan')}</button>
+          <button type="button" aria-label={t('deepsky.close')} onClick={() => setTapped(null)}>{'\u00d7'}</button>
+        </div>
+      )}
       {showCard && (
         <div className="ds-map-card" ref={cardBox} data-testid="ds-map-card">
           {!card || card.s === 'loading' ? <p className="hint-text sky-empty" role="status">{t('sky.loading')}</p>
@@ -69,7 +80,7 @@ function MapBody({ view, c }: { view: ViewId; c: Parameters<NonNullable<PanelSpe
 
 function Framing({ c }: { c: Parameters<NonNullable<PanelSpec['render']>>[0] }) {
   const sky = useSkyRoute()
-  const view: ViewId = c.workspace === 'frame' ? 'frame' : 'plan'
+  const view: ViewId = c.workspace === 'frame' ? 'frame' : c.workspace === 'sequence' ? 'sequence' : 'plan'
   if (sky.open) return <p className="hint-text ds-map-yield" role="status" data-testid="ds-map-yield">{t('deepsky.map_in_sheet')}</p>
   return <MapBody key={view} view={view} c={c} />
 }

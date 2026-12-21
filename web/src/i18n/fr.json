@@ -4926,5 +4926,14 @@
   "longexposure.still_needs_live_picture": "Photo est indisponible pendant le suivi ou le guidage : ils ont besoin de l'image en direct.",
   "sky.map.frame_phone": "Le cadrage demande un iPad ou un ordinateur portable",
   "sky.map.waits_chip": "Un enregistrement est en cours : les nouvelles recherches attendent sa fin",
-  "deepsky.map_in_sheet": "Le ciel est ouvert dans la feuille du ciel. Fermez-la pour voir la carte ici."
+  "deepsky.map_in_sheet": "Le ciel est ouvert dans la feuille du ciel. Fermez-la pour voir la carte ici.",
+  "shell.map_only": "Carte seule",
+  "shell.show_plan": "Afficher le plan",
+  "shell.narrower": "Colonne plus étroite",
+  "shell.wider": "Colonne plus large",
+  "shell.reset_width": "Réinitialiser la largeur",
+  "shell.resize_right": "Largeur de la colonne latérale",
+  "deepsky.open_in_plan": "Ouvrir dans Plan",
+  "deepsky.close": "Fermer",
+  "deepsky.recovery_soon": "Après un redémarrage ou une coupure de courant, ce panneau dira ce que le boîtier a vérifié et attendra Reprendre. Bientôt disponible."
 }

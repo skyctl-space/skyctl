@@ -50,7 +50,7 @@
 .area { grid-area: area; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .ws { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .ws-tools { flex: none; display: flex; align-items: center; gap: var(--gap); padding: 0 var(--gap); min-height: var(--hit); overflow-x: auto; border-bottom: 1px solid var(--line-soft); white-space: nowrap; }
-.ws-docks { position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) clamp(var(--right-min), var(--right-w, var(--right-def)), var(--right-max)); grid-template-rows: minmax(0, 1fr); gap: var(--gap); padding: var(--gap); }
+.ws-docks { --right-eff: clamp(var(--right-min), var(--right-w, var(--right-def)), var(--right-max)); position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) var(--right-eff); grid-template-rows: minmax(0, 1fr); gap: var(--gap); padding: var(--gap); }
 .ws-docks.one { grid-template-columns: minmax(0, 1fr); }
 .ws-main, .ws-right { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: var(--gap); overflow-y: auto; }
 .ws-main { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(0, 2fr); grid-auto-rows: minmax(0, 1fr); }
@@ -102,6 +102,15 @@
 .phone-group button { text-align: left; }
 .phone-back { align-self: flex-start; }
 
+/* the right region's edge: a drag, with its twins (Narrower, Wider, Reset width) in the region's menu and the arrow keys */
+.ws-resize { position: absolute; top: var(--gap); bottom: var(--gap); right: calc(var(--gap) + var(--right-eff) + var(--gap) / 2 - 10px); width: 20px; z-index: 2; cursor: col-resize; touch-action: none; }
+.ws-resize::after { content: ''; position: absolute; top: 0; bottom: 0; left: 9px; width: 2px; background: transparent; border-radius: 1px; }
+.ws-resize:hover::after, .ws-resize:focus-visible::after { background: var(--accent); }
+.ws-docks.one .ws-resize { display: none; }
+/* Map only: the button at the left of the tab row, Show plan at the map's right edge, the foot bar (the panel that cannot be hidden keeps its rescue actions) */
+.ws-maponly { flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 0; background: none; border-color: var(--control-line); }
+.ws-showplan { position: absolute; top: calc(var(--gap) + var(--head-h) + var(--gap-ctl)); right: calc(var(--gap) + var(--gap-ctl)); z-index: 4; background: var(--surface); }
+.ws-foot { flex: none; display: flex; align-items: center; gap: var(--gap-ctl); min-height: var(--rescue-h); padding: 0 var(--pad); background: var(--surface); border-top: 1px solid var(--line-soft); }
 /* a tablet held upright cannot fit a 480 px main beside a 300 px column: the column goes under it */
 :root[data-size-class='tablet'] .ws-docks:not(.one) { --stack-rows: minmax(320px, .6fr) minmax(0, 1fr); }
 @media (orientation: portrait) {
