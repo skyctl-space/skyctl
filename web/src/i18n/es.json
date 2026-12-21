@@ -5411,5 +5411,13 @@
   "plan.run.chip": "Ejecución: {plan}",
   "plan.run.chip_target": "Ejecución: {n} de {total}, {target}",
   "plan.run.chip_label": "{text}. {state}",
-  "plan.run.status_bar": "{plan}: objetivo {n} de {total}. {state}"
+  "plan.run.status_bar": "{plan}: objetivo {n} de {total}. {state}",
+  "srv.error.run.not_running": "esta ejecución no está en marcha ahora",
+  "srv.error.run.edit_stale": "el plan cambió desde que lo abriste: léelo de nuevo",
+  "srv.error.run.bad_edit": "no se puede hacer esta edición: {why}",
+  "srv.error.run.edit_targets_only": "solo se editan los objetivos mientras una ejecución está en marcha",
+  "srv.error.run.edit_running_step": "{target} está en marcha o ya empezó: no se puede cambiar, mover ni quitar",
+  "srv.error.run.undo_not_newest": "solo se puede deshacer la edición más reciente",
+  "srv.error.run.nothing_to_undo": "no hay ninguna edición que deshacer",
+  "srv.error.run.undo_blocked": "no se puede deshacer la edición ahora: {target} ya empezó"
 }

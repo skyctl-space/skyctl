@@ -14502,6 +14502,60 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/run/{id}/edit": {
+      "post": {
+        "description": "Body `{base_revision, ops}`; `ops` are `{op:\"set\",path,value}`, `{op:\"remove\",path}`, `{op:\"insert\",path,index?,value}` and `{op:\"move\",path,from,to}` on paths under `targets` (for example `targets.1.blocks.0.count`). Only targets are edited while a run lives. The target in hand, the ones already visited and the ones that have frames in the journal are never changed, moved or removed (`409 error.run.edit_running_step`). The edit is written in the run's journal (`edit`, with what Undo needs), then to the plan file, and the executor reads it when it enters its next target; nothing is sent to a device by the edit itself. `409 error.run.edit_stale` when `base_revision` is not the plan's revision (answers the current `revision`). Answers `{revision, undo: {revision}}`.",
+        "operationId": "post_api_run_id_edit",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Edit the targets of a plan while its run is live (the run is the only writer of the plan).",
+        "tags": [
+          "session"
+        ],
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
     "/api/run/{id}/resume": {
       "post": {
         "description": "Body `{confirm?}`. The run must be the active one and wait for Resume (`status.run_recovery.phase` `waiting_for_resume`, `will_move` lists what has to move). While something has to move the body must say `{\"confirm\": true}`, otherwise `409 error.run.confirm_the_moves` with `will_move`. The executor then takes the run up again from its journal (a `resumed` line, `by` `person`): it asks only for the frames not yet counted, goes to the target in hand through the server's Go to (the Sun guard and the limits hold), centres, and carries on. `404` no such run or plan; `409` the run does not wait, the plan was changed since the run started (`error.run.plan_changed`), another run or a night plan is on. Answers `{run_id, plan_id, how, targets, frames_left}`. A run that has nothing to move is taken up again by itself after a restart (`how` `carry_on`), without this route.",
@@ -14552,6 +14606,60 @@
           "moves"
         ],
         "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/run/{id}/undo": {
+      "post": {
+        "description": "Body `{revision}` (the one `edit` answered). Only the newest edit not yet undone, and only while the plan is still at that edit's revision (`409 error.run.undo_not_newest`, `error.run.edit_stale`, `error.run.nothing_to_undo`); refused when a target the edit changed has been begun since (`error.run.undo_blocked`). Answers `{revision, undone}`.",
+        "operationId": "post_api_run_id_undo",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Undo the newest edit of a live run's plan.",
+        "tags": [
+          "session"
+        ],
+        "x-safety": "session",
         "x-skyctl-public": false,
         "x-skyctl-role": "device"
       }

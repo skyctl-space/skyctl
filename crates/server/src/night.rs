@@ -207,6 +207,9 @@ pub struct Night {
     pub(crate) node_ids: Mutex<Vec<String>>,
     /// What the plan's executor says (`status.plan_run`).
     pub(crate) exec: Mutex<Option<crate::planrun::ExecStatus>>,
+    /// Held by an edit of the running plan (`runedit.rs`) from its check to its write, and by the executor when it enters a target (`planrun.rs`), so
+    /// that an edit never lands on a target that is being entered.
+    pub(crate) edit_gate: Mutex<()>,
 }
 
 impl Night {
@@ -932,7 +935,7 @@ pub async fn start(State(st): State<AppState>, Json(req): Json<PlanRequest>) -> 
     *night.mark.lock().unwrap_or_else(|e| e.into_inner()) = Some(crate::seqplan::night_mark(st.storage.config_file()));
     *night.plan.lock().unwrap_or_else(|e| e.into_inner()) = Some(PlanStatus { phase: "running", message, message_key, message_params, step: 0, steps_total: flat.list.len() as u32, round: 1, rounds: flat.rounds, filter: None, frames_done: 0, frames_total, started_unix: unix_now(), ended_unix: None, ends_at_unix: req.end_at_unix, flip: None, dither: None, nodes: Default::default() });
     let out = json!({ "steps_total": flat.list.len(), "frames_total": frames_total, "rounds": flat.rounds });
-    tokio::spawn(run(st.engine.clone(), night, req, flat, Some(Reach { st: st.clone() })));
+    crate::bgtasks::spawn(&st.opts.night, run(st.engine.clone(), night, req, flat, Some(Reach { st: st.clone() })));
     Json(out).into_response()
 }
 

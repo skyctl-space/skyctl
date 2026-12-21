@@ -61,6 +61,8 @@ mod planstore;
 mod planapi;
 mod planrun;
 mod runresume;
+mod runedit;
+mod bgtasks;
 mod unattended;
 mod runfs;
 mod runstore;
@@ -241,6 +243,7 @@ async fn run() -> std::io::Result<()> {
     // S4: once the devices are up the box READS them, stops a move of its own that was left running, and says what has to move. Moves nothing.
     opts.skyview_dirs = skyview::default_dirs(&state_dir);
     opts.colour_dirs = skyview::colour_dirs(&state_dir);
+    let state_night = opts.night.clone();
     let state = api::AppState { engine: handle, storage, stretch, demand, opts, access };
     let mut prologue_task = None;
     if let Some(p) = recovered.and_then(|r| r.pending) {
@@ -332,6 +335,11 @@ async fn run() -> std::io::Result<()> {
     // `app` (and the engine handle inside it) is dropped here; the engine stops the mount and exits.
     if let Some(w) = stall_watch { w.abort(); let _ = w.await; }
     // the prologue holds the box's state (and so a handle to the engine) while it waits for the devices: it ends here, or the join below would wait for it
+    // a plan's executor, a night runner and the chain of "Go back to the plan" hold the state too: the journal says `interrupted`, then they end
+    let ended = bgtasks::interrupt_all(&state_night);
+    if ended > 0 {
+        log::warn!("{ended} running task(s) of a plan were ended by the shutdown: the run is read as an interruption at the next start");
+    }
     if let Some(w) = prologue_task { w.abort(); let _ = w.await; }
     let _ = tokio::task::spawn_blocking(move || engine_thread.join()).await;
     Ok(())

@@ -122,7 +122,7 @@ pub async fn resume(st: AppState, run_id: &str, how: How) -> Result<Value, Refus
     }
     let plan_id = started.text("plan_id").ok_or(Refused::NotAPlanRun)?.to_string();
     let plan = st.opts.plans.get(&plan_id).ok_or(Refused::PlanGone)?;
-    if started.fields.get("plan_rev").and_then(Value::as_u64) != Some(plan.rev) {
+    if !crate::runedit::plan_rev_ok(&read.entries, plan.rev) {
         return Err(Refused::PlanChanged);
     }
     if st.engine.status_now().camera.is_none() {
@@ -138,6 +138,7 @@ pub async fn resume(st: AppState, run_id: &str, how: How) -> Result<Value, Refus
     let plan_end = plan.form.end.at_local.as_deref().and_then(|h| crate::plannight::on_night(&z, evening, h)).map(|(u, _)| u);
     let done = done_counts(&found.state);
     let targets = planrun::target_runs(&plan.form, &plan.name, evening, &z, plan_end, &done);
+    let begun = crate::runedit::begun_ids(&found.state);
     let skip = if how == How::CarryOn { skip_acquire(&found.state, &targets) } else { BTreeSet::new() };
 
     // from here to the spawn nothing waits: a second Resume cannot also pass
@@ -162,7 +163,7 @@ pub async fn resume(st: AppState, run_id: &str, how: How) -> Result<Value, Refus
     *night.recovery.lock().unwrap_or_else(|e| e.into_inner()) = None;
     *night.plan.lock().unwrap_or_else(|e| e.into_inner()) = Some(PlanStatus { phase: "running", message, message_key, message_params, step: 0, steps_total: 0, round: 1, rounds: 1, filter: None, frames_done: 0, frames_total: frames_left, started_unix: unix_now(), ended_unix: None, ends_at_unix: plan_end, flip: None, dither: None, nodes: Default::default() });
     let out = json!({ "run_id": run_id, "plan_id": plan.id, "how": how.word(), "targets": targets.len(), "frames_left": frames_left });
-    tokio::spawn(planrun::execute(st.clone(), plan, Some(run_id.to_string()), targets, plan_end, ExecOpts { resumed: true, skip_acquire: skip }));
+    crate::bgtasks::spawn(&st.opts.night, planrun::execute(st.clone(), plan, Some(run_id.to_string()), targets, plan_end, ExecOpts { resumed: true, skip_acquire: skip, evening: Some(evening), begun }));
     Ok(out)
 }
 
@@ -181,7 +182,7 @@ pub struct ResumeBody {
     pub confirm: bool,
 }
 
-fn refuse(status: StatusCode, key: &str, params: &[(&str, String)]) -> Response {
+pub(crate) fn refuse(status: StatusCode, key: &str, params: &[(&str, String)]) -> Response {
     (status, Json(error_body(&crate::msg::keyed(key, params)))).into_response()
 }
 
@@ -418,6 +419,37 @@ mod tests {
         let before = kinds(&store, &run_id);
         assert_eq!(crate::unattended::chain(r.st.clone(), run_id.clone(), crate::unattended::Limits { grace_s: 0.0, ..Default::default() }).await, Ok(()));
         assert_eq!(kinds(&store, &run_id), before, "not a line was written");
+        let _ = std::fs::remove_dir_all(&r.dir);
+    }
+
+    /// The shutdown (SIGTERM) ends the executor at once: the journal says `interrupted`, the task is gone (so its handle to the engine is released and the
+    /// engine can stop), nothing is sent to a device, and the next start reads the run as an interruption.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn the_shutdown_ends_a_live_run_at_once_and_the_next_start_reads_it_as_cut() {
+        let _turn = crate::engine::real_time_turn().await;
+        let r = rig("shutdown").await;
+        let z = chrono::Local;
+        let at = crate::plannight::local_hhmm(&z, unix_now() + 600.0);
+        let plan = make_plan(&r, plan_form(Some(&at)));
+        let (s, v) = call(&r.app, "POST", "/api/run", json!({ "plan_id": plan.id })).await;
+        assert_eq!(s, axum::http::StatusCode::OK, "{v}");
+        let run_id = v["run_id"].as_str().unwrap().to_string();
+        until_state(&r, &["waiting"], 240).await;
+        assert_eq!(crate::bgtasks::live(&r.st.opts.night), 1);
+        let t0 = Instant::now();
+        assert_eq!(crate::bgtasks::interrupt_all(&r.st.opts.night), 1);
+        let t = Instant::now();
+        while crate::bgtasks::live(&r.st.opts.night) > 0 {
+            assert!(t.elapsed().as_secs() < 5, "the task did not end");
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert!(t0.elapsed().as_secs() < 5);
+        let store = RunStore::in_state_dir(&r.dir.join("state"));
+        let k = kinds(&store, &run_id);
+        assert_eq!(k.last().map(String::as_str), Some("interrupted"), "{k:?}");
+        // the next start: the run is found, still `running`, and decided like a cut one
+        let rec = recover(&store, &r.dir.join("data"), &boot("boot-next")).expect("the run is found");
+        assert!(rec.pending.is_some(), "the devices are to be read again");
         let _ = std::fs::remove_dir_all(&r.dir);
     }
 

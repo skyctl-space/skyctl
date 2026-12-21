@@ -24,6 +24,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use std::sync::atomic::Ordering;
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 /// What a plan run says about itself (`status.plan_run`); the night runner's step by step view stays in `status.filter_plan`.
@@ -217,6 +218,10 @@ pub struct ExecOpts {
     pub resumed: bool,
     /// Targets whose Go to, centre, rotator and focus are not repeated: the mount is where the run left it (a carry-on with nothing to move).
     pub skip_acquire: std::collections::BTreeSet<String>,
+    /// The evening the night began on: with it an edit of the plan (`runedit.rs`) is read at each target's start. None: the targets are fixed.
+    pub evening: Option<(i64, i64, i64)>,
+    /// Targets that have frames or a node in the journal already (a resumed run): never replaced by an edit.
+    pub begun: std::collections::BTreeSet<String>,
 }
 
 /// How a run ended.
@@ -233,7 +238,9 @@ struct X {
     run_id: Option<String>,
     limits: PlanRequest,
     started: f64,
-    targets_total: u32,
+    targets_total: std::sync::atomic::AtomicU32,
+    /// The revision of the plan the targets were last read from.
+    seen_rev: Mutex<u64>,
     opts: ExecOpts,
 }
 
@@ -250,7 +257,7 @@ impl X {
             plan_name: self.plan.name.clone(),
             state,
             target_index: k as u32,
-            targets_total: self.targets_total,
+            targets_total: self.targets_total.load(Ordering::Relaxed),
             target_id: t.map(|t| t.id.clone()),
             target_name: t.map(|t| t.name.clone()),
             waiting_for: wait.map(|w| w.0),
@@ -477,7 +484,37 @@ impl X {
         }
     }
 
-    async fn all(&self, targets: &[TargetRun]) -> Over {
+    /// An edit of the running plan (`runedit.rs`) takes effect at the start of the next target: the targets from `k` on are read again from the plan
+    /// when its revision changed. The ones before `k` and the begun ones are kept as they are (an edit never changes them).
+    fn refresh(&self, cur: &mut Vec<TargetRun>, k: usize) {
+        let Some(ev) = self.opts.evening else { return };
+        let Some(p) = self.st.opts.plans.get(&self.plan.id) else { return };
+        let mut seen = self.seen_rev.lock().unwrap_or_else(|e| e.into_inner());
+        if p.rev == *seen {
+            return;
+        }
+        *seen = p.rev;
+        let z = chrono::Local;
+        let fresh = target_runs(&p.form, &p.name, ev, &z, self.plan_end, &BTreeMap::new());
+        let kept: Vec<String> = cur.iter().take(k).map(|t| t.id.clone()).collect();
+        let same_prefix = fresh.iter().take(k).map(|t| t.id.clone()).collect::<Vec<_>>() == kept;
+        if !same_prefix {
+            log::warn!("the plan was edited under the run's feet (a target already visited moved): the run keeps the targets it has");
+            return;
+        }
+        let old: BTreeMap<String, TargetRun> = cur.drain(..).map(|t| (t.id.clone(), t)).collect();
+        for (i, f) in fresh.into_iter().enumerate() {
+            let keep = i < k || self.opts.begun.contains(&f.id);
+            match old.get(&f.id) {
+                Some(o) if keep => cur.push(o.clone()),
+                _ => cur.push(f),
+            }
+        }
+        self.targets_total.store(cur.len() as u32, Ordering::Relaxed);
+        crate::nightrun::note(&self.night, "edit_applied", json!({"rev": p.rev, "targets": cur.len()}));
+    }
+
+    async fn all(&self, mut targets: Vec<TargetRun>) -> Over {
         let form = &self.plan.form;
         // the plan's own cooler target, and nothing else: no target, no cooler command
         if let Some(c) = form.start.cool.target_c.filter(|_| !self.opts.resumed) {
@@ -495,20 +532,34 @@ impl X {
                 }
             }
         }
-        for (k, t) in targets.iter().enumerate() {
+        let mut k = 0;
+        loop {
             if self.stopped() {
                 return Over { phase: "stopped", say: say("night.plan_stopped", &[]) };
             }
             if let Some(o) = self.over() {
                 return o;
             }
+            // entering a target: an edit is read now, and the target in hand is the one an edit may not touch from here on
+            let t = {
+                let _gate = self.night.edit_gate.lock().unwrap_or_else(|e| e.into_inner());
+                self.refresh(&mut targets, k);
+                if k >= targets.len() {
+                    break;
+                }
+                if let Some(e) = self.night.exec.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+                    e.target_index = k as u32 + 1;
+                    e.targets_total = targets.len() as u32;
+                }
+                targets[k].clone()
+            };
             // a target that has all its frames (a run taken up again) is not visited at all
-            if t.all_done() {
-                continue;
+            if !t.all_done() {
+                if let Err(o) = self.target(k + 1, &t).await {
+                    return o;
+                }
             }
-            if let Err(o) = self.target(k + 1, t).await {
-                return o;
-            }
+            k += 1;
         }
         Over { phase: "done", say: say("run.done", &[("targets", targets.len().to_string())]) }
     }
@@ -520,12 +571,12 @@ pub async fn execute(st: AppState, plan: PlanDoc, run_id: Option<String>, target
     let mut limits = blank_request();
     limits.end_when_sun_above_deg = Some(plan.form.end.when_sun_above_deg);
     limits.end_at_unix = plan_end;
-    let x = X { st: st.clone(), night: night.clone(), plan: plan.clone(), plan_end, run_id: run_id.clone(), limits, started: unix_now(), targets_total: targets.len() as u32, opts };
+    let x = X { st: st.clone(), night: night.clone(), plan: plan.clone(), plan_end, run_id: run_id.clone(), limits, started: unix_now(), targets_total: std::sync::atomic::AtomicU32::new(targets.len() as u32), seen_rev: Mutex::new(plan.rev), opts };
     x.show("starting", 0, None, None, say("night.plan_starting", &[]));
-    let over = x.all(&targets).await;
+    let over = x.all(targets).await;
     // the plan's own end: the cooler off when it says so, then the mount, only when the run ended by itself (never after a Stop or a failure)
     if matches!(over.phase, "done" | "ended") {
-        x.show("finishing", targets.len(), None, None, say("run.finishing", &[]));
+        x.show("finishing", x.targets_total.load(Ordering::Relaxed) as usize, None, None, say("run.finishing", &[]));
         let mut req = blank_request();
         req.cooler_off = plan.form.end.cooler_off;
         req.then = Some(plan.form.end.then.clone());
@@ -656,7 +707,7 @@ pub async fn start(State(st): State<AppState>, Json(body): Json<StartBody>) -> R
     *night.outcome.lock().unwrap_or_else(|e| e.into_inner()) = None;
     *night.plan.lock().unwrap_or_else(|e| e.into_inner()) = Some(PlanStatus { phase: "running", message, message_key, message_params, step: 0, steps_total: 0, round: 1, rounds: 1, filter: None, frames_done: 0, frames_total: frames, started_unix: now, ended_unix: None, ends_at_unix: plan_end, flip: None, dither: None, nodes: Default::default() });
     let out = json!({ "run_id": run_id, "plan_id": plan.id, "targets": targets.len(), "frames": frames });
-    tokio::spawn(execute(st.clone(), plan, run_id, targets, plan_end, ExecOpts::default()));
+    crate::bgtasks::spawn(&st.opts.night, execute(st.clone(), plan, run_id, targets, plan_end, ExecOpts { evening: Some(evening), ..ExecOpts::default() }));
     Json(out).into_response()
 }
 

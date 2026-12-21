@@ -590,7 +590,8 @@ impl Rig for EngineRig {
     fn go_back_to_the_plan(&self, run_id: &str) {
         let Some(st) = self.app.clone() else { return };
         let id = run_id.to_string();
-        tokio::spawn(async move {
+        let night_k = self.night.clone();
+        crate::bgtasks::spawn(&night_k.clone(), async move {
             let _ = crate::unattended::chain(st, id, crate::unattended::Limits::default()).await;
         });
     }
