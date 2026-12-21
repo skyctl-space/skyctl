@@ -308,6 +308,9 @@ mod tests {
         assert_eq!(done.decision, Decision::CarryOn, "{:?}", done.assessment);
         let last = until_state(&r, &["done", "failed", "ended", "stopped"], 240).await;
         assert_eq!(last["state"], "done", "{last}");
+        // the status says the run carried on by itself, with the cause as a word the page translates
+        let carried = crate::planrun::tests::call(&r.app, "GET", "/api/status", json!({})).await.1["run_carried_on"].clone();
+        assert_eq!((carried["run_id"].as_str(), carried["message_key"].as_str(), carried["cause_key"].as_str().map(|k| k.starts_with("run.recovery.cause."))), (Some(run_id.as_str()), Some("run.carried_on"), Some(true)), "{carried}");
         let j = read_journal(&store.journal_path(&run_id)).unwrap();
         let after: Vec<&crate::runstore::Entry> = j.entries.iter().skip(before).collect();
         assert!(after.iter().any(|e| e.k == "resumed" && e.text("by") == Some("recovery") && e.text("how") == Some("carry_on")), "{:?}", after.iter().map(|e| &e.k).collect::<Vec<_>>());

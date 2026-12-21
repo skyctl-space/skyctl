@@ -304,6 +304,11 @@ pub struct RunRecovery {
     /// The `Why` words of what has to move, in order: `mount_must_move`, `rotator_must_move`, `mount_not_connected`...
     pub will_move: Vec<String>,
     pub waiting_for: Vec<String>,
+    /// Message ids of the words above, for the page to translate (ADR 0053): `cause_key` is `run.recovery.cause.<cause>`, each of `will_move_keys` and
+    /// `waiting_for_keys` is `run.recovery.word.<word>`, in the same order as `will_move` and `waiting_for`. The English text of each is in the catalog.
+    pub cause_key: String,
+    pub will_move_keys: Vec<String>,
+    pub waiting_for_keys: Vec<String>,
     /// What the cooler was asked and where it is, while the run cools.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cooler: Option<CoolerProgress>,
@@ -316,6 +321,39 @@ pub struct RunRecovery {
 pub struct CoolerProgress {
     pub target_c: f64,
     pub temp_c: Option<f64>,
+}
+
+/// The message id of a cause (`power_cut`, `reboot`, `service_restart`, `crash`, `mount_fault`, `camera_stalled`).
+pub fn cause_key(cause: &str) -> String {
+    format!("run.recovery.cause.{cause}")
+}
+
+/// The message id of a word of `will_move` or `waiting_for` (`mount_must_move`, `cooler_settling`, ...).
+pub fn word_key(word: &str) -> String {
+    format!("run.recovery.word.{word}")
+}
+
+fn word_keys(words: &[String]) -> Vec<String> {
+    words.iter().map(|w| word_key(w)).collect()
+}
+
+/// The run carried on by itself after a restart (`status.run_carried_on`): nothing had to move. Kept until the run ends or another starts.
+#[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+pub struct CarriedOn {
+    pub run_id: String,
+    pub cause: String,
+    pub cause_key: String,
+    pub gap_s: Option<f64>,
+    pub at_unix: f64,
+    pub message: String,
+    pub message_key: String,
+    pub message_params: Map<String, Value>,
+}
+
+pub fn carried_on(run_id: &str, cause: &str, gap_s: Option<f64>, at_unix: f64) -> CarriedOn {
+    let word = crate::msg::render(&cause_key(cause), &[]);
+    let p = [("cause", word.clone())];
+    CarriedOn { run_id: run_id.to_string(), cause: cause.to_string(), cause_key: cause_key(cause), gap_s, at_unix, message: crate::msg::keyed("run.carried_on", &[("cause", word)]), message_key: "run.carried_on".to_string(), message_params: params_of(&p) }
 }
 
 fn params_of(params: &[(&str, String)]) -> Map<String, Value> {
@@ -336,8 +374,11 @@ pub fn fault_wait_view(run_id: &str, why: &str, will_move: Vec<String>) -> RunRe
         headline_key: "run.recovery.mount_fault".to_string(),
         headline_params: params_of(&p),
         checks: vec![],
+        cause_key: cause_key("mount_fault"),
+        will_move_keys: word_keys(&will_move),
         will_move,
         waiting_for: vec![],
+        waiting_for_keys: vec![],
         cooler: None,
         grace_until_unix: None,
     }
@@ -355,8 +396,11 @@ pub fn stall_wait_view(run_id: &str, seconds: u32) -> RunRecovery {
         headline_key: "run.recovery.camera_stalled".to_string(),
         headline_params: params_of(&p),
         checks: vec![],
+        cause_key: cause_key("camera_stalled"),
+        will_move_keys: vec![],
         will_move: vec![],
         waiting_for: vec![],
+        waiting_for_keys: vec![],
         cooler: None,
         grace_until_unix: None,
     }
@@ -377,6 +421,8 @@ pub fn view(run_id: &str, cause: &str, gap_s: Option<f64>, a: Option<&Assessment
         Some(_) => ("no_executor", crate::msg::keyed("run.recovery.no_executor", &[]), "run.recovery.no_executor", vec![]),
     };
     let (headline_key, headline_params) = (headline_key.to_string(), params_of(&params));
+    let will_move: Vec<String> = a.map(|a| a.moves.iter().map(|w| w.word().to_string()).collect()).unwrap_or_default();
+    let waiting_for: Vec<String> = a.map(|a| a.waiting_for.iter().map(|s| s.to_string()).collect()).unwrap_or_default();
     RunRecovery {
         run_id: run_id.to_string(),
         phase,
@@ -386,8 +432,11 @@ pub fn view(run_id: &str, cause: &str, gap_s: Option<f64>, a: Option<&Assessment
         headline_key,
         headline_params,
         checks: a.map(|a| a.checks.clone()).unwrap_or_default(),
-        will_move: a.map(|a| a.moves.iter().map(|w| w.word().to_string()).collect()).unwrap_or_default(),
-        waiting_for: a.map(|a| a.waiting_for.iter().map(|s| s.to_string()).collect()).unwrap_or_default(),
+        cause_key: cause_key(cause),
+        will_move_keys: word_keys(&will_move),
+        will_move,
+        waiting_for_keys: word_keys(&waiting_for),
+        waiting_for,
         cooler: run.cooler_target_c.map(|t| CoolerProgress { target_c: t, temp_c: dev.cooler.as_ref().and_then(|c| c.temp_c) }),
         grace_until_unix: None,
     }
@@ -411,6 +460,8 @@ pub trait Rig {
     async fn carry_on(&self, _run_id: &str) -> bool {
         false
     }
+    /// The run was taken up again by itself (`carry_on` answered `true`): where the person reads that it did (`status.run_carried_on`).
+    fn carried_on(&self, _c: CarriedOn) {}
     /// The run waits because the mount or the rotator must move: start the pre-authorised chain, if the run has one (it returns at once).
     fn go_back_to_the_plan(&self, _run_id: &str) {}
 }
@@ -527,6 +578,7 @@ pub async fn prologue<R: Rig>(rig: &R, store: &RunStore, p: &Pending, cfg: &Conf
         line(store, &p.run_id, "recovery_wait", json!({"why": ["carrying_on"], "waiting_for": []}), Sync::Now);
         if rig.carry_on(&p.run_id).await {
             rig.show(None);
+            rig.carried_on(carried_on(&p.run_id, p.cause, p.gap_s, crate::night::unix_now()));
             return Some(Done { decision, assessment: a, actions_done: done });
         }
         why.push("no_executor");
@@ -635,6 +687,9 @@ impl Rig for EngineRig {
             let _ = crate::unattended::chain(st, id, crate::unattended::Limits::default()).await;
         });
     }
+    fn carried_on(&self, c: CarriedOn) {
+        *self.night.carried_on.lock().unwrap_or_else(|e| e.into_inner()) = Some(c);
+    }
     async fn carry_on(&self, run_id: &str) -> bool {
         let Some(st) = self.app.clone() else { return false };
         match crate::runresume::resume(st, run_id, crate::runresume::How::CarryOn).await {
@@ -649,6 +704,26 @@ impl Rig for EngineRig {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn every_word_the_page_can_read_has_a_message_in_the_catalog_and_the_carry_on_notice_says_the_cause() {
+        use crate::runrec::Why;
+        let whys = [Why::BootLoop, Why::ClockDoubtful, Why::MountMustMove, Why::RotatorMustMove, Why::MountNotConnected, Why::RotatorNotConnected, Why::DevicesNotChecked, Why::MountFault];
+        let mut words: Vec<String> = whys.iter().map(|w| w.word().to_string()).collect();
+        words.extend(["cooler_settling", "camera", "end_park_not_done", "end_home_not_done"].map(String::from));
+        for w in &words {
+            let k = word_key(w);
+            assert_ne!(crate::msg::render(&k, &[]), k, "{k} is not in the catalog");
+        }
+        for c in ["power_cut", "reboot", "service_restart", "crash", "mount_fault", "camera_stalled"] {
+            let k = cause_key(c);
+            assert_ne!(crate::msg::render(&k, &[]), k, "{k} is not in the catalog");
+        }
+        let n = carried_on("run_x", "power_cut", Some(95.0), 1.0);
+        assert_eq!((n.cause_key.as_str(), n.message_key.as_str()), ("run.recovery.cause.power_cut", "run.carried_on"));
+        assert_eq!(n.message, "The box restarted (power cut) and the run carried on by itself: nothing had to move.");
+        assert_eq!(n.message_params["cause"], "power cut");
+    }
     use super::*;
     use crate::crashpoints::{self, arm, catch};
     use crate::runrec::{recover, Boot, RunLog};

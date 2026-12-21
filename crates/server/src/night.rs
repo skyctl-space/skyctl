@@ -199,6 +199,8 @@ pub struct Night {
     pub(crate) log: Mutex<Option<crate::runrec::RunLog>>,
     /// What the recovery prologue found after a restart (`runcheck.rs`); shown as `status.run_recovery`.
     pub(crate) recovery: Mutex<Option<crate::runcheck::RunRecovery>>,
+    /// The run carried on by itself after a restart (`runcheck.rs`); shown as `status.run_carried_on` until the run ends or another starts.
+    pub(crate) carried_on: Mutex<Option<crate::runcheck::CarriedOn>>,
     /// The plan's executor (`planrun.rs`) runs one target after the other through `run_plan`: while this is set `end` records how a target ended
     /// (`outcome`) and leaves the plan's phase `running`, so that a Stop or a second start never sees a gap between two targets.
     pub(crate) hold: AtomicBool,
@@ -241,6 +243,7 @@ pub fn stamp(s: &mut crate::status::Status, n: &Night) {
     s.recentre = n.recentre.lock().unwrap_or_else(|e| e.into_inner()).clone();
     s.star_focus = n.focus.lock().unwrap_or_else(|e| e.into_inner()).clone();
     s.run_recovery = n.recovery.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    s.run_carried_on = n.carried_on.lock().unwrap_or_else(|e| e.into_inner()).clone();
     s.plan_run = n.exec.lock().unwrap_or_else(|e| e.into_inner()).clone();
     if let Some(e) = s.plan_run.as_mut() {
         let (rev, undo) = *n.edit_info.lock().unwrap_or_else(|e| e.into_inner());
@@ -1039,6 +1042,7 @@ pub async fn start(State(st): State<AppState>, Json(req): Json<PlanRequest>) -> 
     let frames_total: u32 = flat.list.iter().filter(|s| !s.disabled).map(|s| s.frames).sum();
     let (message, message_key, message_params) = say("night.plan_starting", &[]);
     night.stop.store(false, Ordering::Relaxed);
+    *night.carried_on.lock().unwrap_or_else(|e| e.into_inner()) = None;
     *night.mark.lock().unwrap_or_else(|e| e.into_inner()) = Some(crate::seqplan::night_mark(st.storage.config_file()));
     *night.plan.lock().unwrap_or_else(|e| e.into_inner()) = Some(PlanStatus { phase: "running", message, message_key, message_params, step: 0, steps_total: flat.list.len() as u32, round: 1, rounds: flat.rounds, filter: None, frames_done: 0, frames_total, started_unix: unix_now(), ended_unix: None, ends_at_unix: req.end_at_unix, flip: None, dither: None, nodes: Default::default() });
     let out = json!({ "steps_total": flat.list.len(), "frames_total": frames_total, "rounds": flat.rounds });
