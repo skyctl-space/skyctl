@@ -26,14 +26,16 @@ export interface ViewProfile {
   waitsChip: boolean
   /** the map's actions need a tablet or a laptop: on a phone it selects, zooms and has Layers, nothing else */
   readOnlyOnPhone: boolean
+  /** the plan's targets are drawn as numbered marks in plan order with the path between them (skyview's `observation_list`) */
+  planList: boolean
 }
 
 export const VIEWS: Record<ViewId, ViewProfile> = {
-  sheet: { layers: {}, timeBar: true, frameButton: true, framePressed: false, start: 'selected', moveFrame: 'never', tapSelects: true, waitsChip: false, readOnlyOnPhone: false, tapChip: false, neverMoves: false },
-  plan: { layers: {}, timeBar: true, frameButton: true, framePressed: false, start: 'selected', moveFrame: 'never', tapSelects: true, waitsChip: true, readOnlyOnPhone: true, tapChip: false, neverMoves: false },
-  frame: { layers: { fov_compass: true, constellation_lines: false, constellation_names: false }, timeBar: true, frameButton: true, framePressed: true, start: 'framing', moveFrame: 'with_numbers', tapSelects: true, waitsChip: true, readOnlyOnPhone: true, tapChip: false, neverMoves: false },
+  sheet: { layers: {}, timeBar: true, frameButton: true, framePressed: false, start: 'selected', moveFrame: 'never', tapSelects: true, waitsChip: false, readOnlyOnPhone: false, tapChip: false, neverMoves: false, planList: false },
+  plan: { layers: { observation_list: true }, timeBar: true, frameButton: true, framePressed: false, start: 'selected', moveFrame: 'never', tapSelects: true, waitsChip: true, readOnlyOnPhone: true, tapChip: false, neverMoves: false, planList: true },
+  frame: { layers: { fov_compass: true, constellation_lines: false, constellation_names: false }, timeBar: true, frameButton: true, framePressed: true, start: 'framing', moveFrame: 'with_numbers', tapSelects: true, waitsChip: true, readOnlyOnPhone: true, tapChip: false, neverMoves: false, planList: false },
   // the Sequence map: the plan on the sky, read only. Objects and labels off; the Moon and the meridian on; no Frame button, no Go to, no drag, no follow.
-  sequence: { layers: { deep_sky_objects: false, deep_sky_labels: false, constellation_lines: false, star_labels: false, observation_list: true, planets: true, meridian: true }, timeBar: true, frameButton: false, framePressed: false, start: 'plan', moveFrame: 'never', tapSelects: true, waitsChip: false, readOnlyOnPhone: true, tapChip: true, neverMoves: true },
+  sequence: { layers: { deep_sky_objects: false, deep_sky_labels: false, constellation_lines: false, star_labels: false, observation_list: true, planets: true, meridian: true }, timeBar: true, frameButton: false, framePressed: false, start: 'plan', moveFrame: 'never', tapSelects: true, waitsChip: false, readOnlyOnPhone: true, tapChip: true, neverMoves: true, planList: false },
 }
 
 /** The component's layer definitions with this view's defaults in place of its own: what the Layers list shows and what a change is measured against. */

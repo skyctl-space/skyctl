@@ -36,6 +36,8 @@ interface SkyViewEl extends HTMLElement {
   clearTime(): void
   setFrame(raDeg: number, decDeg: number): void
   clearFrame(): void
+  setUserObjects(list: { id: string; name: string; ra_deg: number; dec_deg: number }[]): void
+  setList(list: { ids: string[]; path?: boolean; next?: number | null }): void
 }
 interface SkyViewClass { coordsReady?: () => Promise<void>; scrubOffset?: (pos: number) => number; scrubPosition?: (s: number) => number }
 export interface PackInfo { notice: string; pack_version: string; sources: { id: string; name: string; spdx: string; attribution: string; url: string; non_commercial: boolean }[] }
@@ -52,6 +54,9 @@ export interface MapApi {
   frame(): void
 }
 
+/** The plan's targets on the map: host ids in plan order, the path between them, the one that is next; `own` are the person's own objects among them (the map knows no `user:` id until it is told where it is). */
+export interface MapList { ids: string[]; path: boolean; next: number | null; own: { id: string; name: string; ra_deg: number; dec_deg: number }[] }
+
 export type MapState = 'loading' | 'ready' | 'failed'
 const MIN_FOV = 0.5, MAX_FOV = 180
 
@@ -60,7 +65,7 @@ const withField = (l: Record<string, boolean>, has: boolean) => (has ? l : { ...
 
 const safe = <T,>(f: () => T): T | undefined => { try { return f() } catch (e) { console.warn('sky map:', (e as Error)?.message ?? e); return undefined } }
 
-export function SkyMap({ status, theme, selectedId, covered, layers, timeOffset, apiRef, onSuggest, onState, onWidth, onFramed, start = 'selected' }: {
+export function SkyMap({ status, theme, selectedId, covered, layers, timeOffset, apiRef, onSuggest, onState, onWidth, onFramed, start = 'selected', list }: {
   status: Status | null
   /** the app's theme (`data-theme`) */
   theme: string
@@ -78,6 +83,8 @@ export function SkyMap({ status, theme, selectedId, covered, layers, timeOffset,
   onFramed?: (on: boolean) => void
   /** where the view starts and what a selection zooms to: the selected object as it is, or the camera's field at three times its larger side (the Frame view) */
   start?: 'selected' | 'framing'
+  /** the plan's targets, numbered, with the path (view `plan`) */
+  list?: MapList | null
 }) {
   const host = useRef<HTMLDivElement>(null)
   const elRef = useRef<SkyViewEl | null>(null)
@@ -319,12 +326,20 @@ export function SkyMap({ status, theme, selectedId, covered, layers, timeOffset,
   // the panel changed height (a card opened, the handle was used): the selected object goes to the middle of what still shows
   useEffect(() => { if (state === 'ready' && latest.current.selectedId) centreOn(latest.current.selectedId) }, [state, covered.top, covered.bottom, covered.right, centreOn])
 
+  // the plan's targets: numbered marks in plan order and the path (the component keeps nothing: it is told again when the list changes)
+  const listKey = list ? JSON.stringify([list.ids, list.path, list.next, list.own]) : ''
+  useEffect(() => {
+    const el = elRef.current
+    if (state !== 'ready' || !el || !list) return
+    safe(() => { el.setUserObjects(list.own); el.setList({ ids: list.ids, path: list.path, next: list.next }) })
+  }, [state, listKey]) // eslint-disable-line react-hooks/exhaustive-deps
+
   // the person's layer changes
   const layersKey = JSON.stringify(layers)
   useEffect(() => { const el = elRef.current; if (state === 'ready' && el) safe(() => { el.layers = withField(layers, !!fieldRect(latest.current.status)) }) }, [state, layersKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className="sky-map" data-testid="sky-map" data-state={state}>
+    <div className="sky-map" data-testid="sky-map" data-state={state} data-list={state === 'ready' && list ? list.ids.join(' ') : undefined}>
       <div className="sky-map-host" ref={host} />
       {state === 'loading' && <div className="sky-map-note" role="status" data-testid="sky-map-loading"><i className="sky-map-bar" aria-hidden="true" /><span>{t('sky.map.loading')}</span></div>}
       {state === 'failed' && (

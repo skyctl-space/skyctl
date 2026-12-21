@@ -1,9 +1,11 @@
-import { useSyncExternalStore } from 'react'
+import { useSyncExternalStore, type ComponentType } from 'react'
 import type { PanelSpec, PlaceId } from './types'
 
 /** The panel registry: the only way a panel gets into the shell. A second registration with the same id replaces the first (as Settings sections do). */
 const panels = new Map<string, PanelSpec>()
 const toolbars = new Map<PlaceId, string[]>()
+/** What an app puts at the start of a workspace's toolbar (a control with behaviour: the shell names none). */
+const toolbarSlots = new Map<PlaceId, ComponentType>()
 const listeners = new Set<() => void>()
 let version = 0
 const bump = () => { version++; listeners.forEach((f) => f()) }
@@ -11,6 +13,8 @@ const bump = () => { version++; listeners.forEach((f) => f()) }
 export function registerPanel(p: PanelSpec): void { panels.set(p.id, p); bump() }
 /** The 44 px row at the top of a workspace (C.10 item 6): the items are message keys; a placeholder toolbar has no behaviour yet. */
 export function registerToolbar(workspace: PlaceId, items: string[]): void { toolbars.set(workspace, items); bump() }
+export function registerToolbarSlot(workspace: PlaceId, slot: ComponentType): void { toolbarSlots.set(workspace, slot); bump() }
+export const toolbarSlotFor = (w: PlaceId): ComponentType | undefined => toolbarSlots.get(w)
 /** A workspace whose right region may be hidden (*Map only*): the panel that stays as a bar at the foot, with its rescue actions (`PanelSpec.foot`). */
 const mapOnly = new Map<PlaceId, string>()
 export function registerMapOnly(workspace: PlaceId, footPanel: string): void { mapOnly.set(workspace, footPanel); bump() }

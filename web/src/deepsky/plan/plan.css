@@ -1,0 +1,65 @@
+/* The Plan workspace's own bodies: the plan picker, the list of targets and the target card (U2). The frame, the slots and the colours are the shell's. */
+.ws-tools .plan-picker { flex: none; max-width: 16rem; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
+.plan-night { flex: none; color: var(--muted); font-size: var(--font-small); padding: 0 var(--gap); }
+.plan-pop { position: fixed; z-index: var(--z-popover); display: flex; flex-direction: column; gap: 4px; min-width: 14rem; max-width: min(20rem, calc(100vw - 8px)); max-height: 60vh; overflow-y: auto; padding: 6px; background: var(--raised); border: 1.5px solid var(--control-line); border-radius: var(--radius); }
+.plan-pop button, .plan-pop a.btn { min-height: var(--hit); text-align: left; display: flex; align-items: center; justify-content: space-between; gap: var(--gap); }
+.plan-pop a.btn { padding: 0 .6rem; border: 1px solid var(--control-line); border-radius: var(--radius); color: inherit; text-decoration: none; }
+.plan-plans { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.plan-plans button { width: 100%; }
+.plan-plans button[aria-checked='true'] { border-color: var(--accent); }
+.plan-sub { color: var(--muted); font-size: var(--font-small); }
+.plan-actions-list { display: flex; flex-direction: column; gap: 4px; border-top: 1px solid var(--line-soft); padding-top: 4px; }
+.plan-danger { color: var(--bad); }
+.plan-name-form { display: flex; flex-direction: column; gap: var(--gap-ctl); }
+.plan-name-form label { display: flex; flex-direction: column; gap: 2px; }
+.plan-confirm { display: flex; flex-direction: column; gap: var(--gap-ctl); }
+.plan-confirm p { margin: 0; }
+
+.plan-list { display: flex; flex-direction: column; gap: var(--gap-ctl); min-width: 0; }
+.plan-name-line { font-weight: 700; overflow-wrap: anywhere; }
+.plan-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--gap); }
+.plan-row { display: flex; flex-direction: column; gap: 4px; padding: 4px var(--gap); border: 1px solid var(--line); border-radius: var(--radius-shell); min-width: 0; }
+.plan-row[aria-current='true'] { border-color: var(--accent); }
+.plan-row[data-off] .plan-name { text-decoration: line-through; color: var(--muted); }
+.plan-row-top { display: flex; align-items: center; gap: var(--gap); min-width: 0; }
+.plan-pick { flex: 1; min-width: 0; min-height: var(--hit); display: flex; align-items: center; gap: var(--gap); text-align: left; border: 0; background: transparent; }
+.plan-num { flex: none; display: inline-grid; place-items: center; min-width: 1.6em; height: 1.6em; border-radius: 999px; border: 1.5px solid var(--accent); font-weight: 700; font-size: var(--font-small); }
+.plan-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.plan-off, .plan-count { flex: none; font-size: var(--font-small); padding: 0 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.plan-count { color: var(--warn); border-color: var(--warn); }
+.plan-count[data-blocking] { color: var(--bad); border-color: var(--bad); }
+.plan-more { flex: none; min-width: var(--hit); min-height: var(--hit); }
+.plan-row-when { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap) var(--gap-ctl); }
+.plan-time { display: flex; align-items: center; gap: var(--gap); white-space: nowrap; }
+.plan-time span { color: var(--muted); font-size: var(--font-small); }
+.plan-time input { width: 7.75rem; min-height: var(--hit); text-align: center; }
+.plan-window { color: var(--muted); font-size: var(--font-small); }
+.plan-blocks { display: flex; flex-wrap: wrap; gap: 4px; }
+.plan-block { font-size: var(--font-small); padding: 0 8px; border: 1px solid var(--line-soft); border-radius: 999px; }
+.plan-issues { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.plan-issues li { display: flex; align-items: flex-start; gap: var(--gap); font-size: var(--font-small); overflow-wrap: anywhere; }
+.plan-conflict { display: flex; flex-direction: column; gap: var(--gap); }
+.plan-conflict p { margin: 0; }
+
+.plan-card { display: flex; flex-direction: column; gap: var(--gap); min-width: 0; }
+.plan-card .sky-card { min-height: 0; }
+.plan-curve { margin: 0; display: flex; flex-direction: column; gap: 2px; }
+.plan-curve svg { width: 100%; height: 96px; display: block; }
+.pc-line { stroke: var(--accent); stroke-width: 2; }
+.pc-min { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 4 3; }
+.pc-dark { fill: var(--line-soft); }
+.pc-band { fill: var(--accent); opacity: .22; }
+.pc-start { stroke: var(--info); stroke-width: 2; }
+.pc-now { stroke: var(--fg); stroke-width: 1.5; stroke-dasharray: 2 2; }
+.pc-axis { fill: var(--muted); font-size: 12px; }
+.plan-in { display: flex; flex-direction: column; gap: var(--gap-ctl); border-top: 1px solid var(--line-soft); padding-top: var(--gap); }
+.plan-in p { margin: 0; }
+.plan-in-head { font-weight: 700; }
+.plan-note { display: flex; flex-direction: column; gap: 2px; }
+.plan-angle { display: flex; align-items: center; gap: var(--gap); }
+.plan-angle span { flex: 1; }
+.plan-angle input { width: 5.5rem; text-align: center; min-height: var(--hit); }
+.plan-angle button { min-width: var(--hit); min-height: var(--hit); }
+/* in the right column the list and the card take what the strips leave, the list the larger share (a target's row is short, a card is read once) */
+.ws-right > .pf[data-panel='ds.plan_targets']:not(.strip) { flex-grow: 3; }
+.ws-right > .pf[data-panel='ds.target_card']:not(.strip) { flex-grow: 2; }

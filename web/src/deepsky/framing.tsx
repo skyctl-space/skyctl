@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { PanelSpec } from '../shell/types'
 import { t } from '../i18n'
 import { useDeviceSetting } from '../shell/device'
@@ -8,6 +8,8 @@ import { useSkyRoute } from '../sky/route'
 import { SkyMapView, type LayerStore } from '../sky/SkyMapView'
 import { ObjectCard, ProblemNote, useCard } from '../sky/skyCard'
 import { NOTHING, type Covered } from '../sky/mapLogic'
+import type { MapList } from '../sky/SkyMap'
+import { startPlans, usePlans } from './plan/api'
 import { layerSettingKey, VIEWS, type ViewId } from '../sky/views'
 
 /**
@@ -38,12 +40,22 @@ function MapBody({ view, c }: { view: ViewId; c: Parameters<NonNullable<PanelSpe
   const wrap = useRef<HTMLDivElement>(null)
   const cardBox = useRef<HTMLDivElement>(null)
   const [covered, setCovered] = useState<Covered>(NOTHING)
-  const card = useCard(view === 'plan' ? selected : null)
+  const card = useCard(view === 'plan' && c.phone ? selected : null)
   const latest = useRef(stored)
   latest.current = stored
   const layerStore: LayerStore = { get: () => latest.current, set: setStored }
   const recording = !!c.status && c.status.capture.state !== 'idle'
-  const showCard = view === 'plan' && !!selected
+  // the plan's targets on the map: numbered, in plan order, with the path (the list is the plan's, never the sheet's)
+  const plans = usePlans()
+  useEffect(() => { if (view === 'plan') startPlans() }, [view])
+  const targets = plans.doc?.form.targets
+  const list = useMemo<MapList | null>(() => {
+    if (view !== 'plan' || !targets) return null
+    const own = targets.filter((x) => x.object.id.startsWith('user:') && typeof x.object.ra_deg === 'number' && typeof x.object.dec_deg === 'number').map((x) => ({ id: x.object.id, name: x.object.name, ra_deg: x.object.ra_deg as number, dec_deg: x.object.dec_deg as number }))
+    return { ids: targets.map((x) => x.object.id), path: true, next: null, own }
+  }, [view, targets])
+  // a wide screen has the target card in its own panel (ds.target_card); a phone has no room for a column, so its card stays on the map, read only
+  const showCard = view === 'plan' && !!selected && c.phone
 
   // what the card lies over the map: the map is not resized, "centre" lands in the part that shows
   useEffect(() => {
@@ -59,7 +71,7 @@ function MapBody({ view, c }: { view: ViewId; c: Parameters<NonNullable<PanelSpe
   return (
     <div className="ds-map" ref={wrap} data-view={view} data-testid={`ds-map-${view}`} style={{ ['--sky-cov-t' as string]: '0px', ['--sky-cov-b' as string]: `${covered.bottom}px`, ['--sky-cov-r' as string]: '0px' }}>
       <SkyMapView view={view} status={c.status} theme={theme} selectedId={selected} onSelect={chip ? setTapped : select} covered={covered} layerStore={layerStore}
-        layersOpen={layersOpen} onLayersOpen={setLayersOpen} phone={c.phone} recording={recording} />
+        layersOpen={layersOpen} onLayersOpen={setLayersOpen} phone={c.phone} recording={recording} list={list} />
       {chip && tapped && (
         <div className="sky-map-chip ds-map-tap" role="status" data-testid="ds-map-tap">
           <span>{tappedCard?.s === 'ok' ? tappedCard.a.object.name : tapped}</span>

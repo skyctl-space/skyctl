@@ -5,7 +5,7 @@ import type { Status } from '../api'
 import { t } from '../i18n'
 import { LayersSheet } from './Layers'
 import { Covered, fieldRect, layerChanges } from './mapLogic'
-import { MapApi, MapState, SkyMap } from './SkyMap'
+import { MapApi, MapList, MapState, SkyMap } from './SkyMap'
 import { TimeBar } from './TimeBar'
 import { VIEWS, ViewId, viewDefs, viewLayers } from './views'
 
@@ -63,9 +63,11 @@ export interface SkyMapViewProps {
   phone?: boolean
   /** a recording runs: new searches wait (ADR 0072) */
   recording?: boolean
+  /** the plan's targets (only a view whose profile draws them uses it) */
+  list?: MapList | null
 }
 
-export function SkyMapView({ view, status, theme, selectedId, onSelect, covered, layerStore, layersOpen, onLayersOpen, layersSlot, layersInSlot, hideTools, phone, recording }: SkyMapViewProps) {
+export function SkyMapView({ view, status, theme, selectedId, onSelect, covered, layerStore, layersOpen, onLayersOpen, layersSlot, layersInSlot, hideTools, phone, recording, list }: SkyMapViewProps) {
   const profile = VIEWS[view]
   const mapApi = useRef<MapApi | null>(null)
   const [mapState, setMapState] = useState<MapState>('loading')
@@ -95,7 +97,7 @@ export function SkyMapView({ view, status, theme, selectedId, onSelect, covered,
   return (
     <>
       <SkyMap status={status} theme={theme} selectedId={selectedId} covered={covered} layers={viewLayers(view, choice)} timeOffset={timeOffset} onFramed={setFramed} apiRef={mapApi}
-        onSuggest={suggest} onState={setMapState} onWidth={widthBus.emit} start={profile.start === 'framing' ? 'framing' : 'selected'} />
+        onSuggest={suggest} onState={setMapState} onWidth={widthBus.emit} start={profile.start === 'framing' ? 'framing' : 'selected'} list={profile.planList ? list : null} />
       {profile.waitsChip && recording && <div className="sky-map-chip" role="status" data-testid="sky-map-waits">{t('sky.map.waits_chip')}</div>}
       {!hideTools && (
         <div className="sky-tools" data-testid="sky-tools" data-view={view}>
