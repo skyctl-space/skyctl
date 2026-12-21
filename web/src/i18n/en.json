@@ -2642,7 +2642,6 @@
   "plan.run.why.checking": "The dry run is being worked out. Start waits for it.",
   "plan.run.why.locked": "This plan is being run by the box. Wait for it to end or stop it.",
   "plan.run.why.no_camera": "No camera is connected: a run needs one. Connect it in Equipment.",
-  "plan.run.why.no_mount": "No mount is connected: the plan goes to each target. Connect it in Equipment.",
   "plan.run.why.no_plan": "There is no plan to start. Make one in Plan.",
   "plan.run.why.no_target": "The plan has no enabled target with frames to take. Add one in Plan.",
   "plan.run.why.parked": "The mount is parked: unpark it first. A run never unparks it by itself.",
@@ -5353,5 +5352,8 @@
   "deepsky.recovery.resume": "Resume",
   "deepsky.recovery.resume_ask": "Resume moves the equipment. It will do this, in this order:",
   "deepsky.recovery.keep_waiting": "Keep waiting",
-  "deepsky.recovery.resume_yes": "Resume and move"
+  "deepsky.recovery.resume_yes": "Resume and move",
+  "plan.row.imaging": "Imaging",
+  "plan.run.edited": "The run has your change.",
+  "plan.run.target_locked": "{target} is running or was begun: it cannot be changed, moved or removed."
 }

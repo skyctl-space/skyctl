@@ -7,7 +7,7 @@ import { api, type Status } from '../../api'
 import { useAction } from '../../components/ui'
 import { useExposureMode } from '../../exposureMode'
 import { t } from '../../i18n'
-import { editPlan, selectTarget, startPlans, targetOf, usePlans, type PlanBlock, type PlanForm, type PlanTargetDoc, type Problem } from '../plan/api'
+import { editPlan, runLockedWhy, selectTarget, startPlans, targetOf, usePlans, type PlanBlock, type PlanForm, type PlanTargetDoc, type Problem } from '../plan/api'
 import { lockWhy } from '../plan/PlanTargets'
 import { exposureOf, nextClockTime } from './store'
 import { useEffect } from 'react'
@@ -75,7 +75,7 @@ export function editLock(core: Core, phone: boolean): string | null {
   const p = usePlansSnapshot()
   if (!core.planned) return null
   if (core.target.detached) return t('plan.why.detached')
-  return lockWhy(phone, p.running, true) ?? (p.conflict ? t('plan.conflict') : null)
+  return lockWhy(phone, true) ?? runLockedWhy(core.target, p) ?? (p.conflict ? t('plan.conflict') : null)
 }
 function usePlansSnapshot() { return usePlans() }
 

@@ -87,8 +87,10 @@ function problem(w: Wire): Problem {
 }
 
 // ------------------------------------------------------------------ the store
-interface State { loaded: boolean; plans: PlanSummary[]; active: string | null; doc: PlanDoc | null; selected: string | null; check: CheckDoc | null; conflict: boolean }
-let state: State = { loaded: false, plans: [], active: null, doc: null, selected: null, check: null, conflict: false }
+/** What the box says of the run that holds the plan (`status.plan_run`): the target in hand. `edit`: the run's newest edit that Undo can take back. `refused`: targets the box refused to change (they have frames), with the box's reason. */
+export interface RunInfo { target_id: string | null; target_index: number }
+interface State { loaded: boolean; plans: PlanSummary[]; active: string | null; doc: PlanDoc | null; selected: string | null; check: CheckDoc | null; conflict: boolean; runInfo: RunInfo | null; edit: { run: string; revision: number } | null; refused: Record<string, string> }
+let state: State = { loaded: false, plans: [], active: null, doc: null, selected: null, check: null, conflict: false, runInfo: null, edit: null, refused: {} }
 const listeners = new Set<() => void>()
 const set = (p: Partial<State>) => { state = { ...state, ...p }; listeners.forEach((f) => f()) }
 const subscribe = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f) } }
@@ -105,6 +107,7 @@ export async function refreshPlans(): Promise<void> {
     if (ok(d)) doc = { ...(d.json as unknown as PlanDoc), rev: d.rev ?? Number(d.json.rev ?? 0) }
   }
   set({ loaded: true, plans, active, doc, conflict: false })
+  if (!liveRun()) clearRunMemory()
 }
 
 /** The migration, once: no plan on the box and the old device setting exists. A lock keeps two tabs of one browser from both asking; the fixed id keeps two devices from both making it. */
@@ -146,7 +149,31 @@ export function showPlans(): void {
 
 export function usePlans(): State & { target: { id: string; object: PlanObject } | null; running: string | null } {
   const s = useSyncExternalStore(subscribe, () => state)
-  return { ...s, target: targetOf(s), running: s.plans.find((p) => p.id === s.active)?.running_run_id ?? null }
+  return { ...s, target: targetOf(s), running: runOf(s) }
+}
+const runOf = (s: State): string | null => s.plans.find((p) => p.id === s.active)?.running_run_id ?? null
+/** The id of the live run that holds the active plan, or null. While it lives the plan is edited through the run, never by `PUT`. */
+export const liveRun = (): string | null => runOf(state)
+function clearRunMemory(): void {
+  if (state.edit || state.runInfo || Object.keys(state.refused).length) set({ edit: null, runInfo: null, refused: {} })
+}
+/** The target in hand, from the box's status (`useRunSync`): what a live run protects is read from it. */
+export function setRunInfo(r: RunInfo | null): void {
+  const a = state.runInfo
+  if (a?.target_id === r?.target_id && a?.target_index === r?.target_index) return
+  set({ runInfo: r })
+}
+/** Why a target of the live run cannot be changed, moved or removed (the box's rule: the one in hand and every one before it, and any the box has frames for), or null. */
+export function runLockedWhy(x: PlanTargetDoc, s: State = state): string | null {
+  if (!runOf(s)) return null
+  const reason = () => t('plan.run.target_locked', { target: x.object.name })
+  if (s.refused[x.id]) return reason()
+  const list = (s.doc?.form.targets ?? []).filter((y) => y.enabled !== false && (y.blocks ?? []).some((b) => b.enabled !== false))
+  const at = list.findIndex((y) => y.id === x.id)
+  if (at < 0 || !s.runInfo) return null
+  const byId = s.runInfo.target_id ? list.findIndex((y) => y.id === s.runInfo!.target_id) : -1
+  const cur = byId >= 0 ? byId : s.runInfo.target_index - 1
+  return cur >= 0 && at <= cur ? reason() : null
 }
 /** Chooses a target of the plan (the Target form's, the Plan list's, the card's): the one selected stays until another is chosen. */
 export function selectTarget(id: string | null): void { set({ selected: id }) }
@@ -178,6 +205,7 @@ export async function useObject(objectId: string, name: string, how: 'use' | 'ad
     if (!doc) return { ok: false, problem: { kind: 'failed', text: t('plan.failed') } }
     const cur = targetOf()
     const mode = how === 'use' && cur ? 'replace' : 'add'
+    if (runOf(state)) return useObjectLive(doc, objectId, name, how, mode === 'replace' ? cur : null)
     const w = await call('POST', `/${encodeURIComponent(doc.id)}/targets`, { object_id: objectId, mode, ...(mode === 'replace' ? { target_id: cur!.id } : {}) }, doc.rev)
     if (ok(w)) {
       const fresh = { ...(w.json as unknown as PlanDoc), rev: w.rev ?? Number(w.json.rev ?? 0) }
@@ -194,8 +222,25 @@ export async function useObject(objectId: string, name: string, how: 'use' | 'ad
   return { ok: false, problem: { kind: 'stale', text: t('plan.failed') } }
 }
 
+/** The same two actions while a run holds the plan: one edit of the run (a new target from the plan's defaults, or the object of a target that has not begun). */
+async function useObjectLive(doc: PlanDoc, objectId: string, name: string, how: 'use' | 'add', replace: PlanTargetDoc | null): Promise<Result> {
+  if (replace && runLockedWhy(replace)) return { ok: false, problem: { kind: 'failed', text: runLockedWhy(replace)! } }
+  if (!replace && doc.form.targets.length >= 50) return { ok: false, problem: { kind: 'full', text: t('plan.why.full') } }
+  const d = (doc.form.defaults ?? {}) as { blocks?: PlanBlock[]; constraints?: object; centre_on_start?: boolean; autofocus?: object; dither?: object | null }
+  const had = new Set(doc.form.targets.map((x) => x.id))
+  const r = await editPlan((f) => {
+    if (replace) { const x = f.targets.find((y) => y.id === replace.id); if (x) { x.object = { id: objectId, name }; x.framing = { ...(x.framing ?? {}), angle_deg: null } } }
+    else f.targets.push({ id: '', object: { id: objectId, name }, enabled: true, blocks: (d.blocks ?? []).map((b) => ({ ...b, id: '' })), ...(d.constraints ? { constraints: d.constraints } : {}), ...(d.centre_on_start !== undefined ? { centre_on_start: d.centre_on_start } : {}), ...(d.autofocus ? { autofocus: d.autofocus } : {}), ...(d.dither !== undefined ? { dither: d.dither } : {}) } as PlanTargetDoc)
+  })
+  if (!r.ok) return r
+  const targetId = replace ? replace.id : r.doc.form.targets.find((x) => !had.has(x.id))?.id ?? ''
+  if (replace || !targetOf()) set({ selected: targetId || state.selected })
+  return { ok: true, targetId, name, undo: doc, how, planName: r.doc.name }
+}
+
 /** Puts the plan back as it was before the action (Undo, 10 s). The revision it answers to is the one the action made. */
 export async function undoUse(done: Done): Promise<Problem | null> {
+  if (runOf(state)) return undoRunEdit()
   const before = done.undo, now = state.doc
   if (!before || !now || now.id !== before.id) return { kind: 'failed', text: t('plan.failed') }
   const { rev: _r, tree: _t, ...body } = before as PlanDoc & { tree?: unknown }
@@ -233,6 +278,8 @@ async function editNow(mutate: (form: PlanForm) => void, patch: { name?: string 
   if (!before) return { ok: false, problem: { kind: 'failed', text: t('plan.failed') } }
   const form = structuredClone(before.form)
   mutate(form)
+  const run = runOf(state)
+  if (run) return editLive(run, before, form)
   const w = await call('PUT', `/${encodeURIComponent(before.id)}`, { ...bodyOf(before), ...patch, form }, before.rev)
   if (ok(w)) { const doc = freshDoc(w); set({ doc, conflict: false }); void refreshSummaries(); return { ok: true, before, doc } }
   const p = problem(w)
@@ -240,11 +287,68 @@ async function editNow(mutate: (form: PlanForm) => void, patch: { name?: string 
   return { ok: false, problem: p }
 }
 
+// ------------------------------------------------------------------ the edits of a live run (U7)
+// While a run holds the plan every change is one `POST /api/run/{id}/edit` with the revision the page read (`base_revision`): the run applies it at once and writes the
+// plan file, and answers the revision Undo needs. The change is sent as the new list of targets (`set` of `targets`); the box refuses what touches the target in hand,
+// a visited one or one with frames, and a stale revision. Nothing here ever uses the plan's `PUT`.
+async function runCall(path: string, body: unknown): Promise<Wire> {
+  let r: Response
+  try { r = await fetch('/api/run/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) } catch { return { status: 0, json: {}, rev: null } }
+  const json = (await r.json().catch(() => ({}))) as Record<string, unknown>
+  if (r.status === 401) requestSignIn()
+  return { status: r.status, json, rev: null }
+}
+function runProblem(w: Wire): Problem {
+  const key = typeof w.json.key === 'string' ? w.json.key : ''
+  const text = tr(key, (w.json.params as Record<string, string> | undefined) ?? null, typeof w.json.error === 'string' ? w.json.error : t('plan.failed'))
+  return { kind: w.status === 409 && typeof w.json.revision === 'number' ? 'stale' : 'failed', text }
+}
+/** The plan as the run left it (its own write has a new revision); the page's copy is read again. */
+async function readDoc(id: string): Promise<void> {
+  const d = await call('GET', `/${encodeURIComponent(id)}`)
+  if (ok(d)) set({ doc: freshDoc(d), conflict: false })
+}
+async function editLive(run: string, before: PlanDoc, form: PlanForm): Promise<Edit> {
+  if (JSON.stringify(form.targets) === JSON.stringify(before.form.targets)) return { ok: true, before, doc: before }
+  const w = await runCall(`${encodeURIComponent(run)}/edit`, { base_revision: before.rev, ops: [{ op: 'set', path: 'targets', value: form.targets }] })
+  if (ok(w)) {
+    set({ edit: { run, revision: Number(w.json.revision ?? before.rev + 1) } })
+    await readDoc(before.id)
+    void refreshSummaries()
+    return { ok: true, before, doc: state.doc ?? before }
+  }
+  const p = runProblem(w)
+  if (p.kind === 'stale') set({ conflict: true })
+  const named = (w.json.params as { target?: string } | undefined)?.target
+  if (w.status === 409 && named) {
+    const hit = before.form.targets.filter((x) => x.object.name === named || x.object.id === named).map((x) => x.id)
+    if (hit.length) set({ refused: { ...state.refused, ...Object.fromEntries(hit.map((id) => [id, named])) } })
+  }
+  return { ok: false, problem: p }
+}
+/** Takes back the run's newest edit (the box takes back only that one). */
+export async function undoRunEdit(): Promise<Problem | null> {
+  const e = state.edit, d = state.doc
+  if (!e || !d) return { kind: 'failed', text: t('plan.failed') }
+  const w = await runCall(`${encodeURIComponent(e.run)}/undo`, { revision: e.revision })
+  if (!ok(w)) {
+    const p = runProblem(w)
+    set({ edit: null })
+    if (p.kind === 'stale') set({ conflict: true })
+    return p
+  }
+  set({ edit: null })
+  await readDoc(d.id)
+  void refreshSummaries()
+  return null
+}
+
 /** Reads the plans again after a conflict: what the box has now replaces what the page showed. */
 export async function reloadPlans(): Promise<void> { await refreshPlans() }
 
 /** Puts the plan back as it was before an edit (Undo). */
 export async function restore(before: PlanDoc): Promise<Problem | null> {
+  if (runOf(state)) return undoRunEdit()
   const now = state.doc
   if (!now || now.id !== before.id) return { kind: 'failed', text: t('plan.failed') }
   const w = await call('PUT', `/${encodeURIComponent(before.id)}`, bodyOf(before), now.rev)

@@ -6,7 +6,7 @@ import { setSelection, useSelection } from '../../shell/selection'
 import type { PanelCtx } from '../../shell/types'
 import { ObjectCard, ProblemNote, clock, useCard } from '../../sky/skyCard'
 import type { Visibility } from '../../sky/skyApi'
-import { checkIssues, checkTarget, edits, editPlan, restore, selectTarget, startPlans, useCheck, usePlans, type PlanDoc, type PlanTargetDoc, type Problem } from './api'
+import { checkIssues, checkTarget, edits, editPlan, restore, runLockedWhy, selectTarget, startPlans, useCheck, usePlans, type PlanDoc, type PlanTargetDoc, type Problem } from './api'
 import { PlanActions } from './PlanActions'
 import { Conflict, Issues, lockWhy } from './PlanTargets'
 import './plan.css'
@@ -59,7 +59,7 @@ function InPlan({ doc, x, n, locked, why }: { doc: PlanDoc; x: PlanTargetDoc; n:
     setErr(null)
     const r = await editPlan(f)
     if (!r.ok) { setErr(r.problem); return }
-    if (removed) { setDone({ before: r.before }); setSelection('plan', null) }
+    if (removed) { if (!p.running) setDone({ before: r.before }); setSelection('plan', null) }
   }
   const angle = x.framing?.angle_deg ?? null
   const setAngle = (v: number | null) => void save(edits.angle(x.id, v === null ? null : ((Math.round(v * 10) / 10) % 360 + 360) % 360))
@@ -117,7 +117,7 @@ export function TargetCard({ c }: { c: PanelCtx }) {
   const doc = p.doc
   const idx = doc ? doc.form.targets.findIndex((x) => x.object.id === o.id) : -1
   const x = doc && idx >= 0 ? doc.form.targets[idx] : null
-  const why = lockWhy(c.phone, p.running, !!doc)
+  const why = lockWhy(c.phone, !!doc) ?? (x ? runLockedWhy(x, p) : null)
   const locked = !!why || p.conflict
   const v = card.a.visibility
   const info = x ? checkTarget(check, x.id) : null

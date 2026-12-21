@@ -177,6 +177,7 @@ test('on the real box the dry run reads the plan\'s own check and shows words, n
   await planWithTargets(page, ['Alpha Field'])
   const p = await open(page)
   await expect(p.getByTestId('dry-night')).toContainText('Night of')
-  await expect(p.getByTestId('dry-line').first().or(p.getByTestId('dry-empty')).or(p.getByTestId('dry-sky-note')).or(p.getByTestId('dry-blocking'))).toBeVisible()
+  // one of several may show at once (a blocking line and a timeline line): the locator is one element, so strict mode holds
+  await expect(p.getByTestId('dry-line').first().or(p.getByTestId('dry-empty').first()).or(p.getByTestId('dry-sky-note').first()).or(p.getByTestId('dry-blocking').first()).first()).toBeVisible()
   expect(await p.innerText()).not.toMatch(/plan\.(dry|check)\./)
 })

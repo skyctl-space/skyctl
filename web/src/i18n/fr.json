@@ -5384,7 +5384,6 @@
   "plan.run.why.locked": "Ce plan est exécuté par le boîtier. Attendez la fin ou arrêtez-le.",
   "plan.run.why.recording": "Un enregistrement est en cours. Arrêtez-le avant de lancer le plan.",
   "plan.run.why.no_camera": "Aucune caméra n’est connectée : une exécution en demande une. Connectez-la dans Équipement.",
-  "plan.run.why.no_mount": "Aucune monture n’est connectée : le plan va à chaque cible. Connectez-la dans Équipement.",
   "plan.run.why.parked": "La monture est parquée : déparquez-la d’abord. Une exécution ne la déparque jamais seule.",
   "plan.run.why.no_target": "Le plan n’a aucune cible active avec des images à prendre. Ajoutez-en une dans Plan.",
   "plan.run.why.checking": "La simulation est en cours de calcul. Le lancement l’attend.",
@@ -5465,5 +5464,8 @@
   "deepsky.recovery.resume": "Reprendre",
   "deepsky.recovery.resume_ask": "Reprendre déplace le matériel. Voici ce qui sera fait, dans cet ordre :",
   "deepsky.recovery.keep_waiting": "Continuer d’attendre",
-  "deepsky.recovery.resume_yes": "Reprendre et déplacer"
+  "deepsky.recovery.resume_yes": "Reprendre et déplacer",
+  "plan.row.imaging": "En prise de vues",
+  "plan.run.edited": "L’exécution a pris votre modification.",
+  "plan.run.target_locked": "{target} est en cours ou a déjà commencé : on ne peut ni le modifier, ni le déplacer, ni le retirer."
 }

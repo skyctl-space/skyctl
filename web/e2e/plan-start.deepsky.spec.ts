@@ -157,6 +157,22 @@ test('the box refuses: its text is shown with the question still open, and nothi
   await expect(p.getByTestId('plan-start-yes')).toBeEnabled()
 })
 
+test('Start is allowed without a mount connected (the owner decided 2026-12-21): no grey reason, and the box is asked', async ({ page }) => {
+  const { plan } = await planWithTargets(page, ['Alpha Field', 'Beta Field'])
+  await giveBlocks(page, plan)
+  await stubCheck(page)
+  overlay.no_mount = true
+  await patchStatus(page)
+  const bodies = runPosts(page)
+  const p = await sequence(page)
+  await expect(p.getByTestId('plan-start')).toBeEnabled()
+  await expect(p.getByTestId('plan-start-why')).toHaveCount(0)
+  await p.getByTestId('plan-start').click()
+  await p.getByTestId('plan-start-yes').click()
+  await expect.poll(() => bodies.length).toBe(1)
+  expect(bodies[0]).toEqual({ plan_id: plan, preauth: 'wait_for_me' })
+})
+
 test.describe('greyed with its reason', () => {
   test.beforeEach(async ({ page }) => {
     const { plan } = await planWithTargets(page, ['Alpha Field', 'Beta Field'])
@@ -184,12 +200,10 @@ test.describe('greyed with its reason', () => {
     await page.goto('/'); await page.goto('/#/sequence')
     await reason(page, 'A recording is running.')
   })
-  test('nothing is connected', async ({ page }) => {
+  test('no camera is connected', async ({ page }) => {
     await stubCheck(page); overlay.no_camera = true; await patchStatus(page)
     await page.goto('/'); await page.goto('/#/sequence')
     await reason(page, 'No camera is connected')
-    overlay.no_camera = false; overlay.no_mount = true
-    await reason(page, 'No mount is connected')
   })
   test('a run is already going', async ({ page }) => {
     await stubCheck(page); overlay.plan_run = run('imaging'); await patchStatus(page)
@@ -271,7 +285,7 @@ test('a failed run says so in words', async ({ page }) => {
   await expect(p.getByTestId('plan-run-failed')).toHaveText('The run lost track of its target and stopped')
 })
 
-test('the plan is locked in Plan and in the form while a run goes, and freed when it ends', async ({ page }) => {
+test('the target in hand is locked in Plan and in the form while a run goes, and freed when it ends', async ({ page }) => {
   const { plan } = await planWithTargets(page, ['Alpha Field', 'Beta Field'])
   await giveBlocks(page, plan)
   await stubCheck(page)
@@ -285,10 +299,11 @@ test('the plan is locked in Plan and in the form while a run goes, and freed whe
   // the box starts the run: the status says so and the plan list holds the plan
   held = true
   overlay.plan_run = run('imaging')
-  await expect(f.getByTestId('ds-form-lock')).toContainText('A run of this plan is going.')
+  // the target in hand and the one before it are locked with the box's reason (the rest is edited through the run: plan-run-edit.deepsky.spec.ts)
+  await expect(f.getByTestId('ds-form-lock')).toContainText('is running or was begun')
   await expect(f.getByLabel('Frames 1')).toBeDisabled()
   await page.goto('/#/plan')
-  await expect(panel(page, 'plan_targets')).toContainText('A run of this plan is going.')
+  await expect(panel(page, 'plan_targets').getByTestId('plan-row-why').first()).toContainText('is running or was begun')
   // the toolbar's chip and the status bar say it on every screen
   await expect(page.getByTestId('plan-run-chip')).toHaveText('Run: 2 of 3, Beta Field')
   await expect(page.getByRole('status').filter({ hasText: 'Orion night: target 2 of 3.' }).first()).toBeVisible()

@@ -97,3 +97,7 @@
 .run-recovery-checks li[data-state='failed'] { color: var(--warn, inherit); }
 .run-recovery-grace { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 4px 0; }
 .run-recovery .rescue { min-height: 44px; }
+
+/* U7: the row of the target in hand, and a row the run protects */
+.plan-imaging { margin-left: 6px; padding: 1px 6px; border-radius: 8px; font-size: 0.85em; border: 1px solid currentColor; }
+.plan-row[data-locked] .plan-name { opacity: 0.8; }

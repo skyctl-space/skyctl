@@ -5384,7 +5384,6 @@
   "plan.run.why.locked": "La caja está ejecutando este plan. Espera a que termine o páralo.",
   "plan.run.why.recording": "Hay una grabación en marcha. Detenla antes de iniciar el plan.",
   "plan.run.why.no_camera": "No hay ninguna cámara conectada: una ejecución necesita una. Conéctala en Equipo.",
-  "plan.run.why.no_mount": "No hay ninguna montura conectada: el plan va a cada objetivo. Conéctala en Equipo.",
   "plan.run.why.parked": "La montura está aparcada: desaparca primero. Una ejecución nunca la desaparca por sí sola.",
   "plan.run.why.no_target": "El plan no tiene ningún objetivo activo con tomas que hacer. Añade uno en Plan.",
   "plan.run.why.checking": "Se está calculando el ensayo. Iniciar lo espera.",
@@ -5465,5 +5464,8 @@
   "deepsky.recovery.resume": "Reanudar",
   "deepsky.recovery.resume_ask": "Reanudar mueve el equipo. Hará esto, en este orden:",
   "deepsky.recovery.keep_waiting": "Seguir esperando",
-  "deepsky.recovery.resume_yes": "Reanudar y mover"
+  "deepsky.recovery.resume_yes": "Reanudar y mover",
+  "plan.row.imaging": "Captando",
+  "plan.run.edited": "La ejecución tiene tu cambio.",
+  "plan.run.target_locked": "{target} se está ejecutando o ya empezó: no se puede cambiar, mover ni quitar."
 }
