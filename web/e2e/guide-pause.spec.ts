@@ -18,21 +18,15 @@ async function openSettings(page: Page) {
 test.describe('Pause corrections while recording', () => {
   test.beforeEach(async ({ page }) => {
     await resetSimulators(page)
+    // The engine learns how bright the picture usually is (`bright_ref`) from every frame it analyses, tracking or not, and calls a picture "dark" (and
+    // measures nothing) when it is under a quarter of that. The specs before this one in the same server leave the flat scene's light behind, a lit Sun is
+    // then "dark" for good and the Track tab never has anything to show (main's shard 3, 2026-12-21). Another profile and back forgets what was learned,
+    // as it does when a person changes the target; nothing here is loosened.
+    await page.request.put('/api/profile', { data: { id: 'moon' } })
+    await page.request.put('/api/profile', { data: { id: 'sun_ha' } })
     // the guiding settings are on the Track tab once something is being tracked
     await page.request.post('/api/tracking/start', { data: { mode: 'limb' } })
-    try {
-      await expect.poll(async () => ((await (await page.request.get('/api/status')).json()) as { tracking: unknown }).tracking != null, { timeout: 15_000 }).toBe(true)
-    } catch (e) {
-      const st = (await (await page.request.get('/api/status')).json()) as any
-      const evs = (await (await page.request.get('/api/debug/events')).text())
-      const names = [...evs.matchAll(/"event":"([a-z_]+)"[^}]*?"seq":(\d+)/g)].map((m) => m[2] + ':' + m[1]).join(' ')
-      await page.request.put('/api/flats/applied', { data: { enabled: false } })
-      await page.request.put('/api/darks/applied', { data: { enabled: false } })
-      let recovered = false
-      try { await expect.poll(async () => ((await (await page.request.get('/api/status')).json()) as any).tracking != null, { timeout: 8_000 }).toBe(true); recovered = true } catch { /* no */ }
-      const st2 = (await (await page.request.get('/api/status')).json()) as any
-      throw new Error('DIAG2 ' + JSON.stringify({ recovered_without_flats: recovered, mt: st.mount?.tracking, darks: st.darks, sun2: st2.sun?.pos, names: names.slice(-2500) }))
-    }
+    await expect.poll(async () => ((await (await page.request.get('/api/status')).json()) as { tracking: unknown }).tracking != null, { timeout: 15_000 }).toBe(true)
     const gp = await params(page)
     await page.request.put('/api/guiding/params', { data: { ...gp, pause_while_recording: false } })
   })
