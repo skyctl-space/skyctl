@@ -454,6 +454,9 @@ impl RunLog {
         if k == "flip_stage" {
             crash_point!(points::FLIP_AFTER_STAGE);
         }
+        if k == "end_decision" {
+            crash_point!(points::END_AFTER_DECISION);
+        }
     }
 
     /// The run is over: `ended` or `stopped_by_user`, `active` cleared, then the oldest finished runs are pruned (the one place that does).

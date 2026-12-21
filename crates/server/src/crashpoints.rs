@@ -58,6 +58,8 @@ pub mod points {
     pub const MOTION_BEFORE_DONE: &str = "run.motion.before_done";
     /// S5, the meridian flip (CP16): a stage's line is written and the flip goes on.
     pub const FLIP_AFTER_STAGE: &str = "run.flip.after_stage";
+    /// The End area: its `end_decision` line (what it will do, what it will skip and why) is synced and nothing of it is done yet. Tested in `nightrun.rs`.
+    pub const END_AFTER_DECISION: &str = "run.end.after_decision";
 }
 
 /// Lets the core crate's file saver reach the named points above (a test build or `sim-faults` only; the package never calls it).

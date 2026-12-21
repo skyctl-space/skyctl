@@ -155,6 +155,11 @@ pub(crate) async fn goto_and_wait(st: &AppState, object_id: &str, allow_unsynced
     }
 }
 
+/// Is this the error of a Go to that did not end in time (a mount that did not do what it was told), not a refusal?
+pub(crate) fn goto_timed_out(e: &str) -> bool {
+    crate::msg::lookup(e).is_some_and(|k| k.0 == "night.recentre_timeout")
+}
+
 /// The loop for the night's own use (after a meridian flip): the same as `POST /api/night/recentre`, run to its end here. `Ok` when centred; the reason
 /// when it was not (the picture could not be taken, the solve failed, the offset stayed over the tolerance).
 pub(crate) async fn run_for(st: &AppState, object_id: &str, allow_unsynced_clock: bool, exposure_s: f64) -> Result<(), String> {

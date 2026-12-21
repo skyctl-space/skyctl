@@ -5351,6 +5351,7 @@
   "srv.run.finishing": "El plan ha terminado: cerrando la noche",
   "srv.run.done": "La ejecución ha terminado: {targets} objetivos",
   "srv.run.lost_track": "La ejecución perdió su objetivo y se detuvo",
+  "srv.run.end_mount_fault": "La noche terminó porque la montura no hizo lo que se le pidió ({why}). La montura NO se estacionó y no se vuelve a mover: el seguimiento está apagado. Revísala y usa Estacionar ahora",
   "plan.dry.chip": "Ensayo",
   "plan.dry.chip_label_one": "Ensayo, {count} cosa que revisar",
   "plan.dry.chip_label_other": "Ensayo, {count} cosas que revisar",

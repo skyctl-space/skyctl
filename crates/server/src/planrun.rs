@@ -404,6 +404,10 @@ impl X {
                 }
                 if let Err(e) = r {
                     crate::nightrun::node_ended(&self.night, &node, None, "failed");
+                    // a refusal is a decision; a Go to that did not end in time is a mount that did not do what it was told
+                    if crate::recentre::goto_timed_out(&e) {
+                        crate::night::raise_mount_fault(&self.night, "goto_failed");
+                    }
                     return Err(Over { phase: "failed", say: crate::night::plain(e) });
                 }
                 if t.centre && self.st.engine.status_now().solver.ready {
@@ -572,15 +576,28 @@ pub async fn execute(st: AppState, plan: PlanDoc, run_id: Option<String>, target
     limits.end_when_sun_above_deg = Some(plan.form.end.when_sun_above_deg);
     limits.end_at_unix = plan_end;
     let x = X { st: st.clone(), night: night.clone(), plan: plan.clone(), plan_end, run_id: run_id.clone(), limits, started: unix_now(), targets_total: std::sync::atomic::AtomicU32::new(targets.len() as u32), seen_rev: Mutex::new(plan.rev), opts };
+    let _ = crate::night::take_mount_fault(&night);
     x.show("starting", 0, None, None, say("night.plan_starting", &[]));
     let over = x.all(targets).await;
-    // the plan's own end: the cooler off when it says so, then the mount, only when the run ended by itself (never after a Stop or a failure)
-    if matches!(over.phase, "done" | "ended") {
+    // the plan's own end: the cooler, the cover, then the mount. It runs when the run ended by itself and when an error ended it (question 7), with
+    // only stops for the mount after a mount fault (question 3); never after a Stop by the person
+    let mut over = over;
+    let fault = crate::night::take_mount_fault(&night);
+    if matches!(over.phase, "done" | "ended" | "failed") {
         x.show("finishing", x.targets_total.load(Ordering::Relaxed) as usize, None, None, say("run.finishing", &[]));
         let mut req = blank_request();
         req.cooler_off = plan.form.end.cooler_off;
         req.then = Some(plan.form.end.then.clone());
-        crate::night::after(&st.engine, &night, &req).await;
+        let why = match (over.phase, fault) {
+            ("failed", Some(w)) => crate::night::End::MountFault(w),
+            ("failed", None) => crate::night::End::Failed,
+            _ => crate::night::End::Normal,
+        };
+        crate::night::end_area(&st.engine, &night, &req, why).await;
+        if let crate::night::End::MountFault(w) = why {
+            // a person must look: the message names the fault and says what was not done
+            over.say = say("run.end_mount_fault", &[("why", w.to_string())]);
+        }
     }
     night.hold.store(false, Ordering::Relaxed);
     let (message, message_key, message_params) = over.say.clone();
@@ -1002,6 +1019,34 @@ pub(crate) mod tests {
         assert_eq!(j.entries.last().map(|e| e.k.as_str()), Some("stopped_by_user"));
         // the second target never got a Go to
         assert_eq!(j.entries.iter().filter(|e| e.k == "motion_intent" && e.text("kind") == Some("goto")).count(), 1);
+        let _ = std::fs::remove_dir_all(&r.dir);
+    }
+
+    /// A run that fails (a filter the wheel has) still runs its End: the mount is parked and the cooler goes off, and the journal says what End did.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn an_error_that_ends_the_night_runs_the_plans_end_and_says_so() {
+        let _turn = crate::engine::real_time_turn().await;
+        let r = rig("end-failed").await;
+        let mut form = plan_form(None);
+        form.end.then = "park".into();
+        form.end.cooler_off = true;
+        form.start.cool.target_c = Some(-5.0);
+        form.targets[0].blocks[0].filter = Some("NoSuchFilter".into());
+        let plan = make_plan(&r, form);
+        let (s, v) = call(&r.app, "POST", "/api/run", json!({ "plan_id": plan.id })).await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        let run_id = v["run_id"].as_str().unwrap().to_string();
+        let last = until_state(&r, &["done", "ended", "stopped", "failed"], 120).await;
+        assert_eq!(last["state"], "failed", "{last}");
+        let t0 = Instant::now();
+        while r.h.status_now().mount.and_then(|m| m.park) != Some(skyctl_core::ParkState::Parked) || r.h.status_now().camera.is_some_and(|c| c.cooler.on) {
+            assert!(t0.elapsed().as_secs() < 90, "the End did not run after the failure");
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+        let j = read_journal(&RunStore::in_state_dir(&r.dir.join("state")).journal_path(&run_id)).unwrap();
+        let d = j.entries.iter().find(|e| e.k == "end_decision").expect("the End's decision is a journal line");
+        assert_eq!(d.text("ending"), Some("failed"));
+        assert!(j.entries.iter().any(|e| e.k == "motion_intent" && e.text("kind") == Some("park")));
         let _ = std::fs::remove_dir_all(&r.dir);
     }
 

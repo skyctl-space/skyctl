@@ -84,8 +84,8 @@ fn s_in_turn() -> String {
 fn s_asap() -> String {
     "asap".into()
 }
-fn s_park() -> String {
-    "park".into()
+fn s_tracking_off() -> String {
+    "tracking_off".into()
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -211,8 +211,9 @@ impl Default for PlanStart {
 pub struct PlanEnd {
     pub when_sun_above_deg: f64,
     pub at_local: Option<String>,
-    /// `park`, `home` or `none`.
-    #[serde(default = "s_park")]
+    /// `park`, `home`, `tracking_off` (the default when a plan says nothing: tracking off, no move, decided 2026-12-21) or `none` (leave the mount as it
+    /// is). A saved plan keeps what it says; the Target form chooses `park` by itself.
+    #[serde(default = "s_tracking_off")]
     pub then: String,
     #[serde(default = "t")]
     pub cooler_off: bool,
@@ -222,7 +223,7 @@ pub struct PlanEnd {
 
 impl Default for PlanEnd {
     fn default() -> Self {
-        PlanEnd { when_sun_above_deg: -12.0, at_local: None, then: "park".into(), cooler_off: true, extra: Map::new() }
+        PlanEnd { when_sun_above_deg: -12.0, at_local: None, then: "tracking_off".into(), cooler_off: true, extra: Map::new() }
     }
 }
 
@@ -591,7 +592,7 @@ impl Form {
         if !within(self.start.when_sun_below_deg, -30.0, 0.0) || !opt_within(self.start.cool.target_c, -60.0, 40.0) {
             return Err(PlanError::field("start"));
         }
-        if !within(self.end.when_sun_above_deg, -30.0, 0.0) || !["park", "home", "none"].contains(&self.end.then.as_str()) {
+        if !within(self.end.when_sun_above_deg, -30.0, 0.0) || !["park", "home", "tracking_off", "none"].contains(&self.end.then.as_str()) {
             return Err(PlanError::field("end"));
         }
         if self.end.at_local.as_deref().is_some_and(|t| parse_hhmm(t).is_none()) {
@@ -786,7 +787,7 @@ pub fn form_from_run_plan(v: &Value) -> Form {
     if let Some(a) = num("minAlt").filter(|a| (0.0..=80.0).contains(a)) {
         f.defaults.constraints.min_alt_deg = Some(a);
     }
-    if let Some(th) = v.get("then").and_then(Value::as_str).filter(|x| ["none", "home", "park"].contains(x)) {
+    if let Some(th) = v.get("then").and_then(Value::as_str).filter(|x| ["none", "home", "park", "tracking_off"].contains(x)) {
         f.end.then = th.into();
     }
     f.end.cooler_off = v.get("coolerOff").and_then(Value::as_bool).unwrap_or(false);
@@ -829,7 +830,7 @@ pub(crate) mod tests {
         let f = Form::default();
         assert_eq!((f.defaults.blocks.len(), f.defaults.format.as_str(), f.defaults.centre_on_start, f.start.when_sun_below_deg), (1, "fits", true, -12.0));
         assert_eq!((f.defaults.autofocus.at_start, f.defaults.autofocus.every_frames, f.defaults.dither.is_none()), (false, None, true), "autofocus and dither are off");
-        assert_eq!((f.end.then.as_str(), f.end.cooler_off, f.flip.after_min), ("park", true, 5.0));
+        assert_eq!((f.end.then.as_str(), f.end.cooler_off, f.flip.after_min), ("tracking_off", true, 5.0));
         // the example of the design loads as it is written
         let doc: Form = serde_json::from_value(json!({ "targets": [ { "object": { "id": "dso:M 42", "name": "Orion Nebula", "ra_deg": 83.82, "dec_deg": -5.39 }, "start": { "rule": "at_time", "at_local": "23:30" }, "blocks": [ { "id": "blk_01JFX3KA2M", "filter": "Ha", "exposure_s": 300, "count": 24, "gain": 200 } ] } ] })).unwrap();
         assert!(doc.targets[0].enabled && doc.targets[0].centre_on_start && doc.targets[0].order == "in_turn" && doc.targets[0].blocks[0].bin == 1);
