@@ -602,6 +602,20 @@ pub struct StarGuideStatus {
     pub calibration: Option<StarCalStatus>,
     /// While a calibration runs: the leg it is on and the steps measured so far.
     pub calibrating: Option<StarCalProgress>,
+    /// The dither of the run, once one was asked for.
+    pub dither: Option<StarDitherStatus>,
+}
+
+/// The dither through the star guider: the walk so far and whether the last one is still settling.
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct StarDitherStatus {
+    pub count: u32,
+    /// Dithers whose settle ran out of time (the run went on).
+    pub not_settled: u32,
+    pub settling: bool,
+    /// Where the picture sits relative to where the walk began, arcseconds of sky along RA and Dec (when the scale is known).
+    pub at_ra_arcsec: Option<f64>,
+    pub at_dec_arcsec: Option<f64>,
 }
 
 /// What the calibration of the star guider says (the angles are where RA+ and Dec+ move the star in the guide picture, degrees, x right and y down).

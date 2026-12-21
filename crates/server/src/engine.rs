@@ -65,6 +65,7 @@ mod camera_thread;
 mod guide_camera;
 mod star_guide;
 mod star_calibrate;
+mod star_dither;
 mod inbox;
 mod focus;
 mod publish;
@@ -470,6 +471,7 @@ impl Engine {
             Command::StarGuideStart { source } => self.cmd_star_guide_start(source),
             Command::StarGuideStop => self.cmd_star_guide_stop(),
             Command::StarGuideCalibrate => self.cmd_star_guide_calibrate(),
+            Command::StarGuideDither { arcsec, seed, tolerance_px, settle_s, timeout_s, restart_walk } => self.cmd_star_guide_dither(arcsec, seed, tolerance_px, settle_s, timeout_s, restart_walk),
             #[cfg(test)]
             Command::TestStarCalibration(c) => self.cmd_test_star_calibration(c),
             Command::GuideCameraSettings { exposure_s, gain, binning, focal_mm, pixel_um } => self.cmd_guide_camera_settings(exposure_s, gain, binning, focal_mm, pixel_um),

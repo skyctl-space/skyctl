@@ -169,3 +169,35 @@ async fn a_calibration_is_stopped_by_stop_and_by_a_dropped_camera_and_leaves_no_
     assert!(h.status.borrow().guide.is_none(), "no camera, no block");
     let _ = std::fs::remove_dir_all(&d);
 }
+
+#[tokio::test]
+async fn a_dither_moves_the_lock_the_guider_settles_it_and_the_walk_is_seeded() {
+    let d = dir("dither");
+    let (h, _jh) = engine_in(&d);
+    // not guiding: refused with its reason
+    let e = h.call(Command::StarGuideDither { arcsec: 20.0, seed: 7, tolerance_px: None, settle_s: None, timeout_s: None, restart_walk: false }).await.unwrap_err();
+    assert!(e.contains("not guiding"), "{e}");
+    ready(&h).await;
+    h.call(Command::TestStarCalibration(sim_calibration())).await.unwrap();
+    h.call(Command::StarGuideStart { source: None }).await.unwrap();
+    until(&h, 30.0, "guiding", |s| s.guide.as_ref().is_some_and(|g| g.state == "guiding" && g.measured >= 5)).await;
+    let before = h.status.borrow().guide.as_ref().unwrap().lock.unwrap();
+    // 30 arcseconds is about 9 guide pixels at 3.2 arcsec a pixel
+    let r = h.call(Command::StarGuideDither { arcsec: 30.0, seed: 7, tolerance_px: Some(1.5), settle_s: Some(1.0), timeout_s: Some(40.0), restart_walk: false }).await.unwrap();
+    assert_eq!(r["index"], 1);
+    // never asked for during a settle
+    let e = h.call(Command::StarGuideDither { arcsec: 30.0, seed: 7, tolerance_px: None, settle_s: None, timeout_s: None, restart_walk: false }).await.unwrap_err();
+    assert!(e.contains("settling"), "{e}");
+    let moved = h.status.borrow().guide.as_ref().unwrap().lock.unwrap();
+    let step = ((moved.0 - before.0).powi(2) + (moved.1 - before.1).powi(2)).sqrt();
+    assert!(step >= 2.0, "the lock moved by {step} px");
+    until(&h, 60.0, "the dither settles", |s| s.guide.as_ref().and_then(|g| g.dither.as_ref()).is_some_and(|d| d.count == 1 && !d.settling)).await;
+    let g = h.status.borrow().guide.clone().unwrap();
+    assert_eq!(g.dither.as_ref().unwrap().not_settled, 0, "it settled in time");
+    assert!(g.error_px.unwrap() < 2.5, "the picture is at the new place: {:?}", g.error_px);
+    // a second dither after the settle is another step of the same walk
+    let r2 = h.call(Command::StarGuideDither { arcsec: 30.0, seed: 7, tolerance_px: None, settle_s: Some(1.0), timeout_s: Some(40.0), restart_walk: false }).await.unwrap();
+    assert_eq!(r2["index"], 2);
+    h.call(Command::StarGuideStop).await.unwrap();
+    let _ = std::fs::remove_dir_all(&d);
+}

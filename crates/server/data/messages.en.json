@@ -886,5 +886,10 @@
   "notice.guide.calibration_star_lost": "The star guider's calibration failed: the star was lost. Check the focus and the exposure, and try again.",
   "notice.guide.calibration_too_noisy": "The star guider's calibration failed: the star's steps scatter too much (seeing, wind or a loose mount). Try again.",
   "notice.guide.calibration_bad_params": "The star guider's calibration failed: its steps could not be sized. Check the guide optics.",
-  "notice.guide.calibration_aborted": "The star guider's calibration was stopped."
+  "notice.guide.calibration_aborted": "The star guider's calibration was stopped.",
+  "error.guide.dither_not_guiding": "the star guider is not guiding, so there is nothing to dither through",
+  "error.guide.dither_stars_lost": "the star guider has lost its stars: a dither waits until it finds them again",
+  "error.guide.dither_amplitude": "the dither's radius must be between 1 and 60 arcseconds",
+  "error.guide.dither_settling": "the last dither is still settling: a dither is never asked for during a settle",
+  "notice.guide.dither_not_settled": "Dither {n} did not settle in time: the run goes on, and the frames that follow may be off by a little."
 }

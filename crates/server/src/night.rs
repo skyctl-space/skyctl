@@ -716,11 +716,44 @@ async fn night_flip(cx: &Ctx<'_>) -> Result<(), Say> {
     Ok(())
 }
 
+/// One dither through the star guider, then the wait for it to settle (by measurement: the engine judges it on the guide frames, this only watches the status).
+/// Skips, with the reason, when the guider refuses (the stars are lost, the last dither still settles); never fails the plan.
+async fn dither_through_guider(cx: &Ctx<'_>, skipped_total: &mut u32, count: &mut u32) {
+    let req = cx.req.dither.as_ref();
+    let (arcsec, seed, settle_s) = (req.and_then(|r| r.arcsec).unwrap_or(10.0), req.and_then(|r| r.seed).unwrap_or(1), req.and_then(|r| r.settle_s));
+    let r = cx.engine.call(Command::StarGuideDither { arcsec, seed, tolerance_px: None, settle_s, timeout_s: None, restart_walk: false }).await;
+    let log = |count: u32, skipped: u32, at: (f64, f64), m: (String, Option<String>, Option<serde_json::Map<String, serde_json::Value>>)| {
+        cx.night.set(|p| p.dither = Some(DitherLog { count, skipped, offset_ra_arcsec: at.0, offset_dec_arcsec: at.1, message: m.0.clone(), message_key: m.1.clone(), message_params: m.2.clone() }));
+    };
+    match r {
+        Ok(_) => {
+            *count += 1;
+            // the settle: judged by the guider on its frames; a time-out never stops the run
+            let limit = Instant::now() + Duration::from_secs_f64(settle_s.unwrap_or(10.0) + 75.0);
+            let settling = |e: &Handle| e.status_now().guide.and_then(|g| g.dither).is_some_and(|d| d.settling);
+            while settling(cx.engine) && Instant::now() < limit && !cx.night.stop.load(Ordering::Relaxed) { tokio::time::sleep(POLL).await; }
+            let at = cx.engine.status_now().guide.and_then(|g| g.dither).map(|d| (d.at_ra_arcsec.unwrap_or(0.0), d.at_dec_arcsec.unwrap_or(0.0))).unwrap_or((0.0, 0.0));
+            let m = say("night.dither_done", &[("n", count.to_string()), ("ra", format!("{:.1}", at.0)), ("dec", format!("{:.1}", at.1))]);
+            log(*count, *skipped_total, at, m);
+        }
+        Err(w) => {
+            *skipped_total += 1;
+            let m = say("night.dither_skipped", &[("why", w)]);
+            log(*count, *skipped_total, (0.0, 0.0), m);
+        }
+    }
+}
+
 /// One nudge between frames, with its settle time. Skips (and says why) when the mount is not free or the profile forbids it; never fails the plan.
 async fn dither_once(cx: &Ctx<'_>, d: &mut Dither, skipped_total: &mut u32, count: &mut u32) {
     let st = cx.engine.status_now();
     let req = cx.req.dither.as_ref();
     let settle = req.and_then(|r| r.settle_s).unwrap_or(5.0);
+    // with the star guider running the dither goes through it (ADR 0083, G7; ADR 0077 item 5 as amended): no pad move, the guider moves its lock
+    // position and the settle is by measurement
+    if st.guide.as_ref().is_some_and(|g| g.state == "guiding" || g.state == "lost") {
+        return dither_through_guider(cx, skipped_total, count).await;
+    }
     let why: Option<String> = if profile_forbids_dither(st.profile) { Some(crate::msg::keyed("night.dither_why_profile", &[])) }
         else if st.mount.is_none() { Some(crate::msg::keyed("night.dither_why_no_mount", &[])) }
         else if st.mount.as_ref().is_some_and(|m| m.slewing == Some(true) || st.goto.is_some()) { Some(crate::msg::keyed("night.dither_why_moving", &[])) }

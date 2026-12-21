@@ -106,6 +106,9 @@ pub(super) struct StarGuideUnit {
     pub(super) cal_info: Option<CalInfo>,
     /// The context the calibration in use was made or restored for.
     pub(super) cal_ctx: Option<crate::calstore::Context>,
+    /// The dither of the run (G7): the seeded walk, kept while the guider runs, and the amplitude and seed it was made for.
+    pub(super) dither: Option<(skyctl_tracking::stardither::DitherPlanner, f64, u64)>,
+    pub(super) dither_started: Option<Instant>,
 }
 
 /// About the calibration in use (for the status).
@@ -117,7 +120,7 @@ impl StarGuideUnit {
         let now = Instant::now();
         StarGuideUnit {
             phase: StarPhase::Off, cal: None, tracker: None, guide: None, watch: StarWatch::new(WatchParams::guide_camera()), t0: now, selecting_since: now, lost_since: None,
-            segs: VecDeque::new(), seg_end: None, pulse_end: now, confirmed: 0, errors: VecDeque::new(), frames: 0, measured: 0, pulses: 0, last_error: None, last_snr: None, stars: 0, run: None, restore_tried: None, restore_since: None, cal_info: None, cal_ctx: None,
+            segs: VecDeque::new(), seg_end: None, pulse_end: now, confirmed: 0, errors: VecDeque::new(), frames: 0, measured: 0, pulses: 0, last_error: None, last_snr: None, stars: 0, run: None, restore_tried: None, restore_since: None, cal_info: None, cal_ctx: None, dither: None, dither_started: None,
         }
     }
 
@@ -343,6 +346,7 @@ impl Engine {
         }
         self.star.stars = m.used as u32;
         self.star.last_snr = Some(m.snr).filter(|_| m.offset.is_some());
+        self.star_dither_update(t, m.offset.map(|o| o.len()));
         let Some(off) = m.offset else {
             self.star.confirmed = 0;
             self.star.last_error = None;
@@ -406,12 +410,16 @@ impl Engine {
             at_unix: self.star.cal_info.map(|i| i.at), side: self.star.cal_info.and_then(|i| i.side).map(|s| s.word()),
             restored: self.star.cal_info.is_some_and(|i| i.restored), turned_over: self.star.cal_info.is_some_and(|i| i.turned_over),
         });
+        let dither = self.star.dither.as_ref().map(|(p, _, _)| StarDitherStatus {
+            count: p.count(), not_settled: p.failed(), settling: p.settling(),
+            at_ra_arcsec: scale.map(|s| (p.at().0 * s * 10.0).round() / 10.0), at_dec_arcsec: scale.map(|s| (p.at().1 * s * 10.0).round() / 10.0),
+        });
         let calibrating = self.star.run.as_ref().map(|r| StarCalProgress { leg: r.cal.table().last().map(|t| t.direction.name()), steps: r.cal.table().len() as u32 });
         self.out.status.guide = Some(StarGuideStatus {
             state, source: "guide_camera", stars: self.star.stars, tracked, lost, unguided: self.star.active() && (lost || self.star.phase != StarPhase::Guiding),
             error_px: self.star.last_error, rms_px: rms.map(|r| r.0), rms_ra_px: rms.map(|r| r.1), rms_dec_px: rms.map(|r| r.2),
             rms_arcsec: rms.zip(scale).map(|(r, s)| (r.0 * s * 100.0).round() / 100.0), snr: self.star.last_snr,
-            frames: self.star.frames, measured: self.star.measured, pulses: self.star.pulses, lock, marks, calibrated: self.star.cal.is_some(), calibration, calibrating,
+            frames: self.star.frames, measured: self.star.measured, pulses: self.star.pulses, lock, marks, calibrated: self.star.cal.is_some(), calibration, calibrating, dither,
         });
         let n = if self.star.phase == StarPhase::Guiding { Some(self.star.stars) } else { None };
         if let Some(o) = self.out.status.guide_camera.as_mut() { o.stars = n; }
