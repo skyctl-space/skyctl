@@ -1110,6 +1110,15 @@ pub struct CalReport {
     /// The return residual with that drift taken out (`residual_fraction` is judged on it when present; `residual_px` stays as measured).
     #[serde(skip)]
     pub residual_corrected_px: Option<f64>,
+    /// The Moon only: the length (ms) of the Dec backlash-clearing move sent before the Dec measurement (0: none was sent). Not serialised yet (the event's shape is the server's golden).
+    #[serde(skip)]
+    pub backlash_clear_ms: u64,
+    /// The Moon only: the play taken up by the clearing move, estimated as the part of its expected displacement that did not show (0 when none was sent).
+    #[serde(skip)]
+    pub backlash_px: Option<f64>,
+    /// The Moon only: why no clearing move was sent when it was wanted (no room in the field, no optics prediction).
+    #[serde(skip)]
+    pub backlash_skipped: Option<&'static str>,
 }
 
 #[derive(Copy, Clone)]
@@ -1124,6 +1133,8 @@ struct Move {
     ret: bool,
     /// when (seconds since the calibration began) the picture was where `from` says, for the drift
     from_t: f64,
+    /// the Moon's Dec backlash-clearing move: not measured, the measured move follows it
+    clear: bool,
 }
 
 enum Phase {
@@ -1137,6 +1148,8 @@ enum Phase {
 pub struct Calibrator {
     /// The target is the Moon: the failure text names it, and says which tracker to use (a crater), not the Sun's edge.
     pub moon: bool,
+    /// On the Moon, clear Dec's backlash before measuring it (the owner's decision of 2026-12-20; false leaves the old moves, for comparison). The Sun and planets never do.
+    pub clear_backlash: bool,
     phase: Phase,
     /// Recent positions: the start and end of each move use their median, so one bad frame (shadow, cloud) cannot spoil it.
     recent: VecDeque<(Instant, Vec2)>,
@@ -1185,12 +1198,18 @@ pub struct Calibrator {
     residual_corrected: Option<f64>,
     drift_used: Option<f64>,
     cause: Option<CalCause>,
+    /// the Moon's Dec clearing move: its planned and its executed length (the return undoes it too), the play it showed, why it was skipped
+    clear_planned: Duration,
+    clear_time: Duration,
+    clear_play_px: Option<f64>,
+    clear_skipped: Option<&'static str>,
 }
 
 impl Calibrator {
     pub fn new() -> Calibrator {
         Calibrator {
             moon: false,
+            clear_backlash: true,
             phase: Phase::Init,
             recent: VecDeque::new(),
             init_since: None,
@@ -1228,6 +1247,10 @@ impl Calibrator {
             residual_corrected: None,
             drift_used: None,
             cause: None,
+            clear_planned: Duration::ZERO,
+            clear_time: Duration::ZERO,
+            clear_play_px: None,
+            clear_skipped: None,
         }
     }
 
@@ -1255,7 +1278,8 @@ impl Calibrator {
 
     /// The most guide time one attempt may command (the default move needs 16 s of the 20; a longer one, on a retry, needs its own four moves).
     fn hard_cap(&self) -> Duration {
-        if self.attempt > 1 { HARD_CAP.max(self.move_time * 4) } else { HARD_CAP }
+        // the Moon's clearing move is sent out and taken back
+        (if self.attempt > 1 { HARD_CAP.max(self.move_time * 4) } else { HARD_CAP }) + self.clear_planned * 2
     }
 
     /// Length of the guide pulse the last `CalAction::Guide` started (`None` for a stop).
@@ -1283,6 +1307,9 @@ impl Calibrator {
             recovered_px: self.recovered,
             drift_px_s: self.drift_used,
             residual_corrected_px: self.residual_corrected,
+            backlash_clear_ms: self.clear_time.as_millis() as u64,
+            backlash_px: self.clear_play_px,
+            backlash_skipped: self.clear_skipped,
         }
     }
 
@@ -1384,8 +1411,13 @@ impl Calibrator {
     }
 
     fn begin(&mut self, now: Instant, axis: usize, sign: f64, planned: Duration, from: (Vec2, f64), ret: bool) -> CalAction {
+        self.begin_kind(now, axis, sign, planned, from, ret, false)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn begin_kind(&mut self, now: Instant, axis: usize, sign: f64, planned: Duration, from: (Vec2, f64), ret: bool, clear: bool) -> CalAction {
         let (from, from_t) = from;
-        let mut mv = Move { axis, sign, since: now, from, planned, issued: Duration::ZERO, ret, from_t };
+        let mut mv = Move { axis, sign, since: now, from, planned, issued: Duration::ZERO, ret, from_t, clear };
         self.cur_move.clear();
         let a = self.issue(&mut mv);
         if matches!(a, CalAction::Guide(_)) { self.phase = Phase::Moving(mv); }
@@ -1407,7 +1439,9 @@ impl Calibrator {
 
     /// Queues the equal and opposite moves (last move first) and starts them; with nothing to undo it ends the calibration.
     fn start_return(&mut self, now: Instant) -> CalAction {
-        self.back = [1usize, 0].iter().filter(|a| self.executed[**a] > Duration::ZERO).map(|a| (*a, -1.0, self.executed[*a])).collect();
+        // Dec's way back includes the clearing move (the Moon), so the mount ends where it began
+        let went = |a: usize| self.executed[a] + if a == 1 { self.clear_time } else { Duration::ZERO };
+        self.back = [1usize, 0].iter().filter(|a| went(**a) > Duration::ZERO).map(|a| (*a, -1.0, went(*a))).collect();
         self.returning = !self.back.is_empty();
         if self.returning {
             let moved = match (self.start_pos, self.recent.back()) { (Some(s), Some((_, p))) => (*p - s).len(), _ => 0.0 };
@@ -1474,6 +1508,27 @@ impl Calibrator {
         }
     }
 
+    /// The Moon only: the length of a move in Dec's measuring direction that takes up the gears' play before Dec is measured (PHD2 clears backlash
+    /// the same way: move in the direction to be measured first). Half the measured move's time (at least a second): the play seen on the Moon was
+    /// about a third of a move. `None` for the Sun and planets, and, with the reason kept for the report, when the field has no room: the
+    /// travel of the clearing move and the measured one together must stay inside `move_limit_px` and the target must stay clear of the frame edge,
+    /// whichever way Dec turns the picture.
+    fn plan_clear(&mut self, at: Vec2) -> Option<Duration> {
+        if !self.moon || !self.clear_backlash { return None; }
+        let (Some(f), Some(p)) = (self.field.filter(|f| f.min_dim() > 0.0), self.predicted_px.filter(|p| *p > 0.0)) else {
+            self.clear_skipped = Some("no optics prediction to size it by");
+            return None;
+        };
+        let dur = (self.move_time / 2).max(MIN_MOVE).min(self.move_time);
+        let clear_px = p * dur.as_secs_f64() / self.move_time.as_secs_f64().max(1e-9);
+        let room_ok = clear_px + p <= move_limit_px(&f) && self.edge_distance(at).is_none_or(|d| d >= f.edge_margin + clear_px + p);
+        if !room_ok {
+            self.clear_skipped = Some("no room in the field for it");
+            return None;
+        }
+        Some(dur)
+    }
+
     /// Decides whether the calibration is repeated with a longer move: twice the time of the attempt just made, then four times, never more
     /// than `max_retries`, never after a move was cut short at the frame edge, and never where the picture already moved as far as
     /// `move_limit_px` allows (the displacement is proportional to the time, so the biggest move measured says what a longer one would do;
@@ -1525,6 +1580,10 @@ impl Calibrator {
         self.cur_move.clear();
         self.fit_motion = [None; 2];
         self.cause = None;
+        self.clear_planned = Duration::ZERO;
+        self.clear_time = Duration::ZERO;
+        self.clear_play_px = None;
+        self.clear_skipped = None;
         self.pulse = None;
         self.events.push(CalEvent::Retry { attempt: self.attempt, of: self.max_retries + 1, secs: secs.as_secs_f64(), predicted_px, previous_moved_px, reason, moved, recovered });
         CalAction::None
@@ -1574,6 +1633,11 @@ impl Calibrator {
                         if f.edge_margin > 0.0 && d0 > 0.0 && d < f.edge_margin && d < d0 { self.edge_hits += 1 } else { self.edge_hits = 0 }
                         if self.edge_hits >= 2 {
                             let executed = elapsed.min(mv.issued);
+                            // the clearing move is not measured: it ends where it is, and the measured move has its own guard
+                            if mv.clear {
+                                self.phase = Phase::Settling { mv, since: now, executed };
+                                return self.stop();
+                            }
                             self.cut = true;
                             self.events.push(CalEvent::CutShort { axis: mv.axis, moved_px: (pos - mv.from).len(), secs: executed.as_secs_f64(), planned_secs: mv.planned.as_secs_f64(), margin_px: f.edge_margin });
                             self.phase = Phase::Settling { mv, since: now, executed };
@@ -1602,6 +1666,25 @@ impl Calibrator {
                     return CalAction::None;
                 }
                 self.pulse = None;
+                if mv.clear {
+                    // the slack is taken up: what did not show of the move is the play. The measured Dec move begins where the picture now stands.
+                    let end = self.median(now, self.settle_time).unwrap_or(pos);
+                    let t_end = t - self.settle_time.as_secs_f64() / 2.0;
+                    let dv = self.drift_in_use().map_or(Vec2::default(), |e| e.v);
+                    let d = (end - mv.from) - dv * (t_end - mv.from_t);
+                    self.clear_time = executed;
+                    let expected = self.predicted_px.filter(|p| *p > 0.0).map(|p| p * executed.as_secs_f64() / self.move_time.as_secs_f64().max(1e-9));
+                    if let Some(e) = expected {
+                        // a clearing move that moved the picture far beyond the optics is the tracker sliding, as in the measured moves
+                        if d.len() > CAL_PLAUSIBLE_FACTOR * e {
+                            self.cause = Some(CalCause::MoveTooBig { axis: 2, moved_px: d.len(), expected_px: e });
+                            return self.abort_with(now, format!("the picture moved {:.0} px on axis 2 in the move that takes up its play, where the optics predict {e:.0} px: the tracker did not follow one feature while the mount moved. Calibrate with the tracker on a crater (Anchor, near the middle of the picture) instead of the Moon's edge, which is nearly straight at this focal length", d.len()));
+                        }
+                        self.clear_play_px = Some((e - d.len()).clamp(0.0, e));
+                    }
+                    let planned = self.move_time;
+                    return self.begin(now, 1, 1.0, planned, (end, t_end), false);
+                }
                 if mv.ret {
                     let end = self.median(now, wait.max(Duration::from_millis(500))).unwrap_or(pos);
                     self.recovered[mv.axis] = Some((end - mv.from).len());
@@ -1654,6 +1737,10 @@ impl Calibrator {
                     }
                 }
                 if axis == 0 {
+                    if let Some(clear) = self.plan_clear(end) {
+                        self.clear_planned = clear;
+                        return self.begin_kind(now, 1, 1.0, clear, (end, t_end), false, true);
+                    }
                     let planned = self.move_time;
                     return self.begin(now, 1, 1.0, planned, (end, t_end), false);
                 }
@@ -3311,6 +3398,84 @@ mod tests {
         let cal_new = cal_new.unwrap();
         assert!(cal_old.rate[1] < 0.8 * 90.0, "end minus start: {:?}", cal_old.rate);
         assert!(cal_new.rate[1] > 0.9 * 90.0 && cal_new.rate[1] < 1.1 * 90.0, "line fit: {:?}", cal_new.rate);
+    }
+
+    fn play_world(play: f64, jitter: f64) -> World {
+        let mut w = World::new(Vec2::default(), jitter);
+        w.pps = 90.0;
+        w.pos = Vec2::new(1504.0, 1504.0);
+        w.backlash = play;
+        w.backlash_axis = Some(1);
+        w.dir_last[1] = -1.0;
+        w
+    }
+
+    #[test]
+    fn the_moon_clears_dec_backlash_before_measuring_and_measures_better_than_without() {
+        let (_, q) = axis_dirs();
+        let mut with = moon_world();
+        let (cal, c, _) = calibrate_with(&mut with, moon_calibrator());
+        let (rep, cal) = (c.report(), cal.unwrap_or_else(|e| panic!("{e}")));
+        let mut without = moon_world();
+        let mut c0 = moon_calibrator();
+        c0.clear_backlash = false;
+        let (cal0, c0, _) = calibrate_with(&mut without, c0);
+        let (rep0, cal0) = (c0.report(), cal0.unwrap_or_else(|e| panic!("{e}")));
+        assert_eq!(rep.backlash_clear_ms, 2000, "{rep:?}");
+        assert_eq!(rep0.backlash_clear_ms, 0);
+        let play = rep.backlash_px.expect("play estimated");
+        assert!((play - 50.0).abs() < 25.0, "play {play}");
+        // the true move of Dec is 180 px: the end-minus-start of the measured move is now whole, and so is the rate
+        assert!((rep.moved_px[1] - 180.0).abs() < 30.0, "{rep:?}");
+        assert!(rep0.moved_px[1] < 150.0, "{rep0:?}");
+        assert!((cal.rate[1] - 90.0).abs() <= (cal0.rate[1] - 90.0).abs(), "{:?} {:?}", cal.rate, cal0.rate);
+        assert!((cal.rate[1] - 90.0).abs() < 12.0 && (cal.rate[0] - 90.0).abs() < 12.0, "{:?}", cal.rate);
+        // the direction is Dec's
+        assert!(cal.secondary_dir.x * q.x + cal.secondary_dir.y * q.y > 0.95, "{:?}", cal.secondary_dir);
+        // the mount is back where it began: the clearing move was taken back too
+        assert!(rep.returned && rep.residual_fraction.unwrap() < CAL_MAX_RESIDUAL_FRACTION, "{rep:?}");
+        assert_eq!(c.attempt(), 1);
+    }
+
+    #[test]
+    fn clearing_the_backlash_harms_no_world_and_is_right_for_any_play_up_to_three_clearing_lengths() {
+        // clearing move: 2 s at 0.5x = 90 px; play 0 to 270 px
+        let (_, q) = axis_dirs();
+        for play in [0.0, 10.0, 30.0, 50.0, 90.0, 140.0, 200.0, 270.0] {
+            let mut w = play_world(play, 1.0);
+            let (cal, c, _) = calibrate_with(&mut w, moon_calibrator());
+            let rep = c.report();
+            // 2 s on the first attempt, half the longer move on a retry
+            assert!(rep.backlash_clear_ms == 2000 || (c.attempt() > 1 && rep.backlash_clear_ms > 2000), "play {play}: {rep:?}");
+            let mut w0 = play_world(play, 1.0);
+            let mut c0 = moon_calibrator();
+            c0.clear_backlash = false;
+            let (cal0, _, _) = calibrate_with(&mut w0, c0);
+            if let Ok(cal) = &cal {
+                assert!(cal.secondary_dir.x * q.x + cal.secondary_dir.y * q.y > 0.95, "play {play}: {:?}", cal.secondary_dir);
+                assert!(cal.rate[1] < 1.1 * 90.0, "play {play}: {:?}", cal.rate);
+                // beyond one clearing move the slack that is left still costs the measurement, as it did before (the old moves retry longer); not harmed up to it
+                if let (true, Ok(cal0)) = (play <= 90.0, &cal0) { assert!((cal.rate[1] - 90.0).abs() <= (cal0.rate[1] - 90.0).abs() + 3.0, "play {play}: {:?} against {:?}", cal.rate, cal0.rate); }
+                // play up to one clearing move leaves nothing for the measurement to lose
+                if play <= 80.0 { assert!((cal.rate[1] - 90.0).abs() < 8.0, "play {play}: {:?}", cal.rate); }
+            }
+            // a world with no play: no estimate of any, and it is accepted as before
+            if play == 0.0 { assert!(cal.is_ok() && rep.backlash_px.unwrap() < 8.0, "{rep:?}"); }
+        }
+    }
+
+    #[test]
+    fn the_sun_and_a_planet_send_no_clearing_move_and_the_moon_skips_it_where_there_is_no_room() {
+        let mut w = play_world(50.0, 1.0);
+        let (_, c, _) = calibrate_with(&mut w, Calibrator::for_field(moon_field()));
+        assert_eq!(c.report().backlash_clear_ms, 0);
+        assert!(c.report().backlash_skipped.is_none());
+        // the Moon near the frame edge: no room, said so, the old moves
+        let mut w = play_world(50.0, 1.0);
+        w.pos = Vec2::new(1504.0, 300.0);
+        let (_, c, _) = calibrate_with(&mut w, moon_calibrator());
+        assert_eq!(c.report().backlash_clear_ms, 0);
+        assert_eq!(c.report().backlash_skipped, Some("no room in the field for it"));
     }
 
     #[test]
