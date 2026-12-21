@@ -10,6 +10,7 @@ mod platesolve;
 mod polar;
 mod power;
 mod remote;
+mod wifi;
 mod sdkcheck;
 mod solverdata;
 mod starfind;

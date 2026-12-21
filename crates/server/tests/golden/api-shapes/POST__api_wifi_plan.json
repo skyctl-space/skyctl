@@ -1,0 +1,11 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/wifi/plan with a body of keys []",
+  "route": "POST /api/wifi/plan",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "params": {}
+  },
+  "status": 503
+}

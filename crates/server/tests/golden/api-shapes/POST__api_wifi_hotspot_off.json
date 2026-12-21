@@ -1,0 +1,11 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/wifi/hotspot/off with a body of keys []",
+  "route": "POST /api/wifi/hotspot/off",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "params": {}
+  },
+  "status": 503
+}

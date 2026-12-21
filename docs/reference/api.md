@@ -201,6 +201,25 @@ On the remote listener: while the box has **no password** every request except `
 
 `tailscale.state` is `not_installed` (no `tailscale` on the box's `PATH`), `needs_login` (`auth_url` is the page that signs the box in), `needs_machine_auth`, `stopped`, `starting`, `running`, `no_state` or `unknown` (the daemon did not answer: `error` says what). `https` is true when the tailnet has certificates (`cert_domains` is not empty); `key_expiry` is null for a key that does not expire. `serving` is true when `tailscale serve` forwards to the remote listener and `funnel` when any funnel is on; both are **null** when `tailscale serve status` could not be read, never a false "off". SkyCtl only reads (`tailscale status --json`, `tailscale serve status --json`, `tailscale whois --json`, each limited to 5 s); it never turns a funnel on. A route may carry `"min_role": "admin"` in `api-routes.json` to ask for more than its tag does (`x-skyctl-role` in the OpenAPI document shows the result).
 
+## Wi-Fi: networks, hotspot, confirm or revert ([ADR 0081](../adr/0081-the-box-manages-its-wi-fi-through-a-root-helper-with-confirm-or-revert.md))
+
+The app never changes the network itself: each route below writes one request file for the root helper (`/run/skyctl-wifi/request.json`, deleted after every call), starts `skyctl-wifi@<verb>.service` and reads the answer. The helper cannot tell who is calling, so the server decides: every `POST` is tag `security` (admin only, audited as `security.wifi_applied`, `_kept`, `_reverted`, `_hotspot_on`, `_hotspot_off`, `_hotspot_extended`, `_password_changed`, `_password_revealed`, `_country_set`, `_unblocked`, `_adopted`: who and what kind, never a name or a password). Changes are refused with 409 `error.wifi.refused_while_recording` during a recording, except Keep (`confirm`), Go back (`revert`), `hotspot/off` and `hotspot/extend`; `plan` and `reveal` change nothing and are allowed. A box without the helper (a Mac, a computer without the package) answers `GET /api/wifi` 200 `{available: false, reason: {key, text}}` and every `POST` 503 `error.wifi.no_helper` (or `error.wifi.no_run_dir`). Bodies are checked with the helper's own rules before it is started: 400 `error.wifi.invalid` with `params.field`, never the value. A password goes into the request file and nowhere else; no answer, audit record, journal event or log carries one except the hotspot's: `password` (once, when the helper made it) and `reveal` (an admin's explicit Show); both answers are `no-store` and never kept for an idempotent replay. `status.wifi` (absent where Wi-Fi cannot be managed) is read from the helper's state files: `{mode, ssid, hotspot_ssid, hotspot: {rescue, seconds_left}|null, trial: {id, seconds_left, summary}|null, last: {kind, by}|null}`. Set `SKYCTL_WIFI_SIM=1` for an in-memory stand-in (browser tests; changes nothing).
+
+| Method | Path | Tag | Notes |
+|---|---|---|---|
+| GET | `/api/wifi` | `read`, `min_role: admin` | `{available, backend, recording, radio, other_radios, dual, country, client_channel, config, trial, hotspot, last, adoptable}`; the radio's MAC is left out |
+| POST | `/api/wifi/scan` | `security` | → `{networks: [{ssid, signal, security, channel, freq}]}` (names made safe text) |
+| POST | `/api/wifi/plan` | `security` | `{plan}` → `{find_me: [{kind, ssid, address}], confirm_minutes}`; changes nothing |
+| POST | `/api/wifi/apply` | `security` | `{plan}` → `{changed, trial: {id, seconds_left}|null, find_me}`; goes back by itself unless kept |
+| POST | `/api/wifi/confirm` | `security` | `{trial_id?}` → `{kept: true}` (Keep) |
+| POST | `/api/wifi/revert` | `security` | → `{reverted, by}` (Go back) |
+| POST | `/api/wifi/hotspot/on` / `off` / `extend` | `security` | `{minutes?}` (1 to 1440) |
+| POST | `/api/wifi/password` | `security` | `{password?}`; without one the answer carries the made password once |
+| POST | `/api/wifi/reveal` | `security` | → `{ssid, password, qr}`; always audited |
+| POST | `/api/wifi/country` | `security` | `{country}` (two capitals) |
+| POST | `/api/wifi/unblock` | `security` | no body |
+| POST | `/api/wifi/adopt` | `security` | `{profile}` |
+
 ## Settings the screen keeps in the engine
 
 | | body |

@@ -41,6 +41,8 @@ skyctl-capture.workspace = true
 skyctl-stack.workspace = true
 skyctl-ring.workspace = true
 skyctl-access.workspace = true
+# the Wi-Fi helper's request schema and state files: the app validates a plan with the helper's own rules (ADR 0081)
+skyctl-wifi-helper = { path = "../wifi-helper" }
 serde.workspace = true
 schemars.workspace = true
 # the awake lock is taken from logind over D-Bus (pure Rust; the Bluetooth mount link uses it too)

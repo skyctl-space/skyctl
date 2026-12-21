@@ -1,0 +1,11 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/wifi/country with a body of keys []",
+  "route": "POST /api/wifi/country",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "params": {}
+  },
+  "status": 503
+}

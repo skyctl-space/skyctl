@@ -1568,6 +1568,105 @@
  },
  {
   "method": "GET",
+  "path": "/api/wifi",
+  "tag": "read",
+  "min_role": "admin",
+  "summary": "Wi-Fi: whether it can be managed here and, if so, what the helper says (radio, country, saved networks, hotspot, a change waiting for Keep).",
+  "description": "Admin only (it names the saved networks). `{available, backend, recording, radio, other_radios, dual, country, client_channel, config, trial, hotspot, last, adoptable}` from the root helper's `status`; the radio's MAC address is left out and no password is ever in it. A box without the helper (a computer that does not run the package) answers 200 `{available: false, backend, reason: {key, text}}`: Wi-Fi is not available here. `status.wifi` carries the short form (mode, names, countdowns) for everyone."
+ },
+ {
+  "method": "POST",
+  "path": "/api/wifi/scan",
+  "tag": "security",
+  "summary": "Wi-Fi: look for networks (the radio scans).",
+  "description": "No body. Answers `{networks: [{ssid, signal, security, channel, freq}]}`; the names are made safe text. 409 `error.wifi.hotspot_on` while the radio serves the hotspot. Admin only (tag `security`: the root helper cannot tell who is calling, so the server decides) and audited; refused with 409 `error.wifi.refused_while_recording` while a recording runs."
+ },
+ {
+  "method": "POST",
+  "path": "/api/wifi/plan",
+  "tag": "security",
+  "summary": "Wi-Fi: check a plan and say how to find the box afterwards, changing nothing.",
+  "description": "Body `{plan: {mode: client|hotspot|both|off, lock_24?, network?: {ssid, password?, address?: {address, gateway, dns?}, autoconnect?, priority?}, hotspot?: {ssid, password?, band?: bg|a, start_rule?: manual|boot|no_known}, confirm_minutes?: 2|5|10, hotspot_minutes?, rescue?}}`. Answers `{find_me: [{kind, ssid, address}], confirm_minutes}`. 400 `error.wifi.invalid` names the field, never the value; 422 `error.wifi.would_lock_out` when the plan leaves no way in. Changes nothing, so it is allowed during a recording. Admin only."
+ },
+ {
+  "method": "POST",
+  "path": "/api/wifi/apply",
+  "tag": "security",
+  "summary": "Wi-Fi: make a change that goes back by itself unless it is kept.",
+  "description": "Body as for `plan`. The helper keeps the last known good, applies, and goes back after `confirm_minutes` (default 5) unless `POST /api/wifi/confirm` (Keep) arrives from any device that reaches the box; a reboot during the trial counts as not kept. Answers `{changed, trial: {id, seconds_left}|null, find_me}`. 409 `error.wifi.trial_pending` while another change waits. Admin only (tag `security`: the root helper cannot tell who is calling, so the server decides) and audited; refused with 409 `error.wifi.refused_while_recording` while a recording runs. Passwords in the plan go to the helper's request file and nowhere else."
+ },
+ {
+  "method": "POST",
+  "path": "/api/wifi/confirm",
+  "tag": "security",
+  "summary": "Wi-Fi: Keep the change that waits (it becomes the last known good).",
+  "description": "Body `{trial_id?}`. Answers `{kept: true}`. 409 `error.wifi.no_trial` when nothing waits, or the time has passed and the box went back. Allowed during a recording. Admin only and audited."
+ },
+ {
+  "method": "POST",
+  "path": "/api/wifi/revert",
+  "tag": "security",
+  "summary": "Wi-Fi: Go back to the last known good now.",
+  "description": "No body. Answers `{reverted, by}`. Allowed during a recording. Admin only and audited."
+ },
+ {
+  "method": "POST",
+  "path": "/api/wifi/hotspot/on",
+  "tag": "security",
+  "summary": "Wi-Fi: turn the hotspot on, for a number of minutes or until it is turned off.",
+  "description": "Body `{minutes?}` (1 to 1440). Answers `{trial, already?}`. 409 `error.wifi.no_hotspot` before one is made, 409 `error.wifi.country_unset` before the country is set. Admin only (tag `security`: the root helper cannot tell who is calling, so the server decides) and audited; refused with 409 `error.wifi.refused_while_recording` while a recording runs."
+ },
+ {
+  "method": "POST",
+  "path": "/api/wifi/hotspot/off",
+  "tag": "security",
+  "summary": "Wi-Fi: turn the hotspot off.",
+  "description": "No body. Answers `{was_on}`. Allowed during a recording. Admin only and audited."
+ },
+ {
+  "method": "POST",
+  "path": "/api/wifi/hotspot/extend",
+  "tag": "security",
+  "summary": "Wi-Fi: give the running hotspot more minutes.",
+  "description": "Body `{minutes?}` (1 to 1440). Answers `{seconds_left}`. 409 `error.wifi.no_duration` when it runs until turned off. Allowed during a recording. Admin only and audited."
+ },
+ {
+  "method": "POST",
+  "path": "/api/wifi/password",
+  "tag": "security",
+  "summary": "Wi-Fi: change the hotspot's password (a given one, or one the helper makes).",
+  "description": "Body `{password?}` (8 to 63 printable ASCII characters). Without a password the helper makes one and the answer carries it once as `password`; a given password is never sent back. `no-store`, never kept for an idempotent replay. Admin only (tag `security`: the root helper cannot tell who is calling, so the server decides) and audited; refused with 409 `error.wifi.refused_while_recording` while a recording runs."
+ },
+ {
+  "method": "POST",
+  "path": "/api/wifi/reveal",
+  "tag": "security",
+  "summary": "Wi-Fi: show the hotspot's name and password (and the text of its QR code).",
+  "description": "No body. Answers `{ssid, password, qr}`: the one place a password is shown. Admin only, always audited (`security.wifi_password_revealed`), `no-store`, never kept for an idempotent replay. Allowed during a recording (it changes nothing)."
+ },
+ {
+  "method": "POST",
+  "path": "/api/wifi/country",
+  "tag": "security",
+  "summary": "Wi-Fi: set the country (the radio may not transmit as a hotspot until it is).",
+  "description": "Body `{country}`, two capital letters (FR, US, DE). Admin only (tag `security`: the root helper cannot tell who is calling, so the server decides) and audited; refused with 409 `error.wifi.refused_while_recording` while a recording runs."
+ },
+ {
+  "method": "POST",
+  "path": "/api/wifi/unblock",
+  "tag": "security",
+  "summary": "Wi-Fi: switch the radio on when it is blocked by software.",
+  "description": "No body (`rfkill unblock wifi`). Admin only (tag `security`: the root helper cannot tell who is calling, so the server decides) and audited; refused with 409 `error.wifi.refused_while_recording` while a recording runs."
+ },
+ {
+  "method": "POST",
+  "path": "/api/wifi/adopt",
+  "tag": "security",
+  "summary": "Wi-Fi: take over a hotspot profile an older version or the old script made, keeping its name and password.",
+  "description": "Body `{profile}` (one of `adoptable` in `GET /api/wifi`). 422 `error.wifi.not_editable` when it is not one the helper can adopt. Admin only (tag `security`: the root helper cannot tell who is calling, so the server decides) and audited; refused with 409 `error.wifi.refused_while_recording` while a recording runs."
+ },
+ {
+  "method": "GET",
   "path": "/api/remote",
   "tag": "read",
   "min_role": "admin",
