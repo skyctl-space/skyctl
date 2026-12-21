@@ -7,6 +7,7 @@ import type { Ctx } from '../registry'
 import { countryOptions } from './countries'
 import { getWifi, oneRowPerNetwork, wifiPost, type FindMe, type ScanNet, type ScanRow, type StartRule, type WifiInfo, type WifiMode, type WifiPlan, type WifiResult } from './api'
 import { rememberWifi } from './section'
+import { NetworkStatus } from './NetworkStatus'
 
 /** The page's draft: everything the person can change before Apply. A password field is empty until it is typed in (write-only: the box never sends one back). */
 interface Draft {
@@ -328,6 +329,8 @@ export function WifiPage({ c }: { c: Ctx }) {
         </Disclosure>
       </div>
 
+      <NetworkStatus />
+
       <div data-testid="wifi-advanced">
         <Disclosure title={t('wifi.advanced_title')} summary={info.country ? t('wifi.country_is', { country: info.country }) : t('wifi.country_not_set')}>
           <Field label={t('wifi.country')} hint={t('wifi.country_hint')}>
@@ -355,18 +358,6 @@ export function WifiPage({ c }: { c: Ctx }) {
           <p className="hint-text">{t('wifi.unblock_hint')}</p>
         </Disclosure>
       </div>
-
-      {(info.adoptable?.length ?? 0) > 0 && (
-        <section data-testid="wifi-adopt">
-          <h2 className="subhead">{t('wifi.adopt_title')}</h2>
-          <p className="hint-text">{t('wifi.adopt_hint')}</p>
-          {info.adoptable?.map((a) => (
-            <div className="btnrow" key={a.profile}>
-              <button type="button" disabled={!!changeWhy || busy != null} onClick={() => void act('adopt', () => wifiPost('adopt', { profile: a.profile }), undefined, true)}>{t('wifi.adopt_use', { ssid: a.ssid })}</button>
-            </div>
-          ))}
-        </section>
-      )}
 
       {dirty && !trial && (
         <div className="wifi-apply" data-testid="wifi-apply-bar">

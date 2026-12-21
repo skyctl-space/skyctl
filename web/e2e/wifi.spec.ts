@@ -204,3 +204,136 @@ test('during a recording every Wi-Fi change is greyed with the reason', async ({
     await stopCapture(page)
   }
 })
+
+// ---- Network status (GET /api/network; the simulator answers a fixed set from documentation ranges: eth0 192.0.2.10/24, wlan0 198.51.100.23 on 5 GHz channel 36, ap0 203.0.113.1) ----
+const netBox = (page: Page) => page.getByTestId('wifi-netstatus')
+async function netSet(page: Page, wantOpen: boolean): Promise<Locator> {
+  const box = netBox(page)
+  const d = box.locator('details').first()
+  if ((await d.evaluate((e) => (e as HTMLDetailsElement).open)) !== wantOpen) await d.locator('summary').first().click()
+  return box
+}
+
+test('Network status: collapsed on a phone, open on a wide screen; each interface in words with its addresses, the way out and the DNS servers; no MAC address', async ({ page }, info) => {
+  await open(page)
+  const phone = info.project.name.includes('phone')
+  const d = netBox(page).locator('details').first()
+  expect(await d.evaluate((e) => (e as HTMLDetailsElement).open)).toBe(!phone)
+  const box = await netSet(page, true)
+  const eth = box.getByTestId('net-iface-eth0')
+  await expect(eth).toContainText('Cable (Ethernet)')
+  await expect(eth).toContainText('Up')
+  await expect(eth).toContainText('1000 Mbit/s')
+  await expect(eth).toContainText('192.0.2.10/24')
+  const wl = box.getByTestId('net-iface-wlan0')
+  await expect(wl.getByTestId('net-wifi-wlan0')).toContainText('Joined to Sim Home')
+  await expect(wl.getByTestId('net-wifi-wlan0')).toContainText('5 GHz, channel 36')
+  await expect(wl.getByTestId('net-wifi-wlan0')).toContainText('Signal -52 dBm')
+  await expect(box.getByTestId('net-iface-ap0')).toContainText('Serving the hotspot SkyCtl-sim')
+  await expect(box.getByTestId('net-iface-ap0')).toContainText('203.0.113.1/24')
+  await expect(box.getByTestId('net-default').first()).toHaveText('Internet goes out through eth0 via 192.0.2.1')
+  await expect(box.getByTestId('net-dns').first()).toContainText('192.0.2.1')
+  await expect(box).not.toContainText(/[0-9a-f]{2}(:[0-9a-f]{2}){5}/i)
+  // routes: a nested table, closed until asked
+  const routes = box.getByTestId('net-routes')
+  await expect(routes.locator('details')).not.toHaveAttribute('open', '')
+  await routes.locator('summary').click()
+  await expect(routes.locator('tbody tr')).toHaveCount(6)
+  await expect(routes.locator('tbody tr').nth(2)).toContainText('192.0.2.0/24')
+  // closing it hides the body
+  await netSet(page, false)
+  await expect(box.getByTestId('net-iface-eth0')).toBeHidden()
+})
+
+test('Network status: the copy icon is a 44 px button that copies the address (the page clipboard), and says Copied', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __copied?: string }
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (s: string) => { w.__copied = s } } })
+  })
+  await open(page)
+  const box = await netSet(page, true)
+  const btn = box.getByTestId('net-iface-wlan0').getByTestId('net-copy')
+  await expect(btn).toHaveAccessibleName('Copy 198.51.100.23')
+  const b = (await btn.boundingBox())!
+  expect(b.width).toBeGreaterThanOrEqual(44)
+  expect(b.height).toBeGreaterThanOrEqual(44)
+  await btn.click()
+  await expect(box.getByTestId('net-said')).toHaveText('Copied 198.51.100.23')
+  expect(await page.evaluate(() => (window as unknown as { __copied?: string }).__copied)).toBe('198.51.100.23')
+  await box.getByTestId('net-dns').first().getByTestId('net-copy').click()
+  expect(await page.evaluate(() => (window as unknown as { __copied?: string }).__copied)).toBe('192.0.2.1')
+})
+
+test('Network status: with no Clipboard API (plain http) the old copy command is used; if that is refused the text is selected and the page says so', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __copied?: string; __allow?: boolean }
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined })
+    w.__allow = true
+    document.execCommand = (cmd: string) => {
+      if (cmd !== 'copy' || !w.__allow) return false
+      w.__copied = (document.activeElement as HTMLTextAreaElement).value
+      return true
+    }
+  })
+  await open(page)
+  const box = await netSet(page, true)
+  const eth = box.getByTestId('net-iface-eth0')
+  await eth.getByTestId('net-copy').first().click()
+  await expect(box.getByTestId('net-said')).toHaveText('Copied 192.0.2.10')
+  expect(await page.evaluate(() => (window as unknown as { __copied?: string }).__copied)).toBe('192.0.2.10')
+  await page.evaluate(() => { (window as unknown as { __allow?: boolean }).__allow = false })
+  await eth.getByTestId('net-copy').first().click()
+  await expect(box.getByTestId('net-said')).toContainText('did not let the page copy')
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toContain('192.0.2.10')
+})
+
+test('Network status: it asks the box every 10 seconds only while it is open', async ({ page }) => {
+  await page.clock.install()
+  let asked = 0
+  page.on('request', (r) => { if (r.url().endsWith('/api/network')) asked++ })
+  await open(page)
+  await netSet(page, true)
+  await expect.poll(() => asked).toBeGreaterThanOrEqual(1)
+  const first = asked
+  await page.clock.runFor(31_000)
+  await expect.poll(() => asked).toBeGreaterThanOrEqual(first + 2)
+  await netSet(page, false)
+  const closed = asked
+  await page.clock.runFor(61_000)
+  expect(asked).toBe(closed)
+})
+
+test('Network status: a box that cannot say shows the box\'s reason and nothing else', async ({ page }) => {
+  await page.route('**/api/network', (r) => r.fulfill({ json: { available: false, backend: 'none', reason: { key: 'error.network.not_here', text: 'This box cannot read its network here.' } } }))
+  await open(page)
+  const box = await netSet(page, true)
+  await expect(box.getByTestId('net-unavailable')).toBeVisible()
+  await expect(box.getByTestId('net-iface-eth0')).toHaveCount(0)
+  await expect(box.getByTestId('net-routes')).toHaveCount(0)
+})
+
+test('the hotspot made earlier is gone from the page (removed 2026-12-21), even when the box offers one', async ({ page }) => {
+  await page.route('**/api/wifi', async (r) => {
+    if (r.request().method() !== 'GET') return r.continue()
+    const res = await r.fetch()
+    const j = await res.json()
+    j.adoptable = [{ profile: 'old-hotspot', ssid: 'Old Hotspot' }]
+    await r.fulfill({ response: res, json: j })
+  })
+  await open(page)
+  await expect(page.getByTestId('wifi-adopt')).toHaveCount(0)
+  await expect(page_(page)).not.toContainText('made earlier')
+  await expect(page_(page)).not.toContainText('Old Hotspot')
+})
+
+test('the first lines of the page are not hidden under the dialog header, also after scrolling down and back up', async ({ page }) => {
+  await open(page)
+  await netSet(page, true)
+  const intro = page_(page).locator('p.hint-text').first()
+  const head = page.locator('.settings-head')
+  await page.locator('.settings-body, .settings-page').evaluateAll((els) => els.forEach((e) => { e.scrollTop = e.scrollHeight }))
+  await page.locator('.settings-body, .settings-page').evaluateAll((els) => els.forEach((e) => { e.scrollTop = 0 }))
+  const h = (await head.boundingBox())!
+  const i = (await intro.boundingBox())!
+  expect(i.y).toBeGreaterThanOrEqual(h.y + h.height - 1)
+})
