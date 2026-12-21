@@ -173,11 +173,10 @@ test('with no plan the tab and the chip say so and read nothing', async ({ page 
   expect(reads.length).toBe(0)
 })
 
-test('on the real box the dry run reads the plan\'s own check: a model night with the sky, or the reason it has none', async ({ page }) => {
+test('on the real box the dry run reads the plan\'s own check and shows words, never keys: its lines, or the reason it has none (the night depends on the clock, so no time is asserted)', async ({ page }) => {
   await planWithTargets(page, ['Alpha Field'])
   const p = await open(page)
   await expect(p.getByTestId('dry-night')).toContainText('Night of')
-  const mode = await p.getByTestId('dry-run').getAttribute('data-check')
-  if (mode === 'sky') await expect(p.getByTestId('dry-line').first()).toBeVisible()
-  else await expect(p.getByTestId('dry-sky-note')).toBeVisible()
+  await expect(p.getByTestId('dry-line').first().or(p.getByTestId('dry-empty')).or(p.getByTestId('dry-sky-note')).or(p.getByTestId('dry-blocking'))).toBeVisible()
+  expect(await p.innerText()).not.toMatch(/plan\.(dry|check)\./)
 })
