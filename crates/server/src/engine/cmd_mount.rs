@@ -295,7 +295,7 @@ impl Engine {
         match cmd {
             MountSync { .. } | MountTracking { .. } | MountSlew { .. } | MountStop | MountHome { .. } | MountSearchHome | MountPark | MountUnpark | MountSetParkPosition | MountGoto { .. } | MountGotoSky(_) | ConnectMount { .. }
             | DisconnectMount | SyncSiteTime | SimMountClock { .. } | StartFlip { .. } | FlipAnswer { .. } | ClearFlipJump | SolveSync { .. } | PointingOffset { .. } | MountQuery { .. }
-            | StartTracking { .. } | StopTracking | Calibrate | StartGuiding { .. } | StopGuiding | SetAutoFlip { .. } | CaptureStop | CloseCamera => true,
+            | StartTracking { .. } | StopTracking | Calibrate | StartGuiding { .. } | StopGuiding | StarGuideStart { .. } | StarGuideStop | SetAutoFlip { .. } | CaptureStop | CloseCamera => true,
             ListCameras | GuideCameraList | GuideCameraConnect { .. } | GuideCameraDisconnect | GuideCameraSettings { .. } | SimGuideCameraDrop | ListFilterWheels | OpenFilterWheel { .. } | CloseFilterWheel | FilterWheelSelect { .. } | FilterWheelSettings { .. } | ListRotators
             | OpenRotator { .. } | CloseRotator | RotatorMove { .. } | RotatorHalt | RotatorSettings { .. } | RotatorSync { .. } | ListFlatCovers
             | OpenFlatCover { .. } | CloseFlatCover | FlatCoverCap { .. } | FlatCoverLight { .. } | ListFocusers | OpenFocuser { .. } | CloseFocuser
@@ -312,7 +312,7 @@ impl Engine {
             | SetStartup { .. } | CaptureFlats { .. } | CapturePause | CaptureResume | SetOptics { .. } | ListSetups | OpticsSampling { .. } | SaveSetup { .. }
             | DeleteSetup { .. } | ApplySetup { .. } => false,
             #[cfg(test)]
-            TestFlipSearch { .. } | TestFlipLevel { .. } | TestFlipHoldUntilSighted | TestFlipFraming { .. } | TestSliver { .. } | TestMotion { .. } | TestIntent => false,
+            TestStarCalibration(_) | TestFlipSearch { .. } | TestFlipLevel { .. } | TestFlipHoldUntilSighted | TestFlipFraming { .. } | TestSliver { .. } | TestMotion { .. } | TestIntent => false,
         }
     }
     /// The window after a sync in which nothing may talk to the mount (the read-back is parked and not yet due).

@@ -800,5 +800,15 @@
   "polar.turn.say_the_side": "The tube is close to the meridian (hour angle {value} degrees): say which side of the mount it is on.",
   "polar.turn.sun": "The turn would pass {value} degrees from the Sun, {at} degrees into it: too close while the Sun is up.",
   "polar.turn.toward_the_meridian": "This direction turns the tube toward the meridian (hour angle {value} degrees), where the counterweight would come up. Turn the other way.",
-  "polar.turn.too_low": "The turn would take the tube down to {value} degrees of altitude, {at} degrees into it: below the lowest altitude allowed."
+  "polar.turn.too_low": "The turn would take the tube down to {value} degrees of altitude, {at} degrees into it: below the lowest altitude allowed.",
+  "error.guide.source_not_built": "that guiding source is not built yet: the guide camera is the only one so far",
+  "error.guide.already_running": "the star guider is already running",
+  "error.guide.no_guide_camera": "no guide camera is connected: connect one in Devices, or the run goes on unguided",
+  "error.guide.calibrate_first": "the star guider has no calibration: calibrate it first",
+  "error.guide.disconnect_while_guiding": "the guide camera cannot be disconnected while the star guider runs: stop guiding first",
+  "error.guide.binning_while_guiding": "the guide camera's binning cannot change while the star guider runs: stop guiding first",
+  "notice.guide.no_star": "The star guider found no star in the guide camera's pictures within 30 seconds, and stopped. Check the focus and the exposure.",
+  "notice.guide.stars_lost": "Guiding lost its stars: frames are tagged unguided.",
+  "notice.guide.stars_back": "Guiding found its stars again.",
+  "notice.guide.diverged": "The star guider stopped: the error kept growing. The calibration may not fit (after a flip or a turned camera): calibrate again."
 }

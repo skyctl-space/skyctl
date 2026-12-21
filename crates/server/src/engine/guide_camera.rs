@@ -127,6 +127,7 @@ impl Engine {
 
     pub(super) fn cmd_guide_camera_disconnect(&mut self) -> Reply {
         if self.guide_cam.open.is_none() && self.guide_cam.remembered.is_none() { return Ok(json!({})); }
+        if self.star.active() { return Err(crate::msg::keyed("error.guide.disconnect_while_guiding", &[])); }
         self.close_guide_camera();
         self.guide_cam.remembered = None; // closing on purpose: not reopened by itself
         self.guide_cam.lost = false;
@@ -166,6 +167,7 @@ impl Engine {
         });
         self.event("guide_camera_connected", json!({ "driver": driver }));
         self.refresh_guide_status();
+        self.star_camera_back();
         self.guide_camera_go();
         self.publish();
         Ok(())
@@ -174,6 +176,7 @@ impl Engine {
     pub(super) fn cmd_guide_camera_settings(&mut self, exposure_s: Option<f64>, gain: Option<f64>, binning: Option<u32>, focal_mm: Option<f64>, pixel_um: Option<f64>) -> Reply {
         if self.guide_cam.open.is_none() { return Err(crate::msg::keyed("error.guide_camera.not_open", &[])); }
         if [exposure_s, gain, focal_mm, pixel_um].iter().all(|v| v.is_none()) && binning.is_none() { return Err(crate::msg::keyed("error.guide_camera.nothing_to_set", &[])); }
+        if binning.is_some() && self.star.active() { return Err(crate::msg::keyed("error.guide.binning_while_guiding", &[])); }
         let within = |v: Option<f64>, r: (f64, f64)| v.map_or(true, |v| v.is_finite() && v >= r.0 && v <= r.1);
         if !within(exposure_s, EXPOSURE_RANGE_S) { return Err(crate::msg::keyed("error.guide_camera.exposure_range", &[])); }
         if !within(focal_mm, FOCAL_RANGE_MM) { return Err(crate::msg::keyed("error.guide_camera.focal_length_range", &[])); }
@@ -208,7 +211,7 @@ impl Engine {
         Ok(json!({}))
     }
 
-    fn guide_exposure_s(&self) -> f64 {
+    pub(super) fn guide_exposure_s(&self) -> f64 {
         self.guide_cam.open.as_ref().and_then(|o| o.controls.iter().find(|c| c.id == CTRL_EXPOSURE_US)).map_or(2.0, |c| c.value / 1e6)
     }
 
@@ -253,6 +256,7 @@ impl Engine {
                     if let Some(j) = preview::encode(&frame, true, false) { self.guide_cam.jpeg_tx.send_replace(Some(Arc::new(j))); }
                 }
                 self.refresh_guide_status();
+                self.star_on_frame(&frame);
                 self.publish();
                 self.guide_camera_go();
             }
@@ -270,6 +274,7 @@ impl Engine {
         log::warn!("the guide camera stopped answering: {e}");
         self.close_guide_camera();
         self.guide_cam.lost = true;
+        self.star_camera_lost();
         self.guide_cam.last_try = self.now();
         self.event("guide_camera_lost", json!({ "why": e.to_string() }));
         self.note_usb_trouble("camera", &format!("guide camera: {e}"));

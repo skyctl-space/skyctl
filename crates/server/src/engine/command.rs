@@ -6,6 +6,12 @@ pub enum Command {
     GuideCameraList,
     GuideCameraConnect { driver: String, id: String },
     GuideCameraDisconnect,
+    /// Starts the star guider on the guide camera's pictures (ADR 0083, G5). `source`: `guide_camera` (the default; the main camera as a source is a later slice).
+    StarGuideStart { source: Option<String> },
+    StarGuideStop,
+    /// Test hook: a calibration for the star guider (the calibration run of G6 makes it in use).
+    #[cfg(test)]
+    TestStarCalibration(skyctl_tracking::starguide::StarCalibration),
     /// Exposure (seconds), gain, binning and the guide optics (focal length in mm, pixel size in micrometres) of the open guide camera; any subset.
     GuideCameraSettings { exposure_s: Option<f64>, gain: Option<f64>, binning: Option<u32>, focal_mm: Option<f64>, pixel_um: Option<f64> },
     /// Test hook: the simulated guide camera drops as if unplugged.

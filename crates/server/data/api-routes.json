@@ -1932,5 +1932,19 @@
   "tag": "session",
   "summary": "Undo the newest edit of a live run's plan.",
   "description": "Body `{revision}` (the one `edit` answered). Only the newest edit not yet undone, and only while the plan is still at that edit's revision (`409 error.run.undo_not_newest`, `error.run.edit_stale`, `error.run.nothing_to_undo`); refused when a target the edit changed has been begun since (`error.run.undo_blocked`). Answers `{revision, undone}`."
+ },
+ {
+  "method": "POST",
+  "path": "/api/guide/start",
+  "tag": "moves",
+  "summary": "Star guider: start on the guide camera.",
+  "description": "Star guider (ADR 0083, G5). Body, optional: `{\"source\":\"guide_camera\"}` (the only source so far; another is 400 `error.guide.source_not_built`). The guider picks its stars itself in the guide camera's pictures and sends correction pulses to the mount. 400 with a reason when: no guide camera is open (`error.guide.no_guide_camera`), the mount is missing, parked or not tracking, the solar guider or a calibration runs, it is already running, or there is no star guider calibration (`error.guide.calibrate_first`). `status.guide` (absent while it is off) has `state` (`selecting`, `guiding`, `lost` where the run goes on unguided, `waiting_camera`), the star count, the error and the RMS in pixels and arcseconds, and the marks for the picture. A correction needs two clean measured frames in a row; lost stars move nothing; a guide camera that drops stops the pulses and guiding starts again by itself when it is back. Stop motion, a Go to, the tracking switched off and a lost mount end it."
+ },
+ {
+  "method": "POST",
+  "path": "/api/guide/stop",
+  "tag": "session",
+  "summary": "Star guider: stop.",
+  "description": "Star guider: stop. The pulse in flight is cut short and confirmed as any stop of ours. Quiet when it is not running."
  }
 ]

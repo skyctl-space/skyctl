@@ -5221,6 +5221,150 @@
         ],
         "type": "object"
       },
+      "StarGuideStatus": {
+        "description": "The star guider (ADR 0083, slice G5): present only while it runs or waits for its camera.",
+        "properties": {
+          "calibrated": {
+            "type": "boolean"
+          },
+          "error_px": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "frames": {
+            "format": "uint64",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "lock": {
+            "description": "The lock position and the places of the followed stars at it (guide picture pixels), for the marks on the picture.",
+            "items": [
+              {
+                "format": "double",
+                "type": "number"
+              },
+              {
+                "format": "double",
+                "type": "number"
+              }
+            ],
+            "maxItems": 2,
+            "minItems": 2,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "lost": {
+            "type": "boolean"
+          },
+          "marks": {
+            "items": {
+              "items": [
+                {
+                  "format": "double",
+                  "type": "number"
+                },
+                {
+                  "format": "double",
+                  "type": "number"
+                }
+              ],
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "measured": {
+            "format": "uint64",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "pulses": {
+            "description": "Correction pulses sent since it started.",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "rms_arcsec": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "rms_dec_px": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "rms_px": {
+            "description": "Root mean square of the error over the last measured frames, in guide camera pixels (total, along RA, along Dec) and in arcseconds when the scale is known.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "rms_ra_px": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "snr": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "source": {
+            "description": "Where the pictures come from: `guide_camera`.",
+            "type": "string"
+          },
+          "stars": {
+            "description": "Stars the last offset was made from, and stars followed.",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "state": {
+            "description": "`selecting` (looking for stars), `guiding`, `lost` (no star: the run goes on unguided) or `waiting_camera` (the guide camera dropped).",
+            "type": "string"
+          },
+          "tracked": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "unguided": {
+            "description": "Frames now are not guided (stars lost, camera gone).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "calibrated",
+          "frames",
+          "lost",
+          "marks",
+          "measured",
+          "pulses",
+          "source",
+          "stars",
+          "state",
+          "tracked",
+          "unguided"
+        ],
+        "type": "object"
+      },
       "StartupStatus": {
         "properties": {
           "camera": {
@@ -5511,6 +5655,17 @@
                 "type": "null"
               }
             ]
+          },
+          "guide": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StarGuideStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The star guider (ADR 0083). Absent while it is off."
           },
           "guide_camera": {
             "anyOf": [
@@ -11125,6 +11280,94 @@
           "settings"
         ],
         "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/guide/start": {
+      "post": {
+        "description": "Star guider (ADR 0083, G5). Body, optional: `{\"source\":\"guide_camera\"}` (the only source so far; another is 400 `error.guide.source_not_built`). The guider picks its stars itself in the guide camera's pictures and sends correction pulses to the mount. 400 with a reason when: no guide camera is open (`error.guide.no_guide_camera`), the mount is missing, parked or not tracking, the solar guider or a calibration runs, it is already running, or there is no star guider calibration (`error.guide.calibrate_first`). `status.guide` (absent while it is off) has `state` (`selecting`, `guiding`, `lost` where the run goes on unguided, `waiting_camera`), the star count, the error and the RMS in pixels and arcseconds, and the marks for the picture. A correction needs two clean measured frames in a row; lost stars move nothing; a guide camera that drops stops the pulses and guiding starts again by itself when it is back. Stop motion, a Go to, the tracking switched off and a lost mount end it.",
+        "operationId": "post_api_guide_start",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Star guider: start on the guide camera.",
+        "tags": [
+          "moves"
+        ],
+        "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/guide/stop": {
+      "post": {
+        "description": "Star guider: stop. The pulse in flight is cut short and confirmed as any stop of ours. Quiet when it is not running.",
+        "operationId": "post_api_guide_stop",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Star guider: stop.",
+        "tags": [
+          "session"
+        ],
+        "x-safety": "session",
         "x-skyctl-public": false,
         "x-skyctl-role": "device"
       }

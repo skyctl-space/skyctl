@@ -5693,5 +5693,15 @@
   "deepsky.logs.hide_site": "Masquer les coordonnées du site",
   "deepsky.logs.site_hidden": "Les coordonnées du site sont masquées dans les réponses (une capture d’écran montrerait où vous êtes).",
   "deepsky.logs.site_shown": "Les coordonnées du site sont affichées dans les réponses.",
-  "deepsky.abort_idle": "Rien n’est en cours"
+  "deepsky.abort_idle": "Rien n’est en cours",
+  "srv.error.guide.source_not_built": "cette source de guidage n'est pas encore disponible : la caméra de guidage est la seule pour l'instant",
+  "srv.error.guide.already_running": "le guideur d'étoiles tourne déjà",
+  "srv.error.guide.no_guide_camera": "aucune caméra de guidage n'est connectée : connectez-en une dans Appareils, ou la séance continue sans guidage",
+  "srv.error.guide.calibrate_first": "le guideur d'étoiles n'a pas de calibration : calibrez-le d'abord",
+  "srv.error.guide.disconnect_while_guiding": "la caméra de guidage ne peut pas être déconnectée pendant que le guideur d'étoiles tourne : arrêtez d'abord le guidage",
+  "srv.error.guide.binning_while_guiding": "le binning de la caméra de guidage ne peut pas changer pendant que le guideur d'étoiles tourne : arrêtez d'abord le guidage",
+  "srv.notice.guide.no_star": "Le guideur d'étoiles n'a trouvé aucune étoile dans les images de la caméra de guidage en 30 secondes, et s'est arrêté. Vérifiez la mise au point et l'exposition.",
+  "srv.notice.guide.stars_lost": "Le guidage a perdu ses étoiles : les images sont marquées sans guidage.",
+  "srv.notice.guide.stars_back": "Le guidage a retrouvé ses étoiles.",
+  "srv.notice.guide.diverged": "Le guideur d'étoiles s'est arrêté : l'erreur ne cessait de croître. La calibration ne convient peut-être plus (après un retournement ou une caméra tournée) : calibrez de nouveau."
 }

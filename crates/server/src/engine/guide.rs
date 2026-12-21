@@ -202,6 +202,7 @@ impl Engine {
     }
 
     pub(super) fn stop_guiding_quietly(&mut self) {
+        self.star_stop("stopped"); // the star guider ends with every stop of the guiding (Stop motion, a Go to, tracking off, a lost mount, a shutdown)
         self.guide.hold = None;
         self.guide.dead = None;
         let was_active = !matches!(self.guide.state, GuideState::Off);
@@ -572,7 +573,7 @@ impl Engine {
         if need_cal && self.guide.calibration.is_none() {
             return Err(crate::msg::keyed("error.calibrate_first", &[]));
         }
-        if !matches!(self.guide.state, GuideState::Off) {
+        if !matches!(self.guide.state, GuideState::Off) || self.star.active() {
             return Err(crate::msg::keyed("error.already_calibrating_guiding", &[]));
         }
         Ok(())

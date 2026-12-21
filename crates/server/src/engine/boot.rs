@@ -132,6 +132,7 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
             last_preview: Instant::now(),
         },
         guide_cam,
+        star: star_guide::StarGuideUnit::new(),
         focus: FocusUnit {
             drivers: skyctl_focuser::drivers(),
             focuser: None,

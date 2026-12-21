@@ -202,3 +202,14 @@ Answered on 2026-12-20 (night). Each line says what was decided.
 10. **The solar screen does not get the guide camera.** It keeps guiding on its own frames, unchanged. Accepted default, 2026-12-20.
 11. **Guide frames on the drive: not saved**, except a few small frames around each loss of the stars, kept with the logs. Accepted default, 2026-12-20.
 12. **Short-frame threshold of the main camera source: 10 s**, tuned on the simulators in G6. Accepted default, 2026-12-20.
+
+## 10. Built and not built (kept up to date by each slice; the lane renumbers the slices after G5 as below)
+
+Numbering of the engine lane (the table in section 8 stays the design): **G5** the star guider in the engine (guide camera source), **G6** the calibration run, **G7** dither and settle, **G8** the guide log and the `guide_*` events, and after them the section 8 slices that remain (the main camera source with the in-frame drift pulses and the smear limit, flip and restart recovery, the guide log panel).
+
+| Slice | State |
+|---|---|
+| G1, G1b, G2, G3, G4 | merged (pure core, watchdog, simulator, the second camera, the Devices row) |
+| **G5** | **built, simulators only** (`crates/server/src/engine/star_guide.rs`). `POST /api/guide/start` and `/api/guide/stop`; `status.guide`. The guider picks its stars itself (`StarTracker::lock_on`), measures every guide frame, and sends pulses through the one pulse path every guider uses (`Mount::guide_for`, the stop after the pulse, the `Pulse` record the stop confirmation reads). A correction needs two clean measured frames in a row; a frame whose exposure began before the last pulse ended (plus 0.3 s) is read, never acted on; an offset beyond a quarter of the frame, a mass jump or a low signal is not acted on. Lost stars move nothing (`unguided`), the loop keeps reading and looks over the whole frame again after 30 s; a guide camera that drops stops the pulses and guiding starts again by itself when it is back. Stop motion, a Go to, the tracking switched off, a lost mount and a shutdown all end it (`stop_guiding_quietly`). Refused with a reason: no guide camera, no mount, a parked or not tracking mount, the solar guider or a calibration running, already running, no calibration; the guide camera cannot be disconnected or rebinned while it runs, and the solar guider and a calibration refuse to start beside it. **Deviation from section 8:** it is not a second `GuideAlgorithm` (that trait is solar-shaped: a position in, a speed command out); it is its own unit that shares only the pulse path. **Not built in G5:** the calibration (G6: until then no calibration exists outside a test), `calstore` with `source`, the guide log file, the dither, the main camera source. |
+| G6 to G8 | not built |
+
