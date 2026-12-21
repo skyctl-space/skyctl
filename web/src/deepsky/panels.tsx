@@ -10,6 +10,7 @@ import { mount, rotator } from './mount'
 import { PlanTargets } from './plan/PlanTargets'
 import { TargetCard } from './plan/TargetCard'
 import { PlanBar } from './plan/PlanBar'
+import { PlanViews } from './plan/Month'
 import { DryRun } from './plan/DryRun'
 import { Tonight } from './plan/Tonight'
 import { polar } from './polar'
@@ -23,6 +24,9 @@ type Extra = Partial<Omit<PanelSpec, 'id' | 'title' | 'icon' | 'workspaces' | 'p
 function panel(id: string, icon: string, workspaces: Placement[], phone: PanelSpec['phone'], extra: Extra = {}) {
   registerPanel({ id: `ds.${id}`, title: `deepsky.p_${id}`, icon, workspaces, phone, minRole: 'controller', data: {}, actions: [], state: () => ({ kind: 'ready' }), render: () => <Soon line={`deepsky.p_${id}_soon`} />, ...extra })
 }
+
+/** Plan's toolbar: the plan picker, the night and the chips, then *Tonight* and *Month* (L8a). */
+const PlanToolbar = () => <><PlanBar /><PlanViews /></>
 
 /** Sequence, layout A: the side panel's tabs are one stack (Target form, Inspector, Dry run, Tonight; the tree is the second tab, Q10 of sky-map.md is still open), the shown tab is remembered with the layout. */
 const TABS = 'ds.target_form'
@@ -100,8 +104,8 @@ export function registerDeepSkyPanels() {
   panel('decision_log', 'logs', [{ workspace: 'sequence', order: 70, defaultDock: { '*': { region: 'right', collapsed: true }, tablet: 'hidden' } }], { kind: 'none', why: 'deepsky.phone_none' })
   panel('fleet', 'scopes', [{ workspace: 'fleet', order: 10, defaultDock: { '*': { region: 'main' } } }], { kind: 'screen', destination: 'scopes', readOnly: true })
   panel('alerts', 'alerts', [{ workspace: 'fleet', order: 20, defaultDock: { '*': { region: 'right' } } }, { workspace: 'monitor', order: 85, defaultDock: { '*': 'hidden' } }], { kind: 'screen', destination: 'alerts', readOnly: true })
-  registerToolbar('plan', ['deepsky.tool_tonight', 'deepsky.tool_month', 'deepsky.tool_projects'])
-  registerToolbarSlot('plan', PlanBar)
+  registerToolbar('plan', ['deepsky.tool_projects'])
+  registerToolbarSlot('plan', PlanToolbar)
   registerMapOnly('sequence', 'ds.run_state')
   registerToolbarSlot('sequence', SequenceBar)
 }
