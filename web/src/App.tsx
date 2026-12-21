@@ -1,6 +1,6 @@
 import { KeyboardEvent, lazy, Suspense, useEffect, useRef, useState, useCallback } from 'react'
 import { useMoreBelow } from './sky/moreBelow'
-import { api, useStatus, reportError, isCalibrationFailure, Status } from './api'
+import { api, useStatus, reportError, isCalibrationFailure } from './api'
 import { useDisplay } from './display'
 import { useSetting } from './settings'
 import { applyTheme, nextTheme, type Theme } from './theme'
@@ -15,10 +15,7 @@ import { MoreTab } from './components/MoreTab'
 import { FileManagerScreen } from './components/FileManager'
 import { OpticalSetupsModal } from './components/OpticalSetups'
 import { DarksFlatsSheet } from './components/DarksFlats'
-import { useLibrary } from './components/CalibrationModal'
-import { noLongerFit } from './calline'
-import { useCalLine } from './useCalLine'
-import { setCalProblem } from './messages'
+import { CalSignal } from './components/CalSignal'
 import { ToneIcon, Tone } from './components/ui'
 import { useHold } from './hold'
 import { useSaved } from './saved'
@@ -263,15 +260,6 @@ export function App() {
       {opticsOpen && <OpticalSetupsModal status={status} onClose={() => setOpticsOpen(false)} />}
     </div>
   )
-}
-
-/** Tells the status bar when a dark or flat that fitted stops fitting (nothing is drawn); never for a step that was only to do. */
-function CalSignal({ status }: { status: Status | null }) {
-  const lib = useLibrary(status, !!status?.camera)
-  const { steps } = useCalLine(status, lib)
-  const p = noLongerFit(steps)
-  useEffect(() => { setCalProblem(p ? { kinds: p.kinds, words: p.words, sig: p.sig } : null) }, [p?.sig]) // eslint-disable-line react-hooks/exhaustive-deps
-  return null
 }
 
 /** A small line icon for a tab, above its label on a phone and beside it on a wide screen (the label stays: the tests and screen readers use it). */

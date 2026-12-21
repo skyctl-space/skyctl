@@ -10,6 +10,7 @@ import { closeSettings, openSettings } from '../boxsettings/route'
 import { AccessLayer } from '../access/AccessLayer'
 import { closeSky, useSkyRoute } from '../sky/route'
 import { FileManagerScreen } from '../components/FileManager'
+import { CalSignal } from '../components/CalSignal'
 import { DarksFlatsSheet } from '../components/DarksFlats'
 import { useLanguage, t } from '../i18n'
 import { Shell } from '../shell/Shell'
@@ -81,6 +82,7 @@ export function DeepSkyApp() {
         onAction={(a) => { if (a.go === 'files') openFiles(); else if (a.go === 'calibration') setCalOpen(true); else if (a.go === 'security' || a.go === 'storage') openSettings(a.go); else openSettings('box') }} />}
       overlays={<>
         <AccessLayer status={status} />
+        <CalSignal status={status} />
         <Wizard status={status} onTour={() => { /* the guided tour is the solar screen's */ }} onCamera={() => goTo('#/equipment')} />
         {sky.open && <Suspense fallback={null}><SkySheet status={status} connected={connected} toCamera={() => { closeSky(); goTo('#/monitor') }} toAim={() => { closeSky(); goTo('#/equipment') }} openGuides={() => closeSky()} /></Suspense>}
         <SettingsShell mode="deepsky" status={status} storage={storage} openFiles={openFiles} />

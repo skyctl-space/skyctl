@@ -1021,6 +1021,8 @@
   "deepsky.camera_extras_on": "Cooler on",
   "deepsky.camera_extras_off": "Cooler off",
   "deepsky.camera_extras_none": "This camera has no cooler.",
+  "deepsky.calibration_line": "{line}",
+  "deepsky.calibration_no_camera": "Open a camera to see its darks and flats.",
   "deepsky.camera_extras_no_camera": "No camera is connected.",
   "deepsky.fa_loop_why_sequence": "A sequence is exposing: pause it to run a focus loop.",
   "deepsky.p_alerts": "Alerts",

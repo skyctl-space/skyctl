@@ -1,4 +1,6 @@
 import { Fragment, useState } from 'react'
+import { DarksFlatsBody } from '../../components/DarksFlats'
+import { calibrationLine } from '../../components/CalibrationModal'
 import { CoolerPanel } from '../../components/CoolerPanel'
 import { FilterWheelPanel } from '../../components/FilterWheelPanel'
 import { FlatCoverBody } from '../../components/FlatCoverCard'
@@ -86,4 +88,24 @@ export const cover: Partial<PanelSpec> = {
       <Device kind={KINDS.flat_cover} status={c.status} />
     </>
   ),
+}
+
+function Calibration({ c }: { c: PanelCtx }) {
+  const [level, setLevel] = useState<'line' | 'library'>('line')
+  return <div className="ds-calibration" data-testid="ds-calibration"><DarksFlatsBody status={c.status} level={level} setLevel={setLevel} /></div>
+}
+
+/** The solar screen's Darks and flats sheet in place: the three steps (Take new, Choose, Skip) and the library of masters (what each was taken with, whether it fits the camera now, applied or not). Same routes and guards; the person's own actions, never sent from code. */
+export const calibration: Partial<PanelSpec> = {
+  data: { status: ['camera.*', 'darks.*', 'flats.*', 'capture.state', 'optics.*', 'filter_wheel.filter'] },
+  actions: [
+    { id: 'plan', route: 'PUT /api/calibration/plan', tag: 'settings', confirm: 'none' },
+    { id: 'dark_applied', route: 'PUT /api/darks/applied', tag: 'settings', confirm: 'none' },
+    { id: 'flat_applied', route: 'PUT /api/flats/applied', tag: 'settings', confirm: 'none' },
+    { id: 'darks', route: 'POST /api/capture/darks', tag: 'session', confirm: 'inline' },
+    { id: 'flats', route: 'POST /api/capture/flats', tag: 'session', confirm: 'inline' },
+    { id: 'flat_darks', route: 'POST /api/capture/flat-darks', tag: 'session', confirm: 'inline' },
+  ],
+  summary: (c) => c.status?.camera ? { text: { key: 'deepsky.calibration_line', params: { line: calibrationLine(c.status) } } } : { text: { key: 'deepsky.calibration_no_camera' } },
+  render: (c) => c.status?.camera ? <Calibration c={c} /> : <p className="hint-text" data-why="">{t('deepsky.calibration_no_camera')}</p>,
 }

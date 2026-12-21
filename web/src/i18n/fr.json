@@ -4411,6 +4411,8 @@
   "deepsky.camera_extras_on": "Refroidissement actif",
   "deepsky.camera_extras_off": "Refroidissement éteint",
   "deepsky.camera_extras_none": "Cette caméra n’a pas de refroidissement.",
+  "deepsky.calibration_line": "{line}",
+  "deepsky.calibration_no_camera": "Ouvrez une caméra pour voir ses darks et ses flats.",
   "deepsky.camera_extras_no_camera": "Aucune caméra n’est connectée.",
   "deepsky.fa_loop_why_sequence": "Une séquence est en cours d’exposition : mettez-la en pause pour lancer une boucle de mise au point.",
   "deepsky.test_exposure": "Pose d’essai",

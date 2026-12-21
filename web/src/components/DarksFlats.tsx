@@ -270,6 +270,15 @@ function StepBox({ s, n, lib, status, profile, flat, panel, setPanel, skip, putB
 /** The sheet "Darks and flats": a line of three boxes (Flat, Flat dark, Dark) in the order you do them at the telescope; the Library is its second level. */
 export function DarksFlatsSheet({ status, onClose }: { status: Status | null; onClose: () => void }) {
   const [level, setLevel] = useState<'line' | 'library'>('line')
+  return (
+    <Modal title={level === 'line' ? t('calline.title') : t('calibrationmodal.flats_and_darks')} onClose={onClose} className="calline-modal">
+      <div className="modal-view"><DarksFlatsBody status={status} level={level} setLevel={setLevel} onDone={onClose} /></div>
+    </Modal>
+  )
+}
+
+/** The three boxes and the library level, the sheet's content: the sheet wraps it in a dialog, the deep-sky Calibration library panel shows it in place (`onDone` is the sheet's Done button, which a panel does not have). */
+export function DarksFlatsBody({ status, level, setLevel, onDone }: { status: Status | null; level: 'line' | 'library'; setLevel: (l: 'line' | 'library') => void; onDone?: () => void }) {
   const [reload, setReload] = useState(0)
   const [panel, setPanel] = useState<Panel | null>(null)
   const lib = useLibrary(status, true, reload)
@@ -292,8 +301,7 @@ export function DarksFlatsSheet({ status, onClose }: { status: Status | null; on
     : ''
   const putBack = (s: Step) => { if (s.cure) run(() => api('PUT', '/camera/control', { id: s.cure!.control, value: s.cure!.value })) }
   return (
-    <Modal title={level === 'line' ? t('calline.title') : t('calibrationmodal.flats_and_darks')} onClose={onClose} className="calline-modal">
-      <div className="modal-view">
+    <>
         <div className="modal-body">
           {level === 'library' ? (
             <>
@@ -328,10 +336,9 @@ export function DarksFlatsSheet({ status, onClose }: { status: Status | null; on
         <div className="modal-foot">
           <div className="btnrow tight">
             {level === 'line' && <button type="button" className="grow" onClick={() => setLevel('library')} data-testid="calline-library">{t('calline.library')}</button>}
-            <button type="button" className="primary grow" onClick={onClose}>{t('calline.done')}</button>
+            {onDone && <button type="button" className="primary grow" onClick={onDone}>{t('calline.done')}</button>}
           </div>
         </div>
-      </div>
-    </Modal>
+    </>
   )
 }
