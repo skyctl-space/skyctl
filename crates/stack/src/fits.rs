@@ -1,6 +1,5 @@
 //! FITS output for a stacked still: unsigned 16-bit (BZERO = 32768) or 32-bit float, rows bottom-up like the recorder's FITS.
 
-use std::io::Write;
 use std::path::Path;
 
 pub(crate) fn card(key: &str, value: &str, comment: &str) -> String {
@@ -64,10 +63,8 @@ pub fn write_planes(path: &Path, w: usize, h: usize, planes: &[&[f32]], float: b
     while body.len() % 2880 != 0 {
         body.push(0);
     }
-    let mut f = std::io::BufWriter::new(std::fs::File::create(path)?);
-    f.write_all(&head)?;
-    f.write_all(&body)?;
-    f.flush()
+    // beside its name as `<name>.part`, synced, renamed, folder synced: a power cut never leaves a short stack under its name
+    skyctl_core::durable::write_atomic(path, &[&head, &body], skyctl_core::durable::Sync::Full)
 }
 
 pub fn quoted(v: &str) -> String { text(v) }
@@ -305,5 +302,27 @@ mod tests {
         let (left, right) = (&rgb[(3 * pw + 2) * 3..(3 * pw + 2) * 3 + 3], &rgb[(3 * pw + 13) * 3..(3 * pw + 13) * 3 + 3]);
         assert!(left[0] > left[2] + 40 && right[2] > right[0] + 40, "left {left:?} right {right:?}");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod save_tests {
+    use super::*;
+
+    #[test]
+    fn a_stack_is_saved_whole_beside_no_part_and_reads_back() {
+        let d = std::env::temp_dir().join(format!("skyctl-stackfits-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let p = d.join("s.fits");
+        let data: Vec<f32> = (0..12).map(|i| i as f32 * 1.5).collect();
+        write(&p, 4, 3, &data, true, &[]).unwrap();
+        assert!(!skyctl_core::durable::part_path(&p).exists());
+        assert_eq!(read(&p).unwrap().2, data);
+        assert_eq!(skyctl_core::durable::fits_expected_len(&p).unwrap(), Some(std::fs::metadata(&p).unwrap().len()));
+        // a killed writer's leftover is not a stack: the watcher and the lister only take `.fits`
+        std::fs::write(d.join("t.fits.part"), b"half").unwrap();
+        assert!(skyctl_core::durable::is_part(&d.join("t.fits.part")) && d.join("t.fits.part").extension().unwrap() != "fits");
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

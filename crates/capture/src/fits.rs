@@ -2,7 +2,7 @@
 //! FITS stores the bottom row first, so rows are written bottom-to-top to match what PNG and the live view show.
 
 use skyctl_core::{Error, Frame, PixelFormat, Result};
-use std::io::Write;
+use skyctl_core::durable::Sync;
 use std::path::Path;
 use std::time::SystemTime;
 
@@ -224,11 +224,17 @@ pub fn encode(frame: &Frame, meta: &FitsMeta) -> Vec<u8> {
     out
 }
 
+/// Saves a FITS frame crash safely: written to `<name>.part`, synced, renamed to `path` and the folder synced, so a power cut leaves either no
+/// file of that name or the whole one (`skyctl_core::durable`). For a frame that must count (a single, a sequence frame).
 pub fn write_fits(path: &Path, frame: &Frame, meta: &FitsMeta) -> Result<()> {
+    write_fits_with(path, frame, meta, Sync::Full)
+}
+
+/// `write_fits` with the folder sync left out (`Sync::File`): for the frames of a burst, whose caller syncs the folder once at the end. The
+/// file itself is still synced before its rename, so the final name is never a short file.
+pub fn write_fits_with(path: &Path, frame: &Frame, meta: &FitsMeta, sync: Sync) -> Result<()> {
     let bytes = encode(frame, meta);
-    let mut f = std::io::BufWriter::new(std::fs::File::create(path)?);
-    f.write_all(&bytes).map_err(Error::Io)?;
-    f.flush().map_err(Error::Io)
+    skyctl_core::durable::write_atomic(path, &[&bytes], sync).map_err(Error::Io)
 }
 
 #[cfg(test)]
@@ -335,7 +341,8 @@ mod tests {
 
 #[cfg(test)]
 mod pointing_tests {
-    use super::sexagesimal;
+    use super::*;
+    use skyctl_core::durable::Sync;
 
     #[test]
     fn right_ascension_and_declination_in_the_form_stacking_tools_read() {
@@ -343,5 +350,23 @@ mod pointing_tests {
         assert_eq!(sexagesimal(41.2687, true), "+41 16 07.3");
         assert_eq!(sexagesimal(-5.5, true), "-05 30 00.0");
         assert_eq!(sexagesimal(23.99999999, false), "24 00 00.00");
+    }
+
+    #[test]
+    fn a_saved_frame_is_byte_for_byte_what_encode_makes_and_leaves_no_part() {
+        let d = std::env::temp_dir().join(format!("skyctl-fits-save-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let f = Frame::new(3, 2, PixelFormat::Mono16, (0..6u16).flat_map(|v| (v * 999).to_le_bytes()).collect());
+        let meta = FitsMeta { exposure_us: Some(1e6), ..Default::default() };
+        for (i, sync) in [Sync::Full, Sync::File].into_iter().enumerate() {
+            let p = d.join(format!("f{i}.fits"));
+            write_fits_with(&p, &f, &meta, sync).unwrap();
+            assert_eq!(std::fs::read(&p).unwrap(), encode(&f, &meta));
+            assert!(!skyctl_core::durable::part_path(&p).exists());
+        }
+        // an unwritable place is an error, and no part is left
+        assert!(write_fits(&d.join("no/such/dir/x.fits"), &f, &meta).is_err());
+        let _ = std::fs::remove_dir_all(&d);
     }
 }
