@@ -2266,3 +2266,11 @@ h3.grp { margin: .8rem 0 .3rem; font-size: .95rem; }
 .mode-wrap { display: flex; flex-direction: column; gap: .2rem; flex: none; }
 .mode-why { display: flex; flex-direction: column; align-items: flex-start; gap: .2rem; }
 .mode-why .hint-text { margin: 0; font-size: .75rem; }
+
+/* Polar alignment: the bullseye (shapes and line styles, never hue, so the red theme keeps them apart) */
+.polar-bullseye { margin: .5rem 0; text-align: center; color: var(--fg, currentColor); }
+.polar-bullseye svg { width: min(100%, 15rem); height: auto; }
+.polar-bullseye figcaption { margin-top: .25rem; }
+.polar-advice { list-style: none; margin: .25rem 0; padding: 0; }
+.polar-steps { margin: .25rem 0 .5rem 1.25rem; padding: 0; }
+.hint-text.stale { font-style: italic; text-decoration: underline dotted; }
