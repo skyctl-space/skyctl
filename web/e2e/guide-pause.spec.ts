@@ -24,8 +24,14 @@ test.describe('Pause corrections while recording', () => {
       await expect.poll(async () => ((await (await page.request.get('/api/status')).json()) as { tracking: unknown }).tracking != null, { timeout: 15_000 }).toBe(true)
     } catch (e) {
       const st = (await (await page.request.get('/api/status')).json()) as any
-      const ev = await (await page.request.get('/api/debug/events')).text()
-      throw new Error('DIAG ' + JSON.stringify({ mean: st.camera?.mean, peak: st.camera?.peak, ctl: st.camera?.controls?.map((c: any) => [c.id, c.value]), flats: st.flats, sun: st.sun, tr: st.tracking, mt: st.mount?.tracking, foc: st.focuser, cap: st.capture?.state, ev: ev.slice(-1500) }))
+      const evs = (await (await page.request.get('/api/debug/events')).text())
+      const names = [...evs.matchAll(/"event":"([a-z_]+)"[^}]*?"seq":(\d+)/g)].map((m) => m[2] + ':' + m[1]).join(' ')
+      await page.request.put('/api/flats/applied', { data: { enabled: false } })
+      await page.request.put('/api/darks/applied', { data: { enabled: false } })
+      let recovered = false
+      try { await expect.poll(async () => ((await (await page.request.get('/api/status')).json()) as any).tracking != null, { timeout: 8_000 }).toBe(true); recovered = true } catch { /* no */ }
+      const st2 = (await (await page.request.get('/api/status')).json()) as any
+      throw new Error('DIAG2 ' + JSON.stringify({ recovered_without_flats: recovered, mt: st.mount?.tracking, darks: st.darks, sun2: st2.sun?.pos, names: names.slice(-2500) }))
     }
     const gp = await params(page)
     await page.request.put('/api/guiding/params', { data: { ...gp, pause_while_recording: false } })
