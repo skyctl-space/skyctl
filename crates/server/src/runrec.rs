@@ -389,6 +389,33 @@ impl RunLog {
         (counted, left)
     }
 
+    /// A move of the night runner is about to be sent (S5): `motion_intent` is written and synced BEFORE it, so a cut in the middle leaves an
+    /// intent with no `motion_done`, which the recovery prologue reads as "a move of ours may be running". Returns the id to give `motion_done`.
+    pub fn motion_intent(&mut self, kind: &str) -> String {
+        let id = format!("m{}", self.state.journal_n + 1);
+        self.put("motion_intent", fields(json!({"id": id, "kind": kind})), Sync::Now);
+        crash_point!(points::MOTION_AFTER_INTENT);
+        id
+    }
+
+    /// The move is over (`result`: `done`, `failed`, `stopped`, `skipped`); `target` is the angle a rotator was sent to.
+    pub fn motion_done(&mut self, id: &str, kind: &str, result: &str, target: Option<f64>) {
+        crash_point!(points::MOTION_BEFORE_DONE);
+        let mut f = fields(json!({"id": id, "kind": kind, "result": result}));
+        if let Some(t) = target {
+            f.insert("target".into(), json!(t));
+        }
+        self.put("motion_done", f, Sync::Now);
+    }
+
+    /// A plain line of the night's own doing (the flip's stages, `cooler_off`). Never a command: only what was done.
+    pub fn note(&mut self, k: &str, f: Value) {
+        self.put(k, fields(f), Sync::Now);
+        if k == "flip_stage" {
+            crash_point!(points::FLIP_AFTER_STAGE);
+        }
+    }
+
     /// The run is over: `ended` or `stopped_by_user`, `active` cleared, then the oldest finished runs are pruned (the one place that does).
     pub fn finish(&mut self, kind: &str, reason: &str) {
         self.put(kind, fields(json!({"reason": reason})), Sync::Now);

@@ -195,7 +195,8 @@ pub fn assess(run: &RunFacts, dev: &DeviceFacts, settled_s: f64, stop_ours: bool
     // a move of ours that was left running, and the stop of it
     let moving_kind = |k: &str| match k {
         "rotator" => dev.rotator.as_ref().is_some_and(|r| r.moving),
-        "focuser" | "wheel" => false,
+        // a focuser and a wheel are not stopped; a park or a home is left to finish by itself (the night is over: nothing of ours is added to it)
+        "focuser" | "wheel" | "park" | "home" => false,
         _ => dev.mount.as_ref().is_some_and(|m| m.slewing),
     };
     let mut stopped_kinds: Vec<&str> = Vec::new();
@@ -641,6 +642,19 @@ mod tests {
         r.wanted_rotator_deg = None;
         d.rotator = Some(RotatorFacts { angle_deg: 5.0, moving: false });
         assert_eq!(state_of(&assess(&r, &d, 0.0, true), "rotator").0, "not_applicable");
+    }
+
+    #[test]
+    fn a_park_or_home_left_running_is_left_to_finish_and_the_mount_still_has_to_be_dealt_with() {
+        let mut d = all_good();
+        d.mount.as_mut().unwrap().slewing = true;
+        for kind in ["park", "home"] {
+            let mut r = run_facts();
+            r.open_motions = vec![OpenMotion { id: "p1".into(), kind: kind.into() }];
+            let a = assess(&r, &d, 0.0, true);
+            assert!(a.actions.is_empty(), "{kind}: nothing of ours is added to a park");
+            assert_eq!(a.moves, vec![Why::MountMustMove], "{kind}");
+        }
     }
 
     #[test]

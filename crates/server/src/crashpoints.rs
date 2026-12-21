@@ -45,6 +45,12 @@ pub mod points {
     /// decision's line is not. Tested in `runcheck.rs` (not in `ALL`: the script of the run store does not reach them).
     pub const PROLOGUE_AFTER_ACTION: &str = "run.prologue.after_action";
     pub const PROLOGUE_AFTER_CHECKS: &str = "run.prologue.after_checks";
+    /// S5, a move of the night runner (CP12, CP13, CP22): its `motion_intent` is synced and the move is not sent yet; the move is over and its
+    /// `motion_done` is not written. Tested in `nightrun.rs` (not in `ALL`, for the same reason as the prologue's).
+    pub const MOTION_AFTER_INTENT: &str = "run.motion.after_intent";
+    pub const MOTION_BEFORE_DONE: &str = "run.motion.before_done";
+    /// S5, the meridian flip (CP16): a stage's line is written and the flip goes on.
+    pub const FLIP_AFTER_STAGE: &str = "run.flip.after_stage";
 }
 
 /// Lets the core crate's file saver reach the named points above (a test build or `sim-faults` only; the package never calls it).
