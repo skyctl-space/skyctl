@@ -1,4 +1,5 @@
 import { Icon } from './icons'
+import { Term } from '../components/Term'
 import { useRef, useState } from 'react'
 import { t } from '../i18n'
 import { PanelBody, PanelMenu, summaryOf, type MenuItem } from './PanelFrame'
@@ -83,6 +84,7 @@ export function Workspace({ place, ctx, layout }: { place: PlaceId; ctx: Ctx; la
               <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M3 4h14v12H3zM12 4v12M9 8l-2 2 2 2" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" /></svg>
             </button>
           )}
+          {footId && s === right[0] && !mapOnly && <Term id="map-only"><></></Term>}
           {s.panels.length > 1 ? (
             <div className="pf-tabs" role="tablist" data-scrolls="">
               {s.panels.map((x) => <button key={x.spec.id} type="button" role="tab" aria-selected={x === p} onClick={() => layout.tab(place, s.id, x.spec.id)}>{t(x.spec.title)}</button>)}

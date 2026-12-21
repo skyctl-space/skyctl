@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { Term } from '../components/Term'
 import { createPortal } from 'react-dom'
 import type { Status } from '../api'
 import { t } from '../i18n'
@@ -103,6 +104,7 @@ export function SkyMapView({ view, status, theme, selectedId, onSelect, covered,
               <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M10 3l7 3.5-7 3.5-7-3.5zM3 10l7 3.5 7-3.5M3 13.5L10 17l7-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" /></svg>
               <span>{t('sky.layers.button')}</span>
             </button>
+            <Term id="sky-layers"><></></Term>
           </div>
           {mapState === 'ready' && profile.timeBar && <TimeBar nowMs={status?.server_time_unix_ms} offsetOf={(p) => mapApi.current?.scrubOffset(p) ?? p * 3 * 86400} onOffset={setTimeOffset} />}
           {mapState === 'ready' && (

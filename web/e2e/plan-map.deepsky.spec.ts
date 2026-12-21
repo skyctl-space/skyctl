@@ -41,6 +41,9 @@ test('Plan and Frame draw the map with their own profile, and a map that cannot 
 test('the Layers list opens on the map, and the Sky sheet takes the one map while it is open', async ({ page }, info) => {
   test.skip(info.project.name.includes('phone'), 'a phone shows the map under More')
   await page.route('**/api/sky/setup', (r) => json(r, 503, { error: 'no data', key: 'error.sky.no_data' }))
+  await panel(page).getByRole('button', { name: 'What is Layers (on the sky map)?' }).click()
+  await expect(page.getByRole('dialog', { name: 'Layers (on the sky map)' })).toContainText(/never the mount/)
+  await page.keyboard.press('Escape')
   await panel(page).getByTestId('sky-layers-open').click()
   await expect(panel(page).getByTestId('sky-layers')).toBeVisible()
   await panel(page).getByTestId('sky-layers-close').click()

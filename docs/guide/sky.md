@@ -1,6 +1,6 @@
 # The sky: the map, search and the object card
 
-**What it does in this version.** You look an object up by name or number and the card tells you what it is and when it is up. **Go to…** on the card sends the mount there, after a question that moves nothing and a confirmation you read first. The sky map comes in a later version. Your lists and your own objects are in the sheet (below).
+**What it does in this version.** You look an object up by name or number and the card tells you what it is and when it is up. **Go to…** on the card sends the mount there, after a question that moves nothing and a confirmation you read first. The sky is also drawn as a **map** under the search, and the same map is used on the deep-sky screen (see [Where the map is](#where-the-map-is)). Your lists and your own objects are in the sheet (below).
 
 ## Opening it and leaving it
 
@@ -32,6 +32,16 @@ If the box would refuse (no mount, the mount is parked, the clock is not set, th
 
 The button on the card is greyed, with its reason under it, when no mount is connected, the mount is parked, a recording is running, a Go to is already moving, no site is set, or the object is below the horizon (and when it rises). An object the box does not know (for example one of your own that does not exist yet) says so in words.
 
+## Where the map is
+
+It is one map with the same drawing everywhere; only the surroundings differ.
+
+* **The Sky sheet** (this page): opened from **Search the sky** on the Aim tab, on a phone as well as a tablet or laptop. It is what the solar screens use.
+* **Deep-sky screen, tablet and laptop:** **Plan**, **Frame** and **Sequence** each have the map in their main area, with the object's card or the plan beside it. A tap selects, in that workspace's own selection, and moves nothing; moving the mount is always the card's **Go there now**, after its question. **Layers** are kept for each view, so a change in Plan does not change Frame or the Sky sheet. See [Deep sky](deep-sky.md).
+* **Deep-sky screen, phone:** the map is shown read only under **More** (Plan and Frame): you can select, zoom and use Layers, and nothing else. The Sequence workspace with its map is not shown on a phone.
+* While the Sky sheet is open it takes the one map; the workspace's own map gives it up until you close the sheet.
+* While a recording runs, the map does not change size or move by itself, and a chip says new searches wait.
+
 ## The map
 
 Under the search box the sky is drawn as a map, from the place and the clock the box has (Settings, Site and clock): what is above you now, with the Sun, Moon and planets the box computed, and a cross where the mount points. Drag to move the view, pinch or use **+** and **-** to zoom, and **Centre the view** to come back. The map never changes size: the panel with the lists and the object card lies over its lower part (or beside it on a phone held sideways), and when you pick an object the map puts it in the part that shows. The handle at the top of the panel makes it taller or shorter.
@@ -48,7 +58,7 @@ The map follows the app's theme; in the **red** theme it is the map's own strict
 
 **Settings, Sky** has a row that opens Site and clock, and the credits of the sky data (the stars from ESA's Hipparcos and Tycho-2 catalogues, the objects from OpenNGC, the dark nebulae and emission regions from Lynds (1962) and Rodgers, Campbell and Whiteoak (1960) (their terms are not confirmed, see NOTICE.md), the pictures from the Digitized Sky Survey and ESA's Gaia) with their licences, as the data pack lists them. The code of the map is MIT; the star and picture files are for non-commercial use.
 
-*Tried on the simulators only, with a locally built copy of the map; not on a phone.*
+*Tried on the simulators only; not on a phone or tablet in the field.*
 
 ## My lists and my own objects
 
