@@ -10,6 +10,7 @@ mod platesolve;
 mod polar;
 mod power;
 mod remote;
+mod securename;
 mod wifi;
 mod sdkcheck;
 mod solverdata;
@@ -241,6 +242,9 @@ async fn run() -> std::io::Result<()> {
     opts.sky = std::sync::Arc::new(skyapi::Sky::new(skyapi::Sky::default_dirs(&state_dir)).with_store(skystore::SkyStore::open(&state_dir.join("sky"))));
     opts.sky.preload();
     opts.plans = std::sync::Arc::new(planstore::PlanStore::open(&state_dir.join("plans")));
+    // the Secure address (ADR 0085): nothing is sent anywhere unless the person turned it on in Settings; the task never blocks the start
+    opts.secure = securename::SecureName::open(&state_dir, std::sync::Arc::new(securename::SystemHost { wifi: opts.wifi.clone() }), Some(journal.clone()), securename::Config::from_env());
+    let _secure_task = opts.secure.spawn();
     // the persistent run (S3): what a power cut left of a night is read, its frames are counted once and it is decided whether it can go on; the
     // night plan's journal is kept from now on. Moves nothing.
     let recovered = runrec::recover_at_start(&state_dir, &storage.dir());

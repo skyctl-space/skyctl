@@ -23,6 +23,12 @@
         "licence": "(MIT OR Apache-2.0) AND IJG",
         "status": "accepted",
         "reason": "The IJG licence is the permissive licence of the Independent JPEG Group's code (BSD-like, needs the credit line in documentation). The credit is owed in the package's documentation."
+      },
+      {
+        "name": "webpki-root-certs",
+        "licence": "CDLA-Permissive-2.0",
+        "status": "needs-owner-decision",
+        "reason": "Mozilla's list of trusted certificate authorities, pulled in by rustls-platform-verifier (the Secure address, ADR 0085, slice H2, talks to the relay and to Let's Encrypt with the system's trust store; this crate is the verifier's fallback and test data). CDLA-Permissive-2.0 is a permissive data licence (use, change and share, with the licence text kept). The owner decides whether to add it to the allow-list."
       }
     ],
     "npm": []

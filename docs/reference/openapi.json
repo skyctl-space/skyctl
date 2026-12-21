@@ -3235,6 +3235,21 @@
         ],
         "type": "object"
       },
+      "MsgRef": {
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "text"
+        ],
+        "type": "object"
+      },
       "NightFlip": {
         "description": "The night's meridian flip (`status.filter_plan.flip`).",
         "properties": {
@@ -4680,6 +4695,52 @@
         ],
         "type": "object"
       },
+      "SecureAddressStatus": {
+        "description": "What the person and the page see (`status.secure_address`; absent while it is off and was never turned on). No key, no token, no address, no challenge.",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "expires": {
+            "description": "When the certificate in use ends (UTC, RFC 3339); absent without one.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MsgRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last failure (or what is waited for): a message key and its English text."
+          },
+          "name": {
+            "description": "The name the relay gave the box, once registered.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "production": {
+            "description": "Let's Encrypt production (a certificate the browsers trust). False: staging, which no browser trusts.",
+            "type": "boolean"
+          },
+          "state": {
+            "$ref": "#/components/schemas/State"
+          }
+        },
+        "required": [
+          "enabled",
+          "production",
+          "state"
+        ],
+        "type": "object"
+      },
       "ServerTz": {
         "properties": {
           "name": {
@@ -5394,6 +5455,18 @@
         ],
         "type": "object"
       },
+      "State": {
+        "enum": [
+          "off",
+          "registering",
+          "waiting_for_clock",
+          "ordering",
+          "issued",
+          "renewing",
+          "error"
+        ],
+        "type": "string"
+      },
       "Status": {
         "properties": {
           "access": {
@@ -5839,6 +5912,17 @@
               }
             ],
             "description": "What the box found and did after a restart that cut a deep-sky run (`runcheck.rs`); absent when no run was interrupted."
+          },
+          "secure_address": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SecureAddressStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Secure address (ADR 0085): the name, the state (off, registering, waiting for the clock, ordering, issued, renewing, error), when the certificate ends and the last error's key. Never a key or a token. Absent while it is off and was never turned on. Set by the HTTP side."
           },
           "seq": {
             "format": "uint64",
@@ -15060,6 +15144,169 @@
         "x-safety": "session",
         "x-skyctl-public": false,
         "x-skyctl-role": "device"
+      }
+    },
+    "/api/secure-address": {
+      "get": {
+        "description": "Admin only. `{available, enabled, production, state: off|registering|waiting_for_clock|ordering|issued|renewing|error, name, names, expires, renew_before_days, last_error: {key, text}|null, relay}`. Never a key, a token, the box's address or a challenge value. `available: false` on a box with no state folder. `status.secure_address` carries `{enabled, state, name, expires, production, last_error}` for everyone and is absent while it is off and was never turned on. Answered `no-store`.",
+        "operationId": "get_api_secure_address",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "The Secure address: its state, the name, when the certificate ends and the last error (ADR 0085).",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      },
+      "put": {
+        "description": "Body `{enabled?, production?}` (both optional booleans, nothing else: 400 `error.secure_address.invalid`). Nothing is sent to anybody until `enabled` is true; `production` is false (staging, a certificate no browser trusts) until the person chooses it, and each environment has its own account and certificate. Turning it on or changing the environment drops an old failure's waiting time. Admin only and audited (`security.secure_address_enabled`, `_disabled`, `_production_set`: who and what kind, never a name or an address). 503 `error.secure_address.not_here` where there is no state folder. Answers the same as `GET`.",
+        "operationId": "put_api_secure_address",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Turn the Secure address on or off, or choose Let's Encrypt production or staging.",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      }
+    },
+    "/api/secure-address/forget": {
+      "post": {
+        "description": "No body. Answers the `GET` record plus `relay_told: bool` (false when the relay could not be reached or the clock was not trusted: the box forgets locally all the same, and the relay's record ends when its owner removes it). A later turn-on makes a new key and a new name. Admin only and audited (`security.secure_address_forgotten`).",
+        "operationId": "post_api_secure_address_forget",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Forget the Secure address: turn it off, tell the relay to forget the box, delete every key, account and certificate.",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      }
+    },
+    "/api/secure-address/issue": {
+      "post": {
+        "description": "No body. 202 with the same answer as `GET`; the order runs in the background and `status.secure_address` follows it. 409 `error.secure_address.off` while it is off and `error.secure_address.too_soon` within ten minutes of the last request (the certificate authority limits how many certificates a name may get). Never while the box's clock cannot be believed: the state is then `waiting_for_clock`. Admin only and audited (`security.secure_address_issue_requested`).",
+        "operationId": "post_api_secure_address_issue",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Order a certificate now (renew early), whatever the waiting time of an earlier failure.",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
       }
     },
     "/api/security": {

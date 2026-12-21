@@ -1,0 +1,18 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/secure-address",
+  "route": "GET /api/secure-address",
+  "shape": {
+    "available": "bool",
+    "enabled": "bool",
+    "expires": "null",
+    "last_error": "null",
+    "name": "null",
+    "names": [],
+    "production": "bool",
+    "relay": "string",
+    "renew_before_days": "null",
+    "state": "string"
+  },
+  "status": 200
+}
