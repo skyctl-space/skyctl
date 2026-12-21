@@ -12,7 +12,9 @@ else
   BASE="http://127.0.0.1:$PORT"; REMOTE=0
   rm -rf "$DATA" "$DATA.config.json"
   # own settings file: the server remembers camera settings etc., and a test must start from a clean slate
-  "$BIN" --bind "127.0.0.1:$PORT" --data-dir "$DATA" --config-file "$DATA.config.json" >"$DATA.log" 2>&1 &
+  # SKYCTL_CRASH_AT names a crash point of a sim-faults build; the binary under test must ignore it (persistent-run-testing.md). A FITS frame is
+  # saved in this run, so a build that had the feature would abort at the first one and the check at the end would fail.
+  SKYCTL_CRASH_AT=fits.part_written:1 "$BIN" --bind "127.0.0.1:$PORT" --data-dir "$DATA" --config-file "$DATA.config.json" >"$DATA.log" 2>&1 &
   PID=$!
   trap 'kill $PID 2>/dev/null; wait $PID 2>/dev/null' EXIT
   sleep 1.5
@@ -87,6 +89,13 @@ curl -s -o /dev/null -w "snapshot: HTTP %{http_code}, %{size_download} bytes\n" 
 echo "== files"
 curl -s "$A/files" | python3 -c 'import sys,json; [print("  %s (%d bytes)" % (f["path"], f["size"])) for f in json.load(sys.stdin)[:12]]'
 if [ "$REMOTE" = 0 ]; then
+  echo "== the binary ignores SKYCTL_CRASH_AT (crash points are compiled out without the sim-faults feature)"
+  nfits=$(find "$DATA" -name '*.fits' ! -name '*.part' 2>/dev/null | wc -l | tr -d ' ')
+  if kill -0 "$PID" 2>/dev/null && [ "$nfits" -gt 0 ]; then
+    echo "  still running after $nfits FITS saves with SKYCTL_CRASH_AT=fits.part_written:1"
+  else
+    echo "  FAIL: the server is gone or saved no FITS (running=$(kill -0 "$PID" 2>/dev/null && echo yes || echo no), fits=$nfits): a crash point is live in this build"; exit 1
+  fi
   echo "== server log (warnings/errors)"
   grep -iE "warn|error|panic" "$DATA.log" || echo "  none"
 fi
