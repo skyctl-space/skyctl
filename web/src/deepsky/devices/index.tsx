@@ -8,6 +8,7 @@ import { OpticalSetupPicker, OpticalSetupsModal } from '../../components/Optical
 import { t } from '../../i18n'
 import type { ActionSpec, PanelCtx, PanelSpec } from '../../shell/types'
 import { Device, KINDS } from './Device'
+import { GuideCameraDevice } from './GuideCamera'
 
 const list = Object.values(KINDS)
 const connects: ActionSpec[] = list.flatMap((k) => [
@@ -16,14 +17,20 @@ const connects: ActionSpec[] = list.flatMap((k) => [
 ])
 
 export const devices: Partial<PanelSpec> = {
-  data: { status: ['camera.*', 'mount.*', 'focuser.*', 'filter_wheel.*', 'rotator.*', 'flat_cover.*'] },
-  actions: [...connects, { id: 'filter_settings', route: 'PUT /api/filter-wheel/settings', tag: 'settings', confirm: 'none' }],
+  data: { status: ['camera.*', 'guide_camera.*', 'mount.*', 'focuser.*', 'filter_wheel.*', 'rotator.*', 'flat_cover.*'] },
+  actions: [...connects,
+    { id: 'open_guide_camera', route: 'POST /api/guide-camera/connect', tag: 'session', confirm: 'none' },
+    { id: 'close_guide_camera', route: 'POST /api/guide-camera/disconnect', tag: 'session', confirm: 'none' },
+    { id: 'guide_camera_settings', route: 'PUT /api/guide-camera/settings', tag: 'settings', confirm: 'none' },
+    { id: 'filter_settings', route: 'PUT /api/filter-wheel/settings', tag: 'settings', confirm: 'none' }],
   summary: (c) => ({ text: { key: 'deepsky.devices.connected_count', params: { count: c.status ? list.filter((k) => k.name(c.status!) !== null).length : 0 } } }),
   render: (c) => c.status && (
     <div className="ds-devices">
       {list.map((k) => (
         <Fragment key={k.id}>
           <Device kind={k} status={c.status!} readOnly={c.phone} />
+          {/* a second camera that only guides (ADR 0083): its own row under the main camera's */}
+          {k.id === 'camera' && <GuideCameraDevice status={c.status!} readOnly={c.phone} />}
           {/* the solar screen's filter names and slot count, under the wheel's own row (a phone only reads) */}
           {k.id === 'filter_wheel' && c.status!.filter_wheel && !c.phone && <div className="ds-device-extra" data-testid="ds-filter-names"><FilterWheelPanel status={c.status} inList /></div>}
         </Fragment>
