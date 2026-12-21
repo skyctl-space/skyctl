@@ -16,10 +16,23 @@ export interface PlanTargetDoc {
   start?: { rule: 'asap' | 'at_time' | 'when_up'; at_local: string | null }
   framing?: { angle_deg: number | null; [k: string]: unknown }
   constraints?: { min_alt_deg?: number | null; [k: string]: unknown }
+  end?: { when_done?: boolean; at_next_start?: boolean; at_local?: string | null; below_alt_deg?: number | null; [k: string]: unknown }
+  centre_on_start?: boolean
+  autofocus?: { at_start?: boolean; every_frames?: number | null; [k: string]: unknown }
+  dither?: { every_frames: number; arcsec: number; settle_s: number; [k: string]: unknown } | null
+  /** The tree editor's mark (plan-workspace.md, (e)): a target edited in the tree is read only in the form. */
+  detached?: boolean
   blocks?: PlanBlock[]; rounds?: number
   [k: string]: unknown
 }
-export type PlanForm = { targets: PlanTargetDoc[]; [k: string]: unknown }
+/** The plan's own settings, shared by all targets (plan-workspace.md, the form). */
+export interface PlanSettings {
+  defaults?: { format?: string; [k: string]: unknown }
+  start?: { when_sun_below_deg?: number; [k: string]: unknown }
+  end?: { when_sun_above_deg?: number; at_local?: string | null; then?: string; cooler_off?: boolean; [k: string]: unknown }
+  flip?: { after_min?: number; [k: string]: unknown }
+}
+export type PlanForm = PlanSettings & { targets: PlanTargetDoc[]; [k: string]: unknown }
 export interface PlanDoc { id: string; rev: number; name: string; night?: string | null; form: PlanForm; [k: string]: unknown }
 export interface PlanSummary { id: string; name: string; rev: number; targets: number; running_run_id?: string | null }
 
@@ -205,8 +218,14 @@ async function refreshSummaries(): Promise<void> {
   set({ plans: (w.json.plans as PlanSummary[] | undefined) ?? [], active: typeof w.json.active === 'string' ? w.json.active : null })
 }
 
-/** Changes the active plan's form (and its name) in one request. */
-export async function editPlan(mutate: (form: PlanForm) => void, patch: { name?: string } = {}): Promise<Edit> {
+/** Changes the active plan's form (and its name) in one request. Edits go one after the other: each reads the revision the one before it made (a second edit made while the first is still on its way is not a conflict). */
+let editing: Promise<unknown> = Promise.resolve()
+export function editPlan(mutate: (form: PlanForm) => void, patch: { name?: string } = {}): Promise<Edit> {
+  const next = editing.then(() => editNow(mutate, patch))
+  editing = next.catch(() => undefined)
+  return next
+}
+async function editNow(mutate: (form: PlanForm) => void, patch: { name?: string }): Promise<Edit> {
   const before = state.doc
   if (!before) return { ok: false, problem: { kind: 'failed', text: t('plan.failed') } }
   const form = structuredClone(before.form)
