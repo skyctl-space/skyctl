@@ -235,15 +235,17 @@ Counts over these 32 rows: **built 16, partly 6, coming soon 9, not planned 1.**
 4. **Plate solving by hand is missing** (no Solve, Sync or Last solve panel), Centre on is not part of the run's start, and solving on real stars is unverified (#225).
 5. **Nothing is verified on hardware**, and several server features have no form yet (autofocus every N frames, per-step gain, cover and light steps).
 
-## Decisions for the owner
+## Decisions (owner, 2026-12-20)
 
-1. Should the solar screen's cooler, filter-wheel names, focuser steps and star-size readout be put into the deep-sky Equipment and Focus panels now, or wait for the Camera extras and Focus designs?
-2. Should the target stay "the last object looked at in the sky", or should the object card get an explicit *Use as target* (or *Add to run*) action?
-3. Should observation lists grow into an ASIAIR-like Plan (exposures and times per target), or stay plain lists that feed the sequencer's Target form?
-4. Should a run centre on its target at its start (as ASIAIR's Autorun does), and should a single *Solve* and *Sync* be offered before the Last solve panel is built?
-5. Should the Target form offer the autofocus trigger (every N frames) and per-step gain that the server already takes?
-6. Are target start times (Plan mode) wanted in the first release, or only end conditions?
-7. Where does the guide picture come from for the multistar guider: a second (guide) camera, an off-axis guider, or the main camera? This decides whether Devices needs a guide camera slot.
-8. Polar alignment: keep the four Go tos the person confirms, or build the approved `PA-*` sheet with the timed RA move first (and in which release)?
-9. Is a manual focus aid (Bahtinov mask analysis, zoom on a star) wanted, or is autofocus plus the HFR readout enough?
-10. Should the deep-sky screen have its own way in to darks and flats (the Calibration library panel) before the sequencer's `flats` and `darks` steps?
+The owner went through the ten questions on 2026-12-20. Each answer says what it unblocks.
+
+1. **Equipment and Focus panels: now, reusing the solar controls.** The cooler, filter-wheel names, focuser steps and star-size readout go into the deep-sky Equipment and Focus panels with the same server routes, so a night needs no switch to the solar screen. The solar rules stay (no cooler command unattended).
+2. **The target is explicit.** The object card gets a *Use as target* (or *Add to run*) action. Looking at another object never changes the run's target.
+3. **An ASIAIR-like Plan from the start.** Observation lists grow into a Plan with exposures, filters and times per target. This needs the plan store, the target list and the path on the map (the pieces P1 and P2 left out).
+4. **A run centres on its target at its start, and a single *Solve* and *Sync* are offered** before the Last solve panel exists.
+5. **The Target form offers per-step gain and autofocus every N frames, with autofocus off by default.** Autofocus every N frames has not been run on a real focuser: the form says so.
+6. **Target start times are in the first release**, not only end conditions. They need the wait rules of `unattended-nights.md` (an idle mount before the start; what a restart does at a start time).
+7. **The multistar guider takes its picture from both a second guide camera and the main camera, from the start.** Devices gets a guide camera slot, and the main camera is a guiding source too.
+8. **Polar alignment: the approved `PA-*` sheet is built after the first sequencer slices.** The four-Go-to card stays until then.
+9. **A star zoom is added now** to Focus assist. Bahtinov analysis is not wanted yet.
+10. **The Calibration library panel comes first**, before the sequencer's `flats` and `darks` steps, so the deep-sky screen has its own way into darks and flats.
