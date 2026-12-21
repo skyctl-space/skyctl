@@ -1882,5 +1882,12 @@
   "tag": "test",
   "summary": "Test hook, simulated guide camera only: it drops as if unplugged.",
   "description": "test hook, simulated guide camera only: it drops as if unplugged (used to test that a guide camera that drops never stops a capture)"
+ },
+ {
+  "method": "POST",
+  "path": "/api/run",
+  "tag": "moves",
+  "summary": "Start a saved plan: the executor waits for its start times, goes to each target, centres, focuses and takes the frames. Ask first.",
+  "description": "Body `{plan_id, night?}` (`night` is `YYYY-MM-DD`, the evening the night began on). Answers at once with `{run_id, plan_id, targets, frames}`; the run goes on in the background. It MOVES the mount (the server's own Go to, so the Sun guard and the limits of ADR 0070 hold; a re-centre by solving; the flip; the dither), the rotator, the focuser and, at the plan's end, parks or sends home as the plan says; the caller asks the person first. It never unparks (a parked mount is refused, `error.run.mount_parked`), never sends a cooler command unless the plan has a cooler target (`start.cool`), and switches it off at the end only when the plan says so and the run ended by itself. A wait for a start time or for the dark tracks where the mount is and moves nothing (past the plan's flip limit tracking is switched off). The run is journaled like a night plan's (`status.run_recovery` after a restart). `400` for a plan with a blocking structural issue, no camera, no target with frames, or a target the night runner refuses (`error.run.target_refused`); `404` no such plan; `409` while a night plan, a recording or a run of this plan is on (the plan is then locked: `error.plan.running`). Progress: `status.plan_run` `{run_id, plan_id, state, target_index, targets_total, target_id, waiting_for, waiting_until_unix, message}` and the night runner's step view in `status.filter_plan`. Stop: `POST /api/night/plan/stop` ends the run wherever it is (a wait, a Go to, a step)."
  }
 ]

@@ -5334,5 +5334,21 @@
   "plan.why.detached": "Modifiée dans l’arbre : cette cible est en lecture seule ici.",
   "plan.autofocus_note": "L’autofocus pendant une session n’a pas encore été essayé sur un vrai focuseur.",
   "deepsky.start_at_once_short": "tout de suite",
-  "deepsky.no_blocks": "Cette cible n’a pas encore de bloc. Ajoutez un bloc pour dire quoi prendre."
+  "deepsky.no_blocks": "Cette cible n’a pas encore de bloc. Ajoutez un bloc pour dire quoi prendre.",
+  "srv.error.run.mount_parked": "la monture est parquée : déparquez-la d'abord, une exécution ne la déparque jamais seule",
+  "srv.error.run.needs_camera": "aucune caméra n'est connectée : une exécution en a besoin",
+  "srv.error.run.nothing_to_run": "le plan n'a aucune cible avec des images à prendre",
+  "srv.error.run.target_refused": "{target} ne peut pas être exécutée : {why}",
+  "srv.run.cooling": "Refroidissement de la caméra à {target_c} degrés, comme le dit le plan",
+  "srv.run.waiting_dark": "Attente de la nuit noire : le Soleil sous {sun} degrés",
+  "srv.run.waiting_start_time": "Attente de l'heure de début de {target}",
+  "srv.run.waiting_target_up": "Attente que {target} dépasse {alt} degrés",
+  "srv.run.slewing": "Pointage vers {target}",
+  "srv.run.centring": "Centrage sur {target}",
+  "srv.run.rotating": "Rotation du rotateur pour {target}",
+  "srv.run.focusing": "Mise au point sur les étoiles pour {target}",
+  "srv.run.imaging": "Prise des images de {target}",
+  "srv.run.finishing": "Le plan est terminé : fermeture de la nuit",
+  "srv.run.done": "L'exécution est terminée : {targets} cibles",
+  "srv.run.lost_track": "L'exécution a perdu sa cible et s'est arrêtée"
 }

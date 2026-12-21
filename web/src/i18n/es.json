@@ -5334,5 +5334,21 @@
   "plan.why.detached": "Editado en el árbol: este objetivo es de solo lectura aquí.",
   "plan.autofocus_note": "El autoenfoque durante una sesión aún no se ha probado con un enfocador real.",
   "deepsky.start_at_once_short": "de inmediato",
-  "deepsky.no_blocks": "Este objetivo aún no tiene bloques. Añada un bloque para indicar qué tomar."
+  "deepsky.no_blocks": "Este objetivo aún no tiene bloques. Añada un bloque para indicar qué tomar.",
+  "srv.error.run.mount_parked": "la montura está aparcada: desaparcala primero, una ejecución nunca la desaparca sola",
+  "srv.error.run.needs_camera": "no hay ninguna cámara conectada: una ejecución la necesita",
+  "srv.error.run.nothing_to_run": "el plan no tiene ningún objetivo con imágenes que tomar",
+  "srv.error.run.target_refused": "{target} no se puede ejecutar: {why}",
+  "srv.run.cooling": "Enfriando la cámara a {target_c} grados, como dice el plan",
+  "srv.run.waiting_dark": "Esperando a la oscuridad: el Sol por debajo de {sun} grados",
+  "srv.run.waiting_start_time": "Esperando la hora de inicio de {target}",
+  "srv.run.waiting_target_up": "Esperando a que {target} suba por encima de {alt} grados",
+  "srv.run.slewing": "Yendo a {target}",
+  "srv.run.centring": "Centrando en {target}",
+  "srv.run.rotating": "Girando el rotador para {target}",
+  "srv.run.focusing": "Enfocando con estrellas para {target}",
+  "srv.run.imaging": "Tomando las imágenes de {target}",
+  "srv.run.finishing": "El plan ha terminado: cerrando la noche",
+  "srv.run.done": "La ejecución ha terminado: {targets} objetivos",
+  "srv.run.lost_track": "La ejecución perdió su objetivo y se detuvo"
 }

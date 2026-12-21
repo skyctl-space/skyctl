@@ -199,6 +199,14 @@ pub struct Night {
     pub(crate) log: Mutex<Option<crate::runrec::RunLog>>,
     /// What the recovery prologue found after a restart (`runcheck.rs`); shown as `status.run_recovery`.
     pub(crate) recovery: Mutex<Option<crate::runcheck::RunRecovery>>,
+    /// The plan's executor (`planrun.rs`) runs one target after the other through `run_plan`: while this is set `end` records how a target ended
+    /// (`outcome`) and leaves the plan's phase `running`, so that a Stop or a second start never sees a gap between two targets.
+    pub(crate) hold: AtomicBool,
+    pub(crate) outcome: Mutex<Option<(&'static str, Say)>>,
+    /// The journal's node id of each flat step of the target being taken (empty: `stepN`, the night runner's own).
+    pub(crate) node_ids: Mutex<Vec<String>>,
+    /// What the plan's executor says (`status.plan_run`).
+    pub(crate) exec: Mutex<Option<crate::planrun::ExecStatus>>,
 }
 
 impl Night {
@@ -222,6 +230,7 @@ pub fn stamp(s: &mut crate::status::Status, n: &Night) {
     s.recentre = n.recentre.lock().unwrap_or_else(|e| e.into_inner()).clone();
     s.star_focus = n.focus.lock().unwrap_or_else(|e| e.into_inner()).clone();
     s.run_recovery = n.recovery.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    s.plan_run = n.exec.lock().unwrap_or_else(|e| e.into_inner()).clone();
 }
 
 pub(crate) fn unix_now() -> f64 {
@@ -309,14 +318,14 @@ pub fn nudge_speed(speeds: &[f64]) -> f64 {
     if fast.is_finite() { fast } else if ok.is_empty() { 2.0 } else { min(&mut ok.iter().copied()) }
 }
 
-fn sky_now(st: &crate::status::Status) -> (Option<f64>, Option<f64>) {
+pub(crate) fn sky_now(st: &crate::status::Status) -> (Option<f64>, Option<f64>) {
     (st.sky_sun.as_ref().map(|s| s.altitude_deg), st.mount.as_ref().and_then(|m| m.pointing.as_ref()).and_then(|p| p.altitude_deg))
 }
 
 /// What is done when a plan ends by itself: the cooler off when asked, then the mount where `then` says. (Powering the Pi off stays the engine's own rule
 /// for a recording that finishes: it is armed in More > Power and acts when the last recording ends by itself; a plan that ends early at dawn, low or
 /// by the clock does not trigger it, so the hardware checklist says to use the cooler and Home here and the power-off switch for the last frames.)
-async fn after(engine: &Handle, night: &Night, req: &PlanRequest) {
+pub(crate) async fn after(engine: &Handle, night: &Night, req: &PlanRequest) {
     // the end nodes first (a cover that closes), then the mount; one that fails is said and the rest still run
     if let Err(m) = crate::nightnodes::run_nodes(engine, night, &req.end_nodes, "end").await { let _ = m; }
     if req.cooler_off && engine.status_now().camera.as_ref().is_some_and(|c| c.cooler.available && c.cooler.on) {
@@ -505,7 +514,7 @@ async fn take_inner(engine: &Handle, night: &Night, req: &PlanRequest, flat: &Fl
     }
 }
 
-fn minutes_to_meridian(st: &crate::status::Status) -> Option<f64> {
+pub(crate) fn minutes_to_meridian(st: &crate::status::Status) -> Option<f64> {
     st.mount.as_ref().and_then(|m| m.pointing.as_ref()).and_then(|p| p.minutes_to_meridian)
 }
 
@@ -671,7 +680,7 @@ pub async fn run(engine: Handle, night: Arc<Night>, req: PlanRequest, flat: Flat
     if let Some(m) = &mark { let _ = std::fs::remove_file(m); }
 }
 
-async fn run_plan(engine: Handle, night: Arc<Night>, req: PlanRequest, flat: Flat, reach: Option<Reach>) {
+pub(crate) async fn run_plan(engine: Handle, night: Arc<Night>, req: PlanRequest, flat: Flat, reach: Option<Reach>) {
     let total: u32 = flat.list.iter().filter(|s| !s.disabled).map(|s| s.frames).sum();
     let steps_total = flat.list.len() as u32;
     let mut before = 0u32;
@@ -861,6 +870,12 @@ async fn early(engine: &Handle, night: &Night, req: &PlanRequest, frames: u32, w
 }
 
 fn end(night: &Night, phase: &'static str, frames_done: u32, msg: (String, Option<String>, Option<serde_json::Map<String, serde_json::Value>>)) {
+    if night.hold.load(Ordering::Relaxed) {
+        // a target of a plan run: say how it ended, and leave the phase to the executor
+        *night.outcome.lock().unwrap_or_else(|e| e.into_inner()) = Some((phase, msg.clone()));
+        night.set(|p| { p.frames_done = frames_done; (p.message, p.message_key, p.message_params) = msg; });
+        return;
+    }
     night.set(|p| {
         p.phase = phase;
         p.frames_done = frames_done;

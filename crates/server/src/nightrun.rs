@@ -63,9 +63,43 @@ pub fn begin(night: &Night, req: &PlanRequest, flat: &Flat, st: &crate::status::
     }
 }
 
+/// A plan run begins (`planrun.rs`): its compiled tree is the document, `started` what `run_started` keeps. The run's id; `None` when the box has no
+/// run folder (a test, a box with no disk) or the journal could not be started: the run then goes on without one, as the night runner does.
+pub fn begin_run(night: &Night, doc: &Document, started: Map<String, Value>) -> Option<String> {
+    let d = lock(&night.runs).clone()?;
+    let boot = crate::runrec::boot_now().boot_id;
+    match RunLog::start(RunStore::in_state_dir(&d.state_dir), d.data_dir, doc, started, &boot) {
+        Ok(l) => {
+            let id = l.run_id.clone();
+            *lock(&night.log) = Some(l);
+            Some(id)
+        }
+        Err(e) => {
+            log::warn!("the run's journal could not be started ({e}): this run cannot be resumed after a power cut");
+            None
+        }
+    }
+}
+
+/// A node that is not a step of frames begins (a Go to, a wait).
+pub fn node_begin(night: &Night, node: &str) {
+    if let Some(l) = lock(&night.log).as_mut() {
+        l.node_started(node, None);
+    }
+}
+
+/// The run is over with this journal line and reason (a start that did not go through).
+pub fn finish_as(night: &Night, kind: &str, reason: &str) {
+    if let Some(mut l) = lock(&night.log).take() {
+        l.finish(kind, reason);
+    }
+}
+
 /// A step (or the part of one) begins. Returns its node id.
 pub fn node_started(night: &Night, filter: Option<&str>) -> String {
-    let node = format!("step{}", night.plan_status().map(|p| p.step).unwrap_or(0));
+    let step = night.plan_status().map(|p| p.step).unwrap_or(0);
+    // a plan run names the nodes after the plan's own (`tgt_x.blk_y.expose`); the night runner's own are `stepN`
+    let node = lock(&night.node_ids).get((step as usize).wrapping_sub(1)).cloned().unwrap_or_else(|| format!("step{step}"));
     if let Some(l) = lock(&night.log).as_mut() {
         l.node_started(&node, filter);
     }
