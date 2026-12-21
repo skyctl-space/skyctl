@@ -55,7 +55,10 @@ test.describe('the Sky sheet does not re-render with the status', () => {
     const ticks = frames - f0
     const after = await counts(page)
     expect((after.SkyResults ?? 0)).toBeLessThanOrEqual(2)
-    // each keystroke renders the sheet once, each status message that arrived while typing at most once, and the answer once more: counted, not a fixed slack
-    expect((after.SkySheet ?? 0) - (before.SkySheet ?? 0)).toBeLessThanOrEqual(typed.length + ticks + 2)
+    // Counted, not a fixed slack: one render per keystroke, one per status message that arrived while typing, and the renders the typing itself causes
+    // that are not a keystroke or a tick: the search going to "loading" (1), its answer (1), and the sheet measuring what the results cover (at least 1, the
+    // layout changes when the list opens). Measured at 14 to 15 renders for 11 keystrokes with 1 to 3 messages, so a render per keystroke more (11) would show.
+    const STRUCTURAL = 4
+    expect((after.SkySheet ?? 0) - (before.SkySheet ?? 0)).toBeLessThanOrEqual(typed.length + ticks + STRUCTURAL)
   })
 })
