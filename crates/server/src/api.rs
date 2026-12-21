@@ -305,6 +305,7 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/sky/framing", get(crate::skyapi::framing))
         .route("/api/sky/tonight", get(crate::skytonight::tonight))
         .route("/api/plans", get(crate::planapi::plans_get).post(crate::planapi::plan_post).layer(axum::extract::DefaultBodyLimit::max(crate::plandoc::MAX_FILE_BYTES)))
+        .route("/api/run", post(crate::planrun::start))
         .route("/api/plans/active", put(crate::planapi::active_put).layer(axum::extract::DefaultBodyLimit::max(crate::skystore::MAX_BODY_BYTES)))
         .route("/api/plans/import", post(crate::planapi::plan_import).layer(axum::extract::DefaultBodyLimit::max(crate::plandoc::MAX_FILE_BYTES)))
         .route("/api/plans/:id/targets", post(crate::planapi::targets_post).layer(axum::extract::DefaultBodyLimit::max(crate::skystore::MAX_BODY_BYTES)))

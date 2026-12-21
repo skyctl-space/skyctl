@@ -1185,6 +1185,9 @@ pub struct Status {
     /// What the box found and did after a restart that cut a deep-sky run (`runcheck.rs`); absent when no run was interrupted.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub run_recovery: Option<crate::runcheck::RunRecovery>,
+    /// The plan's run while its executor works (`POST /api/run`, `planrun.rs`): where it is and what it waits for; absent when none ran since the start.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plan_run: Option<crate::planrun::ExecStatus>,
     /// The re-centre loop on a catalogue object (`POST /api/night/recentre`): where it is and the offsets it measured. Set by the HTTP side.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recentre: Option<crate::recentre::RecentreStatus>,
@@ -1286,6 +1289,7 @@ impl Default for Status {
             pairing: None,
             filter_plan: None,
             run_recovery: None,
+            plan_run: None,
             recentre: None,
             star_focus: None,
             wifi: None,

@@ -59,6 +59,7 @@ mod plannight;
 mod plancompile;
 mod planstore;
 mod planapi;
+mod planrun;
 mod runfs;
 mod runstore;
 mod runrec;

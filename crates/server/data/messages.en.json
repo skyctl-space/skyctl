@@ -745,5 +745,21 @@
   "error.guide_camera.gain_range": "the gain must be a number",
   "error.guide_camera.binning_not_offered": "this guide camera does not offer that binning",
   "notice.guide_camera_lost": "The guide camera stopped answering ({e}). The capture goes on; the guide camera is being looked for again.",
-  "notice.guide_camera_back": "The guide camera is back."
+  "notice.guide_camera_back": "The guide camera is back.",
+  "error.run.needs_camera": "no camera is connected: a run needs one",
+  "error.run.mount_parked": "the mount is parked: unpark it first, a run never unparks it by itself",
+  "error.run.nothing_to_run": "the plan has no target with frames to take",
+  "error.run.target_refused": "{target} cannot be run: {why}",
+  "run.cooling": "Cooling the camera to {target_c} degrees, as the plan says",
+  "run.waiting_dark": "Waiting for the dark: the Sun below {sun} degrees",
+  "run.waiting_start_time": "Waiting for the start time of {target}",
+  "run.waiting_target_up": "Waiting for {target} to rise above {alt} degrees",
+  "run.slewing": "Going to {target}",
+  "run.centring": "Centring on {target}",
+  "run.rotating": "Turning the rotator for {target}",
+  "run.focusing": "Focusing on stars for {target}",
+  "run.imaging": "Taking the frames of {target}",
+  "run.finishing": "The plan is over: closing the night",
+  "run.done": "The run is done: {targets} targets",
+  "run.lost_track": "The run lost track of its target and stopped"
 }
