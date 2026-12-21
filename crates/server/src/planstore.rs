@@ -35,6 +35,8 @@ pub enum StoreError {
     NeedsIfMatch,
     Stale,
     Exists,
+    /// A run of this plan is active: the run is the only writer (its id). `409`.
+    Running(String),
     ReadOnly,
     RateLimited,
     TooBig(&'static str, Vec<(&'static str, String)>),
@@ -63,6 +65,8 @@ struct Inner {
     plans: BTreeMap<String, PlanDoc>,
     newer: BTreeSet<String>,
     active: Option<String>,
+    /// plan id -> id of the active run of it. Set by the run that starts (a later pull request), cleared when it ends; memory only (a restart's prologue sets it again).
+    running: BTreeMap<String, String>,
     damaged: Vec<Damaged>,
     writes: VecDeque<Instant>,
 }
@@ -128,7 +132,7 @@ impl PlanStore {
     }
 
     fn new(dir: Option<PathBuf>) -> PlanStore {
-        PlanStore { dir, max_writes_per_second: WRITES_PER_SECOND, inner: Mutex::new(Inner { plans: BTreeMap::new(), newer: BTreeSet::new(), active: None, damaged: vec![], writes: VecDeque::new() }) }
+        PlanStore { dir, max_writes_per_second: WRITES_PER_SECOND, inner: Mutex::new(Inner { plans: BTreeMap::new(), newer: BTreeSet::new(), active: None, running: BTreeMap::new(), damaged: vec![], writes: VecDeque::new() }) }
     }
 
     /// For tests that write more than the limit allows.
@@ -272,7 +276,17 @@ impl PlanStore {
 
     pub fn summaries(&self) -> Vec<Value> {
         let g = self.lock();
-        g.plans.values().map(PlanDoc::summary).chain(g.newer.iter().map(|id| serde_json::json!({ "id": id, "name": null, "rev": null, "read_only": true, "targets": null }))).collect()
+        let run = g.running.clone();
+        g.plans
+            .iter()
+            .map(|(id, d)| {
+                let mut v = d.summary();
+                if let (Some(o), Some(r)) = (v.as_object_mut(), run.get(id)) {
+                    o.insert("running_run_id".into(), serde_json::json!(r));
+                }
+                v
+            })
+            .chain(g.newer.iter().map(|id| serde_json::json!({ "id": id, "name": null, "rev": null, "read_only": true, "targets": null }))).collect()
     }
 
     pub fn active(&self) -> Option<String> {
@@ -282,6 +296,38 @@ impl PlanStore {
     pub fn get(&self, id: &str) -> Option<PlanDoc> {
         let u = parse_uuid(id)?;
         self.lock().plans.get(&u).cloned()
+    }
+
+    /// The id of the active run of this plan, if there is one.
+    pub fn running_run(&self, id: &str) -> Option<String> {
+        let u = parse_uuid(id)?;
+        self.lock().running.get(&u).cloned()
+    }
+
+    /// A run of this plan starts: from now the run is the only writer of it (`replace` and `delete` answer `Running`). One run a plan.
+    pub fn set_running(&self, uuid: &str, run_id: &str) -> Res<()> {
+        let id = parse_uuid(uuid).ok_or(StoreError::NotFound)?;
+        let mut g = self.lock();
+        if !g.plans.contains_key(&id) {
+            return Err(StoreError::NotFound);
+        }
+        match g.running.get(&id) {
+            Some(r) if r != run_id => Err(StoreError::Running(r.clone())),
+            _ => {
+                g.running.insert(id, run_id.to_string());
+                Ok(())
+            }
+        }
+    }
+
+    /// The run ended (or was discarded): the plan can be written again. Only the run that set it clears it.
+    pub fn clear_running(&self, uuid: &str, run_id: &str) {
+        if let Some(id) = parse_uuid(uuid) {
+            let mut g = self.lock();
+            if g.running.get(&id).is_some_and(|r| r == run_id) {
+                g.running.remove(&id);
+            }
+        }
     }
 
     pub fn is_newer(&self, id: &str) -> bool {
@@ -321,11 +367,26 @@ impl PlanStore {
     }
 
     /// Replaces a plan's name, night, form and the fields it does not know. `If-Match` is the revision read.
-    pub fn replace(&self, uuid: &str, name: &str, night: Option<String>, mut form: crate::plandoc::Form, mut extra: Map<String, Value>, if_match: Option<u64>) -> Res<PlanDoc> {
+    pub fn replace(&self, uuid: &str, name: &str, night: Option<String>, form: crate::plandoc::Form, extra: Map<String, Value>, if_match: Option<u64>) -> Res<PlanDoc> {
+        self.replace_as(uuid, None, name, night, form, extra, if_match)
+    }
+
+    /// The write of a run of the plan (`POST /api/run/{id}/edit`, a later pull request): the same as `replace`, allowed only to the run that holds the plan.
+    pub fn replace_by_run(&self, uuid: &str, run_id: &str, name: &str, night: Option<String>, form: crate::plandoc::Form, extra: Map<String, Value>, if_match: Option<u64>) -> Res<PlanDoc> {
+        self.replace_as(uuid, Some(run_id), name, night, form, extra, if_match)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn replace_as(&self, uuid: &str, by_run: Option<&str>, name: &str, night: Option<String>, mut form: crate::plandoc::Form, mut extra: Map<String, Value>, if_match: Option<u64>) -> Res<PlanDoc> {
         let id = parse_uuid(uuid).ok_or(StoreError::NotFound)?;
         let mut g = self.lock();
         if g.newer.contains(&id) {
             return Err(StoreError::ReadOnly);
+        }
+        match (g.running.get(&id), by_run) {
+            (Some(r), by) if by != Some(r.as_str()) => return Err(StoreError::Running(r.clone())),
+            (None, Some(_)) => return Err(StoreError::NotFound),
+            _ => {}
         }
         let Some(cur) = g.plans.get(&id).cloned() else { return Err(StoreError::NotFound) };
         let name = crate::plandoc::clean_name(name)?;
@@ -352,6 +413,9 @@ impl PlanStore {
         let mut g = self.lock();
         if g.newer.contains(&id) {
             return Err(StoreError::ReadOnly);
+        }
+        if let Some(r) = g.running.get(&id) {
+            return Err(StoreError::Running(r.clone()));
         }
         let Some(cur) = g.plans.get(&id).cloned() else { return Err(StoreError::NotFound) };
         let Some(m) = if_match else { return Err(StoreError::NeedsIfMatch) };

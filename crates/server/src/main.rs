@@ -55,6 +55,7 @@ mod seqplan;
 mod crashpoints;
 mod rundoc;
 mod plandoc;
+mod plannight;
 mod plancompile;
 mod planstore;
 mod planapi;

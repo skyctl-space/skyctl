@@ -107,7 +107,7 @@ pub fn compile(form: &Form, name: &str, revision: u64) -> Document {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::plandoc::tests::{object, sample_form};
     use crate::plandoc::*;
