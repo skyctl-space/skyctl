@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { explainStatus, Status, StorageInfo } from './api'
 import { Saved, sizeText } from './saved'
-import { t as tx } from './i18n'
+import { t as tx, tr } from './i18n'
 import { listText, wordText } from './calline'
 import { noun, profileOf } from './profile'
 import { offFraming } from './flipTimeline'
@@ -90,6 +90,13 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
   else if (status.sun_held) out.push({ id: 'sun.held', sig: 'held', severity: 'warn', text: tx(who === 'sun' ? 'messages.target_hidden_or_unclear_cloud_sun' : who === 'moon' ? 'messages.target_hidden_or_unclear_cloud_moon' : who === 'planet' ? 'messages.target_hidden_or_unclear_cloud_planet' : 'messages.target_hidden_or_unclear_cloud_other') })
   if (status.mount && status.auto_flip?.message && status.auto_flip.stage !== 'off') out.push({ id: 'flip.plan', sig: status.auto_flip.stage, severity: 'warn', ...(status.auto_flip.stage === 'late' ? { text: tx('messages.flip_late'), detail: status.auto_flip.message } : { text: status.auto_flip.message }) }) // the stage, not the text: the text counts seconds and minutes, and a dismissal must hold
 
+  // a run from a plan goes: said on every screen while it does (the headline is the box's own text, in its key)
+  const pr = status.plan_run
+  if (pr && !['done', 'ended', 'stopped'].includes(pr.state)) {
+    out.push(pr.state === 'failed'
+      ? { id: 'planrun', sig: `failed|${pr.run_id ?? ''}`, severity: 'bad', text: tr(pr.message_key, pr.message_params ?? null, pr.message) }
+      : { id: 'planrun', sig: 'going', severity: 'info', fixed: true, text: tx('plan.run.status_bar', { plan: pr.plan_name, n: pr.target_index, total: pr.targets_total, state: tr(pr.message_key, pr.message_params ?? null, pr.message) }) })
+  }
   if (saved) out.push({ id: 'recording.saved', sig: saved.file, severity: saved.early ? 'warn' : 'info', text: tx(saved.size != null ? (saved.early ? 'messages.saved_size_early' : 'messages.saved_size') : (saved.early ? 'messages.saved_early' : 'messages.saved'), { name: saved.name, size: saved.size != null ? sizeText(saved.size) : '' }), action: { label: tx('messages.open_in_files'), go: 'files', path: saved.dir } })
   if (storage) {
     if (!storage.available) out.push({ id: 'drive.missing', sig: `${storage.label}|${storage.problem ?? ''}`, severity: 'bad', text: storage.problem ? tx('messages.drive_not_available_problem', { problem: storage.problem }) : tx('messages.drive_not_available'), action: { label: tx('messages.change'), go: 'storage' } })

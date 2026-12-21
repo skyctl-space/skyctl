@@ -42,6 +42,14 @@ export type StarSize =
   | { measured: true; stars: number; clipped: number; hfr_px: number; fwhm_px: number; hfr_arcsec?: number; fwhm_arcsec?: number; picture_seq: number }
   | { measured: false; stars: 0; clipped: number; reason: 'no_stars' | 'all_clipped'; message: string; message_key: string; picture_seq: number }
 
+export interface PlanRunStatus {
+  run_id: string | null; plan_id: string; plan_name: string
+  state: 'starting' | 'cooling' | 'waiting' | 'slewing' | 'centring' | 'rotating' | 'focusing' | 'imaging' | 'flipping' | 'finishing' | 'done' | 'ended' | 'stopped' | 'failed'
+  target_index: number; targets_total: number; target_id: string | null; target_name: string | null
+  waiting_for?: 'dark' | 'start_time' | 'target_up'; waiting_until_unix?: number
+  message: string; message_key?: string; message_params?: Record<string, string>; started_unix: number; ended_unix: number | null
+}
+
 export interface Status {
   /** The deep-sky preview screen is switched on for review (`SKYCTL_DEEPSKY=1`); absent otherwise. */
   deepsky?: boolean
@@ -155,6 +163,8 @@ export interface Status {
   star_focus?: { phase: 'running' | 'done' | 'stopped' | 'failed'; message: string; message_key?: string; message_params?: Record<string, string>; points: [number, number, number][]; planned: number; pass: number; passes: number; best: number | null; best_hfr_px: number | null; started_unix: number; ended_unix: number | null } | null
   /** Downloads from the file manager that run or wait; `throttled`: a capture slows them (absent when none). */
   downloads?: { active: number; waiting: number; throttled: boolean }
+  /** The executor of a run started from a plan (`POST /api/run`, S6): where it is, what it waits for and until when (the box's clock). `done`, `ended`, `stopped` and `failed` are its last states. */
+  plan_run?: PlanRunStatus | null
   filter_plan?: { phase: 'running' | 'done' | 'stopped' | 'ended' | 'failed'; message: string; message_key?: string; message_params?: Record<string, string>; step: number; steps_total: number; round: number; rounds: number; filter: string | null; frames_done: number; frames_total: number; started_unix: number; ended_unix: number | null; ends_at_unix?: number | null; flip?: NightFlip | null; dither?: NightDither | null } | null
   /** USB trouble that was seen (never predicted): absent until a camera drop or a lost drive happened. */
   usb_trouble?: UsbTrouble | null

@@ -5,6 +5,8 @@ import { useExposureProgress } from '../../components/LongExposure'
 import { endsText, ErrorLine, useAction } from '../../components/ui'
 import { t, tr } from '../../i18n'
 import type { PanelCtx } from '../../shell/types'
+import { PlanStart } from '../plan/PlanStart'
+import { activeRun, endedRun, runHeadline, stopPlanRun, useRunSync, waitingLine } from '../plan/run'
 import { useStart } from './model'
 import { exposureOf, span } from './store'
 
@@ -14,6 +16,8 @@ function runSentence(status: PanelCtx['status'], progress: ReturnType<typeof use
   const fp = status?.filter_plan?.phase === 'running' ? status.filter_plan : null
   const paused = !!cap?.paused
   const running = (!!cap && cap.state !== 'idle') || !!fp
+  const pr = activeRun(status ?? null)
+  if (pr) return runHeadline(pr)
   if (fp) return t('deepsky.plan_running', { step: fp.step, steps: fp.steps_total, filter: fp.filter ?? t('deepsky.plan_no_filter'), done: fp.frames_done, total: fp.frames_total })
   if (cap && (running || paused)) {
     const done = cap.total ? t('deepsky.run_frames', { done: cap.done, total: cap.total }) : t('deepsky.run_count', { done: cap.done })
@@ -66,14 +70,16 @@ export function RunState({ c }: { c: PanelCtx }) {
   const [asking, setAsking] = useState<'abort' | 'pause' | null>(null)
   useAskTimeout(asking, () => setAsking(null))
   const fp = status?.filter_plan?.phase === 'running' ? status.filter_plan : null
-  const running = (!!cap && cap.state !== 'idle') || !!fp
+  const planRun = activeRun(status)
+  const running = (!!cap && cap.state !== 'idle') || !!fp || !!planRun
+  useRunSync(status)
   // a paused run is idle on the box, which keeps what is left of it
   const paused = !!cap?.paused
   useEffect(() => { if (!running) setAsking(null) }, [running])
   const exp = exposureOf(status)
   // the phone's Glance card carries Stop motion and Pause run; the others are on its Run screen (contract C.3)
   const all = !c.phone || c.screen === 'run'
-  const stop = () => { setAsking(null); void act.run(() => api('POST', fp ? '/night/plan/stop' : '/capture/stop')) }
+  const stop = () => { setAsking(null); void act.run(() => (fp || planRun ? stopPlanRun() : api('POST', '/capture/stop'))) }
   const pause = () => { setAsking(null); void act.run(() => api('POST', paused ? '/capture/resume' : '/capture/pause')) }
   // pausing cuts the exposure that is running off: it asks when that is worth asking about (contract A.4)
   const spoils = !paused && !!exp && exp.value >= 10e6
@@ -85,6 +91,14 @@ export function RunState({ c }: { c: PanelCtx }) {
   return (
     <div className="runstate" data-testid="ds-run">
       <p className="ds-run-text" role="status">{sentence}</p>
+      {planRun && (
+        <div className="plan-run-state" data-testid="plan-run" data-state={planRun.state}>
+          <p className="hint-text" data-testid="plan-run-target">{t('plan.run.target_of', { n: planRun.target_index, total: planRun.targets_total, target: planRun.target_name ?? '' })}</p>
+          {fp && <p className="hint-text" data-testid="plan-run-frames">{t('deepsky.plan_running', { step: fp.step, steps: fp.steps_total, filter: fp.filter ?? t('deepsky.plan_no_filter'), done: fp.frames_done, total: fp.frames_total })}</p>}
+          {waitingLine(planRun, status?.server_time_unix_ms) && <p className="hint-text" data-testid="plan-run-next">{waitingLine(planRun, status?.server_time_unix_ms)}</p>}
+        </div>
+      )}
+      {!planRun && endedRun(status)?.state === 'failed' && <p className="hint-text" role="status" data-testid="plan-run-failed">{runHeadline(endedRun(status)!)}</p>}
       {status?.filter_plan && !fp && status.filter_plan.phase !== 'stopped' && <p className="hint-text" role="status" data-testid="ds-plan-end">{tr(status.filter_plan.message_key, status.filter_plan.message_params, status.filter_plan.message)}</p>}
       {status?.filter_plan?.flip && status.filter_plan.flip.stages.length > 0 && (
         <ol className="hint-text" data-testid="ds-flip-timeline" aria-label={t('deepsky.flip_timeline')}>
@@ -93,8 +107,10 @@ export function RunState({ c }: { c: PanelCtx }) {
       )}
       {status?.filter_plan?.flip?.phase === 'not_armed' && <p className="hint-text" role="status" data-testid="ds-flip-not-armed">{t('deepsky.flip_not_armed')}</p>}
       {status?.filter_plan?.dither && <p className="hint-text" role="status" data-testid="ds-dither-state">{tr(status.filter_plan.dither.message_key, status.filter_plan.dither.message_params, status.filter_plan.dither.message)}</p>}
+      <PlanStart c={c} />
       {!c.phone && !running && !paused && (
         <>
+          <p className="hint-text">{t('plan.run.by_hand')}</p>
           <p className="hint-text">{exp ? t('deepsky.total', { frames, each: span(exp.value / 1e6), total: span((frames * exp.value) / 1e6) }) : null}</p>
           <button type="button" className="primary rescue minor" data-testid="ds-start" disabled={!!why || starting} aria-describedby={why ? 'ds-start-why' : undefined} onClick={() => void start()}>{t('deepsky.start', { count: frames })}</button>
           {why && <p className="hint-text" id="ds-start-why" data-why="">{why}</p>}
