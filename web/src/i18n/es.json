@@ -5727,5 +5727,15 @@
   "deepsky.logs.hide_site": "Ocultar las coordenadas del sitio",
   "deepsky.logs.site_hidden": "Las coordenadas del sitio están ocultas en las respuestas (una captura mostraría dónde estás).",
   "deepsky.logs.site_shown": "Las coordenadas del sitio se muestran en las respuestas.",
-  "deepsky.abort_idle": "Nada en marcha"
+  "deepsky.abort_idle": "Nada en marcha",
+  "srv.error.guide.source_not_built": "esa fuente de guiado aún no existe: la cámara de guiado es la única por ahora",
+  "srv.error.guide.already_running": "el guiador de estrellas ya está en marcha",
+  "srv.error.guide.no_guide_camera": "no hay cámara de guiado conectada: conecte una en Dispositivos, o la sesión sigue sin guiado",
+  "srv.error.guide.calibrate_first": "el guiador de estrellas no tiene calibración: calíbrelo primero",
+  "srv.error.guide.disconnect_while_guiding": "la cámara de guiado no se puede desconectar mientras el guiador de estrellas está en marcha: detenga primero el guiado",
+  "srv.error.guide.binning_while_guiding": "el binning de la cámara de guiado no puede cambiar mientras el guiador de estrellas está en marcha: detenga primero el guiado",
+  "srv.notice.guide.no_star": "El guiador de estrellas no encontró ninguna estrella en las imágenes de la cámara de guiado en 30 segundos y se detuvo. Compruebe el enfoque y la exposición.",
+  "srv.notice.guide.stars_lost": "El guiado perdió sus estrellas: las imágenes se marcan sin guiado.",
+  "srv.notice.guide.stars_back": "El guiado volvió a encontrar sus estrellas.",
+  "srv.notice.guide.diverged": "El guiador de estrellas se detuvo: el error seguía creciendo. Puede que la calibración ya no sirva (tras un volteo o una cámara girada): calibre de nuevo."
 }

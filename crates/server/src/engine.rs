@@ -63,6 +63,7 @@ mod camera;
 mod camera_port;
 mod camera_thread;
 mod guide_camera;
+mod star_guide;
 mod inbox;
 mod focus;
 mod publish;
@@ -127,6 +128,7 @@ pub struct Engine {
     solve: SolveUnit,
     guide: GuideUnit,
     guide_cam: guide_camera::GuideCamUnit,
+    star: star_guide::StarGuideUnit,
     goto: GotoUnit,
     park: ParkUnit,
     flip: FlipUnit,
@@ -170,6 +172,7 @@ impl Engine {
             self.cam.camera.housekeeping(); // the driver's small regular chores (the QHY cooler's once-a-second call)
             self.poll_rotator();
             self.step_guide_camera();
+            self.step_star_guide();
             self.poll_cover();
             self.step_autofocus();
             self.step_rehearsal();
@@ -463,6 +466,10 @@ impl Engine {
             Command::GuideCameraList => self.cmd_guide_camera_list(),
             Command::GuideCameraConnect { driver, id } => self.cmd_guide_camera_connect(driver, id),
             Command::GuideCameraDisconnect => self.cmd_guide_camera_disconnect(),
+            Command::StarGuideStart { source } => self.cmd_star_guide_start(source),
+            Command::StarGuideStop => self.cmd_star_guide_stop(),
+            #[cfg(test)]
+            Command::TestStarCalibration(c) => self.cmd_test_star_calibration(c),
             Command::GuideCameraSettings { exposure_s, gain, binning, focal_mm, pixel_um } => self.cmd_guide_camera_settings(exposure_s, gain, binning, focal_mm, pixel_um),
             Command::SimGuideCameraDrop => self.cmd_sim_guide_camera_drop(),
             Command::ListFilterWheels => self.cmd_list_filter_wheels(),

@@ -1,0 +1,414 @@
+//! The star guider in the engine (ADR 0083, slice G5 of docs/project/deep-sky/guiding-sources.md): guide camera source.
+//!
+//! The pure core is in `skyctl_tracking` (`starguide`: the finder, the tracker with its secondaries and the correction law; `starwatch`: the lost
+//! and trend rules). This file is the wiring and nothing else: a guide frame (`on_guide_frame` hands it over, the ONLY place guide frames are seen)
+//! becomes a measurement, a measurement becomes pulses through the one pulse path every guider uses (`Mount::guide_for`, the stop after the pulse, the
+//! `Pulse` record that the stop confirmation and the pad lease read, [ADR 0030](../../../../docs/adr/0030-confirm-our-own-stops-never-interfere.md)),
+//! and the loop is stopped by the same `stop_guiding_quietly` as the solar guider, so a Stop motion, a Go to, a tracking switched off, a mount that
+//! drops and a shutdown all end it with the pulse in flight cut short.
+//!
+//! It is NOT the solar guider and shares none of its state (`GuideState` stays `Off` while this runs; each refuses the other). The `GuideAlgorithm`
+//! trait is solar-shaped (a position in, a speed command out, run until a stop) and is not implemented here: the star guider's output is a pulse
+//! length per axis, so the pulse is planned here (`plan_pulses`) and ended by `step_star_guide`.
+//!
+//! Never acts on a single measurement: a correction needs two clean measured frames in a row, a frame whose exposure began before the last pulse
+//! ended (plus the settle) is read but never acted on, an offset beyond a quarter of the frame is not believed, and a frame with a mass jump or a
+//! low signal is read but not acted on. Lost stars keep the loop reading (nothing is moved, the status says `unguided`); a guide camera that drops
+//! stops the pulses and waits for it, and guiding starts again by itself when it is back (error-handling.md, Q2).
+
+use super::*;
+use skyctl_tracking::starguide::{GuideParams as StarParams, StarCalibration, StarGuide, StarTracker, TrackParams};
+use skyctl_tracking::starwatch::{FrameObs, GuideEventKind, StarWatch, WatchParams};
+use std::collections::VecDeque;
+
+/// The guide speed of a star pulse, in multiples of the sidereal rate (the calibration is measured at the same speed, G6).
+pub(super) const STAR_GUIDE_SPEED: f64 = 0.5;
+/// Measured, clean frames in a row before the first pulse (and again after the stars were lost).
+const CONFIRM_FRAMES: u32 = 2;
+/// How long the picture settles after a pulse before a frame is believed again.
+const SETTLE_AFTER_PULSE: Duration = Duration::from_millis(300);
+/// An offset beyond this fraction of the frame's short side is not believed.
+const MAX_JUMP_FRACTION: f64 = 0.25;
+/// Looking for the first stars gives up after this long.
+const SELECT_GIVE_UP: Duration = Duration::from_secs(30);
+/// Lost stars are looked for again over the whole frame after this long.
+const RESELECT_AFTER: Duration = Duration::from_secs(30);
+/// Frames in the error window the RMS is taken over.
+const RMS_WINDOW: usize = 100;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum StarPhase {
+    Off,
+    /// Looking for stars in the guide frames.
+    Selecting,
+    Guiding,
+    /// The guide camera dropped: nothing is moved; it is looked for, and guiding starts again when it is back.
+    WaitingCamera,
+}
+
+/// One part of a pulse: both axes (a zero speed is no move) for a length of time.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct PulseSeg {
+    pub a1: f64,
+    pub a2: f64,
+    pub dur: Duration,
+}
+
+/// The parts of a pulse of `ra_ms` and `dec_ms` (signed: positive is axis 1 and axis 2 positive). Both axes start together; the shorter ends first and
+/// the longer goes on alone, so the two never wait for each other. Pulses under `MIN_SEG` are not sent.
+pub(super) fn plan_pulses(ra_ms: f64, dec_ms: f64, speed: f64) -> Vec<PulseSeg> {
+    const MIN_SEG: f64 = 20.0;
+    let (da, db) = (ra_ms.abs(), dec_ms.abs());
+    let (sa, sb) = (ra_ms.signum() * speed, dec_ms.signum() * speed);
+    let ms = |m: f64| Duration::from_secs_f64(m / 1000.0);
+    let mut out = vec![];
+    if da < MIN_SEG && db < MIN_SEG { return out; }
+    if da < MIN_SEG { out.push(PulseSeg { a1: 0.0, a2: sb, dur: ms(db) }); return out; }
+    if db < MIN_SEG { out.push(PulseSeg { a1: sa, a2: 0.0, dur: ms(da) }); return out; }
+    let common = da.min(db);
+    out.push(PulseSeg { a1: sa, a2: sb, dur: ms(common) });
+    let rest = da.max(db) - common;
+    if rest >= MIN_SEG { out.push(if da > db { PulseSeg { a1: sa, a2: 0.0, dur: ms(rest) } } else { PulseSeg { a1: 0.0, a2: sb, dur: ms(rest) } }); }
+    out
+}
+
+pub(super) struct StarGuideUnit {
+    pub(super) phase: StarPhase,
+    /// The calibration in use (G6 makes it; until then a test puts one here).
+    pub(super) cal: Option<StarCalibration>,
+    tracker: Option<StarTracker>,
+    guide: Option<StarGuide>,
+    watch: StarWatch,
+    t0: Instant,
+    selecting_since: Instant,
+    lost_since: Option<Instant>,
+    /// The parts of the pulse being sent, and when the one running ends.
+    segs: VecDeque<PulseSeg>,
+    seg_end: Option<Instant>,
+    /// When the last pulse ended: frames whose exposure began before it (plus the settle) are not acted on.
+    pulse_end: Instant,
+    confirmed: u32,
+    errors: VecDeque<(f64, f64)>,
+    frames: u64,
+    measured: u64,
+    pulses: u32,
+    last_error: Option<f64>,
+    last_snr: Option<f64>,
+    stars: u32,
+}
+
+impl StarGuideUnit {
+    pub(super) fn new() -> Self {
+        let now = Instant::now();
+        StarGuideUnit {
+            phase: StarPhase::Off, cal: None, tracker: None, guide: None, watch: StarWatch::new(WatchParams::guide_camera()), t0: now, selecting_since: now, lost_since: None,
+            segs: VecDeque::new(), seg_end: None, pulse_end: now, confirmed: 0, errors: VecDeque::new(), frames: 0, measured: 0, pulses: 0, last_error: None, last_snr: None, stars: 0,
+        }
+    }
+
+    /// It runs, or waits for its camera (what refuses a disconnection and the solar guider).
+    pub(super) fn active(&self) -> bool { self.phase != StarPhase::Off }
+
+    fn reset(&mut self, now: Instant) {
+        let cal = self.cal;
+        *self = StarGuideUnit::new();
+        self.cal = cal;
+        self.t0 = now;
+        self.selecting_since = now;
+        self.pulse_end = now;
+    }
+
+    /// The time the engine's loop must wake for: the end of the pulse running.
+    pub(super) fn wake_in(&self, now: Instant) -> Option<Duration> {
+        self.seg_end.map(|e| e.saturating_duration_since(now))
+    }
+
+    fn rms(&self) -> Option<(f64, f64, f64)> {
+        if self.errors.is_empty() { return None; }
+        let n = self.errors.len() as f64;
+        let (ra, dec) = self.errors.iter().fold((0.0, 0.0), |a, e| (a.0 + e.0 * e.0, a.1 + e.1 * e.1));
+        let (ra, dec) = ((ra / n).sqrt(), (dec / n).sqrt());
+        Some(((ra * ra + dec * dec).sqrt(), ra, dec))
+    }
+}
+
+/// A frame's samples as 16-bit numbers (a guide camera is mono; an 8-bit one is scaled up).
+fn samples(f: &Frame) -> Vec<u16> {
+    match f.format {
+        skyctl_core::PixelFormat::Mono16 => f.data.chunks_exact(2).map(|b| u16::from_le_bytes([b[0], b[1]])).collect(),
+        skyctl_core::PixelFormat::Mono8 => f.data.iter().map(|&v| v as u16 * 257).collect(),
+    }
+}
+
+impl Engine {
+    pub(super) fn cmd_star_guide_start(&mut self, source: Option<String>) -> Reply {
+        if !matches!(source.as_deref(), None | Some("guide_camera")) { return Err(crate::msg::keyed("error.guide.source_not_built", &[])); }
+        if self.star.active() { return Err(crate::msg::keyed("error.guide.already_running", &[])); }
+        if self.guide_cam.open.is_none() {
+            self.event("guide_source_unusable", json!({ "reason": "no_guide_camera" }));
+            return Err(crate::msg::keyed("error.guide.no_guide_camera", &[]));
+        }
+        self.require_not_parked()?;
+        if !self.mnt.mount.connected() { return Err(crate::msg::keyed("error.no_mount_connected", &[])); }
+        if !self.mnt.tracking { return Err(crate::msg::keyed("error.enable_the_mount_s_sky_tracking", &[])); }
+        if !matches!(self.guide.state, GuideState::Off) { return Err(crate::msg::keyed("error.already_calibrating_guiding", &[])); }
+        let cal = self.star.cal.ok_or_else(|| crate::msg::keyed("error.guide.calibrate_first", &[]))?;
+        let now = self.now();
+        self.star.reset(now);
+        self.star.guide = Some(StarGuide::new(cal, StarParams::default()));
+        self.star.phase = StarPhase::Selecting;
+        self.event("guide_started", json!({ "source": "guide_camera" }));
+        self.refresh_star_status();
+        self.publish();
+        Ok(json!({}))
+    }
+
+    pub(super) fn cmd_star_guide_stop(&mut self) -> Reply {
+        self.star_stop("stopped");
+        self.publish();
+        Ok(json!({}))
+    }
+
+    /// Ends the star guider: the pulse in flight is cut short (and confirmed as any stop of ours), nothing is left running. Quiet when it is off.
+    pub(super) fn star_stop(&mut self, why: &str) {
+        if !self.star.active() { return; }
+        let ran = self.star.seg_end.is_some();
+        self.star.segs.clear();
+        self.star.seg_end = None;
+        if ran {
+            if let Some(mut m) = self.mnt.mount.port() { let _ = m.guide(RadPerSec(0.0), RadPerSec(0.0)); }
+            self.end_pulse();
+        }
+        self.event("guide_stopped", json!({ "why": why, "pulses": self.star.pulses, "rms_px": self.star.rms().map(|r| r.0) }));
+        let cal = self.star.cal;
+        self.star = StarGuideUnit::new();
+        self.star.cal = cal;
+        self.out.status.guide = None;
+        if let Some(o) = self.out.status.guide_camera.as_mut() { o.stars = None; }
+    }
+
+    /// The guide camera dropped (`guide_camera_lost` has told it): no pulse goes on, and the guider waits for the camera.
+    pub(super) fn star_camera_lost(&mut self) {
+        if !self.star.active() { return; }
+        let ran = self.star.seg_end.is_some();
+        self.star.segs.clear();
+        self.star.seg_end = None;
+        if ran {
+            if let Some(mut m) = self.mnt.mount.port() { let _ = m.guide(RadPerSec(0.0), RadPerSec(0.0)); }
+            self.end_pulse();
+        }
+        self.star.phase = StarPhase::WaitingCamera;
+        self.star.tracker = None;
+        self.refresh_star_status();
+    }
+
+    /// The guide camera is open again: a guider that was waiting looks for its stars again (the lock position is new, so nothing jumps).
+    pub(super) fn star_camera_back(&mut self) {
+        if self.star.phase != StarPhase::WaitingCamera { return; }
+        let now = self.now();
+        let cal = self.star.cal;
+        let pulses = self.star.pulses;
+        self.star.reset(now);
+        self.star.cal = cal;
+        self.star.pulses = pulses;
+        if let Some(c) = cal { self.star.guide = Some(StarGuide::new(c, StarParams::default())); }
+        self.star.phase = StarPhase::Selecting;
+        self.event("guide_resumed", json!({ "why": "guide_camera_back" }));
+        self.refresh_star_status();
+    }
+
+    /// The end of the part of a pulse that runs, and the next part or the stop. Called every turn of the loop.
+    pub(super) fn step_star_guide(&mut self) {
+        let Some(end) = self.star.seg_end else { return };
+        let now = self.now();
+        if now < end { return; }
+        if let Some(seg) = self.star.segs.pop_front() {
+            self.star_send(seg);
+            return;
+        }
+        // the last part is over: stop (the same stop every guider sends) and let the picture settle
+        self.star.seg_end = None;
+        self.star.pulse_end = now;
+        self.guide.pulse.command(true, now);
+        let r = match self.mnt.mount.port() { Some(mut m) => m.guide(RadPerSec(0.0), RadPerSec(0.0)).map_err(s), None => Err(crate::msg::keyed("error.mount_disconnected", &[])) };
+        if let Err(e) = r { self.star_failed(&format!("guiding stopped: {e}")); }
+    }
+
+    fn star_send(&mut self, seg: PulseSeg) {
+        let now = self.now();
+        self.guide.pulse.command(false, now);
+        let r = match self.mnt.mount.port() {
+            Some(mut m) => m.guide_for(RadPerSec(seg.a1 * SIDEREAL_RATE.0), RadPerSec(seg.a2 * SIDEREAL_RATE.0), seg.dur).map_err(s),
+            None => Err(crate::msg::keyed("error.mount_disconnected", &[])),
+        };
+        match r {
+            Ok(()) => self.star.seg_end = Some(now + seg.dur),
+            Err(e) => self.star_failed(&format!("guiding stopped: {e}")),
+        }
+    }
+
+    fn star_failed(&mut self, msg: &str) {
+        log::warn!("{msg}");
+        self.out.status.error = Some(msg.to_string());
+        // a stop is still sent (the mount refused one command, not necessarily the next): `star_stop` sends it while a part is marked running
+        self.star_stop("mount_refused");
+    }
+
+    /// One frame of the guide camera. Called by `on_guide_frame`, which has already counted it and made the picture.
+    pub(super) fn star_on_frame(&mut self, frame: &Frame) {
+        if !matches!(self.star.phase, StarPhase::Selecting | StarPhase::Guiding) { return; }
+        if !self.mnt.mount.connected() { return self.star_stop("mount_gone"); }
+        if !self.mnt.tracking { return self.star_stop("tracking_off"); }
+        let now = self.now();
+        let (w, h) = (frame.width as usize, frame.height as usize);
+        let data = samples(frame);
+        self.star.frames += 1;
+        match self.star.phase {
+            StarPhase::Selecting => {
+                match StarTracker::lock_on(w, h, &data, TrackParams::default()) {
+                    Some(t) => {
+                        let n = t.star_count();
+                        self.star.tracker = Some(t);
+                        self.star.phase = StarPhase::Guiding;
+                        self.star.confirmed = 0;
+                        self.star.stars = n as u32;
+                        self.event("guide_stars_selected", json!({ "stars": n }));
+                    }
+                    None if now.saturating_duration_since(self.star.selecting_since) >= SELECT_GIVE_UP => {
+                        self.event("guide_source_unusable", json!({ "reason": "no_star_in_frames" }));
+                        self.notice_key("warning", "notice.guide.no_star", &[]);
+                        self.star_stop("no_star");
+                    }
+                    None => {}
+                }
+            }
+            StarPhase::Guiding => self.star_measure(now, w, h, &data),
+            _ => {}
+        }
+        self.refresh_star_status();
+    }
+
+    fn star_measure(&mut self, now: Instant, w: usize, h: usize, data: &[u16]) {
+        let t = now.saturating_duration_since(self.star.t0).as_secs_f64();
+        let exposure = Duration::from_secs_f64(self.guide_exposure_s());
+        let m = match self.star.tracker.as_mut() { Some(tr) => tr.measure(w, h, data), None => return };
+        let obs = FrameObs::from_measurement(t, &m);
+        for ev in self.star.watch.feed(&obs) {
+            let key = ev.kind.key();
+            let detail = json!({ "value": ev.value, "limit": ev.limit, "stars": ev.stars });
+            self.event(key, detail);
+            match ev.kind {
+                GuideEventKind::StarsLost => self.notice_key("warning", "notice.guide.stars_lost", &[]),
+                GuideEventKind::StarsBack => self.notice_key("info", "notice.guide.stars_back", &[]),
+                GuideEventKind::Diverging => {
+                    self.notice_key("warning", "notice.guide.diverged", &[]);
+                    return self.star_stop("diverged");
+                }
+                _ => {}
+            }
+        }
+        self.star.stars = m.used as u32;
+        self.star.last_snr = Some(m.snr).filter(|_| m.offset.is_some());
+        let Some(off) = m.offset else {
+            self.star.confirmed = 0;
+            self.star.last_error = None;
+            let since = *self.star.lost_since.get_or_insert(now);
+            if self.star.watch.is_lost() && now.saturating_duration_since(since) >= RESELECT_AFTER {
+                self.star.lost_since = Some(now);
+                if let Some(t) = StarTracker::lock_on(w, h, data, TrackParams::default()) {
+                    self.event("guide_stars_reselected", json!({ "stars": t.star_count() }));
+                    self.star.tracker = Some(t);
+                }
+            }
+            return;
+        };
+        self.star.lost_since = None;
+        self.star.measured += 1;
+        self.star.last_error = Some(off.len());
+        let cal = match self.star.guide.as_ref() { Some(g) => g.cal, None => return };
+        let (ra_err, dec_err) = cal.to_axes(off);
+        self.star.errors.push_back((ra_err, dec_err));
+        while self.star.errors.len() > RMS_WINDOW { self.star.errors.pop_front(); }
+        // a frame whose exposure began before the last pulse ended (and settled) shows the pulse itself: read, never acted on
+        let started = now.checked_sub(exposure).unwrap_or(now);
+        let clean = self.star.seg_end.is_none() && started >= self.star.pulse_end + SETTLE_AFTER_PULSE;
+        if !clean { return; }
+        self.star.confirmed += 1;
+        let believable = off.len() <= MAX_JUMP_FRACTION * w.min(h) as f64 && !m.quality.mass_jump && !m.quality.low_snr;
+        if self.star.confirmed < CONFIRM_FRAMES || !believable { return; }
+        if self.guide.pulse.running() || self.guide.pulse.settling(now) { return; }
+        let dec_deg = self.mnt.pointing.map(|((_, d), _)| d).unwrap_or(cal.dec_deg);
+        let step = match self.star.guide.as_mut() { Some(g) => g.step(off, dec_deg), None => return };
+        let segs = plan_pulses(step.ra_ms, step.dec_ms, STAR_GUIDE_SPEED);
+        if segs.is_empty() { return; }
+        self.star.pulses += 1;
+        self.star.segs = segs.into();
+        if let Some(first) = self.star.segs.pop_front() { self.star_send(first); }
+    }
+
+    pub(super) fn refresh_star_status(&mut self) {
+        if !self.star.active() { self.out.status.guide = None; return; }
+        let scale = self.out.status.guide_camera.as_ref().and_then(|g| g.scale_arcsec_px);
+        let rms = self.star.rms();
+        let lost = self.star.watch.is_lost();
+        let state = match self.star.phase {
+            StarPhase::Selecting => "selecting",
+            StarPhase::WaitingCamera => "waiting_camera",
+            _ if lost => "lost",
+            _ => "guiding",
+        };
+        let (lock, marks) = match self.star.tracker.as_ref() {
+            Some(t) => (Some((t.lock().x, t.lock().y)), t.references().iter().map(|p| (p.x, p.y)).collect()),
+            None => (None, vec![]),
+        };
+        let tracked = self.star.tracker.as_ref().map_or(0, |t| t.star_count() as u32);
+        self.out.status.guide = Some(StarGuideStatus {
+            state, source: "guide_camera", stars: self.star.stars, tracked, lost, unguided: lost || self.star.phase != StarPhase::Guiding,
+            error_px: self.star.last_error, rms_px: rms.map(|r| r.0), rms_ra_px: rms.map(|r| r.1), rms_dec_px: rms.map(|r| r.2),
+            rms_arcsec: rms.zip(scale).map(|(r, s)| (r.0 * s * 100.0).round() / 100.0), snr: self.star.last_snr,
+            frames: self.star.frames, measured: self.star.measured, pulses: self.star.pulses, lock, marks, calibrated: self.star.cal.is_some(),
+        });
+        let n = if self.star.phase == StarPhase::Guiding { Some(self.star.stars) } else { None };
+        if let Some(o) = self.out.status.guide_camera.as_mut() { o.stars = n; }
+    }
+
+    /// Test hook (G5): puts a calibration in place, as the calibration run of G6 will.
+    #[cfg(test)]
+    pub(super) fn cmd_test_star_calibration(&mut self, c: StarCalibration) -> Reply {
+        self.star.cal = Some(c);
+        Ok(json!({}))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_pulse_on_both_axes_starts_together_and_the_longer_goes_on_alone() {
+        let p = plan_pulses(300.0, -500.0, 0.5);
+        assert_eq!(p.len(), 2);
+        assert_eq!((p[0].a1, p[0].a2, p[0].dur), (0.5, -0.5, Duration::from_millis(300)));
+        assert_eq!((p[1].a1, p[1].a2, p[1].dur), (0.0, -0.5, Duration::from_millis(200)));
+        let q = plan_pulses(500.0, 300.0, 0.5);
+        assert_eq!((q[1].a1, q[1].a2), (0.5, 0.0));
+    }
+
+    #[test]
+    fn equal_or_tiny_pulses_make_one_part_or_none() {
+        assert_eq!(plan_pulses(200.0, 200.0, 0.5).len(), 1);
+        assert_eq!(plan_pulses(10.0, -10.0, 0.5).len(), 0);
+        let p = plan_pulses(0.0, 120.0, 0.5);
+        assert_eq!((p.len(), p[0].a1, p[0].a2), (1, 0.0, 0.5));
+        // the longer part of a near-equal pair is not split into a stub
+        assert_eq!(plan_pulses(200.0, 210.0, 0.5).len(), 1);
+    }
+
+    #[test]
+    fn no_part_is_longer_than_the_chunk_the_mounts_hold() {
+        // the star guide's own limit is 2.5 s per axis (GuideParams::max_pulse_ms): a part never exceeds it
+        for (a, b) in [(2500.0, -2500.0), (2500.0, 100.0), (-60.0, 2400.0)] {
+            assert!(plan_pulses(a, b, 0.5).iter().all(|s| s.dur <= Duration::from_millis(2500)));
+        }
+    }
+}

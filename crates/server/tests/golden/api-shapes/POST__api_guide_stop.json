@@ -1,0 +1,7 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/guide/stop with a body of keys []",
+  "route": "POST /api/guide/stop",
+  "shape": {},
+  "status": 200
+}

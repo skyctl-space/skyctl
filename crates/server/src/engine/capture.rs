@@ -157,10 +157,12 @@ impl Engine {
     /// a lease that runs out is noticed within a quarter of a second even while a long exposure is waited for.
     pub(super) fn capture_wait(&self) -> Duration {
         let now = self.now();
-        match self.pad.lease.iter().flatten().map(|(t, _)| t.saturating_duration_since(now)).min() {
+        let w = match self.pad.lease.iter().flatten().map(|(t, _)| t.saturating_duration_since(now)).min() {
             Some(left) => left.clamp(Duration::from_millis(250), Duration::from_millis(1000)),
             None => Duration::from_millis(1000),
-        }
+        };
+        // a star guide pulse must be ended on time, whatever frames come
+        self.star.wake_in(now).map_or(w, |d| w.min(d.max(Duration::from_millis(2))))
     }
 
     /// The FITS `OBJECT`: the name of the last Go to to a named point while the mount still points there, else what the profile says is imaged.

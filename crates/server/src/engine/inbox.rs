@@ -30,9 +30,11 @@ impl Engine {
     /// `None` when the camera is to be waited for.
     fn idle_wait(&self) -> Option<Duration> {
         let ms = Duration::from_millis;
-        if !self.cam.camera.is_open() { return Some(ms(100)); }
-        if self.still_idle() { return Some(ms(100)); }
-        if self.cam.sim_silent && self.out.status.camera.as_ref().is_some_and(|c| c.driver == "simulator") { return Some(ms(50)); }
+        let wake = self.star.wake_in(self.now()).map(|d| d.max(ms(2)));
+        let cap = |t: Duration| wake.map_or(t, |w| t.min(w));
+        if !self.cam.camera.is_open() { return Some(cap(ms(100))); }
+        if self.still_idle() { return Some(cap(ms(100))); }
+        if self.cam.sim_silent && self.out.status.camera.as_ref().is_some_and(|c| c.driver == "simulator") { return Some(cap(ms(50))); }
         None
     }
 

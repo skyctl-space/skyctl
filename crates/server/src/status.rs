@@ -570,6 +570,36 @@ pub struct GuideCameraStatus {
     pub stalled_s: Option<f64>,
 }
 
+/// The star guider (ADR 0083, slice G5): present only while it runs or waits for its camera.
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct StarGuideStatus {
+    /// `selecting` (looking for stars), `guiding`, `lost` (no star: the run goes on unguided) or `waiting_camera` (the guide camera dropped).
+    pub state: &'static str,
+    /// Where the pictures come from: `guide_camera`.
+    pub source: &'static str,
+    /// Stars the last offset was made from, and stars followed.
+    pub stars: u32,
+    pub tracked: u32,
+    pub lost: bool,
+    /// Frames now are not guided (stars lost, camera gone).
+    pub unguided: bool,
+    pub error_px: Option<f64>,
+    /// Root mean square of the error over the last measured frames, in guide camera pixels (total, along RA, along Dec) and in arcseconds when the scale is known.
+    pub rms_px: Option<f64>,
+    pub rms_ra_px: Option<f64>,
+    pub rms_dec_px: Option<f64>,
+    pub rms_arcsec: Option<f64>,
+    pub snr: Option<f64>,
+    pub frames: u64,
+    pub measured: u64,
+    /// Correction pulses sent since it started.
+    pub pulses: u32,
+    /// The lock position and the places of the followed stars at it (guide picture pixels), for the marks on the picture.
+    pub lock: Option<(f64, f64)>,
+    pub marks: Vec<(f64, f64)>,
+    pub calibrated: bool,
+}
+
 /// An open rotator (a camera angle adjuster): where it is, in its own (mechanical) degrees and as a sky position angle. See ADR 0045.
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 pub struct RotatorStatus {
@@ -1136,6 +1166,9 @@ pub struct Status {
     /// The guide camera (ADR 0083). Absent while none is open.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guide_camera: Option<GuideCameraStatus>,
+    /// The star guider (ADR 0083). Absent while it is off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub guide: Option<StarGuideStatus>,
     /// Sun location in the latest frame, whether or not tracking is on (centring aid).
     pub sun: Option<skyctl_tracking::SunLocation>,
     pub mount: Option<MountStatus>,
@@ -1263,6 +1296,7 @@ impl Default for Status {
             optics: OpticsStatus::default(),
             camera: None,
             guide_camera: None,
+            guide: None,
             sun: None,
             mount: None,
             focuser: None,
