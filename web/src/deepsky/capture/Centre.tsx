@@ -1,19 +1,15 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { api, type Status } from '../../api'
 import { ErrorLine, useAction } from '../../components/ui'
 import { Term } from '../../components/Term'
 import { t, tr } from '../../i18n'
-import { lastObjectOf } from './store'
+import { usePlans } from '../plan/api'
 
-/** Centre the last object looked at in the sky: the server goes to it, solves, syncs and goes again until the picture is within the tolerance. It moves the mount, so it asks first. */
+/** Centre the plan's target: the server goes to it, solves, syncs and goes again until the picture is within the tolerance. It moves the mount, so it asks first. */
 export function Centre({ status, idle, still }: { status: Status | null; idle: boolean; still: boolean }) {
-  const [obj, setObj] = useState(lastObjectOf)
-  // the sky sheet writes the recent objects in this page: read them again when it closes
-  useEffect(() => {
-    const f = () => setObj(lastObjectOf())
-    window.addEventListener('popstate', f); window.addEventListener('hashchange', f)
-    return () => { window.removeEventListener('popstate', f); window.removeEventListener('hashchange', f) }
-  }, [])
+  // the active plan's target, chosen with *Use as target*; what was looked at last is not it
+  const target = usePlans().target
+  const obj = target ? { id: target.object.id, name: target.object.name } : null
   const [asking, setAsking] = useState(false)
   const { err, busy, run } = useAction()
   const r = status?.recentre ?? null

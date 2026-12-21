@@ -6,10 +6,12 @@ import { Term } from '../../components/Term'
 import { t } from '../../i18n'
 import { openSky } from '../../sky/route'
 import type { PanelCtx } from '../../shell/types'
+import { usePlans } from '../plan/api'
 import { Centre } from './Centre'
+import { SolveSync } from './SolveSync'
 import { ExposureSelect } from './Exposure'
 import { NumberField } from './NumberField'
-import { exposureOf, lastObjectOf, span, usePlan, useStart, type ExtraStep } from './store'
+import { exposureOf, span, usePlan, useStart, type ExtraStep } from './store'
 
 /** One target by hand: its name, the exposure, how many frames, which files, and Start. The sequencer (dusk to dawn, filters, triggers) is not built. */
 export function TargetForm({ c }: { c: PanelCtx }) {
@@ -17,6 +19,7 @@ export function TargetForm({ c }: { c: PanelCtx }) {
   const cam = status?.camera
   const m = status?.mount
   const { plan, name, recent, set } = usePlan()
+  const { target, doc, loaded } = usePlans()
   const { why, still, start, err: startErr, busy: starting } = useStart(status)
   const { err, busy, run } = useAction()
   const idle = !status || status.capture.state === 'idle'
@@ -27,7 +30,7 @@ export function TargetForm({ c }: { c: PanelCtx }) {
   const allSeconds = (plan.frames * seconds + plan.extra.reduce((a, x) => a + x.frames * (x.seconds ?? seconds), 0)) * plan.rounds
   const parked = m?.park === 'parked' || m?.park === 'parking'
   // a switch that does not apply is greyed with its reason written beside it, never hidden (ADR 0021)
-  const flipWhy = !m ? t('deepsky.flip_no_mount') : m.pointing?.minutes_to_meridian == null ? t('deepsky.flip_no_position') : !lastObjectOf() ? t('deepsky.flip_no_target') : null
+  const flipWhy = !m ? t('deepsky.flip_no_mount') : m.pointing?.minutes_to_meridian == null ? t('deepsky.flip_no_position') : !target ? t('deepsky.flip_no_target') : null
   const ditherWhy = !m ? t('deepsky.dither_no_mount') : status && status.profile !== 'other' ? t('deepsky.dither_profile') : null
   const setStep = (i: number, p: Partial<ExtraStep>) => set({ extra: plan.extra.map((x, j) => (j === i ? { ...x, ...p } : x)) })
   const setControl = (id: string, value: number) => void run(() => api('PUT', '/camera/control', { id, value }))
@@ -40,7 +43,11 @@ export function TargetForm({ c }: { c: PanelCtx }) {
         <button type="button" onClick={() => openSky()}>{t('deepsky.find_target')}</button>
         {plan.name !== null && recent && plan.name !== recent && <button type="button" disabled={!idle} onClick={() => set({ name: null })}>{t('deepsky.use_name', { name: recent })}</button>}
       </div>
+      <p className="ds-facts" role="status" data-testid="ds-current-target">
+        {target ? t('deepsky.current_target', { name: target.object.name, plan: doc?.name ?? '' }) : loaded ? t('deepsky.no_target') : ''}
+      </p>
       <Centre status={status} idle={idle} still={still} />
+      <SolveSync status={status} idle={idle} still={still} />
       {!m && <p className="hint-text" role="note">{t('deepsky.no_mount')}</p>}
       {parked && <p className="hint-text" role="note">{t('deepsky.parked')}</p>}
       {m && !parked && !m.tracking && (

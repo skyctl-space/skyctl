@@ -21,7 +21,7 @@ Sequence puts the sky map in the main area, **at least 60 percent of the width**
 
 The column has four tabs:
 
-1. **Target form**: one target by hand (name, exposure, gain, frames, filter, files as FITS per frame or SER), a filter plan of several filters in turn, and **Centre on** an object. This is the part that works today.
+1. **Target form**: one target by hand (name, exposure, gain, frames, filter, files as FITS per frame or SER), a filter plan of several filters in turn, **Centre on** the target, and one **Solve** and **Sync to this solve**. The target is the one you chose: open an object's card (**Find a target**) and press **Use as target** (or **Add to plan**); looking at another object never changes it. The first time, SkyCtl makes *Plan 1* for it. **Sync to this solve** asks first and moves nothing. This is the part that works today.
 2. **Inspector**, 3. **Dry run** and 4. **Tonight timeline**: **coming soon**. They say so on screen.
 
 Under the tabs is **Run state**, always in sight: start, pause, resume and abort of the Target form's run, progress, the end time and **Stop motion**. Under it the **Flip** strip (the meridian flip, step by step) is also **coming soon**.

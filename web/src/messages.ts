@@ -126,7 +126,7 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
   if (planProblem) {
     const secs = planProblem.slowDriveSecs
     const t = secs < 90 ? `${Math.round(secs)} s` : tx('messages.secs_min', { secs: (secs / 60).toFixed(1) })
-    out.push({ id: 'plan.slow_drive', recordOnly: true, sig: String(Math.round(secs / 10)), severity: 'warn', text: tx('messages.drive_too_slow_buffer_full', { value: t }), detail: tx('messages.at_the_camera_s_full', { value: t }), action: { label: tx('messages.change'), go: 'storage' } })
+    out.push({ id: 'slow-drive', recordOnly: true, sig: String(Math.round(secs / 10)), severity: 'warn', text: tx('messages.drive_too_slow_buffer_full', { value: t }), detail: tx('messages.at_the_camera_s_full', { value: t }), action: { label: tx('messages.change'), go: 'storage' } })
   }
   if (cal) {
     const setting = listText(cal.words.map(wordText))

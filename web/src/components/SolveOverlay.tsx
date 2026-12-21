@@ -7,9 +7,9 @@ import { MeasuredScale } from './MeasuredScale'
 import { useCard } from '../pictureCard'
 import { t as tx, rich, tr } from '../i18n'
 
-const arcmin = (a: number) => (a < 100 ? `${a.toFixed(1)}′` : `${(a / 60).toFixed(2)}°`)
-const hms = (h: number) => { const t = Math.round(h * 3600); return `${Math.floor(t / 3600)}h ${String(Math.floor((t % 3600) / 60)).padStart(2, '0')}m ${String(t % 60).padStart(2, '0')}s` }
-const dms = (d: number) => { const a = Math.abs(d), t = Math.round(a * 3600); return `${d < 0 ? '−' : '+'}${Math.floor(t / 3600)}° ${String(Math.floor((t % 3600) / 60)).padStart(2, '0')}′ ${String(t % 60).padStart(2, '0')}″` }
+export const arcmin = (a: number) => (a < 100 ? `${a.toFixed(1)}′` : `${(a / 60).toFixed(2)}°`)
+export const hms = (h: number) => { const t = Math.round(h * 3600); return `${Math.floor(t / 3600)}h ${String(Math.floor((t % 3600) / 60)).padStart(2, '0')}m ${String(t % 60).padStart(2, '0')}s` }
+export const dms = (d: number) => { const a = Math.abs(d), t = Math.round(a * 3600); return `${d < 0 ? '−' : '+'}${Math.floor(t / 3600)}° ${String(Math.floor((t % 3600) / 60)).padStart(2, '0')}′ ${String(t % 60).padStart(2, '0')}″` }
 
 /**
  * Plate solving, over the picture: a button on the image (for the Moon, planet and Other profiles, where the object is too big or too bright to

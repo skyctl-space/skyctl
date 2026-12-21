@@ -93,7 +93,7 @@ export function RecordTab({ status, goto, openFiles, toCamera, openCalibration }
   }
 
   // the one problem the plan line names (the rest is a message in the status bar): the drive cannot keep up, or a burst is bigger than the RAM buffer
-  // a drive too slow is a message in the status bar (plan.slow_drive); the plan line only says so shortly
+  // a drive too slow is a message in the status bar (the slow-drive message); the plan line only says so shortly
   const problem = fullSpeedLimit ? tx('recordtab.drive_is_slow_see_the') : bufFrames > 0 && nFrames > bufFrames ? tx('recordtab.larger_than_the_ram_buffer', { bufFrames }) : ''
 
   // the plain words for each decision: the summary card and the rows say them, the sheets change them

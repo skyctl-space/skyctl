@@ -26,6 +26,8 @@ export function setDeviceSetting(key: string, value: unknown): void {
   cache.set(key, value); emit()
   open().then((db) => { const tx = db.transaction(STORE, 'readwrite'); tx.objectStore(STORE).put(value, key); tx.commit() }).catch(() => { /* kept in memory */ })
 }
+/** The stored value as it is (undefined when this device never saved one), for what must tell "never saved" from "saved the default". Call after `loadDeviceSettings`. */
+export const getDeviceSetting = <T,>(key: string): T | undefined => cache.get(key) as T | undefined
 export function useDeviceSetting<T>(key: string, fallback: T): [T, (v: T) => void] {
   const value = useSyncExternalStore((f) => { listeners.add(f); return () => { listeners.delete(f) } }, () => (cache.get(key) as T | undefined) ?? fallback)
   const set = useCallback((v: T) => setDeviceSetting(key, v), [key])
