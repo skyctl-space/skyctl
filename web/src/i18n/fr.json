@@ -5694,7 +5694,7 @@
   "deepsky.logs.site_hidden": "Les coordonnées du site sont masquées dans les réponses (une capture d’écran montrerait où vous êtes).",
   "deepsky.logs.site_shown": "Les coordonnées du site sont affichées dans les réponses.",
   "deepsky.abort_idle": "Rien n’est en cours",
-  "srv.error.guide.source_not_built": "cette source de guidage n'est pas encore disponible : la caméra de guidage est la seule pour l'instant"
+  "srv.error.guide.source_not_built": "cette source de guidage n'est pas encore disponible : la caméra de guidage est la seule pour l'instant",
   "srv.error.guide.already_running": "le guideur d'étoiles tourne déjà",
   "srv.error.guide.no_guide_camera": "aucune caméra de guidage n'est connectée : connectez-en une dans Appareils, ou la séance continue sans guidage",
   "srv.error.guide.calibrate_first": "le guideur d'étoiles n'a pas de calibration : calibrez-le d'abord",
