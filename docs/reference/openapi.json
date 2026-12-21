@@ -4567,6 +4567,14 @@
               "null"
             ]
           },
+          "grace_until_unix": {
+            "description": "\"Go back to the plan\": the moment the box goes back to the plan's target by itself unless a person says Wait (`POST /api/run/{id}/wait`).",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
           "headline": {
             "type": "string"
           },
@@ -14452,7 +14460,7 @@
     },
     "/api/run": {
       "post": {
-        "description": "Body `{plan_id, night?}` (`night` is `YYYY-MM-DD`, the evening the night began on). Answers at once with `{run_id, plan_id, targets, frames}`; the run goes on in the background. It MOVES the mount (the server's own Go to, so the Sun guard and the limits of ADR 0070 hold; a re-centre by solving; the flip; the dither), the rotator, the focuser and, at the plan's end, parks or sends home as the plan says; the caller asks the person first. It never unparks (a parked mount is refused, `error.run.mount_parked`), never sends a cooler command unless the plan has a cooler target (`start.cool`), and switches it off at the end only when the plan says so and the run ended by itself. A wait for a start time or for the dark tracks where the mount is and moves nothing (past the plan's flip limit tracking is switched off). The run is journaled like a night plan's (`status.run_recovery` after a restart). `400` for a plan with a blocking structural issue, no camera, no target with frames, or a target the night runner refuses (`error.run.target_refused`); `404` no such plan; `409` while a night plan, a recording or a run of this plan is on (the plan is then locked: `error.plan.running`). Progress: `status.plan_run` `{run_id, plan_id, state, target_index, targets_total, target_id, waiting_for, waiting_until_unix, message}` and the night runner's step view in `status.filter_plan`. Stop: `POST /api/night/plan/stop` ends the run wherever it is (a wait, a Go to, a step).",
+        "description": "Body `{plan_id, night?, preauth?}` (`preauth` is `wait_for_me`, the default: after an interruption nothing moves without a person, or `go_back_to_the_plan`: the box may go back to the plan's target by itself after a grace of 3 minutes, inside the limits of unattended-nights.md, at most 3 times a night; a person can say Wait with `POST /api/run/:id/wait`) (`night` is `YYYY-MM-DD`, the evening the night began on). Answers at once with `{run_id, plan_id, targets, frames}`; the run goes on in the background. It MOVES the mount (the server's own Go to, so the Sun guard and the limits of ADR 0070 hold; a re-centre by solving; the flip; the dither), the rotator, the focuser and, at the plan's end, parks or sends home as the plan says; the caller asks the person first. It never unparks (a parked mount is refused, `error.run.mount_parked`), never sends a cooler command unless the plan has a cooler target (`start.cool`), and switches it off at the end only when the plan says so and the run ended by itself. A wait for a start time or for the dark tracks where the mount is and moves nothing (past the plan's flip limit tracking is switched off). The run is journaled like a night plan's (`status.run_recovery` after a restart). `400` for a plan with a blocking structural issue, no camera, no target with frames, or a target the night runner refuses (`error.run.target_refused`); `404` no such plan; `409` while a night plan, a recording or a run of this plan is on (the plan is then locked: `error.plan.running`). Progress: `status.plan_run` `{run_id, plan_id, state, target_index, targets_total, target_id, waiting_for, waiting_until_unix, message}` and the night runner's step view in `status.filter_plan`. Stop: `POST /api/night/plan/stop` ends the run wherever it is (a wait, a Go to, a step).",
         "operationId": "post_api_run",
         "requestBody": {
           "content": {
@@ -14490,6 +14498,114 @@
           "moves"
         ],
         "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/run/{id}/resume": {
+      "post": {
+        "description": "Body `{confirm?}`. The run must be the active one and wait for Resume (`status.run_recovery.phase` `waiting_for_resume`, `will_move` lists what has to move). While something has to move the body must say `{\"confirm\": true}`, otherwise `409 error.run.confirm_the_moves` with `will_move`. The executor then takes the run up again from its journal (a `resumed` line, `by` `person`): it asks only for the frames not yet counted, goes to the target in hand through the server's Go to (the Sun guard and the limits hold), centres, and carries on. `404` no such run or plan; `409` the run does not wait, the plan was changed since the run started (`error.run.plan_changed`), another run or a night plan is on. Answers `{run_id, plan_id, how, targets, frames_left}`. A run that has nothing to move is taken up again by itself after a restart (`how` `carry_on`), without this route.",
+        "operationId": "post_api_run_id_resume",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Resume an interrupted plan run (ask first: it goes to the target again through the server's Go to).",
+        "tags": [
+          "moves"
+        ],
+        "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/run/{id}/wait": {
+      "post": {
+        "description": "Writes a `preauth_cancelled` line in the run's journal and sends nothing to a device. The run stays waiting for Resume (`POST /api/run/:id/resume`). `409` when the run is not the one that waits. The grace is `status.run_recovery.grace_until_unix`.",
+        "operationId": "post_api_run_id_wait",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Say Wait during the grace of 'Go back to the plan': the box does not go back by itself.",
+        "tags": [
+          "session"
+        ],
+        "x-safety": "session",
         "x-skyctl-public": false,
         "x-skyctl-role": "device"
       }

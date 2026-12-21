@@ -5368,5 +5368,14 @@
   "plan.dry.totals_one": "{count} cible, {frames} images, {hours} h {minutes} min de pose.",
   "plan.dry.totals_other": "{count} cibles, {frames} images, {hours} h {minutes} min de pose.",
   "plan.dry.estimates": "Estimations, non mesurées : pointage et centrage {centre} min, mise au point automatique {autofocus} min, retournement {flip} min. Sans nuages.",
-  "plan.dry.refresh": "Recalculer"
+  "plan.dry.refresh": "Recalculer",
+  "srv.error.run.bad_preauth": "preauth est wait_for_me ou go_back_to_the_plan",
+  "srv.error.run.no_such_run": "cette exécution n'existe pas, ou ce n'est pas celle qui attend",
+  "srv.error.run.not_waiting": "cette exécution n'attend pas de reprise",
+  "srv.error.run.not_resumable": "cette exécution n'a pas été lancée depuis un plan enregistré et ne peut pas être reprise",
+  "srv.error.run.plan_gone": "le plan de cette exécution n'existe plus",
+  "srv.error.run.plan_changed": "le plan a changé depuis le début de l'exécution : elle ne peut pas être reprise",
+  "srv.error.run.journal_failed": "le journal de l'exécution n'a pas pu être écrit : elle n'a pas été reprise",
+  "srv.error.run.confirm_the_moves": "Reprendre va déplacer : {moves}. Confirmez pour continuer",
+  "srv.run.resumed": "L'exécution continue ({how})"
 }

@@ -761,5 +761,14 @@
   "run.imaging": "Taking the frames of {target}",
   "run.finishing": "The plan is over: closing the night",
   "run.done": "The run is done: {targets} targets",
-  "run.lost_track": "The run lost track of its target and stopped"
+  "run.lost_track": "The run lost track of its target and stopped",
+  "error.run.bad_preauth": "preauth is wait_for_me or go_back_to_the_plan",
+  "error.run.no_such_run": "no such run, or it is not the one that waits",
+  "error.run.not_waiting": "this run is not waiting for Resume",
+  "error.run.not_resumable": "this run was not started from a saved plan and cannot be taken up again",
+  "error.run.plan_gone": "the plan of this run is not there any more",
+  "error.run.plan_changed": "the plan was changed since the run started: the run cannot be taken up again",
+  "error.run.journal_failed": "the run's journal could not be written: it was not taken up",
+  "error.run.confirm_the_moves": "Resume will move: {moves}. Say confirm to go on",
+  "run.resumed": "The run goes on ({how})"
 }

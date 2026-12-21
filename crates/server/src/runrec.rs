@@ -306,6 +306,46 @@ impl RunLog {
         Ok(RunLog { store, run_id, journal: Some(journal), data_dir, state, noted: BTreeSet::new(), folders: BTreeMap::new(), boot: boot.to_string() })
     }
 
+    /// Takes a run that was interrupted up again (S6 part 2): the journal is opened for appending, the state is the journal's, the folders its steps
+    /// used and the files already noted as short are read back, and a `resumed` line (`by` `recovery`, `preauth` or `person`) is written and synced
+    /// BEFORE anything is sent to a device. `by` `recovery` and `preauth` count toward the boot-loop guard (3 resumes with no frame accepted).
+    pub fn reopen(store: RunStore, data_dir: PathBuf, run_id: &str, by: &str, extra: Value, boot: &str) -> std::io::Result<RunLog> {
+        let Loaded::Run(found) = store.load_active() else { return Err(std::io::Error::other("no such active run")) };
+        if found.run_id != run_id {
+            return Err(std::io::Error::other("another run is the active one"));
+        }
+        let read = read_journal_on(store.fs().as_ref(), &store.journal_path(run_id)).map_err(|_| std::io::Error::other("the journal cannot be read"))?;
+        let mut folders: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        let mut noted = BTreeSet::new();
+        for e in &read.entries {
+            match e.k.as_str() {
+                "step_folder" => {
+                    if let (Some(n), Some(f)) = (e.text("node"), e.text("folder")) {
+                        folders.entry(n.to_string()).or_default().insert(f.to_string());
+                    }
+                }
+                "frame_not_counted" => {
+                    if let Some(f) = e.text("file") {
+                        noted.insert(f.to_string());
+                    }
+                }
+                _ => {}
+            }
+        }
+        let journal = Journal::open_on(store.fs(), &store.journal_path(run_id)).map_err(|_| std::io::Error::other("the journal cannot be opened"))?;
+        let mut l = RunLog { store, run_id: run_id.to_string(), journal: Some(journal), data_dir, state: found.state, noted, folders, boot: boot.to_string() };
+        crash_point!(points::RESUME_BEFORE_LINE);
+        let mut f = fields(extra);
+        f.insert("by".into(), json!(by));
+        f.insert("boot".into(), json!(boot));
+        if !l.put("resumed", f, Sync::Now) {
+            return Err(std::io::Error::other("the resumed line could not be written"));
+        }
+        crash_point!(points::RESUME_AFTER_LINE);
+        l.snapshot();
+        Ok(l)
+    }
+
     fn put(&mut self, k: &str, f: Map<String, Value>, how: Sync) -> bool {
         let Some(j) = self.journal.as_mut() else { return false };
         let t = now_utc();
