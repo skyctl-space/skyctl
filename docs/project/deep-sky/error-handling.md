@@ -10,6 +10,8 @@ What was read: [README.md](README.md), [sequencer.md](sequencer.md), [panels.md]
 
 Words: a **run**, a **boundary**, an **interruption** and a **move** mean what `persistent-run.md` says. A **failure class** is one kind of thing that goes wrong (a row of section 2). A **policy** is what the run does about one class.
 
+> **Proposed change (2026-12-20):** [unattended-nights.md](unattended-nights.md) gives every `wait` a deadline and a fallback outcome (a *hold*, not a person's pause), makes the unpark after an unsafe period (question 4) part of a pre-authorisation chosen at Start rather than a default for everyone, and settles question 9 for night waits with an escalation (at once, 10 and 30 minutes, then hourly). Until the owner answers it, this file holds as written.
+
 ## 1. Principles
 
 1. **Every failure has a class, and every class has a default.** A person who sets nothing gets the behaviour of section 2. No class is left to "whatever the code does".
