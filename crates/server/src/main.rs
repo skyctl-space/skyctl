@@ -18,6 +18,7 @@ mod sampling;
 mod bench;
 mod calkey;
 mod calmaster;
+mod calmsg;
 mod calstore;
 mod pointing;
 mod flipsearch;
