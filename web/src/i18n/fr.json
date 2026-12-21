@@ -2445,6 +2445,7 @@
   "srv.error.nothing_is_being_captured": "rien n'est en cours d'enregistrement",
   "srv.error.number_of_bursts_must_be_positive": "le nombre de rafales doit être positif",
   "srv.error.number_of_cycles_must_be_positive": "le nombre de cycles doit être positif",
+  "srv.error.network.not_here": "les détails du réseau ne sont pas disponibles sur cet ordinateur",
   "srv.error.only_a_running_sequence_or_lane": "seul un enregistrement de séquence ou de voies en cours peut être mis en pause",
   "srv.error.out_of_range_window_2_60": "hors plage : fenêtre 2-60 s, bande morte 0-30 px, gain 0,05-1, vitesses 0,1-0,9, rapide au-delà de 2-200 px",
   "srv.error.powering_the_pi_off_needs_the": "éteindre le Pi demande l'autorisation qu'installe le paquet (/etc/polkit-1/rules.d/50-skyctl-poweroff.rules) : elle est absente. Réinstallez le paquet.",

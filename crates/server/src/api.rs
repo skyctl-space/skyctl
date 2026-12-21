@@ -343,6 +343,7 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/security", get(crate::access_http::security_get).put(crate::access_http::security_put))
         .route("/api/audit", get(crate::access_http::audit_get))
         .route("/api/wifi", get(crate::wifi::routes::get))
+        .route("/api/network", get(crate::wifi::routes::network))
         .route("/api/wifi/scan", post(crate::wifi::routes::scan))
         .route("/api/wifi/plan", post(crate::wifi::routes::plan))
         .route("/api/wifi/apply", post(crate::wifi::routes::apply))

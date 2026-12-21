@@ -212,6 +212,7 @@ The app never changes the network itself: each route below writes one request fi
 
 | Method | Path | Tag | Notes |
 |---|---|---|---|
+| GET | `/api/network` | `read`, `min_role: admin` | `{available, backend, interfaces: [{name, kind, up, state, carrier, speed_mbps, mtu, addressing, addresses: [{family, address, prefix, scope}], wifi?: {phy, mode, role, connected, ssid, frequency_mhz, channel, band, signal_dbm, rx_mbps, tx_mbps}}], default_route, default_route_v6, routes: [{family, destination, gateway, interface, metric, source}], dns}`; read from the kernel and `iw` (no helper call); no MAC address; IPv6 link-local left out; `{available: false, reason}` where the box cannot say; `SKYCTL_WIFI_SIM=1` answers fixed documentation addresses |
 | GET | `/api/wifi` | `read`, `min_role: admin` | `{available, backend, recording, radio, other_radios, dual, country, client_channel, config, trial, hotspot, last, adoptable}`; the radio's MAC is left out |
 | POST | `/api/wifi/scan` | `security` | → `{networks: [{ssid, signal, security, channel, freq}]}` (names made safe text) |
 | POST | `/api/wifi/plan` | `security` | `{plan}` → `{find_me: [{kind, ssid, address}], confirm_minutes}`; changes nothing |

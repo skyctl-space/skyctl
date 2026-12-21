@@ -271,3 +271,28 @@ pub async fn get(State(st): State<AppState>) -> Response {
         Err(_) => fail_response(&HelperFail::new("internal", "the Wi-Fi call stopped")),
     }
 }
+
+/// `GET /api/network`: the other network interfaces of the box with their addresses, routes and DNS servers, and the radios' state (Admin only, like
+/// `GET /api/wifi`; no MAC address, no key). A box that cannot say answers 200 `{available: false, reason: {key, text}}`.
+pub async fn network(State(st): State<AppState>) -> Response {
+    let wifi = st.opts.wifi.clone();
+    let reason = |key: &str| no_store(Json(json!({ "available": false, "backend": wifi.backend_name(), "reason": { "key": key, "text": crate::msg::render(key, &[]) } })).into_response());
+    if wifi.backend_name() != "sim" {
+        if let Some(why) = wifi.unavailable() {
+            return reason(why.key());
+        }
+    }
+    let w2 = wifi.clone();
+    match tokio::task::spawn_blocking(move || w2.network()).await {
+        Ok(Some(mut v)) => {
+            strip_keys(&mut v, &["mac", "password", "psk"]);
+            if let Value::Object(o) = &mut v {
+                o.insert("available".into(), json!(true));
+                o.insert("backend".into(), json!(wifi.backend_name()));
+            }
+            no_store(Json(v).into_response())
+        }
+        Ok(None) => reason("error.network.not_here"),
+        Err(_) => fail_response(&HelperFail::new("internal", "the network read stopped")),
+    }
+}

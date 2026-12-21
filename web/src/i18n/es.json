@@ -2440,6 +2440,7 @@
   "srv.error.nothing_is_being_captured": "no se está capturando nada",
   "srv.error.number_of_bursts_must_be_positive": "el número de ráfagas debe ser positivo",
   "srv.error.number_of_cycles_must_be_positive": "el número de ciclos debe ser positivo",
+  "srv.error.network.not_here": "los detalles de red no están disponibles en este equipo",
   "srv.error.only_a_running_sequence_or_lane": "solo se puede pausar una secuencia en marcha o una grabación de lanes",
   "srv.error.out_of_range_window_2_60": "fuera de rango: ventana 2-60 s, banda muerta 0-30 px, gain 0,05-1, velocidades 0,1-0,9, rápido por encima de 2-200 px",
   "srv.error.powering_the_pi_off_needs_the": "apagar el Pi necesita el permiso que instala el paquete (/etc/polkit-1/rules.d/50-skyctl-poweroff.rules): no está. Reinstala el paquete.",

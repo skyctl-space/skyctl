@@ -1,0 +1,14 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/network",
+  "route": "GET /api/network",
+  "shape": {
+    "available": "bool",
+    "backend": "string",
+    "reason": {
+      "key": "string",
+      "text": "string"
+    }
+  },
+  "status": 200
+}

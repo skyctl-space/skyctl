@@ -635,6 +635,7 @@
   "error.night.plan_node_needs_cover": "this node needs a flat cover connected (Camera tab)",
   "error.night.plan_node_needs_light": "the flat cover that is connected has no light",
   "error.night.plan_node_brightness": "the panel's brightness is 0 to {max}",
+  "error.network.not_here": "network details are not available on this computer",
   "night.plan_step_skipped": "Step {step} of {steps} is switched off: skipped",
   "night.plan_loop_again": "Round {round} starts; the loop has {minutes} minutes left",
   "night.autofocus_running": "Autofocus after {frames} frames",
