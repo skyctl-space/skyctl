@@ -187,6 +187,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 **Pointing offset**
 :   How far the mount's own coordinates are from the sky's, in degrees. Go to and the flip add it to their target so the object lands in the picture. It is kept for each side of the pier. It is learned by itself, or when you frame the object and tap Learn now.
 
+**Polar alignment**
+:   Pointing the mount's right ascension axis at the celestial pole. The closer it is, the less the stars drift in a long exposure and the less the guider has to correct. The bullseye shows how far the axis is from the pole.
+
 **Profile**
 :   What you are imaging: the Sun, the Moon, a planet or something else. It changes the words, the target the tracker looks for and the file names.
 

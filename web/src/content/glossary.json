@@ -408,5 +408,10 @@
     "id": "off-axis-guider",
     "term": "Off-axis guider",
     "short": "A small prism in front of the main camera that sends a sliver of the same telescope’s light to a guide camera. It shares the main telescope’s focal length, so the guide camera’s focal length is the main telescope’s: use Same as the main telescope."
+  },
+  {
+    "id": "polar-alignment",
+    "term": "Polar alignment",
+    "short": "Pointing the mount's right ascension axis at the celestial pole. The closer it is, the less the stars drift in a long exposure and the less the guider has to correct. The bullseye shows how far the axis is from the pole."
   }
 ]
