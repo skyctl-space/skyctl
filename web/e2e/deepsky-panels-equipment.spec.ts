@@ -83,6 +83,10 @@ test('the filter names are named under the wheel in Devices, with the solar scre
   const p = panel(page, 'devices')
   const names = p.getByTestId('ds-filter-names')
   await expect(names).toBeVisible()
+  // the names, the slot count and the light path sit inside the Filter wheel card, never in the Camera's
+  await expect(p.locator('[data-device="filter_wheel"]').getByTestId('ds-filter-names')).toBeVisible()
+  await expect(p.locator('[data-device="camera"]').getByTestId('ds-filter-names')).toHaveCount(0)
+  await expect(p.locator('[data-device="filter_wheel"]')).toContainText('In the light path')
   await names.getByRole('button', { name: 'Name the filters' }).click()
   await names.getByLabel('Slot 1', { exact: true }).fill('Lum')
   const req = page.waitForRequest((r) => r.method() === 'PUT' && r.url().endsWith('/api/filter-wheel/settings'))
