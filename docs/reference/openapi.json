@@ -2370,6 +2370,130 @@
         ],
         "type": "object"
       },
+      "GuideCameraStatus": {
+        "description": "The open guide camera (ADR 0083). A block of its own: the main camera's `status.camera` does not change shape.",
+        "properties": {
+          "binning": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "binning_modes": {
+            "items": {
+              "format": "uint32",
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "connected": {
+            "type": "boolean"
+          },
+          "driver": {
+            "type": "string"
+          },
+          "exposure_s": {
+            "format": "double",
+            "type": "number"
+          },
+          "focal_mm": {
+            "description": "The guide optics (settings of this camera): the focal length of the guide scope, the pixel size (the driver's when it reports one), and the scale they give.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "frames": {
+            "format": "uint64",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "gain": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "height": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "last_frame_unix": {
+            "format": "uint64",
+            "minimum": 0.0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "loop_running": {
+            "description": "The exposure loop runs.",
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pixel_um": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "scale_arcsec_px": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "stalled_s": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "stars": {
+            "description": "Stars found in the last frame, when something counts them (the star guider, a later slice).",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "width": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "binning",
+          "binning_modes",
+          "connected",
+          "driver",
+          "exposure_s",
+          "frames",
+          "id",
+          "loop_running",
+          "name"
+        ],
+        "type": "object"
+      },
       "GuideParamsStatus": {
         "properties": {
           "deadband_px": {
@@ -5260,6 +5384,17 @@
                 "type": "null"
               }
             ]
+          },
+          "guide_camera": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GuideCameraStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The guide camera (ADR 0083). Absent while none is open."
           },
           "guide_params": {
             "$ref": "#/components/schemas/GuideParamsStatus"
@@ -8793,6 +8928,50 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/debug/sim-guide-camera-drop": {
+      "post": {
+        "description": "test hook, simulated guide camera only: it drops as if unplugged (used to test that a guide camera that drops never stops a capture)",
+        "operationId": "post_api_debug_sim_guide_camera_drop",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Test hook, simulated guide camera only: it drops as if unplugged.",
+        "tags": [
+          "test"
+        ],
+        "x-safety": "test",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
     "/api/debug/sim-mount-clock": {
       "post": {
         "description": "test hook, simulated mount only: `{\"time_offset_s\"?, \"latitude_deg\"?, \"longitude_east_deg\"?}` sets what the simulated mount holds and re-reads it, to exercise a mismatch",
@@ -10643,6 +10822,171 @@
           "read"
         ],
         "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/guide-camera/connect": {
+      "post": {
+        "description": "Guide camera: connect. Body: `{\"driver\",\"id\"}`. 400 when that camera is open as the main camera, or when the camera thread is off (`SKYCTL_CAMERA_THREAD=0`). The role is remembered by the camera's identity and opened again after a restart or a USB drop. The guide camera's frames never reach the tracker, the Sun model or the recorder, and a guide camera that drops never stops a capture.",
+        "operationId": "post_api_guide_camera_connect",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Connects the guide camera: {driver, id}.",
+        "tags": [
+          "session"
+        ],
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/guide-camera/disconnect": {
+      "post": {
+        "description": "Guide camera: disconnect. The camera is not opened again by itself until it is connected again.",
+        "operationId": "post_api_guide_camera_disconnect",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Disconnects the guide camera and forgets the role.",
+        "tags": [
+          "session"
+        ],
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/guide-camera/list": {
+      "get": {
+        "description": "Guide camera: list (ADR 0083). Each entry has `driver`, `id`, `name` and `in_use_as` (`main`, `guide` or null): a camera in the other role is shown, not hidden. The simulated main cameras are not listed; the simulator offers `Simulated guide camera`.",
+        "operationId": "get_api_guide_camera_list",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Lists the cameras that can be the guide camera and the role each is in.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/guide-camera/settings": {
+      "put": {
+        "description": "Guide camera: settings. Body, any subset: `{\"exposure_s\":0.1..10,\"gain\":number,\"binning\":1,\"focal_mm\":10..5000,\"pixel_um\":0.5..30}`. The focal length and pixel size are the guide optics of this camera (kept per camera by its identity; `status.guide_camera.scale_arcsec_px` follows). 400 with no guide camera open.",
+        "operationId": "put_api_guide_camera_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Guide camera exposure, gain, binning and guide optics.",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings",
         "x-skyctl-public": false,
         "x-skyctl-role": "device"
       }
@@ -16659,6 +17003,42 @@
           }
         },
         "summary": "Downloads a file from the capture drive.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/guide.jpg": {
+      "get": {
+        "description": "The last frame of the guide camera as a JPEG, stretched for the screen. Read only; nothing is recorded.",
+        "operationId": "get_guide_jpg",
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "A JPEG picture."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "The last guide camera picture (stretched for the screen), 204 while there is none.",
         "tags": [
           "read"
         ],

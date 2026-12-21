@@ -5285,5 +5285,17 @@
   "deepsky.sync_why_driver": "El controlador de esta montura no admite sincronizar.",
   "deepsky.sync_why_moving": "La montura se está moviendo: espera a que pare.",
   "deepsky.centre_why_object": "Elige primero un objetivo: usa Usar como objetivo en la ficha de un objeto.",
-  "deepsky.flip_no_target": "Necesita un objetivo: elige uno primero (Usar como objetivo en la ficha de un objeto), el giro vuelve a él."
+  "deepsky.flip_no_target": "Necesita un objetivo: elige uno primero (Usar como objetivo en la ficha de un objeto), el giro vuelve a él.",
+  "srv.error.guide_camera.needs_the_camera_thread": "la cámara de guiado necesita el hilo de cámara, que está desactivado (SKYCTL_CAMERA_THREAD)",
+  "srv.error.guide_camera.is_open_as_the_main_camera": "esa cámara está abierta como cámara principal: una cámara no puede ser las dos",
+  "srv.error.guide_camera.is_open_as_the_guide_camera": "esa cámara está abierta como cámara de guiado: una cámara no puede ser las dos",
+  "srv.error.guide_camera.not_open": "no hay ninguna cámara de guiado abierta",
+  "srv.error.guide_camera.nothing_to_set": "indique al menos un ajuste: exposición, ganancia, binning, distancia focal o tamaño de píxel",
+  "srv.error.guide_camera.exposure_range": "la exposición de la cámara de guiado debe estar entre 0,1 y 10 segundos",
+  "srv.error.guide_camera.focal_length_range": "la distancia focal del tubo guía debe estar entre 10 y 5000 mm",
+  "srv.error.guide_camera.pixel_size_range": "el tamaño de píxel debe estar entre 0,5 y 30 micrómetros",
+  "srv.error.guide_camera.gain_range": "la ganancia debe ser un número",
+  "srv.error.guide_camera.binning_not_offered": "esta cámara de guiado no ofrece ese binning",
+  "srv.notice.guide_camera_lost": "La cámara de guiado dejó de responder ({e}). La captura continúa; se vuelve a buscar la cámara de guiado.",
+  "srv.notice.guide_camera_back": "La cámara de guiado ha vuelto."
 }

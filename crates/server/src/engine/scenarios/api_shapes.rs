@@ -57,6 +57,7 @@ const HOST: &[(&str, &str)] = &[
     ("GET /api/debug/events", "the events of the log on the drive: which kinds there are depends on the run"),
     ("GET /api/remote", "what the machine's own `tailscale` command says: installed or not depends on the machine"),
     ("GET /api/audit", "the audit log: its events depend on who called what, in the order of the run"),
+    ("GET /guide.jpg", "a picture exists only while a guide camera is connected (none in this scenario): 204"),
     ("GET /snapshot.jpg", "a picture exists or not depending on how soon the preview was made: 200 or 204"),
 ];
 

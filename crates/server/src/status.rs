@@ -544,6 +544,32 @@ pub struct EclipseStatus {
     pub warning: Option<String>,
 }
 
+/// The open guide camera (ADR 0083). A block of its own: the main camera's `status.camera` does not change shape.
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct GuideCameraStatus {
+    pub connected: bool,
+    pub driver: String,
+    pub id: String,
+    pub name: String,
+    pub exposure_s: f64,
+    pub gain: Option<f64>,
+    pub binning: u32,
+    pub binning_modes: Vec<u32>,
+    /// The guide optics (settings of this camera): the focal length of the guide scope, the pixel size (the driver's when it reports one), and the scale they give.
+    pub focal_mm: Option<f64>,
+    pub pixel_um: Option<f64>,
+    pub scale_arcsec_px: Option<f64>,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    /// The exposure loop runs.
+    pub loop_running: bool,
+    pub frames: u64,
+    pub last_frame_unix: Option<u64>,
+    /// Stars found in the last frame, when something counts them (the star guider, a later slice).
+    pub stars: Option<u32>,
+    pub stalled_s: Option<f64>,
+}
+
 /// An open rotator (a camera angle adjuster): where it is, in its own (mechanical) degrees and as a sky position angle. See ADR 0045.
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 pub struct RotatorStatus {
@@ -1107,6 +1133,9 @@ pub struct Status {
     pub startup: StartupStatus,
     pub optics: OpticsStatus,
     pub camera: Option<CameraStatus>,
+    /// The guide camera (ADR 0083). Absent while none is open.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub guide_camera: Option<GuideCameraStatus>,
     /// Sun location in the latest frame, whether or not tracking is on (centring aid).
     pub sun: Option<skyctl_tracking::SunLocation>,
     pub mount: Option<MountStatus>,
@@ -1230,6 +1259,7 @@ impl Default for Status {
             startup: StartupStatus::default(),
             optics: OpticsStatus::default(),
             camera: None,
+            guide_camera: None,
             sun: None,
             mount: None,
             focuser: None,

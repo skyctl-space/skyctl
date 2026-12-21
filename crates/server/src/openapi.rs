@@ -103,7 +103,7 @@ fn operation_id(method: &str, path: &str) -> String {
 fn special_response(path: &str) -> Option<(&'static str, &'static str)> {
     match path {
         "/stream.mjpg" => Some(("multipart/x-mixed-replace", "The live preview as MJPEG frames.")),
-        "/snapshot.jpg" | "/api/stack/thumb/*path" => Some(("image/jpeg", "A JPEG picture.")),
+        "/snapshot.jpg" | "/guide.jpg" | "/api/stack/thumb/*path" => Some(("image/jpeg", "A JPEG picture.")),
         "/files/*path" | "/api/files/archive" => Some(("application/octet-stream", "The file (or an archive of the files).")),
         _ => None,
     }

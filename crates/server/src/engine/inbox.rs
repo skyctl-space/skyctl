@@ -12,6 +12,8 @@ pub(super) enum Input {
     Frame(Result<Frame, Error>),
     /// A frame, a timeout or an error posted by camera thread `thread` (only with the camera thread): `classify` turns it into `Frame` or drops it.
     CameraFrame { thread: u64, result: Result<Frame, Error> },
+    /// A frame, a timeout or an error from the guide camera's thread (ADR 0083): dealt with at once, in any order with the main camera's.
+    GuideFrame(Result<Frame, Error>),
     /// The wait ended with nothing: the polls run again.
     Tick,
     /// Every handle is gone: the engine shuts down.
@@ -73,6 +75,10 @@ impl Engine {
         // camera that posts a frame every few milliseconds never lets the wait time out, and the engine would never shut down)
         if self.cam.camera.handles_gone() { return Input::Closed; }
         match i {
+            Input::CameraFrame { thread, result } if self.guide_cam.port.owns(thread) => match self.guide_cam.port.accept(thread, result) {
+                Some(r) => Input::GuideFrame(r),
+                None => Input::Tick,
+            },
             Input::CameraFrame { thread, result } => match self.cam.camera.accept(thread, result) {
                 Some(r) if self.idle_wait().is_none() => Input::Frame(r),
                 _ => Input::Tick,
@@ -87,6 +93,7 @@ impl Engine {
             Input::Request(r) => self.dispatch(r),
             Input::Tick => {}
             Input::CameraFrame { .. } => {}
+            Input::GuideFrame(r) => self.on_guide_frame(r),
             Input::Closed => return false,
             Input::Frame(Err(Error::Timeout)) if self.cam.frame_wait.elapsed() < Duration::from_secs_f64((self.exposure() / 1e6) * 2.0 + 10.0) => {}
             Input::Frame(Ok(mut frame)) => {

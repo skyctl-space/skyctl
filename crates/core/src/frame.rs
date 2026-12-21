@@ -83,7 +83,7 @@ pub struct Frame {
     pub seq: u64,
     /// The exposure and gain in force when this frame was taken (the simulated camera only, see `seq`).
     pub meta: Option<FrameMeta>,
-    /// Which camera of the setup took this frame. One value today (`Main`); a second camera (guide, finder) adds one. Nothing reads it yet.
+    /// Which camera of the setup took this frame. One value today (`Main`); the guide camera is `Guide` (ADR 0083); a finder would add one.
     pub source: SourceId,
     /// When the frame was made, on the monotonic clock (`captured_at` is the wall clock and may be set by NTP in the middle of a night).
     /// Set by `Frame::new`; decisions that compare frame times use this one.
@@ -95,6 +95,8 @@ pub struct Frame {
 pub enum SourceId {
     #[default]
     Main,
+    /// The guide camera (ADR 0083). Its frames take one path only (the guide picture); they never reach the tracker, the Sun model, the recorder or the live view.
+    Guide,
 }
 
 /// The settings a frame was exposed with, as the camera that took it knew them.
