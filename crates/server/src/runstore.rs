@@ -64,7 +64,7 @@ pub struct Entry {
 }
 
 impl Entry {
-    fn text(&self, key: &str) -> Option<&str> {
+    pub fn text(&self, key: &str) -> Option<&str> {
         self.fields.get(key).and_then(Value::as_str)
     }
 }
@@ -284,6 +284,7 @@ impl RunState {
             }
             "frame_not_counted" => self.frames_not_counted += 1,
             "paused" => self.status = "paused".into(),
+            "recovery_wait" => self.status = "waiting_for_resume".into(),
             "resumed" => self.status = "running".into(),
             "stopped_by_user" => self.status = "stopped".into(),
             "ended" => self.status = "ended".into(),
@@ -399,6 +400,11 @@ impl RunStore {
     /// The state folder's `runs` folder (`/var/lib/skyctl/runs` in the package).
     pub fn in_state_dir(state_dir: &Path) -> RunStore {
         RunStore::new(state_dir.join("runs"))
+    }
+
+    /// The file layer, so that the code around the store opens its journals on the same disk.
+    pub fn fs(&self) -> Arc<dyn RunFs> {
+        self.fs.clone()
     }
 
     pub fn run_dir(&self, run_id: &str) -> PathBuf {
