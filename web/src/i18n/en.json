@@ -4561,6 +4561,7 @@
   "srv.error.sky.too_many_objects": "at most {max} objects of your own",
   "srv.error.sky.waits_for_recording": "a recording is running: the sky answers only what it has already worked out, and this is new; ask again when the recording ends",
   "srv.error.sky.writes_busy": "too many changes at once: try again in a second",
+  "srv.error.sky.bad_month": "month is a month written as YYYY-MM, within 100 years of today",
   "srv.error.slew_speed_x_sidereal_not_supported": "slew speed {abs}x sidereal not supported by this mount",
   "srv.error.starsize_no_picture": "no picture yet: expose first (Still mode) or open the camera",
   "srv.error.start_tracking_first": "start tracking first",
