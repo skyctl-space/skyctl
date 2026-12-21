@@ -12,7 +12,7 @@
 use crate::api::AppState;
 use crate::night::{say, unix_now, PlanStatus};
 use crate::planrun::{self, ExecOpts, TargetRun};
-use crate::runstore::{read_journal_on, Loaded, RunState, RunStore};
+use crate::runstore::{read_journal, read_journal_on, Loaded, RunState, RunStore};
 use std::sync::Arc;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -191,7 +191,15 @@ pub(crate) fn refuse(status: StatusCode, key: &str, params: &[(&str, String)]) -
 /// server's Go to. It never moves anything else.
 pub async fn route(State(st): State<AppState>, Path(id): Path<String>, body: Option<Json<ResumeBody>>) -> Response {
     let confirm = body.map(|b| b.0.confirm).unwrap_or(false);
-    let will_move: Vec<String> = st.opts.night.recovery.lock().unwrap_or_else(|e| e.into_inner()).as_ref().filter(|r| r.run_id == id).map(|r| r.will_move.clone()).unwrap_or_default();
+    let mut will_move: Vec<String> = st.opts.night.recovery.lock().unwrap_or_else(|e| e.into_inner()).as_ref().filter(|r| r.run_id == id).map(|r| r.will_move.clone()).unwrap_or_default();
+    if will_move.is_empty() {
+        // a mount fault that no Resume has answered (also after a restart, when the page has no view of it): the mount must move again, so the person confirms
+        let dirs = st.opts.night.runs.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let faulty = dirs.and_then(|d| read_journal(&RunStore::in_state_dir(&d.state_dir).journal_path(&id)).ok()).is_some_and(|j| crate::runrec::unresolved_mount_fault(&j.entries).is_some());
+        if faulty {
+            will_move.push("mount_must_move".to_string());
+        }
+    }
     if !will_move.is_empty() && !confirm {
         return (StatusCode::CONFLICT, Json(json!({ "error": crate::msg::keyed("error.run.confirm_the_moves", &[("moves", will_move.join(", "))]), "will_move": will_move }))).into_response();
     }

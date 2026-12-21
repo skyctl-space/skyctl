@@ -95,6 +95,17 @@ pub fn finish_as(night: &Night, kind: &str, reason: &str) {
     }
 }
 
+/// The run waits for a person after a mount fault: the journal says so and the run stays active (it can be resumed). Without a journal: nothing.
+pub fn wait_for_resume(night: &Night, why: &[&str], end_not_done: &[&str]) -> bool {
+    match lock(&night.log).take() {
+        Some(mut l) => {
+            l.wait_for_resume(why, end_not_done);
+            true
+        }
+        None => false,
+    }
+}
+
 /// A step (or the part of one) begins. Returns its node id.
 pub fn node_started(night: &Night, filter: Option<&str>) -> String {
     let step = night.plan_status().map(|p| p.step).unwrap_or(0);

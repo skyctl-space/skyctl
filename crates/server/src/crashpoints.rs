@@ -60,6 +60,9 @@ pub mod points {
     pub const FLIP_AFTER_STAGE: &str = "run.flip.after_stage";
     /// The End area: its `end_decision` line (what it will do, what it will skip and why) is synced and nothing of it is done yet. Tested in `nightrun.rs`.
     pub const END_AFTER_DECISION: &str = "run.end.after_decision";
+    /// A run that waits after a mount fault: the `recovery_wait` line is about to be written / is written (and the run stays active). Tested in `planrun.rs`.
+    pub const WAIT_BEFORE_LINE: &str = "run.wait.before_line";
+    pub const WAIT_AFTER_LINE: &str = "run.wait.after_line";
 }
 
 /// Lets the core crate's file saver reach the named points above (a test build or `sim-faults` only; the package never calls it).
