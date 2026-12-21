@@ -227,7 +227,7 @@ fn segments_match(pattern: &[String], path: &[&str]) -> bool {
 }
 
 pub fn is_api_path(path: &str) -> bool {
-    path == "/api" || path.starts_with("/api/") || path.starts_with("/files/") || path == "/stream.mjpg" || path == "/snapshot.jpg"
+    path == "/api" || path.starts_with("/api/") || path.starts_with("/files/") || path == "/stream.mjpg" || path == "/snapshot.jpg" || path == "/guide.jpg"
 }
 
 impl Access {

@@ -92,6 +92,7 @@ impl Options {
 pub const TEST_ROUTES: &[&str] = &[
     "/api/debug/sim-mount-clock",
     "/api/debug/sim-camera-drop",
+    "/api/debug/sim-guide-camera-drop",
     "/api/debug/sim-solve-scale",
     "/api/debug/sim-solve-delay",
     "/api/debug/sim-power",
@@ -102,6 +103,7 @@ fn test_routes() -> Router<AppState> {
     Router::new()
         .route("/api/debug/sim-mount-clock", post(sim_mount_clock))
         .route("/api/debug/sim-camera-drop", post(sim_camera_drop))
+        .route("/api/debug/sim-guide-camera-drop", post(|s| run(s, Command::SimGuideCameraDrop)))
         .route("/api/debug/sim-solve-scale", put(sim_solve_scale))
         .route("/api/debug/sim-solve-delay", put(sim_solve_delay))
         .route("/api/debug/sim-power", post(sim_power))
@@ -124,6 +126,11 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/ws", get(ws))
         .route("/api/cameras", get(|s: State<AppState>| run(s, Command::ListCameras)))
         .route("/api/camera/open", post(camera_open))
+        .route("/api/guide-camera/list", get(|s: State<AppState>| run(s, Command::GuideCameraList)))
+        .route("/api/guide-camera/connect", post(guide_camera_connect))
+        .route("/api/guide-camera/disconnect", post(|s| run(s, Command::GuideCameraDisconnect)))
+        .route("/api/guide-camera/settings", put(guide_camera_settings))
+        .route("/guide.jpg", get(guide_jpg))
         .route("/api/filter-wheels", get(|s: State<AppState>| run(s, Command::ListFilterWheels)))
         .route("/api/filter-wheel/open", post(filter_wheel_open))
         .route("/api/filter-wheel/close", post(|s| run(s, Command::CloseFilterWheel)))
@@ -584,6 +591,26 @@ impl JournalFeed {
 struct OpenCamera { driver: String, id: String }
 async fn camera_open(s: State<AppState>, Json(b): Json<OpenCamera>) -> Res {
     run(s, Command::OpenCamera { driver: b.driver, id: b.id }).await
+}
+
+#[derive(Deserialize)]
+struct GuideCameraConnectBody { driver: String, id: String }
+async fn guide_camera_connect(s: State<AppState>, Json(b): Json<GuideCameraConnectBody>) -> Res {
+    run(s, Command::GuideCameraConnect { driver: b.driver, id: b.id }).await
+}
+
+#[derive(Deserialize)]
+struct GuideCameraSettingsBody { exposure_s: Option<f64>, gain: Option<f64>, binning: Option<u32>, focal_mm: Option<f64>, pixel_um: Option<f64> }
+async fn guide_camera_settings(s: State<AppState>, Json(b): Json<GuideCameraSettingsBody>) -> Res {
+    run(s, Command::GuideCameraSettings { exposure_s: b.exposure_s, gain: b.gain, binning: b.binning, focal_mm: b.focal_mm, pixel_um: b.pixel_um }).await
+}
+
+/// The last guide camera picture (ADR 0083): read only, stretched for the screen; 204 while there is none.
+async fn guide_jpg(State(st): State<AppState>) -> Res {
+    match st.engine.guide_preview.borrow().clone() {
+        Some(j) => ([(header::CONTENT_TYPE, "image/jpeg"), (header::CACHE_CONTROL, "no-store")], j.to_vec()).into_response(),
+        None => StatusCode::NO_CONTENT.into_response(),
+    }
 }
 
 #[derive(Deserialize)]

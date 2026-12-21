@@ -62,6 +62,7 @@ mod frame;
 mod camera;
 mod camera_port;
 mod camera_thread;
+mod guide_camera;
 mod inbox;
 mod focus;
 mod publish;
@@ -125,6 +126,7 @@ pub struct Engine {
     site_time: SiteTimeState,
     solve: SolveUnit,
     guide: GuideUnit,
+    guide_cam: guide_camera::GuideCamUnit,
     goto: GotoUnit,
     park: ParkUnit,
     flip: FlipUnit,
@@ -167,6 +169,7 @@ impl Engine {
             self.poll_wheel();
             self.cam.camera.housekeeping(); // the driver's small regular chores (the QHY cooler's once-a-second call)
             self.poll_rotator();
+            self.step_guide_camera();
             self.poll_cover();
             self.step_autofocus();
             self.step_rehearsal();
@@ -196,6 +199,7 @@ impl Engine {
                         // a frame of the camera thread came while the commands were drained: the wait that follows hands it out first
                         Input::Frame(f) => { self.cam.camera.stash(f); break }
                         Input::Closed => return self.shutdown(),
+                        Input::GuideFrame(r) => self.on_guide_frame(r),
                         Input::Tick | Input::CameraFrame { .. } => {}
                     },
                     Err(TryRecvError::Empty) => break,
@@ -456,6 +460,11 @@ impl Engine {
         if Self::touches_mount(&cmd) { self.settle_sync_readback(); }
         match cmd {
             Command::ListCameras => self.cmd_list_cameras(),
+            Command::GuideCameraList => self.cmd_guide_camera_list(),
+            Command::GuideCameraConnect { driver, id } => self.cmd_guide_camera_connect(driver, id),
+            Command::GuideCameraDisconnect => self.cmd_guide_camera_disconnect(),
+            Command::GuideCameraSettings { exposure_s, gain, binning, focal_mm, pixel_um } => self.cmd_guide_camera_settings(exposure_s, gain, binning, focal_mm, pixel_um),
+            Command::SimGuideCameraDrop => self.cmd_sim_guide_camera_drop(),
             Command::ListFilterWheels => self.cmd_list_filter_wheels(),
             Command::OpenFilterWheel { driver, id } => self.cmd_open_filter_wheel(driver, id),
             Command::CloseFilterWheel => self.cmd_close_filter_wheel(),
@@ -769,6 +778,7 @@ impl Engine {
     }
 
     fn open_camera(&mut self, driver: &str, id: &str) -> Result<(), String> {
+        if self.guide_camera_holds(driver, id) { return Err(crate::msg::keyed("error.guide_camera.is_open_as_the_guide_camera", &[])); }
         self.close_camera();
         let d = self.cam.drivers.iter().find(|d| d.name() == driver).ok_or(format!("unknown driver {driver}"))?.clone();
         // What opening needs, owned: it runs on the camera thread when there is one (a vendor library then sees one thread for the whole life of a handle).

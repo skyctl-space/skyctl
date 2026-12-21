@@ -2,6 +2,14 @@ use super::*;
 
 pub enum Command {
     ListCameras,
+    /// The cameras that can be the guide camera, and which role (`main`, `guide`) each is in (ADR 0083).
+    GuideCameraList,
+    GuideCameraConnect { driver: String, id: String },
+    GuideCameraDisconnect,
+    /// Exposure (seconds), gain, binning and the guide optics (focal length in mm, pixel size in micrometres) of the open guide camera; any subset.
+    GuideCameraSettings { exposure_s: Option<f64>, gain: Option<f64>, binning: Option<u32>, focal_mm: Option<f64>, pixel_um: Option<f64> },
+    /// Test hook: the simulated guide camera drops as if unplugged.
+    SimGuideCameraDrop,
     ListFilterWheels,
     OpenFilterWheel { driver: String, id: String },
     CloseFilterWheel,
@@ -259,6 +267,8 @@ pub struct Handle {
     pub(super) _alive: Arc<()>,
     pub status: watch::Receiver<Status>,
     pub preview: watch::Receiver<Option<Arc<Vec<u8>>>>,
+    /// The last guide camera picture, stretched for the screen (ADR 0083); `None` while there is none.
+    pub guide_preview: watch::Receiver<Option<Arc<Vec<u8>>>>,
     /// The engine's last turn: read without the engine thread, so it still works when the engine sleeps in a device call.
     pub heartbeat: Arc<crate::heartbeat::Heartbeat>,
     /// The event journal (ADR 0054): every `Engine::event`, with a position.

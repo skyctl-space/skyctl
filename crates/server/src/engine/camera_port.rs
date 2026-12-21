@@ -27,6 +27,15 @@ impl CameraPort {
         CameraPort { camera: None, mode: Some(ThreadMode { inbox, handles, tuning: Default::default(), next_id: 0 }), thread: None, stash: None }
     }
 
+    /// The identifiers of this port's camera threads start at `base` (a second port, the guide camera's, must not meet the first one's in the shared inbox).
+    pub(super) fn with_thread_id_base(mut self, base: u64) -> Self {
+        if let Some(m) = self.mode.as_mut() { m.next_id = base; }
+        self
+    }
+
+    /// Is `thread` this port's camera thread?
+    pub(super) fn owns(&self, thread: u64) -> bool { self.thread.as_ref().is_some_and(|t| t.id == thread) }
+
     pub(super) fn threaded(&self) -> bool { self.mode.is_some() }
 
     pub(super) fn is_open(&self) -> bool { self.camera.is_some() || self.thread.is_some() }

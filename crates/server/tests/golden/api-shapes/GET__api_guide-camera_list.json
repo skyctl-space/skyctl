@@ -1,0 +1,14 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/guide-camera/list",
+  "route": "GET /api/guide-camera/list",
+  "shape": [
+    {
+      "driver": "string",
+      "id": "string",
+      "in_use_as": "null",
+      "name": "string"
+    }
+  ],
+  "status": 200
+}

@@ -88,6 +88,7 @@ mod night;
 mod nightnodes;
 mod starhfr;
 mod starfocus;
+mod simguidecam;
 mod starsize;
 mod recentre;
 mod recommend;

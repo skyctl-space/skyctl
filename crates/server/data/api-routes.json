@@ -1840,5 +1840,47 @@
   "tag": "session",
   "summary": "Ends the autofocus on stars and halts the focuser where it is.",
   "description": "`409` when none runs."
+ },
+ {
+  "method": "GET",
+  "path": "/api/guide-camera/list",
+  "tag": "read",
+  "summary": "Lists the cameras that can be the guide camera and the role each is in.",
+  "description": "Guide camera: list (ADR 0083). Each entry has `driver`, `id`, `name` and `in_use_as` (`main`, `guide` or null): a camera in the other role is shown, not hidden. The simulated main cameras are not listed; the simulator offers `Simulated guide camera`."
+ },
+ {
+  "method": "POST",
+  "path": "/api/guide-camera/connect",
+  "tag": "session",
+  "summary": "Connects the guide camera: {driver, id}.",
+  "description": "Guide camera: connect. Body: `{\"driver\",\"id\"}`. 400 when that camera is open as the main camera, or when the camera thread is off (`SKYCTL_CAMERA_THREAD=0`). The role is remembered by the camera's identity and opened again after a restart or a USB drop. The guide camera's frames never reach the tracker, the Sun model or the recorder, and a guide camera that drops never stops a capture."
+ },
+ {
+  "method": "POST",
+  "path": "/api/guide-camera/disconnect",
+  "tag": "session",
+  "summary": "Disconnects the guide camera and forgets the role.",
+  "description": "Guide camera: disconnect. The camera is not opened again by itself until it is connected again."
+ },
+ {
+  "method": "PUT",
+  "path": "/api/guide-camera/settings",
+  "tag": "settings",
+  "summary": "Guide camera exposure, gain, binning and guide optics.",
+  "description": "Guide camera: settings. Body, any subset: `{\"exposure_s\":0.1..10,\"gain\":number,\"binning\":1,\"focal_mm\":10..5000,\"pixel_um\":0.5..30}`. The focal length and pixel size are the guide optics of this camera (kept per camera by its identity; `status.guide_camera.scale_arcsec_px` follows). 400 with no guide camera open."
+ },
+ {
+  "method": "GET",
+  "path": "/guide.jpg",
+  "tag": "read",
+  "summary": "The last guide camera picture (stretched for the screen), 204 while there is none.",
+  "description": "The last frame of the guide camera as a JPEG, stretched for the screen. Read only; nothing is recorded."
+ },
+ {
+  "method": "POST",
+  "path": "/api/debug/sim-guide-camera-drop",
+  "tag": "test",
+  "summary": "Test hook, simulated guide camera only: it drops as if unplugged.",
+  "description": "test hook, simulated guide camera only: it drops as if unplugged (used to test that a guide camera that drops never stops a capture)"
  }
 ]

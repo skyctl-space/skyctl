@@ -68,6 +68,7 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
     let peak_stretch = Arc::new(std::sync::atomic::AtomicBool::new(profile == Profile::Planet));
     let (status_tx, status_rx) = watch::channel(first_status.clone());
     let (jpeg_tx, jpeg_rx) = watch::channel(None);
+    let (guide_jpeg_tx, guide_jpeg_rx) = watch::channel(None);
     let corona: preview::SharedCorona = Default::default();
     let colour: preview::SharedColour = Default::default();
     {
@@ -95,6 +96,7 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
     // read before `storage` is moved into the engine (the group's literal comes after it)
     let intent = intent::Intent::new(storage.config_file().parent().unwrap_or_else(|| std::path::Path::new("."))); // a record a previous process left is found here (intent.rs)
     let keep_cal_frames = crate::config::read(storage.config_file()).get("calibration_frames").and_then(|d| d.get("keep")).and_then(|v| v.as_bool()).unwrap_or(false);
+    let guide_cam = guide_camera::GuideCamUnit::new(&storage, sky.clone(), tx.clone(), Arc::downgrade(&alive), camera_thread, guide_jpeg_tx);
     let engine = Engine {
         cam: CameraUnit {
             drivers: cams::drivers(sky.clone()).into_iter().map(Arc::from).collect(),
@@ -129,6 +131,7 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
             rate_meter: Default::default(),
             last_preview: Instant::now(),
         },
+        guide_cam,
         focus: FocusUnit {
             drivers: skyctl_focuser::drivers(),
             focuser: None,
@@ -438,7 +441,7 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
         },
     };
     let jh = std::thread::Builder::new().name("engine".into()).spawn(move || { skyctl_core::clock::set_thread_offset_s(clock_offset_s); crate::threadprio::raise_guiding_thread(crate::threadprio::Which::Engine); engine.run(rx) }).expect("spawn engine");
-    (Handle { tx, _alive: alive, status: status_rx, preview: jpeg_rx, heartbeat, journal }, jh)
+    (Handle { tx, _alive: alive, status: status_rx, preview: jpeg_rx, guide_preview: guide_jpeg_rx, heartbeat, journal }, jh)
 }
 
 pub(super) fn skyctl_config_optics(storage: &Storage) -> OpticsSettings {
