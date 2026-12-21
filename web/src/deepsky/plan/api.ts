@@ -154,8 +154,10 @@ export function usePlans(): State & { target: { id: string; object: PlanObject }
 const runOf = (s: State): string | null => s.plans.find((p) => p.id === s.active)?.running_run_id ?? null
 /** The id of the live run that holds the active plan, or null. While it lives the plan is edited through the run, never by `PUT`. */
 export const liveRun = (): string | null => runOf(state)
+// runInfo is not cleared here: it follows status.plan_run alone (`useRunSync`). A plan list read that was begun before the run and ends after the status
+// said so would otherwise wipe it, and nothing would write it again (the target in hand would stay unlocked).
 function clearRunMemory(): void {
-  if (state.edit || state.runInfo || Object.keys(state.refused).length) set({ edit: null, runInfo: null, refused: {} })
+  if (state.edit || Object.keys(state.refused).length) set({ edit: null, refused: {} })
 }
 /** The target in hand, from the box's status (`useRunSync`): what a live run protects is read from it. */
 export function setRunInfo(r: RunInfo | null): void {

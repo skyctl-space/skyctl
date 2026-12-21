@@ -77,6 +77,15 @@ const runPosts = (page: Page) => {
   })
   return bodies
 }
+/** The status bar leads with its worst message (a USB trouble an earlier spec of the shared server left leads over the run's): open the list and read all of it. */
+async function barSays(page: Page, text: string) {
+  const bar = page.locator('.sbar')
+  await expect(async () => {
+    if (!(await bar.locator('.sbar-pop').isVisible())) await bar.locator('.sbar-btn').click()
+    await expect(bar.locator('.sbar-pop')).toContainText(text, { timeout: 1000 })
+  }).toPass({ timeout: 10_000 })
+  if (await bar.locator('.sbar-pop').isVisible()) await bar.locator('.sbar-btn').click()
+}
 const sequence = async (page: Page) => {
   await page.goto('/')
   await page.goto('/#/sequence')
@@ -306,7 +315,7 @@ test('the target in hand is locked in Plan and in the form while a run goes, and
   await expect(panel(page, 'plan_targets').getByTestId('plan-row-why').first()).toContainText('is running or was begun')
   // the toolbar's chip and the status bar say it on every screen
   await expect(page.getByTestId('plan-run-chip')).toHaveText('Run: 2 of 3, Beta Field')
-  await expect(page.getByRole('status').filter({ hasText: 'Orion night: target 2 of 3.' }).first()).toBeVisible()
+  await barSays(page, 'Orion night: target 2 of 3.')
   // it ends
   held = false
   overlay.plan_run = run('done', { ended_unix: NOW })
@@ -322,6 +331,6 @@ test('on a phone: status only, no Start, but the status bar says a run goes', as
   overlay.plan_run = run('imaging')
   await patchStatus(page)
   await page.goto('/')
-  await expect(page.getByText('Orion night: target 2 of 3. Taking the frames of Beta Field').first()).toBeVisible()
+  await barSays(page, 'Orion night: target 2 of 3. Taking the frames of Beta Field')
   await expect(page.getByTestId('plan-start')).toHaveCount(0)
 })
