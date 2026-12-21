@@ -52,6 +52,16 @@ pub struct ExecStatus {
     pub message_params: Option<Map<String, Value>>,
     pub started_unix: f64,
     pub ended_unix: Option<f64>,
+    /// The plan's revision now (an edit or an undo moves it): the `base_revision` of the next edit.
+    #[serde(default)]
+    pub revision: u64,
+    /// The targets an edit may not touch: the one in hand and every one with a node or a frame in the journal (ids, sorted). The page
+    /// shows them locked from the status, not from a `409`.
+    #[serde(default)]
+    pub locked_targets: Vec<String>,
+    /// The revision `POST /api/run/{id}/undo` takes back, while the newest edit is not undone and the plan is still at it.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub undo_revision: Option<u64>,
 }
 
 // ------------------------------------------------------------------ the pure part
@@ -267,6 +277,9 @@ impl X {
             message_params: message_params.clone(),
             started_unix: self.started,
             ended_unix: None,
+            revision: 0,
+            locked_targets: vec![],
+            undo_revision: None,
         });
         self.night.set(|p| (p.message, p.message_key, p.message_params) = (message, message_key, message_params));
     }
@@ -577,6 +590,7 @@ pub async fn execute(st: AppState, plan: PlanDoc, run_id: Option<String>, target
     limits.end_at_unix = plan_end;
     let x = X { st: st.clone(), night: night.clone(), plan: plan.clone(), plan_end, run_id: run_id.clone(), limits, started: unix_now(), targets_total: std::sync::atomic::AtomicU32::new(targets.len() as u32), seen_rev: Mutex::new(plan.rev), opts };
     let _ = crate::night::take_mount_fault(&night);
+    crate::runedit::set_edit_info(&night, run_id.as_deref(), plan.rev);
     x.show("starting", 0, None, None, say("night.plan_starting", &[]));
     let over = x.all(targets).await;
     // the plan's own end: the cooler, the cover, then the mount. It runs when the run ended by itself and when an error ended it (question 7), with

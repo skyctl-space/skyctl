@@ -1511,6 +1511,14 @@
               "null"
             ]
           },
+          "locked_targets": {
+            "default": [],
+            "description": "The targets an edit may not touch: the one in hand and every one with a node or a frame in the journal (ids, sorted). The page shows them locked from the status, not from a `409`.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "message": {
             "type": "string"
           },
@@ -1532,6 +1540,13 @@
           },
           "plan_name": {
             "type": "string"
+          },
+          "revision": {
+            "default": 0,
+            "description": "The plan's revision now (an edit or an undo moves it): the `base_revision` of the next edit.",
+            "format": "uint64",
+            "minimum": 0.0,
+            "type": "integer"
           },
           "run_id": {
             "type": [
@@ -1569,6 +1584,15 @@
             "format": "uint32",
             "minimum": 0.0,
             "type": "integer"
+          },
+          "undo_revision": {
+            "description": "The revision `POST /api/run/{id}/undo` takes back, while the newest edit is not undone and the plan is still at it.",
+            "format": "uint64",
+            "minimum": 0.0,
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "waiting_for": {
             "description": "What a wait is for (`dark`, `start_time`, `target_up`) and until when, when that is known.",

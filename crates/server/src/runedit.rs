@@ -47,6 +47,17 @@ pub fn plan_rev_ok(entries: &[Entry], plan_rev: u64) -> bool {
     ok.contains(&plan_rev)
 }
 
+/// What `status.plan_run` says about edits: the plan's revision, and the revision an Undo would take back (the newest open edit, while the plan
+/// is still at it). Read from the journal when a run starts or is taken up again, so Undo survives a reload and a restart.
+pub fn set_edit_info(night: &crate::night::Night, run_id: Option<&str>, plan_rev: u64) {
+    let undo = run_id.and_then(|id| {
+        let dirs = night.runs.lock().unwrap_or_else(|e| e.into_inner()).clone()?;
+        let entries = read_journal(&RunStore::in_state_dir(&dirs.state_dir).journal_path(id)).ok()?.entries;
+        open_edits(&entries).pop().map(|e| e.0).filter(|r| *r == plan_rev)
+    });
+    *night.edit_info.lock().unwrap_or_else(|e| e.into_inner()) = (plan_rev, undo);
+}
+
 /// The edits not yet undone, oldest first: `(rev, base_rev, before)`.
 fn open_edits(entries: &[Entry]) -> Vec<(u64, u64, Value)> {
     let mut v: Vec<(u64, u64, Value)> = vec![];
@@ -287,6 +298,7 @@ pub async fn edit(State(st): State<AppState>, Path(id): Path<String>, Json(body)
     match written {
         Ok(d) => {
             write_copy(&l, &id, &d.form, d.rev);
+            *night.edit_info.lock().unwrap_or_else(|e| e.into_inner()) = (d.rev, Some(d.rev));
             Json(json!({ "revision": d.rev, "undo": { "revision": d.rev } })).into_response()
         }
         Err(e) => plan_failed(e),
@@ -330,6 +342,7 @@ pub async fn undo(State(st): State<AppState>, Path(id): Path<String>, Json(body)
     match written {
         Ok(d) => {
             write_copy(&l, &id, &d.form, d.rev);
+            *night.edit_info.lock().unwrap_or_else(|e| e.into_inner()) = (d.rev, None);
             Json(json!({ "revision": d.rev, "undone": rev })).into_response()
         }
         Err(e) => plan_failed(e),
@@ -339,7 +352,7 @@ pub async fn undo(State(st): State<AppState>, Path(id): Path<String>, Json(body)
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::planrun::tests::{call, make_plan, plan_form, rig, until_state};
+    use crate::planrun::tests::{call, make_plan, plan_form, plan_run, rig, until_state};
     use crate::runrec::{recover, Boot, RunLog};
     use crate::runstore::{read_journal_on, Loaded};
     use crate::simdisk::{Choice, DataFate, SimFs};
@@ -478,6 +491,11 @@ mod tests {
         assert_eq!(w["target_index"], 2, "{w}");
         let path = format!("/api/run/{run_id}/edit");
         let rev = r.st.opts.plans.get(&plan.id).unwrap().rev;
+        // the status says what the page needs: the revision, the targets an edit may not touch (the visited one and the one in hand), no Undo yet
+        let ids: Vec<String> = plan.form.targets.iter().take(2).map(|t| t.id.clone()).collect();
+        assert_eq!((w["revision"].as_u64(), w["undo_revision"].is_null()), (Some(rev), true), "{w}");
+        let locked: Vec<String> = w["locked_targets"].as_array().unwrap().iter().map(|x| x.as_str().unwrap().to_string()).collect();
+        assert!(ids.iter().all(|i| locked.contains(i)) && locked.len() == 2, "{w}");
         // the one visited, and the one in hand (it waits for its start time): never changed
         for p in ["targets.0.blocks.0.count", "targets.1.blocks.0.count"] {
             let (s, v) = call(&r.app, "POST", &path, json!({ "base_revision": rev, "ops": [{"op": "set", "path": p, "value": 9}] })).await;
@@ -502,6 +520,8 @@ mod tests {
         let new_rev = v["revision"].as_u64().unwrap();
         assert_eq!((new_rev, v["undo"]["revision"].as_u64()), (rev + 1, Some(new_rev)));
         assert_eq!(r.st.opts.plans.get(&plan.id).unwrap().form.targets.len(), 3);
+        let s3 = plan_run(&r).await;
+        assert_eq!((s3["revision"].as_u64(), s3["undo_revision"].as_u64()), (Some(new_rev), Some(new_rev)), "Undo is on the status: it survives a reload: {s3}");
         // a direct PUT is still refused while the run lives
         let (s, v) = call(&r.app, "PUT", &format!("/api/plans/{}", plan.id), json!({"name": "x", "form": {}})).await;
         assert!(s == axum::http::StatusCode::CONFLICT || s == axum::http::StatusCode::PRECONDITION_REQUIRED, "{s} {v}");
@@ -512,6 +532,8 @@ mod tests {
         let (s, v) = call(&r.app, "POST", &upath, json!({ "revision": new_rev })).await;
         assert_eq!(s, axum::http::StatusCode::OK, "{v}");
         assert_eq!(r.st.opts.plans.get(&plan.id).unwrap().form.targets.len(), 2);
+        let s4 = plan_run(&r).await;
+        assert!(s4["undo_revision"].is_null() && s4["revision"].as_u64() == Some(new_rev + 1), "{s4}");
         let (s, v) = call(&r.app, "POST", &upath, json!({ "revision": new_rev })).await;
         assert_eq!((s, v["key"].as_str()), (axum::http::StatusCode::CONFLICT, Some("error.run.nothing_to_undo")), "{v}");
         // edit again: the third target is run after the second, whose wait ends
