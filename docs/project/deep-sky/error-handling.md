@@ -10,6 +10,8 @@ What was read: [README.md](README.md), [sequencer.md](sequencer.md), [panels.md]
 
 Words: a **run**, a **boundary**, an **interruption** and a **move** mean what `persistent-run.md` says. A **failure class** is one kind of thing that goes wrong (a row of section 2). A **policy** is what the run does about one class.
 
+> **Changed by the owner's decisions of 2026-12-20:** [unattended-nights.md](unattended-nights.md) gives every `wait` a deadline and a fallback outcome (a *hold*, not a person's pause), makes the unpark after an unsafe period (question 4) part of a pre-authorisation chosen at Start rather than a default for everyone, and settles question 9 for night waits with an escalation (at once, 10 and 30 minutes, then hourly, through the push service of [notifications.md](notifications.md)); a hold lasts 20 minutes by default, and the mount-fault rule (question 3) has no exception. Where the two differ, unattended-nights.md wins.
+
 ## 1. Principles
 
 1. **Every failure has a class, and every class has a default.** A person who sets nothing gets the behaviour of section 2. No class is left to "whatever the code does".
@@ -78,7 +80,7 @@ Where it is changed, for every row: the step's or block's **On error** control i
 |---|---|---|---|---|
 | `drive_full` | free space under one frame plus the reserve, checked before each frame (`Storage::ensure_ready`, `storage::guard`) | no frame is started that cannot be written; `skip_to_end` | the outcome may be `wait`; never `continue` (*fixed*: there is nowhere to write) | "The capture drive is full: ending the night. 212 frames are safe" (needs you) |
 | `drive_read_only`, `drive_gone` | a write fails, or the drive is not mounted (`usb_trouble` kind `drive`) | stop exposing; wait for the **same** drive while the night lasts (the rule of #834 after a power cut); go on by itself when it is back and writable; the End area runs at the night's end | a time limit, then `skip_to_end` | "The capture drive is gone: waiting for it. Nothing is being exposed" (needs you) |
-| `box_disk_failed` | a write or sync of the run's files fails | **open, question 1.** Proposed: `continue` (keep exposing), retry the write at every boundary, say once | any outcome (#834 decision 11) | "This run can no longer be resumed after a power cut: the box's disk is full" (needs you, once) |
+| `box_disk_failed` | a write or sync of the run's files fails | `continue` (keep exposing), retry the write at every boundary, say once (owner, 2026-12-20; planetary and solar recordings stop) | any outcome (#834 decision 11) | "This run can no longer be resumed after a power cut: the box's disk is full" (needs you, once) |
 
 ### Pointing
 
@@ -308,7 +310,7 @@ A `SimFaults` value beside `SimRig`, set by a test or by one route (`PUT /api/de
 
 Each has a recommendation, what it costs, and what holds if it is not answered.
 
-1. **The box's own disk fails during a deep-sky run. What is the default?** (Open since #834.) *Recommended: keep exposing, retry the write at every boundary, say once that the run can no longer be resumed after a power cut.* Cost: until the disk is back, a power cut loses the run's place (the frames are safe). The other choice ends the night for a fault that harms no frame. **If unanswered: the recommendation stays a proposal and nothing is built on it.**
+1. **Answered (owner, 2026-12-20): keep exposing, retry, say once; settable per run; planetary and solar stop.** The box's own disk fails during a deep-sky run. What is the default? (Open since #834.) *Recommended: keep exposing, retry the write at every boundary, say once that the run can no longer be resumed after a power cut.* Cost: until the disk is back, a power cut loses the run's place (the frames are safe). The other choice ends the night for a fault that harms no frame. **If unanswered: the recommendation stays a proposal and nothing is built on it.**
 2. **May a person change what happens when all guide stars are lost?** The decision of 2026-12-17 says keep exposing, no pause, skip or park. *Recommended: the default stays exactly that; a person may choose `wait` or `skip_target` after a number of unguided minutes.* Cost: one more control, and a way to lose frames by choice. **If unanswered: not changeable.**
 3. **The mount-fault rule: a mount that did not do what it was told gets only stops until a person has looked** (no park by itself, no second flip, no second Go to). *Recommended: yes, fixed.* Cost: after such a fault the telescope stays where it stopped, uncovered, until somebody comes. The other choice lets End park a mount that has just disobeyed. **If unanswered: yes.**
 4. **After an unsafe period ends, does the run unpark, go back and carry on by itself?** *Recommended: yes, by default* (the box parked the mount itself, the journal has no gap, and one passing cloud should not cost the night). Cost: a mount that moves at night with nobody there, by the run's own plan. **If unanswered: it waits for Resume.** (No safety source exists yet, so this decides a design, not code.)
