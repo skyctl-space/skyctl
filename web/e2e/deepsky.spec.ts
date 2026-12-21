@@ -52,7 +52,7 @@ test('each workspace has its panels, and a placeholder says what will be there',
   test.skip(info.project.name.includes('phone'), 'the phone has destinations, not workspaces')
   for (const [ws, ids] of Object.entries({
     plan: ['framing', 'target_planner', 'target_card', 'tonight'], frame: ['framing', 'framing_numbers', 'last_solve', 'mount', 'rotator'],
-    sequence: ['target_form', 'inspector', 'run_state', 'dry_run'], monitor: ['live_view', 'run_state', 'guiding', 'flip', 'image_history'],
+    sequence: ['framing', 'target_form', 'run_state', 'flip'], monitor: ['live_view', 'run_state', 'guiding', 'flip', 'image_history'],
     review: ['library', 'viewer', 'session_report', 'storage'], equipment: ['devices', 'optics', 'calibration', 'polar'], logs: ['journal', 'guide_log', 'mount_log', 'audit'],
   })) {
     await page.getByTestId(`ds-nav-${ws}`).click()
@@ -105,13 +105,17 @@ test('the kit page shows the components and every panel', async ({ page }) => {
   await expect(page.getByTestId('kit').locator('[data-panel]')).toHaveCount(1)
 })
 
-test('the sequencer opens on the target form, with the tree as its tab: start, targets and end', async ({ page }, info) => {
+test('the sequencer opens on the target form, with Inspector, Dry run and Tonight as tabs beside it and the sky map as its main area', async ({ page }, info) => {
   test.skip(info.project.name.includes('phone'), 'the sequence is not on a phone')
   await page.getByTestId('ds-nav-sequence').click()
   await expect(panel(page, 'target_form')).toBeVisible()
-  await page.getByRole('tab', { name: 'Sequence tree' }).click()
-  for (const area of ['Start', 'Targets', 'End']) await expect(panel(page, 'sequence_tree').getByRole('region', { name: area })).toBeVisible()
-  for (const id of ['inspector', 'run_state', 'dry_run']) await expect(panel(page, id)).toBeVisible()
+  await expect(panel(page, 'framing')).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'Sequence tree' })).toHaveCount(0)
+  for (const [tab, id] of [['Inspector', 'inspector'], ['Dry run', 'dry_run'], ['Tonight', 'tonight']]) {
+    await page.getByRole('tab', { name: tab }).click()
+    await expect(panel(page, id)).toBeVisible()
+  }
+  await expect(panel(page, 'run_state')).toBeVisible()
 })
 
 test('the screen follows the box mode, changed in Settings, Box after a question', async ({ page }) => {

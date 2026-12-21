@@ -15,7 +15,8 @@ export const PRESETS = ['default', 'night', 'focus', 'guiding', 'review'] as con
 export type PresetId = (typeof PRESETS)[number]
 export interface Change { region?: Region; stack?: string; collapsed?: boolean; hidden?: boolean; x?: number; y?: number }
 /** `changes[workspace][panel id]`, `tabs[workspace][stack]` is the shown tab. */
-export interface ClassLayout { preset: PresetId; changes: Record<string, Record<string, Change>>; tabs: Record<string, string> }
+/** `widths[workspace]` is the right region's width in px and `mapOnly[workspace]` is "the right region is hidden" (both per size class and orientation, with the rest). */
+export interface ClassLayout { preset: PresetId; changes: Record<string, Record<string, Change>>; tabs: Record<string, string>; widths?: Record<string, number>; mapOnly?: Record<string, boolean> }
 export interface Layouts { layoutVersion: number; classes: Partial<Record<ClassKey, ClassLayout>> }
 const EMPTY: ClassLayout = { preset: 'default', changes: {}, tabs: {} }
 
@@ -30,6 +31,14 @@ const PRESET_SHOWS: Partial<Record<PresetId, Partial<Record<PlaceId, string[]>>>
 const CAP: Record<ClassKey, number> = { 'tablet-landscape': 5, 'tablet-portrait': 3, laptop: 6, desktop: 8 }
 
 export interface Placed { spec: PanelSpec; region: Region; stack: string; basis?: number; collapsed: boolean; hidden: boolean; x?: number; y?: number }
+
+/** The right region's width range (shell.md, sky-map.md Q12): the shell's 300 to 560; Sequence keeps its map at least 60 percent of the width (tablet beside the map 300 to 420, laptop 300 to 520). */
+export interface WidthRange { min: number; max: number; step: number }
+export function rightRange(workspace: PlaceId, size: SizeClass): WidthRange {
+  const wide = { min: 300, max: 560, step: 24 }
+  if (workspace !== 'sequence') return wide
+  return size === 'tablet' ? { ...wide, max: 420 } : size === 'laptop' ? { ...wide, max: 520 } : wide
+}
 
 const perClass = <T,>(v: Partial<Record<SizeClass | '*', T>>, size: SizeClass): T | undefined => v[size] ?? v['*']
 
@@ -67,11 +76,20 @@ export function useLayout(size: SizeClass, orientation: Orientation) {
       put({ ...layout, changes: { ...layout.changes, [workspace]: { ...w, [id]: next } } })
     },
     tab(workspace: PlaceId, stack: string, id: string) { put({ ...layout, tabs: { ...layout.tabs, [`${workspace}/${stack}`]: id } }) },
+    /** the right region's width for this workspace (undefined: the default) */
+    width(workspace: PlaceId, px: number | undefined) {
+      const widths = { ...layout.widths }
+      if (px === undefined) delete widths[workspace]; else widths[workspace] = Math.round(px)
+      put({ ...layout, widths })
+    },
+    mapOnly(workspace: PlaceId, on: boolean) { put({ ...layout, mapOnly: { ...layout.mapOnly, [workspace]: on } }) },
     preset(preset: PresetId) { put({ preset, changes: {}, tabs: {} }) },
     reset(workspace: PlaceId) {
       const changes = { ...layout.changes }
       delete changes[workspace]
-      put({ ...layout, changes, tabs: Object.fromEntries(Object.entries(layout.tabs).filter(([k]) => !k.startsWith(`${workspace}/`))) })
+      const widths = { ...layout.widths }, mapOnly = { ...layout.mapOnly }
+      delete widths[workspace]; delete mapOnly[workspace]
+      put({ ...layout, changes, widths, mapOnly, tabs: Object.fromEntries(Object.entries(layout.tabs).filter(([k]) => !k.startsWith(`${workspace}/`))) })
     },
     resetAll() { save({ layoutVersion: LAYOUT_VERSION, classes: {} }) },
   }

@@ -71,5 +71,7 @@ export interface PanelExtensions {
   /** the workspaces under which More lists the panel on a phone (default: the first of its placements) */
   phoneIn?: WorkspaceId[]
   summary?: (c: { status: Status | null }) => { text: Msg; tone?: 'ok' | 'warn' | 'bad' }
+  /** what a panel that cannot be hidden and has rescue actions shows in the 48 px bar at the foot of the workspace while the right region is hidden (*Map only*) */
+  foot?: (c: PanelCtx) => ReactNode
 }
 export type PanelSpec = PanelCore & PanelExtensions

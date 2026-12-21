@@ -2,8 +2,8 @@ import { Icon } from './icons'
 import { useRef, useState } from 'react'
 import { t } from '../i18n'
 import { PanelBody, PanelMenu, summaryOf, type MenuItem } from './PanelFrame'
-import { toolbarFor } from './registry'
-import { resolve, type LayoutApi, type Placed } from './layout'
+import { mapOnlyFoot, panelById, toolbarFor } from './registry'
+import { resolve, rightRange, type LayoutApi, type Placed } from './layout'
 import type { PanelCtx, PlaceId, Region } from './types'
 
 type Ctx = Omit<PanelCtx, 'region'>
@@ -27,6 +27,16 @@ export function Workspace({ place, ctx, layout }: { place: PlaceId; ctx: Ctx; la
   const hidden = placed.filter((p) => p.hidden)
   const floating = shown.filter((p) => p.region === 'float')
   const tools = toolbarFor(place)
+  // the right region beside the main area: its width is a layout setting with twins in the menu; a workspace may hide it (*Map only*)
+  const beside = ctx.size !== 'phone' && !(ctx.size === 'tablet' && ctx.orientation === 'portrait')
+  const range = rightRange(place, ctx.size)
+  const footId = mapOnlyFoot(place)
+  const mapOnly = !!footId && layout.layout.mapOnly?.[place] === true && ctx.size !== 'phone'
+  const docks = useRef<HTMLDivElement>(null)
+  const [dragW, setDragW] = useState<number | null>(null)
+  const clampW = (w: number) => Math.round(Math.min(range.max, Math.max(range.min, w)))
+  const widthNow = () => docks.current?.querySelector<HTMLElement>('.ws-right')?.getBoundingClientRect().width ?? range.min
+  const setWidth = (w: number) => layout.width(place, clampW(w))
 
   const menu = (p: Placed, stack: Stack | null): MenuItem[] => {
     const id = p.spec.id
@@ -45,10 +55,21 @@ export function Workspace({ place, ctx, layout }: { place: PlaceId; ctx: Ctx; la
     }
     if (p.spec.canHide !== false) items.push({ id: 'hide', label: t('shell.hide'), go: () => change({ hidden: true }) })
     for (const h of hidden) items.push({ id: `show-${h.spec.id}`, label: t('shell.show', { panel: t(h.spec.title) }), go: () => layout.change(place, h.spec.id, { hidden: false, collapsed: true }) })
+    // the right region's own entries (a drag's twins), on its first stack
+    if (stack && stack === right[0] && !mapOnly) {
+      if (beside) {
+        items.push({ id: 'narrower', label: t('shell.narrower'), go: () => setWidth(widthNow() - range.step) })
+        items.push({ id: 'wider', label: t('shell.wider'), go: () => setWidth(widthNow() + range.step) })
+        items.push({ id: 'reset-width', label: t('shell.reset_width'), go: () => layout.width(place, undefined) })
+      }
+      if (footId) items.push({ id: 'map-only', label: t('shell.map_only'), go: () => layout.mapOnly(place, true) })
+    }
     items.push({ id: 'reset', label: t('shell.reset_workspace'), go: () => layout.reset(place) })
     return items
   }
 
+  const region = (name: Region) => stacks(shown.filter((p) => p.region === name && !(mapOnly && name === 'right')))
+  const main = region('main'), right = stacks(shown.filter((p) => p.region === 'right'))
   const frame = (s: Stack) => {
     const tab = layout.layout.tabs[`${place}/${s.id}`]
     const p = s.panels.find((x) => x.spec.id === tab) ?? s.panels[0]
@@ -57,6 +78,11 @@ export function Workspace({ place, ctx, layout }: { place: PlaceId; ctx: Ctx; la
     return (
       <section key={`${s.region}/${s.id}`} className={`pf${p.collapsed ? ' strip' : ''}`} data-panel={p.spec.id} aria-label={title}>
         <header className="pf-head">
+          {footId && s === right[0] && !mapOnly && (
+            <button type="button" className="ws-maponly" data-testid="ws-map-only" aria-label={t('shell.map_only')} title={t('shell.map_only')} onClick={() => layout.mapOnly(place, true)}>
+              <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M3 4h14v12H3zM12 4v12M9 8l-2 2 2 2" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" /></svg>
+            </button>
+          )}
           {s.panels.length > 1 ? (
             <div className="pf-tabs" role="tablist" data-scrolls="">
               {s.panels.map((x) => <button key={x.spec.id} type="button" role="tab" aria-selected={x === p} onClick={() => layout.tab(place, s.id, x.spec.id)}>{t(x.spec.title)}</button>)}
@@ -79,9 +105,11 @@ export function Workspace({ place, ctx, layout }: { place: PlaceId; ctx: Ctx; la
     )
   }
 
-  const region = (name: Region) => stacks(shown.filter((p) => p.region === name))
-  const main = region('main'), right = region('right')
   const basis = Math.max(0, ...right.map((s) => s.panels[0].basis ?? 0))
+  const saved = layout.layout.widths?.[place]
+  const px = dragW ?? (saved !== undefined ? clampW(saved) : basis || undefined)
+  const dragStart = useRef<{ x: number; w: number } | null>(null)
+  const footSpec = footId ? panelById(footId) : undefined
   return (
     <div className="ws">
       {tools.length > 0 && (
@@ -90,9 +118,20 @@ export function Workspace({ place, ctx, layout }: { place: PlaceId; ctx: Ctx; la
           <span id="ws-tools-why" className="hint-text" data-why="">{t('shell.coming_soon')}</span>
         </div>
       )}
-      <div className={`ws-docks${right.length ? '' : ' one'}`} style={basis ? ({ '--right-w': `${basis}px` } as React.CSSProperties) : undefined}>
+      <div ref={docks} className={`ws-docks${right.length && !mapOnly ? '' : ' one'}`} data-map-only={mapOnly ? '' : undefined}
+        style={{ ['--right-min' as string]: `${range.min}px`, ['--right-max' as string]: `${range.max}px`, ...(px && beside ? { ['--right-w' as string]: `${px}px` } : {}) } as React.CSSProperties}>
         <div className="ws-main" data-slot="main" data-scrolls="">{main.map(frame)}</div>
-        {right.length > 0 && <div className="ws-right" data-slot="right" data-scrolls="">{right.map(frame)}</div>}
+        {right.length > 0 && !mapOnly && <div className="ws-right" data-slot="right" data-scrolls="">{right.map(frame)}</div>}
+        {right.length > 0 && !mapOnly && beside && (
+          <div className="ws-resize" role="separator" aria-orientation="vertical" tabIndex={0} aria-label={t('shell.resize_right')} data-testid="ws-resize"
+            aria-valuemin={range.min} aria-valuemax={range.max} aria-valuenow={Math.round(px ?? widthNow())}
+            onKeyDown={(e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); setWidth(widthNow() + (e.key === 'ArrowLeft' ? range.step : -range.step)) } }}
+            onDoubleClick={() => layout.width(place, undefined)}
+            onPointerDown={(e) => { dragStart.current = { x: e.clientX, w: widthNow() }; e.currentTarget.setPointerCapture(e.pointerId) }}
+            onPointerMove={(e) => { if (dragStart.current) setDragW(clampW(dragStart.current.w + dragStart.current.x - e.clientX)) }}
+            onPointerUp={() => { dragStart.current = null; if (dragW !== null) { setWidth(dragW); setDragW(null) } }} />
+        )}
+        {mapOnly && <button type="button" className="ws-showplan" data-testid="ws-show-plan" onClick={() => layout.mapOnly(place, false)}>{t('shell.show_plan')}</button>}
         {stacks(floating).slice(0, FLOATS[ctx.size]).map((s, i) => (
           <Float key={s.id} index={i} at={s.panels[0]} save={(x, y) => layout.change(place, s.panels[0].spec.id, { x, y })} close={() => layout.change(place, s.panels[0].spec.id, { region: 'right' })}>
             {frame(s)}
@@ -100,6 +139,9 @@ export function Workspace({ place, ctx, layout }: { place: PlaceId; ctx: Ctx; la
         ))}
         {shown.length === 0 && <div className="pf-state"><p>{t('shell.all_hidden')}</p><button type="button" onClick={() => layout.reset(place)}>{t('shell.reset_workspace')}</button></div>}
       </div>
+      {mapOnly && footSpec?.foot && (
+        <div className="ws-foot" data-testid="ws-foot" data-panel-foot={footSpec.id} role="region" aria-label={t(footSpec.title)}>{footSpec.foot({ ...ctx, region: 'right', workspace: place === 'fleet' ? undefined : place })}</div>
+      )}
     </div>
   )
 }

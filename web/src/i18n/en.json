@@ -5098,5 +5098,14 @@
   "srv.notice.calibration_retry": "The picture moved too little for a sure calibration: trying again with a longer move ({secs} s per axis, about {predicted} px; attempt {attempt} of {total}).",
   "srv.notice.calibration_no_longer_move": "The calibration move is not made longer: the picture already moved {moved} px and a calibration may take {noun_the} {limit} px at most. Frame more of the limb or a crater instead.",
   "longexposure.stop_tracking_and_switch": "Stop tracking and switch to Still",
-  "longexposure.still_needs_live_picture": "Still is off while tracking or guiding runs: they need the live picture."
+  "longexposure.still_needs_live_picture": "Still is off while tracking or guiding runs: they need the live picture.",
+  "shell.map_only": "Map only",
+  "shell.show_plan": "Show plan",
+  "shell.narrower": "Narrower column",
+  "shell.wider": "Wider column",
+  "shell.reset_width": "Reset width",
+  "shell.resize_right": "Width of the side column",
+  "deepsky.open_in_plan": "Open in Plan",
+  "deepsky.close": "Close",
+  "deepsky.recovery_soon": "After a restart or a power cut this panel will say what the box checked and wait for Resume. Coming soon."
 }

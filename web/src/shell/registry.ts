@@ -11,6 +11,10 @@ const bump = () => { version++; listeners.forEach((f) => f()) }
 export function registerPanel(p: PanelSpec): void { panels.set(p.id, p); bump() }
 /** The 44 px row at the top of a workspace (C.10 item 6): the items are message keys; a placeholder toolbar has no behaviour yet. */
 export function registerToolbar(workspace: PlaceId, items: string[]): void { toolbars.set(workspace, items); bump() }
+/** A workspace whose right region may be hidden (*Map only*): the panel that stays as a bar at the foot, with its rescue actions (`PanelSpec.foot`). */
+const mapOnly = new Map<PlaceId, string>()
+export function registerMapOnly(workspace: PlaceId, footPanel: string): void { mapOnly.set(workspace, footPanel); bump() }
+export const mapOnlyFoot = (w: PlaceId): string | undefined => mapOnly.get(w)
 export const toolbarFor = (w: PlaceId): string[] => toolbars.get(w) ?? []
 export const panelById = (id: string): PanelSpec | undefined => panels.get(id)
 export const allPanels = (): PanelSpec[] => [...panels.values()]
