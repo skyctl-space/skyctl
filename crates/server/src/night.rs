@@ -320,13 +320,14 @@ async fn after(engine: &Handle, night: &Night, req: &PlanRequest) {
     // the end nodes first (a cover that closes), then the mount; one that fails is said and the rest still run
     if let Err(m) = crate::nightnodes::run_nodes(engine, night, &req.end_nodes, "end").await { let _ = m; }
     if req.cooler_off && engine.status_now().camera.as_ref().is_some_and(|c| c.cooler.available && c.cooler.on) {
-        let _ = engine.call(Command::SetCooler { req: skyctl_core::CoolerRequest { on: Some(false), target_c: None, fan: None, heater: None } }).await;
+        let r = engine.call(Command::SetCooler { req: skyctl_core::CoolerRequest { on: Some(false), target_c: None, fan: None, heater: None } }).await;
+        crate::nightrun::note(night, "cooler_off", serde_json::json!({"ok": r.is_ok()}));
     }
-    let _ = match req.then.as_deref() {
-        Some("home") => engine.call(Command::MountHome { switched_on_at_home: false }).await,
-        Some("park") => engine.call(Command::MountPark).await,
-        _ => return,
-    };
+    let kind = match req.then.as_deref() { Some("home") => "home", Some("park") => "park", _ => return };
+    // the intent first: a cut in the middle of the park is found by the prologue (it leaves a park to finish and never stops or repeats it)
+    let id = crate::nightrun::motion_intent(night, kind);
+    let r = if kind == "home" { engine.call(Command::MountHome { switched_on_at_home: false }).await } else { engine.call(Command::MountPark).await };
+    crate::nightrun::motion_done(night, id, kind, if r.is_ok() { "done" } else { "failed" });
 }
 
 /// The plan as it will run: checked, cleaned and flattened (rounds times steps).
@@ -553,6 +554,7 @@ struct Ctx<'a> {
 }
 
 fn flip_stage(night: &Night, stage: &'static str, m: Say) {
+    crate::nightrun::note(night, "flip_stage", serde_json::json!({"stage": stage}));
     night.set(|p| {
         let (message, key, params) = m.clone();
         p.message = message.clone();
@@ -626,7 +628,12 @@ async fn dither_once(cx: &Ctx<'_>, d: &mut Dither, skipped_total: &mut u32, coun
         else { None };
     let result = match why {
         Some(w) => Err(w),
-        None => nudge(cx.engine, nudge_speed(&pad_speeds(&st)), d.next_move()).await,
+        None => {
+            let mid = crate::nightrun::motion_intent(cx.night, "pad");
+            let r = nudge(cx.engine, nudge_speed(&pad_speeds(&st)), d.next_move()).await;
+            crate::nightrun::motion_done(cx.night, mid, "pad", if r.is_ok() { "done" } else { "failed" });
+            r
+        }
     };
     match result {
         Ok(moved) => {
@@ -730,7 +737,10 @@ async fn run_plan(engine: Handle, night: Arc<Night>, req: PlanRequest, flat: Fla
         while left > 0 {
             // a flip that is already due is done before a frame is started that it would cut in two
             if flip_due(flip_armed, req.flip_after_min, minutes_to_meridian(&engine.status_now())) {
-                match night_flip(&cx).await {
+                let mid = crate::nightrun::motion_intent(&night, "flip");
+                let flipped = night_flip(&cx).await;
+                crate::nightrun::motion_done(&night, mid, "flip", match &flipped { Ok(()) => "done", Err(_) if night.stop.load(Ordering::Relaxed) => "stopped", Err(_) => "failed" });
+                match flipped {
                     Ok(()) => { flip_armed = false; if let Some(d) = dither.as_mut() { d.reset() } }
                     Err(m) if night.stop.load(Ordering::Relaxed) => return end(&night, "stopped", before, m),
                     Err(m) => { flip_phase(&night, "failed"); return end(&night, "failed", before, m); }
@@ -747,7 +757,9 @@ async fn run_plan(engine: Handle, night: Arc<Night>, req: PlanRequest, flat: Fla
                         }
                     }
                     let exposure_before = crate::nightnodes::snapshot(&engine.status_now()).exposure_us;
+                    let mid = crate::nightrun::motion_intent(&night, "focuser");
                     let r = crate::nightnodes::autofocus(&r.st, &night, a).await;
+                    crate::nightrun::motion_done(&night, mid, "focuser", match &r { crate::nightnodes::Focused::Done => "done", crate::nightnodes::Focused::Stopped => "stopped", _ => "failed" });
                     if a.exposure_s.is_some() {
                         // the sweep's own exposure must not leak into the frames
                         if let Some(us) = exposure_before { let _ = engine.call(Command::SetControl { id: skyctl_core::camera::CTRL_EXPOSURE_US.into(), value: us }).await; }
@@ -1281,6 +1293,38 @@ mod tests {
         assert!((moved - at).abs() < 0.25 * at + 4.0, "the image moved {moved} px, the dither says {at} arcseconds ({d:?})");
         // nothing is held: both axes were released
         assert!(h.status_now().mount.unwrap().slewing != Some(true));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_dither_and_the_park_are_journalled_as_intent_then_done() {
+        let dir = std::env::temp_dir().join(format!("skyctl-night-motion-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("data")).unwrap();
+        let storage = Arc::new(crate::storage::Storage::load(dir.join("cfg.json"), dir.join("data")));
+        let (h, _t) = crate::engine::spawn(storage, Default::default(), Default::default());
+        ready(&h).await;
+        tracking_mount(&h).await;
+        let mut r = req(vec![step(Some("L"), 3)]);
+        r.dither = Some(DitherRequest { every_frames: Some(1), arcsec: Some(20.0), settle_s: Some(0.0), seed: Some(3) });
+        r.then = Some("park".into());
+        r.cooler_off = true;
+        let flat = check(&r).unwrap();
+        let n = Arc::new(Night::default());
+        n.set_runs(dir.join("state"), dir.join("data"));
+        begin(&n, &flat);
+        tokio::spawn(run(h.clone(), n.clone(), r, flat, None));
+        assert!(phase_is(&n, "done", 120).await, "{:?}", n.plan_status());
+        let t0 = Instant::now();
+        while dir.join("state/runs/active").exists() { assert!(t0.elapsed().as_secs() < 30, "the run never ended"); tokio::time::sleep(Duration::from_millis(50)).await; }
+        let store = crate::runstore::RunStore::in_state_dir(&dir.join("state"));
+        let id = std::fs::read_dir(dir.join("state/runs")).unwrap().flatten().find(|e| e.path().is_dir()).unwrap().file_name().to_string_lossy().into_owned();
+        let j = crate::runstore::read_journal(&store.journal_path(&id)).unwrap();
+        let moves: Vec<(String, String)> = j.entries.iter().filter(|e| e.k == "motion_intent" || e.k == "motion_done").map(|e| (e.k.clone(), e.text("kind").unwrap_or("").to_string())).collect();
+        let want: Vec<(String, String)> = ["pad", "pad", "park"].iter().flat_map(|k| [("motion_intent".to_string(), k.to_string()), ("motion_done".to_string(), k.to_string())]).collect();
+        assert_eq!(moves, want, "an intent before and a done after each of the two nudges and the park");
+        // every intent has its done: nothing is left open, so a recovery stops nothing
+        assert!(crate::runcheck::RunFacts::from_entries(&j.entries).open_motions.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

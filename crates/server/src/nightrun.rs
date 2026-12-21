@@ -110,3 +110,105 @@ pub fn finish(night: &Night) {
         }
     }
 }
+
+/// A move of the night runner is about to be sent: the intent is on the disk first. `None` when there is no journal.
+pub fn motion_intent(night: &Night, kind: &str) -> Option<String> {
+    lock(&night.log).as_mut().map(|l| l.motion_intent(kind))
+}
+
+/// The move is over. A `None` id (no journal) writes nothing.
+pub fn motion_done(night: &Night, id: Option<String>, kind: &str, result: &str) {
+    let Some(id) = id else { return };
+    if let Some(l) = lock(&night.log).as_mut() {
+        l.motion_done(&id, kind, result, None);
+    }
+}
+
+/// A line of what the night did (`flip_stage`, `cooler_off`).
+pub fn note(night: &Night, k: &str, f: serde_json::Value) {
+    if let Some(l) = lock(&night.log).as_mut() {
+        l.note(k, f);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::crashpoints::{self, points};
+    use crate::runcheck::RunFacts;
+    use crate::runrec::{recover, Boot};
+    use crate::runstore::read_journal;
+
+    fn tmp(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("skyctl-nightrun-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("data")).unwrap();
+        d
+    }
+
+    fn boot(id: &str) -> Boot {
+        Boot { now_unix: chrono::Utc::now().timestamp() as f64, ntp_synced: true, boot_id: id.into() }
+    }
+
+    fn open(dir: &std::path::Path) -> RunLog {
+        RunLog::start(RunStore::in_state_dir(&dir.join("state")), dir.join("data"), &Document::new(), Map::new(), "boot-a").unwrap()
+    }
+
+    fn facts(dir: &std::path::Path, id: &str) -> (RunFacts, Vec<String>) {
+        let j = read_journal(&RunStore::in_state_dir(&dir.join("state")).journal_path(id)).unwrap();
+        (RunFacts::from_entries(&j.entries), j.entries.iter().map(|e| e.k.clone()).collect())
+    }
+
+    #[test]
+    fn an_intent_stays_open_until_its_done_and_ids_are_never_reused() {
+        let d = tmp("open");
+        let mut l = open(&d);
+        let a = l.motion_intent("pad");
+        assert_eq!(facts(&d, &l.run_id).0.open_motions.len(), 1);
+        l.motion_done(&a, "pad", "done", None);
+        let b = l.motion_intent("flip");
+        assert_ne!(a, b);
+        l.note("flip_stage", json!({"stage": "going"}));
+        let f = facts(&d, &l.run_id).0;
+        assert_eq!(f.open_motions.len(), 1);
+        assert_eq!(f.open_motions[0].kind, "flip");
+        l.motion_done(&b, "flip", "failed", None);
+        assert!(facts(&d, &l.run_id).0.open_motions.is_empty());
+    }
+
+    /// A cut at each new crash point, then a restart: the run loads, the intent is still open where the move may be running (CP12, CP13, CP16,
+    /// CP22), a restart again changes nothing, and a run that was cut never carries on by itself (there is no executor: it waits).
+    #[test]
+    fn a_cut_at_each_motion_point_leaves_the_intent_open_and_the_run_waiting() {
+        for (point, open_after) in [(points::MOTION_AFTER_INTENT, true), (points::MOTION_BEFORE_DONE, true), (points::FLIP_AFTER_STAGE, true)] {
+            let d = tmp(&format!("cut-{}", point.replace('.', "_")));
+            let mut l = open(&d);
+            let id = l.run_id.clone();
+            crashpoints::arm(point, 1);
+            let cut = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let m = l.motion_intent("flip");
+                l.note("flip_stage", json!({"stage": "going"}));
+                l.motion_done(&m, "flip", "done", None);
+            }));
+            crashpoints::disarm();
+            assert!(cut.is_err(), "{point} was never reached");
+            drop(l);
+            let (f, kinds) = facts(&d, &id);
+            assert_eq!(!f.open_motions.is_empty(), open_after, "{point}: {kinds:?}");
+            let store = RunStore::in_state_dir(&d.join("state"));
+            let r = recover(&store, &d.join("data"), &boot("boot-b")).expect("the run loads");
+            assert!(matches!(r.decision, crate::runrec::Decision::Wait(_)), "{point}: {:?}", r.decision);
+            let again = recover(&store, &d.join("data"), &boot("boot-c")).expect("and again");
+            assert!(matches!(again.decision, crate::runrec::Decision::Wait(_)), "{point}");
+            assert_eq!(facts(&d, &id).0.open_motions, f.open_motions, "{point}: a restart adds no move and closes none");
+        }
+    }
+
+    #[test]
+    fn no_journal_means_no_line_and_no_panic() {
+        let n = Night::default();
+        assert_eq!(motion_intent(&n, "pad"), None);
+        motion_done(&n, None, "pad", "done");
+        note(&n, "cooler_off", json!({}));
+    }
+}
