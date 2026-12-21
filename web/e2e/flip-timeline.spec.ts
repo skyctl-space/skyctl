@@ -501,4 +501,3 @@ test.describe('the flip timeline on the screen', () => {
     })
   }
 })
-// (diagnostic touch)

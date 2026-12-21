@@ -95,4 +95,3 @@ test('the API stays tolerant of a level outside the range and its answer carries
   expect(await r.json()).toMatchObject({ level: 0.1, requested_level: 0.02, level_adjusted: true, level_min: 0.1, level_max: 0.9 })
   await stopCapture(page)
 })
-// (diagnostic touch)
