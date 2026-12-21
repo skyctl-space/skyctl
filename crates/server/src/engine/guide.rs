@@ -159,22 +159,11 @@ impl Engine {
     /// text, so the page shows it in its language); a notice says why no longer move was tried when the picture had no room for one.
     pub(super) fn calibration_failure_text(&mut self, detail: Option<CalFailure>) -> Option<String> {
         let d = detail?;
-        let noun = ("noun", self.noun_term());
         let no_retry = match d { CalFailure::Residual { no_retry, .. } | CalFailure::TooLittle { no_retry, .. } => no_retry };
         if let Some(CalNoRetry::NoRoom { moved_px, limit_px }) = no_retry {
             self.notice_key("info", "notice.calibration_no_longer_move", &[("noun", self.noun_term()), ("moved", format!("{moved_px:.0}")), ("limit", format!("{limit_px:.0}"))]);
         }
-        Some(match d {
-            CalFailure::Residual { moved_px, back_px, percent, limit_percent, attempts, moved, recovered, .. } => {
-                let px = |v: Option<f64>| v.map_or("?".to_string(), |v| format!("{v:.0}"));
-                let key = if self.profile == Profile::Moon { "error.calibration_failed_unsteady_moon" } else { "error.calibration_failed_unsteady" };
-                crate::msg::keyed(key, &[noun, ("back", format!("{back_px:.0}")), ("moved", format!("{moved_px:.0}")), ("percent", format!("{percent:.0}")), ("limit", format!("{limit_percent:.0}")), ("tries", attempts.to_string()), ("moved1", format!("{:.0}", moved[0])), ("back1", px(recovered[0])), ("moved2", format!("{:.0}", moved[1])), ("back2", px(recovered[1]))])
-            }
-            CalFailure::TooLittle { axis, moved_px, attempts, cut, .. } => {
-                let key = if cut { "error.calibration_failed_small_move_cut" } else { "error.calibration_failed_small_move" };
-                crate::msg::keyed(key, &[noun, ("moved", format!("{moved_px:.1}")), ("axis", axis.to_string()), ("tries", attempts.to_string())])
-            }
-        })
+        Some(crate::calmsg::failure_text(d, self.profile == Profile::Moon, self.noun_term()))
     }
 
     /// A calibrator sized to the picture: the frame, the tracked radius and the optics' expected image speed (issue #246).
@@ -364,7 +353,7 @@ impl Engine {
             }
             GuideState::Calibrating(c) => {
                 let action = if let GuideInput::Pos(pos) = input { self.guide.cal_fed = now; self.guide.gdiag.cal_sample(now, pos); c.step(now, pos) } else { CalAction::None };
-                let (cal_events, report, detail) = (c.take_events(), c.report(), c.failure());
+                let (cal_events, report, detail, cause) = (c.take_events(), c.report(), c.failure(), c.cause());
                 for ev in cal_events {
                     match ev {
                         CalEvent::Returning { moved_px, secs, speed } => self.event("calibration_returning", json!({ "moved_px": moved_px, "secs": secs, "speed": speed })),
@@ -375,7 +364,7 @@ impl Engine {
                         CalEvent::Retry { attempt, of, secs, predicted_px, previous_moved_px, reason, moved, recovered } => {
                             // the whole calibration starts again with a longer move; the target is back and the mount is stopped
                             self.event("calibration_retry", json!({ "attempt": attempt, "of": of, "planned_secs": secs, "predicted_px": predicted_px, "previous_moved_px": previous_moved_px, "reason": reason.as_str(), "moved_px": moved, "recovered_px": recovered }));
-                            self.notice_key("info", "notice.calibration_retry", &[("secs", format!("{secs:.0}")), ("predicted", format!("{predicted_px:.0}")), ("attempt", attempt.to_string()), ("total", of.to_string())]);
+                            self.notice_key("info", crate::calmsg::retry_key(reason), &[("secs", format!("{secs:.0}")), ("predicted", format!("{predicted_px:.0}")), ("attempt", attempt.to_string()), ("total", of.to_string())]);
                         }
                     }
                 }
@@ -386,6 +375,8 @@ impl Engine {
                         let mut ev = serde_json::to_value(cal).unwrap_or(json!({}));
                         if let (Some(o), Ok(Value::Object(r))) = (ev.as_object_mut(), serde_json::to_value(&report)) { o.extend(r); }
                         if let Some(o) = ev.as_object_mut() {
+                            o.insert("drift_px_s".into(), json!(report.drift_px_s));
+                            o.insert("residual_corrected_px".into(), json!(report.residual_corrected_px));
                             o.insert("trace".into(), json!(self.guide.gdiag.cal_take()));
                             o.insert("quality".into(), self.guide_quality());
                             o.insert("mount".into(), self.guide_mount_context());
@@ -407,11 +398,15 @@ impl Engine {
                     CalAction::Failed(msg) => {
                         let trace = self.guide.gdiag.cal_take();
                         // the numbers and the advice name the body and what was measured; the calibrator's own text stays for what it has no numbers for
-                        let msg = self.calibration_failure_text(detail).unwrap_or(msg);
+                        let msg = match cause {
+                            Some(c) => crate::calmsg::cause_text(c, self.noun_term()),
+                            None => self.calibration_failure_text(detail).unwrap_or(msg),
+                        };
+                        let (drift_px_s, scatter_px) = match detail { Some(CalFailure::Residual { drift_px_s, scatter_px, .. }) => (drift_px_s, scatter_px), _ => (report.drift_px_s, None) };
                         self.event("calibration_failed", json!({ "why": msg.to_string(), "attempts": detail.map(|d| d.attempts()), "moved_px": report.moved_px, "secs": report.secs, "returned": report.returned, "residual_px": report.residual_px,
-                            "recovered_px": report.recovered_px, "residual_fraction": report.residual_fraction, "residual_limit": report.residual_limit, "kept_calibration": self.guide.calibration.is_some(),
+                            "recovered_px": report.recovered_px, "residual_fraction": report.residual_fraction, "residual_limit": report.residual_limit, "drift_px_s": drift_px_s, "residual_corrected_px": report.residual_corrected_px, "scatter_px": scatter_px, "kept_calibration": self.guide.calibration.is_some(),
                             "trace": trace, "quality": self.guide_quality(), "mount": self.guide_mount_context() }));
-                        failure = Some(if detail.is_some() { msg } else { format!("calibration failed: {msg}") });
+                        failure = Some(if detail.is_some() || cause.is_some() { msg } else { format!("calibration failed: {msg}") });
                         self.guide.state = GuideState::Off;
                         cmd = Some(GuideCommand::STOP);
                     }
