@@ -63,3 +63,20 @@
 /* in the right column the list and the card take what the strips leave, the list the larger share (a target's row is short, a card is read once) */
 .ws-right > .pf[data-panel='ds.plan_targets']:not(.strip) { flex-grow: 3; }
 .ws-right > .pf[data-panel='ds.target_card']:not(.strip) { flex-grow: 2; }
+
+/* The Dry run (U4): the model night in words, one line a step; the chip in Plan's toolbar and its pop-over */
+.dry-run { display: flex; flex-direction: column; gap: var(--gap-ctl); min-width: 0; }
+.dry-night, .dry-head, .dry-totals { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.dry-head { font-weight: 600; color: var(--muted); font-size: var(--font-small); }
+.dry-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.dry-lines li { display: flex; align-items: baseline; gap: var(--gap); font-size: var(--font-small); }
+.dry-time { flex: none; font-variant-numeric: tabular-nums; color: var(--muted); }
+.dry-text { min-width: 0; overflow-wrap: anywhere; }
+.dry-guess { flex: none; font-size: var(--font-small); color: var(--muted); border: 1px dashed var(--line); border-radius: 999px; padding: 0 6px; }
+.dry-lines li[data-guess] .dry-time::before { content: '~'; }
+.dry-foot { margin: 0; }
+.ws-tools .dry-chip { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: var(--hit); }
+.dry-chip-n { min-width: 1.4em; text-align: center; padding: 0 6px; border-radius: 999px; border: 1px solid var(--warn); color: var(--warn); font-size: var(--font-small); }
+.dry-chip-n[data-blocking] { border-color: var(--bad); color: var(--bad); }
+.plan-pop:has(.dry-pop) { left: 4px !important; width: min(28rem, calc(100vw - 8px)); max-width: none; }
+.plan-pop .dry-run .btnrow button { justify-content: center; }

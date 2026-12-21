@@ -10,6 +10,7 @@ import { mount, rotator } from './mount'
 import { PlanTargets } from './plan/PlanTargets'
 import { TargetCard } from './plan/TargetCard'
 import { PlanBar } from './plan/PlanBar'
+import { DryRun } from './plan/DryRun'
 import { polar } from './polar'
 import { library, storage, viewer } from './review'
 import { GuidingSoon, SequenceSoon, Soon, StepSoon } from './Soon'
@@ -54,7 +55,11 @@ export function registerDeepSkyPanels() {
   panel('sequence_tree', 'sequence', [{ workspace: 'sequence', order: 10, defaultDock: { '*': 'hidden' } }], { kind: 'none', why: 'deepsky.phone_none' }, { render: () => <SequenceSoon /> })
   panel('target_form', 'plan', [{ workspace: 'sequence', order: 5, defaultDock: { '*': { region: 'right', stack: TABS } } }], { kind: 'none', why: 'deepsky.phone_none' }, targetForm)
   panel('inspector', 'more', [{ workspace: 'sequence', order: 20, defaultDock: { '*': { region: 'right', stack: TABS } } }], { kind: 'none', why: 'deepsky.phone_none' }, { render: () => <StepSoon /> })
-  panel('dry_run', 'run', [{ workspace: 'sequence', order: 40, defaultDock: { '*': { region: 'right', stack: TABS } } }], { kind: 'none', why: 'deepsky.phone_none' })
+  panel('dry_run', 'run', [{ workspace: 'sequence', order: 40, defaultDock: { '*': { region: 'right', stack: TABS } } }], { kind: 'none', why: 'deepsky.phone_none' }, {
+    data: { status: ['capture.state'] },
+    actions: [],
+    render: (c) => <DryRun c={c} />,
+  })
   panel('library', 'review', [{ workspace: 'review', order: 10, defaultDock: { '*': { region: 'main' } } }], { kind: 'screen', destination: 'more', readOnly: true }, library)
   panel('viewer', 'live', [{ workspace: 'review', order: 20, defaultDock: { '*': { region: 'main' } } }], { kind: 'screen', destination: 'more', readOnly: true }, viewer)
   panel('session_report', 'logs', [{ workspace: 'review', order: 30, defaultDock: { '*': { region: 'main' } } }], { kind: 'screen', destination: 'more', readOnly: true })
