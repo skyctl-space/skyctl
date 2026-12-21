@@ -144,3 +144,4 @@ test.describe('the Focus tab', () => {
     expect((await status(page)).focuser?.position).toBe(4000)
   })
 })
+// (diagnostic touch)

@@ -20,7 +20,13 @@ test.describe('Pause corrections while recording', () => {
     await resetSimulators(page)
     // the guiding settings are on the Track tab once something is being tracked
     await page.request.post('/api/tracking/start', { data: { mode: 'limb' } })
-    await expect.poll(async () => ((await (await page.request.get('/api/status')).json()) as { tracking: unknown }).tracking != null, { timeout: 15_000 }).toBe(true)
+    try {
+      await expect.poll(async () => ((await (await page.request.get('/api/status')).json()) as { tracking: unknown }).tracking != null, { timeout: 15_000 }).toBe(true)
+    } catch (e) {
+      const st = (await (await page.request.get('/api/status')).json()) as any
+      const ev = await (await page.request.get('/api/debug/events')).text()
+      throw new Error('DIAG ' + JSON.stringify({ mean: st.camera?.mean, peak: st.camera?.peak, ctl: st.camera?.controls?.map((c: any) => [c.id, c.value]), flats: st.flats, sun: st.sun, tr: st.tracking, mt: st.mount?.tracking, foc: st.focuser, cap: st.capture?.state, ev: ev.slice(-1500) }))
+    }
     const gp = await params(page)
     await page.request.put('/api/guiding/params', { data: { ...gp, pause_while_recording: false } })
   })
