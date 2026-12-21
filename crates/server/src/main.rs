@@ -88,6 +88,7 @@ mod skystore;
 mod skyimport;
 mod skystoreapi;
 mod skytonight;
+mod skynights;
 mod gotoapi;
 mod night;
 mod mountwatch;

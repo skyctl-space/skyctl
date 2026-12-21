@@ -108,7 +108,7 @@ fn parse_ask(p: &Params, now: f64) -> Result<Ask, SkyError> {
 }
 
 /// `YYYY-MM-DD`, a real day within 100 years of now.
-fn parse_date(s: &str, now: f64) -> Option<(i64, i64, i64)> {
+pub(crate) fn parse_date(s: &str, now: f64) -> Option<(i64, i64, i64)> {
     let b = s.as_bytes();
     if b.len() != 10 || b[4] != b'-' || b[7] != b'-' || !b.iter().enumerate().all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit()) {
         return None;
@@ -122,7 +122,7 @@ fn parse_date(s: &str, now: f64) -> Option<(i64, i64, i64)> {
 }
 
 /// The start of the night to work out: the evening of `date`, else the night in progress or the next.
-fn night_t0(site: Site, date: Option<(i64, i64, i64)>, now: f64) -> f64 {
+pub(crate) fn night_t0(site: Site, date: Option<(i64, i64, i64)>, now: f64) -> f64 {
     match date {
         Some((y, m, d)) => local_noon(unix_from_civil(y, m, d, 12, 0, 0.0), site.lon_east_deg),
         None => night_start(site, now),
@@ -130,7 +130,7 @@ fn night_t0(site: Site, date: Option<(i64, i64, i64)>, now: f64) -> f64 {
 }
 
 /// The place of the request: the box's, or `lat` and `lon` together. `None` without any (the answer then says so, it is not an error).
-fn place(p: &Params, st: &AppState) -> Result<Option<Site>, SkyError> {
+pub(crate) fn place(p: &Params, st: &AppState) -> Result<Option<Site>, SkyError> {
     let given = p.0.contains_key("lat") || p.0.contains_key("lon");
     match p.site(st) {
         Ok(s) => Ok(Some(s)),
@@ -139,7 +139,7 @@ fn place(p: &Params, st: &AppState) -> Result<Option<Site>, SkyError> {
     }
 }
 
-fn site_key(s: Option<Site>) -> String {
+pub(crate) fn site_key(s: Option<Site>) -> String {
     s.map_or("-".to_string(), |s| format!("{:.2},{:.2}", s.lat_deg, s.lon_east_deg))
 }
 

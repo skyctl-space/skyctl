@@ -1,0 +1,11 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/sky/night",
+  "route": "GET /api/sky/night",
+  "shape": {
+    "dark": [],
+    "reason_key": "string",
+    "site": "null"
+  },
+  "status": 200
+}

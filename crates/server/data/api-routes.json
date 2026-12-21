@@ -1249,6 +1249,13 @@
  },
  {
   "method": "GET",
+  "path": "/api/sky/night",
+  "tag": "read",
+  "summary": "One night's twilights, dark window and the Moon (no sky pack needed): the Tonight timeline.",
+  "description": "Query `date` (YYYY-MM-DD, the evening the night starts; default the night in progress or the next), `lat` and `lon` (both, for another place). `{site {lat_deg, lon_deg}, date, window {start, end}, twilight {sunset, civil, nautical, astronomical: {state, dusk, dawn}}, dark [{start, end}], moon {illuminated, phase, waxing, up [{start, end}]}}`; every time is `{t, t_local}` (Unix seconds and the box's local HH:MM). The same maths as `GET /api/sky/tonight` and the plan's check, without the catalogue: it answers on a box without the sky pack. `moon.up` are the stretches of the night the Moon is above the horizon. Without a site (and without `lat` and `lon`) the answer is `200 {site: null, reason_key: error.sky.no_site, dark: []}`. Worked out in the sky's own pool: `429` with `Retry-After` when its queue is full, `503` `error.sky.waits_for_recording` for what is not cached while a recording runs. No side effect; nothing here touches the engine, a camera or the mount."
+ },
+ {
+  "method": "GET",
   "path": "/api/sky/tonight",
   "tag": "read",
   "summary": "What is worth observing tonight: twilights, the Moon's phase, the Sun, Moon and planets, and the objects up long enough in the dark; or a list's items.",

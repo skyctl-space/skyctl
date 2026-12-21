@@ -1,0 +1,28 @@
+/* The Tonight timeline (ds.tonight): one horizontal night axis. Positions are percentages of the axis; the colours are the shell's (the red theme turns them red). */
+.tn { display: flex; flex-direction: column; gap: var(--gap-ctl); min-width: 0; }
+.tn-axis { position: relative; display: flex; flex-direction: column; gap: 3px; padding-bottom: 1.5rem; min-width: 0; }
+.tn-row { position: relative; height: 1.1rem; border-radius: 3px; background: var(--raised); overflow: hidden; }
+.tn-row > span { position: absolute; top: 0; bottom: 0; }
+.tn-tw-sunset { background: var(--line); }
+.tn-tw-civil { background: var(--line-soft); }
+.tn-tw-nautical { background: var(--surface); }
+.tn-tw-astronomical { background: var(--bg); }
+.tn-dark { background: var(--bg); box-shadow: inset 0 0 0 1px var(--line-soft); }
+.tn-moon-up { background: var(--faint); }
+.tn-lane { height: max(var(--hit), 36px); overflow: visible; background: transparent; }
+.tn-bar { position: absolute; top: 0; height: 100%; min-width: var(--hit); padding: 0 4px; display: grid; place-items: center; border: 1.5px solid var(--accent); border-radius: 4px; background: var(--raised); font-weight: 700; font-size: var(--font-small); }
+.tn-bar[aria-current='true'] { background: var(--accent); color: var(--accent-ink); }
+.tn-flip { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px dashed var(--warn); pointer-events: none; text-decoration: none; }
+.tn-now { position: absolute; top: 0; bottom: 1.5rem; width: 0; border-left: 2px solid var(--info); pointer-events: none; text-decoration: none; }
+.tn-ticks { position: absolute; left: 0; right: 0; bottom: 0; height: 1.2rem; color: var(--muted); font-size: var(--font-small); }
+.tn-ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tn-sky-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.tn-sky-rows li { display: flex; align-items: baseline; gap: var(--gap); font-size: var(--font-small); }
+.tn-moon-line { margin: 0; font-size: var(--font-small); color: var(--muted); }
+.tn-targets { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.tn-targets button { width: 100%; min-height: var(--hit); display: flex; align-items: center; gap: var(--gap); text-align: left; border: 1px solid var(--line); border-radius: var(--radius-shell); background: transparent; padding: 0 var(--gap); }
+.tn-targets button[aria-current='true'] { border-color: var(--accent); }
+.tn-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.tn-when { flex: none; color: var(--muted); font-size: var(--font-small); font-variant-numeric: tabular-nums; }
+.tn-targets li[data-status='off'] .tn-name { text-decoration: line-through; color: var(--muted); }
+.tn-flips { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
