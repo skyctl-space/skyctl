@@ -1,0 +1,9 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/notify/test with a body of keys []",
+  "route": "POST /api/notify/test",
+  "shape": {
+    "ok": "bool"
+  },
+  "status": 200
+}
