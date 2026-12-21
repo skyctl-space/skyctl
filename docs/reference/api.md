@@ -228,6 +228,19 @@ The app never changes the network itself: each route below writes one request fi
 | POST | `/api/wifi/unblock` | `security` | no body |
 | POST | `/api/wifi/adopt` | `security` | `{profile}`; the Wi-Fi page no longer offers it (removed 2026-12-21), the route stays |
 
+## The Secure address ([ADR 0085](../adr/0085-a-secure-address-a-trusted-https-name-for-the-box-through-a-project-run-dns-relay.md), slice H2: the box's side; the TLS listener is H3)
+
+The box makes its keys here (an Ed25519 key that signs its requests to the project's DNS relay, an ACME account key per environment, the certificate's key) in `<state dir>/secure-address/` (mode 0700, every file 0600, written atomically); none is ever exported, shown, logged, audited or put in the diagnostic bundle. It tells the relay its private IPv4 address (the one `GET /api/network` shows, never a MAC; not the hotspot's), and gets a Let's Encrypt certificate for `<name>` and `*.<name>` by DNS-01 (the relay publishes the challenge values and the box has them removed again whatever happens). **Off by default: nothing is sent anywhere until an admin turns it on.** It never blocks the start, backs off after a failure (5 minutes, then three times longer each time, 6 hours at most, kept over a restart), refuses to order or renew while the box's clock cannot be believed (no time server: `waiting_for_clock`, ADR 0023), renews when less than the larger of a third of the certificate's life and 14 days is left, and leaves the certificate in use alone when a renewal fails. `SKYCTL_SECURE_RELAY_URL` and `SKYCTL_SECURE_ACME_URL` (https, or http on this machine) replace the relay and the certificate authority for a test; `production` chooses Let's Encrypt production instead of staging (off until chosen; a staging certificate is trusted by no browser).
+
+| Method | Path | Tag | Answer |
+| --- | --- | --- | --- |
+| GET | `/api/secure-address` | `read`, `min_role: admin` | `{available, enabled, production, state, name, names, expires, renew_before_days, last_error: {key, text}|null, relay}`; `state` is `off`, `registering`, `waiting_for_clock`, `ordering`, `issued`, `renewing` or `error`; `no-store` |
+| PUT | `/api/secure-address` | `security` | `{enabled?, production?}` (nothing else: 400 `error.secure_address.invalid`) -> the same record; audited `security.secure_address_enabled`, `_disabled`, `_production_set` |
+| POST | `/api/secure-address/issue` | `security` | 202 and the record; orders now, whatever an earlier failure's waiting time; 409 `error.secure_address.off`, `error.secure_address.too_soon` (ten minutes); audited `security.secure_address_issue_requested` |
+| POST | `/api/secure-address/forget` | `security` | the record and `relay_told`; turns it off, tells the relay to forget the box, deletes every key, account and certificate; audited `security.secure_address_forgotten` |
+
+`status.secure_address` is `{enabled, state, name, expires, production, last_error: {key, text}|null}` for everyone (no address, no key), absent while it is off and was never turned on. Errors are keyed (`error.secure_address.*`: `clock`, `relay_unreachable`, `relay_refused`, `relay_rate_limited`, `acme_failed`, `acme_rate_limited`, `no_private_address`, `store_failed`, `not_here`). Journal events: `secure_address_state`, `secure_address_issued`, `secure_address_failed`, `secure_address_forgotten` (a key and a code, never a value). The certificate for the TLS listener is read through `SecureName::certificate()` (paths of the chain and key files, names, validity) and `SecureName::subscribe()` (changes when a new one is in use).
+
 ## Settings the screen keeps in the engine
 
 | | body |

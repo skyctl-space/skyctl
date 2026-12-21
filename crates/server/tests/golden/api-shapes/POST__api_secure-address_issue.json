@@ -1,0 +1,11 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/secure-address/issue with a body of keys []",
+  "route": "POST /api/secure-address/issue",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "params": {}
+  },
+  "status": 503
+}

@@ -61,11 +61,26 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 jpeg-encoder = "0.6"
 libc = "0.2"
 tower = { version = "0.4", features = ["util"] }
+# The Secure address (ADR 0085, `securename/`): an ACME client (DNS-01) and the TLS pieces it needs. rustls with the `ring` provider only (no OpenSSL, no aws-lc),
+# the operating system's trust store for the relay (rustls-platform-verifier); no new C library beyond what ring builds.
+instant-acme = { version = "0.8", default-features = false, features = ["ring", "hyper-rustls", "rcgen"] }
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-util = { version = "0.1", features = ["client", "client-legacy", "http1", "tokio"] }
+hyper-rustls = { version = "0.27", default-features = false, features = ["ring", "http1", "tls12", "rustls-platform-verifier"] }
+bytes = "1"
+http = "1"
+ring = "0.17"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+sha2 = "0.10"
+x509-parser = "0.18"
 
 [dev-dependencies]
 chrono-tz = "0.10"
 tokio-tungstenite = "0.24"
 tokio = { version = "1", features = ["test-util"] }
+# the fake certificate authority of the Secure address tests signs the CSR it is sent
+rcgen = { version = "0.14", default-features = false, features = ["ring", "pem", "x509-parser"] }
+time = "0.3"
 
 # ---- Debian package (cargo deb), see docs/adr/0010 ----
 [package.metadata.deb]
