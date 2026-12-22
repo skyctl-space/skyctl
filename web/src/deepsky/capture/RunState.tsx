@@ -112,7 +112,7 @@ export function RunState({ c }: { c: PanelCtx }) {
           <div className="rescue-grid">
             {/* never asks, never greyed */}
             <button type="button" className={motionNow(status) ? 'rescue stop' : 'rescue'} data-testid="ds-stop-motion" onClick={() => { void act.run(() => api('POST', '/mount/stop')) }}>{t('deepsky.stop_motion')}</button>
-            <button type="button" className="rescue" data-testid="ds-pause" disabled={!pausable} onClick={() => (spoils ? setAsking('pause') : pause())}>{t(paused ? 'deepsky.resume_run' : 'deepsky.pause_run')}</button>
+            <button type="button" className={fp && !paused ? 'rescue why-in' : 'rescue'} data-testid="ds-pause" disabled={!pausable} title={fp && !paused ? t('deepsky.pause_plan_why') : undefined} onClick={() => (spoils ? setAsking('pause') : pause())}>{t(paused ? 'deepsky.resume_run' : 'deepsky.pause_run')}{fp && !paused && <small data-testid="ds-pause-why">{t('deepsky.pause_plan_short')}</small>}</button>
             {/* Park, Skip and Refocus are not drawn until their engine exists (owner's decision of 2026-12-21) */}
             {all && <button type="button" className={running || paused ? 'rescue stop' : 'rescue why-in'} data-testid="ds-abort" disabled={!running && !paused} onClick={() => (status && stopAsks(status) && !paused ? setAsking('abort') : stop())}>{t('deepsky.abort')}{!running && !paused && <small>{t('deepsky.abort_idle')}</small>}</button>}
           </div>

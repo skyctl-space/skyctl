@@ -61,3 +61,23 @@ test('nothing running: no chips, the Run card has its badge', async ({ page }, i
   await expect(page.getByTestId('run-badge')).toHaveText(/^(Ready|Cannot start)$/)
   await expect(page.getByTestId('ds-run-chips')).toHaveCount(0)
 })
+
+test('a plan run cannot be paused: the button says why, and More has Park, which asks first', async ({ page }, info) => {
+  const phone = info.project.name.includes('phone')
+  const parks: string[] = []
+  await page.route(/\/api\/mount\/park$/, (route) => { parks.push(route.request().method()); return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }) })
+  await patchStatus(page)
+  overlay.on = true
+  await page.goto(phone ? '/#/glance' : '/#/monitor')
+  const bar = phone ? page.getByTestId('ds-run') : page.getByTestId('runbar')
+  await expect(bar.getByTestId('ds-pause')).toBeDisabled()
+  await expect(bar.getByTestId('ds-pause-why')).toHaveText('Not in a plan run')
+  await expect(bar.getByTestId('ds-pause')).toHaveAttribute('title', /cannot be paused/)
+  if (phone) return // the phone's Glance card has the rescue set only
+  await bar.getByTestId('runbar-more').click()
+  await bar.getByTestId('runbar-park').click()
+  await expect(bar.getByTestId('runbar-park-ask')).toBeVisible()
+  expect(parks).toEqual([])
+  await bar.getByTestId('runbar-park-confirm').click()
+  await expect.poll(() => parks).toEqual(['POST'])
+})

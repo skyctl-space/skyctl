@@ -4688,6 +4688,8 @@
   "deepsky.tool_redo": "Rétablir",
   "deepsky.stop_motion": "Arrêter le mouvement",
   "deepsky.pause_run": "Mettre en pause",
+  "deepsky.pause_plan_short": "Pas pendant un plan",
+  "deepsky.pause_plan_why": "Un plan en cours ne peut pas être mis en pause : arrêtez-le ou attendez la fin de cette étape.",
   "deepsky.skip": "Passer",
   "deepsky.refocus": "Refaire le point",
   "deepsky.park": "Parquer",
