@@ -23,6 +23,7 @@ struct World {
     host: Arc<TestHost>,
     relay: FakeRelay,
     acme: FakeAcme,
+    dns: Arc<FakeDns>,
     journal: Arc<Journal>,
 }
 
@@ -31,11 +32,12 @@ impl World {
         let host = TestHost::new();
         let relay = fake_relay(host.clone()).await;
         let acme = fake_acme(&relay).await;
-        World { dir: tmp(name), host, relay, acme, journal: Arc::new(Journal::default()) }
+        let dns = FakeDns::new(&relay);
+        World { dir: tmp(name), host, relay, acme, dns, journal: Arc::new(Journal::default()) }
     }
 
     fn cfg(&self) -> Config {
-        Config { relay_url: self.relay.url.clone(), acme_url: Some(self.acme.url.clone()), poll: Duration::from_millis(50), clock_wait: Duration::from_millis(50), backoff_base: 300, resend_after: 12 * 3600 }
+        Config { relay_url: self.relay.url.clone(), acme_url: Some(self.acme.url.clone()), poll: Duration::from_millis(50), clock_wait: Duration::from_millis(50), backoff_base: 300, resend_after: 12 * 3600, dns: self.dns.clone(), dns_waits: dns::Waits { interval: Duration::from_millis(5), cap: Duration::from_millis(60), settle: Duration::from_millis(5) }, propagation_retry: 120 }
     }
 
     /// A box started on this folder (a second call is a restart).
@@ -674,4 +676,48 @@ mod api {
         let audit = t.send("GET", "/api/audit?limit=200", Some(&admin), None).await;
         assert!(audit.text.contains("security.secure_address_issue_requested") && audit.text.contains("security.secure_address_forgotten"), "{}", audit.text);
     }
+}
+
+#[tokio::test]
+async fn the_order_is_marked_ready_only_after_both_values_are_visible_in_public_dns() {
+    let w = World::new("dnswait").await;
+    w.dns.after.store(3, Ordering::SeqCst);
+    let n = issued(&w).await;
+    assert_eq!(n.status().unwrap().state, State::Issued);
+    assert_eq!(w.dns.polls.load(Ordering::SeqCst), 4, "it looked until the values showed, then stopped");
+}
+
+#[tokio::test]
+async fn a_propagation_timeout_gives_up_at_the_cap_retries_soon_and_leaves_nothing_behind() {
+    let w = World::new("dnscap").await;
+    w.dns.after.store(u32::MAX, Ordering::SeqCst);
+    let n = w.start();
+    n.set(Some(true), None).unwrap();
+    let wait = n.step().await;
+    let st = n.status().unwrap();
+    assert_eq!((st.state, st.last_error.unwrap().key.as_str()), (State::Error, "error.secure_address.dns_propagation"));
+    assert_eq!(wait, Duration::from_secs(120), "a short fixed retry, not the 300/900/2700 ladder");
+    let polls = w.dns.polls.load(Ordering::SeqCst);
+    assert!((2..=40).contains(&polls), "it stopped at the cap: {polls} looks");
+    assert!(!w.acme.state.lock().unwrap().calls.iter().any(|c| c.contains("/chall/")), "the authority was never asked to validate");
+    assert!(w.txt().is_empty(), "the published values are removed");
+    let p = Store::open(&w.dir).unwrap().persisted();
+    assert_eq!(p.failures, 0, "the back-off ladder was not climbed");
+    assert!(!p.challenge_pending);
+    // the next try after the short wait works once the record shows
+    w.dns.after.store(0, Ordering::SeqCst);
+    w.host.now.fetch_add(121, Ordering::SeqCst);
+    n.step().await;
+    assert_eq!(n.status().unwrap().state, State::Issued, "{:?}", n.status());
+}
+
+#[tokio::test]
+async fn a_rejection_by_the_authority_still_climbs_the_back_off_ladder_and_removes_the_values() {
+    let w = World::new("dnsreject").await;
+    w.acme.state.lock().unwrap().break_validation = true;
+    let n = w.start();
+    n.set(Some(true), None).unwrap();
+    assert_eq!(n.step().await, Duration::from_secs(300));
+    assert_eq!(n.status().unwrap().last_error.unwrap().key, "error.secure_address.acme_failed");
+    assert!(w.txt().is_empty());
 }

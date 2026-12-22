@@ -388,3 +388,27 @@ pub async fn fake_acme(relay: &FakeRelay) -> FakeAcme {
     *cx.base.lock().unwrap() = url.clone();
     FakeAcme { state, url: format!("{url}/dir") }
 }
+
+/// A public resolver for the tests: it shows what the fake relay holds, but only from its `after`-th look on (`u32::MAX`: never).
+pub struct FakeDns {
+    relay: Arc<Mutex<RelayState>>,
+    pub polls: std::sync::atomic::AtomicU32,
+    pub after: std::sync::atomic::AtomicU32,
+}
+
+impl FakeDns {
+    pub fn new(relay: &FakeRelay) -> Arc<FakeDns> {
+        Arc::new(FakeDns { relay: relay.state.clone(), polls: Default::default(), after: Default::default() })
+    }
+}
+
+impl super::dns::DnsProbe for FakeDns {
+    fn all_visible<'a>(&'a self, name: &'a str, want: &'a [String]) -> std::pin::Pin<Box<dyn std::future::Future<Output = bool> + Send + 'a>> {
+        Box::pin(async move {
+            let n = self.polls.fetch_add(1, Ordering::SeqCst) + 1;
+            let id = name.strip_prefix("_acme-challenge.").and_then(|r| r.split('.').next()).unwrap_or("");
+            let held = self.relay.lock().unwrap().boxes.get(id).map(|b| b.txt.clone()).unwrap_or_default();
+            n > self.after.load(Ordering::SeqCst) && want.iter().all(|w| held.contains(w))
+        })
+    }
+}
