@@ -488,6 +488,8 @@ pub(super) struct GuideUnit {
     pub(super) forced: bool,
     /// "Centre and hold" is still bringing the target to the middle: those pulses are not recording corrections and are never held.
     pub(super) centring: bool,
+    /// The flip's large-error centring stopped because a move made the picture go the wrong way (the `guide_centring` event): the flip ends with it.
+    pub(super) centring_wrong_way: Option<serde_json::Value>,
     pub(super) cal_generation: u32,
     /// the camera, optics and mount a restore of the saved guiding calibration was last tried for (once each)
     pub(super) cal_restore_tried: Option<crate::calstore::Context>,

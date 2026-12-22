@@ -276,3 +276,51 @@ async fn a_search_that_fails_asks_and_keep_waiting_looks_again() {
     r.answer("abort", Some("end")).await.unwrap();
     r.until(20.0, "aborted", |s| s.flip.is_none()).await;
 }
+
+/// The flip of 2026-12-22 replayed (ZWO AM3): the search found the Sun 622 px from its framing, and the Go to that was to correct it went 0.137 degrees
+/// the wrong way in declination (the direction of a Dec Go to on the far side is not verified on a mount whose Dec guide command follows the pier).
+/// On such a mount the nudge is skipped, said so, and the guider's large-error centring brings the 622 px back in long moves through the calibration,
+/// on the side the mount was on (`turned` false) and after a flip that turned the picture over (`turned` true: the RA guide direction reverses, the
+/// Dec one does not, as on the AM3).
+async fn the_nudge_is_skipped_and_the_centring_brings_622_px_back(turned: bool) {
+    let r = start().await;
+    skyctl_mount::simulator::set_sim_dec_follows_pier(&r.sky);
+    r.up().await;
+    let since = r.h.journal.head();
+    let (fw, fh) = { let s = r.h.status.borrow(); let c = s.camera.as_ref().unwrap(); (c.width as f64, c.height as f64) };
+    let centre = Vec2::new(fw / 2.0, fh / 2.0);
+    r.h.call(Command::StartFlip { record_only: false, restore: false }).await.unwrap();
+    r.until(15.0, "the flip slews", |s| s.flip.as_ref().is_some_and(|f| f.phase == "slewing")).await;
+    let pre = centre + r.sky.offset();
+    // 622 px from the framing, on the side away from the other candidate framing (so the picture says which way it turned)
+    let (framing, e) = if turned { (Vec2::new(fw - pre.x, fh - pre.y), Vec2::new(-311.0, 539.0)) } else { (pre, Vec2::new(311.0, -539.0)) };
+    if turned { r.sky.set_guide_turn(-1.0, 1.0); }
+    r.sky.nudge(framing + e - centre - r.sky.offset());
+    let skipped = r.event(60.0, "flip_nudge_skipped", since).await["detail"].clone();
+    assert_eq!(skipped["why"], json!("dec_guide_follows_pier"), "{skipped}");
+    assert!(skipped["error_px"].as_f64().unwrap() > 500.0, "{skipped}");
+    assert!(skipped["text"].as_str().unwrap().contains("not verified"), "{skipped}");
+    let started = r.event(30.0, "guide_centring", since).await["detail"].clone();
+    assert_eq!(started["what"], json!("started"), "{started}");
+    let t0 = Instant::now();
+    let l = r.finished(240.0).await;
+    assert!(l["result"].as_str().unwrap().starts_with("done"), "{l}");
+    assert_eq!(l["turned_over"], json!(turned), "{l}");
+    assert!(r.events(since, "flip_nudge").is_empty(), "no Go to was sent to correct the framing");
+    let centring = r.events(since, "guide_centring");
+    assert!(centring.iter().any(|e| e["detail"]["what"] == json!("done")), "{centring:?}");
+    assert!(!centring.iter().any(|e| e["detail"]["what"] == json!("wrong_way")), "{centring:?}");
+    // the routine guider walked the 2026-12-22 error back at 2.3 px a second (about 4.5 minutes for 622 px); the centring takes well under 2
+    assert!(t0.elapsed().as_secs_f64() < 150.0 * crate::engine::test_slack(), "took {:.0} s", t0.elapsed().as_secs_f64());
+    assert!(l["framing"]["error_px"].as_f64().unwrap() <= 30.0, "{l}");
+}
+
+#[tokio::test]
+async fn a_dec_follows_pier_mount_skips_the_nudge_and_centres_622_px_on_its_own_side() {
+    the_nudge_is_skipped_and_the_centring_brings_622_px_back(false).await;
+}
+
+#[tokio::test]
+async fn a_dec_follows_pier_mount_skips_the_nudge_and_centres_622_px_after_a_turned_over_flip() {
+    the_nudge_is_skipped_and_the_centring_brings_622_px_back(true).await;
+}

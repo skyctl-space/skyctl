@@ -166,7 +166,10 @@ impl Engine {
                         log::info!("tracking found again: guiding resumed");
                         self.event("guiding_resumed", json!({ "target": [target.x, target.y] }));
                         self.out.status.guiding.target = Some((target.x, target.y));
-                        self.guide.state = GuideState::Guiding(SolarGuider::boxed(target, cal, self.effective_guide_params()));
+                        // the hold of a flip (its centring, or the wait after it) brings the target back with the large-error centring mode; routine guiding never does
+                        let flip_hold = self.flip.afterwards.is_some() || self.flip.state.as_ref().is_some_and(|f| matches!(f.phase, "centring" | "re-centring"));
+                        self.guide.centring_wrong_way = None;
+                        self.guide.state = GuideState::Guiding(if flip_hold { SolarGuider::boxed_centring(target, cal, self.effective_guide_params(), super::flip::FLIP_FAST_CENTRE_ABOVE_PX) } else { SolarGuider::boxed(target, cal, self.effective_guide_params()) });
                         self.guide.drift_model.clear();
                         self.guide.dead = None;
                         self.out.status.error = None;

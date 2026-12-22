@@ -59,6 +59,16 @@ pub fn set_sim_goto_error_oriented(sky: &SimSky, dra_deg: f64, ddec_deg: f64, px
     if !l.contains(&sky.id()) { l.push(sky.id()); }
 }
 
+/// Test hook: the simulated mounts of these skies say their declination guide command follows the pier side (`Mount::dec_guide_follows_pier`), as
+/// the ZWO AM3 does. Call before the mount is connected.
+static DEC_FOLLOWS_PIER: std::sync::Mutex<Vec<u64>> = std::sync::Mutex::new(Vec::new());
+
+/// See `DEC_FOLLOWS_PIER`.
+pub fn set_sim_dec_follows_pier(sky: &SimSky) {
+    let mut l = DEC_FOLLOWS_PIER.lock().unwrap_or_else(|e| e.into_inner());
+    if !l.contains(&sky.id()) { l.push(sky.id()); }
+}
+
 /// Test hook: the simulated mounts of these skies have no park of their own, so the box keeps it (the simulator has one by default, like a ZWO).
 static NO_NATIVE_PARK: std::sync::Mutex<Vec<u64>> = std::sync::Mutex::new(Vec::new());
 
@@ -256,6 +266,8 @@ impl Mount for SimMount {
     }
 
     fn can_sync(&self) -> bool { true }
+
+    fn dec_guide_follows_pier(&self) -> bool { DEC_FOLLOWS_PIER.lock().unwrap_or_else(|e| e.into_inner()).contains(&self.sky.id()) }
 
     fn guide_sky_signs(&self) -> Option<(f64, f64)> { ORIENTED.lock().unwrap_or_else(|e| e.into_inner()).contains(&self.sky.id()).then_some((1.0, 1.0)) }
 

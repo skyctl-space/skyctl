@@ -76,6 +76,10 @@ pub(super) trait GuideAlgorithm {
     fn take_backoffs(&mut self) -> Vec<skyctl_tracking::guiding::GuideBackoff>;
     /// New tuning while guiding; the next judgement uses it.
     fn set_params(&mut self, params: GuideParams);
+    /// The large-error centring mode (the flip's): a move made the picture go the wrong way, the guider sends nothing more.
+    fn wrong_way(&self) -> bool;
+    /// What the centring mode did, for the journal (taken once).
+    fn take_centre_events(&mut self) -> Vec<skyctl_tracking::guiding::CentreEvent>;
 }
 
 /// The solar guider behind the trait: every method is the call the engine made on `skyctl_tracking::Guider`.
@@ -83,6 +87,8 @@ pub(super) struct SolarGuider(Guider);
 
 impl SolarGuider {
     pub(super) fn boxed(target: Vec2, cal: Calibration, params: GuideParams) -> Box<dyn GuideAlgorithm + Send> { Box::new(SolarGuider(Guider::new(target, cal, params))) }
+    /// As `boxed`, with the large-error centring mode above `above_px` (`Guider::with_centring`): the flip's centring only, never routine guiding.
+    pub(super) fn boxed_centring(target: Vec2, cal: Calibration, params: GuideParams, above_px: f64) -> Box<dyn GuideAlgorithm + Send> { Box::new(SolarGuider(Guider::new(target, cal, params).with_centring(above_px))) }
 }
 
 impl GuideAlgorithm for SolarGuider {
@@ -102,6 +108,8 @@ impl GuideAlgorithm for SolarGuider {
     fn take_boosts(&mut self) -> Vec<skyctl_tracking::guiding::GuideBoost> { self.0.take_boosts() }
     fn take_backoffs(&mut self) -> Vec<skyctl_tracking::guiding::GuideBackoff> { self.0.take_backoffs() }
     fn set_params(&mut self, params: GuideParams) { self.0.set_params(params) }
+    fn wrong_way(&self) -> bool { self.0.wrong_way() }
+    fn take_centre_events(&mut self) -> Vec<skyctl_tracking::guiding::CentreEvent> { self.0.take_centre_events() }
 }
 
 pub(super) enum GuideState {
@@ -325,6 +333,7 @@ impl Engine {
         let mut cmd = None;
         let mut failure = None;
         let mut diverged = false;
+        let mut wrong_way = false;
         let (hold, budget) = self.guide_hold_plan(now);
         if let GuideState::Guiding(g) = &mut self.guide.state { g.set_hold(hold, budget); }
         // the other ways dead reckoning ends (guiding resumed, given up) are caught here
@@ -332,6 +341,10 @@ impl Engine {
         if let Some(ev) = self.guide.gdiag.poll(now) { self.event("guide_response", ev); }
         match &mut self.guide.state {
             GuideState::Off => {}
+            GuideState::Guiding(g) if g.wrong_way() => {
+                // the flip's centring mode moved the picture the wrong way (a calibration that does not fit this side of the pier): stop, do not drive on
+                wrong_way = true;
+            }
             GuideState::Guiding(g) if g.diverged() => {
                 // the error grew after three corrections in a row: the mount is not moving the way the calibration says (axes reversed by a flip, a
                 // calibration that does not fit). Stop pulsing instead of pushing the Sun out of the frame.
@@ -425,6 +438,32 @@ impl Engine {
         for b in backoffs {
             self.event("guiding_backoff", json!({ "count": b.count, "pause_s": b.pause_s, "growing_judgements": b.growing_judgements, "last_offset_px": b.last_offset_px, "offset_px": b.offset_px,
                 "resume_strength": b.resume_strength, "corrections_at_reduced_strength": b.corrections_at_reduced_strength, "stop_after": skyctl_tracking::guiding::BACKOFF_STOP_AFTER, "quality": self.guide_quality(), "recent_responses": self.guide.gdiag.recent() }));
+        }
+        // the large-error centring mode (the flip's): its moves, its hand-over and a wrong-way stop, in the journal
+        let centre_events = if let GuideState::Guiding(g) = &mut self.guide.state { g.take_centre_events() } else { vec![] };
+        for e in centre_events {
+            use skyctl_tracking::guiding::CentreEvent as E;
+            let v = match e {
+                E::Started { offset_px } => json!({ "what": "started", "offset_px": offset_px }),
+                E::Move { offset_px, planned_px, secs, probe } => json!({ "what": "move", "offset_px": offset_px, "planned_px": planned_px, "secs": secs, "probe": probe }),
+                E::Done { offset_px, moves } => json!({ "what": "done", "offset_px": offset_px, "moves": moves }),
+                E::Stalled { offset_px } => json!({ "what": "stalled", "offset_px": offset_px }),
+                E::WrongWay { axis, expected_px, moved_px, offset_px } => json!({ "what": "wrong_way", "axis": axis, "expected_px": expected_px, "moved_px": moved_px, "offset_px": offset_px }),
+            };
+            if v["what"] == "wrong_way" { self.guide.centring_wrong_way = Some(v.clone()); }
+            self.event("guide_centring", v);
+        }
+        if wrong_way {
+            let cal = self.guide.calibration.map(|c| json!({ "primary_dir": [c.primary_dir.x, c.primary_dir.y], "secondary_dir": [c.secondary_dir.x, c.secondary_dir.y], "rate": c.rate }));
+            self.event("guiding_stopped_wrong_way", json!({ "calibration": cal, "quality": self.guide_quality(), "mount": self.guide_mount_context(), "centring": self.guide.centring_wrong_way.clone() }));
+            self.guide.state = GuideState::Off;
+            self.guide.hold = None;
+            self.out.status.guiding.target = None;
+            self.out.status.guiding.error_px = None;
+            cmd = Some(GuideCommand::STOP);
+            let w = self.guide.centring_wrong_way.clone().unwrap_or_default();
+            let n = |k: &str| w.get(k).and_then(|v| v.as_f64()).map(|v| format!("{v:.0}")).unwrap_or_default();
+            self.notice_key("warning", "notice.centring_moved_the_wrong_way", &[("moved", n("moved_px")), ("expected", n("expected_px")), ("axis", n("axis"))]);
         }
         if diverged {
             let (growing, last_len, trend) = if let GuideState::Guiding(g) = &self.guide.state { g.divergence_state() } else { (0, None, 0) };

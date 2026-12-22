@@ -45,6 +45,8 @@ struct State {
     axis_rate: [f64; 2],
     /// How far the sky's clock is from the system clock (tests only, see `crate::clock`); the simulated mount reads it too.
     clock_offset_s: f64,
+    /// Tests only: the sign each guide axis moves the picture with against `axis_dirs` (a meridian flip turns the picture: see `set_guide_turn`).
+    turn: [f64; 2],
 }
 
 #[derive(Clone, Debug)]
@@ -68,6 +70,7 @@ impl SimSky {
             tracking: false,
             axis_rate: [0.0; 2],
             clock_offset_s: 0.0,
+            turn: [1.0, 1.0],
         })), NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
     }
 
@@ -77,7 +80,7 @@ impl SimSky {
         s.last = now;
         let (p, q) = axis_dirs();
         let mut v = if s.tracking { TRACKING_DRIFT } else { FREE_DRIFT };
-        v = v + p * (s.axis_rate[0] * PX_PER_SIDEREAL) + q * (s.axis_rate[1] * PX_PER_SIDEREAL);
+        v = v + p * (s.turn[0] * s.axis_rate[0] * PX_PER_SIDEREAL) + q * (s.turn[1] * s.axis_rate[1] * PX_PER_SIDEREAL);
         s.offset = s.offset + v * dt;
     }
 
@@ -99,7 +102,15 @@ impl SimSky {
         let mut s = self.0.lock().unwrap();
         Self::advance(&mut s);
         let (p, q) = axis_dirs();
-        s.offset = s.offset + p * (primary_sidereal_s * PX_PER_SIDEREAL) + q * (secondary_sidereal_s * PX_PER_SIDEREAL);
+        s.offset = s.offset + p * (s.turn[0] * primary_sidereal_s * PX_PER_SIDEREAL) + q * (s.turn[1] * secondary_sidereal_s * PX_PER_SIDEREAL);
+    }
+
+    /// Tests only: the picture after a meridian flip, as a real mount shows it: the guide axes move it the other way round (`-1`), the declination
+    /// one unless the mount's Dec command reverses with the pier as well (the ZWO AM3: `secondary` stays `1`). The simulated picture is not turned.
+    pub fn set_guide_turn(&self, primary: f64, secondary: f64) {
+        let mut s = self.0.lock().unwrap();
+        Self::advance(&mut s);
+        s.turn = [primary, secondary];
     }
 
     /// Puts the image back at the frame centre (a new simulated scene starts there).
