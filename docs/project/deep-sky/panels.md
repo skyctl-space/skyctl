@@ -81,7 +81,7 @@ A registered placeholder says *Coming soon* on screen. **Status below is what is
 | Settings: Display (gloves) | Settings | density tokens | 0.1 | on simulators |
 | Settings: Layouts (preset, reset) | Settings | `Docking` (behaviour only) | 0.1 | on simulators (no own or renamed presets) |
 | Settings: Boxes | Settings | `Scope-Switcher` | later | coming soon |
-| Settings: Notifications | Settings | `SP-Homes` | 0.1 | coming soon |
+| Settings: Notifications | Settings | `SP-Homes` | 0.1 | built as **Settings, Alerts** (2026-12-21, L6; ntfy only; `web/src/boxsettings/alerts/`) |
 | Settings: Safety policy | Settings | `SP-Safety` | 0.1 | coming soon |
 | Settings: Sequencer defaults | Settings | `SQ-End` | 0.1 | coming soon |
 | Remote seat states (stills, lost, while you were away) | the shell | `Remote-Seat`, `Remote-Lost`, `Remote-Away` | not set | not started |

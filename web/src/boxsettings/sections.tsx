@@ -7,6 +7,7 @@ import { AdvancedPage, HelpPage, LanguagePage, SiteSettings } from './pages'
 import { SecurityPage } from './security/SecurityPage'
 import { startRemoteSection } from './remote/section'
 import { registerWifiSection } from './wifi/section'
+import { registerAlertsSection } from './alerts/section'
 import { SkyPage } from '../sky/SkySettings'
 
 /**
@@ -36,6 +37,7 @@ export function registerSolarSections(): void {
   })
   startRemoteSection()
   registerWifiSection()
+  registerAlertsSection()
   registerSection({
     id: 'language', title: () => t('moretab.language'), icon: 'globe', group: 'box', order: 30, scope: 'device',
     summary: () => ({ text: LANGUAGES.find((l) => l.id === currentLanguage())?.name ?? t('moretab.english') }),
