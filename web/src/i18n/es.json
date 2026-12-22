@@ -4414,7 +4414,6 @@
   "help.others": "Otros paneles de aquí",
   "help.title.runbar": "Barra de ejecución",
   "help.title.check": "Comprobación",
-  "help.panel.live_stack": "Apila los fotogramas que toma la cámara en una sola imagen que gana profundidad, para mirar el cielo en directo. Aquí están iniciar, parar, el estirado y el color de la pantalla, Instantánea y Reiniciar. No aparece en la columna hasta que eliges Mostrar en el menú de una tarjeta.",
   "help.panel.live_view": "La imagen de la cámara tal como llega. Mientras corre una noche muestra el fotograma que se expone o el último terminado. El estiramiento y el histograma solo cambian lo que ve, nunca el archivo. Un control que ahora no puede actuar aparece en gris con su motivo al lado.",
   "help.panel.run_state": "Lo que corre ahora y lo que viene después, con los botones para pausar, reanudar o parar. Si no corre nada, lo dice; la noche se inicia desde la barra de ejecución al pie de la pantalla.",
   "help.panel.guiding": "La imagen de la cámara guía con las estrellas que usa, el error y su gráfico (AR continua, Dec a trazos). Aquí están pausar, dither y calibrar. Aparece en gris con su motivo si no hay cámara guía o montura.",

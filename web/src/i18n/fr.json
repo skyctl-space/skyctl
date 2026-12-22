@@ -4414,7 +4414,6 @@
   "help.others": "Autres panneaux ici",
   "help.title.runbar": "Barre d’exécution",
   "help.title.check": "Vérification",
-  "help.panel.live_stack": "Empile les images que prend la caméra en une seule image qui gagne en profondeur, pour regarder le ciel en direct. Démarrer, arrêter, l’étirement et la couleur de l’affichage, Instantané et Réinitialiser sont ici. Il n’apparaît pas dans la colonne tant que vous ne choisissez pas Afficher dans le menu d’une carte.",
   "help.panel.live_view": "L’image de la caméra telle qu’elle arrive. Pendant une nuit, elle montre la pose en cours ou la dernière terminée. L’étirement et l’histogramme ne changent que ce que vous voyez, jamais le fichier. Une commande qui ne peut pas agir maintenant est grisée, avec son motif à côté.",
   "help.panel.run_state": "Ce qui tourne maintenant et ce qui vient ensuite, avec les boutons pour mettre en pause, reprendre ou arrêter. Quand rien ne tourne, il le dit ; la nuit se lance depuis la barre d’exécution en bas de l’écran.",
   "help.panel.guiding": "L’image de la caméra de guidage avec les étoiles utilisées, l’erreur et son graphique (AD en trait plein, Dec en tirets). Pause, dither et calibrage sont ici. Le panneau est grisé, avec son motif, sans caméra de guidage ou sans monture.",
