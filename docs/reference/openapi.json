@@ -6252,6 +6252,9 @@
             ],
             "description": "The plan's run while its executor works (`POST /api/run`, `planrun.rs`): where it is and what it waits for; absent when none ran since the start."
           },
+          "polar": {
+            "description": "The polar alignment run (PA-3): its state, the pictures, the turn, the measurement, the live value and the cross-hair, all in keys and numbers. Absent while no run exists. The shape is in `docs/reference/api.md`."
+          },
           "power": {
             "allOf": [
               {
@@ -9857,7 +9860,7 @@
     },
     "/api/debug/sim-polar": {
       "put": {
-        "description": "Body `{\"alt_error_arcmin\", \"az_error_arcmin\", \"solve_noise_arcsec\"?, \"screw_alt_arcmin\"?, \"screw_az_arcmin\"?, \"latitude_deg\"?, \"longitude_east_deg\"?, \"enabled\"?}` (`alt_error_arcmin` and `az_error_arcmin` are required, the rest default to 0 and the box's site; `enabled: false` removes it). The axis is that many arcminutes on the sky too high and east of the pole `/api/polar/measure` aims at (its refracted pole); the screws are added to it, so changing them while the live loop runs moves the live value. While it is set the simulated mount's position follows an axis slew in real time (and drifts at the sidereal rate with tracking off), and the simulated plate solve answers where the camera looks, so three solves at three positions of the RA axis measure the injected error. Simulated mount and camera only. 409 without a site, 400 when a required value is missing or out of range. Test routes are served only with `SKYCTL_TEST_ROUTES=1`.",
+        "description": "Body `{\"alt_error_arcmin\", \"az_error_arcmin\", \"solve_noise_arcsec\"?, \"screw_alt_arcmin\"?, \"screw_az_arcmin\"?, \"latitude_deg\"?, \"longitude_east_deg\"?, \"aim_refracted_pole\"?, \"fail_solves\"?, \"enabled\"?}` (`fail_solves`: the next that many simulated solves find nothing; `alt_error_arcmin` and `az_error_arcmin` are required, the rest default to 0 and the box's site; `enabled: false` removes it). The axis is that many arcminutes on the sky too high and east of the TRUE pole (the pole the run aims at; `aim_refracted_pole: true` measures them from the refracted pole `/api/polar/measure` aims at by default); the screws are added to it, so changing them while the live loop runs moves the live value. While it is set the simulated mount's position follows an axis slew in real time (and drifts at the sidereal rate with tracking off), and the simulated plate solve answers where the camera looks, so three solves at three positions of the RA axis measure the injected error. Simulated mount and camera only. 409 without a site, 400 when a required value is missing or out of range. Test routes are served only with `SKYCTL_TEST_ROUTES=1`.",
         "operationId": "put_api_debug_sim_polar",
         "requestBody": {
           "content": {
@@ -14931,6 +14934,94 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/polar/continue": {
+      "post": {
+        "description": "No body. Nothing in a run goes on by itself after a stop or a failure: this, Return and Finish are the only ways out of those states. Refused with `polar.run.not_now` in any other state and `polar.turn.busy` while a stop is still being confirmed. Answers `status.polar`.",
+        "operationId": "post_api_polar_continue",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Polar alignment: go on after Stop motion (the next picture where the mount is), after a failure (the picture again), or, in `hand` mode, \"I turned it\".",
+        "tags": [
+          "moves"
+        ],
+        "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/polar/finish": {
+      "post": {
+        "description": "No body. During a turn it is a stop (the run is then stopped and a second Finish leaves it). From the live adjustment the run is `done`; from `done`, `stopped` or `failed` it goes idle and `status.polar` disappears. Without a run it does nothing.",
+        "operationId": "post_api_polar_finish",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Polar alignment: end the live loop (the last value is kept), or leave a stopped, failed or finished run. Never refused.",
+        "tags": [
+          "session"
+        ],
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
     "/api/polar/measure": {
       "post": {
         "description": "Body `{points: [{ra_j2000_hours, dec_j2000_deg, at_unix}], refraction?: true}`: the solved centres (J2000, from `status.solve`) and the time each picture was taken, in the order they were taken. `{error {axis_alt_deg, axis_az_deg, target_alt_deg, target_az_deg, total_arcmin, move_alt_arcmin, move_az_arcmin}, fit_rms_arcmin, circle_radius_deg, spread_deg, points, reference, refraction}`: `move_alt_arcmin` is how far to RAISE the axis (negative: lower), `move_az_arcmin` how far to move it toward the EAST (negative: west). 422 with a key: `polar.error.need_three`, `too_little_turn` (under 15 degrees between the first and the furthest picture), `too_near_the_pole` (circle under 10 degrees), `scatter` (the points are more than 3 arcminutes off a circle: a solve was wrong), `bad_point`; 409 `polar.error.no_site`. Arithmetic only: no side effect, nothing is stored.",
@@ -14975,6 +15066,50 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/polar/measure-again": {
+      "post": {
+        "description": "Body `{confirm: true}`. From the live adjustment or the finished run. Answers `status.polar`.",
+        "operationId": "post_api_polar_measure_again",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Polar alignment: three new pictures, back along the arc the last three made; the arc is judged again.",
+        "tags": [
+          "moves"
+        ],
+        "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
     "/api/polar/plan": {
       "get": {
         "description": "`{ok, refusal {key, params, text} | null, warnings [{key, params, text}], steps [{ra_hours, dec_deg, ra_j2000_hours, dec_j2000_deg, altitude_deg, hour_angle_deg}], step_deg, min_field_arcmin, small_field_arcmin}`. (`steps`: four positions.) The first step is where the mount is; the next three are 20 degrees of right ascension apart toward the east at the same declination (the declination axis never moves). Read from the status (the site, the mount's position, the picture's field `status.solver.field_arcmin`); refused (`ok: false`) without a site or a mount, with a field under 6 arcminutes (under 10 it only warns), at a declination over 70 degrees, when a position would be lower than 25 degrees, more than 5 degrees past the meridian or more than 100 degrees east. It is arithmetic: it moves nothing. The Go to between positions is `POST /api/mount/goto` with `coords` (the Sun guard and the confirmation apply).",
@@ -15004,6 +15139,182 @@
           "read"
         ],
         "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/polar/return": {
+      "post": {
+        "description": "Body `{confirm: true}` (names the direction and the angle). By the angle the turns made, not a fixed one. Only in `box` mode and after the measurement, a Stop motion, or while adjusting. Answers `status.polar`.",
+        "operationId": "post_api_polar_return",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Polar alignment: the box turns the axis back to the first picture's place, the way it came.",
+        "tags": [
+          "moves"
+        ],
+        "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/polar/start": {
+      "post": {
+        "description": "Body `{mode?: \"box\"|\"hand\" (default box), direction: \"west\"|\"east\", step_deg?: 30 (8 to 60; the whole turn is twice it), tube_side?: \"west\"|\"east\" (within 5 degrees of the meridian), counterweight_down?: false (needed near the pole), margin_deg?: 5, confirm?: false}`. In `box` mode the box turns the mount about its right-ascension axis by an axis move at a slow speed (never a Go to, never a guide pulse) and `confirm: true` says the person was told the direction and the whole turn. It refuses, sending the mount nothing and changing nothing, with a keyed reason (`polar.check.*`, `polar.turn.*`, `polar.error.no_site`): no camera, not in Still mode, no solver, a recording or sequence, guiding, a Go to or flip, the meridian side, the limits of the active optical setup, the Sun. Answers `status.polar`. The run is on the box: closing the page does not stop it. While it is active every other command that moves the mount, takes a picture or solves is refused with `polar.run.busy`; Stop motion and Finish are never refused.",
+        "operationId": "post_api_polar_start",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Polar alignment: start the run (three pictures with the right-ascension axis turned between them, the fit, then the live adjustment on the box).",
+        "tags": [
+          "moves"
+        ],
+        "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/polar/stop": {
+      "post": {
+        "description": "No body. The same stop as `POST /api/mount/stop` when a mount is connected; the run is then `stopped` and does not go on by itself. Never refused.",
+        "operationId": "post_api_polar_stop",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Polar alignment: Stop motion for the run (the turn is stopped and confirmed; a picture being taken is dropped).",
+        "tags": [
+          "session"
+        ],
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/polar/updates": {
+      "post": {
+        "description": "Body `{on: true|false}`. Only while adjusting. The updates also stop by themselves after 15 minutes without a change of half an arcminute (`status.polar.live.updates` is `idle_stopped`); `{on: true}` starts them again.",
+        "operationId": "post_api_polar_updates",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Polar alignment: pause or resume the live updates of the adjustment.",
+        "tags": [
+          "session"
+        ],
+        "x-safety": "session",
         "x-skyctl-public": false,
         "x-skyctl-role": "device"
       }

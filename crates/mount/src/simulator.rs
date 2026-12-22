@@ -72,7 +72,7 @@ pub fn set_sim_no_native_park(sky: &SimSky) {
 /// What the simulated mount's polar axis is, for the polar alignment's closed-loop tests. While it is set (`set_sim_polar`) the simulated mount (1) really turns
 /// when an axis is slewed (its position reading follows the slew at the commanded speed, in real time, and drifts at the sidereal rate while tracking is off),
 /// and (2) looks along a direction that turns about an axis which is `alt_error_arcmin` too high and `az_error_arcmin` east of the pole the measurement aims at
-/// (the refracted pole of `/api/polar/measure`'s default), both as angles on the sky, plus what the "screws" have moved since (`screw_*`). The simulated plate solve
+/// (the TRUE pole; `aim_refracted_pole` makes it the refracted one, `/api/polar/measure`'s default), both as angles on the sky, plus what the "screws" have moved since (`screw_*`). The simulated plate solve
 /// is computed from that geometry (`polar::simulated_fix` in the server), with `solve_noise_arcsec` of noise on each coordinate. The site is the one the
 /// geometry is computed for. Process-global, like the other simulator hooks: a test that sets it holds the solve tests' lock.
 #[derive(Copy, Clone, Debug, PartialEq, Default)]
@@ -84,6 +84,9 @@ pub struct SimPolar {
     pub screw_az_arcmin: f64,
     pub latitude_deg: f64,
     pub longitude_east_deg: f64,
+    /// The pole the errors above are measured from: the TRUE pole (the default, the engine plan's decision Q7) or, when set, the refracted one (what
+    /// `/api/polar/measure` aims at by default).
+    pub aim_refracted_pole: bool,
     /// Only the simulated mount of the sky with this id has the axis (a test, so mounts of other tests running side by side are left alone); `None`: every
     /// simulated mount (the server's, which has one).
     pub for_sky: Option<u64>,

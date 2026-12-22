@@ -1,0 +1,7 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/polar/finish with a body of keys []",
+  "route": "POST /api/polar/finish",
+  "shape": {},
+  "status": 200
+}

@@ -314,6 +314,13 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/polar/measure", post(crate::polar::measure_route))
         .route("/api/polar/adjust", post(crate::polar::adjust_route))
         .route("/api/polar/check", post(crate::polar::check_route))
+        .route("/api/polar/start", post(polar_start))
+        .route("/api/polar/continue", post(polar_continue))
+        .route("/api/polar/return", post(polar_return))
+        .route("/api/polar/measure-again", post(polar_measure_again))
+        .route("/api/polar/updates", post(polar_updates))
+        .route("/api/polar/finish", post(polar_finish))
+        .route("/api/polar/stop", post(polar_stop))
         .route("/api/sky/framing", get(crate::skyapi::framing))
         .route("/api/sky/tonight", get(crate::skytonight::tonight))
         .route("/api/sky/night", get(crate::skynights::night))
@@ -1174,7 +1181,7 @@ struct SimPolarBody {
     /// `false` removes the simulated polar axis (the simulated mount goes back to a perfect one that does not follow a slew).
     #[serde(default = "yes")]
     enabled: bool,
-    /// How far the axis is too high / east of the pole the measurement aims at, arcminutes on the sky.
+    /// How far the axis is too high / east of the pole (the true pole, or the refracted one with `aim_refracted_pole`), arcminutes on the sky.
     /// Both are required to set an axis (an empty body changes nothing: the route walk of the tests sends one, and the hook is process-wide).
     alt_error_arcmin: Option<f64>,
     az_error_arcmin: Option<f64>,
@@ -1191,6 +1198,12 @@ struct SimPolarBody {
     latitude_deg: Option<f64>,
     #[serde(default)]
     longitude_east_deg: Option<f64>,
+    /// The errors are measured from the refracted pole (what `/api/polar/measure` aims at by default) instead of the true one (the default, the pole the run aims at).
+    #[serde(default)]
+    aim_refracted_pole: bool,
+    /// The next this many simulated solves find nothing (the run retries, then fails with a reason).
+    #[serde(default)]
+    fail_solves: u32,
 }
 fn yes() -> bool { true }
 /// For tests: the simulated mount gets a real polar axis and the simulated plate solve is computed from it (`polar::simulated_fix`).
@@ -1210,12 +1223,58 @@ async fn sim_polar(State(st): State<AppState>, Json(b): Json<SimPolarBody>) -> R
     if !all.iter().all(|v| v.is_finite()) || b.solve_noise_arcsec < 0.0 || alt_err.abs() > 6000.0 || az_err.abs() > 6000.0 || lat.abs() > 90.0 {
         return (StatusCode::BAD_REQUEST, Json(json!({ "error": "values out of range" }))).into_response();
     }
+    crate::polar::set_sim_fail_solves(b.fail_solves);
     skyctl_mount::simulator::set_sim_polar(Some(skyctl_mount::simulator::SimPolar {
         alt_error_arcmin: alt_err, az_error_arcmin: az_err, solve_noise_arcsec: b.solve_noise_arcsec,
-        screw_alt_arcmin: b.screw_alt_arcmin, screw_az_arcmin: b.screw_az_arcmin, latitude_deg: lat, longitude_east_deg: lon, for_sky: None,
+        screw_alt_arcmin: b.screw_alt_arcmin, screw_az_arcmin: b.screw_az_arcmin, latitude_deg: lat, longitude_east_deg: lon, aim_refracted_pole: b.aim_refracted_pole, for_sky: None,
     }));
     (StatusCode::OK, Json(json!({ "enabled": true, "latitude_deg": lat, "longitude_east_deg": lon }))).into_response()
 }
+/// The polar alignment run (PA-3, `engine/polar.rs`): `status.polar` is its state; these routes are the only things that start, continue and end it.
+#[derive(Deserialize)]
+struct PolarStartBody {
+    /// `box` (the box turns the mount's right-ascension axis) or `hand` (the person does, and says when).
+    #[serde(default = "polar_box")]
+    mode: String,
+    /// `west` or `east`.
+    direction: String,
+    #[serde(default = "polar_step")]
+    step_deg: f64,
+    #[serde(default)]
+    tube_side: Option<String>,
+    #[serde(default)]
+    counterweight_down: bool,
+    #[serde(default = "polar_margin")]
+    margin_deg: f64,
+    /// The person has been told the direction and the whole turn and said yes (required when the box turns the mount).
+    #[serde(default)]
+    confirm: bool,
+}
+fn polar_box() -> String { "box".into() }
+fn polar_step() -> f64 { 30.0 }
+fn polar_margin() -> f64 { 5.0 }
+fn polar_dir(s: &str) -> Option<skyctl_sky::polar::Direction> {
+    match s { "west" => Some(skyctl_sky::polar::Direction::West), "east" => Some(skyctl_sky::polar::Direction::East), _ => None }
+}
+async fn polar_start(s: State<AppState>, Json(b): Json<PolarStartBody>) -> Res {
+    let bad = |key: &str| (StatusCode::BAD_REQUEST, Json(error_body(&crate::msg::keyed(key, &[])))).into_response();
+    let Some(direction) = polar_dir(&b.direction) else { return bad("polar.check.bad_direction") };
+    let mode = match b.mode.as_str() { "box" => crate::polarrun::Mode::Box, "hand" => crate::polarrun::Mode::Hand, _ => return bad("polar.run.bad_mode") };
+    if !b.margin_deg.is_finite() || !(0.0..=30.0).contains(&b.margin_deg) || !b.step_deg.is_finite() { return bad("polar.check.bad_step") }
+    let tube_side = match b.tube_side.as_deref() { None => None, Some(t) => match polar_dir(t) { Some(d) => Some(d), None => return bad("polar.check.bad_direction") } };
+    let req = crate::engine::RunReq { mode, direction, step_deg: b.step_deg, tube_side, counterweight_down: b.counterweight_down, confirm: b.confirm, margin_deg: b.margin_deg, settle_s: None, idle_stop_s: None, turn_cap_s: None };
+    run(s, Command::PolarStart(Box::new(req))).await
+}
+async fn polar_continue(s: State<AppState>) -> Res { run(s, Command::PolarContinue).await }
+#[derive(Deserialize, Default)]
+struct PolarConfirm { #[serde(default)] confirm: bool }
+async fn polar_return(s: State<AppState>, Json(b): Json<PolarConfirm>) -> Res { run(s, Command::PolarReturn { confirm: b.confirm }).await }
+async fn polar_measure_again(s: State<AppState>, Json(b): Json<PolarConfirm>) -> Res { run(s, Command::PolarMeasureAgain { confirm: b.confirm }).await }
+#[derive(Deserialize)]
+struct PolarUpdatesBody { on: bool }
+async fn polar_updates(s: State<AppState>, Json(b): Json<PolarUpdatesBody>) -> Res { run(s, Command::PolarUpdates { on: b.on }).await }
+async fn polar_finish(s: State<AppState>) -> Res { run(s, Command::PolarFinish).await }
+async fn polar_stop(s: State<AppState>) -> Res { run(s, Command::PolarStop).await }
 async fn camera_expose(s: State<AppState>) -> Res {
     run(s, Command::Expose).await
 }

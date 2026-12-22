@@ -255,11 +255,12 @@ impl Engine {
         let mut scale_given = None;
         if simulated {
             // no solver and no stars: the answer is where the simulated sky says (a test hook) or where the mount says
-            let truth = platesolve::sim_sky().or(mount_date).ok_or("the simulated solve needs a mount: connect one")?;
+            let truth = platesolve::sim_sky_at(self.polar_sim_picture_time(frame_at)).or(mount_date).ok_or("the simulated solve needs a mount: connect one")?;
             let (ra, dec) = platesolve::date_to_j2000(truth.0, truth.1, now);
-            let sol = Solution { ra_j2000_hours: ra, dec_j2000_deg: dec, scale_arcsec_px: platesolve::sim_scale().or(self.out.status.optics.scale_arcsec_per_px), rotation_deg: Some(0.0), stars: Some(25), index: None, wcs: None };
+            let sol = Solution { ra_j2000_hours: ra, dec_j2000_deg: dec, scale_arcsec_px: platesolve::sim_scale().or(self.out.status.optics.scale_arcsec_per_px), rotation_deg: Some(0.0), stars: Some(25), index: None, wcs: crate::polar::simulated_wcs((ra, dec), (frame.width as f64, frame.height as f64), platesolve::sim_scale().or(self.out.status.optics.scale_arcsec_per_px)) };
             let delay = platesolve::sim_delay();
-            if delay.is_zero() { let _ = tx.send(Ok(sol)); } else {
+            if crate::polar::take_sim_solve_failure() { let _ = tx.send(Err("no stars matched the index (a simulated failure)".to_string())); }
+            else if delay.is_zero() { let _ = tx.send(Ok(sol)); } else {
                 let cancel = cancel.clone();
                 std::thread::spawn(move || { let _ = tx.send(if platesolve::sim_wait(delay, &cancel) { Err(platesolve::CANCELLED.into()) } else { Ok(sol) }); });
             }
@@ -346,6 +347,7 @@ impl Engine {
                 self.out.status.solve = Some(SolveStatus { message_key: None, message_params: None, phase: "failed", message: e, at_unix: now, seconds: Some(seconds), limit_seconds: None, stars: None, ra_hours: None, dec_deg: None, ra_j2000_hours: None, dec_j2000_deg: None, offset_arcmin: None, rotation_deg: None, scale_arcsec_px: None, synced: false, simulated: job.simulated });
             }
         }
+        self.polar_on_solved(job.frame_at); // the polar alignment run takes its answer
         self.publish();
     }
 

@@ -294,7 +294,7 @@ impl Engine {
     pub(super) fn touches_mount(cmd: &Command) -> bool {
         use Command::*;
         match cmd {
-            PolarTurn(_) => true,
+            PolarTurn(_) | PolarStart(_) | PolarContinue | PolarReturn { .. } | PolarMeasureAgain { .. } | PolarUpdates { .. } | PolarFinish | PolarStop => true,
             MountSync { .. } | MountTracking { .. } | MountSlew { .. } | MountStop | MountHome { .. } | MountSearchHome | MountPark | MountUnpark | MountSetParkPosition | MountGoto { .. } | MountGotoSky(_) | ConnectMount { .. }
             | DisconnectMount | SyncSiteTime | SimMountClock { .. } | StartFlip { .. } | FlipAnswer { .. } | ClearFlipJump | SolveSync { .. } | PointingOffset { .. } | MountQuery { .. }
             | StartTracking { .. } | StopTracking | Calibrate | StartGuiding { .. } | StopGuiding | StarGuideStart { .. } | StarGuideStop | StarGuideCalibrate | StarGuideDither { .. } | SetAutoFlip { .. } | CaptureStop | CloseCamera => true,

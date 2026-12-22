@@ -78,6 +78,7 @@ use park::ParkUnit;
 mod cmd_capture;
 mod cmd_eclipse;
 mod cmd_debug;
+pub use polar::RunReq;
 pub use focus::*;
 pub use camera::*;
 pub use frame::*;
@@ -642,6 +643,13 @@ impl Engine {
             Command::MountGoto { target, allow_unsynced_clock, allow_below_horizon } => self.cmd_mount_goto(target, allow_unsynced_clock, allow_below_horizon),
             Command::MountGotoSky(req) => self.cmd_goto_sky(*req),
             Command::PolarTurn(req) => self.cmd_polar_turn(*req),
+            Command::PolarStart(req) => self.cmd_polar_start(*req),
+            Command::PolarContinue => self.cmd_polar_continue(),
+            Command::PolarReturn { confirm } => self.cmd_polar_return(confirm),
+            Command::PolarMeasureAgain { confirm } => self.cmd_polar_measure_again(confirm),
+            Command::PolarUpdates { on } => self.cmd_polar_updates(on),
+            Command::PolarFinish => self.cmd_polar_finish(),
+            Command::PolarStop => self.cmd_polar_stop(),
             Command::PointingOffset { learn, clear } => self.cmd_pointing_offset(learn, clear),
             Command::MountSync { target, allow_unsynced_clock, centred } => self.cmd_mount_sync(target, allow_unsynced_clock, centred),
             Command::PlateSolve { blind } => self.cmd_plate_solve(blind),

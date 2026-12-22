@@ -192,6 +192,53 @@ pub fn find_stars(f: &Frame, min_stars: usize) -> Option<Vec<Star>> {
     Some(stars.into_iter().map(|(_, s)| s).collect())
 }
 
+/// The brightest spots of a picture that are more than one pixel (a hot pixel is not), brightest first, in the same pixel numbering as `find_stars`: a
+/// way to find A star to draw on when the stars are too narrow for `find_stars`' own test (a well focused picture at a short focal length). Not for the
+/// solver: it only needs a bright, extended spot that stays where the star is. At most 8; none when the picture is flat.
+pub fn bright_spots(f: &Frame) -> Vec<Star> {
+    let (w, h) = (f.width as usize, f.height as usize);
+    if w < 64 || h < 64 || f.data.len() < w * h * f.format.bytes_per_pixel() { return Vec::new(); }
+    let img = pixels(f);
+    let bg = background(&img, w, h);
+    let res: Vec<f32> = img.iter().zip(&bg).map(|(a, b)| a - b).collect();
+    let sm = blur(&res, w, h, 1.2);
+    let mut sample: Vec<f32> = sm.iter().step_by(3).copied().collect();
+    let med = median(&mut sample);
+    let mut dev: Vec<f32> = sample.iter().map(|v| (v - med).abs()).collect();
+    let mut sigma = 1.4826 * median(&mut dev);
+    // a picture without noise (the simulator's): the threshold is a fraction of the brightest spot
+    if !(sigma > 0.0) { sigma = 0.02 * sm.iter().cloned().fold(0.0f32, f32::max); }
+    if !(sigma > 0.0) { return Vec::new(); }
+    let thr = med + 8.0 * sigma;
+    const R: isize = 5;
+    let mut peaks: Vec<(usize, usize, f32)> = Vec::new();
+    for y in 8..h - 8 {
+        for x in 8..w - 8 {
+            let v = sm[y * w + x];
+            if v <= thr { continue; }
+            let mut is_max = true;
+            'win: for dy in -R..=R { for dx in -R..=R {
+                if dx == 0 && dy == 0 { continue; }
+                let o = sm[(y as isize + dy) as usize * w + (x as isize + dx) as usize];
+                if o > v || (o == v && (dy < 0 || (dy == 0 && dx < 0))) { is_max = false; break 'win; }
+            } }
+            // a star spreads over its neighbours; a hot pixel does not
+            let ring: f32 = [(1isize, 0isize), (-1, 0), (0, 1), (0, -1)].iter().map(|(dx, dy)| res[(y as isize + dy) as usize * w + (x as isize + dx) as usize]).sum::<f32>() / 4.0;
+            if is_max && ring >= 0.25 * res[y * w + x] { peaks.push((x, y, v)); }
+        }
+    }
+    peaks.sort_by(|a, b| b.2.total_cmp(&a.2));
+    peaks.truncate(8);
+    peaks.into_iter().map(|(x, y, _)| {
+        let (mut sx, mut sy, mut sf) = (0f64, 0f64, 0f64);
+        for yy in y - 4..=y + 4 { for xx in x - 4..=x + 4 {
+            let v = res[yy * w + xx].max(0.0) as f64;
+            sx += v * xx as f64; sy += v * yy as f64; sf += v;
+        } }
+        Star { x: sx / sf.max(1e-9) + 1.0, y: h as f64 - sy / sf.max(1e-9), flux: sf }
+    }).collect()
+}
+
 /// The stars as the `.xyls` file `solve-field` reads in place of a picture: a FITS file with a binary table of X, Y and FLUX (doubles) whose header
 /// carries the picture's size.
 pub fn xyls_bytes(stars: &[Star], width: u32, height: u32) -> Vec<u8> {
@@ -280,5 +327,19 @@ mod tests {
         let d = &b[5760..];
         let v: Vec<f64> = d[..48].chunks(8).map(|c| f64::from_be_bytes(c.try_into().unwrap())).collect();
         assert_eq!(v, vec![10.5, 20.25, 1e6, 1.0, 2.0, 5.0]);
+    }
+
+    #[test]
+    fn bright_spots_finds_the_narrow_stars_and_not_a_hot_pixel() {
+        // the simulator's well focused stars (sigma 1.8) are narrower than `find_stars` takes: this finds them, and a hot pixel is not one
+        let mut f = skyctl_camera::simulator::star_field_frame(0.0);
+        let (w, h) = (f.width as usize, f.height as usize);
+        assert!(find_stars(&f, 1).is_none());
+        let spots = bright_spots(&f);
+        assert!(!spots.is_empty(), "no spots in {w} x {h}");
+        // a hot pixel far brighter than any star
+        let i = (h / 2 * w + w / 2) * 2;
+        f.data[i] = 0xff; f.data[i + 1] = 0xff;
+        for s in bright_spots(&f) { assert!((s.x - (w / 2) as f64 - 1.0).abs() > 3.0 || (s.y - (h - h / 2) as f64).abs() > 3.0, "{s:?}"); }
     }
 }
