@@ -40,7 +40,7 @@ export function RunBar({ c }: { c: PanelCtx }) {
   const progress = useExposureProgress(status)
   const plans = usePlans()
   const check = useCheck(!!status && status.capture.state !== 'idle')
-  const [asking, setAsking] = useState<'abort' | 'pause' | null>(null)
+  const [asking, setAsking] = useState<'abort' | 'pause' | 'park' | null>(null)
   const [menu, setMenu] = useState(false)
   useAskTimeout(asking, () => setAsking(null))
   useRunSync(status)
@@ -54,6 +54,8 @@ export function RunBar({ c }: { c: PanelCtx }) {
   const exp = exposureOf(status)
   const spoils = !paused && !!exp && exp.value >= 10e6
   const pausable = !fp && (paused || (!!cap && cap.state === 'sequence' && !cap.stopping))
+  // the server cannot pause a plan run (pausing clears the plan the run is working through): say why, never grey it silently
+  const noPause = !!fp && !paused
   const why = startWhy(status ?? null, plans.doc, plans.running, check)
   useEffect(() => { if (!running) { setAsking(null); setMenu(false) } }, [running])
 
@@ -72,6 +74,12 @@ export function RunBar({ c }: { c: PanelCtx }) {
           <button type="button" autoFocus onClick={() => setAsking(null)}>{t('statusstrip.keep_recording')}</button>
           <button type="button" className="danger" onClick={pause}>{t('deepsky.pause_run')}</button>
         </div>
+      ) : asking === 'park' ? (
+        <div className="btnrow" role="alertdialog" aria-label={t('deepsky.mount.park_ask')} data-testid="runbar-park-ask">
+          <p className="runbar-text">{t('deepsky.mount.park_ask')}</p>
+          <button type="button" autoFocus onClick={() => setAsking(null)}>{t('statusstrip.keep_recording')}</button>
+          <button type="button" className="danger" data-testid="runbar-park-confirm" onClick={() => { setAsking(null); void act.run(() => api('POST', '/mount/park')) }}>{t('deepsky.mount.park')}</button>
+        </div>
       ) : (
         <>
           {idle ? (
@@ -86,11 +94,12 @@ export function RunBar({ c }: { c: PanelCtx }) {
           {needs && rec && <ResumeControl r={rec} sheet />}
           {(running || paused) && !needs && (
             <>
-              <button type="button" className="rescue" data-testid="ds-pause" disabled={!pausable} onClick={() => (spoils ? setAsking('pause') : pause())}>{t(paused ? 'deepsky.resume_run' : 'deepsky.pause_run')}</button>
+              <button type="button" className={noPause ? 'rescue why-in' : 'rescue'} data-testid="ds-pause" disabled={!pausable} aria-describedby={noPause ? 'runbar-pause-why' : undefined} title={noPause ? t('deepsky.pause_plan_why') : undefined} onClick={() => (spoils ? setAsking('pause') : pause())}>{t(paused ? 'deepsky.resume_run' : 'deepsky.pause_run')}{noPause && <small id="runbar-pause-why" data-testid="ds-pause-why">{t('deepsky.pause_plan_short')}</small>}</button>
               <div className="runbar-more">
                 <button type="button" className="rescue" aria-haspopup="menu" aria-expanded={menu} aria-label={t('runbar.more')} data-testid="runbar-more" onClick={() => setMenu(!menu)}>{t('runbar.more_short')}</button>
                 {menu && (
                   <div className="runbar-menu" role="menu" data-testid="runbar-menu">
+                    <button type="button" role="menuitem" data-testid="runbar-park" onClick={() => { setMenu(false); setAsking('park') }}>{t('deepsky.mount.park')}</button>
                     <button type="button" role="menuitem" className="danger" data-testid="ds-abort" onClick={() => { setMenu(false); if (status && stopAsks(status) && !paused) setAsking('abort'); else stop() }}>{t('deepsky.abort')}</button>
                   </div>
                 )}

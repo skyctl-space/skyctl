@@ -1377,6 +1377,8 @@
   "deepsky.parked": "The mount is parked. Unpark it in Equipment (Mount).",
   "deepsky.pause_ask": "Pause now? The frame being exposed is lost.",
   "deepsky.pause_run": "Pause run",
+  "deepsky.pause_plan_short": "Not in a plan run",
+  "deepsky.pause_plan_why": "A plan run cannot be paused: stop it, or wait for the end of this step.",
   "deepsky.phone.camera_none": "Not connected",
   "deepsky.phone.camera_ok": "Connected",
   "deepsky.phone.camera_stalled": "Not answering",
