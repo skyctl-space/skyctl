@@ -1,0 +1,7 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/live-stack/display with a body of keys []",
+  "route": "PUT /api/live-stack/display",
+  "shape": "null",
+  "status": 200
+}

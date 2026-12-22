@@ -1270,6 +1270,9 @@ pub struct Status {
     /// The last hand run: a "Start N frames" recording that was given a run id so its frames are in Image history (`handrun.rs`). Omitted when none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub hand_run: Option<crate::handrun::HandRun>,
+    /// The live stack (EAA, `livestack.rs`, `/api/live-stack`): the counts and what the page needs to ask for the picture. Omitted until one was started.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub live_stack: Option<crate::livestack::LiveStackStatus>,
     /// The plan's run while its executor works (`POST /api/run`, `planrun.rs`): where it is and what it waits for; absent when none ran since the start.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plan_run: Option<crate::planrun::ExecStatus>,
@@ -1381,6 +1384,7 @@ impl Default for Status {
             run_recovery: None,
             run_carried_on: None,
             hand_run: None,
+            live_stack: None,
             plan_run: None,
             recentre: None,
             star_focus: None,

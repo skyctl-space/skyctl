@@ -210,6 +210,8 @@ export interface Status {
   plan_run?: PlanRunStatus | null
   /** The last hand run (`Start N frames`), kept until the next one starts. */
   hand_run?: { run_id: string; state: 'running' | 'done'; started_unix: number; ended_unix: number | null } | null
+  /** The live stack (EAA): absent until one was started since the box started. */
+  live_stack?: LiveStackStatus | null
   /** What the box found and did after a restart that cut a run; absent when none was interrupted. */
   run_recovery?: RunRecovery | null
   /** a restarted run that took itself up again because nothing had to move; stays until another run starts */
@@ -408,4 +410,29 @@ export function useStatus(): { status: Status | null; connected: boolean } {
     }
   }, [])
   return { status, connected }
+}
+
+/** `status.live_stack` and `GET /api/live-stack` (the server's `livestack.rs`). */
+export type LiveStackStatus = {
+  state: 'running' | 'stopped' | 'failed'
+  started_unix: number
+  frame_s: number
+  frames_added: number
+  frames_rejected: number
+  rejected_few_stars: number
+  rejected_star_loss: number
+  rejected_no_match: number
+  rejected_in_a_row: number
+  reset_suggested: boolean
+  total_exposure_s: number
+  stars: number
+  width: number
+  height: number
+  stretch: 'auto' | 'gentle' | 'strong'
+  colour_mode: 'natural' | 'vivid' | 'mono'
+  colour: boolean
+  picture_seq: number
+  undo_until_unix: number | null
+  last_snapshot: string | null
+  message: string | null
 }

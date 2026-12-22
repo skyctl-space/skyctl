@@ -1,6 +1,6 @@
 # EAA: a live stack for outreach
 
-**Status: designed, accepted by the owner on 2026-12-21; the stacker slice S1 is running, nothing else is built.** The full proposal, with its estimates, option table and the Monitor naming study, was written on 2026-12-21 and is kept locally with its mockups, as the other deep-sky mockups are: `docs/project/deep-sky-eaa-and-monitor-name-2026-12-21.md` and `docs/project/mockups-deepsky-eaa-2026-12-21/` (E1 laptop, E2 guest display, E3 start, E4 iPad, E5 phone, E6 the name). They are not committed. This file is what to build.
+**Status: designed, accepted by the owner on 2026-12-21; S1 (the stacker library) and, observing now with no plan, S2 (the server routes, `/api/live-stack*`) and the panel and Live view of S3 are built on the simulators; the run kind with Go to, `#show`, the Observer role and the facts are not.** The full proposal, with its estimates, option table and the Monitor naming study, was written on 2026-12-21 and is kept locally with its mockups, as the other deep-sky mockups are: `docs/project/deep-sky-eaa-and-monitor-name-2026-12-21.md` and `docs/project/mockups-deepsky-eaa-2026-12-21/` (E1 laptop, E2 guest display, E3 start, E4 iPad, E5 phone, E6 the name). They are not committed. This file is what to build.
 
 ## What the owner decided (2026-12-21)
 

@@ -2095,5 +2095,61 @@
   "tag": "moves",
   "summary": "Star guider: one dither through the guider.",
   "description": "Dither through the star guider (ADR 0083, G7; ADR 0077 item 5 as amended). Body, all optional: `{\"arcsec\":1..60 (default 10),\"seed\":1,\"tolerance_px\":1.5,\"settle_s\":10,\"timeout_s\":60,\"restart_walk\":false}`. The guider moves its lock position by the next step of the seeded walk (a disc of that radius around where the run began; the same seed gives the same places) and its pulses bring the picture there. Answers at once with `{index, ra_px, dec_px}`; `status.guide.dither` (`count`, `not_settled`, `settling`, `at_ra_arcsec`, `at_dec_arcsec`) says when it has settled (the error stays within `tolerance_px` for `settle_s`) or timed out (the run goes on; event `dither_not_settled`). 400 when the star guider is not guiding, has lost its stars, has no guide optics, the radius is out of range, or the last dither is still settling. Events `dither_started`, `dither_settled`, `dither_not_settled`. The night plan's dither uses it when the star guider is guiding, and the pad's nudge otherwise."
+ },
+ {
+  "method": "GET",
+  "path": "/api/live-stack",
+  "tag": "read",
+  "summary": "Live stack: state",
+  "description": "Live stack: state. Body: `{state}` (`idle` when none was started) or the same as `status.live_stack`: `{state (running|stopped|failed), started_unix, frame_s, frames_added, frames_rejected, rejected_few_stars, rejected_star_loss, rejected_no_match, rejected_in_a_row, reset_suggested, total_exposure_s, stars, width, height, stretch, colour_mode, colour, picture_seq, undo_until_unix, last_snapshot, message}`. A frame that does not align (cloud, a bump, no stars) is left out and counted; the raw frame is saved all the same."
+ },
+ {
+  "method": "GET",
+  "path": "/api/live-stack/picture",
+  "tag": "read",
+  "summary": "Live stack: the stretched picture",
+  "description": "Live stack: the stacked picture as a JPEG (at most 1600 px wide, auto-stretched for display; the stack itself stays linear). `404` until a frame is in. Ask again when `picture_seq` changes."
+ },
+ {
+  "method": "POST",
+  "path": "/api/live-stack/start",
+  "tag": "session",
+  "summary": "Live stack: start",
+  "description": "Live stack: start. Body `{exposure_s?}` (0.1 to 600, default 10). Sets the exposure and starts a Still sequence of FITS frames until stopped (every frame is saved as in any sequence); each finished frame is added to the stack, aligned by its stars. It moves nothing: point the mount first. `409` when a live stack runs; `400` for a camera that cannot expose, a recording that runs, or an exposure out of range."
+ },
+ {
+  "method": "POST",
+  "path": "/api/live-stack/stop",
+  "tag": "session",
+  "summary": "Live stack: stop",
+  "description": "Live stack: stop. Ends the sequence (the same as `POST /api/capture/stop`); the stack stays on screen and can still be saved."
+ },
+ {
+  "method": "PUT",
+  "path": "/api/live-stack/display",
+  "tag": "session",
+  "summary": "Live stack: display",
+  "description": "Live stack: display. Body `{stretch?: auto|gentle|strong, colour?: natural|vivid|mono}`. Changes how the stack is shown, never the stack."
+ },
+ {
+  "method": "POST",
+  "path": "/api/live-stack/reset",
+  "tag": "session",
+  "summary": "Live stack: reset",
+  "description": "Live stack: reset. Starts the stack again (the next frame is the reference). Deletes no raw frame. `POST /api/live-stack/undo` takes it back for 10 seconds (`status.live_stack.undo_until_unix`)."
+ },
+ {
+  "method": "POST",
+  "path": "/api/live-stack/undo",
+  "tag": "session",
+  "summary": "Live stack: undo a reset",
+  "description": "Live stack: undo a reset, within 10 seconds; frames added since the reset are not in the restored stack (their files are saved all the same)."
+ },
+ {
+  "method": "POST",
+  "path": "/api/live-stack/snapshot",
+  "tag": "session",
+  "summary": "Live stack: snapshot",
+  "description": "Live stack: snapshot. Saves the stacked picture as a PNG (what is on screen, full size) and a float FITS whose header says `LIVESTCK = T` under `stacks/<day>/` of the capture folder. Answers `{path}` (the PNG, relative to the folder). `400` while the stack has no frame."
  }
 ]

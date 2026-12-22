@@ -1,0 +1,7 @@
+{
+  "content_type": "",
+  "request": "GET /api/live-stack/picture",
+  "route": "GET /api/live-stack/picture",
+  "shape": "null",
+  "status": 404
+}

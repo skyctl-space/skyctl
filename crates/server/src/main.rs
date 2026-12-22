@@ -102,6 +102,8 @@ mod night;
 mod mountwatch;
 mod trackguard;
 mod handrun;
+mod livestack;
+mod livestack_api;
 mod stallwatch;
 mod nightnodes;
 mod starhfr;

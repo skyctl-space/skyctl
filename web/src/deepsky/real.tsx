@@ -3,6 +3,7 @@ import type { PanelSpec } from '../shell/types'
 import { openSettings } from '../boxsettings/route'
 import { LiveViewBody } from './capture/LiveView'
 import { RunState } from './capture/RunState'
+import { LiveStackBody } from './capture/LiveStack'
 
 /** The panels that show and do something on the box. */
 export const liveView: Partial<PanelSpec> = {
@@ -29,4 +30,18 @@ export const runState: Partial<PanelSpec> = {
       : { text: { key: `runbar.state_${state}` }, tone: state === 'failed' || state === 'unsafe' ? 'bad' : state === 'running' ? 'info' : 'warn' }
   },
   render: (c) => <RunState c={c} />,
+}
+
+export const liveStack: Partial<PanelSpec> = {
+  data: { status: ['live_stack', 'camera.*', 'capture.state', 'plan_run', 'filter_plan', 'guiding.state'] },
+  actions: [
+    { id: 'start', route: 'POST /api/live-stack/start', tag: 'session', confirm: 'none' },
+    { id: 'stop', route: 'POST /api/live-stack/stop', tag: 'session', confirm: 'none' },
+    { id: 'display', route: 'PUT /api/live-stack/display', tag: 'session', confirm: 'none' },
+    { id: 'reset', route: 'POST /api/live-stack/reset', tag: 'session', confirm: 'none' },
+    { id: 'undo', route: 'POST /api/live-stack/undo', tag: 'session', confirm: 'none' },
+    { id: 'snapshot', route: 'POST /api/live-stack/snapshot', tag: 'session', confirm: 'none' },
+  ],
+  summary: (c) => c.status?.live_stack?.state === 'running' ? { text: { key: 'deepsky.ls.state_running' }, tone: 'info' } : { text: { key: 'deepsky.ls.state_idle' }, tone: 'off' },
+  render: (c) => <LiveStackBody c={c} />,
 }
