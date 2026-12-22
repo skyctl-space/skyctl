@@ -58,7 +58,7 @@ async fn the_star_guider_refuses_to_start_without_what_it_needs_and_says_why() {
     h.call(Command::MountTracking { enabled: Some(true), rate: None }).await.unwrap();
     let e = h.call(Command::StarGuideStart { source: None }).await.unwrap_err();
     assert!(e.contains("calibrat"), "{e}");
-    assert!(h.status.borrow().guide.is_none(), "a refused start leaves no block");
+    assert_eq!(h.status.borrow().guide.as_ref().map(|g| g.state), Some("idle"), "a refused start leaves the guider idle");
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -84,7 +84,7 @@ async fn the_star_guider_holds_a_drifting_star_and_stops_cleanly() {
     // the solar guider refuses to start beside it
     assert!(h.call(Command::Calibrate).await.is_err());
     h.call(Command::StarGuideStop).await.unwrap();
-    assert!(h.status.borrow().guide.is_none());
+    assert_eq!(h.status.borrow().guide.as_ref().map(|g| g.state), Some("idle"));
     // nothing moves the mount any more: the sky drifts again at the tracking rate only
     tokio::time::sleep(Duration::from_millis(600)).await;
     let before = h.status.borrow().guide_camera.as_ref().unwrap().frames;
@@ -108,6 +108,64 @@ async fn stop_motion_ends_the_star_guider_and_a_dropped_guide_camera_pauses_it_u
     until(&h, 40.0, "guiding again", |s| s.guide.as_ref().is_some_and(|g| g.state == "guiding")).await;
     assert!(h.status.borrow().guide.as_ref().unwrap().pulses >= pulses);
     h.call(Command::MountStop).await.unwrap();
-    until(&h, 10.0, "stop motion ends it", |s| s.guide.is_none()).await;
+    until(&h, 10.0, "stop motion ends it", |s| s.guide.as_ref().is_some_and(|g| g.state == "idle")).await;
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[tokio::test]
+async fn the_star_guider_calibrates_on_the_simulators_saves_it_and_then_guides_with_it() {
+    let d = dir("calibrate");
+    let (h, _jh) = engine_in(&d);
+    h.call(Command::ConnectMount { driver: "simulator".into(), device: None }).await.unwrap();
+    h.call(Command::MountTracking { enabled: Some(true), rate: None }).await.unwrap();
+    h.call(Command::GuideCameraConnect { driver: "simulator-guide".into(), id: "simg0".into() }).await.unwrap();
+    // without the guide optics the steps cannot be sized
+    h.call(Command::GuideCameraSettings { exposure_s: Some(0.1), gain: None, binning: None, focal_mm: None, pixel_um: None }).await.unwrap();
+    until(&h, 20.0, "guide frames", |s| s.guide_camera.as_ref().is_some_and(|g| g.frames >= 3)).await;
+    let e = h.call(Command::StarGuideCalibrate).await.unwrap_err();
+    assert!(e.contains("optics"), "{e}");
+    assert_eq!(h.status.borrow().guide.as_ref().map(|g| (g.state, g.calibrated)), Some(("idle", false)));
+    h.call(Command::GuideCameraSettings { exposure_s: None, gain: None, binning: None, focal_mm: Some(480.0), pixel_um: Some(3.75) }).await.unwrap();
+    h.call(Command::StarGuideCalibrate).await.unwrap();
+    until(&h, 20.0, "calibrating", |s| s.guide.as_ref().is_some_and(|g| g.state == "calibrating")).await;
+    // it cannot be started twice, and a second guider cannot start beside it
+    assert!(h.call(Command::StarGuideCalibrate).await.is_err());
+    assert!(h.call(Command::StarGuideStart { source: None }).await.is_err());
+    until(&h, 240.0, "the calibration ends", |s| s.guide.as_ref().is_some_and(|g| g.state == "idle")).await;
+    let g = h.status.borrow().guide.clone().unwrap();
+    let c = g.calibration.expect("calibrated");
+    eprintln!("star calibration: ra {:.1} deg at {:.2} px/s, dec {:.1} deg at {:.2} px/s", c.ra_angle_deg, c.ra_rate_px_s, c.dec_angle_deg, c.dec_rate_px_s);
+    // the simulated geometry: the guide camera's angle is 20 degrees, the rate 3.75 px/s at the guide speed; the axes are perpendicular
+    let want = sim_calibration();
+    assert!((c.ra_rate_px_s - want.ra_rate).abs() / want.ra_rate < 0.15, "ra rate {} against {}", c.ra_rate_px_s, want.ra_rate);
+    assert!((c.dec_rate_px_s - want.dec_rate).abs() / want.dec_rate < 0.15, "dec rate {} against {}", c.dec_rate_px_s, want.dec_rate);
+    assert!(((c.ra_angle_deg - 20.0).abs() < 10.0 || (c.ra_angle_deg + 160.0).abs() < 10.0), "ra angle {}", c.ra_angle_deg);
+    assert!(g.calibrated && !c.restored);
+    assert!(h.status.borrow().notices.iter().any(|n| n.key.as_deref() == Some("notice.guide.calibrated")));
+    // it is kept in the box's settings, and the star guider guides with it
+    let cfg = std::fs::read_to_string(d.join("cfg.json")).unwrap();
+    assert!(cfg.contains("star_calibration") && cfg.contains("guide_camera"), "{cfg}");
+    h.call(Command::StarGuideStart { source: None }).await.unwrap();
+    until(&h, 40.0, "guiding with the calibration made here", |s| s.guide.as_ref().is_some_and(|g| g.state == "guiding" && g.pulses >= 3 && g.measured >= 100)).await;
+    let rms = h.status.borrow().guide.as_ref().unwrap().rms_px.unwrap();
+    assert!(rms < 1.2, "guiding with the calibration it made: rms {rms} px");
+    h.call(Command::StarGuideStop).await.unwrap();
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[tokio::test]
+async fn a_calibration_is_stopped_by_stop_and_by_a_dropped_camera_and_leaves_no_calibration() {
+    let d = dir("calstop");
+    let (h, _jh) = engine_in(&d);
+    ready(&h).await;
+    h.call(Command::StarGuideCalibrate).await.unwrap();
+    until(&h, 20.0, "steps", |s| s.guide.as_ref().is_some_and(|g| g.calibrating.as_ref().is_some_and(|c| c.steps >= 1))).await;
+    h.call(Command::StarGuideStop).await.unwrap();
+    assert_eq!(h.status.borrow().guide.as_ref().map(|g| (g.state, g.calibrated)), Some(("idle", false)));
+    h.call(Command::StarGuideCalibrate).await.unwrap();
+    until(&h, 20.0, "calibrating", |s| s.guide.as_ref().is_some_and(|g| g.state == "calibrating")).await;
+    h.call(Command::SimGuideCameraDrop).await.unwrap();
+    until(&h, 20.0, "the guide camera is gone", |s| s.guide_camera.is_none()).await;
+    assert!(h.status.borrow().guide.is_none(), "no camera, no block");
     let _ = std::fs::remove_dir_all(&d);
 }

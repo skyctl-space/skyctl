@@ -5936,5 +5936,16 @@
   "seq.night.remove_filter": "Retirer le filtre",
   "seq.night.remove_target": "Retirer {name} du plan",
   "seq.night.remove_target_short": "Retirer",
-  "seq.night.add_filter": "Ajouter un filtre"
+  "seq.night.add_filter": "Ajouter un filtre",
+  "srv.error.guide.optics_needed": "la caméra de guidage a besoin de son optique de guidage (la focale de la lunette guide et la taille de pixel) avant de pouvoir être calibrée",
+  "srv.notice.guide.calibrated": "Le guideur d'étoiles est calibré.",
+  "srv.notice.guide.calibration_restored": "La calibration du guideur d'étoiles du {when} est utilisée. Si la caméra de guidage a été tournée depuis, calibrez de nouveau.",
+  "srv.notice.guide.calibration_restored_turned": "La calibration du guideur d'étoiles du {when} est utilisée, retournée parce que la monture est de l'autre côté du pilier que lors de sa réalisation (un retournement au méridien depuis).",
+  "srv.notice.guide.calibration_too_little_motion": "La calibration du guideur d'étoiles a échoué : l'étoile a trop peu bougé quand la monture a été guidée. Vérifiez que la monture suit le ciel, la focale de la lunette guide et l'exposition.",
+  "srv.notice.guide.calibration_not_perpendicular": "La calibration du guideur d'étoiles a échoué : les deux axes ne sont pas à angle droit dans l'image. Une caméra mal fixée ou une mauvaise vitesse de guidage peut en être la cause.",
+  "srv.notice.guide.calibration_not_returned": "La calibration du guideur d'étoiles a échoué : l'étoile n'est pas revenue à son point de départ. La monture a peut-être du jeu ou dérive trop : réessayez.",
+  "srv.notice.guide.calibration_star_lost": "La calibration du guideur d'étoiles a échoué : l'étoile a été perdue. Vérifiez la mise au point et l'exposition, puis réessayez.",
+  "srv.notice.guide.calibration_too_noisy": "La calibration du guideur d'étoiles a échoué : les pas de l'étoile sont trop dispersés (turbulence, vent ou monture mal serrée). Réessayez.",
+  "srv.notice.guide.calibration_bad_params": "La calibration du guideur d'étoiles a échoué : ses pas n'ont pas pu être dimensionnés. Vérifiez l'optique de guidage.",
+  "srv.notice.guide.calibration_aborted": "La calibration du guideur d'étoiles a été arrêtée."
 }

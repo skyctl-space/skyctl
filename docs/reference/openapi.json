@@ -5317,6 +5317,83 @@
         ],
         "type": "object"
       },
+      "StarCalProgress": {
+        "properties": {
+          "leg": {
+            "description": "The direction of the last step: `West`, `East`, `Backlash`, `North` or `South`, absent before the first.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "steps": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "steps"
+        ],
+        "type": "object"
+      },
+      "StarCalStatus": {
+        "description": "What the calibration of the star guider says (the angles are where RA+ and Dec+ move the star in the guide picture, degrees, x right and y down).",
+        "properties": {
+          "at_unix": {
+            "description": "When it was made (or saved), seconds since 1970; absent for one put in by a test.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "dec_angle_deg": {
+            "format": "double",
+            "type": "number"
+          },
+          "dec_deg": {
+            "format": "double",
+            "type": "number"
+          },
+          "dec_rate_px_s": {
+            "format": "double",
+            "type": "number"
+          },
+          "ra_angle_deg": {
+            "format": "double",
+            "type": "number"
+          },
+          "ra_rate_px_s": {
+            "format": "double",
+            "type": "number"
+          },
+          "restored": {
+            "description": "It was brought back from an earlier session (the camera may have been turned since), and turned over for the other side of the pier.",
+            "type": "boolean"
+          },
+          "side": {
+            "description": "The side of the pier it holds for (`east` or `west`), when known.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "turned_over": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "dec_angle_deg",
+          "dec_deg",
+          "dec_rate_px_s",
+          "ra_angle_deg",
+          "ra_rate_px_s",
+          "restored",
+          "turned_over"
+        ],
+        "type": "object"
+      },
       "StarFocusStatus": {
         "properties": {
           "backlash": {
@@ -5436,6 +5513,28 @@
           "calibrated": {
             "type": "boolean"
           },
+          "calibrating": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StarCalProgress"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "While a calibration runs: the leg it is on and the steps measured so far."
+          },
+          "calibration": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StarCalStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The calibration in use, when there is one."
+          },
           "error_px": {
             "format": "double",
             "type": [
@@ -5546,7 +5645,7 @@
             "type": "integer"
           },
           "state": {
-            "description": "`selecting` (looking for stars), `guiding`, `lost` (no star: the run goes on unguided) or `waiting_camera` (the guide camera dropped).",
+            "description": "`idle`, `calibrating`, `selecting` (looking for stars), `guiding`, `lost` (no star: the run goes on unguided) or `waiting_camera` (the guide camera dropped).",
             "type": "string"
           },
           "tracked": {
@@ -5886,7 +5985,7 @@
                 "type": "null"
               }
             ],
-            "description": "The star guider (ADR 0083). Absent while it is off."
+            "description": "The star guider (ADR 0083). Present while a guide camera is open or the guider runs; `state` is `idle` when it does not."
           },
           "guide_camera": {
             "anyOf": [
@@ -11534,6 +11633,50 @@
           "settings"
         ],
         "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/guide/calibrate": {
+      "post": {
+        "description": "Star guider calibration (ADR 0083, G6). Moves the mount: guide pulses on RA (out and back), a Dec backlash clearing, then Dec (out and back), each followed by a settled guide frame, then the fit. Same refusals as `POST /api/guide/start` (no guide camera, no mount, parked or not tracking, the solar guider running, already running) and `error.guide.optics_needed` when the guide camera has no focal length and pixel size. Answers at once; `status.guide.state` is `calibrating` with `status.guide.calibrating` (`leg`, `steps`) until it ends, then `idle` with `status.guide.calibration` (the angles and rates, the side of the pier, `restored`) or the notice that says why it was refused (too little motion, axes not perpendicular, the star did not come back, the star lost, too noisy). The result is saved for this guide camera, its optics, binning and the mount, with the side of the pier (ADR 0037), and comes back after a restart; a flip turns it over, the other side refuses it. Stop (`POST /api/guide/stop`) and Stop motion end it. Events `guide_calibration_started`, `guide_calibration_done`, `guide_calibration_failed`, `guide_calibration_restored`.",
+        "operationId": "post_api_guide_calibrate",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Star guider: calibrate on the guide camera.",
+        "tags": [
+          "moves"
+        ],
+        "x-safety": "moves",
         "x-skyctl-public": false,
         "x-skyctl-role": "device"
       }

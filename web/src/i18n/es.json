@@ -5936,5 +5936,16 @@
   "seq.night.remove_filter": "Quitar filtro",
   "seq.night.remove_target": "Quitar {name} del plan",
   "seq.night.remove_target_short": "Quitar",
-  "seq.night.add_filter": "Añadir un filtro"
+  "seq.night.add_filter": "Añadir un filtro",
+  "srv.error.guide.optics_needed": "la cámara de guiado necesita su óptica de guiado (la focal del telescopio guía y el tamaño de píxel) antes de poder calibrarse",
+  "srv.notice.guide.calibrated": "El guiador de estrellas está calibrado.",
+  "srv.notice.guide.calibration_restored": "Se usa la calibración del guiador de estrellas del {when}. Si la cámara de guiado se giró desde entonces, calibre de nuevo.",
+  "srv.notice.guide.calibration_restored_turned": "Se usa la calibración del guiador de estrellas del {when}, volteada porque la montura está en el otro lado del pilar que cuando se hizo (un volteo del meridiano desde entonces).",
+  "srv.notice.guide.calibration_too_little_motion": "La calibración del guiador de estrellas falló: la estrella se movió muy poco al guiar la montura. Compruebe que la montura sigue el cielo, la focal del telescopio guía y la exposición.",
+  "srv.notice.guide.calibration_not_perpendicular": "La calibración del guiador de estrellas falló: los dos ejes no forman un ángulo recto en la imagen. Una cámara suelta o una velocidad de guiado errónea pueden ser la causa.",
+  "srv.notice.guide.calibration_not_returned": "La calibración del guiador de estrellas falló: la estrella no volvió a su punto de partida. La montura puede tener holgura o derivar demasiado: inténtelo de nuevo.",
+  "srv.notice.guide.calibration_star_lost": "La calibración del guiador de estrellas falló: se perdió la estrella. Compruebe el enfoque y la exposición e inténtelo de nuevo.",
+  "srv.notice.guide.calibration_too_noisy": "La calibración del guiador de estrellas falló: los pasos de la estrella se dispersan demasiado (turbulencia, viento o montura floja). Inténtelo de nuevo.",
+  "srv.notice.guide.calibration_bad_params": "La calibración del guiador de estrellas falló: no se pudieron dimensionar sus pasos. Compruebe la óptica de guiado.",
+  "srv.notice.guide.calibration_aborted": "Se detuvo la calibración del guiador de estrellas."
 }

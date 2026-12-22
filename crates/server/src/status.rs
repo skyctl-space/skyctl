@@ -573,7 +573,7 @@ pub struct GuideCameraStatus {
 /// The star guider (ADR 0083, slice G5): present only while it runs or waits for its camera.
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 pub struct StarGuideStatus {
-    /// `selecting` (looking for stars), `guiding`, `lost` (no star: the run goes on unguided) or `waiting_camera` (the guide camera dropped).
+    /// `idle`, `calibrating`, `selecting` (looking for stars), `guiding`, `lost` (no star: the run goes on unguided) or `waiting_camera` (the guide camera dropped).
     pub state: &'static str,
     /// Where the pictures come from: `guide_camera`.
     pub source: &'static str,
@@ -598,6 +598,34 @@ pub struct StarGuideStatus {
     pub lock: Option<(f64, f64)>,
     pub marks: Vec<(f64, f64)>,
     pub calibrated: bool,
+    /// The calibration in use, when there is one.
+    pub calibration: Option<StarCalStatus>,
+    /// While a calibration runs: the leg it is on and the steps measured so far.
+    pub calibrating: Option<StarCalProgress>,
+}
+
+/// What the calibration of the star guider says (the angles are where RA+ and Dec+ move the star in the guide picture, degrees, x right and y down).
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct StarCalStatus {
+    pub ra_angle_deg: f64,
+    pub dec_angle_deg: f64,
+    pub ra_rate_px_s: f64,
+    pub dec_rate_px_s: f64,
+    pub dec_deg: f64,
+    /// When it was made (or saved), seconds since 1970; absent for one put in by a test.
+    pub at_unix: Option<i64>,
+    /// The side of the pier it holds for (`east` or `west`), when known.
+    pub side: Option<&'static str>,
+    /// It was brought back from an earlier session (the camera may have been turned since), and turned over for the other side of the pier.
+    pub restored: bool,
+    pub turned_over: bool,
+}
+
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct StarCalProgress {
+    /// The direction of the last step: `West`, `East`, `Backlash`, `North` or `South`, absent before the first.
+    pub leg: Option<&'static str>,
+    pub steps: u32,
 }
 
 /// An open rotator (a camera angle adjuster): where it is, in its own (mechanical) degrees and as a sky position angle. See ADR 0045.
@@ -1166,7 +1194,7 @@ pub struct Status {
     /// The guide camera (ADR 0083). Absent while none is open.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guide_camera: Option<GuideCameraStatus>,
-    /// The star guider (ADR 0083). Absent while it is off.
+    /// The star guider (ADR 0083). Present while a guide camera is open or the guider runs; `state` is `idle` when it does not.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub guide: Option<StarGuideStatus>,
     /// Sun location in the latest frame, whether or not tracking is on (centring aid).
