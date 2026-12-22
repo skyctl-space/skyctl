@@ -9,7 +9,7 @@ import { askResume, checkText, confirmResume, coolerLine, graceLine, moveText, r
  * waits for, the cooler's progress, the grace with its Wait, and Resume. Resume asks first: the first tap sends no confirmation and the box answers with the
  * list of what will move; only the tap on the list's own button confirms it. Nothing here moves the mount except that confirmed tap.
  */
-export function RunRecovery({ r, serverMs, phone, resume = true }: { r: Recovery; serverMs: number | undefined; phone: boolean; resume?: boolean }) {
+export function RunRecovery({ r, serverMs, phone, resume = true, grace: withGrace = true }: { r: Recovery; serverMs: number | undefined; phone: boolean; resume?: boolean; grace?: boolean }) {
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const waits = r.phase === 'waiting_for_resume'
@@ -19,7 +19,7 @@ export function RunRecovery({ r, serverMs, phone, resume = true }: { r: Recovery
     setBusy(true); setErr(null)
     f().then(() => undefined, (e: Error) => setErr(e.message)).finally(() => setBusy(false))
   }
-  const grace = graceLine(r, serverMs)
+  const grace = withGrace ? graceLine(r, serverMs) : null
   const cool = coolerLine(r)
   const checks = r.checks.map((c) => ({ c, text: checkText(c) })).filter((x) => x.text)
   return (
@@ -50,9 +50,9 @@ export function RunRecovery({ r, serverMs, phone, resume = true }: { r: Recovery
 
 /**
  * Resume, asked first: the first tap sends no confirmation and the box answers with the list of what will move; only the tap on the list's own button confirms it.
- * It is drawn in the run bar on a screen with one, and in the Run state card on a phone. `sheet`: the question opens upward from the bar instead of in the flow.
+ * It is drawn in the run bar on a screen with one, and in the phone's run card on Glance. `sheet`: the question opens upward from the bar instead of in the flow.
  */
-export function ResumeControl({ r, sheet = false }: { r: Recovery; sheet?: boolean }) {
+export function ResumeControl({ r, sheet = false, onAsk }: { r: Recovery; sheet?: boolean; onAsk?: () => void }) {
   const [asking, setAsking] = useState<string[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -75,7 +75,7 @@ export function ResumeControl({ r, sheet = false }: { r: Recovery; sheet?: boole
       )}
       {!asking && (
         <button type="button" className="primary rescue" data-testid="run-recovery-resume" disabled={busy} onClick={() => {
-          setBusy(true); setErr(null)
+          setBusy(true); setErr(null); onAsk?.()
           askResume(r.run_id).then((list) => { if (list) setAsking(list) }, (e: Error) => setErr(e.message)).finally(() => setBusy(false))
         }}>{t('deepsky.recovery.resume')}</button>
       )}

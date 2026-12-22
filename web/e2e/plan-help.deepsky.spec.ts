@@ -1,5 +1,6 @@
 import { expect, Page, test } from '@playwright/test'
 import { activePlan, clearPlans, planWithTarget } from './plan-target'
+import { stillOnMonitor } from './still'
 import { resetSimulators, stopCapture } from './reset'
 
 // The Deep sky controls of the night's plan (a filter plan with Rounds, Centre on an object, a night that ends by itself, autofocus on stars) and the
@@ -30,9 +31,7 @@ test.afterEach(async ({ page }) => {
 })
 
 const still = async (page: Page) => {
-  await page.getByTestId('ds-nav-monitor').click()
-  await panel(page, 'live_view').getByRole('radio', { name: 'Still' }).click()
-  await expect.poll(async () => (await status(page)).camera.manual_exposure).toBe(true)
+  await stillOnMonitor(page)
   await panel(page, 'live_view').getByLabel('Long exposure time').selectOption('1')
   await expect.poll(async () => (await status(page)).camera.controls.find((c: { id: string }) => c.id === 'exposure_us').value).toBe(1_000_000)
 }

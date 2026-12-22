@@ -135,7 +135,7 @@ test('the star zoom shows the brightest star and changes its level', async ({ pa
   await expect(zoom).toHaveAttribute('data-level', '4')
   await live.getByTestId('ds-fa-zoom-levels').getByRole('radio', { name: '8×' }).click()
   await expect(zoom).toHaveAttribute('data-level', '8')
-  await live.getByTestId('ds-fa-toggle').click()
+  await live.getByTestId('ds-view-follow').click()
   await expect(live.getByTestId('ds-fa-zoom')).toHaveCount(0)
 })
 

@@ -6,7 +6,6 @@ import { activePlan, clearPlans, planWithTargets } from './plan-target'
 // `status.run_recovery`, Resume asks first (the 409's `will_move`, then `confirm:true` only on the confirmed tap), the grace counts down on the BOX's clock with a Wait,
 // and a phone has the headline, Resume and Wait. The box's status and its answers are stubbed (a real cut run needs a power cut); simulators only.
 const json = (route: Route, status: number, body: unknown) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
-const panel = (page: Page, id: string) => page.locator(`[data-panel="ds.${id}"]`)
 const NOW = 1_800_000_000
 
 interface Overlay { run_recovery?: unknown; clock?: number }
@@ -89,7 +88,6 @@ test('the Start choice: Wait for me is the default and goes in the body; Go back
   })
   await page.goto('/')
   await page.goto('/#/sequence')
-  const p = panel(page, 'run_state')
   await expect(page.getByTestId('plan-start')).toBeEnabled()
   await page.getByTestId('plan-start').click()
   const choice = page.getByTestId('plan-start-choice')
@@ -114,7 +112,8 @@ test('the recovery is drawn from status.run_recovery: headline, what the box fou
   overlay.run_recovery = rec()
   await patchStatus(page)
   await page.goto('/#/sequence')
-  const r = panel(page, 'run_state').getByTestId('run-recovery')
+  await page.getByTestId('runbar-details').click()
+  const r = page.getByTestId('run-details').getByTestId('run-recovery')
   await expect(r.getByTestId('run-recovery-headline')).toHaveText('Waiting for you: the mount must move.')
   const checks = r.getByTestId('run-recovery-checks')
   await expect(checks).toContainText('The mount is at home.')
@@ -146,7 +145,6 @@ test('Resume asks first: the 409 lists what will move, and only the confirmed ta
   await patchStatus(page)
   const calls = runRoutes(page)
   await page.goto('/#/sequence')
-  const r = panel(page, 'run_state').getByTestId('run-recovery')
   await page.getByTestId('run-recovery-resume').click()
   const ask = page.getByTestId('run-recovery-ask')
   await expect(ask.getByTestId('run-recovery-will-move')).toContainText('The mount goes to the run\'s target again and centres on it.')
@@ -172,13 +170,13 @@ test('the grace counts down on the box clock and Wait calls /wait', async ({ pag
   await patchStatus(page)
   const calls = runRoutes(page)
   await page.goto('/#/sequence')
-  const g = panel(page, 'run_state').getByTestId('run-recovery-grace')
+  const g = page.getByTestId('runbar').getByTestId('run-recovery-grace')
   // 120 s are left on the box's clock, whatever this browser's own clock says
   await expect(g).toContainText('(in 2:00)')
   await expect(g).toContainText('unless you say Wait')
   overlay.clock = (NOW + 61) * 1000
   await expect(g).toContainText('(in 1:59)')
-  await g.getByTestId('run-recovery-wait').click()
+  await page.getByTestId('runbar').getByTestId('run-recovery-wait').click()
   await expect.poll(() => calls.length).toBe(1)
   expect(calls[0].path).toBe('/api/run/run-1/wait')
   // the box ends the grace: the countdown goes, Resume stays

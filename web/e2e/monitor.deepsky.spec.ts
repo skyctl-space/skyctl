@@ -2,8 +2,8 @@ import { expect, Page, test } from '@playwright/test'
 import { resetSimulators } from './reset'
 import { overflowing } from './overflow'
 
-// Monitor as designed (cohesion review K8, mockup 01-monitor): while a run goes the picture carries chips (target, last frame, HFR, stars), the Run card has its
-// badge and when the run ends, and Image history is the HFR line with its caption (the table of every frame is Review's). The run is the test's own (a status
+// Monitor as designed (cohesion review K8, mockup 01-monitor): while a run goes the picture carries chips (target, last frame, HFR, stars), the run bar has its
+// badge, the chips say when the run ends (there is no Run state card), and Image history is the HFR line with its caption (the table of every frame is Review's). The run is the test's own (a status
 // overlay and a stubbed frames route): a real run needs a night.
 const NOW = 1_800_000_000
 const overlay: { on: boolean; nocam?: boolean } = { on: false }
@@ -46,8 +46,13 @@ test('a run puts its target, last frame, stars and end on the Monitor, and Image
   await expect(chips.locator('[data-chip=frame]')).toHaveText('Frame 2 · L · 60 s')
   await expect(chips.locator('[data-chip=hfr]')).toHaveText('HFR 2.3 px')
   await expect(chips.locator('[data-chip=stars]')).toHaveText('412 stars')
-  await expect(page.getByTestId('run-badge')).toHaveText('Running')
-  await expect(page.getByTestId('run-ends')).toBeVisible()
+  await expect(chips.locator('[data-chip=progress]')).toHaveText('frame 2 of 40')
+  await expect(chips.locator('[data-chip=ends]')).toContainText('Ends')
+  await expect(page.getByTestId('runbar-badge')).toHaveText('Running')
+  await page.getByTestId('runbar-details').click()
+  await expect(page.getByTestId('run-details').getByTestId('plan-run-target')).toHaveText('Target 2 of 3: M 42')
+  await page.getByTestId('run-details-close').click()
+  await expect(page.getByTestId('run-details')).toHaveCount(0)
   const h = page.locator('[data-panel="ds.image_history"]')
   await expect(h.getByTestId('ds-history-caption')).toHaveText('HFR of the last 2 frames')
   await expect(h.getByTestId('ds-history-graph')).toBeVisible()
@@ -55,11 +60,11 @@ test('a run puts its target, last frame, stars and end on the Monitor, and Image
   expect((await overflowing(page)).filter((o) => !o.clippedBy)).toEqual([])
 })
 
-test('nothing running: no chips, the Run card has its badge', async ({ page }, info) => {
+test('nothing running: no chips, the run bar has its badge', async ({ page }, info) => {
   test.skip(info.project.name.includes('phone'), 'a phone shows the picture and the status only')
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/#/monitor')
-  await expect(page.getByTestId('run-badge')).toHaveText(/^(Ready|Cannot start)$/)
+  await expect(page.getByTestId('runbar-badge')).toHaveText(/^(Ready|Cannot start)$/)
   await expect(page.getByTestId('ds-run-chips')).toHaveCount(0)
 })
 
@@ -93,4 +98,51 @@ test('with no camera the Live view says what to do and a button opens Equipment 
   await expect(page.getByText(/coming soon/i)).toHaveCount(0)
   await page.getByRole('button', { name: 'Open Equipment' }).click()
   await expect(page).toHaveURL(/#\/equipment$/)
+})
+
+// Monitor C (decided 2026-12-19) and no Run state card: the picture follows the run, the switch for Focus assist, ONE test bar on the picture while nothing
+// runs, no Video or Still, and one filled button (the run bar's). A phone shows the picture only, and keeps its rescue card on Glance.
+for (const size of [{ name: 'iPad landscape', width: 1180, height: 820 }, { name: 'iPad portrait', width: 820, height: 1180 }, { name: 'desktop', width: 1440, height: 900 }]) {
+  test(`${size.name}: the mode switch and the test bar are on the picture, with one primary and no Run state card`, async ({ page }, info) => {
+    test.skip(info.project.name.includes('phone'), 'the phone has its own test')
+    await page.setViewportSize({ width: size.width, height: size.height })
+    await page.request.put('/api/camera/manual-exposure', { data: { enabled: false } })
+    await page.goto('/#/monitor')
+    const live = page.locator('[data-panel="ds.live_view"]')
+    const stage = live.locator('.lv-stage')
+    await expect(stage.getByRole('radio', { name: 'Follows the run' })).toBeChecked()
+    await expect(stage.getByRole('radio', { name: 'Focus assist' })).toBeVisible()
+    await expect(live.getByRole('radio', { name: /Video|Still/ })).toHaveCount(0)
+    await expect(live).not.toContainText('2 ms')
+    await expect(page.locator('[data-panel="ds.run_state"]')).toHaveCount(0)
+    const bar = stage.getByTestId('ds-testbar')
+    await expect(bar).toBeVisible()
+    // in Video the bar says why and has the way out; then it takes frames
+    await expect(bar.getByTestId('ds-expose')).toBeDisabled()
+    await expect(bar.locator('#ds-test-why')).toContainText('Still')
+    await bar.getByTestId('switch-to-still').click()
+    await expect(bar.getByTestId('ds-expose')).toBeEnabled()
+    await expect(bar.getByTestId('ds-expose')).toHaveText('Take one')
+    await expect(bar.getByTestId('ds-save-frames')).toHaveText('Take 10 frames')
+    // the only filled button is the run bar's
+    await expect(page.locator('.ws [data-panel] button.primary')).toHaveCount(0)
+    await stage.getByTestId('ds-view-button').click()
+    await expect(stage.getByTestId('ds-view-tools')).toBeVisible()
+    expect((await overflowing(page)).filter((o) => !o.clippedBy)).toEqual([])
+    await page.goto('/#/sequence')
+    await expect(page.locator('[data-panel="ds.sequence_tree"]')).toBeVisible()
+    await expect(page.locator('[data-panel="ds.run_state"]')).toHaveCount(0)
+    await page.request.put('/api/camera/manual-exposure', { data: { enabled: false } })
+  })
+}
+
+test('a phone shows the picture only, and its rescue card stays on Glance', async ({ page }, info) => {
+  test.skip(!info.project.name.includes('phone'), 'the phone project only')
+  await page.goto('/#/glance')
+  await expect(page.getByTestId('phone-status')).toBeVisible()
+  await expect(page.getByTestId('ds-run').getByTestId('ds-stop-motion')).toBeEnabled()
+  await page.getByTestId('ds-nav-live').click()
+  await expect(page.locator('[data-panel="ds.live_view"] .ds-picture')).toBeVisible()
+  await expect(page.getByTestId('ds-testbar')).toHaveCount(0)
+  await expect(page.getByTestId('ds-fa-toggle')).toHaveCount(0)
 })

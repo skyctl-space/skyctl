@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import { Term } from '../../components/Term'
 import { api, type StarSize, type Status } from '../../api'
 import { InlineConfirm } from '../../components/InlineConfirm'
 import { starSizeOff } from '../../components/StarSize'
@@ -60,8 +59,8 @@ export function FocusOverlay({ assist }: { assist: ReturnType<typeof useFocusAss
   )
 }
 
-/** The two controls: Focus assist (the overlay) and the focus loop (the existing autofocus on stars), which moves the focuser and so waits for a pause between frames. */
-export function FocusControls({ status, assist, on, setOn }: { status: Status | null; assist: ReturnType<typeof useFocusAssist>; on: boolean; setOn: (v: boolean) => void }) {
+/** What the Focus assist view can do besides showing: the autofocus on stars (it moves the focuser, so it asks and waits for a pause between frames). While one runs, its Stop. */
+export function AutofocusControl({ status }: { status: Status | null }) {
   const act = useAction()
   const [ask, setAsk] = useState(false)
   const run = status?.star_focus
@@ -71,9 +70,7 @@ export function FocusControls({ status, assist, on, setOn }: { status: Status | 
   const still = !!status?.camera?.manual_exposure
   const why = exposing ? t('deepsky.fa_loop_why_sequence') : !f ? t('deepsky.focus_no_focuser') : !still ? t('deepsky.centre_why_still') : null
   return (
-    <>
-      <button type="button" data-testid="ds-fa-toggle" aria-pressed={on && !assist.off} disabled={!!assist.off} aria-describedby={assist.off ? 'ds-fa-why' : undefined} onClick={() => setOn(!on)}>{t('deepsky.fa_toggle')}</button>
-      <Term id="focus-assist"><></></Term>
+    <div className="lv-card">
       {running ? (
         <button type="button" className="rescue stop" data-testid="ds-fa-stop" onClick={() => void act.run(() => api('POST', '/night/autofocus/stop'))}>{t('deepsky.focus_stop')}</button>
       ) : ask ? (
@@ -82,11 +79,10 @@ export function FocusControls({ status, assist, on, setOn }: { status: Status | 
         <button type="button" data-testid="ds-fa-loop" disabled={!!why || act.busy} aria-describedby={why ? 'ds-fa-loop-why' : undefined} onClick={() => setAsk(true)}>{t('deepsky.fa_loop')}</button>
       )}
       {running && run && <span className="hint-text" role="status">{t('deepsky.focus_running', { done: run.points.length, total: run.planned })}</span>}
-      {assist.off && <p className="hint-text" id="ds-fa-why" data-why="">{assist.off}</p>}
       {why && !running && <p className="hint-text" id="ds-fa-loop-why" data-why="">{why}</p>}
       {!still && !!f && !running && <StillButton status={status} />}
       <ErrorLine error={act.err} />
-    </>
+    </div>
   )
 }
 

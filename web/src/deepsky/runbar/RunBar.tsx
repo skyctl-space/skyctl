@@ -8,13 +8,14 @@ import { formatTime } from '../../timeofday'
 import type { PanelCtx } from '../../shell/types'
 import { runSentence } from '../capture/RunState'
 import { ResumeControl } from '../capture/RunRecovery'
+import { barRecovery, hasDetails, RunDetails } from './RunDetails'
 import { exposureOf } from '../capture/store'
 import { motionNow } from '../motion'
 import { noteWheel, useCheck, usePlans } from '../plan/api'
 import { PlanStart } from '../plan/PlanStart'
-import { recoveryFor } from '../plan/recovery'
+import { graceLine, recoveryFor, recoveryHeadline, sayWait } from '../plan/recovery'
 import { runBarState, type RunBarState } from './state'
-import { activeRun, endedRun, startWhy, stopPlanRun, useRunSync, waitingLine } from '../plan/run'
+import { activeRun, endedRun, runHeadline, startWhy, stopPlanRun, useRunSync, waitingLine } from '../plan/run'
 
 export type { RunBarState } from './state'
 
@@ -42,6 +43,7 @@ export function RunBar({ c }: { c: PanelCtx }) {
   const check = useCheck(!!status && status.capture.state !== 'idle')
   const [asking, setAsking] = useState<'abort' | 'pause' | 'park' | null>(null)
   const [menu, setMenu] = useState(false)
+  const [details, setDetails] = useState(false)
   useAskTimeout(asking, () => setAsking(null))
   useRunSync(status)
   const wheelNames = status?.filter_wheel?.filters
@@ -64,9 +66,15 @@ export function RunBar({ c }: { c: PanelCtx }) {
 
   const state = runBarState(status ?? null, why)
   const idle = state === 'ready' || state === 'cannot' || state === 'ended' || state === 'failed'
-  const sentence = signalLine(planRun, state) ?? (planRun && waitingLine(planRun, status?.server_time_unix_ms)) ?? runSentence(status, progress)
+  // after a restart, the countdown to the box going back by itself and its Wait are on the bar: they cannot wait behind a sheet
+  const found = barRecovery(status ?? null)
+  const grace = found ? graceLine(found, status?.server_time_unix_ms) : null
+  const sentence = grace ?? signalLine(planRun, state) ?? (planRun && waitingLine(planRun, status?.server_time_unix_ms))
+    ?? (state === 'failed' && ended ? runHeadline(ended) : null) ?? runSentence(status, progress)
+  const more = !c.phone && hasDetails(status ?? null)
+  useEffect(() => { if (!more) setDetails(false) }, [more])
 
-  const stop = () => { setAsking(null); setMenu(false); void act.run(() => (fp || planRun ? stopPlanRun() : api('POST', '/capture/stop'))) }
+  const stop = () => { setAsking(null); setMenu(false); setDetails(false); void act.run(() => (fp || planRun ? stopPlanRun() : api('POST', '/capture/stop'))) }
   const pause = () => { setAsking(null); void act.run(() => api('POST', paused ? '/capture/resume' : '/capture/pause')) }
 
   return (
@@ -92,9 +100,11 @@ export function RunBar({ c }: { c: PanelCtx }) {
               {!c.phone && <PlanStart c={c} bar />}
             </>
           ) : (
-            <p className="runbar-text" role="status" data-testid="ds-foot-text">{rec ? rec.headline : sentence}</p>
+            <p className="runbar-text" role="status" data-testid={grace ? 'run-recovery-grace' : 'ds-foot-text'}>{grace ?? (rec ? recoveryHeadline(rec) : sentence)}</p>
           )}
-          {needs && rec && <ResumeControl r={rec} sheet />}
+          {more && <button type="button" className="rescue" aria-haspopup="dialog" aria-expanded={details} aria-label={t('runbar.details_label')} data-testid="runbar-details" onClick={() => { setMenu(false); setDetails(!details) }}>{t('runbar.details')}</button>}
+          {grace && found && <button type="button" className="rescue" data-testid="run-recovery-wait" disabled={act.busy} onClick={() => void act.run(() => sayWait(found.run_id))}>{t('deepsky.recovery.wait')}</button>}
+          {needs && rec && <ResumeControl r={rec} sheet onAsk={() => setDetails(false)} />}
           {(running || paused) && !needs && (
             <>
               <button type="button" className={noPause ? 'rescue why-in' : 'rescue'} data-testid="ds-pause" disabled={!pausable} aria-describedby={noPause ? 'runbar-pause-why' : undefined} title={noPause ? t('deepsky.pause_plan_why') : undefined} onClick={() => (spoils ? setAsking('pause') : pause())}>{t(paused ? 'deepsky.resume_run' : 'deepsky.pause_run')}{noPause && <small id="runbar-pause-why" data-testid="ds-pause-why">{t('deepsky.pause_plan_short')}</small>}</button>
@@ -115,6 +125,7 @@ export function RunBar({ c }: { c: PanelCtx }) {
           <button type="button" className={motionNow(status) ? 'rescue stop' : 'rescue'} data-testid="ds-stop-motion" onClick={() => { void act.run(() => api('POST', '/mount/stop')) }}>{t('deepsky.stop_motion')}</button>
         </>
       )}
+      {details && more && <RunDetails status={status ?? null} onClose={() => setDetails(false)} />}
       <ErrorLine error={act.err} />
     </div>
   )

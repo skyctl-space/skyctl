@@ -24,14 +24,31 @@
 .lv-stage { position: relative; flex: 1; min-height: 0; display: flex; background: #000; }
 .lv-stage .ds-picture { flex: 1; min-height: 0; width: 100%; object-fit: contain; }
 .lv-over { position: absolute; inset: var(--gap); display: flex; flex-direction: column; justify-content: space-between; gap: var(--gap); min-height: 0; overflow: hidden; pointer-events: none; }
-.lv-top { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap); }
+.lv-top { flex: 0 1 auto; min-height: 0; display: flex; justify-content: space-between; align-items: flex-start; gap: var(--gap); }
+.lv-mode, .lv-info, .lv-bottom, .lv-main { display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap); min-width: 0; }
+.lv-info { align-items: flex-end; }
+.lv-info .lv-chips { justify-content: flex-end; }
+.lv-info .ds-run-text { margin: 0; font-weight: 400; }
+.lv-bottom { flex: none; align-items: stretch; }
+.lv-foot { display: flex; align-items: flex-end; gap: var(--gap); }
+.lv-main { flex: 1; }
+.lv-main > .exp-progress-body { align-self: stretch; padding: 4px var(--pad); background: var(--surface); border-radius: var(--radius-shell); }
+/* what on the picture takes a touch */
+.lv-over button, .lv-over select, .lv-over input, .lv-card, .lv-over .fa-zoom { pointer-events: auto; }
+.lv-card { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-ctl); padding: 4px var(--gap); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-shell); }
+.lv-card p, .lv-card .seg { margin: 0; }
+.lv-card .seg button { min-height: var(--ctl); padding: 0 .6rem; }
+.lv-card select { width: auto; }
+.lv-testbar { align-self: stretch; }
+/* the count's label beside its box: the bar is one line where there is room */
+.lv-testbar .field { display: flex; flex-direction: row; align-items: center; gap: var(--gap-ctl); margin: 0; }
+.lv-testbar .field > label { margin: 0; }
+.lv-testbar .field input { width: 5rem; }
+.lv-view { display: flex; flex-direction: column; align-items: flex-end; gap: var(--gap); margin-left: auto; }
+.lv-over .lv-round { width: 44px; min-height: 44px; padding: 0; border-radius: 999px; font-size: 1.4rem; }
 .lv-chips { display: flex; flex-wrap: wrap; gap: var(--gap); }
 .lv-chip { padding: 2px 10px; border-radius: 999px; background: var(--surface); font-size: var(--font-small); }
-.lv-hist { flex: 0 1 auto; min-height: 0; overflow: hidden; width: min(22rem, 100%); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-shell); padding: 4px var(--pad); }
-.lv-tools { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-ctl); }
-.lv-tools .seg, .lv-tools .mode-seg { margin: 0; }
-.lv-tools .seg button, .lv-tools .mode-seg button { min-height: var(--ctl); padding: 0 .6rem; }
-.lv-tools select { width: auto; }
+.lv-hist { align-self: flex-start; flex: 0 1 auto; min-height: 0; overflow: hidden; width: min(22rem, 100%); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-shell); padding: 4px var(--pad); }
 /* Target form and Run state */
 .tform, .runstate { flex: none; display: flex; flex-direction: column; gap: var(--gap-ctl); }
 .tform .field, .tform .seg { margin: 0; }
@@ -74,8 +91,9 @@
 .focus-star .focus-points { width: 100%; font-variant-numeric: tabular-nums; border-collapse: collapse; }
 .focus-star .focus-points th, .focus-star .focus-points td { text-align: right; padding: 2px 6px; }
 .fa-chip { display: inline-flex; align-items: center; gap: var(--gap); }
-.fa-zoom { display: inline-flex; padding: 4px; }
+.fa-zoom { display: inline-flex; padding: 4px 10px; border-radius: var(--radius-shell); }
 .fa-zoom canvas { width: 8rem; height: 8rem; image-rendering: pixelated; display: block; }
+.fa-zoom canvas[hidden] { display: none; }
 .fa-trend { width: 6rem; height: 1.2rem; color: var(--accent, currentColor); }
 
 /* Sky map and framing (ds.framing): the Sky sheet's map in Plan and Frame; the picture keeps its size, the card and the chips lie over it (ADR 0022) */
@@ -157,6 +175,8 @@
 .runbar-more { position: relative; }
 .runbar-menu { position: absolute; bottom: calc(100% + 6px); right: 0; z-index: 6; display: flex; flex-direction: column; min-width: 10rem; padding: 4px; background: var(--raised); border: 1px solid var(--line); border-radius: var(--radius-shell); }
 .runbar-sheet { position: absolute; left: var(--pad); right: var(--pad); bottom: calc(100% + 6px); z-index: 6; background: var(--raised); max-width: 40rem; align-items: stretch; max-height: 70vh; overflow-y: auto; }
+.run-details { display: flex; flex-direction: column; gap: var(--gap); }
+.run-details p, .run-details dl, .run-details ol { margin: 0; }
 .runbar-sheet fieldset, .runbar-sheet .btnrow { width: 100%; min-width: 0; box-sizing: border-box; }
 .runbar-sheet .btnrow { justify-content: flex-end; }
 .runbar .recbar { flex: 1 1 auto; }
@@ -190,7 +210,6 @@
 .eq-task-head button { min-height: 44px; min-width: 44px; }
 .eq-inspector { display: flex; flex-direction: column; gap: var(--gap-ctl, 8px); align-items: flex-start; }
 .eq-inspector > * { max-width: 100%; }
-.run-badge { align-self: flex-start; }
 
 /* K9: the phone's status card and Journal rows */
 .phone-status { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
