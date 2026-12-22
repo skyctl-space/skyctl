@@ -5975,5 +5975,10 @@
   "deepsky.guiding.why_optics": "Set the guide optics in Devices first.",
   "deepsky.guiding.why_calibrate_first": "Calibrate first.",
   "deepsky.guiding.why_settling": "The last dither is still settling.",
-  "deepsky.guiding.why_dither_not_guiding": "A dither needs the guider to be guiding."
+  "deepsky.guiding.why_dither_not_guiding": "A dither needs the guider to be guiding.",
+  "seq.pick.title_replace": "Choose the object for this target",
+  "seq.pick.replace": "Use this object",
+  "seq.night.choose_short": "Choose on the map…",
+  "seq.night.choose_for": "Choose another object on the map for {name}",
+  "seq.insp.choose_on_map": "Choose on the map…"
 }

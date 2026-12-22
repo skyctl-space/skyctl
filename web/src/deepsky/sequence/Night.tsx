@@ -69,12 +69,12 @@ export function Night({ c }: { c: PanelCtx }) {
   const doc = treeOf(planDoc)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<Problem | null>(null)
-  const [picking, setPicking] = useState(false)
+  const [picking, setPicking] = useState<{ replace: string | null } | null>(null)
   const run1 = async (m: (f: PlanForm) => void) => { setBusy(true); setErr(null); const r = await editPlan(m); setBusy(false); if (!r.ok) setErr(r.problem) }
   // the picker hands back an id; the target is added by the one add-target path (the box resolves the id, ADR 0070), saved on the box at once
-  const addPicked = async (id: string, name: string) => { setPicking(false); setBusy(true); setErr(null); const r = await useObject(id, name, 'add'); setBusy(false); if (!r.ok) setErr(r.problem) }
-  const addBtn = <button type="button" data-testid="night-add-target" disabled={busy || p.conflict || !!lockWhy(c.phone, true)} onClick={() => setPicking(true)}>{t('seq.night.add_target')}</button>
-  const picker = picking ? <PickMap status={c.status} phone={c.phone} onPick={(id, name) => void addPicked(id, name)} onClose={() => setPicking(false)} /> : null
+  const addPicked = async (id: string, name: string) => { const replace = picking?.replace ?? undefined; setPicking(null); setBusy(true); setErr(null); const r = await useObject(id, name, 'add', replace); setBusy(false); if (!r.ok) setErr(r.problem) }
+  const addBtn = <button type="button" data-testid="night-add-target" disabled={busy || p.conflict || !!lockWhy(c.phone, true)} onClick={() => setPicking({ replace: null })}>{t('seq.night.add_target')}</button>
+  const picker = picking ? <PickMap status={c.status} phone={c.phone} onPick={(id, name) => void addPicked(id, name)} onClose={() => setPicking(null)} replacing={!!picking.replace} /> : null
   const strip = <section className="night-strip" data-testid="night-strip" aria-label={t('seq.night.strip')}><Tonight c={c} /></section>
   if (!planDoc || !doc) return <div className="night" data-testid="night">{strip}<SequenceTree c={c} bare /><div className="night-tail">{addBtn}</div>{picker}</div>
   const marks = marksOf(doc, c.status)
@@ -113,6 +113,7 @@ export function Night({ c }: { c: PanelCtx }) {
                     {tot.frames > 0 && <span className="seq-chip" data-testid="seq-totals">{t('seq.tree.totals', { count: tot.frames, ...hm(tot.seconds) })}</span>}
                     {mark && <span className="seq-mark" data-testid="seq-mark" data-mark={mark}>{t(`seq.mark.${mark}`)}</span>}
                     {off && <span className="seq-chip">{t('seq.tree.off')}</span>}
+                    <button type="button" className="night-add" data-testid="night-target-choose" disabled={locked} aria-label={t('seq.night.choose_for', { name: nodeLine(n) })} onClick={() => setPicking({ replace: n.id })}>{t('seq.night.choose_short')}</button>
                     <button type="button" className="night-add" data-testid="night-target-remove" disabled={locked} aria-label={t('seq.night.remove_target', { name: nodeLine(n) })} onClick={() => void run1(edits.remove(n.id))}>{t('seq.night.remove_target_short')}</button>
                     {issues.length > 0 && <span className="night-warn-n" data-testid="night-warn-n" data-blocking={issues.some((i) => i.blocking) ? '' : undefined}>{t('seq.night.warnings', { count: issues.length })}</span>}
                   </div>

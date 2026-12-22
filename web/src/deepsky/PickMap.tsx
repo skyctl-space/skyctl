@@ -14,7 +14,7 @@ import { useTheme } from './framing'
  * (looking changes nothing); *Add to the plan* hands the chosen id to the caller and closes, *Cancel* closes. The caller adds it through the one add-target path
  * (the server resolves the id, ADR 0070); the picker never moves the mount and never writes the plan itself.
  */
-export function PickMap({ status, phone, onPick, onClose }: { status: Status | null; phone: boolean; onPick: (id: string, name: string) => void; onClose: () => void }) {
+export function PickMap({ status, phone, onPick, onClose, replacing }: { status: Status | null; phone: boolean; onPick: (id: string, name: string) => void; onClose: () => void; replacing?: boolean }) {
   const [selected, select] = useState<string | null>(null)
   const card = useCard(selected)
   const name = card?.s === 'ok' ? card.a.object.name : null
@@ -28,11 +28,11 @@ export function PickMap({ status, phone, onPick, onClose }: { status: Status | n
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => { box.current?.focus({ preventScroll: true }) }, [])
   return (
-    <div className="night-pick" role="dialog" aria-modal="true" aria-label={t('seq.pick.title')} data-testid="night-pick" ref={box} tabIndex={-1}>
+    <div className="night-pick" role="dialog" aria-modal="true" aria-label={t(replacing ? 'seq.pick.title_replace' : 'seq.pick.title')} data-testid="night-pick" ref={box} tabIndex={-1}>
       <div className="night-pick-bar">
-        <strong>{t('seq.pick.title')}</strong>
+        <strong>{t(replacing ? 'seq.pick.title_replace' : 'seq.pick.title')}</strong>
         <span className="night-pick-chosen" role="status" data-testid="night-pick-chosen">{selected ? (name ?? t('sky.loading')) : t('seq.pick.none')}</span>
-        <button type="button" className="primary" data-testid="night-pick-add" disabled={!selected || !name} onClick={() => { if (selected && name) onPick(selected, name) }}>{t('seq.pick.add')}</button>
+        <button type="button" className="primary" data-testid="night-pick-add" disabled={!selected || !name} onClick={() => { if (selected && name) onPick(selected, name) }}>{t(replacing ? 'seq.pick.replace' : 'seq.pick.add')}</button>
         <button type="button" data-testid="night-pick-cancel" onClick={onClose}>{t('seq.pick.cancel')}</button>
       </div>
       <div className="ds-panelbox" data-rail="none">

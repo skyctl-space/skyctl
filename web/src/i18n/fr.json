@@ -6061,5 +6061,10 @@
   "deepsky.guiding.why_optics": "Indiquez d'abord l'optique de guidage dans Appareils.",
   "deepsky.guiding.why_calibrate_first": "Calibrez d'abord.",
   "deepsky.guiding.why_settling": "Le dernier dither se stabilise encore.",
-  "deepsky.guiding.why_dither_not_guiding": "Un dither demande que le guidage soit en cours."
+  "deepsky.guiding.why_dither_not_guiding": "Un dither demande que le guidage soit en cours.",
+  "seq.pick.title_replace": "Choisir l'objet de cette cible",
+  "seq.pick.replace": "Utiliser cet objet",
+  "seq.night.choose_short": "Choisir sur la carte…",
+  "seq.night.choose_for": "Choisir un autre objet sur la carte pour {name}",
+  "seq.insp.choose_on_map": "Choisir sur la carte…"
 }

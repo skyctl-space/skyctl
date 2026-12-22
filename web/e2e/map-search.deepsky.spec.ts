@@ -170,6 +170,38 @@ test('Sequence has no map of its own: Add target opens the picker with the searc
   await expect(page.getByTestId('sky-sheet')).toHaveCount(0)
 })
 
+test('Choose on the map in a target card replaces the object, keeps its blocks, and Cancel changes nothing', async ({ page }, info) => {
+  test.skip(info.project.name.includes('phone'), 'the Sequence is not on a phone')
+  await clearPlans(page)
+  const first = await makeObject(page, 'First one')
+  const second = await makeObject(page, 'Second one')
+  found = [obj(first, 'First one')]
+  await page.goto('/#/sequence')
+  await page.getByTestId('night-add-target').click()
+  await page.getByTestId('ds-search-input').fill('first')
+  await page.getByTestId('ds-search-result').first().click()
+  await page.getByTestId('night-pick-add').click()
+  await expect(page.getByTestId('night-target')).toHaveCount(1)
+  const before = (await activePlan(page))!.form.targets[0]
+  found = [obj(second, 'Second one')]
+  await page.getByTestId('night-target-choose').click()
+  await expect(page.getByTestId('night-pick-add')).toHaveText('Use this object')
+  await page.getByTestId('ds-search-input').fill('second')
+  await page.getByTestId('ds-search-result').first().click()
+  await page.getByTestId('night-pick-cancel').click()
+  expect((await activePlan(page))!.form.targets[0].object.id).toBe(first)
+  await page.getByTestId('night-target-choose').click()
+  await page.getByTestId('ds-search-input').fill('second')
+  await page.getByTestId('ds-search-result').first().click()
+  await page.getByTestId('night-pick-add').click()
+  await expect(page.getByTestId('night-pick')).toHaveCount(0)
+  await expect.poll(async () => (await activePlan(page))!.form.targets[0].object.id).toBe(second)
+  const after = (await activePlan(page))!.form.targets
+  expect(after.length).toBe(1)
+  expect(after[0].id).toBe(before.id)
+  expect(after[0].blocks?.map((b) => [b.filter, b.exposure_s, b.count])).toEqual(before.blocks?.map((b) => [b.filter, b.exposure_s, b.count]))
+})
+
 test("Tonight's best is a chip of the map's search, and a row of it selects the object", async ({ page }, info) => {
   await page.route('**/api/sky/tonight*', (r) => json(r, 200, { site: { lat_deg: 40, lon_deg: -105 }, objects: [{ id: m31.id, name: 'M 31', kind: 'galaxy', mag: 3.4, best_time: NOW + 7200, max_alt_deg: 71, hours_above: 7.5, meets: true, moon_separation_deg: 95, warning: null }] }))
   await open(page, 'plan', info)
