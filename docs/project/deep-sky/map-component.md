@@ -48,7 +48,7 @@ The component lays itself out by **its own width**, never by the device's size c
 |---|---|---|---|---|
 | `plan` | yes | Target, Plan, Frame | Target when something is selected, else Plan | the full editing set |
 | `frame` | yes | Frame, Target, Plan | Frame | the frame drag waits for the Frame tab's number fields |
-| `pick` | no | none (no rail) | | **K6 (2026-12-22):** the picker Sequence opens over the Night from *Add target*: the map and its search (no quick +), a tap or a result only chooses (the bar names it), *Add to the plan* hands the id back and closes, *Cancel* closes; the Night adds it through `useObject(.., 'add')` (the box resolves the id, ADR 0070). The `sequence` profile is retired |
+| `pick` | no | none (no rail) | | **K6 (2026-12-22):** the picker Sequence opens over the Night from *Add target*, or from *Choose on the map...* in a target's card of the Night and in the Inspector (S7: the same picker, its button then reads *Use this object* and replaces only the OBJECT of that target, keeping its filters, exposures and rules, through `POST /api/plans/{id}/targets` with `mode: replace`, which the box resolves like an add; greyed under the K5a rule): the map and its search (no quick +), a tap or a result only chooses (the bar names it), *Add to the plan* hands the id back and closes, *Cancel* closes; the Night adds it through `useObject(.., 'add')` (the box resolves the id, ADR 0070). The `sequence` profile is retired |
 | `locator` (Monitor, later) | no | none | | read only, small: the crosshair, the running and next targets |
 | phone (`plan` or `frame`, read only) | yes | Target, Plan, no control that changes anything | Target or Plan | under More > Plan; one sentence: plans and framing are edited on an iPad or a laptop |
 

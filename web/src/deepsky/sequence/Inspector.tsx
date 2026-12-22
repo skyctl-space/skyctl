@@ -15,7 +15,8 @@ import { goTo } from '../../shell/route'
 import { setSelection } from '../../shell/selection'
 import { useCard } from '../../sky/skyCard'
 import { Curve } from '../plan/TargetCard'
-import { checkIssues, checkTarget, editPlan, runLockedWhy, startPlans, undoRunEdit, useCheck, usePlans, type CheckDoc, type PlanDoc, type PlanTargetDoc, type Problem } from '../plan/api'
+import { checkIssues, checkTarget, editPlan, runLockedWhy, startPlans, undoRunEdit, useCheck, useObject, usePlans, type CheckDoc, type PlanDoc, type PlanTargetDoc, type Problem } from '../plan/api'
+import { PickMap } from '../PickMap'
 import { Conflict, Issues, lockWhy } from '../plan/PlanTargets'
 import { useRunSync } from '../plan/run'
 import { advancedFields, allNightFields, clockOf, specOf, type Field as FieldSpec, type Spec } from './inspect'
@@ -116,10 +117,13 @@ function TargetBody({ c, doc, target, off, check, onProblem }: { c: PanelCtx; do
   const idle = !status || status.capture.state === 'idle'
   const still = mode === 'long' && !!status?.camera?.manual_exposure
   const adv = advancedFields(target)
+  const [picking, setPicking] = useState(false)
+  const choose = async (id: string, name: string) => { setPicking(false); const r = await useObject(id, name, 'add', target.id); onProblem(r.ok ? null : r.problem) }
   return (
     <div className="tform" data-testid="insp-target">
+      {picking && <PickMap status={status} phone={c.phone} onPick={(id, name) => void choose(id, name)} onClose={() => setPicking(false)} replacing />}
       {v && <Curve v={v} minAlt={target.constraints?.min_alt_deg ?? v.limit_deg} band={info?.start && info.end ? [info.start.t, info.end.t] : null} startAt={target.start?.rule === 'at_time' && info?.start ? info.start.t : null} nowS={nowS} tz={status?.server_tz?.name} />}
-      <div className="btnrow"><button type="button" data-testid="insp-show-plan" onClick={() => { setSelection('plan', target.object.id); goTo('#/plan') }}>{t('seq.insp.show_in_plan')}</button></div>
+      <div className="btnrow"><button type="button" data-testid="insp-choose" disabled={off} onClick={() => setPicking(true)}>{t('seq.insp.choose_on_map')}</button><button type="button" data-testid="insp-show-plan" onClick={() => { setSelection('plan', target.object.id); goTo('#/plan') }}>{t('seq.insp.show_in_plan')}</button></div>
       <Presets status={status} target={target} off={off} onEdit={onEdit} />
       <Blocks status={status} core={core} locked={off} idle />
       <StartEnd core={core} off={off} />

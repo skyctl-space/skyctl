@@ -205,7 +205,8 @@ export interface Done { ok: true; targetId: string; name: string; undo: PlanDoc 
 export type Result = Done | { ok: false; problem: Problem }
 
 /** *Use as target* (replaces the selected target, or makes target 1 in an empty plan) and *Add to plan* (appends). One request each; the plan is made on first use. */
-export async function useObject(objectId: string, name: string, how: 'use' | 'add'): Promise<Result> {
+/** `forTarget` names the target whose object is replaced (*Choose on the map* in a card of the Night or the Inspector: its blocks, times and rules stay); without it *Use as target* replaces the selected one. */
+export async function useObject(objectId: string, name: string, how: 'use' | 'add', forTarget?: string): Promise<Result> {
   await refreshPlans()
   if (!state.doc) {
     if (state.plans.length > 0) await call('PUT', '/active', { id: state.plans[0].id })
@@ -215,15 +216,16 @@ export async function useObject(objectId: string, name: string, how: 'use' | 'ad
   for (let tries = 0; tries < 2; tries++) {
     const doc = state.doc
     if (!doc) return { ok: false, problem: { kind: 'failed', text: t('plan.failed') } }
-    const cur = targetOf()
-    const mode = how === 'use' && cur ? 'replace' : 'add'
+    const cur = forTarget ? doc.form.targets.find((x) => x.id === forTarget) ?? null : targetOf()
+    if (forTarget && !cur) return { ok: false, problem: { kind: 'failed', text: t('plan.failed') } }
+    const mode = (how === 'use' || forTarget) && cur ? 'replace' : 'add'
     if (runOf(state)) return useObjectLive(doc, objectId, name, how, mode === 'replace' ? cur : null)
     const w = await call('POST', `/${encodeURIComponent(doc.id)}/targets`, { object_id: objectId, mode, ...(mode === 'replace' ? { target_id: cur!.id } : {}) }, doc.rev)
     if (ok(w)) {
       const fresh = { ...(w.json as unknown as PlanDoc), rev: w.rev ?? Number(w.json.rev ?? 0) }
       const targetId = String(w.json.target_id ?? '')
       // Add to plan keeps the selected target; Use as target (or the first target of an empty plan) selects the one it made
-      set({ doc: fresh, selected: how === 'use' || !cur ? targetId || state.selected : state.selected })
+      set({ doc: fresh, selected: how === 'use' || forTarget || !cur ? targetId || state.selected : state.selected })
       void refreshPlans()
       return { ok: true, targetId, name, undo: doc, how, planName: fresh.name }
     }

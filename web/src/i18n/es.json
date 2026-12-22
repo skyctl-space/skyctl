@@ -6061,5 +6061,10 @@
   "deepsky.guiding.why_optics": "Primero indica la óptica de guiado en Dispositivos.",
   "deepsky.guiding.why_calibrate_first": "Calibra primero.",
   "deepsky.guiding.why_settling": "El último dither aún se está estabilizando.",
-  "deepsky.guiding.why_dither_not_guiding": "Un dither necesita que el guiado esté guiando."
+  "deepsky.guiding.why_dither_not_guiding": "Un dither necesita que el guiado esté guiando.",
+  "seq.pick.title_replace": "Elegir el objeto de este objetivo",
+  "seq.pick.replace": "Usar este objeto",
+  "seq.night.choose_short": "Elegir en el mapa…",
+  "seq.night.choose_for": "Elegir otro objeto en el mapa para {name}",
+  "seq.insp.choose_on_map": "Elegir en el mapa…"
 }
