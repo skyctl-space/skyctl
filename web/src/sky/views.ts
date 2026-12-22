@@ -1,9 +1,9 @@
 import type { LayerDef } from './mapLogic'
 
 /**
- * The map's view profiles (docs/project/deep-sky/sky-map.md): one pure table, read by `SkyMapView`; nothing else branches on the view. `sheet` (the solar Sky sheet), `plan`, `frame` and `sequence` (P2); the Monitor locator comes later.
+ * The map's view profiles (docs/project/deep-sky/sky-map.md): one pure table, read by `SkyMapView`; nothing else branches on the view. `sheet` (the solar Sky sheet), `plan`, `frame` and `pick` (K6: the picker Sequence opens); the Monitor locator comes later.
  */
-export type ViewId = 'sheet' | 'plan' | 'frame' | 'sequence'
+export type ViewId = 'sheet' | 'plan' | 'frame' | 'pick'
 
 export interface ViewProfile {
   /** what the profile changes from the component's own layer defaults (the person's changes are kept on top of this) */
@@ -18,10 +18,6 @@ export interface ViewProfile {
   moveFrame: 'never' | 'with_numbers'
   /** a tap becomes a selection (the host decides what it does with it) */
   tapSelects: boolean
-  /** a tap names the object in a chip with *Open in Plan* and selects nothing of this workspace (Sequence: the plan's targets have no list on the map yet) */
-  tapChip: boolean
-  /** the map never moves by itself: nothing follows the running target, a selection does not pan it */
-  neverMoves: boolean
   /** a chip says that new searches wait while a recording runs (ADR 0072) */
   waitsChip: boolean
   /** the map's actions need a tablet or a laptop: on a phone it selects, zooms and has Layers, nothing else */
@@ -31,11 +27,11 @@ export interface ViewProfile {
 }
 
 export const VIEWS: Record<ViewId, ViewProfile> = {
-  sheet: { layers: {}, timeBar: true, frameButton: true, framePressed: false, start: 'selected', moveFrame: 'never', tapSelects: true, waitsChip: false, readOnlyOnPhone: false, tapChip: false, neverMoves: false, planList: false },
-  plan: { layers: { observation_list: true }, timeBar: true, frameButton: true, framePressed: false, start: 'selected', moveFrame: 'never', tapSelects: true, waitsChip: true, readOnlyOnPhone: true, tapChip: false, neverMoves: false, planList: true },
-  frame: { layers: { fov_compass: true, constellation_lines: false, constellation_names: false }, timeBar: true, frameButton: true, framePressed: true, start: 'framing', moveFrame: 'with_numbers', tapSelects: true, waitsChip: true, readOnlyOnPhone: true, tapChip: false, neverMoves: false, planList: false },
-  // the Sequence map: the plan on the sky, read only. Objects and labels off; the Moon and the meridian on; no Frame button, no Go to, no drag, no follow.
-  sequence: { layers: { deep_sky_objects: false, deep_sky_labels: false, constellation_lines: false, star_labels: false, observation_list: true, planets: true, meridian: true }, timeBar: true, frameButton: false, framePressed: false, start: 'plan', moveFrame: 'never', tapSelects: true, waitsChip: false, readOnlyOnPhone: true, tapChip: true, neverMoves: true, planList: false },
+  sheet: { layers: {}, timeBar: true, frameButton: true, framePressed: false, start: 'selected', moveFrame: 'never', tapSelects: true, waitsChip: false, readOnlyOnPhone: false, planList: false },
+  plan: { layers: { observation_list: true }, timeBar: true, frameButton: true, framePressed: false, start: 'selected', moveFrame: 'never', tapSelects: true, waitsChip: true, readOnlyOnPhone: true, planList: true },
+  frame: { layers: { fov_compass: true, constellation_lines: false, constellation_names: false }, timeBar: true, frameButton: true, framePressed: true, start: 'framing', moveFrame: 'with_numbers', tapSelects: true, waitsChip: true, readOnlyOnPhone: true, planList: false },
+  // the picker (K6): the map and its search over the Night; a tap or a result only chooses, nothing is added until the person says so; no Frame button, no drag, nothing of the plan drawn
+  pick: { layers: { observation_list: false }, timeBar: true, frameButton: false, framePressed: false, start: 'selected', moveFrame: 'never', tapSelects: true, waitsChip: true, readOnlyOnPhone: false, planList: false },
 }
 
 /**

@@ -5194,7 +5194,6 @@
   "shell.wider": "Columna más ancha",
   "shell.reset_width": "Restablecer el ancho",
   "shell.resize_right": "Ancho de la columna lateral",
-  "deepsky.open_in_plan": "Abrir en Plan",
   "deepsky.close": "Cerrar",
   "glossary.map-only.term": "Solo el mapa",
   "glossary.map-only.short": "En la pantalla de Secuencia del cielo profundo, oculta la columna junto al mapa para que el mapa ocupe todo el ancho. El estado de la ejecución queda como una barra fina al pie con su frase, Detener movimiento y Pausar. Nunca se abre ni se cierra solo. Mostrar plan devuelve la columna.",
@@ -5961,5 +5960,10 @@
   "deepsky.last.when": "Resuelto a las {time} en {seconds} s.",
   "deepsky.last.angle": "Ángulo {angle}°.",
   "shell.column": "Columna",
-  "shell.column_hint": "Mostrar u ocultar la columna junto al mapa (empieza oculta cuando el mapa quedaría demasiado estrecho para sus pestañas)"
+  "shell.column_hint": "Mostrar u ocultar la columna junto al mapa (empieza oculta cuando el mapa quedaría demasiado estrecho para sus pestañas)",
+  "seq.night.add_target": "Añadir objetivo",
+  "seq.pick.title": "Elegir un objetivo",
+  "seq.pick.none": "Busca o toca un objeto en el mapa",
+  "seq.pick.add": "Añadir al plan",
+  "seq.pick.cancel": "Cancelar"
 }
