@@ -322,6 +322,24 @@ async fn a_new_address_is_published_and_the_same_one_is_not_sent_again() {
 }
 
 #[tokio::test]
+async fn the_running_task_notices_a_new_address_by_itself_within_one_poll_and_the_poll_is_a_minute() {
+    assert_eq!(Config::default().poll, Duration::from_secs(60), "the documented interval (docs/project/secure-address.md, When the address changes)");
+    let w = World::new("addr-task").await;
+    let n = issued(&w).await;
+    let task = n.spawn();
+    let puts = |w: &World| w.relay_calls().iter().filter(|c| *c == "PUT /v1/address").count();
+    let before = puts(&w);
+    *w.host.ip.lock().unwrap() = Some("172.16.4.9".parse().unwrap());
+    let end = std::time::Instant::now() + Duration::from_secs(10);
+    while puts(&w) == before {
+        assert!(std::time::Instant::now() < end, "the new address was never published");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(w.relay.state.lock().unwrap().boxes[&id_of(&w)].address.as_deref(), Some("172.16.4.9"));
+    task.abort();
+}
+
+#[tokio::test]
 async fn a_failed_order_removes_the_challenge_and_keeps_the_old_certificate() {
     let w = World::new("failorder").await;
     let n = issued(&w).await;

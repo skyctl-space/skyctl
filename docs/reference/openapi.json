@@ -4824,6 +4824,15 @@
               "null"
             ]
           },
+          "https_port": {
+            "description": "The port the box serves `https://<name>` on while it holds a valid certificate for the name (443, or 8443 when 443 is not free); absent when it does not listen (no certificate, an expired one, one that does not match the name, or no port could be bound).",
+            "format": "uint16",
+            "minimum": 0.0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "last_error": {
             "anyOf": [
               {
@@ -15515,7 +15524,7 @@
     },
     "/api/secure-address": {
       "get": {
-        "description": "Admin only. `{available, enabled, production, state: off|registering|waiting_for_clock|ordering|issued|renewing|error, name, names, expires, renew_before_days, last_error: {key, text}|null, relay}`. Never a key, a token, the box's address or a challenge value. `available: false` on a box with no state folder. `status.secure_address` carries `{enabled, state, name, expires, production, last_error}` for everyone and is absent while it is off and was never turned on. Answered `no-store`.",
+        "description": "Admin only. `{available, enabled, production, state: off|registering|waiting_for_clock|ordering|issued|renewing|error, name, names, expires, renew_before_days, https: {listening, port}, last_error: {key, text}|null, relay}`. `https` says whether the box serves `https://<name>` right now and on which port (443, or 8443 when 443 is not free); it listens only while a valid certificate for the name exists, never replaces the plain http ports and serves nothing otherwise. Never a key, a token, the box's address or a challenge value. `available: false` on a box with no state folder. `status.secure_address` carries `{enabled, state, name, expires, production, last_error, https_port}` for everyone and is absent while it is off and was never turned on. Answered `no-store`.",
         "operationId": "get_api_secure_address",
         "responses": {
           "200": {

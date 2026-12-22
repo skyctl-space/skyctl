@@ -9,8 +9,10 @@
 //!   a failure backs off (5 minutes, then three times longer each time, 6 hours at most, remembered over a restart), and a certificate is renewed when
 //!   less than the larger of a third of its life and 14 days is left (so the 47-day certificates of 2029 are renewed at 31 days, not at the end);
 //! * refuses to order or renew while the clock cannot be trusted (ADR 0023: no real-time clock on a Pi; a certificate order and a signed request carry a time);
-//! * does NOT listen: the TLS listener is slice H3. It reads the certificate through [`SecureName::certificate`] and [`SecureName::subscribe`]; the plain
-//!   http listener on :8080 is not touched.
+//! * does NOT listen itself: the TLS listener is `tls.rs` (slice H3), next to the plain http listeners, which it never replaces. It reads the certificate
+//!   through [`SecureName::certificate`] and [`SecureName::subscribe`] and reports the port it holds back through [`SecureName::set_https_port`].
+//! * notices a new private address by looking again every `Config::poll` (60 s) and tells the relay when it changed; see `docs/project/secure-address.md`
+//!   ("When the address changes") for what that means for a phone that already cached the old answer.
 //!
 //! The routes are in `routes.rs` (`GET`/`PUT /api/secure-address`, `POST /api/secure-address/issue` and `/forget`; every change is Admin only, tag
 //! `security`, and audited).
@@ -20,10 +22,13 @@ pub mod proto;
 pub mod relay;
 pub mod routes;
 pub mod store;
+pub mod tls;
 #[cfg(test)]
 mod fakes;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tls_tests;
 
 use crate::journal::Journal;
 use serde::Serialize;
@@ -78,6 +83,9 @@ pub struct SecureAddressStatus {
     pub production: bool,
     /// The last failure (or what is waited for): a message key and its English text.
     pub last_error: Option<MsgRef>,
+    /// The port the box serves `https://<name>` on while it holds a valid certificate for the name (443, or 8443 when 443 is not free); absent when it does not
+    /// listen (no certificate, an expired one, one that does not match the name, or no port could be bound).
+    pub https_port: Option<u16>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
@@ -207,6 +215,8 @@ struct Inner {
     wake: tokio::sync::Notify,
     force: AtomicBool,
     cert_tx: tokio::sync::watch::Sender<u64>,
+    /// The port the TLS listener holds right now (`tls.rs` sets it).
+    https_port: Mutex<Option<u16>>,
 }
 
 /// The handle every part of the server holds. The default has no folder: it is off, answers "not available here" and never does anything.
@@ -253,7 +263,7 @@ impl SecureName {
         let cert = cert.filter(|c| c.not_after > now);
         let state = if !enabled { State::Off } else if cert.is_some() && error_key.is_none() { State::Issued } else if error_key.is_some() { State::Error } else { State::Registering };
         let live = Live { state, name, cert, last_error: error_key.map(|k| msg_ref(&k)), last_forced: 0 };
-        SecureName { inner: Arc::new(Inner { store, host, journal, cfg, live: Mutex::new(live), busy: tokio::sync::Mutex::new(()), wake: tokio::sync::Notify::new(), force: AtomicBool::new(false), cert_tx: tokio::sync::watch::channel(0).0 }) }
+        SecureName { inner: Arc::new(Inner { store, host, journal, cfg, live: Mutex::new(live), busy: tokio::sync::Mutex::new(()), wake: tokio::sync::Notify::new(), force: AtomicBool::new(false), cert_tx: tokio::sync::watch::channel(0).0, https_port: Mutex::new(None) }) }
     }
 
     /// The real one: its folder is `<state dir>/secure-address/`. Reads the files and nothing else; no network until [`SecureName::spawn`] finds it turned on.
@@ -289,7 +299,29 @@ impl SecureName {
             expires: l.cert.as_ref().and_then(|c| chrono::DateTime::from_timestamp(c.not_after, 0)).map(|d| d.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)),
             production: s.production,
             last_error: l.last_error.clone(),
+            https_port: self.https_port(),
         })
+    }
+
+    /// The port of the TLS listener while it serves (`None`: it does not).
+    pub fn https_port(&self) -> Option<u16> {
+        self.inner.https_port.lock().ok().and_then(|g| *g)
+    }
+
+    pub fn set_https_port(&self, port: Option<u16>) {
+        if let Ok(mut g) = self.inner.https_port.lock() {
+            *g = port;
+        }
+    }
+
+    /// The name the relay gave the box (`<id>.<zone>`), once registered.
+    pub fn name(&self) -> Option<String> {
+        self.name_now()
+    }
+
+    /// Unix seconds by the box's clock (the one that decides whether a certificate has ended).
+    pub fn now(&self) -> i64 {
+        self.inner.host.now()
     }
 
     /// The certificate in use (its files), for the TLS listener of slice H3. `None` without one, or when it has ended.
@@ -321,6 +353,7 @@ impl SecureName {
             "names": cert.as_ref().map(|c| c.names.clone()).unwrap_or_default(),
             "expires": st.as_ref().and_then(|x| x.expires.clone()),
             "renew_before_days": cert.as_ref().map(|c| renew_before_secs(c.not_before, c.not_after) / 86400),
+            "https": { "listening": self.https_port().is_some(), "port": self.https_port() },
             "last_error": st.and_then(|x| x.last_error),
             "relay": self.inner.cfg.relay_url,
         })
