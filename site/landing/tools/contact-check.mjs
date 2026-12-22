@@ -32,10 +32,13 @@ for (const [w, h] of [[390, 844], [1440, 900]]) {
   const external = [];
   page.on('request', (r) => { if (!r.url().startsWith(`http://127.0.0.1:${a.port}`)) external.push(r.url()); });
   await page.route('https://api.web3forms.com/submit', async (route) => {
-    posts.push(JSON.parse(route.request().postData()));
+    const req = route.request(); const pd = req.postData() || '';
+    const ct = req.headers()['content-type'] || '';
+    const fields = {}; if (/multipart\/form-data/.test(ct)) for (const m of pd.matchAll(/name="([^"]+)"\r\n\r\n([\s\S]*?)\r\n--/g)) fields[m[1]] = m[2];
+    if (req.method() === 'POST') posts.push({ ...fields, _multipart: /multipart\/form-data/.test(ct) });
     const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
-    if (mode === 'ok') return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: '{"success":true,"message":"Email sent successfully!"}' });
+    if (mode === 'ok') return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: '{"success":true}' });
     if (mode === 'bad') return route.fulfill({ status: 400, headers: cors, contentType: 'application/json', body: '{"success":false,"message":"nope"}' });
     return route.abort();
   });
@@ -53,12 +56,12 @@ for (const [w, h] of [[390, 844], [1440, 900]]) {
   // success
   await page.fill('#c-name', 'Ada'); await page.fill('#c-email', 'ada@example.test'); await page.selectOption('#c-topic', 'press'); await page.fill('#c-msg', 'Hello there');
   await page.click('button[type=submit]'); await page.locator('#contact-status.ok').waitFor();
-  ok(posts.length === 1 && posts[0].message === 'Hello there' && posts[0].email === 'ada@example.test' && posts[0].access_key === 'test-key-0000' && /Press/.test(posts[0].subject), `${w}: success posts the fields as JSON`);
+  ok(posts.length === 1 && posts[0].message === 'Hello there' && posts[0].email === 'ada@example.test' && posts[0].access_key === 'test-key-0000' && posts[0]._multipart && /Press/.test(posts[0].subject), `${w}: success posts the fields as multipart FormData`);
   ok(/was sent/.test(await page.locator('#contact-status').innerText()) && await page.inputValue('#c-msg') === '', `${w}: success is said in the page and the form is cleared`);
   await snap(page, `contact-success-${w}`);
   // failure
   mode = 'bad'; await page.fill('#c-msg', 'Try again'); await page.click('button[type=submit]'); await page.locator('#contact-status.err').waitFor();
-  ok(/not sent/.test(await page.locator('#contact-status').innerText()) && await page.inputValue('#c-msg') === 'Try again', `${w}: an error keeps the text and says so`);
+  ok(/not sent: nope/.test(await page.locator('#contact-status').innerText()) && await page.inputValue('#c-msg') === 'Try again', `${w}: an error keeps the text and says so`);
   mode = 'down'; await page.click('button[type=submit]'); await page.locator('#contact-status.err').waitFor(); ok(await page.locator('button[type=submit]').isEnabled(), `${w}: a lost connection re-enables the button`);
   await snap(page, `contact-error-${w}`);
   // honeypot: no request
