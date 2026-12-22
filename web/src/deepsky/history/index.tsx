@@ -38,13 +38,13 @@ function Graph({ frames }: { frames: FrameRec[] }) {
 }
 
 function HistoryBody({ c }: { c: PanelCtx }) {
-  const runId = c.status?.plan_run?.run_id ?? null
+  const runId = c.status?.plan_run?.run_id ?? c.status?.hand_run?.run_id ?? null
   const [data, setData] = useState<Answer | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [lost, setLost] = useState(false)
   // a frame finished (the night runner's count) or the run changed state: read again
   const frameCount = c.status?.filter_plan?.frames_done ?? 0
-  const runState = c.status?.plan_run?.state ?? ''
+  const runState = c.status?.plan_run?.state ?? c.status?.hand_run?.state ?? ''
   useEffect(() => {
     if (!runId) { setData(null); return }
     let alive = true
@@ -84,7 +84,7 @@ function HistoryBody({ c }: { c: PanelCtx }) {
 }
 
 export const imageHistory: Partial<PanelSpec> = {
-  data: { status: ['plan_run', 'filter_plan'] },
+  data: { status: ['plan_run', 'hand_run', 'filter_plan'] },
   actions: [],
   summary: () => ({ text: { key: 'deepsky.history.summary' } }),
   render: (c) => <HistoryBody c={c} />,

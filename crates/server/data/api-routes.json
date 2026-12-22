@@ -1989,7 +1989,7 @@
   "path": "/api/run/:id/frames",
   "tag": "read",
   "summary": "Image history: the radius of the stars, their count, the exposure, the sensor temperature and the time of every frame of a run.",
-  "description": "`:id` is a run id or `active` (the run on the status). One record per frame the run's journal counted, in its order: `file`, `node`, `filter`, `t` (the frame's `DATE-OBS`, UTC), `exposure_s`, `temp_c`, `hfr_px`, `fwhm_px` (null with no stars), `stars`, `guide_rms_arcsec` (null: the guider's log is not tied to a frame yet). The records are measured from the frames' files at the first request, six at a time, and kept in the run's folder (`frames.jsonl`); `pending` is how many are still to do, so ask again until it is 0. Moves nothing. `404` with no such run."
+  "description": "`:id` is a run id or `active` (the plan run on the status, else the last hand run). One record per frame the run's journal counted, in its order: `file`, `node`, `filter`, `t` (the frame's `DATE-OBS`, UTC), `exposure_s`, `temp_c`, `hfr_px`, `fwhm_px` (null with no stars), `stars`, `guide_rms_arcsec` (null: the guider's log is not tied to a frame yet). The records are measured from the frames' files at the first request, six at a time, and kept in the run's folder (`frames.jsonl`); `pending` is how many are still to do, so ask again until it is 0. Moves nothing. `404` with no such run."
  },
  {
   "method": "POST",

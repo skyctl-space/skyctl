@@ -9,6 +9,7 @@ test.beforeEach(async ({ page }) => {
   await page.request.put('/api/box', { data: { mode: 'deepsky' } })
 })
 test.afterEach(async ({ page }) => {
+  await page.request.post('/api/camera/close')
   await page.request.put('/api/box', { data: { mode: 'solar' } })
 })
 
@@ -24,4 +25,21 @@ test('with no run the Image history says so, and the frames route has no such ru
   if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
   await expect(p.getByTestId('ds-history-none')).toContainText('There is no run to show')
   expect((await overflowing(page)).filter((o) => !o.clippedBy)).toEqual([])
+})
+
+test('a hand run is listed: the frames route answers for it and the panel shows its frames', async ({ page }, info) => {
+  test.skip(info.project.name.includes('phone'), 'the phone has no docks')
+  await page.request.post('/api/camera/open', { data: { driver: 'simulator', id: 'sim0' } })
+  await expect.poll(async () => !!(await (await page.request.get('/api/status')).json()).camera).toBe(true)
+  await expect.poll(async () => (await page.request.post('/api/capture/sequence', { data: { frames: 2, seconds: 0.2, format: 'fits' } })).ok(), { timeout: 30_000 }).toBe(true)
+  await expect.poll(async () => (await (await page.request.get('/api/status')).json()).hand_run?.state, { timeout: 60_000 }).toBe('done')
+  const r = await page.request.get('/api/run/active/frames')
+  expect(r.status()).toBe(200)
+  await expect.poll(async () => (await (await page.request.get('/api/run/active/frames')).json()).frames.length, { timeout: 30_000 }).toBe(2)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/#/monitor')
+  const toggle = page.getByTestId('pc-ds.image_history')
+  await expect(toggle).toBeVisible()
+  if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
+  await expect(page.getByTestId('ds-history-table').locator('tbody tr')).toHaveCount(2)
 })

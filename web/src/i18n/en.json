@@ -5829,6 +5829,6 @@
   "deepsky.history.col_stars": "Stars",
   "deepsky.history.col_exposure": "Seconds",
   "deepsky.history.col_temp": "Sensor (°C)",
-  "deepsky.history.note": "Measured from the frames' files. The guide error is not shown yet. A run started by hand is not listed.",
+  "deepsky.history.note": "Measured from the frames' files. The guide error is not shown yet.",
   "deepsky.history.summary": "Frame by frame"
 }

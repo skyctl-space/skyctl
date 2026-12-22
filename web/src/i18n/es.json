@@ -5901,6 +5901,6 @@
   "deepsky.history.col_stars": "Estrellas",
   "deepsky.history.col_exposure": "Segundos",
   "deepsky.history.col_temp": "Sensor (°C)",
-  "deepsky.history.note": "Medido en los archivos de las tomas. El error de guiado aún no se muestra. Una ejecución iniciada a mano no aparece.",
+  "deepsky.history.note": "Medido en los archivos de las tomas. El error de guiado aún no se muestra.",
   "deepsky.history.summary": "Toma a toma"
 }

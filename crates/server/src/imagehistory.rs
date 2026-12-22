@@ -5,7 +5,7 @@
 //! The records are made when they are asked for, a few at a time on a blocking thread (the engine is never involved), and kept as lines of
 //! `frames.jsonl` in the run's folder, so a frame is measured once and a restart keeps them. A frame whose file cannot be read yet is left out
 //! and counted in `pending`; the page asks again. Nothing here moves a device. The guide error is not a record field yet: the guider's log is
-//! not tied to a frame, so the field is `null` until it is.
+//! not tied to a frame, so the field is `null` until it is. A hand run (`status.hand_run`, "Start N frames") is a run with a journal too.
 
 use crate::api::{error_body, AppState};
 use crate::runstore::{read_journal_on, RunStore};
@@ -106,11 +106,20 @@ pub fn history(run_dir: &Path, data_dir: &Path, entries: &[crate::runstore::Entr
     (all, pending)
 }
 
+/// The run `active` means: the plan run on the status, else the last hand run.
+pub fn active_run_id(plan: Option<String>, hand: Option<String>) -> Option<String> { plan.or(hand) }
+
 /// `GET /api/run/:id/frames` (tag `read`): one record per frame of the run (`active` is the run that is on or waits). Reads the frames' files; moves nothing.
 pub async fn get(State(st): State<AppState>, AxPath(id): AxPath<String>) -> Response {
     let no_run = || (StatusCode::NOT_FOUND, Json(error_body(&crate::msg::keyed("error.run.no_such_run", &[])))).into_response();
     let Some(dirs) = st.opts.night.runs.lock().unwrap_or_else(|e| e.into_inner()).clone() else { return no_run() };
-    let id = if id == "active" { st.engine.status_now().plan_run.and_then(|p| p.run_id) } else { Some(id) };
+    let id = if id == "active" {
+        // the runners' own state (the engine's status does not carry it: `night::stamp` adds it on the way out)
+        let n = &st.opts.night;
+        let plan = n.exec.lock().unwrap_or_else(|e| e.into_inner()).as_ref().and_then(|p| p.run_id.clone());
+        let hand = n.hand_run.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|h| h.run_id.clone());
+        active_run_id(plan, hand)
+    } else { Some(id) };
     let Some(id) = id.filter(|i| crate::runstore::valid_run_id(i)) else { return no_run() };
     let store = RunStore::in_state_dir(&dirs.state_dir);
     if !store.journal_path(&id).is_file() { return no_run() }
@@ -154,6 +163,13 @@ mod tests {
         fields.insert("filter".into(), Value::from("L"));
         fields.insert("file".into(), Value::from(file));
         Entry { n, t: "2026-12-20T22:00:00Z".into(), k: "frame_accepted".into(), fields }
+    }
+
+    #[test]
+    fn active_is_the_plan_run_else_the_hand_run() {
+        assert_eq!(active_run_id(Some("p".into()), Some("h".into())).as_deref(), Some("p"));
+        assert_eq!(active_run_id(None, Some("h".into())).as_deref(), Some("h"));
+        assert_eq!(active_run_id(None, None), None);
     }
 
     #[test]

@@ -5901,6 +5901,6 @@
   "deepsky.history.col_stars": "Étoiles",
   "deepsky.history.col_exposure": "Secondes",
   "deepsky.history.col_temp": "Capteur (°C)",
-  "deepsky.history.note": "Mesuré sur les fichiers des poses. L’erreur de guidage n’est pas encore affichée. Une exécution lancée à la main n’est pas listée.",
+  "deepsky.history.note": "Mesuré sur les fichiers des poses. L’erreur de guidage n’est pas encore affichée.",
   "deepsky.history.summary": "Pose par pose"
 }

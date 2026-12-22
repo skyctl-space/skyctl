@@ -186,6 +186,8 @@ export interface Status {
   downloads?: { active: number; waiting: number; throttled: boolean }
   /** The executor of a run started from a plan (`POST /api/run`, S6): where it is, what it waits for and until when (the box's clock). `done`, `ended`, `stopped` and `failed` are its last states. */
   plan_run?: PlanRunStatus | null
+  /** The last hand run (`Start N frames`), kept until the next one starts. */
+  hand_run?: { run_id: string; state: 'running' | 'done'; started_unix: number; ended_unix: number | null } | null
   /** What the box found and did after a restart that cut a run; absent when none was interrupted. */
   run_recovery?: RunRecovery | null
   /** a restarted run that took itself up again because nothing had to move; stays until another run starts */
