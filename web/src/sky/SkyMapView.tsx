@@ -63,7 +63,7 @@ export interface SkyMapViewProps {
   hideTools?: boolean
   /** a phone: the actions are greyed with their reason (select, zoom and Layers stay) */
   phone?: boolean
-  /** a recording runs: new searches wait (ADR 0072) */
+  /** a video recording runs (`skyHeld`): new searches wait (ADR 0072) */
   recording?: boolean
   /** the plan's targets (only a view whose profile draws them uses it) */
   list?: MapList | null

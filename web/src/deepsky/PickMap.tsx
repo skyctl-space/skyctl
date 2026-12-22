@@ -5,6 +5,7 @@ import { useDeviceSetting } from '../shell/device'
 import { SkyMapView, type LayerStore } from '../sky/SkyMapView'
 import { useCard } from '../sky/skyCard'
 import { NOTHING } from '../sky/mapLogic'
+import { skyHeld } from '../sky/held'
 import { layerSettingKey } from '../sky/views'
 import { MapSearch } from './MapSearch'
 import { useTheme } from './framing'
@@ -24,7 +25,6 @@ export function PickMap({ status, phone, onPick, onClose, replacing }: { status:
   const latest = useRef(stored)
   latest.current = stored
   const layerStore: LayerStore = { get: () => latest.current, set: setStored }
-  const recording = !!status && status.capture.state !== 'idle'
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => { box.current?.focus({ preventScroll: true }) }, [])
   return (
@@ -38,7 +38,7 @@ export function PickMap({ status, phone, onPick, onClose, replacing }: { status:
       <div className="ds-panelbox" data-rail="none">
         <div className="ds-map" data-view="pick" data-search="" data-testid="ds-map-pick">
           <SkyMapView view="pick" status={status} theme={theme} selectedId={selected} onSelect={select} covered={NOTHING} layerStore={layerStore}
-            layersOpen={layersOpen} onLayersOpen={setLayersOpen} phone={phone} recording={recording} list={null} />
+            layersOpen={layersOpen} onLayersOpen={setLayersOpen} phone={phone} recording={skyHeld(status)} list={null} />
           <MapSearch status={status} phone={phone} select={select} picker />
         </div>
       </div>

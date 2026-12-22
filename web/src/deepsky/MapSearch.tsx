@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Status } from '../api'
 import { t } from '../i18n'
 import { PickContext } from '../sky/pick'
+import { skyHeld } from '../sky/held'
 import { readRecents, kindWord } from '../sky/skyCard'
 import { registerSearchFocus } from '../sky/searchFocus'
 import type { SkyObject } from '../sky/skyApi'
@@ -33,7 +34,7 @@ export function MapSearch({ status, phone, select, picker }: { status: Status | 
   const open = typing || chip !== null
   const [ack, setAck] = useState<{ done: Done } | { error: string } | null>(null)
   const [busy, setBusy] = useState(false)
-  const recording = !!status && status.capture.state !== 'idle'
+  const held = skyHeld(status)
 
   const close = useCallback(() => { setQuery(''); setChip(null) }, [])
   const pick = useCallback((id: string) => { close(); select(id); input.current?.blur() }, [close, select])
@@ -85,7 +86,7 @@ export function MapSearch({ status, phone, select, picker }: { status: Status | 
         {CHIPS.map((c) => (
           <button key={c} type="button" className={`ds-chip${chip === c ? ' on' : ''}`} aria-pressed={chip === c} data-testid={`ds-chip-${c}`} onClick={() => { setQuery(''); setChip(chip === c ? null : c) }}>{label(c)}</button>
         ))}
-        {recording && <span className="ds-chip-note" role="status" data-testid="ds-search-waits">{t('sky.map.waits_chip')}</span>}
+        {held && <span className="ds-chip-note" role="status" data-testid="ds-search-waits">{t('sky.map.waits_chip')}</span>}
       </div>
       {open && (
         <div className="ds-search-pop" data-testid="ds-search-pop">

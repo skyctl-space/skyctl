@@ -10,6 +10,7 @@ import { closeSky, selectSky, useSkyRoute } from './route'
 import { kindWord, num, ObjectCard, ProblemNote, readRecents, useCard } from './skyCard'
 import { SearchBox, SearchResults, useSearch } from './SkySearch'
 import { SkyMapView, LayerStore } from './SkyMapView'
+import { skyHeld } from './held'
 import { Covered, NOTHING, readLayerChoice } from './mapLogic'
 
 /**
@@ -185,7 +186,7 @@ export function SkySheet({ status, connected, toCamera, toAim, openGuides }: { s
               </ul>
             </>
           ) : <p className="hint-text sky-empty">{isSun(profileOf(status)) ? t('sky.hint_sun') : t('sky.hint')}</p>}
-          {recording && <div className="needs sky-note" role="note" data-testid="sky-rec-note"><b>{t('sky.waits.title')}</b><p>{t('sky.waits.text')}</p></div>}
+          {skyHeld(status) && <div className="needs sky-note" role="note" data-testid="sky-rec-note"><b>{t('sky.waits.title')}</b><p>{t('sky.waits.text')}</p></div>}
         </>
       } />
     )
