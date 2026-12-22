@@ -616,7 +616,8 @@ jobs:
           echo "upgrading from the 0.30.0 layout happens in the next step (both packages in one go)"
       - name: Install the package (and the colour package with it)
         run: |
-          COLOUR=$(ls dist/skyctl-sky-colour_*_all.deb 2>/dev/null || true)
+          # (a path that does not start with ./ is not a file to apt)
+          COLOUR=$(ls ./dist/skyctl-sky-colour_*_all.deb 2>/dev/null || true)
           scripts/ci/apt-retry.sh install -y ./dist/skyctl_*_amd64.deb $COLOUR
           dpkg -s skyctl | grep -E '^(Package|Version|Architecture):'
           test -x /opt/skyctl/skyctl-server && test -x /usr/bin/skyctl-stack
