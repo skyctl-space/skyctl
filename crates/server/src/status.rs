@@ -1221,6 +1221,9 @@ pub struct Status {
     /// The run took itself up again after a restart because nothing had to move (`runcheck.rs`); absent otherwise. Set by the HTTP side.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub run_carried_on: Option<crate::runcheck::CarriedOn>,
+    /// The last hand run: a "Start N frames" recording that was given a run id so its frames are in Image history (`handrun.rs`). Omitted when none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hand_run: Option<crate::handrun::HandRun>,
     /// The plan's run while its executor works (`POST /api/run`, `planrun.rs`): where it is and what it waits for; absent when none ran since the start.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plan_run: Option<crate::planrun::ExecStatus>,
@@ -1330,6 +1333,7 @@ impl Default for Status {
             filter_plan: None,
             run_recovery: None,
             run_carried_on: None,
+            hand_run: None,
             plan_run: None,
             recentre: None,
             star_focus: None,

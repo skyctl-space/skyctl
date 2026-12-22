@@ -920,7 +920,13 @@ async fn capture_single(s: State<AppState>, Json(b): Json<Single>) -> Res {
 #[derive(Deserialize)]
 struct Sequence { name: Option<String>, frames: Option<u32>, seconds: Option<f64>, format: Option<String>, on_full: Option<String>, #[serde(default)] home_when_done: bool, filter: Option<String> }
 async fn capture_sequence(s: State<AppState>, Json(b): Json<Sequence>) -> Res {
-    run(s, Command::CaptureBursts { name: b.name, frames: b.frames, seconds: b.seconds, interval_s: None, bursts: None, format: b.format, on_full: b.on_full, home_when_done: b.home_when_done, filter: b.filter }).await
+    let (st, frames, filter) = (s.0.clone(), b.frames, b.filter.clone());
+    let r = run(s, Command::CaptureBursts { name: b.name, frames: b.frames, seconds: b.seconds, interval_s: None, bursts: None, format: b.format, on_full: b.on_full, home_when_done: b.home_when_done, filter: b.filter }).await;
+    // the recording gets a run id, so that its frames are in Image history (`handrun.rs`)
+    if r.status().is_success() {
+        crate::handrun::watch(&st, frames, filter);
+    }
+    r
 }
 
 #[derive(Deserialize)]
