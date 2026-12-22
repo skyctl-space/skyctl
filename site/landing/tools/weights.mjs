@@ -12,7 +12,7 @@ for (const f of walk(dist).filter((f) => f.endsWith('.html')).map((f) => path.re
   // each <picture>: AVIF candidates
   const pics = [...h.matchAll(/<source type="image\/avif" srcset="([^"]+)"/g)].map((m) => m[1].split(',').map((c) => c.trim().split(' ')[0]));
   const jp = [...h.matchAll(/<img[^>]* srcset="([^"]+)"/g)].map((m) => m[1].split(',').map((c) => c.trim().split(' ')[0]));
-  const sum = (lists, pick) => lists.reduce((a, l) => a + size(pick(l).replace(/^\//, '')), 0);
+  const sum = (lists, pick) => lists.reduce((a, l) => a + size(pick(l).replace(/^\//, '').split('?')[0]), 0);
   const phone = sum(pics, (l) => l[0]) ; const desk = sum(pics, (l) => l[l.length - 1]); const jpeg = sum(jp, (l) => l[l.length - 1]);
   console.log(f.padEnd(22), kb(size(f)), kb(raw - size(f)), kb(raw), kb(z), '|', kb(phone), kb(desk), kb(jpeg));
 }
