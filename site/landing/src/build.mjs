@@ -18,6 +18,19 @@ const live = (k, yes, no = '') => (LIVE.has(k) ? yes : no);
 const MANUAL = cfg.projectBase + '/manual/';
 const APT = cfg.projectBase.replace(/^https?:\/\//, ''); // host and path of the apt repository, in the commands
 const REPO = cfg.repo;
+// The contact form: site.config.json "contact" (service, endpoint, accessKey). The key can also come from SITE_CONTACT_ACCESS_KEY at build time.
+// Two field-name sets are known; a service that is not listed is added here, by name, and in the README.
+const FORM_SETS = {
+  web3forms: { endpoint: 'https://api.web3forms.com/submit', keyField: 'access_key', honeypot: 'botcheck', subject: 'subject', needsKey: true },
+  formspree: { endpoint: '', keyField: '', honeypot: '_gotcha', subject: '_subject', needsKey: false },
+};
+const CT = cfg.contact || {};
+const CTSET = FORM_SETS[CT.service || 'web3forms'];
+if (!CTSET) throw new Error(`site.config.json contact.service "${CT.service}" is not one of ${Object.keys(FORM_SETS).join(', ')}`);
+const CT_ENDPOINT = (CT.endpoint || CTSET.endpoint || '').trim();
+const CT_KEY = (process.env.SITE_CONTACT_ACCESS_KEY ?? CT.accessKey ?? '').trim();
+const CT_ON = !!CT_ENDPOINT && (!CTSET.needsKey || !!CT_KEY);
+const CT_HOST = CT_ENDPOINT ? new URL(CT_ENDPOINT).origin : '';
 const HW_DOC = MANUAL + 'reference/hardware/'; // the one place that lists models and what was tried on real equipment
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -91,7 +104,7 @@ function docLink(d) {
 
 /* ---------- page frame ---------- */
 const NAV_MODES = [['solar', 'Sun', '/solar/'], ['moon', 'Moon', '/moon/'], ['planetary', 'Planets', '/planetary/'], ['deep', 'Deep sky', '/deep-sky/']];
-const NAV_MAIN = [['features', 'Features', '/features/'], ['how', 'How it works', '/how-it-works/'], ['sky', 'Sky map', '/#sky'], ['tinkerers', 'For tinkerers', '/tinkerers/']];
+const NAV_MAIN = [['features', 'Features', '/features/'], ['how', 'How it works', '/how-it-works/'], ['sky', 'Sky map', '/#sky'], ['tinkerers', 'For tinkerers', '/tinkerers/'], ['contact', 'Contact', '/contact/']];
 const TAGLINE = 'Open-source software for imaging the Sun, the deep sky, the Moon and the planets.';
 // The mark is one file, src/mark.svg, copied to /favicon.svg. Replace that file and every use follows.
 const mark = (s) => `<img src="/favicon.svg" width="${s}" height="${s}" alt="">`;
@@ -108,7 +121,7 @@ function footer() {
 <div><a class="brand" href="/" aria-label="SkyCtl, home">${mark(26)}<span>SkyCtl</span></a><p class="mu" style="margin-top:10px;font-size:.95rem;max-width:22em">${TAGLINE}</p></div>
 <nav aria-label="Modes (footer)"><h2>Modes</h2><ul>${li('/solar/', 'Sun')}${li('/moon/', 'Moon')}${li('/planetary/', 'Planets')}${li('/deep-sky/', 'Deep sky (preview)')}</ul></nav>
 <nav aria-label="Learn"><h2>Learn</h2><ul>${li('/features/', 'Features')}${li('/how-it-works/', 'How it works')}${li('/#sky', 'Sky map')}${li('/hardware/', 'What you need')}${li('/install/', 'Install')}${li(MANUAL, 'The manual')}</ul></nav>
-<nav aria-label="Project"><h2>Project</h2><ul>${li('/tinkerers/', 'For tinkerers')}${li(REPO, 'GitHub')}${li(REPO + '/releases', 'Release notes')}${li(REPO + '/issues/new/choose', 'Report a problem')}${li('https://github.com/sponsors/ddompe', 'Sponsor on GitHub')}</ul></nav></div>
+<nav aria-label="Project"><h2>Project</h2><ul>${li('/tinkerers/', 'For tinkerers')}${li(REPO, 'GitHub')}${li(REPO + '/releases', 'Release notes')}${li(REPO + '/issues/new/choose', 'Report a problem')}${li('/contact/', 'Contact')}${li('https://github.com/sponsors/ddompe', 'Sponsor on GitHub')}</ul></nav></div>
 <div class="fine">
 <p>SkyCtl is MIT licensed (<a class="lk" href="${REPO}/blob/main/docs/adr/0086-the-whole-project-is-mit.md">the decision</a>, <a class="lk" href="${REPO}/blob/main/LICENSE">the licence</a>). The camera libraries and the sky data that come with it keep their own licences: see the <a class="lk" href="${REPO}/blob/main/NOTICE.md">notices</a>.</p>
 <p>Some features have so far run only on the simulators that come with SkyCtl; <a class="lk" href="${MANUAL}project/hardware-checklist/">the manual’s checklist</a> says what has been tried on real equipment.</p>
@@ -502,6 +515,33 @@ ${gear(gearArt.phone, 'Your phone', 'Or a tablet or laptop. Anything with a brow
 <p class="more">Looking for your exact model? <a class="lk" href="${HW_DOC}">The manual lists the devices</a> and says which ones have been tried on a real telescope. SkyCtl builds on the makers’ latest SDKs. If your hardware does not work, <a class="lk" href="${REPO}/issues/new/choose">open a bug on GitHub</a>: every report helps. Want a feature that isn’t supported? <a class="lk" href="${REPO}/issues/new/choose">Open a feature request!</a></p>
 <p class="aside">No hardware yet? SkyCtl comes with simulators for every device, and they run on any Linux computer. <a class="lk" href="/install/#try">Try it without hardware</a>.</p></div></section>
 ${cta('Got the gear?', `Install SkyCtl. ${tryLine}`)}` });
+
+/* CONTACT: a small form to a form service; the address of the maintainer is never in the page or the repository. */
+const TOPICS = [['question', 'A question'], ['hardware', 'Hardware that does not work'], ['press', 'Press or outreach'], ['other', 'Something else']];
+const ISSUE_NEW = REPO + '/issues/new/choose';
+const contactForm = CT_ON ? `<form id="contact-form" class="cform" method="post" action="${esc(CT_ENDPOINT)}" data-honeypot="${CTSET.honeypot}" data-subject="${CTSET.subject}">
+${CTSET.keyField ? `<input type="hidden" name="${CTSET.keyField}" value="${esc(CT_KEY)}">` : ''}
+<input type="hidden" name="${CTSET.subject}" value="Message from the SkyCtl site">
+${CTSET.needsKey ? `<input type="hidden" name="redirect" value="${cfg.siteOrigin}/contact/sent/">` : `<input type="hidden" name="_next" value="${cfg.siteOrigin}/contact/sent/">`}
+<div class="fld"><label for="c-name">Your name <span class="opt">(optional)</span></label><input id="c-name" name="name" type="text" autocomplete="name" maxlength="120"></div>
+<div class="fld"><label for="c-email">Your email <span class="opt">(optional)</span></label><input id="c-email" name="email" type="email" autocomplete="email" maxlength="200" aria-describedby="c-email-h"><p id="c-email-h" class="hint">Without an email address we cannot answer you.</p></div>
+<div class="fld"><label for="c-topic">What is it about?</label><select id="c-topic" name="topic" aria-describedby="c-topic-h">${TOPICS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select><p id="c-topic-h" class="hint">Hardware that does not work: please <a class="lk" href="${ISSUE_NEW}">open an issue on GitHub</a> first, so others with the same gear can help and see the answer.</p></div>
+<div class="fld"><label for="c-msg">Your message</label><textarea id="c-msg" name="message" rows="7" required minlength="5" maxlength="3000" aria-describedby="c-msg-h"></textarea><p id="c-msg-h" class="hint">Up to 3000 characters.</p></div>
+<div class="hp" aria-hidden="true"><label for="c-hp">Leave this empty</label><input id="c-hp" name="${CTSET.honeypot}" type="checkbox" tabindex="-1" value="1"></div>
+<div class="actions"><button class="btn" type="submit">Send the message</button></div>
+<div id="contact-status" class="cstat" role="status" aria-live="polite"></div>
+</form>` : `<p class="cnote" role="status">The contact form is not switched on yet. Please <a class="lk" href="${ISSUE_NEW}">open a GitHub issue</a> instead.</p>`;
+pages.push({ path: '/contact/', file: 'contact/index.html', cur: 'contact', title: 'Contact SkyCtl',
+  desc: 'Write to the SkyCtl maintainer. For bugs and feature requests, open a GitHub issue so others can help.',
+  head: CT_ON ? `<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' ${CT_HOST}; form-action 'self' ${CT_HOST}; base-uri 'none'; object-src 'none'">` : '',
+  body: `<section class="sec"><div class="w cw"><h1>Contact</h1><p class="lead" style="margin-top:20px">Want to reach us? Write here. For bugs and feature requests, please use GitHub instead: others can help, and the answer helps the next person.</p>
+<div class="actions" style="margin-top:22px"><a class="btn" href="${ISSUE_NEW}">Open a GitHub issue</a><a class="ghost" href="${MANUAL}">Read the manual</a></div>
+<h2 style="margin-top:48px;font-size:1.9rem">Send a message</h2>
+${contactForm}
+<p class="aside">Your message is sent to the maintainer through a form service${CT_ON ? ` (${CT_HOST.replace('https://', '')})` : ''}. This site keeps nothing, sets no cookies and does no tracking. For bugs and feature requests please use <a class="lk" href="${ISSUE_NEW}">GitHub issues</a> so others can help.</p></div></section>` });
+pages.push({ path: '/contact/sent/', file: 'contact/sent/index.html', cur: 'contact', noindex: true, title: 'Message sent: SkyCtl',
+  desc: 'Your message was sent.',
+  body: `<section class="sec"><div class="w cw"><h1>Thank you</h1><p class="lead" style="margin-top:20px">Your message was sent. If you left an email address, we will answer there.</p><div class="actions" style="margin-top:26px"><a class="btn" href="/">Back to SkyCtl</a></div></div></section>` });
 
 // 404 / moved
 pages.push({ path: '/404.html', file: '404.html', cur: '', noindex: true, title: 'RustFlare is now SkyCtl',

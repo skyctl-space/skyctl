@@ -8,5 +8,10 @@
   "live": [
     "0.26",
     "security"
-  ]
+  ],
+  "contact": {
+    "service": "web3forms",
+    "endpoint": "https://api.web3forms.com/submit",
+    "accessKey": ""
+  }
 }

@@ -342,3 +342,21 @@ figure.round.small svg{display:block;width:100%;height:auto;border-radius:50%}
 .half .actions{margin-top:auto;padding-top:6px}
 .halves-more{max-width:44em;margin-bottom:22px}
 @media (min-width:760px){.halves{grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}}
+
+/* ---- the contact form ---- */
+.cw{max-width:46rem}
+.cform{margin-top:22px;display:grid;gap:20px}
+.fld label{display:block;font-weight:600;margin-bottom:6px}
+.fld .opt{font-weight:400;color:var(--mu)}
+.fld input[type=text],.fld input[type=email],.fld select,.fld textarea{width:100%;min-height:48px;padding:10px 12px;font:inherit;color:var(--ink);background:var(--ilf);border:1px solid var(--cl);border-radius:6px}
+.fld textarea{resize:vertical;min-height:9rem}
+.fld input:focus-visible,.fld select:focus-visible,.fld textarea:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
+.hint{margin:6px 0 0;font-size:.95rem;color:var(--mu)}
+.hp{display:none}
+.cform .btn{border:0;font:inherit;font-weight:600;cursor:pointer}
+.cform .btn:disabled{opacity:.6;cursor:progress}
+.cstat{min-height:1.5em;font-weight:500}
+.cstat.ok{color:var(--ink);border-left:4px solid var(--ac);padding-left:12px}
+.cstat.err{color:var(--ink);border-left:4px solid #C0392B;padding-left:12px}
+.cnote{margin-top:18px;padding:16px 18px;border:1px solid var(--rule);border-left:4px solid var(--ac);background:var(--band);border-radius:6px;max-width:42em}
+@media (min-width:1100px){.main-nav{gap:6px 16px;font-size:.95rem}.main-nav a,.modes .chip{white-space:nowrap}.modes{flex-wrap:nowrap;gap:6px}.hd .w{gap:10px 16px}}
