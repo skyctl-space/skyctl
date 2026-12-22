@@ -15,10 +15,12 @@ The site, the user manual, the skyview demo and the apt repository are served fr
 4. `skyctl.space` stays registered and its DNS moves to Cloudflare, where a redirect keeps old links and old `apt` lines working (302 for 48 hours, then 301). No `@skyctl.space` email is in use, so nothing replaces the old forwarding.
 5. The workflow that publishes the apt files has a switch (`APT_PUBLISH`: `pages`, `both`, `repo`) and a target (`APT_TARGET_REPO`, `APT_TARGET_BRANCH`); the default is today's behaviour. Order: `both` first, `repo` only when nothing depends on the old paths.
 
-## What keeps working, and what needs a decision at the cutover
+## What keeps working (owner's choice, 2026-12-22: a redirect, not a second copy)
 
-- A box with the `skyctl.space/skyctl` line: the Cloudflare redirect must map `/skyctl/dists/*`, `/skyctl/pool/*` and `/skyctl/skyctl.gpg` to `https://apt.skyctl.app/<same path without /skyctl>` (the apt files are no longer under `/skyctl/` there), the rest of the path to `https://skyctl.app/<path>`.
-- A box with the `skyctl-space.github.io/skyctl` line (the manual's line since 0.25): GitHub answers 301 to `https://skyctl.app/skyctl/dists/...`, and that host is not behind Cloudflare's proxy. So the project site of `skyctl` must keep serving the apt files under `/skyctl/` (`APT_PUBLISH=both`) until those boxes have moved, or `skyctl.app` must be proxied with a redirect rule. Both cost something (about 410 MB duplicated; a proxy in front of GitHub Pages), so this is decided at the cutover with the owner, and `both` is the safe default meanwhile.
+- A box with the `skyctl.space/skyctl` line: a Cloudflare redirect on `skyctl.space` sends `/skyctl/dists/*`, `/skyctl/pool/*`, `/skyctl/skyctl.gpg` and `/skyctl/skyctl.asc` to `https://apt.skyctl.app/<the rest>` (the apt files are no longer under `/skyctl/` there), and every other path to `https://skyctl.app/<path>`.
+- A box with the `skyctl-space.github.io/skyctl` line (the manual's line since 0.25): GitHub answers 301 to `https://skyctl.app/skyctl/dists/...`; a Cloudflare redirect on `skyctl.app` sends the same four paths on to `https://apt.skyctl.app/<the rest>`. That is a double redirect, which apt follows (`docs/project/skyctl-app-cutover.md` says what was verified). The manual (`/skyctl/manual/`) is not matched by the rule.
+- So `skyctl.app` is **proxied** by Cloudflare (orange cloud), but only after GitHub has issued its certificate for it, with SSL/TLS mode Full (strict) and Enforce HTTPS on in GitHub Pages. If GitHub's certificate renewal ever fails behind the proxy, the rollback is to set the records grey again.
+- The apt files stay in the project site's `/skyctl/` folder only for the cutover day (`APT_PUBLISH=both`), until the redirect is verified; then `APT_PUBLISH=repo`. The roughly 410 MB leave that site after the redirect has soaked, not before (GitHub's limit is 1 GB per Pages site, and the two copies together stay below it).
 - A later release may rewrite an exact old line in `/etc/apt/sources.list.d/skyctl.list` to the new address (not part of this change; never before the redirect has soaked for a week).
 
 ## Alternatives considered

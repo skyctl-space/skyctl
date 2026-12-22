@@ -9,6 +9,11 @@
 # <apt base URL> is what goes in the source line, for example https://skyctl-space.github.io/skyctl (answers 301 today),
 # https://apt-test.skyctl.app (the throwaway record of the checklist) or the real https://apt.skyctl.app.
 # platform: linux/amd64 (default) or linux/arm64.
+#
+# APT_CHAIN=1 scripts/test-apt-redirect.sh <apt base URL>: the chained case. The source line points at two small
+# redirecting servers started inside the container (http://127.0.0.1:8081/a, 301 to http://127.0.0.1:8082/b, 301 to
+# <apt base URL>), so apt follows two redirects of ours plus whatever <apt base URL> itself answers (the github.io address
+# adds one or two more). This is the old-box path of the cutover: GitHub 301, Cloudflare 301, apt.skyctl.app.
 set -euo pipefail
 URL="${1:?usage: $0 <apt base URL> [linux/amd64|linux/arm64]}"
 PLATFORM="${2:-linux/amd64}"
@@ -25,6 +30,26 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq >/dev/null
 apt-get install -y -qq ca-certificates curl >/dev/null
 ARCH=$(dpkg --print-architecture)
+if [ "${APT_CHAIN:-0}" = 1 ]; then
+  apt-get install -y -qq python3 >/dev/null
+  cat > /hop.py <<PY
+import http.server, sys
+port, prefix, target = int(sys.argv[1]), sys.argv[2], sys.argv[3]
+class H(http.server.BaseHTTPRequestHandler):
+    def _go(self):
+        if not self.path.startswith(prefix):
+            self.send_response(404); self.end_headers(); return
+        self.send_response(301); self.send_header("Location", target + self.path[len(prefix):]); self.send_header("Content-Length", "0"); self.end_headers()
+    do_GET = do_HEAD = _go
+    def log_message(self, *a): pass
+http.server.ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()
+PY
+  python3 /hop.py 8082 /b "$APT_URL" &
+  python3 /hop.py 8081 /a http://127.0.0.1:8082/b &
+  sleep 1
+  APT_URL=http://127.0.0.1:8081/a
+  echo "chain: $APT_URL -> http://127.0.0.1:8082/b -> ${APT_FINAL}"
+fi
 install -m 644 /keyring.gpg /usr/share/keyrings/skyctl-archive-keyring.gpg
 for form in oneline deb822; do
   rm -f /etc/apt/sources.list.d/skyctl.list /etc/apt/sources.list.d/skyctl.sources
@@ -52,7 +77,7 @@ fail=0
 for image in debian:12 ubuntu:22.04 ubuntu:24.04; do
   echo "=== $image ($PLATFORM) against $URL"
   # docker cp, not a bind mount: a file outside the VM's shared folders would turn into an empty directory
-  cid=$(docker create --platform "$PLATFORM" -e APT_URL="$URL" "$image" bash -c "$inner")
+  cid=$(docker create --platform "$PLATFORM" -e APT_URL="$URL" -e APT_FINAL="$URL" -e APT_CHAIN="${APT_CHAIN:-0}" "$image" bash -c "$inner")
   docker cp "$KEYRING" "$cid:/keyring.gpg"
   if ! docker start -a "$cid"; then
     echo "FAIL $image"; fail=1
