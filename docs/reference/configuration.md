@@ -36,5 +36,4 @@ The program was called RustFlare up to version 0.24 and its settings began with 
 
 | Command | Purpose |
 |---|---|
-| `skyctl-hotspot` | Wi-Fi hotspot, see [Field networking](../guide/hotspot.md) |
 | `skyctl-user` | Show or change the login the service runs as (`sudo skyctl-user <login>`). It matters because drives auto-mounted for a login are writable only by that login |

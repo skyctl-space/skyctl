@@ -135,7 +135,6 @@ assets = [
   ["../../packaging/skyctl-diag-collect-quick.service", "lib/systemd/system/", "644"],
   ["../../scripts/pi-check.sh", "usr/bin/skyctl-check", "755"],
   ["../../scripts/pi-enable-memory-cgroup.sh", "usr/bin/skyctl-memcg", "755"],
-  ["../../packaging/skyctl-hotspot", "usr/bin/", "755"],
   ["../../LICENSE", "usr/share/doc/skyctl/", "644"],
   ["../../NOTICE.md", "usr/share/doc/skyctl/", "644"],
   ["../../LICENSE.vidoxide", "usr/share/doc/skyctl/", "644"],
