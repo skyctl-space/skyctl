@@ -6,6 +6,7 @@ import { BoxPage } from './BoxPage'
 import { AdvancedPage, HelpPage, LanguagePage, SiteSettings } from './pages'
 import { SecurityPage } from './security/SecurityPage'
 import { startRemoteSection } from './remote/section'
+import { registerSecureSection } from './secure/section'
 import { registerWifiSection } from './wifi/section'
 import { registerAlertsSection } from './alerts/section'
 import { SkyPage } from '../sky/SkySettings'
@@ -36,6 +37,7 @@ export function registerSolarSections(): void {
     render: (c, nav) => <SecurityPage c={c} nav={nav} />,
   })
   startRemoteSection()
+  registerSecureSection()
   registerWifiSection()
   registerAlertsSection()
   registerSection({

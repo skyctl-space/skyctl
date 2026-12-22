@@ -242,7 +242,7 @@ export function App() {
         {!region.active && tab === 'record' && <RecordTab status={status} goto={(_t, f) => openMore(f)} openFiles={openFiles} toCamera={() => setTab('camera')} openCalibration={() => setCalOpen('flat')} />}
         {!region.active && tab === 'more' && <MoreTab status={status} focus={focus} openFiles={openFiles} openOptics={() => setOpticsOpen(true)} opticsOpen={opticsOpen} />}
       </main>
-      <StatusBar status={status} connected={connected} storage={storage?.current ?? null} saved={saved} onRecordTab={tab === 'record'} onAction={(a) => { if (a.go === 'files') openFiles(a.path ?? ''); else if (a.go === 'camera') setTab('camera'); else if (a.go === 'calibration') setCalOpen('flat'); else if (a.go === 'box') openSettings('box'); else if (a.go === 'wifi') openSettings('wifi'); else openMore(a.go) }} />
+      <StatusBar status={status} connected={connected} storage={storage?.current ?? null} saved={saved} onRecordTab={tab === 'record'} onAction={(a) => { if (a.go === 'files') openFiles(a.path ?? ''); else if (a.go === 'camera') setTab('camera'); else if (a.go === 'calibration') setCalOpen('flat'); else if (a.go === 'box') openSettings('box'); else if (a.go === 'wifi') openSettings('wifi'); else if (a.go === 'secure') openSettings('secure-address'); else openMore(a.go) }} />
       {full && status && status.capture.state !== 'idle' && (
         <FullRecStop status={status} onStop={() => api('POST', '/capture/stop').catch((e) => reportError(e, tx('app.stop')))} />
       )}

@@ -16,9 +16,11 @@ use axum::response::Response;
 ///
 /// `style-src` keeps `'unsafe-inline'` because the page's own components set inline `style` attributes (React writes them through the
 /// style object, which a policy does not block, but SVG presentation attributes and the `style=` of server-made markup do); script is
-/// what matters. `connect-src 'self'` covers `ws:` and `wss:` to the same host in current browsers (CSP level 3).
+/// what matters. `connect-src` names `https://*.skyctl.link:*` and nothing else besides the page's own host: the Secure address page (ADR 0085, H5) asks
+/// `https://<id>.skyctl.link:<port>/api/hello` from the plain http page to see whether the phone can reach it (`/api/hello` answers any origin and
+/// carries no secret); the names live in that one domain. `'self'` covers `ws:` and `wss:` to the same host in current browsers (CSP level 3).
 pub const CSP: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; \
-connect-src 'self'; font-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; \
+connect-src 'self' https://*.skyctl.link:*; font-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; \
 form-action 'self'; frame-ancestors 'none'";
 
 /// The API description page has one inline script and one inline style of its own (a static file of ours, `data/api-docs.html`); it
@@ -57,7 +59,10 @@ mod tests {
         let csp = h[header::CONTENT_SECURITY_POLICY].to_str().unwrap();
         assert!(csp.contains("script-src 'self' 'wasm-unsafe-eval';"));
         assert!(csp.contains("object-src 'none'") && csp.contains("base-uri 'none'") && csp.contains("frame-ancestors 'none'"));
-        assert!(!csp.contains("http:") && !csp.contains("https:") && !csp.contains('*'), "no other host may be named: the server is the only fetcher");
+        // the one host named is the Secure address's domain (ADR 0085, H5), for `connect-src` only
+        assert!(csp.contains("connect-src 'self' https://*.skyctl.link:*;"));
+        let rest = csp.replace("https://*.skyctl.link:*", "");
+        assert!(!rest.contains("http:") && !rest.contains("https:") && !rest.contains('*'), "no other host may be named: the server is the only fetcher");
         assert_eq!(h[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
         assert_eq!(h[header::REFERRER_POLICY], "no-referrer");
     }
