@@ -2,7 +2,7 @@ import { Status } from './api'
 import { t } from './i18n'
 
 /** What is being imaged. The profile changes words and what is enabled; it never hides a control and the API refuses nothing. */
-export type ProfileId = 'sun_white' | 'sun_ha' | 'moon' | 'planet' | 'other'
+export type ProfileId = 'sun_white' | 'sun_ha' | 'moon' | 'planet' | 'deep_sky' | 'other'
 
 type ProfileRow = { id: ProfileId; label: string; /** one line, under the picker */ short: string; /** the longer sentence, behind "What is this?" */ blurb: string; /** the tracking rate that suits it, for the one-tap offer on Aim (null: nothing assumed) */ rate: 'solar' | 'lunar' | 'sidereal' | null }
 // the words are read when they are used (getters), so a change of language shows at once
@@ -11,29 +11,32 @@ export const PROFILES: ProfileRow[] = [
   { id: 'sun_ha', get label() { return t('profile.sun_ha.label') }, get short() { return t('profile.sun_ha.short') }, get blurb() { return t('profile.sun_ha.blurb') }, rate: 'solar' },
   { id: 'moon', get label() { return t('profile.moon.label') }, get short() { return t('profile.moon.short') }, get blurb() { return t('profile.moon.blurb') }, rate: 'lunar' },
   { id: 'planet', get label() { return t('profile.planet.label') }, get short() { return t('profile.planet.short') }, get blurb() { return t('profile.planet.blurb') }, rate: 'sidereal' },
+  { id: 'deep_sky', get label() { return t('profile.deep_sky.label') }, get short() { return t('profile.deep_sky.short') }, get blurb() { return t('profile.deep_sky.blurb') }, rate: 'sidereal' },
   { id: 'other', get label() { return t('profile.other.label') }, get short() { return t('profile.other.short') }, get blurb() { return t('profile.other.blurb') }, rate: null },
 ]
 
 export const profileOf = (status: Status | null | undefined): ProfileId => (status?.profile as ProfileId | undefined) ?? 'sun_ha'
+/** Profiles whose pictures hold stars and name no body: the plate solver, the star measures and the star anchor apply (`other`, and `deep_sky`, ADR 0087). */
+export const isStarry = (p: ProfileId) => p === 'other' || p === 'deep_sky'
 export const isSun = (p: ProfileId) => p === 'sun_white' || p === 'sun_ha'
 
 /** The noun the copy uses for the thing in the picture. */
 export function noun(p: ProfileId): string {
-  return p === 'moon' ? t('profile.noun.moon') : p === 'planet' ? t('profile.noun.planet') : p === 'other' ? t('profile.noun.other') : t('profile.noun.sun')
+  return p === 'moon' ? t('profile.noun.moon') : p === 'planet' ? t('profile.noun.planet') : p === 'other' || p === 'deep_sky' ? t('profile.noun.other') : t('profile.noun.sun')
 }
 
 /** Things a profile can switch off. `why` gives the reason shown under the greyed control, or null when it is available. */
 export type Feature = 'corona' | 'prominence' | 'limb' | 'edgeCircle' | 'lanes' | 'flip' | 'planetTracker' | 'pauseGuide'
 
 const WHY: Record<Feature, { not: ProfileId[]; key: string }> = {
-  corona: { not: ['moon', 'planet', 'other'], key: 'profile.why.corona' },
-  prominence: { not: ['moon', 'planet', 'other'], key: 'profile.why.prominence' },
+  corona: { not: ['moon', 'planet', 'deep_sky', 'other'], key: 'profile.why.corona' },
+  prominence: { not: ['moon', 'planet', 'deep_sky', 'other'], key: 'profile.why.prominence' },
   limb: { not: ['planet'], key: 'profile.why.limb' },
   edgeCircle: { not: ['planet'], key: 'profile.why.edge_circle' },
   lanes: { not: ['planet'], key: 'profile.why.lanes' },
-  planetTracker: { not: ['sun_white', 'sun_ha', 'moon', 'other'], key: 'profile.why.planet_tracker' },
+  planetTracker: { not: ['sun_white', 'sun_ha', 'moon', 'deep_sky', 'other'], key: 'profile.why.planet_tracker' },
   pauseGuide: { not: ['planet'], key: 'profile.why.pause_guide' },
-  flip: { not: ['other'], key: 'profile.why.flip' },
+  flip: { not: ['deep_sky', 'other'], key: 'profile.why.flip' },
 }
 
 export function why(p: ProfileId, f: Feature): string | null {

@@ -93,7 +93,7 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
   if (c.stopped_early) out.push({ id: 'recording.early', sig: c.stopped_early, severity: 'bad', text: c.stopped_early })
   if (c.frames_lost) out.push({ id: 'frames.lost', sig: c.frames_lost, severity: 'bad', text: c.frames_lost })
   const p = profileOf(status)
-  const who = p === 'moon' ? 'moon' : p === 'planet' ? 'planet' : p === 'other' ? 'other' : 'sun' // the noun of the profile; each wording is one whole sentence
+  const who = p === 'moon' ? 'moon' : p === 'planet' ? 'planet' : p === 'other' || p === 'deep_sky' ? 'other' : 'sun' // the noun of the profile; each wording is one whole sentence
   if (lost && status.guiding?.dead_reckoning) out.push({ id: 'target', sig: 'dead_reckoning', severity: 'warn', text: tx(who === 'sun' ? 'messages.target_not_visible_guiding_goes_sun' : who === 'moon' ? 'messages.target_not_visible_guiding_goes_moon' : who === 'planet' ? 'messages.target_not_visible_guiding_goes_planet' : 'messages.target_not_visible_guiding_goes_other') })
   else if (lost) out.push({ id: 'target', sig: held ? 'lost_held' : 'lost', severity: 'bad', text: held ? tx('messages.target_lost_guiding_is_paused') : tx('messages.target_lost_slew_it_back') })
   else if (held) out.push({ id: 'target', sig: 'held', severity: 'warn', text: tx('messages.guiding_is_paused_until_the') })

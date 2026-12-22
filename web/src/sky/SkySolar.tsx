@@ -18,11 +18,11 @@ export type SolarTab = 'tonight' | 'solar' | 'recent' | 'lists'
 const SUN_GUARD_DEG = 15
 
 /** The tab the sheet opens on for a profile, when the person has not chosen one: the bodies for the Sun, the Moon and the planets. */
-export const defaultTab = (p: ProfileId): SolarTab => (p === 'other' ? 'tonight' : 'solar')
+export const defaultTab = (p: ProfileId): SolarTab => (p === 'other' || p === 'deep_sky' ? 'tonight' : 'solar')
 // `other` (deep sky) opens on Tonight (SkyTonight.tsx, GET /api/sky/tonight); search is in the head on every profile.
 
 /** The order of the tabs: the bodies first on the Sun, Moon and planet profiles, last on `other` (deep sky first). */
-export const tabOrder = (p: ProfileId): SolarTab[] => (p === 'other' ? ['tonight', 'recent', 'lists', 'solar'] : ['solar', 'recent', 'lists'])
+export const tabOrder = (p: ProfileId): SolarTab[] => (p === 'other' || p === 'deep_sky' ? ['tonight', 'recent', 'lists', 'solar'] : ['solar', 'recent', 'lists'])
 
 type Body = NonNullable<Status['sky_targets']>[number]
 
@@ -47,7 +47,7 @@ export function orderBodies(p: ProfileId, bodies: Body[]): Body[] {
   const planets = bodies.filter((b) => b.id !== 'sun' && b.id !== 'moon')
   if (p === 'planet') { const up = planets.filter((b) => b.altitude_deg >= 0).sort(byAlt), down = planets.filter((b) => b.altitude_deg < 0).sort(byAlt); return [...up, ...down, ...moon, ...sun] }
   if (p === 'moon') return [...moon, ...sun, ...planets.sort(byAlt)]
-  if (p === 'other') return [...moon, ...planets.sort(byAlt), ...sun]
+  if (p === 'other' || p === 'deep_sky') return [...moon, ...planets.sort(byAlt), ...sun]
   return [...sun, ...moon, ...planets.sort(byAlt)]
 }
 
@@ -107,7 +107,7 @@ export function SolarList({ status }: { status: Status | null }) {
               <button type="button" className={`sky-row sky-solar-row${down ? ' down' : ''}`} onClick={() => pick(`body:${b.name}`)} data-testid="sky-solar-row" data-body={b.id}>
                 <span className="sky-row-name">{b.name}</span>
                 <ul className="sky-dots sky-row-meta">{why(b).map((x) => <li key={x}>{x}</li>)}</ul>
-                {b.id === 'moon' && (profile === 'moon' || profile === 'other') ? <MoonLine status={status!} bodies={bodies} /> : null}
+                {b.id === 'moon' && (profile === 'moon' || profile === 'other' || profile === 'deep_sky') ? <MoonLine status={status!} bodies={bodies} /> : null}
               </button>
             </li>
           )

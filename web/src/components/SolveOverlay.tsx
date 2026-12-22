@@ -19,7 +19,7 @@ export const dms = (d: number) => { const a = Math.abs(d), t = Math.round(a * 36
 /** Plate solving applies to the Moon, planet and Other profiles (the object is too big or too bright to judge by eye). */
 export function solveApplies(status: Status | null) {
   const prof = profileOf(status)
-  return !!status?.camera && (prof === 'moon' || prof === 'planet' || prof === 'other')
+  return !!status?.camera && (prof === 'moon' || prof === 'planet' || prof === 'other' || prof === 'deep_sky')
 }
 
 export function SolveOverlay({ status }: { status: Status | null }) {

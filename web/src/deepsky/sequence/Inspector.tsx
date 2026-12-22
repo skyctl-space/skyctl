@@ -52,7 +52,7 @@ export function Control({ f, doc, status, off, onEdit }: { f: FieldSpec; doc: Pl
   const form = doc.form
   const missing = f.needs === 'gain' ? (status?.camera?.controls.some((x) => x.id === 'gain') ? null : t('plan.why.no_gain'))
     : f.needs === 'focuser' ? (status?.focuser ? null : t('plan.why.no_focuser'))
-    : f.needs === 'dither' ? (!status?.mount ? t('deepsky.dither_no_mount') : status.profile !== 'other' ? t('deepsky.dither_profile') : null)
+    : f.needs === 'dither' ? (!status?.mount ? t('deepsky.dither_no_mount') : status.profile !== 'other' && status.profile !== 'deep_sky' ? t('deepsky.dither_profile') : null)
     : f.needs === 'solver' ? (status?.solver?.ready ? null : t('plan.why.no_solver')) : null
   if (missing && f.kind !== 'number') return <div data-testid={`insp-field-${f.id}`}>{f.kind === 'switch' ? <Switch label={f.label} hint={missing} checked={f.get(form)} disabled onChange={() => {}} /> : null}</div>
   switch (f.kind) {

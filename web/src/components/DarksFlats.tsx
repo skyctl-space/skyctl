@@ -16,7 +16,7 @@ const STATE_KEY: Record<StateId, string> = {
 }
 const NAME_KEY: Record<Kind, string> = { flat: 'calline.step_flat', flat_dark: 'calline.step_flat_dark', dark: 'calline.step_dark' }
 const TERM_KEY: Record<Kind, string> = { flat: 'term.flat', flat_dark: 'term.flat_dark', dark: 'term.dark' }
-const WHAT_FLAT: Record<ProfileId, string> = { sun_white: 'calline.what_flat_sun_white', sun_ha: 'calline.what_flat_sun_ha', moon: 'calline.what_flat_moon', planet: 'calline.what_flat_planet', other: 'calline.what_flat_other' }
+const WHAT_FLAT: Record<ProfileId, string> = { sun_white: 'calline.what_flat_sun_white', sun_ha: 'calline.what_flat_sun_ha', moon: 'calline.what_flat_moon', planet: 'calline.what_flat_planet', deep_sky: 'calline.what_flat_deep_sky', other: 'calline.what_flat_other' }
 const SKIP_KEY: Record<Kind, string> = { flat: 'calline.skip_flat', flat_dark: 'calline.skip_flat_dark', dark: 'calline.skip_dark' }
 const CHOOSE_TITLE: Record<Kind, string> = { flat: 'calline.choose_title_flat', flat_dark: 'calline.choose_title_flat_dark', dark: 'calline.choose_title_dark' }
 const START_KEY: Record<Kind, string> = { flat: 'calline.start_flat', flat_dark: 'calline.start_flat_dark', dark: 'calline.start_dark' }
