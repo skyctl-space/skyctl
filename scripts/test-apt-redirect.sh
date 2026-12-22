@@ -66,6 +66,10 @@ for form in oneline deb822; do
   CAND=$(apt-cache policy skyctl | awk "/Candidate:/ {print \$2}")
   echo "candidate [$form]: $CAND"
   [ -n "$CAND" ] && [ "$CAND" != "(none)" ] || { echo "FAIL [$form]: no candidate for skyctl"; exit 1; }
+  # the package itself: the chain of redirects it goes through (a mirror, the release asset, the objects host of GitHub), last answer 200
+  DEBURL="$APT_URL/pool/main/$ARCH/skyctl_${CAND}_${ARCH}.deb"
+  curl -sIL --max-redirs 10 -o /tmp/chain.txt -w "package chain: %{num_redirects} redirect(s), final %{http_code} at %{url_effective}\n" "$DEBURL" | tee /tmp/chain.log
+  grep -qE "final 200 " /tmp/chain.log || { echo "FAIL [$form]: the package URL $DEBURL does not end in 200"; exit 1; }
   apt-get install --download-only -y -qq skyctl >/tmp/dl.log 2>&1 || { cat /tmp/dl.log; echo "FAIL [$form]: the package could not be fetched"; exit 1; }
   ls /var/cache/apt/archives/skyctl_*.deb >/dev/null || { echo "FAIL [$form]: no .deb downloaded"; exit 1; }
   apt-get clean
