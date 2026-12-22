@@ -24,11 +24,15 @@ pub struct TestHost {
     pub now: AtomicI64,
     pub trusted: AtomicBool,
     pub ip: Mutex<Option<Ipv4Addr>>,
+    /// What the hotspot's DNS was last told, and how many times it was told; `fail_names` makes the call fail.
+    pub own_names: Mutex<Vec<String>>,
+    pub own_names_calls: std::sync::atomic::AtomicUsize,
+    pub fail_names: AtomicBool,
 }
 
 impl TestHost {
     pub fn new() -> Arc<TestHost> {
-        Arc::new(TestHost { now: AtomicI64::new(chrono::Utc::now().timestamp()), trusted: AtomicBool::new(true), ip: Mutex::new(Some("192.168.1.20".parse().unwrap())) })
+        Arc::new(TestHost { now: AtomicI64::new(chrono::Utc::now().timestamp()), trusted: AtomicBool::new(true), ip: Mutex::new(Some("192.168.1.20".parse().unwrap())), own_names: Mutex::new(Vec::new()), own_names_calls: Default::default(), fail_names: AtomicBool::new(false) })
     }
     pub fn advance_days(&self, d: i64) {
         self.now.fetch_add(d * 86400, Ordering::SeqCst);
@@ -44,6 +48,14 @@ impl super::Host for TestHost {
     }
     fn private_ipv4(&self) -> Option<Ipv4Addr> {
         *self.ip.lock().unwrap()
+    }
+    fn publish_own_names(&self, names: &[String]) -> Result<(), String> {
+        self.own_names_calls.fetch_add(1, Ordering::SeqCst);
+        if self.fail_names.load(Ordering::SeqCst) {
+            return Err("helper_unavailable".into());
+        }
+        *self.own_names.lock().unwrap() = names.to_vec();
+        Ok(())
     }
 }
 

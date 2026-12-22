@@ -235,6 +235,7 @@ impl Backend for Sim {
                 Ok(json!({"ok": true, "country": c}))
             }
             "unblock" => Ok(json!({"ok": true})),
+            "own-names" => Ok(json!({"ok": true, "changed": false, "names": body["names"]})),
             "adopt" => Err(fail("not_editable", "that is not a hotspot profile this helper can adopt")),
             _ => Err(fail("not_a_verb", "not a verb of this helper")),
         }

@@ -82,6 +82,7 @@ pub fn run_verb(ctx: &Ctx, verb: &str, req: Option<&Request>) -> Result<Value> {
             json!({"ok": true})
         }
         "adopt" => adopt(ctx, req.and_then(|r| r.profile.clone()), req.and_then(|r| r.id.clone()))?,
+        "own-names" => own_names(ctx, req.and_then(|r| r.names.clone()).unwrap_or_default())?,
         "boot" => boot(ctx)?,
         "start" => start(ctx)?,
         _ => return Err(HelperError::new("not_a_verb", "not a verb of this helper")),
@@ -887,6 +888,27 @@ fn hotspot_expire(ctx: &Ctx) -> Result<Value> {
         let _ = schedule(ctx, RESCUE_TIMER, 60, "start");
     }
     Ok(json!({"ok": true, "expired": true}))
+}
+
+/// Saves the box's own secure names for the hotspot's DNS (ADR 0085) and, when a hotspot is running, rewrites its DHCP/DNS configuration and restarts it
+/// (a phone on the hotspot loses its lease for a moment and asks again). Nothing else changes: no network, no profile, no firewall rule.
+fn own_names(ctx: &Ctx, names: Vec<String>) -> Result<Value> {
+    let mut names = names;
+    names.sort();
+    names.dedup();
+    if load_own_names(&ctx.paths) == names {
+        return Ok(json!({"ok": true, "changed": false, "names": names}));
+    }
+    let _ = std::fs::create_dir_all(ctx.paths.state_dir());
+    write_atomic(&ctx.paths.own_names(), &serde_json::to_string(&names).unwrap_or_else(|_| "[]".into()), 0o644)?;
+    let running = load_state(&ctx.paths).hotspot;
+    let restarted = if let Some(run) = running {
+        start_dhcp(ctx, &run.iface)?;
+        true
+    } else {
+        false
+    };
+    Ok(json!({"ok": true, "changed": true, "names": names, "restarted": restarted}))
 }
 
 fn hotspot_extend(ctx: &Ctx, minutes: Option<u32>) -> Result<Value> {

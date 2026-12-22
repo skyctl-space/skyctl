@@ -1,5 +1,5 @@
 [Unit]
-Description=SkyCtl hotspot DHCP (no DNS, no router and no DNS server in the lease)
+Description=SkyCtl hotspot DHCP (no router; DNS only for the box's own secure names, and only when the Secure address is on)
 Documentation=https://github.com/skyctl-space/skyctl
 ConditionPathExists=/run/skyctl-wifi-dhcp/dnsmasq.conf
 StartLimitIntervalSec=120
@@ -7,7 +7,7 @@ StartLimitBurst=5
 
 [Service]
 # Started and stopped by the Wi-Fi helper with the hotspot, never enabled. dnsmasq (from dnsmasq-base) serves DHCP on the hotspot's interface only
-# and no DNS (port=0); its configuration is written by the helper (ADR 0081, decision 8). No pid file.
+# and, while the Secure address is off, no DNS (port=0); while it is on, DNS for the box's own names only, no upstream (ADR 0085); its configuration is written by the helper (ADR 0081, decision 8). No pid file.
 Type=simple
 ExecStart=/usr/sbin/dnsmasq --keep-in-foreground --conf-file=/run/skyctl-wifi-dhcp/dnsmasq.conf --pid-file=
 Restart=on-failure

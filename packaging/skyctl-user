@@ -119,9 +119,9 @@ RULE
         # helper's own timers and boot units are started by systemd and are NOT in this list. The helper reads one validated request file from /run/skyctl-wifi.
         WIFI_RULE=$(mktemp $RULES_DIR/.50-skyctl-wifi.XXXXXX)
         cat > "$WIFI_RULE" <<RULE
-// Lets the recorder (account "$RUN_USER") start the Wi-Fi helper's app verbs (status, plan, apply, confirm, revert, scan, hotspot-on, hotspot-off, hotspot-extend, password, reveal, country, unblock, adopt), and nothing else.
+// Lets the recorder (account "$RUN_USER") start the Wi-Fi helper's app verbs (status, plan, apply, confirm, revert, scan, hotspot-on, hotspot-off, hotspot-extend, password, reveal, country, unblock, adopt, own-names), and nothing else.
 polkit.addRule(function (action, subject) {
-    var verbs = ["status", "plan", "apply", "confirm", "revert", "scan", "hotspot-on", "hotspot-off", "hotspot-extend", "password", "reveal", "country", "unblock", "adopt"];
+    var verbs = ["status", "plan", "apply", "confirm", "revert", "scan", "hotspot-on", "hotspot-off", "hotspot-extend", "password", "reveal", "country", "unblock", "adopt", "own-names"];
     var unit = action.lookup("unit");
     if (action.id == "org.freedesktop.systemd1.manage-units" &&
         action.lookup("verb") == "start" &&

@@ -985,6 +985,37 @@ fn the_start_unit_waits_before_it_takes_the_lock() {
 }
 
 #[test]
+fn the_hotspot_answers_dns_for_the_boxs_own_names_only_and_only_once_they_are_set() {
+    let x = t("own-names");
+    x.fake.w.borrow_mut().ethernet = true;
+    let a = x.run("apply", json!({"id": "o1", "plan": both_plan(true)})).unwrap();
+    x.run("confirm", json!({"trial_id": a["trial"]["id"]})).unwrap();
+    let conf = || std::fs::read_to_string(x.paths().dhcp_dir().join("dnsmasq.conf")).unwrap();
+    assert!(conf().contains("port=0") && !conf().contains("address="), "off by default: no DNS");
+    // not a name of the box: refused, nothing written
+    for bad in ["captive.apple.com", "a.b.skyctl.link", "x.skyctl.link\nserver=1.1.1.1"] {
+        assert_eq!(x.run("own-names", json!({"names": [bad]})).unwrap_err().code, "invalid", "{bad}");
+    }
+    assert!(!x.paths().own_names().exists());
+    let a = x.run("own-names", json!({"names": ["abc123def456.skyctl.link"]})).unwrap();
+    assert_eq!(a["changed"], true);
+    assert_eq!(a["restarted"], true, "the running hotspot picks it up");
+    let c = conf();
+    assert!(c.contains("port=53\n") && !c.contains("port=0") && c.contains("address=/abc123def456.skyctl.link/10.42.0.1\n"), "{c}");
+    assert!(c.contains("interface=ap0") && c.contains("no-resolv") && c.contains("no-hosts") && c.contains("dhcp-ignore-names"));
+    assert!(!c.contains("\nserver=") && !c.contains("dhcp-option=3,") && c.contains("\ndhcp-option=3\n"), "no upstream and still no router: {c}");
+    assert!(c.contains("dhcp-option=6,10.42.0.1\n"));
+    // the same names again change nothing
+    assert_eq!(x.run("own-names", json!({"names": ["abc123def456.skyctl.link"]})).unwrap()["changed"], false);
+    // a hotspot started later reads them; with none, it is as it was
+    x.run("hotspot-off", json!({})).unwrap();
+    x.run("hotspot-on", json!({})).unwrap();
+    assert!(conf().contains("address=/abc123def456.skyctl.link/10.42.0.1"));
+    x.run("own-names", json!({"names": []})).unwrap();
+    assert!(conf().contains("port=0") && !conf().contains("address="));
+}
+
+#[test]
 fn without_nft_or_dnsmasq_a_hotspot_is_refused_before_anything_changes() {
     let x = t("tools");
     x.fake.w.borrow_mut().ethernet = true;

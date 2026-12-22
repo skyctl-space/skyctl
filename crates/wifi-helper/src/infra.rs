@@ -99,11 +99,33 @@ pub fn remove_ap0(ctx: &Ctx) {
     }
 }
 
-/// The hotspot's own DHCP: this interface only, no DNS server at all, no router and no DNS server in the lease (so a phone keeps its mobile data).
-pub fn dnsmasq_conf(iface: &str) -> String {
-    format!(
-        "# written by skyctl-wifi-helper; do not edit\nconf-file=/dev/null\ninterface={iface}\nbind-dynamic\nport=0\nno-resolv\nno-hosts\ndhcp-range=10.42.0.10,10.42.0.100,12h\ndhcp-option=3\ndhcp-option=6\ndhcp-authoritative\ndhcp-leasefile=/run/skyctl-wifi-dhcp/leases\n"
-    )
+/// The hotspot's own DHCP: this interface only. With no names (the Secure address is off) there is no DNS server at all, no router and no DNS server in
+/// the lease (so a phone keeps its mobile data). With names (ADR 0085, addendum to ADR 0081) it also answers DNS for those names only, with the
+/// hotspot's address: no upstream (`no-resolv`, no `server=`, so every other query is REFUSED), no names from leases or files, no router still.
+pub fn dnsmasq_conf(iface: &str, names: &[String]) -> String {
+    let head = format!("# written by skyctl-wifi-helper; do not edit\nconf-file=/dev/null\ninterface={iface}\nbind-dynamic\nno-resolv\nno-hosts\n");
+    let dhcp = "dhcp-range=10.42.0.10,10.42.0.100,12h\ndhcp-option=3\n";
+    let tail = "dhcp-authoritative\ndhcp-leasefile=/run/skyctl-wifi-dhcp/leases\n";
+    if names.is_empty() {
+        return format!("{head}port=0\n{dhcp}dhcp-option=6\n{tail}");
+    }
+    let mut dns = String::from("port=53\ndomain-needed\ndhcp-ignore-names\n");
+    for n in names {
+        // a name is checked by `validate_own_name` before it gets here; this is the second lock on a config file
+        if crate::model::validate_own_name("names", n).is_ok() {
+            dns.push_str(&format!("address=/{n}/{HOTSPOT_ADDRESS}\n"));
+        }
+    }
+    format!("{head}{dns}{dhcp}dhcp-option=6,{HOTSPOT_ADDRESS}\n{tail}")
+}
+
+/// The hotspot's own address.
+pub const HOTSPOT_ADDRESS: &str = "10.42.0.1";
+
+/// The saved names (empty when none, or when the file is unreadable: the hotspot then has no DNS, as before).
+pub fn load_own_names(paths: &crate::sys::Paths) -> Vec<String> {
+    let v: Vec<String> = std::fs::read_to_string(paths.own_names()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+    v.into_iter().filter(|n| crate::model::validate_own_name("names", n).is_ok()).take(2).collect()
 }
 
 /// Forwarded traffic into and out of the hotspot interface is dropped, so nothing else on the box that turns forwarding on can route it.
@@ -132,7 +154,7 @@ pub fn install_forward_drop(ctx: &Ctx, iface: &str) -> Result<()> {
 
 pub fn start_dhcp(ctx: &Ctx, iface: &str) -> Result<()> {
     check_iface(iface)?;
-    write_atomic(&ctx.paths.dhcp_dir().join("dnsmasq.conf"), &dnsmasq_conf(iface), 0o644)?;
+    write_atomic(&ctx.paths.dhcp_dir().join("dnsmasq.conf"), &dnsmasq_conf(iface, &load_own_names(&ctx.paths)), 0o644)?;
     ctx.must("systemctl", &["restart", DHCP_UNIT])?;
     Ok(())
 }
