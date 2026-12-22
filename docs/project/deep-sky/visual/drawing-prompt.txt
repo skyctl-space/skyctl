@@ -1,0 +1,47 @@
+You are helping me describe my telescope so that the SkyCtl app can draw it as a technical side view.
+Answer with ONE JSON object in a ```json code block and nothing else. Do not add SVG, HTML, CSS, colour codes or comments.
+
+My telescope: {telescope}
+My accessories (focuser motor, adapters, guiding, filter wheel, rotator, camera): {accessories}
+A picture of my telescope (optional): {picture}
+If a picture link is given, open it if you can and match the proportions, colours and visible details. If you cannot open links, tell me so and I will attach the picture to this chat instead.
+
+Describe the telescope from its FRONT (the end that points at the sky) to its BACK (where the camera goes), as a list of parts along the optical axis, in millimetres. Use the manufacturer's dimensions where you know them; where you do not, estimate from the picture and keep the proportions right. Lengths are along the axis; diameters are the outside diameter of that part.
+
+The JSON must follow this schema exactly (schema "skyctl.drawing/2"):
+
+{
+  "schema": "skyctl.drawing/2",
+  "name": string, at most 48 characters, the telescope's model name,
+  "type": one of "refractor", "sct", "maksutov", "newtonian", "ritchey_chretien", "other",
+  "style": { "accent": the telescope's accent colour from the palette below, "shading": "soft" or "flat" },
+  "optical_tube": [ 1 to 16 parts, front to back, each:
+     { "part": one of "dew_shield", "lens_cell", "corrector_cell", "tube", "rear_cell", "focuser_body",
+               "helical_focuser", "drawtube", "adapter", "spacer", "field_flattener", "reducer",
+               "coma_corrector", "visual_back", "rotation_ring",
+       "length_mm": 1 to 1500,
+       "diameter_mm": 10 to 600,
+       "diameter_back_mm": 10 to 600 (only if the part tapers, e.g. an SCT rear cell),
+       "colour": one of "black", "white", "grey", "silver", "red", "orange", "gold", "blue", "green", "carbon", "accent",
+       "finish": one of "anodised", "matte", "gloss", "knurled", "grooved", "painted", "carbon",
+       "details": up to 4 of "gear_teeth", "engraved_scale", "dew_strap", "bevel", "holes", "logo", "fins", "clamp_knob",
+       "label": optional, at most 24 characters } ],
+     The whole tube is 60 to 3000 mm long.
+  "side_focuser": ONLY for a Newtonian: { "at_mm": distance of the focuser's centre from the front,
+     "parts": [ 1 to 6 parts from the tube outwards, same fields as above ] },
+  "focus_motor": optional, where an electronic focuser (for example a ZWO EAF) sits:
+     { "at_mm": distance along the axis from the front, "side": "below" or "above",
+       "drive": "knob" (on the focuser's knob), "belt" (on a bracket, with a belt to a focus ring) or "direct" (built in) },
+  "mounting": { "rings_at_mm": up to 3 ring centres from the front, "ring_width_mm": 5 to 60,
+                "ring_style": "clamp" or "tube_ring", "ring_colour": palette colour,
+                "handle": true or false, "handle_colour": palette colour,
+                "dovetail": { "from_mm": number, "to_mm": number, "kind": "vixen" or "losmandy", "colour": palette colour } },
+  "guiding": { "kind": "guide_scope", "oag" or "none",
+               "guide_scope": { "aperture_mm": 20 to 120, "length_mm": 80 to 600, "on": "handle", "shoe" or "rings",
+                                "colour": palette colour, "accent": palette colour, "ring_colour": palette colour } (only for guide_scope) },
+  "train": the devices behind the focuser, in order, from "rotator", "oag", "filter_wheel", "camera".
+           The camera is last. An off-axis guider (oag) usually goes before the filter wheel.
+}
+
+Do not describe the mount, the camera, the filter wheel, the rotator or the guide camera themselves: the app draws those from the connected devices. Only say where they are.
+If you are unsure of a dimension, still give a number; I can correct it in the app. After the JSON block, add nothing.

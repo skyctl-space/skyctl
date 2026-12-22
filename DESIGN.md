@@ -101,7 +101,7 @@ This file is the **shared foundation**. The two products have **separate UI guid
 | `web/src/App.tsx`, `web/src/components/`, `web/src/sky/` | this file, then [docs/project/design/solar.md](docs/project/design/solar.md), then [ui-guidelines.md](docs/project/ui-guidelines.md) |
 | `web/src/boxsettings/`, `web/src/setup/` (used by both) | this file and both guides; Settings is one modal for both products ([ADR 0056](docs/adr/0056-box-level-settings-live-in-a-settings-modal-opened-from-the-header.md)) |
 
-What is approved but not built yet is listed in [design-gap-2026-12-22.md](docs/project/design-gap-2026-12-22.md).
+What is approved but not built yet is listed in [design-gap-2026-12-22.md](docs/project/design-gap-2026-12-22.md). The newest approved deep-sky pictures are the **visual mockups of 2026-12-22** ([docs/project/deep-sky/visual/](docs/project/deep-sky/visual/index.html): top bar, Monitor, Equipment as a drawing, Logs, Review, the telescope drawing), with their [build plan](docs/project/deep-sky/visual/build-plan.md); where they differ from an older mockup they win ([design/deepsky.md](docs/project/design/deepsky.md) lists where).
 
 ## Overview
 
@@ -185,6 +185,9 @@ One bordered group, the chosen segment filled ember (outlined in red theme). Sol
 
 ### Icons
 20 px line icons, `currentColor`, one per rail item with a word under it (`web/src/shell/icons.tsx`, `Rail.tsx`). State marks are shapes (`ToneIcon`), not tinted icons.
+
+### Telescope drawing
+A side view of the rig on Equipment and in the optical setup: thin technical lines (1 to 1.5 px, `--muted` / `--faint`), true proportions, callouts on leader lines. The built-ins are the generic refractor, reflector (SCT, Maksutov) and Newtonian; a person's own telescope is declarative JSON made with an AI assistant and drawn by our renderer only ([ADR 0091](docs/adr/0091-a-user-made-telescope-drawing-is-validated-json-per-optical-setup.md)). Its optional picture style takes colours **by name** from a drawing palette of ours (`black`, `white`, `grey`, `silver`, `red`, `orange`, `gold`, `blue`, `green`, `carbon`, `accent`), each a CSS variable (`--pal-*`) with its red-theme override (pure red, G = B = 0); never a colour code from the answer. Pictures: `docs/project/deep-sky/visual/shots/03-equipment.png`, `15-equipment-redcat.png` and its `-red` twin.
 
 ### Brand mark
 Ember disc with the telescope cut out; `logo-mark.svg` (small variant) in the header. Change the master in `assets/brand/`, never a copy ([brand.md](docs/project/brand.md)).
