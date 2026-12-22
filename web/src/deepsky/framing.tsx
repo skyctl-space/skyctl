@@ -8,6 +8,8 @@ import { useCard } from '../sky/skyCard'
 import { TargetCard } from './plan/TargetCard'
 import { PlanTargets } from './plan/PlanTargets'
 import { FrameTab } from './plan/FrameTab'
+import { Inspector } from './sequence/Inspector'
+import { selectNode } from './sequence/model'
 import { activeRun, endedRun, useRunSync } from './plan/run'
 import { planMarkers } from './plan/markers'
 import { NOTHING, type Covered } from '../sky/mapLogic'
@@ -37,8 +39,8 @@ type Level = 'peek' | 'half' | 'full'
 const LEVELS: Level[] = ['peek', 'half', 'full']
 const nextLevel = (l: Level): Level => LEVELS[(LEVELS.indexOf(l) + 1) % LEVELS.length]
 
-/** The rail's tabs: Target, Plan and Frame (Frame first in the Frame workspace; a phone reads Target and Plan only, map-component.md). */
-type Tab = 'target' | 'plan' | 'frame'
+/** The rail's tabs: Target, Plan, Inspector and Frame (Frame first in the Frame workspace, which has no Inspector; a phone reads Target, Plan and the Inspector, map-component.md). The Inspector is the one editor of a target of the plan: the rows and cards only select. */
+type Tab = 'target' | 'plan' | 'inspector' | 'frame'
 function RailTabs({ tab, onTab, order }: { tab: Tab; onTab: (t: Tab) => void; order: Tab[] }) {
   const one = (id: Tab, label: string) => <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} data-testid={`ds-tab-${id}`} onClick={() => onTab(id)}>{label}</button>
   return (
@@ -89,7 +91,7 @@ function MapBody({ view, c }: { view: ViewId; c: Parameters<NonNullable<PanelSpe
   }, [])
   const rail: 'dock' | 'sheet' | null = width === null ? null : width >= DOCK_MIN ? 'dock' : 'sheet'
   const ws2 = view === 'frame' ? 'frame' : 'plan'
-  const order: Tab[] = c.phone ? ['target', 'plan'] : view === 'frame' ? ['frame', 'target', 'plan'] : ['target', 'plan', 'frame']
+  const order: Tab[] = c.phone ? ['target', 'plan', 'inspector'] : view === 'frame' ? ['frame', 'target', 'plan'] : ['target', 'plan', 'inspector', 'frame']
   const [tab, setTab] = useState<Tab>(view === 'frame' && !c.phone ? 'frame' : selected ? 'target' : 'plan')
   // the sky angle of the framing being drafted: the map draws the field at it; another object, another draft
   const [draft, setDraft] = useState<number | null>(null)
@@ -98,6 +100,8 @@ function MapBody({ view, c }: { view: ViewId; c: Parameters<NonNullable<PanelSpe
   // a pick from the map or the search opens the Target tab; a pick of a row of the plan stays on the Plan tab (the row says so with `rowPick`)
   const rowPick = useRef<string | null>(null)
   useEffect(() => { const row = rowPick.current; rowPick.current = null; if (selected && selected !== row) setTab(view === 'frame' && !c.phone ? 'frame' : 'target') }, [selected])
+  // what the map or the search selects in the plan is what the Inspector edits
+  useEffect(() => { const x = selected ? targets?.find((y) => y.object.id === selected) : null; if (x) selectNode(x.id) }, [selected, targets])
   useRunSync(c.status)
   const [level, setLevel] = useState<Level>('peek')
   const sheetBox = useRef<HTMLDivElement>(null)
@@ -122,8 +126,9 @@ function MapBody({ view, c }: { view: ViewId; c: Parameters<NonNullable<PanelSpe
     <div className="ds-rail-body" data-testid="ds-rail-body" data-tab={tab}>
       {tab === 'plan' ? <PlanTargets c={c} onRowPick={(id) => { rowPick.current = id }} />
         : tab === 'frame' ? <FrameTab c={c} ws={ws2} draft={draft} setDraft={setDraft} />
+          : tab === 'inspector' ? <Inspector c={c} />
           : <>
-            <TargetCard c={c} ws={ws2} />
+            <TargetCard c={c} ws={ws2} onEdit={ws2 === 'plan' ? () => setTab('inspector') : undefined} />
             {selected && !c.phone && <div className="btnrow"><button type="button" data-testid="ds-to-frame" onClick={() => setTab('frame')}>{t('deepsky.frame.open')}</button></div>}
           </>}
     </div>

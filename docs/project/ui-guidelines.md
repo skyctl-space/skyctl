@@ -128,6 +128,8 @@ Rules that cut across these:
 - **The strip under the picture is 58 px in every state**, so the controls below never move.
 - **Everything that comes and goes sits on the picture as a chip**, never in a line that moves the controls ([ADR 0022](../adr/0022-fixed-view-and-overlay-chips.md)).
 
+**Deep sky: a row or a card selects, the Inspector edits** (owner, 2026-12-22). In the Night, the Plan list and the Target card nothing is a field or an editing button; every change of a block or a target (exposure, frames, gain, filter, start, on or off, order, remove) is a control of the Inspector (`web/src/deepsky/sequence/Inspector.tsx`; in Plan it is the rail's Inspector tab). **The ? button explains the panel in use**: a panel that is built registers its help (`help.panel.<id>`, `registerHelp` in `web/src/shell/helpTopics.ts`), and `check-deepsky-panels.mjs` fails without it. Help is for what the panel is; the reason a control is greyed stays written under that control.
+
 ## Sizes, scrolling and phones
 
 - **The page never scrolls.** `html`, `body` and `#root` fill the viewport and `.app` is a grid of that height; the tab panel scrolls inside itself; a card scrolls inside itself; a sheet scrolls inside itself. Never add `overflow: visible` content that can grow the page.

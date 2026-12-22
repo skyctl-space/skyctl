@@ -184,13 +184,15 @@ test('Choose on the map in a target card replaces the object, keeps its blocks, 
   await expect(page.getByTestId('night-target')).toHaveCount(1)
   const before = (await activePlan(page))!.form.targets[0]
   found = [obj(second, 'Second one')]
-  await page.getByTestId('night-target-choose').click()
+  await page.getByTestId('night-target-pick').click()
+  await page.getByTestId('insp-choose').click()
   await expect(page.getByTestId('night-pick-add')).toHaveText('Use this object')
   await page.getByTestId('ds-search-input').fill('second')
   await page.getByTestId('ds-search-result').first().click()
   await page.getByTestId('night-pick-cancel').click()
   expect((await activePlan(page))!.form.targets[0].object.id).toBe(first)
-  await page.getByTestId('night-target-choose').click()
+  await page.getByTestId('night-target-pick').click()
+  await page.getByTestId('insp-choose').click()
   await page.getByTestId('ds-search-input').fill('second')
   await page.getByTestId('ds-search-result').first().click()
   await page.getByTestId('night-pick-add').click()

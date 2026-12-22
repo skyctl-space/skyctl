@@ -155,3 +155,11 @@
 .phone-group button { min-height: var(--hit); }
 .phone-screen .hint-text { margin: 0; }
 .phone-bar .runbar .runbar-text { flex: 1 1 calc(100% - 8rem); }
+
+/* the "?" sheet: the help of the panel in use, over the work and under the header (it never moves the screen) */
+.help-sheet { position: fixed; z-index: var(--z-popover); top: 52px; right: 8px; width: min(26rem, calc(100vw - 16px)); max-height: calc(100dvh - 72px); overflow-y: auto; display: flex; flex-direction: column; gap: var(--gap); padding: 12px; background: var(--surface); border: 1.5px solid var(--control-line); border-radius: var(--radius); }
+.help-sheet p { margin: 0; }
+.help-head { display: flex; align-items: center; gap: var(--gap); }
+.help-head h2 { flex: 1; margin: 0; font-size: 1rem; }
+.help-sheet button, .help-sheet .btn { min-height: var(--hit); }
+.help-others { display: flex; flex-wrap: wrap; gap: 6px; border-top: 1px solid var(--line-soft); padding-top: var(--gap); }
