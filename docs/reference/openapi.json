@@ -912,6 +912,51 @@
         ],
         "type": "object"
       },
+      "CarriedOn": {
+        "description": "The run carried on by itself after a restart (`status.run_carried_on`): nothing had to move. Kept until the run ends or another starts.",
+        "properties": {
+          "at_unix": {
+            "format": "double",
+            "type": "number"
+          },
+          "cause": {
+            "type": "string"
+          },
+          "cause_key": {
+            "type": "string"
+          },
+          "gap_s": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "message_key": {
+            "type": "string"
+          },
+          "message_params": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "run_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at_unix",
+          "cause",
+          "cause_key",
+          "message",
+          "message_key",
+          "message_params",
+          "run_id"
+        ],
+        "type": "object"
+      },
       "Check": {
         "properties": {
           "name": {
@@ -4582,6 +4627,10 @@
           "cause": {
             "type": "string"
           },
+          "cause_key": {
+            "description": "Message ids of the words above, for the page to translate (ADR 0053): `cause_key` is `run.recovery.cause.<cause>`, each of `will_move_keys` and `waiting_for_keys` is `run.recovery.word.<word>`, in the same order as `will_move` and `waiting_for`. The English text of each is in the catalog.",
+            "type": "string"
+          },
           "checks": {
             "items": {
               "$ref": "#/components/schemas/Check"
@@ -4637,8 +4686,20 @@
             },
             "type": "array"
           },
+          "waiting_for_keys": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "will_move": {
             "description": "The `Why` words of what has to move, in order: `mount_must_move`, `rotator_must_move`, `mount_not_connected`...",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "will_move_keys": {
             "items": {
               "type": "string"
             },
@@ -4647,6 +4708,7 @@
         },
         "required": [
           "cause",
+          "cause_key",
           "checks",
           "headline",
           "headline_key",
@@ -4654,7 +4716,9 @@
           "phase",
           "run_id",
           "waiting_for",
-          "will_move"
+          "waiting_for_keys",
+          "will_move",
+          "will_move_keys"
         ],
         "type": "object"
       },
@@ -5901,6 +5965,17 @@
               }
             ],
             "description": "The rotator (camera angle adjuster), when one is open."
+          },
+          "run_carried_on": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CarriedOn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The run took itself up again after a restart because nothing had to move (`runcheck.rs`); absent otherwise. Set by the HTTP side."
           },
           "run_recovery": {
             "anyOf": [

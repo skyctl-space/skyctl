@@ -788,6 +788,7 @@ pub async fn start(State(st): State<AppState>, Json(body): Json<StartBody>) -> R
     night.stop.store(false, Ordering::Relaxed);
     night.hold.store(true, Ordering::Relaxed);
     *night.outcome.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    *night.carried_on.lock().unwrap_or_else(|e| e.into_inner()) = None;
     *night.plan.lock().unwrap_or_else(|e| e.into_inner()) = Some(PlanStatus { phase: "running", message, message_key, message_params, step: 0, steps_total: 0, round: 1, rounds: 1, filter: None, frames_done: 0, frames_total: frames, started_unix: now, ended_unix: None, ends_at_unix: plan_end, flip: None, dither: None, nodes: Default::default() });
     let out = json!({ "run_id": run_id, "plan_id": plan.id, "targets": targets.len(), "frames": frames });
     crate::bgtasks::spawn(&st.opts.night, execute(st.clone(), plan, run_id, targets, plan_end, ExecOpts { evening: Some(evening), ..ExecOpts::default() }));
