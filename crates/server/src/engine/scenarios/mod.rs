@@ -17,6 +17,7 @@ mod motion_intent;
 mod night_by_hand;
 mod mount_stop;
 mod pointing_reset;
+mod polar_turn;
 mod refusals;
 
 pub(super) use harness::{camera_hook, wrap_camera};

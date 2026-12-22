@@ -1380,6 +1380,12 @@ mod tests {
                     assert_eq!(text.matches("skyctl_sky").count(), 1, "goto_point.rs may name skyctl_sky once, for the precession");
                     continue;
                 }
+                // PA-2: the polar turn's planner is pure arithmetic of `skyctl_sky::polar` (no pool, no I/O) and its `Site`: these two paths only, in `engine/polar.rs`
+                if word == "skyctl_sky" && f.ends_with("engine/polar.rs") {
+                    let rest = text.replace("skyctl_sky::polar", "").replace("skyctl_sky::horizon::Site", "");
+                    assert!(!rest.contains("skyctl_sky"), "engine/polar.rs may name only skyctl_sky::polar and skyctl_sky::horizon::Site");
+                    continue;
+                }
                 assert!(!text.contains(word), "{} names {word}: the sky is not the engine's (issue #655)", f.display());
             }
         }

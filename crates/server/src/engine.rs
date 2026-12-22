@@ -48,6 +48,7 @@ mod power;
 mod plan;
 mod flip;
 mod goto;
+mod polar;
 pub mod goto_point;
 mod pointing;
 mod intent;
@@ -134,6 +135,7 @@ pub struct Engine {
     star: star_guide::StarGuideUnit,
     star_log: Option<star_log::StarLog>,
     goto: GotoUnit,
+    polar: polar::PolarUnit,
     park: ParkUnit,
     flip: FlipUnit,
     sun: SunUnit,
@@ -182,6 +184,7 @@ impl Engine {
             self.step_rehearsal();
             self.step_power_off();
             self.step_goto();
+            self.step_polar();
             self.step_park();
             self.step_solve();
             self.step_solver_data();
@@ -465,6 +468,7 @@ impl Engine {
     fn handle(&mut self, cmd: Command) -> Reply {
         // a command that moves, stops, points, connects or asks the mount (from a request or from the engine itself) finds a parked sync finished first
         if Self::touches_mount(&cmd) { self.settle_sync_readback(); }
+        if let Some(busy) = self.polar_busy(&cmd) { return Err(busy); } // a polar turn owns the mount
         match cmd {
             Command::ListCameras => self.cmd_list_cameras(),
             Command::GuideCameraList => self.cmd_guide_camera_list(),
@@ -637,6 +641,7 @@ impl Engine {
             Command::SimMountClock { time_offset_s, latitude_deg, longitude_east_deg } => self.cmd_sim_mount_clock(time_offset_s, latitude_deg, longitude_east_deg),
             Command::MountGoto { target, allow_unsynced_clock, allow_below_horizon } => self.cmd_mount_goto(target, allow_unsynced_clock, allow_below_horizon),
             Command::MountGotoSky(req) => self.cmd_goto_sky(*req),
+            Command::PolarTurn(req) => self.cmd_polar_turn(*req),
             Command::PointingOffset { learn, clear } => self.cmd_pointing_offset(learn, clear),
             Command::MountSync { target, allow_unsynced_clock, centred } => self.cmd_mount_sync(target, allow_unsynced_clock, centred),
             Command::PlateSolve { blind } => self.cmd_plate_solve(blind),

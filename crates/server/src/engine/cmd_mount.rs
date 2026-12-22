@@ -84,6 +84,7 @@ impl Engine {
         self.cmd_mount_stop()
     }
     pub(super) fn cmd_mount_stop(&mut self) -> Reply {
+        self.polar_cancel(); // a polar turn ends as stopped once this stop is confirmed
         self.goto.state = None; // STOP also cancels a GoTo
         self.cancel_park();
         self.cancel_flip("stopped");
@@ -293,6 +294,7 @@ impl Engine {
     pub(super) fn touches_mount(cmd: &Command) -> bool {
         use Command::*;
         match cmd {
+            PolarTurn(_) => true,
             MountSync { .. } | MountTracking { .. } | MountSlew { .. } | MountStop | MountHome { .. } | MountSearchHome | MountPark | MountUnpark | MountSetParkPosition | MountGoto { .. } | MountGotoSky(_) | ConnectMount { .. }
             | DisconnectMount | SyncSiteTime | SimMountClock { .. } | StartFlip { .. } | FlipAnswer { .. } | ClearFlipJump | SolveSync { .. } | PointingOffset { .. } | MountQuery { .. }
             | StartTracking { .. } | StopTracking | Calibrate | StartGuiding { .. } | StopGuiding | StarGuideStart { .. } | StarGuideStop | StarGuideCalibrate | StarGuideDither { .. } | SetAutoFlip { .. } | CaptureStop | CloseCamera => true,

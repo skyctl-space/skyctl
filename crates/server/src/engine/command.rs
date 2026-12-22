@@ -102,6 +102,8 @@ pub enum Command {
     /// `lease_ms`: a dead-man lease for a held move (issue #446, `PAD_LEASE_MIN_MS` to `PAD_LEASE_MAX_MS`): the axis is stopped when no renewal (the same request again) comes in time.
     MountSlew { axis: Axis, speed: f64, lease_ms: Option<u64>, renew: bool },
     MountStop,
+    /// Internal (PA-2): turn the mount about its right-ascension axis by a planned angle; no route sends it yet (the polar run, PA-3, does).
+    PolarTurn(Box<polar::TurnReq>),
     /// Moves the mount to its home (zero) position; the API asks for explicit confirmation.
     MountHome { switched_on_at_home: bool },
     /// Finds the mount's mechanical zero with its homing sensors (iOptron `:MSH#`) and makes it the new zero. Moves the mount.
