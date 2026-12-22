@@ -57,7 +57,7 @@ test('the list is the plan in order, numbered; a row menu moves a target and wri
   await expect(rows(page)).toHaveCount(3)
   expect(await names(page)).toEqual(['Alpha Field', 'Beta Field', 'Gamma Field'])
   await expect(rows(page).first().locator('.plan-num')).toHaveText('1')
-  await expect(rows(page).nth(1).getByTestId('plan-window')).toHaveText('21:00 to 21:40')
+  await expect(rows(page).nth(1).getByTestId('plan-window')).toHaveText('09:00 PM to 09:40 PM')
   const rev = (await activePlan(page)).rev
 
   // Move up on the second row: one PUT of the whole form with the revision that was read
@@ -252,7 +252,7 @@ test('the target card shows the plan\'s place, the altitude curve and the check\
   await expect(card.getByTestId('plan-curve')).toBeVisible()
   await expect(card.getByTestId('plan-curve-band')).toBeVisible()
   await expect(card.getByTestId('plan-curve-now')).toBeAttached()
-  await expect(card.getByTestId('plan-card-window')).toHaveText('21:00 to 21:40')
+  await expect(card.getByTestId('plan-card-window')).toHaveText('09:00 PM to 09:40 PM')
   // the check's own message, from its key and parameters, in the card and as a count in the list
   await expect(card.getByTestId('plan-card-issues')).toContainText('Beta Field gets 40 minutes before dawn: 12 of 20 frames.')
   await tab(page, 'plan')

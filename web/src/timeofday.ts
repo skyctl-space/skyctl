@@ -19,7 +19,14 @@ export function formatTime(d: Date, opts: Intl.DateTimeFormatOptions = { hour: '
  * A time the server already wrote out ("21:04", "21:04:10", "2026-12-12 21:04", "21:04:10 UTC: why"): its first clock time is rewritten in the
  * browser's habit. The numbers stay in whatever zone the server wrote them in; anything else in the text is left alone.
  */
+const CLOCK = /\b([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?\b/
+const CLOCK_ALL = new RegExp(CLOCK.source, 'g')
 export function serverTime(text: string, locale?: string): string {
-  return text.replace(/\b([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?\b/, (_, h: string, m: string, s?: string) =>
+  return text.replace(CLOCK, (_, h: string, m: string, s?: string) =>
     formatTime(new Date(Date.UTC(2000, 0, 1, +h, +m, +(s ?? 0))), { hour: '2-digit', minute: '2-digit', second: s ? '2-digit' : undefined, timeZone: 'UTC' }, locale))
+}
+
+/** Every clock time in a sentence the server wrote, rewritten in the browser's habit (`serverTime` rewrites the first one only). */
+export function serverTimes(text: string, locale?: string): string {
+  return text.replace(CLOCK_ALL, (m) => serverTime(m, locale))
 }

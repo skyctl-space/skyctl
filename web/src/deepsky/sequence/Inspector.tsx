@@ -3,6 +3,7 @@ import type { Status } from '../../api'
 import { FilterPick } from '../../components/FilterPick'
 import { ErrorLine, Field, Switch } from '../../components/ui'
 import { t, tr } from '../../i18n'
+import { serverTime, serverTimes } from '../../timeofday'
 import type { PanelCtx } from '../../shell/types'
 import { Term } from '../../components/Term'
 import { Blocks } from '../capture/Blocks'
@@ -157,8 +158,8 @@ function Why({ node, target, check }: { node: TreeNode; target: PlanTargetDoc | 
   const issues = target && node.kind === 'target' ? checkIssues(check, target.id) : []
   return (
     <div data-testid="insp-why">
-      {lines.length > 0 && <ol className="dry-lines" data-testid="insp-why-lines">{lines.map((l, i) => <li key={`${l.t}-${i}`} data-guess={l.guess ? '' : undefined}><time className="dry-time">{l.t_local}</time><span className="dry-text">{tr(l.key, l.params, l.text)}</span>{l.guess && <span className="dry-guess" title={t('plan.dry.guess_why')}>{t('plan.dry.guess')}</span>}</li>)}</ol>}
-      {info && node.kind === 'target' && <p data-testid="insp-why-status">{t(`seq.insp.status_${info.status}`)}{info.start && info.end ? ` ${t('plan.list.window', { start: info.start.t_local, end: info.end.t_local })}` : ''}</p>}
+      {lines.length > 0 && <ol className="dry-lines" data-testid="insp-why-lines">{lines.map((l, i) => <li key={`${l.t}-${i}`} data-guess={l.guess ? '' : undefined}><time className="dry-time">{serverTime(l.t_local)}</time><span className="dry-text">{serverTimes(tr(l.key, l.params, l.text))}</span>{l.guess && <span className="dry-guess" title={t('plan.dry.guess_why')}>{t('plan.dry.guess')}</span>}</li>)}</ol>}
+      {info && node.kind === 'target' && <p data-testid="insp-why-status">{t(`seq.insp.status_${info.status}`)}{info.start && info.end ? ` ${t('plan.list.window', { start: serverTime(info.start.t_local), end: serverTime(info.end.t_local) })}` : ''}</p>}
       <Issues issues={issues} testid="insp-why-issues" />
       {lines.length === 0 && !info && <p className="hint-text" data-testid="insp-why-none">{t('seq.insp.why_none')}</p>}
     </div>

@@ -120,7 +120,7 @@ export function ObjectCard({ a, status, close, toAim, readOnly = false, slots, l
       <div className="sky-card-scroll" data-testid="sky-card-scroll" ref={scrollRef}>
       <header className="sky-card-head">
         <div>
-          <h3>{o.name}</h3>
+          <h3 title={o.name}>{o.name}</h3>
           {common && <p className="sky-common">{common}</p>}
         </div>
         {listMenu && !readOnly && <button type="button" className="sky-x sky-more" onClick={() => setMenu((m) => !m)} aria-expanded={menu} aria-label={t('sky.card.more')} data-testid="sky-card-menu"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="3" cy="8" r="1.4" fill="currentColor" /><circle cx="8" cy="8" r="1.4" fill="currentColor" /><circle cx="13" cy="8" r="1.4" fill="currentColor" /></svg></button>}

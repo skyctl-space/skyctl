@@ -38,7 +38,7 @@ test('a button that is not built is not drawn, and Abort is there only while som
   const bar = page.getByTestId('runbar')
   for (const name of ['Park', 'Skip', 'Refocus']) await expect(bar.getByRole('button', { name: new RegExp(`^${name}`) })).toHaveCount(0)
   await expect(bar).not.toContainText('Coming soon')
-  // idle: Start the plan (greyed with its reason) and Stop motion; no Pause, no Abort
+  // idle: Start the night (greyed with its reason) and Stop motion; no Pause, no Abort
   await expect(bar.getByTestId('ds-abort')).toHaveCount(0)
   await expect(bar.getByTestId('ds-pause')).toHaveCount(0)
   await expect(bar.getByTestId('ds-stop-motion')).toBeEnabled()

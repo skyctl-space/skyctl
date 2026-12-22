@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ErrorLine } from '../../components/ui'
 import { t } from '../../i18n'
+import { serverTime } from '../../timeofday'
 import { goTo } from '../../shell/route'
 import { setSelection, useSelection } from '../../shell/selection'
 import type { PanelCtx } from '../../shell/types'
@@ -73,9 +74,9 @@ function InPlan({ doc, x, n, locked, why }: { doc: PlanDoc; x: PlanTargetDoc; n:
   return (
     <div className="plan-in" data-testid="plan-card-in">
       <p className="plan-in-head" data-testid="plan-card-position">{t('plan.card.target_of', { n, total: doc.form.targets.length, plan: doc.name })}{x.enabled === false ? ` ${t('plan.card.off')}` : ''}</p>
-      {info?.start && info.end && <p className="plan-in-when" data-testid="plan-card-window">{t('plan.list.window', { start: info.start.t_local, end: info.end.t_local })}</p>}
+      {info?.start && info.end && <p className="plan-in-when" data-testid="plan-card-window">{t('plan.list.window', { start: serverTime(info.start.t_local), end: serverTime(info.end.t_local) })}</p>}
       <div className="plan-blocks">
-        {(x.blocks ?? []).filter((b) => b.enabled !== false).map((b) => <span key={b.id} className="plan-block">{t('plan.list.block', { filter: b.filter, count: b.count, seconds: Number.isInteger(b.exposure_s) ? String(b.exposure_s) : String(Math.round(b.exposure_s * 100) / 100) })}</span>)}
+        {(x.blocks ?? []).filter((b) => b.enabled !== false).map((b) => <span key={b.id} className="plan-block">{t(b.filter ? 'plan.list.block' : 'plan.list.block_no_filter', { filter: b.filter, count: b.count, seconds: Number.isInteger(b.exposure_s) ? String(b.exposure_s) : String(Math.round(b.exposure_s * 100) / 100) })}</span>)}
       </div>
       <Issues issues={checkIssues(p.check, x.id)} testid="plan-card-issues" />
       <label className="plan-note">

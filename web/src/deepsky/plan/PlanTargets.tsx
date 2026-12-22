@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ErrorLine, ToneIcon } from '../../components/ui'
 import { t, tr } from '../../i18n'
+import { serverTime, serverTimes } from '../../timeofday'
 import { goTo } from '../../shell/route'
 import { focusMapSearch } from '../../sky/searchFocus'
 import { setSelection, useSelection } from '../../shell/selection'
@@ -28,7 +29,7 @@ export function Conflict() {
 }
 
 /** One check message in the box's words, in the language of the page (the server sends the key and the parameters). */
-export const issueText = (i: CheckIssue): string => tr(i.key, i.params, i.text)
+export const issueText = (i: CheckIssue): string => serverTimes(tr(i.key, i.params, i.text))
 export function Issues({ issues, testid }: { issues: CheckIssue[]; testid: string }) {
   if (!issues.length) return null
   return (
@@ -77,7 +78,7 @@ function Row({ x, n, total, locked: planLocked, imaging, prevLocked, selected, o
       <div className="plan-row-top">
         <button type="button" className="plan-pick" data-testid="plan-pick" onClick={pick}>
           <span className="plan-num" aria-hidden="true">{n}</span>
-          <span className="plan-name">{name}</span>
+          <span className="plan-name" title={name}>{name}</span>
           {off && <span className="plan-off">{t('plan.list.off')}</span>}
           {imaging && <span className="plan-imaging" data-testid="plan-imaging">{t('plan.row.imaging')}</span>}
         </button>
@@ -105,12 +106,12 @@ function Row({ x, n, total, locked: planLocked, imaging, prevLocked, selected, o
             placeholder={rule === 'when_up' ? t('plan.list.when_up') : t('plan.list.at_once')} aria-invalid={bad || undefined} aria-describedby={bad ? `plan-bad-${x.id}` : undefined}
             onBlur={(e) => commit(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />
         </label>
-        {info?.start && info.end && <span className="plan-window" data-testid="plan-window">{t('plan.list.window', { start: info.start.t_local, end: info.end.t_local })}</span>}
+        {info?.start && info.end && <span className="plan-window" data-testid="plan-window">{t('plan.list.window', { start: serverTime(info.start.t_local), end: serverTime(info.end.t_local) })}</span>}
       </div>
       {bad && <p className="err" id={`plan-bad-${x.id}`} role="alert">{t('plan.list.bad_time')}</p>}
       {held && <p className="hint-text" data-why="" data-testid="plan-row-why">{held}</p>}
       <div className="plan-blocks" data-testid="plan-blocks">
-        {(x.blocks ?? []).filter((b) => b.enabled !== false).map((b) => <span key={b.id} className="plan-block">{t('plan.list.block', { filter: b.filter, count: b.count, seconds: num(b.exposure_s) })}</span>)}
+        {(x.blocks ?? []).filter((b) => b.enabled !== false).map((b) => <span key={b.id} className="plan-block">{t(b.filter ? 'plan.list.block' : 'plan.list.block_no_filter', { filter: b.filter, count: b.count, seconds: num(b.exposure_s) })}</span>)}
       </div>
     </li>
   )

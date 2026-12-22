@@ -584,7 +584,7 @@ export function GoToSun({ status, disabled, openMore }: { status: Status; disabl
               {bodies.map((b) => <option key={b.id} value={b.id}>{label(b)}</option>)}
             </select>
           )}
-          <button type="button" className="wide primary" disabled={disabled || !status.site || below || noTarget} aria-describedby={!status.site ? 'why-goto-site' : noTarget ? 'why-goto-pick' : below ? 'why-goto-below' : undefined} title={below ? t('aimtab.planet_is_below_the_horizon', { planet: planet ? planet.name : t('aimtab.the_sun_2') }) : undefined} onClick={() => setAsk(true)}>{t('aimtab.go_to')}{' '}{noTarget ? '…' : planet ? planet.name : t('aimtab.sun')}</button>
+          <button type="button" className="wide primary" disabled={disabled || !status.site || below || noTarget} aria-describedby={!status.site ? 'why-goto-site' : noTarget ? 'why-goto-pick' : below ? 'why-goto-below' : undefined} title={below ? t('aimtab.planet_is_below_the_horizon', { planet: planet ? planet.name : t('aimtab.the_sun_2') }) : undefined} onClick={() => setAsk(true)}>{noTarget ? `${t('aimtab.go_to')} …` : planet ? `${t('aimtab.go_to')} ${planet.name}` : t('aimtab.go_to_sun')}</button>
           {noTarget && !!status.site && <div className="gate-why hint-text" id="why-goto-pick" role="note">{t('aimtab.choose_the_moon_or_a')}</div>}
           {!status.site && (
             <div className="needs" role="note" id="why-goto-site">
@@ -593,7 +593,7 @@ export function GoToSun({ status, disabled, openMore }: { status: Status; disabl
           )}
         </>
       ) : (
-        <div className="confirm" role="alertdialog" aria-label={t('aimtab.go_to_name', { name })}>
+        <div className="confirm" role="alertdialog" aria-label={planet || noTarget ? t('aimtab.go_to_name', { name }) : t('aimtab.go_to_the_sun')}>
           <p>{t('aimtab.go_to_sends_the_pi_2', { name })}{' '}{t(planet ? (planet.id === 'moon' ? 'aimtab.rate_lunar' : 'aimtab.rate_sidereal') : 'aimtab.rate_solar')}{t('aimtab.tracking_make_sure_the_telescope')}{planet ? t('aimtab.the_position_is_good_to') : ''}</p>
           {!planet && <p className="warn" data-testid="solar-filter-warning">{t('aimtab.check_the_solar_filter')}</p>}
           {mountClockDiffers && <p className="warn">{t('aimtab.the_mount_s_mountclockdiffers_differs', { mountClockDiffers })}</p>}
@@ -601,7 +601,7 @@ export function GoToSun({ status, disabled, openMore }: { status: Status; disabl
           {clockBad && <p className="warn">{t('aimtab.the_pi_s_clock_is')}</p>}
           <div className="btnrow tight">
             <button type="button" className="grow" onClick={() => setAsk(false)}>{t('aimtab.cancel')}</button>
-            <button type="button" className="danger grow" disabled={busy} onClick={go}>{t('aimtab.go_to_name', { name: planet ? planet.name : t('aimtab.sun') })}</button>
+            <button type="button" className="danger grow" disabled={busy} onClick={go}>{planet ? t('aimtab.go_to_name', { name: planet.name }) : t('aimtab.go_to_sun')}</button>
           </div>
         </div>
       )}
@@ -645,7 +645,7 @@ function GoToLauncher({ status, parked }: { status: Status; parked: boolean }) {
           <button type="button" className="danger" onClick={() => run(() => api('POST', '/mount/stop'))}>{t('aimtab.stop')}</button>
         </div>
       ) : (
-        <button type="button" className="wide primary" data-testid="goto-launch-btn" aria-expanded={open} disabled={!!reason} aria-describedby={reason ? 'why-goto-launch' : undefined} onClick={() => openCard('goto')}>{t('aimtab.go_to_name_2', { name })}</button>
+        <button type="button" className="wide primary" data-testid="goto-launch-btn" aria-expanded={open} disabled={!!reason} aria-describedby={reason ? 'why-goto-launch' : undefined} onClick={() => openCard('goto')}>{id === 'sun' ? t('aimtab.go_to_the_sun_2') : t('aimtab.go_to_name_2', { name })}</button>
       )}
       {!g && reason && <div className="gate-why hint-text" id="why-goto-launch" role="note">{reason}</div>}
       {!g && !reason && alt != null && <div className="hint-text">{name[0].toUpperCase() + name.slice(1)} {below ? t('aimtab.is_below_the_horizon') : t('aimtab.is_alt_up', { alt: alt.toFixed(0) })}</div>}

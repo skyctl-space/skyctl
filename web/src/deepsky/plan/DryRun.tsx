@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { useStatus } from '../../api'
 import { t, tr } from '../../i18n'
+import { serverTime, serverTimes } from '../../timeofday'
 import type { PanelCtx } from '../../shell/types'
 import { refreshCheck, startPlans, useCheck, usePlans, type CheckDoc, type DryLine } from './api'
 import { Menu } from './Menu'
@@ -18,8 +19,8 @@ const hm = (s: number) => ({ hours: String(Math.floor(s / 3600)), minutes: Strin
 function Line({ l }: { l: DryLine }) {
   return (
     <li data-testid="dry-line" data-kind={l.kind} data-guess={l.guess ? '' : undefined}>
-      <time className="dry-time">{l.t_local}</time>
-      <span className="dry-text">{tr(l.key, l.params, l.text)}</span>
+      <time className="dry-time">{serverTime(l.t_local)}</time>
+      <span className="dry-text">{serverTimes(tr(l.key, l.params, l.text))}</span>
       {l.guess && <span className="dry-guess" data-testid="dry-guess" title={t('plan.dry.guess_why')}>{t('plan.dry.guess')}</span>}
     </li>
   )
@@ -43,7 +44,7 @@ export function DryRunBody({ recording }: { recording: boolean }) {
   return (
     <div className="dry-run" data-testid="dry-run" data-check={check.sky_checked ? 'sky' : 'structure'} data-blocking={check.blocking.length ? '' : undefined}>
       <p className="dry-night" data-testid="dry-night">
-        {check.dark ? t('plan.dry.night_dark', { night: check.night ?? '', start: check.dark.start.t_local, end: check.dark.end.t_local }) : t('plan.dry.night', { night: check.night ?? p.doc.night ?? t('plan.bar.tonight') })}
+        {check.dark ? t('plan.dry.night_dark', { night: check.night ?? '', start: serverTime(check.dark.start.t_local), end: serverTime(check.dark.end.t_local) }) : t('plan.dry.night', { night: check.night ?? p.doc.night ?? t('plan.bar.tonight') })}
       </p>
       {check.blocking.length > 0 && (
         <div className="dry-block" data-testid="dry-blocking">
@@ -76,6 +77,13 @@ export function DryRun({ c }: { c: PanelCtx }) {
   return <DryRunBody recording={recording} />
 }
 
+/** One count in two words: *2 blocking, 1 warning* (what stops Start, what only deserves a look). */
+function chipCount(check: CheckDoc): string {
+  const b = check.blocking.length, w = check.warnings.length
+  if (b === 0) return t('seq.night.warnings', { count: w })
+  return w === 0 ? t('plan.dry.chip_blocking', { count: b }) : t('plan.dry.chip_mixed', { blocking: b, count: w })
+}
+
 /** Plan's toolbar chip: *Dry run* with the count of what needs a look (blocking errors and warnings); it opens the same dry run in a pop-over. A read only view, so a phone has it too. */
 export function DryRunChip() {
   const { status } = useStatus()
@@ -85,7 +93,7 @@ export function DryRunChip() {
   const n = check ? check.blocking.length + check.warnings.length : 0
   const blocking = !!check && check.blocking.length > 0
   return (
-    <Menu label={t('plan.dry.chip_label', { count: n })} testid="dry-chip" className="dry-chip" text={check ? <span className="dry-chip-n" data-testid="dry-chip-count" data-blocking={blocking ? '' : undefined}>{t('seq.night.warnings', { count: n })}</span> : t('plan.dry.chip')}>
+    <Menu width={448} label={t('plan.dry.chip_label', { count: n })} testid="dry-chip" className="dry-chip" text={check ? <span className="dry-chip-n" data-testid="dry-chip-count" data-blocking={blocking ? '' : undefined}>{chipCount(check)}</span> : t('plan.dry.chip')}>
       {() => (p.doc ? <div className="dry-pop"><DryRunBody recording={recording} /></div> : <p className="hint-text" data-testid="dry-none">{t('plan.dry.none')}</p>)}
     </Menu>
   )

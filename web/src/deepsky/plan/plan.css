@@ -76,7 +76,7 @@
 .ws-tools .dry-chip { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: var(--hit); }
 .dry-chip-n { min-width: 1.4em; text-align: center; padding: 0 6px; border-radius: 999px; border: 1px solid var(--warn); color: var(--warn); font-size: var(--font-small); }
 .dry-chip-n[data-blocking] { border-color: var(--bad); color: var(--bad); }
-.plan-pop:has(.dry-pop) { left: 4px !important; width: min(28rem, calc(100vw - 8px)); max-width: none; }
+.plan-pop:has(.dry-pop) { width: min(28rem, calc(100vw - 8px)); max-width: none; }
 .plan-pop .dry-run .btnrow button { justify-content: center; }
 
 /* Start of the plan and the run's state (U5) */

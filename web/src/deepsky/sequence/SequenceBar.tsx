@@ -17,6 +17,7 @@ export function SequenceBar() {
     <>
       <button type="button" data-testid="seq-save" disabled aria-describedby="seq-bar-saved">{t('deepsky.tool_save')}</button>
       <span id="seq-bar-saved" className="hint-text seq-bar-saved" data-testid="seq-bar-saved" data-why="">{h.saved ? t('seq.bar.saved', { rev: h.saved.rev }) : t('seq.bar.no_plan')}</span>
+      {h.saved && <span className="hint-text seq-bar-saved-short" aria-hidden="true">{t('seq.bar.saved_short', { rev: h.saved.rev })}</span>}
       <button type="button" data-testid="seq-undo" disabled={!h.undo.enabled || h.busy} aria-describedby={!h.undo.enabled ? 'seq-bar-why' : undefined} onClick={() => void go(undoEdit)}>{t('deepsky.tool_undo')}</button>
       <button type="button" data-testid="seq-redo" disabled={!h.redo.enabled || h.busy} aria-describedby={!h.redo.enabled ? 'seq-bar-why' : undefined} onClick={() => void go(redoEdit)}>{t('deepsky.tool_redo')}</button>
       <DryRunChip />
