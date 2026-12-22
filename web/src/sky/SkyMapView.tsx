@@ -5,7 +5,7 @@ import type { Status } from '../api'
 import { t } from '../i18n'
 import { LayersSheet } from './Layers'
 import { Covered, fieldRect, layerChanges } from './mapLogic'
-import { MapApi, MapList, MapState, SkyMap } from './SkyMap'
+import { MapApi, MapList, MapMarker, MapState, SkyMap } from './SkyMap'
 import { TimeBar } from './TimeBar'
 import { VIEWS, ViewId, viewDefs, viewLayers } from './views'
 import { useSlowMode } from './jitProbe'
@@ -67,6 +67,9 @@ export interface SkyMapViewProps {
   recording?: boolean
   /** the plan's targets (only a view whose profile draws them uses it) */
   list?: MapList | null
+  /** the plan's targets as target markers (only a view whose profile draws them uses it), and a tap on one */
+  markers?: MapMarker[] | null
+  onMarker?: (id: string) => void
   /** the Frame tab's draft angle: the field is drawn at it */
   fieldAngle?: number | null
 }
@@ -74,7 +77,7 @@ export interface SkyMapViewProps {
 /** Where the guide explains slow mode (docs/guide/sky.md). */
 export const SLOW_HELP_URL = 'https://github.com/skyctl-space/skyctl/blob/main/docs/guide/sky.md#slow-mode'
 
-export function SkyMapView({ view, status, theme, selectedId, onSelect, covered, layerStore, layersOpen, onLayersOpen, layersSlot, layersInSlot, hideTools, phone, recording, list, fieldAngle }: SkyMapViewProps) {
+export function SkyMapView({ view, status, theme, selectedId, onSelect, covered, layerStore, layersOpen, onLayersOpen, layersSlot, layersInSlot, hideTools, phone, recording, list, markers, onMarker, fieldAngle }: SkyMapViewProps) {
   const profile = VIEWS[view]
   const mapApi = useRef<MapApi | null>(null)
   const [mapState, setMapState] = useState<MapState>('loading')
@@ -110,7 +113,7 @@ export function SkyMapView({ view, status, theme, selectedId, onSelect, covered,
   return (
     <>
       <SkyMap status={status} theme={theme} selectedId={selectedId} covered={covered} layers={viewLayers(view, choice, slowMode, starOffset)} timeOffset={timeOffset} onFramed={setFramed} apiRef={mapApi}
-        onSuggest={suggest} onState={setMapState} onWidth={widthBus.emit} start={profile.start === 'framing' ? 'framing' : 'selected'} list={profile.planList ? list : null} fieldAngle={fieldAngle} slow={slow} />
+        onSuggest={suggest} onState={setMapState} onWidth={widthBus.emit} start={profile.start === 'framing' ? 'framing' : 'selected'} list={profile.planList ? list : null} markers={profile.planList ? markers : null} onMarker={onMarker} fieldAngle={fieldAngle} slow={slow} />
       {slow && !slowShut && (
         <div className="sky-slow-chip" role="status" data-testid="sky-slow-chip">
           <span>{setting === 'always' ? t('sky.map.slow_chip_chosen') : t('sky.map.slow_chip')}</span>

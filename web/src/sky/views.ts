@@ -22,13 +22,13 @@ export interface ViewProfile {
   waitsChip: boolean
   /** the map's actions need a tablet or a laptop: on a phone it selects, zooms and has Layers, nothing else */
   readOnlyOnPhone: boolean
-  /** the plan's targets are drawn as numbered marks in plan order with the path between them (skyview's `observation_list`) */
+  /** the plan's targets are drawn as target markers (skyview's `setMarkers`): numbered in plan order, by state; the observation list's own rings stay off so a target is not drawn twice */
   planList: boolean
 }
 
 export const VIEWS: Record<ViewId, ViewProfile> = {
   sheet: { layers: {}, timeBar: true, frameButton: true, framePressed: false, start: 'selected', moveFrame: 'never', tapSelects: true, waitsChip: false, readOnlyOnPhone: false, planList: false },
-  plan: { layers: { observation_list: true }, timeBar: true, frameButton: true, framePressed: false, start: 'selected', moveFrame: 'never', tapSelects: true, waitsChip: true, readOnlyOnPhone: true, planList: true },
+  plan: { layers: { observation_list: false }, timeBar: true, frameButton: true, framePressed: false, start: 'selected', moveFrame: 'never', tapSelects: true, waitsChip: true, readOnlyOnPhone: true, planList: true },
   frame: { layers: { fov_compass: true, constellation_lines: false, constellation_names: false }, timeBar: true, frameButton: true, framePressed: true, start: 'framing', moveFrame: 'with_numbers', tapSelects: true, waitsChip: true, readOnlyOnPhone: true, planList: false },
   // the picker (K6): the map and its search over the Night; a tap or a result only chooses, nothing is added until the person says so; no Frame button, no drag, nothing of the plan drawn
   pick: { layers: { observation_list: false }, timeBar: true, frameButton: false, framePressed: false, start: 'selected', moveFrame: 'never', tapSelects: true, waitsChip: true, readOnlyOnPhone: false, planList: false },

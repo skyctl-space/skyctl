@@ -8,10 +8,11 @@ import { useCard } from '../sky/skyCard'
 import { TargetCard } from './plan/TargetCard'
 import { PlanTargets } from './plan/PlanTargets'
 import { FrameTab } from './plan/FrameTab'
-import { useRunSync } from './plan/run'
+import { activeRun, endedRun, useRunSync } from './plan/run'
+import { planMarkers } from './plan/markers'
 import { NOTHING, type Covered } from '../sky/mapLogic'
 import type { MapList } from '../sky/SkyMap'
-import { startPlans, usePlans } from './plan/api'
+import { selectTarget, startPlans, useCheck, usePlans } from './plan/api'
 import { MapSearch } from './MapSearch'
 import { layerSettingKey, type ViewId } from '../sky/views'
 
@@ -68,6 +69,12 @@ function MapBody({ view, c }: { view: ViewId; c: Parameters<NonNullable<PanelSpe
     const own = targets.filter((x) => x.object.id.startsWith('user:') && typeof x.object.ra_deg === 'number' && typeof x.object.dec_deg === 'number').map((x) => ({ id: x.object.id, name: x.object.name, ra_deg: x.object.ra_deg as number, dec_deg: x.object.dec_deg as number }))
     return { ids: targets.map((x) => x.object.id), path: true, next: null, own }
   }, [view, targets])
+  // the same targets as markers: numbered in plan order, their state from the run and the check, the selected one with brackets; a tap on one is the row's own pick
+  const check = useCheck(recording)
+  const run = activeRun(c.status) ?? endedRun(c.status)
+  const markers = useMemo(() => (view !== 'plan' || !targets ? null : planMarkers(targets, { run: run && run.plan_id === plans.doc?.id ? run : null, check: check && check.plan_id === plans.doc?.id ? check : null, selectedObject: selected })),
+    [view, targets, run, check, plans.doc?.id, selected])
+  const markerTap = (id: string) => { const x = targets?.find((y) => y.id === id); if (x) { selectTarget(x.id); select(x.object.id) } }
   // the rail (ADR 0084): docked when the PANEL (not the window) is wide enough, otherwise a sheet inside the panel; Sequence has none
   const outer = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState<number | null>(null)
@@ -125,7 +132,7 @@ function MapBody({ view, c }: { view: ViewId; c: Parameters<NonNullable<PanelSpe
     <div className="ds-panelbox" ref={outer} data-rail={rail ?? 'none'} data-testid="ds-panelbox">
     <div className="ds-map" ref={wrap} data-view={view} data-search="" data-testid={`ds-map-${view}`} style={{ ['--sky-cov-t' as string]: '0px', ['--sky-cov-b' as string]: `${covered.bottom}px`, ['--sky-cov-r' as string]: '0px' }}>
       <SkyMapView view={view} status={c.status} theme={theme} selectedId={selected} onSelect={select} covered={covered} layerStore={layerStore}
-        layersOpen={layersOpen} onLayersOpen={setLayersOpen} phone={c.phone} recording={recording} list={list} fieldAngle={tab === 'frame' && rail ? (draft ?? plannedAngle) : null} />
+        layersOpen={layersOpen} onLayersOpen={setLayersOpen} phone={c.phone} recording={recording} list={list} markers={markers} onMarker={markerTap} fieldAngle={tab === 'frame' && rail ? (draft ?? plannedAngle) : null} />
       <MapSearch status={c.status} phone={c.phone} select={select} />
       {rail === 'sheet' && (
         <div className="ds-sheet" ref={sheetBox} data-h={level} data-testid="ds-sheet">

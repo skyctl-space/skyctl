@@ -39,6 +39,7 @@ interface SkyViewEl extends HTMLElement {
   clearFrame(): void
   setUserObjects(list: { id: string; name: string; ra_deg: number; dec_deg: number }[]): void
   setList(list: { ids: string[]; path?: boolean; next?: number | null }): void
+  setMarkers(list: { id: string; object?: string; label?: string; state?: 'planned' | 'running' | 'done' | 'skipped'; selected?: boolean }[]): void
 }
 interface SkyViewClass { coordsReady?: () => Promise<void>; scrubOffset?: (pos: number) => number; scrubPosition?: (s: number) => number }
 export interface PackInfo { notice: string; pack_version: string; sources: { id: string; name: string; spdx: string; attribution: string; url: string; non_commercial: boolean }[] }
@@ -58,6 +59,9 @@ export interface MapApi {
 /** The plan's targets on the map: host ids in plan order, the path between them, the one that is next; `own` are the person's own objects among them (the map knows no `user:` id until it is told where it is). */
 export interface MapList { ids: string[]; path: boolean; next: number | null; own: { id: string; name: string; ra_deg: number; dec_deg: number }[] }
 
+/** A target marker of the plan (skyview `setMarkers`): `id` is the plan target's own id, `object` the host id the map looks up. */
+export interface MapMarker { id: string; object: string; label: string; state: 'planned' | 'running' | 'done' | 'skipped'; selected?: boolean }
+
 export type MapState = 'loading' | 'ready' | 'failed'
 const MIN_FOV = 0.5, MAX_FOV = 180
 
@@ -66,7 +70,7 @@ const withField = (l: Record<string, boolean | number | null>, has: boolean) => 
 
 const safe = <T,>(f: () => T): T | undefined => { try { return f() } catch (e) { console.warn('sky map:', (e as Error)?.message ?? e); return undefined } }
 
-export function SkyMap({ status, theme, selectedId, covered, layers, timeOffset, apiRef, onSuggest, onState, onWidth, onFramed, start = 'selected', list, fieldAngle, slow = false }: {
+export function SkyMap({ status, theme, selectedId, covered, layers, timeOffset, apiRef, onSuggest, onState, onWidth, onFramed, start = 'selected', list, markers, onMarker, fieldAngle, slow = false }: {
   status: Status | null
   /** the app's theme (`data-theme`) */
   theme: string
@@ -86,6 +90,9 @@ export function SkyMap({ status, theme, selectedId, covered, layers, timeOffset,
   start?: 'selected' | 'framing'
   /** the plan's targets, numbered, with the path (view `plan`) */
   list?: MapList | null
+  /** the plan's targets as target markers: numbered, by state, the selected one with brackets; a tap on one is `onMarker(id)` (the host decides what it means) */
+  markers?: MapMarker[] | null
+  onMarker?: (id: string) => void
   /** the sky angle of a framing being drafted: the field is drawn at it (the Frame tab) */
   fieldAngle?: number | null
   /** slow mode is on (Safari without its JIT): the draws are capped (hostKnobs) */
@@ -96,8 +103,8 @@ export function SkyMap({ status, theme, selectedId, covered, layers, timeOffset,
   const [state, setState] = useState<MapState>('loading')
   const [attempt, setAttempt] = useState(0)
   countRender('SkyMap')
-  const latest = useRef({ status, covered, selectedId, layers, timeOffset, onSuggest, onWidth, onFramed, start, slow })
-  latest.current = { status, covered, selectedId, layers, timeOffset, onSuggest, onWidth, onFramed, start, slow }
+  const latest = useRef({ status, covered, selectedId, layers, timeOffset, onSuggest, onMarker, onWidth, onFramed, start, slow })
+  latest.current = { status, covered, selectedId, layers, timeOffset, onSuggest, onMarker, onWidth, onFramed, start, slow }
   const deepBase = useRef<string | null>(null)
   const framed = useRef(false)
   const timed = useRef(false) // the component has a time of its own set (the slider is off the present)
@@ -187,6 +194,7 @@ export function SkyMap({ status, theme, selectedId, covered, layers, timeOffset,
       applyKnobs(el, hostKnobs(window.matchMedia('(max-width: 700px)').matches, latest.current.slow))
       el.setAttribute('density', window.matchMedia('(max-width: 700px)').matches ? '1.3' : '1')
       el.addEventListener('sky-tap', ((e: CustomEvent) => { const id = suggestion(e.detail); if (id) latest.current.onSuggest(id) }) as EventListener)
+      el.addEventListener('sky-marker', ((e: CustomEvent) => { const id = e.detail?.id; if (typeof id === 'string') latest.current.onMarker?.(id) }) as EventListener)
       el.addEventListener('sky-view', ((e: CustomEvent) => { const f = Number(e.detail?.fov_deg); if (Number.isFinite(f)) latest.current.onWidth?.(f) }) as EventListener)
       const packed = new Promise<void>((ok, no) => { el.addEventListener('sky-pack', () => ok(), { once: true }); el.addEventListener('sky-pack-error', () => no(new Error('pack')), { once: true }) })
       el.setAttribute('pack-base', at.pack) // the box's own data, read through dataSource above (never a URL from data)
@@ -342,13 +350,21 @@ export function SkyMap({ status, theme, selectedId, covered, layers, timeOffset,
   // the panel changed height (a card opened, the handle was used): the selected object goes to the middle of what still shows
   useEffect(() => { if (state === 'ready' && latest.current.selectedId) centreOn(latest.current.selectedId) }, [state, covered.top, covered.bottom, covered.right, centreOn])
 
-  // the plan's targets: numbered marks in plan order and the path (the component keeps nothing: it is told again when the list changes)
+  // the plan's own objects are told to the component (the markers name them by id); the numbers and states are the markers' (below), not the observation list's
   const listKey = list ? JSON.stringify([list.ids, list.path, list.next, list.own]) : ''
   useEffect(() => {
     const el = elRef.current
     if (state !== 'ready' || !el || !list) return
-    safe(() => { el.setUserObjects(list.own); el.setList({ ids: list.ids, path: list.path, next: list.next }) })
+    safe(() => { el.setUserObjects(list.own) })
   }, [state, listKey]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // the plan's targets as markers (numbered, by state): the component keeps what it was told, so a change is told again; `[]` clears them
+  const markersKey = markers ? JSON.stringify(markers) : ''
+  useEffect(() => {
+    const el = elRef.current
+    if (state !== 'ready' || !el || !markers) return
+    safe(() => { el.setMarkers(markers) })
+  }, [state, markersKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // slow mode comes and goes after the map started (the probe takes a moment, the person can switch it)
   useEffect(() => { const el = elRef.current; if (state === 'ready' && el) applyKnobs(el, hostKnobs(window.matchMedia('(max-width: 700px)').matches, slow)) }, [state, slow])
@@ -358,7 +374,7 @@ export function SkyMap({ status, theme, selectedId, covered, layers, timeOffset,
   useEffect(() => { const el = elRef.current; if (state === 'ready' && el) safe(() => { el.layers = withField(layers, !!fieldRect(latest.current.status)) }) }, [state, layersKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className="sky-map" data-testid="sky-map" data-state={state} data-list={state === 'ready' && list ? list.ids.join(' ') : undefined}>
+    <div className="sky-map" data-testid="sky-map" data-state={state} data-list={state === 'ready' && list ? list.ids.join(' ') : undefined} data-markers={state === 'ready' && markers ? JSON.stringify(markers.map((m) => [m.label, m.state, !!m.selected])) : undefined}>
       <div className="sky-map-host" ref={host} />
       {state === 'loading' && <div className="sky-map-note" role="status" data-testid="sky-map-loading"><i className="sky-map-bar" aria-hidden="true" /><span>{t('sky.map.loading')}</span></div>}
       {state === 'failed' && (
