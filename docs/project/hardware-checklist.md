@@ -13,7 +13,7 @@ Everything below was built and tested on the simulators; each item needs the rea
 ## A night by hand (Still mode, Go to a catalogue object, FITS sequence)
 
 - [ ] Profile Other, Still mode, *Go to* a catalogue object, then a FITS sequence of a few frames at 10 to 60 s: the day folder is named for the object (`M-31_<camera>_<setup>`), and a frame's header (open it in Siril, PixInsight or `fitsheader`) has `OBJECT`, `IMAGETYP`, `OFFSET`, `XBINNING`, `XPIXSZ`, `FOCALLEN`, `RA`, `DEC`, `OBJCTRA`, `OBJCTDEC` (the mount's own epoch: compare with the object), and with a focuser `FOCUSPOS` and `FOCUSTEM`. The stacking tool sorts the frames as Lights.
-- [ ] Video to Still and back on the real camera (ASI533MC) while the stream runs or a long exposure is in flight: no error notice, the camera idle between, the new mode running; with the tracker or guiding on, Still is greyed with its reason and "Stop tracking and switch to Still" does it (tested on simulators only).
+- [ ] Video to Still and back on the real camera (ASI533MC) while the stream runs or a long exposure is in flight: no error notice, the camera idle between, the new mode running; with the tracker or guiding on, pressing Still asks first ("Switch to Still" stops them, "Keep Video" changes nothing) (tested on simulators only).
 - [ ] The Still presets of 2, 3, 5 and 10 minutes: the camera takes them (an ASI to 2000 s; say which other makes refuse), the progress bar and Expose behave over minutes, and a sequence from Still mode runs.
 
 ## Binning
