@@ -45,3 +45,17 @@ Since 0.27 the repository lists `skyctl` only. The packages of the old name (`ru
 ## Rotating the key
 
 Generate a new key, replace the two secrets, run *Apt repository*, and on each Pi replace `/usr/share/keyrings/skyctl-archive-keyring.gpg` with the new public key.
+
+## Where the apt files are published (`APT_PUBLISH`)
+
+The *Site* workflow reads four repository variables and one secret; with none set it behaves as it always did (the apt files inside this repository's own Pages site).
+
+| Name | Meaning | Default |
+|---|---|---|
+| `APT_PUBLISH` (variable) | `pages`: the apt files stay inside this repository's own Pages site. `both`: also pushed to their own repository. `repo`: only there (the manual's site no longer carries `dists/`, `pool/` or the key) | `pages` |
+| `APT_TARGET_REPO` (variable) | the repository that serves the apt files | `skyctl-space/skyctl-apt` |
+| `APT_TARGET_BRANCH` (variable) | its Pages branch | `main` |
+| `APT_DOMAIN` (variable) | written to its `CNAME` file and on the index page | `apt.skyctl.app` |
+| `APT_REPO_TOKEN` (secret) | a token with write access to that one repository (a fine-grained token, contents: write) | none |
+
+The push is one orphan commit, forced over the last (the history of the packages would only grow; the repository holds about 410 MB, the Pages limit is 1 GB).
