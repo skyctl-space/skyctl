@@ -1279,10 +1279,14 @@ async fn camera_expose(s: State<AppState>) -> Res {
     run(s, Command::Expose).await
 }
 
-async fn storage_get(State(st): State<AppState>) -> Json<Value> {
-    let s = st.storage.clone();
-    let v = tokio::task::spawn_blocking(move || json!({ "current": s.info(), "candidates": s.candidates() })).await.unwrap_or_default();
-    Json(v)
+async fn storage_get(State(st): State<AppState>) -> Response {
+    // the folder's size is counted in the background and only while nothing is recorded; the answer never waits for the drive for more than 1.5 s
+    let rx = st.engine.status.clone();
+    st.storage.refresh_folder_used(move || rx.borrow().capture.state != "idle");
+    match st.storage.snapshot(std::time::Duration::from_millis(1500), |s| json!({ "current": s.info(), "candidates": s.candidates() })).await {
+        Some(v) => Json(v).into_response(),
+        None => (StatusCode::SERVICE_UNAVAILABLE, Json(json!({ "error": "the drive did not answer yet" }))).into_response(),
+    }
 }
 
 #[derive(Deserialize)]

@@ -6148,5 +6148,7 @@
   "recordtab.cell_saved_stack_frames": "el apilado y los fotogramas conservados",
   "recordtab.cell_saved_video_stack": "vídeo y apilado",
   "recordtab.group_video": "Vídeo (fotogramas en bruto)",
-  "recordtab.group_stack": "Apilado"
+  "recordtab.group_stack": "Apilado",
+  "api.read_no_answer": "La Pi no respondió. Comprueba que está encendida y en la misma red; una grabación en curso no depende de esta pantalla.",
+  "storage.updated_ago": "Actualizado hace {seconds} s: el disco está ocupado escribiendo, las cifras son las últimas leídas."
 }

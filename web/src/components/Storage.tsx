@@ -1,22 +1,39 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, Status, StorageInfo, reportError } from '../api'
 import { ErrorLine, Field, Switch, useAction } from './ui'
 import { t as tx, rich } from '../i18n'
 
 export const gb = (b: number | null) => (b == null ? '?' : b >= 1e12 ? tx('storage.b_tb', { b: (b / 1e12).toFixed(2) }) : tx('storage.b_gb', { b: (b / 1e9).toFixed(b >= 1e10 ? 0 : 1) }))
 
-export interface StorageData { current: StorageInfo; candidates: StorageInfo[] }
+export interface StorageData { current: StorageInfo; candidates: StorageInfo[]; /** the server's answer is older than a moment (the drive is busy writing) */ stale?: boolean; age_s?: number }
 
 /** Current storage location and candidate drives, refreshed every few seconds while mounted. */
 export function useStorage() {
   const [data, setData] = useState<StorageData | null>(null)
-  const load = () => api<StorageData>('GET', '/storage').then(setData).catch((e) => reportError(e, tx('storage.reading_the_storage_state')))
+  // how old what is shown is, in seconds: the server's own age when it answers from its last reading, the time since the last answer when it does not
+  const [behind, setBehind] = useState(0)
+  const lastOk = useRef(0)
+  const failures = useRef(0)
+  const serverAge = useRef(0)
+  const load = () => api<StorageData>('GET', '/storage').then((d) => {
+    lastOk.current = Date.now()
+    failures.current = 0
+    serverAge.current = d.stale ? (d.age_s ?? 0) : 0
+    setData(d)
+    setBehind(Math.round(serverAge.current))
+  }).catch((e) => {
+    // while a recording saturates the drive the answer can be late: what was read last stays on the screen with its age, and only a
+    // box that stays silent for a while (or never answered) is an error
+    failures.current += 1
+    if (lastOk.current) setBehind(Math.round(serverAge.current + (Date.now() - lastOk.current) / 1000))
+    if (!lastOk.current || failures.current >= 5) reportError(e, tx('storage.reading_the_storage_state'))
+  })
   useEffect(() => {
     load()
     const t = window.setInterval(load, 4000)
     return () => window.clearInterval(t)
   }, [])
-  return { data, load }
+  return { data, load, behind }
 }
 
 function recordingMinutes(cur: StorageInfo, status: Status | null) {
@@ -86,7 +103,7 @@ export function StorageLine({ status, onChange }: { status: Status | null; onCha
 
 /** Where captures are written: pick a USB drive, see free space and recording time left. */
 export function StorageSettings({ status, deepSky }: { status: Status | null; /** the deep-sky screen counts frames of the current exposure, not minutes of video at the live view's rate */ deepSky?: boolean }) {
-  const { data, load } = useStorage()
+  const { data, load, behind } = useStorage()
   const [sel, setSel] = useState('')
   const [folder, setFolder] = useState('')
   const { err, run } = useAction()
@@ -113,6 +130,7 @@ export function StorageSettings({ status, deepSky }: { status: Status | null; /*
         <>
           <progress max={1} value={used} aria-label={tx('storage.used')} />
           {cur.folder_used != null && <div className="hint-text">{tx('storage.this_folder_holds_folder_used', { folder_used: gb(cur.folder_used) })}</div>}
+          {behind >= 10 && <div className="hint-text" data-testid="storage-age" role="status">{tx('storage.updated_ago', { seconds: behind })}</div>}
           <div className="hint-text">{tx('storage.free_free_of_total', { free: gb(cur.free), total: gb(cur.total) })}{cur.fstype ? ` · ${cur.fstype}` : ''}{minutes != null ? ` · ≈ ${minutes >= 120 ? `${(minutes / 60).toFixed(1)} h` : tx('storage.minutes_min', { minutes: minutes.toFixed(0) })} of recording at ${cam!.fps.toFixed(0)} fps` : ''}</div>
           {left && <div className="hint-text" data-testid="storage-frames-left">{tx('storage.frames_left', { count: left.frames, exposure: left.exposure, duration: left.duration })}</div>}
         </>
