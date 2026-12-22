@@ -62,7 +62,7 @@
       "id": "cameras-from-several-makers",
       "group": "connect",
       "name": "Cameras from several makers",
-      "benefit": "Use the camera you own: ZWO ASI, Player One, ToupTek and QHY cameras are supported.",
+      "benefit": "Use the camera you own: we integrate the latest SDK of ZWO, Player One, ToupTek and QHY. If your camera does not work, open a bug on GitHub.",
       "hook": "Each driver is a trait in the core crate; the screen draws whatever controls the driver reports.",
       "docs": [
         "docs/reference/hardware.md",
@@ -74,7 +74,7 @@
       "id": "mounts-from-several-families",
       "group": "connect",
       "name": "Mounts from several families",
-      "benefit": "ZWO, iOptron and Sky-Watcher mounts and OnStep controllers are supported from the same screen.",
+      "benefit": "ZWO, iOptron and Sky-Watcher mounts and OnStep controllers are driven from the same screen. If yours does not work, open a bug on GitHub.",
       "hook": "One Mount trait; a serial protocol per family, each tested against a mock port.",
       "docs": [
         "docs/guide/aim.md#connect-the-mount",
@@ -205,7 +205,7 @@
       "id": "vendor-libraries-in-the-package",
       "group": "connect",
       "name": "Vendor libraries in the package",
-      "benefit": "Nothing else to install for a ZWO, Player One, ToupTek or QHY device.",
+      "benefit": "Nothing else to install for the cameras of ZWO, Player One, ToupTek and QHY: their libraries come in the package.",
       "hook": "Private copies beside the program, listed with checksums in a manifest.",
       "docs": [
         "docs/adr/0043-bundle-zwo-sdk-libraries.md",
@@ -471,18 +471,17 @@
       "id": "automatic-meridian-flip",
       "group": "aim",
       "name": "Automatic meridian flip",
-      "benefit": "The session carries on across the meridian without you.",
+      "benefit": "Built, and being proven on real mounts: the session is meant to carry on across the meridian without you. Until it has, plan to re-frame by hand after a flip.",
       "hook": "Pauses the recording, flips, brings the target back to its framing, turns the calibration over, resumes.",
       "docs": [
         "docs/guide/aim.md#meridian-flip"
-      ],
-      "star": "A flip for a target with no stars: it re-centres on the disc, not on a plate solve."
+      ]
     },
     {
       "id": "a-flip-that-searches-for-the-sun",
       "group": "aim",
       "name": "A flip that searches for the Sun",
-      "benefit": "If the Sun is not in view after the flip, the app looks for it.",
+      "benefit": "If the Sun is not in view after the flip, the app looks for it. Built, and being proven on real mounts: on ours the search has not yet found the Sun by itself.",
       "hook": "Steps round the aim, nearest first, out to 1.8 degrees; STOP ends it; the miss is learned.",
       "docs": [
         "docs/guide/aim.md#meridian-flip"
