@@ -89,7 +89,7 @@ export function DeepSkyApp() {
       onSettings={(id) => openSettings(id)}
       kit={<Kit ctx={ctx} panel={at.at === 'kit' ? at.panel : null} />}
       statusBar={<StatusBar status={status} connected={connected} storage={storage?.current ?? null} saved={saved} onRecordTab={false} deepsky
-        onAction={(a) => { if (a.go === 'files') openFiles(); else if (a.go === 'calibration') setCalOpen(true); else if (a.go === 'security' || a.go === 'storage') openSettings(a.go); else openSettings('box') }} />}
+        onAction={(a) => { if (a.go === 'files') openFiles(); else if (a.go === 'calibration') setCalOpen(true); else if (a.go === 'security' || a.go === 'storage') openSettings(a.go); else if (a.go === 'secure') openSettings('secure-address'); else openSettings('box') }} />}
       overlays={<>
         <AccessLayer status={status} />
         <CalSignal status={status} />

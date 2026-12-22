@@ -16,9 +16,11 @@ use axum::response::Response;
 ///
 /// `style-src` keeps `'unsafe-inline'` because the page's own components set inline `style` attributes (React writes them through the
 /// style object, which a policy does not block, but SVG presentation attributes and the `style=` of server-made markup do); script is
-/// what matters. `connect-src 'self'` covers `ws:` and `wss:` to the same host in current browsers (CSP level 3).
+/// what matters. `connect-src` names `https://*.skyctl.link:*` and nothing else besides the page's own host: the Secure address page (ADR 0085, H5) asks
+/// `https://<id>.skyctl.link:<port>/api/hello` from the plain http page to see whether the phone can reach it (`/api/hello` answers any origin and
+/// carries no secret); the names live in that one domain. `'self'` covers `ws:` and `wss:` to the same host in current browsers (CSP level 3).
 pub const CSP: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; \
-connect-src 'self'; font-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; \
+connect-src 'self' https://*.skyctl.link:*; font-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; \
 form-action 'self'; frame-ancestors 'none'";
 
 /// The API description page has one inline script and one inline style of its own (a static file of ours, `data/api-docs.html`); it

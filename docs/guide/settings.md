@@ -15,6 +15,7 @@ The **gear** at the top right of every screen opens Settings: the things that be
 | [Alerts](#alerts) | An alert on your phone (through the free ntfy app) when a run needs you: one at once and one more after 10 minutes, nothing after that. |
 | [Wi-Fi](#wi-fi) | The network the box joins, its own hotspot, the country, and the Keep or Go back window that undoes a change by itself. |
 | [Remote access](#remote) | Reaching the box from away with Tailscale: install, sign in, the secure address, who comes in, sharing it with a friend. |
+| [Secure address](#secure-address) | A trusted https name for the box on your own network: it makes Safari on an iPhone or iPad fast and encrypts the password. |
 | [Language](#language) | The language of the page, on this phone. |
 | [Site and clock](#site-and-clock) | Your latitude and longitude, and whether the clock is synchronised. |
 | [Storage](#storage) | Where recordings go, free space, Eject drive. |
@@ -61,6 +62,17 @@ Under *Server and access token* you can use your own ntfy server instead of the 
 Reach the box from away (a field, a friend's house, mobile data) through **Tailscale**, a private network of your own devices. The section is listed only on a box that has it, and it needs a password first (Settings, Security): the page says so and has a button that goes there. The steps are in order and the page shows the next one: **Install Tailscale** (with the commands it runs, and a progress line while it works: it can take up to 15 minutes), **Sign in** (a link, and a QR code for the phone), turn on **HTTPS certificates** in your tailnet's DNS page (the page says that the machine's name then appears in public certificate logs, and suggests a neutral name first), then **Turn on remote access**, which shows the address `https://<box>.<your-tailnet>.ts.net` with a QR code and **Turn off remote access**. A Tailscale key that will expire is flagged with *Disable key expiry in the Tailscale admin console*. A funnel (a way to reach the box from the whole internet) is never turned on by SkyCtl; one found on is shown as a warning.
 
 Below that, the list of **Tailscale logins** that come in without a password, each as a **Device** or an **Admin** (the login that signed the box in is offered as Admin), and a short text on **sharing the machine with a friend** instead of adding them to your tailnet. *Install* and *Sign in* are greyed with their reason while a recording runs (they change the network). The whole story, with the friend's steps, is in [Remote access with Tailscale](remote-access.md).
+
+## Secure address
+
+**Settings, Secure address** gives the box a real `https://` name under `skyctl.link` that your phone trusts, with no app and no account. Safari on an iPhone or iPad runs the page about 20 times slower over plain `http://` (measured), so on those devices the status bar offers it. On other browsers it is only here, quietly.
+
+The page says where it stands (off, registering, ordering the certificate, ready, or the trouble with its reason and that the box tries again by itself), shows the address as text with a *Copy* button and a QR code, and checks from this device whether the address can be reached. **Open it yourself**: the plain page never redirects, because that does not make Safari fast; scan the QR code, type the name or tap *Open the secure address*, then add it to the Home Screen. Sign in again there: it is a different address, so the sign-in here does not carry over. The page also gives the day the certificate ends and the day the box asks for a new one (it needs the internet about once a month; without it the secure address stops opening and the plain address keeps working).
+
+*More* explains why a name is needed: browsers trust only `https` names, the certificate comes from Let's Encrypt and its private key never leaves the box, the name points to the box's private address on your network, and the name and that address are visible in public DNS (the project's service holds no data of yours). *Forget this address* asks first, asks the service to remove the name and deletes the key and certificate; turning it on again makes a new name. Under *Advanced* a switch uses Let's Encrypt's test certificates, which no browser trusts: for diagnosis only. The gear's dot is never raised by this section. It needs an Admin.
+
+!!! note "Tested on simulators only"
+    The page was tested against stand-ins for the box's routes. Not yet run with a real certificate in a real browser, nor on an iPhone.
 
 ## Language
 

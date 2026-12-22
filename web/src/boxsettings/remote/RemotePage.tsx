@@ -14,7 +14,7 @@ const MANUAL_COMMANDS = ['curl -fsSL https://tailscale.com/install.sh | sh', 'su
 const fmtClock = (s: number): { minutes: number; seconds: string } => ({ minutes: Math.floor(s / 60), seconds: String(s % 60).padStart(2, '0') })
 
 /** A line of a command or an address with its Copy button. When the browser refuses the copy, the text is selected and the page says so. */
-function CopyLine({ text, label, copyLabel }: { text: string; label: string; copyLabel?: string }) {
+export function CopyLine({ text, label, copyLabel }: { text: string; label: string; copyLabel?: string }) {
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle')
   const input = useRef<HTMLInputElement>(null)
   const copy = async (host: HTMLElement) => {
