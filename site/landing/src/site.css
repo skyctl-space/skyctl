@@ -360,3 +360,21 @@ figure.round.small svg{display:block;width:100%;height:auto;border-radius:50%}
 .cstat.err{color:var(--ink);border-left:4px solid #C0392B;padding-left:12px}
 .cnote{margin-top:18px;padding:16px 18px;border:1px solid var(--rule);border-left:4px solid var(--ac);background:var(--band);border-radius:6px;max-width:42em}
 @media (min-width:1100px){.main-nav{gap:6px 16px;font-size:.95rem}.main-nav a,.modes .chip{white-space:nowrap}.modes{flex-wrap:nowrap;gap:6px}.hd .w{gap:10px 16px}}
+
+/* ---- wide screens: every section uses the whole grid ---- */
+@media (min-width:900px){
+  .sec>.w>.points,.sec>.w>.needs{max-width:none;grid-template-columns:1fr 1fr;gap:18px 56px}
+  .sec>.w>.needs+.aside{max-width:none}
+  /* a text-only section: two columns of prose under its heading */
+  #remote>.w,#stars>.w{display:grid;grid-template-columns:1fr 1fr;gap:0 56px;align-content:start;align-items:start}
+  #remote>.w>h2,#stars>.w>h2,#remote>.w>.more,#stars>.w>.more{grid-column:1/-1}
+  #stars>.w>.aside{grid-column:2;grid-row:2;margin-top:14px}
+  /* a screenshot with its caption beside it */
+  .prom{max-width:none;display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:32px;align-items:end}
+  .prom .cap{margin:0}
+  .depths{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 36px;margin-top:40px}
+  .depths .depth{max-width:none;margin-top:0}
+  .tags{max-width:none;grid-template-columns:1fr 1fr;column-gap:56px;align-content:start}
+  /* a page that is read from top to bottom: one centred measure */
+  .w.read{max-width:940px}
+}
