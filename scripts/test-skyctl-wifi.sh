@@ -91,8 +91,10 @@ has "$pk/prerm" 'skyctl-wifi-helper revert-files' "prerm does not revert a pendi
 # the start unit must not hold multi-user.target while the rescue waits
 has "$pk/skyctl-wifi-start.service" '^Type=simple' "the start unit is Type=simple"
 has "$here/build-deb.sh" 'cargo zigbuild --release -p skyctl-wifi-helper' "build-deb.sh builds the helper"
-# skyctl-hotspot stays until the release that ships the Settings section (ADR 0081, decision 9)
-has "$cargo_toml" 'packaging/skyctl-hotspot' "skyctl-hotspot is still in the package"
+# the old command is retired (ADR 0081, decision 9): it is not in the package and no script or package file installs or calls it
+grep -q 'packaging/skyctl-hotspot"' "$cargo_toml" && { echo "FAIL: skyctl-hotspot is still in the package"; fail=1; }
+[ -e "$pk/skyctl-hotspot" ] && { echo "FAIL: packaging/skyctl-hotspot still exists"; fail=1; }
+grep -rIl 'usr/bin/skyctl-hotspot\|sudo skyctl-hotspot' "$pk" "$here/build-deb.sh" 2>/dev/null | grep . && { echo "FAIL: a package file still names the old skyctl-hotspot command"; fail=1; }
 
 [ "$fail" = 0 ] && echo "ok: the Wi-Fi helper's units, rule and package scripts"
 exit $fail

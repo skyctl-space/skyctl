@@ -82,7 +82,7 @@ sudo apt install ./skyctl_*_$(dpkg --print-architecture).deb
 
 (The release has a package for each architecture: the Pi's is `arm64`, a normal PC's is `amd64`; the command above picks yours.)
 
-The package installs the recorder and the stacker as services that start by themselves at every boot, the camera and mount permissions, and the helper commands `skyctl-check`, `skyctl-hotspot`, `skyctl-user` and `skyctl-diag` (collects what we need to find a problem: [Sending us diagnostics](sending-diagnostics.md)). If you installed as a normal user, the services run as that user so they can write to the drives the desktop mounts for you.
+The package installs the recorder and the stacker as services that start by themselves at every boot, the camera and mount permissions, and the helper commands `skyctl-check`, `skyctl-user` and `skyctl-diag` (collects what we need to find a problem: [Sending us diagnostics](sending-diagnostics.md)). If you installed as a normal user, the services run as that user so they can write to the drives the desktop mounts for you.
 
 Open `http://<host name>.local/` in a browser on any device on the same network (`http://<host name>.local:8080/` answers too, and so does the address with the port in an old bookmark). You should see the live view. Without a camera, open the **Camera** tab and choose the *Simulated solar camera* to look around.
 
@@ -117,7 +117,7 @@ Plug in the recording drive (a USB 3 SSD is fine here; the Pi's USB 2 advice doe
 
 ## Away from home
 
-At a dark site with no Wi-Fi, use the Pi's own hotspot: [Field networking](hotspot.md). Set it up once at home.
+At a dark site with no Wi-Fi, use the Pi's own hotspot: [Field networking](hotspot.md) (Settings, Wi-Fi). Set it up once at home.
 
 ## Updating, and when something is wrong
 

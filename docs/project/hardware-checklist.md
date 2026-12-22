@@ -102,9 +102,8 @@ Open: the Sun slid about 330 px along the secondary (Dec) axis three times, roug
 
 | new | ROI | Camera > Frame size: 50 % and 25 % in the phone UI; fps overlay jumps; tracking restarts; back to Full (measured via the API on 2026-11-21: 57 -> 153 fps) |
 
-| new | Hotspot | At home, in a terminal with an ethernet cable or the Pi's screen if possible: `sudo skyctl-hotspot create`, then `up --yes --minutes 10`; join the Wi-Fi with the iPhone and open http://10.42.0.1:8080; it returns to the home Wi-Fi by itself (tested on the Pi with a 2-minute cycle on 2026-11-21; no phone was available to join it) |
+| new | Hotspot | At home, with an ethernet cable or the Pi's screen if possible: Settings > Wi-Fi > Hotspot, *Turn on for* 30 minutes; join the Wi-Fi with the iPhone and open http://10.42.0.1:8080; it returns to the home Wi-Fi by itself (the old `skyctl-hotspot` command was tested on the Pi with a 2-minute cycle on 2026-11-21; the Settings page was verified on one Pi 5 on 2026-12-21, see the Wi-Fi row below) |
 
-| new | Hotspot with a USB Wi-Fi dongle | Plug a dongle; `sudo skyctl-hotspot status` shows 2 radios; `create` then `up`: the hotspot comes up on the dongle while ssh over the home Wi-Fi keeps working |
 | new | iPhone Home Screen app on plain http | Open http://<pi-name>.local:8080 on the phone in Safari, Share > Add to Home Screen: the app opens full screen; Settings > Site and clock says the page is not secure and offers no location button |
 
 | new | Meridian flip assist | Near the meridian with the Sun tracked and calibrated: Record position, Flip and re-centre (watch the mount); check the image turns 180 degrees, the Sun returns to its recorded spot, and `:GAST#` pointing is read correctly. Also try the manual path: flip with the ZWO app then Restore |
