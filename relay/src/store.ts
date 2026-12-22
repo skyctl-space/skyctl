@@ -13,9 +13,19 @@ export class MemoryStore implements Store {
     const b = this.boxes.get(id);
     return b ? structuredClone(b) : null;
   }
-  async putBox(box: Box) {
+  /** How many writes the handler asked for (tests count them: the real store charges a KV write for each). */
+  writes = 0;
+  async createBox(box: Box) {
+    this.writes++;
     this.boxes.set(box.id, structuredClone(box));
     this.keys.set(box.pk, box.id);
+  }
+  async saveBox(box: Box, _hadChallenges: boolean) {
+    this.writes++;
+    this.boxes.set(box.id, structuredClone(box));
+  }
+  async listBoxes() {
+    return [...this.boxes.values()].map((b) => ({ id: b.id, seen: b.seen }));
   }
   async deleteBox(id: string) {
     const b = this.boxes.get(id);
@@ -60,9 +70,9 @@ export class MemoryLimiter implements RateLimiter {
 /** The subset of Cloudflare KV that the relay uses. */
 export interface KvLike {
   get(key: string): Promise<string | null>;
-  put(key: string, value: string, opts?: { expirationTtl?: number }): Promise<void>;
+  put(key: string, value: string, opts?: { expirationTtl?: number; metadata?: unknown }): Promise<void>;
   delete(key: string): Promise<void>;
-  list(opts: { prefix: string }): Promise<{ keys: { name: string }[] }>;
+  list(opts: { prefix: string; cursor?: string }): Promise<{ keys: { name: string; metadata?: unknown }[]; list_complete?: boolean; cursor?: string }>;
 }
 
 /** KV is eventually consistent and has no atomic increment: the limits and the nonce check are best effort across data centres (see README,
@@ -77,11 +87,36 @@ export class KvStore implements Store, RateLimiter {
     const v = await this.kv.get(`box:${id}`);
     return v ? (JSON.parse(v) as Box) : null;
   }
-  async putBox(box: Box) {
-    await this.kv.put(`box:${box.id}`, JSON.stringify(box));
+  private async put(box: Box) {
+    // the last-seen time rides along as metadata so the clean-up can list every box without reading each one
+    await this.kv.put(`box:${box.id}`, JSON.stringify(box), { metadata: { seen: box.seen ?? box.created } });
+  }
+  async createBox(box: Box) {
+    await this.put(box);
     await this.kv.put(`pk:${box.pk}`, box.id);
-    if (box.txts.length > 0) await this.kv.put(`ch:${box.id}`, "1");
-    else await this.kv.delete(`ch:${box.id}`);
+  }
+  async saveBox(box: Box, hadChallenges: boolean) {
+    await this.put(box);
+    const has = box.txts.length > 0;
+    if (has && !hadChallenges) await this.kv.put(`ch:${box.id}`, "1");
+    else if (!has && hadChallenges) await this.kv.delete(`ch:${box.id}`);
+  }
+  private async keysWith(prefix: string) {
+    const out: { name: string; metadata?: unknown }[] = [];
+    let cursor: string | undefined;
+    for (let i = 0; i < 50; i++) {
+      const page = await this.kv.list(cursor ? { prefix, cursor } : { prefix });
+      out.push(...page.keys);
+      if (page.list_complete !== false || !page.cursor) break;
+      cursor = page.cursor;
+    }
+    return out;
+  }
+  async listBoxes() {
+    return (await this.keysWith("box:")).map((k) => {
+      const seen = (k.metadata as { seen?: unknown } | null | undefined)?.seen;
+      return { id: k.name.slice(4), seen: typeof seen === "number" ? seen : undefined };
+    });
   }
   async deleteBox(id: string) {
     const b = await this.getBox(id);
@@ -99,7 +134,7 @@ export class KvStore implements Store, RateLimiter {
     return false;
   }
   async withChallenges() {
-    return (await this.kv.list({ prefix: "ch:" })).keys.map((k) => k.name.slice(3));
+    return (await this.keysWith("ch:")).map((k) => k.name.slice(3));
   }
   async allow(key: string, limit: number, windowSeconds: number) {
     const k = `rl:${key}`;

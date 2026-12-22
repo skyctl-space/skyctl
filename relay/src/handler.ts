@@ -37,6 +37,10 @@ function reply(status: number, body: unknown, extra: Record<string, string> = {}
   return new Response(JSON.stringify(body), { status, headers: { ...HEADERS, ...extra } });
 }
 
+/** A signed call updates the box's last-seen time at most this often, and an unchanged address is published again after this long. */
+const SEEN_EVERY = 86400;
+const REPUBLISH_EVERY = 86400;
+
 const TXT_RE = /^[A-Za-z0-9_-]{43}$/;
 const NONCE_RE = /^[A-Za-z0-9_-]{22,43}$/;
 const TS_RE = /^[0-9]{1,12}$/;
@@ -109,7 +113,8 @@ export function createHandler(d: Deps): (req: Request) => Promise<Response> {
     return { id, body, pk };
   }
 
-  async function signedBox(req: Request, url: URL): Promise<{ box: Box; body: Uint8Array }> {
+  /** A call that changes nothing else writes the box at most once a day, to keep its last-seen time (`dirty`); the rest write when they change. */
+  async function signedBox(req: Request, url: URL): Promise<{ box: Box; body: Uint8Array; hadChallenges: boolean; dirty: boolean }> {
     let found: Box | null = null;
     const a = await authenticate(req, url, async (id) => {
       if (id === "-") throw new Fail(401, "unauthorized");
@@ -120,18 +125,22 @@ export function createHandler(d: Deps): (req: Request) => Promise<Response> {
     const box = found as Box | null;
     if (!box) throw new Fail(401, "unauthorized");
     if (!(await d.limiter.allow(`box:${box.id}`, L.perBoxPerHour, 3600))) throw new Fail(429, "rate_limited");
-    return { box, body: a.body };
+    const hadChallenges = box.txts.length > 0;
+    const now = d.now();
+    const dirty = now - (box.seen ?? box.created) >= SEEN_EVERY;
+    if (dirty) box.seen = now;
+    return { box, body: a.body, hadChallenges, dirty };
   }
 
-  async function sweep(box: Box): Promise<Box> {
+  /** Drops the values whose time is up (from DNS and from the box in memory); the caller saves the box. True when anything was dropped. */
+  async function sweep(box: Box): Promise<boolean> {
     const now = d.now();
     const expired = box.txts.filter((t) => t.exp <= now);
-    if (expired.length === 0) return box;
+    if (expired.length === 0) return false;
     box.txts = box.txts.filter((t) => t.exp > now);
     if (box.txts.length === 0) await bdns.clearChallenges(box.id);
     else for (const t of expired) await bdns.removeChallenge(box.id, t.value);
-    await d.store.putBox(box);
-    return box;
+    return true;
   }
 
   async function register(req: Request, url: URL): Promise<Response> {
@@ -158,26 +167,31 @@ export function createHandler(d: Deps): (req: Request) => Promise<Response> {
         if (!(await d.store.getBox(id))) created = { id, fresh: true };
       }
       if (!created) throw new Fail(503, "try_again");
-      await d.store.putBox({ id: created.id, pk: a.pk, created: d.now(), txts: [] });
+      await d.store.createBox({ id: created.id, pk: a.pk, created: d.now(), seen: d.now(), txts: [] });
     }
     return reply(created.fresh ? 201 : 200, { id: created.id, name: `${created.id}.${d.zone}` });
   }
 
   async function putAddress(req: Request, url: URL): Promise<Response> {
-    const { box, body } = await signedBox(req, url);
+    const { box, body, hadChallenges, dirty } = await signedBox(req, url);
     const v = checkPrivateAddress(parseObject(body, ["ip"]).ip!);
     if (!v.ok) throw new Fail(422, "ip_not_allowed");
-    await bdns.setAddress(box.id, v.ip, L.aTtl);
-    box.ip = v.ip;
-    await d.store.putBox(box);
+    // the address the DNS already holds is not written again (a DNS call and a storage write each), except once a day to repair a record lost elsewhere
+    const same = box.ip === v.ip && box.ipAt !== undefined && d.now() - box.ipAt < REPUBLISH_EVERY;
+    if (!same) {
+      await bdns.setAddress(box.id, v.ip, L.aTtl);
+      box.ip = v.ip;
+      box.ipAt = d.now();
+    }
+    if (!same || dirty) await d.store.saveBox(box, hadChallenges);
     return reply(200, { name: `${box.id}.${d.zone}`, ttl: L.aTtl });
   }
 
   async function putChallenge(req: Request, url: URL): Promise<Response> {
-    const { box: b0, body } = await signedBox(req, url);
+    const { box, body, hadChallenges, dirty } = await signedBox(req, url);
     const token = parseObject(body, ["token"]).token!;
     if (!TXT_RE.test(token)) throw new Fail(422, "bad_token");
-    const box = await sweep(b0);
+    let changed = await sweep(box);
     if (!box.txts.some((t) => t.value === token)) {
       while (box.txts.length >= L.maxTxt) {
         const old = box.txts.shift()!;
@@ -185,16 +199,17 @@ export function createHandler(d: Deps): (req: Request) => Promise<Response> {
       }
       await bdns.addChallenge(box.id, token, L.txtTtl);
       box.txts.push({ value: token, exp: d.now() + L.challengeTtl });
+      changed = true;
     }
-    await d.store.putBox(box);
+    if (changed || dirty) await d.store.saveBox(box, hadChallenges);
     return reply(200, { name: `_acme-challenge.${box.id}.${d.zone}`, ttl: L.txtTtl, expires_in: L.challengeTtl });
   }
 
   async function deleteChallenge(req: Request, url: URL): Promise<Response> {
-    const { box } = await signedBox(req, url);
+    const { box, hadChallenges, dirty } = await signedBox(req, url);
     await bdns.clearChallenges(box.id); // every TXT at the name, also one the store does not remember
     box.txts = [];
-    await d.store.putBox(box);
+    if (hadChallenges || dirty) await d.store.saveBox(box, hadChallenges);
     return reply(200, { ok: true });
   }
 
@@ -248,7 +263,33 @@ export async function sweepChallenges(d: Pick<Deps, "dns" | "store" | "zone" | "
     if (box.txts.length === 0) await bdns.clearChallenges(id);
     else for (const t of gone) await bdns.removeChallenge(id, t.value);
     n += gone.length;
-    await d.store.putBox(box);
+    await d.store.saveBox(box, true);
   }
   return n;
+}
+
+/** The scheduled clean-up: a box that has not made a signed call for `staleAfter` seconds is removed with its records and its registration (a
+ * reflashed, forgotten or abandoned box would otherwise keep a private address in public DNS and a place in the store for ever). At most `max` boxes
+ * a run (a Worker run has a small allowance of outside calls); the rest follow in the next runs. Returns how many were removed. */
+export async function sweepStale(d: Pick<Deps, "dns" | "store" | "zone" | "now">, staleAfter: number, max = 4): Promise<number> {
+  const bdns = new BoxDns(d.dns, d.zone);
+  const now = d.now();
+  let removed = 0;
+  let reads = 0;
+  for (const e of await d.store.listBoxes()) {
+    if (removed >= max) break;
+    let seen = e.seen;
+    if (seen === undefined) {
+      // stored before the last-seen time existed: read it (a few a run), and judge by what it has
+      if (reads++ >= 10) continue;
+      const b = await d.store.getBox(e.id);
+      if (!b) continue;
+      seen = b.seen ?? b.created;
+    }
+    if (now - seen < staleAfter) continue;
+    await bdns.removeBox(e.id);
+    await d.store.deleteBox(e.id);
+    removed++;
+  }
+  return removed;
 }

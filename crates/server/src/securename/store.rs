@@ -47,6 +47,9 @@ pub struct Persisted {
     /// Failed attempts in a row, and when the next one may start (Unix seconds).
     pub failures: u32,
     pub next_attempt: Option<i64>,
+    /// Propagation timeouts in a row (the values were not yet in public DNS): the first few retry soon, then the back-off ladder applies.
+    #[serde(default)]
+    pub propagation_failures: u32,
     /// The key of the last error (never its detail), kept over a restart so the screen is not blank until the next try.
     pub last_error_key: Option<String>,
 }

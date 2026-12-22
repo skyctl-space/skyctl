@@ -71,6 +71,8 @@ The relay code changes independently of the app release. After a pull request th
 
 - 2026-12-22 (security review F1, F2, F7): the registration signature is checked before any counter is written, the per-source limit counts an IPv6 /64 as one source, the global limit counts created boxes only; `100.64.0.0/10` is no longer accepted by `PUT /v1/address` (the box never sent it); `DELETE /v1/challenge` and the sweep remove every TXT at the challenge name. A box that had published a 100.64/10 address (none does) would get 422 on its next update.
 
+- 2026-12-22 (security review F3, F4): a call writes less (the key only when a box is registered, the challenge marker only when it changes, an unchanged address is neither sent to DNS nor stored again until a day has passed); every box keeps a last-seen time (stored with the box and as its KV metadata, updated at most once a day), and the scheduled run, every 10 minutes, removes boxes not seen for 120 days with their records and their registration, at most 4 a run (a Worker run has a small allowance of outside calls). A box stored before this change is judged by its creation time until it calls once. A removed box that comes back gets `401 unauthorized` until the app re-registers it on that answer (the next server change); nothing else is needed on the relay. The box side: three propagation timeouts in a row are retried after 2 minutes, the fourth and later climb the normal back-off (5 min, 15 min, 45 min, up to 6 h).
+
 ### Checklist before the first real box
 
 - [ ] The zone `skyctl.link` answers from the public internet

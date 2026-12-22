@@ -1,6 +1,6 @@
 import { DEFAULT_BOX_ZONE, DEFAULT_LIMITS } from "./config.ts";
 import { CloudflareDns } from "./dns-cloudflare.ts";
-import { createHandler, sweepChallenges } from "./handler.ts";
+import { createHandler, sweepChallenges, sweepStale } from "./handler.ts";
 import { KvStore, type KvLike } from "./store.ts";
 import { systemRandom } from "./util.ts";
 
@@ -31,6 +31,8 @@ export default {
     return createHandler(deps(env))(req);
   },
   async scheduled(_event: unknown, env: Env): Promise<void> {
-    await sweepChallenges(deps(env));
+    const d = deps(env);
+    await sweepChallenges(d);
+    await sweepStale(d, d.limits.staleAfter);
   },
 };
