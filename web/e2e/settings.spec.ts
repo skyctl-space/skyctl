@@ -127,6 +127,23 @@ test('a storage notice in the status bar opens Settings at Storage', async ({ pa
   await expect(page.getByTestId('settings-page')).toHaveAttribute('data-section', 'storage')
 })
 
+test('a late storage answer shows the last numbers with their age, and a timeout with a reading on screen is no red error', async ({ page }) => {
+  const drive = { path: '/media/x/DRIVE/skyctl', label: 'DRIVE', mount_point: '/media/x/DRIVE', fstype: 'exfat', total: 1e12, free: 5e11, max_file_bytes: null, available: true, problem: null, internal: false, reserve_bytes: 0, link_mbps: 5000, folder_used: 2e11, folder_used_age_s: 90 }
+  let mode: 'stale' | 'down' = 'stale'
+  let failed = 0
+  await page.route('**/api/storage', async (route) => {
+    if (route.request().method() !== 'GET') return route.continue()
+    if (mode === 'down') { failed += 1; return route.abort('failed') }
+    await route.fulfill({ json: { current: drive, candidates: [], stale: true, age_s: 42 } })
+  })
+  await page.goto('/#settings/storage')
+  await expect(page.getByTestId('storage-age')).toContainText('Updated 42 s ago')
+  mode = 'down'
+  await expect.poll(() => failed, { timeout: 15_000 }).toBeGreaterThanOrEqual(2) // two polls fail: the reading stays, with no error line
+  await expect(page.getByTestId('storage-age')).toBeVisible()
+  await expect(page.getByText('Reading the storage state failed')).toHaveCount(0)
+})
+
 test('during a recording the gear opens, a Recording bar with Stop stays on top, and what would disturb it is greyed with its reason', async ({ page }) => {
   await page.goto('/')
   await expect.poll(async () => (await post(page, '/capture/sequence', { name: 'settings', frames: 400, format: 'ser' })).text(), { timeout: 10_000 }).toContain('buffer_frames')

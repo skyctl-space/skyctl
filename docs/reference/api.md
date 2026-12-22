@@ -14,7 +14,7 @@ JSON over HTTP; errors are `400 {"error": "…"}` (English, as ever), with `"key
 | `GET /stream.mjpg[?fps=N]` | live preview (multipart MJPEG), optionally capped to N fps per viewer |
 | `GET /snapshot.jpg` | latest preview frame |
 | `GET /api/files`, `GET /files/<path>` | list / download captures (a PNG burst is listed as a folder with its frame count) |
-| `GET /api/storage` | current storage location (free space, filesystem, availability) and candidate drives |
+| `GET /api/storage` | current storage location (free space, filesystem, availability) and candidate drives. It never waits for the drive for more than 1.5 s: the answer is read at most every 2 s, and when the drive is too busy (a recording) the last one comes back with `stale: true` and `age_s`; `folder_used` (what the folder holds) is counted in the background only while nothing is recording and comes with `folder_used_age_s`; `503` only when there is no earlier answer yet |
 | `PUT /api/storage/reserve` | `{"gb": 2 to 100}`: how much of the internal disk a recording must leave free (default 8). `GET /api/storage` marks the internal disk with `internal: true` and its `reserve_bytes`, and lists it among the candidates |
 | `PUT /api/storage` | `{"path"}`: choose a location (a folder on a drive); refused while capturing |
 | `GET /api/mount/detect` | the serial ports, each with `driver` and `model` when a mount we drive answered a read-only question there (ZWO `:GVP#` at 9600 baud, iOptron `:MountInfo#` at 115200); a few hundred ms a port; no answers while a mount is connected |

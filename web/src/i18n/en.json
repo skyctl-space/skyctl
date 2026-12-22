@@ -6082,5 +6082,7 @@
   "wifi.why_no_hotspot": "There is no hotspot yet. Make one first, then apply.",
   "wifi.why_no_radio": "This computer has no Wi-Fi radio that SkyCtl can manage.",
   "wifi.why_recording": "A recording is running and a Wi-Fi change could cut the network under it. You can change the Wi-Fi when it ends.",
-  "wifi.why_trial": "A change is waiting for Keep. Keep it or go back first."
+  "wifi.why_trial": "A change is waiting for Keep. Keep it or go back first.",
+  "api.read_no_answer": "The Pi did not answer. Check that it is on and on the same network; a recording that is running is not affected by this screen.",
+  "storage.updated_ago": "Updated {seconds} s ago: the drive is busy writing, the numbers are the last ones read."
 }

@@ -351,7 +351,7 @@ export async function api<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'DELETE'
       r = await send() // a network failure on a state-changing call: once more, with the same key
     }
   } catch (e) {
-    throw new Error((e as Error).name === 'AbortError' ? t(changes ? 'api.timed_out' : 'api.read_timed_out', { seconds: Math.round(timeoutMs / 1000) }) : t('api.no_answer'))
+    throw new Error((e as Error).name === 'AbortError' ? t(changes ? 'api.timed_out' : 'api.read_timed_out', { seconds: Math.round(timeoutMs / 1000) }) : t(changes ? 'api.no_answer' : 'api.read_no_answer'))
   }
   const j = await r.json().catch(() => ({}))
   if (r.status === 401) {

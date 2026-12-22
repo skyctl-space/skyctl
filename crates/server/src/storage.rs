@@ -145,6 +145,8 @@ pub struct Info {
     pub fixed: bool,
     /// What the capture folder holds now (only on `info()`, refreshed at most once a minute, counting stops at 200000 files).
     pub folder_used: Option<u64>,
+    /// How old `folder_used` is, in seconds (it is counted in the background when no capture is writing, never on a request).
+    pub folder_used_age_s: Option<u64>,
     /// Bytes kept free on an internal disk (0 for a removable drive).
     pub reserve_bytes: u64,
     /// The drive's USB link speed in Mbit/s (480 = USB 2, 5000 = USB 3), when it is on USB and Linux can tell.
@@ -203,6 +205,12 @@ pub struct Storage {
     /// The Pi's own data folder (the default): recording here is allowed, with a reserve kept free.
     internal_dir: PathBuf,
     used_cache: Mutex<Option<(PathBuf, std::time::Instant, u64)>>,
+    /// A walk of the capture folder is running on its own thread (only one at a time).
+    walking: std::sync::atomic::AtomicBool,
+    /// The last answer of `GET /api/storage` and when it was made (stale-while-revalidate, see `snapshot`).
+    snap: Mutex<Option<(std::time::Instant, serde_json::Value)>>,
+    /// A computation of that answer is running (a drive that does not answer must not pile up threads).
+    snap_inflight: std::sync::atomic::AtomicBool,
     /// The folders that hold the box's own secrets (the state folder: `auth.json`, `audit/`, the settings): never chosen as the capture folder, never
     /// served or deleted through the file routes (review of #507, B2).
     protected: Mutex<Vec<PathBuf>>,
@@ -275,7 +283,7 @@ impl Storage {
         if !dir.exists() && required_mount.is_none() {
             let _ = std::fs::create_dir_all(&dir);
         }
-        Storage { state: Mutex::new(State { dir, required_mount, uuid, rel, checked: None }), config_file, internal_dir, used_cache: Mutex::new(None), protected: Mutex::new(vec![]) }
+        Storage { state: Mutex::new(State { dir, required_mount, uuid, rel, checked: None }), config_file, internal_dir, used_cache: Mutex::new(None), walking: Default::default(), snap: Mutex::new(None), snap_inflight: Default::default(), protected: Mutex::new(vec![]) }
     }
 
     /// THE way to a file or folder of the capture folder named by a request: the relative name must be plain, the resolved path must stay under the
@@ -362,30 +370,96 @@ impl Storage {
 
     pub fn info(&self) -> Info {
         self.follow_drive();
-        let s = self.state.lock().unwrap();
+        // the lock is let go before the drive is touched: a statvfs on a saturated drive must never hold up `dir()` (the engine's)
+        let (dir, required_mount) = {
+            let s = self.state.lock().unwrap();
+            (s.dir.clone(), s.required_mount.clone())
+        };
         let mounts = read_mounts();
-        let mut i = describe(&s.dir, s.required_mount.as_deref(), &mounts);
-        self.mark_internal(&mut i, &s.dir, &mounts);
-        let dir = s.dir.clone();
-        drop(s);
-        i.folder_used = self.folder_used(&dir);
+        let mut i = describe(&dir, required_mount.as_deref(), &mounts);
+        self.mark_internal(&mut i, &dir, &mounts);
+        (i.folder_used, i.folder_used_age_s) = self.folder_used(&dir).unzip();
         i
     }
 
-    /// The size of what the capture folder holds, from a cache of one minute (a walk of a folder with thousands of recordings is not free).
-    fn folder_used(&self, dir: &Path) -> Option<u64> {
-        let mut c = self.used_cache.lock().unwrap();
-        if let Some((d, at, n)) = c.as_ref() {
-            if d == dir && at.elapsed() < std::time::Duration::from_secs(60) {
-                return Some(*n);
+    /// What the capture folder held when it was last counted, and how long ago (seconds). Never walks the folder: see `refresh_folder_used`.
+    fn folder_used(&self, dir: &Path) -> Option<(u64, u64)> {
+        let c = self.used_cache.lock().unwrap();
+        c.as_ref().filter(|(d, _, _)| d == dir).map(|(_, at, n)| (*n, at.elapsed().as_secs()))
+    }
+
+    /// Counts the capture folder on a thread of its own, at the lowest priority, when the count is over a minute old and `busy()` says
+    /// nothing is writing (a capture, a drive in trouble). The walk looks at `busy()` as it goes and gives up the moment it turns true, so a
+    /// recording never shares the drive with it. Returns at once; the number shows in `info()` when it is done.
+    pub fn refresh_folder_used(self: &std::sync::Arc<Self>, busy: impl Fn() -> bool + Send + 'static) {
+        use std::sync::atomic::Ordering::SeqCst;
+        if busy() {
+            return;
+        }
+        let dir = self.state.lock().unwrap().dir.clone();
+        if self.used_cache.lock().unwrap().as_ref().is_some_and(|(d, at, _)| *d == dir && at.elapsed() < std::time::Duration::from_secs(60)) {
+            return;
+        }
+        if self.walking.swap(true, SeqCst) {
+            return;
+        }
+        let me = self.clone();
+        let spawned = std::thread::Builder::new().name("storage-count".into()).spawn(move || {
+            lower_thread_priority();
+            if dir.is_dir() {
+                if let Some(n) = dir_bytes_until(&dir, 200_000, &busy) {
+                    *me.used_cache.lock().unwrap() = Some((dir, std::time::Instant::now(), n));
+                }
             }
+            me.walking.store(false, SeqCst);
+        });
+        if spawned.is_err() {
+            self.walking.store(false, SeqCst);
         }
-        if !dir.is_dir() {
-            return None;
+    }
+
+    /// The answer of `GET /api/storage`, never later than `deadline`: a fresh one (under 2 s old) is returned as it is; otherwise it is
+    /// computed by `compute` on a blocking thread and, when that is not done in time (the drive is busy), the last answer is returned with
+    /// `stale: true` and its `age_s`. `None` only when there is no earlier answer to give. The computation is never abandoned (it fills the
+    /// cache when it ends) and only one runs at a time.
+    pub async fn snapshot<F>(self: &std::sync::Arc<Self>, deadline: std::time::Duration, compute: F) -> Option<serde_json::Value>
+    where
+        F: FnOnce(&Storage) -> serde_json::Value + Send + 'static,
+    {
+        use std::sync::atomic::Ordering::SeqCst;
+        let given = |me: &Storage, max_age: Option<std::time::Duration>| -> Option<serde_json::Value> {
+            let c = me.snap.lock().unwrap();
+            let (at, v) = c.as_ref()?;
+            if max_age.is_some_and(|m| at.elapsed() > m) {
+                return None;
+            }
+            let mut v = v.clone();
+            let age = at.elapsed().as_secs_f64();
+            v["age_s"] = serde_json::json!((age * 10.0).round() / 10.0);
+            v["stale"] = serde_json::json!(age >= 2.0);
+            Some(v)
+        };
+        if let Some(v) = given(self, Some(std::time::Duration::from_secs(2))) {
+            return Some(v);
         }
-        let n = dir_bytes(dir, 200_000);
-        *c = Some((dir.to_path_buf(), std::time::Instant::now(), n));
-        Some(n)
+        if !self.snap_inflight.swap(true, SeqCst) {
+            let me = self.clone();
+            tokio::task::spawn_blocking(move || {
+                let v = compute(&me);
+                *me.snap.lock().unwrap() = Some((std::time::Instant::now(), v));
+                me.snap_inflight.store(false, SeqCst);
+            });
+        }
+        let end = tokio::time::Instant::now() + deadline;
+        loop {
+            if let Some(v) = given(self, Some(std::time::Duration::from_millis(1500))) {
+                return Some(v);
+            }
+            if tokio::time::Instant::now() >= end {
+                return given(self, None);
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
     }
 
     /// Marks `i` as the Pi's own disk and gives it its reserve (the label says what it is, whatever the folder is called).
@@ -679,10 +753,21 @@ fn drive_trouble(m: &Mount) -> Option<String> {
 
 /// The bytes of the files below `dir` (links not followed); stops after `max_files` files.
 fn dir_bytes(dir: &Path, max_files: usize) -> u64 {
+    dir_bytes_until(dir, max_files, &|| false).unwrap_or(0)
+}
+
+/// [`dir_bytes`] that gives up (`None`) as soon as `stop()` is true, checked at every folder and every 256 files.
+fn dir_bytes_until(dir: &Path, max_files: usize, stop: &dyn Fn() -> bool) -> Option<u64> {
     let (mut total, mut files, mut stack) = (0u64, 0usize, vec![dir.to_path_buf()]);
     while let Some(d) = stack.pop() {
+        if stop() {
+            return None;
+        }
         let Ok(rd) = std::fs::read_dir(&d) else { continue };
         for e in rd.flatten() {
+            if files % 256 == 255 && stop() {
+                return None;
+            }
             let Ok(t) = e.file_type() else { continue };
             if t.is_dir() {
                 stack.push(e.path());
@@ -690,12 +775,24 @@ fn dir_bytes(dir: &Path, max_files: usize) -> u64 {
                 files += 1;
                 total += e.metadata().map(|m| m.len()).unwrap_or(0);
                 if files >= max_files {
-                    return total;
+                    return Some(total);
                 }
             }
         }
     }
-    total
+    Some(total)
+}
+
+/// The calling thread gets the lowest scheduling priority (and, where the kernel has it, idle I/O priority) so that counting files never
+/// competes with the camera's writes.
+fn lower_thread_priority() {
+    #[cfg(target_os = "linux")]
+    unsafe {
+        let tid = libc::syscall(libc::SYS_gettid) as libc::id_t;
+        libc::setpriority(libc::PRIO_PROCESS, tid, 19);
+        // ioprio_set(IOPRIO_WHO_PROCESS = 1, tid, IOPRIO_CLASS_IDLE (3) << 13)
+        libc::syscall(libc::SYS_ioprio_set, 1, tid as libc::c_int, 3 << 13);
+    }
 }
 
 /// Where a drive somebody plugged in is mounted.
@@ -819,6 +916,7 @@ fn describe(dir: &Path, required_mount: Option<&Path>, mounts: &[Mount]) -> Info
         internal: false,
         sd_card: false,
         folder_used: None,
+        folder_used_age_s: None,
         fixed: mount.is_some_and(|m| !is_removable_mount(&m.point)),
         reserve_bytes: 0,
         link_mbps: mount.and_then(|m| drive_link_mbps(&m.device)),
@@ -828,6 +926,60 @@ fn describe(dir: &Path, required_mount: Option<&Path>, mounts: &[Mount]) -> Info
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn the_storage_answer_comes_within_the_deadline_while_the_drive_is_blocked() {
+        let dir = std::env::temp_dir().join(format!("skyctl-snap-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let st = std::sync::Arc::new(Storage::load(dir.join("cfg.json"), dir.join("data")));
+        // the "drive": a computation that blocks until the test lets it go
+        let (go, wait) = std::sync::mpsc::channel::<()>();
+        let (started_tx, started) = std::sync::mpsc::channel::<()>();
+        // nothing to give yet: the call ends at its deadline with nothing, it does not hang
+        let t0 = std::time::Instant::now();
+        let r = st.snapshot(std::time::Duration::from_millis(100), move |_| { started_tx.send(()).unwrap(); wait.recv().ok(); serde_json::json!({ "current": 1 }) }).await;
+        assert!(r.is_none() && t0.elapsed() < std::time::Duration::from_secs(2));
+        started.recv().unwrap();
+        // an old answer is given back as stale while the blocked one still runs (and no second computation starts)
+        *st.snap.lock().unwrap() = Some((std::time::Instant::now() - std::time::Duration::from_secs(10), serde_json::json!({ "current": 0 })));
+        let r = st.snapshot(std::time::Duration::from_millis(100), |_| panic!("only one computation at a time")).await.unwrap();
+        assert_eq!(r["current"], 0);
+        assert_eq!(r["stale"], true);
+        assert!(r["age_s"].as_f64().unwrap() >= 10.0);
+        // the drive answers: the next call is fresh
+        go.send(()).unwrap();
+        let mut fresh = None;
+        for _ in 0..500 {
+            let r = st.snapshot(std::time::Duration::from_millis(100), |_| serde_json::json!({ "current": 2 })).await.unwrap();
+            if r["stale"] == false { fresh = Some(r); break; }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        assert_eq!(fresh.unwrap()["current"], 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn counting_the_folder_stops_when_a_capture_starts_and_never_runs_on_info() {
+        let dir = std::env::temp_dir().join(format!("skyctl-count-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("a")).unwrap();
+        std::fs::write(dir.join("a/f"), vec![0u8; 10]).unwrap();
+        assert_eq!(dir_bytes_until(&dir, 100, &|| false), Some(10));
+        assert_eq!(dir_bytes_until(&dir, 100, &|| true), None);
+        let st = std::sync::Arc::new(Storage::load(dir.join("cfg.json"), dir.join("a")));
+        // info() reads the cache only: nothing counted yet, so nothing is shown, and it did not walk
+        assert!(st.info().folder_used.is_none());
+        st.refresh_folder_used(|| true); // a capture is writing: no walk
+        assert!(!st.walking.load(std::sync::atomic::Ordering::SeqCst));
+        st.refresh_folder_used(|| false);
+        for _ in 0..500 {
+            if st.info().folder_used.is_some() { break; }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert_eq!(st.info().folder_used, Some(10));
+        assert!(st.info().folder_used_age_s.is_some());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn parses_mounts_with_escaped_spaces() {
