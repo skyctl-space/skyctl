@@ -44,25 +44,41 @@ impl Default for Pacer { fn default() -> Self { Pacer::new() } }
 mod tests {
     use super::*;
 
+    /// The yield is one process-wide setting: the two tests that set it take turns, or one resets the other's value in the middle of its loop.
+    static YIELD_TESTS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    /// Time spent inside the `tick()` calls of five 20 ms work items (the work itself is not measured: only the pacer's own sleeps are).
+    fn ticks_of_five_items() -> Vec<Duration> {
+        let mut p = Pacer::new();
+        let mut ticks = Vec::new();
+        for _ in 0..5 {
+            let t = std::time::Instant::now();
+            p.tick();
+            ticks.push(t.elapsed());
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        ticks
+    }
+
     #[test]
     fn a_pacer_slows_the_loop_only_while_a_yield_is_asked_and_by_a_bounded_share() {
-        // one test owns the global (the others in this file do not set it): work of 20 ms, yield 50 percent: the loop takes about double
-        let mut p = Pacer::new();
+        let _turn = YIELD_TESTS.lock().unwrap_or_else(|e| e.into_inner());
+        // work of 20 ms, yield 50 percent: each tick after the first sleeps the 20 ms the item took (a sleep is never shorter than asked, so this
+        // lower bound holds on any load); the pacer's own time is measured, not the wall time of the loop, which a busy machine inflates
         set_yield(0);
-        let t = std::time::Instant::now();
-        for _ in 0..5 { p.tick(); std::thread::sleep(Duration::from_millis(20)); }
-        let free = t.elapsed();
+        let free: Duration = ticks_of_five_items().iter().sum();
         set_yield(50);
-        let t = std::time::Instant::now();
-        for _ in 0..5 { p.tick(); std::thread::sleep(Duration::from_millis(20)); }
-        let yielded = t.elapsed();
+        let yielded = ticks_of_five_items();
         set_yield(0);
-        assert!(yielded >= free + Duration::from_millis(60), "{yielded:?} against {free:?}");
-        assert!(yielded < free * 4 + Duration::from_millis(300), "a yield is a slowdown, not a stall: {yielded:?}");
+        let total: Duration = yielded.iter().sum();
+        assert!(yielded[1..].iter().all(|d| *d >= Duration::from_millis(20)), "every item is paid back: {yielded:?}");
+        assert!(total > free, "{total:?} against {free:?}");
+        assert!(yielded.iter().all(|d| *d <= MAX_SLEEP + Duration::from_millis(250)), "a yield is a slowdown, not a stall: {yielded:?}");
     }
 
     #[test]
     fn a_yield_sleeps_its_share_of_the_work_and_never_more_than_the_cap() {
+        let _turn = YIELD_TESTS.lock().unwrap_or_else(|e| e.into_inner());
         assert_eq!(pause_for(Duration::from_millis(100), 0), Duration::ZERO);
         assert_eq!(pause_for(Duration::from_millis(100), 50), Duration::from_millis(100));
         assert_eq!(pause_for(Duration::from_millis(100), 90), MAX_SLEEP);
