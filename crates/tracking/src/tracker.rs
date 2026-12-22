@@ -295,6 +295,21 @@ pub fn locate_sun(frame: &Frame, expected_radius: Option<f64>) -> Option<SunLoca
     locate_sun_inner(frame, expected_radius, 0.94, false)
 }
 
+/// `locate_sun` for a radius that may have been learned: `expected_radius` is what the engine expects (maybe measured), `optics_radius` what the optics
+/// give. A whole disc is never called occulted (a bite taken out of it) just because it is smaller than a *learned* radius: when the disc read with
+/// the optics' radius is whole and agrees with the optics within 5 percent, that is the answer.
+pub fn locate_sun_with_optics(frame: &Frame, expected_radius: Option<f64>, optics_radius: Option<f64>) -> Option<SunLocation> {
+    let found = locate_sun(frame, expected_radius)?;
+    if let (Some(er), Some(or)) = (expected_radius, optics_radius) {
+        if found.partial && found.radius_from_optics == Some(true) && (er / or - 1.0).abs() > 0.05 {
+            if let Some(alt) = locate_sun(frame, Some(or)) {
+                if !alt.partial && (alt.radius / or - 1.0).abs() <= 0.05 { return Some(alt); }
+            }
+        }
+    }
+    Some(found)
+}
+
 /// `occulted_below`: when the lit area's radius is under this fraction of the optics' radius, the disc's own edge is fitted instead of taking the
 /// lit part's centroid (0.94 for the Sun; the Moon's phases make the lit part smaller and its centroid wrong sooner). `whole_only`: give a result
 /// only for a disc the frame does not cut (the Moon's detector then goes on to the limb logic for one that it does).
@@ -1079,6 +1094,17 @@ mod tests {
             }
         }
         Frame::new(w, h, PixelFormat::Mono8, d)
+    }
+
+    #[test]
+    fn a_whole_disc_is_not_called_occulted_because_a_learned_radius_is_too_big() {
+        let f = disc_frame(320.0, 240.0, 150.0);
+        // the optics say 152, a learned radius of 178 would make 150 look like 0.84 of it
+        let plain = locate_sun(&f, Some(178.0)).unwrap();
+        assert!(plain.partial, "without the optics check the disc is read as occulted");
+        let r = locate_sun_with_optics(&f, Some(178.0), Some(152.0)).unwrap();
+        assert!(!r.partial, "a whole disc that agrees with the optics is whole");
+        assert!((r.pos.x - 320.0).abs() < 2.0 && (r.pos.y - 240.0).abs() < 2.0, "{:?}", r.pos);
     }
 
     #[test]
