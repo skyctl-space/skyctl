@@ -1,0 +1,12 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/polar/saved",
+  "route": "GET /api/polar/saved",
+  "shape": {
+    "last": "null",
+    "results": [],
+    "settings": "null",
+    "setup": "null"
+  },
+  "status": 200
+}

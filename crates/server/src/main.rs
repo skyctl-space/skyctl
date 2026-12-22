@@ -9,6 +9,7 @@ mod openapi;
 mod platesolve;
 mod polar;
 mod polarrun;
+mod polarsaved;
 #[cfg(test)]
 mod polar_sim_tests;
 mod power;

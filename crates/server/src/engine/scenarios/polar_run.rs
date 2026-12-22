@@ -141,6 +141,11 @@ async fn a_whole_run_finds_the_injected_error_and_the_live_loop_follows_the_scre
     s.ok(Command::PolarFinish).await;
     assert_eq!(state(&s), "none", "Finish leaves a finished run");
     assert!(s.ok(Command::TestIntent).await["set"].is_null());
+    // PA-5: the run kept its settings and ONE result (Done then Finish does not save twice), in UTC, with no place
+    let saved = crate::polarsaved::load(s.storage.config_file(), None);
+    assert_eq!(saved.settings, Some(crate::polarsaved::Settings { direction: "east".into(), step_deg: 8.0 }));
+    assert_eq!(saved.results.len(), 1, "{:?}", saved.results);
+    assert!(saved.results[0].total_arcmin < 5.0 && saved.results[0].at_utc.ends_with('Z'), "{:?}", saved.results[0]);
     done(s);
 }
 

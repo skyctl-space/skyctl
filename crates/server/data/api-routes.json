@@ -1291,6 +1291,13 @@
  },
  {
   "method": "GET",
+  "path": "/api/polar/saved",
+  "tag": "read",
+  "summary": "Polar alignment: what the box remembers for the optical setup in use, the settings of the last run and the last results.",
+  "description": "`{setup, settings {direction, step_deg} | null, last, results [{at_unix, at_utc, alt_arcmin, az_arcmin, total_arcmin, previous_total_arcmin | null, kind}]}`: `setup` is the active optical setup's name (null: the box default list); `results` are the newest first, at most 20; `kind` is `measured` (the value of the three pictures) or `live` (the last value of the live loop, not measured again); `at_utc` is UTC, `alt_arcmin` how far to raise the axis (negative: lower) and `az_arcmin` how far to move it toward the east (negative: west) at the end. No site coordinates are stored. A run saves its settings when it starts and a result when it ends (Finish). Read only; restoring the settings is the start screen loading them, it moves nothing."
+ },
+ {
+  "method": "GET",
   "path": "/api/sky/setup",
   "tag": "read",
   "summary": "What the sky is shown for: the site, the time, the field of view the optics give, the camera angle and its source, the profile.",

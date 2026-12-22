@@ -29,3 +29,9 @@ On the live picture (Monitor) a ring marks a bright star and a dashed target sho
 Buttons: **Pause updates** (they also stop by themselves after 15 minutes without a change), **Measure again** (three new pictures along the same arc, after a confirmation), **Return**, and **Finish**. Finish keeps the last value, marked as not measured again.
 
 After the screws are turned the mount's learned pointing is out of date: solve and sync again, and calibrate the guiding again.
+
+## What the box remembers
+
+When a run ends with a value (**Finish**, or **Return**), SkyCtl keeps it: the time (UTC), how far the axis was to raise and to move, and the total error in arcminutes. Nothing about where the site is. The results belong to the optical setup in use (without one, to the box), at most 20 of them. When you start again, the screen says **Last alignment: 2.0′ off the pole, 3 days ago** and lists the last four before it, each marked *measured* or *last live value (not measured again)*. The direction and the turn between pictures are those of the last run: change them as you like.
+
+A saved result says nothing about a mount that has been moved since, and the screws cannot be turned back to it: use it as a guide to how well the last night went, not as a state to return to. The total of the last result is also the "before this run" figure of the next one, even after the box was restarted.
