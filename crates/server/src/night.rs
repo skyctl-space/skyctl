@@ -228,6 +228,71 @@ pub struct Night {
     pub(crate) camera_wait: Mutex<Option<u32>>,
     /// When the frames first became unguided (the guide stars lost, the guide camera gone), for `status.plan_run.unguided` (`runsignals.rs`).
     pub(crate) unguided_since: Mutex<Option<f64>>,
+    /// The star count of every frame of the run's step folders, measured in the background (`star_watch`), for `status.plan_run.no_stars`.
+    pub(crate) stars: std::sync::Arc<Mutex<StarWatch>>,
+}
+
+/// The star counts of the run's frames, one frame at a time on a thread of its own, never in the engine. The journal counts a step's frames only when the step
+/// ends, so the files of the step's folders are read as they arrive.
+#[derive(Default)]
+pub(crate) struct StarWatch {
+    run_id: String,
+    /// Frame file -> (modified time in seconds, target, stars). A file that cannot be read yet is tried again at the next look.
+    measured: std::collections::BTreeMap<std::path::PathBuf, (u64, String, u32)>,
+    last_look: Option<std::time::Instant>,
+    busy: bool,
+    /// The alert is up: the journal says so once when it rises and once when it clears.
+    up: bool,
+}
+
+/// How often the step folders are looked at, and the frames measured by one look (a star measure of a big frame takes a second or two).
+const STAR_LOOK_EVERY: std::time::Duration = std::time::Duration::from_secs(5);
+const STAR_PER_LOOK: usize = 3;
+
+fn frame_files(dir: &std::path::Path) -> Vec<(std::path::PathBuf, u64)> {
+    let Ok(rd) = std::fs::read_dir(dir) else { return vec![] };
+    rd.flatten()
+        .filter(|e| e.path().extension().and_then(|x| x.to_str()).is_some_and(|x| x.eq_ignore_ascii_case("fits") || x.eq_ignore_ascii_case("fit")))
+        .filter_map(|e| {
+            let m = e.metadata().ok()?.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs();
+            Some((e.path(), m))
+        })
+        .collect()
+}
+
+/// The oldest frames of the step folders not measured yet, measured (up to [`STAR_PER_LOOK`]).
+type Measured = Vec<(std::path::PathBuf, (u64, String, u32))>;
+fn look(folders: &[(String, std::path::PathBuf)], known: &std::collections::BTreeSet<std::path::PathBuf>) -> Measured {
+    let mut todo: Vec<(u64, std::path::PathBuf, String)> = folders.iter().flat_map(|(step, dir)| frame_files(dir).into_iter().map(move |(p, m)| (m, p, step.clone()))).filter(|f| !known.contains(&f.1)).collect();
+    todo.sort();
+    todo.into_iter().take(STAR_PER_LOOK).filter_map(|(m, p, step)| {
+        let r = crate::imagehistory::measure_file(&p, "", "", "").ok()?;
+        Some((p, (m, step, r.stars)))
+    }).collect()
+}
+
+/// The run's frames as `(step, stars)` in the order they were taken, and a look at the folders when one is due.
+fn star_watch(n: &Night, run_id: Option<&str>) -> Option<crate::runsignals::RunNoStars> {
+    let run_id = run_id?;
+    let folders = n.log.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|l| l.step_folders()).unwrap_or_default();
+    let mut w = n.stars.lock().unwrap_or_else(|e| e.into_inner());
+    if w.run_id != run_id { *w = StarWatch { run_id: run_id.to_string(), ..Default::default() } }
+    if !w.busy && !folders.is_empty() && w.last_look.map_or(true, |t| t.elapsed() >= STAR_LOOK_EVERY) {
+        w.busy = true;
+        w.last_look = Some(std::time::Instant::now());
+        let (state, id) = (n.stars.clone(), run_id.to_string());
+        std::thread::spawn(move || {
+            let known: std::collections::BTreeSet<std::path::PathBuf> = state.lock().unwrap_or_else(|e| e.into_inner()).measured.keys().cloned().collect();
+            let done = look(&folders, &known);
+            let mut w = state.lock().unwrap_or_else(|e| e.into_inner());
+            if w.run_id == id { w.measured.extend(done) }
+            w.busy = false;
+        });
+    }
+    let mut all: Vec<(&u64, &std::path::PathBuf, &String, &u32)> = w.measured.iter().map(|(p, (m, t, s))| (m, p, t, s)).collect();
+    all.sort();
+    let counts: Vec<(String, u32)> = all.into_iter().map(|(_, _, t, s)| (t.clone(), *s)).collect();
+    crate::runsignals::no_stars(&counts)
 }
 
 impl Night {
@@ -282,6 +347,19 @@ pub fn stamp(s: &mut crate::status::Status, n: &Night) {
         };
         let sig = crate::runsignals::signals(&i, &mut n.unguided_since.lock().unwrap_or_else(|e| e.into_inner()));
         (e.unsafe_, e.unguided, e.paused_until) = (sig.unsafe_, sig.unguided, sig.paused_until);
+        e.no_stars = if ended { None } else { star_watch(n, e.run_id.as_deref()) };
+        let up = e.no_stars.is_some();
+        let mut w = n.stars.lock().unwrap_or_else(|e| e.into_inner());
+        if w.up != up {
+            w.up = up;
+            // the run's journal says it once when it rises and once when it clears (an observation: nothing in it moves a device)
+            if let Some(l) = n.log.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+                match &e.no_stars {
+                    Some(a) => l.note("no_stars", serde_json::json!({"frames": a.frames, "earlier_stars": a.earlier_stars})),
+                    None => l.note("stars_back", serde_json::json!({})),
+                }
+            }
+        }
     }
 }
 
@@ -1960,5 +2038,33 @@ mod tests {
         let (s, v) = call(&app, "POST", "/api/night/plan", json!({ "steps": [{ "frames": 2 }], "autofocus": { "every_frames": 1 } })).await;
         assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn frames_arriving_in_a_step_folder_are_measured_and_lost_then_regained_stars_raise_and_clear_the_alert() {
+        let d = std::env::temp_dir().join(format!("skyctl-starwatch-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let star = skyctl_camera::simulator::star_field_frame(0.0);
+        let (w, h) = (star.width as usize, star.height as usize);
+        let rich: Vec<f32> = (0..w * h).map(|i| u16::from_le_bytes([star.data[2 * i], star.data[2 * i + 1]]) as f32).collect();
+        let blank: Vec<f32> = vec![500.0; w * h];
+        let mut known = std::collections::BTreeSet::new();
+        let mut measured = std::collections::BTreeMap::new();
+        let put = |known: &mut std::collections::BTreeSet<std::path::PathBuf>, measured: &mut std::collections::BTreeMap<std::path::PathBuf, (u64, String, u32)>, i: usize, px: &[f32]| {
+            skyctl_stack::fits::write(&d.join(format!("f{i:02}.fits")), w, h, px, false, &[]).unwrap();
+            let f = [("t1.b0.expose".to_string(), d.clone())];
+            for (p, v) in look(&f, &known) { known.insert(p.clone()); measured.insert(p, v); }
+        };
+        // the seconds of modification are equal in a test: the names order them
+        let counts = |m: &std::collections::BTreeMap<std::path::PathBuf, (u64, String, u32)>| m.iter().map(|(_, v)| (v.1.clone(), v.2)).collect::<Vec<_>>();
+        for i in 0..4 { put(&mut known, &mut measured, i, &rich); }
+        assert!(crate::runsignals::no_stars(&counts(&measured)).is_none());
+        for i in 4..9 { put(&mut known, &mut measured, i, &blank); }
+        let a = crate::runsignals::no_stars(&counts(&measured)).expect("five blank frames after four good ones");
+        assert_eq!(a.frames, 5);
+        put(&mut known, &mut measured, 9, &rich);
+        assert!(crate::runsignals::no_stars(&counts(&measured)).is_none(), "stars are back");
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

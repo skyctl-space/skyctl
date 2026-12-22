@@ -388,6 +388,11 @@ impl RunLog {
         }
     }
 
+    /// The folders of the run's steps as `(step id without its round, absolute folder)`: where a step's frames are as they arrive (the journal counts them when the step ends).
+    pub fn step_folders(&self) -> Vec<(String, PathBuf)> {
+        self.folders.iter().flat_map(|(node, set)| set.iter().map(move |f| (node.split('#').next().unwrap_or("").to_string(), self.data_dir.join(f)))).collect()
+    }
+
     pub fn node_started(&mut self, node: &str, filter: Option<&str>) {
         let boot = self.boot.clone();
         self.put("node_started", fields(json!({"node": node, "filter": filter, "boot": boot})), Sync::Now);
