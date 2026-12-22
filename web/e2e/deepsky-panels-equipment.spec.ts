@@ -158,6 +158,8 @@ test('the camera\'s Advanced fold holds the other controls, gain included,', asy
   const gain = (await status(page)).camera.controls.find((c: { id: string }) => c.id === 'gain')
   expect(gain).toBeTruthy()
   await expect(fold.locator('input').first()).toBeVisible()
+})
+
 test('on a tablet held upright a device row opens its Inspector as a sheet, and it connects the device', async ({ page }, info) => {
   test.skip(info.project.name.includes('phone'), 'a phone only reads')
   await page.setViewportSize({ width: 820, height: 1180 })
