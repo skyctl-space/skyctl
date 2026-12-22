@@ -1,6 +1,6 @@
 /* The Tonight timeline (ds.tonight): one horizontal night axis. Positions are percentages of the axis; the colours are the shell's (the red theme turns them red). */
 .tn { display: flex; flex-direction: column; gap: var(--gap-ctl); min-width: 0; }
-.tn-axis { position: relative; display: flex; flex-direction: column; gap: 3px; padding-bottom: 1.5rem; min-width: 0; }
+.tn-axis { margin-inline: 1.7rem; position: relative; display: flex; flex-direction: column; gap: 3px; padding-bottom: 1.5rem; min-width: 0; }
 .tn-row { position: relative; height: 1.1rem; border-radius: 3px; background: var(--raised); overflow: hidden; }
 .tn-row > span { position: absolute; top: 0; bottom: 0; }
 .tn-tw-sunset { background: var(--line); }

@@ -52,15 +52,13 @@ export function Shell(p: ShellProps) {
   const topbar = (
     <header className="tb" data-slot="topbar">
       <img className="mark" src={p.logo} alt={t('app.mark')} width="26" height="26" />
-      {!phone && <h1>{t('app.sky')}<span>{t('app.ctl')}</span></h1>}
-      {/* one scope: its name and no chevron; the fleet and Add a scope are reached from the list it opens */}
+      {!phone && <h1>Sky<span>Ctl</span></h1>}
+      {/* one scope: nothing is drawn that is not built (no All scopes page, no journal bell until they do something); the list keeps Add a scope */}
       <Popover className="switcher" label={t('shell.scope', { name })} button={<span><b>{name}</b><small>{phone && role ? role : t('shell.kind_deepsky')}</small></span>}>
-        <button type="button" onClick={() => (portrait ? setDest('scopes') : goTo('#fleet'))}>{t('shell.all_scopes')}</button>
         <button type="button" onClick={() => p.onSettings('boxes')}>{t('shell.add_scope')}</button>
       </Popover>
       <span className="tb-space" />
       <span className={`tb-link ${connected ? 'ok' : 'bad'}`} data-testid="ds-link"><i aria-hidden="true" />{connected ? t('app.online') : t('app.reconnecting')}</span>
-      <Popover label={t('shell.journal')} button={<Icon name="bell" />}><p className="hint-text">{t('shell.journal_soon')}</p></Popover>
       {!phone && role && <span className="tb-role">{role}</span>}
       {!phone && theme}
       {!phone && help}

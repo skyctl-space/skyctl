@@ -44,7 +44,7 @@ export function Blocks({ status, core, locked, idle }: { status: Status | null; 
         <div className="tform-block" key={b.id || i} data-testid="ds-step" data-enabled={b.enabled === false ? 'off' : 'on'}>
           <Switch label={t('deepsky.block_on', { n: i + 1 })} checked={b.enabled !== false} disabled={off} onChange={(on) => setBlock(i, { enabled: on })} />
           <div className="tform-grid">
-            <FilterPick status={status} label={t('deepsky.step_filter', { n: i + 1 })} value={b.filter ?? ''} onChange={(filter) => setBlock(i, { filter })} />
+            <FilterPick status={status} label={t('deepsky.step_filter', { n: i + 1 })} value={b.filter ?? ''} onChange={(filter) => setBlock(i, { filter })} deepSky />
             <NumberField label={t('deepsky.step_seconds', { n: i + 1 })} value={b.exposure_s || camS} min={exp ? exp.min / 1e6 : 0.001} max={3600} disabled={off} onSet={(v) => setBlock(i, { exposure_s: v })} />
             <NumberField label={t('deepsky.step_frames', { n: i + 1 })} value={b.count} min={1} max={100000} disabled={off} onSet={(v) => setBlock(i, { count: Math.round(v) })} />
             <OptNumber label={t('deepsky.block_gain', { n: i + 1 })} value={b.gain ?? null} min={gain?.min ?? 0} max={gain?.max ?? 10000} disabled={off || !gain} placeholder={gain ? String(gain.value) : ''} onSet={(v) => setBlock(i, { gain: v })} />

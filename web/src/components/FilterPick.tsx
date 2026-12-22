@@ -7,13 +7,13 @@ import { t } from '../i18n'
  * wheel it is greyed with the reason written under it, never hidden (ADR 0021). The wheel is turned to the filter and read back before the
  * first frame of the recording or lane (ADR 0042).
  */
-export function FilterPick({ status, label, value, onChange }: { status: Status | null; label: string; value: string; onChange: (v: string) => void }) {
+export function FilterPick({ status, label, value, onChange, deepSky }: { status: Status | null; label: string; value: string; onChange: (v: string) => void; deepSky?: boolean }) {
   const w = status?.filter_wheel ?? null
   const known = !!w && w.filters.includes(value)
   const why = !w
     ? value
-      ? t('filterpick.no_filter_wheel_is_connected', { value })
-      : t('filterpick.no_filter_wheel_is_connected_2')
+      ? t(deepSky ? 'filterpick.no_wheel_deepsky' : 'filterpick.no_filter_wheel_is_connected', { value })
+      : t(deepSky ? 'filterpick.no_wheel_deepsky_2' : 'filterpick.no_filter_wheel_is_connected_2')
     : value && !known
       ? t('filterpick.value_is_not_a_filter', { value })
       : w.stuck

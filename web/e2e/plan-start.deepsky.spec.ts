@@ -197,7 +197,7 @@ test.describe('greyed with its reason', () => {
     await stubCheck(page, [{ blocking: true, target_id: null, key: 'plan.check.no_targets', params: {}, text: 'The plan has no target.' }])
     await patchStatus(page)
     await page.goto('/'); await page.goto('/#/sequence')
-    await reason(page, 'The dry run found 1 problem that blocks Start. Fix it in the Dry run tab.')
+    await reason(page, '1 problem blocks Start: open the warnings above.')
   })
   test('the mount is parked', async ({ page }) => {
     await stubCheck(page); overlay.parked = true; await patchStatus(page)
@@ -246,7 +246,7 @@ test('the hand run is the Monitor\'s Save N frames, and the plan has its own Sta
   await giveBlocks(page, plan)
   await stubCheck(page)
   await sequence(page)
-  await expect(page.getByTestId('plan-start')).toHaveText('Start the plan')
+  await expect(page.getByTestId('plan-start')).toHaveText('Start the night')
   await page.getByTestId('ds-nav-monitor').click()
   await expect(panel(page, 'live_view').getByTestId('ds-save-frames')).toHaveText('Save 10 frames')
 })

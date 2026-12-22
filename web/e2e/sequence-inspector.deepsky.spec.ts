@@ -85,7 +85,7 @@ async function advanced(page: Page) {
 test('with no step chosen the Inspector says to choose one; a step with no settings of its own says so', async ({ page }) => {
   await setup(page)
   await openTree(page)
-  await expect(insp(page).getByTestId('insp-choose')).toContainText('Choose a step in the tree')
+  await expect(insp(page).getByTestId('insp-choose')).toContainText('Choose a step in the Night')
   await choose(page, 'unpark')
   await expect(insp(page).getByTestId('insp-no-settings')).toBeVisible()
 })

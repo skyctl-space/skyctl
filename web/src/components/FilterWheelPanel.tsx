@@ -53,7 +53,7 @@ export function FilterWheelPanel({ status, inList }: { status: Status | null; in
       <p className="hint-text" aria-live="polite" title={w.identity ? t('filterwheelpanel.serial_identity_the_filter_names', { identity: w.identity }) : undefined}>
         {w.moving ? <>{t('filterwheelpanel.turning')}{w.target != null ? <>{' '}{rich('filterwheelpanel.to_filters', { filters: w.filters[w.target] })}</> : ''}…</> : <>{rich('filterwheelpanel.in_the_light_path_filter', { filter: w.filter ?? '?', position: (w.position ?? 0) + 1, slots: w.slots })}</>}
       </p>
-      <p className="hint-text">{t('filterwheelpanel.the_filter_buttons_are_in')}</p>
+      {!inList && <p className="hint-text">{t('filterwheelpanel.the_filter_buttons_are_in')}</p>}
       {w.stuck && (
         <div role="alert">
           <p className="hint-text">{t('filterwheelpanel.the_wheel_has_not_said')}</p>

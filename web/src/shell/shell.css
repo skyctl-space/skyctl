@@ -38,7 +38,7 @@
 .rail { grid-area: rail; display: flex; flex-direction: column; gap: 4px; min-height: 0; overflow-y: auto; padding: 6px 2px 6px calc(2px + var(--sal)); border-right: 1px solid var(--line-soft); }
 .nav-item { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 0; border: 0; background: none; color: var(--muted); font-size: var(--font-small); font-weight: 600; overflow: hidden; }
 .ds .nav-item { min-height: var(--rail-item-h); }
-.nav-item span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; letter-spacing: -.01em; }
+.nav-item span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-small); letter-spacing: -.01em; }
 .nav-item.on { background: var(--raised); color: var(--fg); box-shadow: inset 3px 0 var(--accent); }
 .ds.fleet .rail { opacity: .55; }
 .bottombar { grid-area: nav; display: flex; border-top: 1px solid var(--line); background: var(--surface); padding-bottom: var(--sab); }
@@ -49,6 +49,7 @@
 
 .area { grid-area: area; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 .ws { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.ws-tools > * { flex-shrink: 0; }
 .ws-tools { flex: none; display: flex; align-items: center; gap: var(--gap); padding: 0 var(--gap); min-height: var(--hit); overflow-x: auto; border-bottom: 1px solid var(--line-soft); white-space: nowrap; }
 .ws-docks { --right-eff: clamp(var(--right-min), var(--right-w, var(--right-def)), var(--right-max)); position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) var(--right-eff); grid-template-rows: minmax(0, 1fr); gap: var(--gap); padding: var(--gap); }
 .ws-docks.one { grid-template-columns: minmax(0, 1fr); }
@@ -136,3 +137,10 @@
 :root[data-size-class='phone'] .switcher { flex: 0 1 auto; }
 :root[data-size-class='phone'] .tb-link { font-size: 0; }
 .ws-column { margin-left: auto; flex: none; }
+
+/* a list that opens from the header keeps the 44 px hit height of a touch row (the phone More list was 36) */
+.ds .tb-sheet button { min-height: var(--hit); }
+/* red theme: everything is red on black, so a selection cannot be an outline or a colour: it is filled (the pattern of the Solar / Lunar / Star control) */
+:root[data-theme='red'] .ds .pf-tabs button[aria-selected='true'],
+:root[data-theme='red'] .ds .night-switch button[aria-pressed='true'],
+:root[data-theme='red'] .ds .plan-plans button[aria-checked='true'] { background: var(--accent); color: var(--accent-ink); }

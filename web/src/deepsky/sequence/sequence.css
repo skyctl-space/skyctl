@@ -16,7 +16,14 @@ li[data-kind='target'] > .seq-row .seq-line { font-weight: 700; }
 .seq-mark[data-mark='interrupted'] { color: var(--warn); border-color: var(--warn); }
 .seq-mark[data-mark='done'] { color: var(--ok); border-color: var(--ok); }
 li[data-mark='done'] > .seq-row .seq-line { color: var(--muted); }
-.seq-bar-saved, .seq-bar-why { flex: none; padding: 0 var(--gap); }
+.seq-bar-saved, .seq-bar-why, .seq-bar-saved-short { flex: none; padding: 0 var(--gap); }
+.seq-bar-saved-short { display: none; }
+/* an iPad held upright: the toolbar keeps one line, the long sentences give way (the reason stays for the screen reader, aria-describedby) and the revision is a short chip */
+@media (max-width: 900px) {
+  .seq-bar-saved { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); padding: 0; }
+  .seq-bar-saved-short { display: inline; }
+  .seq-bar-why { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); padding: 0; }
+}
 
 /* The Night document (ds.sequence_tree in the main area). */
 .night { display: flex; flex-direction: column; gap: var(--gap-ctl); min-width: 0; max-width: 56rem; }

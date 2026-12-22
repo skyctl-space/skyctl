@@ -116,7 +116,7 @@ test('blocks: add, per-step gain, turn off; start and end rules; autofocus every
   await f.getByTestId('ds-start-time').press('Enter')
   expect((await put).postDataJSON().form.targets[0].start).toEqual({ rule: 'at_time', at_local: '23:30' })
   // the saved plan has come back (its check names the time) before the next edit, or the field is made again under the typing
-  await expect(page.getByText(/Alpha Field.*23:30/).first()).toBeVisible()
+  await expect(page.getByText(/Alpha Field.*11:30 PM/).first()).toBeVisible()
   await f.getByTestId('ds-start-time').fill('25:99')
   await f.getByTestId('ds-start-time').press('Enter')
   await expect(f.getByRole('alert').filter({ hasText: 'HH:MM' })).toBeVisible()

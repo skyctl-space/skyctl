@@ -171,7 +171,7 @@ export function App() {
       <a className="skip" href="#panel">{tx('app.skip_to_controls')}</a>
       <header className="top">
         <img className="mark" src={theme === 'red' ? '/logo-mark-red.svg' : '/logo-mark.svg'} alt={tx('app.mark')} width="26" height="26" />
-        <h1>{tx('app.sky')}<span>{tx('app.ctl')}</span></h1>
+        <h1>Sky<span>Ctl</span></h1>
         <span className={`conn ${connected ? 'ok' : 'bad'}`}><i aria-hidden="true" />{connected ? tx('app.online') : tx('app.reconnecting')}</span>
         {cam && <span className="camname">{tx('app.name_width_height_bits_bit', { name: cam.name, width: cam.width, height: cam.height, bits: cam.bits })}{cam.bayer ? tx('app.colour_bayer', { bayer: cam.bayer }) : ''}</span>}
         <span className="hright">
