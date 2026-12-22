@@ -1,6 +1,6 @@
 # 0051. Software limits for mount positions, per optical setup
 
-- Status: Proposed (design only, 2026-12-14: nothing is built; the owner decides the open questions at the end before any code is written)
+- Status: Accepted (built, simulators only: `mountlimits.rs` and the setups' `limits` came with #705; the path model is unproven on a real controller, the hardware checklist has the row "Limits against a real train"; owner's decision 2026-12-22)
 - Date: 2026-12-14
 - Extends: [0030](0030-confirm-our-own-stops-never-interfere.md) (our stops are confirmed, a mount that is not ours is never fought), [0037](0037-guiding-calibration-keeps-its-pier-side.md) (what is known of the side of the pier), [0021](0021-use-profiles.md) (a control that does not apply is greyed with its reason)
 

@@ -1,6 +1,6 @@
 # 0039. A flat cover device, first driver the Gemini flip-flat
 
-- Status: Proposed (tried on one Gemini flat panel Pro)
+- Status: Accepted (built; tried on one Gemini flat panel Pro)
 - Date: 2026-12-10
 
 ## Context

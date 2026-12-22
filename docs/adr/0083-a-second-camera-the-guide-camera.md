@@ -1,6 +1,6 @@
 # 0083. A second camera: the guide camera
 
-- Status: Accepted (the owner approved slice G3 on 2026-12-21; the design is [guiding-sources.md](../project/deep-sky/guiding-sources.md), accepted 2026-12-20)
+- Status: Accepted (built; the owner approved slice G3 on 2026-12-21; the design is [guiding-sources.md](../project/deep-sky/guiding-sources.md), accepted 2026-12-20)
 - Date: 2026-12-21
 - Related: [0004](0004-engine-actor-and-transport.md), [0068](0068-the-engine-is-split-by-moves-first.md), [0005](0005-hardware-abstraction.md), [0030](0030-confirm-our-own-stops-never-interfere.md), [0045](0045-rotators.md) (a device found again by its serial number), [0053](0053-translate-the-interface-by-key-and-let-the-server-send-keys.md)
 - Design: [guiding-sources.md](../project/deep-sky/guiding-sources.md) sections 3.1 to 3.4 and slice G3

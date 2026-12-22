@@ -1,6 +1,6 @@
 # 0078. Tabs lead with operational controls; what the Record tab and the status bar say during a recording
 
-- Status: Accepted (the owner's decisions of 2026-12-18; nothing of it is built yet: the pull requests A to E of the plan build it)
+- Status: Accepted (the owner's decisions of 2026-12-18; built: the pull requests A to E of the plan are merged)
 - Date: 2026-12-18
 - Amends: [0029](0029-rail-and-floating-cards.md) (the principle: where a picture-time control lives), [0032](0032-messages-in-the-status-bar-live-state-on-the-bar.md) (what the Record tab and the status bar may say during a recording)
 - Related: [0021](0021-use-profiles.md) (greyed, with its reason), [0022](0022-fixed-view-and-overlay-chips.md) (the fixed screen), [0045](0045-rotators.md) (absent, not greyed), [0056](0056-box-level-settings-live-in-a-settings-modal-opened-from-the-header.md) (Settings and More), [0073](0073-the-deep-sky-ui-is-designed-in-docs-before-it-is-built.md) (the deep-sky UI)

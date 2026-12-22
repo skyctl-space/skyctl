@@ -1,6 +1,6 @@
 # 28. Controls on the picture: mode, record, slew pad and Go to card
 
-Date: 2026-12-04. Status: accepted for trial (simulator and browser tests pass; the owner has not yet tried it on the phone at the telescope, and the slew pad has not moved a real mount from the overlay). The shape and the reasons are in [the proposal](../project/proposal-picture-controls.md).
+Date: 2026-12-04. Status: Accepted (the trial is over, owner's decision 2026-12-22; simulator and browser tests pass). The shape and the reasons are in [the proposal](../project/proposal-picture-controls.md).
 
 ## Context
 

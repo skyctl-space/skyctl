@@ -1,6 +1,6 @@
 # 0035. Size the capture buffer once per sequence, hold two bursts, bound the stacker
 
-- Status: Accepted (simulators and unit tests; not yet seen on the Pi)
+- Status: Accepted (simulators and unit tests)
 - Date: 2026-12-09
 - Refines: [0019](0019-shared-frame-ring.md) (the frame ring and stacking from memory)
 

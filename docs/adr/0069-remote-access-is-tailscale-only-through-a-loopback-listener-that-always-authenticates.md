@@ -1,6 +1,6 @@
 # 0069. Remote access is Tailscale only, through a loopback listener that always authenticates
 
-- Status: Proposed (the server side is built and tested on simulators and a fake `tailscale` command; never run with a real Tailscale)
+- Status: Accepted (built; tested on simulators and a fake `tailscale` command, and remotely on a real box by the owner on 2026-12-22; [0085](0085-a-secure-address-a-trusted-https-name-for-the-box-through-a-project-run-dns-relay.md) is an exception to it)
 - Date: 2026-12-15
 - Related: [0064](0064-sessions-and-an-argon2id-password-replace-http-basic.md) (the password, sessions, "no loopback exemption"), [0065](0065-roles-come-from-the-route-tags-and-pairing-by-a-qr-code-or-a-6-digit-code.md) (roles, Host and Origin rules), [0066](0066-a-lost-password-is-reset-by-someone-at-the-box.md) (reset), [0067](0067-the-audit-log.md) (audit), [0016](0016-optional-https-and-password.md) (HTTP on the LAN)
 - Plan: `docs/project/setup-track-plan-2026-12-15.md`, slice 3, decision 11. The plan called this ADR 0100; the ADRs of the track were numbered 0060 to 0068 when they were written, so this is the next free number, 0069.

@@ -1,6 +1,6 @@
 # 0084. One map component owns search, selection, plan and framing
 
-- Status: Accepted (the owner approved layout A on 2026-12-21: "Your layout A is great, proceed"). Designed, not built.
+- Status: Accepted (the owner approved layout A on 2026-12-21: "Your layout A is great, proceed"). Built: slices S1 to S6 are on main, S7 is left as a note.
 - Date: 2026-12-21
 - Related: [0022](0022-fixed-view-and-overlay-chips.md), [0073](0073-the-deep-sky-ui-is-designed-in-docs-before-it-is-built.md), [0070](0070-go-to-a-coordinate-the-server-is-the-authority.md), [0072](0072-the-sky-pack-and-the-sky-pool.md)
 - Design: [map-component.md](../project/deep-sky/map-component.md); amends the statements in [sky-map.md](../project/deep-sky/sky-map.md) and [plan-workspace.md](../project/deep-sky/plan-workspace.md) that the Sky sheet stays on the deep-sky screen until Q7, and that *Add from search* or the toolbar *Search* open it

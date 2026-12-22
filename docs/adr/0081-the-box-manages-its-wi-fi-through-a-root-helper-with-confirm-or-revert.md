@@ -1,6 +1,6 @@
 # 0081. The box manages its Wi-Fi through a root helper, with confirm or revert, and a dual mode on the Raspberry Pi only
 
-- Status: Proposed (design only, nothing built; every question of the design decided by the owner on 2026-12-20)
+- Status: Accepted (built: the root helper, routes, simulator and Settings section are on main; every question of the design decided by the owner on 2026-12-20; simulators only)
 - Date: 2026-12-20
 - Related: [0056](0056-box-level-settings-live-in-a-settings-modal-opened-from-the-header.md) (the Settings modal), [0057](0057-the-box-never-depends-on-a-connected-client.md) (the box never depends on a client), [0064](0064-sessions-and-an-argon2id-password-replace-http-basic.md) to [0067](0067-the-audit-log.md) (password, roles, reset, audit), [0069](0069-remote-access-is-tailscale-only-through-a-loopback-listener-that-always-authenticates.md) (the root helper started through systemd and polkit), [0021](0021-use-profiles.md) (greyed with a reason)
 - Design: [docs/project/wifi-hotspot-and-client.md](../project/wifi-hotspot-and-client.md)

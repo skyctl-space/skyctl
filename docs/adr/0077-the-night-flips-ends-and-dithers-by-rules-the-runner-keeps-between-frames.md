@@ -1,6 +1,6 @@
 # 0077. The night's meridian flip, its end and its dither are rules the plan runner keeps between frames
 
-- Status: Proposed
+- Status: Accepted (built, #787; simulators only)
 - Date: 2026-12-18
 
 ## Context
