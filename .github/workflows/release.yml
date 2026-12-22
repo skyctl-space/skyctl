@@ -94,5 +94,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # the notes are docs/release-notes/<tag>.md when that file exists (written and reviewed in the release pull request), else GitHub's generated list
+          NOTES=(--generate-notes)
+          [ -f "docs/release-notes/$GITHUB_REF_NAME.md" ] && NOTES=(--notes-file "docs/release-notes/$GITHUB_REF_NAME.md")
           gh release create "$GITHUB_REF_NAME" dist/skyctl_*_arm64.deb dist/skyctl_*_amd64.deb dist/SHA256SUMS \
-            --title "SkyCtl $GITHUB_REF_NAME" --generate-notes
+            --title "SkyCtl $GITHUB_REF_NAME" "${NOTES[@]}"
