@@ -2839,6 +2839,35 @@
         ],
         "type": "object"
       },
+      "HandRun": {
+        "description": "`status.hand_run`: the last hand run (kept until the next one starts).",
+        "properties": {
+          "ended_unix": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "run_id": {
+            "type": "string"
+          },
+          "started_unix": {
+            "format": "double",
+            "type": "number"
+          },
+          "state": {
+            "description": "`running`, then `done` (the recording ended; its frames are counted in the journal).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "started_unix",
+          "state"
+        ],
+        "type": "object"
+      },
       "HotspotRun": {
         "properties": {
           "rescue": {
@@ -5820,6 +5849,17 @@
           },
           "guiding": {
             "$ref": "#/components/schemas/GuidingStatus"
+          },
+          "hand_run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HandRun"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last hand run: a \"Start N frames\" recording that was given a run id so its frames are in Image history (`handrun.rs`). Omitted when none."
           },
           "last_flip": {
             "description": "The last recorded flip (pre-flip pointing and Sun position; after a flip also its duration and result)."
