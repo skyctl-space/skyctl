@@ -174,7 +174,12 @@ pub async fn plan_check(State(st): State<AppState>, Path(id): Path<String>, Quer
         return keyed(StatusCode::BAD_REQUEST, "error.plan.bad_night", &[]);
     }
     let night = q.get("night").cloned().or(d.night.clone());
-    let structural = plandoc::check(&d.form);
+    let mut structural = plandoc::check(&d.form);
+    // a block that names a filter the connected wheel does not have: the recording would not start, so Start is refused (a wheel that is not connected judges nothing)
+    let wheel_filters = st.engine.status.borrow().filter_wheel.as_ref().map(|w| w.filters.clone());
+    if let Some(w) = wheel_filters.as_deref() {
+        structural.extend(plandoc::check_filters(&d.form, w));
+    }
     let enabled = d.form.targets.iter().filter(|t| t.enabled).count();
     let frames: u64 = d.form.targets.iter().filter(|t| t.enabled).flat_map(|t| t.blocks.iter().filter(|b| b.enabled).map(move |b| b.count as u64 * t.rounds as u64)).sum();
     let exposure_s: f64 = d.form.targets.iter().filter(|t| t.enabled).flat_map(|t| t.blocks.iter().filter(|b| b.enabled).map(move |b| b.count as f64 * t.rounds as f64 * b.exposure_s)).sum();
@@ -339,6 +344,11 @@ pub async fn plan_post(State(st): State<AppState>, body: Bytes) -> Response {
     let mut night = inp.night.clone();
     let mut name = inp.name.clone();
     let mut form = Form::default();
+    // the default block comes from the connected wheel (its first named filter), else it names no filter: never an "L" the wheel may not have
+    let wheel_filters = st.engine.status.borrow().filter_wheel.as_ref().map(|w| w.filters.clone());
+    if let Some(b) = form.defaults.blocks.first_mut() {
+        b.filter = plandoc::default_filter(wheel_filters.as_deref());
+    }
     if let Some(src) = &inp.from_plan {
         let Some(p) = st.opts.plans.get(src) else { return not_found() };
         form = p.form.clone();

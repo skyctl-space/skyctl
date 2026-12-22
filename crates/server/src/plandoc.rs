@@ -764,6 +764,36 @@ pub(crate) fn issue(blocking: bool, target_id: Option<&str>, key: &str, params: 
     CheckIssue { blocking, target_id: target_id.map(str::to_string), key: m.key, params: m.params, text: m.text }
 }
 
+/// A slot the person has not named: the wheel's own placeholder ("Slot 3").
+pub fn is_unnamed_slot(name: &str) -> bool {
+    name.strip_prefix("Slot ").is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// The filter a new plan's first block names: the wheel's first named filter; none (the wheel is left as it is) without a wheel or with every slot unnamed.
+pub fn default_filter(wheel: Option<&[String]>) -> Option<String> {
+    wheel?.iter().find(|f| !f.trim().is_empty() && !is_unnamed_slot(f)).cloned()
+}
+
+/// A block (of a target and a block that are on) that names a filter the connected wheel has no slot for is a blocking problem: the recording would not start.
+/// `wheel` is the wheel's names by slot. The problem says whether the wheel's slots are unnamed (then the way out is to name them).
+pub fn check_filters(form: &Form, wheel: &[String]) -> Vec<CheckIssue> {
+    let mut out = Vec::new();
+    let all_unnamed = wheel.iter().all(|f| is_unnamed_slot(f));
+    for (i, t) in form.targets.iter().enumerate().filter(|(_, t)| t.enabled) {
+        let name = shown(t, i + 1);
+        let mut seen: Vec<&str> = Vec::new();
+        for f in t.blocks.iter().filter(|b| b.enabled).filter_map(|b| b.filter.as_deref()).filter(|f| !f.is_empty()) {
+            if wheel.iter().any(|w| w == f) || seen.contains(&f) {
+                continue;
+            }
+            seen.push(f);
+            let key = if all_unnamed { "plan.check.filter_unnamed" } else { "plan.check.filter_not_in_wheel" };
+            out.push(issue(true, Some(&t.id), key, &[("target", name.clone()), ("filter", f.to_string())]));
+        }
+    }
+    out
+}
+
 pub(crate) fn shown(t: &Target, n: usize) -> String {
     if t.object.name.is_empty() { format!("#{n}") } else { t.object.name.clone() }
 }
@@ -851,6 +881,31 @@ pub(crate) mod tests {
 
     pub(crate) fn object(n: u32) -> Object {
         Object { id: format!("dso:M {n}"), name: format!("Object {n}"), ra_deg: (n as f64 * 7.0) % 360.0, dec_deg: -5.0 + n as f64, extra: Map::new() }
+    }
+
+    #[test]
+    fn the_default_filter_is_the_wheels_first_named_filter_else_none() {
+        let v = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(default_filter(None), None);
+        assert_eq!(default_filter(Some(&v(&["Slot 1", "Slot 2"]))), None);
+        assert_eq!(default_filter(Some(&v(&["Slot 1", "Ha", "OIII"]))), Some("Ha".into()));
+        assert_eq!(default_filter(Some(&v(&["L", "R"]))), Some("L".into()));
+    }
+
+    #[test]
+    fn a_block_with_a_filter_the_wheel_lacks_is_blocking_and_unnamed_slots_say_so() {
+        let f = sample_form(2);
+        assert!(f.targets[0].blocks.iter().any(|b| b.filter.as_deref() == Some("L")));
+        let v = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert!(check_filters(&f, &v(&["L", "R"])).is_empty());
+        let unnamed = check_filters(&f, &v(&["Slot 1", "Slot 2"]));
+        assert_eq!(unnamed.len(), 2);
+        assert!(unnamed.iter().all(|i| i.blocking && i.key == "plan.check.filter_unnamed"));
+        let named = check_filters(&f, &v(&["Ha", "OIII"]));
+        assert!(named.iter().all(|i| i.blocking && i.key == "plan.check.filter_not_in_wheel"));
+        let mut g = f.clone();
+        g.targets[0].blocks.iter_mut().for_each(|b| b.filter = None);
+        assert_eq!(check_filters(&g, &v(&["Ha"])).len(), 1);
     }
 
     #[test]
