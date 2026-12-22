@@ -1,0 +1,133 @@
+import { expect, Page, test } from '@playwright/test'
+import { resetSimulators } from './reset'
+
+// The Guiding card of the Monitor (slice G9): state badge, RMS, the stars followed, Calibrate (with its pier side), Start, Stop, Dither now and the guide log,
+// on the simulators' "Simulated guide camera" and the simulated mount. A phone reads the state only.
+const status = async (page: Page) => (await page.request.get('/api/status')).json()
+const card = (page: Page) => page.locator('[data-panel="ds.guiding"]')
+
+async function connect(page: Page) {
+  const list = await (await page.request.get('/api/guide-camera/list')).json()
+  const sim = list.find((d: { driver: string }) => d.driver === 'simulator-guide')
+  await page.request.post('/api/guide-camera/connect', { data: { driver: sim.driver, id: sim.id } })
+  await expect.poll(async () => (await status(page)).guide_camera?.connected).toBe(true)
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/')
+  await resetSimulators(page)
+  await page.request.post('/api/guide/stop')
+  await page.request.post('/api/guide-camera/disconnect')
+  await page.request.put('/api/box', { data: { mode: 'deepsky' } })
+})
+test.afterEach(async ({ page }) => {
+  await page.request.post('/api/guide/stop')
+  await page.request.post('/api/mount/stop')
+  await page.request.post('/api/guide-camera/disconnect')
+  await page.request.post('/api/notices/ack')
+  await page.request.put('/api/box', { data: { mode: 'solar' } })
+})
+
+test('with no guide camera the card says so and its buttons are greyed with the reason', async ({ page }, info) => {
+  test.skip(info.project.name.includes('phone'), 'the desktop layout')
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto('/#/monitor')
+  await expect(card(page).getByTestId('ds-guide-none')).toContainText('No guide camera')
+  await expect(card(page).getByTestId('ds-guide-start')).toBeDisabled()
+  await expect(card(page).getByTestId('ds-guide-calibrate')).toBeDisabled()
+})
+
+test('before the guide optics are set nothing can be calibrated and the card says why', async ({ page }, info) => {
+  test.skip(info.project.name.includes('phone'), 'the desktop layout')
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await connect(page)
+  // the optics are kept per camera: a box that already has them (an earlier run on this server) cannot show this
+  test.skip((await status(page)).guide_camera.scale_arcsec_px != null, 'the optics were set by an earlier run')
+  await page.request.post('/api/mount/tracking', { data: { enabled: true } })
+  await page.goto('/#/monitor')
+  const c = card(page)
+  await expect(c.getByTestId('ds-guide-calibrate')).toBeDisabled()
+  await expect(c.getByTestId('ds-guide-why')).toContainText('guide optics')
+  await expect(c.getByTestId('ds-guide-start')).toBeDisabled()
+  await expect(c.getByTestId('ds-guide-dither-now')).toBeDisabled()
+  await expect(c.getByTestId('ds-guide-dither-why')).toContainText('needs the guider')
+})
+
+test('calibrate, start, dither and stop through the card, with the reason where a control is greyed', async ({ page }, info) => {
+  test.skip(info.project.name.includes('phone'), 'the desktop layout')
+  test.setTimeout(240_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await connect(page)
+  await page.request.post('/api/mount/tracking', { data: { enabled: true } })
+  await expect.poll(async () => (await status(page)).mount.tracking).toBe(true)
+  await page.goto('/#/monitor')
+  const c = card(page)
+  await expect(c.getByTestId('ds-guide-state')).toHaveText('Not guiding')
+  // the optics are kept per camera and so is the calibration (by the optics): a focal length of its own makes this run start with none
+  await page.request.put('/api/guide-camera/settings', { data: { focal_mm: 300 + (Date.now() % 600), pixel_um: 3.75, exposure_s: 0.5 } })
+  await expect(c.getByTestId('ds-guide-calibrate')).toBeEnabled()
+  // a calibration is kept per guide camera and mount: a server that ran this before brings it back, and Start is then open; a fresh one has none
+  if ((await status(page)).guide?.calibrated) {
+    await expect(c.getByTestId('ds-guide-cal')).toContainText('Calibrated')
+  } else {
+    await expect(c.getByTestId('ds-guide-cal')).toHaveText('Not calibrated')
+    await expect(c.getByTestId('ds-guide-start')).toBeDisabled()
+    await expect(c.getByTestId('ds-guide-why')).toContainText('Calibrate first')
+  }
+  const seen: string[] = []
+  page.on('request', (r) => { if (r.method() === 'POST' && r.url().includes('/api/guide/')) seen.push(new URL(r.url()).pathname) })
+  await c.getByTestId('ds-guide-calibrate').click()
+  await expect.poll(async () => (await status(page)).guide?.state, { timeout: 30_000 }).toBe('calibrating')
+  await expect(c.getByTestId('ds-guide-state')).toHaveText('Calibrating')
+  await expect(c.getByTestId('ds-guide-stop')).toBeVisible()
+  await expect.poll(async () => (await status(page)).guide?.calibration, { timeout: 180_000 }).toBeTruthy()
+  await expect(c.getByTestId('ds-guide-cal')).toContainText('Calibrated')
+  await expect(c.getByTestId('ds-guide-calibrate')).toHaveText('Calibrate again')
+  await c.getByTestId('ds-guide-start').click()
+  await expect.poll(async () => (await status(page)).guide?.state, { timeout: 60_000 }).toMatch(/selecting|guiding/)
+  await expect(c.getByTestId('ds-guide-state')).toHaveText(/Looking for stars|Guiding/)
+  await expect(c.getByTestId('ds-guide-state')).toHaveText('Guiding', { timeout: 60_000 })
+  await expect(c.getByTestId('ds-guide-stars')).toContainText(/\d+ of \d+/)
+  await expect(c.getByTestId('ds-guide-rms')).toContainText('″')
+  await expect(c.getByTestId('ds-guide-picture')).toBeVisible()
+  // the dither: the amount goes in the request, and the count shows when it was made
+  let body: { arcsec?: number } | null = null
+  page.on('request', (r) => { if (r.url().endsWith('/api/guide/dither')) body = r.postDataJSON() })
+  await c.getByTestId('ds-guide-amount').fill('5')
+  await expect(c.getByTestId('ds-guide-dither-now')).toBeEnabled()
+  await c.getByTestId('ds-guide-dither-now').click()
+  await expect.poll(async () => (await status(page)).guide?.dither?.count, { timeout: 30_000 }).toBeGreaterThan(0)
+  expect(body).toMatchObject({ arcsec: 5 })
+  await expect(c.getByTestId('ds-guide-dither')).toContainText('Dithers: 1')
+  // the guide log of this run is linked and opens
+  const link = c.getByTestId('ds-guide-log')
+  await expect(link).toBeVisible({ timeout: 30_000 })
+  const href = await link.getAttribute('href')
+  expect((await page.request.get(href!)).status()).toBe(200)
+  await c.getByTestId('ds-guide-stop').click()
+  await expect.poll(async () => (await status(page)).guide?.state, { timeout: 30_000 }).toBe('idle')
+  await expect(c.getByTestId('ds-guide-state')).toHaveText('Not guiding')
+  expect(seen).toEqual(expect.arrayContaining(['/api/guide/calibrate', '/api/guide/start', '/api/guide/dither', '/api/guide/stop']))
+})
+
+test('a parked mount greys Calibrate and Start with its reason', async ({ page }, info) => {
+  test.skip(info.project.name.includes('phone'), 'the desktop layout')
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await connect(page)
+  await page.request.put('/api/guide-camera/settings', { data: { focal_mm: 400, pixel_um: 3.75 } })
+  await page.request.post('/api/mount/tracking', { data: { enabled: false } })
+  await expect.poll(async () => (await status(page)).mount.tracking).toBe(false)
+  await page.goto('/#/monitor')
+  await expect(card(page).getByTestId('ds-guide-calibrate')).toBeDisabled()
+  await expect(card(page).getByTestId('ds-guide-why')).toContainText('not tracking')
+})
+
+test('a phone reads the guiding state and has no control', async ({ page }, info) => {
+  test.skip(!info.project.name.includes('phone'), 'the phone only')
+  await connect(page)
+  await page.goto('/')
+  const c = card(page)
+  await expect(c.getByTestId('ds-guide-state')).toBeVisible()
+  await expect(c.getByRole('button')).toHaveCount(0)
+  await expect(c.getByRole('spinbutton')).toHaveCount(0)
+})
