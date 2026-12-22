@@ -81,6 +81,7 @@ test('a plan run cannot be paused: the button says why, and More has Park, which
   expect(parks).toEqual([])
   await bar.getByTestId('runbar-park-confirm').click()
   await expect.poll(() => parks).toEqual(['POST'])
+})
 
 test('with no camera the Live view says what to do and a button opens Equipment (no promise for later)', async ({ page }, info) => {
   test.skip(info.project.name.includes('phone'), 'a phone shows the picture and the status only')
