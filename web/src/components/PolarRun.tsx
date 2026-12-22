@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { api, KeyedNote, PolarErr, PolarRunStatus, PolarState, Status } from '../api'
+import { api, KeyedNote, PolarErr, PolarRunStatus, PolarSaved, PolarSavedResult, PolarState, Status } from '../api'
 import { ErrorLine, useAction } from './ui'
 import { t, tr } from '../i18n'
 import { PolarBullseye } from './PolarBullseye'
 import { NumberField } from '../deepsky/capture/NumberField'
 import { StillButton } from './StillButton'
+import { formatTime } from '../timeofday'
 
 /** Within this many arcminutes the axis counts as aligned (a few arcminutes is what a measurement from plate solves can tell). */
 export const ALIGNED_ARCMIN = 3
@@ -25,6 +26,41 @@ export const doNextKey = (key: string | undefined): string => (key ? DO_NEXT[key
 export const LINE: Record<PolarState, string> = {
   checking: 'polarrun.line_checking', solving: 'polarrun.line_solving', turning: 'polarrun.line_turning', waiting_for_hand: 'polarrun.line_waiting_for_hand', measuring: 'polarrun.line_measuring',
   adjusting: 'polarrun.line_adjusting', returning: 'polarrun.line_returning', done: 'polarrun.line_done', stopped: 'polarrun.line_stopped', failed: 'polarrun.line_failed',
+}
+
+/** How many earlier results the start screen lists. */
+const HISTORY_SHOWN = 5
+
+/** "Last alignment: 2.0′ off the pole, 3 days ago": one key per unit (a sentence is one key, never pieces). */
+export function lastLine(r: PolarSavedResult, nowS: number): string {
+  const arcmin = r.total_arcmin.toFixed(1)
+  const age = Math.max(0, nowS - r.at_unix)
+  if (age < 60) return t('polarrun.last_now', { arcmin })
+  if (age < 3600) return t('polarrun.last_min', { arcmin, count: Math.round(age / 60) })
+  if (age < 86400) return t('polarrun.last_hour', { arcmin, count: Math.round(age / 3600) })
+  return t('polarrun.last_day', { arcmin, count: Math.round(age / 86400) })
+}
+const whenText = (at: number) => formatTime(new Date(at * 1000), { year: '2-digit', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+
+/** What the box remembers for the optical setup in use: the last result with its age, the note that it says nothing about a moved mount, and the earlier ones. */
+function Saved({ saved, nowS }: { saved: PolarSaved; nowS: number }) {
+  const last = saved.last
+  if (!last) return null
+  const older = saved.results.slice(1, HISTORY_SHOWN)
+  return (
+    <div className="polar-saved" data-testid="polar-saved">
+      <p data-testid="polar-last">{lastLine(last, nowS)}</p>
+      <p className="hint-text" data-testid="polar-last-note">{t('polarrun.last_note')}</p>
+      {older.length > 0 && (
+        <>
+          <p className="hint-text"><b>{t('polarrun.history_title')}</b></p>
+          <ul className="polar-history" data-testid="polar-history">
+            {older.map((r) => <li key={r.at_unix} data-kind={r.kind}>{t(r.kind === 'live' ? 'polarrun.hist_live' : 'polarrun.hist_measured', { when: whenText(r.at_unix), arcmin: r.total_arcmin.toFixed(1) })}</li>)}
+          </ul>
+        </>
+      )}
+    </div>
+  )
 }
 
 type Check = { ok: boolean; refusal?: KeyedNote | null }
@@ -198,6 +234,19 @@ function Start({ status }: { status: Status }) {
   const [cw, setCw] = useState(false)
   const [check, setCheck] = useState<Check | null>(null)
   const [asking, setAsking] = useState(false)
+  const [saved, setSaved] = useState<PolarSaved | null>(null)
+  const nowS = useServerNow(status)()
+  // what the last run chose is put back in the choices once (Restore moves nothing); a person who touched them first keeps theirs
+  const touched = useRef(false)
+  useEffect(() => {
+    let live = true
+    api<PolarSaved>('GET', '/polar/saved').then((r) => {
+      if (!live) return
+      setSaved(r)
+      if (r.settings && !touched.current) { setDirection(r.settings.direction); setStep(r.settings.step_deg) }
+    }, () => {})
+    return () => { live = false }
+  }, [])
   const cam = status.camera
   const siteOk = !!status.site
   const mountOk = mode === 'hand' || (!!m && !m.alt_az)
@@ -232,6 +281,7 @@ function Start({ status }: { status: Status }) {
   return (
     <div data-testid="polar-start">
       <p className="hint-text">{t('polarrun.how')}</p>
+      {saved && <Saved saved={saved} nowS={nowS} />}
       <div className="btnrow tight" role="group" aria-label={t('polarrun.who_turns')}>
         <button type="button" className={`grow${mode === 'box' ? ' on' : ''}`} aria-pressed={mode === 'box'} disabled={asking} onClick={() => setMode('box')}>{t('polarrun.who_box')}</button>
         <button type="button" className={`grow${mode === 'hand' ? ' on' : ''}`} aria-pressed={mode === 'hand'} disabled={asking} onClick={() => setMode('hand')}>{t('polarrun.who_hand')}</button>
@@ -239,10 +289,10 @@ function Start({ status }: { status: Status }) {
       <ul className="polar-checks" data-testid="polar-checks" aria-label={t('polarrun.checks_aria')}>{items.map((i) => <Item key={i.id} {...i} />)}</ul>
       <div className="polar-options">
         <div className="btnrow tight" role="group" aria-label={t('polarrun.direction')}>
-          <button type="button" className={`grow${direction === 'west' ? ' on' : ''}`} aria-pressed={direction === 'west'} disabled={asking} data-testid="polar-dir-west" onClick={() => setDirection('west')}>{t('polarrun.dir_west_btn')}</button>
-          <button type="button" className={`grow${direction === 'east' ? ' on' : ''}`} aria-pressed={direction === 'east'} disabled={asking} data-testid="polar-dir-east" onClick={() => setDirection('east')}>{t('polarrun.dir_east_btn')}</button>
+          <button type="button" className={`grow${direction === 'west' ? ' on' : ''}`} aria-pressed={direction === 'west'} disabled={asking} data-testid="polar-dir-west" onClick={() => { touched.current = true; setDirection('west') }}>{t('polarrun.dir_west_btn')}</button>
+          <button type="button" className={`grow${direction === 'east' ? ' on' : ''}`} aria-pressed={direction === 'east'} disabled={asking} data-testid="polar-dir-east" onClick={() => { touched.current = true; setDirection('east') }}>{t('polarrun.dir_east_btn')}</button>
         </div>
-        <NumberField label={t('polarrun.step')} value={step} min={STEP_MIN} max={STEP_MAX} disabled={asking} onSet={setStep} />
+        <NumberField label={t('polarrun.step')} value={step} min={STEP_MIN} max={STEP_MAX} disabled={asking} onSet={(v) => { touched.current = true; setStep(v) }} />
         {needSide && (
           <label className="polar-side"><span>{t('polarrun.tube_side')}</span>
             <select value={tube} onChange={(e) => setTube(e.target.value as '' | 'west' | 'east')}><option value="">{t('polarrun.tube_side_pick')}</option><option value="east">{t('polarrun.tube_east')}</option><option value="west">{t('polarrun.tube_west')}</option></select>

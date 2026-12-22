@@ -93,6 +93,40 @@ for (const [name, vp] of [['desktop', VIEWS.desktop], ['ipad', VIEWS.ipad]] as c
   })
 }
 
+// PA-5: what the box remembers (GET /api/polar/saved is replaced by a fixture: the server's own answer is pinned by its golden and the whole-run scenario)
+for (const [name, vp] of [['desktop', VIEWS.desktop], ['ipad', VIEWS.ipad]] as const) {
+  test(`${name}: the start screen says when the last alignment was and how good, lists four before it, and puts the last direction and turn back`, async ({ page }, info) => {
+    test.skip(info.project.name.includes('phone'), 'the polar screen is not on a phone')
+    const now = Math.floor(Date.now() / 1000)
+    const r = (ago_s: number, total: number, kind = 'measured') => ({ at_unix: now - ago_s, at_utc: new Date((now - ago_s) * 1000).toISOString(), alt_arcmin: -1, az_arcmin: 2, total_arcmin: total, previous_total_arcmin: null, kind })
+    const results = [r(3 * 86400 + 600, 2.04), r(5 * 86400, 7.5), r(6 * 86400, 31.2, 'live'), r(9 * 86400, 12), r(10 * 86400, 40), r(11 * 86400, 60)]
+    await page.route('**/api/polar/saved', (route) => route.fulfill({ json: { setup: null, settings: { direction: 'east', step_deg: 45 }, last: results[0], results } }))
+    await page.setViewportSize(vp)
+    await page.goto('/')
+    await open(page)
+    await expect(page.getByTestId('polar-last')).toHaveText('Last alignment: 2.0′ off the pole, 3 days ago.')
+    await expect(page.getByTestId('polar-last-note')).toContainText('says nothing about a mount that has been moved since')
+    // the list shows the four before the last one, not the sixth
+    await expect(page.getByTestId('polar-history').locator('li')).toHaveCount(4)
+    await expect(page.getByTestId('polar-history').locator('li').nth(1)).toContainText('last live value (not measured again)')
+    await expect(page.getByTestId('polar-dir-east')).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.locator('input[value="45"]')).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(vp.width)
+    // a person's own choice is never overwritten by a late answer
+    await page.getByTestId('polar-dir-west').click()
+    await expect(page.getByTestId('polar-dir-west')).toHaveAttribute('aria-pressed', 'true')
+  })
+}
+
+test('with nothing saved the start screen shows no last alignment', async ({ page }, info) => {
+  test.skip(info.project.name.includes('phone'), 'the polar screen is not on a phone')
+  await page.route('**/api/polar/saved', (route) => route.fulfill({ json: { setup: null, settings: null, last: null, results: [] } }))
+  await page.goto('/')
+  await open(page)
+  await expect(page.getByTestId('polar-start')).toBeVisible()
+  await expect(page.getByTestId('polar-saved')).toHaveCount(0)
+})
+
 test('the green zone: within 3 arcminutes the total says aligned', async ({ page }, info) => {
   test.skip(info.project.name.includes('phone'), 'the polar screen is not on a phone')
   await rewrite(page, (s) => { s.polar = run({ live: { ...run().live, error: err(-1, 0.5), bullseye: { x_arcmin: 0.5, y_arcmin: -1, total_arcmin: 1.1, ring_arcmin: 2 } } }) })

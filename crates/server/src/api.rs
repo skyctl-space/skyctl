@@ -329,6 +329,7 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/polar/updates", post(polar_updates))
         .route("/api/polar/finish", post(polar_finish))
         .route("/api/polar/stop", post(polar_stop))
+        .route("/api/polar/saved", get(polar_saved))
         .route("/api/sky/framing", get(crate::skyapi::framing))
         .route("/api/sky/tonight", get(crate::skytonight::tonight))
         .route("/api/sky/night", get(crate::skynights::night))
@@ -1283,6 +1284,13 @@ struct PolarUpdatesBody { on: bool }
 async fn polar_updates(s: State<AppState>, Json(b): Json<PolarUpdatesBody>) -> Res { run(s, Command::PolarUpdates { on: b.on }).await }
 async fn polar_finish(s: State<AppState>) -> Res { run(s, Command::PolarFinish).await }
 async fn polar_stop(s: State<AppState>) -> Res { run(s, Command::PolarStop).await }
+/// What the polar alignment remembers for the optical setup in use (`polarsaved.rs`): the settings of the last run and the last results, newest first.
+async fn polar_saved(State(st): State<AppState>) -> Json<serde_json::Value> {
+    let file = st.storage.config_file();
+    let setup = crate::setups::Setups::load(file).active;
+    let e = crate::polarsaved::load(file, setup.as_deref());
+    Json(json!({ "setup": setup, "settings": e.settings, "last": e.results.first(), "results": e.results }))
+}
 async fn camera_expose(s: State<AppState>) -> Res {
     run(s, Command::Expose).await
 }

@@ -15661,6 +15661,39 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/polar/saved": {
+      "get": {
+        "description": "`{setup, settings {direction, step_deg} | null, last, results [{at_unix, at_utc, alt_arcmin, az_arcmin, total_arcmin, previous_total_arcmin | null, kind}]}`: `setup` is the active optical setup's name (null: the box default list); `results` are the newest first, at most 20; `kind` is `measured` (the value of the three pictures) or `live` (the last value of the live loop, not measured again); `at_utc` is UTC, `alt_arcmin` how far to raise the axis (negative: lower) and `az_arcmin` how far to move it toward the east (negative: west) at the end. No site coordinates are stored. A run saves its settings when it starts and a result when it ends (Finish). Read only; restoring the settings is the start screen loading them, it moves nothing.",
+        "operationId": "get_api_polar_saved",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Polar alignment: what the box remembers for the optical setup in use, the settings of the last run and the last results.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
     "/api/polar/start": {
       "post": {
         "description": "Body `{mode?: \"box\"|\"hand\" (default box), direction: \"west\"|\"east\", step_deg?: 30 (8 to 60; the whole turn is twice it), tube_side?: \"west\"|\"east\" (within 5 degrees of the meridian), counterweight_down?: false (needed near the pole), margin_deg?: 5, confirm?: false}`. In `box` mode the box turns the mount about its right-ascension axis by an axis move at a slow speed (never a Go to, never a guide pulse) and `confirm: true` says the person was told the direction and the whole turn. It refuses, sending the mount nothing and changing nothing, with a keyed reason (`polar.check.*`, `polar.turn.*`, `polar.error.no_site`): no camera, not in Still mode, no solver, a recording or sequence, guiding, a Go to or flip, the meridian side, the limits of the active optical setup, the Sun. Answers `status.polar`. The run is on the box: closing the page does not stop it. While it is active every other command that moves the mount, takes a picture or solves is refused with `polar.run.busy`; Stop motion and Finish are never refused.",

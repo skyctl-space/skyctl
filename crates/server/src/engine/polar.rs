@@ -540,6 +540,7 @@ impl Engine {
         let mut run = Run::new(req.clone(), now);
         run.phase = Phase::Idle;
         self.polar.run = Some(run);
+        self.polar_remember_start(&req);
         self.polar.last = None;
         self.event("polar_run", json!({ "state": "started", "mode": req.mode, "direction": dir_name(req.direction), "step_deg": req.step_deg, "counterweight_down": req.counterweight_down }));
         // the checks above are the `Check` action: the machine takes them as done
@@ -618,6 +619,26 @@ impl Engine {
         if self.mnt.mount.connected() { self.cmd_mount_stop() } else { self.polar_cancel(); Ok(json!({})) }
     }
 
+    /// PA-5: the settings of this run are kept for the next start, and the last saved result is "previous" when this process has none (a restart).
+    fn polar_remember_start(&mut self, req: &RunReq) {
+        let file = self.storage.config_file().to_path_buf();
+        let setup = self.cam.setups.active.clone();
+        if self.polar.previous_total.is_none() { self.polar.previous_total = crate::polarsaved::load(&file, setup.as_deref()).results.first().map(|r| r.total_arcmin); }
+        let s = crate::polarsaved::Settings { direction: dir_name(req.direction).to_string(), step_deg: req.step_deg };
+        if let Err(e) = crate::polarsaved::save_settings(&file, setup.as_deref(), s) { self.event("polar_saved_failed", json!({ "error": e })); }
+    }
+
+    /// PA-5: a run that ends with a value keeps it (UTC time, the error in arcminutes, no place) in the active setup's list.
+    fn polar_remember_end(&mut self, previous_total: Option<f64>) {
+        let Some(run) = self.polar.run.as_ref() else { return };
+        let Some(l) = run.live.as_ref() else { return };
+        let measured = run.measurement.as_ref().map_or(false, |m| (m.error.total_arcmin - l.error.total_arcmin).abs() < 1e-6);
+        let at = skyctl_core::clock::sky_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+        let r = crate::polarsaved::result_at(at, l.error.move_alt_arcmin, l.error.move_az_arcmin, l.error.total_arcmin, previous_total, measured);
+        let file = self.storage.config_file().to_path_buf();
+        if let Err(e) = crate::polarsaved::add_result(&file, self.cam.setups.active.as_deref(), r) { self.event("polar_saved_failed", json!({ "error": e })); }
+    }
+
     /// Feeds an event to the machine and does what it says, and what that leads to (a check passed, a fit made, a turn refused).
     fn polar_feed(&mut self, ev: Event, stop_by_caller: bool) {
         let mut queue = vec![ev];
@@ -644,6 +665,8 @@ impl Engine {
 
     /// What a new state means beyond the actions: the reason of a failure, the cleaning up of what a run leaves, the end of a run.
     fn polar_on_change(&mut self, _before: Phase, after: Phase) {
+        let before_total = self.polar.previous_total;
+        let mut remember = false;
         let Some(run) = self.polar.run.as_mut() else { return };
         match after {
             Phase::Failed { reason, .. } => { run.reason = Some((reason, std::mem::take(&mut run.pending_params))); }
@@ -656,10 +679,12 @@ impl Engine {
             run.sub = Sub::None;
             if matches!(after, Phase::Done | Phase::Idle) {
                 if let Some(l) = run.live.as_ref() { self.polar.previous_total = Some(l.error.total_arcmin); }
+                remember = after == Phase::Done || _before != Phase::Done;
             }
             if was_solving && self.solve.job.is_some() { let _ = self.cmd_solve_cancel(); }
             self.polar_restore_exposure();
         }
+        if remember { self.polar_remember_end(before_total); }
         if after == Phase::Idle { self.polar.run = None; }
     }
 

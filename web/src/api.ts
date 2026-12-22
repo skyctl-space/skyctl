@@ -91,6 +91,9 @@ export interface RunRecovery {
 export interface KeyedNote { key: string; params?: Params; text: string }
 /** The error of the mount's polar axis against the TRUE pole: `move_*` is the move to make (positive raises the axis and moves it east). */
 export interface PolarErr { axis_alt_deg: number; axis_az_deg: number; total_arcmin: number; move_alt_arcmin: number; move_az_arcmin: number }
+/** One saved alignment result (`GET /api/polar/saved`, newest first; the time is UTC, no site coordinates). */
+export interface PolarSavedResult { at_unix: number; at_utc: string; alt_arcmin: number; az_arcmin: number; total_arcmin: number; previous_total_arcmin: number | null; kind: 'measured' | 'live' }
+export interface PolarSaved { setup: string | null; settings: { direction: 'west' | 'east'; step_deg: number } | null; last: PolarSavedResult | null; results: PolarSavedResult[] }
 export type PolarState = 'checking' | 'solving' | 'turning' | 'waiting_for_hand' | 'measuring' | 'adjusting' | 'returning' | 'done' | 'stopped' | 'failed'
 /** `status.polar` (docs/reference/api.md): the run's state, the pictures, the turn, the live value and the cross-hair, in numbers and keys. */
 export interface PolarRunStatus {
