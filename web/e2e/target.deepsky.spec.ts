@@ -2,15 +2,30 @@ import { expect, Page, test } from '@playwright/test'
 import { resetSimulators, stopCapture } from './reset'
 import { activePlan, cardFor, clearPlans, makeObject, planWithTarget } from './plan-target'
 
-// The explicit target (U1 of docs/project/deep-sky/plan-workspace.md): Use as target and Add to plan on the object's card, the target the Target form,
+// The explicit target (U1 of docs/project/deep-sky/plan-workspace.md): Use as target and Add to plan on the object's card, the target the Inspector,
 // Centre on and the flip read, the one-time migration to Plan 1 and the single Solve and Sync. Runs on the deep-sky server against the simulators.
 const status = async (page: Page) => (await page.request.get('/api/status')).json()
 const panel = (page: Page, id: string) => page.locator(`[data-panel="ds.${id}"]`)
-const form = async (page: Page) => { await page.getByTestId('ds-nav-sequence').click(); return panel(page, 'target_form') }
+/** The Sequence with the plan's first target chosen: its Inspector with the Advanced fold open (Centre on, Solve and Sync are in it). */
+const form = async (page: Page) => {
+  await page.getByTestId('ds-nav-sequence').click()
+  await page.getByTestId('night-target-pick').first().click()
+  const f = panel(page, 'inspector')
+  const d = f.getByTestId('insp-advanced')
+  await expect(d).toBeVisible()
+  if (!(await d.evaluate((e) => (e as HTMLDetailsElement).open))) await d.locator('summary').click()
+  return f
+}
+/** The camera in Still, chosen in the Monitor's test bar. */
+const still = async (page: Page) => {
+  await page.getByTestId('ds-nav-monitor').click()
+  await panel(page, 'live_view').getByRole('radio', { name: 'Still' }).click()
+  await expect.poll(async () => (await status(page)).camera.manual_exposure).toBe(true)
+}
 const sheet = async (page: Page, id: string) => { await page.goto(`/#sky/${encodeURIComponent(id)}`); await expect(page.getByTestId('sky-card')).toBeVisible() }
 
 test.beforeEach(async ({ page }, info) => {
-  test.skip(info.project.name.includes('phone'), 'the Target form is not on a phone')
+  test.skip(info.project.name.includes('phone'), 'the Inspector is not on a phone')
   await page.goto('/')
   await resetSimulators(page)
   await clearPlans(page)
@@ -33,8 +48,8 @@ test('Use as target makes Plan 1 on first use, looking at another object changes
   await page.goto('/')
   await expect(page.getByTestId('deepsky')).toBeVisible()
   await expect(page.getByTestId('ds-nav-sequence')).toBeVisible()
-  const f = await form(page)
-  await expect(f.getByTestId('ds-current-target')).toContainText('No target yet')
+  await page.getByTestId('ds-nav-sequence').click()
+  await expect(page.getByTestId('night-target')).toHaveCount(0)
 
   await sheet(page, a)
   const sent = page.waitForRequest((r) => /\/api\/plans\/[^/]+\/targets$/.test(r.url()) && r.method() === 'POST')
@@ -52,7 +67,9 @@ test('Use as target makes Plan 1 on first use, looking at another object changes
   await expect(page.getByTestId('plan-ack')).toHaveCount(0)
   expect((await activePlan(page)).form.targets.map((t: { object: { id: string } }) => t.object.id)).toEqual([a])
   await page.goto('/#/sequence')
-  await expect(panel(page, 'target_form').getByTestId('ds-current-target')).toContainText('Target: Alpha Field (plan Plan 1)')
+  await expect(page.getByTestId('seq-plan-name')).toContainText('Plan 1')
+  await expect(page.getByTestId('night-target').first()).toContainText('Alpha Field')
+  await expect(page.getByTestId('night-target').first()).toHaveAttribute('data-selected', '')
 
   // Use as target on B replaces the selected target; Undo puts A back
   await sheet(page, b)
@@ -79,9 +96,9 @@ test('Add to plan appends a target and never replaces the target', async ({ page
   expect((await sent).postDataJSON()).toEqual({ object_id: b, mode: 'add' })
   await expect(page.getByTestId('plan-ack')).toContainText('Beta Field was added to Plan 1')
   await expect.poll(async () => (await activePlan(page)).form.targets.map((t: { object: { id: string } }) => t.object.id)).toEqual([a, b])
-  // the target of the form is still the first
+  // the target of the Inspector is still the first
   await page.goto('/#/sequence')
-  await expect(panel(page, 'target_form').getByTestId('ds-current-target')).toContainText('Target: Alpha Field')
+  await expect(page.getByTestId('night-target').first()).toHaveAttribute('data-selected', '')
 })
 
 test('the Sun, Moon and planets are not a target: greyed with the reason', async ({ page }) => {
@@ -107,13 +124,9 @@ test('Centre on and the flip use the plan target, not the last object looked at'
   await page.goto('/')
   await expect(page.getByTestId('deepsky')).toBeVisible()
   await sheet(page, b) // looked at, not chosen
-  await page.getByTestId('ds-nav-sequence').click()
-  const f = panel(page, 'target_form')
-  await f.getByRole('radio', { name: 'Still' }).click()
-  await expect.poll(async () => (await status(page)).camera.manual_exposure).toBe(true)
+  await still(page)
+  const f = await form(page)
   await expect(f.getByTestId('ds-centre-ask')).toHaveText('Centre on Alpha Field')
-  // the name of the files is the target's, not the last object's
-  await expect(f.getByLabel('Name of the files')).toHaveValue('Alpha Field')
   // Centre on sends the plan target's id, only after the person confirms
   const sent: unknown[] = []
   await page.route('**/api/night/recentre', (r) => { sent.push(r.request().postDataJSON()); return r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }) })
@@ -125,13 +138,12 @@ test('Centre on and the flip use the plan target, not the last object looked at'
   await expect.poll(() => sent).toEqual([{ object_id: a, confirm: true }])
 })
 
-test('with no target the flip and Centre on say what they need', async ({ page }) => {
+test('with no target the Inspector has nothing to centre: the Night says so and the Advanced fold is not there', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByTestId('deepsky')).toBeVisible()
-  const f = await form(page)
-  await expect(f.getByTestId('ds-current-target')).toContainText('No target yet')
-  await expect(f.getByTestId('ds-centre-ask')).toBeDisabled()
-  await expect(f.getByTestId('ds-target-form')).toContainText(/Choose a target first|Switch to Still/)
+  await page.getByTestId('ds-nav-sequence').click()
+  await expect(page.getByTestId('seq-empty-targets').or(page.getByTestId('night-strip'))).toBeVisible()
+  await expect(panel(page, 'inspector').getByTestId('ds-centre-ask')).toHaveCount(0)
 })
 
 test('the first load makes Plan 1 from the old device setting once, with no target, and a second page does not make another', async ({ page, context }) => {
@@ -154,25 +166,25 @@ test('the first load makes Plan 1 from the old device setting once, with no targ
   expect(list.plans[0].name).toBe('Plan 1')
   expect(list.plans[0].targets).toBe(0)
   expect(list.active).toBe(list.plans[0].id)
-  const f = await form(page)
-  await expect(f.getByTestId('ds-current-target')).toContainText('No target yet')
+  await page.getByTestId('ds-nav-sequence').click()
+  await expect(page.getByTestId('night-target')).toHaveCount(0)
   await other.close()
 })
 
 test('a box with no old setting makes no plan until Use as target', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByTestId('deepsky')).toBeVisible()
-  const f = await form(page)
-  await expect(f.getByTestId('ds-current-target')).toContainText('No target yet')
+  await page.getByTestId('ds-nav-sequence').click()
+  await expect(page.getByTestId('night-target')).toHaveCount(0)
   expect(((await (await page.request.get('/api/plans')).json()).plans ?? [])).toHaveLength(0)
 })
 
 test('Solve shows a line, and Sync asks first and sends nothing until it is confirmed', async ({ page }) => {
+  await planWithTarget(page, 'Alpha Field')
   await page.goto('/')
   await expect(page.getByTestId('deepsky')).toBeVisible()
+  await still(page)
   const f = await form(page)
-  await f.getByRole('radio', { name: 'Still' }).click()
-  await expect.poll(async () => (await status(page)).camera.manual_exposure).toBe(true)
   const box = f.getByTestId('ds-solve-sync')
   await expect(box).toBeVisible()
   // without a solve there is nothing to sync: greyed, with the reason
@@ -198,8 +210,8 @@ test('Solve shows a line, and Sync asks first and sends nothing until it is conf
     })
   })
   await page.reload()
+  await still(page)
   const f2 = await form(page)
-  await f2.getByRole('radio', { name: 'Still' }).click()
   const b = f2.getByTestId('ds-solve-sync')
   await expect(b.getByTestId('ds-solve-result')).toContainText('The picture points at RA')
   await expect(b.getByTestId('ds-solve-result')).toContainText('12.3')

@@ -8,7 +8,6 @@ import type { PanelCtx } from '../../shell/types'
 import { recoveryFor, recoveryHeadline, recoveryOf } from '../plan/recovery'
 import { RunRecovery } from './RunRecovery'
 import { activeRun, endedRun, runHeadline, stopPlanRun, useRunSync, waitingLine } from '../plan/run'
-import { useStart } from './model'
 import { exposureOf, span } from './store'
 import { motionNow } from '../motion'
 
@@ -33,13 +32,12 @@ export function runSentence(status: PanelCtx['status'], progress: ReturnType<typ
 
 /**
  * What runs now, as a report (cohesion review K2). Where a screen has the run bar the buttons are there, not here (Start the plan, Pause, Resume, Abort, Stop motion);
- * the phone has no bar, so its card keeps Pause, Abort and Stop motion. The hand run's Start stays here for now. Park, Skip and Refocus are not drawn until their engine exists.
+ * the phone has no bar, so its card keeps Pause, Abort and Stop motion. Park, Skip and Refocus are not drawn until their engine exists.
  */
 export function RunState({ c }: { c: PanelCtx }) {
   const status = c.status
   const cap = status?.capture
   const act = useAction()
-  const { why, start, err: startErr, busy: starting, frames } = useStart(status)
   const progress = useExposureProgress(status)
   const [asking, setAsking] = useState<'abort' | 'pause' | null>(null)
   useAskTimeout(asking, () => setAsking(null))
@@ -81,14 +79,6 @@ export function RunState({ c }: { c: PanelCtx }) {
       )}
       {status?.filter_plan?.flip?.phase === 'not_armed' && <p className="hint-text" role="status" data-testid="ds-flip-not-armed">{t('deepsky.flip_not_armed')}</p>}
       {status?.filter_plan?.dither && <p className="hint-text" role="status" data-testid="ds-dither-state">{tr(status.filter_plan.dither.message_key, status.filter_plan.dither.message_params, status.filter_plan.dither.message)}</p>}
-      {!c.phone && !running && !paused && (
-        <>
-          <p className="hint-text">{t('plan.run.by_hand')}</p>
-          <p className="hint-text">{exp ? t('deepsky.total', { frames, each: span(exp.value / 1e6), total: span((frames * exp.value) / 1e6) }) : null}</p>
-          <button type="button" className="primary rescue minor" data-testid="ds-start" disabled={!!why || starting} aria-describedby={why ? 'ds-start-why' : undefined} onClick={() => void start()}>{t('deepsky.start', { count: frames })}</button>
-          {why && <p className="hint-text" id="ds-start-why" data-why="">{why}</p>}
-        </>
-      )}
       {c.phone && <>
         {asking === 'abort' && status ? <StopAsk status={status} onKeep={() => setAsking(null)} onConfirm={stop} /> : asking === 'pause' ? (
           <div className="tform-needs" role="alertdialog" aria-label={t('deepsky.pause_ask')}>
@@ -108,7 +98,7 @@ export function RunState({ c }: { c: PanelCtx }) {
           </div>
         )}
       </>}
-      <ErrorLine error={act.err || startErr} />
+      <ErrorLine error={act.err} />
     </div>
   )
 }

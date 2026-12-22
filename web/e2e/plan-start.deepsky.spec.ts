@@ -241,13 +241,14 @@ test.describe('greyed with its reason', () => {
   })
 })
 
-test('the hand run of the selected target stays, with its own Start', async ({ page }) => {
+test('the hand run is the Monitor\'s Save N frames, and the plan has its own Start', async ({ page }) => {
   const { plan } = await planWithTargets(page, ['Alpha Field'])
   await giveBlocks(page, plan)
   await stubCheck(page)
-  const p = await sequence(page)
-  await expect(p.getByTestId('ds-start')).toHaveText('Start 20 frames')
+  await sequence(page)
   await expect(page.getByTestId('plan-start')).toHaveText('Start the plan')
+  await page.getByTestId('ds-nav-monitor').click()
+  await expect(panel(page, 'live_view').getByTestId('ds-save-frames')).toHaveText('Save 10 frames')
 })
 
 test('Run state draws each phase of status.plan_run, the next change on the box clock, and Stop is never greyed', async ({ page }) => {
@@ -309,15 +310,17 @@ test('the target in hand is locked in Plan and in the form while a run goes, and
   overlay.plan_run = undefined
   await patchStatus(page)
   await page.goto('/'); await page.goto('/#/sequence')
-  const f = panel(page, 'target_form')
+  await page.getByTestId('night-target-pick').first().click()
+  const f = panel(page, 'inspector')
   await expect(f.getByLabel('Frames 1')).toBeEnabled()
   // the box starts the run: the status says so and the plan list holds the plan
   held = true
   overlay.plan_run = run('imaging')
   // the target in hand and the one before it are locked with the box's reason (the rest is edited through the run: plan-run-edit.deepsky.spec.ts)
-  await expect(f.getByTestId('ds-form-lock')).toContainText('is running or was begun')
+  await expect(f.getByTestId('insp-lock')).toContainText('is running or was begun')
   await expect(f.getByLabel('Frames 1')).toBeDisabled()
   await page.goto('/#/plan')
+  await panel(page, 'framing').getByTestId('ds-tab-plan').click() // the Night's pick selected the object: the rail opens on its Target tab
   await expect(panel(page, 'framing').getByTestId('plan-row-why').first()).toContainText('is running or was begun')
   // the toolbar's chip and the status bar say it on every screen
   await expect(page.getByTestId('plan-run-chip')).toHaveText('Run: 2 of 3, Beta Field')

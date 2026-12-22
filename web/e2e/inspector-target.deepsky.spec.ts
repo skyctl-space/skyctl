@@ -2,8 +2,8 @@ import { expect, Page, test } from '@playwright/test'
 import { resetSimulators, stopCapture } from './reset'
 import { activePlan, clearPlans, planWithTargets } from './plan-target'
 
-// The Target form edits the selected target of the box's plan (U3 of docs/project/deep-sky/plan-workspace.md): the chooser, the blocks with gain, the start and
-// end rules, autofocus every N, the plan's settings, and the greyed states. Runs on the deep-sky server against the simulators.
+// The Inspector edits the chosen target of the box's plan (U3 of docs/project/deep-sky/plan-workspace.md, K5b): the blocks with gain, the start and
+// end rules, autofocus every N in the Advanced fold, and the greyed states. A target is chosen in the Night. Runs on the deep-sky server against the simulators.
 const panel = (page: Page, id: string) => page.locator(`[data-panel="ds.${id}"]`)
 const planPut = (page: Page) => page.waitForRequest((r) => r.method() === 'PUT' && /\/api\/plans\/[0-9a-f-]{36}$/.test(r.url()))
 /** A write of the plan in a test's setup: the box keeps 10 plan writes a second (the setup just wrote a few), so a 429 is asked again after a second, as the page does. */
@@ -21,10 +21,22 @@ async function giveBlocks(page: Page, plan: string, blocks: object[] = [{ enable
   for (const x of cur.form.targets) x.blocks = structuredClone(blocks)
   expect(await putPlan(page, plan, { name: cur.name, form: cur.form }, cur.rev)).toBe(200)
 }
-const form = async (page: Page) => { await page.goto('/'); await page.goto('/#/sequence'); const f = panel(page, 'target_form'); await expect(f.getByTestId('ds-target-chooser')).toBeVisible(); return f }
+/** The Sequence with the n-th target chosen in the Night: its Inspector. */
+const form = async (page: Page, n = 0) => {
+  await page.goto('/'); await page.goto('/#/sequence')
+  await page.getByTestId('night-target-pick').nth(n).click()
+  const f = panel(page, 'inspector')
+  await expect(f.getByTestId('insp-target')).toBeVisible()
+  return f
+}
+/** Opens the one Advanced fold. */
+const advanced = async (f: ReturnType<typeof panel>) => {
+  const d = f.getByTestId('insp-advanced')
+  if (!(await d.evaluate((e) => (e as HTMLDetailsElement).open))) await d.locator('summary').click()
+}
 
 test.beforeEach(async ({ page }, info) => {
-  test.skip(info.project.name.includes('phone'), 'the Target form is not on a phone')
+  test.skip(info.project.name.includes('phone'), 'the Inspector is not on a phone')
   await page.goto('/')
   await resetSimulators(page)
   await clearPlans(page)
@@ -35,11 +47,12 @@ test.afterEach(async ({ page }, info) => {
   if (info.project.name.includes('phone')) return
   await page.unrouteAll({ behavior: 'ignoreErrors' })
   await stopCapture(page)
+  await page.request.post('/api/focuser/close')
   await clearPlans(page)
   await page.request.put('/api/box', { data: { mode: 'solar' } })
 })
 
-test('the chooser switches the target and the form shows that target; an edit is one PUT with If-Match and the device setting is not written', async ({ page }) => {
+test('the Night chooses the target and the Inspector shows that target; an edit is one PUT with If-Match and the device setting is not written', async ({ page }) => {
   const { plan } = await planWithTargets(page, ['Alpha Field', 'Beta Field'])
   await giveBlocks(page, plan)
   // give the second target its own blocks
@@ -47,11 +60,11 @@ test('the chooser switches the target and the form shows that target; an edit is
   cur.form.targets[1].blocks = [{ enabled: true, filter: null, exposure_s: 60, count: 7, gain: 90 }]
   expect(await putPlan(page, plan, { name: cur.name, form: cur.form }, cur.rev)).toBe(200)
   await page.goto('/')
-  const f = await form(page)
-  await expect(f.getByTestId('ds-current-target')).toContainText('Target: Alpha Field')
-  await expect(f.getByTestId('ds-target-chooser').locator('option')).toHaveText(['1. Alpha Field, at once', '2. Beta Field, at once'])
-  await f.getByTestId('ds-target-chooser').selectOption({ index: 1 })
-  await expect(f.getByTestId('ds-current-target')).toContainText('Target: Beta Field')
+  let f = await form(page)
+  await expect(f.getByTestId('insp-title')).toContainText('Alpha Field')
+  await expect(page.getByTestId('night-target')).toHaveCount(2)
+  f = await form(page, 1)
+  await expect(f.getByTestId('insp-title')).toContainText('Beta Field')
   await expect(f.getByLabel('Frames 1')).toHaveValue('7')
   await expect(f.getByLabel('Seconds 1')).toHaveValue('60')
   await expect(f.getByLabel('Gain 1')).toHaveValue('90')
@@ -73,7 +86,7 @@ test('the chooser switches the target and the form shows that target; an edit is
   // a second page sees the change
   const other = await page.context().newPage()
   await other.goto('/#/sequence')
-  await other.getByTestId('ds-target-chooser').selectOption({ index: 1 })
+  await other.getByTestId('night-target-pick').nth(1).click()
   await expect(other.getByLabel('Frames 1')).toHaveValue('9')
 })
 
@@ -82,7 +95,7 @@ test('blocks: add, per-step gain, turn off; start and end rules; autofocus every
   const f = await form(page)
   await expect(f.getByTestId('ds-no-blocks')).toContainText('no blocks yet')
   await giveBlocks(page, plan)
-  await page.reload()
+  await form(page)
   await expect(f.getByTestId('ds-step')).toHaveCount(1)
   let put = planPut(page)
   await f.getByTestId('ds-add-step').click()
@@ -102,7 +115,8 @@ test('blocks: add, per-step gain, turn off; start and end rules; autofocus every
   await f.getByTestId('ds-start-time').fill('23:30')
   await f.getByTestId('ds-start-time').press('Enter')
   expect((await put).postDataJSON().form.targets[0].start).toEqual({ rule: 'at_time', at_local: '23:30' })
-  await expect(f.getByTestId('ds-target-chooser').locator('option').first()).toHaveText('1. Alpha Field, 23:30')
+  // the saved plan has come back (its check names the time) before the next edit, or the field is made again under the typing
+  await expect(page.getByText(/Alpha Field.*23:30/).first()).toBeVisible()
   await f.getByTestId('ds-start-time').fill('25:99')
   await f.getByTestId('ds-start-time').press('Enter')
   await expect(f.getByRole('alert').filter({ hasText: 'HH:MM' })).toBeVisible()
@@ -110,32 +124,25 @@ test('blocks: add, per-step gain, turn off; start and end rules; autofocus every
   await f.getByRole('switch', { name: 'End when the target is low' }).click()
   expect((await put).postDataJSON().form.targets[0].end.below_alt_deg).toBe(30)
 
-  // autofocus: off by default, greyed with its reason without a focuser, the note always
+  // autofocus: off by default, greyed with its reason without a focuser, the note always (the Advanced fold)
+  await advanced(f)
   const a = (await activePlan(page)).form.targets[0].autofocus
   expect(a.at_start).toBe(false)
   expect(a.every_frames ?? null).toBeNull()
-  await expect(f.getByRole('switch', { name: 'Autofocus every N frames' })).not.toBeChecked()
-  await expect(f.getByRole('switch', { name: 'Autofocus every N frames' })).toBeDisabled()
-  await expect(f.getByTestId('ds-target-moves')).toContainText('No focuser is connected.')
+  await expect(f.getByRole('switch', { name: 'Autofocus at the start' })).toBeDisabled()
+  await expect(f.getByTestId('insp-field-af_every').getByRole('textbox')).toBeDisabled()
+  await expect(f.getByTestId('insp-advanced')).toContainText('No focuser is connected.')
   await expect(f.getByTestId('ds-af-note')).toHaveText('Autofocus during a run has not been tried on a real focuser yet.')
   await page.request.post('/api/focuser/open', { data: { driver: 'simulator', id: 'sim_eaf' } })
-  const every = f.getByRole('switch', { name: 'Autofocus every N frames' })
+  const every = f.getByTestId('insp-field-af_every').getByRole('textbox')
   await expect(every).toBeEnabled({ timeout: 30_000 })
   put = planPut(page)
-  await every.click()
-  expect((await put).postDataJSON().form.targets[0].autofocus.every_frames).toBe(20)
-  put = planPut(page)
-  await f.getByLabel('Autofocus after every (frames)').fill('12')
-  await f.getByLabel('Autofocus after every (frames)').press('Enter')
+  await every.fill('12')
+  await every.press('Enter')
   expect((await put).postDataJSON().form.targets[0].autofocus.every_frames).toBe(12)
-  // the plan's own settings
-  put = planPut(page)
-  await f.getByRole('radio', { name: 'Home' }).click()
-  await put
-  await expect.poll(async () => (await activePlan(page)).form.end.then).toBe('home')
 })
 
-test('a change on another device is not written over: the form says so and reads the plan again', async ({ page }) => {
+test('a change on another device is not written over: the Inspector says so and reads the plan again', async ({ page }) => {
   const { plan } = await planWithTargets(page, ['Alpha Field'])
   await giveBlocks(page, plan)
   const f = await form(page)
@@ -149,7 +156,7 @@ test('a change on another device is not written over: the form says so and reads
   await f.getByTestId('plan-reload').click()
   await expect(f.getByTestId('plan-conflict')).toHaveCount(0)
   await expect(f.getByLabel('Frames 1')).toBeEnabled()
-  await expect(f.getByTestId('ds-current-target')).toContainText('plan Changed elsewhere')
+  await expect(page.getByTestId('seq-plan-name')).toContainText('Changed elsewhere')
 })
 
 test('a target edited in the tree is read only (a live run\'s own locks are in plan-run-edit.deepsky.spec.ts)', async ({ page }) => {
@@ -165,12 +172,12 @@ test('a target edited in the tree is read only (a live run\'s own locks are in p
     await route.fulfill({ response: r, json: body })
   })
   await page.reload()
-  await f.getByTestId('ds-target-chooser').selectOption({ index: 1 })
-  await expect(f.getByTestId('ds-detached')).toContainText('Edited in the tree')
+  await page.getByTestId('night-target-pick').nth(1).click()
+  await expect(f.getByTestId('insp-lock')).toContainText('Edited in the tree')
   await expect(f.getByLabel('Frames 1')).toBeDisabled()
 })
 
-test('a value the box refuses is said in words from its key, and the form keeps what the box has', async ({ page }) => {
+test('a value the box refuses is said in words from its key, and the Inspector keeps what the box has', async ({ page }) => {
   const { plan } = await planWithTargets(page, ['Alpha Field'])
   await giveBlocks(page, plan)
   const f = await form(page)

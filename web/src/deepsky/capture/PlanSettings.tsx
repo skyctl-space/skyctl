@@ -1,11 +1,10 @@
 import { useState } from 'react'
-import type { Status } from '../../api'
-import { Field, Segmented, Switch } from '../../components/ui'
+import { Field, Switch } from '../../components/ui'
 import { Term } from '../../components/Term'
 import { t } from '../../i18n'
 import { parseClock } from '../plan/api'
 import { NumberField } from './NumberField'
-import { flipWhy, type Core } from './model'
+import type { Core } from './model'
 
 /** A clock time typed as text (no native picker), applied on Enter or on leaving the field; empty takes it away. */
 export function TimeField({ label, value, disabled, testid, hint, onSet }: { label: string; value: string | null; disabled?: boolean; testid?: string; hint?: string; onSet: (hhmm: string | null) => void }) {
@@ -57,31 +56,5 @@ export function StartEnd({ core, off }: { core: Core; off: boolean }) {
       <Switch label={t('deepsky.end_low')} hint={t('deepsky.end_low_hint')} checked={end.below_alt_deg != null} disabled={off} onChange={(on) => void core.edit((x) => { x.end = { ...(x.end ?? {}), below_alt_deg: on ? 30 : null } })} />
       {end.below_alt_deg != null && <NumberField label={t('deepsky.end_low_deg')} value={end.below_alt_deg} min={0} max={90} disabled={off} onSet={(v) => void core.edit((x) => { x.end = { ...(x.end ?? {}), below_alt_deg: Math.round(v) } })} />}
     </div>
-  )
-}
-
-/** The plan's own settings, the same for every target: the night's start and end, the cooler, what happens at the end, the flip (a section at the end of the form). */
-export function PlanSettings({ status, core, off }: { status: Status | null; core: Core; off: boolean }) {
-  const f = core.form
-  const m = status?.mount
-  const cam = status?.camera
-  const fw = flipWhy(status, core.planned)
-  return (
-    <details className="tform-plan" data-testid="ds-plan-settings" open>
-      <summary>{t('deepsky.plan_settings')}</summary>
-      <div className="tform-night">
-        <p className="hint-text">{t('deepsky.plan_settings_note')}</p>
-        <div className="tform-grid">
-          <NumberField label={t('deepsky.sun_below')} value={f.start?.when_sun_below_deg ?? -12} min={-30} max={0} disabled={off} onSet={(v) => void core.edit((_, fm) => { fm.start = { ...(fm.start ?? {}), when_sun_below_deg: Math.round(v) } })} />
-          <NumberField label={t('deepsky.sun_above')} value={f.end?.when_sun_above_deg ?? -12} min={-30} max={0} disabled={off} onSet={(v) => void core.edit((_, fm) => { fm.end = { ...(fm.end ?? {}), when_sun_above_deg: Math.round(v) } })} />
-        </div>
-        <TimeField label={t('deepsky.plan_end_at')} value={f.end?.at_local ?? null} disabled={off} testid="ds-end-at" hint={t('deepsky.end_at_hint')} onSet={(hhmm) => void core.edit((_, fm) => { fm.end = { ...(fm.end ?? {}), at_local: hhmm } })} />
-        <Switch label={t('deepsky.cooler_off')} hint={t('deepsky.cooler_off_hint')} checked={f.end?.cooler_off === true} disabled={off || !cam?.cooler?.available} onChange={(on) => void core.edit((_, fm) => { fm.end = { ...(fm.end ?? {}), cooler_off: on } })} />
-        <Segmented label={t('deepsky.then')} value={(f.end?.then ?? 'none') as 'none' | 'home' | 'park'} options={[{ id: 'none', label: t('deepsky.then_none') }, { id: 'home', label: t('deepsky.then_home') }, { id: 'park', label: t('deepsky.then_park') }]} onChange={(v) => void core.edit((_, fm) => { fm.end = { ...(fm.end ?? {}), then: v } })} disabled={off || !m} />
-        <p className="ds-facts"><Term id="night-flip" /></p>
-        <NumberField label={t('deepsky.flip_min')} value={f.flip?.after_min ?? 5} min={0} max={15} disabled={off} onSet={(v) => void core.edit((_, fm) => { fm.flip = { ...(fm.flip ?? {}), after_min: Math.round(v) } })} />
-        <p className="hint-text" data-testid="ds-flip-note">{fw ?? t('deepsky.flip_hint')}</p>
-      </div>
-    </details>
   )
 }

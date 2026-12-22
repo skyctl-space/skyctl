@@ -126,9 +126,9 @@ test('Work out again asks for the check, and so does an edit of the plan, with n
   await again
   await expect(p.getByTestId('dry-line')).toContainText('2 frames planned.')
   expect(reads.length).toBe(before + 1)
-  // an edit through the Target form is one PUT, and the plan's check is read again for the new revision
-  await page.locator('[data-slot=right]').getByRole('tab', { name: 'Target form' }).click()
-  const f = panel(page, 'target_form')
+  // an edit through the Inspector is one PUT, and the plan's check is read again for the new revision
+  await page.getByTestId('night-target-pick').first().click()
+  const f = panel(page, 'inspector')
   await expect(f.getByLabel('Frames 1')).toHaveValue('20')
   const put = planPut(page)
   const read = checkGet(page)

@@ -30,16 +30,29 @@ test.afterEach(async ({ page }) => {
 })
 
 const still = async (page: Page) => {
-  await page.getByTestId('ds-nav-sequence').click()
-  await panel(page, 'target_form').getByRole('radio', { name: 'Still' }).click()
-  await expect.poll(async () => (await status(page)).camera.manual_exposure).toBe(true)
   await page.getByTestId('ds-nav-monitor').click()
+  await panel(page, 'live_view').getByRole('radio', { name: 'Still' }).click()
+  await expect.poll(async () => (await status(page)).camera.manual_exposure).toBe(true)
   await panel(page, 'live_view').getByLabel('Long exposure time').selectOption('1')
   await expect.poll(async () => (await status(page)).camera.controls.find((c: { id: string }) => c.id === 'exposure_us').value).toBe(1_000_000)
 }
+/** The Sequence with the plan's first target chosen: its Inspector with the Advanced fold open. */
 const sequence = async (page: Page) => {
   await page.getByTestId('ds-nav-sequence').click()
-  return panel(page, 'target_form')
+  await page.getByTestId('night-target-pick').first().click()
+  const f = panel(page, 'inspector')
+  const d = f.getByTestId('insp-advanced')
+  await expect(d).toBeVisible()
+  if (!(await d.evaluate((e) => (e as HTMLDetailsElement).open))) await d.locator('summary').click()
+  return f
+}
+/** A plan with one target (M 31) that has one block of one second and one frame. */
+async function oneBlock(page: Page) {
+  await planWithTarget(page, 'M 31') // the plan's target, chosen with Use as target: what was looked at last is not read
+  const cur = await activePlan(page)
+  cur.form.targets[0].blocks = [{ enabled: true, filter: null, exposure_s: 1, count: 1, gain: null }]
+  expect((await page.request.put(`/api/plans/${cur.id}`, { data: { name: cur.name, form: cur.form }, headers: { 'If-Match': `"${cur.rev}"` } })).status()).toBe(200)
+  await page.goto('/')
 }
 /** The small i beside a glossary word opens its one sentence. */
 const readsTerm = async (page: Page, scope: ReturnType<typeof panel>, term: string, text: RegExp) => {
@@ -49,106 +62,62 @@ const readsTerm = async (page: Page, scope: ReturnType<typeof panel>, term: stri
   await expect(page.getByRole('dialog', { name: term })).toHaveCount(0)
 }
 
-test('Add a block makes a row, the total counts the rounds, and the plan runs', async ({ page }) => {
-  await still(page)
+test('Add a filter makes a row, Rounds repeat the list, and the plan holds them', async ({ page }) => {
+  await oneBlock(page)
   const form = await sequence(page)
   await readsTerm(page, form, 'Filter plan', /Several filters in turn/)
-  await form.getByLabel('Frames 1').fill('1')
-  await form.getByLabel('Frames 1').press('Enter')
   await form.getByTestId('ds-add-step').click()
   await expect(form.getByTestId('ds-step')).toHaveCount(2)
-  await form.getByLabel('Seconds 1').fill('1')
-  await form.getByLabel('Seconds 1').press('Enter')
-  await form.getByLabel('Seconds 2').fill('1')
+  await form.getByLabel('Seconds 2').fill('2')
   await form.getByLabel('Seconds 2').press('Enter')
-  await form.getByLabel('Frames 2').fill('1')
+  await form.getByLabel('Frames 2').fill('3')
   await form.getByLabel('Frames 2').press('Enter')
-  await expect(form.getByTestId('ds-total')).toContainText('2 ×')
   await form.getByLabel('Rounds').fill('2')
   await form.getByLabel('Rounds').press('Enter')
-  await expect(form.getByTestId('ds-total')).toContainText('4 ×')
-  await form.getByLabel('Name of the files').fill('Plan help')
-  const sent = page.waitForRequest((r) => r.url().endsWith('/api/night/plan') && r.method() === 'POST')
-  await form.getByTestId('ds-form-start').click()
-  const body = (await sent).postDataJSON()
-  expect(body.rounds).toBe(2)
-  expect(body.steps).toHaveLength(2)
-  await expect.poll(async () => (await status(page)).filter_plan?.phase, { timeout: 60_000 }).toMatch(/done|ended/)
-  expect((await status(page)).filter_plan.frames_done).toBe(4)
+  await expect.poll(async () => { const x = (await activePlan(page)).form.targets[0]; return [x.blocks.length, x.blocks[1].exposure_s, x.blocks[1].count, x.rounds] }).toEqual([2, 2, 3, 2])
   await form.getByRole('button', { name: 'Remove filter 2' }).click()
   await expect(form.getByTestId('ds-step')).toHaveCount(1)
+  await expect.poll(async () => (await activePlan(page)).form.targets[0].blocks.length).toBe(1)
 })
 
-test('the end-by-itself switches say what they need, and a limit that is already met is refused', async ({ page }) => {
-  await still(page)
-  const planBefore = (await status(page)).filter_plan ?? null
+test('the end-by-itself switches are part of the target: the low-altitude limit is kept in the plan', async ({ page }) => {
+  await oneBlock(page)
   const form = await sequence(page)
   await readsTerm(page, form, 'A night that ends by itself', /already met/)
-  // the end rules are part of the target (a document): they can be set without a mount; a run by hand needs the mount's position to judge the limit
-  await page.request.put('/api/site', { data: { latitude: 60, longitude: 10 } })
-  await page.request.post('/api/mount/connect', { data: { driver: 'simulator' } })
-  const low = form.getByRole('switch', { name: 'End when the target is low' })
-  await expect(low).toBeEnabled({ timeout: 30_000 })
-  await low.click()
+  await form.getByRole('switch', { name: 'End when the target is low' }).click()
+  await expect.poll(async () => (await activePlan(page)).form.targets[0].end.below_alt_deg).toBe(30)
   await form.getByLabel('Lowest altitude (degrees)').fill('80')
   await form.getByLabel('Lowest altitude (degrees)').press('Enter')
-  await form.getByLabel('Name of the files').fill('Limit met')
-  await expect.poll(async () => (await page.evaluate(() => document.querySelector('[data-testid="ds-form-start"]')?.hasAttribute('disabled')))).toBe(false)
-  await form.getByTestId('ds-form-start').click()
-  await expect(form.getByRole('alert')).toContainText('the plan would end at once')
-  expect((await status(page)).capture.state).toBe('idle')
-  expect((await status(page)).filter_plan ?? null).toEqual(planBefore)
+  await expect.poll(async () => (await activePlan(page)).form.targets[0].end.below_alt_deg).toBe(80)
 })
 
-test('the dither says what it needs, the flip is a setting of the plan, and the plan carries them to the box', async ({ page }) => {
+test('the dither says what it needs, the flip is explained, and the plan keeps the dither', async ({ page }) => {
   test.setTimeout(120_000)
-  await planWithTarget(page, 'M 31') // the plan's target, chosen with Use as target: what was looked at last is not read
-  const cur = await activePlan(page)
-  cur.form.targets[0].blocks = [{ enabled: true, filter: null, exposure_s: 1, count: 1, gain: null }]
-  expect((await page.request.put(`/api/plans/${cur.id}`, { data: { name: cur.name, form: cur.form }, headers: { 'If-Match': `"${cur.rev}"` } })).status()).toBe(200)
-  await page.goto('/')
-  await still(page)
+  await oneBlock(page)
   await page.request.post('/api/mount/disconnect')
   const form = await sequence(page)
-  const night = form.getByTestId('ds-target-moves')
-  await readsTerm(page, form.getByTestId('ds-plan-settings'), 'Meridian flip of a night target', /already past that point/)
-  await readsTerm(page, night, 'Dither', /never moves during a frame/)
+  const dither = form.getByRole('switch', { name: 'Dither' })
+  await readsTerm(page, form, 'Dither', /never moves during a frame/)
   // greyed with the reason beside it, never hidden
-  await expect(night.getByRole('switch', { name: 'Nudge the mount between subs (dither)' })).toBeDisabled()
-  await expect(night.getByText('Needs a mount: it moves the mount a little between frames.')).toBeVisible()
-  await expect(form.getByTestId('ds-flip-note')).toContainText('The flip is timed by the mount')
+  await expect(dither).toBeDisabled()
+  await expect(form.getByText('Needs a mount: it moves the mount a little between frames.')).toBeVisible()
   // a mount and the site: the dither only on the deep-sky profile
   await page.request.put('/api/site', { data: { latitude: 60, longitude: 10 } })
   await page.request.post('/api/mount/connect', { data: { driver: 'simulator' } })
   await page.request.put('/api/profile', { data: { id: 'sun_white' } })
-  await expect(night.getByRole('switch', { name: 'Nudge the mount between subs (dither)' })).toBeDisabled()
-  await expect(night.getByText('Only on the deep-sky profile')).toBeVisible()
+  await expect(dither).toBeDisabled()
+  await expect(form.getByText('Only on the deep-sky profile')).toBeVisible()
   await page.request.put('/api/profile', { data: { id: 'other' } })
-  const dither = night.getByRole('switch', { name: 'Nudge the mount between subs (dither)' })
   await expect(dither).toBeEnabled({ timeout: 30_000 })
   await dither.click()
-  await expect(night.getByLabel('Nudge every N subs')).toBeVisible()
-  await form.getByLabel('Frames 1').fill('1')
-  await form.getByLabel('Frames 1').press('Enter')
-  await form.getByLabel('Seconds 1').fill('1')
-  await form.getByLabel('Seconds 1').press('Enter')
-  await form.getByTestId('ds-end-at').fill('03:30')
-  await form.getByTestId('ds-end-at').press('Enter')
-  await form.getByLabel('Name of the files').fill('Night moves')
-  await expect.poll(async () => ((await activePlan(page)).form.end.at_local)).toBe('03:30')
-  const sent = page.waitForRequest((r) => r.url().endsWith('/api/night/plan') && r.method() === 'POST')
-  await form.getByTestId('ds-form-start').click()
-  const body = (await sent).postDataJSON()
-  expect(body.dither).toEqual({ every_frames: 1, arcsec: 10, settle_s: 5 })
-  expect(body.end_at_unix).toBeGreaterThan(Date.now() / 1000)
-  expect(body.flip_after_min).toBe(5)
-  expect(typeof body.object_id).toBe('string')
-  await expect.poll(async () => (await status(page)).filter_plan?.phase, { timeout: 60_000 }).toMatch(/done|ended/)
+  await expect.poll(async () => (await activePlan(page)).form.targets[0].dither).toEqual({ every_frames: 1, arcsec: 10, settle_s: 5 })
+  // the flip is a step of All night
+  await page.getByTestId('night-step').and(page.locator('[data-node="trg.flip"]')).click()
+  await readsTerm(page, panel(page, 'inspector'), 'Meridian flip of a night target', /already past that point/)
 })
 
 test('Centre on an object asks before it moves the mount, and cancelling moves nothing', async ({ page }) => {
-  await planWithTarget(page, 'M 31') // the plan's target, chosen with Use as target: what was looked at last is not read
-  await page.goto('/')
+  await oneBlock(page)
   await still(page)
   const form = await sequence(page)
   await readsTerm(page, form, 'Centre on an object', /it asks first/)
@@ -166,8 +135,7 @@ test('Centre on an object asks before it moves the mount, and cancelling moves n
 })
 
 test('Centre on an object says why it is greyed when the camera is not in Still mode', async ({ page }) => {
-  await planWithTarget(page, 'M 31') // the plan's target, chosen with Use as target: what was looked at last is not read
-  await page.goto('/')
+  await oneBlock(page)
   const form = await sequence(page)
   await expect(form.getByTestId('ds-centre-ask')).toBeDisabled()
   await expect(form.getByTestId('ds-centre').getByText('Switch to Still (long exposure) first: the loop takes its pictures one by one.')).toBeVisible()

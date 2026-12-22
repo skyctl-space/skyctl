@@ -52,8 +52,7 @@ test('Save says the plan is saved; Undo puts back the page\'s change with the re
   // a change from the Inspector
   await page.getByTestId('night-mode-steps').click()
   await panel(page, 'sequence_tree').locator('[data-kind="expose"]').first().getByTestId('seq-pick').first().click()
-  await page.getByRole('tab', { name: 'Inspector' }).click()
-  const frames = panel(page, 'inspector').getByTestId('insp-field-count').getByRole('textbox')
+  const frames = panel(page, 'inspector').getByLabel('Frames 1')
   const before = (await activePlan(page)).form.targets[0].blocks[0].count
   await frames.fill('77')
   await frames.press('Enter')
@@ -85,8 +84,7 @@ test('a change that was not the page\'s own (read again from the box) is never u
   await page.goto('/#/sequence')
   await page.getByTestId('night-mode-steps').click()
   await panel(page, 'sequence_tree').locator('[data-kind="expose"]').first().getByTestId('seq-pick').first().click()
-  await page.getByRole('tab', { name: 'Inspector' }).click()
-  const frames = panel(page, 'inspector').getByTestId('insp-field-count').getByRole('textbox')
+  const frames = panel(page, 'inspector').getByLabel('Frames 1')
   await frames.fill('31')
   await frames.press('Enter')
   await expect(bar(page).getByTestId('seq-undo')).toBeEnabled()

@@ -45,3 +45,8 @@ li[data-mark='done'] > .seq-row .seq-line { color: var(--muted); }
 .night-edit { display: flex; flex-wrap: wrap; align-items: end; gap: var(--gap-ctl); padding: 4px 0 4px 12px; }
 .night-edit input { width: 6rem; }
 .night-add { min-height: var(--hit); }
+
+/* The Inspector's one Advanced fold: the closed line says what is inside. */
+.seq-advanced { margin-top: 0.75rem; }
+.seq-advanced > summary { cursor: pointer; display: flex; flex-direction: column; gap: 0.125rem; }
+.seq-advanced > summary small { color: var(--muted, inherit); font-weight: normal; }

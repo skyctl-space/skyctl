@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../../api'
 import { Histogram } from '../../components/Histogram'
-import { ExposureBar, useExposureProgress } from '../../components/LongExposure'
+import { ExposureBar, ModeSwitch, useExposureProgress } from '../../components/LongExposure'
 import { ErrorLine, useAction } from '../../components/ui'
 import { t } from '../../i18n'
 import { useStretchMode, type StretchMode } from '../../stretch'
 import type { PanelCtx } from '../../shell/types'
+import { usePlans } from '../plan/api'
 import { ExposureSelect } from './Exposure'
+import { NumberField } from './NumberField'
 import { FocusControls, FocusOverlay, StarZoom, useFocusAssist, ZoomLevels, type Zoom } from './FocusAssist'
 import { exposureOf, span } from './store'
 
@@ -63,8 +65,16 @@ function Tools({ c }: { c: PanelCtx }) {
   const progress = useExposureProgress(status)
   const { err, busy, run } = useAction()
   const idle = !status || status.capture.state === 'idle'
-  // the Monitor has no Video: the camera is in Still (set in the Sequence's Target form) or the screen says why a test exposure is not possible
+  // the Monitor's test exposure needs the camera in Still (chosen here, with the switch) or the screen says why it is not possible
   const still = !!cam?.manual_exposure
+  // the hand run: N frames saved with the camera as it is (a run of its own, with a run id; the night is the Sequence's)
+  const [frames, setFrames] = useState(10)
+  const format = usePlans().doc?.form.defaults?.format ?? 'fits'
+  const saveWhy = !cam ? t('deepsky.why_no_camera')
+    : status && (status.capture.state !== 'idle' || status.filter_plan?.phase === 'running') ? t('deepsky.why_recording')
+    : status?.capture.paused ? t('deepsky.why_paused')
+    : status?.guiding.state === 'calibrating' ? t('deepsky.why_calibrating')
+    : !still ? t('deepsky.why_not_still') : null
   return (
     <>
       <div className="lv-stage">
@@ -88,10 +98,14 @@ function Tools({ c }: { c: PanelCtx }) {
           {STRETCH.map((m) => <button key={m} type="button" role="radio" aria-checked={stretch === m} className={stretch === m ? 'on' : ''} onClick={() => setStretch(m)}>{t(`deepsky.stretch_${m}`)}</button>)}
         </div>
         <button type="button" aria-pressed={histogram} onClick={() => setHistogram(!histogram)}>{t('deepsky.histogram')}</button>
+        {cam && exposureOf(status) && <ModeSwitch status={status} />}
+        <NumberField label={t('deepsky.save_frames_n')} value={frames} min={1} max={100000} disabled={!idle} onSet={(v) => setFrames(Math.round(v))} />
+        <button type="button" className="primary" data-testid="ds-save-frames" disabled={!!saveWhy || busy} aria-describedby={saveWhy ? 'ds-save-why' : undefined} onClick={() => void run(() => api('POST', '/capture/sequence', { frames, format }))}>{t('deepsky.save_frames', { count: frames })}</button>
         <FocusControls status={status} assist={assist} on={assistOn} setOn={setAssistOn} />
         {assistOn && !assist.off && <ZoomLevels zoom={zoom} setZoom={setZoom} />}
       </div>
       {!still && idle && <p className="hint-text" id="ds-expose-why" data-why="">{t('deepsky.why_not_still')}</p>}
+      {saveWhy && cam && saveWhy !== t('deepsky.why_not_still') && <p className="hint-text" id="ds-save-why" data-why="">{saveWhy}</p>}
       <ErrorLine error={err} />
     </>
   )
