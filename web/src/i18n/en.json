@@ -5836,5 +5836,6 @@
   "deepsky.focus_recentred": "The first sweep missed the focus on one side, so one more was made toward it.",
   "deepsky.focus_keep": "Keep this focus for the setup",
   "deepsky.focus_keep_why": "Choose or save an optical setup first: the focus is kept with it.",
-  "deepsky.focus_keep_note": "The focuser is already at the answer. Keeping it only remembers the position for the optical setup, to go back to."
+  "deepsky.focus_keep_note": "The focuser is already at the answer. Keeping it only remembers the position for the optical setup, to go back to.",
+  "deepsky.focus_daytime": "The Sun is {altitude}° above the horizon: stars are hard to find now, so an autofocus will probably find none. It still runs if you start it."
 }

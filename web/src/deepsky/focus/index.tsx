@@ -22,6 +22,8 @@ function FocusBody({ c }: { c: PanelCtx }) {
   const done = !!run && run.phase === 'done'
   const noSetup = !f?.setup
   const keep = () => void act.run(() => api('POST', '/focuser/save-position'))
+  // advisory only: the box never refuses by the clock; stars are hard to find while the Sun is above civil twilight
+  const bright = !!status?.sky_sun && status.sky_sun.altitude_deg > -6
   const go = () => { setAsk(false); void act.run(() => api('POST', '/night/autofocus', {})) }
   return (
     <div className="focus-star" data-testid="ds-focus">
@@ -39,6 +41,7 @@ function FocusBody({ c }: { c: PanelCtx }) {
       ) : (
         <button type="button" data-testid="ds-focus-start" disabled={!!why || act.busy} aria-describedby={why ? 'ds-focus-why' : undefined} onClick={() => setAsk(true)}>{t('deepsky.focus_start')}</button>
       )}
+      {bright && !running && <p className="hint-text" role="note" data-testid="ds-focus-day">{t('deepsky.focus_daytime', { altitude: Math.round(status!.sky_sun!.altitude_deg) })}</p>}
       {why && !running && <p className="hint-text" id="ds-focus-why" data-why="">{why}</p>}
       {run && (
         <>
@@ -68,7 +71,7 @@ function FocusBody({ c }: { c: PanelCtx }) {
 }
 
 export const focus: Partial<PanelSpec> = {
-  data: { status: ['focuser.*', 'star_focus', 'camera.manual_exposure', 'capture.state'] },
+  data: { status: ['focuser.*', 'star_focus', 'camera.manual_exposure', 'capture.state', 'sky_sun.*'] },
   actions: [
     { id: 'move', route: 'POST /api/focuser/move', tag: 'moves', confirm: 'none' },
     { id: 'halt', route: 'POST /api/focuser/halt', tag: 'session', confirm: 'none' },

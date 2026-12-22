@@ -5908,5 +5908,6 @@
   "deepsky.focus_recentred": "El primer barrido no alcanzó el enfoque por un lado, así que se hizo otro hacia él.",
   "deepsky.focus_keep": "Guardar este enfoque para la configuración",
   "deepsky.focus_keep_why": "Elige o guarda antes una configuración óptica: el enfoque se guarda con ella.",
-  "deepsky.focus_keep_note": "El enfocador ya está en la respuesta. Guardar solo recuerda la posición para la configuración óptica, para volver a ella."
+  "deepsky.focus_keep_note": "El enfocador ya está en la respuesta. Guardar solo recuerda la posición para la configuración óptica, para volver a ella.",
+  "deepsky.focus_daytime": "El Sol está a {altitude}° sobre el horizonte: ahora es difícil encontrar estrellas, así que un autoenfoque probablemente no encontrará ninguna. Se ejecuta igualmente si lo inicias."
 }
