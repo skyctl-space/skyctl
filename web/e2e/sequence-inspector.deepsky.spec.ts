@@ -71,19 +71,22 @@ const openTree = async (page: Page) => {
 async function choose(page: Page, kind: string, n = 0) {
   await page.getByTestId('night-mode-steps').click()
   await tree(page).locator(`[data-kind="${kind}"]`).nth(n).getByTestId('seq-pick').first().click()
-  await page.getByRole('tab', { name: 'Inspector' }).click()
   await expect(panel(page, 'inspector').getByTestId('seq-inspector')).toHaveAttribute('data-kind', kind)
 }
 const insp = (page: Page) => panel(page, 'inspector')
+/** Opens the one Advanced fold (it is closed at first; a fold that is open stays so). */
+async function advanced(page: Page) {
+  const d = insp(page).getByTestId('insp-advanced')
+  if (!(await d.evaluate((e) => (e as HTMLDetailsElement).open))) await d.locator('summary').click()
+  return d
+}
 
-test('with no step chosen the Inspector says to choose one; a step with no settings of its own says so, and the on-error policy is honestly not there yet', async ({ page }) => {
+test('with no step chosen the Inspector says to choose one; a step with no settings of its own says so', async ({ page }) => {
   await setup(page)
   await openTree(page)
-  await page.getByRole('tab', { name: 'Inspector' }).click()
   await expect(insp(page).getByTestId('insp-choose')).toContainText('Choose a step in the tree')
   await choose(page, 'unpark')
   await expect(insp(page).getByTestId('insp-no-settings')).toBeVisible()
-  await expect(insp(page).getByTestId('insp-on-error')).toHaveCount(0) // not drawn until the plan keeps it
 })
 
 test('an exposure step changes its seconds, frames and gain in the plan, and the tree reads them back', async ({ page }) => {
@@ -92,18 +95,18 @@ test('an exposure step changes its seconds, frames and gain in the plan, and the
   await choose(page, 'expose')
   const writes: string[] = []
   page.on('request', (r) => { if (r.method() === 'PUT' && r.url().includes(`/api/plans/${plan}`)) writes.push(r.url()) })
-  const frames = insp(page).getByTestId('insp-field-count').getByRole('textbox')
+  const frames = insp(page).getByLabel('Frames 1')
   await expect(frames).toHaveValue('20')
   await frames.fill('36')
   await frames.press('Enter')
   await expect.poll(async () => (await activePlan(page)).form.targets[0].blocks[0].count).toBe(36)
   expect(writes).toHaveLength(1)
-  const seconds = insp(page).getByTestId('insp-field-seconds').getByRole('textbox')
+  const seconds = insp(page).getByLabel('Seconds 1')
   await seconds.fill('300')
   await seconds.press('Enter')
   await expect.poll(async () => (await activePlan(page)).form.targets[0].blocks[0].exposure_s).toBe(300)
-  await insp(page).getByTestId('insp-gain').fill('90')
-  await insp(page).getByTestId('insp-gain').press('Enter')
+  await insp(page).getByLabel('Gain 1').fill('90')
+  await insp(page).getByLabel('Gain 1').press('Enter')
   await expect.poll(async () => (await activePlan(page)).form.targets[0].blocks[0].gain).toBe(90)
   await expect(insp(page).getByTestId('insp-title')).toHaveText('36 × 300 s')
   await page.getByTestId('night-mode-steps').click()
@@ -121,6 +124,7 @@ test('the plan\'s own steps (cool, dither, flip, the end) change the plan\'s set
   await cool.press('Enter')
   await expect.poll(async () => (await activePlan(page)).form.start.cool.target_c).toBe(-15)
   await choose(page, 'trigger_dither')
+  await advanced(page)
   const every = insp(page).getByTestId('insp-field-dither_every').getByRole('textbox')
   await every.fill('5')
   await every.press('Enter')
@@ -167,7 +171,7 @@ test('a run: the target in hand is locked with the box\'s reason, a later target
   await openTree(page)
   // the target in hand (second): read only, with the reason
   await choose(page, 'expose', 1)
-  await expect(insp(page).getByTestId('insp-field-count').getByRole('textbox')).toBeDisabled()
+  await expect(insp(page).getByLabel('Frames 1')).toBeDisabled()
   await expect(insp(page).getByTestId('insp-lock')).toContainText('is running or was begun')
   // the plan's own step: read only with its reason
   await choose(page, 'meridian_flip')
@@ -177,8 +181,7 @@ test('a run: the target in hand is locked with the box\'s reason, a later target
   await page.getByTestId('night-mode-steps').click()
   await tree(page).locator('[data-kind="target"]').nth(2).getByTestId('seq-toggle').first().click()
   await tree(page).locator('[data-kind="target"]').nth(2).locator('[data-kind="expose"]').first().getByTestId('seq-pick').click()
-  await page.getByRole('tab', { name: 'Inspector' }).click()
-  const frames = insp(page).getByTestId('insp-field-count').getByRole('textbox')
+  const frames = insp(page).getByLabel('Frames 1')
   await expect(frames).toBeEnabled()
   await frames.fill('44')
   await frames.press('Enter')
@@ -186,4 +189,48 @@ test('a run: the target in hand is locked with the box\'s reason, a later target
   expect(edits[0].ops[0].path).toBe('targets')
   expect(edits[0].ops[0].value[2].blocks[0].count).toBe(44)
   await expect(insp(page).getByTestId('insp-run-edited')).toBeVisible()
+})
+
+test('a preset fills the table from the wheel\'s filters; one the wheel cannot serve is greyed with the filter it lacks', async ({ page }) => {
+  const { plan } = await setup(page)
+  await openTree(page)
+  await choose(page, 'target')
+  const preset = insp(page).getByTestId('insp-preset')
+  // no wheel: only the colour camera is open
+  await expect(preset.locator('option[value="sho"]')).toBeDisabled()
+  await expect(preset.locator('option[value="sho"]')).toContainText('no filter wheel is connected')
+  await expect(preset.locator('option[value="colour"]')).toBeEnabled()
+  await preset.selectOption('colour')
+  await expect.poll(async () => (await activePlan(page)).form.targets[0].blocks.map((b: { filter: string | null }) => b.filter ?? '')).toEqual([''])
+  expect((await page.request.post('/api/filter-wheel/open', { data: { driver: 'simulator', id: '0' } })).ok()).toBe(true)
+  await expect.poll(async () => (await (await page.request.get('/api/status')).json()).filter_wheel?.name, { timeout: 10_000 }).toBeTruthy()
+  const names: string[] = (await (await page.request.get('/api/status')).json()).filter_wheel.filters
+  const lrgb = ['L', 'R', 'G', 'B'].every((k) => names.some((n) => n.toLowerCase() === k.toLowerCase()))
+  if (lrgb) {
+    await expect(preset.locator('option[value="lrgb"]')).toBeEnabled()
+    await preset.selectOption('lrgb')
+    await expect.poll(async () => (await activePlan(page)).form.targets[0].blocks.length).toBe(4)
+  } else {
+    await expect(preset.locator('option[value="lrgb"]')).toBeDisabled()
+  }
+  void plan
+})
+
+test('the Advanced fold holds the rest, says what is inside, and If it fails is written to the target; All night has the plan\'s default', async ({ page }) => {
+  await page.request.post('/api/focuser/close')
+  await setup(page)
+  await openTree(page)
+  await choose(page, 'target')
+  await expect(insp(page).getByTestId('insp-advanced')).toHaveCount(1)
+  await expect(insp(page).getByTestId('insp-advanced-list')).toContainText('autofocus')
+  await advanced(page)
+  await insp(page).getByTestId('insp-field-on_error').getByRole('combobox').selectOption('skip_target')
+  await expect.poll(async () => (await activePlan(page)).form.targets[0].on_error?.then).toBe('skip_target')
+  // autofocus is greyed with its reason without a focuser, and the note says it was never tried on a real one
+  await expect(insp(page).getByTestId('insp-field-af_every').getByRole('textbox')).toBeDisabled()
+  await expect(insp(page).getByTestId('insp-advanced')).toContainText('No focuser is connected.')
+  await expect(insp(page).getByTestId('ds-af-note')).toHaveText('Autofocus during a run has not been tried on a real focuser yet.')
+  await choose(page, 'meridian_flip')
+  await insp(page).getByTestId('insp-field-default_on_error').getByRole('combobox').selectOption('wait')
+  await expect.poll(async () => (await activePlan(page)).form.defaults.on_error.then).toBe('wait')
 })

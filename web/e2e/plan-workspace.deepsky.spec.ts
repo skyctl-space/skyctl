@@ -278,9 +278,9 @@ test('the target card shows the plan\'s place, the altitude curve and the check\
   await card.getByTestId('plan-card-angle').blur()
   expect((await put).postDataJSON().form.targets[1].framing.angle_deg).toBe(92.5)
 
-  // Edit in Sequence makes it the Target form's target
+  // Edit in Sequence makes it the selected target of the Night
   await card.getByTestId('plan-edit-seq').click()
-  await expect(panel(page, 'target_form').getByTestId('ds-current-target')).toContainText('Target: Beta Field')
+  await expect(page.getByTestId('night-target').filter({ hasText: 'Beta Field' })).toHaveAttribute('data-selected', '')
   await page.getByTestId('ds-nav-plan').click()
   await expect(card.getByTestId('plan-card-position')).toHaveText('Target 2 of 2 in Orion night')
   // Remove from plan

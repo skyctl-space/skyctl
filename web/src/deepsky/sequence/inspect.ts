@@ -15,7 +15,7 @@ const rec = (o: Rec, k: string): Rec => {
 }
 const nz = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 
-interface Base { id: string; label: string; /** What the box must have for the field to do anything (else greyed with the reason, never hidden). */ needs?: 'gain' | 'focuser' | 'solver' }
+interface Base { id: string; label: string; /** What the box must have for the field to do anything (else greyed with the reason, never hidden). */ needs?: 'gain' | 'focuser' | 'solver' | 'dither' }
 export type Field =
   | (Base & { kind: 'number'; get: (f: PlanForm) => number | null; set: (f: PlanForm, v: number | null) => void; min: number; max: number; nullable?: boolean; integer?: boolean })
   | (Base & { kind: 'switch'; get: (f: PlanForm) => boolean; set: (f: PlanForm, v: boolean) => void })
@@ -137,7 +137,7 @@ export function advancedFields(target: PlanTargetDoc): Field[] {
     { kind: 'switch', id: 'af_start', label: t('seq.insp.autofocus_start'), needs: 'focuser', get: (f) => tg(f).autofocus?.at_start === true, set: (f, v) => { tg(f).autofocus = { ...(tg(f).autofocus ?? {}), at_start: v } } },
     num('af_every', t('seq.insp.autofocus_every'), 1, 10000, (f) => nz(tg(f).autofocus?.every_frames), (f, v) => { tg(f).autofocus = { ...(tg(f).autofocus ?? {}), every_frames: v == null ? null : Math.round(v) } }, { integer: true, nullable: true, needs: 'focuser' }),
     { kind: 'select', id: 'order', label: t('seq.insp.order'), options: [{ value: 'in_turn', label: t('seq.insp.order_turn') }, { value: 'one_after_another', label: t('seq.node.one_after_another') }], get: (f) => (tg(f).order as string | undefined) ?? 'in_turn', set: (f, v) => { tg(f).order = v } },
-    { kind: 'switch', id: 'dither', label: t('seq.insp.dither'), get: (f) => !!d(f), set: (f, v) => { tg(f).dither = v ? { every_frames: 1, arcsec: 10, settle_s: 5 } : null } },
+    { kind: 'switch', id: 'dither', label: t('seq.insp.dither'), needs: 'dither', get: (f) => !!d(f), set: (f, v) => { tg(f).dither = v ? { every_frames: 1, arcsec: 10, settle_s: 5 } : null } },
   ]
   if (target.dither) {
     out.push(

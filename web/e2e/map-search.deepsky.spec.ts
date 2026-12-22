@@ -139,12 +139,12 @@ test('a phone has no + on a result', async ({ page }, info) => {
   await expect(page.getByTestId('ds-search-add')).toHaveCount(0)
 })
 
-test('in Sequence there is no search and Find a target goes to Plan, where the search is (there is no Sky sheet in deep sky)', async ({ page }, info) => {
-  test.skip(info.project.name.includes('phone'), 'the Target form is not on a phone')
+test('in Sequence there is no search, Plan has it, and there is no Sky sheet in deep sky', async ({ page }, info) => {
+  test.skip(info.project.name.includes('phone'), 'the Sequence is not on a phone')
   await page.goto('/#/sequence')
   await expect(page.getByTestId('ds-map-search')).toHaveCount(0)
-  await page.getByRole('button', { name: 'Find a target' }).click()
-  await expect(page).toHaveURL(/#\/plan$/)
+  await expect(page.getByRole('button', { name: 'Find a target' })).toHaveCount(0) // the Target form's button is retired: Plan owns the search
+  await page.goto('/#/plan')
   await expect(page.getByTestId('ds-map-search')).toBeVisible()
   await expect(page.getByTestId('sky-sheet')).toHaveCount(0)
 })

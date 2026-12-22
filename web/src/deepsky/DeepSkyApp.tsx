@@ -27,6 +27,7 @@ import { Wizard } from '../setup/Wizard'
 import { useWizardOpen } from '../setup/state'
 import { layerSettingKey } from '../sky/views'
 import { registerDeepSkyPanels } from './panels'
+import { startPlans } from './plan/api'
 import { GLOVES_KEY, registerDeepSkySettings } from './settings'
 import './deepsky.css'
 
@@ -40,6 +41,8 @@ export function DeepSkyApp() {
   useRegistry()
   const [ready, setReady] = useState(false)
   useEffect(() => { void loaded.then(() => setReady(true)) }, [])
+  // the plans (and the one-time migration of the old device setting to Plan 1) load with the app, not with a panel
+  useEffect(() => { startPlans() }, [])
   const { status, connected } = useStatus()
   const { data: storage } = useStorage()
   const [saved] = useSaved(status)

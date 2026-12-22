@@ -4,6 +4,7 @@ import { FilterPick } from '../../components/FilterPick'
 import { ErrorLine, Field, Switch } from '../../components/ui'
 import { t, tr } from '../../i18n'
 import type { PanelCtx } from '../../shell/types'
+import { Term } from '../../components/Term'
 import { Blocks } from '../capture/Blocks'
 import { Centre } from '../capture/Centre'
 import type { Core } from '../capture/model'
@@ -16,7 +17,7 @@ import { setSelection } from '../../shell/selection'
 import { useCard } from '../../sky/skyCard'
 import { Curve } from '../plan/TargetCard'
 import { checkIssues, checkTarget, editPlan, runLockedWhy, startPlans, undoRunEdit, useCheck, usePlans, type CheckDoc, type PlanDoc, type PlanTargetDoc, type Problem } from '../plan/api'
-import { Issues, lockWhy } from '../plan/PlanTargets'
+import { Conflict, Issues, lockWhy } from '../plan/PlanTargets'
 import { useRunSync } from '../plan/run'
 import { advancedFields, allNightFields, clockOf, specOf, type Field as FieldSpec, type Spec } from './inspect'
 import { PRESETS, presetBlocks, presetMissing, type PresetId } from './presets'
@@ -50,6 +51,7 @@ export function Control({ f, doc, status, off, onEdit }: { f: FieldSpec; doc: Pl
   const form = doc.form
   const missing = f.needs === 'gain' ? (status?.camera?.controls.some((x) => x.id === 'gain') ? null : t('plan.why.no_gain'))
     : f.needs === 'focuser' ? (status?.focuser ? null : t('plan.why.no_focuser'))
+    : f.needs === 'dither' ? (!status?.mount ? t('deepsky.dither_no_mount') : status.profile !== 'other' ? t('deepsky.dither_profile') : null)
     : f.needs === 'solver' ? (status?.solver?.ready ? null : t('plan.why.no_solver')) : null
   if (missing && f.kind !== 'number') return <div data-testid={`insp-field-${f.id}`}>{f.kind === 'switch' ? <Switch label={f.label} hint={missing} checked={f.get(form)} disabled onChange={() => {}} /> : null}</div>
   switch (f.kind) {
@@ -124,7 +126,9 @@ function TargetBody({ c, doc, target, off, check, onProblem }: { c: PanelCtx; do
       <StartEnd core={core} off={off} />
       <details className="seq-advanced" data-testid="insp-advanced">
         <summary>{t('seq.insp.advanced')}<small data-testid="insp-advanced-list">{t('seq.insp.advanced_list')}</small></summary>
+        <p className="ds-facts"><Term id="dither" /></p>
         {adv.map((f) => <Control key={`${target.id}-${f.id}`} f={f} doc={doc} status={status} off={off} onEdit={onEdit} />)}
+        <p className="hint-text" data-testid="ds-af-note">{t('plan.autofocus_note')}</p>
         <Centre status={status} idle={idle} still={still} />
         <SolveSync status={status} idle={idle} still={still} />
       </details>
@@ -137,6 +141,7 @@ function AllNight({ doc, status, off, onEdit }: { doc: PlanDoc; status: Status |
   return (
     <details className="seq-advanced" data-testid="insp-advanced" open>
       <summary>{t('seq.insp.advanced')}<small data-testid="insp-advanced-list">{t('seq.insp.advanced_all_list')}</small></summary>
+      <p className="ds-facts"><Term id="night-flip" /></p>
       {allNightFields().map((f) => <Control key={f.id} f={f} doc={doc} status={status} off={off} onEdit={onEdit} />)}
     </details>
   )
@@ -193,6 +198,7 @@ export function Inspector({ c }: { c: PanelCtx }) {
   const undo = async () => { setBusy(true); setErr(await undoRunEdit()); setBusy(false) }
   return (
     <div className="seq-insp" data-testid="seq-inspector" data-node={node.id} data-kind={node.kind}>
+      <Conflict />
       <p className="plan-name-line" data-testid="insp-title">{line}</p>
       <section className="seq-area" aria-label={t('seq.insp.settings')}>
         <h3>{t('seq.insp.settings')}</h3>

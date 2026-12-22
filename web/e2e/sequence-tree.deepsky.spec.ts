@@ -80,7 +80,7 @@ test('the tree has the three areas and the whole night, a line a step, the targe
   await expect(targets.nth(0)).toContainText('Filter Ha')
   await expect(targets.nth(0)).toContainText('Dither every 3 frames')
   await expect(targets.nth(0).getByTestId('seq-totals').first()).toHaveText('30 frames, 1 h 30 min')
-  await expect(tree.getByTestId('seq-read-only')).toContainText('Change the plan in the Target form')
+  await expect(tree.getByTestId('seq-read-only')).toContainText('Change the plan in the Inspector')
   // closing and opening is the person's, and is remembered while the page lives
   await targets.nth(1).getByTestId('seq-toggle').first().click()
   await expect(targets.nth(1)).toHaveAttribute('aria-expanded', 'true')
@@ -89,7 +89,7 @@ test('the tree has the three areas and the whole night, a line a step, the targe
   await expect(targets.nth(0)).toHaveAttribute('aria-expanded', 'false')
 })
 
-test('choosing a step selects its target for the Target form, and nothing is sent', async ({ page }) => {
+test('choosing a step selects its target for the Inspector, and nothing is sent', async ({ page }) => {
   await setup(page)
   const writes: string[] = []
   page.on('request', (r) => { if (r.method() !== 'GET' && r.url().includes('/api/')) writes.push(`${r.method()} ${r.url()}`) })
@@ -98,9 +98,8 @@ test('choosing a step selects its target for the Target form, and nothing is sen
   const beta = tree.getByTestId('seq-area-targets').locator('[data-kind="target"]').nth(1)
   await beta.getByTestId('seq-pick').first().click()
   await expect(beta.locator('> .seq-row')).toHaveAttribute('data-selected', '')
-  await page.getByRole('tab', { name: 'Target form' }).click()
-  await expect(page.getByTestId('ds-target-chooser')).toContainText('Beta Field')
-  expect(await page.getByTestId('ds-target-chooser').evaluate((e) => (e as HTMLSelectElement).selectedOptions[0].textContent)).toContain('Beta Field')
+  await expect(panel(page, 'inspector').getByTestId('insp-title')).toContainText('Beta Field')
+  await expect(panel(page, 'inspector').getByTestId('insp-target')).toBeVisible()
   expect(writes.filter((w) => !/\/api\/plans\/active|ws/.test(w))).toEqual([])
 })
 
