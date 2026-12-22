@@ -294,6 +294,8 @@ fn the_night_that_tonight_means_is_never_one_that_is_over() {
     assert_eq!(night_start(site, t(2026, 6, 21, 21, 0)), noon, "the evening: tonight");
     assert_eq!(night_start(site, t(2026, 6, 22, 1, 0)), noon, "after midnight, still dark: the night in progress");
     assert_eq!(night_start(site, t(2026, 6, 21, 8, 0)), noon, "the morning: the coming night");
+    // dawn twilight (the Sun above -18 degrees, still below the horizon): no dark is left in that night, so tonight is the coming one
+    assert_eq!(night_start(site, t(2026, 6, 22, 4, 0)), noon + 86400.0, "after astronomical dawn begins, the coming night");
     assert_eq!(night_start(site, t(2026, 6, 21, 14, 0)), noon, "the afternoon: the coming night");
     // the bodies: the Sun's separation from the Sun is nothing
     let r = report(Target::Sun, site, t(2026, 6, 21, 12, 0), 30.0, 5);

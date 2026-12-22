@@ -18,6 +18,8 @@ type Read = { kind: 'loading' } | { kind: 'ok'; doc: MonthDoc } | { kind: 'nosit
 
 export const shift = (m: string, by: number) => { const y = Number(m.slice(0, 4)), n = Number(m.slice(5, 7)) - 1 + by; const yy = y + Math.floor(n / 12); return `${String(yy).padStart(4, '0')}-${String(((n % 12) + 12) % 12 + 1).padStart(2, '0')}` }
 export const dateOf = (iso: string) => new Date(Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10))))
+/** The evening before `iso` (both `YYYY-MM-DD`). */
+const dayBefore = (iso: string) => new Date(dateOf(iso).getTime() - 86400000).toISOString().slice(0, 10)
 export const short = (iso: string) => fmtDate(dateOf(iso), { month: 'short', day: 'numeric', timeZone: 'UTC' })
 const hoursText = (s: number) => fmtNumber(Math.round(s / 360) / 10, { maximumFractionDigits: 1 })
 
@@ -86,7 +88,7 @@ export function MonthBody({ close }: { close: () => void }) {
             {Array.from({ length: first }, (_, i) => <span key={`b${i}`} />)}
             {doc.nights.map((n) => {
               const count = best.get(n.date) ?? 0
-              const past = n.date < doc.tonight
+              const past = n.date < dayBefore(doc.tonight) // the night that just ended stays one tap away; older ones are over
               const label = `${short(n.date)}: ${count > 0 ? t('plan.month.cell_best', { hours: hoursText(n.dark_s), percent: String(Math.round(n.moon_illuminated * 100)), count }) : t('plan.month.cell', { hours: hoursText(n.dark_s), percent: String(Math.round(n.moon_illuminated * 100)) })}`
               return (
                 <button key={n.date} type="button" role="gridcell" className="mo-day" data-testid="mo-day" data-date={n.date} data-best={count || undefined} data-tonight={n.date === doc.tonight ? '' : undefined}
