@@ -4072,6 +4072,7 @@
   "help.panel.diagnostics": "What a helper needs to see a problem: versions, devices and the session log. Nothing leaves the box unless you send it.",
   "help.panel.projects": "The plans on the box, one for each project, and the night each is for. Switch, copy, rename or remove a plan from its toolbar. A plan is saved on the box at every change.",
   "help.panel.runbar": "The state of the night (ready, running, paused, needs you) and its buttons. Start the night asks first and says what it will do; Stop motion stops the mount at once. When Start is greyed the reason is written beside it, and the Check lists what blocks it.",
+  "help.panel.phone_status": "What the night is doing now, what comes next, and four health chips (camera, mount, guiding, focus) with what to do about a problem. A phone only reads: to change the plan, use a tablet or a computer.",
   "help.panel.check": "A model of tonight, made before you start. What blocks Start comes first, then the warnings. Each line names its target; fix it in the Inspector.",
   "shell.hide": "Hide",
   "shell.kind_deepsky": "Deep sky",

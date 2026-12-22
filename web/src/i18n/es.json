@@ -4439,6 +4439,7 @@
   "help.panel.diagnostics": "Lo que necesita quien le ayuda para ver un problema: versiones, dispositivos y el registro de la sesión. Nada sale de la caja si usted no lo envía.",
   "help.panel.projects": "Los planes de la caja, uno por proyecto, y la noche a la que corresponde cada uno. Cambie, copie, renombre o elimine un plan desde su barra. Un plan se guarda en la caja en cada cambio.",
   "help.panel.runbar": "El estado de la noche (lista, en marcha, en pausa, le necesita) y sus botones. Iniciar la noche pregunta antes y dice lo que hará; Parar movimiento detiene la montura al instante. Cuando Iniciar está en gris, el motivo está escrito al lado y la Comprobación lista lo que lo impide.",
+  "help.panel.phone_status": "Lo que hace la noche ahora, lo que viene después y cuatro indicadores de estado (cámara, montura, guiado, enfoque) con lo que hay que hacer ante un problema. Un teléfono solo lee: para cambiar el plan, use una tableta o un ordenador.",
   "help.panel.check": "Un modelo de esta noche, hecho antes de empezar. Primero lo que impide Iniciar, luego los avisos. Cada línea nombra su objeto; corríjalo en el Inspector.",
   "shell.more_menu": "Tema y ayuda",
   "shell.workspaces": "Espacios de trabajo",
