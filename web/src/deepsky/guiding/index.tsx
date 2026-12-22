@@ -1,0 +1,147 @@
+import { useEffect, useId, useState } from 'react'
+import { api, Status, StarGuideStatus } from '../../api'
+import { ErrorLine, useAction } from '../../components/ui'
+import { t } from '../../i18n'
+import type { PanelCtx, PanelSpec } from '../../shell/types'
+import { GuidePicture } from '../devices/GuideCamera'
+
+type G = StarGuideStatus
+const RUNNING: G['state'][] = ['selecting', 'guiding', 'lost', 'waiting_camera']
+const tone = (s: G['state']) => (s === 'guiding' ? 'ok' : s === 'lost' || s === 'waiting_camera' ? 'warn' : s === 'idle' ? 'off' : 'needs')
+
+/** Why Calibrate or Start cannot be used now, from what the status already says; the box stays the authority and answers a refusal in its own words. */
+function whyNot(status: Status, g: G | null | undefined, forStart: boolean): string | null {
+  const cam = status.guide_camera
+  if (!cam) return t('deepsky.guiding.no_camera')
+  if (g && (g.state === 'calibrating' || RUNNING.includes(g.state))) return g.state === 'calibrating' ? t('deepsky.guiding.why_calibrating') : t('deepsky.guiding.why_running')
+  if (!status.mount) return t('deepsky.guiding.why_no_mount')
+  if (status.mount.park === 'parked' || status.mount.park === 'parking') return t('deepsky.guiding.why_parked')
+  if (!status.mount.tracking) return t('deepsky.guiding.why_not_tracking')
+  if (status.guiding.state !== 'off') return t('deepsky.guiding.why_solar')
+  if (cam.scale_arcsec_px == null) return t('deepsky.guiding.why_optics')
+  if (forStart && !g?.calibrated) return t('deepsky.guiding.why_calibrate_first')
+  return null
+}
+
+/** The marked stars over the picture: the marks are in the guide picture's own pixels, so the overlay takes the picture's box and its size as the view box. */
+function Picture({ status, g }: { status: Status; g: G | null | undefined }) {
+  const cam = status.guide_camera!
+  const marks = g?.marks ?? []
+  return (
+    <div className="ds-guide-frame">
+      <GuidePicture g={cam} />
+      {cam.width != null && cam.height != null && marks.length > 0 && (
+        <svg className="ds-guide-marks" data-testid="ds-guide-marks" viewBox={`0 0 ${cam.width} ${cam.height}`} preserveAspectRatio="none" aria-hidden="true">
+          {marks.map(([x, y], i) => <circle key={i} cx={x} cy={y} r={Math.max(6, cam.width! / 60)} />)}
+        </svg>
+      )}
+    </div>
+  )
+}
+
+/** The newest guide log of the box (`guide-<time>.log` in a day's internal logs), found in the log listing; absent until the guider wrote one. */
+function useGuideLog(active: boolean, state: string | undefined): string | null {
+  const [href, setHref] = useState<string | null>(null)
+  useEffect(() => {
+    if (!active) return
+    let live = true
+    api<{ path: string }[]>('GET', '/debug/logs').then((list) => {
+      const m = list.map((f) => /^internal\/([^/]+)\/(guide-[^/]+\.log)$/.exec(f.path)).find((x) => x)
+      if (live) setHref(m ? `/api/debug/internal/${m[1]}/${m[2]}` : null)
+    }).catch(() => { /* no listing, no link */ })
+    return () => { live = false }
+  }, [active, state])
+  return href
+}
+
+const calWhen = (at: number | null) => (at ? new Date(at * 1000).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : '')
+const arcsec = (px: number | null | undefined, scale: number | null | undefined) => (px != null && scale != null ? (px * scale).toFixed(2) : null)
+
+function GuidingBody({ c }: { c: PanelCtx }) {
+  const status = c.status
+  const act = useAction()
+  const whyId = useId()
+  const [amount, setAmount] = useState('10')
+  const g = status?.guide
+  const cam = status?.guide_camera
+  const state = g?.state ?? 'idle'
+  const log = useGuideLog(!c.phone && !!g, state)
+  if (!status) return null
+  if (!cam) {
+    return (
+      <div className="ds-guiding">
+        <p className="hint-text" id={whyId} data-testid="ds-guide-none">{t('deepsky.guiding.no_camera')}</p>
+        {!c.phone && (
+          <div className="ds-guide-buttons">
+            <button type="button" data-testid="ds-guide-start" disabled aria-describedby={whyId}>{t('deepsky.guiding.start')}</button>
+            <button type="button" data-testid="ds-guide-calibrate" disabled aria-describedby={whyId}>{t('deepsky.guiding.calibrate')}</button>
+          </div>
+        )}
+      </div>
+    )
+  }
+  const scale = cam.scale_arcsec_px
+  const running = RUNNING.includes(state)
+  const calibrating = state === 'calibrating'
+  const calWhy = whyNot(status, g, false)
+  const startWhy = whyNot(status, g, true)
+  const ditherWhy = state === 'guiding' ? (g?.dither?.settling ? t('deepsky.guiding.why_settling') : null) : t('deepsky.guiding.why_dither_not_guiding')
+  const amountN = Number(amount)
+  const amountOk = Number.isFinite(amountN) && amountN >= 1 && amountN <= 60
+  const reason = (!running && !calibrating ? startWhy : null) ?? null
+  const cal = g?.calibration
+  const ra = arcsec(g?.rms_ra_px, scale)
+  const dec = arcsec(g?.rms_dec_px, scale)
+  return (
+    <div className="ds-guiding" data-testid="ds-guiding">
+      <p className="ds-guide-state">
+        <span className={`runbar-badge ${tone(state)}`} data-testid="ds-guide-state" data-state={state}>{t(`deepsky.guiding.state_${state}`)}</span>
+        {calibrating && g?.calibrating && <span className="hint-text" role="status"> {t('deepsky.guiding.cal_progress', { steps: g.calibrating.steps })}</span>}
+      </p>
+      <Picture status={status} g={g} />
+      <dl className="ds-facts" data-testid="ds-guide-rms">
+        <dt>{t('deepsky.guiding.rms')}</dt>
+        <dd>{g?.rms_arcsec != null ? t('deepsky.guiding.rms_value', { total: g.rms_arcsec.toFixed(2), ra: ra ?? '–', dec: dec ?? '–' }) : g?.rms_px != null ? t('deepsky.guiding.rms_px', { total: g.rms_px.toFixed(2) }) : t('deepsky.guiding.rms_none')}</dd>
+        <dt>{t('deepsky.guiding.following')}</dt>
+        <dd data-testid="ds-guide-stars">{g && running ? t('deepsky.guiding.following_value', { tracked: g.tracked, stars: g.stars }) : cam.stars != null ? t('deepsky.guiding.stars', { count: cam.stars }) : t('deepsky.guiding.stars_none')}</dd>
+        <dt>{t('deepsky.guiding.calibration')}</dt>
+        <dd data-testid="ds-guide-cal">{cal ? (cal.side ? t('deepsky.guiding.cal_side', { side: t(`deepsky.guiding.side_${cal.side}`), when: calWhen(cal.at_unix) }) : t('deepsky.guiding.cal_done', { when: calWhen(cal.at_unix) })) : t('deepsky.guiding.cal_none')}</dd>
+      </dl>
+      <p className="hint-text">{scale != null ? t('deepsky.guiding.line', { name: cam.name, exposure: cam.exposure_s, scale: scale.toFixed(2) }) : t('deepsky.guiding.line_no_scale', { name: cam.name, exposure: cam.exposure_s })}</p>
+      {state === 'lost' && <p className="hint-text" role="status" data-testid="ds-guide-lost">{t('deepsky.guiding.lost_line')}</p>}
+      {cal?.restored && <p className="hint-text">{cal.turned_over ? t('deepsky.guiding.cal_turned') : t('deepsky.guiding.cal_restored')}</p>}
+      {g?.dither && g.dither.count > 0 && <p className="hint-text" data-testid="ds-guide-dither">{g.dither.settling ? t('deepsky.guiding.dither_settling', { count: g.dither.count }) : t('deepsky.guiding.dither_line', { count: g.dither.count, late: g.dither.not_settled })}</p>}
+      {!c.phone && (
+        <>
+          <div className="ds-guide-buttons">
+            {running || calibrating
+              ? <button type="button" className="rescue stop" data-testid="ds-guide-stop" disabled={act.busy} onClick={() => void act.run(() => api('POST', '/guide/stop'))}>{t('deepsky.guiding.stop')}</button>
+              : <button type="button" data-testid="ds-guide-start" disabled={!!startWhy || act.busy} aria-describedby={startWhy ? whyId : undefined} onClick={() => void act.run(() => api('POST', '/guide/start', {}))}>{t('deepsky.guiding.start')}</button>}
+            <button type="button" data-testid="ds-guide-calibrate" disabled={!!calWhy || act.busy} aria-describedby={calWhy ? whyId : undefined} onClick={() => void act.run(() => api('POST', '/guide/calibrate', {}))}>{cal ? t('deepsky.guiding.calibrate_again') : t('deepsky.guiding.calibrate')}</button>
+          </div>
+          {(reason ?? calWhy) && !running && <p className="gate-why hint-text" id={whyId} data-why="" data-testid="ds-guide-why">{reason ?? calWhy}</p>}
+          <div className="ds-guide-dither">
+            <label>{t('deepsky.guiding.dither_amount')}
+              <input type="number" inputMode="decimal" min={1} max={60} step={1} value={amount} onChange={(e) => setAmount(e.target.value)} data-testid="ds-guide-amount" />
+            </label>
+            <button type="button" data-testid="ds-guide-dither-now" disabled={!!ditherWhy || !amountOk || act.busy} aria-describedby={ditherWhy ? `${whyId}-d` : undefined} onClick={() => void act.run(() => api('POST', '/guide/dither', { arcsec: amountN }))}>{t('deepsky.guiding.dither_now')}</button>
+          </div>
+          {ditherWhy && <p className="gate-why hint-text" id={`${whyId}-d`} data-why="" data-testid="ds-guide-dither-why">{ditherWhy}</p>}
+          {log && <a className="ds-guide-log" data-testid="ds-guide-log" href={log} target="_blank" rel="noreferrer">{t('deepsky.guiding.log')}</a>}
+          <ErrorLine error={act.err} />
+        </>
+      )}
+    </div>
+  )
+}
+
+export const guiding: Partial<PanelSpec> = {
+  data: { status: ['guide_camera.*', 'guide.*', 'guiding.state', 'mount.*'] },
+  actions: [
+    { id: 'start', route: 'POST /api/guide/start', tag: 'moves', confirm: 'none' },
+    { id: 'stop', route: 'POST /api/guide/stop', tag: 'session', confirm: 'none' },
+    { id: 'calibrate', route: 'POST /api/guide/calibrate', tag: 'moves', confirm: 'none' },
+    { id: 'dither', route: 'POST /api/guide/dither', tag: 'moves', confirm: 'none' },
+  ],
+  render: (c) => <GuidingBody c={c} />,
+}

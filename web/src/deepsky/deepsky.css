@@ -159,3 +159,14 @@
 .runbar-sheet fieldset, .runbar-sheet .btnrow { width: 100%; min-width: 0; box-sizing: border-box; }
 .runbar-sheet .btnrow { justify-content: flex-end; }
 .runbar .recbar { flex: 1 1 auto; }
+
+/* Guiding (the Monitor's card): one badge, the picture with its marks, the readouts, the buttons. */
+.ds-guiding { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.ds-guide-state { margin: 0; display: flex; align-items: center; gap: 8px; }
+.ds-guide-frame { position: relative; display: block; width: fit-content; max-width: 100%; margin: 0 auto; }
+.ds-guide-marks { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.ds-guide-marks circle { fill: none; stroke: var(--ok); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.ds-guide-buttons, .ds-guide-dither { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+.ds-guide-buttons button, .ds-guide-dither button { min-height: var(--tap); }
+.ds-guide-dither label { display: flex; flex-direction: column; gap: 2px; }
+.ds-guide-dither input { min-height: var(--tap); width: 6em; }

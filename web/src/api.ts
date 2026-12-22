@@ -10,6 +10,16 @@ export interface CameraStatus { driver: string; id: string; name: string; contro
 export interface Tracking { mode: string; x: number; y: number; radius: number | null; lost: boolean }
 export interface Calibration { primary_dir: { x: number; y: number }; secondary_dir: { x: number; y: number }; /** image pixels a second at 1x guide rate, per axis */ rate?: number[] }
 export interface GuideCameraStatus { connected: boolean; driver: string; id: string; name: string; exposure_s: number; gain: number | null; binning: number; binning_modes: number[]; focal_mm: number | null; pixel_um: number | null; scale_arcsec_px: number | null; width: number | null; height: number | null; loop_running: boolean; frames: number; last_frame_unix: number | null; stars: number | null; stalled_s: number | null }
+/** The star guider (ADR 0083), present while a guide camera is open or it runs. */
+export interface StarGuideStatus {
+  state: 'idle' | 'calibrating' | 'selecting' | 'guiding' | 'lost' | 'waiting_camera'
+  source: string; stars: number; tracked: number; lost: boolean; unguided: boolean
+  error_px: number | null; rms_px: number | null; rms_ra_px: number | null; rms_dec_px: number | null; rms_arcsec: number | null
+  frames: number; measured: number; pulses: number; lock: [number, number] | null; marks: [number, number][]; calibrated: boolean
+  calibration?: { at_unix: number | null; side: 'east' | 'west' | null; restored: boolean; turned_over: boolean } | null
+  calibrating?: { leg: string | null; steps: number } | null
+  dither?: { count: number; not_settled: number; settling: boolean; at_ra_arcsec: number | null; at_dec_arcsec: number | null } | null
+}
 export interface Optics { focal_length_mm: number | null; focal_multiplier: number; effective_focal_mm: number | null; pixel_size_override_um: number | null; pixel_size_um: number | null; pixel_size_source: 'camera' | 'manual' | null; binning: number; scale_arcsec_per_px: number | null; solar_radius_arcsec: number; expected_radius_px: number | null
   /** Measured from the limb; all null/absent until a partial or whole disc has been measured. */
   /** Apparent radius of what the profile images, arcseconds (the Sun's, the Moon's, a planet's globe). */
@@ -146,6 +156,8 @@ export interface Status {
   focuser?: { driver: string; id: string; name: string; firmware: string | null; position: number; target: number | null; moving: boolean; hand_control: boolean; temperature_c: number | null; max_step: number; hardware_max_step: number; backlash: number; reverse: boolean; beep: boolean; setup: string | null; setup_position: number | null; autofocus: Autofocus | null } | null
   /** The guide camera (ADR 0083), a second camera that only guides; absent while none is open. */
   guide_camera?: GuideCameraStatus
+  /** The star guider; absent while no guide camera is open and it is off. */
+  guide?: StarGuideStatus | null
   focus?: { enabled: boolean; live: number | null; lucky: number | null; lucky_err: number | null; best: number | null; best_err: number | null; best_age_s: number | null; history: [number, number, number][]; note: string | null }
   colour?: { mode: string; r: number; b: number; applied: [number, number, number] }
   session_log?: { lost_frames: boolean; lost_saved: number; enabled: boolean; lines: number; frames: number; bytes: number; file: string | null }
