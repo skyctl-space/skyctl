@@ -11,6 +11,7 @@ import { objectCard, ObjectAnswer, Problem, Visibility } from './skyApi'
 import { formatTime } from '../timeofday'
 import { useEntry } from '../entry'
 import { PlanActions } from '../deepsky/plan/PlanActions'
+import { LiveStackFromMap } from '../deepsky/capture/LiveStackFromMap'
 
 /** The object card of the Sky sheet (search answer, visibility, Framing block, Add to list, Go to), shared by the sheet and the deep-sky Plan map until the target card exists. */
 const KIND_KEYS: Record<string, string> = {
@@ -150,6 +151,7 @@ export function ObjectCard({ a, status, close, toAim, readOnly = false, slots, l
       <FramingBlock o={o} status={status} />
       {!readOnly && !listMenu && <AddToList id={o.id} name={o.name} />}
       {deep && (slots?.actions ?? <PlanActions id={o.id} name={o.name} phone={readOnly} />)}
+      {deep && <LiveStackFromMap o={o} status={status} phone={readOnly} />}
       </div>
       {!readOnly && <GotoFoot id={o.id} name={o.name} why={reason} status={status} vis={v} toAim={toAim} openSite={() => openSettings('site')} />}
     </section>

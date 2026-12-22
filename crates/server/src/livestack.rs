@@ -64,6 +64,109 @@ pub struct LiveStackStatus {
     /// The last snapshot saved, relative to the capture folder.
     pub last_snapshot: Option<String>,
     pub message: Option<String>,
+    /// What the stack is of: the name of the catalogue object the person started it from on the map (the server resolved the id; it never moves the
+    /// mount), else absent. Cleared when the pointing changes (the stack starts again).
+    pub target: Option<String>,
+    pub target_id: Option<String>,
+    /// How many times the stack started again by itself (a Go to ended, a meridian flip finished) since Start.
+    pub restarts: u32,
+    /// The last of those, until the next Start.
+    pub restarted: Option<Restarted>,
+}
+
+/// The stack started again by itself because the mount points somewhere else: the page says it in a keyed line, the old stack is a snapshot.
+#[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+pub struct Restarted {
+    /// `moved` (a Go to ended: the pointing is more than a fraction of the field away) or `flip` (a meridian flip finished).
+    pub reason: &'static str,
+    pub at_unix: f64,
+    /// Frames the old stack had; it was saved as a snapshot when there were any.
+    pub frames: u32,
+    pub snapshot: Option<String>,
+    /// How far the pointing moved, degrees (`moved` only).
+    pub moved_deg: Option<f64>,
+    /// The target the old stack was of.
+    pub target: Option<String>,
+}
+
+/// The stack starts again when the pointing is farther than this part of the field's short side from where it was.
+pub const MOVED_FIELD_FRACTION: f64 = 0.25;
+/// Used when the picture's scale is not known (no optics entered).
+const MOVED_FALLBACK_DEG: f64 = 0.2;
+/// The pointing must stay off its reference this long (and the mount must not be slewing) before the stack starts again.
+const MOVED_HOLD: Duration = Duration::from_secs(3);
+/// A pointing older than this is not trusted.
+const POINTING_MAX_AGE_S: f64 = 120.0;
+/// How far from the mount's pointing a catalogue object may be for Start to name the stack after it (J2000 against the mount's own coordinates, and the
+/// mount's pointing error, both well inside this).
+pub const TARGET_TOLERANCE_DEG: f64 = 1.5;
+
+/// What the watch of the pointing decided.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Moved {
+    /// The pointing is `deg` degrees from the reference.
+    Away(f64),
+    /// A meridian flip has finished.
+    Flip,
+}
+
+/// Watches the mount's pointing for the live stack: no command to the mount, only what the status already says (`mount.pointing`, `mount.slewing`, `flip`).
+#[derive(Default)]
+pub(crate) struct Watch {
+    reference: Option<(f64, f64)>,
+    flipping: bool,
+    off_since: Option<Duration>,
+}
+
+impl Watch {
+    /// `now` is any monotonic offset. `pointing` is (RA hours, Dec degrees, age in seconds). `limit_deg` is the distance that counts as a move.
+    pub(crate) fn look(&mut self, now: Duration, flip_running: bool, slewing: bool, pointing: Option<(f64, f64, f64)>, limit_deg: f64) -> Option<Moved> {
+        if flip_running {
+            self.flipping = true;
+            self.off_since = None;
+            return None;
+        }
+        if self.flipping {
+            // the flip is over: the picture is turned about 180 degrees whatever the pointing says; take the new pointing as the reference
+            self.flipping = false;
+            self.reference = None;
+            self.off_since = None;
+            return Some(Moved::Flip);
+        }
+        if slewing {
+            self.off_since = None;
+            return None;
+        }
+        let (ra, dec, age) = pointing?;
+        if age > POINTING_MAX_AGE_S {
+            return None;
+        }
+        let Some((r0, d0)) = self.reference else {
+            self.reference = Some((ra, dec));
+            return None;
+        };
+        let sep = skyctl_sky::separation::separation_deg(r0, d0, ra, dec);
+        if sep <= limit_deg {
+            self.off_since = None;
+            return None;
+        }
+        let since = *self.off_since.get_or_insert(now);
+        if now.saturating_sub(since) < MOVED_HOLD {
+            return None;
+        }
+        self.reference = Some((ra, dec));
+        self.off_since = None;
+        Some(Moved::Away(sep))
+    }
+}
+
+/// The distance that counts as a move: a quarter of the picture's short side, from the optics' scale; a fixed small angle without it.
+fn moved_limit_deg(st: &crate::status::Status) -> f64 {
+    let side = st.camera.as_ref().map(|c| c.width.min(c.height) as f64).filter(|n| *n > 0.0);
+    match (st.optics.scale_arcsec_per_px, side) {
+        (Some(sc), Some(side)) => (MOVED_FIELD_FRACTION * side * sc / 3600.0).clamp(0.01, 2.0),
+        _ => MOVED_FALLBACK_DEG,
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -186,7 +289,7 @@ fn render(stack: &LiveStack, stretch: Stretch, colour: Colour) -> Option<Vec<u8>
 fn refuse(key: &str, params: &[(&str, String)]) -> String { crate::msg::keyed(key, params) }
 
 /// Starts the stack and the sequence of frames it takes. `Err` is the English refusal (a key is behind it).
-pub async fn start(st: &AppState, exposure_s: f64) -> Result<LiveStackStatus, String> {
+pub async fn start(st: &AppState, exposure_s: f64, target: Option<(String, String)>) -> Result<LiveStackStatus, String> {
     if !(MIN_EXPOSURE_S..=MAX_EXPOSURE_S).contains(&exposure_s) {
         return Err(refuse("error.a_live_stack_frame_is_0_1", &[("max", format!("{MAX_EXPOSURE_S}"))]));
     }
@@ -207,6 +310,7 @@ pub async fn start(st: &AppState, exposure_s: f64) -> Result<LiveStackStatus, St
             state: "running", started_unix: unix_now(), frame_s: exposure_s, frames_added: 0, frames_rejected: 0, rejected_few_stars: 0, rejected_star_loss: 0, rejected_no_match: 0,
             rejected_in_a_row: 0, reset_suggested: false, total_exposure_s: 0.0, stars: 0, width: 0, height: 0, stretch: g.stretch.name(), colour_mode: g.colour.name(), colour: false,
             picture_seq: shared.seq.fetch_add(1, Ordering::Relaxed) + 1, undo_until_unix: None, last_snapshot: None, message: None,
+            target_id: target.as_ref().map(|t| t.0.clone()), target: target.map(|t| t.1), restarts: 0, restarted: None,
         });
         g.session
     };
@@ -237,11 +341,20 @@ async fn worker(st: AppState, session: u64, data_dir: std::path::PathBuf) {
     let mut folder: Option<std::path::PathBuf> = None;
     let mut done: std::collections::HashSet<String> = Default::default();
     let mut sizes: std::collections::HashMap<String, u64> = Default::default();
+    let mut watch = Watch::default();
     loop {
         if shared.lock().session != session {
             return;
         }
-        let c = st.engine.status_now().capture;
+        let now_status = st.engine.status_now();
+        if let Some(m) = now_status.mount.as_ref() {
+            let p = m.pointing.as_ref().map(|p| (p.ra_hours, p.dec_deg, p.age_s));
+            if let Some(why) = watch.look(started.elapsed(), now_status.flip.is_some(), m.slewing == Some(true), p, moved_limit_deg(&now_status)) {
+                let (sh, dd) = (st.opts.night.clone(), data_dir.clone());
+                let _ = tokio::task::spawn_blocking(move || restart(&sh.live_stack, session, &dd, why)).await;
+            }
+        }
+        let c = now_status.capture;
         if c.state != "idle" {
             seen_running = true;
             idle_since = None;
@@ -400,6 +513,31 @@ pub fn reset(shared: &Shared) -> Result<(), String> {
         s.picture_seq = seq;
     }
     Ok(())
+}
+
+/// The stack starts again because the pointing changed: the old stack is saved as a snapshot (when it has frames), the new one starts at the next
+/// frame, and the target's name goes (it was the old pointing's). Nothing is sent to the mount and no raw frame is touched.
+fn restart(shared: &Shared, session: u64, data_dir: &std::path::Path, why: Moved) {
+    if shared.lock().session != session {
+        return;
+    }
+    let (frames, target) = shared.lock().status.as_ref().map_or((0, None), |s| (s.frames_added, s.target.clone()));
+    let snap = if frames > 0 { snapshot(shared, data_dir).ok() } else { None };
+    let _ = reset(shared);
+    let mut g = shared.lock();
+    if g.session != session {
+        return;
+    }
+    if let Some(s) = g.status.as_mut() {
+        s.restarts += 1;
+        s.target = None;
+        s.target_id = None;
+        s.restarted = Some(Restarted {
+            reason: match why { Moved::Away(_) => "moved", Moved::Flip => "flip" },
+            at_unix: unix_now(), frames, snapshot: snap, target,
+            moved_deg: match why { Moved::Away(d) => Some((d * 100.0).round() / 100.0), Moved::Flip => None },
+        });
+    }
 }
 
 /// Takes a Reset back (within `UNDO_WINDOW`). Frames added to the new stack since are left out.
@@ -561,5 +699,72 @@ mod tests {
         let s = call(&r.app, "POST", "/api/live-stack/undo", json!({})).await.1;
         assert_eq!(s["frames_added"], n);
         assert_eq!(call(&r.app, "POST", "/api/live-stack/undo", json!({})).await.0, StatusCode::BAD_REQUEST);
+    }
+
+    fn ms(n: u64) -> std::time::Duration { std::time::Duration::from_millis(n) }
+
+    /// The watch of the pointing: the first pointing is the reference; a move past the limit counts only after it stayed for the hold and the mount stopped
+    /// slewing; a stale pointing and a slew are not judged; a finished flip counts once and takes the next pointing as the reference.
+    #[test]
+    fn the_pointing_watch_restarts_for_a_move_that_stayed_and_for_a_flip() {
+        use super::{Moved, Watch};
+        let mut w = Watch::default();
+        let here = Some((5.0, 10.0, 1.0));
+        assert_eq!(w.look(ms(0), false, false, here, 0.2), None); // the reference
+        assert_eq!(w.look(ms(1000), false, false, Some((5.0, 10.1, 1.0)), 0.2), None); // inside the limit
+        let there = Some((5.0, 12.0, 1.0));
+        assert_eq!(w.look(ms(2000), false, true, there, 0.2), None); // slewing: not judged
+        assert_eq!(w.look(ms(3000), false, false, there, 0.2), None); // off the reference, not yet for the hold
+        assert_eq!(w.look(ms(4000), false, false, Some((5.0, 12.0, 500.0)), 0.2), None); // an old reading is not trusted
+        assert_eq!(w.look(ms(3500), false, false, here, 0.2), None); // came back: the hold starts again
+        assert_eq!(w.look(ms(4000), false, false, there, 0.2), None);
+        let moved = w.look(ms(7500), false, false, there, 0.2);
+        assert!(matches!(moved, Some(Moved::Away(d)) if (d - 2.0).abs() < 0.01), "{moved:?}");
+        assert_eq!(w.look(ms(8000), false, false, there, 0.2), None); // the new place is the reference
+        // a flip: nothing while it runs, one answer when it is over, the pointing after it is the new reference
+        assert_eq!(w.look(ms(9000), true, false, there, 0.2), None);
+        assert_eq!(w.look(ms(9500), true, true, None, 0.2), None);
+        assert_eq!(w.look(ms(10_000), false, false, there, 0.2), Some(Moved::Flip));
+        assert_eq!(w.look(ms(11_000), false, false, there, 0.2), None);
+    }
+
+    /// Start from the map's object: refused while the mount points elsewhere, and a body is refused; after a Go to (the user's own) the stack is named after the
+    /// object, and when the mount is sent elsewhere the stack starts again by itself: the old one saved as a snapshot, the name gone, the reason keyed.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_named_live_stack_starts_again_when_the_mount_points_elsewhere() {
+        let _turn = crate::engine::real_time_turn().await;
+        let r = rig("livestack-named").await;
+        assert_eq!(call(&r.app, "PUT", "/api/camera/control", json!({ "id": "sim_scene", "value": 4 })).await.0, StatusCode::OK);
+        let (s, v) = call(&r.app, "POST", "/api/live-stack/start", json!({ "exposure_s": 0.2, "target_id": "body:Moon" })).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");
+        let (s, v) = call(&r.app, "POST", "/api/live-stack/start", json!({ "exposure_s": 0.2, "target_id": "dso:M 31" })).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "the simulated mount does not point at M 31: {v}");
+        assert!(v["error"].as_str().unwrap_or("").contains("degrees away"), "{v}");
+        // the person's own Go to (a separate request), then the stack from the map
+        let (s, v) = call(&r.app, "POST", "/api/mount/goto", json!({ "object_id": "dso:M 31", "confirm": true })).await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        let t0 = Instant::now();
+        loop {
+            let m = r.h.status_now().mount;
+            if m.as_ref().is_some_and(|m| m.slewing != Some(true)) && m.and_then(|m| m.pointing).is_some_and(|p| skyctl_sky::separation::separation_deg(p.ra_hours, p.dec_deg, 0.7123, 41.27) < 1.0) {
+                break;
+            }
+            assert!(t0.elapsed().as_secs() < (60.0 * crate::engine::test_slack()) as u64, "the Go to never ends");
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+        let (s, v) = call(&r.app, "POST", "/api/live-stack/start", json!({ "exposure_s": 0.2, "target_id": "dso:M 31" })).await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        assert!(v["target"].is_string() && v["target_id"] == "dso:M 31", "{v}");
+        until_status(&r, "no frame", |s| s["frames_added"].as_u64().unwrap_or(0) >= 2).await;
+        // the mount ends up elsewhere (the watch's wiring is the e2e's; here the restart itself): the old stack is saved, the name goes, the reason is kept
+        let (shared, session) = (r.st.opts.night.clone(), r.st.opts.night.live_stack.lock().session);
+        super::restart(&shared.live_stack, session, &r.dir.join("data"), super::Moved::Away(2.0));
+        let s = until_status(&r, "no restart", |s| s["restarts"].as_u64().unwrap_or(0) >= 1).await;
+        assert!(s["target"].is_null() && s["target_id"].is_null(), "{s}");
+        assert_eq!(s["restarted"]["reason"], "moved");
+        assert!(s["restarted"]["frames"].as_u64().unwrap() >= 2 && s["restarted"]["target"].is_string(), "{s}");
+        let snap = r.dir.join("data").join(s["restarted"]["snapshot"].as_str().expect("the old stack is saved"));
+        assert!(snap.is_file() && snap.with_extension("fits").is_file());
+        assert_eq!(call(&r.app, "POST", "/api/live-stack/stop", json!({})).await.0, StatusCode::OK);
     }
 }

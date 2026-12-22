@@ -235,6 +235,11 @@
     "short": "The edge of the Sun, Moon or a planet's disc."
   },
   {
+    "id": "live-stack",
+    "term": "Live stack",
+    "short": "A picture that builds up on the screen as each frame is lined up on its stars and added to the ones before, for looking at an object now. It is only a display: every frame is also saved, and it never moves the mount."
+  },
+  {
     "id": "disc",
     "term": "Disc",
     "short": "The visible round face of the Sun or Moon."

@@ -145,6 +145,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 **Limb**
 :   The edge of the Sun, Moon or a planet's disc.
 
+**Live stack**
+:   A picture that builds up on the screen as each frame is lined up on its stars and added to the ones before, for looking at an object now. It is only a display: every frame is also saved, and it never moves the mount.
+
 **Lucky imaging**
 :   Recording thousands of frames and keeping only the sharpest few percent, which the seeing happened to hold still. They are aligned and added together.
 

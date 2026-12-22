@@ -3121,6 +3121,23 @@
             "description": "True after `SUGGEST_RESET_AFTER` rejections in a row: the page offers Reset.",
             "type": "boolean"
           },
+          "restarted": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Restarted"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last of those, until the next Start."
+          },
+          "restarts": {
+            "description": "How many times the stack started again by itself (a Go to ended, a meridian flip finished) since Start.",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
           "stars": {
             "description": "Stars the reference frame had.",
             "format": "uint",
@@ -3138,6 +3155,19 @@
           "stretch": {
             "description": "`auto`, `gentle` or `strong`.",
             "type": "string"
+          },
+          "target": {
+            "description": "What the stack is of: the name of the catalogue object the person started it from on the map (the server resolved the id; it never moves the mount), else absent. Cleared when the pointing changes (the stack starts again).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target_id": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "total_exposure_s": {
             "description": "Total exposure of the frames that are in the stack, seconds.",
@@ -3171,6 +3201,7 @@
           "rejected_no_match",
           "rejected_star_loss",
           "reset_suggested",
+          "restarts",
           "stars",
           "started_unix",
           "state",
@@ -4615,6 +4646,52 @@
           "speed",
           "wall_elapsed_s",
           "wall_total_s"
+        ],
+        "type": "object"
+      },
+      "Restarted": {
+        "description": "The stack started again by itself because the mount points somewhere else: the page says it in a keyed line, the old stack is a snapshot.",
+        "properties": {
+          "at_unix": {
+            "format": "double",
+            "type": "number"
+          },
+          "frames": {
+            "description": "Frames the old stack had; it was saved as a snapshot when there were any.",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "moved_deg": {
+            "description": "How far the pointing moved, degrees (`moved` only).",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "reason": {
+            "description": "`moved` (a Go to ended: the pointing is more than a fraction of the field away) or `flip` (a meridian flip finished).",
+            "type": "string"
+          },
+          "snapshot": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "target": {
+            "description": "The target the old stack was of.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "at_unix",
+          "frames",
+          "reason"
         ],
         "type": "object"
       },
@@ -12858,7 +12935,7 @@
     },
     "/api/live-stack/start": {
       "post": {
-        "description": "Live stack: start. Body `{exposure_s?}` (0.1 to 600, default 10). Sets the exposure and starts a Still sequence of FITS frames until stopped (every frame is saved as in any sequence); each finished frame is added to the stack, aligned by its stars. It moves nothing: point the mount first. `409` when a live stack runs; `400` for a camera that cannot expose, a recording that runs, or an exposure out of range.",
+        "description": "Live stack: start. Body `{exposure_s?, target_id?}` (exposure 0.1 to 600, default 10; `target_id` is a catalogue id such as `dso:M 31` that the stack is named after: the server resolves it, refuses a body (the Sun, the Moon, a planet) and an object more than 1.5 degrees from where the mount points, and never moves the mount). Sets the exposure and starts a Still sequence of FITS frames until stopped (every frame is saved as in any sequence); each finished frame is added to the stack, aligned by its stars. It moves nothing: point the mount first. `409` when a live stack runs; `400` for a camera that cannot expose, a recording that runs, an exposure out of range, or a `target_id` the mount does not point at. While the stack runs it starts again by itself (the old one saved as a snapshot, `status.live_stack.restarted`) when the mount's pointing moves by more than a quarter of the picture's short side, or a meridian flip finishes.",
         "operationId": "post_api_live_stack_start",
         "requestBody": {
           "content": {
