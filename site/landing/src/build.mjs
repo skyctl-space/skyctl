@@ -1,0 +1,540 @@
+// Static site generator: node src/build.mjs  (no dependencies; writes dist/*.html, sitemap.xml, robots.txt, site.css, site.js, favicon.svg)
+// rustflare-legacy:file (the /404.html move page names the old product on purpose: for people still on 0.24 or older)
+// The pages are meant to stay true for a year: no model lists, versions, dates or test states here. Those live in the manual.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { flowArt, storyArt, gearArt, modeArt, diffArt, archArt, eclipseArt, setupArt, tick, next } from './lib/art.mjs';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.join(here, '..');
+const dist = path.resolve(root, process.env.SITE_OUT || 'dist'); // SITE_OUT=dist-026 builds a preview next to dist
+// Switches for what is built but not yet released: site.config.json "live" (or SITE_LIVE=0.26,security). See features.json's note.
+
+const cfg = JSON.parse(fs.readFileSync(path.join(root, 'site.config.json'), 'utf8'));
+const img = JSON.parse(fs.readFileSync(path.join(here, 'img-manifest.json'), 'utf8'));
+const LIVE = new Set((process.env.SITE_LIVE ?? (cfg.live || []).join(',')).split(',').map((x) => x.trim()).filter(Boolean));
+const live = (k, yes, no = '') => (LIVE.has(k) ? yes : no);
+const MANUAL = cfg.projectBase + '/manual/';
+const APT = cfg.projectBase.replace(/^https?:\/\//, ''); // host and path of the apt repository, in the commands
+const REPO = cfg.repo;
+const HW_DOC = MANUAL + 'reference/hardware/'; // the one place that lists models and what was tried on real equipment
+const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/* ---------- small pieces ---------- */
+function pic(name, alt, sizes, { eager = false, cls = '' } = {}) {
+  const m = img[name];
+  const set = (ext) => m.widths.map((w) => `/img/${name}-${w.width}.${ext} ${w.width}w`).join(', ');
+  const last = m.widths[m.widths.length - 1];
+  const mid = m.widths[0];
+  return `<picture><source type="image/avif" srcset="${set('avif')}" sizes="${sizes}"><source type="image/webp" srcset="${set('webp')}" sizes="${sizes}"><img${cls ? ` class="${cls}"` : ''} src="/img/${name}-${mid.width}.jpg" srcset="${set('jpg')}" sizes="${sizes}" width="${last.width}" height="${last.height}" alt="${esc(alt)}"${eager ? ' fetchpriority="high"' : ' loading="lazy" decoding="async"'}></picture>`;
+}
+const cmd = (text) => `<pre class="cmd"><code>${esc(text)}</code></pre>`;
+const ic = (t) => `<code class="ic">${esc(t)}</code>`;
+const PHOTO = 'Photo: Diego Dompe.';
+
+/* ---------- shared sections ---------- */
+const aptLines = (apt = APT) => `curl -fsSL https://${apt}/skyctl.gpg | sudo tee /usr/share/keyrings/skyctl-archive-keyring.gpg >/dev/null
+echo "deb [signed-by=/usr/share/keyrings/skyctl-archive-keyring.gpg arch=$(dpkg --print-architecture)] https://${apt} stable main" | sudo tee /etc/apt/sources.list.d/skyctl.list
+sudo apt update && sudo apt install skyctl`;
+
+const openStep = `<li><div><h3>Open it on your phone</h3><p>On the same Wi-Fi, open ${live('0.26', ic('http://astropi.local/'), ic('http://astropi.local:8080/'))} (your own name in place of astropi${live('0.26', '; if that does not open, add :8080')}). ${live('0.26', 'The first time, a short setup sheet asks you to name the box, check the time and say where you are. ')}No camera plugged in yet? Choose the simulated solar camera in the Camera tab and look around.</p><p>SkyCtl starts without a password. Set one in Settings before you use it on a network that is not yours.</p></div></li>`;
+const aptStep = `<li><div><h3>Install SkyCtl</h3>${cmd(aptLines())}<p>Updating later is the last line again.</p></div></li>`;
+const installSection = (hl = 'h3') => `
+<div class="tabs" role="group" aria-label="Choose your computer"><a class="chip" href="#pi" data-tab="pi" aria-current="page">Raspberry Pi</a><a class="chip" href="#linux" data-tab="linux">Linux computer</a></div>
+<div id="pi" data-panel="pi">
+<${hl} class="ph2">On a Raspberry Pi</${hl}>
+<ol class="steps">
+<li><div><h3>Prepare the card</h3><p>In Raspberry Pi Imager choose your Pi and Raspberry Pi OS (64-bit). Under <em>Edit settings</em>, give it a name such as ${ic('astropi')}, a user and password, your Wi-Fi, and turn SSH on.</p></div></li>
+<li><div><h3>Log in and update once</h3>${cmd('ssh <user>@astropi.local\nsudo apt update && sudo apt full-upgrade -y')}</div></li>
+${aptStep}
+${openStep}
+</ol></div>
+<div id="linux" data-panel="linux">
+<${hl} class="ph2">On a Linux computer</${hl}>
+<p class="mu" style="margin-top:8px;max-width:44em">A mini PC or an old laptop that stays at the telescope, running Debian or Ubuntu.</p>
+<ol class="steps">
+<li><div><h3>Prepare the computer</h3><p>Put it on your network, give it a name such as ${ic('astropi')}, and update it once.</p>${cmd('sudo apt update && sudo apt full-upgrade -y\nsudo apt install avahi-daemon bluez')}</div></li>
+${aptStep}
+${openStep}
+</ol></div>`;
+
+/* ---------- the feature list: ONE data file, src/data/features.json ---------- */
+const FEATURES = JSON.parse(fs.readFileSync(path.join(here, 'data', 'features.json'), 'utf8'));
+FEATURES.features = FEATURES.features.filter((f) => !f.needs || LIVE.has(f.needs)).map((f) => { for (const [k, v] of Object.entries(f.when || {})) if (LIVE.has(k)) Object.assign(f, v); delete f.when; return f; });
+const featById = new Map(FEATURES.features.map((f) => [f.id, f]));
+// A hand-written claim points at a row of the feature list. If the row is gone, the build stops.
+const feat = (id) => { if (!featById.has(id)) throw new Error(`features.json has no row "${id}": a page still claims it`); return `/features/#${id}`; };
+const DOC_LABEL = {
+  'guide/install': 'Installation guide', 'guide/getting-started': 'Getting started', 'guide/linux-computer': 'A Linux computer', 'guide/screen': 'The screen', 'guide/walkthrough': 'Guided walkthrough',
+  'guide/camera': 'Camera tab', 'guide/aim': 'Aim tab', 'guide/plate-solving': 'Plate solving', 'guide/track': 'Track tab', 'guide/record': 'Record tab', 'guide/more': 'More tab', 'guide/settings': 'Settings',
+  'guide/phone-setup': 'Phone setup', 'guide/remote-access': 'Remote access', 'guide/first-run': 'First-run setup', 'guide/hotspot': 'Field networking', 'guide/pi-setup': 'Setting up the Pi', 'guide/stacking': 'Stacking', 'guide/profiles': 'Profiles', 'guide/recording-modes': 'After each burst',
+  'guide/updating': 'Updating', 'guide/troubleshooting': 'Troubleshooting', 'guide/sending-diagnostics': 'Sending diagnostics', 'reference/agents': 'Agents', 'reference/hardware': 'Hardware', 'reference/capture-formats': 'Capture formats',
+  'reference/file-formats': 'File formats', 'reference/device-images': 'Device images', 'reference/tracking-and-guiding': 'Tracking and guiding', 'reference/eclipse-accuracy': 'Eclipse accuracy', 'reference/api': 'HTTP API',
+  'reference/debugging': 'Debugging and logs', 'project/architecture': 'Architecture', 'project/development': 'Development guide', 'project/zwo-ble-protocol': 'The Bluetooth protocol', 'project/translating': 'Translating',
+  'project/ui-guidelines': 'Interface guidelines', 'project/apt-repository': 'The apt repository', 'project/roadmap': 'Roadmap',
+};
+// A path of the project repository becomes a link: docs/ pages are manual pages, anything else is the code on GitHub.
+function docLink(d) {
+  const [p, a] = d.split('#'); const hash = a ? '#' + a : '';
+  if (p === 'docs/index.md') return [MANUAL, 'The manual'];
+  if (p === 'docs/adr/README.md') return [MANUAL + 'adr/', 'The decisions'];
+  if (p === 'docs/reference/openapi.json') return [MANUAL + 'reference/openapi.json', 'The OpenAPI file'];
+  const m = p.match(/^docs\/(.+)\.md$/);
+  if (m) {
+    if (m[1].startsWith('adr/')) return [MANUAL + m[1] + '/', 'The decision'];
+    if (!DOC_LABEL[m[1]]) throw new Error(`no label for the manual page ${m[1]} (DOC_LABEL in build.mjs)`);
+    return [MANUAL + m[1] + '/' + hash, DOC_LABEL[m[1]]];
+  }
+  return [`${REPO}/${/\.[a-z]+$/.test(p) || p === 'LICENSE' ? 'blob' : 'tree'}/main/${p}`, p === 'LICENSE' ? 'The licence' : 'The code'];
+}
+
+/* ---------- page frame ---------- */
+const NAV_MODES = [['solar', 'Sun', '/solar/'], ['moon', 'Moon', '/moon/'], ['planetary', 'Planets', '/planetary/'], ['deep', 'Deep sky', '/deep-sky/']];
+const NAV_MAIN = [['features', 'Features', '/features/'], ['how', 'How it works', '/how-it-works/'], ['sky', 'Sky map', '/#sky'], ['tinkerers', 'For tinkerers', '/tinkerers/']];
+const TAGLINE = 'Open-source automation for astrophotography.';
+// The mark is one file, src/mark.svg, copied to /favicon.svg. Replace that file and every use follows.
+const mark = (s) => `<img src="/favicon.svg" width="${s}" height="${s}" alt="">`;
+
+function header(cur) {
+  const chips = NAV_MODES.map(([k, l, h]) => `<a class="chip" href="${h}"${cur === k ? ' aria-current="page"' : ''}>${l}${k === 'deep' ? '<small>soon</small>' : ''}</a>`).join('');
+  const links = NAV_MAIN.map(([k, l, h]) => `<a href="${h}"${cur === k ? ' aria-current="page"' : ''}>${l}</a>`).join('');
+  return `<header class="hd"><div class="w"><a class="brand" href="/" aria-label="SkyCtl, home">${mark(28)}<span>SkyCtl</span></a><nav class="modes" aria-label="Modes">${chips}</nav><nav class="main-nav" aria-label="Main">${links}</nav><a class="btn inst" href="/install/"${cur === 'install' ? ' aria-current="page"' : ''}>Install</a></div></header>`;
+}
+
+function footer() {
+  const li = (h, t) => `<li><a href="${h}">${t}</a></li>`;
+  return `<footer class="ft"><div class="w"><div class="fgrid">
+<div><a class="brand" href="/" aria-label="SkyCtl, home">${mark(26)}<span>SkyCtl</span></a><p class="mu" style="margin-top:10px;font-size:.95rem;max-width:22em">${TAGLINE}</p></div>
+<nav aria-label="Modes (footer)"><h2>Modes</h2><ul>${li('/solar/', 'Sun')}${li('/moon/', 'Moon')}${li('/planetary/', 'Planets')}${li('/deep-sky/', 'Deep sky (coming)')}</ul></nav>
+<nav aria-label="Learn"><h2>Learn</h2><ul>${li('/features/', 'Features')}${li('/how-it-works/', 'How it works')}${li('/#sky', 'Sky map')}${li('/hardware/', 'What you need')}${li('/install/', 'Install')}${li(MANUAL, 'The manual')}</ul></nav>
+<nav aria-label="Project"><h2>Project</h2><ul>${li('/tinkerers/', 'For tinkerers')}${li(REPO, 'GitHub')}${li(REPO + '/issues', 'Report a problem')}${li('/404.html', 'Moving from RustFlare')}</ul></nav></div>
+<div class="fine">
+<p>SkyCtl is free, open-source software under the <a class="lk" href="${REPO}/blob/main/LICENSE">MIT licence</a>.</p>
+<p>Some features have so far run only on the simulators that come with SkyCtl; <a class="lk" href="${MANUAL}project/hardware-checklist/">the manual’s checklist</a> says what has been tried on real equipment.</p>
+<p>It ships with camera libraries from ZWO, Player One, ToupTek (libtoupcam, © ToupTek) and QHY (libqhyccd, © QHYCCD), and builds on ideas and code from Vidoxide. The <a class="lk" href="${REPO}/blob/main/NOTICE.md">notices</a> have the details. Product names belong to their makers, who do not endorse SkyCtl. The fonts on this site are used under the <a class="lk" href="/fonts/OFL.txt">SIL Open Font Licence</a>.</p>
+<p>The app speaks English, Spanish and French. The Spanish and French are machine translations, and <a class="lk" href="${REPO}/issues">corrections are welcome</a>. This site and the manual are in English.</p></div>
+</div></footer>`;
+}
+
+function page(p) {
+  const url = cfg.siteOrigin + p.path;
+  const day = p.mode === 'solar';
+  const bodyCls = [day ? 't-day' : 't-dark', p.mode && p.mode !== 'solar' ? 'm-' + p.mode : ''].filter(Boolean).join(' ');
+  const robots = p.noindex ? '<meta name="robots" content="noindex">' : '';
+  const canon = p.noindex ? '' : `<link rel="canonical" href="${url}">`;
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(p.title)}</title>
+<meta name="description" content="${esc(p.desc)}">
+<meta name="color-scheme" content="${day ? 'light' : 'dark'}">
+<meta name="theme-color" content="${day ? '#F5EFE6' : '#0E0C0B'}">
+${robots}${canon}
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preload" href="/fonts/newsreader-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/hanken-grotesk-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="SkyCtl">
+<meta property="og:title" content="${esc(p.title)}">
+<meta property="og:description" content="${esc(p.desc)}">
+<meta property="og:url" content="${url}">
+<meta property="og:image" content="${cfg.siteOrigin}/og-image.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="SkyCtl: automate your astrophotography. Open source; run it from a phone, script it, or let an AI help. Next to a screenshot of the app guiding on the Sun.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${esc(p.title)}">
+<meta name="twitter:description" content="${esc(p.desc)}">
+<meta name="twitter:image" content="${cfg.siteOrigin}/og-image.jpg">
+<link rel="stylesheet" href="/site.css">
+${p.head || ''}
+${p.jsonld ? `<script type="application/ld+json">${JSON.stringify(p.jsonld)}</script>` : ''}
+</head>
+<body class="${bodyCls}">
+<a class="skip" href="#main">Skip to the content</a>
+${header(p.cur)}
+<main id="main">
+${p.body}
+</main>
+${footer()}
+<script src="/site.js" defer></script>
+</body>
+</html>
+`;
+}
+
+/* ---------- pages ---------- */
+const sec = (id, title, inner, cls = '') => `<section class="sec ${cls}"${id ? ` id="${id}"` : ''}><div class="w"><h2>${title}</h2>${inner}</div></section>`;
+const pages = [];
+const heroAlt = 'The Sun in hydrogen-alpha: part of the orange disc, with prominences standing off its edge and dark filaments on the surface';
+const heroCap = `The Sun in hydrogen-alpha, stacked from a SkyCtl recording. ${PHOTO}`;
+const heroSets = (name) => { const m = img[name]; return { set: (ext) => m.widths.map((w) => `/img/${name}-${w.width}.${ext} ${w.width}w`).join(', '), last: m.widths[m.widths.length - 1], first: m.widths[0] }; };
+const hv = heroSets('hero-view'), hf = heroSets('hero-full');
+const heroAlt2 = 'A screenshot of SkyCtl running on an iPad during a live session. The camera view shows part of the Sun\'s grey disc, with its edge outlined by a dashed blue line, red target rings and cross-hairs, and an orange line to a green marker. A card reads Holding, 9.5 pixels error (averaged); the camera runs at 43.6 frames per second, and a banner says Recording 61 of 300 frames. On wide screens the whole screen is shown, with the Track panel and a Stop guiding button.';
+const heroApp = `<picture><source media="(min-width:900px)" type="image/avif" srcset="${hf.set('avif')}" sizes="(min-width:1200px) 700px, 58vw"><source media="(min-width:900px)" type="image/webp" srcset="${hf.set('webp')}" sizes="(min-width:1200px) 700px, 58vw"><source media="(min-width:900px)" srcset="${hf.set('jpg')}" sizes="(min-width:1200px) 700px, 58vw"><source type="image/avif" srcset="${hv.set('avif')}" sizes="100vw"><source type="image/webp" srcset="${hv.set('webp')}" sizes="100vw"><img src="/img/hero-view-${hv.first.width}.jpg" srcset="${hv.set('jpg')}" sizes="100vw" width="${hv.last.width}" height="${hv.last.height}" alt="${esc(heroAlt2)}" fetchpriority="high" decoding="async"></picture>`;
+const sunPhoto = (sizes, eager) => pic('hero', heroAlt, sizes, { eager });
+
+// One closing call to action, used on every page but Install.
+const cta = (title, text) => `<section class="sec cta"><div class="w"><h2>${title}</h2><p>${text}</p><div class="actions"><a class="btn" href="/install/">Install SkyCtl</a><a class="ghost" href="${MANUAL}">Read the manual</a></div></div></section>`;
+const tryLine = 'No telescope set up today? SkyCtl comes with a practice Sun, so you can try every button indoors first.';
+const PRACTICE = 'The practice Sun that comes with SkyCtl.';
+
+// The real screen: in a drawn phone, or as a wide window.
+const phoneShot = (name, alt, cap = '') => `<figure class="device"><div class="frame">${pic(name, alt, '(min-width:900px) 250px, 44vw')}</div>${cap ? `<figcaption class="cap">${cap}</figcaption>` : ''}</figure>`;
+const trackAlt = 'The SkyCtl Track screen on a phone: the live picture with a dashed outline around the edge of a Sun that is larger than the frame, and under it three green ticks for Tracking, Calibrate and Hold position';
+const recordAlt = 'The SkyCtl Record screen on a phone: the live picture, a Start button, and a plain summary of what Start will record';
+const deskShot = (cap) => `<figure class="screen">${pic('app-desk', 'The SkyCtl screen on a wide display: most of the Sun is outside the frame, a dashed outline follows its edge, and the Track panel shows three green ticks and Holding, 3.1 pixels', '(min-width:1160px) 620px, (min-width:900px) 54vw, 100vw')}<figcaption class="cap">${cap}</figcaption></figure>`;
+const more = (href, text) => `<p class="more"><a class="lk" href="${href}">${text}</a></p>`;
+
+/* HOME */
+const modeCard = (href, art, name, why, soon) => `<li><a class="mcard${soon ? ' soon' : ''}" href="${href}"><span class="ph">${art}</span><span class="tx"><strong>${name}${soon ? ' <small>coming</small>' : ''}</strong><span>${why}</span></span></a></li>`;
+const cardSizes = '(min-width:1000px) 200px, (min-width:640px) 30vw, 112px';
+const modes = `<ul class="mcards">
+${modeCard('/solar/#white-light', modeArt.white, 'Sun, white light', 'Sunspots and eclipses, through a safe solar filter.')}
+${modeCard('/solar/#hydrogen-alpha', pic('hero', 'The edge of the Sun in hydrogen-alpha, with prominences', cardSizes, { cls: 'crop-ha' }), 'Sun, hydrogen-alpha', 'Prominences on the edge, filaments on the surface.')}
+${modeCard('/moon/', modeArt.moon, 'Moon', 'Craters and seas, followed at the Moon’s own speed.')}
+${modeCard('/planetary/', pic('saturn', 'Saturn and its rings, a single frame', '360px', { cls: 'zoom' }), 'Planets', 'Jupiter, Saturn and Mars, sharp from thousands of short frames.')}
+${modeCard('/deep-sky/', modeArt.deep, 'Deep sky', 'Galaxies and nebulae. We are working on it.', true)}
+</ul>`;
+
+// The six reasons. Each points at a row of the feature list (feat() stops the build when the row is gone).
+const diff = (art, title, text, hook, href, link) => `<li><span class="art">${art}</span><div><h3>${title}</h3><p>${text}</p></div><p class="hook">${hook} <a class="lk" href="${href}">${link}</a></p></li>`;
+const diffs = `<ol class="diffs">
+${diff(diffArt.unattended, 'A session that finishes without you.', 'Ask for a burst every few minutes and walk away. The plan lives on the box, so it carries on after a camera drop or a restart. The mount flips at the meridian, finds the target again and goes home at the end.', 'A plan kept on disk, and a flip that needs no stars.', feat('a-sequence-that-carries-on-by-itself'), 'Sequences')}
+${diff(diffArt.open, 'Open, and built to be scripted.', 'MIT licensed, in one repository. Everything the screen does is an HTTP call you can make yourself, described in a standard file that the box serves.', 'An OpenAPI description of every operation.', feat('an-http-api-for-everything'), 'The API')}
+${diff(diffArt.ai, 'AI-friendly, with the brakes on.', 'Every operation says whether it only reads, changes a setting, moves the mount or deletes. An assistant knows what it may call freely and what it must ask you first, and it can only look until you allow more.', 'An MCP server that is read-only by default.', feat('an-mcp-server-for-assistants'), 'Assistants')}
+${diff(diffArt.raw, 'Raw data that stays yours.', 'Every frame is saved as the camera delivered it, with the story of the session written beside it. Take the files to AutoStakkert, Siril or PIPP. No account, no cloud, no internet at the telescope.', 'SER or FITS; processing is for the display only.', feat('raw-recordings'), 'Recordings')}
+${diff(diffArt.stack, 'It stacks while you record, and says which are good.', 'A stacker runs beside the recorder on the same small computer. Sharp stills appear during the session, every burst gets a seeing score, and the best bursts can be stacked together.', 'A separate process that reads the frames in memory.', feat('a-stacker-beside-the-recorder'), 'The stacker')}
+${diff(diffArt.cloud, 'It guides on the target itself.', 'No guide scope and no guide star. SkyCtl holds the target by what the main camera sees, and a passing cloud or a shadow across the lens does not move the mount.', 'One gated model, then the drift it has learned.', feat('the-disc-is-the-guide-star'), 'Tracking')}
+</ol>`;
+
+const points = (rows) => `<ul class="points">${rows.map(([t, d]) => `<li><strong>${t}</strong> ${d}</li>`).join('')}</ul>`;
+// The first two minutes (0.26): what a person does the first time. Built only when the 0.26 switch is on.
+const firstRun = () => `<div class="split"><div><p class="body">You do not edit a file or learn a port number. Open the box on your phone and a short sheet asks what it needs. Every step can wait, and the box remembers where you stopped, even on another phone.</p>${points([
+    ['Open it by name.', 'Type the name you gave it, such as <code class="ic" style="white-space:nowrap">garden-scope.local</code>. No port number, and two boxes on one network cannot be mixed up.'],
+    ['Name it, and set the clock.', 'The phone tells the box its time zone, and the time if the box’s clock is wrong, so your files carry the right times.'],
+    ['Say where you are.', 'Share your phone’s location or type it. Go to and the eclipse times need it, and it goes from your phone to the box only.'],
+    ['Then take the tour.', 'It lights up the controls in the order you need them.'],
+  ])}${more(MANUAL + 'guide/first-run/', 'The first-run guide, step by step')}</div>
+<div class="art pad">${setupArt}</div></div>`;
+
+const forYou = `<ul class="ifs">
+<li>${tick}<span><strong>If you want sessions that run themselves.</strong> Set the plan, start it, and come back to recordings and stacks.</span></li>
+<li>${tick}<span><strong>If you like open tools and scripting.</strong> MIT licensed, a documented API, and files in formats every stacker reads.</span></li>
+<li>${tick}<span><strong>If you would rather stand at the telescope</strong> with a phone in your hand than sit behind a laptop.</span></li>
+<li>${tick}<span><strong>If the technical side puts you off.</strong> ${live('0.26', 'A setup sheet on your phone asks the few things the box needs, and a guided tour and a glossary explain the words.', 'A guided tour and a glossary explain the words as you meet them.')}</span></li>
+<li>${tick}<span><strong>If you would like to try before you buy anything.</strong> A practice Sun comes with SkyCtl, so you can press every button indoors first.</span></li>
+<li>${tick}<span><strong>If you image the Sun, the Moon or the planets.</strong> That is what SkyCtl does today. Deep sky is on the way.</span></li>
+</ul>
+<p class="aside">You never have to program. You do follow an install guide once, on a Raspberry Pi or a small Linux computer.</p>`;
+
+const promAlt = 'A screenshot of SkyCtl in the Prominence view. The Sun\'s disc is blacked out and only a thin bright arc of its edge shows, with a few small bright prominences on it. A dashed blue line follows the edge, red target rings are centred on the view, and a card reads Holding, 9.5 pixels error (averaged). The camera runs at 38.5 frames per second.';
+const promShot = `<figure class="prom"><picture><source type="image/avif" srcset="${heroSets('section-prominence').set('avif')}" sizes="(min-width:900px) 720px, 100vw"><source type="image/webp" srcset="${heroSets('section-prominence').set('webp')}" sizes="(min-width:900px) 720px, 100vw"><img src="/img/section-prominence-640.jpg" srcset="${heroSets('section-prominence').set('jpg')}" sizes="(min-width:900px) 720px, 100vw" width="${heroSets('section-prominence').last.width}" height="${heroSets('section-prominence').last.height}" alt="${esc(promAlt)}" loading="lazy" decoding="async"></picture><figcaption class="cap"><strong>The Prominence view.</strong> The Prominence button blacks out the Sun\'s disc on the screen so you can set the exposure for the edge, where the prominences are. It changes only what you see. Here the guider is still holding the Sun while a recording runs.</figcaption></figure>`;
+const oneScreen = `<div class="why wide"><ol class="reasons">
+<li><h3>A screen that does not move.</h3><p>The page never scrolls and the picture keeps its size, so your thumb lands on the button it aimed at. Warnings appear in one bar and never push the controls around.</p></li>
+<li><h3>A guided first session.</h3><p>Tours light up the controls in the order you need them, and a glossary explains the words. The screen speaks English, Spanish and French.</p></li>
+<li><h3>It works in the field.</h3><p>Nothing to install on the phone and nothing that needs the internet. No Wi-Fi where you observe? The box makes its own.</p></li>
+${live('0.26', '<li><h3>Easy on your night eyes.</h3><p>A day theme for bright sun, a dark one for the evening, and a red one that keeps your eyes dark-adapted at the eyepiece.</p></li>')}</ol><div class="duo">${phoneShot('app-track', trackAlt)}${phoneShot('app-record', recordAlt)}<p class="cap">Holding a target, and the plan for a recording. ${PRACTICE}</p></div></div>${promShot}`;
+
+// Six facts for the technical reader. Each one is a row of the feature list.
+const FACTS = [
+  ['one-engine-owns-the-hardware', 'One engine thread owns the camera and the mount. Everything else sends it commands.'],
+  ['one-model-of-where-the-sun-is', 'One model of where the target is. The outline, the prominence mask and the guider all read it.'],
+  ['detection-that-ignores-shadows', 'Nothing moves the mount on a single measurement. Edge points pass RANSAC and the model’s gate first.'],
+  ['a-ram-buffer-in-front-of-the-drive', 'Recordings are raw SER or FITS, through a ring in shared memory that the stacker reads without a copy.'],
+  ['a-sequence-that-carries-on-by-itself', 'A sequence is a plan kept on disk. It resumes after a camera drop, a crash or an update.'],
+  ['an-http-api-for-everything', 'Every HTTP operation is in an OpenAPI description, tagged read, debug, settings, session, moves or destructive.'],
+];
+const facts = `<ul class="facts">${FACTS.map(([id, t]) => `<li><a href="${feat(id)}">${t}</a></li>`).join('')}</ul>`;
+
+const flowItem = (art, t, d, first) => `<li>${first ? '' : next}<span class="art">${art}</span><strong>${t}</strong><span>${d}</span></li>`;
+const flow = `<ol class="flow">
+${flowItem(flowArt.scope, 'Your telescope', 'with a camera and a motorised mount.', true)}
+${flowItem(flowArt.box, 'A small computer', 'runs SkyCtl and talks to both.')}
+${flowItem(flowArt.phone, 'Your phone', 'shows the live picture and every control.')}
+${flowItem(pic('hero', 'A finished picture of the Sun', '(min-width:900px) 240px, 80vw', { cls: 'crop-ha' }), 'Your picture', 'recorded, stacked and ready to download.')}
+</ol>`;
+
+const HOME_DESC = 'SkyCtl is open-source software that automates an astrophotography session from a small computer at the telescope: connect, aim, track, capture and stack. Run it from any phone, script it, or let an AI assistant help.';
+pages.push({ path: '/', file: 'index.html', cur: '', title: 'SkyCtl: open-source automation for astrophotography',
+  desc: HOME_DESC,
+  jsonld: { '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: 'SkyCtl', applicationCategory: 'MultimediaApplication', operatingSystem: 'Linux', license: 'https://opensource.org/licenses/MIT', url: cfg.siteOrigin + '/', codeRepository: REPO, description: 'Open-source software that automates an astrophotography session: it runs the camera and the mount from a phone, has a documented HTTP API, and records raw data.' },
+  head: `<link rel="preload" as="image" type="image/avif" media="(max-width:899px)" href="/img/hero-view-960.avif" imagesrcset="${hv.set('avif')}" imagesizes="100vw">
+<link rel="preload" as="image" type="image/avif" media="(min-width:900px)" href="/img/hero-full-1400.avif" imagesrcset="${hf.set('avif')}" imagesizes="(min-width:1200px) 700px, 58vw">`,
+  body: `<section class="hero2"><div class="w hero2g"><div class="tx"><h1>Automate your astrophotography.</h1>
+<p class="lead">SkyCtl is open-source software for a small computer at your telescope. It runs the whole session for you. Use it from any phone, script it, or let an AI assistant lend a hand.</p>
+<div class="actions"><a class="btn" href="/install/">Install SkyCtl</a><a class="ghost" href="#why">See why it is different</a></div></div>
+<figure class="shot"><div class="frame">${heroApp}</div><figcaption class="cap">SkyCtl on an iPad in a live session: the Sun's disc in the camera view, the guider holding it with a 9.5 pixel error, and a recording at frame 61 of 300.</figcaption></figure></div>
+<div class="w"><ol class="wf" aria-label="What a session covers"><li>Connect</li><li>Aim</li><li>Track</li><li>Capture</li><li>Stack</li><li>Share</li></ol></div></section>
+${sec('why', 'Why it is different', `<p>Most telescope software expects you to sit at a laptop and mind it. SkyCtl runs the session by itself, shows you everything on your phone, and is open all the way down.</p>${diffs}<div class="actions" style="margin-top:36px"><a class="btn" href="/features/#apart">All the features</a><a class="ghost" href="/tinkerers/">For tinkerers</a></div>`)}
+${sec('modes', 'What it does today, and where it is going', `<p>SkyCtl starts with the Sun, the Moon and the planets. Deep sky is on the way.</p>${modes}`, 'band')}
+${sec('one-screen', 'The whole observatory on one screen', `${oneScreen}${more('/how-it-works/', 'See a session, step by step')}`)}
+${live('0.26', sec('first-run', 'Set up from your phone, in two minutes', firstRun(), 'band'))}
+${live('0.26', sec('remote', 'Away from home? Reach it from anywhere', `<p>SkyCtl can reach your telescope from a hotel, a dark-sky site or the other side of the country, with no port opened on your router. It does it through Tailscale, a service that links your own devices into one private network. Install Tailscale on the box and on your phone, sign in to the same account, and SkyCtl’s Settings page does the rest: one switch gives the box a private https address that only your devices can open. Tailscale has a free plan for personal use; its <a class="lk" href="https://tailscale.com/pricing" rel="noopener">pricing page</a> says what it includes today.</p><p style="max-width:42em;color:var(--mu);margin-top:14px">You choose who comes in. A person you list by their Tailscale login gets in without a password; anyone else needs the password or a code shown on the box. Nothing is open to the public internet.</p>${more(MANUAL + 'guide/remote-access/', 'Remote access, in the manual')}`))}
+${sec('for-you', 'Is SkyCtl for you?', `${forYou}${more('/hardware/', 'What you need')}`, 'band')}
+${sec('sky', 'The sky map', `<p class="body">A map of the night sky that comes with SkyCtl. It is the first piece of the deep-sky mode to be built, and it also works when you image the Sun, the Moon or the planets. You can try it in your browser now, with no telescope and nothing to install.</p><div class="actions" style="margin-top:22px"><a class="btn" href="${cfg.siteOrigin}/skyview/">Open the live demo</a><a class="ghost" href="${MANUAL}guide/sky/">The sky guide, in the manual</a></div><ul class="points"><li><strong>Search any object.</strong> By number or by name: Messier, NGC and IC objects, named stars, and the Sun, the Moon and the planets. 13,829 objects and named stars in all.</li><li><strong>What is up tonight, and when.</strong> Each object says whether it is above the horizon now, when it is highest and when it sets. On the deep-sky profile a Tonight list shows what stays high enough, for long enough, in the dark.</li><li><strong>A Sun guard before every Go to.</strong> Go to an object asks the box what it would do, shows you, and only then moves the mount. A target within 15 degrees of the Sun needs you to confirm that a solar filter covers the telescope.</li><li><strong>Go to a catalogue object</strong> from its card on the map or from the search. Tapping the map only selects; the card’s Go to is the only thing that moves the mount.</li><li><strong>Observation lists.</strong> Keep ordered lists with notes and your own objects by coordinates, on the box, and import or export them as CSV or JSON.</li><li><strong>Your sensor’s field on the map.</strong> The card works out the frame your optics give and whether the object fits it. The map can draw the camera’s field and where the mount points.</li><li><strong>The Moon and the planets, as pictures, with their phase.</strong> In the demo. Saturn’s rings open as much as they really are.</li><li><strong>Colour sky imagery</strong> behind the stars, from the Digitized Sky Survey. In the demo.</li></ul><figure class="prom"><picture><source type="image/avif" srcset="/img/skymap-demo-640.avif 640w, /img/skymap-demo-960.avif 960w, /img/skymap-demo-1430.avif 1430w" sizes="(min-width:900px) 720px, 100vw"><source type="image/webp" srcset="/img/skymap-demo-640.webp 640w, /img/skymap-demo-960.webp 960w, /img/skymap-demo-1430.webp 1430w" sizes="(min-width:900px) 720px, 100vw"><img src="/img/skymap-demo-640.jpg" srcset="/img/skymap-demo-640.jpg 640w, /img/skymap-demo-960.jpg 960w, /img/skymap-demo-1430.jpg 1430w" sizes="(min-width:900px) 720px, 100vw" width="1430" height="894" alt="The sky map demo in a browser: a dark map of the stars around Orion, with constellation lines, star names, purple ellipses for galaxies and nebulae, a faint colour photograph of the sky behind them, and a small yellow rectangle with a green cross marking where a telescope points, on the Orion Nebula. A search box and a Layers button are at the top, and a bar of tabs at the bottom." loading="lazy" decoding="async"></picture><figcaption class="cap"><strong>The sky map, in the live demo.</strong> Orion at an example site, with the sensor’s field drawn on the Orion Nebula. Search, Layers and the lists are on the screen; the demo never touches a telescope.</figcaption></figure><p class="depth"><strong>What is in the box today.</strong> SkyCtl 0.29.0 has the Sky sheet with the map, search, Tonight, Go to with the Sun guard, lists and framing, on every profile: on the Sun, Moon and Planet profiles it opens on the Solar system tab, and the Sun comes first with a reminder that the solar filter comes first. It has run on the simulators only, not yet on a phone in the dark. The pictures of the Moon and planets and the colour sky imagery are in the demo and in the code for the next release, not in 0.29.0. The deep-sky mode itself is a preview in 0.29.0: whoever runs the box switches it on, and it is not finished.</p><p class="depth"><strong>Coming.</strong> The map inside the deep-sky Frame screen, with the field following your telescope while you frame a target. It is designed, not built.</p><p class="depth" id="sky-credits"><strong>Credits.</strong> The code is MIT. The sky data keeps its own licences. Stars: ESA, the Hipparcos and Tycho-2 catalogues (CC BY-NC 3.0 IGO). Deep-sky objects: OpenNGC (CC BY-SA 4.0). Star names: IAU Working Group on Star Names. Constellation figures: d3-celestial (BSD-3-Clause). Sky pictures: the Digitized Sky Survey, STScI/NASA, colour version by CDS, Strasbourg. <strong>The star data and the sky pictures are for non-commercial use.</strong> <a class="lk" href="${REPO}/blob/main/NOTICE.md">Full credits and licences</a></p>`)}
+<section class="sec tech" id="inside"><div class="w"><h2>Built for people who care how it works</h2><p>The design is simple to state, and all of it is open.</p>${facts}<div class="actions" style="margin-top:32px"><a class="btn" href="/tinkerers/">For tinkerers</a><a class="ghost" href="${REPO}">The code on GitHub</a></div></div></section>
+${sec('how', 'Three things and a cable', `${flow}${more('/hardware/', 'What you need')}`, 'band')}
+${cta('Install it this evening.', `One package for a Raspberry Pi or a Linux computer, and updates come by apt. ${tryLine}`)}`,
+});
+
+/* HOW IT WORKS */
+const step = (art, t, d, easy) => `<li><span class="art">${art}</span><div><h2>${t}</h2><p>${d}</p><p class="easy">${easy}</p></div></li>`;
+pages.push({ path: '/how-it-works/', file: 'how-it-works/index.html', cur: 'how', title: 'How SkyCtl works: a session in five steps',
+  desc: 'Set up, point, let SkyCtl hold the target, record, then stack and share. A session with SkyCtl in five pictures, and what runs on the box.',
+  body: `<section class="sec"><div class="w"><h1>A session in five steps</h1><p class="lead" style="margin-top:20px">From a telescope on the lawn to a picture on your phone. This one is the Sun. The Moon and the planets go the same way.</p>
+<ol class="story">
+${step(storyArt.setup, 'Set up', `Strap the small computer to the tripod and plug in the camera and the mount. Then open SkyCtl on your phone.${live('0.26', ' The first time, a short sheet names the box and sets the time and your place.')}`, `Press <a class="lk" href="${feat('find-my-mount')}">Find my mount</a> and SkyCtl names the mount that answered.`)}
+${step(storyArt.point, 'Point at the Sun', 'Tap Go to Sun. The mount turns to it and the live picture appears on your phone.', `SkyCtl <a class="lk" href="${feat('a-pointing-offset-learned-by-daylight')}">learns where your mount really points</a>, so the next Go to lands closer.`)}
+${step(storyArt.track, 'It keeps tracking', 'SkyCtl holds the Sun where you framed it. If a cloud drifts past, it waits and picks up again.', `<a class="lk" href="${feat('the-disc-is-the-guide-star')}">The Sun itself is the guide star</a>: no guide scope, no second camera.`)}
+${step(storyArt.record, 'Record', 'Press Start. Take one video, or a short burst every few minutes for a whole afternoon.', `A day of bursts <a class="lk" href="${feat('a-sequence-that-carries-on-by-itself')}">carries on by itself</a> after a camera drop or a restart.`)}
+${step(storyArt.stack, 'Stack and share', 'SkyCtl stacks the sharpest frames into one picture. Download it to your phone, or take the raw video home.', `Every stack is <a class="lk" href="${feat('stacks-graded-against-their-folder')}">graded against the others of the day</a>, so the soft ones are found for you.`)}
+</ol>
+<p class="more">Want every screen and setting? <a class="lk" href="${MANUAL}guide/walkthrough/">The manual’s walkthrough</a> has them.</p></div></section>
+<section class="sec band" id="inside"><div class="w"><div class="split"><div><h2>What runs on the box</h2>
+<p class="body">Two programs run on the small computer. The recorder has one engine that owns the camera and the mount, and it puts every frame into a ring in memory. The stacker is a separate, low-priority program that reads the same ring.</p>
+<p class="body">Your phone only shows and asks. The box never depends on it: lose the Wi-Fi and the recording goes on.</p>
+<div class="actions" style="margin-top:24px"><a class="btn" href="/tinkerers/">For tinkerers</a></div></div>
+<div class="art pad">${archArt}</div></div></div></section>
+${cta('Your turn.', `Check <a class="lk" href="/hardware/">what you need</a>, then install. ${tryLine}`)}` });
+
+/* MODE PAGES */
+const benefits = (rows) => `<ol class="reasons three">${rows.map(([t, d]) => `<li><h3>${t}</h3><p>${d}</p></li>`).join('')}</ol>`;
+const needs = (rows, note = '') => `<ul class="needs">${rows.map((r) => `<li>${tick}<span>${r}</span></li>`).join('')}</ul><p class="aside">${note}The makes that work are on the <a class="lk" href="/hardware/">what you need</a> page.</p>`;
+const BOX = 'A Raspberry Pi or a small Linux computer for SkyCtl, and your phone.';
+
+pages.push({ path: '/solar/', file: 'solar/index.html', cur: 'solar', mode: 'solar', title: 'The Sun with SkyCtl: white light, hydrogen-alpha and eclipses',
+  desc: 'SkyCtl follows the Sun itself, through passing cloud and across the meridian, so you can record for hours from your phone. White light, hydrogen-alpha and eclipses.',
+  body: `<section class="hero"><div class="tx"><h1>The Sun, held for hours.</h1>
+<p class="lead">White light or hydrogen-alpha. SkyCtl follows the Sun itself, so you can record all afternoon and watch from your phone in the shade.</p>
+<p class="mu">Always through a solar filter made for your telescope.</p>
+<div class="actions"><a class="btn" href="/install/">Install SkyCtl</a><a class="ghost" href="/how-it-works/">See how it works</a></div></div>
+<figure>${sunPhoto('(min-width:900px) 46vw, 100vw', true)}<figcaption class="cap">${heroCap}</figcaption></figure></section>
+<section class="sec" id="holds"><div class="w"><h2>It holds the Sun, not a star</h2><p>At noon there are no stars to guide on. SkyCtl uses the Sun.</p>
+<div class="split wide"><div>${points([
+    ['The whole disc, a part of it, or a sunspot.', 'Zoomed in until the Sun is larger than the picture, SkyCtl follows the edge it can see. With no edge in view it follows a feature on the surface.'],
+    ['Cloud and shadows move nothing.', 'A branch or a thin cloud across the lens is ignored. If the Sun is hidden, the mount keeps going for minutes on the drift SkyCtl has learned, and the framing is there when the light comes back.'],
+    ['Across the meridian by itself.', 'When the mount has to flip, SkyCtl pauses the recording, flips, brings the Sun back to its framing and resumes.'],
+  ])}
+<p class="depth">Underneath is one model of where the Sun is: a centre, a radius and a drift, fed by a circle fitted to the visible edge. Measurements that jump are set aside until they agree with each other, and nothing moves the mount on a single one. The outline on the screen, the prominence mask and the guider all read that one model.</p>
+<div class="actions" style="margin-top:22px"><a class="ghost" href="${MANUAL}guide/track/">Track, in the manual</a><a class="ghost" href="${MANUAL}reference/tracking-and-guiding/">How tracking works</a></div></div>
+${deskShot(`The dashed outline is where SkyCtl knows the Sun to be, with most of the disc outside the frame. ${PRACTICE}`)}</div></div></section>
+<section class="sec band" id="white-light"><div class="w"><div class="split"><div><h2>White light</h2><p class="body">Sunspots and granulation from short bursts, with any telescope and a solar filter over the front.</p>
+${points([
+    ['Bursts on a schedule.', 'Say 100 frames every 30 seconds and leave it. Each burst is stacked on the box while the next one records.'],
+    ['The sharp minutes, found for you.', 'Every burst gets a seeing score, and the best bursts of the day can be stacked together.'],
+    ['Flats in three steps.', 'SkyCtl guides you through the flat, then applies the right flat and dark by itself.'],
+  ])}
+<div class="actions" style="margin-top:22px"><a class="ghost" href="/features/#g-capture">Features: capture</a></div></div>
+<figure class="round small">${modeArt.white}</figure></div></div></section>
+<section class="sec" id="hydrogen-alpha"><div class="w"><h2>Hydrogen-alpha</h2><p>The surface and the prominences from one session, through a hydrogen-alpha telescope.</p>
+${benefits([
+    ['Prominence view.', 'Hide the bright disc on the live picture and set the exposure for the faint prominences. The mask stays on the Sun through passing cloud.'],
+    ['Two exposures, one recording.', 'A short exposure for the surface and a long one for the edge alternate, and both are kept raw.'],
+    ['A black disc, drawn once.', 'The Sun’s position is saved with every prominence frame, so the disc is masked a single time, on the finished stack.'],
+  ])}
+<figure class="wide">${pic('lanes', 'Two views from one recording: the Sun’s surface in hydrogen-alpha on the left, and on the right the same Sun with the disc hidden so the prominences around the edge show', '(min-width:1160px) 1040px, 100vw')}<figcaption class="cap">One recording, two exposures: the surface, and the prominences with the disc hidden. ${PHOTO}</figcaption></figure>
+<div class="actions" style="margin-top:22px"><a class="ghost" href="${feat('disc-and-prominences-in-one-recording')}">Features: prominences</a></div></div></section>
+<section class="sec band" id="eclipse"><div class="w"><div class="split"><div><h2>Ready for an eclipse</h2><p class="body">Know the times, rehearse the day, and keep the Sun framed through totality.</p>
+${points([
+    ['The next eclipse at your site.', 'Contact times for where you stand, good to about 3 seconds.'],
+    ['A rehearsal on the kitchen table.', 'Play the whole eclipse at up to 60 times the speed through the real tracker, with Baily’s beads and the diamond ring.'],
+    ['Exposures for each phase.', 'Up to six exposures cycle in one recording, with presets for the phases of an eclipse.'],
+  ])}
+<p class="depth">The eclipse support has been built and rehearsed on the simulators. Its contact times were checked against NASA’s published figures: the contact times at Dallas on 2024-04-08, and the Besselian elements of the eclipses of 2024-04-08, 2027-02-06 and 2027-08-02. They agree within about 3 seconds when the box’s clock and your site are right. It has not yet been used on a real eclipse: the annular eclipse of 2027-02-06 is its first real test.</p>
+<div class="actions" style="margin-top:22px"><a class="ghost" href="${MANUAL}guide/more/#eclipse">Eclipse, in the manual</a><a class="ghost" href="${MANUAL}reference/eclipse-accuracy/">How accurate the eclipse times are</a></div></div>
+<figure class="round small">${eclipseArt}</figure></div></div></section>
+<section class="sec"><div class="w"><h2>What you need</h2>${needs([
+    'A solar filter made for your telescope, or a hydrogen-alpha telescope. <strong>Never point a telescope at the Sun without one.</strong>',
+    'An astronomy camera.',
+    'A motorised mount, so SkyCtl can hold the Sun.',
+    BOX,
+  ])}</div></section>
+${cta('Sunny tomorrow?', `Install tonight. ${tryLine}`)}` });
+
+pages.push({ path: '/moon/', file: 'moon/index.html', cur: 'moon', mode: 'moon', title: 'The Moon with SkyCtl',
+  desc: 'SkyCtl takes your telescope to the Moon, follows it at the Moon’s own rate and records the short frames you stack into a sharp picture.',
+  body: `<section class="sec"><div class="w"><div class="mhero"><div class="stack"><h1>The Moon, crater by crater.</h1><p class="lead">SkyCtl follows the Moon at its own rate and records the short frames you stack into a sharp picture.</p><div class="actions"><a class="btn" href="/install/">Install SkyCtl</a><a class="ghost" href="/how-it-works/">See how it works</a></div></div>
+<figure class="round">${modeArt.moon}</figure></div></div></section>
+${sec('', 'Made for a bright, moving target', `${benefits([
+    ['It goes there, and looks twice.', 'Go to Moon turns the mount and follows at the lunar rate. The Moon moves during the slew, so SkyCtl checks where it landed and corrects.'],
+    ['It follows the edge or a crater.', 'Hold the Moon by its bright edge, by day too, or pick a crater and keep that in the frame.'],
+    ['From earthshine to the bright edge.', 'Up to six exposures cycle in one recording, for earthshine or a lunar eclipse. A colour camera gives a colour stack.'],
+  ])}<div class="actions" style="margin-top:30px"><a class="ghost" href="/features/">All the features</a></div>`, 'band')}
+${sec('night', 'Made for the night, too', `<p>The red night theme keeps your eyes adapted at the eyepiece. Here SkyCtl is calibrating on the Moon: the tracker follows its bright edge, the slew pad is one tap away, and each step says in plain words what it is doing.</p><figure class="screen" style="margin-top:28px">${pic('moon-app', 'The SkyCtl screen in the red night theme: the Moon fills the frame with a dashed outline following its bright edge, the Track panel says Tracking, following, and a Calibrating step is running with a Stop calibration button', '(min-width:1160px) 760px, (min-width:900px) 70vw, 100vw')}<figcaption class="cap">Calibrating on the Moon, in the red night theme.</figcaption></figure>`)}
+${sec('stars', 'Lost? Ask the stars', `<p>At night one long exposure is enough. SkyCtl works out where the telescope really points from the stars in the picture, tells the mount, and goes to the Moon.</p>${more(MANUAL + 'guide/plate-solving/', 'Plate solving, in the manual')}<p class="aside">SkyCtl 0.28.0 has a Sky sheet where you search the catalogue and go to a target with a confirmation; it has run on the simulators only, and the sky map is not in yet (<a class="lk" href="/#sky">The sky</a>).</p>`)}
+${sec('', 'What you need', needs(['A telescope. Almost any will do for the Moon.', 'An astronomy camera.', 'A motorised mount, so SkyCtl can follow the Moon.', BOX], 'Moon mode is younger than the Sun modes, and we would love to hear how it goes for you. '), 'band')}
+${cta('Clear night coming?', `Install today. ${tryLine}`)}` });
+
+pages.push({ path: '/planetary/', file: 'planetary/index.html', cur: 'planetary', mode: 'planetary', title: 'Planets with SkyCtl: Jupiter, Saturn and Mars',
+  desc: 'SkyCtl keeps a planet in a small frame and records thousands of short frames at full speed, from your phone. Raw colour video, or a stack made on the box.',
+  body: `<section class="sec"><div class="w"><div class="mhero"><div class="stack"><h1>Planets, at full frame rate.</h1><p class="lead">Keep Jupiter, Saturn or Mars in a small frame and record thousands of short frames, from your phone.</p><div class="actions"><a class="btn" href="/install/">Install SkyCtl</a><a class="ghost" href="/how-it-works/">See how it works</a></div></div>
+<figure class="round">${pic('saturn', 'Saturn with its rings nearly edge-on, small and bright on a black sky', '(min-width:900px) 360px, 80vw', { eager: true })}<figcaption class="cap">Saturn, one frame from a SkyCtl recording. ${PHOTO}</figcaption></figure></div></div></section>
+${sec('', 'Small target, small frame, many frames', `${benefits([
+    ['It finds the planet and holds it.', 'Pick Mars, Jupiter or Saturn and the mount goes there. SkyCtl finds the planet in the picture and keeps it in place.'],
+    ['A small frame for speed.', 'Drag a box around the planet to read less of the sensor, for a much higher frame rate. The histogram is drawn for the planet alone, without the black sky.'],
+    ['Raw colour video, or a finished stack.', 'Take the raw video home to AutoStakkert, PIPP or Siril, or let SkyCtl stack it in colour on the box.'],
+  ])}<div class="actions" style="margin-top:30px"><a class="ghost" href="/features/">All the features</a></div><p class="aside">SkyCtl 0.28.0 has a Sky sheet where you search the catalogue and go to a target with a confirmation; it has run on the simulators only, and the sky map is not in yet (<a class="lk" href="/#sky">The sky</a>).</p>`, 'band')}
+${sec('focus', 'Sharp before you record', `<p>A planet shows every mistake in the optics. SkyCtl helps you get them right first.</p>${points([
+    ['Focus, with a number.', 'Focus assist reads the planet’s edge, its bands and its rings, and says sharper, softer or the same. With an electronic focuser, autofocus does the sweep for you.'],
+    ['The right camera for the telescope.', 'The sampling report says in plain words whether your pixels suit your optics, and SkyCtl measures your real focal length from the picture, Barlow included.'],
+  ])}<div class="actions" style="margin-top:22px"><a class="ghost" href="/features/#g-focus">Features: focus</a></div>`)}
+${sec('phone-night', 'Run it from your phone, in the dark', `<div style="display:flex;flex-wrap:wrap;gap:40px;align-items:center;margin-top:30px">${phoneShot('app-saturn', 'The SkyCtl screen on a phone in the red night theme: Saturn in a small frame with the tracking circles on it, 44 frames per second, and a recording at burst 23 of 30 that ends soon and then sends the mount home', 'Saturn, recording 30 bursts of 100 frames in a small frame at 44 frames per second. The mount goes home when the recording ends.')}<div style="flex:1 1 280px;max-width:34em;color:var(--mu)"><p>A small frame, a few dozen frames every second, and a plan: 30 bursts, one a minute. The recording line says what is happening and what comes next, and when it ends the mount goes home by itself.</p><p style="margin-top:14px">The red theme keeps your eyes dark-adapted, so you can set it up at the eyepiece and check on it from the house.</p></div></div>`)}
+${sec('', 'What you need', needs(['A telescope with a long focal length, often with a Barlow lens.', 'An astronomy camera. A colour one is the easy start.', 'A motorised mount, so SkyCtl can follow the planet.', BOX]), 'band')}
+${cta('Jupiter is up?', `Install today. ${tryLine}`)}` });
+
+/* DEEP SKY: the coming-soon frame; the list shows only when showDeepSkyPlan is true */
+const deepList = [
+  ['A night’s plan that runs by itself', 'Targets, filters and exposures in order, and it picks up where it stopped after a power cut.'],
+  ['Guiding on stars', 'A guide camera next to the main one, holding the stars round through long exposures.'],
+  ['Finding and framing', 'Go to a target, check the stars, centre it.'],
+  ['Focus on stars', 'Autofocus that measures the size of the stars.'],
+  ['More than one telescope', 'Several computers seen from one screen.'],
+  ['A remote observatory', 'Reach the telescope from home, safely.'],
+];
+pages.push({ path: '/deep-sky/', file: 'deep-sky/index.html', cur: 'deep', mode: 'deep', title: 'Deep sky with SkyCtl: coming',
+  desc: 'Deep-sky imaging is not in SkyCtl yet. Today it is for the Sun, the Moon and the planets; galaxies and nebulae come later.',
+  body: `<section class="sec"><div class="w"><div class="mhero"><div class="coming"><p class="pill">Coming. Not available yet.</p><h1>Deep sky is next.</h1><p class="lead">Today SkyCtl is for the Sun, the Moon and the planets. Galaxies and nebulae need other tools: guiding on stars, long exposures, a plan for the whole night. We are building them.</p></div>
+<figure class="round">${modeArt.deep}</figure></div></div></section>
+${cfg.showDeepSkyPlan ? sec('', 'What we want to build', `<p>A plan, with no dates. The order can change.</p><ul class="plain" style="margin-top:22px;max-width:56em">${deepList.map(([t, d]) => `<li><strong>${esc(t)}</strong><span class="mu">${esc(d)}</span></li>`).join('')}</ul>`, 'band') : ''}
+${sec('', 'Follow along', `<p>The work happens in the open on GitHub. This page changes when there is something to use.</p><div class="actions" style="margin-top:22px"><a class="btn" href="${REPO}">SkyCtl on GitHub</a><a class="ghost" href="/">What SkyCtl does today</a></div>`, cfg.showDeepSkyPlan ? '' : 'band')}` });
+
+/* FEATURES: generated from src/data/features.json. A Read page: two lines per feature and a link to the manual. */
+const STAR = '<svg class="star" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M10 1.800l2.500 5.300 5.700.7-4.200 4 1.100 5.700L10 14.700l-5.100 2.800L6 11.800l-4.200-4 5.700-.7Z"/></svg>';
+const GROUP_DOC = { connect: ['reference/hardware/', 'Hardware'], camera: ['guide/camera/', 'Camera tab'], focus: ['guide/camera/#focus-assist', 'Focus assist'], aim: ['guide/aim/', 'Aim tab'], track: ['guide/track/', 'Track tab'], capture: ['guide/record/', 'Record tab'], stacking: ['guide/stacking/', 'Stacking'], eclipse: ['guide/more/#eclipse', 'Eclipse'], safety: ['guide/troubleshooting/', 'Troubleshooting'], remote: ['guide/phone-setup/', 'Phone setup'], software: ['guide/install/', 'Installation guide'] };
+const byGroup = (g) => FEATURES.features.filter((f) => f.group === g);
+const stars = FEATURES.features.filter((f) => f.star);
+const groupName = Object.fromEntries(FEATURES.groups.map((g) => [g.id, g.name]));
+const ty = (t) => esc(t).replace(/'/g, '’');
+const fRow = (f) => {
+  const seen = new Set();
+  const links = f.docs.map(docLink).filter(([h]) => !seen.has(h) && seen.add(h)).map(([h, l]) => `<a href="${h}">${l}</a>`).join('');
+  return `<li id="${f.id}"><h3>${f.star ? STAR + '<span class="vh">Sets SkyCtl apart: </span>' : ''}${ty(f.name)}</h3><div><p>${ty(f.benefit)}</p><p class="hook">${ty(f.hook)}</p><p class="src">${links}</p></div></li>`;
+};
+const apartItem = (f) => `<li data-g="${f.group}"><h3><a href="#${f.id}">${ty(f.name)}</a></h3><p>${ty(f.benefit)}</p><p class="hook">${ty(f.star)}</p></li>`;
+const half = Math.ceil(stars.length / 2);
+const fnav = `<nav class="fnav" aria-label="Feature groups"><a class="chip" href="#apart" data-only="" aria-current="true">Everything <small>${FEATURES.features.length}</small></a>${FEATURES.groups.map((g) => `<a class="chip" href="#g-${g.id}" data-only="${g.id}">${g.short} <small>${byGroup(g.id).length}</small></a>`).join('')}</nav>`;
+pages.push({ path: '/features/', file: 'features/index.html', cur: 'features', title: 'Everything SkyCtl does: the feature list',
+  desc: 'Every released feature of SkyCtl, grouped from connecting the gear to stacking the result: what you get, how it is done, and the page of the manual that explains it.',
+  body: `<section class="sec fhead"><div class="w"><h1>Everything SkyCtl does</h1><p class="lead" style="margin-top:20px">${FEATURES.features.length} features in ${FEATURES.groups.length} groups. Two lines each: what you get, then how it is done. Every feature links to its page of <a class="lk" href="${MANUAL}">the manual</a>, which is the source of truth.</p>
+${fnav}</div></section>
+<section class="sec band" id="apart"><div class="w"><h2>What sets SkyCtl apart</h2><p>${stars.length} things you will not get in the same form from a deep-sky suite or a desktop capture program. Each name opens its full entry below.</p>
+<ul class="apart">${stars.slice(0, half).map(apartItem).join('')}</ul>
+<div class="figs">${deskShot(`Holding a Sun that is larger than the frame, by its edge. ${PRACTICE}`)}<figure class="screen">${pic('lanes', 'Two views from one recording: the Sun’s surface in hydrogen-alpha, and the same Sun with the disc hidden so the prominences show', '(min-width:900px) 46vw, 100vw')}<figcaption class="cap">The disc and the prominences from one recording. ${PHOTO}</figcaption></figure></div>
+<ul class="apart">${stars.slice(half).map(apartItem).join('')}</ul></div></section>
+${FEATURES.groups.map((g) => `<section class="sec fgroup" id="g-${g.id}" data-group="${g.id}"><div class="w"><h2>${esc(g.name)}</h2>
+<ul class="frows">${byGroup(g.id).map(fRow).join('\n')}</ul>
+<p class="more">More in the manual: <a class="lk" href="${MANUAL}${GROUP_DOC[g.id][0]}">${GROUP_DOC[g.id][1]}</a></p></div></section>`).join('\n')}
+<section class="sec band" id="coming"><div class="w"><h2>Coming</h2><p>Designed, not built. Nothing above depends on them.</p><ul class="plain" style="margin-top:22px;max-width:44em"><li><strong>Deep sky</strong><span class="mu">Galaxies and nebulae. <a class="lk" href="/deep-sky/">Where it stands</a>.</span></li><li><strong>A secure link from far away</strong><span class="mu">Reach the telescope from outside your own network.</span></li></ul>${more(MANUAL + 'project/roadmap/', 'The roadmap')}</div></section>
+${cta('Seen enough?', `Install SkyCtl. ${tryLine}`)}` });
+
+/* FOR TINKERERS */
+const TFACTS = [
+  ['One engine owns the hardware', 'A single thread holds the camera and the mount. An HTTP handler, the guider and the sequencer all send it commands, so two phones cannot fight over the mount and no device call runs without a deadline.', 'adr/0004-engine-actor-and-transport/'],
+  ['One model of where the target is', 'A smoothed centre, radius and drift. The outline, the prominence mask and the guider read the same estimate, so they cannot disagree. No second estimator feeds the screen.', 'reference/tracking-and-guiding/#one-model-of-where-the-sun-is'],
+  ['Nothing acts on a single measurement', 'Light under trees can drop a hundredfold in seconds. Edge points are filtered with RANSAC, and a measurement that jumps is set aside until others agree with it.', 'adr/0008-solar-tracking-and-guiding/'],
+  ['Raw frames through a shared ring', 'Frames go into a ring in shared memory with a write-behind writer. The stacker, a separate process on its own cores, reads the same ring without a copy.', 'adr/0019-shared-frame-ring/'],
+  ['A sequence is a plan on disk', 'The recording plan is saved on the box before the first burst. After a camera drop, a crash or an update, the numbering continues. A Stop by you is never resumed.', 'adr/0034-persistent-sequences/'],
+  ['The box never depends on the page', 'Every press carries an idempotency key, and a held slew is a lease the page must renew. When the page goes quiet, the box stops the axis by itself.', 'adr/0057-the-box-never-depends-on-a-connected-client/'],
+];
+const TAGS = [['read', 'Never changes anything.'], ['debug', 'Read-only diagnostics.'], ['settings', 'Changes a configuration that can be changed back, and interrupts nothing.'], ['session', 'Starts, stops or interrupts something: a recording, tracking, a connection.'], ['moves', 'Moves the mount or the focuser, syncs the mount, or switches the cooler.'], ['destructive', 'Deletes files, or arms a power-off.']];
+pages.push({ path: '/tinkerers/', file: 'tinkerers/index.html', cur: 'tinkerers', title: 'SkyCtl for tinkerers: the API, the MCP server and the architecture',
+  desc: 'SkyCtl is MIT licensed, documented and scriptable: an HTTP API with a safety tag on every operation, an MCP server that is read-only by default, and simulators for every device.',
+  body: `<section class="sec"><div class="w"><h1>For people who open the bonnet</h1><p class="lead" style="margin-top:20px">SkyCtl is open, documented and scriptable, and you can run all of it without a telescope. MIT licensed. Rust for the server, React for the screen, one repository.</p>
+<div class="actions" style="margin-top:26px"><a class="btn" href="${REPO}">SkyCtl on GitHub</a><a class="ghost" href="${MANUAL}project/architecture/">Architecture, in the manual</a></div></div></section>
+<section class="sec band" id="architecture"><div class="w"><h2>One engine, one model, two programs</h2>
+<div class="split"><div class="art pad">${archArt}</div><p class="body">The recorder and the stacker are separate programs that share a ring of frames in memory. The phone is a web page served by the box: it shows and asks, and the box carries on without it.</p></div>
+<ul class="tfacts">${TFACTS.map(([t, d, doc]) => `<li><h3>${t}</h3><p>${d}</p><p class="src"><a href="${MANUAL}${doc}">${doc.startsWith('adr/') ? 'The decision' : 'Tracking and guiding'}</a></p></li>`).join('')}</ul>
+${more(MANUAL + 'adr/', 'Every design decision, written down')}</div></section>
+<section class="sec" id="api"><div class="w"><h2>An API with safety tags</h2><p>Everything the screen does is an HTTP call. The box serves an OpenAPI description of every operation, and each one carries a tag that says what it can do.</p>
+${cmd('curl http://astropi.local:8080/api/status          # the whole state, as JSON\ncurl http://astropi.local:8080/api/openapi.json    # every operation, with its safety tag')}
+<dl class="tags">${TAGS.map(([t, d]) => `<div><dt><code>${t}</code></dt><dd>${d}</dd></div>`).join('')}</dl>
+<div class="actions" style="margin-top:26px"><a class="ghost" href="${MANUAL}reference/api/">The API reference</a></div></div></section>
+<section class="sec band" id="ai"><div class="w"><h2>AI-friendly, with the brakes on</h2><p>A small MCP server turns the API description into tools for an assistant: one tool per operation.</p>
+${points([
+    ['It only looks, until you say otherwise.', 'By default an assistant gets the <code>read</code> and <code>debug</code> tools. It can see everything and change nothing. Ask it why the recording stopped.'],
+    ['You open the rest on purpose.', 'Settings, the session, the mount and deleting are each allowed by name. A tool that is not offered cannot be called, and anything that acts needs the box’s password.'],
+    ['The box still refuses what is unsafe.', 'Its own rules apply to every caller: nothing moves the focuser, the wheel or the rotator under a recording.'],
+  ])}
+${cmd('python3 scripts/skyctl-mcp.py --url http://astropi.local:8080                 # read and debug only\npython3 scripts/skyctl-mcp.py --url http://astropi.local:8080 --allow settings')}
+<div class="actions" style="margin-top:22px"><a class="ghost" href="${MANUAL}reference/agents/">Agents, in the manual</a></div></div></section>
+<section class="sec" id="simulators"><div class="w"><h2>Run it on your laptop</h2><p>Every device has a simulator: a Sun, a Moon, a planet, a cooled colour camera, a mount, a focuser, a filter wheel, a rotator and a flat cover.</p>
+${cmd(`git clone ${REPO} && cd skyctl\ncd web && npm install && npm run build && cd ..\ncargo run --release -p skyctl-server        # http://localhost:8080`)}
+<p class="body">Open the simulated camera, connect the simulator mount and start tracking. Then try the eclipse rehearsal: a simulated Moon crosses the simulated Sun through the real tracker and guider.</p>
+<div class="actions" style="margin-top:22px"><a class="ghost" href="${MANUAL}project/development/">Development guide</a></div></div></section>
+<section class="sec band" id="hardware"><div class="w"><h2>Own something we have not tried?</h2><p>Your mount or camera can make SkyCtl better. The checklist says what still needs a real device, and how to check it.</p>
+<div class="actions" style="margin-top:22px"><a class="btn" href="${MANUAL}project/hardware-checklist/">The hardware checklist</a><a class="ghost" href="${REPO}/issues">Open an issue</a></div></div></section>` });
+
+/* INSTALL */
+pages.push({ path: '/install/', file: 'install/index.html', cur: 'install', title: 'Install SkyCtl on a Raspberry Pi or a Linux computer',
+  desc: 'Install SkyCtl with three commands on a Raspberry Pi or a small Linux computer, then open it on your phone.',
+  body: `<section class="sec"><div class="w"><h1>Install SkyCtl</h1><p class="lead" style="margin-top:20px">You need a Raspberry Pi or a small Linux computer, and about half an hour. Not sure you have the right gear? See <a class="lk" href="/hardware/">what you need</a>.</p>${installSection('h2')}
+<p class="more">Want the long version with the drive, the field hotspot and troubleshooting? <a class="lk" href="${MANUAL}guide/install/">The installation guide</a> has it, and <a class="lk" href="${MANUAL}guide/getting-started/">Getting started</a> walks through a first session. Coming from RustFlare? <a class="lk" href="/404.html">Read the move notes</a>.</p></div></section>
+<section class="sec band" id="try"><div class="w"><h2>Try it without hardware</h2><p>An installed SkyCtl always lists a simulated camera and a simulated mount, so you can learn the screen indoors. To run it from the source on any computer:</p>
+${cmd(`git clone ${REPO} && cd skyctl\ncd web && npm install && npm run build && cd ..\ncargo run --release -p skyctl-server        # http://localhost:8080`)}</div></section>
+<section class="sec" id="report"><div class="w"><h2>Something not working?</h2><p>Run ${ic('skyctl-diag')} on the computer. It gathers what we need into one file and tells you what is in it. Then <a class="lk" href="${REPO}/issues/new">tell us on GitHub</a>.</p></div></section>` });
+
+/* WHAT YOU NEED (hardware): kinds of gear, never models. The manual holds the list. */
+const gear = (art, t, d) => `<li><span class="art">${art}</span><strong>${t}</strong><span>${d}</span></li>`;
+pages.push({ path: '/hardware/', file: 'hardware/index.html', cur: 'hardware', title: 'What you need to run SkyCtl',
+  desc: 'A small computer, an astronomy camera, a motorised mount and your phone. The kinds of gear SkyCtl works with, and where to find the full list.',
+  body: `<section class="sec"><div class="w"><h1>What you need</h1><p class="lead" style="margin-top:20px">A small computer, a camera, a mount and the phone in your pocket. If you already image with a telescope, you probably own most of it.</p>
+<ul class="gear">
+${gear(gearArt.computer, 'A small computer', 'A Raspberry Pi, or a mini PC or old laptop running Linux. It stays at the telescope.')}
+${gear(gearArt.camera, 'An astronomy camera', 'Cameras from Player One, ZWO, ToupTek and QHY.')}
+${gear(gearArt.mount, 'A motorised mount', 'Mounts from ZWO, iOptron and Sky-Watcher, and OnStep controllers. No mount? You can still record.')}
+${gear(gearArt.drive, 'A drive', 'A USB stick or SSD for the recordings.')}
+${gear(gearArt.extras, 'Extras, if you have them', 'Electronic focusers, filter wheels, a rotator and a flat cover are optional, and supported.')}
+${gear(gearArt.phone, 'Your phone', 'Or a tablet or laptop. Anything with a browser.')}
+</ul>
+<p class="more">Looking for your exact model? <a class="lk" href="${HW_DOC}">The manual lists every supported device</a> and says which ones have been tried on a real telescope.</p>
+<p class="aside">No hardware yet? SkyCtl comes with simulators for every device, and they run on any Linux computer. <a class="lk" href="/install/#try">Try it without hardware</a>.</p></div></section>
+${cta('Got the gear?', `Install SkyCtl. ${tryLine}`)}` });
+
+// 404 / moved
+// the apt line order: key, deb line, remove old list, update and install
+const migrateOrdered = `sudo systemctl stop rustflare rustflare-stack            # stop the old service
+sudo cp -a /etc/default/rustflare /root/rustflare.default.bak 2>/dev/null; sudo tar czf /root/rustflare-state.tgz --exclude=rustflare/captures -C /var/lib rustflare   # a backup of the settings (not the recordings)
+curl -fsSL https://${APT}/skyctl.gpg | sudo tee /usr/share/keyrings/skyctl-archive-keyring.gpg >/dev/null
+echo "deb [signed-by=/usr/share/keyrings/skyctl-archive-keyring.gpg arch=$(dpkg --print-architecture)] https://${APT} stable main" | sudo tee /etc/apt/sources.list.d/skyctl.list
+sudo rm -f /etc/apt/sources.list.d/rustflare.list
+sudo apt update && sudo apt install skyctl`;
+const rollback = `sudo systemctl stop skyctl skyctl-stack
+sudo apt remove skyctl
+sudo rm /var/lib/rustflare && sudo mv /var/lib/skyctl /var/lib/rustflare     # only if /var/lib/rustflare is a link
+sudo usermod -l rustflare -d /var/lib/rustflare skyctl && sudo groupmod -n rustflare skyctl   # only if the account was renamed
+sudo apt install --allow-downgrades rustflare=0.24.0-1`;
+pages.push({ path: '/404.html', file: '404.html', cur: '', noindex: true, title: 'RustFlare is now SkyCtl',
+  desc: 'RustFlare has a new name, SkyCtl, and a new home. How to move your Raspberry Pi or Linux computer in one go, and how to go back.',
+  body: `<section class="sec"><div class="w" style="max-width:860px"><h1>RustFlare is now SkyCtl</h1>
+<p class="lead" style="margin-top:20px">You followed an old address, or this page does not exist. The program is the same; it has a new name and a new home: <a class="lk" href="${REPO}">${REPO.replace('https://', '')}</a>. Your settings, guiding calibration, pointing offset, calibration masters and recordings are kept, and nothing on your capture drive is moved or renamed (it keeps its <code>rustflare</code> folder).</p>
+<h2 style="margin-top:48px;font-size:1.9rem">If your Pi or computer still uses the old apt line</h2>
+<p class="mu" style="margin-top:10px">Do this once, when no recording is running. ${cfg.released ? 'Version 0.25.0 is the first under the new name.' : 'The first version under the new name is 0.25.0, available when 0.25.0 is released.'}</p>
+${cmd(migrateOrdered)}
+<p>Then check ${ic('systemctl is-active skyctl')} (it says <code>active</code>) and open the same address as before, ${ic('http://<your-pi>.local:8080')}. The status bar shows the new version, and your drive, site and calibration are there. The commands are now ${ic('skyctl-diag')}, ${ic('skyctl-user')}, ${ic('skyctl-hotspot')} and so on (the old names still work for a while). Your <code>/etc/default/rustflare</code> was copied to <code>/etc/default/skyctl</code>; settings now start with <code>SKYCTL_</code>, and the old <code>RUSTFLARE_</code> names still work until version 0.27. If you had a password, the browser asks for it once more (the login name changed from RustFlare to SkyCtl). On an iPhone, delete the Home Screen icon and add it again to see the new name.</p>
+<h2 style="margin-top:48px;font-size:1.9rem">Something wrong? Go back.</h2>
+${cmd(rollback)}
+<p>Tell us what you saw: ${ic('sudo skyctl-diag')} (or ${ic('sudo rustflare-diag')} after going back) makes one file to send. The rollback steps are also in <a class="lk" href="${MANUAL}guide/updating/">the manual’s update page</a>.</p>
+<div class="actions" style="margin-top:32px"><a class="btn" href="/">Go to SkyCtl</a><a class="ghost" href="${MANUAL}guide/updating/">Read the move notes</a><a class="ghost" href="${MANUAL}">New manual</a></div>
+<p class="mu" style="margin-top:28px">Old GitHub links to the repository redirect by themselves. This page stands in for the old manual and apt addresses, which GitHub does not redirect.</p></div></section>` });
+
+/* ---------- write ---------- */
+for (const p of pages) {
+  const out = path.join(dist, p.file);
+  fs.mkdirSync(path.dirname(out), { recursive: true });
+  fs.writeFileSync(out, page(p));
+}
+fs.copyFileSync(path.join(here, 'site.css'), path.join(dist, 'site.css'));
+fs.copyFileSync(path.join(here, 'site.js'), path.join(dist, 'site.js'));
+fs.copyFileSync(path.join(here, 'mark-small.svg'), path.join(dist, 'favicon.svg')); // the small-size variant of the badge: header, footer, tab icon (src/mark.svg is the full badge, used for the touch icon and the share card)
+// Fixed files that are not generated (the fonts and the licence text): src/static/ is copied as it is.
+fs.cpSync(path.join(here, 'static'), dist, { recursive: true });
+const urls = pages.filter((p) => !p.noindex);
+fs.writeFileSync(path.join(dist, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((p) => `  <url><loc>${cfg.siteOrigin}${p.path}</loc><lastmod>${cfg.builtOn}</lastmod></url>`).join('\n')}\n</urlset>\n`);
+fs.writeFileSync(path.join(dist, 'robots.txt'), `User-agent: *\nAllow: /\n\nSitemap: ${cfg.siteOrigin}/sitemap.xml\n`);
+fs.writeFileSync(path.join(dist, '.nojekyll'), '');
+console.log('built', pages.length, 'pages');

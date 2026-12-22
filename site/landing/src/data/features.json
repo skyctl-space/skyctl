@@ -1,0 +1,1525 @@
+{
+  "note": "The Features page is generated from this file. One row per released feature; star = the line shown under \"What sets SkyCtl apart\". docs: paths in the project repository (docs/... become manual pages, anything else a link to the code). A row with \"needs\" is built only when that switch is on (site.config.json \"live\", or SITE_LIVE=a,b): \"0.26\" is what the 0.26 release adds, \"security\" the passwords and pairing, which wait for their screens. A \"when\" block replaces fields of a row once its switch is on.",
+  "groups": [
+    {
+      "id": "connect",
+      "name": "Connect and control",
+      "short": "Connect"
+    },
+    {
+      "id": "camera",
+      "name": "Camera and picture",
+      "short": "Camera"
+    },
+    {
+      "id": "focus",
+      "name": "Focus",
+      "short": "Focus"
+    },
+    {
+      "id": "aim",
+      "name": "Aim and find",
+      "short": "Aim"
+    },
+    {
+      "id": "track",
+      "name": "Track and guide",
+      "short": "Track"
+    },
+    {
+      "id": "capture",
+      "name": "Capture",
+      "short": "Capture"
+    },
+    {
+      "id": "stacking",
+      "name": "Stacking",
+      "short": "Stacking"
+    },
+    {
+      "id": "eclipse",
+      "name": "Eclipse",
+      "short": "Eclipse"
+    },
+    {
+      "id": "safety",
+      "name": "Reliability and safety",
+      "short": "Safety"
+    },
+    {
+      "id": "remote",
+      "name": "The phone, the field and the API",
+      "short": "Phone and API"
+    },
+    {
+      "id": "software",
+      "name": "Software and install",
+      "short": "Software"
+    }
+  ],
+  "features": [
+    {
+      "id": "cameras-from-several-makers",
+      "group": "connect",
+      "name": "Cameras from several makers",
+      "benefit": "Use the camera you own: ZWO ASI, Player One, ToupTek and QHY cameras are supported.",
+      "hook": "Each driver is a trait in the core crate; the screen draws whatever controls the driver reports.",
+      "docs": [
+        "docs/reference/hardware.md",
+        "docs/adr/0005-hardware-abstraction.md",
+        "crates/camera/src"
+      ]
+    },
+    {
+      "id": "mounts-from-several-families",
+      "group": "connect",
+      "name": "Mounts from several families",
+      "benefit": "ZWO, iOptron and Sky-Watcher mounts and OnStep controllers are supported from the same screen.",
+      "hook": "One Mount trait; a serial protocol per family, each tested against a mock port.",
+      "docs": [
+        "docs/guide/aim.md#connect-the-mount",
+        "docs/reference/hardware.md",
+        "crates/mount/src"
+      ]
+    },
+    {
+      "id": "bluetooth-link-to-zwo-mounts",
+      "group": "connect",
+      "name": "Bluetooth link to ZWO mounts",
+      "benefit": "No cable between the computer and the mount.",
+      "hook": "The mount's Bluetooth protocol, written down in the repository; about 60 ms a command.",
+      "docs": [
+        "docs/project/zwo-ble-protocol.md",
+        "docs/adr/0015-ble-mount-transport.md"
+      ]
+    },
+    {
+      "id": "find-my-mount",
+      "group": "connect",
+      "name": "Find my mount",
+      "benefit": "Press one button and the app names the mount that answered.",
+      "hook": "A read-only question of each protocol on each serial port, at each baud rate.",
+      "docs": [
+        "docs/guide/aim.md#connect-the-mount"
+      ]
+    },
+    {
+      "id": "mount-time-and-place-check",
+      "group": "connect",
+      "name": "Mount time and place check",
+      "benefit": "A mount with a wrong clock no longer sends the Go to somewhere else.",
+      "hook": "Reads the mount's own site and clock, compares with the computer's, and sends them once on connecting (some mounts have no clock battery).",
+      "docs": [
+        "docs/guide/aim.md#mount-time-and-place",
+        "docs/adr/0023-mount-site-and-time-sync.md"
+      ]
+    },
+    {
+      "id": "the-mounts-own-state-read-back",
+      "group": "connect",
+      "name": "The mount's own state, read back",
+      "benefit": "The screen follows what you did with the mount's own buttons.",
+      "hook": "Tracking, slewing, home, park and the rate are polled from the mount, never assumed.",
+      "docs": [
+        "docs/guide/aim.md",
+        "docs/project/roadmap.md"
+      ]
+    },
+    {
+      "id": "electronic-focusers",
+      "group": "connect",
+      "name": "Electronic focusers",
+      "benefit": "Focus from the phone, with a focuser from ZWO, Gemini or QHY.",
+      "hook": "HID and serial drivers; the Gemini speaks the MyFocuserPro2 protocol.",
+      "docs": [
+        "docs/guide/camera.md#focuser-zwo-eaf-gemini-eaf-qhy-q-focuser",
+        "crates/focuser/src"
+      ]
+    },
+    {
+      "id": "filter-wheels",
+      "group": "connect",
+      "name": "Filter wheels",
+      "benefit": "Choose a filter by name; the wheel keeps its names wherever you plug it.",
+      "hook": "ZWO, ToupTek, Player One and QHY wheels; names and slot count kept per serial number.",
+      "docs": [
+        "docs/guide/camera.md#filter-wheel-and-flat-cover",
+        "docs/adr/0044-filter-names-belong-to-the-wheel.md"
+      ]
+    },
+    {
+      "id": "camera-rotator",
+      "group": "connect",
+      "name": "Camera rotator",
+      "benefit": "Turn the camera from the phone and keep the sky angle in every file.",
+      "hook": "A ZWO rotator on a floating dial; the sky angle offset is kept per rotator and written as OBJCTROT.",
+      "docs": [
+        "docs/guide/camera.md#filter-wheel-and-flat-cover",
+        "docs/adr/0045-rotators.md"
+      ]
+    },
+    {
+      "id": "flat-cover-with-its-light",
+      "group": "connect",
+      "name": "Flat cover with its light",
+      "benefit": "Open and close the cap and switch the flat light without touching the telescope.",
+      "hook": "Gemini flip-flat over serial; cap, light and brightness.",
+      "docs": [
+        "docs/guide/camera.md#filter-wheel-and-flat-cover",
+        "docs/adr/0039-flat-cover-device.md"
+      ]
+    },
+    {
+      "id": "cooler-fan-and-anti-dew-heater",
+      "group": "connect",
+      "name": "Cooler, fan and anti-dew heater",
+      "benefit": "Set a sensor temperature and watch it get there.",
+      "hook": "Target, power and a ten-minute history; switches shown only where the camera has them.",
+      "docs": [
+        "docs/guide/camera.md#cooler-cooled-cameras"
+      ]
+    },
+    {
+      "id": "device-cards",
+      "group": "connect",
+      "name": "Device cards",
+      "benefit": "See what is connected, with its photo and its numbers.",
+      "hook": "A device catalogue with datasheets; HCG and unity gain marks under the gain slider.",
+      "docs": [
+        "docs/reference/device-images.md",
+        "docs/guide/camera.md#exposure-and-gain"
+      ]
+    },
+    {
+      "id": "devices-come-back-by-themselves",
+      "group": "connect",
+      "name": "Devices come back by themselves",
+      "benefit": "A cable that drops for a second does not end the session.",
+      "hook": "USB re-enumeration and Bluetooth loss are detected; devices are found again by serial number.",
+      "docs": [
+        "docs/guide/camera.md#reconnecting",
+        "docs/guide/troubleshooting.md"
+      ]
+    },
+    {
+      "id": "vendor-libraries-in-the-package",
+      "group": "connect",
+      "name": "Vendor libraries in the package",
+      "benefit": "Nothing else to install for a ZWO, Player One, ToupTek or QHY device.",
+      "hook": "Private copies beside the program, listed with checksums in a manifest.",
+      "docs": [
+        "docs/adr/0043-bundle-zwo-sdk-libraries.md",
+        "vendor/sdk-manifest.json"
+      ]
+    },
+    {
+      "id": "simulators-for-every-device",
+      "group": "connect",
+      "name": "Simulators for every device",
+      "benefit": "Try the whole program on a laptop before you buy anything.",
+      "hook": "Simulated Sun, Moon, planet, cooled colour camera, mount, focuser, wheel, rotator and cover.",
+      "docs": [
+        "docs/guide/getting-started.md#try-it-without-hardware",
+        "docs/reference/hardware.md#simulators"
+      ]
+    },
+    {
+      "id": "exposure-gain-offset-and-bit-depth",
+      "group": "camera",
+      "name": "Exposure, gain, offset and bit depth",
+      "benefit": "Set the picture with a slider or a typed number.",
+      "hook": "A logarithmic exposure slider, 8 or 16 bit.",
+      "docs": [
+        "docs/guide/camera.md#exposure-and-gain"
+      ]
+    },
+    {
+      "id": "a-histogram-you-can-trust",
+      "group": "camera",
+      "name": "A histogram you can trust",
+      "benefit": "See clipping before the picture shows it, per colour.",
+      "hook": "Each channel counted from its own photosites of the raw mosaic; a planet-only histogram with log counts.",
+      "docs": [
+        "docs/guide/camera.md#exposure-and-gain"
+      ]
+    },
+    {
+      "id": "frame-size-and-a-dragged-region",
+      "group": "camera",
+      "name": "Frame size and a dragged region",
+      "benefit": "Read less of the sensor for a much higher frame rate.",
+      "hook": "Presets or a box dragged on the picture, snapped to the camera's steps, with an aspect lock.",
+      "docs": [
+        "docs/guide/camera.md#frame-size"
+      ]
+    },
+    {
+      "id": "binning",
+      "group": "camera",
+      "name": "Binning",
+      "benefit": "More light per pixel for faint stars or a long focal length.",
+      "hook": "In the camera; the picture scale follows; a colour mosaic stays a mosaic where the camera allows.",
+      "docs": [
+        "docs/guide/camera.md#binning"
+      ]
+    },
+    {
+      "id": "video-and-still-modes",
+      "group": "camera",
+      "name": "Video and Still modes",
+      "benefit": "Short frames for the Sun, one long exposure for stars, from the same button.",
+      "hook": "Each mode keeps its own exposure and stretch per camera; Save writes a FITS with the plate solution.",
+      "docs": [
+        "docs/guide/camera.md#long-exposure"
+      ]
+    },
+    {
+      "id": "colour-cameras",
+      "group": "camera",
+      "name": "Colour cameras",
+      "benefit": "A colour live view while the recording stays raw.",
+      "hook": "Auto or manual white balance for display only; the Bayer pattern is in the file.",
+      "docs": [
+        "docs/guide/camera.md#colour-cameras"
+      ]
+    },
+    {
+      "id": "qhy-read-modes",
+      "group": "camera",
+      "name": "QHY read modes",
+      "benefit": "Choose the sensor mode by the maker's own name.",
+      "hook": "Remembered per camera; frame size and gain range follow.",
+      "docs": [
+        "docs/guide/camera.md#qhy-cameras-supported-untested"
+      ]
+    },
+    {
+      "id": "usb-link-check",
+      "group": "camera",
+      "name": "USB link check",
+      "benefit": "The app tells you when a camera sits on a slow port.",
+      "hook": "Reads the link speed; a note says Camera on USB 2.",
+      "docs": [
+        "docs/guide/camera.md#usb-link"
+      ]
+    },
+    {
+      "id": "picture-tools-that-never-touch-the-data",
+      "group": "camera",
+      "name": "Picture tools that never touch the data",
+      "benefit": "Zoom, stretch, tint and centring aids for your eyes only.",
+      "hook": "Brightness, contrast, gamma, auto-stretch, H-alpha tint and bullseye are display only.",
+      "docs": [
+        "docs/guide/screen.md#overlays"
+      ]
+    },
+    {
+      "id": "prominence-view",
+      "group": "camera",
+      "name": "Prominence view",
+      "benefit": "Black out the Sun's disc and set the exposure for the prominences.",
+      "hook": "A software coronagraph whose mask rides the Sun model, so it stays in place through cloud.",
+      "docs": [
+        "docs/guide/screen.md#prominence-view"
+      ],
+      "star": "The mask follows a tracked model of the Sun, not a fixed circle."
+    },
+    {
+      "id": "widgets-on-the-picture",
+      "group": "camera",
+      "name": "Widgets on the picture",
+      "benefit": "Frame rate, guiding graph, buffer and mount position where you look.",
+      "hook": "Draggable, one opacity slider, each shrinks to one line on a phone.",
+      "docs": [
+        "docs/guide/screen.md#overlays"
+      ]
+    },
+    {
+      "id": "focus-assist-for-the-sun",
+      "group": "focus",
+      "name": "Focus assist for the Sun",
+      "benefit": "A number and a graph that say sharper, softer or the same.",
+      "hook": "Scores surface detail inside the disc, leaves the limb out, and shows the seeing as an error band.",
+      "docs": [
+        "docs/guide/camera.md#focus-assist"
+      ]
+    },
+    {
+      "id": "focus-assist-for-planets",
+      "group": "focus",
+      "name": "Focus assist for planets",
+      "benefit": "The same help on a planet a few tens of pixels wide.",
+      "hook": "Scores limb, bands and ring edges, divided by brightness so exposure does not change it.",
+      "docs": [
+        "docs/guide/camera.md#focus-assist"
+      ]
+    },
+    {
+      "id": "focuser-control-with-a-saved-position",
+      "group": "focus",
+      "name": "Focuser control with a saved position",
+      "benefit": "Go back to focus for each telescope in one tap.",
+      "hook": "Position per optical setup; no move while a recording runs, on the screen and in the server.",
+      "docs": [
+        "docs/guide/camera.md#focuser-zwo-eaf-gemini-eaf-qhy-q-focuser",
+        "docs/adr/0025-focuser-and-the-focus-tab.md"
+      ]
+    },
+    {
+      "id": "autofocus",
+      "group": "focus",
+      "name": "Autofocus",
+      "benefit": "Let the app find focus in about a minute.",
+      "hook": "A nine-point sweep, a peak fit, arrival from below against backlash, and a finer pass.",
+      "docs": [
+        "docs/guide/camera.md#focuser-zwo-eaf-gemini-eaf-qhy-q-focuser"
+      ]
+    },
+    {
+      "id": "go-to-the-sun-the-moon-and-three-planets",
+      "group": "aim",
+      "name": "Go to the Sun, the Moon and three planets",
+      "benefit": "One button puts the target near the frame and starts tracking at the right rate.",
+      "hook": "Positions computed on the box from your site and clock; solar, lunar or sidereal rate set on arrival.",
+      "docs": [
+        "docs/guide/aim.md#go-to-sun"
+      ]
+    },
+    {
+      "id": "a-go-to-that-looks-twice",
+      "group": "aim",
+      "name": "A Go to that looks twice",
+      "benefit": "The Moon has moved during the slew; the app corrects for it.",
+      "hook": "After the slew the residual is read and the Go to resent when over 15 arcseconds.",
+      "docs": [
+        "docs/guide/aim.md#go-to-the-moon-or-a-planet-looks-twice"
+      ]
+    },
+    {
+      "id": "sync-to-what-is-in-view",
+      "group": "aim",
+      "name": "Sync to what is in view",
+      "benefit": "Tell the mount it is on the Sun, the Moon or a planet and later Go to's land closer.",
+      "hook": "On a ZWO mount the object may be off-centre: the guiding calibration gives the correction.",
+      "docs": [
+        "docs/guide/aim.md#sync-the-mount-to-what-is-in-view"
+      ]
+    },
+    {
+      "id": "a-pointing-offset-learned-by-daylight",
+      "group": "aim",
+      "name": "A pointing offset learned by daylight",
+      "benefit": "The first Go to of the morning and the flip land where the Sun really is.",
+      "hook": "Mount coordinates minus the true position of a centred Sun, kept per side of the pier.",
+      "docs": [
+        "docs/guide/aim.md#the-mounts-pointing-offset",
+        "docs/adr/0047-learn-the-mounts-pointing-offset-per-pier-side.md"
+      ],
+      "star": "Corrects pointing in daytime, where there are no stars to plate solve."
+    },
+    {
+      "id": "plate-solving",
+      "group": "aim",
+      "name": "Plate solving",
+      "benefit": "Find where the telescope really points from the stars in one picture.",
+      "hook": "astrometry.net with the scale from your optics, then the whole sky; its own star finder skips hot pixels.",
+      "docs": [
+        "docs/guide/plate-solving.md"
+      ]
+    },
+    {
+      "id": "star-index-download-sized-for-you",
+      "group": "aim",
+      "name": "Star index download, sized for you",
+      "benefit": "Give a focal length and a storage limit; the files arrive in the background.",
+      "hook": "Resumes after a lost network or restart and pauses while a recording runs.",
+      "docs": [
+        "docs/guide/plate-solving.md#choose-how-much-to-install"
+      ]
+    },
+    {
+      "id": "slew-pad",
+      "group": "aim",
+      "name": "Slew pad",
+      "benefit": "Move the mount with a thumb, or the arrow keys.",
+      "hook": "Speeds come from the mount's driver; a floating card on every tab.",
+      "docs": [
+        "docs/guide/aim.md#move-by-hand"
+      ]
+    },
+    {
+      "id": "home-and-search-home",
+      "group": "aim",
+      "name": "Home and Search home",
+      "benefit": "Put the mount away with one button.",
+      "hook": "Send home on every mount; the iOptron home-sensor search where the mount has it.",
+      "docs": [
+        "docs/guide/aim.md#the-moon-and-the-bright-planets"
+      ]
+    },
+    {
+      "id": "go-to-card",
+      "group": "aim",
+      "name": "Go to card",
+      "benefit": "Watch a slew with the distance left and a wide STOP.",
+      "hook": "From, Now, To and Left from the mount's own reading.",
+      "docs": [
+        "docs/guide/aim.md#watching-a-go-to"
+      ]
+    },
+    {
+      "id": "automatic-meridian-flip",
+      "group": "aim",
+      "name": "Automatic meridian flip",
+      "benefit": "The session carries on across the meridian without you.",
+      "hook": "Pauses the recording, flips, brings the target back to its framing, turns the calibration over, resumes.",
+      "docs": [
+        "docs/guide/aim.md#meridian-flip"
+      ],
+      "star": "A flip for a target with no stars: it re-centres on the disc, not on a plate solve."
+    },
+    {
+      "id": "a-flip-that-searches-for-the-sun",
+      "group": "aim",
+      "name": "A flip that searches for the Sun",
+      "benefit": "If the Sun is not in view after the flip, the app looks for it.",
+      "hook": "Steps round the aim, nearest first, out to 1.8 degrees; STOP ends it; the miss is learned.",
+      "docs": [
+        "docs/guide/aim.md#meridian-flip"
+      ]
+    },
+    {
+      "id": "flip-timeline",
+      "group": "aim",
+      "name": "Flip timeline",
+      "benefit": "Six dots over the picture say what the flip is doing and what comes next.",
+      "hook": "Planned and actual times per step; a ring marks the old framing after a failed flip.",
+      "docs": [
+        "docs/guide/aim.md#meridian-flip"
+      ]
+    },
+    {
+      "id": "one-orientation-across-a-flip",
+      "group": "aim",
+      "name": "One orientation across a flip",
+      "benefit": "Frames after the flip are turned back, so a time-lapse lines up.",
+      "hook": "A lossless 180 degree pixel reversal before the disk; the Bayer pattern and headers follow.",
+      "docs": [
+        "docs/adr/0048-turn-recordings-over-after-a-flip.md",
+        "docs/guide/aim.md#meridian-flip"
+      ]
+    },
+    {
+      "id": "mount-position-and-time-to-the-meridian",
+      "group": "aim",
+      "name": "Mount position and time to the meridian",
+      "benefit": "Always know when the flip is coming.",
+      "hook": "A widget from the mount's own coordinates; it changes colour inside ten minutes.",
+      "docs": [
+        "docs/guide/aim.md#where-the-mount-points"
+      ]
+    },
+    {
+      "id": "tracking-rates",
+      "group": "aim",
+      "name": "Tracking rates",
+      "benefit": "Solar, lunar or star rate, shown as the mount holds it.",
+      "hook": "Read back on ZWO and iOptron; remembered for mounts that cannot say.",
+      "docs": [
+        "docs/guide/aim.md#the-tracking-rate-after-a-restart"
+      ]
+    },
+    {
+      "id": "optical-setups",
+      "group": "aim",
+      "name": "Optical setups",
+      "benefit": "Change telescope in one step: optics, target, flat and dark together.",
+      "hook": "Named setups carry focal length, Barlow, pixel size, binning, profile and calibration.",
+      "docs": [
+        "docs/guide/more.md#optical-setup-your-telescopes"
+      ]
+    },
+    {
+      "id": "your-real-focal-length-measured",
+      "group": "aim",
+      "name": "Your real focal length, measured",
+      "benefit": "The app tells you what your Barlow really gives.",
+      "hook": "From the Sun's fitted radius or a plate solve; Use measured applies it.",
+      "docs": [
+        "docs/reference/tracking-and-guiding.md#what-magnification-does-my-barlow-or-reducer-really-give"
+      ],
+      "star": "It measures the optical train from the picture and offers the correction."
+    },
+    {
+      "id": "sampling-report",
+      "group": "aim",
+      "name": "Sampling report",
+      "benefit": "Plain words on whether your camera suits your telescope tonight.",
+      "hook": "Pixels across the smallest detail from diffraction and the seeing you choose.",
+      "docs": [
+        "docs/guide/more.md#sampling-report"
+      ]
+    },
+    {
+      "id": "profiles-for-what-you-image",
+      "group": "aim",
+      "name": "Profiles for what you image",
+      "benefit": "The words and the tools fit the Sun, the Moon or a planet.",
+      "hook": "Sun white light, Sun H-alpha, Moon, Planet, Other; what does not apply is greyed with its reason, never hidden.",
+      "docs": [
+        "docs/guide/profiles.md",
+        "docs/adr/0021-use-profiles.md"
+      ]
+    },
+    {
+      "id": "the-disc-is-the-guide-star",
+      "group": "track",
+      "name": "The disc is the guide star",
+      "benefit": "The mount is held on the Sun itself: whole, in part, or on a sunspot.",
+      "hook": "A circle fitted to the visible limb with the radius known from your optics; or block matching on a feature.",
+      "docs": [
+        "docs/guide/track.md",
+        "docs/reference/tracking-and-guiding.md",
+        "docs/adr/0013-partial-disc-first-tracking-and-optics.md"
+      ],
+      "star": "It holds a Sun larger than the frame from its edge, on a headless box, with no star in sight."
+    },
+    {
+      "id": "one-model-of-where-the-sun-is",
+      "group": "track",
+      "name": "One model of where the Sun is",
+      "benefit": "The outline, the mask and the guider always agree.",
+      "hook": "One smoothed centre, radius and drift; measurements that jump are set aside until they agree with each other.",
+      "docs": [
+        "docs/reference/tracking-and-guiding.md#one-model-of-where-the-sun-is",
+        "crates/server/src/sunmodel.rs"
+      ],
+      "star": "A single gated estimator feeds everything that moves the mount or draws on the picture."
+    },
+    {
+      "id": "detection-that-ignores-shadows",
+      "group": "track",
+      "name": "Detection that ignores shadows",
+      "benefit": "A tree branch or thin cloud does not send the mount away.",
+      "hook": "Otsu threshold on a log histogram after black-level removal; limb points filtered by RANSAC.",
+      "docs": [
+        "docs/reference/tracking-and-guiding.md#one-model-of-where-the-sun-is"
+      ],
+      "star": "Built from a field day where the light fell a hundredfold in seconds."
+    },
+    {
+      "id": "it-carries-on-when-the-sun-is-hidden",
+      "group": "track",
+      "name": "It carries on when the Sun is hidden",
+      "benefit": "Cloud passes and the framing is still there afterwards.",
+      "hook": "The guider learns the mount's drift and dead-reckons on it; the outline and mask follow the same estimate.",
+      "docs": [
+        "docs/guide/track.md#if-it-loses-the-sun",
+        "docs/reference/tracking-and-guiding.md#guiding"
+      ],
+      "star": "Guiding continues with nothing to measure, on a drift it learned itself."
+    },
+    {
+      "id": "a-darkness-guard",
+      "group": "track",
+      "name": "A darkness guard",
+      "benefit": "A picture that goes dark is treated as lost at once, not measured.",
+      "hook": "Under a quarter of the usual light nothing feeds the model.",
+      "docs": [
+        "docs/guide/track.md#if-it-loses-the-sun"
+      ]
+    },
+    {
+      "id": "calibration-in-one-press",
+      "group": "track",
+      "name": "Calibration in one press",
+      "benefit": "The app learns which way each axis moves the picture, then puts the target back.",
+      "hook": "Moves sized to the field; refused when the target did not come back; ends by itself when the target is lost.",
+      "docs": [
+        "docs/guide/track.md#calibrate"
+      ]
+    },
+    {
+      "id": "a-calibration-that-knows-its-side-of-the-pier",
+      "group": "track",
+      "name": "A calibration that knows its side of the pier",
+      "benefit": "After a flip or a restart guiding works without calibrating again.",
+      "hook": "Saved with the side from the hour angle; a flip stores the turned-over one.",
+      "docs": [
+        "docs/adr/0037-guiding-calibration-keeps-its-pier-side.md",
+        "docs/guide/track.md#calibrate"
+      ]
+    },
+    {
+      "id": "a-guider-for-drift-not-for-seeing",
+      "group": "track",
+      "name": "A guider for drift, not for seeing",
+      "benefit": "Few, gentle corrections that do not shake the picture.",
+      "hook": "A 10 s average, a dead band, short pulses and feed-forward of the learned drift.",
+      "docs": [
+        "docs/reference/tracking-and-guiding.md#guiding",
+        "docs/adr/0008-solar-tracking-and-guiding.md"
+      ]
+    },
+    {
+      "id": "a-guider-that-protects-itself",
+      "group": "track",
+      "name": "A guider that protects itself",
+      "benefit": "It stops when its corrections make things worse, and speeds up when they are too weak.",
+      "hook": "A divergence rule; pulse speed raised when pulses saturate, lowered again later.",
+      "docs": [
+        "docs/guide/track.md#hold-position",
+        "docs/adr/0049-the-guider-raises-its-own-pulse-speed-when-pulses-saturate.md"
+      ]
+    },
+    {
+      "id": "corrections-between-bursts",
+      "group": "track",
+      "name": "Corrections between bursts",
+      "benefit": "No guide pulse lands in the middle of your frames.",
+      "hook": "The correction is held while frames are captured and sent, sized for that moment, in the gap.",
+      "docs": [
+        "docs/guide/track.md#hold-position"
+      ]
+    },
+    {
+      "id": "planet-tracking-and-guiding",
+      "group": "track",
+      "name": "Planet tracking and guiding",
+      "benefit": "A planet stays in a small region of interest.",
+      "hook": "Centroid of the brightest small disc, searched near its last place; an integral term for steady drift.",
+      "docs": [
+        "docs/guide/profiles.md#tracking-a-planet",
+        "docs/guide/track.md#planets"
+      ]
+    },
+    {
+      "id": "moon-tracking",
+      "group": "track",
+      "name": "Moon tracking",
+      "benefit": "Follow the Moon at its own rate, by day too.",
+      "hook": "A limb fit with the Moon's size from its distance; a daylight Moon detector.",
+      "docs": [
+        "docs/guide/profiles.md#the-moon-with-a-phase"
+      ]
+    },
+    {
+      "id": "guiding-that-understands-lanes",
+      "group": "track",
+      "name": "Guiding that understands lanes",
+      "benefit": "Long and short exposures alternate and the guider still judges the Sun.",
+      "hook": "Only the shortest unmasked lane is measured; one judgement per burst.",
+      "docs": [
+        "docs/reference/tracking-and-guiding.md#guiding"
+      ]
+    },
+    {
+      "id": "holding-with-a-number",
+      "group": "track",
+      "name": "Holding, with a number",
+      "benefit": "One steady green check and the error in pixels.",
+      "hook": "A warning only for a real condition, judged against the target's own size.",
+      "docs": [
+        "docs/guide/track.md#hold-position"
+      ]
+    },
+    {
+      "id": "tracking-starts-again-by-itself",
+      "group": "track",
+      "name": "Tracking starts again by itself",
+      "benefit": "After a camera drop or an update, tracking and guiding come back.",
+      "hook": "The engine restores what was running once the devices are back.",
+      "docs": [
+        "docs/guide/updating.md#tracking-and-guiding-after-an-update-or-a-restart"
+      ]
+    },
+    {
+      "id": "raw-recordings",
+      "group": "capture",
+      "name": "Raw recordings",
+      "benefit": "Files your own stacker opens, exactly as the sensor gave them.",
+      "hook": "SER, FITS or PNG; debayer, stretch and masks are display only.",
+      "docs": [
+        "docs/reference/capture-formats.md",
+        "docs/reference/file-formats.md"
+      ]
+    },
+    {
+      "id": "a-ram-buffer-in-front-of-the-drive",
+      "group": "capture",
+      "name": "A RAM buffer in front of the drive",
+      "benefit": "A fast camera is not slowed by a slow stick.",
+      "hook": "A ring in shared memory with a write-behind writer; choose never lose frames or keep camera speed.",
+      "docs": [
+        "docs/adr/0012-burst-capture-and-ram-buffer.md",
+        "docs/adr/0019-shared-frame-ring.md"
+      ]
+    },
+    {
+      "id": "bursts-on-a-schedule",
+      "group": "capture",
+      "name": "Bursts on a schedule",
+      "benefit": "Say 100 frames every 30 seconds and leave it.",
+      "hook": "Start-to-start timing, a repeat count, an estimated end time.",
+      "docs": [
+        "docs/guide/record.md#what-to-record"
+      ]
+    },
+    {
+      "id": "a-sequence-that-carries-on-by-itself",
+      "group": "capture",
+      "name": "A sequence that carries on by itself",
+      "benefit": "A camera drop or an update does not end a day of bursts.",
+      "hook": "The plan is kept on the box's own disk; numbering continues; a Stop by you is never resumed.",
+      "docs": [
+        "docs/guide/record.md#a-sequence-that-carries-on-by-itself",
+        "docs/adr/0034-persistent-sequences.md"
+      ],
+      "star": "The recording plan survives a crash, a restart and a lost camera."
+    },
+    {
+      "id": "disc-and-prominences-in-one-recording",
+      "group": "capture",
+      "name": "Disc and prominences in one recording",
+      "benefit": "Two exposures alternate, so one session gives both.",
+      "hook": "Raw lanes; the Sun's position is saved with every prominence frame and the black disc is drawn after stacking.",
+      "docs": [
+        "docs/guide/record.md#what-to-record",
+        "docs/guide/stacking.md#prominence-stacks-and-the-black-disc"
+      ],
+      "star": "A coronagraph lane kept raw, with the mask applied once on the stack."
+    },
+    {
+      "id": "hdr-lanes",
+      "group": "capture",
+      "name": "HDR lanes",
+      "benefit": "Up to six exposures cycled for an eclipse or the Moon.",
+      "hook": "Each lane has its exposure, gain, frame count and filter; presets for the phases of an eclipse.",
+      "docs": [
+        "docs/guide/record.md#what-to-record",
+        "docs/reference/capture-formats.md#hdr-bracketing-lanes"
+      ]
+    },
+    {
+      "id": "prominence-pair",
+      "group": "capture",
+      "name": "Prominence pair",
+      "benefit": "A quick look: disc, long exposure and their composite.",
+      "hook": "Three PNG files from one press.",
+      "docs": [
+        "docs/guide/record.md#what-to-record"
+      ]
+    },
+    {
+      "id": "a-filter-per-recording-and-per-lane",
+      "group": "capture",
+      "name": "A filter per recording and per lane",
+      "benefit": "The wheel turns itself between lanes.",
+      "hook": "Read back before the first frame; in the name, the FITS header and the calibration key.",
+      "docs": [
+        "docs/guide/record.md#filters",
+        "docs/adr/0042-filter-per-recording-and-per-lane-and-flats-by-filter.md"
+      ]
+    },
+    {
+      "id": "start-pause-and-stop-from-any-tab",
+      "group": "capture",
+      "name": "Start, pause and stop from any tab",
+      "benefit": "The record control is always under the picture.",
+      "hook": "A ring shows the share of the plan done; Stop asks first; the bar says what it is still writing.",
+      "docs": [
+        "docs/guide/record.md#the-recording-bar"
+      ]
+    },
+    {
+      "id": "an-unattended-finish",
+      "group": "capture",
+      "name": "An unattended finish",
+      "benefit": "Go to bed: the mount goes home and the computer powers off.",
+      "hook": "Armed for one recording only; cooler off, mount home, a 60 s countdown; never after a Stop or a failure.",
+      "docs": [
+        "docs/guide/record.md#power-off-the-pi-when-the-recording-finishes"
+      ]
+    },
+    {
+      "id": "keep-the-video-the-stack-or-both",
+      "group": "capture",
+      "name": "Keep the video, the stack, or both",
+      "benefit": "A night of bursts need not fill the drive.",
+      "hook": "Four modes; a stack made from the frames in memory is about a hundred times smaller than the video.",
+      "docs": [
+        "docs/guide/recording-modes.md"
+      ],
+      "star": "Each burst can be stacked from memory, so the video never has to reach the disk."
+    },
+    {
+      "id": "guided-flats-flat-darks-and-darks",
+      "group": "capture",
+      "name": "Guided flats, flat darks and darks",
+      "benefit": "Three steps and the flat is on the live view.",
+      "hook": "Automatic exposure to a target level; flat darks for dim diffusers.",
+      "docs": [
+        "docs/guide/camera.md#flats"
+      ],
+      "when": {
+        "0.26": {
+          "benefit": "A line of three boxes, in the order you do them: flat, flat dark, dark. Each says what to do with your hands, then shows its level and progress.",
+          "hook": "A master that no longer fits says what differs and offers one tap to set the gain back; only the 32-bit master is kept.",
+          "docs": [
+            "docs/guide/record.md#darks-and-flats",
+            "docs/guide/camera.md#flats"
+          ]
+        }
+      }
+    },
+    {
+      "id": "a-calibration-library-that-picks-for-you",
+      "group": "capture",
+      "name": "A calibration library that picks for you",
+      "benefit": "The right dark and flat are applied, and the app says which and why.",
+      "hook": "Float masters only, matched on exposure, gain, offset, temperature and filter.",
+      "docs": [
+        "docs/adr/0033-keep-only-the-master-of-flats-and-darks.md",
+        "docs/guide/camera.md#only-the-master-is-kept"
+      ]
+    },
+    {
+      "id": "folders-that-explain-themselves",
+      "group": "capture",
+      "name": "Folders that explain themselves",
+      "benefit": "A folder copied to a laptop says what it holds.",
+      "hook": "date/target_camera_setup, and a catalog.json naming the dark and flat of every recording.",
+      "docs": [
+        "docs/adr/0024-file-layout-and-calibration-catalog.md",
+        "docs/reference/capture-formats.md#catalogjson"
+      ]
+    },
+    {
+      "id": "local-time-outside-utc-inside",
+      "group": "capture",
+      "name": "Local time outside, UTC inside",
+      "benefit": "An evening session stays in one folder.",
+      "hook": "Names in the box's local time; every timestamp inside a file is UTC.",
+      "docs": [
+        "docs/adr/0031-name-files-in-local-time.md"
+      ]
+    },
+    {
+      "id": "drive-safety",
+      "group": "capture",
+      "name": "Drive safety",
+      "benefit": "A pulled drive is never silently replaced by the SD card.",
+      "hook": "Drives known by filesystem UUID, 4 GB split on FAT32, a reserve on internal storage, safe eject.",
+      "docs": [
+        "docs/guide/settings.md#storage",
+        "docs/adr/0011-storage-selection-and-safety.md",
+        "docs/adr/0018-storage-by-uuid.md"
+      ]
+    },
+    {
+      "id": "will-the-drive-keep-up",
+      "group": "capture",
+      "name": "Will the drive keep up?",
+      "benefit": "You are told before you start, not after frames are lost.",
+      "hook": "The plan line compares the burst with the buffer and the drive's link speed.",
+      "docs": [
+        "docs/guide/record.md#format"
+      ]
+    },
+    {
+      "id": "files-from-the-phone",
+      "group": "capture",
+      "name": "Files, from the phone",
+      "benefit": "Look at stacks, check recordings and download a folder.",
+      "hook": "Thumbnails, a check that flags mostly dark and incomplete, a streamed .tar, search.",
+      "docs": [
+        "docs/guide/record.md#files-file-manager"
+      ]
+    },
+    {
+      "id": "headers-that-tell-the-story",
+      "group": "capture",
+      "name": "Headers that tell the story",
+      "benefit": "Each file knows its target, filter, temperature and angle.",
+      "hook": "FITS cards and a notes file beside every recording; WCS on a solved still.",
+      "docs": [
+        "docs/reference/file-formats.md"
+      ]
+    },
+    {
+      "id": "a-stacker-beside-the-recorder",
+      "group": "stacking",
+      "name": "A stacker beside the recorder",
+      "benefit": "Sharp stills appear while you keep recording.",
+      "hook": "A separate low-priority process on its own cores that reads the frame ring without a copy and restarts itself.",
+      "docs": [
+        "docs/guide/stacking.md",
+        "docs/adr/0019-shared-frame-ring.md"
+      ],
+      "star": "Lucky-imaging stacks made on the telescope computer during the session."
+    },
+    {
+      "id": "multi-point-alignment",
+      "group": "stacking",
+      "name": "Multi-point alignment",
+      "benefit": "Detail stays crisp across the whole disc.",
+      "hook": "A shift per patch as well as per frame; each patch keeps its own best frames; 32-bit float FITS.",
+      "docs": [
+        "docs/guide/stacking.md#what-it-does"
+      ]
+    },
+    {
+      "id": "dark-and-flat-applied-by-the-catalogue",
+      "group": "stacking",
+      "name": "Dark and flat applied by the catalogue",
+      "benefit": "Calibrated stacks with nothing to set.",
+      "hook": "The recorder's choice per burst is read from catalog.json; the manifest says what was used.",
+      "docs": [
+        "docs/guide/more.md#stacking"
+      ]
+    },
+    {
+      "id": "colour-stacked-as-three-planes",
+      "group": "stacking",
+      "name": "Colour stacked as three planes",
+      "benefit": "A colour camera gives a colour stack.",
+      "hook": "Calibrated on the mosaic, flat per photosite position, aligned on 2x2 means, only kept frames debayered.",
+      "docs": [
+        "docs/adr/0041-stack-colour-recordings-as-three-planes.md",
+        "docs/guide/stacking.md#colour-cameras"
+      ]
+    },
+    {
+      "id": "stacks-graded-against-their-folder",
+      "group": "stacking",
+      "name": "Stacks graded against their folder",
+      "benefit": "The dark, soft and patchy stacks of a day are found for you.",
+      "hook": "Level, sharpness, noise and patchiness measured once and compared with the folder's own median.",
+      "docs": [
+        "docs/adr/0036-grade-stacks-against-their-folder.md",
+        "docs/guide/stacking.md#why-a-stack-can-be-dark-and-what-the-grade-means"
+      ],
+      "star": "It judges a stack against its neighbours of the same day, not a fixed number."
+    },
+    {
+      "id": "the-seeing-of-each-burst",
+      "group": "stacking",
+      "name": "The seeing of each burst",
+      "benefit": "See which minutes of the day were the sharp ones.",
+      "hook": "A seeing score, frames good and wobble per burst; Stack the best N ranks their frames as one list.",
+      "docs": [
+        "docs/adr/0050-seeing-per-burst-and-stacking-the-best-bursts.md",
+        "docs/guide/stacking.md#seeing-which-bursts-were-the-best-and-stacking-the-best-ones-together"
+      ],
+      "star": "A day of bursts ranked by seeing, and the best of them stacked together."
+    },
+    {
+      "id": "no-quilt",
+      "group": "stacking",
+      "name": "No quilt",
+      "benefit": "Uneven light during a burst does not leave squares in the stack.",
+      "hook": "Each tile is brought to the light the kept frames had there; what is left is measured.",
+      "docs": [
+        "docs/guide/stacking.md#a-patchy-stack-squares-and-a-band-of-different-brightness"
+      ]
+    },
+    {
+      "id": "re-stack-and-the-command-line",
+      "group": "stacking",
+      "name": "Re-stack and the command line",
+      "benefit": "Change a setting and make a stack again.",
+      "hook": "skyctl-stack with measure, seeing and combine subcommands.",
+      "docs": [
+        "docs/guide/stacking.md#running-it-by-hand"
+      ]
+    },
+    {
+      "id": "a-stacker-that-stays-inside-its-memory",
+      "group": "stacking",
+      "name": "A stacker that stays inside its memory",
+      "benefit": "Stacking never takes the machine from the recorder.",
+      "hook": "The buffer is sized once per sequence and the stacker's memory is bounded.",
+      "docs": [
+        "docs/adr/0035-size-the-buffer-once-and-bound-the-stacker.md"
+      ]
+    },
+    {
+      "id": "the-next-eclipse-at-your-site",
+      "group": "eclipse",
+      "name": "The next eclipse at your site",
+      "benefit": "Contact times for where you stand, good to about 3 seconds.",
+      "hook": "The Sun from VSOP87 and the Moon from ELP2000-82B, checked against JPL DE440 and NASA's tables.",
+      "docs": [
+        "docs/reference/eclipse-accuracy.md",
+        "docs/adr/0058-the-sun-from-vsop87-and-the-moon-from-elp2000-82b.md"
+      ],
+      "star": "An ephemeris of this accuracy inside the capture program, with its accuracy table published."
+    },
+    {
+      "id": "eclipse-checklist",
+      "group": "eclipse",
+      "name": "Eclipse checklist",
+      "benefit": "What the app has checked, and what only you can tick.",
+      "hook": "Site, clock, profile, setup, Hold position and trace checked by the app.",
+      "docs": [
+        "docs/guide/more.md#eclipse"
+      ]
+    },
+    {
+      "id": "rehearse-an-eclipse",
+      "group": "eclipse",
+      "name": "Rehearse an eclipse",
+      "benefit": "Practise totality on the kitchen table, at up to 60 times the speed.",
+      "hook": "A simulated Moon with a rough edge through the real tracker and guider: Baily's beads and the diamond ring.",
+      "docs": [
+        "docs/guide/more.md#eclipse"
+      ],
+      "star": "The day can be rehearsed end to end through the real tracker."
+    },
+    {
+      "id": "eclipse-mode",
+      "group": "eclipse",
+      "name": "Eclipse mode",
+      "benefit": "The Sun is still found with the Moon across it.",
+      "hook": "The Sun's own edge is fitted, the Moon drawn, and its place carried on through totality.",
+      "docs": [
+        "docs/adr/0026-eclipse-mode-and-the-trace.md",
+        "docs/reference/tracking-and-guiding.md#eclipses-and-the-moon-by-day"
+      ]
+    },
+    {
+      "id": "a-chip-that-says-what-it-believes",
+      "group": "eclipse",
+      "name": "A chip that says what it believes",
+      "benefit": "You see why the app thinks there is an eclipse.",
+      "hook": "The ephemeris and the measurement side by side, with a warning when they disagree.",
+      "docs": [
+        "docs/guide/more.md#eclipse"
+      ]
+    },
+    {
+      "id": "a-trace-for-afterwards",
+      "group": "eclipse",
+      "name": "A trace for afterwards",
+      "benefit": "Whatever happens on the day, there is a record of what the software saw.",
+      "hook": "A line a second and key frames at the contacts, started by itself.",
+      "docs": [
+        "docs/reference/debugging.md#an-eclipse-post-mortem"
+      ]
+    },
+    {
+      "id": "one-engine-owns-the-hardware",
+      "group": "safety",
+      "name": "One engine owns the hardware",
+      "benefit": "Two phones cannot fight over the mount.",
+      "hook": "A single engine thread holds the camera and mount; every request is a command to it.",
+      "docs": [
+        "docs/adr/0004-engine-actor-and-transport.md",
+        "docs/project/architecture.md"
+      ]
+    },
+    {
+      "id": "a-dead-man-lease-on-the-slew-pad",
+      "group": "safety",
+      "name": "A dead-man lease on the slew pad",
+      "benefit": "Lose the Wi-Fi with a finger on the pad and the mount stops within about a second.",
+      "hook": "A held move must be renewed by the page; the box stops the axis when the lease runs out.",
+      "docs": [
+        "docs/guide/screen.md#the-status-bar",
+        "docs/adr/0057-the-box-never-depends-on-a-connected-client.md"
+      ],
+      "star": "The box, not the page, ends a held move."
+    },
+    {
+      "id": "stops-that-are-confirmed",
+      "group": "safety",
+      "name": "Stops that are confirmed",
+      "benefit": "When you press STOP the app checks that the mount stopped.",
+      "hook": "Our own stop is verified and resent; a mount moved by a hand controller is never fought.",
+      "docs": [
+        "docs/adr/0030-confirm-our-own-stops-never-interfere.md"
+      ]
+    },
+    {
+      "id": "a-stuck-device-cannot-freeze-the-app",
+      "group": "safety",
+      "name": "A stuck device cannot freeze the app",
+      "benefit": "A pulled adapter is reported and reconnected.",
+      "hook": "No device call without a deadline; a stalled engine says so on the screen.",
+      "docs": [
+        "docs/adr/0052-no-device-call-may-block-the-engine-without-a-deadline.md"
+      ]
+    },
+    {
+      "id": "the-box-never-depends-on-the-page",
+      "group": "safety",
+      "name": "The box never depends on the page",
+      "benefit": "A bad link cannot send a Go to twice.",
+      "hook": "Idempotency keys on every press, a keep-alive, a 20 s give-up.",
+      "docs": [
+        "docs/adr/0057-the-box-never-depends-on-a-connected-client.md"
+      ]
+    },
+    {
+      "id": "while-you-were-away",
+      "group": "safety",
+      "name": "While you were away",
+      "benefit": "Come back to the page and read what happened meanwhile.",
+      "hook": "An event journal with a position that a client catches up from.",
+      "docs": [
+        "docs/adr/0054-an-event-journal-with-a-position-so-a-client-that-was-away-can-catch-up.md"
+      ]
+    },
+    {
+      "id": "refusals-that-protect-a-recording",
+      "group": "safety",
+      "name": "Refusals that protect a recording",
+      "benefit": "Nothing moves the focuser, the wheel or the rotator under your frames.",
+      "hook": "Refused in the server for every caller, and greyed with the reason on the screen.",
+      "docs": [
+        "docs/guide/camera.md",
+        "docs/reference/agents.md#what-this-is-not"
+      ]
+    },
+    {
+      "id": "usb-trouble-reported-when-seen",
+      "group": "safety",
+      "name": "USB trouble, reported when seen",
+      "benefit": "A camera that dropped twice in the hour is said in plain words.",
+      "hook": "Only trouble the app saw; link speeds and the Pi's current limit shown.",
+      "docs": [
+        "docs/guide/troubleshooting.md#the-camera-or-the-drive-keeps-dropping-off"
+      ]
+    },
+    {
+      "id": "power-watch",
+      "group": "safety",
+      "name": "Power watch",
+      "benefit": "A weak supply or an emptying battery does not cost the recording.",
+      "hook": "Under-voltage noted in every recording; stop and save at a battery level; keep awake while recording.",
+      "docs": [
+        "docs/guide/settings.md#power-and-computer"
+      ]
+    },
+    {
+      "id": "one-status-bar",
+      "group": "safety",
+      "name": "One status bar",
+      "benefit": "Warnings never move the buttons.",
+      "hook": "Worst message first, each with its action, each dismissable.",
+      "docs": [
+        "docs/guide/screen.md#the-status-bar",
+        "docs/adr/0032-messages-in-the-status-bar-live-state-on-the-bar.md"
+      ]
+    },
+    {
+      "id": "session-log-and-replay",
+      "group": "safety",
+      "name": "Session log and replay",
+      "benefit": "A bad session becomes a test.",
+      "hook": "An opt-in log of what the tracker and guider saw, replayed against the detector.",
+      "docs": [
+        "docs/guide/settings.md#session-log",
+        "docs/reference/debugging.md"
+      ]
+    },
+    {
+      "id": "one-diagnostics-file",
+      "group": "safety",
+      "name": "One diagnostics file",
+      "benefit": "Two minutes, one file, and we can see what your computer sees.",
+      "hook": "USB tree, kernel messages, a camera self-test in a separate program, a crash recorder; site, passwords and serial numbers removed.",
+      "docs": [
+        "docs/guide/sending-diagnostics.md"
+      ]
+    },
+    {
+      "id": "every-mount-command-on-record",
+      "group": "safety",
+      "name": "Every mount command on record",
+      "benefit": "When a mount does something odd, the exchange is there to read.",
+      "hook": "Each command and reply with its time, over HTTP.",
+      "docs": [
+        "docs/reference/debugging.md"
+      ]
+    },
+    {
+      "id": "your-phone-is-the-control-panel",
+      "group": "remote",
+      "name": "Your phone is the control panel",
+      "benefit": "Stand at the telescope; no laptop, no table.",
+      "hook": "A web page from the box; phone, tablet and desktop layouts; installs to the Home Screen.",
+      "docs": [
+        "docs/guide/phone-setup.md",
+        "docs/guide/screen.md"
+      ],
+      "star": "A headless solar and planetary recorder run from a browser."
+    },
+    {
+      "id": "a-first-run-setup-on-your-phone",
+      "group": "remote",
+      "name": "A first-run setup on your phone",
+      "needs": "0.26",
+      "benefit": "Open the box on your phone and a short sheet asks a few things: name it, check the time, say where you are. About two minutes, every step can be skipped.",
+      "hook": "Where the setup stands is kept on the box, so closing the page or switching phones picks up at the same step.",
+      "docs": [
+        "docs/guide/first-run.md",
+        "docs/adr/0060-a-box-has-a-name-and-a-first-run-setup-kept-on-the-box.md"
+      ],
+      "star": "A setup sheet that asks a few questions on first run, then a guided tour."
+    },
+    {
+      "id": "a-box-with-a-name",
+      "group": "remote",
+      "name": "A box with a name",
+      "needs": "0.26",
+      "benefit": "Type http://garden-scope.local, with no port number to remember. Two boxes on one network can tell each other apart.",
+      "hook": "The page answers on port 80 and on 8080; the box can take a unique network name, but only if you agree.",
+      "docs": [
+        "docs/guide/phone-setup.md",
+        "docs/adr/0063-the-box-answers-on-port-80-and-8080-and-has-a-unique-host-name.md"
+      ]
+    },
+    {
+      "id": "time-and-place-from-your-phone",
+      "group": "remote",
+      "name": "Time and place from your phone",
+      "needs": "0.26",
+      "benefit": "The box takes its time zone and, when its clock is wrong, its time from the phone, and your location from the phone too, or you type it.",
+      "hook": "The phone location goes through a small page on the project site and back; it needs the internet for a moment, and nothing is stored until you press Use this site.",
+      "docs": [
+        "docs/guide/first-run.md",
+        "docs/guide/settings.md",
+        "docs/adr/0062-the-location-hop.md"
+      ]
+    },
+    {
+      "id": "a-screen-that-does-not-move",
+      "group": "remote",
+      "name": "A screen that does not move",
+      "benefit": "Your thumb lands on the button it aimed at.",
+      "hook": "The page never scrolls; what comes and goes is a chip on the picture.",
+      "docs": [
+        "docs/adr/0022-fixed-view-and-overlay-chips.md",
+        "docs/project/ui-guidelines.md"
+      ]
+    },
+    {
+      "id": "rail-and-floating-cards",
+      "group": "remote",
+      "name": "Rail and floating cards",
+      "benefit": "Slew, Go to and focus over the picture, where you put them.",
+      "hook": "Cards drag by a left handle and remember their place.",
+      "docs": [
+        "docs/adr/0029-rail-and-floating-cards.md",
+        "docs/adr/0046-cards-float-over-the-page-with-a-left-handle.md"
+      ]
+    },
+    {
+      "id": "day-and-night-themes",
+      "group": "remote",
+      "name": "Day and night themes",
+      "benefit": "Readable in full sun and easy on dark-adapted eyes.",
+      "hook": "A high-contrast light theme and a dark one; the picture stays black.",
+      "docs": [
+        "docs/guide/screen.md#header-guides-files-theme-settings-and-hide-controls"
+      ],
+      "when": {
+        "0.26": {
+          "name": "Day, night and red themes",
+          "benefit": "Readable in full sun, easy on dark-adapted eyes, and a red one that keeps them dark-adapted at the eyepiece.",
+          "hook": "The red theme draws everything in one dim red on black; a warning is told from a note by its words and icon, not by colour. The picture stays what the camera sees."
+        }
+      }
+    },
+    {
+      "id": "hide-controls",
+      "group": "remote",
+      "name": "Hide controls",
+      "benefit": "Only the picture, as large as the phone allows.",
+      "hook": "The status bar and a Stop stay.",
+      "docs": [
+        "docs/guide/screen.md#hide-controls"
+      ]
+    },
+    {
+      "id": "a-field-hotspot",
+      "group": "remote",
+      "name": "A field hotspot",
+      "benefit": "No Wi-Fi in the field: the box makes its own.",
+      "hook": "skyctl-hotspot, with a scheduled way back to the home network.",
+      "docs": [
+        "docs/guide/hotspot.md"
+      ]
+    },
+    {
+      "id": "works-without-the-internet",
+      "group": "remote",
+      "name": "Works without the internet",
+      "benefit": "Nothing in a session needs a cloud account.",
+      "hook": "Everything is served from the box.",
+      "docs": [
+        "docs/guide/hotspot.md",
+        "README.md"
+      ]
+    },
+    {
+      "id": "an-http-api-for-everything",
+      "group": "remote",
+      "name": "An HTTP API for everything",
+      "benefit": "Script a session, or build your own panel.",
+      "hook": "An OpenAPI 3.1 description served by the box, and a safety tag on every operation.",
+      "docs": [
+        "docs/reference/api.md",
+        "docs/reference/openapi.json",
+        "docs/adr/0027-api-description-and-agents.md"
+      ],
+      "star": "Every operation says whether it only reads, changes a setting, moves the mount or deletes."
+    },
+    {
+      "id": "an-mcp-server-for-assistants",
+      "group": "remote",
+      "name": "An MCP server for assistants",
+      "benefit": "Ask an assistant why the recording stopped.",
+      "hook": "One tool per operation; read and debug only unless you allow more; a password required for anything that acts.",
+      "docs": [
+        "docs/reference/agents.md",
+        "scripts/skyctl-mcp.py"
+      ],
+      "star": "Agent access that is read-only by default and gated by the same safety tags."
+    },
+    {
+      "id": "reach-it-from-anywhere",
+      "group": "remote",
+      "needs": "0.26",
+      "name": "Reach it from anywhere, with Tailscale",
+      "benefit": "Check on the telescope from a hotel or a dark-sky site, with nothing opened on your router.",
+      "hook": "One switch in Settings gives the box a private https address on your Tailscale network. A person listed by their Tailscale login comes in without a password; anyone else needs the password or a code.",
+      "docs": [
+        "docs/guide/remote-access.md"
+      ]
+    },
+    {
+      "id": "a-password-if-you-want-one",
+      "group": "remote",
+      "name": "A password, if you want one",
+      "benefit": "Keep the neighbours off the mount.",
+      "hook": "HTTP Basic, set on the box.",
+      "docs": [
+        "docs/guide/phone-setup.md#password"
+      ],
+      "when": {
+        "security": {
+          "name": "A password, and phones you pair",
+          "benefit": "Set a password on the box. Add a phone by scanning a QR code or typing six digits shown on the box, and sign any device out later.",
+          "hook": "Two roles: an admin (the password) and paired devices, which can fly the telescope but cannot change the password. The roles come from each route's safety tag.",
+          "docs": [
+            "docs/guide/phone-setup.md#password",
+            "docs/adr/0065-roles-come-from-the-route-tags-and-pairing-by-a-qr-code-or-a-6-digit-code.md",
+            "docs/adr/0064-sessions-and-an-argon2id-password-replace-http-basic.md"
+          ]
+        }
+      }
+    },
+    {
+      "id": "open-source-mit",
+      "group": "software",
+      "name": "Open source, MIT",
+      "benefit": "Read it, change it, keep it.",
+      "hook": "Rust for the server, React for the screen; every design decision is written down in the repository.",
+      "docs": [
+        "LICENSE",
+        "docs/adr/README.md"
+      ]
+    },
+    {
+      "id": "raspberry-pi-and-x86-64-linux",
+      "group": "software",
+      "name": "Raspberry Pi and x86-64 Linux",
+      "benefit": "A Raspberry Pi, a mini PC or an old laptop.",
+      "hook": "arm64 and amd64 packages, installed in clean Debian and Ubuntu containers in CI.",
+      "docs": [
+        "docs/guide/install.md",
+        "docs/guide/linux-computer.md"
+      ]
+    },
+    {
+      "id": "updates-by-apt",
+      "group": "software",
+      "name": "Updates by apt",
+      "benefit": "One command to update.",
+      "hook": "A signed apt repository; settings, calibration and recordings are kept.",
+      "docs": [
+        "docs/guide/updating.md",
+        "docs/project/apt-repository.md",
+        "docs/adr/0010-debian-package-and-updates.md"
+      ]
+    },
+    {
+      "id": "tuned-for-the-pi-by-the-package",
+      "group": "software",
+      "name": "Tuned for the Pi by the package",
+      "benefit": "The recorder wins any contest for the processor.",
+      "hook": "Priorities, core pinning for the stacker, memory protection; skyctl-check confirms them.",
+      "docs": [
+        "docs/guide/pi-setup.md#3-what-the-package-already-sets"
+      ]
+    },
+    {
+      "id": "guided-tours-and-a-glossary",
+      "group": "software",
+      "name": "Guided tours and a glossary",
+      "benefit": "A first session with the controls lit up in order.",
+      "hook": "Tours and glossary terms are kept as data; the manual's pages are generated from them.",
+      "docs": [
+        "web/src/content/tour.json",
+        "web/src/content/glossary.json",
+        "docs/guide/walkthrough.md"
+      ]
+    },
+    {
+      "id": "english-spanish-and-french",
+      "group": "software",
+      "name": "English, Spanish and French",
+      "benefit": "Use it in your language, per phone.",
+      "hook": "Every text is a key; the server sends keys with its messages.",
+      "docs": [
+        "docs/adr/0053-translate-the-interface-by-key-and-let-the-server-send-keys.md",
+        "docs/project/translating.md"
+      ]
+    },
+    {
+      "id": "settings-behind-one-gear",
+      "group": "software",
+      "name": "Settings behind one gear",
+      "benefit": "What belongs to the box is in one place, also while recording.",
+      "hook": "Sections are registered, not hard-coded; a deep link opens one.",
+      "docs": [
+        "docs/guide/settings.md",
+        "docs/adr/0056-box-level-settings-live-in-a-settings-modal-opened-from-the-header.md"
+      ]
+    },
+    {
+      "id": "a-manual",
+      "group": "software",
+      "name": "A manual",
+      "benefit": "Every screen explained, with troubleshooting.",
+      "hook": "Published from the repository with each release.",
+      "docs": [
+        "docs/index.md",
+        "mkdocs.yml"
+      ]
+    },
+    {
+      "id": "tested-without-hardware",
+      "group": "software",
+      "name": "Tested without hardware",
+      "benefit": "A change cannot quietly break the phone layout.",
+      "hook": "Mock-port protocol tests, closed-loop guiding tests, and browser runs at a phone and a desktop size on every change.",
+      "docs": [
+        "docs/project/development.md",
+        ".github/workflows/ci.yml"
+      ]
+    }
+  ]
+}

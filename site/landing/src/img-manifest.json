@@ -1,0 +1,190 @@
+{
+ "hero": {
+  "w": 1600,
+  "h": 1211,
+  "widths": [
+   {
+    "width": 640,
+    "height": 484
+   },
+   {
+    "width": 960,
+    "height": 727
+   },
+   {
+    "width": 1400,
+    "height": 1060
+   }
+  ]
+ },
+ "saturn": {
+  "w": 360,
+  "h": 360,
+  "widths": [
+   {
+    "width": 360,
+    "height": 360
+   }
+  ]
+ },
+ "app-track": {
+  "w": 780,
+  "h": 1512,
+  "widths": [
+   {
+    "width": 390,
+    "height": 756
+   },
+   {
+    "width": 780,
+    "height": 1512
+   }
+  ]
+ },
+ "app-record": {
+  "w": 780,
+  "h": 1508,
+  "widths": [
+   {
+    "width": 390,
+    "height": 754
+   },
+   {
+    "width": 780,
+    "height": 1508
+   }
+  ]
+ },
+ "app-desk": {
+  "w": 2480,
+  "h": 1512,
+  "widths": [
+   {
+    "width": 720,
+    "height": 439
+   },
+   {
+    "width": 1240,
+    "height": 756
+   },
+   {
+    "width": 1860,
+    "height": 1134
+   }
+  ]
+ },
+ "hero-view": {
+  "w": 1430,
+  "h": 1040,
+  "widths": [
+   {
+    "width": 640,
+    "height": 465
+   },
+   {
+    "width": 960,
+    "height": 698
+   },
+   {
+    "width": 1430,
+    "height": 1040
+   }
+  ]
+ },
+ "hero-full": {
+  "w": 2360,
+  "h": 1408,
+  "widths": [
+   {
+    "width": 720,
+    "height": 430
+   },
+   {
+    "width": 1400,
+    "height": 835
+   }
+  ]
+ },
+ "section-prominence": {
+  "w": 1430,
+  "h": 1040,
+  "widths": [
+   {
+    "width": 640,
+    "height": 465
+   },
+   {
+    "width": 960,
+    "height": 698
+   },
+   {
+    "width": 1430,
+    "height": 1040
+   }
+  ]
+ },
+ "lanes": {
+  "w": 1600,
+  "h": 603,
+  "widths": [
+   {
+    "width": 640,
+    "height": 241
+   },
+   {
+    "width": 1100,
+    "height": 415
+   }
+  ]
+ },
+ "app-saturn": {
+  "w": 1206,
+  "h": 2030,
+  "widths": [
+   {
+    "width": 390,
+    "height": 656
+   },
+   {
+    "width": 780,
+    "height": 1313
+   }
+  ]
+ },
+ "moon-app": {
+  "w": 2000,
+  "h": 1053,
+  "widths": [
+   {
+    "width": 720,
+    "height": 379
+   },
+   {
+    "width": 1240,
+    "height": 653
+   },
+   {
+    "width": 1860,
+    "height": 979
+   }
+  ]
+ },
+ "skymap-demo": {
+  "w": 1430,
+  "h": 894,
+  "widths": [
+   {
+    "width": 640,
+    "height": 400
+   },
+   {
+    "width": 960,
+    "height": 600
+   },
+   {
+    "width": 1430,
+    "height": 894
+   }
+  ]
+ }
+}
