@@ -38,7 +38,7 @@ test.describe('the decision', () => {
     const back = viewLayers('sheet', {}, 'back')
     expect(back.mag_limit).toBeNull()
     for (const id of Object.keys(SLOW_LAYERS)) expect(back[id]).toBe(true)
-    expect(viewLayers('sequence', {}, 'back').star_labels).toBe(false) // the profile's own value, not the default
+    expect(viewLayers('frame', {}, 'back').constellation_lines).toBe(false) // the profile's own value, not the default
   })
 })
 
