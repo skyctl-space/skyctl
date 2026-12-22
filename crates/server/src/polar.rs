@@ -446,6 +446,66 @@ pub fn overlay(tan: &Tan, size: (f64, f64), star_px: (f64, f64), correction: (f6
     Some(Overlay { star_px, target_px, inside, distance_arcmin: angle_deg(s, moved) * 60.0, angle_deg: dy.atan2(dx).to_degrees().rem_euclid(360.0) })
 }
 
+// ---- the simulated sky with a real polar axis ----
+
+/// What a plate solve of the simulated camera answers when the simulated mount has a polar axis (`skyctl_mount::simulator::SimPolar`): the mount reads
+/// `reading` (RA hours, Dec degrees, of date) at `at_unix`; its hour-angle axis is the pole the measurement aims at (the refracted one) moved up by
+/// `alt_error` and east by `az_error` (arcminutes on the sky) plus the screws; the camera looks where an ideal mount would look for that reading, carried
+/// along by the same turn that takes the true pole onto that axis, so as the reading's right ascension changes the picture moves on a circle about the
+/// axis. The answer is what a perfect solver says (J2000, refraction taken off) plus `noise_arcsec` of noise on each coordinate (`noise` gives two numbers in
+/// -1..1 for it, from the caller's own generator).
+#[allow(dead_code)]
+pub fn simulated_fix(reading: (f64, f64), p: &skyctl_mount::simulator::SimPolar, at_unix: f64, noise: (f64, f64)) -> Fix {
+    let site = Site::new(p.latitude_deg, p.longitude_east_deg);
+    let (alt, az) = alt_az(reading.0, reading.1, at_unix, site);
+    let ideal = vec_of(alt, az);
+    let pole_true = pole_vec(site, false);
+    let pole_aim = pole_vec(site, true);
+    let (up, east) = ([0.0, 0.0, 1.0], [0.0, 1.0, 0.0]);
+    let (talt, taz) = altaz_of(pole_aim);
+    let facing = if taz.to_radians().cos() >= 0.0 { 1.0 } else { -1.0 };
+    // the ideal mount turns about the true pole; the one this simulates is aligned when its axis is the pole the measurement aims at (a roll about it is a
+    // constant offset of the hour angle: harmless)
+    let k = cross(pole_true, pole_aim);
+    let aligned = if norm(k) < 1e-15 { ideal } else { rotate(ideal, unit(k), angle_deg(pole_true, pole_aim).to_radians()) };
+    // the error: the whole mount turned about the vertical and about the east-west line (the way `adjust` models the knobs) until its axis is `alt_error` too
+    // high and `az_error` east of the aimed pole; then the screws, two more such turns
+    let want_alt = talt + p.alt_error_arcmin / 60.0;
+    let want_az = taz + p.az_error_arcmin / 60.0 / talt.to_radians().cos().max(1e-6);
+    let turned = |v: V, dz: f64, dy: f64| rotate(rotate(v, east, dy), up, dz);
+    let (mut dz, mut dy) = (0.0f64, 0.0f64);
+    for _ in 0..10 {
+        let (a, z) = altaz_of(turned(pole_aim, dz, dy));
+        dz += wrap180(want_az - z).to_radians();
+        dy -= (want_alt - a).to_radians() * facing;
+    }
+    let (sz, sy) = ((p.screw_az_arcmin / 60.0 / want_alt.to_radians().cos().max(1e-6)).to_radians(), -(p.screw_alt_arcmin / 60.0).to_radians() * facing);
+    let looks = turned(turned(aligned, dz, dy), sz, sy);
+    let f = fix_of(looks, at_unix, site, true);
+    Fix {
+        ra_j2000_hours: (f.ra_j2000_hours + noise.0 * p.solve_noise_arcsec / 3600.0 / 15.0 / f.dec_j2000_deg.to_radians().cos().abs().max(0.01)).rem_euclid(24.0),
+        dec_j2000_deg: (f.dec_j2000_deg + noise.1 * p.solve_noise_arcsec / 3600.0).clamp(-90.0, 90.0),
+        at_unix,
+    }
+}
+
+/// The simulated solve's answer in the equinox of date (what `platesolve::sim_sky` returns, which the engine takes back to J2000 with the same precession),
+/// from the simulated mount's reading now; `None` without a simulated polar axis or a reading yet. The noise is a fixed pseudo-random sequence.
+#[allow(dead_code)]
+pub fn simulated_solve_now() -> Option<(f64, f64)> {
+    static SEED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0x9E37_79B9_7F4A_7C15);
+    let p = skyctl_mount::simulator::sim_polar()?;
+    let reading = skyctl_mount::simulator::sim_mount_reading()?;
+    let mut next = || {
+        let x = SEED.fetch_add(0x9E37_79B9_7F4A_7C15, std::sync::atomic::Ordering::Relaxed).wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        ((x >> 33) as f64 / (1u64 << 31) as f64 - 0.5) * 2.0
+    };
+    let noise = (next(), next());
+    let at = crate::skyapi::now_unix();
+    let f = simulated_fix(reading, &p, at, noise);
+    Some(crate::platesolve::j2000_to_date(f.ra_j2000_hours, f.dec_j2000_deg, at))
+}
+
 // ---- the routes ----
 
 use crate::api::{error_body, AppState};

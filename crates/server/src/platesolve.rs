@@ -390,7 +390,9 @@ pub fn sim_wait(delay: Duration, cancel: &AtomicBool) -> bool {
 }
 
 pub fn sim_sky() -> Option<(f64, f64)> {
-    *SIM_SKY.lock().unwrap_or_else(|e| e.into_inner())
+    // a position a test chose wins; else, with a simulated polar axis (`PUT /api/debug/sim-polar`), where the camera really looks
+    let chosen = *SIM_SKY.lock().unwrap_or_else(|e| e.into_inner());
+    chosen.or_else(crate::polar::simulated_solve_now)
 }
 
 fn clean_outputs(workdir: &Path) {
