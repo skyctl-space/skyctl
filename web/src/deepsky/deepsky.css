@@ -183,6 +183,11 @@
 .eq-line { grid-column: 1 / -1; color: var(--muted); overflow-wrap: anywhere; }
 .eq-sheet { display: flex; flex-direction: column; gap: var(--gap); }
 .eq-sheet > .eq-sheet-close { align-self: flex-end; min-height: 44px; min-width: 44px; }
+.eq-live { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.eq-task { display: flex; flex-direction: column; gap: var(--gap); min-width: 0; }
+.eq-task-head { display: flex; align-items: center; justify-content: space-between; gap: var(--gap); }
+.eq-task-head h3 { margin: 0; font-size: var(--font-head); }
+.eq-task-head button { min-height: 44px; min-width: 44px; }
 .eq-inspector { display: flex; flex-direction: column; gap: var(--gap-ctl, 8px); align-items: flex-start; }
 .eq-inspector > * { max-width: 100%; }
 .run-badge { align-self: flex-start; }
