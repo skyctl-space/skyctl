@@ -53,6 +53,7 @@ def selftest():
             want = f"{repo}{nm['tag']}/{a}"
             got = map_filename(f"pool/main/{arch}/{a}")
             assert got == want, (got, want)
+            assert nm['tag'].endswith('-' + nm['version'].rsplit('-', 1)[1]) and '~' not in a and '~' not in nm['tag'], (a, nm)  # the tag carries the Debian revision, no ~ anywhere
             n += 1
     cm = col.names(col.manifest())
     got = map_filename(f"pool/main/all/{cm['asset']}")

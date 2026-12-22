@@ -44,13 +44,14 @@ def primary_version(m, pk):
     if len(set(vs.values())) != 1:
         sys.exit(f"{pk['name']}: the SDK version of {pk['primary']} differs between architectures {vs}: one package version cannot name both")
     v = next(iter(vs.values()))
-    if not re.fullmatch(r"[0-9][0-9A-Za-z.+]*", v):
-        sys.exit(f"{pk['name']}: the SDK version {v!r} is not usable as a package version")
+    if not re.fullmatch(r"[0-9][0-9A-Za-z.]*", v):
+        sys.exit(f"{pk['name']}: the SDK version {v!r} is not usable as a package version, tag and asset name (digits, letters and dots only: GitHub rewrites other characters in asset names, and the live redirect rule needs the names unchanged)")
     return v
 
 
 def names(m, pk):
     ver = f"{primary_version(m, pk)}-{int(pk.get('package_revision', 1))}"
+    assert "~" not in ver and "+" not in ver, ver
     return {"version": ver, "tag": f"driver-{pk['slug']}-{ver}", "min": pk["package_min"], "name": pk["name"]}
 
 
