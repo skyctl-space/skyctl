@@ -326,7 +326,7 @@
         {
           "id": "lost",
           "title": "When the target is lost",
-          "text": "Cloud or darkness is called lost within seconds, guiding pauses and the status bar says so. It resumes when the target returns.",
+          "text": "Cloud or darkness is called lost within seconds and the status bar says so. Guiding carries on from the drift it has learned (or pauses if it has learned none) and picks the target up again when it returns.",
           "target": ".sbar"
         }
       ]
@@ -499,7 +499,7 @@
         {
           "id": "p-profile",
           "title": "Choose the profile",
-          "text": "Moon and Planet change the target the tracker finds, the expected size and the rate the mount tracks at.",
+          "text": "Moon and Planet change the target the tracker finds and the expected size. The mount's rate is not changed: the Aim tab offers the lunar or star rate with one tap.",
           "target": ".profile-pick",
           "tab": "camera",
           "needs": "a camera is open"
@@ -531,7 +531,7 @@
         {
           "id": "long-exposure",
           "title": "Still pictures",
-          "text": "The switch beside the record button chooses Video or [[long-exposure|Still]], on every tab. In Still the camera rests until you press Expose (the record button): one picture of 5 to 30 s, shown stretched so faint things show, to look at and to focus; Save keeps it. A progress widget on the picture shows how far into the exposure you are.",
+          "text": "The switch beside the record button chooses Video or [[long-exposure|Still]], on every tab. In Still the camera rests until you press Expose (the record button): one picture of 5 to 30 s, shown stretched so faint things show, to look at and to focus; Save keeps it. While it exposes, the ring around the record button fills.",
           "target": "[data-tour='exposure-mode']",
           "needs": "a camera is open"
         },
@@ -564,6 +564,7 @@
       "id": "eclipse",
       "title": "An eclipse",
       "goal": "How the app handles an eclipse of the Sun, and the trace to keep for afterwards.",
+      "needs": "level 4",
       "steps": [
         {
           "id": "mode",
@@ -597,7 +598,7 @@
         {
           "id": "open",
           "title": "Search the sky",
-          "text": "This row opens the sky: a full-screen sheet with a search box. Type a name or a number (M 31, NGC 224, Vega, Jupiter), tap a result and the card says what it is, when it is highest and how far the Moon is. Go to… on the card first asks the box what it would do and tells you in words; only the red button under Cancel moves the mount, and while it moves the sheet stays open with a big red Stop at the bottom. ‹ Camera at the top left always takes you back.",
+          "text": "This row opens the sky: a full-screen sheet with a search box. Type a name or a number (M 31, NGC 224, Vega, Jupiter), tap a result and the card says what it is, when it is highest and how far the Moon is. Go to… on the card first asks the box what it would do and tells you in words; only the button under Cancel moves the mount, and while it moves the sheet stays open with a big red Stop at the bottom. ‹ Camera at the top left always takes you back.",
           "target": "[data-tour='sky-open']",
           "tab": "aim",
           "needs": "the mount is connected"
@@ -619,7 +620,7 @@
         {
           "id": "card",
           "title": "The panel and the card",
-          "text": "The panel under the map holds the solar system, your lists and, for the object you picked, its card: what it is, when it is up and how far the Moon is. Go to… asks the box what it would do and says it in words; only the red button under Cancel moves the mount. The handle at the top makes the panel taller or shorter; the map keeps its size.",
+          "text": "The panel under the map holds the solar system, your lists and, for the object you picked, its card: what it is, when it is up and how far the Moon is. Go to… asks the box what it would do and says it in words; only the button under Cancel moves the mount. The handle at the top makes the panel taller or shorter; the map keeps its size.",
           "target": "[data-tour='sky-panel']",
           "sky": true
         },

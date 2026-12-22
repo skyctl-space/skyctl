@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
 /**
- * Who is using this page: the one place that knows (docs/reference/security-api-sketch.md, ADRs 0064 to 0066).
+ * Who is using this page: the one place that knows (docs/reference/api.md, ADRs 0064 to 0066).
  *
  * Two roles. `admin` signs in with the password (and is everyone while the box has no password); `device` is a paired phone or a token: it
  * does everything except change security. A request the box refuses with 401 opens the sign-in sheet over the page and leaves the page where it

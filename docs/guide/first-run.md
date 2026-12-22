@@ -15,9 +15,9 @@ On a phone the sheet is full screen; on a computer it is a centred panel with th
     - **I'll do it later.** *Skip*; Go to Sun stays greyed, with its reason, until a position is set.
 
     When this phone is in another time zone than the box, or the box's clock is wrong and not synchronised to a time server, this step offers to set them from the phone.
-5. **Done.** What was set and what to do next: open the Camera tab and choose what you point at, connect your camera and mount, set your optics. *Show me around* starts the guided tour; *Open the Camera tab* leaves it for later.
-
-A password and putting the box on your phone as an app are steps that come with a later version; until then see [Phone setup](phone-setup.md).
+5. **Protect it with a password** (*Protect this box*). Optional. A password keeps other people on your network from moving the telescope, and you need one before you can use the box away from home. Without one, anyone on the network can use the box. *Skip for now* leaves it for later. See [Passwords, devices and who can do what](passwords-and-devices.md).
+6. **Put it on your phone.** How to add the page to the Home Screen so it opens like an app, and how to pair another phone. *Skip, I will do it later* is there too. See [Phone setup](phone-setup.md).
+7. **Done.** What was set and what to do next: open the Camera tab and choose what you point at, connect your camera and mount, set your optics. *Show me around* starts the guided tour; *Open the Camera tab* leaves it for later.
 
 ## Running it again
 

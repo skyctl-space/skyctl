@@ -17,7 +17,7 @@ claude mcp add skyctl -- python3 /path/to/skyctl/scripts/skyctl-mcp.py \
     --url http://astropi.local:8080
 ```
 
-`--url` is the Pi's plain http address. For an `https://` address (a remote link, planned) `--ca` names a certificate file to trust and `--insecure` skips the check.
+`--url` is the Pi's plain http address. For an `https://` address (the Secure address or the Tailscale address) `--ca` names a certificate file to trust and `--insecure` skips the check.
 
 **By default it offers only `read` and `debug` tools:** the agent can look at everything and change nothing. To offer more, say so on purpose:
 

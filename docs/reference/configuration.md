@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| Web UI | `http://<pi-name>.local:8080/` (plain HTTP only) |
+| Web UI | `http://<pi-name>.local/` (port 80; `:8080` works too). Plain HTTP; a trusted `https://` name can be added in Settings > Secure address, and remote access through Tailscale in Settings > Remote access |
 | Service | `systemctl status skyctl`; log: `journalctl -u skyctl -f` |
 | Environment file | `/etc/default/skyctl` |
 | Program | `/opt/skyctl` |
@@ -21,6 +21,9 @@
 | Variable | Meaning |
 |---|---|
 | `SKYCTL_BIND` | Address and port for plain HTTP. Not set (the default): port 80 and port 8080 on all interfaces, port 80 only if it can be bound (else 8080 alone, with a `port_fallback` line in the log and the journal). Set: ONLY that address |
+| `SKYCTL_DEEPSKY` | `1` shows the deep-sky screen and offers the Deep sky mode (Settings > Box). Any other value, or none, leaves it off |
+| `SKYCTL_SECURE_BIND` | The address and port of the [Secure address](../guide/secure-address.md) listener (such as `0.0.0.0:443`), or `off` for none. Not set: port 443, or 8443 when 443 is taken |
+| `SKYCTL_REMOTE_BIND` | The loopback address and port of the listener that remote access (Tailscale) goes through, or `off`; see [Remote access](../guide/remote-access.md) |
 | `SKYCTL_DATA_DIR` | Default capture folder on the SD card. A drive chosen in the UI takes precedence |
 | `SKYCTL_PASSWORD` | A password to import ONCE as the box's password (it is hashed into `auth.json`; delete the line afterwards: the variable is ignored from then on). Passwords are set and changed in Settings, Security ([API](api.md#security-passwords-sessions-devices-tokens)). On a plain http page the password is not encrypted: use it on a network you trust |
 | `SKYCTL_STATE_DIR` | The folder of `auth.json` (password, sessions, tokens), `reset-code.json` and `audit/` (default: the folder of the settings file, `/var/lib/skyctl`) |

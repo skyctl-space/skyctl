@@ -96,7 +96,7 @@ The defaults suit the recordings made so far, and most people never change them.
 | `--clip SIGMA` | off | Sigma-clip the mean: pixels further than SIGMA standard deviations from the mean are left out (2.5 is a good start). It works on the global-shift stack, so it turns multi-point off. |
 | `--rank reference\|laplacian\|order\|worst` | `reference` | How the best frames are chosen. `reference` correlates each aligned frame's detail with the mean; the others exist for comparison and tests (`laplacian` is noise-sensitive, `order` takes the first frames, `worst` the worst). |
 | `--bin N` | 2 | Binning of the images used for ranking and alignment (not of the stack). 1 works on the full-size frames: slower. Not compared. |
-| `--whiten F` | 0.7 | 0 is a plain cross-correlation, 1 a full phase correlation. 0 is a plain cross-correlation, 1 a full phase correlation, which weighs fine detail more and brightness gradients less. The default has not been tuned against other values. |
+| `--whiten F` | 0.7 | 0 is a plain cross-correlation, 1 a full phase correlation, which weighs fine detail more and brightness gradients less. The default has not been tuned against other values. |
 | `--integer-shifts` | off | Shift by whole pixels only: no resampling blur, but up to half a pixel of misalignment. |
 | `--no-align` | off | No alignment at all (for a mount that tracked perfectly, or for a test). |
 | `--u16` | float | Write unsigned 16-bit FITS instead of 32-bit float. Also a setting (`float`). |
@@ -136,7 +136,7 @@ Progress is in `/var/lib/skyctl/stack-status.json` (state, what it is working on
 
 ## Telemetry: how it behaves next to a recording
 
-The stacker keeps a record of its own behaviour so you can review later how it coexisted with a real recording. It is on by default (`"telemetry": false` in `stack.json` turns it off) and written as JSON lines to `/var/lib/skyctl/logs/<date>/stack.jsonl`, next to the recorder's logs (same size and age limits; the debug API serves them: *More > Logs and folder names* and [Debugging](../reference/debugging.md)):
+The stacker keeps a record of its own behaviour so you can review later how it coexisted with a real recording. It is on by default (`"telemetry": false` in `stack.json` turns it off) and written as JSON lines to `/var/lib/skyctl/logs/<date>/stack.jsonl`, next to the recorder's logs (same size and age limits; the debug API serves them: *Settings > Help and records* and [Debugging](../reference/debugging.md)):
 
 - **start:** the limits it was given (cgroup `cpu.max`, `cpu.weight`, memory limit, the cores it may run on, nice value, systemd's CPU quota, I/O class and weight), and the config.
 - **state:** every change between idle, working and paused, with the reason and what the recorder was doing at that moment.
@@ -150,4 +150,4 @@ The stacker keeps a record of its own behaviour so you can review later how it c
 
 - Stacks are **derived data**: the SER files stay the product. Delete `stacks/` any time to start again.
 - The stack is as sharp as the seeing allows. It does not sharpen; apply wavelets or deconvolution in your own tool.
-- A colour (one-shot colour) camera's recordings are stacked as colour, see the next section. A mono camera's stacks are made exactly as before.
+- A colour (one-shot colour) camera's recordings are stacked as colour, see [Colour cameras](#colour-cameras) above. A mono camera's stacks are made exactly as before.

@@ -4,7 +4,7 @@ SkyCtl serves plain HTTP on port 80 and port 8080 and, by default, has no passwo
 
 ## The phone's own location
 
-**This page is not a secure page, so the browser will not share this device's location: type the latitude and longitude.** Browsers share a location only with a secure page (HTTPS), and SkyCtl does not serve one, so the *Use this device's location* button is not offered and the Site fields ask for the coordinates instead. A remote link (Tailscale or Cloudflare, planned) will serve a secure page, and the button will work there.
+**This page is not a secure page, so the browser will not share this device's location: type the latitude and longitude.** Browsers share a location only with a secure page (HTTPS), and the plain address is not one, so the *Use this device's location* button is not offered and the Site fields ask for the coordinates instead. Open the box on its [Secure address](secure-address.md) or its [Tailscale address](remote-access.md): both are secure pages and the button works there. The first-run setup has its own way round it (a small page of the project asks the phone and brings the numbers back).
 
 ## Add it to the Home Screen as an app
 

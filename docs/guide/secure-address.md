@@ -44,7 +44,7 @@ You do not need to type a port for 80 or 443. The page shows the full address, w
 
 The page checks whether **this device** can reach the secure address and says so.
 
-- **It works on the box's own network.** Everything is fine.
+- **"Reachable from this device."** Everything is fine. (**"You are on the secure address now."** when you opened the page from there.)
 - **"Not reachable from this device yet."** Wait a minute (a new name needs a moment to spread) and press **Check again**. If it stays like that:
     - Some home routers refuse a public name that points to a private address. This is called *rebinding protection*. It is on by default in some routers (a Fritz!Box, for one). In the router, allow the name shown on the page (most routers have a list of allowed names), or turn that protection off for it. The router's own help says where.
     - A DNS filter on your network (Pi-hole, AdGuard, a "family" DNS) can do the same.

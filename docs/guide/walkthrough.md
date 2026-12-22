@@ -62,7 +62,7 @@ Calibrate, guiding, meridian flips and what happens when the target is lost. Nee
 3. **Guiding.** Press Start guiding and the app corrects slow drift only. It averages out the seeing and does not chase it (guiding). In wind, slide Aggressiveness towards Gentle.
 4. **Guiding settings.** The dead band and the strength of the pulses are here. The defaults suit most nights.
 5. **Meridian flip.** Switch on Flip automatically and the app turns the mount over at the meridian by itself: a pill at the top of the picture counts down, the six steps are here, and the recording and guiding carry on. If it cannot finish, it stops and tells you what to do.
-6. **When the target is lost.** Cloud or darkness is called lost within seconds, guiding pauses and the status bar says so. It resumes when the target returns.
+6. **When the target is lost.** Cloud or darkness is called lost within seconds and the status bar says so. Guiding carries on from the drift it has learned (or pauses if it has learned none) and picks the target up again when it returns.
 
 ## 5. Many recordings
 
@@ -106,7 +106,7 @@ Several exposures in one session, and a mask for the bright disc. Needs levels 3
 
 What changes for the Moon and for planets. Needs level 3.
 
-1. **Choose the profile.** Moon and Planet change the target the tracker finds, the expected size and the rate the mount tracks at.
+1. **Choose the profile.** Moon and Planet change the target the tracker finds and the expected size. The mount's rate is not changed: the Aim tab offers the lunar or star rate with one tap.
 2. **A small region.** A planet is a few hundred pixels across: use a small region (roi) for a high frame rate.
 3. **Focus on a planet.** Focus assist scores the planet's edge and bands. Keep it from clipping: a white planet scores lower than it should.
 
@@ -114,14 +114,14 @@ What changes for the Moon and for planets. Needs level 3.
 
 See stars with a long exposure, give the camera more light with binning, and let the stars tell you where the telescope really points. Needs level 3.
 
-1. **Still pictures.** The switch beside the record button chooses Video or Still, on every tab. In Still the camera rests until you press Expose (the record button): one picture of 5 to 30 s, shown stretched so faint things show, to look at and to focus; Save keeps it. A progress widget on the picture shows how far into the exposure you are.
+1. **Still pictures.** The switch beside the record button chooses Video or Still, on every tab. In Still the camera rests until you press Expose (the record button): one picture of 5 to 30 s, shown stretched so faint things show, to look at and to focus; Save keeps it. While it exposes, the ring around the record button fills.
 2. **Binning.** Open Frame size: binning adds up neighbouring pixels in the camera, so each one collects more light. Useful for faint stars at a long focal length; a ZWO colour camera keeps its colour.
 3. **Plate solving setup.** Tell it your longest focal length and the storage you can spare. The star index files download in the background, continue after a restart and pause while you record.
 4. **Plate solve.** For the Moon, Planet and Other profiles this button on the picture solves a long-exposure star picture. It says how far the mount is from where it really points, then offers Sync, and Sync and go to: nothing moves until you confirm.
 
 ## 11. An eclipse
 
-How the app handles an eclipse of the Sun, and the trace to keep for afterwards. Needs undefined.
+How the app handles an eclipse of the Sun, and the trace to keep for afterwards. Needs level 4.
 
 1. **Eclipse mode.** In Auto the app fits the Moon across the Sun and draws it once three fits agree, and a chip on the picture says what it believes and why. Off never does; Force draws from the first fit (a filter, a partial Moon, a test). See eclipse mode.
 2. **Keep the trace.** When an eclipse becomes possible the app starts an eclipse trace by itself: what it saw and believed, once a second, with pictures. Keep it after the eclipse and send it if anything looked wrong. It needs the site and the clock to be right.
@@ -131,10 +131,10 @@ How the app handles an eclipse of the Sun, and the trace to keep for afterwards.
 
 Find a star, a galaxy or a planet, see it on the map and when it is up. Needs a mount (to see the row).
 
-1. **Search the sky.** This row opens the sky: a full-screen sheet with a search box. Type a name or a number (M 31, NGC 224, Vega, Jupiter), tap a result and the card says what it is, when it is highest and how far the Moon is. Go to… on the card first asks the box what it would do and tells you in words; only the red button under Cancel moves the mount, and while it moves the sheet stays open with a big red Stop at the bottom. ‹ Camera at the top left always takes you back.
+1. **Search the sky.** This row opens the sky: a full-screen sheet with a search box. Type a name or a number (M 31, NGC 224, Vega, Jupiter), tap a result and the card says what it is, when it is highest and how far the Moon is. Go to… on the card first asks the box what it would do and tells you in words; only the button under Cancel moves the mount, and while it moves the sheet stays open with a big red Stop at the bottom. ‹ Camera at the top left always takes you back.
 2. **Back to the camera.** The button at the top left always takes you back to the picture, also while the mount moves. Nothing you do on the sky moves the mount by itself.
 3. **Find an object.** Type a name or a number here. Results drop from this box over the map; tap one and the map shows it and the card opens. Tapping an object on the map does exactly the same: it selects it and moves nothing.
-4. **The panel and the card.** The panel under the map holds the solar system, your lists and, for the object you picked, its card: what it is, when it is up and how far the Moon is. Go to… asks the box what it would do and says it in words; only the red button under Cancel moves the mount. The handle at the top makes the panel taller or shorter; the map keeps its size.
+4. **The panel and the card.** The panel under the map holds the solar system, your lists and, for the object you picked, its card: what it is, when it is up and how far the Moon is. Go to… asks the box what it would do and says it in words; only the button under Cancel moves the mount. The handle at the top makes the panel taller or shorter; the map keeps its size.
 5. **Stop is always at the bottom.** While the mount moves for a Go to, a red strip with Stop lies over the bottom of the sheet. Nothing on the map or in the panel can cover it, and the panel ends above it.
 6. **Layers.** Layers switches what the map draws: stars and names, galaxies, the Sun, Moon and planets, the lines, the horizon and where the mount points. The choice is kept on this phone, for each profile.
 7. **Time on the map.** The slider at the bottom of the map shows the sky at another time, up to three days each way. It changes the map only, never the mount; Now brings the map back to the present. The Frame button next to the zoom puts the camera's field on the object you picked.
