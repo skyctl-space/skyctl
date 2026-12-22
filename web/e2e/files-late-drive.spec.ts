@@ -41,6 +41,7 @@ test('a late list keeps the last one with its age, an uncounted folder shows a g
 })
 
 test('a search that stopped early says so', async ({ page }) => {
+  await page.route('**/api/files/list?**', (route) => (new URL(route.request().url()).searchParams.get('path') === '' ? route.fulfill({ json: { path: '', empty_days: 0, entries: [day('2026-12-10')] } }) : route.continue()))
   await page.route('**/api/files/search?**', (route) => route.fulfill({ json: { query: 'moon', entries: [{ name: 'moon_1.ser', path: '2026-12-10/moon_1.ser', dir: false, type: 'recording', size: 1000, files: 1, capped: false, modified: 1_796_000_000 }], capped: false, partial: true, stale: false, age_s: 0 } }))
   const fm = await openFiles(page)
   await fm.locator('input.fm-find').fill('moon')
