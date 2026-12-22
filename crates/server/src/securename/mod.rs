@@ -18,6 +18,7 @@
 //! `security`, and audited).
 
 pub mod acme;
+pub mod dns;
 pub mod proto;
 pub mod relay;
 pub mod routes;
@@ -167,11 +168,16 @@ pub struct Config {
     pub backoff_base: i64,
     /// The address is told again after this many seconds even if it did not change (a relay that forgot it).
     pub resend_after: i64,
+    /// Where the published challenge values are looked up before the order is marked ready (the tests give a fake resolver).
+    pub dns: Arc<dyn dns::DnsProbe>,
+    pub dns_waits: dns::Waits,
+    /// The wait after a propagation timeout, in seconds (not the back-off ladder: nothing was refused).
+    pub propagation_retry: i64,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        Config { relay_url: DEFAULT_RELAY_URL.to_string(), acme_url: None, poll: Duration::from_secs(60), clock_wait: Duration::from_secs(30), backoff_base: 300, resend_after: 12 * 3600 }
+        Config { relay_url: DEFAULT_RELAY_URL.to_string(), acme_url: None, poll: Duration::from_secs(60), clock_wait: Duration::from_secs(30), backoff_base: 300, resend_after: 12 * 3600, dns: Arc::new(dns::DohProbe), dns_waits: dns::Waits::default(), propagation_retry: 120 }
     }
 }
 
@@ -494,6 +500,19 @@ impl SecureName {
         self.fail_with(p, key, code, now, None, false)
     }
 
+    /// A failure that is not the authority's refusal (the values were not yet in public DNS): a short fixed wait, and the back-off ladder is not climbed.
+    fn fail_fixed(&self, p: &mut Persisted, key: &str, code: &str, now: i64, wait: i64) -> Duration {
+        p.next_attempt = Some(now + wait);
+        p.last_error_key = Some(key.to_string());
+        if let Some(s) = &self.inner.store {
+            let _ = s.set_persisted(p);
+        }
+        log::warn!("secure address: {key} ({code}); the next try is in {wait} s");
+        self.set_state(State::Error, Some(key));
+        self.journal("secure_address_failed", json!({ "reason": key, "code": code, "retry_in_s": wait }));
+        Duration::from_secs(wait.max(1) as u64)
+    }
+
     fn fail_with(&self, p: &mut Persisted, key: &str, code: &str, now: i64, floor: Option<i64>, permanent: bool) -> Duration {
         p.failures += 1;
         let mut wait = backoff_secs(p.failures, self.inner.cfg.backoff_base);
@@ -631,7 +650,7 @@ impl SecureName {
                 let _ = store.set_persisted(&q);
             }
         };
-        let result = acme::issue(store, settings.production, &directory, &name, &relay, &key, &id, &now_fn, &marker).await;
+        let result = acme::issue(store, settings.production, &directory, &name, &relay, &key, &id, &now_fn, &marker, cfg.dns.as_ref(), cfg.dns_waits).await;
         p = pend.into_inner().unwrap_or(p);
         match result {
             Ok(issued) => match parse_validity(&issued.chain_pem) {
@@ -662,6 +681,9 @@ impl SecureName {
                 }
                 if let acme::AcmeFail::Relay(r) = &e {
                     return self.fail_relay(&mut p, r, now);
+                }
+                if matches!(e, acme::AcmeFail::Propagation) {
+                    return self.fail_fixed(&mut p, e.key(), "dns_propagation", now, cfg.propagation_retry);
                 }
                 let code = if matches!(e, acme::AcmeFail::Store(_)) { "store" } else { "acme" };
                 self.fail(&mut p, e.key(), code, now)

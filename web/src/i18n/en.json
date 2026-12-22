@@ -4530,6 +4530,7 @@
   "srv.error.say_where_to_to_or_how": "say where to (to) or how far (by)",
   "srv.error.say_whether_tracking_is_on_or": "say whether tracking is on or off, or which rate",
   "srv.error.say_which_slot_slot_or_which": "say which slot (slot) or which filter (name)",
+  "srv.error.secure_address.dns_propagation": "the address's DNS record was not visible in time; the box tries again in a couple of minutes",
   "srv.error.secure_address.acme_failed": "the certificate authority did not give a certificate; the box tries again later",
   "srv.error.secure_address.acme_rate_limited": "the certificate authority says too many certificates were asked for; the box tries again later",
   "srv.error.secure_address.clock": "waiting for the box's clock: a time server (the internet) must set it before a certificate can be asked for",
