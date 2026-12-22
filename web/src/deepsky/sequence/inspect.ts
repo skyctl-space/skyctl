@@ -15,9 +15,9 @@ const rec = (o: Rec, k: string): Rec => {
 }
 const nz = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 
-interface Base { id: string; label: string }
+interface Base { id: string; label: string; /** What the box must have for the field to do anything (else greyed with the reason, never hidden). */ needs?: 'gain' | 'focuser' | 'solver' }
 export type Field =
-  | (Base & { kind: 'number'; get: (f: PlanForm) => number | null; set: (f: PlanForm, v: number | null) => void; min: number; max: number; nullable?: boolean; integer?: boolean; needs?: 'gain' })
+  | (Base & { kind: 'number'; get: (f: PlanForm) => number | null; set: (f: PlanForm, v: number | null) => void; min: number; max: number; nullable?: boolean; integer?: boolean })
   | (Base & { kind: 'switch'; get: (f: PlanForm) => boolean; set: (f: PlanForm, v: boolean) => void })
   | (Base & { kind: 'select'; options: { value: string; label: string }[]; get: (f: PlanForm) => string; set: (f: PlanForm, v: string) => void })
   | (Base & { kind: 'text'; get: (f: PlanForm) => string; set: (f: PlanForm, v: string) => void })
@@ -31,7 +31,7 @@ export interface Spec {
   fields: Field[]
 }
 
-const num = (id: string, label: string, min: number, max: number, get: (f: PlanForm) => number | null, set: (f: PlanForm, v: number | null) => void, more: { nullable?: boolean; integer?: boolean; needs?: 'gain' } = {}): Field =>
+const num = (id: string, label: string, min: number, max: number, get: (f: PlanForm) => number | null, set: (f: PlanForm, v: number | null) => void, more: { nullable?: boolean; integer?: boolean; needs?: 'gain' | 'focuser' } = {}): Field =>
   ({ kind: 'number', id, label, min, max, get, set, ...more })
 
 /** The block a node of a target belongs to (`<target>.<block>.expose` or `.filter`), found by id. */
@@ -115,3 +115,48 @@ export function specOf(n: TreeNode, doc: PlanDoc, target: PlanTargetDoc | null):
 
 /** A time typed to HH:MM (or empty), or undefined when it is not a time. */
 export const clockOf = (text: string): string | null | undefined => (text.trim() === '' ? null : parseClock(text) ?? undefined)
+
+/** The `then` values of an If it fails choice, in the order shown. */
+export const ON_ERROR_THEN = ['skip_to_end', 'skip_target', 'wait'] as const
+
+/**
+ * The target's Advanced fold (one fold for everything the simple view leaves out): the limits, the note, centre at the start, the sky angle, autofocus at the start and every N
+ * frames, the order of the filters, dither and its three numbers, the files' format and what happens when the target fails (empty: the plan's default).
+ */
+export function advancedFields(target: PlanTargetDoc): Field[] {
+  const tid = target.id
+  const tg = (f: PlanForm): PlanTargetDoc => f.targets.find((x) => x.id === tid) ?? ({} as PlanTargetDoc)
+  const tr = (f: PlanForm): Rec => tg(f) as Rec
+  const d = (f: PlanForm) => tg(f).dither
+  const out: Field[] = [
+    num('min_alt_t', t('seq.insp.min_alt'), 0, 89, (f) => nz(rec(tr(f), 'constraints').min_alt_deg), (f, v) => { rec(tr(f), 'constraints').min_alt_deg = v }, { nullable: true }),
+    num('moon_sep', t('seq.insp.moon_sep'), 0, 180, (f) => nz(rec(tr(f), 'constraints').moon_min_sep_deg), (f, v) => { rec(tr(f), 'constraints').moon_min_sep_deg = v }, { nullable: true }),
+    { kind: 'text', id: 'note', label: t('seq.insp.note'), get: (f) => tg(f).note ?? '', set: (f, v) => { tg(f).note = v } },
+    { kind: 'switch', id: 'centre', label: t('seq.insp.centre'), needs: 'solver', get: (f) => tg(f).centre_on_start !== false, set: (f, v) => { tg(f).centre_on_start = v } },
+    num('angle', t('seq.insp.angle'), 0, 360, (f) => nz(tg(f).framing?.angle_deg), (f, v) => { tg(f).framing = { ...(tg(f).framing ?? {}), angle_deg: v } }, { nullable: true }),
+    { kind: 'switch', id: 'af_start', label: t('seq.insp.autofocus_start'), needs: 'focuser', get: (f) => tg(f).autofocus?.at_start === true, set: (f, v) => { tg(f).autofocus = { ...(tg(f).autofocus ?? {}), at_start: v } } },
+    num('af_every', t('seq.insp.autofocus_every'), 1, 10000, (f) => nz(tg(f).autofocus?.every_frames), (f, v) => { tg(f).autofocus = { ...(tg(f).autofocus ?? {}), every_frames: v == null ? null : Math.round(v) } }, { integer: true, nullable: true, needs: 'focuser' }),
+    { kind: 'select', id: 'order', label: t('seq.insp.order'), options: [{ value: 'in_turn', label: t('seq.insp.order_turn') }, { value: 'one_after_another', label: t('seq.node.one_after_another') }], get: (f) => (tg(f).order as string | undefined) ?? 'in_turn', set: (f, v) => { tg(f).order = v } },
+    { kind: 'switch', id: 'dither', label: t('seq.insp.dither'), get: (f) => !!d(f), set: (f, v) => { tg(f).dither = v ? { every_frames: 1, arcsec: 10, settle_s: 5 } : null } },
+  ]
+  if (target.dither) {
+    out.push(
+      num('dither_every', t('seq.insp.every_frames'), 1, 1000, (f) => nz(d(f)?.every_frames), (f, v) => { const x = d(f); if (x) x.every_frames = Math.round(v ?? 1) }, { integer: true }),
+      num('dither_arcsec', t('seq.insp.dither_arcsec'), 0, 60, (f) => nz(d(f)?.arcsec), (f, v) => { const x = d(f); if (x) x.arcsec = v ?? 5 }),
+      num('dither_settle', t('seq.insp.settle'), 0, 600, (f) => nz(d(f)?.settle_s), (f, v) => { const x = d(f); if (x) x.settle_s = v ?? 10 }),
+    )
+  }
+  out.push(
+    { kind: 'select', id: 'format', label: t('deepsky.files'), options: [{ value: 'fits', label: t('deepsky.files_fits') }, { value: 'ser', label: t('deepsky.files_ser') }], get: (f) => f.defaults?.format ?? 'fits', set: (f, v) => { f.defaults = { ...(f.defaults ?? {}), format: v } } },
+    { kind: 'select', id: 'on_error', label: t('seq.insp.on_error'), options: [{ value: '', label: t('seq.insp.err_default') }, ...ON_ERROR_THEN.map((v) => ({ value: v, label: t(`seq.insp.err_${v}`) }))], get: (f) => ((tr(f).on_error as Rec | undefined)?.then as string | undefined) ?? '', set: (f, v) => { const x = tr(f); if (v) x.on_error = { ...((x.on_error as Rec | undefined) ?? {}), then: v }; else delete x.on_error } },
+  )
+  return out
+}
+
+/** The All night fold: what holds for every target (autofocus every N frames, written to each target) and what a failing step does when nothing says otherwise (`defaults.on_error`). */
+export function allNightFields(): Field[] {
+  return [
+    num('all_af_every', t('seq.insp.all_af_every'), 1, 10000, (f) => nz(f.targets.find((x) => x.autofocus?.every_frames != null)?.autofocus?.every_frames), (f, v) => { for (const x of f.targets) x.autofocus = { ...(x.autofocus ?? {}), every_frames: v == null ? null : Math.round(v) } }, { integer: true, nullable: true, needs: 'focuser' }),
+    { kind: 'select', id: 'default_on_error', label: t('seq.insp.default_on_error'), options: ON_ERROR_THEN.map((v) => ({ value: v, label: t(`seq.insp.err_${v}`) })), get: (f) => ((rec((f.defaults ?? {}) as Rec, 'on_error').then as string | undefined) ?? 'skip_to_end'), set: (f, v) => { f.defaults = { ...(f.defaults ?? {}) }; rec(f.defaults as Rec, 'on_error').then = v } },
+  ]
+}

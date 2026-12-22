@@ -15,7 +15,7 @@ const ACK_MS = 10_000
 const W = 300, H = 96, PADL = 22, PADB = 14
 
 /** Tonight's altitude through the night (`visibility.curve`: 25 points from sunset to sunrise) with the dark hours shaded, the lowest altitude the plan accepts as a dashed line, the time the plan images it as a band, its start as a mark and now as a mark. Numbers only: the words are the caption's. */
-function Curve({ v, minAlt, band, startAt, nowS, tz }: { v: Visibility; minAlt: number; band: [number, number] | null; startAt: number | null; nowS: number | null; tz?: string }) {
+export function Curve({ v, minAlt, band, startAt, nowS, tz }: { v: Visibility; minAlt: number; band: [number, number] | null; startAt: number | null; nowS: number | null; tz?: string }) {
   const pts = v.curve ?? []
   if (pts.length < 2) return null
   const t0 = pts[0][0], t1 = pts[pts.length - 1][0]

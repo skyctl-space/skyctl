@@ -4,12 +4,22 @@ import { FilterPick } from '../../components/FilterPick'
 import { ErrorLine, Field, Switch } from '../../components/ui'
 import { t, tr } from '../../i18n'
 import type { PanelCtx } from '../../shell/types'
+import { Blocks } from '../capture/Blocks'
+import { Centre } from '../capture/Centre'
+import type { Core } from '../capture/model'
 import { NumberField } from '../capture/NumberField'
-import { TimeField } from '../capture/PlanSettings'
+import { StartEnd, TimeField } from '../capture/PlanSettings'
+import { SolveSync } from '../capture/SolveSync'
+import { useExposureMode } from '../../exposureMode'
+import { goTo } from '../../shell/route'
+import { setSelection } from '../../shell/selection'
+import { useCard } from '../../sky/skyCard'
+import { Curve } from '../plan/TargetCard'
 import { checkIssues, checkTarget, editPlan, runLockedWhy, startPlans, undoRunEdit, useCheck, usePlans, type CheckDoc, type PlanDoc, type PlanTargetDoc, type Problem } from '../plan/api'
 import { Issues, lockWhy } from '../plan/PlanTargets'
 import { useRunSync } from '../plan/run'
-import { clockOf, specOf, type Field as FieldSpec, type Spec } from './inspect'
+import { advancedFields, allNightFields, clockOf, specOf, type Field as FieldSpec, type Spec } from './inspect'
+import { PRESETS, presetBlocks, presetMissing, type PresetId } from './presets'
 import { findNode, nodeLine, selectedNode, targetOfNode, treeOf, triggerLine, useTreeView, type TreeNode } from './model'
 import './sequence.css'
 
@@ -36,14 +46,15 @@ function Num({ f, value, disabled, why, onSet }: { f: Extract<FieldSpec, { kind:
   )
 }
 
-function Control({ f, doc, status, off, onEdit }: { f: FieldSpec; doc: PlanDoc; status: Status | null; off: boolean; onEdit: (mutate: (form: PlanDoc['form']) => void) => void }) {
+export function Control({ f, doc, status, off, onEdit }: { f: FieldSpec; doc: PlanDoc; status: Status | null; off: boolean; onEdit: (mutate: (form: PlanDoc['form']) => void) => void }) {
   const form = doc.form
+  const missing = f.needs === 'gain' ? (status?.camera?.controls.some((x) => x.id === 'gain') ? null : t('plan.why.no_gain'))
+    : f.needs === 'focuser' ? (status?.focuser ? null : t('plan.why.no_focuser'))
+    : f.needs === 'solver' ? (status?.solver?.ready ? null : t('plan.why.no_solver')) : null
+  if (missing && f.kind !== 'number') return <div data-testid={`insp-field-${f.id}`}>{f.kind === 'switch' ? <Switch label={f.label} hint={missing} checked={f.get(form)} disabled onChange={() => {}} /> : null}</div>
   switch (f.kind) {
-    case 'number': {
-      const gain = status?.camera?.controls.find((x) => x.id === 'gain')
-      const noGain = f.needs === 'gain' && !gain
-      return <div data-testid={`insp-field-${f.id}`}><Num f={f} value={f.get(form)} disabled={off || noGain} why={noGain ? t('plan.why.no_gain') : undefined} onSet={(v) => onEdit((fm) => f.set(fm, v))} /></div>
-    }
+    case 'number':
+      return <div data-testid={`insp-field-${f.id}`}><Num f={f} value={f.get(form)} disabled={off || !!missing} why={missing ?? undefined} onSet={(v) => onEdit((fm) => f.set(fm, v))} /></div>
     case 'switch': return <div data-testid={`insp-field-${f.id}`}><Switch label={f.label} checked={f.get(form)} disabled={off} onChange={(v) => onEdit((fm) => f.set(fm, v))} /></div>
     case 'select':
       return (
@@ -60,6 +71,75 @@ function Control({ f, doc, status, off, onEdit }: { f: FieldSpec; doc: PlanDoc; 
     case 'clock': return <div data-testid={`insp-field-${f.id}`}><TimeField label={f.label} value={f.get(form)} disabled={off} onSet={(v) => onEdit((fm) => f.set(fm, clockOf(v ?? '') ?? null))} /></div>
     case 'filter': return <div data-testid={`insp-field-${f.id}`}><FilterPick status={status} label={f.label} value={f.get(form)} onChange={(v) => { if (!off) onEdit((fm) => f.set(fm, v)) }} /></div>
   }
+}
+
+
+/** The built-in presets: choosing one fills the table with its filters (matched to the wheel's names); one the wheel cannot serve is greyed and says which filter it lacks. */
+function Presets({ status, target, off, onEdit }: { status: Status | null; target: PlanTargetDoc; off: boolean; onEdit: (m: (f: PlanDoc['form']) => void) => void }) {
+  const wheel = status?.filter_wheel?.filters ?? null
+  return (
+    <div data-testid="insp-presets">
+      <Field label={t('seq.insp.preset')}>
+        {(id) => (
+          <select id={id} data-testid="insp-preset" value="" disabled={off} onChange={(e) => {
+            const pid = e.target.value as PresetId
+            if (!pid) return
+            onEdit((f) => { const x = f.targets.find((y) => y.id === target.id); if (x) x.blocks = presetBlocks(pid, wheel, x.blocks ?? []) })
+          }}>
+            <option value="">{t('seq.insp.preset_custom')}</option>
+            {PRESETS.map((p) => {
+              const miss = presetMissing(p.id, wheel)
+              const why = !miss ? '' : 'nowheel' in miss ? t('seq.insp.preset_no_wheel') : t('seq.insp.preset_no_filter', { filter: miss.filter })
+              return <option key={p.id} value={p.id} disabled={!!miss} data-why={why || undefined}>{why ? `${t(`seq.insp.preset_${p.id}`)} (${why})` : t(`seq.insp.preset_${p.id}`)}</option>
+            })}
+          </select>
+        )}
+      </Field>
+    </div>
+  )
+}
+
+/** A target's Inspector: tonight's curve, a preset, the exposure table, the start and the end; everything else is behind ONE Advanced fold whose closed line says what is inside. */
+function TargetBody({ c, doc, target, off, check, onProblem }: { c: PanelCtx; doc: PlanDoc; target: PlanTargetDoc; off: boolean; check: CheckDoc | null; onProblem: (p: Problem | null) => void }) {
+  const status = c.status
+  const card = useCard(target.object.id)
+  const [mode] = useExposureMode()
+  const info = checkTarget(check, target.id)
+  const v = card && card.s === 'ok' ? card.a.visibility : null
+  const nowS = status?.server_time_unix_ms ? status.server_time_unix_ms / 1000 : null
+  const core: Core = {
+    planned: true, target, form: doc.form, name: target.object.name, named: false, setName: () => {},
+    edit: async (f) => { const r = await editPlan((fm) => { const x = fm.targets.find((y) => y.id === target.id); if (x) f(x, fm) }); const pr = r.ok ? null : r.problem; onProblem(pr); return pr },
+  }
+  const onEdit = (m: (f: PlanDoc['form']) => void) => void editPlan(m).then((r) => onProblem(r.ok ? null : r.problem))
+  const idle = !status || status.capture.state === 'idle'
+  const still = mode === 'long' && !!status?.camera?.manual_exposure
+  const adv = advancedFields(target)
+  return (
+    <div className="tform" data-testid="insp-target">
+      {v && <Curve v={v} minAlt={target.constraints?.min_alt_deg ?? v.limit_deg} band={info?.start && info.end ? [info.start.t, info.end.t] : null} startAt={target.start?.rule === 'at_time' && info?.start ? info.start.t : null} nowS={nowS} tz={status?.server_tz?.name} />}
+      <div className="btnrow"><button type="button" data-testid="insp-show-plan" onClick={() => { setSelection('plan', target.object.id); goTo('#/plan') }}>{t('seq.insp.show_in_plan')}</button></div>
+      <Presets status={status} target={target} off={off} onEdit={onEdit} />
+      <Blocks status={status} core={core} locked={off} idle />
+      <StartEnd core={core} off={off} />
+      <details className="seq-advanced" data-testid="insp-advanced">
+        <summary>{t('seq.insp.advanced')}<small data-testid="insp-advanced-list">{t('seq.insp.advanced_list')}</small></summary>
+        {adv.map((f) => <Control key={`${target.id}-${f.id}`} f={f} doc={doc} status={status} off={off} onEdit={onEdit} />)}
+        <Centre status={status} idle={idle} still={still} />
+        <SolveSync status={status} idle={idle} still={still} />
+      </details>
+    </div>
+  )
+}
+
+/** What holds for the whole night (shown with its All night steps): autofocus every N frames for every target and the default for a failing step. */
+function AllNight({ doc, status, off, onEdit }: { doc: PlanDoc; status: Status | null; off: boolean; onEdit: (m: (f: PlanDoc['form']) => void) => void }) {
+  return (
+    <details className="seq-advanced" data-testid="insp-advanced" open>
+      <summary>{t('seq.insp.advanced')}<small data-testid="insp-advanced-list">{t('seq.insp.advanced_all_list')}</small></summary>
+      {allNightFields().map((f) => <Control key={f.id} f={f} doc={doc} status={status} off={off} onEdit={onEdit} />)}
+    </details>
+  )
 }
 
 /** Why the selected step runs, waits or is skipped: the lines of the model night about this node, else the target's own status, and the check's words about the target. */
@@ -116,10 +196,13 @@ export function Inspector({ c }: { c: PanelCtx }) {
       <p className="plan-name-line" data-testid="insp-title">{line}</p>
       <section className="seq-area" aria-label={t('seq.insp.settings')}>
         <h3>{t('seq.insp.settings')}</h3>
-        {spec
-          ? spec.fields.map((f) => <Control key={`${node.id}-${f.id}`} f={f} doc={doc} status={c.status} off={off || busy} onEdit={(m) => void edit(m)} />)
-          : <p className="hint-text" data-testid="insp-no-settings">{t('seq.insp.no_settings')}</p>}
-        {spec && why && <p className="hint-text" data-why="" data-testid="insp-lock">{why}</p>}
+        {target
+          ? <TargetBody c={c} doc={doc} target={target} off={off || busy} check={check} onProblem={setErr} />
+          : spec
+            ? spec.fields.map((f) => <Control key={`${node.id}-${f.id}`} f={f} doc={doc} status={c.status} off={off || busy} onEdit={(m) => void edit(m)} />)
+            : <p className="hint-text" data-testid="insp-no-settings">{t('seq.insp.no_settings')}</p>}
+        {!target && tree?.triggers.some((n) => n.id === node.id) && <AllNight doc={doc} status={c.status} off={off || busy} onEdit={(m) => void edit(m)} />}
+        {(spec || target) && why && <p className="hint-text" data-why="" data-testid="insp-lock">{why}</p>}
         {p.running && p.edit && !c.phone && (
           <p className="hint-text" role="status" data-testid="insp-run-edited">{t('plan.run.edited')}{' '}
             <button type="button" data-testid="insp-run-undo" disabled={busy} onClick={() => void undo()}>{t('plan.undo')}</button></p>

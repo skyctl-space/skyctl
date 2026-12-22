@@ -1,7 +1,7 @@
 // The deep-sky panel catalogue: every panel of the design, registered where it belongs. Those without behaviour yet say so and what will be there.
 import { registerPanel, registerRunBar, registerToolbarSlot } from '../shell/registry'
 import type { PanelSpec, Placement } from '../shell/types'
-import { liveView, runState, targetForm } from './real'
+import { liveView, runState } from './real'
 import { calibration, cameraExtras, cover, devices, optics } from './devices'
 import { audit, diagnostics, journal, mountLog } from './logs'
 import { focus } from './focus'
@@ -28,8 +28,8 @@ function panel(id: string, icon: string, workspaces: Placement[], phone: PanelSp
 /** Plan's toolbar: the plan picker, the night and the chips, then *Tonight* and *Month* (L8a). */
 const PlanToolbar = () => <><PlanBar /><PlanViews /></>
 
-/** Sequence: the Night is the main area; the right column's tabs are one stack (Target form until the Inspector has every control, then the Inspector alone), the shown tab is remembered with the layout. */
-const TABS = 'ds.target_form'
+/** Sequence: the Night is the main area; the right column's tabs are one stack (the Inspector, and the strips under it), the shown tab is remembered with the layout. */
+const TABS = 'ds.inspector'
 
 export function registerDeepSkyPanels() {
   panel('live_view', 'live', [{ workspace: 'monitor', order: 10, defaultDock: { '*': { region: 'main' } } }, { workspace: 'frame', order: 60, defaultDock: { '*': 'hidden' } }, { workspace: 'review', order: 60, defaultDock: { '*': 'hidden' } }], { kind: 'screen', destination: 'live', readOnly: true }, { canHide: false, minSize: { '*': { w: 480, h: 320 } }, ...liveView })
@@ -53,7 +53,6 @@ export function registerDeepSkyPanels() {
     actions: [],
     render: (c) => <Night c={c} />,
   })
-  panel('target_form', 'plan', [{ workspace: 'sequence', order: 5, defaultDock: { '*': { region: 'right', stack: TABS } } }], { kind: 'none', why: 'deepsky.phone_none' }, targetForm)
   panel('inspector', 'more', [{ workspace: 'sequence', order: 20, defaultDock: { '*': { region: 'right', stack: TABS } } }], { kind: 'none', why: 'deepsky.phone_none' }, {
     data: { status: ['plan_run', 'camera.*', 'filter_wheel', 'capture.state'] },
     actions: [
