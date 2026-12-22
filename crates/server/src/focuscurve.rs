@@ -99,6 +99,21 @@ pub fn fit(samples: &[Sample]) -> Result<Fit, CurveError> {
     let mut idx: Vec<usize> = (0..samples.len()).filter(|&i| samples[i].stars >= MIN_STARS && samples[i].hfr.is_finite() && samples[i].hfr > 0.0).collect();
     let mut dropped: Vec<usize> = (0..samples.len()).filter(|i| !idx.contains(i)).collect();
     if idx.len() < MIN_POINTS { return Err(CurveError::TooFew) }
+    // far from the focus the size of a star stops growing (the blur saturates, stars merge), so the wings of a wide sweep are flatter than the curve and
+    // can make the fit bend the wrong way: when the fit is refused, the largest star size is left out and it is tried again, down to the least points
+    loop {
+        match fit_points(samples, idx.clone(), dropped.clone()) {
+            Err(CurveError::Flat | CurveError::OneSided { .. }) if idx.len() > MIN_POINTS => {
+                let Some(&worst) = idx.iter().max_by(|&&a, &&b| samples[a].hfr.partial_cmp(&samples[b].hfr).unwrap_or(std::cmp::Ordering::Equal)) else { return Err(CurveError::TooFew) };
+                idx.retain(|&j| j != worst);
+                dropped.push(worst);
+            }
+            r => return r,
+        }
+    }
+}
+
+fn fit_points(samples: &[Sample], mut idx: Vec<usize>, mut dropped: Vec<usize>) -> Result<Fit, CurveError> {
     loop {
         let (best, h0sq, ksq) = fit_once(samples, &idx)?;
         // the worst point is found by leaving each one out: a wild point drags the fit toward itself, so its own residual to the fit with it is small
@@ -182,6 +197,17 @@ mod tests {
         assert!((f.hfr_at_best - 1.9).abs() < 0.01);
         assert!((f.slope - 0.012).abs() < 0.0005);
         assert!(f.dropped.is_empty() && f.rms < 1e-6);
+    }
+
+    #[test]
+    fn a_sweep_whose_far_wing_flattens_is_told_the_focus_is_beyond_its_end() {
+        // measured on the simulated star field (2026-12-22): the blur saturates far from the focus, so the wing is flatter than a hyperbola and the whole
+        // curve used to be refused as flat; with the wing left out the minimum is found past the last point, which sends the sweep one half span up
+        let pts = [(3600.0, 13.1, 9), (3733.0, 12.72, 12), (3866.0, 10.39, 10), (4000.0, 6.27, 20), (4133.0, 3.94, 36), (4266.0, 2.63, 46), (4400.0, 3.02, 39)];
+        let s: Vec<Sample> = pts.iter().map(|&(position, hfr, stars)| Sample { position, hfr, stars }).collect();
+        let e = fit(&s).unwrap_err();
+        assert_eq!(e, CurveError::OneSided { below: false });
+        assert_eq!(recentre_after(&e, 4000, 800, 10000), Some(4400));
     }
 
     #[test]
