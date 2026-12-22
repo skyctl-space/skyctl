@@ -93,8 +93,15 @@ test('the guide picture is asked for only while a guide camera is connected, and
   expect((await page.request.get('/guide.jpg')).status()).toBe(200)
   // it drops: the notice says so and the capture is untouched; it comes back by itself
   await page.request.post('/api/debug/sim-guide-camera-drop')
-  await expect(page.locator('.sbar')).toContainText('The guide camera stopped answering', { timeout: 30_000 })
-  await expect(page.locator('.sbar')).toContainText('The guide camera is back', { timeout: 60_000 })
+  // The bar shows ONE message, the newest first, and the camera is found again about 5 s after it dropped: "back" then covers "stopped answering" and a
+  // poll that looks every so often (a loaded machine) may never see the first one on the bar. Both notices stay in the server's list until they are
+  // dismissed: wait for them there, then read them in the bar's open list, which holds every message.
+  const said = async () => ((await status(page)).notices as { text: string; acked?: boolean }[]).filter((n) => !n.acked).map((n) => n.text).join('\n')
+  await expect.poll(said, { timeout: 90_000 }).toContain('The guide camera is back')
+  expect(await said()).toContain('The guide camera stopped answering')
+  await page.locator('.sbar .sbar-btn').click()
+  await expect(page.locator('.sbar-pop')).toContainText('The guide camera stopped answering')
+  await expect(page.locator('.sbar-pop')).toContainText('The guide camera is back')
 })
 
 test('on a phone the guide camera row only says what is connected', async ({ page }, info) => {
