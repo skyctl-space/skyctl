@@ -64,3 +64,21 @@ The box names live under `<box-zone>`, a subdomain of `skyctl.space` that the ow
 - **O3. Whether the home private IP is published under one stable name** `<id>.<box-zone>` (one Home Screen icon for home and hotspot) **or only IP-encoding names** (nothing stored, one address per network). Proposed: the stable name, the IP-encoding names as fallbacks shown in Settings.
 - **O4. Opt-in first and the default later.** Proposed: opt-in for one release, then the first-run wizard once tested on iPhones and two kinds of home router.
 - **O5. Hardware checks, not run yet** (the rows are in the hardware checklist): a Home Screen icon made from the https address is fast; a QR-scanned address is fast; a self-signed exception is fast (for the facts only); the hotspot name resolves with and without mobile data; iOS uses the box's DNS server on a Wi-Fi with no router; the captive-portal sheet; the home router's rebinding protection.
+
+## Addendum, 2026-12-21: the box names live in their own domain, `skyctl.link`
+
+**What happened.** Cloudflare's free plan refuses a zone for a subdomain (`box.skyctl.space`): it takes registered root domains only. The delegated-subdomain plan above (NS records at Namecheap, the consequences (b), (c), (e)) is therefore replaced. The text above is kept as it was decided; where it disagrees, this addendum wins.
+
+**Decision (owner, chat, 2026-12-21).** The box names live in a separate registered root domain, `skyctl.link`, registered at Cloudflare. It is its own Cloudflare zone: no Namecheap delegation, no NS records, and `skyctl.space` (the site and the apt repository) is not involved. A box name is `<id>.skyctl.link`; the relay Worker is served at `relay.skyctl.link` (a Workers custom domain in the same zone). The box's default relay address is `https://relay.skyctl.link` (`SKYCTL_SECURE_RELAY_URL` still overrides); the feature stays off by default and on Let's Encrypt staging by default.
+
+**Why `.link`.** `.app`, `.dev`, `.page` and the other Google-run top-level domains are on the HSTS preload list: every browser would then refuse plain http for every name under them, and the box's plain-http fallback (the whole point of never replacing the :8080 listener) would break. `.link` is not preloaded, so http stays possible. (`skyctl.app`, already owned by the owner, was rejected for that reason and is kept for the landing page.)
+
+**Consequences.**
+
+- **No delegation or takeover class of risk.** There is no NS record at another registrar to leave dangling, so consequence (c) (the December hijack's failure class) no longer applies to the box names. The rule stays: never delete the zone while any name still points at it.
+- **Its own Let's Encrypt limit.** The 50 new certificates per registered domain per week now count `skyctl.link` alone, not the website and the apt names (consequence (b)). An override request is still worth making; renewals stay exempt.
+- **A dedicated zone, a narrow token.** The relay's DNS token is scoped to the one zone, which holds only box names and the relay's own host. A leaked token cannot touch the site.
+- **The Public Suffix List** entry becomes a straightforward request for the registered domain `skyctl.link` (a `_psl` TXT proof and a pull request), which also gives each box its own cookie jar; the launch does not wait for it. The `__Host-` cookie rule (a) is unchanged.
+- **Reserved labels.** The relay's own hostname is in the same zone, so the relay must never build or accept a name that is not a box. The reserved labels are `relay`, `www`, `api`, `mail`, `_psl`, `_acme-challenge`, `_dmarc`, anything starting with `_`, and every label that is not a random id. Checked in `relay/`: `BoxDns` builds names only from a validated id (`^[a-z2-7]{12}$`, random), `parseOwnName` accepts nothing else, `isId` also refuses the reserved labels, and a test (`relay/test/names.test.ts`) proves that none of them can be an id or reach the DNS provider.
+- **Verify before relying** (replaces (e)): that `skyctl.link` can be registered at Cloudflare at the owner's price and is not HSTS-preloaded (`curl -sI https://skyctl.link | grep -i strict` after the first deploy). The renewal of the domain is a recurring cost and a single point of failure: auto-renew on, and a calendar note.
+- O1 is decided as above; O2 (who runs the relay) is unchanged.

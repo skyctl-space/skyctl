@@ -1,9 +1,11 @@
+import { RESERVED_LABELS } from "./config.ts";
+
 /** Box ids: 12 characters of lower-case base32, random, never derived from anything the box sends. */
 export const ID_RE = /^[a-z2-7]{12}$/;
 export const CHALLENGE_LABEL = "_acme-challenge";
 
 export function isId(s: unknown): s is string {
-  return typeof s === "string" && ID_RE.test(s);
+  return typeof s === "string" && ID_RE.test(s) && !RESERVED_LABELS.includes(s) && !s.startsWith("_");
 }
 
 export function hostFor(id: string, zone: string): string {

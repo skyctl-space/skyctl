@@ -1,6 +1,10 @@
-// The one place that names the domain. box.skyctl.space is a placeholder for the delegated subdomain the owner chooses (ADR 0085, O1);
-// the Worker reads the real value from the BOX_ZONE variable.
-export const DEFAULT_BOX_ZONE = "box.skyctl.space";
+// The one place that names the domain: skyctl.link, a registered root domain with its own Cloudflare zone (ADR 0085, addendum of 2026-12-21).
+// The Worker reads the real value from the BOX_ZONE variable.
+export const DEFAULT_BOX_ZONE = "skyctl.link";
+
+/** Labels in the zone that are never a box: the relay's own host and the usual service names. A box label is a random id (see names.ts), and every
+ * label that is not an id, or that starts with an underscore, is reserved too. */
+export const RESERVED_LABELS: readonly string[] = ["relay", "www", "api", "mail", "_psl", "_acme-challenge", "_dmarc"];
 
 export interface Limits {
   /** Largest request body in bytes. */

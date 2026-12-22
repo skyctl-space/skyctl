@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { BoxDns } from "../src/box-dns.ts";
 import { FakeDns } from "../src/dns-fake.ts";
-import { parseOwnName } from "../src/names.ts";
+import { RESERVED_LABELS } from "../src/config.ts";
+import { hostFor, isId, parseOwnName } from "../src/names.ts";
 import { randomBase32 } from "../src/util.ts";
 import { ZONE } from "./helpers.ts";
 
@@ -48,4 +49,20 @@ test("random ids use only a-z2-7 and have the right length", () => {
     const s = randomBase32(12, (n) => crypto.getRandomValues(new Uint8Array(n)));
     assert.match(s, /^[a-z2-7]{12}$/);
   }
+});
+
+test("no reserved label of the zone can be a box id, and BoxDns never builds one", async () => {
+  const zone = "skyctl.link";
+  const reserved = [...RESERVED_LABELS, "relay", "www", "api", "mail", "_psl", "_acme-challenge", "_dmarc", "_anything", "_x"];
+  for (const label of reserved) {
+    assert.equal(isId(label), false, label);
+    assert.equal(parseOwnName(`${label}.${zone}`, zone), null, label);
+    assert.throws(() => hostFor(label, zone));
+    const dns = new FakeDns();
+    await assert.rejects(new BoxDns(dns, zone).setAddress(label, "10.0.0.1", 60));
+    assert.equal(dns.calls.length, 0);
+  }
+  assert.equal(parseOwnName(zone, zone), null);
+  // every random id is a 12-character label, and no reserved label has that shape and the id alphabet at once
+  assert.ok(reserved.every((l) => l.length !== 12 || !/^[a-z2-7]{12}$/.test(l)));
 });

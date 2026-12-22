@@ -6,12 +6,17 @@ compatibility_date = "2026-12-01"
 workers_dev = false
 
 [vars]
-BOX_ZONE = "box.skyctl.space"
+BOX_ZONE = "skyctl.link"
 CF_ZONE_ID = "REPLACE_WITH_THE_ZONE_ID"
 
 [[kv_namespaces]]
 binding = "RELAY_KV"
 id = "REPLACE_WITH_THE_KV_NAMESPACE_ID"
+
+# The relay's own hostname, in the same zone (the owner attaches it after the first deploy; no id is invented here):
+# [[routes]]
+# pattern = "relay.skyctl.link"
+# custom_domain = true
 
 [triggers]
 crons = ["*/10 * * * *"]
