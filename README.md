@@ -11,7 +11,7 @@
   <a href="https://github.com/skyctl-space/skyctl/actions/workflows/ci.yml"><img src="https://github.com/skyctl-space/skyctl/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="https://github.com/skyctl-space/skyctl/releases/latest"><img src="https://img.shields.io/github/v/release/skyctl-space/skyctl" alt="Latest release"></a>
   <a href="https://skyctl-space.github.io/skyctl/manual/"><img src="https://img.shields.io/badge/docs-user%20manual-blue" alt="User manual"></a>
-  <a href="https://github.com/sponsors/ddompe"><img src="https://img.shields.io/badge/sponsor-%E2%9D%A4-ea4aaa?logo=githubsponsors&logoColor=white" alt="Sponsor"></a>
+  <a href="https://github.com/sponsors/skyctl-space"><img src="https://img.shields.io/badge/sponsor-%E2%9D%A4-ea4aaa?logo=githubsponsors&logoColor=white" alt="Sponsor"></a>
 </p>
 
 <p align="center">
@@ -172,7 +172,7 @@ The [user guide](docs/index.md) (what each screen does, troubleshooting, field n
 
 ## Support the project
 
-SkyCtl is built and tested in the open on one person's telescope. If it is useful to you, you can support the work on [GitHub Sponsors](https://github.com/sponsors/ddompe); issues, field reports from your own equipment (the hardware checklist says what is still untried) and pull requests help just as much.
+SkyCtl is built and tested in the open on one person's telescope. If it is useful to you, you can support the work on [GitHub Sponsors](https://github.com/sponsors/skyctl-space); issues, field reports from your own equipment (the hardware checklist says what is still untried) and pull requests help just as much.
 
 ## Security
 

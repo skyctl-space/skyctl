@@ -2,8 +2,8 @@
 
 Away from home, the box is reached through **Tailscale**: a private network ("tailnet") of your own devices. The box is never opened to the internet: no port is forwarded on your router, and nothing is exposed through a third-party service. SkyCtl does not install, sign in or serve anything until you tap the button for it, and it never turns on Tailscale **Funnel** (the feature that makes a machine reachable by anyone on the internet).
 
-!!! note "Tested on simulators only"
-    The steps below were built and tested against stand-ins for Tailscale and for the package manager. They have not yet been run with a real Tailscale account on a real box. Where the text says *unverified*, that is the point to watch on the first real try.
+!!! note "Tested remotely on a real box"
+    Remote access over Tailscale was tested from outside the home network on a real box. Where the text says *unverified*, that step has not been checked on a real box yet; it is about a separate detail, not about remote access as a whole.
 
 ## Where it is in the app
 
