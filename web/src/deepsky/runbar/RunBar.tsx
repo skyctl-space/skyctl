@@ -13,9 +13,10 @@ import { motionNow } from '../motion'
 import { useCheck, usePlans } from '../plan/api'
 import { PlanStart } from '../plan/PlanStart'
 import { recoveryFor } from '../plan/recovery'
+import { runBarState, type RunBarState } from './state'
 import { activeRun, endedRun, startWhy, stopPlanRun, useRunSync, waitingLine } from '../plan/run'
 
-export type RunBarState = 'ready' | 'cannot' | 'waiting' | 'running' | 'unguided' | 'unsafe' | 'paused' | 'needs' | 'ended' | 'failed'
+export type { RunBarState } from './state'
 
 /** What the box says is wrong or held, in words: Unsafe and Unguided with how long, Paused with the time it holds until. Null when it has nothing to add. */
 function signalLine(r: PlanRunStatus | null, state: RunBarState): string | null {
@@ -57,15 +58,7 @@ export function RunBar({ c }: { c: PanelCtx }) {
   const why = startWhy(status ?? null, plans.doc, plans.running, check)
   useEffect(() => { if (!running) { setAsking(null); setMenu(false) } }, [running])
 
-  const state: RunBarState = needs ? 'needs'
-    : planRun?.unsafe ? 'unsafe'
-    : rec || planRun?.state === 'waiting' ? 'waiting'
-    : paused ? 'paused'
-    : running && planRun?.unguided ? 'unguided'
-    : running ? 'running'
-    : ended?.state === 'failed' ? 'failed'
-    : ended ? 'ended'
-    : why ? 'cannot' : 'ready'
+  const state = runBarState(status ?? null, why)
   const idle = state === 'ready' || state === 'cannot' || state === 'ended' || state === 'failed'
   const sentence = signalLine(planRun, state) ?? (planRun && waitingLine(planRun, status?.server_time_unix_ms)) ?? runSentence(status, progress)
 

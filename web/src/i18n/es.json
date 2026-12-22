@@ -6091,5 +6091,19 @@
   "runbar.unguided_lost": "Estrellas guía perdidas hace {seconds} s: los fotogramas se toman sin guiado hasta encontrarlas de nuevo.",
   "runbar.unguided_waiting_camera": "La cámara de guiado se desconectó hace {seconds} s: los fotogramas se toman sin guiado hasta que vuelva.",
   "runbar.paused_until": "En pausa hasta las {time}",
-  "seq.night.row_done": "{done} de {count} tomados"
+  "seq.night.row_done": "{done} de {count} tomados",
+  "deepsky.chip_target": "{n} · {name}",
+  "deepsky.chip_frame": "Toma {n} · {filter} · {seconds} s",
+  "deepsky.chip_frame_no_filter": "Toma {n} · {seconds} s",
+  "deepsky.chip_hfr": "HFR {hfr} px",
+  "deepsky.chip_stars_one": "{count} estrella",
+  "deepsky.chip_stars_other": "{count} estrellas",
+  "deepsky.chip_temp": "{temp} °C",
+  "deepsky.history.caption_one": "HFR de la última toma",
+  "deepsky.history.caption_other": "HFR de las últimas {count} tomas",
+  "deepsky.run_ready_one": "No hay nada en marcha. {plan} está listo: {count} objetivo, {frames} tomas en total.",
+  "deepsky.run_ready_other": "No hay nada en marcha. {plan} está listo: {count} objetivos, {frames} tomas en total.",
+  "deepsky.run_open_sequence": "Abrir Secuencia",
+  "deepsky.run_row_ends": "Termina",
+  "deepsky.review.storage_settings": "Ajustes de almacenamiento"
 }

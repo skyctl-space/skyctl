@@ -6,11 +6,11 @@ import type { PanelCtx, PanelSpec } from '../../shell/types'
 import { formatTime } from '../../timeofday'
 
 /** One frame of a run as `GET /api/run/{id}/frames` tells it. */
-interface FrameRec {
+export interface FrameRec {
   file: string; node: string; filter: string; t: string | null; exposure_s: number | null; temp_c: number | null
   hfr_px: number | null; fwhm_px: number | null; stars: number; guide_rms_arcsec: number | null
 }
-interface Answer { run_id: string; frames: FrameRec[]; pending: number }
+export interface Answer { run_id: string; frames: FrameRec[]; pending: number }
 
 const SHOWN = 60
 
@@ -37,7 +37,8 @@ function Graph({ frames }: { frames: FrameRec[] }) {
   )
 }
 
-function HistoryBody({ c }: { c: PanelCtx }) {
+/** The frames of the run on screen (the plan run, else the last hand run), read again when a frame is counted or the run changes state. Shared by the history panel and the Live view's chips. */
+export function useRunFrames(c: PanelCtx): { runId: string | null; data: Answer | null; err: string | null; lost: boolean } {
   const runId = c.status?.plan_run?.run_id ?? c.status?.hand_run?.run_id ?? null
   const [data, setData] = useState<Answer | null>(null)
   const [err, setErr] = useState<string | null>(null)
@@ -55,21 +56,30 @@ function HistoryBody({ c }: { c: PanelCtx }) {
     void load()
     return () => { alive = false; if (timer) clearTimeout(timer) }
   }, [runId, frameCount, runState])
+  return { runId, data, err, lost }
+}
+
+function HistoryBody({ c }: { c: PanelCtx }) {
+  const { runId, data, err, lost } = useRunFrames(c)
   if (!runId || lost) return <p className="hint-text" data-testid="ds-history-none">{t('deepsky.history.none')}</p>
   const frames = data?.frames ?? []
   const last = frames[frames.length - 1]
+  // Monitor watches the night: the line and its caption (cohesion mockup 01-monitor); the table of every frame is Review's
+  const compact = c.workspace === 'monitor'
+  const shown = frames.slice(-SHOWN)
   return (
-    <div className="ds-history" data-testid="ds-history">
+    <div className="ds-history" data-testid="ds-history" data-compact={compact ? '' : undefined}>
       <ErrorLine error={err} />
       {data && frames.length === 0 && <p className="hint-text" data-testid="ds-history-empty">{t('deepsky.history.empty')}</p>}
       {last && <p className="ds-facts" data-testid="ds-history-last">{last.hfr_px != null ? t('deepsky.history.last', { count: frames.length, hfr: last.hfr_px.toFixed(2), stars: last.stars }) : t('deepsky.history.last_no_stars', { count: frames.length })}</p>}
-      <Graph frames={frames} />
+      <Graph frames={compact ? shown : frames} />
+      {compact && shown.length > 1 && <p className="hint-text" data-testid="ds-history-caption">{t('deepsky.history.caption', { count: shown.length })}</p>}
       {data && data.pending > 0 && <p className="hint-text" role="status">{t('deepsky.history.measuring', { count: data.pending })}</p>}
-      {frames.length > 0 && (
+      {!compact && frames.length > 0 && (
         <table className="focus-points" data-testid="ds-history-table">
           <thead><tr><th>{t('deepsky.history.col_time')}</th><th>{t('deepsky.history.col_filter')}</th><th>{t('deepsky.history.col_hfr')}</th><th>{t('deepsky.history.col_stars')}</th><th>{t('deepsky.history.col_exposure')}</th><th>{t('deepsky.history.col_temp')}</th><th>{t('deepsky.history.col_guide')}</th></tr></thead>
           <tbody>
-            {frames.slice(-SHOWN).reverse().map((f) => (
+            {shown.slice().reverse().map((f) => (
               <tr key={f.file}>
                 <td>{when(f.t)}</td><td>{f.filter}</td><td>{f.hfr_px != null ? f.hfr_px.toFixed(2) : '–'}</td><td>{f.stars}</td>
                 <td>{f.exposure_s != null ? f.exposure_s : '–'}</td><td>{f.temp_c != null ? f.temp_c.toFixed(1) : '–'}</td><td>{f.guide_rms_arcsec != null ? f.guide_rms_arcsec.toFixed(2) : '–'}</td>
@@ -78,7 +88,7 @@ function HistoryBody({ c }: { c: PanelCtx }) {
           </tbody>
         </table>
       )}
-      <p className="hint-text">{t('deepsky.history.note')}</p>
+      {!compact && <p className="hint-text">{t('deepsky.history.note')}</p>}
     </div>
   )
 }

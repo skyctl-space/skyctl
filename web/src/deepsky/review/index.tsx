@@ -6,6 +6,7 @@ import { ErrorLine } from '../../components/ui'
 import { t } from '../../i18n'
 import type { PanelCtx, PanelSpec } from '../../shell/types'
 import { formatTime } from '../../timeofday'
+import { openSettings } from '../../boxsettings/route'
 
 /** Library, Viewer and Storage on the routes the box already has: nothing here changes a file except through the solar screen's file manager. */
 interface Entry { name: string; path: string; dir: boolean; type: string; size: number; files: number; modified: number | null }
@@ -85,7 +86,12 @@ function Viewer() {
   const picture = f.type === 'stack' ? `/api/stack/thumb/${f.path.replace(/^stacks\//, '')}` : f.type === 'image' ? `/files/${f.path}` : null
   return (
     <>
-      <p><b>{f.name}</b> · {size(f.size)}</p>
+      <div className="lv-chips" data-testid="ds-viewer-chips">
+        <span className="lv-chip"><b>{f.name}</b></span>
+        <span className="lv-chip">{size(f.size)}</span>
+        {stats && <span className="lv-chip">{t('deepsky.review.frame_size', { width: stats.width, height: stats.height, depth: stats.depth })}</span>}
+        <a className="btn lv-chip" href={`/files/${f.path}`} download>{t('deepsky.review.download')}</a>
+      </div>
       {picture && <img className="ds-stored" src={picture} alt={f.name} />}
       {stats && (
         <dl className="ds-facts">
@@ -96,14 +102,13 @@ function Viewer() {
         </dl>
       )}
       <ErrorLine error={err} />
-      <a className="btn" href={`/files/${f.path}`} download>{t('deepsky.review.download')}</a>
     </>
   )
 }
 
 function Storage({ c }: { c: PanelCtx }) {
   const { data } = useStorage()
-  if (!c.phone) return <StorageSettings status={c.status} deepSky />
+  if (!c.phone) return <><p><button type="button" className="linklike" data-testid="ds-storage-settings" onClick={() => openSettings('storage')}>{t('deepsky.review.storage_settings')}</button></p><StorageSettings status={c.status} deepSky /></>
   const cur = data?.current
   return cur ? <p>{cur.available ? t('deepsky.review.free_on', { label: cur.label, free: gb(cur.free) }) : t('deepsky.review.unavailable', { label: cur.label })}</p> : null
 }
