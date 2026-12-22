@@ -3,9 +3,13 @@
   "request": "GET /api/files/list",
   "route": "GET /api/files/list",
   "shape": {
+    "age_s": "float",
     "empty_days": "int",
     "entries": [],
-    "path": "string"
+    "path": "string",
+    "stale": "bool",
+    "totals_paused": "bool",
+    "totals_pending": "bool"
   },
   "status": 200
 }

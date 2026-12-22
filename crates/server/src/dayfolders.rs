@@ -315,7 +315,7 @@ pub async fn delete_day_route(State(st): State<AppState>, Json(b): Json<DeleteDa
     }
     let root = st.storage.dir();
     let name = b.path.clone();
-    match tokio::task::spawn_blocking(move || delete_day(&root, &name)).await {
+    match tokio::task::spawn_blocking(move || { let r = delete_day(&root, &name); crate::browse::forget_under(&root.join(&name)); r }).await {
         Ok(Ok((files, bytes))) => {
             log::info!("day folder {} deleted: {files} files, {bytes} bytes", b.path);
             Json(json!({ "deleted": b.path, "files": files, "freed": bytes })).into_response()

@@ -6396,5 +6396,11 @@
   "polarrun.who_hand": "Yo la giro",
   "polarrun.who_turns": "Quién gira la montura",
   "polarrun.xhair_outside": "El objetivo está fuera de la imagen, a {distance}: sigue la flecha.",
-  "polarrun.xhair_waits": "La cruz espera a la resolución de la imagen nueva."
+  "polarrun.xhair_waits": "La cruz espera a la resolución de la imagen nueva.",
+  "filemanager.updated_ago": "Actualizado hace {seconds} s: el disco está ocupado escribiendo, esta es la última lista que dio.",
+  "filemanager.sizes_wait_for_the_recording": "El tamaño de las carpetas se cuenta cuando termina la grabación.",
+  "filemanager.counting_folder_sizes": "Contando el tamaño de las carpetas…",
+  "filemanager.search_stopped_early": "La búsqueda se detuvo antes de terminar porque el disco está lento u ocupado: estos son los resultados encontrados hasta ahora.",
+  "filemanager.not_counted": "…",
+  "filemanager.download_all": "Descargar todo"
 }

@@ -13,8 +13,11 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 use tokio::io::AsyncReadExt;
 
 /// Entries counted below a folder before the size is reported as "at least" (a logs folder can hold tens of thousands of pictures).
@@ -45,17 +48,23 @@ fn hidden(name: &str) -> bool {
     name.ends_with(".ready") || name.ends_with(".tmp") || name.ends_with(skyctl_core::durable::PART_SUFFIX) || name.ends_with(".png.tmp") || name == ".thumbs" || name.starts_with('.')
 }
 
-/// (bytes, files, capped) below a folder.
-fn walk(p: &Path, budget: &mut usize) -> (u64, usize, bool) {
+/// (bytes, files, capped) below a folder; `None` when `stop()` turned true (checked at every folder and every 256 entries).
+fn walk_until(p: &Path, budget: &mut usize, stop: &dyn Fn() -> bool) -> Option<(u64, usize, bool)> {
     let (mut bytes, mut files, mut capped) = (0, 0, false);
-    let Ok(rd) = std::fs::read_dir(p) else { return (0, 0, false) };
-    for e in rd.flatten() {
+    if stop() {
+        return None;
+    }
+    let Ok(rd) = std::fs::read_dir(p) else { return Some((0, 0, false)) };
+    for (i, e) in rd.flatten().enumerate() {
+        if i % 256 == 255 && stop() {
+            return None;
+        }
         let name = e.file_name().to_string_lossy().to_string();
         if hidden(&name) {
             continue;
         }
         if *budget == 0 {
-            return (bytes, files, true);
+            return Some((bytes, files, true));
         }
         *budget -= 1;
         // a capture is never a link: nothing here follows one out of the folder (review 2 of #507, N3)
@@ -64,7 +73,7 @@ fn walk(p: &Path, budget: &mut usize) -> (u64, usize, bool) {
             continue;
         }
         if md.is_dir() {
-            let (b, f, c) = walk(&e.path(), budget);
+            let (b, f, c) = walk_until(&e.path(), budget, stop)?;
             bytes += b;
             files += f;
             capped |= c;
@@ -73,7 +82,163 @@ fn walk(p: &Path, budget: &mut usize) -> (u64, usize, bool) {
             files += 1;
         }
     }
-    (bytes, files, capped)
+    Some((bytes, files, capped))
+}
+
+/// What a folder holds below it, as it was last counted.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Total {
+    bytes: u64,
+    files: usize,
+    capped: bool,
+}
+
+/// The counter of a folder: whatever walks the folder below `p` (until `stop()`), so that a test can play a drive that is slow.
+type Walker = dyn Fn(&Path, &dyn Fn() -> bool) -> Option<(u64, usize, bool)> + Send + Sync;
+
+/// A count older than this is made again (when nothing records).
+const TOTAL_FRESH: Duration = Duration::from_secs(60);
+/// The time one list request may spend counting folders itself, when nothing records (the rest is left to the background thread).
+const INLINE_COUNT: Duration = Duration::from_millis(600);
+/// How long the file view waits for the drive before it answers with the last list it made.
+pub const DEADLINE: Duration = Duration::from_millis(1500);
+
+/// What the file view remembers so that a busy drive never holds it up (the same idea as `Storage::snapshot`): the last answer of every
+/// list and search with its age, and the totals of the folders (counted when nothing records, at the lowest I/O priority, one thread at a time).
+pub struct Browse {
+    totals: Mutex<HashMap<PathBuf, (Instant, Total)>>,
+    wanted: Mutex<VecDeque<PathBuf>>,
+    counting: AtomicBool,
+    answers: Mutex<HashMap<String, (Instant, Result<Value, String>)>>,
+    inflight: Mutex<HashSet<String>>,
+    walker: Arc<Walker>,
+}
+
+/// The one memory of this kind a box has.
+pub fn shared() -> &'static Arc<Browse> {
+    static B: OnceLock<Arc<Browse>> = OnceLock::new();
+    B.get_or_init(|| Browse::new(Arc::new(|p, stop| walk_until(p, &mut WALK_CAP.clone(), stop))))
+}
+
+/// Something under `path` was deleted or changed by us: the totals of it and of every folder above it are forgotten.
+pub fn forget_under(path: &Path) {
+    shared().forget_under(path);
+}
+
+impl Browse {
+    pub fn new(walker: Arc<Walker>) -> Arc<Browse> {
+        Arc::new(Browse { totals: Default::default(), wanted: Default::default(), counting: Default::default(), answers: Default::default(), inflight: Default::default(), walker })
+    }
+
+    pub fn forget_under(&self, path: &Path) {
+        self.totals.lock().unwrap().retain(|k, _| !(k.starts_with(path) || path.starts_with(k)));
+        self.answers.lock().unwrap().clear();
+    }
+
+    /// The last count of a folder and its age in seconds; the folder is asked for again when there is none or it is old.
+    fn cached(&self, p: &Path) -> Option<(Total, u64)> {
+        let t = self.totals.lock().unwrap().get(p).copied();
+        if t.is_none_or(|(at, _)| at.elapsed() >= TOTAL_FRESH) {
+            let mut w = self.wanted.lock().unwrap();
+            if w.len() < 500 && !w.iter().any(|x| x == p) {
+                w.push_back(p.to_path_buf());
+            }
+        }
+        t.map(|(at, n)| (n, at.elapsed().as_secs()))
+    }
+
+    /// Like `cached`, but a folder with no fresh count is counted here, on the request's thread, when nothing records and the request has
+    /// not used up `until` (a healthy drive gives the numbers at once; a slow one leaves them to the background thread).
+    fn counted(&self, p: &Path, busy: &dyn Fn() -> bool, until: Instant) -> Option<(Total, u64)> {
+        if let Some((n, age)) = self.totals.lock().unwrap().get(p).filter(|(at, _)| at.elapsed() < TOTAL_FRESH).map(|(at, n)| (*n, at.elapsed().as_secs())) {
+            return Some((n, age));
+        }
+        if !busy() && Instant::now() < until {
+            if let Some((bytes, files, capped)) = (self.walker)(p, &|| busy() || Instant::now() >= until) {
+                self.totals.lock().unwrap().insert(p.to_path_buf(), (Instant::now(), Total { bytes, files, capped }));
+                return Some((Total { bytes, files, capped }, 0));
+            }
+        }
+        self.cached(p)
+    }
+
+    /// Counts the folders that were asked for on a thread of its own, at the lowest priority, one at a time, and only while `busy()` is
+    /// false: the moment a capture starts the walk gives up and the queue is dropped. Returns at once.
+    pub fn count_in_background(self: &Arc<Self>, busy: Arc<dyn Fn() -> bool + Send + Sync>) {
+        if busy() {
+            self.wanted.lock().unwrap().clear();
+            return;
+        }
+        if self.wanted.lock().unwrap().is_empty() || self.counting.swap(true, SeqCst) {
+            return;
+        }
+        let me = self.clone();
+        let spawned = std::thread::Builder::new().name("files-count".into()).spawn(move || {
+            crate::storage::lower_thread_priority();
+            loop {
+                if busy() {
+                    me.wanted.lock().unwrap().clear();
+                    break;
+                }
+                let Some(p) = me.wanted.lock().unwrap().pop_front() else { break };
+                if let Some((bytes, files, capped)) = (me.walker)(&p, &|| busy()) {
+                    me.totals.lock().unwrap().insert(p, (Instant::now(), Total { bytes, files, capped }));
+                }
+            }
+            me.counting.store(false, SeqCst);
+        });
+        if spawned.is_err() {
+            self.counting.store(false, SeqCst);
+        }
+    }
+
+    /// The answer for `key`, never later than `deadline`. A computed answer younger than `fresh` is given as it is; otherwise `compute` runs on
+    /// a blocking thread (one per key, at most two in all, never abandoned: it fills the memory when it ends) and, when it is not done in
+    /// time, the last answer is given with `stale: true` and its `age_s`. `None` only when there is no earlier answer to give.
+    pub async fn answer<F>(self: &Arc<Self>, key: String, fresh: Duration, deadline: Duration, compute: F) -> Option<Result<Value, String>>
+    where
+        F: FnOnce() -> Result<Value, String> + Send + 'static,
+    {
+        let t0 = Instant::now();
+        let given = |me: &Browse, newer_than: Option<Instant>, max_age: Option<Duration>| -> Option<Result<Value, String>> {
+            let a = me.answers.lock().unwrap();
+            let (at, r) = a.get(&key)?;
+            if newer_than.is_some_and(|t| *at < t) || max_age.is_some_and(|m| at.elapsed() > m) {
+                return None;
+            }
+            Some(r.clone().map(|mut v| {
+                let age = at.elapsed().as_secs_f64();
+                v["age_s"] = json!((age * 10.0).round() / 10.0);
+                v["stale"] = json!(newer_than.is_none() && age >= 2.0);
+                v
+            }))
+        };
+        if let Some(r) = given(self, None, Some(fresh)) {
+            return Some(r);
+        }
+        {
+            let mut inflight = self.inflight.lock().unwrap();
+            if inflight.len() < 2 && inflight.insert(key.clone()) {
+                let me = self.clone();
+                let key = key.clone();
+                tokio::task::spawn_blocking(move || {
+                    let r = compute();
+                    me.answers.lock().unwrap().insert(key.clone(), (Instant::now(), r));
+                    me.inflight.lock().unwrap().remove(&key);
+                });
+            }
+        }
+        let end = tokio::time::Instant::now() + deadline;
+        loop {
+            if let Some(r) = given(self, Some(t0), None) {
+                return Some(r);
+            }
+            if tokio::time::Instant::now() >= end {
+                return given(self, None, None).map(|r| r.map(|mut v| { v["stale"] = json!(true); v }));
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
 }
 
 /// What the stacker has done: recording → stack and stack → recording, from `stacks/manifest.json` (paths relative to the drive).
@@ -176,7 +341,31 @@ fn classify(rel: &str, name: &str, is_dir: bool, depth: usize) -> &'static str {
     }
 }
 
-fn list(root: &Path, rel: &str) -> Result<Value, String> {
+/// Where a list or a search gets the totals of the folders it shows: the last count of a folder (and its age in seconds), if there is one.
+struct Totals<'a> {
+    get: &'a dyn Fn(&Path) -> Option<(Total, u64)>,
+    /// A capture is running: no folder is counted now, the list shows the last counts and says the rest waits.
+    capturing: bool,
+}
+
+/// The fields a folder's totals give an entry: `size`, `files`, `capped`, and for a folder `counted` (false: not counted yet, `size` and `files`
+/// are 0 and mean nothing) and `size_age_s`.
+fn sized(e: &mut Value, dir: bool, t: Option<(Total, u64)>) -> bool {
+    let known = !dir || t.is_some();
+    if dir {
+        let (n, age) = t.map(|(n, a)| (Some(n), a)).unwrap_or((None, 0));
+        e["size"] = json!(n.map_or(0, |n| n.bytes));
+        e["files"] = json!(n.map_or(0, |n| n.files));
+        e["capped"] = json!(n.is_some_and(|n| n.capped));
+        e["counted"] = json!(n.is_some());
+        if n.is_some() {
+            e["size_age_s"] = json!(age);
+        }
+    }
+    known
+}
+
+fn list(root: &Path, rel: &str, totals: &Totals) -> Result<Value, String> {
     if !rel_ok(rel) {
         return Err("invalid path".into());
     }
@@ -194,7 +383,7 @@ fn list(root: &Path, rel: &str) -> Result<Value, String> {
     let names: Vec<&str> = raw.iter().map(|(n, ..)| n.as_str()).collect();
     let mut entries = vec![];
     let mut empty_days = 0usize;
-    let mut budget = WALK_CAP;
+    let mut pending = false;
     let folder_stacks: Vec<String> = if rel.starts_with("stacks/") { names.iter().filter(|n| n.ends_with(".fits")).map(|n| format!("{rel}/{n}")).collect() } else { vec![] };
     let quality = stack_quality(&links, &folder_stacks);
     let folder_recordings: Vec<String> = names.iter().filter(|n| n.to_lowercase().ends_with(".ser")).map(|n| if rel.is_empty() { n.to_string() } else { format!("{rel}/{n}") }).collect();
@@ -214,8 +403,8 @@ fn list(root: &Path, rel: &str) -> Result<Value, String> {
             empty_days += 1;
             continue;
         }
-        let (size, files, capped) = if is_dir { walk(path, &mut budget) } else { (md.len(), 1, false) };
-        let mut e = json!({ "name": name, "path": rpath, "dir": is_dir, "type": kind, "size": size, "files": files, "capped": capped, "modified": mtime(md) });
+        let mut e = json!({ "name": name, "path": rpath, "dir": is_dir, "type": kind, "size": md.len(), "files": 1, "capped": false, "modified": mtime(md) });
+        pending |= !sized(&mut e, is_dir, if is_dir { (totals.get)(path) } else { None });
         if let Some(l) = links.by_source.get(&rpath) {
             e["stack"] = l.clone();
         }
@@ -230,25 +419,38 @@ fn list(root: &Path, rel: &str) -> Result<Value, String> {
         }
         entries.push(e);
     }
-    Ok(json!({ "path": rel, "entries": entries, "empty_days": empty_days }))
+    Ok(json!({ "path": rel, "entries": entries, "empty_days": empty_days, "totals_pending": pending, "totals_paused": pending && totals.capturing }))
 }
 
 const SEARCH_MAX: usize = 200;
 const SEARCH_DEPTH: usize = 6;
 
-/// Every file and folder on the drive whose name holds `q` (any case), at most `SEARCH_MAX`, newest first, in the shape `list` gives.
-fn search(root: &Path, q: &str) -> Result<Value, String> {
+/// How much of the drive a search looks through: it stops at `time` or after `scan` names and says so (`partial`).
+struct SearchLimit {
+    time: Duration,
+    scan: usize,
+}
+
+/// Every file and folder on the drive whose name holds `q` (any case), at most `SEARCH_MAX`, newest first, in the shape `list` gives. A folder's
+/// size is the last one counted (a search never counts), and the answer says `partial` when the time or the number of names ran out first.
+fn search(root: &Path, q: &str, totals: &Totals, limit: &SearchLimit) -> Result<Value, String> {
     let needle = q.trim().to_lowercase();
     if needle.chars().count() < 2 {
         return Err("type at least 2 letters to search".into());
     }
     let links = stack_links(root);
-    let mut budget = WALK_CAP;
+    let end = Instant::now() + limit.time;
+    let (mut scanned, mut partial) = (0usize, false);
     let mut out: Vec<Value> = vec![];
     let mut todo: Vec<(PathBuf, String, usize)> = vec![(root.to_path_buf(), String::new(), 0)];
     'all: while let Some((dir, rel, depth)) = todo.pop() {
         let Ok(rd) = std::fs::read_dir(&dir) else { continue };
         for e in rd.flatten() {
+            scanned += 1;
+            if scanned > limit.scan || (scanned % 64 == 0 && Instant::now() >= end) {
+                partial = true;
+                break 'all;
+            }
             let name = e.file_name().to_string_lossy().to_string();
             if hidden(&name) { continue; }
             let Ok(md) = std::fs::symlink_metadata(e.path()) else { continue };
@@ -258,8 +460,8 @@ fn search(root: &Path, q: &str) -> Result<Value, String> {
             if is_dir && depth < SEARCH_DEPTH { todo.push((e.path(), rpath.clone(), depth + 1)); }
             if !name.to_lowercase().contains(&needle) { continue; }
             let kind = classify(&rpath, &name, is_dir, depth);
-            let (size, files, capped) = if is_dir { walk(&e.path(), &mut budget) } else { (md.len(), 1, false) };
-            let mut v = json!({ "name": name, "path": rpath, "dir": is_dir, "type": kind, "size": size, "files": files, "capped": capped, "modified": mtime(&md) });
+            let mut v = json!({ "name": name, "path": rpath, "dir": is_dir, "type": kind, "size": md.len(), "files": 1, "capped": false, "modified": mtime(&md) });
+            sized(&mut v, is_dir, if is_dir { (totals.get)(&e.path()) } else { None });
             if let Some(l) = links.by_source.get(&rpath) { v["stack"] = l.clone(); }
             if let Some(l) = links.by_output.get(&rpath) { v["from"] = l.clone(); }
             out.push(v);
@@ -267,30 +469,66 @@ fn search(root: &Path, q: &str) -> Result<Value, String> {
         }
     }
     out.sort_by(|a, b| b["modified"].as_i64().unwrap_or(0).cmp(&a["modified"].as_i64().unwrap_or(0)));
-    Ok(json!({ "query": q.trim(), "entries": out, "capped": out.len() >= SEARCH_MAX }))
+    Ok(json!({ "query": q.trim(), "entries": out, "capped": out.len() >= SEARCH_MAX, "partial": partial }))
 }
 
 #[derive(Deserialize)]
 pub struct SearchQuery { q: String }
 
-/// `GET /api/files/search?q=<text>`: names containing the text, in every folder of the drive.
-pub async fn files_search(State(st): State<AppState>, Query(q): Query<SearchQuery>) -> Response {
-    let root = st.storage.dir();
-    match tokio::task::spawn_blocking(move || search(&root, &q.q)).await {
-        Ok(Ok(v)) => Json(v).into_response(),
-        Ok(Err(e)) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e.to_string() }))).into_response(),
+fn answer_response(r: Option<Result<Value, String>>) -> Response {
+    match r {
+        Some(Ok(v)) => Json(v).into_response(),
+        Some(Err(e)) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
+        None => (StatusCode::SERVICE_UNAVAILABLE, Json(json!({ "error": "the drive did not answer yet" }))).into_response(),
     }
 }
 
-/// `GET /api/files/list?path=<folder>`: one folder of the drive ("" is the top).
+/// True while anything records or writes: then no folder is counted and a search looks less far.
+fn busy_fn(st: &AppState) -> Arc<dyn Fn() -> bool + Send + Sync> {
+    let rx = st.engine.status.clone();
+    Arc::new(move || rx.borrow().capture.state != "idle")
+}
+
+/// `GET /api/files/search?q=<text>`: names containing the text, in every folder of the drive. Never waits on the drive for more than 1.5 s
+/// (the last answer for the same text comes back marked `stale` with its `age_s`), looks through the drive for a limited time and says
+/// `partial` when it stopped early.
+pub async fn files_search(State(st): State<AppState>, Query(q): Query<SearchQuery>) -> Response {
+    let root = st.storage.dir();
+    let b = shared().clone();
+    let busy = busy_fn(&st);
+    let capturing = busy();
+    let limit = if capturing { SearchLimit { time: Duration::from_millis(800), scan: 20_000 } } else { SearchLimit { time: Duration::from_millis(1200), scan: 200_000 } };
+    let (b2, query) = (b.clone(), q.q.clone());
+    let r = b
+        .answer(format!("search:{}:{}", root.display(), q.q.trim().to_lowercase()), if capturing { Duration::from_secs(2) } else { Duration::ZERO }, DEADLINE, move || {
+            search(&root, &query, &Totals { get: &|p| b2.cached(p), capturing }, &limit)
+        })
+        .await;
+    b.count_in_background(busy);
+    answer_response(r)
+}
+
+/// `GET /api/files/list?path=<folder>`: one folder of the drive ("" is the top). The folder totals come from a memory with their age (a drive
+/// that records is never walked for them), and the answer never waits on the drive for more than 1.5 s: the last list of the same folder comes
+/// back marked `stale` with its `age_s`.
 pub async fn files_list(State(st): State<AppState>, Query(q): Query<ListQuery>) -> Response {
     let root = st.storage.dir();
-    match tokio::task::spawn_blocking(move || list(&root, q.path.trim_matches('/'))).await {
-        Ok(Ok(v)) => Json(v).into_response(),
-        Ok(Err(e)) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e.to_string() }))).into_response(),
+    let rel = q.path.trim_matches('/').to_string();
+    if !rel_ok(&rel) {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "error": "invalid path" }))).into_response();
     }
+    let b = shared().clone();
+    let busy = busy_fn(&st);
+    let capturing = busy();
+    let (b2, busy2) = (b.clone(), busy.clone());
+    let r = b
+        .answer(format!("list:{}:{rel}", root.display()), if capturing { Duration::from_secs(2) } else { Duration::ZERO }, DEADLINE, move || {
+            let until = Instant::now() + INLINE_COUNT;
+            list(&root, &rel, &Totals { get: &|p| b2.counted(p, &*busy2, until), capturing })
+        })
+        .await;
+    b.count_in_background(busy);
+    answer_response(r)
 }
 
 // ---- tar ----
@@ -597,6 +835,20 @@ pub async fn files_archive(State(st): State<AppState>, Query(q): Query<ListQuery
 mod tests {
     use super::*;
 
+    /// The totals as an exact, immediate count (what the answers were before the memory).
+    fn exact(p: &Path) -> Option<(Total, u64)> {
+        let (bytes, files, capped) = walk_until(p, &mut WALK_CAP.clone(), &|| false)?;
+        Some((Total { bytes, files, capped }, 0))
+    }
+
+    fn list(root: &Path, rel: &str) -> Result<Value, String> {
+        super::list(root, rel, &Totals { get: &exact, capturing: false })
+    }
+
+    fn search(root: &Path, q: &str) -> Result<Value, String> {
+        super::search(root, q, &Totals { get: &exact, capturing: false }, &SearchLimit { time: Duration::from_secs(5), scan: 1_000_000 })
+    }
+
     fn tmp(tag: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("rf-browse-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
@@ -835,6 +1087,155 @@ mod tests {
         let r = search(&d, "saturn").unwrap();
         assert_eq!(r["entries"].as_array().unwrap().len(), 2, "the folder and the recording");
         assert!(search(&d, "m").is_err());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// A walker that blocks until the test lets it go, and counts how many walks ran at the same time.
+    fn slow_walker() -> (Arc<Walker>, std::sync::mpsc::Sender<()>, Arc<std::sync::atomic::AtomicUsize>, Arc<std::sync::atomic::AtomicUsize>) {
+        let (go, wait) = std::sync::mpsc::channel::<()>();
+        let wait = Mutex::new(wait);
+        let (now, peak) = (Arc::new(std::sync::atomic::AtomicUsize::new(0)), Arc::new(std::sync::atomic::AtomicUsize::new(0)));
+        let (n2, p2) = (now.clone(), peak.clone());
+        let w: Arc<Walker> = Arc::new(move |_, stop| {
+            let n = n2.fetch_add(1, SeqCst) + 1;
+            p2.fetch_max(n, SeqCst);
+            // blocked like a saturated drive, until released or told to stop
+            let r = loop {
+                if wait.lock().unwrap().recv_timeout(Duration::from_millis(5)).is_ok() {
+                    break Some((10, 1, false));
+                }
+                if stop() {
+                    break None;
+                }
+            };
+            n2.fetch_sub(1, SeqCst);
+            r
+        });
+        (w, go, now, peak)
+    }
+
+    #[tokio::test]
+    async fn a_list_answers_in_time_from_its_last_answer_while_the_drive_is_blocked() {
+        let b = Browse::new(Arc::new(|_, _| Some((1, 1, false))));
+        let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let (release, gate) = std::sync::mpsc::channel::<()>();
+        // the first answer is made at once
+        let c = calls.clone();
+        let r = b.answer("k".into(), Duration::ZERO, Duration::from_secs(5), move || { c.fetch_add(1, SeqCst); Ok(json!({ "n": 1 })) }).await.unwrap().unwrap();
+        assert_eq!((r["n"].as_i64(), r["stale"].as_bool()), (Some(1), Some(false)));
+        // the drive blocks: the next call returns the last answer, stale, at its deadline, and does not start a second computation
+        let c = calls.clone();
+        let t0 = Instant::now();
+        let r = b.answer("k".into(), Duration::ZERO, Duration::from_millis(100), move || { c.fetch_add(1, SeqCst); gate.recv().ok(); Ok(json!({ "n": 2 })) }).await.unwrap().unwrap();
+        assert!(t0.elapsed() < Duration::from_secs(3));
+        assert_eq!((r["n"].as_i64(), r["stale"].as_bool()), (Some(1), Some(true)));
+        assert!(r["age_s"].as_f64().is_some());
+        let r = b.answer("k".into(), Duration::ZERO, Duration::from_millis(100), || panic!("one computation per key")).await.unwrap().unwrap();
+        assert_eq!(r["stale"], true);
+        // a key that was never answered has nothing to give
+        assert!(b.answer("other".into(), Duration::ZERO, Duration::from_millis(50), || { std::thread::sleep(Duration::from_millis(300)); Ok(json!({})) }).await.is_none());
+        // the drive answers: the next call is fresh again
+        release.send(()).unwrap();
+        let mut fresh = None;
+        for _ in 0..500 {
+            let r = b.answer("k".into(), Duration::ZERO, Duration::from_millis(200), || Ok(json!({ "n": 3 }))).await.unwrap().unwrap();
+            if r["stale"] == false { fresh = Some(r); break; }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert!(fresh.is_some_and(|r| r["n"].as_i64() >= Some(2)));
+        assert_eq!(calls.load(SeqCst), 2);
+    }
+
+    #[test]
+    fn a_capture_means_no_walk_the_list_shows_names_and_the_last_counts_and_says_the_rest_waits() {
+        let root = tmp("capturing");
+        std::fs::create_dir_all(root.join("2026-12-03/a")).unwrap();
+        std::fs::write(root.join("2026-12-03/a/x.ser"), b"123").unwrap();
+        std::fs::create_dir_all(root.join("2026-12-04")).unwrap();
+        std::fs::write(root.join("2026-12-04/y.ser"), b"1").unwrap();
+        let walks = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let w2 = walks.clone();
+        let b = Browse::new(Arc::new(move |_, _| { w2.fetch_add(1, SeqCst); Some((7, 2, false)) }));
+        // one folder was counted before the recording began (and is 5 minutes old now)
+        b.totals.lock().unwrap().insert(root.join("2026-12-03"), (Instant::now() - Duration::from_secs(300), Total { bytes: 3, files: 1, capped: false }));
+        let busy = || true;
+        let v = super::list(&root, "", &Totals { get: &|p| b.counted(p, &busy, Instant::now() + Duration::from_secs(5)), capturing: true }).unwrap();
+        let by = |n: &str| v["entries"].as_array().unwrap().iter().find(|e| e["name"] == n).unwrap().clone();
+        assert_eq!((by("2026-12-03")["counted"].as_bool(), by("2026-12-03")["size"].as_u64(), by("2026-12-03")["size_age_s"].as_u64()), (Some(true), Some(3), Some(300)));
+        assert_eq!((by("2026-12-04")["counted"].as_bool(), by("2026-12-04")["size"].as_u64()), (Some(false), Some(0)));
+        assert_eq!((v["totals_pending"].as_bool(), v["totals_paused"].as_bool()), (Some(true), Some(true)));
+        assert_eq!(walks.load(SeqCst), 0, "nothing was walked while a capture ran");
+        // and the background count does not start, and forgets what it was asked
+        b.count_in_background(Arc::new(|| true));
+        assert!(b.wanted.lock().unwrap().is_empty() && walks.load(SeqCst) == 0 && !b.counting.load(SeqCst));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn when_the_recording_is_over_the_folders_are_counted_one_at_a_time_in_the_background() {
+        let root = tmp("background");
+        for d in ["2026-12-03", "2026-12-04", "2026-12-05"] {
+            std::fs::create_dir_all(root.join(d)).unwrap();
+            std::fs::write(root.join(d).join("a.ser"), b"x").unwrap();
+        }
+        let (w, go, _now, peak) = slow_walker();
+        let b = Browse::new(w);
+        // an idle list whose inline count has no time left (a slow drive) leaves all three to the thread
+        let v = super::list(&root, "", &Totals { get: &|p| b.counted(p, &|| false, Instant::now()), capturing: false }).unwrap();
+        assert_eq!((v["totals_pending"].as_bool(), v["totals_paused"].as_bool()), (Some(true), Some(false)));
+        assert_eq!(b.wanted.lock().unwrap().len(), 3);
+        b.count_in_background(Arc::new(|| false));
+        b.count_in_background(Arc::new(|| false)); // a second call starts nothing
+        for _ in 0..3 {
+            go.send(()).unwrap();
+        }
+        let until = Instant::now() + Duration::from_secs_f64(20.0 * crate::engine::test_slack());
+        while b.totals.lock().unwrap().len() < 3 && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(b.totals.lock().unwrap().len(), 3);
+        assert_eq!(peak.load(SeqCst), 1, "one count at a time");
+        let v = super::list(&root, "", &Totals { get: &|p| b.counted(p, &|| true, Instant::now()), capturing: false }).unwrap();
+        assert_eq!(v["totals_pending"], false);
+        assert_eq!(v["entries"][0]["size"], 10);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_count_gives_up_when_a_capture_starts() {
+        let root = tmp("giveup");
+        std::fs::create_dir_all(root.join("2026-12-03")).unwrap();
+        let (w, _go, now, _peak) = slow_walker();
+        let b = Browse::new(w);
+        b.wanted.lock().unwrap().push_back(root.join("2026-12-03"));
+        let capture = Arc::new(AtomicBool::new(false));
+        let c2 = capture.clone();
+        b.count_in_background(Arc::new(move || c2.load(SeqCst)));
+        let until = Instant::now() + Duration::from_secs_f64(20.0 * crate::engine::test_slack());
+        while now.load(SeqCst) == 0 && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        assert_eq!(now.load(SeqCst), 1, "the walk is running (and blocked)");
+        capture.store(true, SeqCst);
+        while b.counting.load(SeqCst) && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        assert!(!b.counting.load(SeqCst) && b.totals.lock().unwrap().is_empty(), "it stopped and kept nothing");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_search_stops_at_its_limit_and_says_so() {
+        let d = tmp("searchlimit");
+        for i in 0..50 {
+            std::fs::write(d.join(format!("moon_{i:03}.ser")), b"x").unwrap();
+        }
+        let t = Totals { get: &|_| None, capturing: false };
+        let r = super::search(&d, "moon", &t, &SearchLimit { time: Duration::from_secs(5), scan: 10 }).unwrap();
+        assert_eq!(r["partial"], true);
+        assert!(r["entries"].as_array().unwrap().len() <= 10);
+        let r = super::search(&d, "moon", &t, &SearchLimit { time: Duration::from_secs(5), scan: 1000 }).unwrap();
+        assert_eq!((r["partial"].as_bool(), r["entries"].as_array().unwrap().len()), (Some(false), 50));
         let _ = std::fs::remove_dir_all(&d);
     }
 }

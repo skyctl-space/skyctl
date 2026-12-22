@@ -1659,7 +1659,7 @@ async fn file_delete(State(st): State<AppState>, Json(b): Json<DeleteBody>) -> R
     if let Err(e) = st.storage.capture_path(&b.path) {
         return (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response();
     }
-    match tokio::task::spawn_blocking(move || crate::files::delete(&root, &b.path)).await {
+    match tokio::task::spawn_blocking(move || { let r = crate::files::delete(&root, &b.path); crate::browse::forget_under(&root.join(&b.path)); r }).await {
         Ok(Ok(freed)) => Json(json!({ "freed": freed })).into_response(),
         Ok(Err(e)) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
         Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e.to_string() }))).into_response(),

@@ -6396,5 +6396,11 @@
   "polarrun.who_hand": "Je la tourne",
   "polarrun.who_turns": "Qui tourne la monture",
   "polarrun.xhair_outside": "La cible est hors de l'image, à {distance} : suivez la flèche.",
-  "polarrun.xhair_waits": "Le réticule attend la résolution de la nouvelle image."
+  "polarrun.xhair_waits": "Le réticule attend la résolution de la nouvelle image.",
+  "filemanager.updated_ago": "Mis à jour il y a {seconds} s : le disque est occupé à écrire, voici la dernière liste lue.",
+  "filemanager.sizes_wait_for_the_recording": "La taille des dossiers est comptée à la fin de l'enregistrement.",
+  "filemanager.counting_folder_sizes": "Comptage de la taille des dossiers…",
+  "filemanager.search_stopped_early": "La recherche s'est arrêtée avant la fin, car le disque est lent ou occupé : voici les résultats trouvés jusqu'ici.",
+  "filemanager.not_counted": "…",
+  "filemanager.download_all": "Tout télécharger"
 }
