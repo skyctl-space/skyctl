@@ -335,7 +335,60 @@ pub struct Guider {
     last_pulse: [Option<(f64, f64)>; 2],
     /// Measured responses over expected, per axis, newest last; the median (bounded) is the factor on the calibrated rate in use.
     responses: [VecDeque<f64>; 2],
+    /// The large-error centring mode (`with_centring`): off, or the error above which it starts, and its state.
+    centre_above_px: f64,
+    centre: CentreState,
 }
+
+/// The large-error centring mode of a guider that has to bring the target back from far away (after a meridian flip): back-to-back pulses
+/// at the fast speed on both axes, each move sized from a fresh averaged measurement through the calibration (`CENTRE_GAIN`, never more
+/// than the error less `centre_margin`), judged again when it has run, until the error is under two dead bands (`centre_handover`), then
+/// normal guiding takes over. The first move of each axis is a short probe (`CENTRE_PROBE`): a probe that moves the picture the wrong
+/// way stops the mode and the guider (`wrong_way`), so a calibration for the other side of the pier cannot drive the target away.
+/// The flip of 2026-12-22 (ZWO AM3, 1217 px off, Dec at 0.5x in 1.5 s pulses one judgement every 5.6 s) walked back at 2.3 px/s.
+#[derive(Clone, Debug, Default)]
+struct CentreState {
+    active: bool,
+    done: bool,
+    /// The last move: the error along each axis before it (axis px) and what it was expected to move (axis px, signed; 0 = not moved).
+    last: Option<([f64; 2], [f64; 2])>,
+    /// Per axis: measured over expected of the moves so far (starts at 1), and whether a move of that axis has been seen to go the right way.
+    factor: [f64; 2],
+    confirmed: [bool; 2],
+    stalls: u32,
+    wrong_way: bool,
+    events: Vec<CentreEvent>,
+}
+
+/// What the centring mode did, for the journal (`guide_centring` events).
+#[derive(Clone, Debug, PartialEq)]
+pub enum CentreEvent {
+    /// The mode started at this averaged error (px).
+    Started { offset_px: f64 },
+    /// One move was sent: per axis the planned image motion along it (px, signed) and the pulse time (s).
+    Move { offset_px: f64, planned_px: [f64; 2], secs: [f64; 2], probe: [bool; 2] },
+    /// The error is under the hand-over threshold: normal guiding goes on.
+    Done { offset_px: f64, moves: u32 },
+    /// The moves stopped having an effect (the picture moved less than a quarter of what was sent, twice): normal guiding goes on.
+    Stalled { offset_px: f64 },
+    /// A move made the picture go the wrong way: the guider stops (`wrong_way`).
+    WrongWay { axis: usize, expected_px: f64, moved_px: f64, offset_px: f64 },
+}
+
+/// The share of the measured error one centring move corrects.
+pub const CENTRE_GAIN: f64 = 0.9;
+/// The longest centring move on one axis (sent as back-to-back pulses of at most `MAX_PULSE_CHUNK`), and the first one of each axis (a probe).
+pub const CENTRE_MOVE_MAX: Duration = Duration::from_secs(30);
+pub const CENTRE_PROBE: Duration = Duration::from_secs(2);
+/// The wait after a centring move before the picture is measured again (then at least `CENTRE_MIN_SAMPLES` positions over 1.5 s are averaged).
+pub const CENTRE_SETTLE: Duration = Duration::from_secs(2);
+pub const CENTRE_MIN_SAMPLES: usize = 5;
+/// A move that was expected to move the picture at least this far along its axis is judged; one that moved it back by more than
+/// `CENTRE_WRONG_WAY` of that went the wrong way.
+pub const CENTRE_CHECK_MIN_PX: f64 = 20.0;
+pub const CENTRE_WRONG_WAY: f64 = 0.3;
+pub const CENTRE_HANDOVER_MIN_PX: f64 = 20.0;
+pub const CENTRE_MARGIN_MIN_PX: f64 = 5.0;
 
 /// The guider backed off after a divergence (for the `guiding_backoff` event).
 #[derive(Clone, Debug, PartialEq)]
@@ -388,8 +441,24 @@ const TREND_STEP_SLACK_PX: f64 = 3.0;
 
 impl Guider {
     pub fn new(target: Vec2, cal: Calibration, params: GuideParams) -> Guider {
-        Guider { target, cal, params, samples: VecDeque::new(), pending: VecDeque::new(), pulse_end: None, judge_after: None, filtered_error: None, quick: false, applied: Vec2::default(), sparse: false, drift: None, last_judge: None, pending_offset: None, last_offset_len: None, integral: Vec2::default(), last_sent: false, growing: 0, diverged: false, trend: VecDeque::new(), trend_target: target, hold: false, scatter_held: false, budget: None, boost: [1.0; 2], capped_run: [0; 2], capped_sign: [0.0; 2], free_run: [0; 2], boosts: vec![], divergences: VecDeque::new(), backoff_until: None, caution_left: 0, dec_boost_locked: false, backoffs: vec![], last_dir: [0.0; 2], reversal_seen: [false; 2], last_pulse: [None; 2], responses: [VecDeque::new(), VecDeque::new()] }
+        Guider { target, cal, params, samples: VecDeque::new(), pending: VecDeque::new(), pulse_end: None, judge_after: None, filtered_error: None, quick: false, applied: Vec2::default(), sparse: false, drift: None, last_judge: None, pending_offset: None, last_offset_len: None, integral: Vec2::default(), last_sent: false, growing: 0, diverged: false, trend: VecDeque::new(), trend_target: target, hold: false, scatter_held: false, budget: None, boost: [1.0; 2], capped_run: [0; 2], capped_sign: [0.0; 2], free_run: [0; 2], boosts: vec![], divergences: VecDeque::new(), backoff_until: None, caution_left: 0, dec_boost_locked: false, backoffs: vec![], last_dir: [0.0; 2], reversal_seen: [false; 2], last_pulse: [None; 2], responses: [VecDeque::new(), VecDeque::new()], centre_above_px: 0.0, centre: CentreState::default() }
     }
+
+    /// The large-error centring mode (see `CentreState`): once the averaged error is above `above_px` the guider moves the target back with
+    /// long fast moves, judged after each, until it is under two dead bands; once, then it guides as usual. For the flip's centring only.
+    pub fn with_centring(mut self, above_px: f64) -> Guider {
+        self.centre_above_px = above_px.max(0.0);
+        self
+    }
+
+    /// The centring mode is moving the target back now.
+    pub fn centring(&self) -> bool { self.centre.active }
+
+    /// A centring move made the picture go the wrong way: the guider has stopped (it sends nothing more); the calibration does not fit.
+    pub fn wrong_way(&self) -> bool { self.centre.wrong_way }
+
+    /// What the centring mode did since the last call (for the journal).
+    pub fn take_centre_events(&mut self) -> Vec<CentreEvent> { std::mem::take(&mut self.centre.events) }
 
     /// New tuning while guiding (the Aggressiveness slider, the Save button): the next judgement uses it. The window, dead band, gain and
     /// speeds are read from `params` at every judgement, so nothing else needs resetting; the samples already collected stay.
@@ -580,7 +649,7 @@ impl Guider {
                 self.pulse_end = None;
                 self.samples.clear(); // positions measured while moving say nothing about the drift
                 let far = self.is_far(self.last_offset_len.unwrap_or(0.0));
-                self.judge_after = Some(now + if self.quick && self.params.settle.is_zero() { Duration::from_secs(2) } else if far { self.params.settle_far.min(self.params.settle) } else { self.params.min_interval.max(self.params.settle) });
+                self.judge_after = Some(now + if self.centre.active { CENTRE_SETTLE } else if self.quick && self.params.settle.is_zero() { Duration::from_secs(2) } else if far { self.params.settle_far.min(self.params.settle) } else { self.params.min_interval.max(self.params.settle) });
                 Some(GuideCommand::STOP)
             }
         }
@@ -643,6 +712,124 @@ impl Guider {
     /// The window is too scattered to judge (thin cloud on an anchor): nothing is sent until it settles. Only with `scatter_hold_px`.
     pub fn scatter_held(&self) -> bool { self.scatter_held }
 
+    /// The error at which the centring mode hands over to normal guiding: two dead bands (at least `CENTRE_HANDOVER_MIN_PX`), never above the
+    /// fast threshold. Normal guiding below the fast threshold judges once per half window with short pulses (2026-12-22: 113 to 82 px took
+    /// 3 min 23 s, a correction every 18.4 s with the 34 s window), so the mode goes on down to near the dead band.
+    fn centre_handover(&self) -> f64 {
+        (2.0 * self.params.deadband_px).max(CENTRE_HANDOVER_MIN_PX).min(self.params.fast_above_px.max(CENTRE_HANDOVER_MIN_PX))
+    }
+
+    /// The error left at the end of a centring move: half a dead band (at least `CENTRE_MARGIN_MIN_PX`), so a move never aims past the target.
+    fn centre_margin(&self) -> f64 {
+        (0.5 * self.params.deadband_px).max(CENTRE_MARGIN_MIN_PX)
+    }
+
+    /// One judgement of the centring mode. `Some(answer)` is the judgement's answer; `None` hands the judgement over to normal guiding.
+    fn judge_centring(&mut self, now: Instant, offset: Vec2) -> Option<Option<GuideCommand>> {
+        let len = offset.len();
+        if self.samples.len() < CENTRE_MIN_SAMPLES { return Some(None); } // a fresh average of several frames, never one measurement
+        let axes_now = self.cal.img_to_axes.apply(offset);
+        let now_ax = [axes_now.x, axes_now.y];
+        // what the last move did along each axis: the change of the error over what it was expected to move
+        if let Some((before, expected)) = self.centre.last.take() {
+            let mut any_judged = false;
+            let mut stalled = true;
+            for i in 0..2 {
+                if expected[i].abs() < CENTRE_CHECK_MIN_PX { continue; }
+                any_judged = true;
+                let moved = before[i] - now_ax[i];
+                let r = moved / expected[i];
+                if r < -CENTRE_WRONG_WAY {
+                    self.centre.wrong_way = true;
+                    self.centre.active = false;
+                    self.pending.clear();
+                    self.centre.events.push(CentreEvent::WrongWay { axis: i + 1, expected_px: expected[i], moved_px: moved, offset_px: len });
+                    return Some(None);
+                }
+                if r >= 0.25 {
+                    stalled = false;
+                    self.centre.confirmed[i] = true;
+                    // the next move uses what this one did (bounded): a mount faster than calibrated is not sent past the target
+                    self.centre.factor[i] = (self.centre.factor[i] * r).clamp(0.5, 2.0);
+                }
+            }
+            if any_judged && stalled { self.centre.stalls += 1 } else if any_judged { self.centre.stalls = 0 }
+            if self.centre.stalls >= 2 {
+                self.centre.active = false;
+                self.centre.done = true;
+                self.centre.events.push(CentreEvent::Stalled { offset_px: len });
+                self.after_centring();
+                return None;
+            }
+        }
+        let moves = self.centre.events.iter().filter(|e| matches!(e, CentreEvent::Move { .. })).count() as u32;
+        if len <= self.centre_handover() {
+            if self.centre.active { self.centre.events.push(CentreEvent::Done { offset_px: len, moves }); }
+            self.centre.active = false;
+            self.centre.done = true;
+            self.after_centring();
+            return None;
+        }
+        if !self.centre.active {
+            self.centre.active = true;
+            self.centre.factor = [1.0; 2];
+            self.centre.events.push(CentreEvent::Started { offset_px: len });
+        }
+        // plan: each axis in turn, at the fast speed, `CENTRE_GAIN` of its error but never more than its error less the margin
+        let speed = self.params.fast_speed.min(MOUNT_MAX_SPEED).max(self.params.speed);
+        let margin = self.centre_margin();
+        self.pending.clear();
+        let (mut planned, mut secs, mut probe) = ([0.0f64; 2], [0.0f64; 2], [false; 2]);
+        for i in 0..2 {
+            let err = now_ax[i];
+            let want = (err.abs() * CENTRE_GAIN).min(err.abs() - margin);
+            let rate = self.cal.rate[i] * speed * self.centre.factor[i];
+            if want <= 0.0 || rate <= 0.0 { continue; }
+            let limit = if self.centre.confirmed[i] { CENTRE_MOVE_MAX } else { CENTRE_PROBE };
+            let dur = Duration::from_secs_f64((want / rate).min(limit.as_secs_f64()));
+            if dur < Duration::from_millis(100) { continue; }
+            let v = if err > 0.0 { speed } else { -speed };
+            let cmd = if i == 0 { GuideCommand { primary: v, secondary: 0.0 } } else { GuideCommand { primary: 0.0, secondary: v } };
+            // the mount ends a guide command by itself after 3 s: the move is a hold re-issued every `MAX_PULSE_CHUNK`
+            let mut left = dur;
+            while left > Duration::ZERO {
+                let chunk = left.min(MAX_PULSE_CHUNK);
+                self.pending.push_back((cmd, chunk));
+                left -= chunk;
+            }
+            let dir = if i == 0 { self.cal.primary_dir } else { self.cal.secondary_dir };
+            self.applied = self.applied + dir * (self.cal.rate[i] * v * dur.as_secs_f64());
+            planned[i] = err.signum() * self.cal.rate[i] * speed * self.centre.factor[i] * dur.as_secs_f64();
+            secs[i] = dur.as_secs_f64();
+            probe[i] = !self.centre.confirmed[i];
+        }
+        // judged against what was planned with the factor in force (`factor` times the response then gives the mount's own)
+        self.centre.last = Some((now_ax, planned));
+        let Some((cmd, dur)) = self.pending.pop_front() else {
+            // nothing worth sending although the error is large (a zero rate): hand over
+            self.centre.active = false;
+            self.centre.done = true;
+            self.after_centring();
+            return None;
+        };
+        self.centre.events.push(CentreEvent::Move { offset_px: len, planned_px: planned, secs, probe });
+        self.quick = true;
+        self.last_judge = Some(now);
+        self.pulse_end = Some(now + dur);
+        self.samples.clear();
+        Some(Some(cmd))
+    }
+
+    /// Normal guiding starts afresh after the centring mode: its watchdog and its rate learning know nothing of the long moves.
+    fn after_centring(&mut self) {
+        self.last_sent = false;
+        self.last_offset_len = None;
+        self.trend.clear();
+        self.last_pulse = [None; 2];
+        self.last_dir = [0.0; 2];
+        self.growing = 0;
+    }
+
     fn judge(&mut self, now: Instant) -> Option<GuideCommand> {
         let (mean, spread) = self.window_estimate();
         let offset = self.target - mean;
@@ -650,6 +837,12 @@ impl Guider {
         self.scatter_held = self.params.scatter_hold_px > 0.0 && spread > self.params.scatter_hold_px;
         if self.hold || self.scatter_held {
             return None; // measured and judged, but nothing is sent now and no state moves on (the watchdog, the confirmation, the integral)
+        }
+        if self.centre.wrong_way { return None; }
+        if self.centre_above_px > 0.0 && !self.centre.done && !self.sparse && self.budget.is_none() {
+            if self.centre.active || offset.len() > self.centre_above_px {
+                if let Some(c) = self.judge_centring(now, offset) { return c; }
+            }
         }
         let sent_before = self.last_sent;
         // what the pulses of the last correction did, along each axis: the change of the error, less the drift over the interval
@@ -3566,4 +3759,181 @@ mod tests {
         }
     }
 
+
+    // ---- the large-error centring mode (the flip of 2026-12-22) ----
+
+    /// The owner's guide settings on 2026-12-22 and an AM3-like rate (about 17.4 px/s at 1x sidereal, 0.79 arcsec/px).
+    fn flip_params() -> GuideParams {
+        GuideParams { window: Duration::from_secs(34), deadband_px: 28.0, gain: 0.2, speed: 0.5, fast_speed: 0.8, fast_above_px: 120.0, ..GuideParams::default() }
+    }
+
+    /// A world calibrated on the first side, then turned over by a flip: the picture turns half a revolution, and the declination command
+    /// reverses with the pier (`dec_follows_pier`, the AM3) or not. The calibration is the app's own turn-over of the measured one.
+    fn flipped_world(dec_follows_pier: bool) -> (World, Calibration) {
+        let mut w = World::new(Vec2::new(0.05, -0.03), 2.0);
+        w.pps = 17.4;
+        let cal = calibrate(&mut w);
+        let (p, q) = axis_dirs();
+        w.axes = Some((p * -1.0, if dec_follows_pier { q } else { q * -1.0 }));
+        (w, crate::flip::flipped_calibration(&cal, dec_follows_pier).unwrap())
+    }
+
+    struct CentreRun { under_fast_at: Option<f64>, worst_past_target: f64, worst_len: f64, wrong_way: bool, diverged: bool, final_len: f64, events: Vec<CentreEvent>, commands_after_stop: usize }
+
+    fn centre_run(w: &mut World, g: &mut Guider, secs: f64) -> CentreRun {
+        let start_err = w.pos - g.target;
+        let start = w.elapsed();
+        let mut r = CentreRun { under_fast_at: None, worst_past_target: 0.0, worst_len: 0.0, wrong_way: false, diverged: false, final_len: 0.0, events: vec![], commands_after_stop: 0 };
+        while w.elapsed() - start < secs {
+            let m = w.measured();
+            if let Some(c) = g.step(w.now, m) {
+                if r.wrong_way && c != GuideCommand::STOP { r.commands_after_stop += 1; }
+                w.issue_for(c, g.pulse_remaining(w.now));
+            }
+            r.events.extend(g.take_centre_events());
+            w.tick();
+            if g.wrong_way() { r.wrong_way = true; }
+            if g.diverged() { r.diverged = true; break; }
+            let e = w.pos - g.target;
+            r.worst_len = r.worst_len.max(e.len());
+            let along = (e.x * start_err.x + e.y * start_err.y) / start_err.len();
+            if along < 0.0 { r.worst_past_target = r.worst_past_target.max(-along); }
+            if r.under_fast_at.is_none() && e.len() < 120.0 { r.under_fast_at = Some(w.elapsed() - start); }
+        }
+        r.final_len = (w.pos - g.target).len();
+        r
+    }
+
+    #[test]
+    fn a_target_1200_px_off_on_both_axes_is_centred_in_minutes_on_both_pier_sides_without_overshoot() {
+        for follows in [true, false] {
+            for (sa, sb) in [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] {
+                let (mut w, cal) = flipped_world(follows);
+                let target = w.pos;
+                let (p, q) = w.axes.unwrap();
+                w.pos = w.pos + p * (1200.0 * sa) + q * (1200.0 * sb);
+                let mut g = Guider::new(target, cal, flip_params()).with_centring(300.0);
+                let r = centre_run(&mut w, &mut g, 600.0);
+                let tag = format!("dec follows the pier: {follows}, signs ({sa}, {sb})");
+                assert!(!r.wrong_way && !r.diverged, "{tag}: stopped ({:?})", r.events.last());
+                // 2 x 1200 px at 0.8 x 17.4 px/s is about 170 s of pulses; the guider of 2026-12-22 walked 2.3 px/s (about 17 minutes)
+                assert!(r.under_fast_at.is_some_and(|t| t < 260.0), "{tag}: under 120 px only at {:?} s", r.under_fast_at);
+                assert!(r.worst_past_target < 120.0, "{tag}: overshot {:.0} px past the target", r.worst_past_target);
+                assert!(r.worst_len < 1200.0 * 2f64.sqrt() + 30.0, "{tag}: the error grew to {:.0} px", r.worst_len);
+                assert!(r.events.iter().any(|e| matches!(e, CentreEvent::Done { .. })), "{tag}: no hand-over: {:?}", r.events);
+                // normal guiding then holds it inside the dead band area
+                assert!(r.final_len < 2.0 * 28.0, "{tag}: {:.0} px off at the end", r.final_len);
+            }
+        }
+    }
+
+    #[test]
+    fn the_real_flip_error_of_2026_12_22_is_walked_back_about_six_times_faster() {
+        // 1217 px along the declination axis, the AM3's rate; the old loop for comparison
+        let run = |centring: bool| {
+            let (mut w, cal) = flipped_world(true);
+            let target = w.pos;
+            let (_, q) = w.axes.unwrap();
+            w.pos = w.pos + q * 1217.0;
+            let g0 = Guider::new(target, cal, flip_params());
+            let mut g = if centring { g0.with_centring(300.0) } else { g0 };
+            centre_run(&mut w, &mut g, 900.0)
+        };
+        let fast = run(true);
+        let slow = run(false);
+        let (tf, ts) = (fast.under_fast_at.expect("the centring never got under 120 px"), slow.under_fast_at.unwrap_or(900.0));
+        assert!(tf < 150.0, "the centring took {tf:.0} s");
+        assert!(ts > 4.0 * tf, "old {ts:.0} s against new {tf:.0} s");
+        assert!(fast.worst_past_target < 120.0, "overshot {:.0} px", fast.worst_past_target);
+    }
+
+    #[test]
+    fn a_centring_move_that_goes_the_wrong_way_stops_the_guider_before_it_drives_the_target_away() {
+        // the calibration says the declination command did not reverse with the pier, the mount says it did: the turn-over is wrong for Dec
+        for dec_err in [622.0, -622.0] {
+            let (mut w, _) = flipped_world(true);
+            let (wrong, _) = { let (w2, c2) = flipped_world(false); (c2, w2) };
+            let target = w.pos;
+            let (_, q) = w.axes.unwrap();
+            w.pos = w.pos + q * dec_err;
+            let mut g = Guider::new(target, wrong, flip_params()).with_centring(300.0);
+            let r = centre_run(&mut w, &mut g, 120.0);
+            assert!(r.wrong_way, "no wrong-way stop: {:?}", r.events);
+            assert!(r.events.iter().any(|e| matches!(e, CentreEvent::WrongWay { axis: 2, .. })), "{:?}", r.events);
+            assert_eq!(r.commands_after_stop, 0, "pulses after the stop");
+            // the probe is short: the target went at most about one probe (2 s at 0.8 x 17.4 px/s = 28 px) further away
+            assert!(r.worst_len < 622.0 + 100.0, "the target was driven to {:.0} px", r.worst_len);
+        }
+    }
+
+    #[test]
+    fn centring_is_off_unless_asked_and_does_not_start_below_its_threshold() {
+        let (mut w, cal) = flipped_world(true);
+        let target = w.pos;
+        let (p, _) = w.axes.unwrap();
+        w.pos = w.pos + p * 200.0;
+        let mut g = Guider::new(target, cal, flip_params()).with_centring(300.0);
+        let r = centre_run(&mut w, &mut g, 60.0);
+        assert!(r.events.is_empty(), "{:?}", r.events);
+        let (mut w, cal) = flipped_world(true);
+        let target = w.pos;
+        w.pos = w.pos + p * 1000.0;
+        let mut g = Guider::new(target, cal, flip_params());
+        let r = centre_run(&mut w, &mut g, 30.0);
+        assert!(r.events.is_empty(), "{:?}", r.events);
+    }
+
+    #[test]
+    fn after_the_hand_over_the_framing_is_held_as_steadily_as_by_the_plain_guider() {
+        // the same world and the same 10 minutes after the target is back: the guider that centred holds the dead band like one that never had to
+        let hold = |g: &mut Guider, w: &mut World| {
+            let (mut worst, mut reversals, mut last) = (0f64, 0u32, 0f64);
+            let start = w.elapsed();
+            while w.elapsed() - start < 600.0 {
+                let m = w.measured();
+                if let Some(c) = g.step(w.now, m) {
+                    if c != GuideCommand::STOP {
+                        let s = (c.primary + c.secondary).signum();
+                        if last != 0.0 && s != last { reversals += 1; }
+                        last = s;
+                    }
+                    w.issue_for(c, g.pulse_remaining(w.now));
+                }
+                w.tick();
+                assert!(!g.diverged() && !g.wrong_way());
+                worst = worst.max((w.pos - g.target).len());
+            }
+            (worst, reversals)
+        };
+        let (mut w, cal) = flipped_world(true);
+        let target = w.pos;
+        let (p, q) = w.axes.unwrap();
+        w.pos = w.pos + p * 800.0 - q * 700.0;
+        let mut g = Guider::new(target, cal, flip_params()).with_centring(300.0);
+        let r = centre_run(&mut w, &mut g, 240.0);
+        assert!(r.events.iter().any(|e| matches!(e, CentreEvent::Done { .. })), "{:?}", r.events);
+        assert!(r.final_len < 2.0 * 28.0, "{:.0} px at the hand-over", r.final_len);
+        let (worst_c, rev_c) = hold(&mut g, &mut w);
+        let (mut w2, cal2) = flipped_world(true);
+        let mut plain = Guider::new(w2.pos, cal2, flip_params());
+        let (worst_p, rev_p) = hold(&mut plain, &mut w2);
+        assert!(worst_c < worst_p + 10.0 && worst_c < 2.0 * 28.0, "after centring {worst_c:.1} px, plain {worst_p:.1} px");
+        assert!(rev_c <= rev_p + 2, "after centring {rev_c} reversals, plain {rev_p}");
+    }
+
+    #[test]
+    fn the_centring_on_the_2026_12_15_mount_either_converges_or_stops_it_never_drives_the_target_away() {
+        // the live AM3 of 2026-12-15: Dec pulses over 0.75 s moved the picture three times too far the wrong way (the pulse that did not end)
+        let (mut w, cal) = live_world(true);
+        let target = w.pos;
+        let (_, q) = axis_dirs();
+        w.pos = w.pos + q * 600.0;
+        let mut g = Guider::new(target, cal, live_params()).with_centring(300.0);
+        let r = centre_run(&mut w, &mut g, 300.0);
+        assert!(r.wrong_way || r.final_len < 120.0, "neither stopped nor centred: {:.0} px, {:?}", r.final_len, r.events);
+        // at worst the probe (2 s at 0.8 x 32 px/s = 51 px) went four times its length the wrong way before the move was judged
+        assert!(r.worst_len < 600.0 + 4.0 * 51.0 + 30.0, "driven to {:.0} px", r.worst_len);
+        assert_eq!(r.commands_after_stop, 0);
+    }
 }
+

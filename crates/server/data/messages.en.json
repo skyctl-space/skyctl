@@ -930,5 +930,8 @@
   "error.nothing_to_undo_on_the_live_stack": "there is nothing to undo on the live stack",
   "error.the_live_stack_has_no_frame_yet": "the live stack has no frame yet",
   "error.the_live_stack_stretch_is_auto_gentle_or": "the stretch is auto, gentle or strong",
-  "error.the_live_stack_colour_is_natural_vivid_or": "the colour is natural, vivid or mono"
+  "error.the_live_stack_colour_is_natural_vivid_or": "the colour is natural, vivid or mono",
+  "flip.nudge_skipped_dec_sign_unverified": "the flip did not correct the framing of {noun_the} ({px} px off) by a Go to: on this mount the direction of a declination Go to after a flip is not verified yet, so guide pulses bring it back",
+  "flip.centring_wrong_way": "{noun_The} moved the wrong way when the flip brought it back ({moved} px against {expected} px expected along axis {axis}): the guiding calibration does not fit this side of the pier. Guiding is off and the recording stays paused: calibrate, put it back in its framing, then press Start guiding",
+  "notice.centring_moved_the_wrong_way": "Guiding stopped while it brought the target back after the flip: a move along axis {axis} moved the picture {moved} px against {expected} px expected, the wrong way, so the calibration does not fit this side of the pier. Calibrate again, then press Start guiding."
 }

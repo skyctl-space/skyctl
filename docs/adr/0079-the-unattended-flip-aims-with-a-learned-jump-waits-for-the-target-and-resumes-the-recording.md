@@ -23,3 +23,13 @@ The first real automatic flip worked in the end but took ten minutes and ended w
 ## Consequences
 
 Simulator only so far: the nudge's signs and scale on a real AM3, the side margin, the jump values and the cause of the 40 s looks (read from the mount log) are on the hardware checklist (section 20). The needs-you prompt and the pill are drawn minimally; the redesigned UI draws them from the status fields.
+
+## Addendum, 2026-12-22: the nudge is off on a ZWO mount, and a far target is centred by long moves
+
+The first flip with the Sun-radius fix (ZWO AM3, the Sun larger than the frame): the search found the Sun at look 11 (1.56 degrees in Dec), 622 px from its framing. The nudge (point 5) went 0.137 degrees SOUTH and the Sun moved 595 px further away (622 to 1218 px, the other side of the framing): on the west side the AM3's `:Mgn#` moves the pointing north, the opposite of what `pointing::effective_signs` assumes for a mount whose Dec guide command follows the pier. Guiding then took the 1217 px back at 2.3 px/s (Dec at 0.5x in 1.5 s pulses, a judgement every 5.6 s), the flip asked after 6 minutes and went on 476 px off; normal guiding took 113 to 82 px in 3 min 23 s (one correction per half window), and the owner framed the rest by hand.
+
+1. **The nudge is skipped on a mount whose Dec guide command follows the pier** (the owner's decision, 2026-12-22): event `flip_nudge_skipped` with the keyed text `flip.nudge_skipped_dec_sign_unverified`. `effective_signs` is not changed; Sync off the axis and the pointing offsets still use it (hardware checklist, section 20).
+2. **A nudge acts only on a steady position**: the target held within 25 px of its mean for 2 s (the mean is used), never one measurement; after 10 s without that, guide pulses do it.
+3. **Above 300 px the flip's guider centres by long moves** (`Guider::with_centring`, docs/project/tracking-algorithms.md): the fast speed on both axes, a 2 s probe per axis then moves of up to 30 s as holds re-issued every 2.5 s, each judged on a fresh averaged measurement, never past the error less half a dead band, handing over to routine guiding at two dead bands; a move that goes the wrong way stops guiding and ends the flip with `flip.centring_wrong_way`. The flip's centring, re-centring and its hold after a loss use it; routine guiding never does. Simulators only.
+4. The jump is learned from the mount's own position against the Sun's ephemeris (not the picture) once the Sun has been within 150 px of its framing for 5 s; on 2026-12-22 that was at 11:51:49, 116 px off (about 0.025 degrees), before the owner's manual framing, so the learned -0.42 / +1.40 degrees was not disturbed by it.
+

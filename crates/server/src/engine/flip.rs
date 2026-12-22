@@ -48,6 +48,9 @@ pub(super) struct FlipState {
     pub(super) nudge_off: bool,
     pub(super) nudge: Option<NudgeState>,
     pub(super) nudge_err: Option<f64>,
+    /// The target's positions over the last seconds, while a Go to of the flip waits for them to hold still (`steady_position`).
+    pub(super) nudge_seen: Vec<(Instant, Vec2)>,
+    pub(super) nudge_wait_since: Option<Instant>,
     /// The guide hold made by a loss of the target during centring has been given the turned calibration.
     pub(super) hold_fixed: bool,
 }
@@ -118,6 +121,22 @@ pub(super) const FLIP_CENTRING_LIMIT_S: u64 = 360;
 pub(super) const FLIP_NUDGE_ABOVE_PX: f64 = 150.0;
 pub(super) const FLIP_NUDGES_MAX: u32 = 3;
 pub(super) const FLIP_NUDGE_MAX_DEG: f64 = 0.6;
+/// A Go to of the flip (and the judgement of the one before) acts on the target's position only once it has held within `FLIP_NUDGE_STEADY_PX` of its
+/// mean for `FLIP_NUDGE_STEADY_S` (2026-12-22: the nudge acted 1.4 s after the search found a limb-only fit whose centre had moved 744 px in 12 s).
+pub(super) const FLIP_NUDGE_STEADY_S: f64 = 2.0;
+pub(super) const FLIP_NUDGE_STEADY_PX: f64 = 25.0;
+/// Above this framing error (pixels) the flip's guider walks the target back with the large-error centring mode (`Guider::with_centring`): long moves
+/// at the fast speed on both axes, each judged on a fresh measurement. 2026-12-22: 1217 px came back at 2.3 px/s with routine guiding.
+pub(super) const FLIP_FAST_CENTRE_ABOVE_PX: f64 = 300.0;
+
+/// The mean of the positions seen over the last `span_s` seconds, once they cover that long and every one is within `spread_px` of the mean.
+pub(super) fn steady_position(seen: &[(Instant, Vec2)], span_s: f64, spread_px: f64) -> Option<Vec2> {
+    let (first, last) = (seen.first()?.0, seen.last()?.0);
+    if last.duration_since(first).as_secs_f64() < span_s || seen.len() < 3 { return None; }
+    let n = seen.len() as f64;
+    let mean = seen.iter().fold(Vec2::default(), |a, (_, p)| a + *p) * (1.0 / n);
+    seen.iter().all(|(_, p)| (*p - mean).len() <= spread_px).then_some(mean)
+}
 /// How far past the meridian (hours of hour angle, 30 s) a look of the search must stay: the mount turns back over for a look on the other side
 /// (2026-12-18: each of those slews took 40 s and put the mount on the old side).
 pub(super) const FLIP_SIDE_MARGIN_H: f64 = 30.0 / 3600.0;
@@ -562,7 +581,34 @@ impl Engine {
                             match cal {
                                 None => self.finish_flip(format!("the mount {} but there is no guiding calibration: frame the {} by hand and calibrate", if rotated { "turned over" } else { "did not turn over" }, noun), None),
                                 Some(cal) => {
-                                    let (dx, dy) = framing_dxdy(sun.pos, target);
+                                    let (dx0, dy0) = framing_dxdy(sun.pos, target);
+                                    let wants_nudge = dx0.hypot(dy0) > FLIP_NUDGE_ABOVE_PX && f.nudges < FLIP_NUDGES_MAX && !f.nudge_off;
+                                    // never on one measurement: a Go to (and the judgement of the last one) waits for the target to hold still for a moment
+                                    let judging_nudge = (wants_nudge && !dec_pier) || f.nudge_err.is_some();
+                                    let pos = if judging_nudge {
+                                        let now_i = Instant::now();
+                                        f.nudge_seen.push((now_i, sun.pos));
+                                        f.nudge_seen.retain(|(t, _)| now_i.duration_since(*t) <= Duration::from_secs_f64(FLIP_NUDGE_STEADY_S + 1.0));
+                                        steady_position(&f.nudge_seen, FLIP_NUDGE_STEADY_S, FLIP_NUDGE_STEADY_PX)
+                                    } else { Some(sun.pos) };
+                                    let Some(pos) = pos else {
+                                        // a target that does not hold still for 10 s is left to the guide pulses (they judge on averages); nothing was put in
+                                        // `events` before this in this turn
+                                        if f.nudge_wait_since.get_or_insert_with(Instant::now).elapsed() > Duration::from_secs(10) { f.nudge_off = true; f.nudge_err = None; }
+                                        return;
+                                    };
+                                    f.nudge_wait_since = None;
+                                    // a mount whose Dec guide command follows the pier (the ZWO AM3): the direction of a Dec Go to on the far side is not
+                                    // verified (2026-12-22 the nudge went 0.137 degrees the wrong way and doubled the error): guide pulses do it, through
+                                    // the calibration, which the picture checks
+                                    if wants_nudge && dec_pier {
+                                        f.nudge_off = true;
+                                        let txt = crate::msg::render("flip.nudge_skipped_dec_sign_unverified", &[("noun", noun_term.clone()), ("px", format!("{:.0}", dx0.hypot(dy0)))]);
+                                        log::info!("{txt}");
+                                        events.push(("flip_nudge_skipped", json!({ "why": "dec_guide_follows_pier", "key": "flip.nudge_skipped_dec_sign_unverified", "text": txt, "error_px": dx0.hypot(dy0), "across_px": dx0, "down_px": dy0 })));
+                                    }
+                                    f.nudge_seen.clear();
+                                    let (dx, dy) = framing_dxdy(pos, target);
                                     let err_px = dx.hypot(dy);
                                     if let Some(prev) = f.nudge_err.take() {
                                         if err_px > 0.8 * prev { f.nudge_off = true; events.push(("flip_nudge_given_up", json!({ "error_px": err_px, "before_px": prev }))); }
@@ -601,7 +647,9 @@ impl Engine {
                                     }
                                     if !nudged {
                                         self.out.status.guiding.target = Some((target.x, target.y));
-                                        self.guide.state = GuideState::Guiding(SolarGuider::boxed(target, cal, gp));
+                                        self.guide.centring_wrong_way = None;
+                                        // a large error is walked back by the centring mode (long fast moves judged one by one), then guided as usual
+                                        self.guide.state = GuideState::Guiding(SolarGuider::boxed_centring(target, cal, gp, FLIP_FAST_CENTRE_ABOVE_PX));
                                         self.guide.drift_model.clear();
                                         self.guide.dead = None;
                                         f.phase = "centring";
@@ -805,7 +853,8 @@ impl Engine {
                         let (Some(cal), Some((t, _))) = (self.guide.calibration, f.centre) else { return self.finish_flip("recalibrated, but the target is unknown".into(), None) };
                         let target = Vec2::new(t.0, t.1);
                         self.out.status.guiding.target = Some(t);
-                        self.guide.state = GuideState::Guiding(SolarGuider::boxed(target, cal, gp));
+                        self.guide.centring_wrong_way = None;
+                        self.guide.state = GuideState::Guiding(SolarGuider::boxed_centring(target, cal, gp, FLIP_FAST_CENTRE_ABOVE_PX));
                         self.guide.drift_model.clear();
                         self.guide.dead = None;
                         f.good_since = None;
@@ -823,6 +872,12 @@ impl Engine {
                 let small = err.is_some_and(|e| e <= tolerance);
                 let guiding = matches!(self.guide.state, GuideState::Guiding(_));
                 if !guiding && self.guide.hold.is_none() {
+                    if let Some(w) = self.guide.centring_wrong_way.take() {
+                        // the centring moved the picture the wrong way: the calibration does not fit this side; nothing more is sent
+                        let n = |k: &str| w.get(k).and_then(|v| v.as_f64()).map(|v| format!("{v:.0}")).unwrap_or_default();
+                        let txt = crate::msg::render("flip.centring_wrong_way", &[("noun", noun_term.clone()), ("moved", n("moved_px")), ("expected", n("expected_px")), ("axis", n("axis"))]);
+                        return self.finish_flip(txt, err);
+                    }
                     return self.finish_flip("guiding stopped during centring".into(), err);
                 }
                 // a hold made by the tracker's loss (guide.hold) keeps the calibration of the side before the flip: give it the turned one, once

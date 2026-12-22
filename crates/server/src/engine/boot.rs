@@ -314,6 +314,7 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
             held_since: None,
             forced: false,
             centring: false,
+            centring_wrong_way: None,
             cal_generation: 0,
             cal_restore_tried: None,
             cal_restore_since: None,

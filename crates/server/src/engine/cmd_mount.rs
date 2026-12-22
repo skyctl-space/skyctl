@@ -440,7 +440,7 @@ impl Engine {
         self.flip.last_flip = Some(json!({ "pre": pre, "started_unix": now_unix, "mount_hour_angle_h": mount_ha_h}));
         self.flip.state = Some(FlipState { started: self.now(), pre, moved: false, last_check: self.now(), slew_done_at: None, slew_s: None, phase: "slewing", centre: None, good_since: None, was_guiding, cal_gen: 0, rate,
             mount_ha_h, turned: None, cal_gen0: self.guide.cal_generation, not_in_view_since: None, flags_before, auto, sent: target, search: None, searched: None,
-            pre_offset, from_side, jump_used, centring_since: None, nudges: 0, nudge_off: false, nudge: None, nudge_err: None, hold_fixed: false });
+            pre_offset, from_side, jump_used, centring_since: None, nudges: 0, nudge_off: false, nudge: None, nudge_err: None, nudge_seen: Vec::new(), nudge_wait_since: None, hold_fixed: false });
         Ok(json!({ "target_ra_hours": target.0, "target_dec_deg": target.1 }))
     }
     pub(super) fn cmd_set_flip_rotation(&mut self, rotate_recordings: Option<bool>, rotate_live: Option<bool>) -> Reply {
