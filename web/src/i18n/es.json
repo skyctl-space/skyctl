@@ -5879,5 +5879,9 @@
   "srv.notice.guide.no_star": "El guiador de estrellas no encontró ninguna estrella en las imágenes de la cámara de guiado en 30 segundos y se detuvo. Compruebe el enfoque y la exposición.",
   "srv.notice.guide.stars_lost": "El guiado perdió sus estrellas: las imágenes se marcan sin guiado.",
   "srv.notice.guide.stars_back": "El guiado volvió a encontrar sus estrellas.",
-  "srv.notice.guide.diverged": "El guiador de estrellas se detuvo: el error seguía creciendo. Puede que la calibración ya no sirva (tras un volteo o una cámara girada): calibre de nuevo."
+  "srv.notice.guide.diverged": "El guiador de estrellas se detuvo: el error seguía creciendo. Puede que la calibración ya no sirva (tras un volteo o una cámara girada): calibre de nuevo.",
+  "deepsky.rail.label": "Objeto, plan y encuadre",
+  "deepsky.rail.size": "Cambiar la altura del panel",
+  "deepsky.rail.target": "Objeto",
+  "sky.card.more": "Más acciones para este objeto"
 }

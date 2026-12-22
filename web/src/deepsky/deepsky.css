@@ -79,12 +79,11 @@
 .fa-trend { width: 6rem; height: 1.2rem; color: var(--accent, currentColor); }
 
 /* Sky map and framing (ds.framing): the Sky sheet's map in Plan and Frame; the picture keeps its size, the card and the chips lie over it (ADR 0022) */
-.pf-body > .ds-map { position: relative; flex: 1; min-height: 0; margin: calc(-1 * var(--gap)) calc(-1 * var(--pad)); background: var(--bg); overflow: hidden; }
-.phone-screen .ds-map { flex: none; height: min(60vh, 28rem); margin: 0; }
+.pf-body > .ds-panelbox { position: relative; display: flex; flex: 1; min-height: 0; margin: calc(-1 * var(--gap)) calc(-1 * var(--pad)); background: var(--bg); overflow: hidden; }
+.ds-panelbox > .ds-map { position: relative; flex: 1 1 0; min-width: 0; min-height: 0; overflow: hidden; }
+.phone-screen .ds-panelbox { flex: none; height: min(60vh, 28rem); margin: 0; }
 .ds-map .sky-map-chip { position: absolute; top: .5rem; left: 50%; transform: translateX(-50%); max-width: calc(100% - 9rem); z-index: 2; padding: 2px 10px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); font-size: var(--font-small); text-align: center; }
 .ds-map .sky-layers-pop { position: absolute; left: .5rem; top: calc(.5rem + var(--ctl) + 4px); width: min(20rem, calc(100% - 1rem)); max-height: calc(100% - var(--ctl) - 6rem); overflow-y: auto; z-index: 3; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-shell); padding: var(--gap) var(--pad); }
-.ds-map-card { position: absolute; left: 0; right: 0; bottom: 0; max-height: 45%; display: flex; flex-direction: column; z-index: 2; background: var(--surface); border-top: 1px solid var(--line); padding: var(--gap) var(--pad); min-height: 0; }
-.ds-map-card .sky-card { min-height: 0; flex: 1; }
 .ds-map-yield { padding: var(--gap); }
 .ds-map .sky-tools { z-index: 3; }
 
@@ -128,3 +127,20 @@
 /* a greyed button says why inside itself (ADR 0021) */
 .ds button.rescue.why-in { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; line-height: 1.15; padding-block: 2px; }
 .ds button.rescue.why-in small { font-size: var(--font-small); font-weight: 500; }
+/* The rail of the map panel (ADR 0084): docked at 344 px when the panel is 880 px wide or more, else a sheet inside the panel (peek 64 px, half, full) that lies over the map and never resizes it. */
+.ds-rail { flex: none; width: 344px; min-height: 0; display: flex; flex-direction: column; background: var(--surface); border-left: 1px solid var(--line); }
+.ds-rail-tabs { flex: none; display: flex; gap: 4px; padding: var(--gap) var(--pad) 0; }
+.ds-rail-tabs button { min-height: 44px; padding: 0 .85rem; border-radius: var(--radius) var(--radius) 0 0; font-weight: 700; }
+.ds-rail-tabs button.on { border-color: var(--fg); }
+.ds-rail-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--gap) var(--pad); display: flex; flex-direction: column; }
+.ds-rail-body .sky-card { min-height: 0; flex: 1; }
+.ds-sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 4; display: flex; flex-direction: column; background: var(--surface); border-top: 1px solid var(--line); border-radius: 14px 14px 0 0; overflow: hidden; }
+.ds-sheet[data-h='peek'] { height: 64px; }
+.ds-sheet[data-h='half'] { height: 50%; }
+.ds-sheet[data-h='full'] { height: 100%; border-radius: 0; }
+.ds-sheet-handle { flex: none; display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 64px; height: 64px; padding: 0 var(--pad); background: transparent; border: 0; border-radius: 0; width: 100%; }
+.ds-sheet[data-h='half'] .ds-sheet-handle, .ds-sheet[data-h='full'] .ds-sheet-handle { min-height: 44px; height: 44px; }
+.ds-sheet-handle i { display: block; width: 44px; height: 5px; border-radius: 3px; background: var(--control-line); }
+.ds-sheet-handle span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
+.ds-sheet[data-h='half'] .ds-sheet-handle span, .ds-sheet[data-h='full'] .ds-sheet-handle span { display: none; }
+.ds-sheet-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }

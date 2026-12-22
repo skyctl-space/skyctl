@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PanelSpec } from '../shell/types'
 import { t } from '../i18n'
 import { useDeviceSetting } from '../shell/device'
@@ -6,7 +6,8 @@ import { goTo } from '../shell/route'
 import { setSelection, useSelection } from '../shell/selection'
 import { useSkyRoute } from '../sky/route'
 import { SkyMapView, type LayerStore } from '../sky/SkyMapView'
-import { ObjectCard, ProblemNote, useCard } from '../sky/skyCard'
+import { useCard } from '../sky/skyCard'
+import { TargetCard } from './plan/TargetCard'
 import { NOTHING, type Covered } from '../sky/mapLogic'
 import type { MapList } from '../sky/SkyMap'
 import { startPlans, usePlans } from './plan/api'
@@ -28,6 +29,21 @@ const useTheme = () => {
   return v
 }
 
+/** The panel's width from which the rail docks (ADR 0084: 344 px rail, the map keeps at least 536 px), and the sheet's three heights. */
+export const DOCK_MIN = 880
+type Level = 'peek' | 'half' | 'full'
+const LEVELS: Level[] = ['peek', 'half', 'full']
+const nextLevel = (l: Level): Level => LEVELS[(LEVELS.indexOf(l) + 1) % LEVELS.length]
+
+/** The rail's tabs. Only the Target tab is built (the Plan and Frame tabs come with their own steps and are not drawn until then). */
+function RailTabs() {
+  return (
+    <div className="ds-rail-tabs" role="tablist" aria-label={t('deepsky.rail.label')}>
+      <button type="button" role="tab" aria-selected="true" className="on" data-testid="ds-tab-target">{t('deepsky.rail.target')}</button>
+    </div>
+  )
+}
+
 function MapBody({ view, c }: { view: ViewId; c: Parameters<NonNullable<PanelSpec['render']>>[0] }) {
   const ws = view === 'frame' ? 'frame' : view === 'sequence' ? 'sequence' : 'plan'
   const [selected, select] = useSelection(ws)
@@ -39,9 +55,7 @@ function MapBody({ view, c }: { view: ViewId; c: Parameters<NonNullable<PanelSpe
   const [layersOpen, setLayersOpen] = useState(false)
   const theme = useTheme()
   const wrap = useRef<HTMLDivElement>(null)
-  const cardBox = useRef<HTMLDivElement>(null)
   const [covered, setCovered] = useState<Covered>(NOTHING)
-  const card = useCard(view === 'plan' && c.phone ? selected : null)
   const latest = useRef(stored)
   latest.current = stored
   const layerStore: LayerStore = { get: () => latest.current, set: setStored }
@@ -55,21 +69,40 @@ function MapBody({ view, c }: { view: ViewId; c: Parameters<NonNullable<PanelSpe
     const own = targets.filter((x) => x.object.id.startsWith('user:') && typeof x.object.ra_deg === 'number' && typeof x.object.dec_deg === 'number').map((x) => ({ id: x.object.id, name: x.object.name, ra_deg: x.object.ra_deg as number, dec_deg: x.object.dec_deg as number }))
     return { ids: targets.map((x) => x.object.id), path: true, next: null, own }
   }, [view, targets])
-  // a wide screen has the target card in its own panel (ds.target_card); a phone has no room for a column, so its card stays on the map, read only
-  const showCard = view === 'plan' && !!selected && c.phone
+  // the rail (ADR 0084): docked when the PANEL (not the window) is wide enough, otherwise a sheet inside the panel; Sequence has none
+  const outer = useRef<HTMLDivElement>(null)
+  const [width, setWidth] = useState<number | null>(null)
+  useLayoutEffect(() => {
+    const el = outer.current
+    if (!el) return
+    const measure = () => setWidth(Math.round(el.getBoundingClientRect().width))
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const rail: 'dock' | 'sheet' | null = view === 'sequence' || width === null ? null : width >= DOCK_MIN ? 'dock' : 'sheet'
+  const ws2 = view === 'frame' ? 'frame' : 'plan'
+  const [level, setLevel] = useState<Level>('peek')
+  const sheetBox = useRef<HTMLDivElement>(null)
+  const picked = useCard(rail === 'sheet' ? selected : null)
+  // a new selection lifts the sheet from its peek to half; the person's own size stays until the next selection
+  useEffect(() => { setLevel(selected ? 'half' : 'peek') }, [selected])
 
-  // what the card lies over the map: the map is not resized, "centre" lands in the part that shows
+  // what the sheet lies over the map: the map is not resized, "centre" lands in the part that shows
   useEffect(() => {
-    const box = cardBox.current
+    const box = sheetBox.current
     if (!box) { setCovered(NOTHING); return }
     const measure = () => { const h = Math.round(box.getBoundingClientRect().height); setCovered((o) => (o.bottom === h ? o : { top: 0, bottom: h, right: 0 })) }
     measure()
     const ro = new ResizeObserver(measure)
     ro.observe(box)
     return () => ro.disconnect()
-  }, [showCard, card?.s])
+  }, [rail, level])
 
+  const body = <div className="ds-rail-body" data-testid="ds-rail-body"><TargetCard c={c} ws={ws2} /></div>
   return (
+    <div className="ds-panelbox" ref={outer} data-rail={rail ?? 'none'} data-testid="ds-panelbox">
     <div className="ds-map" ref={wrap} data-view={view} data-search={chip ? undefined : ''} data-testid={`ds-map-${view}`} style={{ ['--sky-cov-t' as string]: '0px', ['--sky-cov-b' as string]: `${covered.bottom}px`, ['--sky-cov-r' as string]: '0px' }}>
       <SkyMapView view={view} status={c.status} theme={theme} selectedId={selected} onSelect={chip ? setTapped : select} covered={covered} layerStore={layerStore}
         layersOpen={layersOpen} onLayersOpen={setLayersOpen} phone={c.phone} recording={recording} list={list} />
@@ -81,16 +114,22 @@ function MapBody({ view, c }: { view: ViewId; c: Parameters<NonNullable<PanelSpe
           <button type="button" aria-label={t('deepsky.close')} onClick={() => setTapped(null)}>{'\u00d7'}</button>
         </div>
       )}
-      {showCard && (
-        <div className="ds-map-card" ref={cardBox} data-testid="ds-map-card">
-          {!card || card.s === 'loading' ? <p className="hint-text sky-empty" role="status">{t('sky.loading')}</p>
-            : card.s === 'problem' ? <><ProblemNote p={card.problem} id={selected} /><div className="btnrow"><button type="button" onClick={() => select(null)}>{t('sky.back_to_search')}</button></div></>
-              : <ObjectCard a={card.a} status={c.status} close={() => select(null)} toAim={() => goTo('#/equipment')} readOnly={c.phone} />}
+      {rail === 'sheet' && (
+        <div className="ds-sheet" ref={sheetBox} data-h={level} data-testid="ds-sheet">
+          <button type="button" className="ds-sheet-handle" onClick={() => setLevel(nextLevel)} aria-label={t('deepsky.rail.size')} data-testid="ds-sheet-handle">
+            <i aria-hidden="true" />
+            <span data-testid={!selected ? 'plan-card-empty' : undefined}>{!selected ? t('plan.card.empty') : picked?.s === 'ok' ? picked.a.object.name : t('sky.loading')}</span>
+          </button>
+          {level !== 'peek' && <div className="ds-sheet-body" role="tabpanel"><RailTabs />{body}</div>}
         </div>
       )}
     </div>
+    {rail === 'dock' && <aside className="ds-rail" data-testid="ds-rail" aria-label={t('deepsky.rail.label')}><RailTabs />{body}</aside>}
+    </div>
   )
 }
+
+
 
 function Framing({ c }: { c: Parameters<NonNullable<PanelSpec['render']>>[0] }) {
   const sky = useSkyRoute()
