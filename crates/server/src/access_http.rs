@@ -396,13 +396,15 @@ impl Access {
         }
     }
 
-    pub fn host_allowed(&self, host: &str) -> bool {
+    /// `tls`: the request came in on the Secure address's TLS listener. The secure name is a Host only there: on a plain listener it would put the
+    /// plain session cookie on a name whose sibling boxes can plant cookies of the same name (review 2026-12-22, F9).
+    pub fn host_allowed(&self, host: &str, tls: bool) -> bool {
         let h = host.trim().trim_end_matches('.').to_ascii_lowercase();
         if h.is_empty() {
             return false;
         }
         // the box's names on the tailnet (MagicDNS), as `tailscale status` last said
-        if h.parse::<IpAddr>().is_ok() || h == "localhost" || self.extra_hosts.contains(&h) || self.secure_host.read().ok().and_then(|g| g.clone()).is_some_and(|n| n == h) || self.remote.host_names().contains(&h) {
+        if h.parse::<IpAddr>().is_ok() || h == "localhost" || self.extra_hosts.contains(&h) || (tls && self.secure_host.read().ok().and_then(|g| g.clone()).is_some_and(|n| n == h)) || self.remote.host_names().contains(&h) {
             return true;
         }
         let base = h.strip_suffix(".local").unwrap_or(&h);
@@ -821,7 +823,7 @@ pub async fn layer(State(acc): State<Arc<Access>>, mut req: Request, next: Next)
     let named = host_header.clone().or_else(|| uri.authority().map(|a| a.to_string()));
     match &named {
         Some(h) => {
-            if !acc.host_allowed(&split_host(h)) {
+            if !acc.host_allowed(&split_host(h), conn.host_cookie) {
                 return deny(StatusCode::MISDIRECTED_REQUEST, "error.access.host_not_allowed", &[("host", h.clone())]);
             }
         }
@@ -884,6 +886,14 @@ pub async fn layer(State(acc): State<Arc<Access>>, mut req: Request, next: Next)
         if refused {
             return deny(StatusCode::FORBIDDEN, "error.access.origin_not_allowed", &[]);
         }
+    }
+
+    // 4b. the Secure address is a public name: any page of any site can ask a browser for `https://<id>.skyctl.link/...` with no Origin (an image, a
+    // plain GET). A browser says which kind of site is asking in `Sec-Fetch-Site`; what is neither public nor a page is refused to another site and to
+    // a sibling name (`cross-site`, `same-site`). Same-origin, a typed address (`none`) and every client that sends no such header (tools, tokens) are
+    // as before (review 2026-12-22, F10).
+    if conn.host_cookie && who.kind != PKind::Token && !resolved.public && !resolved.page && matches!(headers.get("sec-fetch-site").and_then(|v| v.to_str().ok()), Some("cross-site" | "same-site")) {
+        return deny(StatusCode::FORBIDDEN, "error.access.origin_not_allowed", &[]);
     }
 
     // 5. the role

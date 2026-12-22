@@ -53,6 +53,12 @@ impl RelayError {
         matches!(self, RelayError::Refused { status, code, .. } if (400..500).contains(status) && !matches!(code.as_str(), "rate_limited" | "clock_skew" | "replay"))
     }
 
+    /// `401 unauthorized` on a signed call: the relay has no box with this id and this key (or it did not yet see it: the answer is the same for every
+    /// kind of refusal of the signature, and a clock error says `clock_skew`, a repeated nonce `replay`).
+    pub fn unknown_box(&self) -> bool {
+        matches!(self, RelayError::Refused { status: 401, code, .. } if code == "unauthorized")
+    }
+
     pub fn retry_after(&self) -> Option<u64> {
         match self {
             RelayError::Refused { retry_after, .. } => *retry_after,
@@ -72,6 +78,8 @@ pub struct Registered {
 #[derive(Clone)]
 pub struct Relay {
     base: String,
+    /// The zone a name must be in: `ZONE` for the default relay, nothing fixed for one named by the environment (a test, a relay run by hand).
+    zone: Option<&'static str>,
     https: Client<hyper_rustls::HttpsConnector<hyper_util::client::legacy::connect::HttpConnector>, Full<Bytes>>,
 }
 
@@ -99,7 +107,8 @@ impl Relay {
             .https_or_http()
             .enable_http1()
             .build();
-        Ok(Relay { base, https: Client::builder(TokioExecutor::new()).build(connector) })
+        let zone = (base == super::DEFAULT_RELAY_URL).then_some(super::DEFAULT_ZONE);
+        Ok(Relay { base, zone, https: Client::builder(TokioExecutor::new()).build(connector) })
     }
 
     async fn send(&self, method: &str, path: &str, body: Vec<u8>, headers: Vec<(&'static str, String)>) -> Result<Value, RelayError> {
@@ -145,7 +154,7 @@ impl Relay {
         let v = self.signed(key, "-", now, "POST", "/v1/register", json!({ "box_pubkey": proto::public_key_b64(key) })).await?;
         let (id, name) = (v.get("id").and_then(Value::as_str), v.get("name").and_then(Value::as_str));
         match (id, name) {
-            (Some(id), Some(name)) if proto::id_ok(id) && valid_name(name, id) => Ok(Registered { id: id.to_string(), name: name.to_string() }),
+            (Some(id), Some(name)) if proto::id_ok(id) && valid_name(name, id, self.zone) => Ok(Registered { id: id.to_string(), name: name.to_string() }),
             _ => Err(RelayError::Unreachable("the relay's answer has no usable id and name".into())),
         }
     }
@@ -175,8 +184,9 @@ impl Relay {
 }
 
 /// A name the relay may hand out: `<id>.<zone>` with the box's own id first and nothing odd in it.
-fn valid_name(name: &str, id: &str) -> bool {
-    name.len() <= 253
+fn valid_name(name: &str, id: &str, zone: Option<&str>) -> bool {
+    zone.is_none_or(|z| name.strip_prefix(id).and_then(|r| r.strip_prefix('.')) == Some(z))
+        && name.len() <= 253
         && name.strip_prefix(id).and_then(|r| r.strip_prefix('.')).is_some_and(|zone| zone.contains('.') && zone.split('.').all(|l| !l.is_empty() && l.len() <= 63 && l.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')))
 }
 
@@ -197,10 +207,27 @@ mod tests {
 
     #[test]
     fn a_name_must_start_with_the_boxs_own_id() {
-        assert!(valid_name("abcd.skyctl.link", "abcd"));
-        assert!(!valid_name("abce.skyctl.link", "abcd"));
-        assert!(!valid_name("abcd.", "abcd"));
-        assert!(!valid_name("abcd.box_x.example", "abcd"));
-        assert!(!valid_name("abcd.localhost", "abcd"));
+        assert!(valid_name("abcd.skyctl.link", "abcd", None));
+        assert!(!valid_name("abce.skyctl.link", "abcd", None));
+        assert!(!valid_name("abcd.", "abcd", None));
+        assert!(!valid_name("abcd.box_x.example", "abcd", None));
+        assert!(!valid_name("abcd.localhost", "abcd", None));
+    }
+
+    #[test]
+    fn the_default_relay_may_name_only_its_own_zone() {
+        let z = Some(super::super::DEFAULT_ZONE);
+        assert!(valid_name("abcd.skyctl.link", "abcd", z));
+        assert!(!valid_name("abcd.example.org", "abcd", z));
+        assert!(!valid_name("abcd.box.skyctl.link", "abcd", z));
+        assert!(!valid_name("abcd.skyctl.link.evil.example", "abcd", z));
+        assert!(!valid_name("abcd.skyctl.links", "abcd", z));
+        // the default address fixes the zone, one from the environment does not
+        assert_eq!(Relay::new(super::super::DEFAULT_RELAY_URL).unwrap().zone, Some("skyctl.link"));
+        assert_eq!(Relay::new("http://127.0.0.1:9").unwrap().zone, None);
+        // a relay's 401 is "unknown box"; other refusals are not
+        let e = |s, c: &str| RelayError::Refused { status: s, code: c.into(), retry_after: None };
+        assert!(e(401, "unauthorized").unknown_box());
+        assert!(!e(401, "clock_skew").unknown_box() && !e(401, "replay").unknown_box() && !e(422, "ip_not_allowed").unknown_box());
     }
 }

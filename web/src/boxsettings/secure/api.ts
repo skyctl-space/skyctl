@@ -36,7 +36,7 @@ export type Reach = 'checking' | 'ok' | 'no'
 
 /**
  * Can THIS device open the secure address? The plain http page asks `https://<name>[:port]/api/hello` (it answers any origin and holds no secret; the
- * policy of the page names `*.skyctl.link`). A failure says nothing about why (a router that blocks the name, a certificate, no network): the page lists the usual causes.
+ * policy of the page names only this box's own secure address, by name, while it has one). A failure says nothing about why (a router that blocks the name, a certificate, no network): the page lists the usual causes.
  */
 export async function checkReach(address: string, signal?: AbortSignal): Promise<Reach> {
   const ctl = new AbortController()

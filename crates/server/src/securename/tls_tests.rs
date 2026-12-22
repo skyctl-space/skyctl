@@ -6,6 +6,7 @@ use super::store::{Settings, Store};
 use super::tls::*;
 use super::*;
 use crate::access_http::{Access, Https, Tls};
+use crate::remote::Listener;
 use rustls::pki_types::{CertificateDer, ServerName};
 use std::path::PathBuf;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -207,8 +208,8 @@ async fn a_real_handshake_serves_the_same_app_with_the_same_headers_and_the_tls_
     let lower = answer.to_lowercase();
     assert!(lower.contains("content-security-policy: default-src 'self'") && lower.contains("x-content-type-options: nosniff"), "{answer}");
     assert!(!lower.contains("strict-transport-security"), "no HSTS: the plain address must stay usable");
-    assert!(r.access.host_allowed(NAME), "the name is a Host the box answers to while it serves it");
-    assert!(!r.access.host_allowed("ffffffffffff.box.test.example"));
+    assert!(r.access.host_allowed(NAME, true) && !r.access.host_allowed(NAME, false), "the name is a Host the box answers to while it serves it, on the TLS listener only");
+    assert!(!r.access.host_allowed("ffffffffffff.box.test.example", true));
     // the status says so
     let v = r.secure.view();
     assert_eq!(v["https"], json!({ "listening": true, "port": port }));
@@ -269,11 +270,11 @@ async fn nothing_is_served_without_a_good_certificate_and_the_port_is_closed_whe
     b.install(&[NAME], now - 3600, now + 10 * 86400);
     let r = start(&b);
     until("the listener", || r.secure.https_port().is_some()).await;
-    assert!(r.access.host_allowed(NAME));
+    assert!(r.access.host_allowed(NAME, true));
     b.host.advance_days(11);
     r.secure.set(Some(true), None).unwrap();
     until("the port is closed", || r.secure.https_port().is_none()).await;
-    assert!(!r.access.host_allowed(NAME), "not a Host any more");
+    assert!(!r.access.host_allowed(NAME, true), "not a Host any more");
     r.stop().await;
     // turned off: closed, and back when turned on again
     let b = Box_::new("off");
@@ -331,4 +332,76 @@ fn the_session_cookie_of_the_secure_address_is_host_prefixed_and_only_that_one_i
     assert!(plain.starts_with("skyctl_session=") && !plain.contains("Secure"), "{plain}");
     // even a prefixed cookie asked for without the secure flag is made Secure: a browser ignores a __Host- cookie without it
     assert!(session_cookie("x", false, false, true).contains("; Secure"));
+}
+
+/// One request over a real handshake with these extra header lines (`Name: value`), and the status line plus the body.
+async fn get_with(port: u16, root: CertificateDer<'static>, host: &str, path: &str, extra: &[&str]) -> String {
+    let tcp = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+    let mut s = connector(root).connect(ServerName::try_from(NAME.to_string()).unwrap(), tcp).await.unwrap();
+    let more: String = extra.iter().map(|h| format!("{h}\r\n")).collect();
+    s.write_all(format!("GET {path} HTTP/1.1\r\nHost: {host}\r\n{more}Connection: close\r\n\r\n").as_bytes()).await.unwrap();
+    let mut out = String::new();
+    let _ = s.read_to_string(&mut out).await;
+    out
+}
+
+async fn plain_get(addr: std::net::SocketAddr, host: &str, path: &str) -> String {
+    let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
+    s.write_all(format!("GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n").as_bytes()).await.unwrap();
+    let mut out = String::new();
+    let _ = s.read_to_string(&mut out).await;
+    out
+}
+
+/// The real access layer in front of a few real routes (an open box: nobody to sign in).
+#[tokio::test]
+async fn the_secure_name_is_a_host_on_the_tls_listener_only_and_a_cross_site_request_reaches_nothing_private() {
+    let b = Box_::new("access");
+    let now = b.now();
+    b.install(&[NAME, &format!("*.{NAME}")], now - 3600, now + 60 * 86400);
+    let secure = b.secure();
+    let access = Access::new(&b.dir, Arc::new(Journal::default()));
+    let app = axum::Router::new()
+        .route("/api/hello", axum::routing::get(|| async { "hello" }))
+        .route("/snapshot.jpg", axum::routing::get(|| async { "picture" }))
+        .layer(axum::middleware::from_fn_with_state(access.clone(), crate::access_http::layer));
+    let (stop, rx) = tokio::sync::watch::channel(false);
+    let task = tokio::spawn(run(secure.clone(), access.clone(), app.clone(), Some("127.0.0.1:0".into()), rx));
+    until("the listener", || secure.https_port().is_some()).await;
+    let port = secure.https_port().unwrap();
+    let root = b.pki.root();
+
+    // on the TLS listener: the name is a Host, a same-origin or header-less request is served
+    let ok = get_with(port, root.clone(), NAME, "/snapshot.jpg", &[]).await;
+    assert!(ok.starts_with("HTTP/1.1 200"), "{ok}");
+    let same = get_with(port, root.clone(), NAME, "/snapshot.jpg", &["Sec-Fetch-Site: same-origin"]).await;
+    assert!(same.starts_with("HTTP/1.1 200"), "{same}");
+    let typed = get_with(port, root.clone(), NAME, "/snapshot.jpg", &["Sec-Fetch-Site: none"]).await;
+    assert!(typed.starts_with("HTTP/1.1 200"), "{typed}");
+    // a plain image or script from a page of another site, or of a sibling name: refused
+    for site in ["cross-site", "same-site"] {
+        let r = get_with(port, root.clone(), NAME, "/snapshot.jpg", &[&format!("Sec-Fetch-Site: {site}")]).await;
+        assert!(r.starts_with("HTTP/1.1 403"), "{site}: {r}");
+    }
+    // the reachability check of the plain page: a cors fetch of the public /api/hello from another origin still works
+    let reach = get_with(port, root.clone(), NAME, "/api/hello", &["Sec-Fetch-Site: cross-site", "Sec-Fetch-Mode: cors", "Origin: http://192.168.1.20:8080"]).await;
+    assert!(reach.starts_with("HTTP/1.1 200") && reach.contains("hello"), "{reach}");
+    let dest = get_with(port, root.clone(), NAME, "/api/hello", &["Sec-Fetch-Site: cross-site", "Sec-Fetch-Dest: image"]).await;
+    assert!(dest.starts_with("HTTP/1.1 200"), "a public answer is public: {dest}");
+
+    // on a plain listener (no Tls mark) the same name is not a Host
+    let plain = {
+        let svc = app.clone().layer(axum::Extension(Listener::Lan));
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = l.local_addr().unwrap();
+        tokio::spawn(async move { let _ = axum::serve(l, svc.into_make_service_with_connect_info::<std::net::SocketAddr>()).await; });
+        addr
+    };
+    let r = plain_get(plain, NAME, "/api/hello").await;
+    assert!(r.starts_with("HTTP/1.1 421"), "the secure name over plain http: {r}");
+    let r = plain_get(plain, "127.0.0.1", "/api/hello").await;
+    assert!(r.starts_with("HTTP/1.1 200"), "{r}");
+
+    let _ = stop.send(true);
+    task.await.unwrap();
 }

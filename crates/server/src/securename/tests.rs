@@ -768,6 +768,34 @@ async fn after_three_propagation_timeouts_in_a_row_the_wait_climbs_the_back_off_
 }
 
 #[tokio::test]
+async fn a_relay_that_forgot_the_box_is_registered_with_again_and_the_certificate_is_ordered_for_the_new_name() {
+    let w = World::new("forgot").await;
+    let n = issued(&w).await;
+    let old = id_of(&w);
+    // the relay loses the box (a removed record, a clean-up); the next signed call is refused with 401
+    w.relay.state.lock().unwrap().boxes.clear();
+    w.host.now.fetch_add(13 * 3600, Ordering::SeqCst); // the address is told again every 12 hours
+    let wait = n.step().await;
+    let st = n.status().unwrap();
+    assert_eq!((st.state, st.last_error.unwrap().key.as_str()), (State::Error, "error.secure_address.relay_refused"));
+    assert_eq!(wait, Duration::from_secs(300), "the ordinary first rung, not the six hours of a refusal that cannot change");
+    let p = Store::open(&w.dir).unwrap().persisted();
+    assert!(p.id.is_none() && p.name.is_none() && p.address.is_none(), "the identity is forgotten, the key is kept");
+    assert!(n.status().unwrap().name.is_none());
+    // the next step registers again with the same key and orders again
+    w.host.now.fetch_add(301, Ordering::SeqCst);
+    n.step().await;
+    assert_eq!(n.status().unwrap().state, State::Issued, "{:?}", n.status());
+    let new = id_of(&w);
+    assert_ne!(new, old, "the relay chose a new id");
+    let c = n.certificate().expect("a certificate");
+    assert_eq!(c.names, vec![format!("{new}.{ZONE}"), format!("*.{new}.{ZONE}")]);
+    assert_eq!(w.relay.state.lock().unwrap().boxes[&new].address.as_deref(), Some("192.168.1.20"));
+    assert!(w.journal.since(0, 2000).events.iter().any(|e| e.to_string().contains("secure_address_reregistering")));
+    assert_eq!(Store::open(&w.dir).unwrap().persisted().failures, 0);
+}
+
+#[tokio::test]
 async fn a_rejection_by_the_authority_still_climbs_the_back_off_ladder_and_removes_the_values() {
     let w = World::new("dnsreject").await;
     w.acme.state.lock().unwrap().break_validation = true;
