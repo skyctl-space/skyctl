@@ -6054,5 +6054,17 @@
   "deepsky.run_ready_other": "Nothing is running. {plan} is ready: {count} targets, {frames} frames in all.",
   "deepsky.run_open_sequence": "Open Sequence",
   "deepsky.run_row_ends": "Ends",
-  "deepsky.review.storage_settings": "Storage settings"
+  "deepsky.review.storage_settings": "Storage settings",
+  "recordtab.cell_memory": "Burst in memory",
+  "recordtab.cell_memory_frames": "{q} of {cap} frames",
+  "recordtab.cell_memory_tight": "{q} of {cap} frames: memory is tight",
+  "recordtab.cell_stacking": "Stacking",
+  "recordtab.cell_stacking_kept": "keeps {kept} of {n} frames",
+  "recordtab.cell_stacking_kept_queue": "keeps {kept} of {n} frames, {q} in the queue",
+  "recordtab.cell_saved": "Saved per burst",
+  "recordtab.cell_saved_stack": "the stack only",
+  "recordtab.cell_saved_stack_frames": "the stack and the kept frames",
+  "recordtab.cell_saved_video_stack": "video and stack",
+  "recordtab.group_video": "Video (raw frames)",
+  "recordtab.group_stack": "Stack"
 }

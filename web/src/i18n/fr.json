@@ -6128,5 +6128,17 @@
   "deepsky.run_ready_other": "Rien ne tourne. {plan} est prêt : {count} cibles, {frames} poses en tout.",
   "deepsky.run_open_sequence": "Ouvrir la Séquence",
   "deepsky.run_row_ends": "Fin",
-  "deepsky.review.storage_settings": "Réglages du stockage"
+  "deepsky.review.storage_settings": "Réglages du stockage",
+  "recordtab.cell_memory": "Rafale en mémoire",
+  "recordtab.cell_memory_frames": "{q} sur {cap} images",
+  "recordtab.cell_memory_tight": "{q} sur {cap} images : la mémoire est juste",
+  "recordtab.cell_stacking": "Empilement",
+  "recordtab.cell_stacking_kept": "garde {kept} sur {n} images",
+  "recordtab.cell_stacking_kept_queue": "garde {kept} sur {n} images, {q} en attente",
+  "recordtab.cell_saved": "Écrit par rafale",
+  "recordtab.cell_saved_stack": "l'empilement seul",
+  "recordtab.cell_saved_stack_frames": "l'empilement et les images gardées",
+  "recordtab.cell_saved_video_stack": "vidéo et empilement",
+  "recordtab.group_video": "Vidéo (images brutes)",
+  "recordtab.group_stack": "Empilement"
 }

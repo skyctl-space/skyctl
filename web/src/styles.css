@@ -2098,6 +2098,8 @@ fieldset.locked:disabled { opacity: .55; }
 .now .cell > span { font-size: .75rem; color: var(--muted); }
 .now .cell > b { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
 .now .cell > small { font-size: .75rem; color: var(--muted); overflow-wrap: anywhere; }
+.now .cell-group + .cell-group { margin-top: .5rem; }
+.now .cell-group-title { margin: 0 0 .25rem; font-size: .75rem; font-weight: 600; color: var(--muted); }
 .now .cell.ok { border-color: var(--ok, var(--line)); }
 .now .cell.bad { border-color: var(--bad, var(--warn, var(--line))); }
 .now .cell.bad > b { color: var(--bad, var(--warn, inherit)); }
