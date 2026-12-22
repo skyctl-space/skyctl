@@ -52,10 +52,22 @@ The *Site* workflow reads four repository variables and one secret; with none se
 
 | Name | Meaning | Default |
 |---|---|---|
-| `APT_PUBLISH` (variable) | `pages`: the apt files stay inside this repository's own Pages site. `both`: also pushed to their own repository. `repo`: only there (the manual's site no longer carries `dists/`, `pool/` or the key) | `pages` |
+| `APT_PUBLISH` (variable) | `pages`: the apt files, packages included, stay inside this repository's own Pages site. `both`: the small signed files are also pushed to their own repository (the project site still serves everything as before). `repo`: only there (the manual's site no longer carries `dists/`, `pool/` or the key) | `pages` |
 | `APT_TARGET_REPO` (variable) | the repository that serves the apt files | `skyctl-space/skyctl-apt` |
 | `APT_TARGET_BRANCH` (variable) | its Pages branch | `main` |
 | `APT_DOMAIN` (variable) | written to its `CNAME` file and on the index page | `apt.skyctl.app` |
 | `APT_REPO_TOKEN` (secret) | a token with write access to that one repository (a fine-grained token, contents: write) | none |
 
-The push is one orphan commit, forced over the last (the history of the packages would only grow; the repository holds about 410 MB, the Pages limit is 1 GB).
+The push is one orphan commit, forced over the last. It holds only the small signed files: `dists/`, `skyctl.gpg`, `skyctl.asc`, `index.html` and `CNAME`. **The packages (`pool/`) are not pushed**: GitHub refuses a file over 100 MB in git, a package is about 100 MB, and the pool (about 410 MB and growing) would also meet the 1 GB limit of a Pages site. In `both` and `repo` the packages are the **release assets** of the release, and the host named by `APT_DOMAIN` redirects to them: a Cloudflare Single Redirect rule on that host turns
+
+```
+https://<APT_DOMAIN>/pool/main/<arch>/skyctl_<ver>-1_<arch>.deb
+```
+
+into
+
+```
+https://github.com/skyctl-space/skyctl/releases/download/v<ver>/skyctl_<ver>-1_<arch>.deb
+```
+
+(a 302 first, a 301 after a soak). The signed `Packages` files keep their normal `Filename: pool/main/<arch>/...` and their SHA-256, so apt checks whatever the redirect serves. The rule holds only while every release tag is `v<ver>` and every package is `<ver>-1` (release.yml checks the first and builds the second); the workflow step *Check that every package of the index is a release asset* fails the run, before anything is published, when a `Filename` does not follow that shape or a release asset answers neither 200 nor 302.

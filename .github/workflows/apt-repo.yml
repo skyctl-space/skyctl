@@ -5,6 +5,9 @@ name: Site (user manual and apt repository)
 # Where the apt files go is one repository variable, APT_PUBLISH (docs/project/apt-repository.md, section "Where the apt files are published"):
 #   pages (default, also when unset): as always, inside this repository's own Pages site together with the manual.
 #   both: also pushed to the apt repository's own repository (APT_TARGET_REPO, branch APT_TARGET_BRANCH), served at apt.skyctl.app.
+#         Only the small signed files go there (dists/, the key, the index page, CNAME): GitHub refuses a file over 100 MB in git and the
+#         packages are about 100 MB, so pool/ is NOT pushed. apt.skyctl.app redirects /pool/main/<arch>/skyctl_<ver>-1_<arch>.deb to the
+#         release asset https://github.com/<repo>/releases/download/v<ver>/skyctl_<ver>-1_<arch>.deb (a Cloudflare rule, see apt-repository.md).
 #   repo: only there; the manual's site no longer carries dists/, pool/ or the key.
 # Needs the secret APT_REPO_TOKEN (write access to that one repository) in both and repo.
 # One-time setup: docs/project/apt-repository.md (signing key as repository secrets, Pages source = GitHub Actions).
@@ -98,6 +101,27 @@ jobs:
           sudo apt update &amp;&amp; sudo apt install skyctl</pre>
           <p>For a Raspberry Pi (arm64) or an x86-64 Linux computer (amd64); the architecture is taken from your system.</p>
           HTML
+      - name: Check that every package of the index is a release asset (APT_PUBLISH both or repo)
+        if: env.APT_PUBLISH != 'pages'
+        run: |
+          # The redirect of apt.skyctl.app maps  pool/main/<arch>/skyctl_<ver>-1_<arch>.deb
+          #                                 to  https://github.com/$GITHUB_REPOSITORY/releases/download/v<ver>/skyctl_<ver>-1_<arch>.deb
+          # which holds only if the tag is v<ver> (release.yml checks it) and the revision is always -1 (release.yml builds <ver>-1).
+          echo "rule: pool/main/<arch>/skyctl_<ver>-1_<arch>.deb -> https://github.com/$GITHUB_REPOSITORY/releases/download/v<ver>/skyctl_<ver>-1_<arch>.deb"
+          cd site
+          bad=0
+          for f in dists/stable/main/binary-*/Packages; do
+            grep '^Filename: ' "$f" | sed 's/^Filename: //' | while read -r fn; do
+              if ! printf '%s' "$fn" | grep -Eq '^pool/main/(arm64|amd64)/skyctl_[0-9][^_/]*-1_(arm64|amd64)\.deb$'; then
+                echo "::error::$fn does not follow pool/main/<arch>/skyctl_<ver>-1_<arch>.deb: the redirect rule would be wrong for it"; echo bad >> /tmp/apt-bad; continue
+              fi
+              base=${fn##*/}; ver=${base#skyctl_}; ver=${ver%-1_*}
+              url="https://github.com/$GITHUB_REPOSITORY/releases/download/v$ver/$base"
+              code=$(curl -s -o /dev/null -w '%{http_code}' -I "$url")
+              case "$code" in 200|302) echo "ok $code $url" ;; *) echo "::error::no release asset for $fn: $url answers $code"; echo bad >> /tmp/apt-bad ;; esac
+            done
+          done
+          if [ -e /tmp/apt-bad ]; then exit 1; fi
       - name: Publish the apt files to their own repository (APT_PUBLISH both or repo)
         if: env.APT_PUBLISH != 'pages'
         env:
@@ -105,7 +129,8 @@ jobs:
         run: |
           [ -n "$APT_REPO_TOKEN" ] || { echo "::error::secret APT_REPO_TOKEN is not set: see docs/project/apt-repository.md"; exit 1; }
           rm -rf apt-out && mkdir apt-out
-          cp -r site/dists site/pool site/skyctl.gpg site/skyctl.asc site/index.html apt-out/
+          # no pool/: the packages are release assets (see the header of this file)
+          cp -r site/dists site/skyctl.gpg site/skyctl.asc site/index.html apt-out/
           printf '%s\n' "$APT_DOMAIN" > apt-out/CNAME
           touch apt-out/.nojekyll
           cd apt-out
