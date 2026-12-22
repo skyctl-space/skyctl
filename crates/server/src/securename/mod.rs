@@ -44,6 +44,11 @@ use store::{CertFiles, Persisted, Store};
 /// run by hand); only an https address, or an http one on this machine, is ever used.
 pub const DEFAULT_RELAY_URL: &str = "https://relay.skyctl.link";
 
+/// The one zone the box's names live in. The default relay may name no other (`relay::valid_name`); the page's policy (`csp_origin`) and the helper's
+/// own-names list (`wifi-helper`, `OWN_ZONE`, a crate of its own) pin it too. A relay named by `SKYCTL_SECURE_RELAY_URL` (a test, a relay run by hand)
+/// may use its own zone.
+pub const DEFAULT_ZONE: &str = "skyctl.link";
+
 /// When to renew: the remaining life under which a new certificate is ordered. The larger of a third of the certificate's life and 14 days.
 pub fn renew_before_secs(not_before: i64, not_after: i64) -> i64 {
     ((not_after - not_before) / 3).max(14 * 86400)
@@ -353,7 +358,7 @@ impl SecureName {
             return None;
         }
         let name = l.name.as_deref()?;
-        let ok = name.ends_with(".skyctl.link") && name.len() > ".skyctl.link".len() && name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'.');
+        let ok = name.strip_suffix(DEFAULT_ZONE).is_some_and(|b| b.len() > 1 && b.ends_with('.')) && name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'.');
         if !ok {
             return None;
         }
@@ -568,6 +573,22 @@ impl SecureName {
     /// A failure of the relay: its `Retry-After` is a floor for the wait, and a refusal the protocol says not to retry waits the longest time.
     fn fail_relay(&self, p: &mut Persisted, e: &relay::RelayError, now: i64) -> Duration {
         let (key, code) = (e.key(), e.code());
+        // the relay does not know this box any more (its record was removed, or it cleaned up a box it had not heard from): the id, the name and the
+        // address are forgotten and the next step registers again with the same key. The name may change, so the certificate is ordered again. This is
+        // the ordinary back-off ladder, never the six hours of a refusal that cannot change.
+        if e.unknown_box() && p.id.is_some() {
+            log::warn!("secure address: the relay does not know this box any more; registering again");
+            p.id = None;
+            p.name = None;
+            p.address = None;
+            p.address_sent_at = None;
+            p.challenge_pending = false;
+            if let Ok(mut l) = self.inner.live.lock() {
+                l.name = None;
+            }
+            self.journal("secure_address_reregistering", json!({}));
+            return self.fail_with(p, key, &code, now, None, false);
+        }
         self.fail_with(p, key, &code, now, e.retry_after().map(|s| s as i64), e.permanent())
     }
 
@@ -702,7 +723,8 @@ impl SecureName {
             }
         }
         // 5. the certificate
-        let cert = store.current(settings.production).filter(|c| c.not_after > now);
+        // a certificate for another name (the relay gave this box a new one after it lost it) is not this box's: it is ordered again
+        let cert = store.current(settings.production).filter(|c| c.not_after > now && c.names.iter().any(|n| *n == name));
         if let Ok(mut l) = self.inner.live.lock() {
             l.cert = cert.clone();
         }

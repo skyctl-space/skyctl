@@ -194,6 +194,11 @@ The relay answers `PUT /v1/challenge` before the record reaches the public resol
 | F7 | `DELETE /v1/challenge` and the sweep remove every TXT at the box's challenge name, also one the store lost track of | relay deploy |
 | F3 | The relay writes less per call (the key once, the challenge marker when it changes, an unchanged address is a no-op for a day); the box climbs the back-off ladder after three propagation timeouts in a row instead of retrying every two minutes for ever | relay deploy, then the app release |
 | F4 | Every box has a last-seen time (kept to the day); the scheduled run removes boxes not seen for 120 days, with their records (4 a run). A removed box gets 401 until the box-side re-registration on 401 (F5) lands | relay deploy |
+| F5 | The box registers again when the relay answers `401 unauthorized` to a signed call: it forgets its id, name and address (it keeps its key), waits one rung of the back-off ladder, registers, and orders the certificate again for the new name (a certificate for another name is not used) | app release |
+| F8 | The default relay may name only `skyctl.link` (`DEFAULT_ZONE`); a relay set by `SKYCTL_SECURE_RELAY_URL` may name its own zone | app release |
+| F9 | The secure name is a Host only on the TLS listener; on a plain listener it is `421` | app release |
+| F10 | On the TLS listener a request that is neither public nor a page, from another site or a sibling name (`Sec-Fetch-Site: cross-site` or `same-site`), is `403`; same-origin, a typed address and clients that send no such header (tools, tokens) are as before. The plain page's reachability check (a cors fetch of the public `/api/hello`) is unaffected and tested | app release |
+| I5 | The stale comment in `web/src/boxsettings/secure/api.ts` | nothing |
 | I1 | wrangler is pinned in `relay/package.json` (4.176.2); the README uses `npx wrangler` | nothing |
 
 No wire change: an old box works with the new relay and a new box with the old relay. **The owner deploys the relay** (nothing in this repository talks to Cloudflare): `cd relay && git pull && npm ci && npm run check && npx wrangler deploy`, then `GET https://relay.skyctl.link/v1/health` answers `{"ok":true,"v":1}`. No secret, variable or KV change is involved. Until it is deployed the old relay keeps the old weaknesses (availability only, see the review).

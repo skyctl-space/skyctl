@@ -495,8 +495,8 @@ async fn the_remote_page_reads_every_state_of_tailscale() {
     std::fs::remove_file(t.ts.join("status.fail")).unwrap();
     put(&t.ts, "status.json", RUNNING);
     remote_page(&t, &admin).await;
-    assert!(t.acc.host_allowed(TS_HOST) && t.acc.host_allowed("SKYCTL-AB12.tail-example.ts.net."));
-    assert!(!t.acc.host_allowed("evil.tail-example.ts.net"));
+    assert!(t.acc.host_allowed(TS_HOST, false) && t.acc.host_allowed("SKYCTL-AB12.tail-example.ts.net.", false));
+    assert!(!t.acc.host_allowed("evil.tail-example.ts.net", false));
 }
 
 #[tokio::test]
