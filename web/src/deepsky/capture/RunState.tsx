@@ -65,7 +65,7 @@ export function RunFoot({ c }: { c: PanelCtx }) {
   )
 }
 
-/** What runs now and the rescue actions. Start, Pause and Abort act on the run of the Target form; Park, Skip and Refocus wait for their engine. */
+/** What runs now and the rescue actions. Start, Pause and Abort act on the run of the Target form; Park, Skip and Refocus are not drawn until their engine exists. */
 export function RunState({ c }: { c: PanelCtx }) {
   const status = c.status
   const cap = status?.capture
@@ -89,8 +89,6 @@ export function RunState({ c }: { c: PanelCtx }) {
   const pause = () => { setAsking(null); void act.run(() => api('POST', paused ? '/capture/resume' : '/capture/pause')) }
   // pausing cuts the exposure that is running off: it asks when that is worth asking about (contract A.4)
   const spoils = !paused && !!exp && exp.value >= 10e6
-  // a button that is not built is greyed with its reason inside it (ADR 0021), not in a line below the row
-  const soon = (key: string, minor = false) => <button key={key} type="button" className={minor ? 'rescue minor why-in' : 'rescue why-in'} disabled title={t('deepsky.coming_soon')}>{t(key)}<small>{t('deepsky.coming_soon')}</small></button>
 
   const sentence = runSentence(status, progress)
   const pausable = !fp && (paused || (!!cap && cap.state === 'sequence' && !cap.stopping))
@@ -136,12 +134,8 @@ export function RunState({ c }: { c: PanelCtx }) {
           {/* never asks, never greyed */}
           <button type="button" className={motionNow(status) ? 'rescue stop' : 'rescue'} data-testid="ds-stop-motion" onClick={() => { void act.run(() => api('POST', '/mount/stop')) }}>{t('deepsky.stop_motion')}</button>
           <button type="button" className="rescue" data-testid="ds-pause" disabled={!pausable} onClick={() => (spoils ? setAsking('pause') : pause())}>{t(paused ? 'deepsky.resume_run' : 'deepsky.pause_run')}</button>
-          {/* the hardware buttons keep their rows, apart from Skip and Refocus */}
-          {all && [
-            soon('deepsky.park'),
-            <button key="abort" type="button" className={running || paused ? 'rescue stop' : 'rescue why-in'} data-testid="ds-abort" disabled={!running && !paused} onClick={() => (status && stopAsks(status) && !paused ? setAsking('abort') : stop())}>{t('deepsky.abort')}{!running && !paused && <small>{t('deepsky.abort_idle')}</small>}</button>,
-            soon('deepsky.skip', true), soon('deepsky.refocus', true),
-          ]}
+          {/* Park, Skip and Refocus are not drawn until their engine exists (owner's decision of 2026-12-21) */}
+          {all && <button type="button" className={running || paused ? 'rescue stop' : 'rescue why-in'} data-testid="ds-abort" disabled={!running && !paused} onClick={() => (status && stopAsks(status) && !paused ? setAsking('abort') : stop())}>{t('deepsky.abort')}{!running && !paused && <small>{t('deepsky.abort_idle')}</small>}</button>}
         </div>
       )}
       <ErrorLine error={act.err || startErr} />

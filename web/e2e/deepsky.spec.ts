@@ -20,6 +20,8 @@ test.afterEach(async ({ page }) => {
 
 const PHONE = ['glance', 'live', 'run', 'alerts', 'scopes', 'more']
 const WIDE = ['monitor', 'plan', 'frame', 'sequence', 'review', 'equipment', 'logs']
+/** Registered, not built: not drawn (docs/project/deep-sky/panels.md, status coming soon). */
+const UNBUILT = ['target_planner', 'framing_numbers', 'last_solve', 'safety', 'flip', 'ready', 'topology', 'guide_log', 'session_report', 'roof', 'power_box', 'connect', 'uploads', 'saved_targets', 'decision_log']
 const panel = (page: Page, id: string) => page.locator(`[data-panel="ds.${id}"]`)
 
 /** The document is as big as the window and nothing sticks out of it. */
@@ -51,15 +53,19 @@ test('the screen is fixed in every place, at phone, tablet and laptop sizes, in 
 test('each workspace has its panels, and a placeholder says what will be there', async ({ page }, info) => {
   test.skip(info.project.name.includes('phone'), 'the phone has destinations, not workspaces')
   for (const [ws, ids] of Object.entries({
-    plan: ['framing', 'target_planner', 'tonight'], frame: ['framing', 'framing_numbers', 'last_solve', 'mount', 'rotator'],
-    sequence: ['framing', 'target_form', 'run_state', 'flip'], monitor: ['live_view', 'run_state', 'guiding', 'flip', 'image_history'],
-    review: ['library', 'viewer', 'session_report', 'storage'], equipment: ['devices', 'optics', 'calibration', 'polar'], logs: ['journal', 'guide_log', 'mount_log', 'audit'],
+    plan: ['framing', 'tonight'], frame: ['framing', 'mount', 'rotator'],
+    sequence: ['framing', 'target_form', 'run_state'], monitor: ['live_view', 'run_state', 'guiding', 'image_history'],
+    review: ['library', 'viewer', 'storage'], equipment: ['devices', 'optics', 'calibration', 'polar'], logs: ['journal', 'mount_log', 'audit'],
   })) {
     await page.getByTestId(`ds-nav-${ws}`).click()
     for (const id of ids) await expect(panel(page, id), `${ws} ${id}`).toBeVisible()
   }
-  await page.getByTestId('ds-nav-frame').click()
-  await expect(panel(page, 'framing_numbers')).toContainText('Coming soon')
+  // a panel that is registered and not built is never drawn, on any workspace (it is still in the kit)
+  for (const ws of ['plan', 'frame', 'sequence', 'monitor', 'review', 'equipment', 'logs']) {
+    await page.getByTestId(`ds-nav-${ws}`).click()
+    for (const id of UNBUILT) await expect(panel(page, id), `${ws} ${id}`).toHaveCount(0)
+    await expect(page.getByTestId('deepsky')).not.toContainText('Coming soon')
+  }
 })
 
 test('a panel is collapsed, floated, hidden and brought back from its menu, and the choice is kept', async ({ page }, info) => {
@@ -84,9 +90,9 @@ test('a panel is collapsed, floated, hidden and brought back from its menu, and 
   await expect(page.locator('.ws-float')).toHaveCount(0)
   await menu('guiding', 'hide')
   await expect(guiding).toHaveCount(0)
-  await menu('flip', 'show-ds.guiding')
+  await menu('image_history', 'show-ds.guiding')
   await expect(guiding).toBeVisible()
-  await menu('flip', 'reset')
+  await menu('image_history', 'reset')
   await expect(guiding).not.toHaveClass(/strip/)
 })
 

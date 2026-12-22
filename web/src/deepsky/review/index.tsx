@@ -97,7 +97,6 @@ function Viewer() {
       )}
       <ErrorLine error={err} />
       <a className="btn" href={`/files/${f.path}`} download>{t('deepsky.review.download')}</a>
-      <p className="hint-text" data-why="">{t('deepsky.review.stretch_soon')}</p>
     </>
   )
 }

@@ -19,6 +19,7 @@ Read this before touching the deep-sky UI (`web/src/deepsky/`, `web/src/shell/`,
 | [guiding-sources.md](guiding-sources.md) | Guiding from a guide camera (a Devices slot, a second camera in the engine) and from the main camera (between frames); calibration per source and side, the guide log, unattended rules, build slices G1 to G10, questions (proposed, not built) |
 | [panels.md](panels.md) | **The list**: every panel, its place, frame, release, status, missing backend |
 | [plan.md](plan.md) | Order of work, what can run in parallel, how status stays current |
+| [cohesion/README.md](cohesion/README.md) | The cohesion review of every page (2026-12-21, owner-approved) and its mockups: the run bar, the Night document, unbuilt panels not drawn; slices K1 to K9 |
 
 ## What is agreed
 

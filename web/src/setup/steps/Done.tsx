@@ -10,7 +10,7 @@ export function Done({ status, onFinish }: StepProps & { onFinish: (to: 'tour' |
       <div className="modal-body" data-testid="setup-done">
         <h3 className="wiz-h" tabIndex={-1} data-wiz-heading>{t('setup.done_title', { box_name: name })}</h3>
         <dl className="settings-facts">
-          <div><dt>{t('setup.done_mode')}</dt><dd>{status.box?.mode === 'solar' || !status.box ? t('settings.mode_solar') : status.box.mode}</dd></div>
+          <div><dt>{t('setup.done_mode')}</dt><dd>{status.box?.mode === 'deepsky' ? t('setup.mode_deepsky') : t('settings.mode_solar')}</dd></div>
           <div><dt>{t('access.password')}</dt><dd>{status.access?.mode === 'password' ? t('access.summary_password') : t('access.summary_open')}</dd></div>
           <div><dt>{t('setup.done_site')}</dt><dd>{site ? t('setup.site_now', { latitude: site.latitude.toFixed(4), longitude: site.longitude.toFixed(4) }) : t('setup.done_site_not_set')}</dd></div>
         </dl>

@@ -68,6 +68,8 @@ export interface PanelExtensions {
   minSize?: PerClass<Size>
   canHide?: boolean
   canUndock?: boolean
+  /** registered but not built: it is in `#kit` and in panels.md, and never drawn (no placement, no phone card, no More entry) until it has behaviour */
+  unbuilt?: boolean
   /** the workspaces under which More lists the panel on a phone (default: the first of its placements) */
   phoneIn?: WorkspaceId[]
   summary?: (c: { status: Status | null }) => { text: Msg; tone?: 'ok' | 'warn' | 'bad' }

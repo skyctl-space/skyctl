@@ -23,7 +23,7 @@ export function registerSolarSections(): void {
 
   registerSection({
     id: 'box', title: () => t('settings.box'), icon: 'box', group: 'box', order: 10, scope: 'box',
-    summary: (c) => ({ text: t('settings.box_summary', { name: c.status?.box?.name ?? '', mode: t('settings.mode_solar') }) }),
+    summary: (c) => ({ text: t('settings.box_summary', { name: c.status?.box?.name ?? '', mode: t(c.status?.box?.mode === 'deepsky' ? 'setup.mode_deepsky' : 'settings.mode_solar') }) }),
     safeDuringRecording: 'partly', keywords: ['name', 'mode', 'version'],
     render: (c) => <BoxPage c={c} />,
   })

@@ -12,20 +12,12 @@ function GuideLoop({ g }: { g: NonNullable<Status['guide_camera']> }) {
   )
 }
 
-/** The body of a panel that is not built yet: where it lands, and one line on what will be there. */
+/** The body of a panel that is not built yet: shown only in `#kit` (a panel with no behaviour is `unbuilt` and never placed on a screen). */
 export const Soon = ({ line }: { line: string }) => (
   <div className="soon"><p className="soon-tag">{t('deepsky.coming_soon')}</p><p>{t(line)}</p></div>
 )
 
-/** Guiding uses several stars: the places are the guide picture with the used stars marked, the RMS with the star count, and the graph. No per-star list, no multistar switch. */
-export const GuidingSoon = ({ phone, status }: { phone: boolean; status?: Status | null }) => (
-  <>
-    {/* G4: the guide camera's own picture, read only; everything else waits for the star guider (G5 and later) */}
-    {status?.guide_camera ? <GuideLoop g={status.guide_camera} /> : <p className="hint-text" data-testid="ds-guide-none">{t('deepsky.guiding.no_camera')}</p>}
-    <p className="soon-tag">{t('deepsky.coming_soon')}</p>
-    {phone && <p>{t('deepsky.p_guiding_soon')}</p>}
-    <div className="guide-places">
-      {['guide_frame', 'guide_rms', 'guide_graph'].map((k) => <span key={k}>{t(`deepsky.${k}`)}</span>)}
-    </div>
-  </>
+/** Guiding: the guide camera's own picture, read only, or one line when there is none. The star guider's places are not drawn until it exists. */
+export const GuidingSoon = ({ status }: { status?: Status | null }) => (
+  status?.guide_camera ? <GuideLoop g={status.guide_camera} /> : <p className="hint-text" data-testid="ds-guide-none">{t('deepsky.guiding.no_camera')}</p>
 )

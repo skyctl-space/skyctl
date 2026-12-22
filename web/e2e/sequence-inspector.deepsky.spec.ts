@@ -83,7 +83,7 @@ test('with no step chosen the Inspector says to choose one; a step with no setti
   await expect(insp(page).getByTestId('insp-choose')).toContainText('Choose a step in the tree')
   await choose(page, 'unpark')
   await expect(insp(page).getByTestId('insp-no-settings')).toBeVisible()
-  await expect(insp(page).getByTestId('insp-on-error')).toContainText('not kept in the plan yet')
+  await expect(insp(page).getByTestId('insp-on-error')).toHaveCount(0) // not drawn until the plan keeps it
 })
 
 test('an exposure step changes its seconds, frames and gain in the plan, and the tree reads them back', async ({ page }) => {
