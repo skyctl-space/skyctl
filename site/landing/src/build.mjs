@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { flowArt, storyArt, gearArt, modeArt, diffArt, archArt, eclipseArt, setupArt, tick, next } from './lib/art.mjs';
+import { versioner } from './lib/version.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, '..');
@@ -556,16 +557,19 @@ pages.push({ path: '/404.html', file: '404.html', cur: '', noindex: true, title:
 <p class="mu" style="margin-top:28px">Old GitHub links to the repository redirect by themselves. This page stands in for the old manual and apt addresses, which GitHub does not redirect.</p></div></section>` });
 
 /* ---------- write ---------- */
-for (const p of pages) {
-  const out = path.join(dist, p.file);
-  fs.mkdirSync(path.dirname(out), { recursive: true });
-  fs.writeFileSync(out, page(p));
-}
+// The assets go out first: every page then asks for each one by the hash of what is in it (lib/version.mjs).
+fs.mkdirSync(dist, { recursive: true });
 fs.copyFileSync(path.join(here, 'site.css'), path.join(dist, 'site.css'));
 fs.copyFileSync(path.join(here, 'site.js'), path.join(dist, 'site.js'));
 fs.copyFileSync(path.join(here, 'mark-small.svg'), path.join(dist, 'favicon.svg')); // the small-size variant of the badge: header, footer, tab icon (src/mark.svg is the full badge, used for the touch icon and the share card)
 // Fixed files that are not generated (the fonts and the licence text): src/static/ is copied as it is.
 fs.cpSync(path.join(here, 'static'), dist, { recursive: true });
+const stamp = versioner(dist);
+for (const p of pages) {
+  const out = path.join(dist, p.file);
+  fs.mkdirSync(path.dirname(out), { recursive: true });
+  fs.writeFileSync(out, stamp(page(p)));
+}
 const urls = pages.filter((p) => !p.noindex);
 fs.writeFileSync(path.join(dist, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((p) => `  <url><loc>${cfg.siteOrigin}${p.path}</loc><lastmod>${cfg.builtOn}</lastmod></url>`).join('\n')}\n</urlset>\n`);
 fs.writeFileSync(path.join(dist, 'robots.txt'), `User-agent: *\nAllow: /\n\nSitemap: ${cfg.siteOrigin}/sitemap.xml\n`);

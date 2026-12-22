@@ -25,6 +25,10 @@ node tools/features-check.mjs    # every document and #anchor named in src/data/
 * Fonts: Newsreader (500), Hanken Grotesk (400, 500, 600) and JetBrains Mono (400, commands only), SIL OFL 1.1, Latin subset, in `dist/fonts/` with `OFL.txt` (linked from the footer).
 * `REVIEW.md`: why the site was rewritten on 2026-12-14, what is placeholder, and what can go stale.
 
+## Caching
+
+The host lets a browser keep `site.css`, `site.js` and the pictures for hours, so the build writes every one of their addresses as `name?v=<hash of the file>` (`src/lib/version.mjs`). Build with `--images` in the same folder when you publish, then run `node tools/versions-check.mjs` (same `SITE_OUT`): it fails on an asset address with no hash, a stale hash or a missing file. The fonts keep plain addresses: a changed font gets a new file name.
+
 ## Pages
 
 Home presents SkyCtl as open-source automation for astrophotography (the owner's positioning of 2026-12-15); the targets are cards below. Lists that change (models, versions, what was tested) live in the manual and are linked, never copied.
@@ -65,7 +69,7 @@ Another service: add a row to `FORM_SETS` in `src/build.mjs`. Check it with `SKY
 
 ## Checks
 
-`npx html-validate -c ../.htmlvalidate.json ../dist/*.html ../dist/*/index.html` (from `tools/`), `node tools/links.mjs`, `node tools/weights.mjs`, `node tools/contrast.mjs`, and `PLAYWRIGHT_BROWSERS_PATH=<dir> node tools/check.mjs` (WebKit: screenshots into `shots/`, axe-core at 390 and 1280, horizontal scroll at 320, 390 and 1280, third-party requests). Results of the last run are in `links.txt`, `weights.txt`, `contrast.txt`, `check-out.txt`; on 2026-12-14 after the rebuild from the approved outline: 0 validation errors, 0 link problems in 519 internal references, 0 axe violations at 390 and 1280 on all 11 pages, no horizontal scroll at 320, 390 and 1280, no external request, 30 to 48 KB of HTML + CSS + JS per page and 98 KB for the Features page, `features-check` 0 problems in 195 document references, and `./build.sh --check-addresses` found all 173 manual and repository addresses answering. WebKit sometimes hangs when it opens a page: run `check.mjs` again.
+`npx html-validate -c ../.htmlvalidate.json ../dist/*.html ../dist/*/index.html` (from `tools/`), `node tools/links.mjs`, `node tools/versions-check.mjs`, `node tools/weights.mjs`, `node tools/contrast.mjs`, and `PLAYWRIGHT_BROWSERS_PATH=<dir> node tools/check.mjs` (WebKit: screenshots into `shots/`, axe-core at 390 and 1280, horizontal scroll at 320, 390 and 1280, third-party requests). Results of the last run are in `links.txt`, `weights.txt`, `contrast.txt`, `check-out.txt`; on 2026-12-14 after the rebuild from the approved outline: 0 validation errors, 0 link problems in 519 internal references, 0 axe violations at 390 and 1280 on all 11 pages, no horizontal scroll at 320, 390 and 1280, no external request, 30 to 48 KB of HTML + CSS + JS per page and 98 KB for the Features page, `features-check` 0 problems in 195 document references, and `./build.sh --check-addresses` found all 173 manual and repository addresses answering. WebKit sometimes hangs when it opens a page: run `check.mjs` again.
 
 Placeholders and what can go stale: see `REVIEW.md`. The addresses under `repo` and `projectBase` exist only after the transfer and the first Site workflow run; the versions on `/404.html` come from the migration plan.
 
