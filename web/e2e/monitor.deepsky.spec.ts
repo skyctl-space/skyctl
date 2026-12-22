@@ -81,7 +81,7 @@ test('a plan run cannot be paused: the button says why, and More has Park, which
   expect(parks).toEqual([])
   await bar.getByTestId('runbar-park-confirm').click()
   await expect.poll(() => parks).toEqual(['POST'])
-=======
+
 test('with no camera the Live view says what to do and a button opens Equipment (no promise for later)', async ({ page }, info) => {
   test.skip(info.project.name.includes('phone'), 'a phone shows the picture and the status only')
   await patchStatus(page)
@@ -92,5 +92,4 @@ test('with no camera the Live view says what to do and a button opens Equipment 
   await expect(page.getByText(/coming soon/i)).toHaveCount(0)
   await page.getByRole('button', { name: 'Open Equipment' }).click()
   await expect(page).toHaveURL(/#\/equipment$/)
->>>>>>> 3183e7ac (Deep sky first screens: Night opens on the target cards, Frame on the plan's target, no promises for later)
 })
