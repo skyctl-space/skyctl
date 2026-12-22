@@ -6141,6 +6141,6 @@
   "recordtab.cell_saved_video_stack": "vidéo et empilement",
   "recordtab.group_video": "Vidéo (images brutes)",
   "recordtab.group_stack": "Empilement",
-  "api.read_no_answer": "La Pi n'a pas répondu. Vérifiez qu'elle est allumée et sur le même réseau ; un enregistrement en cours ne dépend pas de cet écran.",
-  "storage.updated_ago": "Mis à jour il y a {seconds} s : le disque est occupé à écrire, les chiffres sont les derniers lus."
+  "api.read_no_answer": "La Pi n'a pas répondu. Vérifiez qu'elle est allumée et sur le même réseau ; un enregistrement en cours ne dépend pas de cet écran.",
+  "storage.updated_ago": "Mis à jour il y a {seconds} s : le disque est occupé à écrire, les chiffres sont les derniers lus."
 }
