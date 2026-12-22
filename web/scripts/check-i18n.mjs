@@ -149,6 +149,12 @@ function main() {
     console.log(`${lang}: ${done} of ${total} texts translated`)
   }
 
+  // every deep-sky panel whose title is made from its id (`deepsky.p_<id>`) has that key in en.json
+  const panelsSrc = path.join(path.dirname(I18N), 'deepsky', 'panels.tsx')
+  if (fs.existsSync(panelsSrc)) {
+    for (const m of fs.readFileSync(panelsSrc, 'utf8').matchAll(/\bpanel\('([a-z_0-9]+)'/g)) if (!(`deepsky.p_${m[1]}` in en)) problems.push(`en.json: the panel ds.${m[1]} has no title key deepsky.p_${m[1]}`)
+  }
+
   if (problems.length) {
     console.error(`\n${problems.length} problem(s):\n  ` + problems.join('\n  '))
     process.exit(1)

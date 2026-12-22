@@ -1175,6 +1175,7 @@
   "deepsky.p_cover": "Cover and flat panel",
   "deepsky.p_decision_log": "Decision log",
   "deepsky.p_decision_log_soon": "What the sequencer decided and why.",
+  "deepsky.p_device_inspector": "Inspector",
   "deepsky.p_devices": "Devices",
   "deepsky.p_diagnostics": "Diagnostics",
   "deepsky.p_dry_run": "Dry run",
