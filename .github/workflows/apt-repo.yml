@@ -2,7 +2,7 @@ name: Site (user manual and apt repository)
 
 # Builds a signed apt repository from every released .deb and publishes it with GitHub Pages
 # (https://<owner>.github.io/<repo>/). Runs after each Release and can be started by hand.
-# Where the apt files go is one repository variable, APT_PUBLISH (docs/project/apt-repository.md, section "Where the apt files are published"):
+# Where the apt files go is one repository variable, APT_PUBLISH (ADR 0088, docs/project/apt-repository.md, section "Where the apt files are published", docs/project/skyctl-app-cutover.md):
 #   pages (default, also when unset): as always, inside this repository's own Pages site together with the manual.
 #   both: also pushed to the apt repository's own repository (APT_TARGET_REPO, branch APT_TARGET_BRANCH), served at apt.skyctl.app.
 #         Only the small signed files go there (dists/, the key, the index page, CNAME): GitHub refuses a file over 100 MB in git and the
@@ -131,7 +131,7 @@ jobs:
           <h1>SkyCtl</h1>
           <p><a href="$MANUAL_URL">User manual</a></p>
           <h2>apt repository</h2>
-          <pre>curl -fsSL $APT_URL/skyctl.gpg | sudo tee /usr/share/keyrings/skyctl-archive-keyring.gpg >/dev/null
+          <pre>curl -fsSL $APT_URL/skyctl.gpg | sudo tee /usr/share/keyrings/skyctl-archive-keyring.gpg &gt;/dev/null
           echo "deb [signed-by=/usr/share/keyrings/skyctl-archive-keyring.gpg arch=\$(dpkg --print-architecture)] $APT_URL stable main" | sudo tee /etc/apt/sources.list.d/skyctl.list
           sudo apt update &amp;&amp; sudo apt install skyctl</pre>
           <p>For a Raspberry Pi (arm64) or an x86-64 Linux computer (amd64); the architecture is taken from your system.</p>

@@ -22,19 +22,19 @@ How the maintainer publishes the signed apt repository. Using it on a Pi is desc
 
 3. **Turn on Pages**: Settings > Pages > Source: **GitHub Actions**.
 
-4. **Publish**: push a release tag (`git tag v0.2.7 && git push origin v0.2.7`, matching the version in `Cargo.toml`). The *Release* workflow builds the `.deb`; the *Apt repository* workflow then rebuilds and signs the repository and deploys it to `https://skyctl-space.github.io/skyctl/`. You can also start *Apt repository* by hand from the Actions tab.
+4. **Publish**: push a release tag (`git tag v0.2.7 && git push origin v0.2.7`, matching the version in `Cargo.toml`). The *Release* workflow builds the `.deb`; the *Apt repository* workflow then rebuilds and signs the repository and deploys the manual to `https://skyctl.app/skyctl/manual/` and the apt files to `https://apt.skyctl.app/` ([ADR 0088](../adr/0088-the-site-and-the-apt-repository-live-at-skyctl-app.md), [cutover](skyctl-app-cutover.md)). You can also start *Apt repository* by hand from the Actions tab.
 
 ## On each Pi or Linux computer
 
 ```
-curl -fsSL https://skyctl-space.github.io/skyctl/skyctl.gpg | sudo tee /usr/share/keyrings/skyctl-archive-keyring.gpg >/dev/null
-echo "deb [signed-by=/usr/share/keyrings/skyctl-archive-keyring.gpg arch=$(dpkg --print-architecture)] https://skyctl-space.github.io/skyctl stable main" | sudo tee /etc/apt/sources.list.d/skyctl.list
+curl -fsSL https://apt.skyctl.app/skyctl.gpg | sudo tee /usr/share/keyrings/skyctl-archive-keyring.gpg >/dev/null
+echo "deb [signed-by=/usr/share/keyrings/skyctl-archive-keyring.gpg arch=$(dpkg --print-architecture)] https://apt.skyctl.app stable main" | sudo tee /etc/apt/sources.list.d/skyctl.list
 sudo apt update && sudo apt install skyctl
 ```
 
 Afterwards `sudo apt update && sudo apt upgrade` updates SkyCtl along with the system.
 
-**One pool and one `Packages` file per architecture** (`pool/main/arm64`, `pool/main/amd64`, `dists/stable/main/binary-arm64` and `binary-amd64`), and `Architectures: arm64 amd64` in the signed `Release`. Releases before 0.14.0 have no amd64 package, so the amd64 list starts at 0.14.0. After the first release with both, check that `https://skyctl-space.github.io/skyctl/dists/stable/main/binary-amd64/Packages` lists it. As before, an update restarts the service, so do not upgrade in the middle of an observation.
+**One pool and one `Packages` file per architecture** (`pool/main/arm64`, `pool/main/amd64`, `dists/stable/main/binary-arm64` and `binary-amd64`), and `Architectures: arm64 amd64` in the signed `Release`. Releases before 0.14.0 have no amd64 package, so the amd64 list starts at 0.14.0. After the first release with both, check that `https://apt.skyctl.app/dists/stable/main/binary-amd64/Packages` lists it. As before, an update restarts the service, so do not upgrade in the middle of an observation.
 
 ## The rename to SkyCtl: what is no longer published
 
@@ -129,3 +129,4 @@ The vendors' closed-source libraries are packages of their own, one per vendor, 
   `scripts/test-apt-pool-redirects.sh` replays the names the build scripts make (and any `Packages` file you give it) against them and checks that this page holds the same text; the *Site* workflow runs the same replay on the real `Packages` files and fails before publishing when a `Filename` matches no rule or the asset it maps to does not exist. Check once it is in place: `curl -sI https://apt.skyctl.app/pool/main/arm64/skyctl-driver-zwo_1.42-1_arm64.deb` answers 302 with `location: https://github.com/skyctl-space/skyctl/releases/download/driver-zwo-1.42-1/skyctl-driver-zwo_1.42-1_arm64.deb`.
 - **The first time.** The next app release creates the four `driver-*` releases in the same run (before the app's own release) and the *Site* run after it lists them. The app's `Depends` makes `apt upgrade` take the new `skyctl` together with the drivers and the colour package (`apt-get upgrade` holds `skyctl` back for the new dependencies; `sudo apt install skyctl` or `apt-get dist-upgrade` takes them, as ADR 0089 says). A box on an apt line that has no driver packages yet cannot upgrade: the index and the redirect must exist before the release is announced.
 
+The push is one orphan commit, forced over the last (the history of the packages would only grow; the repository holds about 410 MB, the Pages limit is 1 GB). The order of the switch, the checks and the rollback are in [skyctl-app-cutover.md](skyctl-app-cutover.md). Keep `both` until the old addresses have a redirect for `/skyctl/dists`, `/skyctl/pool` and `/skyctl/skyctl.gpg` on every host a box may still use (see the ADR).

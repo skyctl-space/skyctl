@@ -77,12 +77,14 @@ Settings that a page keeps in its own browser (the exposure of each mode, the la
 With the repository, the Pi installs and upgrades SkyCtl with plain `apt`, and every package is checked against the project's signature. Set it up once on each Pi:
 
 ```sh
-curl -fsSL https://skyctl-space.github.io/skyctl/skyctl.gpg | sudo tee /usr/share/keyrings/skyctl-archive-keyring.gpg >/dev/null
-echo "deb [signed-by=/usr/share/keyrings/skyctl-archive-keyring.gpg arch=$(dpkg --print-architecture)] https://skyctl-space.github.io/skyctl stable main" | sudo tee /etc/apt/sources.list.d/skyctl.list
+curl -fsSL https://apt.skyctl.app/skyctl.gpg | sudo tee /usr/share/keyrings/skyctl-archive-keyring.gpg >/dev/null
+echo "deb [signed-by=/usr/share/keyrings/skyctl-archive-keyring.gpg arch=$(dpkg --print-architecture)] https://apt.skyctl.app stable main" | sudo tee /etc/apt/sources.list.d/skyctl.list
 sudo apt update && sudo apt install skyctl
 ```
 
 After that, `sudo apt update && sudo apt upgrade` updates SkyCtl along with the system.
+
+**The address moved to skyctl.app (2026-12).** The repository is now at `https://apt.skyctl.app`. A box set up earlier with `https://skyctl-space.github.io/skyctl` or `https://skyctl.space/skyctl` keeps working with no action: both addresses are sent on to the new one, and the signature check does not depend on the address. To use the new address, replace the `deb` line in `/etc/apt/sources.list.d/skyctl.list` with the one above (the key file stays as it is).
 
 ## Updating from a script
 

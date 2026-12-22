@@ -58,7 +58,7 @@ Develop: `cd relay && npm ci && npm run check` (type-check and the tests).
 
 The steps below were run for the live relay; the run with a real certificate is not yet verified. Values in angle brackets are yours; no secret goes in the repository.
 
-1. Domain: register `skyctl.link` at Cloudflare (the registrar and the DNS are then the same account; no Namecheap step, no NS records, `skyctl.space` is not involved). The domain is its own Cloudflare zone; note its zone id.
+1. Domain: register `skyctl.link` at Cloudflare (the registrar and the DNS are then the same account; no Namecheap step, no NS records, `skyctl.app` is not involved). The domain is its own Cloudflare zone; note its zone id.
 2. Cloudflare: create an API token with only "Zone / DNS / Edit" on that one zone (`skyctl.link`).
 3. Create a KV namespace: `npx wrangler kv namespace create RELAY_KV`; put the ids in `wrangler.toml` (the placeholders `REPLACE_WITH_...`).
 4. Secret: `npx wrangler secret put CF_API_TOKEN` (paste the token when asked; it is stored by the platform only).
