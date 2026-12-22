@@ -65,6 +65,14 @@ export interface PlanRunStatus {
   /** present while the newest edit is not undone and the plan is still at it: the revision Undo answers to */
   undo_revision?: number
   message: string; message_key?: string; message_params?: Record<string, string>; started_unix: number; ended_unix: number | null
+  /** the box saw something go wrong: its code and how long it has lasted (absent when nothing is wrong) */
+  unsafe?: { reason: 'engine_stalled' | 'mount_fault' | 'camera_stalled'; seconds?: number }
+  /** the frames are taken with no guiding: the guide stars are lost or the guide camera dropped, since when (the box's clock) */
+  unguided?: { reason: 'lost' | 'waiting_camera'; since_unix: number; seconds: number }
+  /** the run holds still: for what (`start_time`, `target_up`, `dark`, or a paused recording's reason) and until when, when known */
+  paused_until?: { reason: string; until_unix?: number }
+  /** frames the journal holds per step and filter (`node` is the step's id; the rounds are added together), while the run goes */
+  frames?: { node: string; filter: string; done: number }[]
 }
 
 /** What the box found after a restart that cut a run (`status.run_recovery`, persistent-run.md). Words (`reason`, `will_move`, `waiting_for`, `cause`) are the server's codes: the page says them in its own language. */

@@ -69,6 +69,7 @@ mod planrun;
 mod runresume;
 mod imagehistory;
 mod runedit;
+mod runsignals;
 mod bgtasks;
 mod unattended;
 mod runfs;

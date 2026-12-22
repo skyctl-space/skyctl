@@ -6074,5 +6074,14 @@
   "seq.pick.replace": "Usar este objeto",
   "seq.night.choose_short": "Elegir en el mapa…",
   "seq.night.choose_for": "Elegir otro objeto en el mapa para {name}",
-  "seq.insp.choose_on_map": "Elegir en el mapa…"
+  "seq.insp.choose_on_map": "Elegir en el mapa…",
+  "runbar.state_unguided": "Sin guiado",
+  "runbar.state_unsafe": "No seguro",
+  "runbar.unsafe_engine_stalled": "La caja lleva {seconds} s sin responder a los dispositivos. Revisa los cables y la alimentación.",
+  "runbar.unsafe_mount_fault": "La montura no hizo lo que se le pidió. Nada se mueve hasta que la revises.",
+  "runbar.unsafe_camera_stalled": "La cámara está atascada en su controlador ({seconds} s). La ejecución te espera.",
+  "runbar.unguided_lost": "Estrellas guía perdidas hace {seconds} s: los fotogramas se toman sin guiado hasta encontrarlas de nuevo.",
+  "runbar.unguided_waiting_camera": "La cámara de guiado se desconectó hace {seconds} s: los fotogramas se toman sin guiado hasta que vuelva.",
+  "runbar.paused_until": "En pausa hasta las {time}",
+  "seq.night.row_done": "{done} de {count} tomados"
 }

@@ -79,6 +79,8 @@ export function Night({ c }: { c: PanelCtx }) {
   if (!planDoc || !doc) return <div className="night" data-testid="night">{strip}<SequenceTree c={c} bare /><div className="night-tail">{addBtn}</div>{picker}</div>
   const marks = marksOf(doc, c.status)
   const run = liveRunOf(c.status)
+  // frames the journal holds per step (`status.plan_run.frames`, the rounds added up), while this plan's run goes
+  const done = new Map((c.status?.plan_run && c.status.plan_run.plan_id === planDoc?.id ? c.status.plan_run.frames ?? [] : []).map((f) => [f.node, f.done]))
   const modes = ['targets', 'steps'] as const
   return (
     <div className="night" data-testid="night" data-plan={planDoc.id} data-mode={view.mode} data-run={run ? '' : undefined}>
@@ -122,6 +124,7 @@ export function Night({ c }: { c: PanelCtx }) {
                       <button type="button" className="night-line night-row" data-testid="night-row" data-node={r.id} data-selected={view.selected === r.id ? '' : undefined} onClick={() => pickNode(planDoc, r.id)}>
                         <span className="night-filter">{r.filter || t('seq.night.no_filter')}</span>
                         <span>{t('seq.node.expose', { count: r.count, seconds: String(Math.round(r.seconds * 100) / 100) })}</span>
+                        {done.has(r.id) && <span className="seq-chip" data-testid="night-row-done" data-done={done.get(r.id)}>{t('seq.night.row_done', { done: done.get(r.id) ?? 0, count: r.count })}</span>}
                         {r.gain != null && <span className="seq-chip">{t('seq.chip.gain', { gain: String(r.gain) })}</span>}
                       </button>
                       {tg && view.selected === r.id && <RowEditor x={tg} nodeId={r.id} status={c.status} off={locked} only={rows.length <= 1} run={(m) => void run1(m)} />}

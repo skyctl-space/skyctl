@@ -62,6 +62,17 @@ pub struct ExecStatus {
     /// The revision `POST /api/run/{id}/undo` takes back, while the newest edit is not undone and the plan is still at it.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub undo_revision: Option<u64>,
+    /// What the run bar says beyond the state (`runsignals.rs`; set when the status is made, optional, absent when none applies): the run is unsafe,
+    /// the frames are unguided, the run is paused until something.
+    #[serde(rename = "unsafe", skip_serializing_if = "Option::is_none", default)]
+    pub unsafe_: Option<crate::runsignals::RunUnsafe>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub unguided: Option<crate::runsignals::RunUnguided>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub paused_until: Option<crate::runsignals::RunPausedUntil>,
+    /// The frames the journal holds per step and filter (the Night's per-filter progress: match `node` to the step's id).
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    pub frames: Vec<crate::runsignals::StepFrames>,
 }
 
 // ------------------------------------------------------------------ the pure part
@@ -285,6 +296,10 @@ impl X {
             revision: 0,
             locked_targets: vec![],
             undo_revision: None,
+            unsafe_: None,
+            unguided: None,
+            paused_until: None,
+            frames: vec![],
         });
         self.night.set(|p| (p.message, p.message_key, p.message_params) = (message, message_key, message_params));
     }
@@ -1286,6 +1301,36 @@ pub(crate) mod tests {
         // no cooler command was sent: the plan has no cooler target
         assert!(!j.entries.iter().any(|e| e.k == "cooler"), "{:?}", j.entries.iter().map(|e| &e.k).collect::<Vec<_>>());
         assert!(!r.h.status_now().camera.unwrap().cooler.on);
+        let _ = std::fs::remove_dir_all(&r.dir);
+    }
+
+    /// The status counts the run's frames per step and filter while it goes (the Night's per-filter progress), and says nothing of unsafe, unguided or
+    /// paused for a run that goes well.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn the_status_counts_frames_per_step_and_stays_quiet_when_all_is_well() {
+        let _turn = crate::engine::real_time_turn().await;
+        let r = rig("counts").await;
+        let plan = make_plan(&r, plan_form(None));
+        let (s, v) = call(&r.app, "POST", "/api/run", json!({ "plan_id": plan.id })).await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        let first = format!("{}.{}.expose", plan.form.targets[0].id, plan.form.targets[0].blocks[0].id);
+        let t0 = Instant::now();
+        let seen = loop {
+            let v = plan_run(&r).await;
+            if v["frames"].as_array().is_some_and(|a| a.iter().any(|f| f["node"] == first.as_str() && f["done"].as_u64() >= Some(1))) {
+                break v;
+            }
+            assert!(t0.elapsed().as_secs_f64() < 120.0 * crate::engine::test_slack(), "no frame is counted: {v}");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        };
+        let f = seen["frames"].as_array().unwrap().iter().find(|f| f["node"] == first.as_str()).unwrap();
+        assert_eq!(f["filter"], "L", "{seen}");
+        for k in ["unsafe", "unguided", "paused_until"] {
+            assert!(seen.get(k).is_none(), "{k} is absent while all is well: {seen}");
+        }
+        call(&r.app, "POST", "/api/night/plan/stop", json!({})).await;
+        until_state(&r, &["done", "ended", "stopped", "failed"], 120).await;
+        until_unlocked(&r, &plan.id).await;
         let _ = std::fs::remove_dir_all(&r.dir);
     }
 

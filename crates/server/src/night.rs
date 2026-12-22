@@ -224,6 +224,8 @@ pub struct Night {
     /// Set when the camera has been stuck in its driver long enough that the run waits (`stallwatch.rs`): the seconds it had been stalled. Cleared when a plan
     /// starts and taken when the run ends.
     pub(crate) camera_wait: Mutex<Option<u32>>,
+    /// When the frames first became unguided (the guide stars lost, the guide camera gone), for `status.plan_run.unguided` (`runsignals.rs`).
+    pub(crate) unguided_since: Mutex<Option<f64>>,
 }
 
 impl Night {
@@ -258,6 +260,25 @@ pub fn stamp(s: &mut crate::status::Status, n: &Night) {
             ids.extend(e.target_id.clone());
             e.locked_targets = ids.into_iter().collect();
         }
+        let ended = matches!(e.state, "done" | "ended" | "stopped" | "failed");
+        if !ended {
+            e.frames = n.log.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|l| crate::runsignals::step_frames(&l.state.frames)).unwrap_or_default();
+        }
+        let i = crate::runsignals::Inputs {
+            run_state: e.state,
+            waiting_for: e.waiting_for,
+            waiting_until_unix: e.waiting_until_unix,
+            recording_paused: s.capture.paused,
+            paused_reason: s.capture.paused_reason.as_deref(),
+            guide_state: s.guide.as_ref().map(|g| g.state),
+            guide_unguided: s.guide.as_ref().is_some_and(|g| g.unguided),
+            engine_stalled_s: s.engine_stalled_s,
+            mount_fault: n.mount_fault.lock().unwrap_or_else(|e| e.into_inner()).is_some(),
+            camera_stalled_s: *n.camera_wait.lock().unwrap_or_else(|e| e.into_inner()),
+            now_unix: unix_now(),
+        };
+        let sig = crate::runsignals::signals(&i, &mut n.unguided_since.lock().unwrap_or_else(|e| e.into_inner()));
+        (e.unsafe_, e.unguided, e.paused_until) = (sig.unsafe_, sig.unguided, sig.paused_until);
     }
 }
 

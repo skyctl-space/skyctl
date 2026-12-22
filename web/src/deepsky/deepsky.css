@@ -151,8 +151,8 @@
 .runbar .rescue { min-height: 40px; }
 .runbar-badge { font-size: var(--font-small); font-weight: 700; text-transform: uppercase; letter-spacing: .04em; padding: 2px 10px; border: 1px solid var(--control-line); border-radius: 999px; }
 .runbar-badge.running, .runbar-badge.ready { border-color: var(--ok); color: var(--ok); }
-.runbar-badge.needs, .runbar-badge.paused, .runbar-badge.waiting, .runbar-badge.cannot { border-color: var(--warn); color: var(--warn); }
-.runbar-badge.failed { border-color: var(--bad); color: var(--bad); }
+.runbar-badge.needs, .runbar-badge.unguided, .runbar-badge.paused, .runbar-badge.waiting, .runbar-badge.cannot { border-color: var(--warn); color: var(--warn); }
+.runbar-badge.failed, .runbar-badge.unsafe { border-color: var(--bad); color: var(--bad); }
 .runbar-more { position: relative; }
 .runbar-menu { position: absolute; bottom: calc(100% + 6px); right: 0; z-index: 6; display: flex; flex-direction: column; min-width: 10rem; padding: 4px; background: var(--raised); border: 1px solid var(--line); border-radius: var(--radius-shell); }
 .runbar-sheet { position: absolute; left: var(--pad); right: var(--pad); bottom: calc(100% + 6px); z-index: 6; background: var(--raised); max-width: 40rem; align-items: stretch; max-height: 70vh; overflow-y: auto; }

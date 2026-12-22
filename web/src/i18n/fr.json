@@ -6074,5 +6074,14 @@
   "seq.pick.replace": "Utiliser cet objet",
   "seq.night.choose_short": "Choisir sur la carte…",
   "seq.night.choose_for": "Choisir un autre objet sur la carte pour {name}",
-  "seq.insp.choose_on_map": "Choisir sur la carte…"
+  "seq.insp.choose_on_map": "Choisir sur la carte…",
+  "runbar.state_unguided": "Sans guidage",
+  "runbar.state_unsafe": "À risque",
+  "runbar.unsafe_engine_stalled": "Le boîtier ne répond plus aux appareils depuis {seconds} s. Vérifiez les câbles et l'alimentation.",
+  "runbar.unsafe_mount_fault": "La monture n'a pas fait ce qu'on lui demandait. Rien ne bouge tant que vous ne l'avez pas vérifiée.",
+  "runbar.unsafe_camera_stalled": "La caméra est bloquée dans son pilote ({seconds} s). L'exécution vous attend.",
+  "runbar.unguided_lost": "Étoiles guides perdues il y a {seconds} s : les images sont prises sans guidage jusqu'à ce qu'elles soient retrouvées.",
+  "runbar.unguided_waiting_camera": "La caméra de guidage a décroché il y a {seconds} s : les images sont prises sans guidage jusqu'à son retour.",
+  "runbar.paused_until": "En pause jusqu'à {time}",
+  "seq.night.row_done": "{done} sur {count} prises"
 }
