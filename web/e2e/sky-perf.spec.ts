@@ -47,13 +47,15 @@ test.describe('the Sky sheet does not re-render with the status', () => {
     await page.goto('/#sky')
     const input = page.getByTestId('sky-search')
     await expect(input).toBeVisible()
+    // Take the frame count BEFORE each render count: a status frame is counted when it arrives and rendered a moment later, so a frame that lands while
+    // the counts are being read may be rendered in the window and must be in `ticks` (reading the frames after the renders left it out)
+    const f0 = frames
     const before = await counts(page)
     const typed = 'ngc 2 3 4 5'
-    const f0 = frames
     await input.pressSequentially(typed, { delay: 0 })
     await expect(page.getByTestId('sky-result')).toHaveCount(20)
-    const ticks = frames - f0
     const after = await counts(page)
+    const ticks = frames - f0
     expect((after.SkyResults ?? 0)).toBeLessThanOrEqual(2)
     // Counted, not a fixed slack: one render per keystroke, one per status message that arrived while typing, and the renders the typing itself causes
     // that are not a keystroke or a tick: the search going to "loading" (1), its answer (1), and the sheet measuring what the results cover (at least 1, the
