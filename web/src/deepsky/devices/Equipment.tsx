@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode } from 'react'
 import type { Status } from '../../api'
 import { FilterWheelPanel } from '../../components/FilterWheelPanel'
-import { ToneIcon } from '../../components/ui'
+import { ToneIcon, type Tone } from '../../components/ui'
 import { t } from '../../i18n'
 import { openSettings } from '../../boxsettings/route'
 import { setSelection, useSelection } from '../../shell/selection'
@@ -18,7 +18,9 @@ import { calibration, cameraExtras, cover, optics } from './index'
  * the chosen row with the controls the panels had before (the same components, the same routes). Tasks are rows too. Nothing here sends a command by itself.
  */
 export type RowId = 'optics' | 'camera' | 'guide_camera' | 'mount' | 'focuser' | 'filter_wheel' | 'rotator' | 'flat_cover' | 'polar' | 'autofocus' | 'calibration'
-interface RowDef { id: RowId; group: 'optics' | 'devices' | 'tasks'; title: string; line: (s: Status | null) => string | null; connected?: (s: Status) => boolean }
+interface RowDef { id: RowId; group: 'optics' | 'devices' | 'tasks'; title: string; line: (s: Status | null) => string | null; connected?: (s: Status) => boolean; state?: (s: Status) => TaskState }
+/** A task row's state: a tone (shape and word, never colour alone), a key and its parameters. Read from fields the status already has; nothing is remembered here. */
+export interface TaskState { tone: Tone; key: string; params?: Record<string, string | number> }
 
 const msg = (spec: Partial<PanelSpec>, s: Status | null) => {
   const m = spec.summary?.({ status: s })
@@ -26,6 +28,28 @@ const msg = (spec: Partial<PanelSpec>, s: Status | null) => {
 }
 const kindRow = (k: Kind, line: RowDef['line']): RowDef => ({ id: k.id, group: 'devices', title: `deepsky.devices.${k.id}`, line, connected: (s) => k.name(s) !== null })
 
+/** Polar alignment keeps no result in the status: the row says only whether it can start (the mount, the camera and the solver). */
+export const polarState = (s: Status): TaskState => s.mount && s.camera && s.solver?.ready ? { tone: 'ok', key: 'deepsky.equipment.state_ready' } : { tone: 'off', key: 'deepsky.equipment.state_not_ready' }
+/** Autofocus: from `star_focus` (the last run since the box started) and the focuser. */
+export const autofocusState = (s: Status, now: Date = new Date()): TaskState => {
+  const f = s.star_focus
+  if (!s.focuser) return { tone: 'off', key: 'deepsky.equipment.state_not_ready' }
+  if (!f) return { tone: 'info', key: 'deepsky.equipment.state_not_run' }
+  if (f.phase === 'running') return { tone: 'rec', key: 'deepsky.equipment.state_running' }
+  if (f.phase === 'failed') return { tone: 'bad', key: 'deepsky.equipment.state_failed' }
+  if (f.phase === 'stopped') return { tone: 'warn', key: 'deepsky.equipment.state_stopped' }
+  const at = f.ended_unix != null ? new Date(f.ended_unix * 1000) : null
+  return at && at.toDateString() === now.toDateString() ? { tone: 'ok', key: 'deepsky.equipment.state_done_today' } : { tone: 'warn', key: 'deepsky.equipment.state_done_earlier' }
+}
+/** Darks and flats: a master that is missing, or applied but not fitting the camera now (`differs`, `matches_camera`), or all in place. */
+export const calibrationState = (s: Status): TaskState => {
+  if (!s.camera) return { tone: 'off', key: 'deepsky.equipment.state_not_ready' }
+  const d = s.darks, f = s.flats
+  const missing = (d?.available ? 0 : 1) + (f?.available ? 0 : 1)
+  if (missing) return { tone: 'warn', key: 'deepsky.equipment.state_missing', params: { count: missing } }
+  if ((d?.applied && !d.matches_camera) || (f?.applied && f.differs.length > 0)) return { tone: 'warn', key: 'deepsky.equipment.state_redo' }
+  return { tone: 'ok', key: 'deepsky.equipment.state_ready' }
+}
 const ROWS: RowDef[] = [
   { id: 'optics', group: 'optics', title: 'deepsky.p_optics', line: (s) => msg(optics, s) },
   kindRow(KINDS.camera, (s) => (s?.camera ? msg(cameraExtras, s) : null)),
@@ -35,9 +59,9 @@ const ROWS: RowDef[] = [
   kindRow(KINDS.filter_wheel, (s) => (s?.filter_wheel ? s.filter_wheel.filters.join(' ') : null)),
   kindRow(KINDS.rotator, (s) => (s?.rotator ? msg(rotator, s) : null)),
   kindRow(KINDS.flat_cover, () => null),
-  { id: 'polar', group: 'tasks', title: 'deepsky.p_polar', line: (s) => msg(polar, s) },
-  { id: 'autofocus', group: 'tasks', title: 'deepsky.equipment.autofocus', line: (s) => msg(focus, s) },
-  { id: 'calibration', group: 'tasks', title: 'deepsky.equipment.darks_flats', line: (s) => msg(calibration, s) },
+  { id: 'polar', group: 'tasks', title: 'deepsky.p_polar', line: (s) => msg(polar, s), state: polarState },
+  { id: 'autofocus', group: 'tasks', title: 'deepsky.equipment.autofocus', line: (s) => msg(focus, s), state: autofocusState },
+  { id: 'calibration', group: 'tasks', title: 'deepsky.equipment.darks_flats', line: (s) => msg(calibration, s), state: calibrationState },
 ]
 const GROUPS: RowDef['group'][] = ['optics', 'devices', 'tasks']
 const DEFAULT: RowId = 'camera'
@@ -68,6 +92,7 @@ function Row({ r, c, on, pick }: { r: RowDef; c: PanelCtx; on: boolean; pick: ()
   const line = r.line(s)
   const name = r.group === 'devices' ? (s && r.id !== 'guide_camera' ? KINDS[r.id as Kind['id']].name(s) : s?.guide_camera?.name ?? null) : null
   const up = !!s && !!r.connected?.(s)
+  const st = s ? r.state?.(s) : undefined
   return (
     <li>
       <button type="button" className={`eq-row${on ? ' on' : ''}`} data-testid={`eq-row-${r.id}`} data-device={r.group === 'devices' ? r.id : undefined} aria-pressed={on} onClick={pick}>
@@ -75,6 +100,7 @@ function Row({ r, c, on, pick }: { r: RowDef; c: PanelCtx; on: boolean; pick: ()
         {r.group === 'devices' && (
           <span className="eq-badge"><ToneIcon tone={up ? 'ok' : 'off'} size={12} /> {up ? t('deepsky.equipment.connected') : t('deepsky.devices.not_connected')}</span>
         )}
+        {r.group === 'tasks' && st && <span className="eq-badge" data-testid={`eq-state-${r.id}`} data-state={st.key.split('state_')[1]}><ToneIcon tone={st.tone} size={12} /> {t(st.key, st.params)}</span>}
         {(name || line) && <span className="eq-line">{[name, line].filter(Boolean).join(' · ')}</span>}
       </button>
     </li>

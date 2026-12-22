@@ -138,3 +138,12 @@ test('the star zoom shows the brightest star and changes its level', async ({ pa
   await live.getByTestId('ds-fa-toggle').click()
   await expect(live.getByTestId('ds-fa-zoom')).toHaveCount(0)
 })
+
+test('the task rows carry a state badge read from the status', async ({ page }) => {
+  await equipment(page)
+  for (const id of ['polar', 'autofocus', 'calibration']) await expect(page.getByTestId(`eq-state-${id}`)).toBeVisible()
+  await expect(page.getByTestId('eq-state-autofocus')).toHaveAttribute('data-state', 'not_ready')
+  await post(page, '/focuser/open', { driver: 'simulator', id: 'sim_eaf' })
+  await expect.poll(async () => (await status(page)).focuser).toBeTruthy()
+  await expect(page.getByTestId('eq-state-autofocus')).toHaveAttribute('data-state', /not_run|done/)
+})
