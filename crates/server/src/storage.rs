@@ -799,7 +799,7 @@ fn dir_bytes_until(dir: &Path, max_files: usize, stop: &dyn Fn() -> bool) -> Opt
 
 /// The calling thread gets the lowest scheduling priority (and, where the kernel has it, idle I/O priority) so that counting files never
 /// competes with the camera's writes.
-fn lower_thread_priority() {
+pub(crate) fn lower_thread_priority() {
     #[cfg(target_os = "linux")]
     unsafe {
         let tid = libc::syscall(libc::SYS_gettid) as libc::id_t;

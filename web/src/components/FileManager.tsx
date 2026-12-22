@@ -11,6 +11,8 @@ interface StackInfo { frames: number | null; kept: number | null; seconds: numbe
 interface Seeing { version: number; frames: number; top_percent: number; top_mean: number; median: number; good_frames: number; jitter_px?: number; exposure_us?: number; gain?: number; rel?: number }
 interface Entry {
   name: string; path: string; dir: boolean; type: string; size: number; files: number; capped: boolean; modified: number | null
+  /** A folder: false while its total has not been counted yet (`size` and `files` then mean nothing); `size_age_s` is how old the count is. */
+  counted?: boolean; size_age_s?: number
   stack?: { output: string; info: StackInfo }; from?: { source: string; info: StackInfo }
   /** A stack's usefulness (ADR 0036): measured at all, and, when three or more stacks of its folder were made the same way, its grade against them. */
   seeing?: Seeing
@@ -58,7 +60,13 @@ function tagChips(entries: { name: string; dir: boolean }[]) {
   return groups.filter((g) => g.values.length > 1)
 }
 
-interface Listing { path: string; entries: Entry[]; /** dated folders of the top that hold no file: not listed (#513) */ empty_days?: number }
+interface Listing {
+  path: string; entries: Entry[]; /** dated folders of the top that hold no file: not listed (#513) */ empty_days?: number
+  /** The drive was too busy to answer in time: this is its last answer, `age_s` old. */
+  stale?: boolean; age_s?: number
+  /** Some folder's total is not counted yet; `totals_paused`: it waits for the recording to end. */
+  totals_pending?: boolean; totals_paused?: boolean
+}
 /** What deleting a whole day folder would remove (`GET /api/files/day-summary`). */
 interface DaySummary { name: string; files: number; size: number; recordings: number; unstacked: number; masters: number; /** the folder is the Pi's local date today */ is_today?: boolean }
 interface Stats {
@@ -72,6 +80,8 @@ const TYPE_LABEL: Record<string, string> = {
   get stacks() { return tx('filemanager.stacked_images') }, get logs() { return tx('filemanager.logs_and_debug') }, get day() { return tx('filemanager.day') }, get hdr() { return tx('filemanager.hdr_lanes') }, get prominence() { return tx('filemanager.prominence_video') }, get lane() { return tx('filemanager.lane') }, get folder() { return tx('filemanager.folder') },
   recording: 'SER', get stack() { return tx('filemanager.stack') }, fits: 'FITS', get image() { return tx('filemanager.picture') }, get notes() { return tx('filemanager.notes') }, get file() { return tx('filemanager.file') },
 }
+/** A folder whose total is not counted yet shows a gap, never a 0. */
+const sizeOf = (f: Entry) => (f.dir && f.counted === false ? tx('filemanager.not_counted') : size(f.size))
 const size = (b: number) => (b > 1e12 ? tx('filemanager.b_tb', { b: (b / 1e12).toFixed(2) }) : b > 1e9 ? tx('filemanager.b_gb', { b: (b / 1e9).toFixed(2) }) : b > 1e6 ? tx('filemanager.b_mb', { b: (b / 1e6).toFixed(1) }) : b > 0 ? tx('filemanager.value_kb', { value: Math.max(1, Math.round(b / 1e3)) }) : tx('filemanager.0_kb'))
 /** The modified time in this device's own zone, with the zone named. */
 const when = (s: number | null) => (s ? formatTime(new Date(s * 1000), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' }) : '')
@@ -104,16 +114,37 @@ function useListing(path: string, refreshKey: unknown, enabled = true) {
   const [data, setData] = useState<Listing | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
+  // how old what is shown is, in seconds: the server's own age when it answers from its last list, the time since the last answer when it does not answer
+  const [behind, setBehind] = useState(0)
+  const lastOk = useRef({ at: 0, path: '', serverAge: 0 })
   const load = useCallback(() => {
     if (!enabled) { setLoading(false); return Promise.resolve() }
     setLoading(true)
     return api<Listing>('GET', `/files/list?path=${encodeURIComponent(path)}`)
-      .then((d) => { setData(d); setError(null) })
-      .catch((e) => { setData(null); setError(e instanceof Error ? e.message : String(e)) })
+      .then((d) => {
+        lastOk.current = { at: Date.now(), path, serverAge: d.stale ? (d.age_s ?? 0) : 0 }
+        setData(d); setError(null); setBehind(Math.round(lastOk.current.serverAge))
+      })
+      .catch((e) => {
+        // a folder that is refused (it is gone) is an error; a drive that is late or silent (a recording saturates it) keeps the last list on the screen with its age
+        const refused = typeof (e as { status?: number }).status === 'number' && (e as { status: number }).status !== 503
+        if (!refused && lastOk.current.at && lastOk.current.path === path) {
+          setBehind(Math.round(lastOk.current.serverAge + (Date.now() - lastOk.current.at) / 1000))
+          return
+        }
+        setData(null); setError(e instanceof Error ? e.message : String(e))
+      })
       .finally(() => setLoading(false))
   }, [path, enabled])
   useEffect(() => { load() }, [load, refreshKey])
-  return { data, error, loading, load }
+  // totals still being counted, or a list that is the last one read: ask again in a moment
+  const again = !!data && ((!!data.totals_pending && !data.totals_paused) || !!data.stale)
+  useEffect(() => {
+    if (!again) return
+    const t = window.setInterval(() => { load() }, 3000)
+    return () => window.clearInterval(t)
+  }, [again, load])
+  return { data, error, loading, load, behind }
 }
 
 /** Record-tab entry point: a summary line and the button that opens the full-screen manager. */
@@ -123,7 +154,7 @@ export function FileManagerButton({ status, onOpen }: { status: Status | null; o
   const total = data?.entries.reduce((a, e) => a + e.size, 0) ?? 0
   return (
     <button type="button" className="wide" onClick={onOpen}>
-      {tx('filemanager.files')}{' '}{n ? `${plural(n, 'file')}, ${size(total)}` : !data ? (loading ? tx('filemanager.counting') : '') : tx('filemanager.nothing_captured_yet')}
+      {tx('filemanager.files')}{' '}{n ? `${plural(n, 'file')}${data?.totals_pending ? '' : `, ${size(total)}`}` : !data ? (loading ? tx('filemanager.counting') : '') : data.totals_pending ? tx('filemanager.counting') : tx('filemanager.nothing_captured_yet')}
     </button>
   )
 }
@@ -158,7 +189,7 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
   const [bump, setBump] = useState(0) // raised after an export so the listing is read again
   const [cwd, setCwd] = useState(() => sessionStorage.getItem('rf-fm-cwd') ?? '')
   const refreshKey = `${status?.capture.last_file}|${busy}|${status?.after_burst?.stacked}|${bump}`
-  const { data, error, loading, load } = useListing(cwd, refreshKey)
+  const { data, error, loading, load, behind } = useListing(cwd, refreshKey)
   const { data: storage } = useStorage()
   const [stats, setStats] = useState<Record<string, StatsOrError>>({})
   const [sel, setSel] = useState<Set<string>>(new Set())
@@ -166,7 +197,7 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
   const [bestFirst, setBestFirst] = useState(false) // the quality sorts start with the worst, because those are the ones to look at
   const [q, setQ] = useState('')
   const [hour, setHour] = useState<number | null>(null) // local hour of the day, to jump to in a folder with many items
-  const [found, setFound] = useState<{ query: string; entries: Entry[]; capped: boolean } | null>(null) // the result of a search across all folders
+  const [found, setFound] = useState<{ query: string; entries: Entry[]; capped: boolean; partial?: boolean; stale?: boolean; age_s?: number } | null>(null) // the result of a search across all folders
   const [searching, setSearching] = useState(false)
   const [checking, setChecking] = useState(false)
   const [ask, setAsk] = useState(false)
@@ -238,7 +269,7 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
   }, [entries])
   const search = async () => {
     setSearching(true); setErr(null)
-    try { setFound(await api('GET', `/files/search?q=${encodeURIComponent(q.trim())}`)) } catch (e) { setErr((e as Error).message) }
+    try { setFound(await api('GET', `/files/search?q=${encodeURIComponent(q.trim())}`)) } catch (e) { if (!found) setErr((e as Error).message) } // a late drive leaves the last result on the screen
     setSearching(false)
   }
   const check = async (p: string) => {
@@ -394,7 +425,7 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
             {s && !s.complete && <span className="tag warn" title={tx('filemanager.the_file_ends_early_the')}>{tx('filemanager.incomplete')}</span>}
           </div>
           <div className="muted fm-sub">
-            {inSearch && <>{tx('filemanager.in')}{' '}{parentOf(f.path) || tx('filemanager.the_top')} · </>}{f.type === 'stacks' && <>{tx('filemanager.your_finished_stacks_by_day')}{' '}</>}{when(f.modified)}{f.modified ? ' · ' : ''}{f.dir ? `${plural(f.files, 'file')} · ` : ''}{f.capped ? tx('filemanager.at_least') : ''}{size(f.size)}{utcNote(f.name, f.path) ? ` · ${utcNote(f.name, f.path)}` : ''}
+            {inSearch && <>{tx('filemanager.in')}{' '}{parentOf(f.path) || tx('filemanager.the_top')} · </>}{f.type === 'stacks' && <>{tx('filemanager.your_finished_stacks_by_day')}{' '}</>}{when(f.modified)}{f.modified ? ' · ' : ''}{f.dir && f.counted !== false ? `${plural(f.files, 'file')} · ` : ''}{f.capped ? tx('filemanager.at_least') : ''}{sizeOf(f)}{utcNote(f.name, f.path) ? ` · ${utcNote(f.name, f.path)}` : ''}
             {f.type === 'stack' && f.grade && f.grade !== 'good' && f.reason && <> · {f.reason}</>}
             {f.type === 'recording' && f.seeing && <span className="fm-seeing" title={tx('filemanager.the_mean_detail_of_the', { top_percent: f.seeing.top_percent, top_mean: f.seeing.top_mean.toPrecision(3), seeing: settingsWords(f.seeing) })}> · {seeingParts(f.seeing).join(' · ')}</span>}
             {f.type === 'stack' && info && <>{' '}{tx('filemanager.best_kept_of_frames_frames', { kept: info.kept, frames: info.frames })}{info.seconds ? tx('filemanager.stacked_in_seconds_s', { seconds: info.seconds.toFixed(0) }) : ''}{info.dark || info.flat ? ` · ${[info.dark && 'dark', info.flat && 'flat'].filter(Boolean).join(' + ')} applied` : tx('filemanager.no_dark_or_flat')}{(info.dark_note || info.flat_note) && <span className="fm-calnote"><br />{info.dark_note ? tx('filemanager.dark_dark_note', { dark_note: info.dark_note }) : tx('filemanager.dark_none')}<br />{info.flat_note ? tx('filemanager.flat_flat_note', { flat_note: info.flat_note }) : tx('filemanager.flat_none')}</span>}</>}
@@ -408,7 +439,7 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
           {f.path.startsWith('stacks/') && f.files > 0 && !busy && <button type="button" className="small" onClick={() => { setRs(f); setErr(null) }}>{tx('filemanager.re_stack')}</button>}
           {f.type === 'recording' && <button type="button" className="small" onClick={() => check(f.path)}>{st ? tx('filemanager.re_check') : tx('filemanager.check')}</button>}
           {f.dir
-            ? (f.files === 0 ? <span className="muted">{tx('filemanager.empty')}</span> : <a className="btn small" href={`/api/files/archive?path=${encodeURIComponent(f.path)}`} download aria-label={tx('filemanager.download_name_as_one_tar', { name: f.name, size: size(f.size) })}>{tx('filemanager.download_all_size', { size: size(f.size) })}</a>)
+            ? (f.counted !== false && f.files === 0 ? <span className="muted">{tx('filemanager.empty')}</span> : <a className="btn small" href={`/api/files/archive?path=${encodeURIComponent(f.path)}`} download aria-label={tx('filemanager.download_name_as_one_tar', { name: f.name, size: sizeOf(f) })}>{f.counted === false ? tx('filemanager.download_all') : tx('filemanager.download_all_size', { size: size(f.size) })}</a>)
             : <a className="btn small" href={`/files/${f.path}`} download>{tx('filemanager.download')}</a>}
         </div>
       </li>
@@ -420,7 +451,9 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
       <header className="fm-top">
         <h2>{tx('filemanager.files_2')}</h2>
         <div className="fm-summary muted">
-          {loading && !data ? tx('filemanager.loading') : <>{plural(entries.length, 'item')} · {size(total)}{free != null ? tx('filemanager.free_free_on_the_drive', { free: size(free) }) : ''}</>}
+          {loading && !data ? tx('filemanager.loading') : <>{plural(entries.length, 'item')}{data?.totals_pending ? '' : ` · ${size(total)}`}{free != null ? tx('filemanager.free_free_on_the_drive', { free: size(free) }) : ''}</>}
+          {data?.totals_pending && <> · <span data-testid="files-sizes">{data.totals_paused ? tx('filemanager.sizes_wait_for_the_recording') : tx('filemanager.counting_folder_sizes')}</span></>}
+          {behind >= 10 && <> · <span data-testid="files-age" role="status">{tx('filemanager.updated_ago', { seconds: behind })}</span></>}
           {dark.length > 0 && <> · <b className="warn-text">{tx('filemanager.length_mostly_dark', { length: dark.length })}</b></>}
           {cut.length > 0 && <> · <b className="warn-text">{tx('filemanager.length_incomplete', { length: cut.length })}</b></>}
         </div>
@@ -486,7 +519,7 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
         <div className="fm-list" ref={listRef}>
           {found && (
             <>
-              <div className="hint-text" role="status">{found.entries.length === 0 ? tx('filemanager.nothing_on_the_drive_has', { query: found.query }) : `${plural(found.entries.length, 'match')} for “${found.query}” in all folders${found.capped ? tx('filemanager.the_newest_are_shown') : ''}, newest first.`} <button type="button" className="linklike" onClick={() => setFound(null)}>{tx('filemanager.back_to_this_folder')}</button></div>
+              <div className="hint-text" role="status">{found.entries.length === 0 ? tx('filemanager.nothing_on_the_drive_has', { query: found.query }) : `${plural(found.entries.length, 'match')} for “${found.query}” in all folders${found.capped ? tx('filemanager.the_newest_are_shown') : ''}, newest first.`}{found.partial && <> <span data-testid="files-search-partial">{tx('filemanager.search_stopped_early')}</span></>}{found.stale && <> <span data-testid="files-search-age">{tx('filemanager.updated_ago', { seconds: Math.round(found.age_s ?? 0) })}</span></>} <button type="button" className="linklike" onClick={() => setFound(null)}>{tx('filemanager.back_to_this_folder')}</button></div>
               <ul className="fm" aria-label={tx('filemanager.search_results')}>{found.entries.map((f) => row(f, true))}</ul>
             </>
           )}

@@ -3,9 +3,12 @@
   "request": "GET /api/files/search?q=probe",
   "route": "GET /api/files/search",
   "shape": {
+    "age_s": "float",
     "capped": "bool",
     "entries": [],
-    "query": "string"
+    "partial": "bool",
+    "query": "string",
+    "stale": "bool"
   },
   "status": 200
 }
