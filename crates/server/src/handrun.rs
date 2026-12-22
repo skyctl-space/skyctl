@@ -46,6 +46,8 @@ pub fn watch(st: &AppState, frames: Option<u32>, filter: Option<String>) {
 async fn run(st: AppState, frames: Option<u32>, filter: Option<String>) {
     let night = st.opts.night.clone();
     let Some(dirs) = night.runs.lock().unwrap_or_else(|e| e.into_inner()).clone() else { return };
+    // the status keeps the LAST file of the recording before this one until this one writes its first: a folder named by that file is not ours
+    let stale_last = st.engine.status_now().capture.last_file;
     // wait for the recording to show itself
     let t0 = Instant::now();
     while st.engine.status_now().capture.state == "idle" {
@@ -75,7 +77,8 @@ async fn run(st: AppState, frames: Option<u32>, filter: Option<String>) {
     let mut seen = std::collections::BTreeSet::new();
     loop {
         let c = st.engine.status_now().capture;
-        for f in [c.file.clone(), c.last_file.clone()].into_iter().flatten() {
+        let last = c.last_file.clone().filter(|f| Some(f) != stale_last.as_ref());
+        for f in [c.file.clone(), last].into_iter().flatten() {
             if let Some(folder) = crate::nightrun::frames_folder(&dirs.data_dir, &f) {
                 if seen.insert(folder.clone()) {
                     log.step_folder("hand", &folder);
@@ -135,5 +138,36 @@ mod tests {
         assert_eq!(files.len(), 3, "{files:?}");
         assert!(files.iter().all(|f| r.dir.join("data").join(f).is_file()), "{files:?}");
         assert!(!matches!(store.load_active(), crate::runstore::Loaded::Run(_)), "a hand run is never the active run");
+    }
+
+    /// A second hand run lists its own frames only: the status still names the last file of the first one when the second starts.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_second_hand_run_does_not_list_the_frames_of_the_first() {
+        let _turn = crate::engine::real_time_turn().await;
+        let r = rig("handrun2").await;
+        let mut ids = Vec::new();
+        for frames in [3, 2] {
+            let before = call(&r.app, "GET", "/api/status", json!({})).await.1["hand_run"]["run_id"].clone();
+            let t0 = Instant::now();
+            loop {
+                let (s, v) = call(&r.app, "POST", "/api/capture/sequence", json!({ "frames": frames, "format": "fits" })).await;
+                if s == StatusCode::OK { break; }
+                assert!(t0.elapsed().as_secs() < 30, "the sequence is never accepted: {v}");
+                tokio::time::sleep(Duration::from_millis(200)).await;
+            }
+            let hand = loop {
+                let h = call(&r.app, "GET", "/api/status", json!({})).await.1["hand_run"].clone();
+                if h["state"] == "done" && h["run_id"] != before { break h; }
+                assert!(t0.elapsed().as_secs() < 90, "the hand run never ends: {h}");
+                tokio::time::sleep(Duration::from_millis(200)).await;
+            };
+            ids.push(hand["run_id"].as_str().unwrap().to_string());
+        }
+        let store = RunStore::in_state_dir(&r.dir.join("state"));
+        for (id, n) in ids.iter().zip([3usize, 2]) {
+            let j = read_journal(&store.journal_path(id)).unwrap();
+            let files = j.entries.iter().filter(|e| e.k == "frame_accepted").count();
+            assert_eq!(files, n, "run {id}");
+        }
     }
 }

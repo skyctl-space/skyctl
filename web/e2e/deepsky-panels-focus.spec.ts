@@ -57,7 +57,13 @@ test('Focus assist puts the HFR of the last finished frame on the picture', asyn
 test('the focus loop is greyed while a sequence exposes and on when it is idle', async ({ page }) => {
   await stars(page)
   await page.request.post('/api/focuser/open', { data: { driver: 'simulator', id: 'sim_eaf' } })
+  // the loop is offered only with a focuser, a still exposure and no sequence: wait for each of the three before looking at the button
+  await expect.poll(async () => { const s = await status(page); return [!!s.focuser, !!s.camera?.manual_exposure, s.capture.state] }, { timeout: 15_000 }).toEqual([true, true, 'idle'])
+  // The page that was open while the camera was reopened sends ITS mode (Video) to the server a moment later, which would switch the Still exposure off under this
+  // test: open the page again in Still, the mode the server is in, so that what it sends is what the test set (exposureMode.ts)
+  await page.addInitScript(() => localStorage.setItem('rf.exposureMode', 'long'))
   await page.goto('/#/monitor')
+  await page.reload()
   const loop = live(page).getByTestId('ds-fa-loop')
   await expect(loop).toBeEnabled()
   await page.request.post('/api/camera/expose')

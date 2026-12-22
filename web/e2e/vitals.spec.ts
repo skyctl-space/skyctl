@@ -58,7 +58,8 @@ test('the strip under the picture is 58 px in every state and the picture keeps 
   await same('stop asked')
   await page.getByRole('button', { name: 'Keep recording' }).click()
   await page.getByRole('button', { name: 'Pause', exact: true }).click()
-  await expect(page.locator('.recbar')).toContainText('Paused')
+  // pausing a SER closes its file first: the bar says "Saving: finishing the files" until the flush is done, which takes a while on a busy runner
+  await expect(page.locator('.recbar')).toContainText('Paused', { timeout: 30_000 })
   await same('paused')
   // why it is paused is behind a tap on the text
   await page.locator('.recbar .t2-tap').click()
