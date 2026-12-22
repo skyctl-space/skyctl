@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from 'react'
 import { api, Status, StarGuideStatus } from '../../api'
 import { ErrorLine, useAction } from '../../components/ui'
 import { t } from '../../i18n'
+import { formatTime } from '../../timeofday'
 import type { PanelCtx, PanelSpec } from '../../shell/types'
 import { GuidePicture } from '../devices/GuideCamera'
 
@@ -54,7 +55,7 @@ function useGuideLog(active: boolean, state: string | undefined): string | null 
   return href
 }
 
-const calWhen = (at: number | null) => (at ? new Date(at * 1000).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : '')
+const calWhen = (at: number | null) => (at ? `${new Date(at * 1000).toLocaleDateString([], { dateStyle: 'short' })} ${formatTime(new Date(at * 1000))}` : '')
 const arcsec = (px: number | null | undefined, scale: number | null | undefined) => (px != null && scale != null ? (px * scale).toFixed(2) : null)
 
 function GuidingBody({ c }: { c: PanelCtx }) {
