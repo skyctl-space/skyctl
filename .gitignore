@@ -24,3 +24,6 @@ vendor/.cache/
 .e2e-wifi-phone
 .e2e-wifi-desktop
 .e2e-deepsky
+
+# the landing page generator keeps its own config
+!/site/landing/site.config.json

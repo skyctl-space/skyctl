@@ -1,0 +1,12 @@
+{
+  "siteOrigin": "https://skyctl.space",
+  "projectBase": "https://skyctl.space/skyctl",
+  "repo": "https://github.com/skyctl-space/skyctl",
+  "builtOn": "2026-12-14",
+  "showDeepSkyPlan": false,
+  "released": true,
+  "live": [
+    "0.26",
+    "security"
+  ]
+}
