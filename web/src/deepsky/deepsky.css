@@ -26,7 +26,8 @@
 .lv-over { position: absolute; inset: var(--gap); display: flex; flex-direction: column; justify-content: space-between; gap: var(--gap); min-height: 0; overflow: hidden; pointer-events: none; }
 .lv-top { flex: 0 1 auto; min-height: 0; display: flex; justify-content: space-between; align-items: flex-start; gap: var(--gap); }
 .lv-mode, .lv-info, .lv-bottom, .lv-main { display: flex; flex-direction: column; align-items: flex-start; gap: var(--gap); min-width: 0; }
-.lv-info { align-items: flex-end; }
+.lv-mode { flex: none; }
+.lv-info { flex: 1; align-items: flex-end; }
 .lv-info .lv-chips { justify-content: flex-end; }
 .lv-info .ds-run-text { margin: 0; font-weight: 400; }
 .lv-bottom { flex: none; align-items: stretch; }
@@ -37,7 +38,10 @@
 .lv-over button, .lv-over select, .lv-over input, .lv-card, .lv-over .fa-zoom { pointer-events: auto; }
 .lv-card { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-ctl); padding: 4px var(--gap); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-shell); }
 .lv-card p, .lv-card .seg { margin: 0; }
-.lv-card .seg button { min-height: var(--ctl); padding: 0 .6rem; }
+/* the switch stays one row beside the chips, and its chosen side is ember (DESIGN.md; the day and red themes' own rules win over this) */
+.lv-card.seg { flex-wrap: nowrap; }
+.lv-card .seg button, .lv-card.seg button { min-height: var(--ctl); padding: 0 .6rem; }
+.lv-card .seg button.on, .lv-card.seg button.on { background: var(--accent); color: var(--accent-ink); }
 .lv-card select { width: auto; }
 .lv-testbar { align-self: stretch; }
 /* the count's label beside its box: the bar is one line where there is room */
