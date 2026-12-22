@@ -45,7 +45,7 @@ Home presents SkyCtl as open-source automation for astrophotography (the owner's
 
 ## The contact form (`/contact/`)
 
-A plain form that sends the visitor's message to the maintainer through a form service; the maintainer's address is never in the page or the repository (the service keeps it, keyed by a public access key). No cookies, no tracking, no framework: `src/site.js` POSTs the fields as JSON with `fetch` and says what happened in an `aria-live` region; without JavaScript the form is a normal POST to the same endpoint, which redirects to `/contact/sent/`. The page carries its own meta Content-Security-Policy that names the service host (`connect-src`, `form-action`), never a wildcard.
+A plain form that sends the visitor's message to the maintainer through a form service; the maintainer's address is never in the page or the repository (the service keeps it, keyed by a public access key). No cookies, no tracking, no framework: `src/site.js` POSTs the fields as multipart FormData with `fetch` and says what happened in an `aria-live` region; without JavaScript the form is a normal POST to the same endpoint, which redirects to `/contact/sent/`. The page carries its own meta Content-Security-Policy that names the service host (`connect-src`, `form-action`), never a wildcard.
 
 Config, `site.config.json`, key `contact`:
 
