@@ -2,11 +2,11 @@ import { ReactNode, useState } from 'react'
 import { t } from '../i18n'
 import type { Status } from '../api'
 import { PanelBody, PanelMenu, SummaryBadge } from './PanelFrame'
-import { builtPanels, panelById } from './registry'
+import { builtPanels, panelById, runBarSlot } from './registry'
 import { Workspace } from './Workspace'
 import { Icon } from './icons'
 import { GearIcon } from '../boxsettings/icons'
-import { DESTINATIONS, WORKSPACES, goTo, type Route } from './route'
+import { PHONE_DESTINATIONS, WORKSPACES, goTo, type Route } from './route'
 import type { LayoutApi } from './layout'
 import type { Destination, PanelCtx, PanelSpec, WorkspaceId } from './types'
 import './shell.css'
@@ -73,7 +73,7 @@ export function Shell(p: ShellProps) {
   const nav = portrait ? null : (
     <nav className="rail" data-slot="rail" aria-label={t('shell.workspaces')} data-scrolls="">
       {phone
-        ? DESTINATIONS.map((d) => navItem(d, t(`shell.dest_${d}`), dest === d, () => setDest(d)))
+        ? PHONE_DESTINATIONS.map((d) => navItem(d, t(`shell.dest_${d}`), dest === d, () => setDest(d)))
         : WORKSPACES.map((w) => navItem(w, t(`shell.ws_${w}`), route.at === 'workspace' && ws === w, () => goTo(`#/${w}`)))}
     </nav>
   )
@@ -90,7 +90,7 @@ export function Shell(p: ShellProps) {
       {p.statusBar}
       {portrait && (
         <nav className="bottombar" data-slot="bottombar" aria-label={t('shell.workspaces')}>
-          {DESTINATIONS.map((d) => navItem(d, t(`shell.dest_${d}`), dest === d, () => setDest(d)))}
+          {PHONE_DESTINATIONS.map((d) => navItem(d, t(`shell.dest_${d}`), dest === d, () => setDest(d)))}
         </nav>
       )}
       <div data-slot="overlays">{p.overlays}</div>
@@ -98,10 +98,16 @@ export function Shell(p: ShellProps) {
   )
 }
 
-/** A phone shows one screen per destination, built from the panels' phone forms (C.4): status, and the rescue actions. */
+/**
+ * A phone shows one screen per destination, built from the panels' phone forms (C.4): status, and the rescue actions. Under every screen but Glance (whose card has the
+ * buttons) sits the compact run bar, the one place Pause, Abort and Stop motion are, at 44 px. More lists the workspaces, each with what a phone can read; what
+ * needs a wide screen says so once, at the foot (K9).
+ */
 function PhoneScreen({ dest, ctx }: { dest: Destination; ctx: Omit<PanelCtx, 'region'> }) {
   const [more, setMore] = useState<{ id: string; ws: WorkspaceId } | null>(null)
   const c: PanelCtx = { ...ctx, region: 'main', screen: dest, workspace: more?.ws }
+  const RunBar = runBarSlot()
+  const bar = RunBar && dest !== 'glance' ? <div className="phone-bar" data-testid="phone-bar"><RunBar c={c} /></div> : null
   const order = (s: PanelSpec) => (s.phone.kind === 'glance' ? s.phone.order : 99)
   const on = (s: PanelSpec) => s.phone.kind === 'screen' && s.phone.destination === dest
   const card = (s: PanelSpec) => (
@@ -112,23 +118,32 @@ function PhoneScreen({ dest, ctx }: { dest: Destination; ctx: Omit<PanelCtx, 're
   )
   let list: PanelSpec[]
   if (dest === 'glance') list = builtPanels().filter((s) => s.phone.kind === 'glance').sort((a, b) => order(a) - order(b))
-  // the Run screen is the Run state's own card with all its rescue actions
-  else if (dest === 'run') list = builtPanels().filter((s) => on(s) || s.phone.kind === 'glance' && s.phone.order === 1)
   else list = builtPanels().filter(on)
   if (dest === 'more') {
     const open = more ? panelById(more.id) : undefined
     return (
-      <div className="phone-screen" data-scrolls="" data-testid="phone-more">
-        {open ? (<><button type="button" className="phone-back" onClick={() => setMore(null)}>{t('shell.back')}</button>{card(open)}</>)
-          : (['plan', 'frame', 'sequence', 'review', 'equipment', 'logs'] as const).map((w) => {
-            const items = list.filter((s) => (s.phoneIn ?? [s.workspaces[0]?.workspace]).includes(w))
-            return items.length > 0 && (
-              <div key={w} className="phone-group"><h3>{t(`shell.ws_${w}`)}</h3>
-                {items.map((s) => <button key={s.id} type="button" onClick={() => setMore({ id: s.id, ws: w })}>{t(s.title)}</button>)}</div>
-            )
-          })}
-      </div>
+      <>
+        <div className="phone-screen" data-scrolls="" data-testid="phone-more">
+          {open ? (<><button type="button" className="phone-back" onClick={() => setMore(null)}>{t('shell.back')}</button>{card(open)}</>)
+            : (<>
+              {(['plan', 'frame', 'sequence', 'review', 'equipment', 'logs'] as const).map((w) => {
+                const items = list.filter((s) => (s.phoneIn ?? [s.workspaces[0]?.workspace]).includes(w))
+                return items.length > 0 && (
+                  <div key={w} className="phone-group"><h3>{t(`shell.ws_${w}`)}</h3>
+                    {items.map((s) => <button key={s.id} type="button" onClick={() => setMore({ id: s.id, ws: w })}>{t(s.title)}</button>)}</div>
+                )
+              })}
+              <p className="hint-text" data-testid="phone-edit-elsewhere">{t('shell.phone_edit_elsewhere')}</p>
+            </>)}
+        </div>
+        {bar}
+      </>
     )
   }
-  return <div className="phone-screen" data-scrolls="" data-testid={`phone-${dest}`}>{list.length ? list.map(card) : <p className="hint-text">{t('shell.dest_empty')}</p>}</div>
+  return (
+    <>
+      <div className="phone-screen" data-scrolls="" data-testid={`phone-${dest}`}>{list.length ? list.map(card) : <p className="hint-text">{t('shell.dest_empty')}</p>}</div>
+      {bar}
+    </>
+  )
 }

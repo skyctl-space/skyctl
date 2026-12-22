@@ -104,11 +104,11 @@ test.describe('with the sky drawn', () => {
   })
 })
 
-test('a phone lists the map under Plan and under Frame and greys its actions with their reason', async ({ page }, info) => {
+test('a phone lists the map once, under Plan, and greys its actions with their reason', async ({ page }, info) => {
   test.skip(!info.project.name.includes('phone'), 'a phone only')
   await page.route('**/api/sky/setup', (r) => json(r, 503, { error: 'no data', key: 'error.sky.no_data' }))
   await page.getByTestId('ds-nav-more').click()
-  await expect(page.getByTestId('phone-more').getByRole('button', { name: 'Sky map and framing' })).toHaveCount(2)
+  await expect(page.getByTestId('phone-more').getByRole('button', { name: 'Sky map and framing' })).toHaveCount(1)
   await page.getByTestId('phone-more').getByRole('button', { name: 'Sky map and framing' }).first().click()
   await expect(page.getByTestId('ds-map-plan')).toBeVisible()
 })

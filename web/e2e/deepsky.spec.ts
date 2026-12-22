@@ -19,7 +19,7 @@ test.afterEach(async ({ page }) => {
   await setMode(page, 'solar')
 })
 
-const PHONE = ['glance', 'live', 'run', 'alerts', 'scopes', 'more']
+const PHONE = ['glance', 'live', 'run', 'alerts', 'more'] // no Scopes while there is one scope (K9)
 const WIDE = ['monitor', 'plan', 'frame', 'sequence', 'review', 'equipment', 'logs']
 /** Registered, not built: not drawn (docs/project/deep-sky/panels.md, status coming soon). */
 const UNBUILT = ['target_planner', 'framing_numbers', 'safety', 'flip', 'ready', 'topology', 'guide_log', 'session_report', 'roof', 'power_box', 'connect', 'uploads', 'saved_targets', 'decision_log']

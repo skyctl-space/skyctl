@@ -144,3 +144,14 @@
 :root[data-theme='red'] .ds .pf-tabs button[aria-selected='true'],
 :root[data-theme='red'] .ds .night-switch button[aria-pressed='true'],
 :root[data-theme='red'] .ds .plan-plans button[aria-checked='true'] { background: var(--accent); color: var(--accent-ink); }
+
+/* the phone's compact run bar (K9): under every screen but Glance, badge and sentence on a row, then the rescue buttons across, each 44 px high */
+.phone-bar { flex: none; }
+.phone-bar .runbar { flex-wrap: wrap; row-gap: 6px; padding: 6px var(--pad); }
+.phone-bar .runbar .runbar-text { flex: 1 1 8rem; min-width: 0; }
+.phone-bar .runbar > .rescue, .phone-bar .runbar .runbar-more { flex: 1 1 5rem; }
+.phone-bar .runbar .runbar-more > .rescue { width: 100%; }
+.phone-bar .runbar .rescue { min-height: 44px; }
+.phone-group button { min-height: var(--hit); }
+.phone-screen .hint-text { margin: 0; }
+.phone-bar .runbar .runbar-text { flex: 1 1 calc(100% - 8rem); }

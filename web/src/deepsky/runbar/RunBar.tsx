@@ -31,8 +31,7 @@ function signalLine(r: PlanRunStatus | null, state: RunBarState): string | null 
  * The run bar (cohesion review, section 5; owner's decision of 2026-12-21): one 48 px bar at the foot of every deep-sky workspace, the one place the run is
  * started, paused, resumed and stopped. A badge (Ready, Cannot start, Waiting, Running, Paused, Needs you, Ended, Failed), one sentence, the buttons of that
  * state and Stop motion last, which never asks and is never greyed. Start, Resume and Abort ask first as before. Park, Skip target and Refocus are not drawn
- * until their engine exists; Unsafe, Unguided and Paused until the box says them. Unsafe, Unguided and the time of a pause come from `status.plan_run` (`unsafe`, `unguided`, `paused_until`). A phone has no bar: its Run state card keeps the
- * rescue buttons (the phone shows status and rescue only).
+ * until their engine exists; Unsafe, Unguided and Paused until the box says them. Unsafe, Unguided and the time of a pause come from `status.plan_run` (`unsafe`, `unguided`, `paused_until`). A phone has a compact bar under every screen but Glance (K9): badge, sentence, Pause, More (Abort) and Stop motion, no Start (the phone shows status and the rescue set only); Glance's card keeps the same buttons.
  */
 export function RunBar({ c }: { c: PanelCtx }) {
   const status = c.status
@@ -67,7 +66,7 @@ export function RunBar({ c }: { c: PanelCtx }) {
 
   return (
     <div className="runbar" role="region" aria-label={t('runbar.label')} data-testid="runbar" data-state={state}>
-      <span className={`runbar-badge ${state}`} data-testid="runbar-badge">{t(`runbar.state_${state}`)}</span>
+      <span className={`runbar-badge ${state}`} data-testid="runbar-badge">{t(c.phone && (state === 'ready' || state === 'cannot') ? 'runbar.state_idle' : `runbar.state_${state}`)}</span>
       {asking === 'abort' && status ? <StopAsk status={status} onKeep={() => setAsking(null)} onConfirm={stop} /> : asking === 'pause' ? (
         <div className="btnrow" role="alertdialog" aria-label={t('deepsky.pause_ask')}>
           <button type="button" autoFocus onClick={() => setAsking(null)}>{t('statusstrip.keep_recording')}</button>
@@ -77,8 +76,9 @@ export function RunBar({ c }: { c: PanelCtx }) {
         <>
           {idle ? (
             <>
-              {ended && <span className="runbar-text hint-text" data-testid="runbar-ended">{sentence}</span>}
-              <PlanStart c={c} bar />
+              {(ended || c.phone) && <span className="runbar-text hint-text" data-testid="runbar-ended">{sentence}</span>}
+              {/* a phone starts nothing: it shows the night and keeps the rescue set */}
+              {!c.phone && <PlanStart c={c} bar />}
             </>
           ) : (
             <p className="runbar-text" role="status" data-testid="ds-foot-text">{rec ? rec.headline : sentence}</p>

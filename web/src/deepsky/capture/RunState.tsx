@@ -54,8 +54,8 @@ export function RunState({ c }: { c: PanelCtx }) {
   const paused = !!cap?.paused
   useEffect(() => { if (!running) setAsking(null) }, [running])
   const exp = exposureOf(status)
-  // the phone's Glance card carries Stop motion and Pause run; the others are on its Run screen (contract C.3)
-  const all = !c.phone || c.screen === 'run'
+  // the phone's Glance card carries the rescue set (Stop motion, Pause run, Abort) and, after a restart, Resume; what the night does is the status card's (K9)
+  const all = true
   const stop = () => { setAsking(null); void act.run(() => (fp || planRun ? stopPlanRun() : api('POST', '/capture/stop'))) }
   const pause = () => { setAsking(null); void act.run(() => api('POST', paused ? '/capture/resume' : '/capture/pause')) }
   // pausing cuts the exposure that is running off: it asks when that is worth asking about (contract A.4)
@@ -73,7 +73,7 @@ export function RunState({ c }: { c: PanelCtx }) {
   return (
     <div className="runstate" data-testid="ds-run">
       {!c.phone && <span className={`runbar-badge ${badge} run-badge`} data-testid="run-badge">{t(`runbar.state_${badge}`)}</span>}
-      {recovery ? <RunRecovery r={recovery} serverMs={status?.server_time_unix_ms} phone={!!c.phone} resume={!!c.phone} /> : <p className="ds-run-text" role="status">{sentence}</p>}
+      {recovery ? <RunRecovery r={recovery} serverMs={status?.server_time_unix_ms} phone={!!c.phone} resume={!!c.phone} /> : !c.phone && <p className="ds-run-text" role="status">{sentence}</p>}
       {ready && plans.doc && (
         <>
           <p className="hint-text" data-testid="run-ready">{t('deepsky.run_ready', { plan: plans.doc.name, count: ready.targets, frames: ready.frames })}</p>
@@ -81,7 +81,7 @@ export function RunState({ c }: { c: PanelCtx }) {
         </>
       )}
       {!c.phone && running && endsAt != null && <dl className="ds-facts" data-testid="run-ends"><dt>{t('deepsky.run_row_ends')}</dt><dd>{formatTime(new Date(endsAt * 1000))}</dd></dl>}
-      {planRun && (
+      {planRun && !c.phone && (
         <div className="plan-run-state" data-testid="plan-run" data-state={planRun.state}>
           <p className="hint-text" data-testid="plan-run-target">{t('plan.run.target_of', { n: planRun.target_index, total: planRun.targets_total, target: planRun.target_name ?? '' })}</p>
           {fp && <p className="hint-text" data-testid="plan-run-frames">{t('deepsky.plan_running', { step: fp.step, steps: fp.steps_total, filter: fp.filter ?? t('deepsky.plan_no_filter'), done: fp.frames_done, total: fp.frames_total })}</p>}

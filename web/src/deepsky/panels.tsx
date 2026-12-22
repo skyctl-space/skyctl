@@ -21,6 +21,7 @@ import { SequenceBar } from './sequence/SequenceBar'
 import { Night } from './sequence/Night'
 import { Soon } from './Soon'
 import { guiding } from './guiding'
+import { PhoneStatus } from './phone/PhoneStatus'
 
 type Extra = Partial<Omit<PanelSpec, 'id' | 'title' | 'icon' | 'workspaces' | 'phone'>>
 function panel(id: string, icon: string, workspaces: Placement[], phone: PanelSpec['phone'], extra: Extra = {}) {
@@ -33,6 +34,8 @@ const TABS = 'ds.inspector'
 
 export function registerDeepSkyPanels() {
   panel('live_view', 'live', [{ workspace: 'monitor', order: 10, defaultDock: { '*': { region: 'main' } } }, { workspace: 'frame', order: 60, defaultDock: { '*': 'hidden' } }, { workspace: 'review', order: 60, defaultDock: { '*': 'hidden' } }], { kind: 'screen', destination: 'live', readOnly: true }, { canHide: false, minSize: { '*': { w: 480, h: 320 } }, ...liveView })
+  // the phone's status card (K9): what the night does, the next step, the four health chips and the problems with what to do; no placement on a wide screen
+  panel('phone_status', 'glance', [], { kind: 'glance', order: 0 }, { data: { status: ['capture.*', 'plan_run', 'run_recovery', 'camera.*', 'mount.*', 'guide.*', 'guide_camera.*', 'focuser.*', 'star_focus', 'usb_trouble'] }, render: (c) => <PhoneStatus c={c} /> })
   panel('run_state', 'run', [{ workspace: 'monitor', order: 20, defaultDock: { '*': { region: 'right' } } }, { workspace: 'sequence', order: 30, defaultDock: { '*': { region: 'right' } } }], { kind: 'glance', order: 1 }, { canHide: false, ...runState })
   panel('guiding', 'monitor', [{ workspace: 'monitor', order: 30, defaultDock: { '*': { region: 'right' } } }, { workspace: 'equipment', order: 60, defaultDock: { '*': 'hidden' } }], { kind: 'glance', order: 3 }, guiding)
   panel('flip', 'sequence', [{ workspace: 'monitor', order: 40, defaultDock: { '*': { region: 'right', collapsed: true }, tablet: { region: 'right' }, desktop: { region: 'right' } } }, { workspace: 'sequence', order: 60, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'glance', order: 2 })
@@ -40,7 +43,7 @@ export function registerDeepSkyPanels() {
   panel('focus', 'frame', [{ workspace: 'monitor', order: 60, defaultDock: { '*': 'hidden', desktop: { region: 'right', collapsed: true } } }], { kind: 'none', why: 'deepsky.phone_none' }, focus)
   panel('safety', 'alerts', [{ workspace: 'monitor', order: 70, defaultDock: { '*': 'hidden', desktop: { region: 'right', collapsed: true } } }, { workspace: 'equipment', order: 70, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'none', why: 'deepsky.phone_none' })
   panel('journal', 'logs', [{ workspace: 'logs', order: 10, defaultDock: { '*': { region: 'main' } } }, { workspace: 'monitor', order: 80, defaultDock: { '*': 'hidden', desktop: { region: 'right', collapsed: true } } }], { kind: 'screen', destination: 'more', readOnly: true }, journal)
-  panel('framing', 'frame', [{ workspace: 'frame', order: 10, defaultDock: { '*': { region: 'main' } } }, { workspace: 'plan', order: 10, defaultDock: { '*': { region: 'main' } } }], { kind: 'screen', destination: 'more', readOnly: true }, { canHide: false, phoneIn: ['plan', 'frame'], minSize: { '*': { w: 560, h: 420 } }, ...framing })
+  panel('framing', 'frame', [{ workspace: 'frame', order: 10, defaultDock: { '*': { region: 'main' } } }, { workspace: 'plan', order: 10, defaultDock: { '*': { region: 'main' } } }], { kind: 'screen', destination: 'more', readOnly: true }, { canHide: false, phoneIn: ['plan'], minSize: { '*': { w: 560, h: 420 } }, ...framing })
   panel('target_planner', 'plan', [{ workspace: 'plan', order: 20, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'screen', destination: 'more', readOnly: true })
   panel('tonight', 'sequence', [{ workspace: 'plan', order: 40, defaultDock: { '*': 'hidden' } }], { kind: 'screen', destination: 'more', readOnly: true }, { data: { status: ['capture.state'] }, actions: [], render: (c) => <Tonight c={c} /> })
   panel('framing_numbers', 'more', [{ workspace: 'frame', order: 20, defaultDock: { '*': { region: 'right' } } }], { kind: 'none', why: 'deepsky.phone_none' }, { minSize: { '*': { w: 420, h: 220 } } })
@@ -55,7 +58,7 @@ export function registerDeepSkyPanels() {
   })
   panel('mount', 'scopes', [{ workspace: 'frame', order: 40, defaultDock: { '*': { region: 'right', collapsed: true } } }, { workspace: 'monitor', order: 95, defaultDock: { '*': 'hidden' } }], { kind: 'none', why: 'deepsky.phone_none' }, mount)
   panel('rotator', 'theme', [{ workspace: 'frame', order: 50, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'none', why: 'deepsky.phone_none' }, rotator)
-  panel('sequence_tree', 'sequence', [{ workspace: 'sequence', order: 10, defaultDock: { '*': { region: 'main' } } }], { kind: 'none', why: 'deepsky.phone_none' }, {
+  panel('sequence_tree', 'sequence', [{ workspace: 'sequence', order: 10, defaultDock: { '*': { region: 'main' } } }], { kind: 'screen', destination: 'run', readOnly: true }, {
     canHide: false,
     data: { status: ['plan_run', 'run_recovery', 'capture.state'] },
     actions: [],
