@@ -7,7 +7,8 @@
 //! `fetch` and the WebSocket to the same host. The server is the only party that talks to the internet (imagery, packs), so no other host
 //! is named in `connect-src` or `img-src`, and the policy then enforces that decision.
 
-use axum::extract::Request;
+use axum::extract::{Request, State};
+use crate::securename::SecureName;
 use axum::http::{header, HeaderName, HeaderValue};
 use axum::middleware::Next;
 use axum::response::Response;
@@ -16,23 +17,34 @@ use axum::response::Response;
 ///
 /// `style-src` keeps `'unsafe-inline'` because the page's own components set inline `style` attributes (React writes them through the
 /// style object, which a policy does not block, but SVG presentation attributes and the `style=` of server-made markup do); script is
-/// what matters. `connect-src` names `https://*.skyctl.link:*` and nothing else besides the page's own host: the Secure address page (ADR 0085, H5) asks
-/// `https://<id>.skyctl.link:<port>/api/hello` from the plain http page to see whether the phone can reach it (`/api/hello` answers any origin and
-/// carries no secret); the names live in that one domain. `'self'` covers `ws:` and `wss:` to the same host in current browsers (CSP level 3).
-pub const CSP: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; \
-connect-src 'self' https://*.skyctl.link:*; font-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; \
+/// what matters. `connect-src` is `'self'` and, only while the box has a Secure address, that one name (ADR 0085, H5; [`csp_for`]): the Secure
+/// address page asks `https://<id>.skyctl.link:<port>/api/hello` from the plain http page to see whether the phone can reach it (`/api/hello`
+/// answers any origin and carries no secret). No wildcard, and no other box's name. `'self'` covers `ws:` and `wss:` to the same host in current
+/// browsers (CSP level 3).
+const CSP_BEFORE: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'";
+const CSP_AFTER: &str = "; font-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; \
 form-action 'self'; frame-ancestors 'none'";
+
+/// The policy for a box whose Secure address is `origin` (`https://<name>[:<port>]`, from [`SecureName::csp_origin`]), or without one.
+pub fn csp_for(origin: Option<&str>) -> String {
+    match origin {
+        Some(o) => format!("{CSP_BEFORE} {o}{CSP_AFTER}"),
+        None => format!("{CSP_BEFORE}{CSP_AFTER}"),
+    }
+}
 
 /// The API description page has one inline script and one inline style of its own (a static file of ours, `data/api-docs.html`); it
 /// may run them and nothing else: no network but the box, no pictures, no frames.
 pub const CSP_API_DOCS: &str = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; \
 form-action 'none'; frame-ancestors 'none'";
 
-pub async fn layer(req: Request, next: Next) -> Response {
+/// Built for each answer from the live Secure address (a short lock and one small string), so the header follows the state at once.
+pub async fn layer(State(secure): State<SecureName>, req: Request, next: Next) -> Response {
     let docs = req.uri().path() == "/api/docs";
     let mut res = next.run(req).await;
     let h = res.headers_mut();
-    h.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static(if docs { CSP_API_DOCS } else { CSP }));
+    let csp = if docs { HeaderValue::from_static(CSP_API_DOCS) } else { HeaderValue::from_str(&csp_for(secure.csp_origin().as_deref())).unwrap_or_else(|_| HeaderValue::from_str(&csp_for(None)).unwrap()) };
+    h.insert(header::CONTENT_SECURITY_POLICY, csp);
     h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     // the page's links to other sites (the manual, a search) must not tell them the box's address
     h.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
@@ -48,9 +60,13 @@ mod tests {
     use axum::Router;
     use tower::ServiceExt;
 
-    async fn headers_of(path: &str) -> axum::http::HeaderMap {
-        let app = Router::new().route("/", get(|| async { "x" })).route("/api/docs", get(|| async { "x" })).layer(axum::middleware::from_fn(layer));
+    async fn headers_with(secure: SecureName, path: &str) -> axum::http::HeaderMap {
+        let app = Router::new().route("/", get(|| async { "x" })).route("/api/docs", get(|| async { "x" })).layer(axum::middleware::from_fn_with_state(secure, layer));
         app.oneshot(Request::get(path).body(Body::empty()).unwrap()).await.unwrap().headers().clone()
+    }
+
+    async fn headers_of(path: &str) -> axum::http::HeaderMap {
+        headers_with(SecureName::default(), path).await
     }
 
     #[tokio::test]
@@ -59,12 +75,37 @@ mod tests {
         let csp = h[header::CONTENT_SECURITY_POLICY].to_str().unwrap();
         assert!(csp.contains("script-src 'self' 'wasm-unsafe-eval';"));
         assert!(csp.contains("object-src 'none'") && csp.contains("base-uri 'none'") && csp.contains("frame-ancestors 'none'"));
-        // the one host named is the Secure address's domain (ADR 0085, H5), for `connect-src` only
-        assert!(csp.contains("connect-src 'self' https://*.skyctl.link:*;"));
-        let rest = csp.replace("https://*.skyctl.link:*", "");
-        assert!(!rest.contains("http:") && !rest.contains("https:") && !rest.contains('*'), "no other host may be named: the server is the only fetcher");
+        // no Secure address: no other host at all, and no wildcard anywhere
+        assert!(csp.contains("connect-src 'self'; font-src"));
+        assert!(!csp.contains("skyctl.link") && !csp.contains("http:") && !csp.contains("https:") && !csp.contains('*'), "no other host may be named: the server is the only fetcher");
         assert_eq!(h[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
         assert_eq!(h[header::REFERRER_POLICY], "no-referrer");
+    }
+
+    #[test]
+    fn the_policy_names_the_boxs_own_address_exactly() {
+        let csp = csp_for(Some("https://ab12.skyctl.link:8443"));
+        assert!(csp.contains("connect-src 'self' https://ab12.skyctl.link:8443; font-src"));
+        assert!(!csp.contains('*'));
+        assert!(!csp.contains("other99.skyctl.link"));
+        assert!(csp_for(None).split("; ").all(|d| !d.contains("skyctl.link")));
+    }
+
+    #[tokio::test]
+    async fn a_name_from_the_state_appears_in_the_header_and_an_other_box_does_not() {
+        let secure = SecureName::default();
+        secure.set_test_name(Some("ab12.skyctl.link"), Some(8443));
+        let h = headers_with(secure.clone(), "/").await;
+        let csp = h[header::CONTENT_SECURITY_POLICY].to_str().unwrap();
+        assert!(csp.contains("connect-src 'self' https://ab12.skyctl.link:8443;"), "{csp}");
+        assert!(!csp.contains("other99") && !csp.contains('*'));
+        // the docs page never gets it
+        let d = headers_with(secure.clone(), "/api/docs").await;
+        assert!(!d[header::CONTENT_SECURITY_POLICY].to_str().unwrap().contains("skyctl.link"));
+        // the state changes: the header follows with no restart
+        secure.set_test_name(None, None);
+        let h = headers_with(secure, "/").await;
+        assert!(!h[header::CONTENT_SECURITY_POLICY].to_str().unwrap().contains("skyctl.link"));
     }
 
     #[tokio::test]

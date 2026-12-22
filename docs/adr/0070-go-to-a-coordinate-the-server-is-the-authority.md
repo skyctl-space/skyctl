@@ -150,3 +150,7 @@ company, never with a wildcard.
 - Tests this record promises, written with the code: `a_list_item_near_the_sun_is_refused_whatever_its_name` (14.9 degrees refused, 15.1 accepted, Sun
   down accepted, for `coords`, a person's object and a list item), `an_override_without_its_ticket_is_refused`,
   `client_coordinates_for_a_catalogue_id_are_ignored`, `a_check_only_never_moves`, `a_daytime_go_to_venus_beside_the_sun_is_refused`.
+
+## Addendum, 2026-12-22: the one extra `connect-src` host is the box's own secure address, by name
+
+The Secure address page (ADR 0085, H5) fetches `https://<id>.skyctl.link:<port>/api/hello` from the plain http page. `connect-src` therefore adds exactly that origin, built per answer from the live secure-address state (`SecureName::csp_origin`): only while the feature is on and the box has a registered name and a listener port, never a wildcard (`*.skyctl.link`), never another box's name, and a name that is not a plain host name in `skyctl.link` is dropped. With the feature off, the policy has no `skyctl.link` at all.
