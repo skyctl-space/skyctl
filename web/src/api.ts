@@ -87,6 +87,24 @@ export interface RunRecovery {
   grace_until_unix?: number
 }
 
+/** A message the server keyed (ADR 0053): the page translates it by `key` and falls back to `text`. */
+export interface KeyedNote { key: string; params?: Params; text: string }
+/** The error of the mount's polar axis against the TRUE pole: `move_*` is the move to make (positive raises the axis and moves it east). */
+export interface PolarErr { axis_alt_deg: number; axis_az_deg: number; total_arcmin: number; move_alt_arcmin: number; move_az_arcmin: number }
+export type PolarState = 'checking' | 'solving' | 'turning' | 'waiting_for_hand' | 'measuring' | 'adjusting' | 'returning' | 'done' | 'stopped' | 'failed'
+/** `status.polar` (docs/reference/api.md): the run's state, the pictures, the turn, the live value and the cross-hair, in numbers and keys. */
+export interface PolarRunStatus {
+  state: PolarState; mode: 'box' | 'hand'; n: number | null; point: number | null; try: number | null; points_total: number
+  settings: { direction: 'west' | 'east'; step_deg: number; counterweight_down: boolean }
+  points: { n: number; solved: boolean; stars: number | null; solve_s: number | null; exposure_s: number | null; mid_unix: number; try: number; rotation_deg: number | null }[]
+  turn: { direction: 'west' | 'east'; planned_deg: number; turned_deg: number; speed_x: number; limit_s: number; stopping: boolean } | null
+  turned_deg: number
+  measurement: { error: PolarErr; fit_rms_arcmin: number; circle_radius_deg: number; turn_deg: number; points: number } | null
+  live: { error: PolarErr; bullseye: { x_arcmin: number; y_arcmin: number; total_arcmin: number; ring_arcmin: number }; words: { alt: 'raise' | 'lower'; az: 'east' | 'west' }; at_unix: number; frame_mid_unix: number; pending_jump: boolean; skipped: number; updates: 'on' | 'paused' | 'idle_stopped' } | null
+  overlay: { frame_seq: number; exposure_n: number; width: number; height: number; star_px: [number, number] | null; target_px: [number, number] | null; inside: boolean; distance_arcmin: number | null; angle_deg: number | null; paused: KeyedNote | null } | null
+  previous_total_arcmin: number | null; started_unix: number; reason: KeyedNote | null
+}
+
 export interface Status {
   /** The deep-sky preview screen is switched on for review (`SKYCTL_DEEPSKY=1`); absent otherwise. */
   deepsky?: boolean
@@ -140,6 +158,8 @@ export interface Status {
     download: { running: boolean; paused: boolean; file: string | null; files_done: number; files_total: number; bytes_done: number; bytes_total: number; error: string | null; finished: boolean }
     dir: string
   }
+  /** The polar alignment run on the box (absent while there is none): the page draws it and sends the person's taps, nothing else is kept in the browser. */
+  polar?: PolarRunStatus | null
   /** The last plate solve: where the picture points and how far the mount is from that. */
   solve?: { phase: 'solving' | 'solved' | 'failed' | 'cancelled'; message: string; message_key?: string; message_params?: Params; at_unix: number; seconds: number | null; limit_seconds?: number | null; stars: number | null; ra_hours: number | null; dec_deg: number | null; ra_j2000_hours: number | null; dec_j2000_deg: number | null; offset_arcmin: number | null; rotation_deg: number | null; scale_arcsec_px: number | null; synced: boolean; simulated: boolean } | null
   flip?: FlipStatus | null

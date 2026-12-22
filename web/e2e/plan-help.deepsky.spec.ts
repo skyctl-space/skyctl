@@ -173,8 +173,9 @@ test('Polar alignment is a deep-sky panel: it opens and says why it is greyed wi
   await page.getByTestId('ds-nav-equipment').click()
   await page.getByTestId('eq-row-polar').click()
   const body = panel(page, 'device_inspector')
-  await expect(body.locator('#why-polar')).toContainText('Connect the mount first')
-  await expect(body.getByRole('button', { name: /^Expose done: solve and keep position/ })).toBeDisabled()
+  await expect(body.getByTestId('polar-chk-mount')).toContainText('Connect the mount first')
+  await expect(body.getByTestId('polar-start-go')).toBeDisabled()
+  await expect(body.locator('#why-polar')).toBeVisible()
 })
 
 test('Polar alignment: "I turn it" moves nothing, says so, and has no Go there button', async ({ page }) => {
@@ -185,9 +186,6 @@ test('Polar alignment: "I turn it" moves nothing, says so, and has no Go there b
   await body.getByRole('button', { name: 'I turn it' }).click()
   await expect(body.getByTestId('polar-hand-note')).toContainText('Nothing moves from here')
   await expect(body.getByRole('button', { name: 'Go there' })).toHaveCount(0)
-  // three positions to solve in this mode, each written with its angle
-  await expect(body.locator('.polar-steps li')).toHaveCount(3)
-  await expect(body.locator('.polar-steps li').nth(1)).toContainText('turn the mount about')
   // the choice can be undone while nothing is kept
   await body.getByRole('button', { name: 'The box turns it' }).click()
   await expect(body.getByTestId('polar-hand-note')).toHaveCount(0)

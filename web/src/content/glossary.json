@@ -412,6 +412,6 @@
   {
     "id": "polar-alignment",
     "term": "Polar alignment",
-    "short": "Pointing the mount's right ascension axis at the celestial pole. The closer it is, the less the stars drift in a long exposure and the less the guider has to correct. The bullseye shows how far the axis is from the pole."
+    "short": "Pointing the mount's right ascension axis at the celestial pole. The closer it is, the less the stars drift in a long exposure and the less the guider has to correct. On a deep-sky night SkyCtl measures it from three plate-solved pictures and shows the error live in arcminutes while you turn the screws."
   }
 ]
