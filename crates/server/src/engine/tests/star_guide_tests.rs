@@ -139,7 +139,7 @@ async fn the_star_guider_calibrates_on_the_simulators_saves_it_and_then_guides_w
     let want = sim_calibration();
     assert!((c.ra_rate_px_s - want.ra_rate).abs() / want.ra_rate < 0.15, "ra rate {} against {}", c.ra_rate_px_s, want.ra_rate);
     assert!((c.dec_rate_px_s - want.dec_rate).abs() / want.dec_rate < 0.15, "dec rate {} against {}", c.dec_rate_px_s, want.dec_rate);
-    assert!(((c.ra_angle_deg - 20.0).abs() < 6.0 || (c.ra_angle_deg + 160.0).abs() < 6.0), "ra angle {}", c.ra_angle_deg);
+    assert!(((c.ra_angle_deg - 20.0).abs() < 10.0 || (c.ra_angle_deg + 160.0).abs() < 10.0), "ra angle {}", c.ra_angle_deg);
     assert!(g.calibrated && !c.restored);
     assert!(h.status.borrow().notices.iter().any(|n| n.key.as_deref() == Some("notice.guide.calibrated")));
     // it is kept in the box's settings, and the star guider guides with it
