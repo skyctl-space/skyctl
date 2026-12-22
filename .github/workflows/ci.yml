@@ -471,24 +471,38 @@ jobs:
           # and the deep star pack (a 4 MB asset)
           SKYCTL_SKY_DEEP_OPTIONAL: ${{ github.event_name == 'pull_request' && '1' || '' }}
         run: scripts/build-deb.sh
-      - name: The package carries ZWO's arm64 libraries and their licence
+      - name: The driver packages carry the vendors' arm64 libraries and their licences (ADR 0090); the app's package holds none
         run: |
-          dpkg-deb -c dist/skyctl_*_arm64.deb | tee contents.txt
-          if grep -q "opt/skyctl/lib/NOT-BUNDLED.txt" contents.txt && [ "${{ github.event_name }}" = pull_request ]; then
-            echo "::warning::arm64 package built WITHOUT the vendor libraries: the vendor release does not exist yet (pull request only)"
-          elif grep -q "opt/skyctl/lib/PARTIAL-BUNDLE.txt" contents.txt && [ "${{ github.event_name }}" = pull_request ]; then
-            echo "::warning::arm64 package built with an INCOMPLETE set of vendor libraries: some assets are not in the vendor release yet (pull request only)"
-            for f in $(grep -o 'opt/skyctl/lib/lib[A-Za-z0-9]*\.so' contents.txt); do echo "  bundled: $f"; done
-          else
-            for f in libASICamera2.so libEFWFilter.so libEAFFocuser.so libCAA.so libPlayerOnePW.so libtoupcam.so libqhyccd.so qhy-firmware/QHY5III585.img; do grep -q "opt/skyctl/lib/$f" contents.txt; done
-          fi
-          grep -q "usr/share/doc/skyctl/LICENSE-ZWO-SDK.txt" contents.txt
-          grep -q "usr/share/doc/skyctl/LICENSE-PLAYERONE-SDK.txt" contents.txt
-          grep -q "usr/share/doc/skyctl/NOTICE-TOUPTEK-SDK.txt" contents.txt
-          grep -q "usr/share/doc/skyctl/NOTICE-QHY-SDK.txt" contents.txt
-          # the colour sky picture is the package skyctl-sky-colour (ADR 0089), not part of the app's: the app's stays small
+          dpkg-deb -c dist/skyctl_*_arm64.deb > contents.txt
+          # the vendor libraries are the packages skyctl-driver-<vendor>, not part of the app's; the colour picture is skyctl-sky-colour (ADR 0089)
+          if grep -q "opt/skyctl/lib/" contents.txt; then echo "the app's package holds vendor libraries"; exit 1; fi
           if grep -q "opt/skyctl/sky/colour" contents.txt; then echo "the app's package holds colour pictures"; exit 1; fi
-          grep -q "^Recommends:.*skyctl-sky-colour (>= " <(dpkg-deb -f dist/skyctl_*_arm64.deb)
+          DEPENDS=$(dpkg-deb -f dist/skyctl_*_arm64.deb Depends)
+          python3 -I scripts/build-driver-debs.py --print packages | while IFS="$(printf '\t')" read -r slug name ver tag min; do
+            echo "$DEPENDS" | grep -q "$name (>= $min)" || { echo "the app does not depend on $name (>= $min)"; exit 1; }
+            deb=dist/${name}_${ver}_arm64.deb
+            if [ ! -f "$deb" ]; then
+              if [ "${{ github.event_name }}" = pull_request ]; then echo "::warning::$name not built: none of its files is in the vendor release yet (pull request only)"; continue; fi
+              echo "$deb was not built"; exit 1
+            fi
+            dpkg-deb -c "$deb" | tee "contents-$slug.txt"
+            grep -q "usr/share/doc/$name/copyright" "contents-$slug.txt"
+            grep -q "opt/skyctl/lib/$slug.sdk-version" "contents-$slug.txt"
+            dpkg-deb -f "$deb" Architecture | grep -qx arm64
+            dpkg-deb -f "$deb" Breaks | grep -q "skyctl (<< "
+            ls -l "$deb"
+          done
+          if [ "$(ls contents-*.txt | wc -l)" -lt 4 ] || grep -q PARTIAL-BUNDLE contents-*.txt; then
+            [ "${{ github.event_name }}" = pull_request ] || { echo "a driver package is missing or incomplete"; exit 1; }
+            echo "::warning::driver packages built with an INCOMPLETE set of vendor libraries or not at all: some assets are not in the vendor release yet (pull request only)"
+          else
+            for f in libASICamera2.so libEFWFilter.so libEAFFocuser.so libCAA.so libPlayerOnePW.so libtoupcam.so libqhyccd.so qhy-firmware/QHY5III585.img; do grep -q "opt/skyctl/lib/$f" contents-*.txt; done
+            grep -q "usr/share/doc/skyctl-driver-zwo/LICENSE-ZWO-SDK.txt" contents-zwo.txt
+            grep -q "usr/share/doc/skyctl-driver-playerone/LICENSE-PLAYERONE-SDK.txt" contents-playerone.txt
+            grep -q "usr/share/doc/skyctl-driver-toupcam/NOTICE-TOUPTEK-SDK.txt" contents-toupcam.txt
+            grep -q "usr/share/doc/skyctl-driver-qhy/NOTICE-QHY-SDK.txt" contents-qhy.txt
+          fi
+          grep -q "^Depends:.*skyctl-sky-colour (>= " <(dpkg-deb -f dist/skyctl_*_arm64.deb)
           ls -l dist/skyctl_*_arm64.deb
       - uses: actions/upload-artifact@v4
         with:
@@ -599,27 +613,33 @@ jobs:
         run: |
           # (a path left behind is a rename that was missed)
           if dpkg-deb -c dist/skyctl_*_amd64.deb | awk '{print $NF}' | grep -i rustflare; then echo 'a path of the old name is in the package'; exit 1; fi # rustflare-legacy: the check for the old name
-          for f in dist/skyctl-sky-colour_*_all.deb; do [ -e "$f" ] && { if dpkg-deb -c "$f" | awk '{print $NF}' | grep -i rustflare; then echo 'a path of the old name is in the colour package'; exit 1; fi; }; done # rustflare-legacy: the check for the old name
+          for f in dist/skyctl-sky-colour_*_all.deb dist/skyctl-driver-*_amd64.deb; do [ -e "$f" ] && { if dpkg-deb -c "$f" | awk '{print $NF}' | grep -i rustflare; then echo "a path of the old name is in $f"; exit 1; fi; }; done # rustflare-legacy: the check for the old name
           if dpkg-deb -c dist/skyctl_*_amd64.deb | grep -q "opt/skyctl/sky/colour"; then echo "the app's package holds colour pictures"; exit 1; fi
-      - name: The colour package takes the pictures over from the 0.30.0 layout (a file moves from one package to another on an upgrade)
+          if dpkg-deb -c dist/skyctl_*_amd64.deb | grep -q "opt/skyctl/lib/"; then echo "the app's package holds vendor libraries"; exit 1; fi
+      - name: The split packages take the files over from the 0.30.0 layout (a file moves from one package to another on an upgrade)
         run: |
-          # no colour package in a pull request that could not reach the pictures (SKYCTL_SKY_COLOUR_OPTIONAL): nothing to move
-          if ! ls dist/skyctl-sky-colour_*_all.deb >/dev/null 2>&1; then echo "::warning::no colour package was built (pull request only: the pictures could not be reached)"; exit 0; fi
-          # a stand-in for the 0.30.0 package: it owns a file where the pictures were, as that release's package did
-          W=$(mktemp -d); mkdir -p "$W/DEBIAN" "$W/opt/skyctl/sky/colour/0.1.0-beta.5"
+          # a stand-in for the 0.30.0 package: it owns files where the pictures and the vendor libraries were, as that release's package did
+          W=$(mktemp -d); mkdir -p "$W/DEBIAN" "$W/opt/skyctl/sky/colour/0.1.0-beta.5" "$W/opt/skyctl/lib/qhy-firmware"
           echo stand-in > "$W/opt/skyctl/sky/colour/0.1.0-beta.5/manifest.json"
+          for f in libASICamera2.so libEFWFilter.so libEAFFocuser.so libCAA.so libPlayerOnePW.so libtoupcam.so libqhyccd.so; do echo stand-in > "$W/opt/skyctl/lib/$f"; done
+          echo stand-in > "$W/opt/skyctl/lib/qhy-firmware/QHY5III585.img"
           printf 'Package: skyctl\nVersion: 0.30.0-1\nArchitecture: amd64\nMaintainer: ci <ci@example.org>\nDescription: stand-in for the 0.30.0 package\n' > "$W/DEBIAN/control"
           dpkg-deb -Zgzip -b "$W" /tmp/skyctl-0.30.0-stand-in.deb >/dev/null
           dpkg -i /tmp/skyctl-0.30.0-stand-in.deb >/dev/null
-          # the colour package alone is refused while the old app is there (Breaks), the two together are the upgrade
-          if dpkg -i dist/skyctl-sky-colour_*_all.deb >/dev/null 2>&1; then echo "the colour package must not install over a 0.30.0 app"; exit 1; fi
-          echo "upgrading from the 0.30.0 layout happens in the next step (both packages in one go)"
-      - name: Install the package (and the colour package with it)
+          # a split package alone is refused while the old app is there (Breaks), all of them together are the upgrade
+          for f in ./dist/skyctl-sky-colour_*_all.deb ./dist/skyctl-driver-*_amd64.deb; do
+            [ -e "$f" ] || continue
+            if dpkg -i "$f" >/dev/null 2>&1; then echo "$f must not install over a 0.30.0 app"; exit 1; fi
+          done
+          echo "upgrading from the 0.30.0 layout happens in the next step (every package in one go)"
+      - name: Install the package (with the driver packages and the colour package it depends on, in one command, from the 0.30.0 stand-in)
         run: |
           # (a path that does not start with ./ is not a file to apt)
-          COLOUR=$(ls ./dist/skyctl-sky-colour_*_all.deb 2>/dev/null || true)
-          scripts/ci/apt-retry.sh install -y ./dist/skyctl_*_amd64.deb $COLOUR
+          scripts/ci/apt-retry.sh install -y ./dist/skyctl_*_amd64.deb ./dist/skyctl-sky-colour_*_all.deb ./dist/skyctl-driver-*_amd64.deb
           dpkg -s skyctl | grep -E '^(Package|Version|Architecture):'
+          # the app is a newer version than the stand-in, and every package it depends on came with it
+          dpkg -l 'skyctl*' | grep '^ii'
+          test "$(dpkg -l 'skyctl-driver-*' | grep -c '^ii')" = 4
           test -x /opt/skyctl/skyctl-server && test -x /usr/bin/skyctl-stack
           test -e /opt/skyctl/libPlayerOneCamera.so.3
           test -e /usr/share/skyctl/10-cpu-pinning.conf.example
@@ -634,43 +654,47 @@ jobs:
           test ! -e /etc/systemd/system/skyctl-stack.service.d/10-cpu-pinning.conf
           # the missing library of the Player One SDK or libusb would show here
           ldd /opt/skyctl/skyctl-server | grep -i "not found" && exit 1 || true
-      - name: ZWO's libraries ship in the package and the app loads the bundled one (no hardware needed)
+      - name: The vendors' libraries ship in the driver packages and the app loads the bundled ones (no hardware needed)
         run: |
           # (the Ubuntu images do not unpack /usr/share/doc: ask dpkg, not the disk)
-          dpkg -L skyctl | grep -q "/usr/share/doc/skyctl/LICENSE-ZWO-SDK.txt"
-          dpkg -L skyctl | grep -q "/usr/share/doc/skyctl/NOTICE-TOUPTEK-SDK.txt"
-          dpkg -L skyctl | grep -q "/usr/share/doc/skyctl/NOTICE-QHY-SDK.txt"
-          if [ -e /opt/skyctl/lib/NOT-BUNDLED.txt ] && [ "${{ github.event_name }}" = pull_request ]; then
-            echo "::warning::package built WITHOUT the vendor libraries: the vendor release does not exist yet (pull request only); bundled-library checks skipped"
+          dpkg -L skyctl-driver-zwo | grep -q "/usr/share/doc/skyctl-driver-zwo/LICENSE-ZWO-SDK.txt"
+          dpkg -L skyctl-driver-playerone | grep -q "/usr/share/doc/skyctl-driver-playerone/LICENSE-PLAYERONE-SDK.txt"
+          dpkg -L skyctl-driver-toupcam | grep -q "/usr/share/doc/skyctl-driver-toupcam/NOTICE-TOUPTEK-SDK.txt"
+          dpkg -L skyctl-driver-qhy | grep -q "/usr/share/doc/skyctl-driver-qhy/NOTICE-QHY-SDK.txt"
+          # the app's package owns none of them (they are the drivers')
+          if dpkg -L skyctl | grep -q "^/opt/skyctl/lib/"; then echo "the app's package still owns vendor libraries"; exit 1; fi
+          # the SDK version the About block names comes from the installed driver package
+          test "$(cat /opt/skyctl/lib/toupcam.sdk-version)" = "$(python3 -c 'import json; print(next(f["sdk_version"] for f in json.load(open("vendor/sdk-manifest.json"))["files"] if f["file"] == "libtoupcam.so"))')"
+          if [ -e /opt/skyctl/lib/PARTIAL-BUNDLE.txt ] && [ "${{ github.event_name }}" = pull_request ]; then
+            echo "::warning::a driver package was built with an incomplete set of vendor libraries (pull request only); the bundled-library checks are skipped"
             exit 0
           fi
-          for f in libASICamera2.so libEFWFilter.so libEAFFocuser.so libCAA.so libPlayerOnePW.so; do test -s /opt/skyctl/lib/$f; done
+          for f in libASICamera2.so libEFWFilter.so libEAFFocuser.so libCAA.so libPlayerOnePW.so libtoupcam.so libqhyccd.so; do test -s /opt/skyctl/lib/$f; done
+          test -s /opt/skyctl/lib/qhy-firmware/QHY5III585.img
+          test "$(ls /opt/skyctl/lib/qhy-firmware | wc -l)" -ge 100
           # no distro libasi here: the only copy the app can find is the bundled one
           ! dpkg -s libasi >/dev/null 2>&1
           /opt/skyctl/skyctl-server --diag-cameras | tee diag.log || true
           grep -q "driver asi: ZWO SDK .* loaded from /opt/skyctl/lib/libASICamera2.so (bundled with SkyCtl)" diag.log
-          # ToupTek's library (ADR 0043, addendum): a pull request may lack it until the owner has uploaded the asset to the vendor release
-          if [ -e /opt/skyctl/lib/libtoupcam.so ]; then
-            test -s /opt/skyctl/lib/libtoupcam.so
-            grep -q "driver toupcam: ToupTek SDK 60\.[0-9]*\.[0-9]* loaded from /opt/skyctl/lib/libtoupcam.so (bundled with SkyCtl)" diag.log
-          elif [ -e /opt/skyctl/lib/PARTIAL-BUNDLE.txt ] && [ "${{ github.event_name }}" = pull_request ]; then
-            echo "::warning::libtoupcam.so is not in the vendor release yet (pull request only); its check is skipped"
-          else
-            echo "libtoupcam.so is not in the package" && exit 1
-          fi
-          # QHY's library and firmware (ADR 0055): a pull request may lack them until the owner has uploaded the assets to the vendor release
-          if [ -e /opt/skyctl/lib/libqhyccd.so ]; then
-            test -s /opt/skyctl/lib/libqhyccd.so
-            test -s /opt/skyctl/lib/qhy-firmware/QHY5III585.img
-            test "$(ls /opt/skyctl/lib/qhy-firmware | wc -l)" -ge 100
-            grep -q "driver qhy: QHY SDK 26\.[0-9]*\.[0-9]* .*loaded from /opt/skyctl/lib/libqhyccd.so (bundled with SkyCtl)" diag.log
-          elif [ -e /opt/skyctl/lib/PARTIAL-BUNDLE.txt ] && [ "${{ github.event_name }}" = pull_request ]; then
-            echo "::warning::libqhyccd.so is not in the vendor release yet (pull request only); its check is skipped"
-          else
-            echo "libqhyccd.so is not in the package" && exit 1
-          fi
+          grep -q "driver toupcam: ToupTek SDK 60\.[0-9]*\.[0-9]* loaded from /opt/skyctl/lib/libtoupcam.so (bundled with SkyCtl)" diag.log
+          grep -q "driver qhy: QHY SDK 26\.[0-9]*\.[0-9]* .*loaded from /opt/skyctl/lib/libqhyccd.so (bundled with SkyCtl)" diag.log
           # the libraries' own dependencies (libusb, libstdc++) are all there
           for f in /opt/skyctl/lib/*.so; do ldd "$f" | grep -i "not found" && exit 1 || true; done
+          # the order of the loaders is untouched: a driver package updated alone is found where it always was
+          dpkg -L skyctl-driver-zwo | grep -q "^/opt/skyctl/lib/libASICamera2.so$"
+      - name: Updating one driver package alone (a new revision) and removing a driver keep the app installed
+        run: |
+          # a driver package of a newer revision replaces the installed one without the app (what an apt upgrade does when only a vendor library changed)
+          W=$(mktemp -d); mkdir -p "$W/DEBIAN" "$W/opt/skyctl/lib"
+          echo newer > "$W/opt/skyctl/lib/libtoupcam.so"; echo 61.0.0 > "$W/opt/skyctl/lib/toupcam.sdk-version"
+          printf 'Package: skyctl-driver-toupcam\nVersion: 61.0.0-1\nArchitecture: amd64\nMaintainer: ci <ci@example.org>\nDescription: newer\n' > "$W/DEBIAN/control"
+          dpkg-deb -Zgzip -b "$W" /tmp/skyctl-driver-toupcam-newer.deb >/dev/null
+          scripts/ci/apt-retry.sh install -y --allow-downgrades /tmp/skyctl-driver-toupcam-newer.deb
+          test "$(cat /opt/skyctl/lib/toupcam.sdk-version)" = 61.0.0
+          dpkg -s skyctl | grep -q '^Status: install ok installed'
+          # back to the one of this build (a downgrade, as a rollback would be)
+          scripts/ci/apt-retry.sh install -y --allow-downgrades ./dist/skyctl-driver-toupcam_*_amd64.deb
+          test "$(cat /opt/skyctl/lib/toupcam.sdk-version)" != 61.0.0
       - name: The health check and the stacker memory tool do not break on a computer that is not a Pi
         run: |
           /usr/bin/skyctl-memcg || true
@@ -744,10 +768,11 @@ jobs:
             grep -q "pack=ready" smoke.log
             grep -q "first=dso:NGC 224" smoke.log
           fi
-      - name: Without the colour package the app works as before (the setup says missing, the colour routes are plain 404s; the full smoke test above ran with it)
+      - name: Without the colour package (forced) the app works as before (the setup says missing, the colour routes are plain 404s; the full smoke test above ran with it)
         run: |
           if ! ls dist/skyctl-sky-colour_*_all.deb >/dev/null 2>&1; then echo "no colour package in this run"; exit 0; fi
-          DEBIAN_FRONTEND=noninteractive apt-get remove -y skyctl-sky-colour
+          # (dpkg, not apt: the app now depends on the colour package, so apt would take the app away with it; a development box or a forced removal is the case the app tolerates)
+          dpkg --remove --force-depends skyctl-sky-colour
           test ! -e /opt/skyctl/sky/colour || { echo "the pictures are still there after the removal"; exit 1; }
           dpkg -s skyctl | grep -q '^Status: install ok installed'
           scripts/smoke-colour.sh /opt/skyctl/skyctl-server missing

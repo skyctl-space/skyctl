@@ -1,13 +1,13 @@
 # ToupTek vendor library (bundled in the package, ADR 0043 addendum)
 
-ToupTek's closed-source `libtoupcam.so` ships unmodified in SkyCtl's `.deb` (arm64 and amd64 only) in `/opt/skyctl/lib/`, with ZWO's and Player One's
+ToupTek's closed-source `libtoupcam.so` ships unmodified in the package `skyctl-driver-toupcam` (ADR 0090; arm64 and amd64 only) in `/opt/skyctl/lib/`, with ZWO's and Player One's
 libraries. The driver (`crates/camera/src/toupcam.rs`) opens it with `dlopen`; search order: `SKYCTL_TOUPCAM_LIB` (a full path), the bundled copy (`lib/` next
 to the binary, then `/opt/skyctl/lib`), then the system names (INDI's `libtoupcam` package, `/usr/local/lib`).
 
 **The binaries are not in this repository.** `../sdk-manifest.json` lists them (vendor `ToupTek`, product `Toupcam SDK`, version, architecture, size, sha256,
 source, licence note); they are assets of the GitHub release `vendor-sdks-2026-12` (`toupcam-arm64-libtoupcam.so`, `toupcam-amd64-libtoupcam.so`), fetched and
 verified by `scripts/fetch-vendor-sdks.sh`. What is here: `include/toupcam.h` (the header the declarations in the driver are compared with) and
-`NOTICE-TOUPTEK-SDK.txt` (shipped as `/usr/share/doc/skyctl/NOTICE-TOUPTEK-SDK.txt`).
+`NOTICE-TOUPTEK-SDK.txt` (shipped as `/usr/share/doc/skyctl-driver-toupcam/NOTICE-TOUPTEK-SDK.txt`).
 
 | Library | SDK version | Source | Needs at run time |
 |---|---|---|---|

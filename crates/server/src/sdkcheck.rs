@@ -57,7 +57,7 @@ pub enum SdkState {
     Failed(String),
 }
 
-const STEPS: &str = "SkyCtl's package ships ZWO's libraries in /opt/skyctl/lib, so this build has none for this computer or they were removed: reinstall the package (sudo apt install --reinstall skyctl) from the project's releases, or, for a developer build, install the package libasi, which is in a section of the archive that is off by default (Ubuntu: multiverse, Debian: non-free). \
+const STEPS: &str = "SkyCtl's package skyctl-driver-zwo ships ZWO's libraries in /opt/skyctl/lib, so this build has none for this computer or they were removed: reinstall it (sudo apt install --reinstall skyctl-driver-zwo), or, for a developer build, install the package libasi, which is in a section of the archive that is off by default (Ubuntu: multiverse, Debian: non-free). \
 Ubuntu: sudo apt install software-properties-common && sudo add-apt-repository multiverse && sudo apt update && sudo apt install libasi. \
 Debian 12: sudo sed -i -E '/^deb /{/non-free( |$)/!s/$/ non-free/}' /etc/apt/sources.list && sudo apt update && sudo apt install libasi. \
 Debian 13: sudo sed -i 's/^Components: .*/Components: main contrib non-free non-free-firmware/' /etc/apt/sources.list.d/debian.sources && sudo apt update && sudo apt install libasi. \
@@ -70,7 +70,7 @@ pub(crate) const TOUPTEK: u16 = 0x0547;
 
 /// How to get libtoupcam when the package's own copy is not there. The package ships it (ToupTek support allowed it, 2026-12-14: ADR 0043, addendum), so a package for
 /// this computer has it and this build lacks it (built without it, another CPU architecture, removed).
-const TOUPTEK_STEPS: &str = "SkyCtl's package ships ToupTek's library in /opt/skyctl/lib, so this build has none for this computer or it was removed: reinstall the package (sudo apt install --reinstall skyctl) from the project's releases. \
+const TOUPTEK_STEPS: &str = "SkyCtl's package skyctl-driver-toupcam ships ToupTek's library in /opt/skyctl/lib, so this build has none for this computer or it was removed: reinstall it (sudo apt install --reinstall skyctl-driver-toupcam). \
 Or on Ubuntu: install the package libtoupcam of the INDI drivers: sudo apt install software-properties-common && sudo add-apt-repository ppa:mutlaqja/ppa && sudo apt update && sudo apt install libtoupcam. \
 Debian, Raspberry Pi OS or any other system: download ToupTek's SDK (toupcamsdk, from touptek-astro.com), copy its libtoupcam.so for this computer (linux/x64, or linux/arm64 on a Raspberry Pi) to /usr/local/lib and run sudo ldconfig, and install the udev rule that comes with it (99-toupcam.rules, in /etc/udev/rules.d); or leave the file where it is and name it in the service: sudo systemctl edit skyctl, then add [Service] and Environment=SKYCTL_TOUPCAM_LIB=/full/path/libtoupcam.so. \
 Then: sudo systemctl restart skyctl.";
@@ -108,14 +108,14 @@ fn poa_wheel_problems(devices: &[UsbDevice], sdk: &SdkState) -> Vec<SdkProblem> 
     vec![SdkProblem { driver: "playerone".into(), vendor: "Player One".into(), product, kind: kind.into(), text, detail }]
 }
 
-const POA_STEPS: &str = "SkyCtl's package ships Player One's filter wheel library in /opt/skyctl/lib, so this build has none for this computer or it was removed: reinstall the package (sudo apt install --reinstall skyctl) from the project's releases. Or download Player One's filter wheel SDK (player-one-astronomy.com, Software, SDK), copy lib/x64 (lib/arm64 on a Raspberry Pi) libPlayerOnePW.so.1.2.3 to /usr/local/lib as libPlayerOnePW.so and run sudo ldconfig, or set SKYCTL_PLAYERONE_WHEEL_LIB to the file (sudo systemctl edit skyctl, then [Service] and Environment=SKYCTL_PLAYERONE_WHEEL_LIB=/full/path/libPlayerOnePW.so). Then: sudo systemctl restart skyctl.";
+const POA_STEPS: &str = "SkyCtl's package skyctl-driver-playerone ships Player One's filter wheel library in /opt/skyctl/lib, so this build has none for this computer or it was removed: reinstall it (sudo apt install --reinstall skyctl-driver-playerone). Or download Player One's filter wheel SDK (player-one-astronomy.com, Software, SDK), copy lib/x64 (lib/arm64 on a Raspberry Pi) libPlayerOnePW.so.1.2.3 to /usr/local/lib as libPlayerOnePW.so and run sudo ldconfig, or set SKYCTL_PLAYERONE_WHEEL_LIB to the file (sudo systemctl edit skyctl, then [Service] and Environment=SKYCTL_PLAYERONE_WHEEL_LIB=/full/path/libPlayerOnePW.so). Then: sudo systemctl restart skyctl.";
 
 /// USB vendor id 1618: QHY's cameras, in the loader state (before the firmware is uploaded) and running.
 pub(crate) const QHY: u16 = 0x1618;
 
 /// How to get libqhyccd when the package's own copy is not there. The package ships it (the owner's decision of 2026-12-14, ADR 0055), so a package for this
 /// computer has it and this build lacks it (built without it, another CPU architecture, removed).
-const QHY_STEPS: &str = "SkyCtl's package ships QHY's library in /opt/skyctl/lib, so this build has none for this computer or it was removed: reinstall the package (sudo apt install --reinstall skyctl) from the project's releases. \
+const QHY_STEPS: &str = "SkyCtl's package skyctl-driver-qhy ships QHY's library and firmware in /opt/skyctl/lib, so this build has none for this computer or it was removed: reinstall it (sudo apt install --reinstall skyctl-driver-qhy). \
 Or on Ubuntu: install the package libqhy of the INDI drivers: sudo apt install software-properties-common && sudo add-apt-repository ppa:mutlaqja/ppa && sudo apt update && sudo apt install libqhy. \
 Debian, Raspberry Pi OS or any other system: download QHY's SDK for Linux (qhyccd.com, Downloads), copy its libqhyccd.so.20 for this computer to /usr/local/lib and run sudo ldconfig (do NOT run the install.sh of that SDK: it replaces the system's fxload), or leave the file where it is and name it in the service: sudo systemctl edit skyctl, then add [Service] and Environment=SKYCTL_QHY_LIB=/full/path/libqhyccd.so.20. \
 Then: sudo systemctl restart skyctl.";
@@ -287,7 +287,7 @@ fn this_arch() -> &'static str { if cfg!(target_arch = "aarch64") { "arm64" } el
 
 /// The state of the ToupTek SDK for the status. Never loads the library (only looks at what has been loaded).
 pub fn toupcam_info() -> ToupSdkInfo {
-    let packaged = || manifest_toupcam_version(MANIFEST, this_arch());
+    let packaged = || skyctl_core::vendorlib::installed_sdk_version(&skyctl_core::vendorlib::bundled_dirs(), "toupcam").or_else(|| manifest_toupcam_version(MANIFEST, this_arch()));
     #[cfg(feature = "toupcam")]
     if let Some(st) = skyctl_camera::toupcam::sdk_status_if_loaded() {
         if let (None, Some(p)) = (&st.error, &st.path) {
@@ -319,7 +319,7 @@ pub fn manifest_sdk_version(manifest: &str, vendor: &str, file: &str, arch: &str
 
 /// The state of the QHY SDK for the status. Never loads the library.
 pub fn qhy_info() -> QhySdkInfo {
-    let packaged = || manifest_sdk_version(MANIFEST, "QHY", "libqhyccd.so", this_arch());
+    let packaged = || skyctl_core::vendorlib::installed_sdk_version(&skyctl_core::vendorlib::bundled_dirs(), "qhy").or_else(|| manifest_sdk_version(MANIFEST, "QHY", "libqhyccd.so", this_arch()));
     #[cfg(feature = "qhy")]
     if let Some(st) = skyctl_camera::qhy::sdk_status_if_loaded() {
         if let (None, Some(p)) = (&st.error, &st.path) {
