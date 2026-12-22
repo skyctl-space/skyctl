@@ -3,7 +3,7 @@ import { setColumn, useColumnChoice } from './column'
 import { Term } from '../components/Term'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { t } from '../i18n'
-import { PanelBody, PanelMenu, summaryOf, type MenuItem } from './PanelFrame'
+import { PanelBody, PanelMenu, SummaryBadge, type MenuItem } from './PanelFrame'
 import { mapOnlyFoot, panelById, runBarSlot, toolbarFor, toolbarSlotFor } from './registry'
 import { resolve, rightRange, type LayoutApi, type Placed } from './layout'
 import type { PanelCtx, PlaceId, Region } from './types'
@@ -70,6 +70,7 @@ export function Workspace({ place, ctx, layout }: { place: PlaceId; ctx: Ctx; la
       items.push({ id: `stack-${o.spec.id}`, label: t('shell.stack_with', { panel: t(o.spec.title) }), go: () => { change({ stack: o.stack, collapsed: false }); layout.tab(place, o.stack, id) } })
       break
     }
+    if (p.region !== 'float' && !p.foldable) items.push({ id: 'fold', label: t('shell.collapse'), go: () => change({ collapsed: true }) })
     if (p.spec.canHide !== false) items.push({ id: 'hide', label: t('shell.hide'), go: () => change({ hidden: true }) })
     for (const h of hidden) items.push({ id: `show-${h.spec.id}`, label: t('shell.show', { panel: t(h.spec.title) }), go: () => layout.change(place, h.spec.id, { hidden: false, collapsed: true }) })
     // the right region's own entries (a drag's twins), on its first stack
@@ -105,9 +106,9 @@ export function Workspace({ place, ctx, layout }: { place: PlaceId; ctx: Ctx; la
               {s.panels.map((x) => <button key={x.spec.id} type="button" role="tab" aria-selected={x === p} onClick={() => layout.tab(place, s.id, x.spec.id)}>{t(x.spec.title)}</button>)}
             </div>
           ) : (
-            <><h2>{title}</h2><span className="pf-sum">{summaryOf(p.spec, c)}</span></>
+            <><h2>{title}</h2><SummaryBadge spec={p.spec} ctx={c} /></>
           )}
-          {p.region !== 'float' && (
+          {p.region !== 'float' && p.foldable && (
             <button type="button" className="pf-collapse" aria-expanded={!p.collapsed} data-testid={`pc-${p.spec.id}`}
               aria-label={p.collapsed ? t('shell.expand_panel', { panel: title }) : t('shell.collapse_panel', { panel: title })}
               title={p.collapsed ? t('shell.expand') : t('shell.collapse')}

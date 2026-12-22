@@ -30,7 +30,7 @@ const PRESET_SHOWS: Partial<Record<PresetId, Partial<Record<PlaceId, string[]>>>
 /** The open panels at once (B.2); the rest of a workspace starts as strips. */
 const CAP: Record<ClassKey, number> = { 'tablet-landscape': 5, 'tablet-portrait': 3, laptop: 6, desktop: 8 }
 
-export interface Placed { spec: PanelSpec; region: Region; stack: string; basis?: number; collapsed: boolean; hidden: boolean; x?: number; y?: number }
+export interface Placed { spec: PanelSpec; region: Region; stack: string; basis?: number; collapsed: boolean; /** a chevron is drawn only on a panel that starts as a strip or that the person has folded (K3): an open card has no chevron, its menu folds it */ foldable: boolean; hidden: boolean; x?: number; y?: number }
 
 /** The right region's width range (shell.md, sky-map.md Q12): the shell's 300 to 560; Sequence keeps its map at least 60 percent of the width (tablet beside the map 300 to 420, laptop 300 to 520). */
 export interface WidthRange { min: number; max: number; step: number }
@@ -57,7 +57,7 @@ export function resolve(workspace: PlaceId, size: SizeClass, key: ClassKey, layo
     // tabs of one stack are one open panel
     const at2 = `${change.region ?? base.region}/${stack}`
     if (!hide && !collapsed && !open.has(at2)) { if (open.size >= CAP[key] && change.collapsed === undefined) collapsed = true; else open.add(at2) }
-    return { spec, region: change.region ?? base.region, stack, basis: base.basis, collapsed, hidden: hide, x: change.x, y: change.y }
+    return { spec, region: change.region ?? base.region, stack, basis: base.basis, collapsed, foldable: collapsed || change.collapsed !== undefined || !!base.collapsed, hidden: hide, x: change.x, y: change.y }
   })
 }
 

@@ -90,7 +90,7 @@ export const mount: Partial<PanelSpec> = {
   ],
   summary: (c) => {
     const m = c.status?.mount
-    return { text: { key: !m ? 'deepsky.mount.none' : m.park === 'parked' ? 'deepsky.mount.is_parked' : m.park === 'parking' ? 'deepsky.mount.parking' : m.slewing ? 'deepsky.mount.slewing' : m.tracking ? 'deepsky.mount.tracking' : 'deepsky.mount.stopped' } }
+    return { tone: !m ? 'off' : m.park === 'parked' || m.park === 'parking' ? 'warn' : m.slewing ? 'info' : m.tracking ? 'ok' : 'off', text: { key: !m ? 'deepsky.mount.none' : m.park === 'parked' ? 'deepsky.mount.is_parked' : m.park === 'parking' ? 'deepsky.mount.parking' : m.slewing ? 'deepsky.mount.slewing' : m.tracking ? 'deepsky.mount.tracking' : 'deepsky.mount.stopped' } }
   },
   render: (c) => <Mount c={c} />,
 }
@@ -105,7 +105,7 @@ export const rotator: Partial<PanelSpec> = {
     { id: 'settings', route: 'PUT /api/rotator/settings', tag: 'settings', confirm: 'none' },
     { id: 'sync', route: 'POST /api/rotator/sync', tag: 'settings', confirm: 'none' },
   ],
-  summary: (c) => c.status?.rotator ? { text: { key: 'deepsky.mount.angle', params: { angle: c.status.rotator.sky_pa_deg.toFixed(1) } } } : { text: { key: 'deepsky.mount.no_rotator' } },
+  summary: (c) => c.status?.rotator ? { text: { key: 'deepsky.mount.angle', params: { angle: c.status.rotator.sky_pa_deg.toFixed(1) } } } : { text: { key: 'deepsky.mount.no_rotator' }, tone: 'off' },
   render: (c) => (
     <>
       {c.status?.rotator && <RotatorBody status={c.status} ask />}

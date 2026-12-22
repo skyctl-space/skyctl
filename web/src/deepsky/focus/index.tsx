@@ -79,6 +79,6 @@ export const focus: Partial<PanelSpec> = {
     { id: 'keep', route: 'POST /api/focuser/save-position', tag: 'settings', confirm: 'none' },
     { id: 'stop', route: 'POST /api/night/autofocus/stop', tag: 'session', confirm: 'none', rescue: true },
   ],
-  summary: (c) => ({ text: { key: c.status?.focuser ? (c.status.star_focus?.phase === 'running' ? 'deepsky.focus_summary_running' : 'deepsky.focus_summary') : 'deepsky.focus_no_focuser' } }),
+  summary: (c) => ({ text: { key: c.status?.focuser ? (c.status.star_focus?.phase === 'running' ? 'deepsky.focus_summary_running' : 'deepsky.focus_summary') : 'deepsky.focus_no_focuser' }, tone: !c.status?.focuser ? 'off' : c.status.star_focus?.phase === 'running' ? 'info' : 'ok' }),
   render: (c) => <FocusBody c={c} />,
 }

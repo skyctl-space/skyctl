@@ -68,6 +68,13 @@
 .pf.strip .pf-head { border-bottom: 0; }
 .pf-head h2 { margin: 0; font-size: var(--font-head); white-space: nowrap; }
 .pf-sum { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-small); color: var(--muted); }
+/* the one state badge of every card header (K3): a pill, a shape when it has a tone, the text never colour alone */
+.badge { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 1px 9px; border: 1px solid var(--control-line); border-radius: 999px; color: var(--muted); font-size: var(--font-small); vertical-align: middle; }
+.badge-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.badge.ok { border-color: var(--ok); color: var(--ok); }
+.badge.warn { border-color: var(--warn); color: var(--warn); }
+.badge.bad { border-color: var(--bad); color: var(--bad); }
+.badge.info { border-color: var(--info); color: var(--info); }
 .pf-tabs { flex: 1; min-width: 0; display: flex; overflow-x: auto; margin-block: calc(-1 * var(--pad-hit)); padding-block: var(--pad-hit); }
 .pf-tabs button { flex: none; border: 0; border-radius: 0; background: none; color: var(--muted); font-size: var(--font-head); }
 .pf-tabs button[aria-selected='true'] { color: var(--fg); box-shadow: inset 0 -3px var(--accent); }

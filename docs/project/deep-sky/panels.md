@@ -4,6 +4,8 @@ Update the row in the same pull request that changes a panel. Status words are d
 
 **A panel that is registered and not built (status *coming soon*) is not drawn at all** (owner's decision of 2026-12-21, cohesion review K1): it has no placement on any workspace, no phone card and no entry in *More*, and a screen never says "Coming soon"; it stays registered (`unbuilt`, shown only in `#kit`) so the list and the design keep it. A panel gets its place the day it has behaviour. A button that does nothing is not drawn either. **Status below is what is on `main`.**
 
+**Card chrome (K3, 2026-12-22):** every card's header is the title, one state badge (the panel's `summary`, with a `tone` it also gets a shape), and the menu; a chevron only on a card that starts as a strip or that the person folded (an open card is folded from its menu, *Collapse*). Panels with a tone: Run state, Mount, Rotator, Polar alignment, Autofocus.
+
 ## Panels
 
 | Panel id | Name | Workspace | Tablet 1180x820 | Laptop 1440x900 | Phone | Frame | Release | Status | Backend: what is missing or already there |

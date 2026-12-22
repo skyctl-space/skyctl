@@ -20,6 +20,6 @@ export const runState: Partial<PanelSpec> = {
     { id: 'resume', route: 'POST /api/capture/resume', tag: 'session', confirm: 'none' },
     { id: 'abort', route: 'POST /api/capture/stop', tag: 'session', confirm: 'inline', rescue: true },
   ],
-  summary: (c) => ({ text: { key: c.status && c.status.capture.state !== 'idle' ? 'deepsky.capturing' : 'deepsky.idle' } }),
+  summary: (c) => c.status && c.status.capture.state !== 'idle' ? { text: { key: 'deepsky.capturing' }, tone: 'info' } : { text: { key: 'deepsky.idle' }, tone: 'off' },
   render: (c) => <RunState c={c} />,
 }
