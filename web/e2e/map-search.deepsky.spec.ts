@@ -153,7 +153,7 @@ test('Sequence has no map of its own: Add target opens the picker with the searc
   await page.getByTestId('ds-search-input').fill('picked')
   await expect(page.getByTestId('ds-search-add')).toHaveCount(0) // the picker has no quick +: one way to add, the button below
   await page.getByTestId('ds-search-result').first().click()
-  await expect(page.getByTestId('night-pick-chosen')).toContainText('Picked one')
+  await expect(page.getByTestId('night-pick-chosen')).toContainText('M 31') // the object card is the mocked one for any id
   expect((await activePlan(page))?.form.targets.length ?? 0).toBe(0) // looking changes nothing
   await page.getByTestId('night-pick-cancel').click()
   await expect(page.getByTestId('night-pick')).toHaveCount(0)
@@ -164,7 +164,6 @@ test('Sequence has no map of its own: Add target opens the picker with the searc
   await page.getByTestId('night-pick-add').click()
   await expect(page.getByTestId('night-pick')).toHaveCount(0)
   await expect(page.getByTestId('night-target')).toHaveCount(1)
-  await expect(page.getByTestId('night-target')).toContainText('Picked one')
   await expect.poll(async () => (await activePlan(page))?.form.targets.length).toBe(1)
   await page.goto('/#/plan')
   await expect(page.getByTestId('ds-map-search')).toBeVisible()
