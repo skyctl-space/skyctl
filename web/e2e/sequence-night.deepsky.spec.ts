@@ -78,6 +78,8 @@ test('the warnings of the plan are one button in the toolbar, and a target\'s ow
     const r = await route.fetch()
     const j = await r.json()
     const tid = (await (await page.request.get(`/api/plans/${plan}`)).json()).form.targets[1].id
+    // the real check reads the sky at the clock's hour (a target below the horizon is a blocking error or a warning of its own): the test needs exactly this one
+    j.blocking = []
     j.warnings = [{ key: 'plan.check.idle_gap', params: { minutes: '10', target: 'Beta Field' }, text: 'The mount waits 10 minutes before Beta Field.', target_id: tid, blocking: false }]
     await route.fulfill({ response: r, json: j })
   })

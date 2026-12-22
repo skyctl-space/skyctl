@@ -35,6 +35,7 @@ test.beforeEach(async ({ page }, info) => {
   for (const k of Object.keys(overlay)) delete (overlay as Record<string, unknown>)[k]
   await page.goto('/')
   await resetSimulators(page)
+  await page.request.post('/api/filter-wheel/close') // the preset test connects a wheel; the next run of it starts with none
   await clearPlans(page)
   await page.request.put('/api/site', { data: { latitude: 40, longitude: -105 } })
   await page.request.put('/api/box', { data: { mode: 'deepsky' } })
@@ -140,12 +141,22 @@ test('the plan\'s own steps (cool, dither, flip, the end) change the plan\'s set
 })
 
 test('the why of a target is the dry run\'s: its status and the lines about it', async ({ page }) => {
-  await setup(page)
+  const { ids } = await setup(page)
+  // the real check reads the sky at the clock's hour (these targets are below the horizon part of the day and are skipped then): the status the Inspector tells is the check's
+  await page.route(/\/api\/plans\/[0-9a-f-]{36}\/check/, async (route) => {
+    const r = await route.fetch()
+    const j = await r.json()
+    j.blocking = []
+    j.targets = (j.targets ?? []).map((x: object) => ({ ...x, status: 'imaged', reason: null }))
+    // the model night's line about the first target's slew and centre (its node is the target's id and `.acquire`)
+    j.timeline = [{ t: NOW, t_local: '21:10', kind: 'start', target_id: ids[0], node_id: `${ids[0]}.acquire`, key: 'plan.dry.start_centre', params: { n: '1', target: 'Alpha Field', frames: '20' }, text: '1 Alpha Field: Go to and centre. 20 frames planned.', guess: false }]
+    await route.fulfill({ response: r, json: j })
+  })
   await openTree(page)
   await choose(page, 'target')
   await expect(insp(page).getByTestId('insp-why-status')).toContainText('This target will be imaged')
   await choose(page, 'slew_center')
-  await expect(insp(page).getByTestId('insp-why')).toBeVisible()
+  await expect(insp(page).getByTestId('insp-why-lines')).toContainText('Go to and centre')
 })
 
 test('a run: the target in hand is locked with the box\'s reason, a later target changes through the run, the plan\'s own settings wait', async ({ page }) => {
