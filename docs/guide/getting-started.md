@@ -49,6 +49,8 @@ There is no checklist and no required order: connect a camera, a mount, your opt
 
 The service starts at boot; there is nothing to launch. It reconnects the last camera and mount automatically, retrying for a couple of minutes while USB devices come up. Untick *Reconnect camera and mount at startup* (Settings > Advanced > Startup) to turn that off. Closing the camera or disconnecting the mount on purpose makes it forget them.
 
+Before **Go to Sun**, fit the solar filter on the front of the telescope: see [Before you point at the Sun](aim.md#before-you-point-at-the-sun-fit-the-solar-filter).
+
 It never switches on the mount's tracking by itself, because that moves the mount. After a restart, use **Go to Sun** or tick the tracking switch again (Aim tab; the rate buttons under it choose solar, lunar or star). Tracking targets and the guider calibration are not remembered between sessions.
 
 ## Try it without hardware

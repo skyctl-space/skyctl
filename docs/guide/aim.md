@@ -65,6 +65,10 @@ Under the button, one line says where the object is in the picture, as a plain f
 - the Sun above the horizon,
 - a Pi clock that is synchronised (it warns you if not).
 
+### Before you point at the Sun: fit the solar filter
+
+Sunlight through an unfiltered telescope can blind you, burn out the camera sensor and damage the optics in seconds. Before any Go to the Sun (and before a meridian flip that brings the Sun back into view), fit a certified solar filter over the **front** of the telescope, and cover or filter every finder too. SkyCtl cannot see whether a filter is fitted, so it cannot check this for you. Instead the confirmation of every Go to Sun, and of the flip with a Sun profile, says every time: *Check that a solar filter is on the front of the telescope before the Sun is in view.* It is a sentence to read, not a box to tick; the app will not stop you, so the check is yours.
+
 ### The Moon and the bright planets
 
 The selector starts where your profile points (never at a target you used before, because the button moves the mount): the Sun with the Sun profiles and Other, the Moon with the Moon profile, and with the Planets profile no target at all (it says *Choose a planet…* and the button stays off until you do, so the Sun is not assumed). The app only suggests switching profile after you choose a target that does not match it. The selector above the button (in the Go to card) lists the Sun, the Moon and the planets from Mercury to Neptune with their altitude now ("Saturn · 34° up", or "below horizon"). Pick one and the button reads *Go to Saturn*; the rest is the same: confirmation, **STOP** cancels, and tracking starts on arrival at the **lunar** rate for the Moon and the **sidereal** rate for planets (the Sun gets the solar rate).
