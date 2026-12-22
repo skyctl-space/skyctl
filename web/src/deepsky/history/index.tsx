@@ -67,12 +67,12 @@ function HistoryBody({ c }: { c: PanelCtx }) {
       {data && data.pending > 0 && <p className="hint-text" role="status">{t('deepsky.history.measuring', { count: data.pending })}</p>}
       {frames.length > 0 && (
         <table className="focus-points" data-testid="ds-history-table">
-          <thead><tr><th>{t('deepsky.history.col_time')}</th><th>{t('deepsky.history.col_filter')}</th><th>{t('deepsky.history.col_hfr')}</th><th>{t('deepsky.history.col_stars')}</th><th>{t('deepsky.history.col_exposure')}</th><th>{t('deepsky.history.col_temp')}</th></tr></thead>
+          <thead><tr><th>{t('deepsky.history.col_time')}</th><th>{t('deepsky.history.col_filter')}</th><th>{t('deepsky.history.col_hfr')}</th><th>{t('deepsky.history.col_stars')}</th><th>{t('deepsky.history.col_exposure')}</th><th>{t('deepsky.history.col_temp')}</th><th>{t('deepsky.history.col_guide')}</th></tr></thead>
           <tbody>
             {frames.slice(-SHOWN).reverse().map((f) => (
               <tr key={f.file}>
                 <td>{when(f.t)}</td><td>{f.filter}</td><td>{f.hfr_px != null ? f.hfr_px.toFixed(2) : '–'}</td><td>{f.stars}</td>
-                <td>{f.exposure_s != null ? f.exposure_s : '–'}</td><td>{f.temp_c != null ? f.temp_c.toFixed(1) : '–'}</td>
+                <td>{f.exposure_s != null ? f.exposure_s : '–'}</td><td>{f.temp_c != null ? f.temp_c.toFixed(1) : '–'}</td><td>{f.guide_rms_arcsec != null ? f.guide_rms_arcsec.toFixed(2) : '–'}</td>
               </tr>
             ))}
           </tbody>

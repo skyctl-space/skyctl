@@ -290,6 +290,8 @@ pub struct RunLog {
     /// node -> the folders (relative to the capture folder) its frames go into
     folders: BTreeMap<String, BTreeSet<String>>,
     boot: String,
+    /// The star guider's rolling RMS (arcsec) while it guides, set by the runner just before a step ends: the frames written then carry it.
+    guide_rms: Option<f64>,
 }
 
 /// A run id for a run started now: `run_<UTC stamp>_<ms>`.
@@ -321,7 +323,7 @@ impl RunLog {
         let journal = store.start(&run_id, doc, &now_utc(), f)?;
         let mut state = RunState::new(&run_id);
         state.apply(&Entry { n: 1, t: now_utc(), k: "run_started".into(), fields: Map::new() });
-        Ok(RunLog { store, run_id, journal: Some(journal), data_dir, state, noted: BTreeSet::new(), folders: BTreeMap::new(), boot: boot.to_string() })
+        Ok(RunLog { store, run_id, journal: Some(journal), data_dir, state, noted: BTreeSet::new(), folders: BTreeMap::new(), boot: boot.to_string(), guide_rms: None })
     }
 
     /// Takes a run that was interrupted up again (S6 part 2): the journal is opened for appending, the state is the journal's, the folders its steps
@@ -351,7 +353,7 @@ impl RunLog {
             }
         }
         let journal = Journal::open_on(store.fs(), &store.journal_path(run_id)).map_err(|_| std::io::Error::other("the journal cannot be opened"))?;
-        let mut l = RunLog { store, run_id: run_id.to_string(), journal: Some(journal), data_dir, state: found.state, noted, folders, boot: boot.to_string() };
+        let mut l = RunLog { store, run_id: run_id.to_string(), journal: Some(journal), data_dir, state: found.state, noted, folders, boot: boot.to_string(), guide_rms: None };
         crash_point!(points::RESUME_BEFORE_LINE);
         let mut f = fields(extra);
         f.insert("by".into(), json!(by));
@@ -399,6 +401,9 @@ impl RunLog {
         }
     }
 
+    /// The guide error to stamp (`guide_rms_arcsec`) on the frames the next `node_ended` writes; `None` (unguided) stamps nothing.
+    pub fn set_guide_rms(&mut self, rms: Option<f64>) { self.guide_rms = rms.filter(|v| v.is_finite()); }
+
     /// The step ended: every whole frame of its folders that the journal does not know is written as a line (the frame's file is on the drive,
     /// whole and synced, BEFORE this line: that is the order), then `node_ended`, then the snapshot.
     pub fn node_ended(&mut self, node: &str, filter: Option<&str>, result: &str) {
@@ -423,6 +428,9 @@ impl RunLog {
                         }
                         if let Some(p) = from {
                             l["recovered_from"] = json!(p);
+                        }
+                        if let Some(r) = self.guide_rms {
+                            l["guide_rms_arcsec"] = json!(r);
                         }
                         if self.put("frame_accepted", fields(l), Sync::Later) {
                             counted += 1;
@@ -798,6 +806,26 @@ mod tests {
         assert_eq!(j.entries.iter().filter(|e| e.k == "step_folder").count(), 1);
         l.finish("ended", "done");
         assert!(matches!(store.load_active(), Loaded::None), "an ended run is no longer active");
+    }
+
+    #[test]
+    fn a_guided_step_stamps_its_frames_with_the_guide_rms_and_an_unguided_one_stamps_none() {
+        let (state, data) = (tmp("rms-s"), tmp("rms-d"));
+        let store = RunStore::in_state_dir(&state);
+        let mut l = start(RunStore::in_state_dir(&state), &data);
+        put_frame(&data, "g1", "1.fits");
+        put_frame(&data, "u1", "1.fits");
+        l.node_started("g", Some("L"));
+        l.step_folder("g", "g1");
+        l.set_guide_rms(Some(0.82));
+        l.node_ended("g", Some("L"), "done");
+        l.node_started("u", Some("L"));
+        l.step_folder("u", "u1");
+        l.set_guide_rms(None);
+        l.node_ended("u", Some("L"), "done");
+        let j = read_journal(&store.journal_path(&l.run_id)).unwrap();
+        let rms: Vec<Option<f64>> = j.entries.iter().filter(|e| e.k == "frame_accepted").map(|e| e.fields.get("guide_rms_arcsec").and_then(Value::as_f64)).collect();
+        assert_eq!(rms, vec![Some(0.82), None]);
     }
 
     #[test]
