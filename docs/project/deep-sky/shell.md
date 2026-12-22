@@ -1,6 +1,6 @@
 # The deep-sky shell
 
-**[v1]** is built for the first real panels. **[later]** is specified so nothing built now has to be undone, and is not built until needed. Unmarked text is a rule. Code: `web/src/shell/` (names no panel, imports nothing from `web/src/deepsky/`), panels in `web/src/deepsky/`. It may later move to `web/packages/{api,kit,shell}` with `apps/{solar,deepsky}` and `packages/skymap` (**[later]**; MIT packages never import the AGPL ones).
+**[v1]** is built for the first real panels. **[later]** is specified so nothing built now has to be undone, and is not built until needed. Unmarked text is a rule. Code: `web/src/shell/` (names no panel, imports nothing from `web/src/deepsky/`), panels in `web/src/deepsky/`. It may later move to `web/packages/{api,kit,shell}` with `apps/{solar,deepsky}` and `packages/skymap` (**[later]**; everything is MIT since ADR 0086, so the split is only about code structure).
 
 ## Six rules
 
