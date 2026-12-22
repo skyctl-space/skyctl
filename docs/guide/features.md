@@ -17,7 +17,7 @@ SkyCtl is a small observatory computer for the Sun, the Moon and the planets. It
 - **Calibration and guiding.** Calibrate both axes once, then turn on a gentle guider that corrects slow drift only, with an error graph. The calibration is remembered per side of the pier. [Track](track.md)
 - **Carries on when the target is hidden.** In cloud or shadow the guider keeps going on the drift it has learned, for up to 45 minutes, and picks the target up again by itself. [Track](track.md)
 - **Eclipses.** The next eclipse at your site with its contact times, a checklist, a chip on the picture that says what the app believes, tracking through totality and annular rings, and a rehearsal on the simulated camera. [More](more.md#eclipse), [Eclipse accuracy](../reference/eclipse-accuracy.md)
-- **Profiles.** Sun in H-alpha or white light, Moon, Planet or Other change the words, the target the tracker looks for and the defaults; what does not apply is greyed with its reason, never hidden. [Profiles](profiles.md)
+- **Profiles.** Sun in H-alpha or white light, Moon, Planet or Other change the words, the target the tracker looks for and the defaults; what does not apply is greyed with its reason, never hidden (one exception: the **Solve** icon on the rail is absent on the Sun profiles, which never have stars). [Profiles](profiles.md)
 
 ## Set up the camera and focus
 

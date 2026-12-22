@@ -21,7 +21,7 @@
 
 **SkyCtl is a small observatory computer for the Sun, the Moon and the planets.** It lives next to the telescope, on a Raspberry Pi or an x86 mini PC or laptop, and you run it from the browser on your phone: find the target, centre it, hold it there, record, and look at the result, without a keyboard or a Windows PC at the scope. It began as a solar tool and the Sun is still the best-supported target.
 
-> **SkyCtl was called RustFlare up to version 0.24.** It is the same program under a new name, and the new name is why the repository, the package and the commands changed (`skyctl`, `skyctl-diag`, ...). Settings, calibration and recordings are kept; the old package name, commands and `RUSTFLARE_*` settings keep working for a while: see [Moving from RustFlare](docs/guide/updating.md#coming-from-rustflare-024-or-older). It is not the earlier Tauri prototype of the same name that the `skyctl-space` organization once had (a different code base under another licence). <!-- rustflare-legacy -->
+> **SkyCtl was called RustFlare up to version 0.24.** It is the same program under a new name, and the new name is why the repository, the package and the commands changed (`skyctl`, `skyctl-diag`, ...). Settings, calibration and recordings are kept. Since 0.27 the old package name, commands and `RUSTFLARE_*` settings are no longer accepted: a box still on 0.24 or older installs SkyCtl 0.26 first, see [Moving from RustFlare](docs/guide/updating.md#coming-from-rustflare-024-or-older). It is not the earlier Tauri prototype of the same name that the `skyctl-space` organization once had (a different code base under another licence). <!-- rustflare-legacy -->
 
 **Contents:** [Screenshots](#screenshots) · [Who it is for](#who-it-is-for) · [Why it exists](#why-it-exists) · [A session, step by step](#a-session-step-by-step) · [What you get](#what-you-get) · [How it differs](#how-it-differs-from-other-projects) · [What you need](#what-you-need) · [Install](#install) · [Status](#status) · [Try it without hardware](#try-it-without-hardware) · [Documentation](#documentation) · [Support](#support-the-project)
 
@@ -98,7 +98,7 @@ This is what a first session looks like. Each step is a tab or a strip on the on
 
 | When you are... | SkyCtl gives you |
 |---|---|
-| **Aiming** | Go to the Sun, Moon and four planets; plate solving for where the telescope really points; a slew pad with speeds from the mount; home and search home; the state the mount itself reports; mount time and place check and sync |
+| **Aiming** | Go to the Sun, the Moon and the planets from Mercury to Neptune; plate solving for where the telescope really points; a slew pad with speeds from the mount; home and search home; the state the mount itself reports; mount time and place check and sync |
 | **Holding the target** | Disc, partial disc and surface-feature tracking; automatic calibration of both axes; a gentle drift-only guider with an error graph; recovery after a camera or mount drops |
 | **Setting up the camera** | Exposure, gain, offset, 8 or 16 bit, a frame-size (ROI) choice for higher frame rates, a histogram per colour, temperature, the cooler, fan and anti-dew heater of cooled ZWO cameras, darks and flats |
 | **Focusing** | Focus assist for the Sun and for planets, an electronic focuser (ZWO EAF; Gemini), autofocus, and a saved in-focus position per optical setup |
@@ -152,7 +152,8 @@ Developed against a Raspberry Pi 5, a Player One Apollo-M MINI, a ZWO ASI174MM M
 | iOptron HAE69C over USB: connect (model code `0066`), slews, home, search home, tracking, the mount's site and time | **Verified on a real mount**: slews, Send home, Search home, tracking, site and time (replies take 300 to 600 ms). Guiding and Go to Sun after a time sync are still to be checked |
 | ZWO ASI174MM Mini: open, controls, frames | **Verified on the Pi on a USB 2 port** (8.7 fps at 16-bit); the USB 3 frame rate is not measured |
 | x86-64 Linux package (mini PC, laptop, virtual machine) | Built, installed in clean Debian 12, Ubuntu 22.04 and 24.04 containers and smoke-tested there; **nothing with a camera or mount has run on an x86 computer yet** |
-| ZWO ASI cooler, fan and anti-dew; ASI colour cameras; the Moon and Planet profiles; optical setups on a real telescope | Built and tested on the simulators (and a fake SDK); **waiting for the real device** |
+| ZWO ASI533MC Pro cooler (run on 2026-12-17: cooling, changes, switch-off) | **Verified on a real camera**, simulators otherwise; the fan and anti-dew switches are not confirmed |
+| ZWO ASI fan and anti-dew; ASI colour cameras; the Moon and Planet profiles; optical setups on a real telescope | Built and tested on the simulators (and a fake SDK); **waiting for the real device** |
 
 See [docs/project/roadmap.md](docs/project/roadmap.md) for the plan and milestones.
 

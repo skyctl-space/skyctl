@@ -100,7 +100,7 @@ The Pi computes where the Sun is from its clock and your site. Without a network
 ## The page will not load
 
 - Use `http://<pi-name>.local` (or `http://<pi-name>.local:8080`), or the Pi's IP address if `.local` names do not work on your network. If two Pis answer to the same name (both are `raspberrypi`), only one is found: give each a name of its own (SkyCtl offers `skyctl-` and four characters of its id in the setup).
-- The page is plain `http://` only: an address that starts with `https://` or ends in `:8443` (an old setup) does not answer any more.
+- `https://<pi-name>.local:8443` (the setup of old versions, with a certificate you installed) does not answer any more. The two `https://` addresses that do exist are the [Secure address](secure-address.md) (a name ending in `skyctl.link`) and the [Tailscale address](remote-access.md); each works only after it was turned on in Settings.
 - On the Pi: `systemctl status skyctl` and `journalctl -u skyctl -f` show the service and its log.
 
 ## I forgot the password
@@ -113,7 +113,7 @@ Once the box has a password it answers only the names it knows: its host name, i
 
 ## Location button does nothing
 
-This page is not a secure page, so the browser will not share this device's location, and SkyCtl does not offer the button (Aim's *Set your site first* and Settings > Site and clock say so and make **Type it in** the main action). Type the latitude and longitude. A remote link (Tailscale or Cloudflare, planned) will serve a secure page.
+This page is not a secure page, so the browser will not share this device's location, and SkyCtl does not offer the button (Aim's *Set your site first* and Settings > Site and clock say so and make **Type it in** the main action). Type the latitude and longitude, or open the box on its [Secure address](secure-address.md) or its [Tailscale address](remote-access.md): both are secure pages and the button works there. The first-run setup has its own way round it (a small page of the project asks the phone and brings the numbers back).
 
 ## The camera or the drive keeps dropping off
 

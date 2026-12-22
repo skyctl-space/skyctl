@@ -10,7 +10,7 @@ install|upgrade)
         old=$(dpkg-query -W -f='${db:Status-Abbrev} ${Version}\n' rustflare 2>/dev/null | awk '$1 ~ /^i/ {print $2}' | head -1 || true)
         if [ -n "$old" ] && dpkg --compare-versions "$old" lt 0.25.0~; then
             echo "skyctl: this box still has the package rustflare $old (the old name). Install SkyCtl 0.26 first (it moves the settings and the account), then this version:" >&2
-            echo "skyctl: https://skyctl-space.github.io/skyctl/guide/updating/ ; nothing was changed." >&2
+            echo "skyctl: https://skyctl-space.github.io/skyctl/manual/guide/updating/ ; nothing was changed." >&2
             exit 1
         fi
     fi

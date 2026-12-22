@@ -18,16 +18,20 @@ For the person using the app at the telescope. Task by task, in plain language. 
 - [Getting started](guide/getting-started.md): install on the Pi and connect from the phone
 - [A Linux computer, a mini PC, a laptop or a virtual machine](guide/linux-computer.md): what differs from a Pi
 - [What it does](guide/features.md): the full list of features
-- [The screen](guide/screen.md): the live view, the Tools sheet, overlays, the Start strip and **Hide controls**
+- [The screen](guide/screen.md): the live view, the rail, the vitals strip, overlays, the Start strip and **Hide controls**
+- [The first minutes (setup)](guide/first-run.md), the [guided walkthrough](guide/walkthrough.md) and the [glossary](guide/glossary.md)
 - The tabs: [Camera](guide/camera.md), [Focus](guide/camera.md#focus-assist), [Aim](guide/aim.md), [Track](guide/track.md), [Record](guide/record.md), [More](guide/more.md), and [Settings](guide/settings.md) behind the gear in the header
 - [What are you imaging (profiles)](guide/profiles.md): Sun, Moon, planets
 - [After each burst](guide/recording-modes.md) and [Stacking](guide/stacking.md): video, stacks, or both
 - [Setting up the Pi](guide/pi-setup.md): the capture drive, memory, services
 - [Installation guide](guide/install.md): from a blank card to the screen on your phone
-- [Phone setup](guide/phone-setup.md): add the Home Screen app, the password, the phone's location
+- [Phone setup](guide/phone-setup.md): add the Home Screen app and the phone's location
+- [Passwords, devices and who can do what](guide/passwords-and-devices.md)
+- [The Secure address](guide/secure-address.md) (a trusted https name) and [Remote access with Tailscale](guide/remote-access.md)
 - [Field networking](guide/hotspot.md): the Pi as a Wi-Fi hotspot
+- [The sky](guide/sky.md) (search and the object card), [Plate solving](guide/plate-solving.md) and [Deep sky](guide/deep-sky.md) (map, Sequence, Monitor)
 - [Updating](guide/updating.md)
-- [Troubleshooting and FAQ](guide/troubleshooting.md)
+- [Troubleshooting and FAQ](guide/troubleshooting.md) and [Sending us diagnostics](guide/sending-diagnostics.md)
 
 ## 2. Reference
 
@@ -38,7 +42,8 @@ Look-up material: what hardware works, what the files contain, settings and numb
 - [Device images](reference/device-images.md): the photos in the device catalog
 - [Tracking and guiding concepts](reference/tracking-and-guiding.md)
 - [Configuration](reference/configuration.md): settings and environment files
-- [HTTP API](reference/api.md), [Debugging and logs](reference/debugging.md)
+- [HTTP API](reference/api.md), [Debugging and logs](reference/debugging.md), [Monitoring and debugging with an agent](reference/agents.md)
+- [How accurate the eclipse times are](reference/eclipse-accuracy.md)
 - [Performance](reference/performance.md)
 
 ## 3. Developer and project

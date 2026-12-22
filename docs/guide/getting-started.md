@@ -18,7 +18,7 @@ Download the package from the [latest release](https://github.com/skyctl-space/s
 sudo apt install ./skyctl_*_$(dpkg --print-architecture).deb      # arm64 on a Pi, amd64 on a PC
 ```
 
-That is the whole install. For a Pi that will run unattended at the telescope, follow [Setting up the Pi](pi-setup.md) once (about ten minutes) and finish with `skyctl-check`. It creates the service, starts it and enables it at boot. To get updates through `apt` instead, set up the [apt repository](updating.md#with-the-signed-apt-repository).
+That is the whole install: the package creates the service, starts it and enables it at boot. For a Pi that will run unattended at the telescope, follow [Setting up the Pi](pi-setup.md) once (about ten minutes) and finish with `skyctl-check`. To get updates through `apt` instead, set up the [apt repository](updating.md#with-the-signed-apt-repository).
 
 ## First connection from the phone
 
@@ -26,7 +26,7 @@ A box that was never set up opens a short [setup](first-run.md) first: its name,
 
 1. Join the same Wi-Fi as the Pi.
 2. Open `http://<pi-name>.local/` in the browser (`<pi-name>` is the Pi's host name; the older `http://<pi-name>.local:8080/` works too).
-3. Optional but recommended: set up [a password](phone-setup.md#password) if you want one, and add the page to the Home Screen.
+3. Optional but recommended: set a password and add the page to the Home Screen. The first-run setup offers both; later see [Passwords, devices and who can do what](passwords-and-devices.md) and [Phone setup](phone-setup.md).
 
 !!! warning
     By default there is no password and the server can move your mount. Keep it on a trusted network, or set a password.
@@ -37,7 +37,7 @@ The screen has the live view on top and six tabs along the bottom: **Camera, Foc
 
 Do these once, at home (the site and the storage in [Settings](settings.md), the gear at the top right; the optical setup in the **More** tab, see [More](more.md)):
 
-- **Site and clock** (Settings): enter your latitude and longitude (the page is plain http, so a browser will not share the device's location: see [Phone setup](phone-setup.md)).
+- **Site and clock** (Settings): the first-run setup asks for it. Later, type your latitude and longitude there, or use the location button on a secure address (see [Phone setup](phone-setup.md)).
 - **Optical setup**: enter the telescope's focal length and any Barlow or reducer, and save it as a named setup if you use more than one telescope. Choose what you are imaging (the [profile](profiles.md), on the Camera tab).
 - **Storage** (Settings): choose the USB drive for captures.
 

@@ -12,23 +12,26 @@ The **gear** at the top right of every screen opens Settings: the things that be
 | --- | --- |
 | [Box](#box) | The box's name and mode, how to reach it, its time zone, its number, and the first-run setup. |
 | [Security](#security) | The password, the devices that have access, Add a device (a code or a QR code), tokens for scripts and the security log. |
-| [Alerts](#alerts) | An alert on your phone (through the free ntfy app) when a run needs you: one at once and one more after 10 minutes, nothing after that. |
 | [Wi-Fi](#wi-fi) | The network the box joins, its own hotspot, the country, and the Keep or Go back window that undoes a change by itself. |
-| [Remote access](#remote) | Reaching the box from away with Tailscale: install, sign in, the secure address, who comes in, sharing it with a friend. |
+| [Remote access](#remote-access) | Reaching the box from away with Tailscale: install, sign in, the secure address, who comes in, sharing it with a friend. |
+| [Alerts](#alerts) | An alert on your phone (through the free ntfy app) when a run needs you: one at once and one more after 10 minutes, nothing after that. |
 | [Secure address](#secure-address) | A trusted https name for the box on your own network: it makes Safari on an iPhone or iPad fast and encrypts the password. |
 | [Language](#language) | The language of the page, on this phone. |
 | [Site and clock](#site-and-clock) | Your latitude and longitude, and whether the clock is synchronised. |
+| [Sky](#sky) | The star density of the map, slow mode for Safari on plain http, and the credits of the sky data. |
 | [Storage](#storage) | Where recordings go, free space, Eject drive. |
 | [Power and computer](#power-and-computer) | Only where the machine has a battery, a Pi supply reading or can sleep. |
 | [Advanced](#advanced) | The RAM buffer and what happens at startup. |
 | [Help and records](#help-and-records) | Send diagnostics, the session log, folder names, the version and acknowledgements, and tips for this phone. |
+
+The sections are listed in three groups: **Box and access** (Box to Language), **Place and computer** (Site and clock to Advanced) and **Help**.
 
 ## Box
 
 Everything the [first-run setup](first-run.md) asked, and a little more.
 
 - **Name**: the name shows on every phone and in the header. Type a new one (1 to 40 characters) and press *Save*; *Discard what you typed* puts the old one back. Renaming works during a recording.
-- **Mode**: *Solar and planetary*. *Deep sky* is listed but greyed, with its reason (*Not supported yet*). *Deep sky* is available when the box offers it; you can change the mode later here, and a change is refused while a recording runs.
+- **Mode**: *Solar and planetary*. *Deep sky* is listed; on a box that does not offer it yet it is greyed with its reason (*Not supported yet*). A change of mode is refused while a recording runs.
 - **How to reach this box**: by name (`http://<name>.local/`), by address, and the box number. If the name does not open on a phone (some Android phones and some networks do not resolve `.local`), use the address. *Network name* changes the name phones find the box at; the page then reloads at the new name. It is greyed while a recording runs, with its reason.
 - **Time zone and clock**: the zone the box names its files in and whether the clock is synchronised to a time server. When this phone is in another zone, *Use this phone's time zone* sets the box's (greyed while a recording runs); when the clock is not synchronised and differs from the phone's by more than 2 seconds, *Set it from this phone* sets it.
 - **This box**: the box number (the same on every phone, it never changes) and the version.
@@ -37,8 +40,6 @@ Everything the [first-run setup](first-run.md) asked, and a little more.
 ## Security
 
 Set or change the password, see which devices have access and sign one out, add a phone with a six-digit code or a QR code, make tokens for scripts, and read the security log. There are two roles: an **Admin** (the password) and a **Device** (an added phone or a token), and only an Admin can change anything here; a device sees the controls greyed with the reason. While the box has no password a chip on the picture, the dot on the gear and a status-bar advice say so. Everything is explained in [Passwords, devices and who can do what](passwords-and-devices.md).
-
-<a id="remote"></a>
 
 ## Wi-Fi
 
@@ -86,7 +87,11 @@ It is its own section because it is the one setting here that belongs to **this 
 
 Type your latitude and longitude in degrees, east positive (a site west of Greenwich has a negative longitude), and save. It stays on the Pi and is used by **Go to Sun**. The section also shows whether the Pi's clock is synchronised to a time server, which Go to Sun needs.
 
-*Use this device's location* works only on a secure page (browsers share a location only with HTTPS), and SkyCtl serves plain `http://`, so the button is not offered: type the latitude and longitude, and a line says so (see [Phone setup](phone-setup.md)). The [remote address](remote-access.md) over Tailscale is a secure page, and the button works there.
+*Use this device's location* works only on a secure page (browsers share a location only with HTTPS), so on the plain `http://` address the button is not offered and a line says so: type the latitude and longitude (see [Phone setup](phone-setup.md)). On the [Secure address](secure-address.md) and on the [Tailscale address](remote-access.md) the button is there.
+
+## Sky
+
+The star density of the map, **Slow mode** (for Safari on a plain `http://` address) and the credits of the sky data. See [The sky](sky.md#star-density).
 
 ## Storage
 
@@ -138,5 +143,3 @@ An opt-in log of what the tracker and guider saw, plus small frames. Useful when
 There is no Updates section: SkyCtl does not update itself. The installed version is shown at the right of the status bar at the bottom of every screen. See [Updating](updating.md).
 
 The block **Version and acknowledgements** shows the version and the **acknowledgements**. Today there are two: *ToupTek SDK (libtoupcam), version 60.33015.20261024, (c) ToupTek, used to drive ToupTek and compatible cameras.* ToupTek's library ships in the package; ToupTek asked for this acknowledgement and for the version, and the version shown is the one of the library actually loaded (the packaged one before it is loaded). The licences and notices of the libraries in the package are in `/usr/share/doc/skyctl/` on the computer. The second is *QHY SDK (libqhyccd), version 26.07.28, (c) QHYCCD, used to drive QHY cameras (not yet tried on a real QHY camera).* QHY's SDK has no licence text; its library and firmware ship in the package anyway ([Hardware](../reference/hardware.md#qhy-cameras)), and the same line names the version of the library actually loaded.
-
-A **Secure address** section (Admin only) gives the box a trusted `https://` name for the phone; see [The Secure address](secure-address.md).

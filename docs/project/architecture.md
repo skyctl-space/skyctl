@@ -3,7 +3,7 @@
 ```
  Browser (React) ──REST──► axum handlers ──Command──►  ENGINE THREAD
      ▲  ▲                                                │ owns:
-     │  └── WebSocket: Status (watch channel) ◄───────────┤  Camera (blocking capture)
+     │  └── WebSocket: Status (watch channel) ◄───────────┤  Camera (own reader thread)
      └───── MJPEG /stream.mjpg ◄── preview thread ◄──────┤  Mount
                           (1-slot, drops frames)         │  Tracker → Guider/Calibrator
                                                          │  Capture job (single / bursts / flats)
@@ -19,15 +19,20 @@ Crates:
 | `skyctl-core` | `Frame`, `Camera`/`CameraDriver`/`Mount` traits, `Vec2`/`Mat2`, `SimSky` |
 | `skyctl-camera` | `simulator` (mono, colour, cooled colour; scenes for the Sun, a flat, the Moon and a planet); `playerone` (feature); `asi` (feature, loads `libASICamera2` at run time) |
 | `skyctl-focuser` | `eaf` (feature `eaf`: ZWO EAF, a HID device, loads `libEAFFocuser` at run time), `gemini` (serial, the Gemini Astro focuser: the MyFocuserPro2 protocol), `simulator` (blurs the simulated camera away from its best position, 4300 steps); see [ADR 0025](../adr/0025-focuser-and-the-focus-tab.md) |
+| `skyctl-filterwheel` | filter wheel drivers (ZWO EFW, Player One, QHY CFW3 over USB) behind `FilterWheelDriver` / `FilterWheel`; a simulator |
+| `skyctl-cover` | flat cover drivers (a motorised cap, with or without a flat light) behind `FlatCoverDriver` / `FlatCover`; a simulator |
 | `skyctl-rotator` | `caa` (feature `caa`: ZWO CAA camera rotator, a HID device, loads `libCAA` at run time), `simulator` (90 degrees a second; an unlisted second one and one that can be unplugged, for the tests) |
 | `skyctl-mount` | `zwo` (serial and Bluetooth, feature `ble`), `ioptron` (serial), `onstep` (serial; OnStep controllers such as the ML Astro SAL), `skywatcher` (serial: Sky-Watcher motor controllers), `simulator`; `detect` asks a serial port which of them answers |
+| `skyctl-sky` | sky maths for the planetarium: apparent place, alt/az, rise, transit and set, twilight, the dark window, separation; pure, no I/O |
+| `skyctl-access` | who may use the box: the password, sessions, tokens, pairing, rate limits, reset and the audit log (ADRs 0064 to 0067); no HTTP, no engine |
+| `skyctl-wifi-helper` | the root helper that changes the box's Wi-Fi through NetworkManager, with confirm or revert (ADR 0081) |
 | `skyctl-tracking` | `Tracker` (disc, limb, anchor), `Calibrator`, `Guider` — pure, time-injected |
 | `skyctl-ring` | the shared frame ring: one producer, any number of consumers, in memory that another process can map (ADR 0019); `ipc` passes its descriptor over a unix socket |
 | `skyctl-capture` | `FrameSink` (the frame ring and a writer thread that is one consumer of it: SER/PNG/FITS, FAT32 rollover, wait or drop when full, deferred bursts), `SerWriter`, `write_png`, flats logic — pure, tested |
 | `skyctl-stack` | the stacker; `serve` takes bursts from the recorder's ring over `stack.sock`, `watch` stacks finished recordings from disk |
 | `skyctl-server` | `engine` (state machine; after each burst it hands the burst to the stacker through `stackbridge` and decides what is written), `api` (axum), `stack_api` and `browse` (stacker settings, the file manager's listing and tar download), `preview` (JPEG thread, auto-stretch), `storage` (drive selection and safety, the internal-disk reserve), `setups` (named optical setups), `sitetime` (the mount's own site and clock against the Pi's), `config` (settings file), `status` |
 
-The engine loop: *apply commands → capture one frame → (at ~10 Hz) statistics, Sun location, tracker, guider/calibrator → preview (throttled) → capture job (the frame is moved into the RAM buffer) → throttled status publish*.
+The engine loop: *apply commands → take the newest frame from the camera thread → (at ~10 Hz) statistics, Sun location, tracker, guider/calibrator → preview (throttled) → capture job (the frame is moved into the RAM buffer) → throttled status publish*.
 Anything that needs the hardware goes through the engine, so there is exactly one place where camera, mount and jobs interact.
 Rationale and alternatives: [ADR 0004](../adr/0004-engine-actor-and-transport.md), [ADR 0005](../adr/0005-hardware-abstraction.md), [ADR 0012](../adr/0012-burst-capture-and-ram-buffer.md).
 

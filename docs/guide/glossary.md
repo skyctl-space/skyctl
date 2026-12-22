@@ -98,7 +98,7 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 :   The telescope's focal length in millimetres, with any Barlow or reducer. It sets how large things appear.
 
 **Focus assist**
-:   A switch on the deep-sky Monitor that puts the HFR and the number of stars of the last finished frame on the picture, with a short trend of the last 20 frames. It takes no extra exposure. It is not the Sun and Moon focus assist of the solar screen, which measures surface texture and is no use on stars.
+:   On the Focus tab: a sharpness score of the Sun's surface detail (or of a planet's edge and bands) with its history, to focus by. On the deep-sky Monitor the same name is a switch that shows the star size (HFR) and star count of the last frame, with a short trend of the last 20 frames; that one is for stars.
 
 **Frames per second**
 :   How many pictures the camera delivers each second. A smaller region or a shorter exposure raises it.
@@ -149,7 +149,7 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 :   Recording thousands of frames and keeping only the sharpest few percent, which the seeing happened to hold still. They are aligned and added together.
 
 **Map only**
-:   On the deep-sky Sequence screen, hides the column beside the map so the map takes the whole width. Run state stays as a thin bar at the foot with its sentence, Stop motion and Pause run. It never opens or closes by itself. Show plan brings the column back.
+:   A deep-sky screen option that hides the column beside the map so the map takes the whole width. No screen offers it at the moment (Sequence has no map), so there is no button to look for.
 
 **Master (dark or flat)**
 :   A dark or flat kept as one float FITS file, made from the frames of a calibration run; the frames themselves are then deleted. Each camera keeps its own library of masters, and each master says whether it fits the camera now.

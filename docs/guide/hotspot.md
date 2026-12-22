@@ -15,15 +15,15 @@ Every change is a draft until **Apply**. Apply first says what will change and *
 !!! note "Status"
     The page is tested on the Wi-Fi simulator and in a desktop browser. It has not been tried on a real Pi and a real phone yet.
 
+On the iPhone: Settings > Wi-Fi > join the hotspot by the name set above (the page's own example is *SkyCtl-Aleph1*), then open `http://10.42.0.1` (or `http://10.42.0.1:8080`). `http://<pi-name>.local` usually works too.
+
 ## The older command, `skyctl-hotspot`, is gone
 
-Up to release 0.30 the package had a command, `skyctl-hotspot`, for the same purpose. Release 0.31 removes it: the Settings page above does what it did (the hotspot's name and password, switching it on for a time and back by itself, status) and more. Installing 0.31 over an older version removes the command by itself; nothing else on the box changes, and a hotspot that was on stays as it is.
+Up to release 0.30 the package had a command, `skyctl-hotspot`, for the same purpose. The release after 0.30 removes it: the Settings page above does what it did (the hotspot's name and password, switching it on for a time and back by itself, status) and more. Installing that release over an older version removes the command by itself; nothing else on the box changes, and a hotspot that was on stays as it is.
 
 - A hotspot profile that the old command made is found by the Settings page, which offers to take it over (its name and password stay, so your phone still knows it).
 - Using a second, USB Wi-Fi radio for the hotspot is not supported (the hotspot and a connection to a base station at once work on a Raspberry Pi's built-in radio only).
 - The scripts that called `sudo skyctl-hotspot ...` must be changed to use Settings, Wi-Fi.
-
-On the iPhone: Settings > Wi-Fi > join *SkyCtl*, then open `http://10.42.0.1` (or `http://10.42.0.1:8080`). `http://<pi-name>.local` usually works too.
 
 ## Limits
 
