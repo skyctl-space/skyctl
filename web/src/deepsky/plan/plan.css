@@ -99,3 +99,7 @@
 /* U7: the row of the target in hand, and a row the run protects */
 .plan-imaging { margin-left: 6px; padding: 1px 6px; border-radius: 8px; font-size: 0.85em; border: 1px solid currentColor; }
 .plan-row[data-locked] .plan-name { opacity: 0.8; }
+
+/* the legend of the altitude curve is behind an (i), not a paragraph under every curve */
+.plan-curve-legend summary { cursor: pointer; min-height: var(--hit); display: inline-flex; align-items: center; }
+.plan-curve-legend p { margin: 0; }

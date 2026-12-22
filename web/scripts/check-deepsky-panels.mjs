@@ -23,6 +23,13 @@ for (const id of registered) {
   else if (!STATUS.slice(1).includes(status)) problems.push(`${id}: a registered panel's status is one of ${STATUS.slice(1).join(', ')}, not "${status}"`)
 }
 for (const [id, status] of listed) if (!registered.includes(id) && status !== 'not started') problems.push(`${id}: listed as "${status}" and not registered`)
+// the "?" of the header: a built panel (on simulators or on hardware) has its help text, one key each, and the run bar and the Check have theirs
+const en = JSON.parse(readFileSync(join(root, 'web/src/i18n/en.json'), 'utf8'))
+for (const [id, status] of listed) {
+  if (!registered.includes(id) || (status !== 'on simulators' && status !== 'on hardware')) continue
+  if (!en[`help.panel.${id.slice(3)}`]) problems.push(`${id}: built, and no help text help.panel.${id.slice(3)} in en.json (the "?" of the header)`)
+}
+for (const k of ['runbar', 'check']) if (!en[`help.panel.${k}`]) problems.push(`help.panel.${k} is missing from en.json`)
 if (problems.length) {
   console.error(problems.join('\n'))
   process.exit(1)

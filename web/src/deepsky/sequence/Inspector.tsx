@@ -16,13 +16,13 @@ import { goTo } from '../../shell/route'
 import { setSelection } from '../../shell/selection'
 import { useCard } from '../../sky/skyCard'
 import { Curve } from '../plan/TargetCard'
-import { checkIssues, checkTarget, editPlan, runLockedWhy, startPlans, undoRunEdit, useCheck, useObject, usePlans, type CheckDoc, type PlanDoc, type PlanTargetDoc, type Problem } from '../plan/api'
+import { checkIssues, checkTarget, edits, editPlan, restore, runLockedWhy, startPlans, undoRunEdit, useCheck, useObject, usePlans, type CheckDoc, type PlanDoc, type PlanTargetDoc, type Problem } from '../plan/api'
 import { PickMap } from '../PickMap'
 import { Conflict, Issues, lockWhy } from '../plan/PlanTargets'
 import { useRunSync } from '../plan/run'
 import { advancedFields, allNightFields, clockOf, specOf, type Field as FieldSpec, type Spec } from './inspect'
 import { PRESETS, presetBlocks, presetMissing, type PresetId } from './presets'
-import { findNode, nodeLine, selectedNode, targetOfNode, treeOf, triggerLine, useTreeView, type TreeNode } from './model'
+import { findNode, nodeLine, selectNode, selectedNode, targetOfNode, treeOf, triggerLine, useTreeView, type TreeNode } from './model'
 import './sequence.css'
 
 /**
@@ -102,8 +102,48 @@ function Presets({ status, target, off, onEdit }: { status: Status | null; targe
   )
 }
 
+/** The target's place in the plan, edited here and nowhere else (the rows and cards only select): on or off, earlier or later, its note and sky angle, and Remove (which the Inspector can undo). */
+function InPlanEdit({ doc, target, off, onRemoved, onProblem }: { doc: PlanDoc; target: PlanTargetDoc; off: boolean; onRemoved: (before: PlanDoc, name: string) => void; onProblem: (p: Problem | null) => void }) {
+  const p = usePlans()
+  const list = doc.form.targets
+  const n = list.findIndex((x) => x.id === target.id)
+  const prevLocked = n > 0 && !!runLockedWhy(list[n - 1], p)
+  const save = async (f: ReturnType<(typeof edits)['note']>, removed = false) => {
+    onProblem(null)
+    const r = await editPlan(f)
+    if (!r.ok) { onProblem(r.problem); return }
+    if (removed) { if (!p.running) onRemoved(r.before, target.object.name); setSelection('plan', null); selectNode(null) }
+  }
+  const angle = target.framing?.angle_deg ?? null
+  const setAngle = (v: number | null) => void save(edits.angle(target.id, v === null ? null : ((Math.round(v * 10) / 10) % 360 + 360) % 360))
+  const timed = list.some((x) => x.start?.rule === 'at_time')
+  return (
+    <div className="plan-in" data-testid="insp-in-plan">
+      <Switch label={t('seq.insp.target_on')} checked={target.enabled !== false} disabled={off} onChange={(on) => void save(edits.enable(target.id, on))} />
+      <div className="btnrow">
+        <button type="button" data-testid="plan-up" disabled={off || n <= 0 || prevLocked} onClick={() => void save(edits.move(target.id, -1))}>{t('plan.row.up')}</button>
+        <button type="button" data-testid="plan-down" disabled={off || n < 0 || n >= list.length - 1} onClick={() => void save(edits.move(target.id, 1))}>{t('plan.row.down')}</button>
+        <button type="button" data-testid="plan-sort" disabled={off || !timed} onClick={() => void save(edits.sortByStart())}>{t('plan.row.sort')}</button>
+      </div>
+      <label className="plan-note">
+        <span>{t('plan.card.note')}</span>
+        <input key={`${target.id}-${target.note ?? ''}`} type="text" maxLength={200} defaultValue={target.note ?? ''} disabled={off} data-testid="plan-card-note"
+          onBlur={(e) => { if (e.currentTarget.value !== (target.note ?? '')) void save(edits.note(target.id, e.currentTarget.value)) }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />
+      </label>
+      <div className="plan-angle" role="group" aria-label={t('plan.card.angle')}>
+        <span>{t('plan.card.angle')}</span>
+        <button type="button" aria-label={t('plan.card.angle_less')} disabled={off} data-testid="plan-angle-less" onClick={() => setAngle((angle ?? 0) - 1)}>{'\u2212'}</button>
+        <input key={`${target.id}-${angle ?? ''}`} type="text" inputMode="decimal" size={6} defaultValue={angle ?? ''} placeholder={t('plan.card.angle_none')} disabled={off} data-testid="plan-card-angle"
+          onBlur={(e) => { const s = e.currentTarget.value.trim(); if (s === '') { if (angle !== null) setAngle(null); return } const v = Number(s.replace(',', '.')); if (Number.isFinite(v) && v !== angle) setAngle(v) }} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />
+        <button type="button" aria-label={t('plan.card.angle_more')} disabled={off} data-testid="plan-angle-more" onClick={() => setAngle((angle ?? 0) + 1)}>{'+'}</button>
+      </div>
+      <div className="btnrow"><button type="button" data-testid="plan-remove" disabled={off} onClick={() => void save(edits.remove(target.id), true)}>{t('plan.card.remove')}</button></div>
+    </div>
+  )
+}
+
 /** A target's Inspector: tonight's curve, a preset, the exposure table, the start and the end; everything else is behind ONE Advanced fold whose closed line says what is inside. */
-function TargetBody({ c, doc, target, off, check, onProblem }: { c: PanelCtx; doc: PlanDoc; target: PlanTargetDoc; off: boolean; check: CheckDoc | null; onProblem: (p: Problem | null) => void }) {
+function TargetBody({ c, doc, target, off, check, onProblem, onRemoved }: { c: PanelCtx; doc: PlanDoc; target: PlanTargetDoc; off: boolean; check: CheckDoc | null; onProblem: (p: Problem | null) => void; onRemoved: (before: PlanDoc, name: string) => void }) {
   const status = c.status
   const card = useCard(target.object.id)
   const [mode] = useExposureMode()
@@ -128,6 +168,7 @@ function TargetBody({ c, doc, target, off, check, onProblem }: { c: PanelCtx; do
       <Presets status={status} target={target} off={off} onEdit={onEdit} />
       <Blocks status={status} core={core} locked={off} idle />
       <StartEnd core={core} off={off} />
+      <InPlanEdit doc={doc} target={target} off={off} onRemoved={onRemoved} onProblem={onProblem} />
       <details className="seq-advanced" data-testid="insp-advanced">
         <summary>{t('seq.insp.advanced')}<small data-testid="insp-advanced-list">{t('seq.insp.advanced_list')}</small></summary>
         <p className="ds-facts"><Term id="dither" /></p>
@@ -173,14 +214,28 @@ export function Inspector({ c }: { c: PanelCtx }) {
   const check = useCheck(recording)
   const [err, setErr] = useState<Problem | null>(null)
   const [busy, setBusy] = useState(false)
+  const [removed, setRemoved] = useState<{ before: PlanDoc; name: string } | null>(null)
   useEffect(() => { startPlans() }, [])
   useEffect(() => { setErr(null) }, [view.selected])
+  useEffect(() => {
+    if (!removed) return
+    const h = window.setTimeout(() => setRemoved(null), 10_000)
+    return () => window.clearTimeout(h)
+  }, [removed])
   useRunSync(c.status)
   const doc = p.doc
   const tree = treeOf(doc)
   const node = findNode(tree, view.selected ?? selectedNode())
+  const undoRemove = async () => {
+    if (!removed) return
+    setBusy(true)
+    const e = await restore(removed.before)
+    setBusy(false)
+    setRemoved(null); setErr(e)
+  }
+  const removedNote = removed && doc ? <p className="hint-text" role="status" data-testid="plan-removed">{t('plan.removed', { name: removed.name, plan: doc.name })}{' '}<button type="button" data-testid="plan-undo-remove" disabled={busy} onClick={() => void undoRemove()}>{t('plan.undo')}</button></p> : null
   if (!doc) return <p className="hint-text" data-testid="insp-none">{p.loaded ? t('seq.tree.none') : t('seq.tree.loading')}</p>
-  if (!node) return <p className="hint-text" data-testid="insp-choose">{t('seq.insp.choose')}</p>
+  if (!node) return <><p className="hint-text" data-testid="insp-choose">{t('seq.insp.choose')}</p>{removedNote}<ErrorLine error={err && err.kind !== 'stale' ? err.text : null} /></>
   const target = targetOfNode(doc, node.id)
   const spec: Spec | null = specOf(node, doc, target)
   const run = !!p.running
@@ -206,7 +261,7 @@ export function Inspector({ c }: { c: PanelCtx }) {
       <section className="seq-area" aria-label={t('seq.insp.settings')}>
         <h3>{t('seq.insp.settings')}</h3>
         {target
-          ? <TargetBody c={c} doc={doc} target={target} off={off || busy} check={check} onProblem={setErr} />
+          ? <TargetBody c={c} doc={doc} target={target} off={off || busy} check={check} onProblem={setErr} onRemoved={(before, name) => setRemoved({ before, name })} />
           : spec
             ? spec.fields.map((f) => <Control key={`${node.id}-${f.id}`} f={f} doc={doc} status={c.status} off={off || busy} onEdit={(m) => void edit(m)} />)
             : <p className="hint-text" data-testid="insp-no-settings">{t('seq.insp.no_settings')}</p>}
@@ -216,6 +271,7 @@ export function Inspector({ c }: { c: PanelCtx }) {
           <p className="hint-text" role="status" data-testid="insp-run-edited">{t('plan.run.edited')}{' '}
             <button type="button" data-testid="insp-run-undo" disabled={busy} onClick={() => void undo()}>{t('plan.undo')}</button></p>
         )}
+        {removedNote}
         <ErrorLine error={err && err.kind !== 'stale' ? err.text : null} />
       </section>
       <section className="seq-area" aria-label={t('seq.insp.why')}>

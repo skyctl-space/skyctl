@@ -1,9 +1,11 @@
-import { ReactNode, useState } from 'react'
+import { ReactNode, useEffect, useState } from 'react'
 import { t } from '../i18n'
 import type { Status } from '../api'
 import { PanelBody, PanelMenu, SummaryBadge } from './PanelFrame'
 import { builtPanels, panelById, runBarSlot } from './registry'
 import { Workspace } from './Workspace'
+import { PanelHelp, startTopic } from './PanelHelp'
+import { trackHelpTopic } from './helpTopics'
 import { Icon } from './icons'
 import { GearIcon } from '../boxsettings/icons'
 import { PHONE_DESTINATIONS, WORKSPACES, goTo, type Route } from './route'
@@ -43,11 +45,15 @@ export function Shell(p: ShellProps) {
   const phone = ctx.size === 'phone'
   const portrait = phone && ctx.orientation === 'portrait'
   const [dest, setDest] = useState<Destination>('glance')
+  // the "?": help for the panel the person was working in (a sheet), never a jump away from the work
+  const [helpAt, setHelpAt] = useState<{ topic: string | null } | null>(null)
+  useEffect(() => { trackHelpTopic() }, [])
+  const place = route.at === 'fleet' ? 'fleet' : ws
   const name = status?.box?.name || t('shell.this_box')
   const locked = status?.access?.mode === 'password'
   const role = locked ? t(`shell.role_${ctx.role}`) : null
   const theme = <button type="button" className="tb-btn" onClick={p.onTheme} aria-label={p.themeLabel}><Icon name="theme" /></button>
-  const help = <button type="button" className="tb-btn" onClick={() => p.onSettings('help')} aria-label={t('shell.help')}><Icon name="help" /></button>
+  const help = <button type="button" className="tb-btn" data-testid="panel-help-open" aria-haspopup="dialog" aria-expanded={!!helpAt} onClick={() => setHelpAt(helpAt ? null : { topic: startTopic(place, phone) })} aria-label={t('shell.help')}><Icon name="help" /></button>
 
   const topbar = (
     <header className="tb" data-slot="topbar">
@@ -93,6 +99,7 @@ export function Shell(p: ShellProps) {
           {PHONE_DESTINATIONS.map((d) => navItem(d, t(`shell.dest_${d}`), dest === d, () => setDest(d)))}
         </nav>
       )}
+      {helpAt && <PanelHelp place={place} topic={helpAt.topic} onTopic={(id) => setHelpAt({ topic: id })} onClose={() => setHelpAt(null)} onGeneral={() => { setHelpAt(null); p.onSettings('help') }} />}
       <div data-slot="overlays">{p.overlays}</div>
     </div>
   )

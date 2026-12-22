@@ -1,5 +1,6 @@
 // The deep-sky panel catalogue: every panel of the design, registered where it belongs. Those without behaviour yet say so and what will be there.
 import { registerPanel, registerRunBar, registerToolbarSlot } from '../shell/registry'
+import { registerHelp } from '../shell/helpTopics'
 import type { PanelSpec, Placement } from '../shell/types'
 import { liveView, runState } from './real'
 import { calibration, cameraExtras, cover, devices, optics } from './devices'
@@ -26,6 +27,18 @@ import { PhoneStatus } from './phone/PhoneStatus'
 type Extra = Partial<Omit<PanelSpec, 'id' | 'title' | 'icon' | 'workspaces' | 'phone'>>
 function panel(id: string, icon: string, workspaces: Placement[], phone: PanelSpec['phone'], extra: Extra = {}) {
   registerPanel({ id: `ds.${id}`, title: `deepsky.p_${id}`, icon, workspaces, phone, minRole: 'controller', data: {}, actions: [], state: () => ({ kind: 'ready' }), render: () => <Soon line={`deepsky.p_${id}_soon`} />, ...extra, unbuilt: !extra.render })
+  // a built panel has its help (`help.panel.<id>`, the "?" of the header) and the manual page it belongs to; one that is not built has none to give
+  if (extra.render) registerHelp({ id: `ds.${id}`, title: `deepsky.p_${id}`, key: `help.panel.${id}`, manual: MANUAL[id] ?? 'deep-sky', ...(id === 'inspector' ? { match: '[data-tab="inspector"]' } : {}) })
+}
+
+/** The manual page (under docs/guide) of each built panel; the ones not named are in deep-sky.md. */
+const SKY = 'deep-sky#the-sky-map-in-plan-and-frame', SEQ = 'deep-sky#the-sequence-workspace', MON = 'deep-sky#the-monitor-and-focus-assist', EQ = 'deep-sky#cooler-filter-names-and-focuser-in-equipment', LOGS = 'deep-sky#logs-and-storage-in-words'
+const MANUAL: Record<string, string> = {
+  live_view: MON, run_state: MON, focus: MON, guiding: 'deep-sky#the-guide-camera', image_history: 'deep-sky#image-history',
+  framing: SKY, tonight: SKY, last_solve: SKY, mount: SKY, rotator: SKY, projects: SKY,
+  sequence_tree: SEQ, inspector: SEQ,
+  devices: EQ, device_inspector: EQ, optics: EQ, polar: EQ, camera_extras: EQ, calibration: 'deep-sky#darks-and-flats-in-equipment', cover: 'deep-sky#darks-and-flats-in-equipment',
+  journal: LOGS, mount_log: LOGS, audit: LOGS, diagnostics: LOGS, storage: LOGS, library: LOGS, viewer: LOGS,
 }
 
 
@@ -99,6 +112,9 @@ export function registerDeepSkyPanels() {
   panel('decision_log', 'logs', [{ workspace: 'sequence', order: 70, defaultDock: { '*': { region: 'right', collapsed: true }, tablet: 'hidden' } }], { kind: 'none', why: 'deepsky.phone_none' })
   panel('fleet', 'scopes', [{ workspace: 'fleet', order: 10, defaultDock: { '*': { region: 'main' } } }], { kind: 'screen', destination: 'scopes', readOnly: true })
   panel('alerts', 'alerts', [{ workspace: 'fleet', order: 20, defaultDock: { '*': { region: 'right' } } }, { workspace: 'monitor', order: 85, defaultDock: { '*': 'hidden' } }], { kind: 'screen', destination: 'alerts', readOnly: true })
+  // the run bar and the Check are not panels; the "?" finds them by where the person touched
+  registerHelp({ id: 'runbar', title: 'help.title.runbar', key: 'help.panel.runbar', manual: SEQ, match: '[data-testid="runbar"]' })
+  registerHelp({ id: 'check', title: 'help.title.check', key: 'help.panel.check', manual: SEQ, match: '.dry-chip, [data-testid="dry-run"]' })
   registerToolbarSlot('plan', PlanBar)
   registerToolbarSlot('sequence', SequenceBar)
   registerRunBar(RunBar)
