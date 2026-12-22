@@ -29,3 +29,4 @@ On the iPhone: Settings > Wi-Fi > join *SkyCtl*, then open `http://10.42.0.1` (o
 
 - 2.4 GHz only for range; no internet for the phone through the hotspot.
 - Needs NetworkManager (Raspberry Pi OS Bookworm and newer) with `dnsmasq-base` (installed by default).
+- The box answers the phone's name lookups for its own [Secure address](secure-address.md) name only, and only while that is turned on; it never gives the phone a route to the internet.

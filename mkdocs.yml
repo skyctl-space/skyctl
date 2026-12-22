@@ -23,6 +23,7 @@ nav:
       - Settings (the gear): guide/settings.md
       - Phone setup (Home Screen app, password): guide/phone-setup.md
       - Passwords, devices and roles: guide/passwords-and-devices.md
+      - The Secure address (https name): guide/secure-address.md
       - Remote access with Tailscale: guide/remote-access.md
       - Field networking: guide/hotspot.md
       - Setting up the Pi: guide/pi-setup.md
