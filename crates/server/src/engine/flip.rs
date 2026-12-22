@@ -434,6 +434,11 @@ impl Engine {
         self.sun.measured_radius = before;
         self.sun.radius_samples.clear();
         self.sun.radius_agree = 0;
+        // a tracker that re-acquired during the search took the radius of the looks (333 px for a disc of 300): it starts again from the disc's own
+        if let (Some(t), Some(opt)) = (self.sun.tracker.as_mut(), self.sun.disc_radius.or(self.sun.expected_radius)) {
+            let p = t.position();
+            if p.radius.is_some_and(|r| (r / opt - 1.0).abs() > 0.05) { t.reseed(p.pos, opt); }
+        }
     }
 
     /// Follows a flip assist: slew, solar tracking back on, then centre the Sun at its pre-flip place.

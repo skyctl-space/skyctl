@@ -178,7 +178,7 @@ impl Engine {
             let need_detect = analyse && self.profile != Profile::Other && (!tracker_on || self.cam.analysis_n % 20 == 0);
             let hint = self.radius_hint();
             let t_loc = self.now();
-            let sun = if need_detect { detect_target(self.profile, &frame, hint, if self.sun.held || self.cam.analysis_n % 10 == 0 { None } else { self.out.status.sun.as_ref() }) } else { None };
+            let sun = if need_detect { detect_target(self.profile, &frame, hint, self.sun.expected_radius, if self.sun.held || self.cam.analysis_n % 10 == 0 { None } else { self.out.status.sun.as_ref() }) } else { None };
             if let Some(l) = sun.as_ref() { self.eclipse.last_detect = Some((self.now(), l.partial, l.radius, false)); }
             if need_detect {
                 self.out.status.perf.locate_ms = ema(self.out.status.perf.locate_ms, t_loc.elapsed().as_secs_f64() * 1000.0);
@@ -202,7 +202,9 @@ impl Engine {
             }
             if analyse {
                 if need_detect {
-                    self.learn_radius(sun.as_ref());
+                    // a picture with no Sun in it gives limb fits of noise: nothing is learned from them, and the ones already kept are dropped
+                    if self.sun.dark_now { self.sun.radius_samples.clear(); }
+                    if Self::may_learn_radius(self.sun.dark_now, sun.as_ref()) { self.learn_radius(sun.as_ref()); }
                 }
                 // ONE model of where the Sun is: the tracker's measurement feeds it while tracking (known radius, robust fit),
                 // the detector otherwise. The Sun outline, the tracking circle, the coronagraph mask and the guider all use it.

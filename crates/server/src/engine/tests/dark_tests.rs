@@ -29,3 +29,17 @@ fn a_dim_part_of_the_moon_is_not_darkness_but_a_real_shadow_still_is() {
     assert!(!picture_is_dark_at(true, 0.30, 0.06, true, moon));
     assert_eq!(crate::status::Profile::SunHa.dark_shares(), (0.25, 0.30));
 }
+
+#[test]
+fn a_dark_picture_or_a_rough_fit_does_not_teach_the_disc_radius() {
+    use crate::engine::Engine;
+    use skyctl_core::Vec2;
+    use skyctl_tracking::tracker::SunLocation;
+    let fit = |r: f64, rms: f64| SunLocation { pos: Vec2::new(500.0, 400.0), radius: r, partial: true, radius_from_optics: Some(false), fit_rms: Some(rms) };
+    // the 2026-12-22 phantoms: no Sun in the picture, a free fit of amplified noise (r 337 to 420, RMS 3.4)
+    assert!(!Engine::may_learn_radius(true, Some(&fit(355.0, 3.4))), "nothing is learned in the dark");
+    assert!(!Engine::may_learn_radius(true, Some(&fit(300.0, 1.0))), "not even a good arc while the picture is dark");
+    assert!(!Engine::may_learn_radius(false, Some(&fit(355.0, 3.4))), "a rough fit is not a limb arc");
+    assert!(Engine::may_learn_radius(false, Some(&fit(299.0, 1.0))), "a real arc still teaches");
+    assert!(Engine::may_learn_radius(false, None));
+}

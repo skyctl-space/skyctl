@@ -59,13 +59,15 @@ pub(super) fn picture_is_dark_at(settled: bool, reference: f64, mean: f64, was_d
 /// scale with a radius of hundreds of pixels), a floor for a planet a few tens of pixels across that the seeing moves by several.
 /// How far the Moon's radius may be from the optics' (a fraction), as for the Sun eclipse's disc (#736).
 pub(super) const MOON_RADIUS_TOLERANCE: f64 = 0.05;
+/// A limb fit worse than this (pixels RMS) is not used to learn the disc radius.
+pub(super) const MAX_LEARN_RMS_PX: f64 = 2.0;
 
-pub(super) fn detect_target(profile: Profile, frame: &Frame, hint: Option<f64>, prev: Option<&SunLocation>) -> Option<SunLocation> {
+pub(super) fn detect_target(profile: Profile, frame: &Frame, hint: Option<f64>, optics: Option<f64>, prev: Option<&SunLocation>) -> Option<SunLocation> {
     match profile {
         Profile::Other => None,
         Profile::Planet => locate_planet(frame, prev.map(|p| (p.pos, p.radius))),
         Profile::Moon => skyctl_tracking::tracker::locate_moon(frame, hint),
-        _ => locate_sun(frame, hint),
+        _ => skyctl_tracking::tracker::locate_sun_with_optics(frame, hint, optics),
     }
 }
 
@@ -114,6 +116,7 @@ impl Engine {
     }
 
     pub(super) fn step_tracking(&mut self, frame: &Frame, now: Instant, detector: Option<SunLocation>, hint: Option<f64>, dark: bool) {
+        let optics_r = self.sun.expected_radius;
         // checked on every frame, whatever the tracker says: it used to be looked at once, when the loss began, and never again
         if matches!(self.guide.state, GuideState::Calibrating(_)) && calibration_blind(self.guide.cal_fed, now) {
             self.end_calibration_lost(now);
@@ -141,7 +144,7 @@ impl Engine {
         if res.is_err() && matches!(self.guide.state, GuideState::Guiding(_)) { self.step_guide(now, GuideInput::Tick); }
         match res {
             Err(_) if settling && !self.sun.lost => {
-                if !anchor && !dark { let d = detector.or_else(|| detect_target(profile, frame, hint, prev.as_ref())); self.feed_sun_model(d, now, dims); }
+                if !anchor && !dark { let d = detector.or_else(|| detect_target(profile, frame, hint, optics_r, prev.as_ref())); self.feed_sun_model(d, now, dims); }
                 else if !anchor { self.feed_sun_model(None, now, dims); }
             }
             Ok(p) => {
@@ -190,7 +193,7 @@ impl Engine {
             }
             Err(e) => {
                 if !anchor && !dark {
-                    let d = detector.or_else(|| detect_target(profile, frame, hint, prev.as_ref()));
+                    let d = detector.or_else(|| detect_target(profile, frame, hint, optics_r, prev.as_ref()));
                     if let Some(est) = self.feed_sun_model(d, now, dims) {
                         if let Some(ts) = self.out.status.tracking.as_mut() { ts.x = est.sun.pos.x; ts.y = est.sun.pos.y; ts.radius = Some(est.sun.radius); }
                         // the model believes a fresh detection: the tracker, which has failed or been held, starts again from it (it used to try again
@@ -294,6 +297,12 @@ impl Engine {
         self.refresh_eclipse_status(now);
         }
         self.step_guide(now, GuideInput::Pos(virt));
+    }
+
+    /// Whether a limb fit may teach the disc radius: not from a dark picture (a frame with no Sun in it still gives "limb" fits of amplified noise, radius
+    /// 340 to 420 px, centre anywhere) and only from a fit that follows its arc closely (a real limb arc: about 1 px RMS, noise: about 3.4 px).
+    pub(super) fn may_learn_radius(dark: bool, s: Option<&SunLocation>) -> bool {
+        !dark && s.is_none_or(|s| s.fit_rms.is_none_or(|r| r < MAX_LEARN_RMS_PX))
     }
 
     /// Tracks the radius measured from partial-disc limb fits that disagree with the optics.
