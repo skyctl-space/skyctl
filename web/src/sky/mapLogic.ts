@@ -98,12 +98,13 @@ export function mountPoint(status: Pick<Status, 'mount'> | null | undefined): { 
  * `/api/sky/setup`), read from the same status: the frame's (binned, region-aware) pixels, the pixel size times the binning, the effective focal length. The angle is
  * the rotator's sky angle, else the last solve's rotation, else 0. `null` while the optics, the camera or its first frame are missing: the map then draws no field.
  */
-export function fieldRect(status: Pick<Status, 'camera' | 'optics' | 'rotator' | 'solve'> | null | undefined): { w: number; h: number; rot: number } | null {
+/** `angle`: a framing being drafted (the Frame tab) draws the field at this sky angle instead of the rotator's or the last solve's. */
+export function fieldRect(status: Pick<Status, 'camera' | 'optics' | 'rotator' | 'solve'> | null | undefined, angle?: number | null): { w: number; h: number; rot: number } | null {
   const cam = status?.camera, f = status?.optics?.effective_focal_mm, px = status?.optics?.pixel_size_um
   if (!cam || !f || !px || !(f > 0) || !(px > 0) || !(cam.width > 0) || !(cam.height > 0)) return null
   const pixelMm = px * Math.max(1, cam.binning ?? 1) / 1000
   const side = (n: number) => 2 * Math.atan(n * pixelMm / 2 / f) * 180 / Math.PI
-  const a = [status?.rotator?.sky_pa_deg, status?.solve?.rotation_deg].find((v) => typeof v === 'number' && Number.isFinite(v)) as number | undefined
+  const a = [angle, status?.rotator?.sky_pa_deg, status?.solve?.rotation_deg].find((v) => typeof v === 'number' && Number.isFinite(v)) as number | undefined
   return { w: side(cam.width), h: side(cam.height), rot: a == null ? 0 : ((a % 360) + 360) % 360 }
 }
 

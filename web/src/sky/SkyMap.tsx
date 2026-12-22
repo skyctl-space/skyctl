@@ -65,7 +65,7 @@ const withField = (l: Record<string, boolean | number | null>, has: boolean) => 
 
 const safe = <T,>(f: () => T): T | undefined => { try { return f() } catch (e) { console.warn('sky map:', (e as Error)?.message ?? e); return undefined } }
 
-export function SkyMap({ status, theme, selectedId, covered, layers, timeOffset, apiRef, onSuggest, onState, onWidth, onFramed, start = 'selected', list }: {
+export function SkyMap({ status, theme, selectedId, covered, layers, timeOffset, apiRef, onSuggest, onState, onWidth, onFramed, start = 'selected', list, fieldAngle }: {
   status: Status | null
   /** the app's theme (`data-theme`) */
   theme: string
@@ -85,6 +85,8 @@ export function SkyMap({ status, theme, selectedId, covered, layers, timeOffset,
   start?: 'selected' | 'framing'
   /** the plan's targets, numbered, with the path (view `plan`) */
   list?: MapList | null
+  /** the sky angle of a framing being drafted: the field is drawn at it (the Frame tab) */
+  fieldAngle?: number | null
 }) {
   const host = useRef<HTMLDivElement>(null)
   const elRef = useRef<SkyViewEl | null>(null)
@@ -306,7 +308,7 @@ export function SkyMap({ status, theme, selectedId, covered, layers, timeOffset,
   }, [state, mp?.ra, mp?.dec]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // the camera's field around the crosshair, from the optics and the frame (never the component's default box)
-  const fr = fieldRect(status)
+  const fr = fieldRect(status, fieldAngle)
   const frKey = fr ? `${fr.w.toFixed(5)},${fr.h.toFixed(5)},${fr.rot.toFixed(2)}` : ''
   useEffect(() => {
     const el = elRef.current

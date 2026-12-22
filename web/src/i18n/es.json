@@ -5942,5 +5942,21 @@
   "srv.error.guide.dither_stars_lost": "el guiador de estrellas perdió sus estrellas: un desplazamiento espera a que las encuentre de nuevo",
   "srv.error.guide.dither_amplitude": "el radio del desplazamiento debe estar entre 1 y 60 segundos de arco",
   "srv.error.guide.dither_settling": "el último desplazamiento aún se estabiliza: nunca se pide uno durante una estabilización",
-  "srv.notice.guide.dither_not_settled": "El desplazamiento {n} no se estabilizó a tiempo: la sesión sigue, y las imágenes siguientes pueden estar un poco desplazadas."
+  "srv.notice.guide.dither_not_settled": "El desplazamiento {n} no se estabilizó a tiempo: la sesión sigue, y las imágenes siguientes pueden estar un poco desplazadas.",
+  "deepsky.rail.frame": "Encuadre",
+  "deepsky.frame.open": "Encuadrar",
+  "deepsky.frame.empty": "Elige un objeto en el mapa o en la búsqueda para encuadrarlo.",
+  "deepsky.frame.no_object": "Este objeto no se puede encuadrar ahora.",
+  "deepsky.frame.optics": "{focal} mm, campo {w}° x {h}°, {scale}″ por píxel",
+  "deepsky.frame.no_optics": "El campo necesita una cámara y la óptica (focal y tamaño de píxel). Defínelas en Equipo.",
+  "deepsky.frame.along": "Según el objeto",
+  "deepsky.frame.along_why": "El catálogo no da una dirección para este objeto.",
+  "deepsky.frame.use_for": "Usar este encuadre para el objetivo {n}",
+  "deepsky.frame.why_same": "El ángulo es el que ya tiene el objetivo.",
+  "deepsky.frame.not_in_plan": "Este objeto no está en el plan. Úsalo como objetivo primero; entonces se guarda su ángulo.",
+  "deepsky.frame.used": "Encuadre guardado para el objetivo {n}.",
+  "deepsky.frame.mosaic_later": "Mosaico: más adelante.",
+  "deepsky.last.none": "Aún no hay resolución. Resolver toma la imagen de la pantalla y dice adónde apunta.",
+  "deepsky.last.when": "Resuelto a las {time} en {seconds} s.",
+  "deepsky.last.angle": "Ángulo {angle}°."
 }

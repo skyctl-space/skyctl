@@ -1,5 +1,6 @@
 import { expect, Page, test } from '@playwright/test'
 import { resetSimulators, stopCapture } from './reset'
+import { openColumn } from './column'
 import { activePlan, cardFor, clearPlans, makeObject, planWithTarget } from './plan-target'
 
 // The explicit target (U1 of docs/project/deep-sky/plan-workspace.md): Use as target and Add to plan on the object's card, the target the Inspector,
@@ -185,7 +186,11 @@ test('Solve shows a line, and Sync asks first and sends nothing until it is conf
   await expect(page.getByTestId('deepsky')).toBeVisible()
   await still(page)
   const f = await form(page)
-  const box = f.getByTestId('ds-solve-sync')
+  // Solve and Sync have one home: the Last solve card of Frame (owner, 2026-12-21); the Inspector has none
+  await expect(f.getByTestId('ds-solve-sync')).toHaveCount(0)
+  await page.getByTestId('ds-nav-frame').click()
+  await openColumn(page)
+  const box = panel(page, 'last_solve').getByTestId('ds-solve-sync')
   await expect(box).toBeVisible()
   // without a solve there is nothing to sync: greyed, with the reason
   await expect(box.getByTestId('ds-sync-ask')).toBeDisabled()
@@ -212,7 +217,9 @@ test('Solve shows a line, and Sync asks first and sends nothing until it is conf
   await page.reload()
   await still(page)
   const f2 = await form(page)
-  const b = f2.getByTestId('ds-solve-sync')
+  await page.getByTestId('ds-nav-frame').click()
+  await openColumn(page)
+  const b = panel(page, 'last_solve').getByTestId('ds-solve-sync')
   await expect(b.getByTestId('ds-solve-result')).toContainText('The picture points at RA')
   await expect(b.getByTestId('ds-solve-result')).toContainText('12.3')
   await b.getByTestId('ds-sync-ask').click()

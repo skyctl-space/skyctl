@@ -68,6 +68,11 @@ for (const ws of ['plan', 'frame'] as const) {
     await open(page, info, ws)
     await expect(page.locator('[data-panel="ds.target_card"]')).toHaveCount(0)
     await pick(page)
+    // Frame opens on its Frame tab (a phone has no Frame tab); the Target tab is one press away
+    if (ws === 'frame' && !info.project.name.includes('phone')) {
+      await expect(page.getByTestId('ds-tab-frame').first()).toHaveAttribute('aria-selected', 'true')
+      await page.getByTestId('ds-tab-target').first().click()
+    }
     const card = page.getByTestId('ds-panelbox').getByTestId('sky-card')
     await expect(card).toContainText('M 31')
     await expect(page.getByTestId('ds-tab-target').first()).toHaveAttribute('aria-selected', 'true')
