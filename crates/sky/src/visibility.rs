@@ -16,15 +16,16 @@ use crate::twilight::{dark_windows, sun_altitude, sun_limit, Interval, SunLimit,
 /// The most points of the altitude curve a caller may ask for.
 pub const MAX_CURVE_POINTS: usize = 97;
 
-/// The start (a local noon, Unix seconds) of the night "tonight" means at `unix`: the night in progress, or the next one when the Sun is up after
-/// the local midnight (the morning) or before the evening (the afternoon).
+/// The start (a local noon, Unix seconds) of the night "tonight" means at `unix`: the night in progress, or the next one once the night is over: after
+/// the local midnight with the Sun above the astronomical limit (-18 degrees: no dark is left, so every target would read "skipped"), and before the
+/// evening (the afternoon). The ended night stays reachable by naming its evening.
 pub fn night_start(site: Site, unix: f64) -> f64 {
     let mut t0 = local_noon(unix, site.lon_east_deg);
     if t0 > unix {
         t0 -= 86400.0;
     }
-    // after the local midnight, with the Sun above the horizon: the night is over, the next one is meant
-    if unix - t0 >= 43200.0 && sun_altitude(site, unix) > SUNRISE_DEG {
+    // after the local midnight, with the Sun above the astronomical limit: the dark of this night is over, the next one is meant
+    if unix - t0 >= 43200.0 && sun_altitude(site, unix) > ASTRONOMICAL_DEG {
         t0 += 86400.0;
     }
     t0

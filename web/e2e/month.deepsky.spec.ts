@@ -115,6 +115,10 @@ test('nights that are over are not offered, and a night of a plan that a run hol
   const past = pop(page).locator('[data-testid=mo-day][disabled]')
   const tonight = (await pop(page).locator('[data-testid=mo-day][data-tonight]').getAttribute('data-date'))!
   for (const d of await past.all()) expect((await d.getAttribute('data-date'))! < tonight).toBe(true)
+  // the night that just ended stays one tap away (Tonight rolls on once no dark is left; the ended night is still reachable)
+  const ended = new Date(Date.parse(`${tonight}T00:00:00Z`) - 86400000).toISOString().slice(0, 10)
+  const endedDay = pop(page).locator(`[data-testid=mo-day][data-date="${ended}"]`)
+  if ((await endedDay.count()) > 0) await expect(endedDay).toBeEnabled()
   // the box says a run holds the plan: the calendar and Tonight say why they are still
   await page.keyboard.press('Escape')
   await page.route(/\/api\/plans$/, async (route) => {
