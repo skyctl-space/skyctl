@@ -7,7 +7,7 @@ const defs: LayerDef[] = ['fov_compass', 'constellation_lines', 'constellation_n
 
 test('the sheet changes nothing, Frame turns the compass on and the constellations off', () => {
   expect(VIEWS.sheet.layers).toEqual({})
-  expect(VIEWS.plan.layers).toEqual({ observation_list: true })
+  expect(VIEWS.plan.layers).toEqual({ observation_list: false })
   expect(VIEWS.frame.layers).toEqual({ fov_compass: true, constellation_lines: false, constellation_names: false })
   const frame = Object.fromEntries(viewDefs('frame', defs).map((d) => [d.id, d.default]))
   expect(frame).toEqual({ fov_compass: true, constellation_lines: false, constellation_names: false, stars: true })
@@ -16,7 +16,7 @@ test('the sheet changes nothing, Frame turns the compass on and the constellatio
 
 test('the person\'s changes lie on top of the view\'s own layers', () => {
   expect(viewLayers('frame', { constellation_lines: true, stars: false })).toEqual({ fov_compass: true, constellation_lines: true, constellation_names: false, stars: false })
-  expect(viewLayers('plan', { stars: false })).toEqual({ observation_list: true, stars: false })
+  expect(viewLayers('plan', { stars: false })).toEqual({ observation_list: false, stars: false })
 })
 
 test('only Plan draws the plan\'s targets on the map', () => {

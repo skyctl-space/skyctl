@@ -391,8 +391,10 @@ test.describe('with the sky drawn', () => {
     await expect(map).toHaveAttribute('data-list', [ids[2], ids[0], ids[1]].join(' '))
     // a tap on a plan target (the map's own suggestion) selects its row and opens the card
     await page.locator('sky-view').evaluate((e, host_id) => e.dispatchEvent(new CustomEvent('sky-tap', { detail: { host_id } })), ids[1])
-    await expect(rows(page).nth(2)).toHaveAttribute('aria-current', 'true')
+    // the tap opens the Target tab; the row is selected too, and shows on the Plan tab
     await expect(panel(page, 'framing').getByTestId('plan-card-position')).toHaveText('Target 3 of 3 in Orion night')
+    await tab(page, 'plan')
+    await expect(rows(page).nth(2)).toHaveAttribute('aria-current', 'true')
     // nothing was sent to the mount
   })
 })
