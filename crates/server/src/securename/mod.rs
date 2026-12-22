@@ -36,7 +36,7 @@ use store::{CertFiles, Persisted, Store};
 
 /// The relay's address (a working name until the relay is deployed: ADR 0085, open question O1). `SKYCTL_SECURE_RELAY_URL` replaces it (a test, a relay
 /// run by hand); only an https address, or an http one on this machine, is ever used.
-pub const DEFAULT_RELAY_URL: &str = "https://relay.box.skyctl.space";
+pub const DEFAULT_RELAY_URL: &str = "https://relay.skyctl.link";
 
 /// When to renew: the remaining life under which a new certificate is ordered. The larger of a third of the certificate's life and 14 days.
 pub fn renew_before_secs(not_before: i64, not_after: i64) -> i64 {

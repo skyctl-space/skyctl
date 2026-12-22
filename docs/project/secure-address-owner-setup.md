@@ -1,46 +1,41 @@
 # Secure address: setup for the owner (runbook, 2026-12-21)
 
-For [ADR 0085](../adr/0085-a-secure-address-a-trusted-https-name-for-the-box-through-a-project-run-dns-relay.md) and [secure-address.md](secure-address.md). Decided 2026-12-21: the box names live under a subdomain of `skyctl.space`, delegated by NS record to a free DNS zone; a serverless function runs the relay. Placeholders only: `<box-zone>` is the subdomain (working name `box.skyctl.space`, to be confirmed), `<ns1>` and `<ns2>` the provider's nameservers. No secret goes in this file or in the repository.
+For [ADR 0085](../adr/0085-a-secure-address-a-trusted-https-name-for-the-box-through-a-project-run-dns-relay.md) (see its addendum of 2026-12-21) and [secure-address.md](secure-address.md). Decided 2026-12-21: the box names live in their own registered domain, `skyctl.link`, registered at Cloudflare and used as its own zone (Cloudflare's free plan refuses a subdomain zone, so there is no delegation and no NS record anywhere). Box names are `<id>.skyctl.link`; the relay Worker is served at `relay.skyctl.link`. `skyctl.space` (the site, the apt repository) is not involved. Placeholders only where you must supply a secret or an id. No secret goes in this file or in the repository.
 
 ## What is unverified (check each, write the result here)
 
-- Namecheap Advanced DNS accepts NS records on a subdomain host. If not: move the domain's nameservers (this affects the site and the apt repository, think first) or use a separate domain.
-- How the provider adds a zone for a delegated subdomain (Cloudflare calls a subdomain zone a partial or subdomain setup and may restrict it to paid plans; unverified for the free tier). If the free tier refuses, name the alternative here before going on.
-- What HSTS `skyctl.space` sends (`includeSubDomains`, `preload`): `curl -sI https://skyctl.space | grep -i strict`. A box's plain-http fallback must keep working on `<box-zone>` names.
+- That `skyctl.link` is still available and its price and renewal at Cloudflare are acceptable.
+- That `.link` is not HSTS-preloaded (it is not on the list as far as is known; `.app`, `.dev`, `.page` are, and were rejected so that the box's plain-http fallback keeps working). Check after the zone answers: `curl -sI https://skyctl.link | grep -i strict` should print nothing.
+- That a Workers custom domain (`relay.skyctl.link`) can be attached on the free plan.
 
-## 1. The DNS provider account
+## 1. The domain and the Cloudflare account
 
-1. Create the account with a mailbox the project controls, turn on two-factor authentication (an authenticator app or a hardware key), and store the recovery codes offline.
-2. Add the zone `<box-zone>` as a zone (the provider's subdomain or partial setup, per its rules). Note the two nameservers it gives: `<ns1>`, `<ns2>`.
-3. Create an API token scoped to **only that zone** with DNS edit rights. Never a global key. Give it an expiry you can live with and a note of where it is stored (the function's secret store only).
+1. The account uses a mailbox the project controls, with two-factor authentication (an authenticator app or a hardware key) and the recovery codes stored offline.
+2. Register `skyctl.link` in that account (Domain Registration). It becomes a zone by itself. Turn auto-renew on and put the renewal date in a calendar.
+3. Note the zone id (the zone's Overview page).
+4. Create an API token scoped to **only that zone** (`skyctl.link`) with "Zone / DNS / Edit". Never a global key. Give it an expiry you can live with and note where it is stored (the Worker's secret store only).
 
-## 2. Deploy (written by slice H1)
+## 2. Deploy the relay
 
-To be filled when H1 lands: the commands, the function's secrets and the rate-limit settings.
+The commands are in [relay/README.md](../../relay/README.md), "Deployment": the KV namespace, the ids in `relay/wrangler.toml`, the `CF_API_TOKEN` secret, `wrangler deploy`, then attach the custom domain `relay.skyctl.link` to the Worker (the commented `[[routes]]` block). The relay refuses to build any name that is not a random box id, so `relay`, `www`, `api`, `mail`, `_psl` and the like can never be taken by a box.
 
-## 3. Delegate at Namecheap
-
-1. Namecheap account first: two-factor on, auto-renew on for `skyctl.space`, review the account's activity and sign-in history (left from 2026-12-14).
-2. Advanced DNS, add two NS records on the host `<subdomain label>` (for `box.skyctl.space`, the host is `box`), values `<ns1>` and `<ns2>`.
-3. Do this **after** the zone exists and answers (step 1), never before.
-
-## 4. Verify
+## 3. Verify
 
 ```sh
-dig NS <box-zone> +short            # shows <ns1> and <ns2>
-dig SOA <box-zone> +short           # answers from the provider
-dig @<ns1> <box-zone> SOA +norecurse
+dig NS skyctl.link +short            # Cloudflare's two nameservers
+curl -s https://relay.skyctl.link/v1/health
+curl -sI https://skyctl.link | grep -i strict   # nothing: not HSTS
 ```
 
-The same checks run periodically (a scheduled job or the relay's health route, ADR 0085 (c)).
+Then one registration from a test box against Let's Encrypt **staging** (slice H2). The same checks run periodically (a scheduled job or the relay's health route).
 
-## 5. Later: the Public Suffix List
+## 4. Later: the Public Suffix List and Let's Encrypt
 
-Publish a `_psl` TXT record under `<box-zone>` as the list's maintainers ask, then open the pull request. The review time is unknown: the launch does not wait for it. Also ask Let's Encrypt for a rate-limit override.
+Publish a `_psl` TXT record on `skyctl.link` as the list's maintainers ask, then open the pull request (a request for the registered domain itself). The review time is unknown: the launch does not wait for it. Also ask Let's Encrypt for a rate-limit override (the 50 certificates per week now belong to this domain alone).
 
 ## What NOT to do
 
-- Never leave a dangling NS record: the NS records are removed before the zone is deleted (remove the NS records at Namecheap, wait, then delete the zone). A zone deleted while the NS records stay is the December hijack's failure class.
-- Never recreate the zone later under a different account; move it with the NS records changed deliberately.
-- Never give the project, an agent or a token your Namecheap login. The token is zone-only.
+- Never delete the zone while any name, box or the relay still points at it, and never let the domain lapse: boxes would lose their names and the zone's names could be taken by whoever registers it next.
+- Never recreate the zone later under a different account; move it deliberately.
+- Never give the project, an agent or a token your Cloudflare or registrar login. The token is zone-only.
 - Never put the token in the repository, a workflow log or an issue.

@@ -197,8 +197,8 @@ mod tests {
 
     #[test]
     fn a_name_must_start_with_the_boxs_own_id() {
-        assert!(valid_name("abcd.box.skyctl.space", "abcd"));
-        assert!(!valid_name("abce.box.skyctl.space", "abcd"));
+        assert!(valid_name("abcd.skyctl.link", "abcd"));
+        assert!(!valid_name("abce.skyctl.link", "abcd"));
         assert!(!valid_name("abcd.", "abcd"));
         assert!(!valid_name("abcd.box_x.example", "abcd"));
         assert!(!valid_name("abcd.localhost", "abcd"));

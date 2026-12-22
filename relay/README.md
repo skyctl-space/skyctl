@@ -15,7 +15,7 @@ box --signed HTTPS--> Worker (src/worker.ts) --> handler (src/handler.ts)
 
 - `DnsProvider` (`src/types.ts`) is the only thing that knows the DNS host. Another host replaces `CloudflareDns` by implementing five methods.
 - `BoxDns` is the only way the handler reaches DNS. It builds every name from the validated id (`<id>.<zone>`, `_acme-challenge.<id>.<zone>`) and re-parses it before each call, so no request can name the apex, `_psl`, NS records, a wildcard or another box.
-- The domain is one constant, `DEFAULT_BOX_ZONE` in `src/config.ts` (placeholder `box.skyctl.space`), overridden by the `BOX_ZONE` variable.
+- The domain is one constant, `DEFAULT_BOX_ZONE` in `src/config.ts` (`skyctl.link`), overridden by the `BOX_ZONE` variable.
 - No dependency at runtime: Web Crypto (Ed25519, SHA-256) and hand-written validators. Dev dependencies: `typescript`, `@types/node` (pinned, lockfile committed). Tests use `node:test` and Node's built-in TypeScript support (Node 22.18 or later).
 
 ## API
@@ -58,19 +58,19 @@ Develop: `cd relay && npm ci && npm run check` (type-check and 34 tests).
 
 Nothing below has been run. Values in angle brackets are yours; no secret goes in the repository.
 
-1. Domain: in Namecheap add NS records for `box` pointing at the nameservers of a new Cloudflare zone for `box.skyctl.space` (the delegated subdomain; ADR 0085, O1). Wait for delegation.
-2. Cloudflare: create the zone `box.skyctl.space`; note its zone id. Create an API token with only "Zone / DNS / Edit" on that one zone.
+1. Domain: register `skyctl.link` at Cloudflare (the registrar and the DNS are then the same account; no Namecheap step, no NS records, `skyctl.space` is not involved). The domain is its own Cloudflare zone; note its zone id.
+2. Cloudflare: create an API token with only "Zone / DNS / Edit" on that one zone (`skyctl.link`).
 3. Create a KV namespace: `npx wrangler@4 kv namespace create RELAY_KV`; put the ids in `wrangler.toml` (the placeholders `REPLACE_WITH_...`).
 4. Secret: `npx wrangler@4 secret put CF_API_TOKEN` (paste the token when asked; it is stored by the platform only).
-5. Deploy: `cd relay && npm ci && npx wrangler@4 deploy`; attach the route or custom domain for the relay (for example `relay.skyctl.space`, not under `box.`).
+5. Deploy: `cd relay && npm ci && npx wrangler@4 deploy`; attach the custom domain `relay.skyctl.link` (a Workers custom domain in the same zone; the commented `[[routes]]` block in `wrangler.toml`). The code reserves `relay`, `www`, `api`, `mail`, `_psl`, `_acme-challenge`, `_dmarc` and every label that is not a random id, so no box can ever take such a name.
 6. Check `GET /v1/health`; set up the delegation monitor on it and on a test name; run one registration from a test box against Let's Encrypt **staging** first (slice H2).
 
 ### Checklist before the first real box
 
-- [ ] The zone answers for `box.skyctl.space` from the public internet
+- [ ] The zone `skyctl.link` answers from the public internet
 - [ ] The token is scoped to that zone only, expiry noted in a calendar
 - [ ] `workers_dev` off, logs/observability off, no Logpush
 - [ ] KV namespace created, `CF_ZONE_ID` and the namespace id filled in
 - [ ] Health monitor and an alert to the person on call (O2)
-- [ ] Public Suffix List decision for `box.skyctl.space` (Let's Encrypt limit of 50 certificates per week per registered domain, ADR 0085)
+- [ ] Public Suffix List request for `skyctl.link` (Let's Encrypt limit of 50 certificates per week per registered domain, ADR 0085)
 - [ ] Privacy text for Settings > Secure address says what is in the section above
