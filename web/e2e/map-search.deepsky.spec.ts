@@ -95,12 +95,13 @@ test('the field, its chips and the Layers button do not overlap, and the page do
   for (const s of sizes) {
     if (s) await page.setViewportSize(s)
     await expect(page.getByTestId('ds-map-search')).toBeVisible()
-    const layers = await box(page.getByTestId('sky-layers-open'))
-    expect(apart(await box(page.getByTestId('ds-search-input')), layers)).toBe(true)
-    for (const c of ['solar', 'recent', 'lists']) expect(apart(await box(page.getByTestId(`ds-chip-${c}`)), layers)).toBe(true)
+    // both boxes are read in one poll: the map lays itself out again after a resize, so a box read first and a box read a moment later can be of two layouts
+    const clear = (a: string, b: string) => expect.poll(async () => apart(await box(page.getByTestId(a)), await box(page.getByTestId(b))), { message: `${a} and ${b} at ${s?.width ?? 'phone'}` }).toBe(true)
+    await clear('ds-search-input', 'sky-layers-open')
+    for (const c of ['solar', 'recent', 'lists']) await clear(`ds-chip-${c}`, 'sky-layers-open')
     await page.getByTestId('ds-chip-solar').click()
+    await clear('ds-search-pop', 'sky-layers-open')
     const pop = await box(page.getByTestId('ds-search-pop'))
-    expect(apart(pop, layers)).toBe(true)
     const map = await box(page.getByTestId('ds-map-plan'))
     expect(pop.x).toBeGreaterThanOrEqual(map.x - 1)
     expect(pop.x + pop.width).toBeLessThanOrEqual(map.x + map.width + 1)

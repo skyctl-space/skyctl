@@ -1,6 +1,7 @@
 import { expect, Page, test } from '@playwright/test'
 import { resetSimulators } from './reset'
 import { overflowing } from './overflow'
+import { showPanel } from './panel-menu'
 
 // The Library, Viewer and Storage panels of the Deep sky screen, on the simulators.
 test.beforeEach(async ({ page }) => {
@@ -34,9 +35,9 @@ test('a recording is found in the library and the viewer says what is in it', as
   // the viewer is the main area and shows the picked file as chips (name, size), the Library is the right column (cohesion mockup 10-review)
   await expect(panel(page, 'viewer').getByTestId('ds-viewer-chips')).toContainText(file)
   await expect(panel(page, 'viewer').getByRole('link', { name: 'Download' })).toBeVisible()
-  // Storage is a collapsed card with a link to Settings > Storage; its controls are one click away
-  const toggle = page.getByTestId('pc-ds.storage')
-  if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
+  // the Library has the drive line with a link to Settings > Storage; Storage's own card (no live summary, so not in the default layout) is one menu item away
+  await expect(panel(page, 'library').getByTestId('ds-drive-settings')).toBeVisible()
+  await showPanel(page, 'storage', 'library')
   await expect(panel(page, 'storage').getByTestId('ds-storage-settings')).toBeVisible()
   await expect(panel(page, 'storage').getByLabel('Save to')).toBeVisible()
   expect((await overflowing(page)).filter((o) => !o.clippedBy)).toEqual([])
@@ -47,8 +48,7 @@ test('Storage on the deep-sky screen counts frames of the current exposure, neve
   await page.request.post('/api/camera/open', { data: { driver: 'simulator', id: 'sim_cooled' } })
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/#/review')
-  const toggle = page.getByTestId('pc-ds.storage')
-  if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
+  await showPanel(page, 'storage', 'library')
   const s = panel(page, 'storage')
   await expect(s.getByTestId('storage-frames-left')).toContainText(/more frames? of .* of exposure/)
   await expect(s).not.toContainText('fps')

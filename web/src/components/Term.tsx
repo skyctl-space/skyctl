@@ -19,6 +19,16 @@ const byId = (id: string): GlossaryEntry | undefined => { const g = (glossaryDat
  */
 export function Term({ id, children }: { id: string; children?: ReactNode }) {
   const e = byId(id)
+  if (!e) return <>{children}</>
+  return <Tip title={e.term} text={e.short} label={tx('term.what_is_term', { term: e.term })}>{children ?? e.term}</Tip>
+}
+
+/** The small i that takes the place of a help line under a control (cohesion design C5, K3): one tap opens the sentence, the card stays quiet. `text` is already in the page's language. */
+export function InfoTip({ title, text }: { title: string; text: string }) {
+  return <Tip title={title} text={text} label={tx('term.what_is_term', { term: title })}>{tx('term.about_card')}</Tip>
+}
+
+function Tip({ title, text, label, children }: { title: string; text: string; label: string; children?: ReactNode }) {
   const [open, setOpen] = useState(false)
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null)
   const button = useRef<HTMLButtonElement>(null)
@@ -48,15 +58,14 @@ export function Term({ id, children }: { id: string; children?: ReactNode }) {
     setPos({ left, top: below ? r.bottom + 4 : Math.max(8, r.top - 4 - h) })
   }, [open])
 
-  if (!e) return <>{children}</>
   return (
     <span className="term">
-      {children ?? e.term}
-      <button ref={button} type="button" className="term-i" aria-label={tx('term.what_is_term', { term: e.term })} aria-expanded={open} onClick={(ev) => { ev.preventDefault(); ev.stopPropagation(); setOpen(!open) }}><span aria-hidden="true">i</span></button>
+      {children}
+      <button ref={button} type="button" className="term-i" aria-label={label} aria-expanded={open} onClick={(ev) => { ev.preventDefault(); ev.stopPropagation(); setOpen(!open) }}><span aria-hidden="true">i</span></button>
       {open && createPortal(
-        <div ref={bubble} className="term-bubble" role="dialog" aria-label={e.term} style={pos ? { top: pos.top, left: pos.left } : { visibility: 'hidden', top: 0, left: 0 }}>
-          <b>{e.term}</b>
-          <p>{marked(e.short)}</p>
+        <div ref={bubble} className="term-bubble" role="dialog" aria-label={title} style={pos ? { top: pos.top, left: pos.left } : { visibility: 'hidden', top: 0, left: 0 }}>
+          <b>{title}</b>
+          <p>{marked(text)}</p>
         </div>,
         document.body,
       )}

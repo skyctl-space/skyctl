@@ -4,6 +4,7 @@ import { api } from '../../api'
 import { AuditLog } from '../../boxsettings/security/SecurityPage'
 import { Diagnostics } from '../../components/Diagnostics'
 import { ErrorLine, Segmented, ToneIcon } from '../../components/ui'
+import { InfoTip } from '../../components/Term'
 import { t } from '../../i18n'
 import type { JournalEvent } from '../../journal'
 import type { PanelCtx, PanelSpec } from '../../shell/types'
@@ -147,7 +148,7 @@ function MountLog() {
   }, [])
   return (
     <>
-      <p className="hint-text">{t('deepsky.logs.mount_hint')}</p>
+      <p className="ds-facts"><InfoTip title={t('deepsky.p_mount_log')} text={t('deepsky.logs.mount_hint')} /></p>
       <p className="hint-text" data-testid="ds-site-mask">
         {site ? t('deepsky.logs.site_shown') : t('deepsky.logs.site_hidden')}{' '}
         <button type="button" className="quiet small" aria-pressed={site} onClick={() => setSite(!site)}>{site ? t('deepsky.logs.hide') : t('deepsky.logs.show')}</button>
