@@ -139,6 +139,11 @@ pub fn seen(night: &Night, node: &str, file: &Option<String>) {
     }
 }
 
+/// The guide error to stamp on the frames of the step that is about to end (`None`: not guiding, nothing is stamped).
+pub fn guide_rms(night: &Night, rms: Option<f64>) {
+    if let Some(l) = lock(&night.log).as_mut() { l.set_guide_rms(rms); }
+}
+
 pub fn node_ended(night: &Night, node: &str, filter: Option<&str>, result: &str) {
     if let Some(l) = lock(&night.log).as_mut() {
         l.node_ended(node, filter, result);

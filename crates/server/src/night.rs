@@ -530,6 +530,11 @@ enum Took {
     Failed(u32, Say),
 }
 
+/// The star guider's rolling RMS in arcseconds, only while it is guiding (not calibrating, not lost): what a frame is stamped with.
+pub fn guide_rms_now(s: &crate::status::Status) -> Option<f64> {
+    s.guide.as_ref().filter(|g| g.state == "guiding").and_then(|g| g.rms_arcsec)
+}
+
 /// One recording of `frames` frames of a step, followed to its end. Looks at the stop, the limits and the meridian every quarter of a second.
 #[allow(clippy::too_many_arguments)]
 async fn take(engine: &Handle, night: &Night, req: &PlanRequest, flat: &Flat, step: &PlanStep, frames: u32, home_when_done: bool, flip_armed: bool) -> Took {
@@ -540,6 +545,7 @@ async fn take(engine: &Handle, night: &Night, req: &PlanRequest, flat: &Flat, st
     let last = engine.status_now().capture.last_file;
     if last != before { crate::nightrun::seen(night, &node, &last); }
     let result = match &took { Took::Failed(..) => "failed", Took::Stopped(_) => "stopped", _ => "done" };
+    crate::nightrun::guide_rms(night, guide_rms_now(&engine.status_now()));
     crate::nightrun::node_ended(night, &node, step.filter.as_deref(), result);
     took
 }

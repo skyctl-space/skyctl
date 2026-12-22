@@ -5807,6 +5807,7 @@
   "deepsky.history.col_stars": "Stars",
   "deepsky.history.col_exposure": "Seconds",
   "deepsky.history.col_temp": "Sensor (°C)",
+  "deepsky.history.col_guide": "Guide RMS (\"\")",
   "deepsky.history.note": "Measured from the frames' files. The guide error is not shown yet.",
   "deepsky.history.summary": "Frame by frame",
   "deepsky.focus_fit": "The curve fitted with {dropped} left out as wild; scatter {rms} px; backlash {backlash} steps taken up.",

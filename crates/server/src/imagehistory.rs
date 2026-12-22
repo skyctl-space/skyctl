@@ -4,8 +4,8 @@
 //!
 //! The records are made when they are asked for, a few at a time on a blocking thread (the engine is never involved), and kept as lines of
 //! `frames.jsonl` in the run's folder, so a frame is measured once and a restart keeps them. A frame whose file cannot be read yet is left out
-//! and counted in `pending`; the page asks again. Nothing here moves a device. The guide error is not a record field yet: the guider's log is
-//! not tied to a frame, so the field is `null` until it is. A hand run (`status.hand_run`, "Start N frames") is a run with a journal too.
+//! and counted in `pending`; the page asks again. Nothing here moves a device. The guide error (`guide_rms_arcsec`) is the star guider's rolling RMS
+//! when the step that took the frame ended, stamped on the journal line; `null` when unguided. A hand run (`status.hand_run`, "Start N frames") is a run with a journal too.
 
 use crate::api::{error_body, AppState};
 use crate::runstore::{read_journal_on, RunStore};
@@ -37,7 +37,7 @@ pub struct Record {
     pub hfr_px: Option<f64>,
     pub fwhm_px: Option<f64>,
     pub stars: u32,
-    /// Not tied to a frame yet.
+    /// The star guider's rolling RMS when the step that took the frame ended (the journal's `guide_rms_arcsec`); None: unguided, or not known.
     pub guide_rms_arcsec: Option<f64>,
 }
 
@@ -70,13 +70,13 @@ fn read_cache(path: &Path) -> Vec<Record> {
     std::fs::read_to_string(path).map(|t| t.lines().filter_map(|l| serde_json::from_str(l).ok()).collect()).unwrap_or_default()
 }
 
-/// What the run's journal counted, in order: `(file, node, filter)`.
-fn counted(entries: &[crate::runstore::Entry]) -> Vec<(String, String, String)> {
+/// What the run's journal counted, in order: `(file, node, filter, guide rms)`.
+fn counted(entries: &[crate::runstore::Entry]) -> Vec<(String, String, String, Option<f64>)> {
     let mut seen = BTreeSet::new();
     entries
         .iter()
         .filter(|e| e.k == "frame_accepted")
-        .filter_map(|e| Some((e.text("file")?.to_string(), e.text("node").unwrap_or("").to_string(), e.text("filter").unwrap_or("").to_string())))
+        .filter_map(|e| Some((e.text("file")?.to_string(), e.text("node").unwrap_or("").to_string(), e.text("filter").unwrap_or("").to_string(), e.fields.get("guide_rms_arcsec").and_then(|v| v.as_f64()))))
         .filter(|f| seen.insert(f.0.clone()))
         .collect()
 }
@@ -86,10 +86,10 @@ pub fn history(run_dir: &Path, data_dir: &Path, entries: &[crate::runstore::Entr
     let cache_path = run_dir.join(CACHE);
     let cached = read_cache(&cache_path);
     let have: BTreeSet<&str> = cached.iter().map(|r| r.file.as_str()).collect();
-    let todo: Vec<(String, String, String)> = counted(entries).into_iter().filter(|f| !have.contains(f.0.as_str())).collect();
+    let todo: Vec<(String, String, String, Option<f64>)> = counted(entries).into_iter().filter(|f| !have.contains(f.0.as_str())).collect();
     let mut fresh: Vec<Record> = Vec::new();
-    for (file, node, filter) in todo.iter().take(limit) {
-        if let Ok(r) = measure_file(&data_dir.join(file), file, node, filter) { fresh.push(r) }
+    for (file, node, filter, rms) in todo.iter().take(limit) {
+        if let Ok(mut r) = measure_file(&data_dir.join(file), file, node, filter) { r.guide_rms_arcsec = *rms; fresh.push(r) }
     }
     if !fresh.is_empty() {
         if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&cache_path) {
@@ -192,6 +192,17 @@ mod tests {
         assert_eq!(pending, 0);
         assert_eq!(all.iter().map(|r| r.file.as_str()).collect::<Vec<_>>(), ["1.fits", "2.fits"]);
         assert!(all[1].hfr_px.unwrap_or(99.0) > all[0].hfr_px.unwrap(), "{all:?}");
+    }
+
+    #[test]
+    fn a_guided_frame_carries_its_guide_rms_and_an_unguided_one_none() {
+        let d = dir("guide");
+        write_frame(&d.join("g.fits"), 0.0, -10.0);
+        write_frame(&d.join("u.fits"), 0.0, -10.0);
+        let mut g = line(1, "g.fits");
+        g.fields.insert("guide_rms_arcsec".into(), Value::from(0.83));
+        let (all, _) = history(&d, &d, &[g, line(2, "u.fits")], 10);
+        assert_eq!((all[0].guide_rms_arcsec, all[1].guide_rms_arcsec), (Some(0.83), None));
     }
 
     #[test]

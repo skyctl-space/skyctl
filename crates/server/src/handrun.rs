@@ -98,6 +98,7 @@ async fn run(st: AppState, frames: Option<u32>, filter: Option<String>) {
         last = now;
     }
     // the frames are on the drive, whole, before their lines
+    log.set_guide_rms(crate::night::guide_rms_now(&st.engine.status_now()));
     log.node_ended("hand", filter.as_deref(), "done");
     *night.hand_run.lock().unwrap_or_else(|e| e.into_inner()) = Some(HandRun { run_id, state: "done", started_unix, ended_unix: Some(crate::night::unix_now()) });
 }

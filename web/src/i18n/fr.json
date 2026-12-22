@@ -5892,6 +5892,7 @@
   "deepsky.history.col_stars": "Étoiles",
   "deepsky.history.col_exposure": "Secondes",
   "deepsky.history.col_temp": "Capteur (°C)",
+  "deepsky.history.col_guide": "RMS guidage (\"\")",
   "deepsky.history.note": "Mesuré sur les fichiers des poses. L’erreur de guidage n’est pas encore affichée.",
   "deepsky.history.summary": "Pose par pose",
   "srv.night.focus_recentre": "La mise au point n’est pas dans le premier balayage : un balayage de plus, centré sur {pos}",
