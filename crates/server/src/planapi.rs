@@ -726,7 +726,9 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn the_check_works_out_the_night_once_the_box_knows_its_place() {
         let r = rig("check-sky");
-        let (_, _, v) = send(&r.app, "POST", "/api/plans", None, json!({ "name": "Night", "night": "2026-12-21" })).await;
+        // tomorrow evening, so that the night is never already over whenever the test runs (a fixed date made it fail once that night had passed)
+        let night = (chrono::Local::now() + chrono::Duration::days(1)).format("%Y-%m-%d").to_string();
+        let (_, _, v) = send(&r.app, "POST", "/api/plans", None, json!({ "name": "Night", "night": night })).await;
         let id = v["id"].as_str().unwrap().to_string();
         let (s, _, v) = send(&r.app, "POST", &format!("/api/plans/{id}/targets"), Some("1"), json!({ "object_id": "dso:NGC 224" })).await;
         assert_eq!(s, StatusCode::OK, "{v}");
@@ -744,7 +746,7 @@ mod tests {
             assert!(t0.elapsed().as_secs_f64() < 30.0 * crate::engine::test_slack(), "never checked: {c}");
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         };
-        assert_eq!(c["night"], json!("2026-12-21"));
+        assert_eq!(c["night"], json!(night));
         let kinds: Vec<&str> = c["timeline"].as_array().unwrap().iter().filter_map(|l| l["kind"].as_str()).collect();
         assert!(kinds.contains(&"start") && kinds.contains(&"end") && kinds.contains(&"finish"), "{kinds:?}");
         let l = &c["timeline"][0];

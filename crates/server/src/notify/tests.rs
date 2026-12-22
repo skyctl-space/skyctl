@@ -198,8 +198,11 @@ fn status_waiting() -> crate::status::Status {
         headline_key: String::new(),
         headline_params: Default::default(),
         checks: vec![],
+        cause_key: String::new(),
+        will_move_keys: vec![],
         will_move: vec![],
         waiting_for: vec![],
+        waiting_for_keys: vec![],
         cooler: None,
         grace_until_unix: None,
     });
