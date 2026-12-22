@@ -16,7 +16,7 @@ const img = JSON.parse(fs.readFileSync(path.join(here, 'img-manifest.json'), 'ut
 const LIVE = new Set((process.env.SITE_LIVE ?? (cfg.live || []).join(',')).split(',').map((x) => x.trim()).filter(Boolean));
 const live = (k, yes, no = '') => (LIVE.has(k) ? yes : no);
 const MANUAL = cfg.projectBase + '/manual/';
-const APT = cfg.projectBase.replace(/^https?:\/\//, ''); // host and path of the apt repository, in the commands
+const APT = (cfg.aptBase || cfg.projectBase).replace(/^https?:\/\//, ''); // host (and path) of the apt repository, in the commands
 const REPO = cfg.repo;
 // The contact form: site.config.json "contact" (service, endpoint, accessKey). The key can also come from SITE_CONTACT_ACCESS_KEY at build time.
 // Two field-name sets are known; a service that is not listed is added here, by name, and in the README.
@@ -52,7 +52,7 @@ echo "deb [signed-by=/usr/share/keyrings/skyctl-archive-keyring.gpg arch=$(dpkg 
 sudo apt update && sudo apt install skyctl`;
 
 const openStep = `<li><div><h3>Open it on your phone</h3><p>On the same Wi-Fi, open ${live('0.26', ic('http://astropi.local/'), ic('http://astropi.local:8080/'))} (your own name in place of astropi${live('0.26', '; if that does not open, add :8080')}). ${live('0.26', 'The first time, a short setup sheet asks you to name the box, check the time and say where you are. ')}No camera plugged in yet? Choose the simulated solar camera in the Camera tab and look around.</p><p>SkyCtl starts without a password. Set one in Settings before you use it on a network that is not yours.</p></div></li>`;
-const aptStep = `<li><div><h3>Install SkyCtl</h3>${cmd(aptLines())}<p>Updating later is the last line again.</p></div></li>`;
+const aptStep = `<li><div><h3>Install SkyCtl</h3>${cmd(aptLines())}<p>Updating later is the last line again. A box set up earlier with a ${ic('skyctl.space')} or ${ic('skyctl-space.github.io')} line keeps working; to use the new address, put the line above in its place.</p></div></li>`;
 const installSection = (hl = 'h3') => `
 <div class="tabs" role="group" aria-label="Choose your computer"><a class="chip" href="#pi" data-tab="pi" aria-current="page">Raspberry Pi</a><a class="chip" href="#linux" data-tab="linux">Linux computer</a></div>
 <div id="pi" data-panel="pi">
