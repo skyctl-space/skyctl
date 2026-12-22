@@ -2400,7 +2400,7 @@
   "srv.error.flip_nothing_asked": "le retournement n'attend aucune réponse",
   "srv.error.flip_nothing_to_answer": "le retournement n'attend pas votre réponse et il n'y a rien à abandonner maintenant",
   "srv.error.remote.https_off": "les certificats HTTPS ne sont pas activés dans votre tailnet : activez-les dans la page DNS de la console d'administration de Tailscale, puis réessayez",
-  "srv.error.secure_address.dns_propagation": "l'enregistrement DNS de l'adresse n'était pas visible à temps ; le boîtier réessaie dans quelques minutes",
+  "srv.error.secure_address.dns_propagation": "l'enregistrement DNS de l'adresse n'était pas visible à temps ; le boîtier réessaie dans quelques minutes",
   "srv.error.secure_address.acme_failed": "l'autorité de certification n'a pas délivré de certificat ; le boîtier réessaie plus tard",
   "srv.error.secure_address.acme_rate_limited": "l'autorité de certification indique que trop de certificats ont été demandés ; le boîtier réessaie plus tard",
   "srv.error.secure_address.clock": "en attente de l'horloge du boîtier : un serveur de temps (internet) doit la régler avant qu'un certificat puisse être demandé",
