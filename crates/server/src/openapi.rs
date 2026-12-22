@@ -169,7 +169,7 @@ pub fn document() -> Value {
             "version": env!("CARGO_PKG_VERSION"),
             "description": "The recorder, mount, tracker and guider of a SkyCtl Pi. JSON over HTTP; errors are 400 {\"error\": \"...\"}. The web page uses only this API. \
                 This is an access-controlled LAN service, not an internet service: set a password (on a plain http page it is not encrypted: use a network you trust) before giving anything outside your network access to it. \
-                Every operation carries a safety tag (`x-safety`, the first of its `tags`): an agent can be allowed `read` and `debug` freely and asked to confirm the rest. \
+                Every operation carries a safety tag (`x-safety`, the first of its `tags`): an agent may call `read`, `debug` and `test` (simulators only) freely and must ask the owner first for `settings`, `session`, `security`, `moves` and `destructive`. \
                 Every operation also names the lowest role that may call it (`x-skyctl-role`: `device` or `admin`) and whether it needs no credential (`x-skyctl-public`). \
                 The state an agent reads most is `GET /api/status` (schema `Status`).",
         },
