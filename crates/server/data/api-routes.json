@@ -523,7 +523,7 @@
   "path": "/api/debug/sim-polar",
   "tag": "test",
   "summary": "Test hook: the simulated mount gets a real polar axis and the simulated plate solve is computed from it.",
-  "description": "Body `{\"alt_error_arcmin\", \"az_error_arcmin\", \"solve_noise_arcsec\"?, \"screw_alt_arcmin\"?, \"screw_az_arcmin\"?, \"latitude_deg\"?, \"longitude_east_deg\"?, \"enabled\"?}` (`alt_error_arcmin` and `az_error_arcmin` are required, the rest default to 0 and the box's site; `enabled: false` removes it). The axis is that many arcminutes on the sky too high and east of the pole `/api/polar/measure` aims at (its refracted pole); the screws are added to it, so changing them while the live loop runs moves the live value. While it is set the simulated mount's position follows an axis slew in real time (and drifts at the sidereal rate with tracking off), and the simulated plate solve answers where the camera looks, so three solves at three positions of the RA axis measure the injected error. Simulated mount and camera only. 409 without a site, 400 when a required value is missing or out of range. Test routes are served only with `SKYCTL_TEST_ROUTES=1`."
+  "description": "Body `{\"alt_error_arcmin\", \"az_error_arcmin\", \"solve_noise_arcsec\"?, \"screw_alt_arcmin\"?, \"screw_az_arcmin\"?, \"latitude_deg\"?, \"longitude_east_deg\"?, \"aim_refracted_pole\"?, \"fail_solves\"?, \"enabled\"?}` (`fail_solves`: the next that many simulated solves find nothing; `alt_error_arcmin` and `az_error_arcmin` are required, the rest default to 0 and the box's site; `enabled: false` removes it). The axis is that many arcminutes on the sky too high and east of the TRUE pole (the pole the run aims at; `aim_refracted_pole: true` measures them from the refracted pole `/api/polar/measure` aims at by default); the screws are added to it, so changing them while the live loop runs moves the live value. While it is set the simulated mount's position follows an axis slew in real time (and drifts at the sidereal rate with tracking off), and the simulated plate solve answers where the camera looks, so three solves at three positions of the RA axis measure the injected error. Simulated mount and camera only. 409 without a site, 400 when a required value is missing or out of range. Test routes are served only with `SKYCTL_TEST_ROUTES=1`."
  },
  {
   "method": "PUT",
@@ -1239,6 +1239,55 @@
   "tag": "read",
   "summary": "Polar alignment: whether the right-ascension axis may be turned from here, and why not.",
   "description": "Body `{direction: \"west\"|\"east\", step_deg?: 30 (20 to 45), tube_side?: \"west\"|\"east\", counterweight_down?: false, limits?: {min_altitude_deg, ha_min_hours, ha_max_hours}, margin_deg?: 5}`. `{ok: true, refusal: null, total_deg, step_deg, direction}` or `{ok: false, refusal {key, params, text}}`. Judges from the status (a connected equatorial mount that is not parked, moving, capturing or guiding, with a known position) and then the whole planned turn, twice `step_deg`, sampled every degree: never toward the meridian (the side from the hour angle, or `tube_side` within 5 degrees of it), near the pole (declination over 75) only with `counterweight_down` and at most 80 degrees, above the lowest altitude and inside the hour angle range of `limits` (widened by `margin_deg`), and at least 15 degrees from the Sun while the Sun is above -1 degree. Keys: `polar.check.*`, `polar.turn.*`. 409 `polar.error.no_site`; 400 `polar.check.bad_direction`, `polar.check.bad_step`. It is arithmetic on the status: it moves nothing, and the turn itself is not built (it needs an engine operation); the person turns the mount by hand or with the pad."
+ },
+ {
+  "method": "POST",
+  "path": "/api/polar/start",
+  "tag": "moves",
+  "summary": "Polar alignment: start the run (three pictures with the right-ascension axis turned between them, the fit, then the live adjustment on the box).",
+  "description": "Body `{mode?: \"box\"|\"hand\" (default box), direction: \"west\"|\"east\", step_deg?: 30 (8 to 60; the whole turn is twice it), tube_side?: \"west\"|\"east\" (within 5 degrees of the meridian), counterweight_down?: false (needed near the pole), margin_deg?: 5, confirm?: false}`. In `box` mode the box turns the mount about its right-ascension axis by an axis move at a slow speed (never a Go to, never a guide pulse) and `confirm: true` says the person was told the direction and the whole turn. It refuses, sending the mount nothing and changing nothing, with a keyed reason (`polar.check.*`, `polar.turn.*`, `polar.error.no_site`): no camera, not in Still mode, no solver, a recording or sequence, guiding, a Go to or flip, the meridian side, the limits of the active optical setup, the Sun. Answers `status.polar`. The run is on the box: closing the page does not stop it. While it is active every other command that moves the mount, takes a picture or solves is refused with `polar.run.busy`; Stop motion and Finish are never refused."
+ },
+ {
+  "method": "POST",
+  "path": "/api/polar/continue",
+  "tag": "moves",
+  "summary": "Polar alignment: go on after Stop motion (the next picture where the mount is), after a failure (the picture again), or, in `hand` mode, \"I turned it\".",
+  "description": "No body. Nothing in a run goes on by itself after a stop or a failure: this, Return and Finish are the only ways out of those states. Refused with `polar.run.not_now` in any other state and `polar.turn.busy` while a stop is still being confirmed. Answers `status.polar`."
+ },
+ {
+  "method": "POST",
+  "path": "/api/polar/return",
+  "tag": "moves",
+  "summary": "Polar alignment: the box turns the axis back to the first picture's place, the way it came.",
+  "description": "Body `{confirm: true}` (names the direction and the angle). By the angle the turns made, not a fixed one. Only in `box` mode and after the measurement, a Stop motion, or while adjusting. Answers `status.polar`."
+ },
+ {
+  "method": "POST",
+  "path": "/api/polar/measure-again",
+  "tag": "moves",
+  "summary": "Polar alignment: three new pictures, back along the arc the last three made; the arc is judged again.",
+  "description": "Body `{confirm: true}`. From the live adjustment or the finished run. Answers `status.polar`."
+ },
+ {
+  "method": "POST",
+  "path": "/api/polar/updates",
+  "tag": "session",
+  "summary": "Polar alignment: pause or resume the live updates of the adjustment.",
+  "description": "Body `{on: true|false}`. Only while adjusting. The updates also stop by themselves after 15 minutes without a change of half an arcminute (`status.polar.live.updates` is `idle_stopped`); `{on: true}` starts them again."
+ },
+ {
+  "method": "POST",
+  "path": "/api/polar/finish",
+  "tag": "session",
+  "summary": "Polar alignment: end the live loop (the last value is kept), or leave a stopped, failed or finished run. Never refused.",
+  "description": "No body. During a turn it is a stop (the run is then stopped and a second Finish leaves it). From the live adjustment the run is `done`; from `done`, `stopped` or `failed` it goes idle and `status.polar` disappears. Without a run it does nothing."
+ },
+ {
+  "method": "POST",
+  "path": "/api/polar/stop",
+  "tag": "session",
+  "summary": "Polar alignment: Stop motion for the run (the turn is stopped and confirmed; a picture being taken is dropped).",
+  "description": "No body. The same stop as `POST /api/mount/stop` when a mount is connected; the run is then `stopped` and does not go on by itself. Never refused."
  },
  {
   "method": "GET",

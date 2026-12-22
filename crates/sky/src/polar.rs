@@ -113,12 +113,18 @@ fn refusal(key: &'static str, at: Option<f64>, value: Option<f64>) -> TurnRefusa
 /// within 5 degrees of it); near the pole only from home and at most 80 degrees; every sampled point above the lowest altitude and inside the hour
 /// angle range; no point within 15 degrees of the Sun while it is up. `margin_deg` widens every limit by the error of the mount's own reading (5
 /// degrees until a measurement exists).
-pub fn check_turn(t: &Turn, limits: &TurnLimits, sun: Option<SunNow>, margin_deg: f64) -> Result<(), TurnRefusal> {
+pub fn check_turn(t: &Turn, limits: &TurnLimits, sun: Option<SunNow>, margin_deg: f64) -> Result<(), TurnRefusal> { check_turn_covered(t, limits, sun, margin_deg, false) }
+
+/// `check_turn` for a turn over ground the run has just been over (a way back along the arc it came by): the rules about the side of the meridian and about
+/// the start near the pole are the rules for NEW ground and are not asked again; the angle, the limits, the horizon and the Sun are (the Sun and the
+/// horizon move).
+pub fn check_turn_covered(t: &Turn, limits: &TurnLimits, sun: Option<SunNow>, margin_deg: f64, covered: bool) -> Result<(), TurnRefusal> {
     if !(t.total_deg.is_finite() && t.total_deg > 0.0 && t.total_deg <= 180.0) { return Err(refusal("polar.turn.bad_angle", None, Some(t.total_deg))); }
     if !(t.ra_hours.is_finite() && t.dec_deg.is_finite() && t.dec_deg.abs() <= 90.0) { return Err(refusal("polar.turn.bad_position", None, None)); }
     let sign = if t.direction == Direction::West { 1.0 } else { -1.0 };
     let ha0 = hour_angle_deg(t.ra_hours, t.at_unix, t.site);
-    if t.dec_deg.abs() > NEAR_POLE_DEG {
+    if covered {
+    } else if t.dec_deg.abs() > NEAR_POLE_DEG {
         if !t.counterweight_down { return Err(refusal("polar.turn.near_pole_not_home", None, Some(t.dec_deg))); }
         if t.total_deg > NEAR_POLE_MAX_TURN_DEG { return Err(refusal("polar.turn.near_pole_too_far", None, Some(NEAR_POLE_MAX_TURN_DEG))); }
     } else {
@@ -160,6 +166,20 @@ mod tests {
     fn turn(ha: f64, dec: f64, dir: Direction, total: f64) -> Turn {
         let (ra, dec) = at_ha(ha, dec);
         Turn { site: SITE, ra_hours: ra, dec_deg: dec, at_unix: T0, direction: dir, total_deg: total, tube_side: None, counterweight_down: false }
+    }
+
+    #[test]
+    fn a_way_back_over_covered_ground_is_not_asked_the_rules_for_new_ground() {
+        // east of the meridian, turning west (toward it): refused as new ground, allowed as the way back; the limits and the Sun are still asked
+        let t = turn(-40.0, 20.0, Direction::West, 20.0);
+        assert_eq!(check_turn(&t, &TurnLimits::default(), None, 0.0).unwrap_err().key, "polar.turn.toward_the_meridian");
+        assert_eq!(check_turn_covered(&t, &TurnLimits::default(), None, 0.0, true), Ok(()));
+        let low = TurnLimits { ha_max_hours: Some(-2.0), ..Default::default() };
+        assert_eq!(check_turn_covered(&t, &low, None, 0.0, true).unwrap_err().key, "polar.turn.hour_angle_limit");
+        // near the pole the way back needs no home (it is where the run came from)
+        let near = turn(-40.0, 88.0, Direction::East, 20.0);
+        assert_eq!(check_turn(&near, &TurnLimits::default(), None, 0.0).unwrap_err().key, "polar.turn.near_pole_not_home");
+        assert_eq!(check_turn_covered(&near, &TurnLimits::default(), None, 0.0, true), Ok(()));
     }
 
     #[test]

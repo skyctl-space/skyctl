@@ -1190,6 +1190,10 @@ pub struct Status {
     pub goto: Option<GotoStatus>,
     pub solver: SolverStatus,
     pub solve: Option<SolveStatus>,
+    /// The polar alignment run (PA-3): its state, the pictures, the turn, the measurement, the live value and the cross-hair, all in keys and numbers. Absent
+    /// while no run exists. The shape is in `docs/reference/api.md`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub polar: Option<serde_json::Value>,
     pub flip: Option<FlipStatus>,
     /// Set while the flip waits for the owner after a framing that was not reached (ADR 0079): how far off and which way, and the seconds left.
     pub flip_ask: Option<FlipAskStatus>,
@@ -1347,6 +1351,7 @@ impl Default for Status {
             optics: OpticsStatus::default(),
             camera: None,
             guide_camera: None,
+            polar: None,
             guide: None,
             sun: None,
             mount: None,

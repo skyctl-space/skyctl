@@ -104,8 +104,9 @@ pub struct AxisFit {
 
 /// Fewer than this many degrees of turn about the axis and the three points are too close together to tell the circle from a straight line.
 pub const MIN_SPREAD_DEG: f64 = 15.0;
-/// A circle smaller than this (the picture within this many degrees of the pole): the axis is not found well.
-pub const MIN_CIRCLE_DEG: f64 = 10.0;
+/// A circle smaller than this (the picture within this many degrees of the mount's axis, D2 of the engine plan: it was 10 before a start near the pole was
+/// allowed; the turn about the axis, not the distance on the sky, is what says how well the axis is found): the axis is not found at all.
+pub const MIN_CIRCLE_DEG: f64 = 0.3;
 /// More scatter than this (arcminutes) and a solve is wrong or the picture moved by itself.
 pub const MAX_RMS_ARCMIN: f64 = 3.0;
 
@@ -153,8 +154,12 @@ pub struct PolarError {
 }
 
 /// The error of the axis `axis` for `site`.
-pub fn error_of(axis: V, site: Site, refraction: bool) -> PolarError {
-    let target = pole_vec(site, refraction);
+pub fn error_of(axis: V, site: Site, refraction: bool) -> PolarError { error_to(axis, site, refraction) }
+
+/// The error of `axis` against the pole, which is the refracted one (raised by the refraction) when `aim_refracted` is set and the TRUE pole otherwise
+/// (the owner's decision of the engine plan, Q7: the mount's tracking model is the sky's, not the refracted one).
+pub fn error_to(axis: V, site: Site, aim_refracted: bool) -> PolarError {
+    let target = pole_vec(site, aim_refracted);
     let (alt, az) = altaz_of(axis);
     let (talt, taz) = altaz_of(target);
     PolarError {
@@ -180,15 +185,19 @@ pub struct Measurement {
 
 /// Finds the axis from the solved pictures, in the order they were taken, and its error. Refuses when the points cannot tell the axis: fewer than three, too
 /// little turn between them, a circle too small (the picture near the pole) or too much scatter (a solve was wrong).
-pub fn measure(fixes: &[Fix], site: Site, refraction: bool) -> Result<Measurement, Refusal> {
+pub fn measure(fixes: &[Fix], site: Site, refraction: bool) -> Result<Measurement, Refusal> { measure_aim(fixes, site, refraction, refraction) }
+
+/// `measure` against the refracted pole (`aim_refracted`) or the true one. The points always carry the refraction when `refraction` is set: the camera
+/// looks along the apparent direction whichever pole the person aims at.
+pub fn measure_aim(fixes: &[Fix], site: Site, refraction: bool, aim_refracted: bool) -> Result<Measurement, Refusal> {
     if fixes.iter().any(|f| !(f.ra_j2000_hours.is_finite() && f.dec_j2000_deg.is_finite() && f.at_unix.is_finite() && f.dec_j2000_deg.abs() <= 90.0)) { return Err(refuse("polar.error.bad_point", &[])); }
     let pts: Vec<V> = fixes.iter().map(|f| apparent_vec(f, site, refraction)).collect();
     let fit = fit_axis(&pts)?;
-    if fit.circle_radius_deg < MIN_CIRCLE_DEG { return Err(refuse("polar.error.too_near_the_pole", &[("degrees", format!("{:.0}", fit.circle_radius_deg)), ("min", format!("{MIN_CIRCLE_DEG:.0}"))])); }
+    if fit.circle_radius_deg < MIN_CIRCLE_DEG { return Err(refuse("polar.error.too_near_the_pole", &[("degrees", format!("{:.2}", fit.circle_radius_deg)), ("min", format!("{MIN_CIRCLE_DEG:.1}"))])); }
     if fit.spread_deg < MIN_SPREAD_DEG { return Err(refuse("polar.error.too_little_turn", &[("degrees", format!("{:.0}", fit.spread_deg)), ("min", format!("{MIN_SPREAD_DEG:.0}"))])); }
     if fit.rms_arcmin > MAX_RMS_ARCMIN { return Err(refuse("polar.error.scatter", &[("arcmin", format!("{:.1}", fit.rms_arcmin)), ("max", format!("{MAX_RMS_ARCMIN:.0}"))])); }
     Ok(Measurement {
-        error: error_of(fit.axis, site, refraction), fit_rms_arcmin: fit.rms_arcmin, circle_radius_deg: fit.circle_radius_deg, spread_deg: fit.spread_deg,
+        error: error_to(fit.axis, site, aim_refracted), fit_rms_arcmin: fit.rms_arcmin, circle_radius_deg: fit.circle_radius_deg, spread_deg: fit.spread_deg,
         points: fixes.len(), reference: *fixes.last().unwrap_or(&fixes[0]), refraction,
     })
 }
@@ -216,6 +225,12 @@ pub struct Adjusted {
 /// small rotation of the whole mount about the vertical and about the east-west line. The two angles are the two unknowns, and the new picture's two
 /// coordinates the two equations (solved by Newton's method).
 pub fn adjust(axis_alt_deg: f64, axis_az_deg: f64, reference: &Fix, now: &Fix, tracking: bool, site: Site, refraction: bool) -> Result<Adjusted, Refusal> {
+    adjust_aim(axis_alt_deg, axis_az_deg, reference, now, tracking, site, refraction, refraction)
+}
+
+/// `adjust` against the refracted pole or the true one (see `measure_aim`).
+#[allow(clippy::too_many_arguments)]
+pub fn adjust_aim(axis_alt_deg: f64, axis_az_deg: f64, reference: &Fix, now: &Fix, tracking: bool, site: Site, refraction: bool, aim_refracted: bool) -> Result<Adjusted, Refusal> {
     let n0 = vec_of(axis_alt_deg, axis_az_deg);
     let p0 = apparent_vec(reference, site, refraction);
     let p1 = apparent_vec(now, site, refraction);
@@ -251,7 +266,7 @@ pub fn adjust(axis_alt_deg: f64, axis_az_deg: f64, reference: &Fix, now: &Fix, t
     let left = angle_deg(p1, turned(predicted, dz, dy)) * 60.0;
     if !left.is_finite() || left > MAX_ADJUST_RESIDUAL_ARCMIN { return Err(refuse("polar.error.no_fit", &[("arcmin", format!("{left:.1}")), ("max", format!("{MAX_ADJUST_RESIDUAL_ARCMIN:.0}"))])); }
     let n1 = unit(turned(n0, dz, dy));
-    Ok(Adjusted { error: error_of(n1, site, refraction), turned_az_arcmin: dz.to_degrees() * 60.0, turned_alt_arcmin: dy.to_degrees() * 60.0 })
+    Ok(Adjusted { error: error_to(n1, site, aim_refracted), turned_az_arcmin: dz.to_degrees() * 60.0, turned_alt_arcmin: dy.to_degrees() * 60.0 })
 }
 
 // ---- where to point ----
@@ -293,8 +308,8 @@ pub const MIN_ALT_DEG: f64 = 25.0;
 pub const MAX_PAST_MERIDIAN_DEG: f64 = 5.0;
 /// The farthest toward the east, degrees of hour angle.
 pub const MAX_EAST_DEG: f64 = -100.0;
-/// The Dec band: within this many degrees of the pole the circle is too small.
-pub const MAX_DEC_DEG: f64 = 70.0;
+/// The Dec band: within `90 - this` degrees of the pole the circle is smaller than `MIN_CIRCLE_DEG` and the axis is not found (D2).
+pub const MAX_DEC_DEG: f64 = 89.7;
 
 fn note(key: &'static str, params: &[(&'static str, String)]) -> PlanNote { PlanNote { key, params: params.iter().cloned().collect() } }
 
@@ -399,10 +414,14 @@ impl Tan {
 /// The turn that takes the axis `(alt, az)` onto the pole it is judged against: about the vertical by `dz` and then about the east-west line by `dy`,
 /// radians, in the order and sense `adjust` uses (a positive `dz` turns the azimuth up, a positive `dy` tips north-pointing things down).
 #[allow(dead_code)]
-pub fn correction_for(axis_alt_deg: f64, axis_az_deg: f64, site: Site, refraction: bool) -> (f64, f64) {
+pub fn correction_for(axis_alt_deg: f64, axis_az_deg: f64, site: Site, refraction: bool) -> (f64, f64) { correction_for_aim(axis_alt_deg, axis_az_deg, site, refraction) }
+
+/// `correction_for` toward the refracted pole (`aim_refracted`) or the true one.
+#[allow(dead_code)]
+pub fn correction_for_aim(axis_alt_deg: f64, axis_az_deg: f64, site: Site, aim_refracted: bool) -> (f64, f64) {
     let (up, east) = ([0.0, 0.0, 1.0], [0.0, 1.0, 0.0]);
     let n = vec_of(axis_alt_deg, axis_az_deg);
-    let (talt, taz) = altaz_of(pole_vec(site, refraction));
+    let (talt, taz) = altaz_of(pole_vec(site, aim_refracted));
     let mut dz = wrap180(taz - axis_az_deg).to_radians();
     let facing = if taz.to_radians().cos() >= 0.0 { 1.0 } else { -1.0 };
     let mut dy = (axis_alt_deg - talt).to_radians() * facing;
@@ -460,7 +479,7 @@ pub fn simulated_fix(reading: (f64, f64), p: &skyctl_mount::simulator::SimPolar,
     let (alt, az) = alt_az(reading.0, reading.1, at_unix, site);
     let ideal = vec_of(alt, az);
     let pole_true = pole_vec(site, false);
-    let pole_aim = pole_vec(site, true);
+    let pole_aim = pole_vec(site, p.aim_refracted_pole);
     let (up, east) = ([0.0, 0.0, 1.0], [0.0, 1.0, 0.0]);
     let (talt, taz) = altaz_of(pole_aim);
     let facing = if taz.to_radians().cos() >= 0.0 { 1.0 } else { -1.0 };
@@ -489,10 +508,32 @@ pub fn simulated_fix(reading: (f64, f64), p: &skyctl_mount::simulator::SimPolar,
     }
 }
 
+/// How many of the next simulated solves find nothing (test hook, `PUT /api/debug/sim-polar` `fail_solves`): each takes one off.
+static SIM_FAIL_SOLVES: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+#[allow(dead_code)]
+pub fn set_sim_fail_solves(n: u32) { SIM_FAIL_SOLVES.store(n, std::sync::atomic::Ordering::SeqCst); }
+/// True when this simulated solve is to fail (and takes one off the count).
+pub fn take_sim_solve_failure() -> bool {
+    SIM_FAIL_SOLVES.fetch_update(std::sync::atomic::Ordering::SeqCst, std::sync::atomic::Ordering::SeqCst, |n| n.checked_sub(1)).is_ok()
+}
+
+/// The plate solution's world coordinate system of a simulated picture, for the cross-hair of the polar run: north up, a plain tangent plane at the picture's
+/// centre. Only while the simulated mount has a polar axis (every other simulated solve has none, as before).
+#[allow(dead_code)]
+pub fn simulated_wcs(centre_j2000: (f64, f64), size: (f64, f64), scale_arcsec_px: Option<f64>) -> Option<crate::platesolve::Wcs> {
+    skyctl_mount::simulator::sim_polar()?;
+    let s = scale_arcsec_px.filter(|s| *s > 0.0).unwrap_or(2.0) / 3600.0;
+    Some(crate::platesolve::Wcs { crval: (centre_j2000.0 * 15.0, centre_j2000.1), crpix: (size.0 / 2.0 + 0.5, size.1 / 2.0 + 0.5), cd: [-s, 0.0, 0.0, s], width: size.0, height: size.1 })
+}
+
 /// The simulated solve's answer in the equinox of date (what `platesolve::sim_sky` returns, which the engine takes back to J2000 with the same precession),
 /// from the simulated mount's reading now; `None` without a simulated polar axis or a reading yet. The noise is a fixed pseudo-random sequence.
 #[allow(dead_code)]
-pub fn simulated_solve_now() -> Option<(f64, f64)> {
+pub fn simulated_solve_now() -> Option<(f64, f64)> { simulated_solve_at(None) }
+
+/// The simulated answer for a picture made at `at` (unix seconds; the middle of its exposure, as the run times it): a loaded test machine answers the
+/// solve seconds after the picture, and the axis error turns the sky's answer by 15 arcseconds a second.
+pub fn simulated_solve_at(at: Option<f64>) -> Option<(f64, f64)> {
     static SEED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0x9E37_79B9_7F4A_7C15);
     let p = skyctl_mount::simulator::sim_polar()?;
     let reading = skyctl_mount::simulator::sim_mount_reading()?;
@@ -501,7 +542,7 @@ pub fn simulated_solve_now() -> Option<(f64, f64)> {
         ((x >> 33) as f64 / (1u64 << 31) as f64 - 0.5) * 2.0
     };
     let noise = (next(), next());
-    let at = crate::skyapi::now_unix();
+    let at = at.unwrap_or_else(crate::skyapi::now_unix);
     let f = simulated_fix(reading, &p, at, noise);
     Some(crate::platesolve::j2000_to_date(f.ra_j2000_hours, f.dec_j2000_deg, at))
 }
@@ -794,8 +835,8 @@ mod tests {
         let axis = axis_with(0.3, 0.3, false);
         assert_eq!(measure(&pictures(axis, aim(), &[0.0, 20.0], false), SITE, false).unwrap_err().key, "polar.error.need_three");
         assert_eq!(measure(&pictures(axis, aim(), &[0.0, 5.0, 10.0], false), SITE, false).unwrap_err().key, "polar.error.too_little_turn");
-        // a picture 5 degrees from the axis: the circle is tiny
-        let near = rotate(axis, unit(cross(axis, [1.0, 0.0, 0.0])), 5f64.to_radians());
+        // a picture 0.1 degree from the axis: the circle is tiny (D2: the limit is 0.3 degree, not 10)
+        let near = rotate(axis, unit(cross(axis, [1.0, 0.0, 0.0])), 0.1f64.to_radians());
         assert_eq!(measure(&pictures(axis, near, &[0.0, 20.0, 40.0], false), SITE, false).unwrap_err().key, "polar.error.too_near_the_pole");
         // one solve that is wrong by a quarter of a degree (three points always fit a circle: the fourth shows it)
         let mut fixes = pictures(axis, aim(), &[0.0, 20.0, 40.0, 60.0], false);
@@ -864,7 +905,7 @@ mod tests {
         let small = plan(SITE, (ra, 30.0), T0, Some(9.4));
         assert!(small.ok && small.warnings[0].key == "polar.plan.field_small", "{small:?}");
         // near the pole, past the meridian, low in the sky
-        assert_eq!(plan(SITE, (ra, 80.0), T0, Some(26.0)).refusal.unwrap().key, "polar.plan.too_near_the_pole");
+        assert_eq!(plan(SITE, (ra, 89.8), T0, Some(26.0)).refusal.unwrap().key, "polar.plan.too_near_the_pole");
         let past = (lst_h - 2.0).rem_euclid(24.0);
         assert_eq!(plan(SITE, (past, 30.0), T0, Some(26.0)).refusal.unwrap().key, "polar.plan.past_the_meridian");
         assert_eq!(plan(SITE, (ra, -40.0), T0, Some(26.0)).refusal.unwrap().key, "polar.plan.too_low");

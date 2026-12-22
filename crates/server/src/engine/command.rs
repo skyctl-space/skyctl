@@ -104,6 +104,15 @@ pub enum Command {
     MountStop,
     /// Internal (PA-2): turn the mount about its right-ascension axis by a planned angle; no route sends it yet (the polar run, PA-3, does).
     PolarTurn(Box<polar::TurnReq>),
+    /// The polar alignment run (PA-3, `engine/polar.rs`): start, continue (after Stop motion, a failure, or "I turned it" by hand), return to the first
+    /// picture, three new pictures, pause or resume the live updates, finish, and Stop motion for the run.
+    PolarStart(Box<polar::RunReq>),
+    PolarContinue,
+    PolarReturn { confirm: bool },
+    PolarMeasureAgain { confirm: bool },
+    PolarUpdates { on: bool },
+    PolarFinish,
+    PolarStop,
     /// Moves the mount to its home (zero) position; the API asks for explicit confirmation.
     MountHome { switched_on_at_home: bool },
     /// Finds the mount's mechanical zero with its homing sensors (iOptron `:MSH#`) and makes it the new zero. Moves the mount.

@@ -17,7 +17,7 @@ const LAT: f64 = 41.0;
 const LON: f64 = -3.0;
 
 fn polar(alt: f64, az: f64) -> SimPolar {
-    SimPolar { alt_error_arcmin: alt, az_error_arcmin: az, latitude_deg: LAT, longitude_east_deg: LON, ..Default::default() }
+    SimPolar { alt_error_arcmin: alt, az_error_arcmin: az, latitude_deg: LAT, longitude_east_deg: LON, aim_refracted_pole: true, ..Default::default() }
 }
 
 /// The mount reads these three positions of the RA axis `step_deg` apart (negative: toward the west, the hour angle grows), a minute apart in time, tracking on.
