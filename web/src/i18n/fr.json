@@ -6093,8 +6093,8 @@
   "deepsky.chip_temp": "{temp} °C",
   "deepsky.history.caption_one": "HFR de la dernière pose",
   "deepsky.history.caption_other": "HFR des {count} dernières poses",
-  "deepsky.run_ready_one": "Rien ne tourne. {plan} est prêt : {count} cible, {frames} poses en tout.",
-  "deepsky.run_ready_other": "Rien ne tourne. {plan} est prêt : {count} cibles, {frames} poses en tout.",
+  "deepsky.run_ready_one": "Rien ne tourne. {plan} est prêt : {count} cible, {frames} poses en tout.",
+  "deepsky.run_ready_other": "Rien ne tourne. {plan} est prêt : {count} cibles, {frames} poses en tout.",
   "deepsky.run_open_sequence": "Ouvrir la Séquence",
   "deepsky.run_row_ends": "Fin",
   "deepsky.review.storage_settings": "Réglages du stockage"
