@@ -14,7 +14,7 @@ use axum::routing::{on, MethodFilter};
 use axum::Router;
 use serde_json::{json, Value};
 use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tower::ServiceExt;
 
@@ -1104,10 +1104,19 @@ async fn a_device_cannot_point_the_capture_folder_at_the_boxs_own_files_or_read_
     // a device may choose a folder of the Pi's own disk, not another one; an admin may choose any that is safe
     let inside = t.dir.join("data").join("chosen");
     assert_eq!(put(("cookie", phone.clone()), inside.display().to_string()).await.status, StatusCode::OK);
-    let elsewhere = t.dir.join("elsewhere");
+    // a folder that is on no drive the page lists: the test's temp folder may itself lie on one (a developer's Mac keeps it on an
+    // external disk under /Volumes, where a device may legitimately choose), so pick the first base that is on none
+    let on_a_listed_drive = |p: &Path| ["/media", "/mnt", "/run/media", "/Volumes"].iter().any(|d| crate::storage::canon_loose(p).starts_with(crate::storage::canon_loose(Path::new(d))));
+    let base = [t.dir.clone(), PathBuf::from("/var/tmp"), PathBuf::from("/tmp"), std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default()]
+        .into_iter()
+        .find(|b| b.is_absolute() && b.is_dir() && !on_a_listed_drive(b))
+        .expect("a folder that is on no listed drive");
+    let elsewhere = base.join(format!("skyctl-elsewhere-{}", skyctl_access::new_id("")));
+    assert!(!on_a_listed_drive(&elsewhere));
     assert_eq!(put(("cookie", phone.clone()), elsewhere.display().to_string()).await.status, StatusCode::FORBIDDEN);
     assert_eq!(put(("authorization", bearer.clone()), "/etc".to_string()).await.status, StatusCode::FORBIDDEN);
     assert_eq!(put(("cookie", admin.clone()), elsewhere.display().to_string()).await.status, StatusCode::OK);
+    if elsewhere.starts_with(&t.dir) { /* removed with the temp folder */ } else { let _ = std::fs::remove_dir_all(&elsewhere); }
     // through a link: the capture folder holds a link to the state folder
     let data = t.acc.store.dir().parent().unwrap().join("data");
     std::fs::create_dir_all(&data).unwrap();
