@@ -101,6 +101,9 @@ pub fn history(run_dir: &Path, data_dir: &Path, entries: &[crate::runstore::Entr
     let pending = todo.len() - fresh.len();
     let mut all = cached;
     all.extend(fresh);
+    // two readers at once (two pages) both measure a new frame and both append it: a frame is listed once, whatever the cache holds
+    let mut once = BTreeSet::new();
+    all.retain(|r| once.insert(r.file.clone()));
     let order: Vec<String> = counted(entries).into_iter().map(|f| f.0).collect();
     all.sort_by_key(|r| order.iter().position(|o| *o == r.file).unwrap_or(usize::MAX));
     (all, pending)
@@ -170,6 +173,16 @@ mod tests {
         assert_eq!(active_run_id(Some("p".into()), Some("h".into())).as_deref(), Some("p"));
         assert_eq!(active_run_id(None, Some("h".into())).as_deref(), Some("h"));
         assert_eq!(active_run_id(None, None), None);
+    }
+
+    #[test]
+    fn a_frame_the_cache_holds_twice_is_listed_once() {
+        let d = dir("twice");
+        write_frame(&d.join("a.fits"), 0.0, -10.0);
+        let one = serde_json::to_string(&measure_file(&d.join("a.fits"), "a.fits", "n", "L").unwrap()).unwrap();
+        std::fs::write(d.join(CACHE), format!("{one}\n{one}\n")).unwrap();
+        let (all, pending) = history(&d, &d, &[line(1, "a.fits")], 8);
+        assert_eq!((all.len(), pending), (1, 0));
     }
 
     #[test]
