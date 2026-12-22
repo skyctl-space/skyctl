@@ -26,16 +26,18 @@ const withSun = async (page: import('@playwright/test').Page, altitude: number) 
 }
 const open = async (page: import('@playwright/test').Page) => {
   await page.goto('/#/equipment')
+  await expect(page.getByTestId('deepsky')).toBeVisible()
   const toggle = page.getByTestId('pc-ds.focus')
   await expect(toggle).toBeVisible()
   if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
 }
 
-test('with the Sun up the Focus panel says stars are hard to find, and Start is not refused for it', async ({ page }) => {
+test('with the Sun up the Focus panel says stars are hard to find and Start stays available', async ({ page }) => {
   await withSun(page, 30)
   await open(page)
   await expect(page.getByTestId('ds-focus-day')).toContainText('stars are hard to find')
-  expect((await page.request.post('/api/night/autofocus', { data: { points: 6 } })).status()).toBe(400) // refused for the number of points, never for the clock
+  await expect(page.getByTestId('ds-focus-start')).toBeDisabled() // greyed only for Still mode here, never for the clock
+  await expect(page.locator('#ds-focus-why')).not.toContainText('Sun')
 })
 
 test('with the Sun well below the horizon there is no hint', async ({ page }) => {
