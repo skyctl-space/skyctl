@@ -13,7 +13,7 @@ import { motionNow } from '../motion'
 import { useCheck, usePlans } from '../plan/api'
 import { PlanStart } from '../plan/PlanStart'
 import { recoveryFor } from '../plan/recovery'
-import { runBarState } from './state'
+import { runBarState, type RunBarState } from './state'
 import { activeRun, endedRun, startWhy, stopPlanRun, useRunSync, waitingLine } from '../plan/run'
 
 export type { RunBarState } from './state'
