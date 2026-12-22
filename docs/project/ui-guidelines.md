@@ -192,6 +192,46 @@ Put it where its step happens, collapsed, with a one-line summary in the `Disclo
 
 A message goes in `messages.ts` with a stable id and a signature; a chip in `chipsFor` (warns about the picture) or `notesFor` (good to know); a tab mark in the `tone()` function of `App.tsx`. Do not add a fourth way to say the same thing: look first whether the status bar already says it.
 
+## Deep-sky UX rules (so small decisions are not needed)
+
+Eight rules for the deep-sky screens, from the second cohesion review of 2026-12-22 (it listed the small choices that no longer agreed). The owner adopted them on 2026-12-22. Before you name a button, a state or a reason, read them; a pull request that breaks one says why.
+
+1. **One verb table.** The run's verbs are *Start the night, Pause, Resume, Skip target, End the night, Abort, Park, Stop motion*. A confirmation repeats the button's verb ("Abort the night?" has **Abort**). Any other start names its object ("Take 10 frames", "Start guiding"). A new verb is added to the table below in the same pull request, or it is not used. Example: Monitor had two orange primaries ("Start the night" and "Save 10 frames"); the second is a plain "Take 10 frames".
+2. **One task, one name.** A task (Autofocus, Polar alignment, Darks and flats, Plate solve) has the same name on its row, its button, its sheet, its help and its messages. Grep before naming. Example: "Autofocus" (Equipment row) was also "Run a focus loop" (Monitor), "Autofocus on stars" (confirmation) and "HFR and autofocus on stars" (card); it is "Autofocus" everywhere.
+3. **State is said once.** The run bar says what the box is doing now; the status bar says only what needs you; cards show numbers and history, never the run sentence; all progress reads one selector of `status.plan_run`, no view counts on its own. Example: "Nothing is running." was said four times on Sequence; it stays on the run bar.
+4. **Greyed = dashed + a reason + the way out.** Every disabled control has its reason written under it, and the reason names a real place (a rail destination, an Equipment row or a Settings section, never "tab"). When the fix is one tap, the reason **is** that button ("Switch to Still"). Dashed means greyed and nothing else. Example: Pause was greyed for a whole plan run with no reason; it says why and what to press.
+5. **One primary per state, one route per job.** While idle the only filled button on a workspace is the run bar's primary. There is one way to add a target ("Add to the night", the same everywhere) and one editor (the Inspector). A second route to the same job needs the owner's yes. Example: five routes added a target (search "+", "Add to plan", "Use as target", "Add from search", "Add target").
+6. **Only what works tonight, in deep-sky words.** Nothing "coming soon" or "later" on screen. No Sun, Video/Still, "ms" or tab names in deep sky. A default (block, filter, profile, rate) is taken from the connected equipment, never from the solar product. Example: every new target defaulted to "L 20 x 120 s", whatever the camera and the filters were.
+7. **Budgets are checks.** At 1180x820: at most 25 controls per workspace, 3 cards per column and 16 Inspector controls before Advanced; the first card's content is visible without scrolling. The Playwright count prints the numbers in every UI pull request, and one over budget says why. Example: a workspace that grows a 26th control drops one or says why.
+8. **Phone = the run bar's rescue set, in the same order, and status.** The same buttons, names and order as the iPad run bar, and no card the current run does not use. Example: Abort is direct on the phone and in More on the iPad; both are the run bar's Abort, in the same place of the order.
+
+### The one-verb table
+
+| Action | The one word | Not |
+|---|---|---|
+| Begin the plan run | **Start the night** | Start the plan, Run |
+| Hold the run | **Pause** / **Resume** | Hold, Continue |
+| Leave the current target | **Skip target** | Next, Skip |
+| End the run, keeping the data | **End the night** | Finish, Stop the plan |
+| End the run now | **Abort** | Cancel the run, Kill |
+| Put the mount away | **Park** | Stow |
+| Stop mount or focuser motion | **Stop motion** | Halt, Stop slew |
+| Focus on stars | **Autofocus** | Run a focus loop, Autofocus on stars, Focus loop |
+| Align the polar axis | **Polar alignment** | Polar align, Polar check |
+| Calibration frames | **Darks and flats** | Calibration run |
+| Find the pointing | **Plate solve** | Solve, Astrometry |
+| Add a target to the plan | **Add to the night** | Add to plan, Use as target, Add from search, Add target |
+| Change a target | **Edit** (opens the Inspector) | Edit in Sequence |
+| A few test frames | **Take N frames** | Save N frames, Test exposure |
+
+### Control budget (25 per workspace)
+
+Counted by the Playwright run at 1180x820 (an iPad in landscape) on a workspace with the plan loaded and nothing running: the buttons, inputs, switches and links a person can reach, not counting the rail, the header and the run bar. The numbers go in the pull request body. The counting needs a browser, so it is not in `web/scripts/check-ui-rules.mjs`, which has to run in a few seconds.
+
+### The checks
+
+`npm run check-ui-rules` (in `web`; `web/scripts/check-ui-rules.mjs`) reads the deep-sky texts of `en.json` and lists where rules 1, 2, 4 and 6 are broken (a verb of the table spelled another way, a second name for a task, "tab" in a reason, "coming soon"). It only **warns**: it exits 0 unless `--strict` is given, and it is not in CI yet. The list as it stands is in [ui-rules-violations.md](ui-rules-violations.md) (`--write` rewrites it). When the list is short, the check goes into CI as a failing one.
+
 ## Before a UI pull request
 
 1. `cd web && npm ci && npm run build` (type-check and production build).

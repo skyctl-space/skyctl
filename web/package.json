@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
+    "check-ui-rules": "node scripts/check-ui-rules.mjs",
     "lint": "eslint src && stylelint \"src/**/*.css\""
   },
   "dependencies": {
