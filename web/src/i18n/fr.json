@@ -5908,5 +5908,6 @@
   "deepsky.focus_recentred": "Le premier balayage a manqué la mise au point d’un côté, un autre a donc été fait vers elle.",
   "deepsky.focus_keep": "Garder cette mise au point pour la configuration",
   "deepsky.focus_keep_why": "Choisissez ou enregistrez d’abord une configuration optique : la mise au point est gardée avec elle.",
-  "deepsky.focus_keep_note": "Le focuseur est déjà sur la réponse. Garder ne fait que mémoriser la position pour la configuration optique, afin d’y revenir."
+  "deepsky.focus_keep_note": "Le focuseur est déjà sur la réponse. Garder ne fait que mémoriser la position pour la configuration optique, afin d’y revenir.",
+  "deepsky.focus_daytime": "Le Soleil est à {altitude}° au-dessus de l’horizon : les étoiles sont difficiles à trouver, un autofocus n’en trouvera donc probablement aucune. Il se lance quand même si vous le démarrez."
 }
