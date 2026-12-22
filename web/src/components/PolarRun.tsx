@@ -5,6 +5,7 @@ import { t, tr } from '../i18n'
 import { PolarBullseye } from './PolarBullseye'
 import { NumberField } from '../deepsky/capture/NumberField'
 import { StillButton } from './StillButton'
+import { formatTime } from '../timeofday'
 
 /** Within this many arcminutes the axis counts as aligned (a few arcminutes is what a measurement from plate solves can tell). */
 export const ALIGNED_ARCMIN = 3
@@ -39,7 +40,7 @@ export function lastLine(r: PolarSavedResult, nowS: number): string {
   if (age < 86400) return t('polarrun.last_hour', { arcmin, count: Math.round(age / 3600) })
   return t('polarrun.last_day', { arcmin, count: Math.round(age / 86400) })
 }
-const whenText = (at: number) => new Date(at * 1000).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })
+const whenText = (at: number) => formatTime(new Date(at * 1000), { year: '2-digit', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 
 /** What the box remembers for the optical setup in use: the last result with its age, the note that it says nothing about a moved mount, and the earlier ones. */
 function Saved({ saved, nowS }: { saved: PolarSaved; nowS: number }) {
