@@ -1,5 +1,5 @@
 // The deep-sky panel catalogue: every panel of the design, registered where it belongs. Those without behaviour yet say so and what will be there.
-import { registerMapOnly, registerPanel, registerToolbar, registerToolbarSlot } from '../shell/registry'
+import { registerMapOnly, registerPanel, registerToolbarSlot } from '../shell/registry'
 import type { PanelSpec, Placement } from '../shell/types'
 import { liveView, runState, targetForm } from './real'
 import { calibration, cameraExtras, cover, devices, optics } from './devices'
@@ -13,6 +13,7 @@ import { PlanBar } from './plan/PlanBar'
 import { PlanViews } from './plan/Month'
 import { DryRun } from './plan/DryRun'
 import { Tonight } from './plan/Tonight'
+import { Projects } from './plan/Projects'
 import { polar } from './polar'
 import { library, storage, viewer } from './review'
 import { Inspector } from './sequence/Inspector'
@@ -99,12 +100,11 @@ export function registerDeepSkyPanels() {
   panel('camera_extras', 'equipment', [{ workspace: 'equipment', order: 94, defaultDock: { '*': { region: 'main', collapsed: true } } }], { kind: 'none', why: 'deepsky.phone_none' }, cameraExtras)
   panel('connect', 'equipment', [{ workspace: 'equipment', order: 95, defaultDock: { '*': { region: 'main', collapsed: true } } }], { kind: 'none', why: 'deepsky.phone_none' })
   panel('uploads', 'equipment', [{ workspace: 'review', order: 60, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'none', why: 'deepsky.phone_none' })
-  panel('projects', 'plan', [{ workspace: 'plan', order: 50, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'none', why: 'deepsky.phone_none' })
+  panel('projects', 'plan', [{ workspace: 'plan', order: 50, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'none', why: 'deepsky.phone_none' }, { data: { status: ['capture.state'] }, actions: [{ id: 'night', route: 'PUT /api/plans/{id}', tag: 'settings', confirm: 'none' }], render: (c) => <Projects c={c} /> })
   panel('saved_targets', 'plan', [{ workspace: 'plan', order: 60, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'none', why: 'deepsky.phone_none' })
   panel('decision_log', 'logs', [{ workspace: 'sequence', order: 70, defaultDock: { '*': { region: 'right', collapsed: true }, tablet: 'hidden' } }], { kind: 'none', why: 'deepsky.phone_none' })
   panel('fleet', 'scopes', [{ workspace: 'fleet', order: 10, defaultDock: { '*': { region: 'main' } } }], { kind: 'screen', destination: 'scopes', readOnly: true })
   panel('alerts', 'alerts', [{ workspace: 'fleet', order: 20, defaultDock: { '*': { region: 'right' } } }, { workspace: 'monitor', order: 85, defaultDock: { '*': 'hidden' } }], { kind: 'screen', destination: 'alerts', readOnly: true })
-  registerToolbar('plan', ['deepsky.tool_projects'])
   registerToolbarSlot('plan', PlanToolbar)
   registerMapOnly('sequence', 'ds.run_state')
   registerToolbarSlot('sequence', SequenceBar)
