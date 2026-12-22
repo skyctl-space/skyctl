@@ -13,6 +13,9 @@ pub struct CameraStatus {
     pub temperature_c: Option<f64>,
     /// The cooler of a cooled camera (`available: false` and nothing else for an uncooled one).
     pub cooler: CoolerView,
+    /// The profile is Deep sky and this camera's gain or offset was last set under another profile: check them. Absent otherwise.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub gain_unchecked: bool,
     pub width: u32,
     pub height: u32,
     pub bits: u32,

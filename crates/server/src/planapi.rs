@@ -180,6 +180,14 @@ pub async fn plan_check(State(st): State<AppState>, Path(id): Path<String>, Quer
     if let Some(w) = wheel_filters.as_deref() {
         structural.extend(plandoc::check_filters(&d.form, w));
     }
+    // Deep sky: a block without its own gain or offset takes the camera's, which may still be the Sun's
+    let unchecked = st.engine.status.borrow().camera.as_ref().filter(|c| c.gain_unchecked).map(|c| {
+        let v = |id: &str| c.controls.iter().find(|x| x.id == id).map_or_else(|| "-".to_string(), |x| format!("{:.0}", x.value));
+        (v("gain"), v("offset"))
+    });
+    if let Some((gain, offset)) = unchecked {
+        structural.extend(plandoc::check_camera_gain(&d.form, &gain, &offset));
+    }
     let enabled = d.form.targets.iter().filter(|t| t.enabled).count();
     let frames: u64 = d.form.targets.iter().filter(|t| t.enabled).flat_map(|t| t.blocks.iter().filter(|b| b.enabled).map(move |b| b.count as u64 * t.rounds as u64)).sum();
     let exposure_s: f64 = d.form.targets.iter().filter(|t| t.enabled).flat_map(|t| t.blocks.iter().filter(|b| b.enabled).map(move |b| b.count as f64 * t.rounds as f64 * b.exposure_s)).sum();
