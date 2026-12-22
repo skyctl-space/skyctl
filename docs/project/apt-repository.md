@@ -86,13 +86,46 @@ https://github.com/skyctl-space/skyctl/releases/download/v<ver>/skyctl_<ver>-1_<
 A second package lives in the same repository: the colour all-sky pictures of the sky map, `Architecture: all`, about 83 MB, with its own version (`0.1.0~beta.5-1`, the picture's) and its own release. It is the one case where the repository has a package that is not tied to an app release.
 
 - **Where it comes from.** `release.yml` builds it (`scripts/build-colour-deb.py`, from the pin in `vendor/sky-colour-manifest.json`) and publishes it as the asset of a release **of its own**, tag `sky-colour-<v>` and asset `skyctl-sky-colour_<v>_all.deb`, where `<v>` is the package version with `~` written `.` (`0.1.0.beta.5-1`; `python3 scripts/build-colour-deb.py --print tag` and `--print asset` print them), **only when that tag does not exist yet**. An app release leaves it alone. A new picture means a bump of the manifest (a pull request) and the next app release creates the new release.
-- **What the index does.** The *Site* workflow downloads every `sky-colour-*` release's asset into `pool/main/all/`, and `apt-ftparchive` writes its entry (`Architecture: all`, `Filename: pool/main/all/skyctl-sky-colour_<v>_all.deb`) into the `Packages` of **both** `binary-arm64` and `binary-amd64`; the signed `Release` still says `Architectures: arm64 amd64`. In `APT_PUBLISH=pages` the pool is inside the Pages site as before (83 MB is under the limits); in `both` and `repo` the file is NOT pushed, and the step *Check that the colour picture package is a release asset* fails the run before anything is published when a file of `pool/main/all` has no asset at `https://github.com/<repo>/releases/download/sky-colour-<v>/skyctl-sky-colour_<v>_all.deb`.
-- **The second redirect rule (the owner adds it in Cloudflare, with the one for `skyctl_*`).** Single Redirect, wildcard pattern, 302 (301 after a soak), query string not kept:
+- **What the index does.** The *Site* workflow downloads every `sky-colour-*` release's asset into `pool/main/all/`, and `apt-ftparchive` writes its entry (`Architecture: all`, `Filename: pool/main/all/skyctl-sky-colour_<v>_all.deb`) into the `Packages` of **both** `binary-arm64` and `binary-amd64`; the signed `Release` still says `Architectures: arm64 amd64`. In `APT_PUBLISH=pages` the pool is inside the Pages site as before (83 MB is under the limits); in `both` and `repo` the file is NOT pushed, and the step *Check that every package of the index maps to a release asset* fails the run before anything is published when a file of `pool/main/all` has no asset at `https://github.com/<repo>/releases/download/sky-colour-<v>/skyctl-sky-colour_<v>_all.deb`.
+- **The second redirect rule (the owner adds it in Cloudflare, with the one for `skyctl_*`; the third, for the drivers, is in the next section).** Single Redirect, wildcard pattern, 302 (301 after a soak), query string not kept:
 
   ```
   Request URL:  https://apt.skyctl.app/pool/main/all/skyctl-sky-colour_*_all.deb
   Target URL:   https://github.com/skyctl-space/skyctl/releases/download/sky-colour-${1}/skyctl-sky-colour_${1}_all.deb
   ```
 
-  Check once it is in place: `curl -sI https://apt.skyctl.app/pool/main/all/skyctl-sky-colour_0.1.0.beta.5-1_all.deb` answers 302 with that `location`, and `sudo apt update && sudo apt install skyctl-sky-colour` on a clean Pi fetches it. Until the rule exists and until the first release of the picture has been made, a repository in `both` or `repo` has no colour package and the app says so calmly.
+  Check once it is in place: `curl -sI https://apt.skyctl.app/pool/main/all/skyctl-sky-colour_0.1.0.beta.5-1_all.deb` answers 302 with that `location`, and `sudo apt update && sudo apt install skyctl-sky-colour` on a clean Pi fetches it. Until the rule exists and until the first release of the picture has been made, a repository in `both` or `repo` has no colour package and the app (which depends on the package since ADR 0089's amendment, but still runs without it) says so calmly in Settings > Sky.
 - **Order of the first time.** Merge this change; the next app release creates `sky-colour-0.1.0.beta.5-1` (in the same run, before it creates the app's own release) and the *Site* run after it lists both. A box that updates from 0.30.0 before the colour package is in the index simply has no pictures until it is (a calm line in Settings > Sky says so); nothing is held back.
+
+## The vendor driver packages (`skyctl-driver-<vendor>`, ADR 0090)
+
+The vendors' closed-source libraries are packages of their own, one per vendor, and the app **depends** on each (so `apt install skyctl` brings them, and `apt upgrade` updates a vendor's library without the app and the app without it):
+
+| Package | Holds (in `/opt/skyctl/lib/`) | Version (SDK + revision) |
+|---|---|---|
+| `skyctl-driver-zwo` | `libASICamera2.so`, `libEFWFilter.so`, `libEAFFocuser.so`, `libCAA.so` | `1.42-1` (the camera SDK's) |
+| `skyctl-driver-toupcam` | `libtoupcam.so` | `60.33015.20261024-1` |
+| `skyctl-driver-qhy` | `libqhyccd.so`, `qhy-firmware/` (111 files) | `26.07.28-1` |
+| `skyctl-driver-playerone` | `libPlayerOnePW.so` (the filter wheel; the camera library comes through the `playerone-sdk-sys` crate and stays in the app) | `1.2.3-1` |
+
+- **Architecture per CPU** (`arm64`, `amd64`): the libraries are native. Each has its own `Packages` entry in `binary-arm64` and `binary-amd64` and its file in `pool/main/<arch>/skyctl-driver-<vendor>_<version>_<arch>.deb`.
+- **Version** = the SDK version of the package's primary file (`vendor/sdk-manifest.json`, `packages[].primary`) plus `-<package_revision>`. A new SDK version of the primary file restarts the revision at 1; a change of another file of the package, or of the packaging, raises the revision. The app's `Depends` is `>= <package_min>` (the same manifest entry: the first version whose ABI the app's code needs; it moves only when the code needs a newer SDK), and `scripts/build-deb.sh` fails when `crates/server/Cargo.toml` and the manifest disagree.
+- **Where it comes from.** `release.yml` builds them with the app (`scripts/build-driver-debs.py`, from the files `scripts/fetch-vendor-sdks.sh` verified) and publishes each vendor as the assets of a release **of its own**, tag `driver-<vendor>-<version>` (`driver-toupcam-60.33015.20261024-1`), holding the arm64 and the amd64 file, **only when that tag does not exist yet**. An app release leaves them alone. A bump of a pin in `vendor/sdk-manifest.json` (a pull request, after `scripts/update-vendor-sdks.sh` and the owner's upload to the vendor release) makes the next release create the new driver release.
+- **The third redirect rule (the owner adds it in Cloudflare) covers every driver package.** Single Redirect, wildcard pattern, 302 (301 after a soak), query string not kept:
+
+  ```
+  Request URL:  https://apt.skyctl.app/pool/main/*/skyctl-driver-*_*_*.deb
+  Target URL:   https://github.com/skyctl-space/skyctl/releases/download/driver-${2}-${3}/skyctl-driver-${2}_${3}_${4}.deb
+  ```
+
+  `${1}` is the architecture folder, `${2}` the vendor, `${3}` the version, `${4}` the architecture of the file name. No capture can contain `_` (names are `skyctl-driver-<vendor>_<version>_<arch>.deb`, vendors are one word, versions are digits, dots and one hyphen), so the three `*` after `driver-` cannot match differently. A new vendor needs no new rule. The three rules (app, colour, drivers) are in `packaging/apt-pool-redirects.json` and are, in full (the app's one is the rule of ADR 0088 written in the same wildcard form):
+
+  ```
+  https://apt.skyctl.app/pool/main/*/skyctl_*-1_*.deb  ->  https://github.com/skyctl-space/skyctl/releases/download/v${2}/skyctl_${2}-1_${3}.deb
+  https://apt.skyctl.app/pool/main/all/skyctl-sky-colour_*_all.deb  ->  https://github.com/skyctl-space/skyctl/releases/download/sky-colour-${1}/skyctl-sky-colour_${1}_all.deb
+  https://apt.skyctl.app/pool/main/*/skyctl-driver-*_*_*.deb  ->  https://github.com/skyctl-space/skyctl/releases/download/driver-${2}-${3}/skyctl-driver-${2}_${3}_${4}.deb
+  ```
+
+  `scripts/test-apt-pool-redirects.sh` replays the names the build scripts make (and any `Packages` file you give it) against them and checks that this page holds the same text; the *Site* workflow runs the same replay on the real `Packages` files and fails before publishing when a `Filename` matches no rule or the asset it maps to does not exist. Check once it is in place: `curl -sI https://apt.skyctl.app/pool/main/arm64/skyctl-driver-zwo_1.42-1_arm64.deb` answers 302 with `location: https://github.com/skyctl-space/skyctl/releases/download/driver-zwo-1.42-1/skyctl-driver-zwo_1.42-1_arm64.deb`.
+- **The first time.** The next app release creates the four `driver-*` releases in the same run (before the app's own release) and the *Site* run after it lists them. The app's `Depends` makes `apt upgrade` take the new `skyctl` together with the drivers and the colour package (`apt-get upgrade` holds `skyctl` back for the new dependencies; `sudo apt install skyctl` or `apt-get dist-upgrade` takes them, as ADR 0089 says). A box on an apt line that has no driver packages yet cannot upgrade: the index and the redirect must exist before the release is announced.
+

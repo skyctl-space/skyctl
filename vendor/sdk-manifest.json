@@ -1,6 +1,94 @@
 {
   "repo": "skyctl-space/skyctl",
   "release_tag": "vendor-sdks-2026-12",
+  "_packages_comment": "The vendor libraries of the app (ADR 0043), each vendor in a package of its own (ADR 0090): skyctl-driver-<slug>, Architecture per CPU, installed in /opt/skyctl/lib/ (QHY: its firmware in /opt/skyctl/lib/qhy-firmware), so the loaders (skyctl_core::vendorlib) look where they always did. A package's version is the SDK version of its `primary` file plus -<package_revision>: raise package_revision when another file of the package changes (or the packaging does), never when the primary's SDK version already changed; package_min is the first version the app's code needs, what the app's Depends names (crates/server/Cargo.toml, checked by scripts/build-deb.sh), changed by hand only when the code needs a newer SDK. scripts/build-driver-debs.py makes the packages; release.yml publishes each once, as its own release driver-<slug>-<version>.",
+  "packages": [
+    {
+      "slug": "zwo",
+      "vendor": "ZWO",
+      "name": "skyctl-driver-zwo",
+      "primary": "libASICamera2.so",
+      "package_revision": 1,
+      "package_min": "1.42-1",
+      "summary": "ZWO's camera, filter wheel, EAF focuser and CAA rotator libraries",
+      "depends": "libc6 (>= 2.35), libstdc++6, libgcc-s1, libusb-1.0-0",
+      "files": [
+        "libASICamera2.so",
+        "libEFWFilter.so",
+        "libEAFFocuser.so",
+        "libCAA.so"
+      ],
+      "docs": [
+        [
+          "vendor/zwo/LICENSE-ZWO-SDK.txt",
+          "LICENSE-ZWO-SDK.txt"
+        ],
+        [
+          "vendor/zwo/README.md",
+          "vendor-zwo-README.md"
+        ]
+      ]
+    },
+    {
+      "slug": "toupcam",
+      "vendor": "ToupTek",
+      "name": "skyctl-driver-toupcam",
+      "primary": "libtoupcam.so",
+      "package_revision": 1,
+      "package_min": "60.33015.20261024-1",
+      "summary": "ToupTek's camera and filter wheel library (libtoupcam)",
+      "depends": "libc6 (>= 2.35)",
+      "files": [
+        "libtoupcam.so"
+      ],
+      "docs": [
+        [
+          "vendor/toupcam/NOTICE-TOUPTEK-SDK.txt",
+          "NOTICE-TOUPTEK-SDK.txt"
+        ]
+      ]
+    },
+    {
+      "slug": "qhy",
+      "vendor": "QHY",
+      "name": "skyctl-driver-qhy",
+      "primary": "libqhyccd.so",
+      "package_revision": 1,
+      "package_min": "26.07.28-1",
+      "summary": "QHY's camera library (libqhyccd) and its camera firmware",
+      "depends": "libc6 (>= 2.35), libstdc++6, libgcc-s1, libusb-1.0-0",
+      "files": [
+        "libqhyccd.so"
+      ],
+      "firmware_tar": "qhy-firmware.tar",
+      "firmware_dir": "qhy-firmware",
+      "docs": [
+        [
+          "vendor/qhy/NOTICE-QHY-SDK.txt",
+          "NOTICE-QHY-SDK.txt"
+        ]
+      ]
+    },
+    {
+      "slug": "playerone",
+      "vendor": "Player One",
+      "name": "skyctl-driver-playerone",
+      "primary": "libPlayerOnePW.so",
+      "package_revision": 1,
+      "package_min": "1.2.3-1",
+      "summary": "Player One's filter wheel library (libPlayerOnePW)",
+      "depends": "libc6 (>= 2.35), libstdc++6, libgcc-s1, libudev1",
+      "files": [
+        "libPlayerOnePW.so"
+      ],
+      "docs": [
+        [
+          "vendor/playerone/LICENSE-PLAYERONE-SDK.txt",
+          "LICENSE-PLAYERONE-SDK.txt"
+        ]
+      ]
+    }
+  ],
   "files": [
     {
       "vendor": "ZWO",

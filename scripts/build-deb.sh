@@ -55,44 +55,28 @@ cargo zigbuild --release -p skyctl-stack --target "$TARGET.$GLIBC"
 # the Wi-Fi helper (ADR 0081): a root helper, std and serde only, started as skyctl-wifi@<verb>.service
 cargo zigbuild --release -p skyctl-wifi-helper --target "$TARGET.$GLIBC"
 
-# ZWO's libraries (camera, filter wheel, EAF, rotator), Player One's filter wheel, ToupTek's libtoupcam and QHY's libqhyccd (with its firmware) ship in the package, in /opt/skyctl/lib (ADR 0043). They are not in the repository: the fetch script
-# downloads them from the release named in vendor/sdk-manifest.json (or takes them from SKYCTL_VENDOR_DIR) and checks every sha256 (it skips
-# what is already in vendor/.cache, verified). Staged where the package's asset list looks for them.
-STAGE="${CARGO_TARGET_DIR:-target}/$TARGET/release/vendor-lib"
-rm -rf "$STAGE"; mkdir -p "$STAGE"
-# QHY's camera firmware (111 files, one tar asset): unpacked here, packaged in /opt/skyctl/lib/qhy-firmware (the app uploads it to a camera that waits for it, ADR 0055)
-FW_STAGE="${CARGO_TARGET_DIR:-target}/$TARGET/release/vendor-qhy-firmware"
-rm -rf "$FW_STAGE"; mkdir -p "$FW_STAGE"
+# The vendor libraries are NOT in the app's package: each vendor is a package of its own, skyctl-driver-<vendor> (ADR 0090: ZWO's camera, filter wheel, EAF and rotator, ToupTek's
+# libtoupcam, QHY's libqhyccd with its firmware, Player One's filter wheel), installed in /opt/skyctl/lib (ADR 0043), so each can be updated without the app. They are not in the
+# repository either: the fetch script downloads them from the release named in vendor/sdk-manifest.json (or takes them from SKYCTL_VENDOR_DIR) and checks every sha256 (it skips
+# what is already in vendor/.cache, verified); scripts/build-driver-debs.py packs them into dist/ after the app's package.
 set +e
 VENDOR_DIR=$(scripts/fetch-vendor-sdks.sh --arch "$ARCH")
 FETCH=$?
 set -e
+DRIVER_ARGS=()
 if [ "$FETCH" = 0 ]; then
-  cp "$VENDOR_DIR"/*.so "$STAGE"/
-  tar xf "$VENDOR_DIR/qhy-firmware.tar" -C "$FW_STAGE"
+  :
 elif [ "$FETCH" = 3 ] && [ -n "${SKYCTL_VENDOR_OPTIONAL:-}" ]; then
-  # a pull request whose release lacks some assets (CI sets this for pull requests only: the release does not exist yet, or a pull request adds a library
-  # that the owner uploads after review): the files that were fetched and verified go in, and the package says what it lacks
-  cp "$VENDOR_DIR"/*.so "$STAGE"/ 2>/dev/null || true
-  if [ -f "$VENDOR_DIR/qhy-firmware.tar" ]; then tar xf "$VENDOR_DIR/qhy-firmware.tar" -C "$FW_STAGE"; fi
-  if ls "$STAGE"/*.so >/dev/null 2>&1; then
-    echo "WARNING: some vendor libraries are not in the release yet (SKYCTL_VENDOR_OPTIONAL): building with the ones that are" >&2
-    for f in libASICamera2.so libEFWFilter.so libEAFFocuser.so libCAA.so libPlayerOnePW.so libtoupcam.so libqhyccd.so; do
-      [ -e "$STAGE/$f" ] || echo "  not bundled: $f" >&2
-    done
-    [ -e "$FW_STAGE/QHY5III585.img" ] || echo "  not bundled: QHY firmware" >&2
-    echo "This package was built with an incomplete set of vendor libraries (a pull request before the release had them all)." > "$STAGE/PARTIAL-BUNDLE.txt"
-  else
-    echo "WARNING: building WITHOUT the vendor libraries (SKYCTL_VENDOR_OPTIONAL): ZWO, ToupTek and QHY cameras will say the SDK is not installed" >&2
-    echo "This package was built without the vendor libraries (the vendor release was not available)." > "$STAGE/NOT-BUNDLED.txt"
-  fi
+  # a pull request whose release lacks some assets (CI sets this for pull requests only: a pull request adds a library that the owner uploads after review):
+  # the files that were fetched and verified go in, the package says what it lacks, and a vendor with no file at all has no package (the app depends on it: install tests then fail)
+  echo "WARNING: some vendor libraries are not in the release yet (SKYCTL_VENDOR_OPTIONAL): building the driver packages with the ones that are" >&2
+  DRIVER_ARGS+=(--allow-missing)
 else
   echo "the vendor libraries could not be fetched or verified (exit $FETCH): see scripts/fetch-vendor-sdks.sh" >&2
   exit 1
 fi
-
-# a package built without the firmware says so in its folder (and the glob of the package's asset list is never empty)
-[ -n "$(ls -A "$FW_STAGE")" ] || echo "This package was built without QHY's camera firmware (the vendor release was not available)." > "$FW_STAGE/NOT-BUNDLED.txt"
+# the app's package depends on every driver package at least at the version its code needs: the numbers live in the manifest, the Cargo.toml line must agree
+python3 -I scripts/build-driver-debs.py --check-cargo crates/server/Cargo.toml
 
 # The sky data pack (the objects, the star names and the licence texts the server reads for search and visibility): not in the repository either; the fetch
 # script downloads it into vendor/.cache/sky-pack and checks every sha256 against vendor/sky-pack-manifest.json. Staged where the package's asset list looks
@@ -188,16 +172,20 @@ else
   fi
 fi
 
-# the app's package recommends the colour package at least at the version that first held the pictures: the one number lives in the manifest, the Cargo.toml line must agree
+# the app's package DEPENDS on the colour package (ADR 0089, amended) at least at the version that first held the pictures: the one number lives in the manifest, the Cargo.toml line must agree
 COLOUR_MIN=$(python3 -I scripts/build-colour-deb.py --print min)
-grep -q "skyctl-sky-colour (>= $COLOUR_MIN)" crates/server/Cargo.toml || { echo "crates/server/Cargo.toml: recommends must name skyctl-sky-colour (>= $COLOUR_MIN) (ADR 0089)" >&2; exit 1; }
+grep -q "^depends = .*skyctl-sky-colour (>= $COLOUR_MIN)" crates/server/Cargo.toml || { echo "crates/server/Cargo.toml: depends must name skyctl-sky-colour (>= $COLOUR_MIN) (ADR 0089)" >&2; exit 1; }
 
 mkdir -p dist
 # A local build without --version must sort ABOVE the released version it is based on (dpkg: 0.2.6 < 0.2.6+dev...
 # < 0.2.7), so it can be installed over it (a plain `apt install ./x.deb`) and the next release still upgrades it.
+# The base is never below the first version that has the split packages (the colour package and the drivers say Breaks: skyctl (<< that), ADR 0089 and 0090),
+# because Cargo.toml on main can be older than the last release: the app of a local build must satisfy those ranges or apt refuses the set.
 if [ -z "$VERSION" ]; then
   WS=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-  VERSION="${WS}+dev$(date +%Y%m%d%H%M).$(git rev-parse --short HEAD 2>/dev/null || echo nogit)"
+  SPLIT=$(python3 -I scripts/build-colour-deb.py --print splitversion)
+  BASE=$(printf '%s\n%s\n' "$WS" "$SPLIT" | sort -V | tail -1)
+  VERSION="${BASE}+dev$(date +%Y%m%d%H%M).$(git rev-parse --short HEAD 2>/dev/null || echo nogit)"
   echo "using dev version $VERSION"
 fi
 DEB_ARGS=(--no-build --no-strip --target "$TARGET" -p skyctl-server --output dist/)
@@ -208,6 +196,9 @@ cargo deb "${DEB_ARGS[@]}"
 if [ -d "$COLOUR_STAGE" ] && [ -n "$(ls -A "$COLOUR_STAGE" 2>/dev/null)" ]; then
   python3 -I scripts/build-colour-deb.py --src "$COLOUR_STAGE" --out dist/
 fi
+
+# the vendor driver packages (ADR 0090): one per vendor and architecture, rebuilt only when the manifest changes them, the same bytes every time
+python3 -I scripts/build-driver-debs.py --arch "$ARCH" --src "$VENDOR_DIR" --out dist/ ${DRIVER_ARGS[@]+"${DRIVER_ARGS[@]}"}
 
 (cd dist && for f in skyctl_*.deb; do if [ -e "$f" ]; then sha256sum "$f" 2>/dev/null || shasum -a 256 "$f"; fi; done > SHA256SUMS)
 ls -la dist

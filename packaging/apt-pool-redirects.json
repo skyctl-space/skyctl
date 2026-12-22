@@ -1,0 +1,21 @@
+{
+  "_comment": "The Cloudflare Single Redirect rules of apt.skyctl.app for the packages that are release assets (docs/project/apt-repository.md, ADR 0090). Wildcard syntax: * matches any run of characters (including none), ${n} is the nth match. scripts/apt-pool-redirects.py replays every Filename of a Packages file against these texts; the docs hold the same texts and the same script checks that.",
+  "status": 302,
+  "rules": [
+    {
+      "name": "the app",
+      "request": "https://apt.skyctl.app/pool/main/*/skyctl_*-1_*.deb",
+      "target": "https://github.com/skyctl-space/skyctl/releases/download/v${2}/skyctl_${2}-1_${3}.deb"
+    },
+    {
+      "name": "the colour sky picture",
+      "request": "https://apt.skyctl.app/pool/main/all/skyctl-sky-colour_*_all.deb",
+      "target": "https://github.com/skyctl-space/skyctl/releases/download/sky-colour-${1}/skyctl-sky-colour_${1}_all.deb"
+    },
+    {
+      "name": "every vendor driver package",
+      "request": "https://apt.skyctl.app/pool/main/*/skyctl-driver-*_*_*.deb",
+      "target": "https://github.com/skyctl-space/skyctl/releases/download/driver-${2}-${3}/skyctl-driver-${2}_${3}_${4}.deb"
+    }
+  ]
+}

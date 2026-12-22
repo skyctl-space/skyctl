@@ -48,6 +48,21 @@ pub fn candidates(over: Option<String>, dirs: &[PathBuf], files: &[&str], system
     out
 }
 
+/// The SDK version a vendor's driver package says it holds (ADR 0090): the first line of `<slug>.sdk-version` in a bundled folder (`toupcam`, `qhy`, ...). The driver packages are
+/// updated without the app, so what the About block names is read from the installed package, not from the manifest the app was built with. `None` where there is no such file
+/// (a build tree that staged the libraries by hand): the caller falls back to the manifest.
+pub fn installed_sdk_version(dirs: &[PathBuf], slug: &str) -> Option<String> {
+    for d in dirs {
+        if let Ok(t) = std::fs::read_to_string(d.join(format!("{slug}.sdk-version"))) {
+            let v = t.lines().next().unwrap_or("").trim();
+            if !v.is_empty() && v.len() <= 40 && v.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '+') {
+                return Some(v.to_string());
+            }
+        }
+    }
+    None
+}
+
 /// True when `path` lies in one of the bundled folders.
 pub fn is_bundled(path: &str, dirs: &[PathBuf]) -> bool {
     dirs.iter().any(|d| Path::new(path).starts_with(d))
@@ -67,6 +82,17 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn the_driver_package_names_its_sdk_version() {
+        let d = tmp("sdkver");
+        assert_eq!(installed_sdk_version(&[d.clone()], "toupcam"), None);
+        std::fs::write(d.join("toupcam.sdk-version"), "60.33015.20261024\n").unwrap();
+        assert_eq!(installed_sdk_version(&[d.clone()], "toupcam").as_deref(), Some("60.33015.20261024"));
+        std::fs::write(d.join("qhy.sdk-version"), "<script>\n").unwrap();
+        assert_eq!(installed_sdk_version(&[d.clone()], "qhy"), None);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

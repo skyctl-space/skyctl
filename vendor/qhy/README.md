@@ -1,6 +1,6 @@
 # QHY vendor files (bundled in the package, ADR 0055)
 
-QHY's closed-source `libqhyccd.so` and its camera firmware ship unmodified in SkyCtl's `.deb` (arm64 and amd64 only), in `/opt/skyctl/lib/` (the library) and `/opt/skyctl/lib/qhy-firmware/` (111 files). The driver (`crates/camera/src/qhy.rs`) opens the library with `dlopen`; search order:
+QHY's closed-source `libqhyccd.so` and its camera firmware ship unmodified in the package `skyctl-driver-qhy` (ADR 0090; arm64 and amd64 only), in `/opt/skyctl/lib/` (the library) and `/opt/skyctl/lib/qhy-firmware/` (111 files). The driver (`crates/camera/src/qhy.rs`) opens the library with `dlopen`; search order:
 `SKYCTL_QHY_LIB` (a full path), the bundled copy (`lib/` next to the binary, then `/opt/skyctl/lib`), then the system names (`libqhyccd.so.20`: QHY's own
 installer in `/usr/local/lib`, INDI's `libqhy` package).
 

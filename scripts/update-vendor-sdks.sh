@@ -245,15 +245,36 @@ for line in open(rows):
 # an entry of an earlier manifest is replaced in place by the new one of the same vendor, product and architecture; the others stay as they were; new ones go last
 old = os.path.join("vendor", "sdk-manifest.json")
 merged = []
+prev = {}
 if os.path.exists(old):
-    for f in json.load(open(old))["files"]:
+    prev = json.load(open(old))
+    for f in prev["files"]:
         same = [n for n in files if n["vendor"] == f["vendor"] and n["product"] == f["product"] and n["arch"] == f["arch"]]
         merged.append(same[0] if same else f)
 for n in files:
     if not any(m is n for m in merged):
         merged.append(n)
+before = {(f["vendor"], f["file"], f["arch"]): f for f in prev.get("files", [])}
 files = merged
-json.dump({"repo": "skyctl-space/skyctl", "release_tag": tag, "files": files}, open(old, "w"), indent=2)
+# the vendors' packages (ADR 0090) stay as they were, but their versions follow the files: a new SDK version of a package's primary file starts again at
+# revision 1 (the version itself changed); another file of the package that changed (a new sha256) with the same primary version raises the revision, so dpkg
+# sees a newer package and apt updates it. package_min is never touched here: it changes only when the app's code needs the newer library.
+for pk in prev.get("packages", []):
+    names = set(pk["files"]) | {pk.get("firmware_tar", "")}
+    mine = [f for f in files if f["file"] in names]
+    prim_new = {f["arch"]: f["sdk_version"] for f in mine if f["file"] == pk["primary"]}
+    prim_old = {f["arch"]: before[(f["vendor"], f["file"], f["arch"])]["sdk_version"] for f in mine if f["file"] == pk["primary"] and (f["vendor"], f["file"], f["arch"]) in before}
+    changed = any((f["vendor"], f["file"], f["arch"]) not in before or before[(f["vendor"], f["file"], f["arch"])]["sha256"] != f["sha256"] for f in mine)
+    if prim_old and prim_new != prim_old:
+        pk["package_revision"] = 1
+    elif changed:
+        pk["package_revision"] = int(pk.get("package_revision", 1)) + 1
+doc = {"repo": "skyctl-space/skyctl", "release_tag": tag}
+for k, v in prev.items():
+    if k not in ("files", "release_tag", "repo"):
+        doc[k] = v
+doc["files"] = files
+json.dump(doc, open(old, "w"), indent=2)
 open(old, "a").write("\n")
 PY
 

@@ -1,6 +1,6 @@
 # ZWO vendor libraries (bundled in the package, ADR 0043)
 
-ZWO's closed-source SDK libraries ship unmodified in SkyCtl's `.deb` (arm64 and amd64 only) in `/opt/skyctl/lib/`, a private folder
+ZWO's closed-source SDK libraries ship unmodified in the package `skyctl-driver-zwo` (ADR 0090; arm64 and amd64 only, built by `scripts/build-driver-debs.py`) in `/opt/skyctl/lib/`, a private folder
 that is not in the system library path (no `ldconfig`), so they never clash with a distro `libasi`. The drivers open them with `dlopen` at
 run time; search order: `SKYCTL_ASI_LIB` / `SKYCTL_EFW_LIB` / `SKYCTL_EAF_LIB` / `SKYCTL_CAA_LIB` first, then the bundled copy (`lib/` next to the
 binary, then `/opt/skyctl/lib`), then the system names.

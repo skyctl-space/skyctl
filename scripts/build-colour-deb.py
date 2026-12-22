@@ -148,9 +148,11 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--src")
     ap.add_argument("--out", default="dist")
-    ap.add_argument("--print", dest="show", choices=["version", "asset", "tag", "filename", "min"])
+    ap.add_argument("--print", dest="show", choices=["version", "asset", "tag", "filename", "min", "splitversion"])
     a = ap.parse_args()
-    if a.show:
+    if a.show == "splitversion":
+        print(REPLACES_BELOW)
+    elif a.show:
         print(names(manifest())[a.show])
     elif a.src:
         print(build(a.src, a.out))

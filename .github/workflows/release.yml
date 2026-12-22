@@ -4,6 +4,7 @@ name: Release
 # The tag must match the version in Cargo.toml ([workspace.package] version).
 # The colour sky picture is a package of its own, skyctl-sky-colour (ADR 0089, Architecture: all, about 83 MB): it is published as the asset of a release of its own
 # (tag sky-colour-<version>) only when that release does not exist yet, so an app release does not carry it and nobody downloads it again for an app update.
+# The same for the vendor driver packages (ADR 0090): skyctl-driver-zwo, -toupcam, -qhy and -playerone, one release each (tag driver-<vendor>-<version>, both architectures' files).
 on:
   push:
     tags: ["v*"]
@@ -67,8 +68,28 @@ jobs:
           else
             gh release create "$TAG" "dist/$ASSET" --target "$GITHUB_SHA" --latest=false \
               --title "SkyCtl colour sky picture $TAG" \
-              --notes "The package skyctl-sky-colour: the DSS2 colour pictures of the sky map, apart from the app so that an app update does not download them again. Installed by apt (the app recommends it): sudo apt install skyctl-sky-colour. Made by scripts/build-colour-deb.py from the pinned pack in vendor/sky-colour-manifest.json (docs/adr/0089). For non-commercial use."
+              --notes "The package skyctl-sky-colour: the DSS2 colour pictures of the sky map, apart from the app so that an app update does not download them again. Installed by apt (the app depends on it): sudo apt install skyctl-sky-colour. Made by scripts/build-colour-deb.py from the pinned pack in vendor/sky-colour-manifest.json (docs/adr/0089). For non-commercial use."
           fi
+      - name: Publish each vendor driver package once (its own release, only when it does not exist yet)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -I scripts/build-driver-debs.py --print packages | while IFS="$(printf '\t')" read -r slug name ver tag min; do
+            assets=$(ls dist/${name}_${ver}_arm64.deb dist/${name}_${ver}_amd64.deb) || { echo "the driver packages of $name were not built"; exit 1; }
+            if gh release view "$tag" >/dev/null 2>&1; then
+              echo "release $tag exists: not touched (the vendor library did not change)"
+              # the build is reproducible: a difference is worth a look but never replaces a published asset
+              mkdir -p published && gh release download "$tag" --pattern "${name}_*.deb" --dir published --clobber
+              for f in $assets; do
+                b=$(basename "$f")
+                if [ "$(sha256sum "$f" | cut -d' ' -f1)" != "$(sha256sum "published/$b" | cut -d' ' -f1)" ]; then echo "::warning::$b built now differs from the published one (the published one stays)"; fi
+              done
+            else
+              gh release create "$tag" $assets --target "$GITHUB_SHA" --latest=false \
+                --title "SkyCtl driver $name $ver" \
+                --notes "The package $name ($ver): the vendor library (and firmware, for QHY) that the app loads at run time, apart from the app so that either can be updated alone. Installed by apt (the app depends on it): sudo apt install $name. Made by scripts/build-driver-debs.py from the pinned files of vendor/sdk-manifest.json (docs/adr/0090). The vendor's licence or acknowledgement is in /usr/share/doc/$name/."
+            fi
+          done
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}

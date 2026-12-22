@@ -5,7 +5,7 @@ installed as `/opt/skyctl/lib/libPlayerOnePW.so`, a private folder outside the s
 `PlayerOne_FilterWheel_SDK_Linux_V1.2.3.tar` (Player One's download page), with `PlayerOnePW.h` and its `license.txt`: "You can use our
 company's products and this SDK to develop any products without any restrictions" and "The above copyright notice and this permission notice
 shall be included in all copies" (the rest is the MIT warranty disclaimer). Redistribution is therefore allowed with that notice, which the
-package ships as `/usr/share/doc/skyctl/LICENSE-PLAYERONE-SDK.txt`. The library needs libudev.so.1, libstdc++6, libgcc-s1 and libc.
+package `skyctl-driver-playerone` ships as `/usr/share/doc/skyctl-driver-playerone/LICENSE-PLAYERONE-SDK.txt` (ADR 0090). The library needs libudev.so.1, libstdc++6, libgcc-s1 and libc.
 
 The driver is `crates/filterwheel/src/playerone.rs` (feature `playerone-wheel`). It loads the library with `dlopen` in this order: `SKYCTL_PLAYERONE_WHEEL_LIB`,
 the bundled copy, the system names (`libPlayerOnePW.so`, `libPlayerOnePW.so.1`). Its declarations are compared with `PlayerOnePW.h` (kept

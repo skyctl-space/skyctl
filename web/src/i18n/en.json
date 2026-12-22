@@ -2,7 +2,7 @@
   "about.acknowledgements": "Acknowledgements",
   "about.ephemeris": "Sun and Moon positions: VSOP87 (Bretagnon and Francou 1988) and ELP2000-82B (Chapront-Touzé and Chapront 1983), numeric tables from IMCCE, Observatoire de Paris.",
   "about.formerly": "SkyCtl was called RustFlare up to version 0.24 (the same program under a new name).",
-  "about.notices": "The notices and licences of the libraries that ship with SkyCtl are in /usr/share/doc/skyctl/ on the computer.",
+  "about.notices": "The notices and licences of the libraries that ship with SkyCtl are in /usr/share/doc/skyctl/ and in /usr/share/doc/skyctl-driver-*/ (one folder for each vendor) on the computer.",
   "about.qhy_sdk": "QHY SDK (libqhyccd), version {version}, © QHYCCD, used to drive QHY cameras (not yet tried on a real QHY camera).",
   "about.qhy_sdk_no_version": "QHY SDK (libqhyccd), © QHYCCD, used to drive QHY cameras (not yet tried on a real QHY camera).",
   "about.skyview": "skyview {version}, the sky map, © The SkyCtl contributors, MIT licence. The sky data it reads keeps its own licences: stars from ESA Hipparcos and Tycho-2 (CC BY-NC 3.0 IGO, non-commercial use only), deep-sky objects from OpenNGC (CC BY-SA 4.0), dark nebulae and emission regions from Lynds (1962, ApJS 7, 1) and from Rodgers, Campbell and Whiteoak (1960, MNRAS 121, 103), tables from the CDS VizieR catalogues VII/7A and VII/216 (terms not confirmed), star names from the IAU (CC BY 4.0), constellation figures from d3-celestial (BSD-3-Clause), the sky picture from Gaia (ESA, CC BY-SA 3.0 IGO), detail pictures from DSS2 red (STScI/NASA, CC BY-NC-SA 4.0, non-commercial use only), colour pictures from DSS2 colour (STScI/NASA, coloured and HEALPixed by CDS, Strasbourg, ODbL-1.0, non-commercial use only).",
