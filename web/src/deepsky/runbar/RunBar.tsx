@@ -10,7 +10,7 @@ import { runSentence } from '../capture/RunState'
 import { ResumeControl } from '../capture/RunRecovery'
 import { exposureOf } from '../capture/store'
 import { motionNow } from '../motion'
-import { useCheck, usePlans } from '../plan/api'
+import { noteWheel, useCheck, usePlans } from '../plan/api'
 import { PlanStart } from '../plan/PlanStart'
 import { recoveryFor } from '../plan/recovery'
 import { runBarState, type RunBarState } from './state'
@@ -44,6 +44,9 @@ export function RunBar({ c }: { c: PanelCtx }) {
   const [menu, setMenu] = useState(false)
   useAskTimeout(asking, () => setAsking(null))
   useRunSync(status)
+  const wheelNames = status?.filter_wheel?.filters
+  const recordingNow = !!status && status.capture.state !== 'idle'
+  useEffect(() => { noteWheel(wheelNames, recordingNow) }, [wheelNames?.join('|'), recordingNow]) // eslint-disable-line react-hooks/exhaustive-deps
   const fp = status?.filter_plan?.phase === 'running' ? status.filter_plan : null
   const planRun = activeRun(status ?? null)
   const rec = recoveryFor(status ?? null)

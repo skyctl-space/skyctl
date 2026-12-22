@@ -465,11 +465,19 @@ export async function importPlan(text: string, dry = false): Promise<Problem | n
 // ------------------------------------------------------------------ the check
 let checkKey = ''
 let checking = 0
+/** The connected wheel's filter names: the check says which blocks name a filter the wheel lacks, so it is read again when the names change. */
+let wheelSig = ''
+export function noteWheel(filters: string[] | null | undefined, recording: boolean): void {
+  const sig = filters ? filters.join('|') : ''
+  if (sig === wheelSig) return
+  wheelSig = sig
+  ensureCheck(recording)
+}
 /** Reads the plan's check when the plan (or whether a recording runs) is not the one it was read for: the structural checks always, the sky's while no recording runs. */
 export function ensureCheck(recording: boolean, force = false): void {
   const d = state.doc
   if (!d) { if (state.check) set({ check: null }); checkKey = ''; return }
-  const key = `${d.id}|${d.rev}|${recording}`
+  const key = `${d.id}|${d.rev}|${recording}|${wheelSig}`
   if (key === checkKey && !force) return
   checkKey = key
   const mine = ++checking
