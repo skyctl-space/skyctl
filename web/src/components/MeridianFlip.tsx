@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { api, Status } from '../api'
 import { Disclosure, ErrorLine, RangeField, Switch, useAction } from './ui'
 import { useSetting } from '../settings'
-import { noun, profileOf, why } from '../profile'
+import { isSun, noun, profileOf, why } from '../profile'
 import { Why } from './Profile'
 import { t } from '../i18n'
 import { formatTime } from '../timeofday'
@@ -51,6 +51,7 @@ export function MeridianFlip({ status }: { status: Status }) {
         </>
       ) : (
         <div className="confirm" role="alertdialog" aria-label={t('meridianflip.meridian_flip')}>
+          {isSun(prof) && !status.flip_target && <p className="warn" data-testid="solar-filter-warning">{t('aimtab.check_the_solar_filter')}</p>}
           <p>{ask === 'flip' ? t('meridianflip.the_mount_will_slew_and') : t('meridianflip.the_mount_will_slew_back')}</p>
           <div className="btnrow tight">
             <button type="button" className="grow" onClick={() => setAsk(null)}>{t('meridianflip.cancel')}</button>

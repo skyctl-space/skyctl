@@ -595,6 +595,7 @@ export function GoToSun({ status, disabled, openMore }: { status: Status; disabl
       ) : (
         <div className="confirm" role="alertdialog" aria-label={t('aimtab.go_to_name', { name })}>
           <p>{t('aimtab.go_to_sends_the_pi_2', { name })}{' '}{t(planet ? (planet.id === 'moon' ? 'aimtab.rate_lunar' : 'aimtab.rate_sidereal') : 'aimtab.rate_solar')}{t('aimtab.tracking_make_sure_the_telescope')}{planet ? t('aimtab.the_position_is_good_to') : ''}</p>
+          {!planet && <p className="warn" data-testid="solar-filter-warning">{t('aimtab.check_the_solar_filter')}</p>}
           {mountClockDiffers && <p className="warn">{t('aimtab.the_mount_s_mountclockdiffers_differs', { mountClockDiffers })}</p>}
           {low && <p className="warn">{t('aimtab.name_is_only_alt_up', { name, alt: alt!.toFixed(0) })}</p>}
           {clockBad && <p className="warn">{t('aimtab.the_pi_s_clock_is')}</p>}

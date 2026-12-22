@@ -73,6 +73,17 @@ test.describe('Aim tab', () => {
     await expect(page.locator('.frame-readout')).toHaveText('Slewing.')
   })
 
+  test('the Go to Sun confirmation always says to check the solar filter, and nothing is ticked for you', async ({ page }) => {
+    await page.goto('/')
+    await tab(page, 'Aim')
+    await page.getByTestId('goto-launch-btn').click()
+    await page.getByRole('button', { name: /^Go to Sun$/ }).click()
+    const ask = page.getByRole('alertdialog', { name: /^Go to (the )?Sun/ })
+    await expect(ask).toContainText('Check that a solar filter is on the front of the telescope before the Sun is in view.')
+    await expect(ask.getByRole('checkbox')).toHaveCount(0)
+    await expect(ask.getByRole('button', { name: /^Go to (the )?Sun/ })).toBeEnabled()
+  })
+
   test('the Go to button is greyed with its reason when the mount is parked and when there is no site', async ({ page }) => {
     await patchStatus(page, (s) => { s.mount.park = 'parked' })
     await page.goto('/')

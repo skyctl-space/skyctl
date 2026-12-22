@@ -251,6 +251,7 @@
   "aimtab.bluetooth": "Bluetooth",
   "aimtab.cancel": "Cancel",
   "aimtab.change_mount": "Change mount",
+  "aimtab.check_the_solar_filter": "Check that a solar filter is on the front of the telescope before the Sun is in view.",
   "aimtab.choose_a_planet": "Choose a planet…",
   "aimtab.choose_the_moon_or_a": "Choose the Moon or a planet in the list: you are on the Planets profile, so the Sun is not assumed.",
   "aimtab.clock_and_place": "clock and place",
