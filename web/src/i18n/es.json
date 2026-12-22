@@ -4807,6 +4807,8 @@
   "deepsky.equipment.state_redo": "Hay que rehacer",
   "deepsky.equipment.state_missing_one": "falta 1",
   "deepsky.equipment.state_missing_other": "faltan {count}",
+  "deepsky.equipment.advanced": "Avanzado",
+  "deepsky.equipment.adv_item": "{label} {value}",
   "deepsky.equipment.open_autofocus": "Abrir Enfoque automático",
   "deepsky.devices.focal_length": "Focal efectiva",
   "deepsky.devices.pixel_size": "Tamaño de píxel",

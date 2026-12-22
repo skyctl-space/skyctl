@@ -64,7 +64,7 @@ const TERMS: Record<string, string> = { exposure_us: 'exposure', gain: 'gain', o
 /** What a dark or flat run holds while it takes frames: the master would mix two settings. The server refuses them too (409). */
 const HELD = ['exposure_us', 'gain', 'offset', 'high_bit_depth']
 
-function Slider({ c, marks, run: calRun }: { c: Control; marks?: { v: number; label: string; title?: string }[]; run?: 'dark' | 'flat' | 'flat_dark' | null }) {
+export function Slider({ c, marks, run: calRun }: { c: Control; marks?: { v: number; label: string; title?: string }[]; run?: 'dark' | 'flat' | 'flat_dark' | null }) {
   const id = useId()
   const held = !!calRun && HELD.includes(c.id)
   const whyId = `${id}-held`

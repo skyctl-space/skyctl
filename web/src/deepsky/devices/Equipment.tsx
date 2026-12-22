@@ -1,8 +1,10 @@
 import { Fragment, type ReactNode } from 'react'
 import type { Status } from '../../api'
 import { FilterWheelPanel } from '../../components/FilterWheelPanel'
-import { ToneIcon, type Tone } from '../../components/ui'
-import { t } from '../../i18n'
+import { Disclosure, ToneIcon, type Tone } from '../../components/ui'
+import { ChoiceControl } from '../../components/ChoiceControl'
+import { Slider } from '../../components/CameraTab'
+import { controlLabel, t } from '../../i18n'
 import { openSettings } from '../../boxsettings/route'
 import { setSelection, useSelection } from '../../shell/selection'
 import type { PanelCtx, PanelSpec } from '../../shell/types'
@@ -125,6 +127,27 @@ export function EquipmentList({ c }: { c: PanelCtx }) {
   )
 }
 
+/**
+ * The camera's Advanced fold: every control the camera lists but the exposure (the plan and the Frame own that), the binning and the readout choices, behind ONE fold
+ * with the values in its summary. The same sliders and routes as the solar screen's Camera tab; nothing is dropped, nothing is sent from here.
+ */
+function CameraAdvanced({ s }: { s: Status }) {
+  const cam = s.camera
+  if (!cam) return null
+  const ctl = cam.controls.filter((c) => c.id !== 'exposure_us')
+  const hasChoices = (cam.binning_modes?.length ?? 0) > 1 || (cam.choices?.length ?? 0) > 0
+  if (!ctl.length && !hasChoices) return null
+  const summary = ctl.map((c) => t('deepsky.equipment.adv_item', { label: controlLabel(c.id, c.label).split(' (')[0], value: String(Math.round(c.value * 100) / 100) })).join(', ')
+  return (
+    <div data-testid="eq-camera-advanced">
+      <Disclosure title={t('deepsky.equipment.advanced')} summary={summary}>
+        {ctl.map((c) => <Slider key={c.id} c={c} run={s.capture.calibration?.kind} />)}
+        <ChoiceControl status={s} />
+      </Disclosure>
+    </div>
+  )
+}
+
 function Focuser({ c }: { c: PanelCtx }) {
   const s = c.status!
   return (
@@ -139,7 +162,7 @@ function body(id: RowId, c: PanelCtx): ReactNode {
   const s = c.status!
   switch (id) {
     case 'optics': return optics.render!(c)
-    case 'camera': return <><Device kind={KINDS.camera} status={s} bare />{cameraExtras.render!(c)}</>
+    case 'camera': return <><Device kind={KINDS.camera} status={s} bare />{cameraExtras.render!(c)}<CameraAdvanced s={s} /></>
     case 'guide_camera': return <GuideCameraDevice status={s} bare />
     case 'mount': return s.mount ? mount.render!(c) : <Device kind={KINDS.mount} status={s} bare />
     case 'focuser': return <Focuser c={c} />
