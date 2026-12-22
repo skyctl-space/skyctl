@@ -66,6 +66,7 @@ mod guide_camera;
 mod star_guide;
 mod star_calibrate;
 mod star_dither;
+mod star_log;
 mod inbox;
 mod focus;
 mod publish;
@@ -131,6 +132,7 @@ pub struct Engine {
     guide: GuideUnit,
     guide_cam: guide_camera::GuideCamUnit,
     star: star_guide::StarGuideUnit,
+    star_log: Option<star_log::StarLog>,
     goto: GotoUnit,
     park: ParkUnit,
     flip: FlipUnit,

@@ -38,6 +38,10 @@ impl Engine {
             skyctl_tracking::stardither::DitherRefused::NoAmplitude => crate::msg::keyed("error.guide.dither_amplitude", &[]),
         })?;
         self.star.dither_started = Some(now);
+        let lock = self.star.tracker.as_ref().map(|t| t.lock());
+        let d = mv.image_delta(&cal, 1.0);
+        self.star_log_event(skyctl_tracking::guidelog::LogEvent::SettleStart);
+        if let Some(l) = lock { self.star_log_event(skyctl_tracking::guidelog::LogEvent::Dither { dx: d.x, dy: d.y, lock_x: l.x, lock_y: l.y }); }
         self.star.watch.set_settling(true);
         self.event("dither_started", json!({ "source": "guide_camera", "index": mv.index, "ra_px": mv.ra_px, "dec_px": mv.dec_px, "arcsec": arcsec, "tolerance_px": spec.tolerance_px, "settle_s": spec.settle_secs, "timeout_s": spec.timeout_secs }));
         self.refresh_star_status();
@@ -53,6 +57,7 @@ impl Engine {
         let count = planner.count();
         let secs = self.star.dither_started.take().map(|s| now.saturating_duration_since(s).as_secs_f64());
         self.star.watch.set_settling(false);
+        self.star.log_events.push(skyctl_tracking::guidelog::LogEvent::SettleEnd { settled: out == DitherOutcome::Settled });
         match out {
             DitherOutcome::Settled => self.event("dither_settled", json!({ "source": "guide_camera", "index": count, "secs": secs })),
             DitherOutcome::NotSettled => {

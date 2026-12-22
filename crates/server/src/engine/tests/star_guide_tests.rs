@@ -150,6 +150,28 @@ async fn the_star_guider_calibrates_on_the_simulators_saves_it_and_then_guides_w
     let rms = h.status.borrow().guide.as_ref().unwrap().rms_px.unwrap();
     assert!(rms < 1.2, "guiding with the calibration it made: rms {rms} px");
     h.call(Command::StarGuideStop).await.unwrap();
+    // the guide log is written in PHD2's format beside the events: a calibration section and a guiding section with a line per frame
+    let log = {
+        let t0 = Instant::now();
+        loop {
+            let found = std::fs::read_dir(d.join("logs")).ok().into_iter().flatten().flatten().filter(|e| e.path().is_dir())
+                .flat_map(|day| std::fs::read_dir(day.path()).into_iter().flatten().flatten()).map(|e| e.path())
+                .find(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("guide-") && n.ends_with(".log")));
+            let text = found.and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
+            if text.contains("Guiding Ends at") { break text; }
+            assert!(t0.elapsed().as_secs_f64() < 20.0 * test_slack(), "no guide log with an end: {text}");
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    };
+    let parsed = skyctl_tracking::guidelog::parse(&log);
+    assert!(parsed.first_line.starts_with("PHD2 version") && parsed.first_line.contains("Log version 2.5"), "{}", parsed.first_line);
+    assert_eq!(parsed.calibrations.len(), 1);
+    assert!(parsed.calibrations[0].steps.len() >= 8, "the step table: {} rows", parsed.calibrations[0].steps.len());
+    assert!(parsed.calibrations[0].summary.iter().any(|l| l.contains("Calibration complete")));
+    assert_eq!(parsed.sections.len(), 1);
+    assert!(parsed.sections[0].frames.len() >= 50 && parsed.sections[0].ends_at.is_some(), "{} frames", parsed.sections[0].frames.len());
+    assert!(parsed.sections[0].frames.iter().any(|f| f.ra_ms != 0.0 || f.dec_ms != 0.0), "pulses are in the log");
+    assert!(!log.contains(&d.to_string_lossy().to_string()), "no path of this machine in the log");
     let _ = std::fs::remove_dir_all(&d);
 }
 

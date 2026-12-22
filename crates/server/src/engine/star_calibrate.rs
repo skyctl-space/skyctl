@@ -39,6 +39,8 @@ pub(super) struct CalRun {
     pub(super) started: Instant,
     pub(super) wait_since: Instant,
     pub(super) dec_deg: f64,
+    /// "YYYY-MM-DD HH:MM:SS" UTC, for the guide log.
+    pub(super) begins_at: String,
 }
 
 fn refusal_key(r: StarCalRefusal) -> (&'static str, &'static str) {
@@ -84,7 +86,7 @@ impl Engine {
         self.star.cal_info = info;
         self.star.restore_tried = tried;
         let params = CalParams::for_optics(scale, STAR_GUIDE_SPEED, dec_deg, true);
-        self.star.run = Some(CalRun { cal: StarCalibrator::new(params), tracker: None, state: RunState::FindStars, started: now, wait_since: now, dec_deg });
+        self.star.run = Some(CalRun { cal: StarCalibrator::new(params), tracker: None, state: RunState::FindStars, started: now, wait_since: now, dec_deg, begins_at: chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string() });
         self.star.phase = StarPhase::Calibrating;
         self.event("guide_calibration_started", json!({ "source": "guide_camera", "scale_arcsec_px": scale, "step_ra_ms": params.ra_step_ms, "step_dec_ms": params.dec_step_ms, "dec_deg": dec_deg }));
         self.refresh_star_status();
@@ -163,6 +165,9 @@ impl Engine {
     fn star_cal_fail(&mut self, r: StarCalRefusal) {
         let table = self.star.run.as_ref().map(|run| run.cal.table().len()).unwrap_or(0);
         let (why, key) = refusal_key(r);
+        if let Some((begins, steps)) = self.star.run.as_ref().map(|run| (run.begins_at.clone(), run.cal.table().to_vec())) {
+            if !steps.is_empty() && r != StarCalRefusal::Aborted { self.star_log_calibration_failed(&begins, &steps, &format!("{r:?}")); }
+        }
         self.event("guide_calibration_failed", json!({ "source": "guide_camera", "reason": why, "detail": format!("{r:?}"), "steps": table }));
         if r != StarCalRefusal::Aborted { self.notice_key("warning", key, &[]); }
         self.star_to_idle(true);
@@ -171,6 +176,7 @@ impl Engine {
     fn star_cal_done(&mut self) {
         let Some(result) = self.star.run.as_ref().and_then(|run| run.cal.result().cloned()) else { return self.star_cal_fail(StarCalRefusal::Aborted) };
         let c = result.calibration;
+        if let Some(begins) = self.star.run.as_ref().map(|run| run.begins_at.clone()) { self.star_log_calibration(&begins, &result); }
         let now_unix = chrono::Utc::now().timestamp();
         let side_save = self.mount_meridian().map(|v| Side::from_hour_angle(v.0));
         let side_now = self.mount_meridian().and_then(|v| Side::from_hour_angle_checked(v.0));
