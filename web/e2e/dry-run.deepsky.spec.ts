@@ -2,7 +2,7 @@ import { expect, Page, Route, test } from '@playwright/test'
 import { resetSimulators, stopCapture } from './reset'
 import { activePlan, clearPlans, planWithTargets } from './plan-target'
 
-// The Dry run (U4 of docs/project/deep-sky/plan-workspace.md): the Sequence tab and Plan's toolbar chip, from GET /api/plans/{id}/check. Runs on the deep-sky
+// The Dry run (U4 of docs/project/deep-sky/plan-workspace.md): the Check pop-over of the toolbar chip (Plan and Sequence), from GET /api/plans/{id}/check. Runs on the deep-sky
 // server against the simulators; the check is stubbed where a test needs a known night (the model night needs the sky, and its times move with the clock).
 const json = (route: Route, status: number, body: unknown) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
 const panel = (page: Page, id: string) => page.locator(`[data-panel="ds.${id}"]`)
@@ -55,8 +55,8 @@ test.afterEach(async ({ page }, info) => {
 const open = async (page: Page) => {
   await page.goto('/')
   await page.goto('/#/sequence')
-  await page.locator('[data-slot=right]').getByRole('tab', { name: 'Dry run' }).click()
-  const p = panel(page, 'dry_run')
+  await page.getByTestId('dry-chip').click()
+  const p = page.getByTestId('dry-chip-pop')
   await expect(p.getByTestId('dry-run').or(p.getByTestId('dry-none'))).toBeVisible()
   return p
 }
@@ -136,7 +136,7 @@ test('Work out again asks for the check, and so does an edit of the plan, with n
   await f.getByLabel('Frames 1').press('Enter')
   await put
   await read
-  await page.locator('[data-slot=right]').getByRole('tab', { name: 'Dry run' }).click()
+  await page.getByTestId('dry-chip').click()
   await expect.poll(() => reads.length).toBeGreaterThan(before + 1)
 })
 

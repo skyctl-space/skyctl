@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useStatus } from '../api'
 import { useSetting } from '../settings'
 import { applyTheme, nextTheme, type Theme } from '../theme'
@@ -8,7 +8,8 @@ import { StatusBar } from '../components/StatusBar'
 import { SettingsShell } from '../boxsettings/SettingsShell'
 import { closeSettings, openSettings } from '../boxsettings/route'
 import { AccessLayer } from '../access/AccessLayer'
-import { closeSky, useSkyRoute } from '../sky/route'
+import { useSkyRoute } from '../sky/route'
+import { setSelection } from '../shell/selection'
 import { FileManagerScreen } from '../components/FileManager'
 import { CalSignal } from '../components/CalSignal'
 import { DarksFlatsSheet } from '../components/DarksFlats'
@@ -29,7 +30,6 @@ import { registerDeepSkyPanels } from './panels'
 import { GLOVES_KEY, registerDeepSkySettings } from './settings'
 import './deepsky.css'
 
-const SkySheet = lazy(() => import('../sky/SkySheet').then((m) => ({ default: m.SkySheet })))
 
 registerDeepSkyPanels()
 registerDeepSkySettings()
@@ -51,8 +51,15 @@ export function DeepSkyApp() {
   const screen = useScreen(gloves)
   const layout = useLayout(screen.size, screen.orientation)
   const [lastWs, setLastWs] = useDeviceSetting<WorkspaceId>('workspace', 'monitor')
+  // the Sky sheet is not part of deep sky (ADR 0084): an old link `#sky[/id]` lands in Plan with the object selected
   const sky = useSkyRoute()
-  // Settings and the sky are overlays: the route underneath stays
+  useEffect(() => {
+    if (!sky.open) return
+    if (sky.id) setSelection('plan', sky.id)
+    window.history.replaceState(null, '', window.location.pathname + window.location.search + '#/plan')
+    window.dispatchEvent(new HashChangeEvent('hashchange'))
+  }, [sky.open, sky.id])
+  // Settings is an overlay: the route underneath stays
   const route = parseRoute(useHash())
   const last = useRef<Route | null>(null)
   if (route) last.current = route
@@ -84,7 +91,6 @@ export function DeepSkyApp() {
         <AccessLayer status={status} />
         <CalSignal status={status} />
         <Wizard status={status} onTour={() => { /* the guided tour is the solar screen's */ }} onCamera={() => goTo('#/equipment')} />
-        {sky.open && <Suspense fallback={null}><SkySheet status={status} connected={connected} toCamera={() => { closeSky(); goTo('#/monitor') }} toAim={() => { closeSky(); goTo('#/equipment') }} openGuides={() => closeSky()} /></Suspense>}
         <SettingsShell mode="deepsky" status={status} storage={storage} openFiles={openFiles} />
         {filesOpen && <FileManagerScreen status={status} onClose={() => setFilesOpen(false)} />}
         {calOpen && <DarksFlatsSheet status={status} onClose={() => setCalOpen(false)} />}

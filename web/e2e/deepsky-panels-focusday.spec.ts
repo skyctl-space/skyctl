@@ -23,6 +23,8 @@ const withSun = async (page: import('@playwright/test').Page, altitude: number) 
     server.onMessage((m) => { try { const s = JSON.parse(String(m)); s.sky_sun = { altitude_deg: altitude, azimuth_deg: 180, ra_hours: 6, dec_deg: 23, hour_angle_h: 0, minutes_to_meridian: 0 }; ws.send(JSON.stringify(s)) } catch { ws.send(m) } })
     ws.onMessage((m) => server.send(m))
   })
+  // the page's socket opened in beforeEach, before this route existed: open it again so every status the page sees carries the faked Sun
+  await page.reload()
 }
 const open = async (page: import('@playwright/test').Page) => {
   await page.goto('/#/equipment')

@@ -43,7 +43,7 @@ function Choice({ value, onChange }: { value: Preauth; onChange: (v: Preauth) =>
  * Start of the plan: asks first (it moves the mount), greyed with its reason. The sentence under the button is the reason, always visible (a phone shows status only: no button there).
  * Stop is the Run state's Abort, which is never greyed while a run goes.
  */
-export function PlanStart({ c }: { c: PanelCtx }) {
+export function PlanStart({ c, bar = false }: { c: PanelCtx; bar?: boolean }) {
   const p = usePlans()
   const status = c.status
   const check = useCheck(!!status && status.capture.state !== 'idle')
@@ -56,7 +56,7 @@ export function PlanStart({ c }: { c: PanelCtx }) {
   const doc = p.doc
   if (asking && doc) {
     return (
-      <div className="tform-needs" role="alertdialog" aria-label={t('plan.run.ask.title', { name: doc.name })} data-testid="plan-start-ask">
+      <div className={bar ? 'tform-needs runbar-sheet' : 'tform-needs'} role="alertdialog" aria-label={t('plan.run.ask.title', { name: doc.name })} data-testid="plan-start-ask">
         <p>{t('plan.run.ask.title', { name: doc.name })}</p>
         <Plain doc={doc} />
         <Choice value={preauth} onChange={setPreauth} />
@@ -71,9 +71,21 @@ export function PlanStart({ c }: { c: PanelCtx }) {
       </div>
     )
   }
+  const button = <button type="button" className={bar ? 'primary rescue' : 'primary rescue minor'} data-testid="plan-start" disabled={!!why} aria-describedby={why ? 'plan-start-why' : undefined} onClick={() => { setPreauth('wait_for_me'); setAsking(true) }}>{t('plan.run.start')}</button>
+  // the run bar: the reason (or what Start will run) is the bar's one sentence, the button follows it
+  if (bar) {
+    const size = doc ? planSize(doc) : null
+    return (
+      <>
+        {why ? <p className="runbar-text hint-text" id="plan-start-why" data-why="" data-testid="plan-start-why">{why}</p>
+          : <p className="runbar-text" role="status" data-testid="runbar-text">{size ? t('plan.run.ask.size', { count: size.targets, frames: size.frames }) : ''}</p>}
+        {button}
+      </>
+    )
+  }
   return (
     <div className="plan-start" data-testid="plan-start-box">
-      <button type="button" className="primary rescue minor" data-testid="plan-start" disabled={!!why} aria-describedby={why ? 'plan-start-why' : undefined} onClick={() => { setPreauth('wait_for_me'); setAsking(true) }}>{t('plan.run.start')}</button>
+      {button}
       {why && <p className="hint-text" id="plan-start-why" data-why="" data-testid="plan-start-why">{why}</p>}
     </div>
   )

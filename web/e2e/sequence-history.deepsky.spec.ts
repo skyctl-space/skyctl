@@ -50,7 +50,7 @@ test('Save says the plan is saved; Undo puts back the page\'s change with the re
   await expect(bar(page).getByTestId('seq-undo')).toBeDisabled()
   await expect(bar(page).getByTestId('seq-bar-why')).toContainText('Nothing to undo')
   // a change from the Inspector
-  await page.getByRole('tab', { name: 'Sequence tree' }).click()
+  await page.getByTestId('night-mode-steps').click()
   await panel(page, 'sequence_tree').locator('[data-kind="expose"]').first().getByTestId('seq-pick').first().click()
   await page.getByRole('tab', { name: 'Inspector' }).click()
   const frames = panel(page, 'inspector').getByTestId('insp-field-count').getByRole('textbox')
@@ -83,7 +83,7 @@ test('Save says the plan is saved; Undo puts back the page\'s change with the re
 test('a change that was not the page\'s own (read again from the box) is never undone over', async ({ page }) => {
   await onePlan(page)
   await page.goto('/#/sequence')
-  await page.getByRole('tab', { name: 'Sequence tree' }).click()
+  await page.getByTestId('night-mode-steps').click()
   await panel(page, 'sequence_tree').locator('[data-kind="expose"]').first().getByTestId('seq-pick').first().click()
   await page.getByRole('tab', { name: 'Inspector' }).click()
   const frames = panel(page, 'inspector').getByTestId('insp-field-count').getByRole('textbox')

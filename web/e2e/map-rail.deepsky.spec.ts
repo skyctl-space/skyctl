@@ -79,14 +79,6 @@ for (const ws of ['plan', 'frame'] as const) {
   })
 }
 
-test('Sequence has no rail', async ({ page }, info) => {
-  test.skip(info.project.name.includes('phone'), 'the map is not on the phone in Sequence')
-  await page.goto('/#/sequence')
-  await expect(page.getByTestId('ds-panelbox')).toHaveAttribute('data-rail', 'none')
-  await expect(page.getByTestId('ds-rail')).toHaveCount(0)
-  await expect(page.getByTestId('ds-sheet')).toHaveCount(0)
-})
-
 test('a phone gets the sheet, read only', async ({ page }, info) => {
   test.skip(!info.project.name.includes('phone'), 'a phone only')
   await open(page, info)

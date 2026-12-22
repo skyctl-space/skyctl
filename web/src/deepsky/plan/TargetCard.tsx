@@ -129,7 +129,7 @@ export function TargetCard({ c, ws = 'plan' }: { c: PanelCtx; ws?: 'plan' | 'fra
     <div className="plan-card" data-testid="plan-card" data-in-plan={x ? '' : undefined}>
       <Conflict />
       <ObjectCard a={card.a} status={c.status} close={() => select(null)} toAim={() => goTo('#/equipment')} readOnly={c.phone} listMenu
-        slots={{ facts, actions: x && doc ? <InPlan doc={doc} x={x} n={idx + 1} locked={locked} why={why} /> : <PlanActions id={o.id} name={o.name} phone={c.phone} /> }} />
+        slots={{ facts, actions: <>{x && doc && <InPlan doc={doc} x={x} n={idx + 1} locked={locked} why={why} />}<PlanActions id={o.id} name={o.name} phone={c.phone} quiet={!!(x && doc)} /></> }} />
     </div>
   )
 }

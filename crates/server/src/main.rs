@@ -265,6 +265,7 @@ async fn run() -> std::io::Result<()> {
         let store = runstore::RunStore::in_state_dir(&state_dir);
         prologue_task = Some(tokio::spawn(async move { runcheck::prologue(&rig, &store, &p, &runcheck::Config::default()).await; }));
     }
+    let (tls_secure, tls_access) = (state.opts.secure.clone(), state.access.clone());
     let app = api::router(state, args.web_dir);
     // SIGTERM (systemctl stop and restart, apt) and Ctrl-C end the same way: the engine's shutdown() runs once the servers are down
     let shutdown = shutdown::wait_then_log(shutdown::signal());
@@ -322,6 +323,14 @@ async fn run() -> std::io::Result<()> {
     }
     if let Some(l) = remote_listener {
         servers.spawn(listen::serve(l, app.clone().layer(axum::middleware::from_fn(remote::mark_remote)), stop_rx.clone()));
+    }
+    // the Secure address's TLS listener (ADR 0085, H3): next to the plain ones, only while a good certificate exists, never replacing them
+    {
+        let (a, stop) = (app.clone(), stop_rx.clone());
+        servers.spawn(async move {
+            securename::tls::run(tls_secure, tls_access, a, std::env::var("SKYCTL_SECURE_BIND").ok(), stop).await;
+            Ok(())
+        });
     }
     drop(app);
     // after the signal the servers get 5 s to finish their requests; a page that holds a status stream open would otherwise keep them

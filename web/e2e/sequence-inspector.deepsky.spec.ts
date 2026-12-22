@@ -64,12 +64,12 @@ async function setup(page: Page) {
 const tree = (page: Page) => panel(page, 'sequence_tree')
 const openTree = async (page: Page) => {
   await page.goto('/#/sequence')
-  await page.getByRole('tab', { name: 'Sequence tree' }).click()
+  await page.getByTestId('night-mode-steps').click()
   await expect(tree(page)).toBeVisible()
 }
 /** Chooses a node of the tree by its kind (the n-th of that kind), then shows the Inspector. */
 async function choose(page: Page, kind: string, n = 0) {
-  await page.getByRole('tab', { name: 'Sequence tree' }).click()
+  await page.getByTestId('night-mode-steps').click()
   await tree(page).locator(`[data-kind="${kind}"]`).nth(n).getByTestId('seq-pick').first().click()
   await page.getByRole('tab', { name: 'Inspector' }).click()
   await expect(panel(page, 'inspector').getByTestId('seq-inspector')).toHaveAttribute('data-kind', kind)
@@ -106,7 +106,7 @@ test('an exposure step changes its seconds, frames and gain in the plan, and the
   await insp(page).getByTestId('insp-gain').press('Enter')
   await expect.poll(async () => (await activePlan(page)).form.targets[0].blocks[0].gain).toBe(90)
   await expect(insp(page).getByTestId('insp-title')).toHaveText('36 × 300 s')
-  await page.getByRole('tab', { name: 'Sequence tree' }).click()
+  await page.getByTestId('night-mode-steps').click()
   await expect(tree(page).locator('[data-kind="expose"]').first()).toContainText('36 × 300 s')
   await expect(tree(page).locator('[data-kind="expose"]').first()).toContainText('Gain 90')
 })
@@ -174,7 +174,7 @@ test('a run: the target in hand is locked with the box\'s reason, a later target
   await expect(insp(page).getByTestId('insp-field-flip_after').getByRole('textbox')).toBeDisabled()
   await expect(insp(page).getByTestId('insp-lock')).toContainText('only the targets that have not begun')
   // a later target: one edit of the run, with the revision, and an Undo
-  await page.getByRole('tab', { name: 'Sequence tree' }).click()
+  await page.getByTestId('night-mode-steps').click()
   await tree(page).locator('[data-kind="target"]').nth(2).getByTestId('seq-toggle').first().click()
   await tree(page).locator('[data-kind="target"]').nth(2).locator('[data-kind="expose"]').first().getByTestId('seq-pick').click()
   await page.getByRole('tab', { name: 'Inspector' }).click()

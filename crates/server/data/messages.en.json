@@ -164,6 +164,7 @@
   "error.recording_stopped_frames_in_this_burst": "recording stopped: {why} ({taken} frames in this burst)",
   "error.region_must_be_10_to_100": "region must be 10% to 100% of the sensor",
   "error.remote.https_off": "HTTPS certificates are not turned on in your tailnet: turn them on in the DNS page of the Tailscale admin console, then try again",
+  "error.secure_address.dns_propagation": "the address's DNS record was not visible in time; the box tries again in a couple of minutes",
   "error.secure_address.acme_failed": "the certificate authority did not give a certificate; the box tries again later",
   "error.secure_address.acme_rate_limited": "the certificate authority says too many certificates were asked for; the box tries again later",
   "error.secure_address.clock": "waiting for the box's clock: a time server (the internet) must set it before a certificate can be asked for",

@@ -60,7 +60,7 @@ function Area({ id, nodes, empty, ...rest }: { id: 'start' | 'targets' | 'end' |
 }
 
 /** The tree of the active plan. */
-export function SequenceTree({ c }: { c: PanelCtx }) {
+export function SequenceTree({ c, bare }: { c: PanelCtx; bare?: boolean }) {
   const p = usePlans()
   const view = useTreeView()
   useEffect(() => { startPlans() }, [])
@@ -74,7 +74,7 @@ export function SequenceTree({ c }: { c: PanelCtx }) {
   const shared = { marks, selected: p.target?.id ?? null, view, planDoc }
   return (
     <div className="seq-tree" data-testid="seq-tree" data-plan={planDoc.id} data-run={run ? '' : undefined}>
-      <p className="plan-name-line" data-testid="seq-plan-name">{t('plan.list.plan', { name: planDoc.name })}</p>
+      {!bare && <p className="plan-name-line" data-testid="seq-plan-name">{t('plan.list.plan', { name: planDoc.name })}</p>}
       <Area id="start" nodes={doc.start} {...shared} />
       <Area id="targets" nodes={doc.targets} empty={t('seq.tree.no_targets')} {...shared} />
       <Area id="end" nodes={doc.end} {...shared} />

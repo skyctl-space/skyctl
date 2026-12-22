@@ -54,7 +54,7 @@ test('each workspace has its panels, and a placeholder says what will be there',
   test.skip(info.project.name.includes('phone'), 'the phone has destinations, not workspaces')
   for (const [ws, ids] of Object.entries({
     plan: ['framing', 'tonight'], frame: ['framing', 'mount', 'rotator'],
-    sequence: ['framing', 'target_form', 'run_state'], monitor: ['live_view', 'run_state', 'guiding', 'image_history'],
+    sequence: ['sequence_tree', 'target_form', 'run_state'], monitor: ['live_view', 'run_state', 'guiding', 'image_history'],
     review: ['library', 'viewer', 'storage'], equipment: ['devices', 'optics', 'calibration', 'polar'], logs: ['journal', 'mount_log', 'audit'],
   })) {
     await page.getByTestId(`ds-nav-${ws}`).click()
@@ -111,15 +111,14 @@ test('the kit page shows the components and every panel', async ({ page }) => {
   await expect(page.getByTestId('kit').locator('[data-panel]')).toHaveCount(1)
 })
 
-test('the sequencer opens on the target form, with Sequence tree, Inspector, Dry run and Tonight as tabs beside it and the sky map as its main area', async ({ page }, info) => {
+test('the sequencer shows the Night in its main area, with the Target form and the Inspector as tabs beside it and no map', async ({ page }, info) => {
   test.skip(info.project.name.includes('phone'), 'the sequence is not on a phone')
   await page.getByTestId('ds-nav-sequence').click()
+  await expect(page.locator('[data-slot=main] [data-panel="ds.sequence_tree"]')).toBeVisible()
+  await expect(panel(page, 'framing')).toHaveCount(0)
   await expect(panel(page, 'target_form')).toBeVisible()
-  await expect(panel(page, 'framing')).toBeVisible()
-  for (const [tab, id] of [['Sequence tree', 'sequence_tree'], ['Inspector', 'inspector'], ['Dry run', 'dry_run'], ['Tonight', 'tonight']]) {
-    await page.getByRole('tab', { name: tab }).click()
-    await expect(panel(page, id)).toBeVisible()
-  }
+  await page.getByRole('tab', { name: 'Inspector' }).click()
+  await expect(panel(page, 'inspector')).toBeVisible()
   await expect(panel(page, 'run_state')).toBeVisible()
 })
 

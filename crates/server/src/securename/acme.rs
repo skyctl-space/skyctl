@@ -5,6 +5,7 @@
 //! caller writes. Let's Encrypt staging is the default everywhere; production is a setting that is off until the person turns it on. A directory address
 //! other than the two Let's Encrypt ones can only be given by the environment (`SKYCTL_SECURE_ACME_URL`: Pebble, a test) and an `http://` one only on loopback.
 
+use super::dns::{self, DnsProbe, Waits};
 use super::relay::{Relay, RelayError};
 use super::store::Store;
 use bytes::Bytes;
@@ -13,7 +14,7 @@ use ring::signature::Ed25519KeyPair;
 use std::time::Duration;
 
 /// The whole order may take this long (the relay's record is there at once; Let's Encrypt checks within seconds).
-const ORDER_TIMEOUT: Duration = Duration::from_secs(120);
+const ORDER_TIMEOUT: Duration = Duration::from_secs(240);
 
 #[derive(Debug)]
 pub struct Issued {
@@ -30,6 +31,8 @@ pub enum AcmeFail {
     Acme(String),
     /// The state folder could not be written.
     Store(String),
+    /// The published values did not show in public DNS within the cap: not a refusal by the authority, so the box tries again soon, not on the back-off ladder.
+    Propagation,
 }
 
 impl AcmeFail {
@@ -39,6 +42,7 @@ impl AcmeFail {
             AcmeFail::Acme(t) if t.contains("rateLimited") || t.contains("too many") => "error.secure_address.acme_rate_limited",
             AcmeFail::Acme(_) => "error.secure_address.acme_failed",
             AcmeFail::Store(_) => "error.secure_address.store_failed",
+            AcmeFail::Propagation => "error.secure_address.dns_propagation",
         }
     }
 }
@@ -85,10 +89,10 @@ async fn account(store: &Store, production: bool, url: &str) -> Result<Account, 
 
 /// One order for `name` and `*.name`. The challenge values are published through the relay and are removed again whatever happened (the caller also records
 /// that one was published, so a restart that cut this short removes it).
-pub async fn issue(store: &Store, production: bool, directory: &str, name: &str, relay: &Relay, key: &Ed25519KeyPair, id: &str, now: &(dyn Fn() -> i64 + Send + Sync), on_published: &(dyn Fn(bool) + Send + Sync)) -> Result<Issued, AcmeFail> {
+pub async fn issue(store: &Store, production: bool, directory: &str, name: &str, relay: &Relay, key: &Ed25519KeyPair, id: &str, now: &(dyn Fn() -> i64 + Send + Sync), on_published: &(dyn Fn(bool) + Send + Sync), probe: &dyn DnsProbe, waits: Waits) -> Result<Issued, AcmeFail> {
     let acct = account(store, production, directory).await?;
     let published = std::sync::atomic::AtomicBool::new(false);
-    let result = tokio::time::timeout(ORDER_TIMEOUT, order(&acct, name, relay, key, id, now, on_published, &published)).await.unwrap_or_else(|_| Err(AcmeFail::Acme("the order timed out".into())));
+    let result = tokio::time::timeout(ORDER_TIMEOUT, order(&acct, name, relay, key, id, now, on_published, &published, probe, waits)).await.unwrap_or_else(|_| Err(AcmeFail::Acme("the order timed out".into())));
     if published.load(std::sync::atomic::Ordering::SeqCst) {
         match relay.clear_challenge(key, id, now()).await {
             Ok(()) => on_published(false),
@@ -98,7 +102,7 @@ pub async fn issue(store: &Store, production: bool, directory: &str, name: &str,
     result
 }
 
-async fn order(acct: &Account, name: &str, relay: &Relay, key: &Ed25519KeyPair, id: &str, now: &(dyn Fn() -> i64 + Send + Sync), on_published: &(dyn Fn(bool) + Send + Sync), published: &std::sync::atomic::AtomicBool) -> Result<Issued, AcmeFail> {
+async fn order(acct: &Account, name: &str, relay: &Relay, key: &Ed25519KeyPair, id: &str, now: &(dyn Fn() -> i64 + Send + Sync), on_published: &(dyn Fn(bool) + Send + Sync), published: &std::sync::atomic::AtomicBool, probe: &dyn DnsProbe, waits: Waits) -> Result<Issued, AcmeFail> {
     let fail = |e: instant_acme::Error| AcmeFail::Acme(e.to_string());
     let wildcard = format!("*.{name}");
     let ids = [Identifier::Dns(name.to_string()), Identifier::Dns(wildcard.clone())];
@@ -125,6 +129,10 @@ async fn order(acct: &Account, name: &str, relay: &Relay, key: &Ed25519KeyPair, 
             // the relay keeps two values for the label (the name and its wildcard share it)
             for v in &values {
                 relay.set_challenge(key, id, now(), v).await.map_err(AcmeFail::Relay)?;
+            }
+            // the relay's write is not at once visible to Let's Encrypt: wait until both values are in public DNS (the label is shared by the name and its wildcard)
+            if !dns::wait_visible(probe, &format!("_acme-challenge.{name}"), &values, waits).await {
+                return Err(AcmeFail::Propagation);
             }
         }
     }

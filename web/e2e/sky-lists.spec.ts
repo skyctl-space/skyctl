@@ -223,9 +223,14 @@ test.describe('Sky lists', () => {
     await expect.poll(() => refs(page, l.id)).toEqual(['dso:M 31', 'dso:M 33'])
     await page.getByTestId('sky-add-undo').click()
     await expect.poll(() => refs(page, l.id)).toEqual(['dso:M 31'])
+    // the page's own answer, not only the server's state: the status line holds the earlier "added" sentence until Undo is answered
+    await expect(page.getByTestId('sky-add-status')).toContainText('Removed again.')
     // twice is said, not repeated
     await page.getByTestId('sky-add-button').click()
     await page.getByTestId('sky-pick-list').click()
+    // the picker stays open until the add is answered, and the button toggles it: pressed too early it would close the picker and the next pick would
+    // wait for a list that is not there. Wait for the page's answer first.
+    await expect(page.getByTestId('sky-add-status')).toContainText('M 33 added to Autumn.')
     await page.getByTestId('sky-add-button').click()
     await page.getByTestId('sky-pick-list').click()
     await expect(page.getByTestId('sky-add-status')).toContainText('already in Autumn')

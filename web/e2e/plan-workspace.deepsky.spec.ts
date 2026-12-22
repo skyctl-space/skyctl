@@ -285,8 +285,8 @@ test('the target card shows the plan\'s place, the altitude curve and the check\
   await expect(card.getByTestId('plan-card-position')).toHaveText('Target 2 of 2 in Orion night')
   // Remove from plan
   await card.getByTestId('plan-card-remove').click()
-  // nothing is selected now: the sheet goes back to its peek line (the rail would show the card's own empty line)
-  await expect(card.getByText('Tap an object on the map or a row of the plan to see its card.')).toBeVisible()
+  // nothing is selected now: the sheet goes back to its peek, whose line is the Plan tab's first line (the plan's name)
+  await expect(page.getByTestId('ds-sheet-handle')).toContainText('Orion night')
   await tab(page, 'plan')
   await expect(rows(page)).toHaveCount(1)
   await expect.poll(async () => (await activePlan(page)).form.targets.length).toBe(1)
@@ -325,6 +325,7 @@ test('an object that is not in the plan gets Use as target and Add to plan on th
   await page.getByTestId('plan-add-to-plan').click()
   await expect(page.getByTestId('plan-ack')).toContainText('Delta Field was added to Orion night')
   await page.goto('/#/plan')
+  await tab(page, 'plan')
   await expect.poll(() => names(page)).toEqual(['Alpha Field', 'Delta Field'])
 })
 

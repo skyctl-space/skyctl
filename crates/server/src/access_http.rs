@@ -130,12 +130,19 @@ impl Principal {
 pub struct Conn {
     pub address: String,
     pub secure: bool,
+    /// The connection came in on the Secure address's own TLS listener (`securename::tls`): its session cookie is `__Host-` prefixed (ADR 0085, mitigation a).
+    pub host_cookie: bool,
     pub host: String,
 }
 
 /// Inserted into a request's extensions by a listener whose connections are HTTPS.
 #[derive(Clone, Copy, Debug)]
 pub struct Https;
+
+/// Inserted by the Secure address's TLS listener only (together with [`Https`]): the box ended the TLS itself, on the project's name. The session cookie there
+/// is `__Host-skyctl_session` (`Secure`, `Path=/`, no `Domain`), so a page on a sibling name can neither plant nor replace it.
+#[derive(Clone, Copy, Debug)]
+pub struct Tls;
 
 #[derive(Clone, serde::Serialize, PartialEq, Debug, schemars::JsonSchema)]
 pub struct AccessStatus {
@@ -193,6 +200,8 @@ pub struct Access {
     waiting: Arc<AtomicUsize>,
     routes: Vec<CompiledRoute>,
     extra_hosts: Vec<String>,
+    /// The name of the Secure address while its TLS listener holds a valid certificate (`securename::tls`): a `Host` the box answers to.
+    secure_host: std::sync::RwLock<Option<String>>,
     basic_seen: Mutex<HashMap<String, (bool, Instant)>>,
     env_password_set: AtomicBool,
     /// Raised by every password set, change, removal and reset: a socket opened with HTTP Basic is alive only while it is the value it was checked at.
@@ -248,6 +257,7 @@ impl Access {
             waiting: Arc::new(AtomicUsize::new(0)),
             routes: crate::openapi::route_table().into_iter().map(compile).collect(),
             extra_hosts: std::env::var("SKYCTL_ALLOWED_HOSTS").unwrap_or_default().split(',').map(|h| h.trim().trim_end_matches('.').to_ascii_lowercase()).filter(|h| !h.is_empty()).collect(),
+            secure_host: std::sync::RwLock::new(None),
             basic_seen: Mutex::new(HashMap::new()),
             env_password_set: AtomicBool::new(false),
             password_gen: AtomicU64::new(0),
@@ -379,13 +389,20 @@ impl Access {
     }
 
     /// Is this host (no port) one of the box's names, an IP literal, `localhost`, the hotspot, or one an admin added with `SKYCTL_ALLOWED_HOSTS`?
+    /// The Secure address's name, once its TLS listener serves it (`None`: it does not any more). Exactly that name, never a pattern.
+    pub fn set_secure_host(&self, name: Option<&str>) {
+        if let Ok(mut g) = self.secure_host.write() {
+            *g = name.map(|n| n.trim().trim_end_matches('.').to_ascii_lowercase()).filter(|n| !n.is_empty());
+        }
+    }
+
     pub fn host_allowed(&self, host: &str) -> bool {
         let h = host.trim().trim_end_matches('.').to_ascii_lowercase();
         if h.is_empty() {
             return false;
         }
         // the box's names on the tailnet (MagicDNS), as `tailscale status` last said
-        if h.parse::<IpAddr>().is_ok() || h == "localhost" || self.extra_hosts.contains(&h) || self.remote.host_names().contains(&h) {
+        if h.parse::<IpAddr>().is_ok() || h == "localhost" || self.extra_hosts.contains(&h) || self.secure_host.read().ok().and_then(|g| g.clone()).is_some_and(|n| n == h) || self.remote.host_names().contains(&h) {
             return true;
         }
         let base = h.strip_suffix(".local").unwrap_or(&h);
@@ -570,19 +587,24 @@ pub(crate) fn no_store(mut r: Response) -> Response {
 }
 
 /// The `Set-Cookie` of a session: `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` only on HTTPS, 30 days with `remember`, else a browser-session cookie.
-pub fn session_cookie(secret: &str, remember: bool, secure: bool) -> String {
-    let mut c = format!("{COOKIE}={secret}; HttpOnly; SameSite=Lax; Path=/");
+pub fn session_cookie(secret: &str, remember: bool, secure: bool, host_cookie: bool) -> String {
+    let mut c = format!("{}={secret}; HttpOnly; SameSite=Lax; Path=/", cookie_name(host_cookie));
     if remember {
         c.push_str(&format!("; Max-Age={}", skyctl_access::store::TTL_REMEMBER));
     }
-    if secure {
+    if secure || host_cookie {
         c.push_str("; Secure");
     }
     c
 }
 
-fn cleared_cookie(secure: bool) -> String {
-    format!("{COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0{}", if secure { "; Secure" } else { "" })
+/// `__Host-skyctl_session` on the Secure address's listener, `skyctl_session` everywhere else. A `__Host-` cookie must be `Secure`, have `Path=/` and no `Domain`.
+pub fn cookie_name(host_cookie: bool) -> String {
+    if host_cookie { format!("__Host-{COOKIE}") } else { COOKIE.to_string() }
+}
+
+fn cleared_cookie(secure: bool, host_cookie: bool) -> String {
+    format!("{}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0{}", cookie_name(host_cookie), if secure || host_cookie { "; Secure" } else { "" })
 }
 
 fn with_cookie(mut r: Response, cookie: &str) -> Response {
@@ -592,10 +614,13 @@ fn with_cookie(mut r: Response, cookie: &str) -> Response {
     r
 }
 
-fn cookie_secret(h: &HeaderMap) -> Option<String> {
+/// The session secret of the cookie this connection's listener uses: on the Secure address ONLY the `__Host-` one (a plain-named cookie there could have been
+/// planted by a sibling name), elsewhere only the plain one.
+fn cookie_secret(h: &HeaderMap, host_cookie: bool) -> Option<String> {
+    let name = cookie_name(host_cookie);
     for v in h.get_all(header::COOKIE) {
         for part in v.to_str().unwrap_or("").split(';') {
-            if let Some(s) = part.trim().strip_prefix(&format!("{COOKIE}=")) {
+            if let Some(s) = part.trim().strip_prefix(&format!("{name}=")) {
                 if !s.is_empty() {
                     return Some(s.to_string());
                 }
@@ -660,7 +685,7 @@ async fn authenticate(acc: &Arc<Access>, method: &Method, uri: &axum::http::Uri,
             return Auth::Who(Principal::from_identity(&i, false));
         }
     }
-    if let Some(c) = cookie_secret(h) {
+    if let Some(c) = cookie_secret(h, conn.host_cookie) {
         if let Some(i) = acc.store.session_by_secret(&c, &conn.address, now) {
             return Auth::Who(Principal::from_identity(&i, true));
         }
@@ -788,7 +813,7 @@ pub async fn layer(State(acc): State<Arc<Access>>, mut req: Request, next: Next)
     // behind `tailscale serve` every connection comes from loopback: the tailnet address of the device is the one the rate limits and the log use
     let seen = if listener == Listener::Remote { crate::remote::forwarded_peer(&headers, net.peer) } else { net.peer };
     let address = seen.map_or_else(|| "unknown".to_string(), |p| p.to_string());
-    let conn = Conn { address, secure: req.extensions().get::<Https>().is_some(), host: host_header.clone().unwrap_or_default() };
+    let conn = Conn { address, secure: req.extensions().get::<Https>().is_some(), host_cookie: req.extensions().get::<Tls>().is_some(), host: host_header.clone().unwrap_or_default() };
 
     // 1. DNS rebinding: a page on another name that points at the box must not reach it. The name is the Host header, or the authority of an
     // absolute request line; with neither, only a caller on the box itself (or an in-process test with no socket) is let through
@@ -1001,7 +1026,7 @@ fn signed_in(acc: &Arc<Access>, conn: &Conn, label: &str, remember: bool, event:
             if let Some(r) = revoked {
                 body["revoked"] = json!(r); // what the password change or reset ended: {sessions, tokens}
             }
-            no_store(with_cookie(Json(body).into_response(), &session_cookie(&secret, remember, conn.secure)))
+            no_store(with_cookie(Json(body).into_response(), &session_cookie(&secret, remember, conn.secure, conn.host_cookie)))
         }
         Err(e) => save_failed(e),
     }
@@ -1014,7 +1039,7 @@ pub async fn logout(State(st): State<AppState>, Extension(conn): Extension<Conn>
         let _ = acc.store.revoke_session(id);
         acc.record("security.logout", who.actor().as_ref(), Some(&conn.address), json!({}));
     }
-    no_store(with_cookie(StatusCode::NO_CONTENT.into_response(), &cleared_cookie(conn.secure)))
+    no_store(with_cookie(StatusCode::NO_CONTENT.into_response(), &cleared_cookie(conn.secure, conn.host_cookie)))
 }
 
 /// `GET /api/auth/me`.
@@ -1179,7 +1204,7 @@ pub async fn delete_password(State(st): State<AppState>, Extension(conn): Extens
         Ok(r) => {
             acc.forget_basic();
             acc.record("security.password_removed", who.actor().as_ref(), Some(&conn.address), json!({ "sessions_revoked": r.sessions, "tokens_revoked": r.tokens }));
-            no_store(with_cookie(StatusCode::NO_CONTENT.into_response(), &cleared_cookie(conn.secure)))
+            no_store(with_cookie(StatusCode::NO_CONTENT.into_response(), &cleared_cookie(conn.secure, conn.host_cookie)))
         }
         Err(e) => save_failed(e),
     }
@@ -1324,7 +1349,7 @@ pub async fn pair(State(st): State<AppState>, Extension(conn): Extension<Conn>, 
         Ok((secret, info)) => {
             acc.pairing.set_device(&grant.id, &info.id);
             acc.record("security.pair_used", None, Some(&conn.address), json!({ "pairing": grant.id, "session_id": info.id, "label": name }));
-            no_store(with_cookie(Json(json!({ "role": "device", "box_id": box_id })).into_response(), &session_cookie(&secret, true, conn.secure)))
+            no_store(with_cookie(Json(json!({ "role": "device", "box_id": box_id })).into_response(), &session_cookie(&secret, true, conn.secure, conn.host_cookie)))
         }
         Err(e) => save_failed(e),
     }

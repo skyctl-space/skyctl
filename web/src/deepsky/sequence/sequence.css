@@ -17,3 +17,27 @@ li[data-kind='target'] > .seq-row .seq-line { font-weight: 700; }
 .seq-mark[data-mark='done'] { color: var(--ok); border-color: var(--ok); }
 li[data-mark='done'] > .seq-row .seq-line { color: var(--muted); }
 .seq-bar-saved, .seq-bar-why { flex: none; padding: 0 var(--gap); }
+
+/* The Night document (ds.sequence_tree in the main area). */
+.night { display: flex; flex-direction: column; gap: var(--gap-ctl); min-width: 0; max-width: 56rem; }
+.night-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--gap); }
+.night-switch { display: inline-flex; gap: 2px; }
+.night-switch button { min-height: var(--hit); }
+.night-switch button[aria-pressed='true'] { border-color: var(--accent); color: var(--accent); }
+.night-card { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: var(--gap); border: 1px solid var(--line); border-radius: var(--radius-shell); }
+.night-card h3 { margin: 0; font-size: var(--font-small); color: var(--muted); font-weight: 700; text-transform: none; }
+.night-card[data-selected] { border-color: var(--accent); }
+.night-card[data-off] { opacity: .6; }
+.night-lines, .night-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.night-line { min-height: var(--hit); width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; text-align: left; border: 1px solid transparent; background: transparent; }
+.night-line[data-selected] { border-color: var(--accent); }
+.night-target-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.night-name { width: auto; flex: 1; min-width: 8rem; font-weight: 700; }
+.night-filter { min-width: 3rem; font-weight: 700; }
+.night-warn-n { flex: none; font-size: var(--font-small); padding: 0 8px; border-radius: 999px; border: 1px solid var(--warn); color: var(--warn); }
+.night-warn-n[data-blocking] { border-color: var(--bad); color: var(--bad); }
+.night-progress { position: relative; height: 1.1rem; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+.night-progress > span { position: absolute; inset: 0 auto 0 0; background: var(--accent); opacity: .35; }
+.night-progress > small { position: relative; padding: 0 8px; font-size: var(--font-small); }
+.night-card[data-mark='running'] { border-color: var(--accent); }
+.night-card[data-mark='done'] .night-name { color: var(--muted); }

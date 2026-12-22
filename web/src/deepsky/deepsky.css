@@ -84,7 +84,6 @@
 .phone-screen .ds-panelbox { flex: none; height: min(60vh, 28rem); margin: 0; }
 .ds-map .sky-map-chip { position: absolute; top: .5rem; left: 50%; transform: translateX(-50%); max-width: calc(100% - 9rem); z-index: 2; padding: 2px 10px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); font-size: var(--font-small); text-align: center; }
 .ds-map .sky-layers-pop { position: absolute; left: .5rem; top: calc(.5rem + var(--ctl) + 4px); width: min(20rem, calc(100% - 1rem)); max-height: calc(100% - var(--ctl) - 6rem); overflow-y: auto; z-index: 3; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-shell); padding: var(--gap) var(--pad); }
-.ds-map-yield { padding: var(--gap); }
 .ds-map .sky-tools { z-index: 3; }
 
 /* Equipment: the filter names under the wheel's row */
@@ -96,6 +95,7 @@
    Layers moves to the top right so the two share the row; the recording chip goes to the foot. */
 .ds-search { position: absolute; left: .5rem; top: .5rem; bottom: .5rem; right: 9rem; max-width: 26rem; z-index: 2; display: grid; grid-template-rows: auto auto minmax(0, max-content) auto; align-content: start; gap: 6px; pointer-events: none; }
 .ds-search > * { pointer-events: auto; }
+.ds-search[data-open] { z-index: 5; } /* an open list is in front of the sheet: a pick is the next thing the person does */
 .ds-search .sky-search { background: var(--surface); border-radius: var(--radius); }
 .ds-search-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .ds-chip { min-height: 44px; padding: 0 .85rem; border-radius: 999px; background: var(--surface); font-size: var(--font-small); font-weight: 650; }
@@ -144,3 +144,19 @@
 .ds-sheet-handle span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
 .ds-sheet[data-h='half'] .ds-sheet-handle span, .ds-sheet[data-h='full'] .ds-sheet-handle span { display: none; }
 .ds-sheet-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
+/* The run bar (K2): 48 px at the foot of every workspace, one badge, one sentence, the buttons of the state, Stop motion last. Questions open upward from it. */
+.runbar { position: relative; flex: none; display: flex; align-items: center; gap: var(--gap-ctl); min-height: 48px; padding: 0 var(--pad); background: var(--surface); border-top: 1px solid var(--line-soft); }
+.runbar > * { flex: none; }
+.runbar-text { flex: 1 1 12rem; min-width: 8rem; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.runbar .rescue { min-height: 40px; }
+.runbar-badge { font-size: var(--font-small); font-weight: 700; text-transform: uppercase; letter-spacing: .04em; padding: 2px 10px; border: 1px solid var(--control-line); border-radius: 999px; }
+.runbar-badge.running, .runbar-badge.ready { border-color: var(--ok); color: var(--ok); }
+.runbar-badge.needs, .runbar-badge.paused, .runbar-badge.waiting, .runbar-badge.cannot { border-color: var(--warn); color: var(--warn); }
+.runbar-badge.failed { border-color: var(--bad); color: var(--bad); }
+.runbar-more { position: relative; }
+.runbar-menu { position: absolute; bottom: calc(100% + 6px); right: 0; z-index: 6; display: flex; flex-direction: column; min-width: 10rem; padding: 4px; background: var(--raised); border: 1px solid var(--line); border-radius: var(--radius-shell); }
+.runbar-sheet { position: absolute; left: var(--pad); right: var(--pad); bottom: calc(100% + 6px); z-index: 6; background: var(--raised); max-width: 40rem; align-items: stretch; max-height: 70vh; overflow-y: auto; }
+.runbar-sheet fieldset, .runbar-sheet .btnrow { width: 100%; min-width: 0; box-sizing: border-box; }
+.runbar-sheet .btnrow { justify-content: flex-end; }
+.runbar .recbar { flex: 1 1 auto; }

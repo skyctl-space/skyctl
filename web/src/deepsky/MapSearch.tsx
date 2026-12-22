@@ -7,12 +7,13 @@ import { registerSearchFocus } from '../sky/searchFocus'
 import type { SkyObject } from '../sky/skyApi'
 import { SearchBox, SearchResults, useSearch } from '../sky/SkySearch'
 import { ListsPane } from '../sky/SkyLists'
+import { TonightList } from '../sky/SkyTonight'
 import { SolarList } from '../sky/SkySolar'
 import { startPlans, undoUse, useObject, type Done } from './plan/api'
 
-type Chip = 'solar' | 'recent' | 'lists'
-const CHIPS: Chip[] = ['solar', 'recent', 'lists']
-const label = (c: Chip) => (c === 'solar' ? t('sky.solar.tab') : c === 'recent' ? t('sky.lists.tab_recent') : t('sky.lists.tab_lists'))
+type Chip = 'tonight' | 'solar' | 'recent' | 'lists'
+const CHIPS: Chip[] = ['tonight', 'solar', 'recent', 'lists']
+const label = (c: Chip) => (c === 'tonight' ? t('sky.chip.tonight_best') : c === 'solar' ? t('sky.solar.tab') : c === 'recent' ? t('sky.lists.tab_recent') : t('sky.lists.tab_lists'))
 const ACK_MS = 10_000
 
 /**
@@ -90,7 +91,8 @@ export function MapSearch({ status, phone, select }: { status: Status | null; ph
         <div className="ds-search-pop" data-testid="ds-search-pop">
           <PickContextProvider value={pickCtx}>
             {typing ? <SearchResults search={search} onPick={pick} onAdd={phone ? undefined : (o) => { if (!busy) void add(o) }} testid="ds-search" />
-              : chip === 'solar' ? <SolarList status={status} />
+              : chip === 'tonight' ? <TonightList tz={status?.server_tz?.name} />
+                : chip === 'solar' ? <SolarList status={status} />
                 : chip === 'lists' ? <ListsPane />
                   : recents.length > 0 ? (
                     <ul className="sky-results" data-testid="ds-search-recents">
