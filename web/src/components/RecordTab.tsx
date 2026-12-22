@@ -19,6 +19,7 @@ import { setPlanProblem } from '../messages'
 import { bufferFrames } from '../buffer'
 import { FlipMark } from './FlipTimeline'
 import { t as tx, rich } from '../i18n'
+import { recStats } from '../recstats'
 
 const gb = (b: number) => (b >= 1e9 ? tx('recordtab.b_gb', { b: (b / 1e9).toFixed(1) }) : tx('recordtab.b_mb', { b: (b / 1e6).toFixed(0) }))
 
@@ -127,10 +128,15 @@ export function RecordTab({ status, goto, openFiles, toCamera, openCalibration }
   const flipGap = lastResume && lastResume.after === 'flip' ? lastResume : null // the flip-resume sentence waits for the server to send it
   const pausedForFlip = !!c.paused && c.paused_reason === 'paused for the meridian flip'
   const bufPct = c.buffer_capacity > 0 ? Math.round((100 * c.buffer_queued) / c.buffer_capacity) : 0
-  const keepsUp = !(driveMBs > 0 && needMBs > driveMBs)
+  const ab = status.after_burst
+  const mode = ab?.mode ?? 'video'
+  // a colour stack is three float planes, a mono one plane (ADR 0041)
+  const stackBytes = cam.width * cam.height * 4 * (cam.bayer ? 3 : 1)
+  const rs = recStats({ mode, needMBs, driveMBs, bufPct, dropped: c.dropped ?? 0, nFrames, bufFrames: c.buffer_capacity || bufFrames, frameBytes, stackBytes, rawKeepPercent: ab?.raw_keep_percent ?? 25, stackKeepPercent: ab?.stack_keep_percent ?? 25 })
+  const keepsUp = !rs.driveTooSlow
   const idleWrite = !!c.paused || driveMBs <= 0
   const shownFile = c.file ?? c.last_file
-  const burstsLeft = burstBytes > 0 && drive?.free != null ? Math.floor(drive.free / burstBytes) : null
+  const burstsLeft = rs.savedBytes > 0 && drive?.free != null ? Math.floor(drive.free / rs.savedBytes) : null
   const dur = (sec: number) => (sec >= 60 ? tx('recordtab.dur_min_s', { m: Math.floor(sec / 60), s: Math.round(sec % 60) }) : tx('recordtab.dur_s', { s: Math.round(sec) }))
   const headRight = c.paused
     ? tx('recordtab.this_recording_paused', { reason: c.paused_reason ?? '' })
@@ -139,17 +145,31 @@ export function RecordTab({ status, goto, openFiles, toCamera, openCalibration }
   const cell = (id: string, label: string, value: string, sub: string, ok: boolean | null) => (
     <div className={`cell ${ok === true ? 'ok' : ok === false ? 'bad' : ''}`} data-cell={id}><span>{label}</span><b>{value}</b><small>{sub}</small></div>
   )
+  const stackSecs = nFrames * (ab?.stack_s_per_frame ?? 0)
+  const queued = ab?.stacking ?? 0
+  const cWrite = cell('write', tx('recordtab.cell_writing'), idleWrite ? tx('recordtab.cell_idle') : tx('recordtab.mb_s', { v: driveMBs.toFixed(0) }), keepsUp ? tx('recordtab.cell_drive_keeps_up') : tx('recordtab.cell_drive_too_slow'), keepsUp)
+  const cMake = cell('make', tx('recordtab.cell_camera_makes'), needMBs ? tx('recordtab.mb_s', { v: needMBs.toFixed(0) }) : '—', cam.fps ? tx('recordtab.cell_fps', { fps: cam.fps.toFixed(0) }) : '', null)
+  const cBuffer = cell('buffer', tx('recordtab.cell_buffer'), `${bufPct} %`, tx('recordtab.cell_buffer_frames', { q: c.buffer_queued, cap: c.buffer_capacity }), bufPct < 60)
+  const cMemory = cell('memory', tx('recordtab.cell_memory'), `${bufPct} %`, tx(rs.memoryTight ? 'recordtab.cell_memory_tight' : 'recordtab.cell_memory_frames', { q: c.buffer_queued, cap: c.buffer_capacity }), !rs.memoryTight)
+  const cDropped = cell('dropped', tx('recordtab.cell_dropped'), String(c.dropped ?? 0), tx('recordtab.cell_dropped_frames'), (c.dropped ?? 0) === 0)
+  const cFree = cell('free', tx('recordtab.cell_free'), drive?.free != null ? `${(drive.free / 1e9).toFixed(0)} GB` : '—', burstsLeft != null ? tx('recordtab.cell_bursts_left', { n: burstsLeft }) : '', null)
+  const cBurst = cell('burst', tx('recordtab.cell_each_burst'), nFrames > 0 ? gb(burstBytes) : '—', burstSecs ? tx('recordtab.cell_burst_secs', { s: burstSecs.toFixed(1) }) : '', null)
+  const cStacking = cell('stacking', tx('recordtab.cell_stacking'), stackSecs > 0 ? tx('recordtab.cell_burst_secs', { s: stackSecs.toFixed(stackSecs < 10 ? 1 : 0) }) : '—', nFrames > 0 ? tx(queued > 0 ? 'recordtab.cell_stacking_kept_queue' : 'recordtab.cell_stacking_kept', { kept: rs.keptFrames, n: Math.round(nFrames), q: queued }) : '', null)
+  const cSaved = cell('saved', tx('recordtab.cell_saved'), nFrames > 0 ? gb(rs.savedBytes) : '—', tx(mode === 'best_frames' ? 'recordtab.cell_saved_stack_frames' : mode === 'video_stack' ? 'recordtab.cell_saved_video_stack' : 'recordtab.cell_saved_stack'), null)
+  const cellGroups: { id: string; title?: string; cells: ReactNode[] }[] = mode === 'video'
+    ? [{ id: 'all', cells: [cWrite, cMake, cBuffer, cDropped, cFree, cBurst] }]
+    : mode === 'video_stack'
+      ? [{ id: 'video', title: tx('recordtab.group_video'), cells: [cWrite, cMake, cBuffer, cDropped, cBurst] }, { id: 'stack', title: tx('recordtab.group_stack'), cells: [cStacking, cSaved, cFree] }]
+      : [{ id: 'all', cells: [cMake, cMemory, cStacking, cSaved, cFree, cDropped] }]
   const thisRecording = (
     <section className="now sec" aria-label={tx('recordtab.this_recording')} data-testid="this-recording">
       <div className="sec-head"><h2>{pausedForFlip ? tx('recordtab.this_recording_paused_flip') : tx('recordtab.this_recording')}</h2><span className="muted rs">{headRight}</span></div>
-      <div className="cells">
-        {cell('write', tx('recordtab.cell_writing'), idleWrite ? tx('recordtab.cell_idle') : tx('recordtab.mb_s', { v: driveMBs.toFixed(0) }), keepsUp ? tx('recordtab.cell_drive_keeps_up') : tx('recordtab.cell_drive_too_slow'), keepsUp)}
-        {cell('make', tx('recordtab.cell_camera_makes'), needMBs ? tx('recordtab.mb_s', { v: needMBs.toFixed(0) }) : '—', cam.fps ? tx('recordtab.cell_fps', { fps: cam.fps.toFixed(0) }) : '', null)}
-        {cell('buffer', tx('recordtab.cell_buffer'), `${bufPct} %`, tx('recordtab.cell_buffer_frames', { q: c.buffer_queued, cap: c.buffer_capacity }), bufPct < 60)}
-        {cell('dropped', tx('recordtab.cell_dropped'), String(c.dropped ?? 0), tx('recordtab.cell_dropped_frames'), (c.dropped ?? 0) === 0)}
-        {cell('free', tx('recordtab.cell_free'), drive?.free != null ? `${(drive.free / 1e9).toFixed(0)} GB` : '—', burstsLeft != null ? tx('recordtab.cell_bursts_left', { n: burstsLeft }) : '', null)}
-        {cell('burst', tx('recordtab.cell_each_burst'), nFrames > 0 ? gb(burstBytes) : '—', burstSecs ? tx('recordtab.cell_burst_secs', { s: burstSecs.toFixed(1) }) : '', null)}
-      </div>
+      {cellGroups.map((g) => (
+        <div key={g.id} className="cell-group" data-cell-group={g.id}>
+          {g.title && <h3 className="cell-group-title">{g.title}</h3>}
+          <div className="cells">{g.cells}</div>
+        </div>
+      ))}
       <FlipMark status={status} />
       {shownFile && <p className="file"><span className="muted">{tx('recordtab.cell_file')}</span> <code>{shownFile}</code></p>}
     </section>

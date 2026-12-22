@@ -6109,5 +6109,17 @@
   "deepsky.run_ready_other": "No hay nada en marcha. {plan} está listo: {count} objetivos, {frames} tomas en total.",
   "deepsky.run_open_sequence": "Abrir Secuencia",
   "deepsky.run_row_ends": "Termina",
-  "deepsky.review.storage_settings": "Ajustes de almacenamiento"
+  "deepsky.review.storage_settings": "Ajustes de almacenamiento",
+  "recordtab.cell_memory": "Ráfaga en memoria",
+  "recordtab.cell_memory_frames": "{q} de {cap} fotogramas",
+  "recordtab.cell_memory_tight": "{q} de {cap} fotogramas: la memoria va justa",
+  "recordtab.cell_stacking": "Apilado",
+  "recordtab.cell_stacking_kept": "conserva {kept} de {n} fotogramas",
+  "recordtab.cell_stacking_kept_queue": "conserva {kept} de {n} fotogramas, {q} en cola",
+  "recordtab.cell_saved": "Guardado por ráfaga",
+  "recordtab.cell_saved_stack": "solo el apilado",
+  "recordtab.cell_saved_stack_frames": "el apilado y los fotogramas conservados",
+  "recordtab.cell_saved_video_stack": "vídeo y apilado",
+  "recordtab.group_video": "Vídeo (fotogramas en bruto)",
+  "recordtab.group_stack": "Apilado"
 }
