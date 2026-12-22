@@ -71,7 +71,7 @@ export function registerDeepSkyPanels() {
     render: (c) => <LastSolve c={c} />,
   })
   panel('mount', 'scopes', [{ workspace: 'frame', order: 40, defaultDock: { '*': { region: 'right', collapsed: true } } }, { workspace: 'monitor', order: 95, defaultDock: { '*': 'hidden' } }], { kind: 'none', why: 'deepsky.phone_none' }, mount)
-  panel('rotator', 'theme', [{ workspace: 'frame', order: 50, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'none', why: 'deepsky.phone_none' }, rotator)
+  panel('rotator', 'theme', [{ workspace: 'frame', order: 50, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'none', why: 'deepsky.phone_none' }, { ...rotator, absent: (c) => !c.status?.rotator })
   panel('sequence_tree', 'sequence', [{ workspace: 'sequence', order: 10, defaultDock: { '*': { region: 'main' } } }], { kind: 'screen', destination: 'run', readOnly: true }, {
     canHide: false,
     data: { status: ['plan_run', 'run_recovery', 'capture.state'] },

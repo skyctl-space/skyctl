@@ -57,7 +57,7 @@ export function Night({ c }: { c: PanelCtx }) {
   const ro = c.phone
   const addBtn = ro ? null : <button type="button" data-testid="night-add-target" disabled={busy || p.conflict || !!lockWhy(c.phone, true)} onClick={() => setPicking({ replace: null })}>{t('seq.night.add_target')}</button>
   const picker = picking ? <PickMap status={c.status} phone={c.phone} onPick={(id, name) => void addPicked(id, name)} onClose={() => setPicking(null)} replacing={!!picking.replace} /> : null
-  const strip = <section className="night-strip" data-testid="night-strip" aria-label={t('seq.night.strip')}><Tonight c={c} /></section>
+  const strip = <section className="night-strip" data-testid="night-strip" aria-label={t('seq.night.strip')}><Tonight c={c} fold /></section>
   if (!planDoc || !doc) return <div className="night" data-testid="night">{strip}<SequenceTree c={c} bare />{addBtn && <div className="night-tail">{addBtn}</div>}{picker}</div>
   const marks = marksOf(doc, c.status)
   const run = liveRunOf(c.status)

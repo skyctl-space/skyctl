@@ -78,7 +78,7 @@ function WillUse({ s, lib, status }: { s: Step; lib: Library | null; status: Sta
   }
   if (s.state === 'after_flat') return <p className="cb-use">{t('calline.why_needs_flat')}</p>
   if (s.state === 'not_needed') return <p className="cb-use">{t(s.why === 'dark_covers_it' ? 'calline.why_dark_covers_it' : 'calline.why_no_flat_used')}</p>
-  if (s.state === 'no_camera') return <p className="cb-use">{t('calline.why_no_camera')}</p>
+  if (s.state === 'no_camera') return <p className="cb-use">{t(status?.box?.mode === 'deepsky' ? 'calline.why_no_camera_ds' : 'calline.why_no_camera')}</p>
   if (s.notOnDrive) return <p className="cb-use">{t(s.kind === 'flat' ? 'calline.flat_not_on_drive' : 'calline.dark_not_on_drive')}</p>
   return <p className="cb-use">{t('calline.will_use_nothing')}</p>
 }
@@ -241,7 +241,7 @@ function StepBox({ s, n, lib, status, profile, flat, panel, setPanel, skip, putB
   const name = t(NAME_KEY[s.kind])
   const kindWord = t(TERM_KEY[s.kind])
   // why an action is greyed, written under the buttons (never only a tooltip)
-  const whyTake = s.state === 'no_camera' ? t('calline.why_no_camera') : s.busy === 'recording' ? t('calline.why_recording_take') : s.busy === 'run' ? t('calline.why_wait_run', { kind: kindWord }) : s.state === 'after_flat' ? t('calline.why_needs_flat') : null
+  const whyTake = s.state === 'no_camera' ? t(status?.box?.mode === 'deepsky' ? 'calline.why_no_camera_ds' : 'calline.why_no_camera') : s.busy === 'recording' ? t('calline.why_recording_take') : s.busy === 'run' ? t('calline.why_wait_run', { kind: kindWord }) : s.state === 'after_flat' ? t('calline.why_needs_flat') : null
   const whyLock = s.busy === 'recording' ? t('calline.why_recording_locked') : s.busy === 'run' ? t('calline.why_wait_run', { kind: kindWord }) : null
   const whyChoose = whyLock ?? (waiting ? whyTake : !hasMasters ? t('calline.why_library_empty') : null)
   const takeOff = !!whyTake || waiting
@@ -341,7 +341,7 @@ export function DarksFlatsBody({ status, level, setLevel, onDone }: { status: St
               <ErrorLine error={err} />
               {status?.camera?.bayer && <p className="hint-text">{t('calline.colour_mosaic')}</p>}
               {status?.filter_wheel?.filter && <p className="hint-text">{t('calline.through_filter', { filter: status.filter_wheel.filter })}</p>}
-              <p className="hint-text">{t('calline.tracking_note')}</p>
+              <p className="hint-text">{t(status?.box?.mode === 'deepsky' ? 'calline.tracking_note_ds' : 'calline.tracking_note')}</p>
             </>
           )}
         </div>

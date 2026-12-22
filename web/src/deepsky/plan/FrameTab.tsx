@@ -3,7 +3,7 @@ import { ErrorLine } from '../../components/ui'
 import { openSettings } from '../../boxsettings/route'
 import { t } from '../../i18n'
 import { goTo } from '../../shell/route'
-import { useSelection } from '../../shell/selection'
+import { getSelection, setSelection, useSelection } from '../../shell/selection'
 import type { PanelCtx } from '../../shell/types'
 import { GotoFoot } from '../../sky/GotoFoot'
 import { fieldRect } from '../../sky/mapLogic'
@@ -30,6 +30,11 @@ export function FrameTab({ c, ws, draft, setDraft }: { c: PanelCtx; ws: 'plan' |
   const [err, setErr] = useState<Problem | null>(null)
   const [busy, setBusy] = useState(false)
   useEffect(() => { startPlans() }, [])
+  // Frame opens on the target the plan is working on (D7): the plan's own selection, else its first target
+  const firstId = p.doc?.form.targets[0]?.object.id ?? null
+  useEffect(() => {
+    if (ws === 'frame' && !getSelection('frame')) { const id = getSelection('plan') ?? firstId; if (id) setSelection('frame', id) }
+  }, [ws, firstId])
   useEffect(() => { setDone(null); setErr(null) }, [selected])
   useEffect(() => {
     if (!done) return
@@ -90,7 +95,6 @@ export function FrameTab({ c, ws, draft, setDraft }: { c: PanelCtx; ws: 'plan' |
       {!x && <><p className="hint-text" data-testid="frame-not-in-plan">{t('deepsky.frame.not_in_plan')}</p><PlanActions id={o.id} name={o.name} phone={c.phone} /></>}
       {done && <p className="hint-text" role="status" data-testid="frame-used">{t('deepsky.frame.used', { n: done.n })}{' '}<button type="button" data-testid="frame-undo" disabled={busy} onClick={() => void undo()}>{t('plan.undo')}</button></p>}
       <ErrorLine error={err && err.kind !== 'stale' ? err.text : null} />
-      <p className="hint-text" data-testid="frame-mosaic">{t('deepsky.frame.mosaic_later')}</p>
       {!c.phone && <GotoFoot id={o.id} name={o.name} why={goReason(st, v, o.name, st?.server_tz?.name)} status={st} vis={v} toAim={() => goTo('#/equipment')} openSite={() => openSettings('site')} />}
     </div>
   )

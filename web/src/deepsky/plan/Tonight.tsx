@@ -189,7 +189,7 @@ function Targets({ check, doc }: { check: CheckDoc | null; doc: PlanDoc | null }
 
 /** The panel's body. */
 /** `compact` is the Plan tab's strip: the axis (the night itself is the picker above it) with the targets on ONE lane and the Moon's line; the rows and the list are the Plan tab's own. */
-export function Tonight({ c, compact }: { c: PanelCtx; compact?: boolean }) {
+export function Tonight({ c, compact, fold }: { c: PanelCtx; compact?: boolean; /** the Night's strip (D2): the axis on one lane and the Moon's line stay; the night's hours are one closed fold, so the target cards stay above the fold of the screen */ fold?: boolean }) {
   const recording = !!c.status && c.status.capture.state !== 'idle'
   const p = usePlans()
   useEffect(() => { startPlans() }, [])
@@ -210,12 +210,13 @@ export function Tonight({ c, compact }: { c: PanelCtx; compact?: boolean }) {
   const n = read.night
   const [a, b] = axisOf(n)
   return (
-    <div className="tn" data-testid="tn" data-night={n.date} data-compact={compact ? '' : undefined}>
-      {!compact && <p className="dry-night" data-testid="tn-night">{t('plan.tonight.night', { night: n.date })}</p>}
-      <Axis n={n} check={check} doc={p.doc} a={a} b={b} now={now} compact={compact} />
-      {!compact && <ul className="dry-lines tn-sky-rows" data-testid="tn-sky-rows"><SkyRows n={n} /></ul>}
+    <div className="tn" data-testid="tn" data-night={n.date} data-compact={compact ? '' : undefined} data-fold={fold ? '' : undefined}>
+      {!compact && !fold && <p className="dry-night" data-testid="tn-night">{t('plan.tonight.night', { night: n.date })}</p>}
+      <Axis n={n} check={check} doc={p.doc} a={a} b={b} now={now} compact={compact || fold} />
+      {!compact && !fold && <ul className="dry-lines tn-sky-rows" data-testid="tn-sky-rows"><SkyRows n={n} /></ul>}
+      {fold && <details className="tn-fold" data-testid="tn-fold"><summary>{t('plan.tonight.times')}</summary><p className="dry-night" data-testid="tn-night">{t('plan.tonight.night', { night: n.date })}</p><ul className="dry-lines tn-sky-rows" data-testid="tn-sky-rows"><SkyRows n={n} /></ul></details>}
       <Notes n={n} />
-      {!compact && <Targets check={check} doc={p.doc} />}
+      {!compact && !fold && <Targets check={check} doc={p.doc} />}
     </div>
   )
 }
