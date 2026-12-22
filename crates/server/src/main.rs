@@ -8,6 +8,7 @@ mod api;
 mod openapi;
 mod platesolve;
 mod polar;
+mod polarrun;
 mod power;
 mod remote;
 mod securename;
