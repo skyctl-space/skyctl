@@ -84,6 +84,9 @@ pub struct SimPolar {
     pub screw_az_arcmin: f64,
     pub latitude_deg: f64,
     pub longitude_east_deg: f64,
+    /// Only the simulated mount of the sky with this id has the axis (a test, so mounts of other tests running side by side are left alone); `None`: every
+    /// simulated mount (the server's, which has one).
+    pub for_sky: Option<u64>,
 }
 
 static POLAR: std::sync::Mutex<Option<SimPolar>> = std::sync::Mutex::new(None);
@@ -170,8 +173,9 @@ impl SimMount {
     }
     /// With a simulated polar axis the position reading follows the slew (primary: right ascension, east is positive; secondary: declination) and, while
     /// tracking is off, drifts at the sidereal rate; without one it stays as it was (what the other tests expect).
+    fn has_polar(&self) -> bool { sim_polar().is_some_and(|p| p.for_sky.is_none_or(|id| id == self.sky.id())) }
     fn advance_by(&mut self, dt: f64) {
-        if sim_polar().is_none() { return; }
+        if !self.has_polar() { return; }
         let (dra, ddec) = self.rates();
         self.pointing = ((self.pointing.0 + dra * dt).rem_euclid(24.0), (self.pointing.1 + ddec * dt).clamp(-90.0, 90.0));
     }
@@ -187,7 +191,7 @@ impl SimMount {
         self.publish_motion();
     }
     fn publish_motion(&self) {
-        if sim_polar().is_none() { return; }
+        if !self.has_polar() { return; }
         let (ra_rate_h_s, dec_rate_deg_s) = self.rates();
         *MOTION.lock().unwrap_or_else(|e| e.into_inner()) = Some(Motion { ra_hours: self.pointing.0, dec_deg: self.pointing.1, at: self.advanced_at, ra_rate_h_s, dec_rate_deg_s });
     }

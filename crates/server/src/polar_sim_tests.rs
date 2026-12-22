@@ -121,7 +121,7 @@ async fn the_engines_simulated_mount_turns_and_three_engine_solves_measure_the_i
     // the mount starts 20 degrees east of the meridian at declination 30, and turns east (more right ascension), tracking, and the axis is 20 arcminutes too high and 12 west
     let now = crate::skyapi::now_unix();
     let ra0 = ra_for(-20.0, now);
-    skyctl_mount::simulator::set_sim_polar(Some(polar(20.0, -12.0)));
+    skyctl_mount::simulator::set_sim_polar(Some(SimPolar { for_sky: Some(sky.id()), ..polar(20.0, -12.0) }));
     skyctl_mount::simulator::set_sim_pointing(&sky, ra0, 30.0);
     h.call(Command::MountTracking { enabled: Some(true), rate: None }).await.unwrap();
     until(&h, 10.0, "the position", |s| s.mount.as_ref().is_some_and(|m| m.pointing.as_ref().is_some_and(|p| (p.ra_hours - ra0).abs() < 0.01 && m.tracking))).await;
