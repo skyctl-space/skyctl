@@ -70,7 +70,7 @@ CI (`.github/workflows/ci.yml`) starts only the jobs a change can affect (`scrip
 
 ## Debugging a real system
 
-The app serves plain HTTP only, by default on port 8080 (`--bind`, `SKYCTL_BIND`); the private-certificate HTTPS setup on port 8443 was removed 2026-12-14, so reach a Pi at `http://<pi-name>.local:8080` (any older note or script that says `https://...:8443` is out of date).
+The app serves plain HTTP by default on port 80 (when it can be bound) and on port 8080, the same application on both (`--bind`, `SKYCTL_BIND`: then only that address); the private-certificate HTTPS setup on port 8443 was removed 2026-12-14, so reach a Pi at `http://<pi-name>.local` or `http://<pi-name>.local:8080` (any older note or script that says `https://...:8443` is out of date). The Secure address ([ADR 0085](docs/adr/0085-a-secure-address-a-trusted-https-name-for-the-box-through-a-project-run-dns-relay.md)) adds a trusted-certificate TLS listener beside them, never in place of plain HTTP.
 
 Logs are on the capture drive under `logs/<date>/` and readable over HTTP: see [docs/reference/debugging.md](docs/reference/debugging.md). The useful ones: `GET /api/debug/events`, `GET /api/debug/mount` (every mount command and reply), `GET /api/debug/state`, `POST /api/debug/snapshot`, and the lost-tracking frames. Deploy to a Pi with `scripts/pi-deploy.sh user@host` (it refuses while a recording runs).
 
