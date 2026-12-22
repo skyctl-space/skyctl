@@ -1002,6 +1002,8 @@
   "deepsky.equipment.state_redo": "Needs redo",
   "deepsky.equipment.state_missing_one": "1 missing",
   "deepsky.equipment.state_missing_other": "{count} missing",
+  "deepsky.equipment.advanced": "Advanced",
+  "deepsky.equipment.adv_item": "{label} {value}",
   "deepsky.equipment.open_autofocus": "Open Autofocus",
   "deepsky.dither_no_mount": "Needs a mount: it moves the mount a little between frames.",
   "deepsky.dither_profile": "Only on the deep-sky profile: it is never done on the Sun, Moon or planet profiles.",
