@@ -4,6 +4,7 @@ import { ErrorLine, useAction } from '../../components/ui'
 import { Term } from '../../components/Term'
 import { t, tr } from '../../i18n'
 import { usePlans } from '../plan/api'
+import { StillButton } from '../../components/StillButton'
 
 /** Centre the plan's target: the server goes to it, solves, syncs and goes again until the picture is within the tolerance. It moves the mount, so it asks first. */
 export function Centre({ status, idle, still }: { status: Status | null; idle: boolean; still: boolean }) {
@@ -38,6 +39,7 @@ export function Centre({ status, idle, still }: { status: Status | null; idle: b
       <p className="ds-facts"><Term id="recentre" /></p>
       {r && !running && <p className="hint-text" role="status" data-testid="ds-centre-result">{tr(r.message_key, r.message_params, r.message)}{r.offsets_arcmin.length > 0 ? ` (${r.offsets_arcmin.map((o) => o.toFixed(1)).join(', ')} \u2032)` : ''}</p>}
       {why && !running && <p className="hint-text" id="ds-centre-why" data-why="">{why}</p>}
+      {!still && !!status?.camera && idle && !running && <StillButton status={status} />}
       <ErrorLine error={err} />
     </div>
   )

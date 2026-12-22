@@ -4,6 +4,7 @@ import { ErrorLine, useAction } from './ui'
 import { t, tr } from '../i18n'
 import { PolarBullseye } from './PolarBullseye'
 import { NumberField } from '../deepsky/capture/NumberField'
+import { StillButton } from './StillButton'
 
 /** Within this many arcminutes the axis counts as aligned (a few arcminutes is what a measurement from plate solves can tell). */
 export const ALIGNED_ARCMIN = 3
@@ -254,6 +255,7 @@ function Start({ status }: { status: Status }) {
         <>
           <button type="button" className="wide primary" data-testid="polar-start-go" disabled={act.busy || !!firstWhy} aria-describedby={firstWhy ? 'why-polar' : undefined} onClick={() => (mode === 'box' ? setAsking(true) : start())}>{t(mode === 'box' ? 'polarrun.start_box' : 'polarrun.start_hand')}</button>
           {firstWhy && <p className="gate-why hint-text" id="why-polar" role="note" data-testid="polar-why">{firstWhy}</p>}
+          {!stillOk && !!cam && <StillButton status={status} />}
         </>
       )}
       {asking && (
