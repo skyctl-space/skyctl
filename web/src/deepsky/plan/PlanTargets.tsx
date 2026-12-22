@@ -8,6 +8,8 @@ import type { PanelCtx } from '../../shell/types'
 import { checkIssues, checkTarget, edits, parseClock, reloadPlans, restore, runLockedWhy, selectTarget, undoRunEdit, showPlans, startsOutOfOrder, undoDelete, useCheck, useDeleted, usePlans, editPlan, rememberDeleted, type CheckIssue, type PlanDoc, type PlanTargetDoc, type Problem } from './api'
 import { Menu } from './Menu'
 import { PlanRun } from './PlanRun'
+import { NightPicker } from './Month'
+import { Tonight } from './Tonight'
 import { useRunSync } from './run'
 import './plan.css'
 
@@ -159,6 +161,7 @@ export function PlanTargets({ c, onRowPick }: { c: PanelCtx; onRowPick?: (object
   const planWide = checkIssues(check, null)
   return (
     <div className="plan-list" data-testid="plan-list" data-check={check ? (check.sky_checked ? 'sky' : 'structure') : undefined}>
+      <section className="plan-strip" data-testid="plan-night-strip" aria-label={t('seq.night.strip')}><NightPicker phone={c.phone} /><Tonight c={c} compact /></section>
       {doc ? <p className="plan-name-line" data-testid="plan-name">{t('plan.list.plan', { name: doc.name })}</p> : <p className="hint-text" data-testid="plan-none">{t('plan.list.none')}</p>}
       {c.phone && <p className="hint-text" data-testid="plan-phone-note">{t('plan.phone_note')}</p>}
       <Conflict />

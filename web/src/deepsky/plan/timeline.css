@@ -26,3 +26,10 @@
 .tn-when { flex: none; color: var(--muted); font-size: var(--font-small); font-variant-numeric: tabular-nums; }
 .tn-targets li[data-status='off'] .tn-name { text-decoration: line-through; color: var(--muted); }
 .tn-flips { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+
+/* The Plan tab's night strip (S7): the night picker and the compact timeline on top of the tab; every target on ONE lane. */
+.plan-strip { display: flex; flex-direction: column; gap: var(--gap-ctl); min-width: 0; padding-bottom: var(--gap-ctl); border-bottom: 1px solid var(--line-soft); }
+.mo-picker { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap); }
+.mo-picker .plan-night { padding: 0; }
+.tn-lane-one { height: max(var(--hit), 36px); }
+.tn[data-compact] .tn-axis { padding-bottom: 1.5rem; }
