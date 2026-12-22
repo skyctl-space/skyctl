@@ -10,7 +10,6 @@ import { SyncPanel } from '../../components/SyncPanel'
 import { Disclosure, ErrorLine, useAction } from '../../components/ui'
 import { t } from '../../i18n'
 import type { PanelCtx, PanelSpec } from '../../shell/types'
-import { SkyEntry } from '../../sky/SkyEntry'
 import { motionNow } from '../motion'
 
 /** Park, Unpark and Set park position (ADR 0074). Park and Set ask first; Unpark moves nothing. */
@@ -58,7 +57,6 @@ function Mount({ c }: { c: PanelCtx }) {
       {parked && <p className="pf-why" role="note">{t('deepsky.mount.parked_why')}</p>}
       <MountPosition status={status} />
       <button type="button" className={motionNow(status) ? 'stop rescue' : 'rescue'} data-testid="ds-mount-stop" onClick={() => { void act.run(() => api('POST', '/mount/stop')) }}>{t('deepsky.stop_motion')}</button>
-      <SkyEntry />
       <Disclosure title={t('deepsky.mount.pad')}>
         <Pad status={status} locked={!!locked} keys={false} />
         {locked && <p className="gate-why hint-text" role="note">{locked}</p>}

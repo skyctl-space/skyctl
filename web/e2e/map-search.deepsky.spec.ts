@@ -139,10 +139,32 @@ test('a phone has no + on a result', async ({ page }, info) => {
   await expect(page.getByTestId('ds-search-add')).toHaveCount(0)
 })
 
-test('in Sequence there is no search and Find a target still opens the Sky sheet', async ({ page }, info) => {
+test('in Sequence there is no search and Find a target goes to Plan, where the search is (there is no Sky sheet in deep sky)', async ({ page }, info) => {
   test.skip(info.project.name.includes('phone'), 'the Target form is not on a phone')
   await page.goto('/#/sequence')
   await expect(page.getByTestId('ds-map-search')).toHaveCount(0)
   await page.getByRole('button', { name: 'Find a target' }).click()
-  await expect(page.getByTestId('sky-sheet')).toBeVisible()
+  await expect(page).toHaveURL(/#\/plan$/)
+  await expect(page.getByTestId('ds-map-search')).toBeVisible()
+  await expect(page.getByTestId('sky-sheet')).toHaveCount(0)
+})
+
+test("Tonight's best is a chip of the map's search, and a row of it selects the object", async ({ page }, info) => {
+  await page.route('**/api/sky/tonight*', (r) => json(r, 200, { site: { lat_deg: 40, lon_deg: -105 }, objects: [{ id: m31.id, name: 'M 31', kind: 'galaxy', mag: 3.4, best_time: NOW + 7200, max_alt_deg: 71, hours_above: 7.5, meets: true, moon_separation_deg: 95, warning: null }] }))
+  await open(page, 'plan', info)
+  await page.getByTestId('ds-chip-tonight').click()
+  await expect(page.getByTestId('ds-chip-tonight')).toHaveText("Tonight's best")
+  await expect(page.getByTestId('sky-tonight-row')).toHaveCount(1)
+  await page.getByTestId('sky-tonight-row').click()
+  await expect(page.getByTestId('ds-search-pop')).toHaveCount(0)
+  await expect(page.getByTestId('sky-card')).toBeVisible()
+})
+
+test('an old #sky/<id> link lands in Plan with the object selected, with no Sky sheet', async ({ page }, info) => {
+  test.skip(info.project.name.includes('phone'), 'a phone shows the map under More')
+  await page.goto('/')
+  await page.goto('/#sky/' + encodeURIComponent(m31.id))
+  await expect(page).toHaveURL(/#\/plan$/)
+  await expect(page.getByTestId('sky-sheet')).toHaveCount(0)
+  await expect(page.getByTestId('sky-card')).toBeVisible()
 })

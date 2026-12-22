@@ -38,7 +38,7 @@ test('Plan and Frame draw the map with their own profile, and a map that cannot 
   await expect(panel(page).getByTestId('sky-tools')).toHaveAttribute('data-view', 'frame')
 })
 
-test('the Layers list opens on the map, and the Sky sheet takes the one map while it is open', async ({ page }, info) => {
+test('the Layers list opens on the map, and an old #sky link does not open a Sky sheet', async ({ page }, info) => {
   test.skip(info.project.name.includes('phone'), 'a phone shows the map under More')
   await page.route('**/api/sky/setup', (r) => json(r, 503, { error: 'no data', key: 'error.sky.no_data' }))
   await panel(page).getByRole('button', { name: 'What is Layers (on the sky map)?' }).click()
@@ -49,9 +49,9 @@ test('the Layers list opens on the map, and the Sky sheet takes the one map whil
   await panel(page).getByTestId('sky-layers-close').click()
   await expect(panel(page).getByTestId('sky-layers')).toHaveCount(0)
   await page.evaluate(() => { location.hash = '#sky' })
-  await expect(page.getByTestId('sky-sheet')).toBeVisible()
-  await expect(panel(page).getByTestId('ds-map-yield')).toBeVisible()
-  await expect(panel(page).getByTestId('sky-map')).toHaveCount(0)
+  await expect(page).toHaveURL(/#\/plan$/)
+  await expect(page.getByTestId('sky-sheet')).toHaveCount(0)
+  await expect(panel(page).getByTestId('ds-map-plan')).toBeVisible()
   await page.evaluate(() => { location.hash = '#/plan' })
   await expect(page.getByTestId('sky-sheet')).toHaveCount(0)
   await expect(panel(page).getByTestId('ds-map-plan')).toBeVisible()

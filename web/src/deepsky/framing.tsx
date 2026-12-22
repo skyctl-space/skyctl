@@ -4,7 +4,6 @@ import { t } from '../i18n'
 import { useDeviceSetting } from '../shell/device'
 import { goTo } from '../shell/route'
 import { setSelection, useSelection } from '../shell/selection'
-import { useSkyRoute } from '../sky/route'
 import { SkyMapView, type LayerStore } from '../sky/SkyMapView'
 import { useCard } from '../sky/skyCard'
 import { TargetCard } from './plan/TargetCard'
@@ -134,7 +133,7 @@ function MapBody({ view, c }: { view: ViewId; c: Parameters<NonNullable<PanelSpe
         <div className="ds-sheet" ref={sheetBox} data-h={level} data-testid="ds-sheet">
           <button type="button" className="ds-sheet-handle" onClick={() => setLevel(nextLevel)} aria-label={t('deepsky.rail.size')} data-testid="ds-sheet-handle">
             <i aria-hidden="true" />
-            <span>{!selected ? t('plan.card.empty') : picked?.s === 'ok' ? picked.a.object.name : t('sky.loading')}</span>
+            <span>{!selected ? (plans.doc ? t('plan.list.plan', { name: plans.doc.name }) : t('plan.list.none')) : picked?.s === 'ok' ? picked.a.object.name : t('sky.loading')}</span>
           </button>
           {level !== 'peek' && <div className="ds-sheet-body" role="tabpanel"><RailTabs tab={tab} onTab={setTab} />{body}</div>}
         </div>
@@ -148,9 +147,7 @@ function MapBody({ view, c }: { view: ViewId; c: Parameters<NonNullable<PanelSpe
 
 
 function Framing({ c }: { c: Parameters<NonNullable<PanelSpec['render']>>[0] }) {
-  const sky = useSkyRoute()
   const view: ViewId = c.workspace === 'frame' ? 'frame' : c.workspace === 'sequence' ? 'sequence' : 'plan'
-  if (sky.open) return <p className="hint-text ds-map-yield" role="status" data-testid="ds-map-yield">{t('deepsky.map_in_sheet')}</p>
   return <MapBody key={view} view={view} c={c} />
 }
 
