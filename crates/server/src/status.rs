@@ -1468,7 +1468,8 @@ mod profile_tests {
         assert_eq!(profile_object("sun_ha").as_deref(), Some("Sun"));
         assert_eq!(profile_object("moon").as_deref(), Some("Moon"));
         assert_eq!(profile_object("other"), None);
-        assert!(PROFILES.iter().all(|p| *p == "other" || profile_object(p).is_some()));
+        assert_eq!(profile_object("deep_sky"), None);
+        assert!(PROFILES.iter().all(|p| matches!(*p, "other" | "deep_sky") || profile_object(p).is_some()));
     }
 }
 
