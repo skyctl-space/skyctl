@@ -150,6 +150,28 @@ async fn the_star_guider_calibrates_on_the_simulators_saves_it_and_then_guides_w
     let rms = h.status.borrow().guide.as_ref().unwrap().rms_px.unwrap();
     assert!(rms < 1.2, "guiding with the calibration it made: rms {rms} px");
     h.call(Command::StarGuideStop).await.unwrap();
+    // the guide log is written in PHD2's format beside the events: a calibration section and a guiding section with a line per frame
+    let log = {
+        let t0 = Instant::now();
+        loop {
+            let found = std::fs::read_dir(d.join("logs")).ok().into_iter().flatten().flatten().filter(|e| e.path().is_dir())
+                .flat_map(|day| std::fs::read_dir(day.path()).into_iter().flatten().flatten()).map(|e| e.path())
+                .find(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("guide-") && n.ends_with(".log")));
+            let text = found.and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
+            if text.contains("Guiding Ends at") { break text; }
+            assert!(t0.elapsed().as_secs_f64() < 20.0 * test_slack(), "no guide log with an end: {text}");
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    };
+    let parsed = skyctl_tracking::guidelog::parse(&log);
+    assert!(parsed.first_line.starts_with("PHD2 version") && parsed.first_line.contains("Log version 2.5"), "{}", parsed.first_line);
+    assert_eq!(parsed.calibrations.len(), 1);
+    assert!(parsed.calibrations[0].steps.len() >= 8, "the step table: {} rows", parsed.calibrations[0].steps.len());
+    assert!(parsed.calibrations[0].summary.iter().any(|l| l.contains("Calibration complete")));
+    assert_eq!(parsed.sections.len(), 1);
+    assert!(parsed.sections[0].frames.len() >= 50 && parsed.sections[0].ends_at.is_some(), "{} frames", parsed.sections[0].frames.len());
+    assert!(parsed.sections[0].frames.iter().any(|f| f.ra_ms != 0.0 || f.dec_ms != 0.0), "pulses are in the log");
+    assert!(!log.contains(&d.to_string_lossy().to_string()), "no path of this machine in the log");
     let _ = std::fs::remove_dir_all(&d);
 }
 
@@ -167,5 +189,37 @@ async fn a_calibration_is_stopped_by_stop_and_by_a_dropped_camera_and_leaves_no_
     h.call(Command::SimGuideCameraDrop).await.unwrap();
     until(&h, 20.0, "the guide camera is gone", |s| s.guide_camera.is_none()).await;
     assert!(h.status.borrow().guide.is_none(), "no camera, no block");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[tokio::test]
+async fn a_dither_moves_the_lock_the_guider_settles_it_and_the_walk_is_seeded() {
+    let d = dir("dither");
+    let (h, _jh) = engine_in(&d);
+    // not guiding: refused with its reason
+    let e = h.call(Command::StarGuideDither { arcsec: 20.0, seed: 7, tolerance_px: None, settle_s: None, timeout_s: None, restart_walk: false }).await.unwrap_err();
+    assert!(e.contains("not guiding"), "{e}");
+    ready(&h).await;
+    h.call(Command::TestStarCalibration(sim_calibration())).await.unwrap();
+    h.call(Command::StarGuideStart { source: None }).await.unwrap();
+    until(&h, 30.0, "guiding", |s| s.guide.as_ref().is_some_and(|g| g.state == "guiding" && g.measured >= 5)).await;
+    let before = h.status.borrow().guide.as_ref().unwrap().lock.unwrap();
+    // 30 arcseconds is about 9 guide pixels at 3.2 arcsec a pixel
+    let r = h.call(Command::StarGuideDither { arcsec: 30.0, seed: 7, tolerance_px: Some(1.5), settle_s: Some(1.0), timeout_s: Some(40.0), restart_walk: false }).await.unwrap();
+    assert_eq!(r["index"], 1);
+    // never asked for during a settle
+    let e = h.call(Command::StarGuideDither { arcsec: 30.0, seed: 7, tolerance_px: None, settle_s: None, timeout_s: None, restart_walk: false }).await.unwrap_err();
+    assert!(e.contains("settling"), "{e}");
+    let moved = h.status.borrow().guide.as_ref().unwrap().lock.unwrap();
+    let step = ((moved.0 - before.0).powi(2) + (moved.1 - before.1).powi(2)).sqrt();
+    assert!(step >= 2.0, "the lock moved by {step} px");
+    until(&h, 60.0, "the dither settles", |s| s.guide.as_ref().and_then(|g| g.dither.as_ref()).is_some_and(|d| d.count == 1 && !d.settling)).await;
+    let g = h.status.borrow().guide.clone().unwrap();
+    assert_eq!(g.dither.as_ref().unwrap().not_settled, 0, "it settled in time");
+    assert!(g.error_px.unwrap() < 2.5, "the picture is at the new place: {:?}", g.error_px);
+    // a second dither after the settle is another step of the same walk
+    let r2 = h.call(Command::StarGuideDither { arcsec: 30.0, seed: 7, tolerance_px: None, settle_s: Some(1.0), timeout_s: Some(40.0), restart_walk: false }).await.unwrap();
+    assert_eq!(r2["index"], 2);
+    h.call(Command::StarGuideStop).await.unwrap();
     let _ = std::fs::remove_dir_all(&d);
 }

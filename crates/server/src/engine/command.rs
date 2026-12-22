@@ -11,6 +11,10 @@ pub enum Command {
     StarGuideStop,
     /// Calibrates the star guider on the guide camera (ADR 0083, G6): pulses on each axis, the star's places, the fit.
     StarGuideCalibrate,
+    /// One dither through the star guider (ADR 0083, G7; ADR 0077 item 5 as amended): the guider moves its lock position by the next step of the seeded
+    /// walk and brings the picture there; `status.guide.dither` says when it has settled. `arcsec` is the radius of the walk (sky), `seed` the walk's,
+    /// `tolerance_px` / `settle_s` / `timeout_s` the settle (guide pixels, seconds), `restart_walk` after a Go to or a flip.
+    StarGuideDither { arcsec: f64, seed: u64, tolerance_px: Option<f64>, settle_s: Option<f64>, timeout_s: Option<f64>, restart_walk: bool },
     /// Test hook: a calibration for the star guider (the calibration run of G6 makes it in use).
     #[cfg(test)]
     TestStarCalibration(skyctl_tracking::starguide::StarCalibration),

@@ -2032,5 +2032,12 @@
   "tag": "moves",
   "summary": "Star guider: calibrate on the guide camera.",
   "description": "Star guider calibration (ADR 0083, G6). Moves the mount: guide pulses on RA (out and back), a Dec backlash clearing, then Dec (out and back), each followed by a settled guide frame, then the fit. Same refusals as `POST /api/guide/start` (no guide camera, no mount, parked or not tracking, the solar guider running, already running) and `error.guide.optics_needed` when the guide camera has no focal length and pixel size. Answers at once; `status.guide.state` is `calibrating` with `status.guide.calibrating` (`leg`, `steps`) until it ends, then `idle` with `status.guide.calibration` (the angles and rates, the side of the pier, `restored`) or the notice that says why it was refused (too little motion, axes not perpendicular, the star did not come back, the star lost, too noisy). The result is saved for this guide camera, its optics, binning and the mount, with the side of the pier (ADR 0037), and comes back after a restart; a flip turns it over, the other side refuses it. Stop (`POST /api/guide/stop`) and Stop motion end it. Events `guide_calibration_started`, `guide_calibration_done`, `guide_calibration_failed`, `guide_calibration_restored`."
+ },
+ {
+  "method": "POST",
+  "path": "/api/guide/dither",
+  "tag": "moves",
+  "summary": "Star guider: one dither through the guider.",
+  "description": "Dither through the star guider (ADR 0083, G7; ADR 0077 item 5 as amended). Body, all optional: `{\"arcsec\":1..60 (default 10),\"seed\":1,\"tolerance_px\":1.5,\"settle_s\":10,\"timeout_s\":60,\"restart_walk\":false}`. The guider moves its lock position by the next step of the seeded walk (a disc of that radius around where the run began; the same seed gives the same places) and its pulses bring the picture there. Answers at once with `{index, ra_px, dec_px}`; `status.guide.dither` (`count`, `not_settled`, `settling`, `at_ra_arcsec`, `at_dec_arcsec`) says when it has settled (the error stays within `tolerance_px` for `settle_s`) or timed out (the run goes on; event `dither_not_settled`). 400 when the star guider is not guiding, has lost its stars, has no guide optics, the radius is out of range, or the last dither is still settling. Events `dither_started`, `dither_settled`, `dither_not_settled`. The night plan's dither uses it when the star guider is guiding, and the pad's nudge otherwise."
  }
 ]

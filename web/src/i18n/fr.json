@@ -5947,5 +5947,10 @@
   "srv.notice.guide.calibration_star_lost": "La calibration du guideur d'étoiles a échoué : l'étoile a été perdue. Vérifiez la mise au point et l'exposition, puis réessayez.",
   "srv.notice.guide.calibration_too_noisy": "La calibration du guideur d'étoiles a échoué : les pas de l'étoile sont trop dispersés (turbulence, vent ou monture mal serrée). Réessayez.",
   "srv.notice.guide.calibration_bad_params": "La calibration du guideur d'étoiles a échoué : ses pas n'ont pas pu être dimensionnés. Vérifiez l'optique de guidage.",
-  "srv.notice.guide.calibration_aborted": "La calibration du guideur d'étoiles a été arrêtée."
+  "srv.notice.guide.calibration_aborted": "La calibration du guideur d'étoiles a été arrêtée.",
+  "srv.error.guide.dither_not_guiding": "le guideur d'étoiles ne guide pas : il n'y a rien à décaler",
+  "srv.error.guide.dither_stars_lost": "le guideur d'étoiles a perdu ses étoiles : un décalage attend qu'il les retrouve",
+  "srv.error.guide.dither_amplitude": "le rayon du décalage doit être compris entre 1 et 60 secondes d'arc",
+  "srv.error.guide.dither_settling": "le dernier décalage se stabilise encore : un décalage n'est jamais demandé pendant une stabilisation",
+  "srv.notice.guide.dither_not_settled": "Le décalage {n} ne s'est pas stabilisé à temps : la séance continue, et les images suivantes peuvent être un peu décalées."
 }

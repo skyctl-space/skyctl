@@ -5947,5 +5947,10 @@
   "srv.notice.guide.calibration_star_lost": "La calibración del guiador de estrellas falló: se perdió la estrella. Compruebe el enfoque y la exposición e inténtelo de nuevo.",
   "srv.notice.guide.calibration_too_noisy": "La calibración del guiador de estrellas falló: los pasos de la estrella se dispersan demasiado (turbulencia, viento o montura floja). Inténtelo de nuevo.",
   "srv.notice.guide.calibration_bad_params": "La calibración del guiador de estrellas falló: no se pudieron dimensionar sus pasos. Compruebe la óptica de guiado.",
-  "srv.notice.guide.calibration_aborted": "Se detuvo la calibración del guiador de estrellas."
+  "srv.notice.guide.calibration_aborted": "Se detuvo la calibración del guiador de estrellas.",
+  "srv.error.guide.dither_not_guiding": "el guiador de estrellas no está guiando: no hay nada que desplazar",
+  "srv.error.guide.dither_stars_lost": "el guiador de estrellas perdió sus estrellas: un desplazamiento espera a que las encuentre de nuevo",
+  "srv.error.guide.dither_amplitude": "el radio del desplazamiento debe estar entre 1 y 60 segundos de arco",
+  "srv.error.guide.dither_settling": "el último desplazamiento aún se estabiliza: nunca se pide uno durante una estabilización",
+  "srv.notice.guide.dither_not_settled": "El desplazamiento {n} no se estabilizó a tiempo: la sesión sigue, y las imágenes siguientes pueden estar un poco desplazadas."
 }

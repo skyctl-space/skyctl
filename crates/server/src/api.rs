@@ -137,6 +137,7 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/guide/start", post(star_guide_start))
         .route("/api/guide/stop", post(|s| run(s, Command::StarGuideStop)))
         .route("/api/guide/calibrate", post(|s| run(s, Command::StarGuideCalibrate)))
+        .route("/api/guide/dither", post(star_guide_dither))
         .route("/guide.jpg", get(guide_jpg))
         .route("/api/filter-wheels", get(|s: State<AppState>| run(s, Command::ListFilterWheels)))
         .route("/api/filter-wheel/open", post(filter_wheel_open))
@@ -624,6 +625,14 @@ struct StarGuideStartBody { source: Option<String> }
 /// Starts the star guider on the guide camera (ADR 0083). `status.guide` has its state.
 async fn star_guide_start(s: State<AppState>, body: Option<Json<StarGuideStartBody>>) -> Res {
     run(s, Command::StarGuideStart { source: body.and_then(|b| b.0.source) }).await
+}
+
+#[derive(Deserialize)]
+struct StarGuideDitherBody { arcsec: Option<f64>, seed: Option<u64>, tolerance_px: Option<f64>, settle_s: Option<f64>, timeout_s: Option<f64>, #[serde(default)] restart_walk: bool }
+/// One dither through the star guider (ADR 0083, G7).
+async fn star_guide_dither(s: State<AppState>, body: Option<Json<StarGuideDitherBody>>) -> Res {
+    let b = body.map(|b| b.0).unwrap_or(StarGuideDitherBody { arcsec: None, seed: None, tolerance_px: None, settle_s: None, timeout_s: None, restart_walk: false });
+    run(s, Command::StarGuideDither { arcsec: b.arcsec.unwrap_or(10.0), seed: b.seed.unwrap_or(1), tolerance_px: b.tolerance_px, settle_s: b.settle_s, timeout_s: b.timeout_s, restart_walk: b.restart_walk }).await
 }
 
 #[derive(Deserialize)]

@@ -5394,6 +5394,46 @@
         ],
         "type": "object"
       },
+      "StarDitherStatus": {
+        "description": "The dither through the star guider: the walk so far and whether the last one is still settling.",
+        "properties": {
+          "at_dec_arcsec": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "at_ra_arcsec": {
+            "description": "Where the picture sits relative to where the walk began, arcseconds of sky along RA and Dec (when the scale is known).",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "count": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "not_settled": {
+            "description": "Dithers whose settle ran out of time (the run went on).",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "settling": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "count",
+          "not_settled",
+          "settling"
+        ],
+        "type": "object"
+      },
       "StarFocusStatus": {
         "properties": {
           "backlash": {
@@ -5534,6 +5574,17 @@
               }
             ],
             "description": "The calibration in use, when there is one."
+          },
+          "dither": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StarDitherStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The dither of the run, once one was asked for."
           },
           "error_px": {
             "format": "double",
@@ -11673,6 +11724,50 @@
           }
         },
         "summary": "Star guider: calibrate on the guide camera.",
+        "tags": [
+          "moves"
+        ],
+        "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/guide/dither": {
+      "post": {
+        "description": "Dither through the star guider (ADR 0083, G7; ADR 0077 item 5 as amended). Body, all optional: `{\"arcsec\":1..60 (default 10),\"seed\":1,\"tolerance_px\":1.5,\"settle_s\":10,\"timeout_s\":60,\"restart_walk\":false}`. The guider moves its lock position by the next step of the seeded walk (a disc of that radius around where the run began; the same seed gives the same places) and its pulses bring the picture there. Answers at once with `{index, ra_px, dec_px}`; `status.guide.dither` (`count`, `not_settled`, `settling`, `at_ra_arcsec`, `at_dec_arcsec`) says when it has settled (the error stays within `tolerance_px` for `settle_s`) or timed out (the run goes on; event `dither_not_settled`). 400 when the star guider is not guiding, has lost its stars, has no guide optics, the radius is out of range, or the last dither is still settling. Events `dither_started`, `dither_settled`, `dither_not_settled`. The night plan's dither uses it when the star guider is guiding, and the pad's nudge otherwise.",
+        "operationId": "post_api_guide_dither",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Star guider: one dither through the guider.",
         "tags": [
           "moves"
         ],
