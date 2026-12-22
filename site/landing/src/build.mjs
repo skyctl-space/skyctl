@@ -499,7 +499,7 @@ ${gear(gearArt.drive, 'A drive', 'A USB stick or SSD for the recordings.')}
 ${gear(gearArt.extras, 'Extras, if you have them', 'Electronic focusers, filter wheels, a rotator and a flat cover are optional.')}
 ${gear(gearArt.phone, 'Your phone', 'Or a tablet or laptop. Anything with a browser.')}
 </ul>
-<p class="more">Looking for your exact model? <a class="lk" href="${HW_DOC}">The manual lists the devices</a> and says which ones have been tried on a real telescope. SkyCtl builds on the makers’ latest SDKs. If your hardware does not work, <a class="lk" href="${REPO}/issues/new/choose">open a bug on GitHub</a>: every report helps.</p>
+<p class="more">Looking for your exact model? <a class="lk" href="${HW_DOC}">The manual lists the devices</a> and says which ones have been tried on a real telescope. SkyCtl builds on the makers’ latest SDKs. If your hardware does not work, <a class="lk" href="${REPO}/issues/new/choose">open a bug on GitHub</a>: every report helps. Want a feature that isn’t supported? <a class="lk" href="${REPO}/issues/new/choose">Open a feature request!</a></p>
 <p class="aside">No hardware yet? SkyCtl comes with simulators for every device, and they run on any Linux computer. <a class="lk" href="/install/#try">Try it without hardware</a>.</p></div></section>
 ${cta('Got the gear?', `Install SkyCtl. ${tryLine}`)}` });
 
