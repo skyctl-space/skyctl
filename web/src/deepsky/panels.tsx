@@ -1,5 +1,5 @@
 // The deep-sky panel catalogue: every panel of the design, registered where it belongs. Those without behaviour yet say so and what will be there.
-import { registerMapOnly, registerPanel, registerRunBar, registerToolbarSlot } from '../shell/registry'
+import { registerPanel, registerRunBar, registerToolbarSlot } from '../shell/registry'
 import type { PanelSpec, Placement } from '../shell/types'
 import { liveView, runState, targetForm } from './real'
 import { calibration, cameraExtras, cover, devices, optics } from './devices'
@@ -10,7 +10,6 @@ import { framing } from './framing'
 import { mount, rotator } from './mount'
 import { PlanBar } from './plan/PlanBar'
 import { PlanViews } from './plan/Month'
-import { DryRun } from './plan/DryRun'
 import { Tonight } from './plan/Tonight'
 import { Projects } from './plan/Projects'
 import { polar } from './polar'
@@ -18,7 +17,7 @@ import { RunBar } from './runbar/RunBar'
 import { library, storage, viewer } from './review'
 import { Inspector } from './sequence/Inspector'
 import { SequenceBar } from './sequence/SequenceBar'
-import { SequenceTree } from './sequence/Tree'
+import { Night } from './sequence/Night'
 import { GuidingSoon, Soon } from './Soon'
 
 type Extra = Partial<Omit<PanelSpec, 'id' | 'title' | 'icon' | 'workspaces' | 'phone'>>
@@ -29,7 +28,7 @@ function panel(id: string, icon: string, workspaces: Placement[], phone: PanelSp
 /** Plan's toolbar: the plan picker, the night and the chips, then *Tonight* and *Month* (L8a). */
 const PlanToolbar = () => <><PlanBar /><PlanViews /></>
 
-/** Sequence, layout A: the side panel's tabs are one stack (Target form, Inspector, Dry run, Tonight; the tree is the second tab, Q10 of sky-map.md is still open), the shown tab is remembered with the layout. */
+/** Sequence: the Night is the main area; the right column's tabs are one stack (Target form until the Inspector has every control, then the Inspector alone), the shown tab is remembered with the layout. */
 const TABS = 'ds.target_form'
 
 export function registerDeepSkyPanels() {
@@ -41,17 +40,18 @@ export function registerDeepSkyPanels() {
   panel('focus', 'frame', [{ workspace: 'monitor', order: 60, defaultDock: { '*': 'hidden', desktop: { region: 'right', collapsed: true } } }, { workspace: 'equipment', order: 50, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'none', why: 'deepsky.phone_none' }, focus)
   panel('safety', 'alerts', [{ workspace: 'monitor', order: 70, defaultDock: { '*': 'hidden', desktop: { region: 'right', collapsed: true } } }, { workspace: 'equipment', order: 70, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'none', why: 'deepsky.phone_none' })
   panel('journal', 'logs', [{ workspace: 'logs', order: 10, defaultDock: { '*': { region: 'main' } } }, { workspace: 'monitor', order: 80, defaultDock: { '*': 'hidden', desktop: { region: 'right', collapsed: true } } }], { kind: 'screen', destination: 'more', readOnly: true }, journal)
-  panel('framing', 'frame', [{ workspace: 'frame', order: 10, defaultDock: { '*': { region: 'main' } } }, { workspace: 'plan', order: 10, defaultDock: { '*': { region: 'main' } } }, { workspace: 'sequence', order: 1, defaultDock: { '*': { region: 'main' } } }], { kind: 'screen', destination: 'more', readOnly: true }, { canHide: false, phoneIn: ['plan', 'frame'], minSize: { '*': { w: 560, h: 420 } }, ...framing })
+  panel('framing', 'frame', [{ workspace: 'frame', order: 10, defaultDock: { '*': { region: 'main' } } }, { workspace: 'plan', order: 10, defaultDock: { '*': { region: 'main' } } }], { kind: 'screen', destination: 'more', readOnly: true }, { canHide: false, phoneIn: ['plan', 'frame'], minSize: { '*': { w: 560, h: 420 } }, ...framing })
   panel('target_planner', 'plan', [{ workspace: 'plan', order: 20, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'screen', destination: 'more', readOnly: true })
-  panel('tonight', 'sequence', [{ workspace: 'plan', order: 40, defaultDock: { '*': { region: 'right', collapsed: true }, laptop: { region: 'right' }, desktop: { region: 'right' } } }, { workspace: 'sequence', order: 50, defaultDock: { '*': { region: 'right', stack: TABS } } }], { kind: 'screen', destination: 'more', readOnly: true }, { data: { status: ['capture.state'] }, actions: [], render: (c) => <Tonight c={c} /> })
+  panel('tonight', 'sequence', [{ workspace: 'plan', order: 40, defaultDock: { '*': { region: 'right', collapsed: true }, laptop: { region: 'right' }, desktop: { region: 'right' } } }], { kind: 'screen', destination: 'more', readOnly: true }, { data: { status: ['capture.state'] }, actions: [], render: (c) => <Tonight c={c} /> })
   panel('framing_numbers', 'more', [{ workspace: 'frame', order: 20, defaultDock: { '*': { region: 'right' } } }], { kind: 'none', why: 'deepsky.phone_none' }, { minSize: { '*': { w: 420, h: 220 } } })
   panel('last_solve', 'glance', [{ workspace: 'frame', order: 30, defaultDock: { '*': { region: 'right' } } }], { kind: 'none', why: 'deepsky.phone_none' })
   panel('mount', 'scopes', [{ workspace: 'frame', order: 40, defaultDock: { '*': { region: 'right', collapsed: true } } }, { workspace: 'monitor', order: 95, defaultDock: { '*': 'hidden' } }], { kind: 'none', why: 'deepsky.phone_none' }, mount)
   panel('rotator', 'theme', [{ workspace: 'frame', order: 50, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'none', why: 'deepsky.phone_none' }, rotator)
-  panel('sequence_tree', 'sequence', [{ workspace: 'sequence', order: 10, defaultDock: { '*': { region: 'right', stack: TABS } } }], { kind: 'none', why: 'deepsky.phone_none' }, {
-    data: { status: ['plan_run', 'run_recovery'] },
+  panel('sequence_tree', 'sequence', [{ workspace: 'sequence', order: 10, defaultDock: { '*': { region: 'main' } } }], { kind: 'none', why: 'deepsky.phone_none' }, {
+    canHide: false,
+    data: { status: ['plan_run', 'run_recovery', 'capture.state'] },
     actions: [],
-    render: (c) => <SequenceTree c={c} />,
+    render: (c) => <Night c={c} />,
   })
   panel('target_form', 'plan', [{ workspace: 'sequence', order: 5, defaultDock: { '*': { region: 'right', stack: TABS } } }], { kind: 'none', why: 'deepsky.phone_none' }, targetForm)
   panel('inspector', 'more', [{ workspace: 'sequence', order: 20, defaultDock: { '*': { region: 'right', stack: TABS } } }], { kind: 'none', why: 'deepsky.phone_none' }, {
@@ -61,11 +61,6 @@ export function registerDeepSkyPanels() {
       { id: 'run_edit', route: 'POST /api/run/{id}/edit', tag: 'session', confirm: 'none' },
     ],
     render: (c) => <Inspector c={c} />,
-  })
-  panel('dry_run', 'run', [{ workspace: 'sequence', order: 40, defaultDock: { '*': { region: 'right', stack: TABS } } }], { kind: 'none', why: 'deepsky.phone_none' }, {
-    data: { status: ['capture.state'] },
-    actions: [],
-    render: (c) => <DryRun c={c} />,
   })
   panel('library', 'review', [{ workspace: 'review', order: 10, defaultDock: { '*': { region: 'main' } } }], { kind: 'screen', destination: 'more', readOnly: true }, library)
   panel('viewer', 'live', [{ workspace: 'review', order: 20, defaultDock: { '*': { region: 'main' } } }], { kind: 'screen', destination: 'more', readOnly: true }, viewer)
@@ -93,7 +88,6 @@ export function registerDeepSkyPanels() {
   panel('fleet', 'scopes', [{ workspace: 'fleet', order: 10, defaultDock: { '*': { region: 'main' } } }], { kind: 'screen', destination: 'scopes', readOnly: true })
   panel('alerts', 'alerts', [{ workspace: 'fleet', order: 20, defaultDock: { '*': { region: 'right' } } }, { workspace: 'monitor', order: 85, defaultDock: { '*': 'hidden' } }], { kind: 'screen', destination: 'alerts', readOnly: true })
   registerToolbarSlot('plan', PlanToolbar)
-  registerMapOnly('sequence', 'ds.run_state')
   registerToolbarSlot('sequence', SequenceBar)
   registerRunBar(RunBar)
 }

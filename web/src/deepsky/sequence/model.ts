@@ -14,14 +14,15 @@ export const treeOf = (d: PlanDoc | null): TreeDoc | null => {
 }
 
 // ------------------------------------------------------------------ what is selected and what is open
-interface View { selected: string | null; open: Record<string, boolean> }
-let view: View = { selected: null, open: {} }
+interface View { selected: string | null; open: Record<string, boolean>; mode: 'targets' | 'steps' }
+let view: View = { selected: null, open: {}, mode: 'targets' }
 const listeners = new Set<() => void>()
 const subscribe = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f) } }
 const put = (v: Partial<View>) => { view = { ...view, ...v }; listeners.forEach((f) => f()) }
 export const useTreeView = (): View => useSyncExternalStore(subscribe, () => view)
 export const selectedNode = (): string | null => view.selected
 export const selectNode = (id: string | null): void => { if (view.selected !== id) put({ selected: id }) }
+export const setMode = (mode: View['mode']): void => { if (view.mode !== mode) put({ mode }) }
 export const setOpen = (id: string, on: boolean): void => put({ open: { ...view.open, [id]: on } })
 
 // ------------------------------------------------------------------ finding things
@@ -131,3 +132,19 @@ export function targetTotals(n: TreeNode): { frames: number; seconds: number } {
   return { frames, seconds }
 }
 export const hm = (seconds: number): { hours: string; minutes: string } => ({ hours: String(Math.floor(seconds / 3600)), minutes: String(Math.round((seconds % 3600) / 60)) })
+
+/** One row of a target card: a filter and its exposure, from the `expose` nodes in the order the box compiled them (the filter in force is the last `switch_filter` before it). */
+export interface FilterRow { id: string; filter: string; count: number; seconds: number; gain: number | null }
+export function filterRows(n: TreeNode): FilterRow[] {
+  const out: FilterRow[] = []
+  let filter = ''
+  const walk = (x: TreeNode, times: number) => {
+    const f = x as Record<string, unknown>
+    if (x.kind === 'switch_filter') filter = str(f.filter) ?? ''
+    if (x.kind === 'expose') out.push({ id: x.id, filter, count: (num(f.count) ?? 0) * (num(f.rounds) ?? 1) * times, seconds: num(f.exposure_s) ?? 0, gain: num(f.gain) })
+    const own = x.kind === 'loop' ? times * (num(f.times) ?? 1) : times
+    for (const k of x.children ?? []) walk(k, own)
+  }
+  walk(n, 1)
+  return out
+}

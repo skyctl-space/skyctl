@@ -1229,7 +1229,7 @@
   "deepsky.p_safety_soon": "Weather and roof sources, the verdict and what the box does when it is unsafe.",
   "deepsky.p_saved_targets": "Saved targets and import",
   "deepsky.p_saved_targets_soon": "Your own target list, and importing one.",
-  "deepsky.p_sequence_tree": "Sequence tree",
+  "deepsky.p_sequence_tree": "Night",
   "deepsky.p_sequence_tree_soon": "Targets, instructions, conditions and triggers, with an end of the night that either parks the mount or sends it home.",
   "deepsky.p_session_report": "Session report",
   "deepsky.p_session_report_soon": "Frames and integration per target and filter, and what failed.",
@@ -5850,5 +5850,14 @@
   "runbar.state_ended": "Ended",
   "runbar.state_failed": "Failed",
   "runbar.more": "More run actions",
-  "runbar.more_short": "More"
+  "runbar.more_short": "More",
+  "seq.night.nothing": "Nothing here.",
+  "seq.night.view": "View of the night",
+  "seq.night.mode_targets": "Targets",
+  "seq.night.mode_steps": "Every step",
+  "seq.night.strip": "Tonight's sky",
+  "seq.night.no_filter": "No filter",
+  "seq.night.warnings_one": "{count} warning",
+  "seq.night.warnings_other": "{count} warnings",
+  "seq.night.progress": "{done} of {total} frames"
 }

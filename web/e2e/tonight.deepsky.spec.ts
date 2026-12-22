@@ -28,8 +28,7 @@ test.afterEach(async ({ page }, info) => {
 const open = async (page: Page) => {
   await page.goto('/')
   await page.goto('/#/sequence')
-  await page.locator('[data-slot=right]').getByRole('tab', { name: 'Tonight timeline' }).click()
-  return panel(page, 'tonight')
+  return page.getByTestId('night-strip')
 }
 
 /** The plan's check with two targets placed on a known night: the first ends at the second's start, the flip is in the first. */
@@ -147,7 +146,6 @@ test('no place: the panel says where to set it; a failed read says so and Read a
   // a second read (a recording starts) is refused with the box's words, and the button asks again
   await page.goto('/#/sequence')
   await page.reload()
-  await page.locator('[data-slot=right]').getByRole('tab', { name: 'Tonight timeline' }).click()
   await expect(p.getByTestId('tn-failed')).toContainText('a recording is running')
   await p.getByTestId('tn-again').click()
   await expect(p.getByTestId('tn-axis')).toBeVisible()

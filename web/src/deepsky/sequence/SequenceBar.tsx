@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { t } from '../../i18n'
+import { DryRunChip } from '../plan/DryRun'
 import { redoEdit, undoEdit, useHistory } from './history'
 import './sequence.css'
 
@@ -18,6 +19,7 @@ export function SequenceBar() {
       <span id="seq-bar-saved" className="hint-text seq-bar-saved" data-testid="seq-bar-saved" data-why="">{h.saved ? t('seq.bar.saved', { rev: h.saved.rev }) : t('seq.bar.no_plan')}</span>
       <button type="button" data-testid="seq-undo" disabled={!h.undo.enabled || h.busy} aria-describedby={!h.undo.enabled ? 'seq-bar-why' : undefined} onClick={() => void go(undoEdit)}>{t('deepsky.tool_undo')}</button>
       <button type="button" data-testid="seq-redo" disabled={!h.redo.enabled || h.busy} aria-describedby={!h.redo.enabled ? 'seq-bar-why' : undefined} onClick={() => void go(redoEdit)}>{t('deepsky.tool_redo')}</button>
+      <DryRunChip />
       {why && <span id="seq-bar-why" className="hint-text seq-bar-why" data-testid="seq-bar-why" data-why="">{why}</span>}
       {err && <span className="err" role="alert" data-testid="seq-bar-err">{err}</span>}
     </>
