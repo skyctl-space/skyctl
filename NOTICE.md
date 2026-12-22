@@ -1,5 +1,14 @@
 # Notice: third-party code and ideas
 
+## What is MIT and what is not
+
+SkyCtl's own code is MIT: the engine, the server, the web interface (all of `web/`), the sky maths and the tools ([LICENSE](LICENSE), [ADR 0086](docs/adr/0086-the-whole-project-is-mit.md)). The package and the repository also carry things that are **not** SkyCtl's code and are **not** MIT; they keep the terms named below, and this notice never relicenses them:
+
+- The camera, filter wheel and focuser SDK libraries in `/opt/skyctl/lib/` (ZWO, Player One, ToupTek, QHY) and QHY's firmware files: proprietary, redistributed as described in their own sections here and in [ADR 0043](docs/adr/0043-bundle-zwo-sdk-libraries.md) and [ADR 0055](docs/adr/0055-qhy-cameras-filter-wheels-and-focuser.md). ToupTek's and QHY's SDKs have no licence text.
+- The sky data in `/opt/skyctl/sky/` (see "Sky data" below): the star files (ESA Hipparcos and Tycho-2, CC BY-NC 3.0 IGO) and the DSS2 pictures (CC BY-NC-SA) are for non-commercial use only; OpenNGC is CC BY-SA 4.0; the all-sky picture is CC BY-SA 3.0 IGO; and so on, one file each.
+- The manufacturers' product photos in `web/public/devices`.
+- Every dependency under its own licence (checked by `scripts/check-licences.mjs`), and the code ported from Vidoxide (MIT, its own copyright, below).
+
 ## Vidoxide (MIT)
 
 <https://github.com/GreatAttractor/vidoxide> — Copyright (c) 2020-2024 Filip Szczerek. Licence text: `LICENSE.vidoxide`.
@@ -39,7 +48,7 @@ The eclipse support computes the Sun from **VSOP87** (Bretagnon P., Francou G., 
 
 ## Sky data (the pack in `/opt/skyctl/sky/pack`, ADR 0072)
 
-The code is MIT; the sky data keeps its own licences, one file each, with the licence texts beside the files (`/opt/skyctl/sky/pack/licenses/`, from skyview's pack, pinned by `vendor/sky-pack-manifest.json`). **The star files are for non-commercial use.**
+The code is MIT (the whole project, web UI included, [ADR 0086](docs/adr/0086-the-whole-project-is-mit.md)); the sky data does not become MIT by being in the package: it keeps its own licences, one file each, with the licence texts beside the files (`/opt/skyctl/sky/pack/licenses/`, from skyview's pack, pinned by `vendor/sky-pack-manifest.json`). **The star files are for non-commercial use.**
 
 - Deep-sky objects: OpenNGC (<https://github.com/mattiaverga/OpenNGC>), CC BY-SA 4.0. The file `objects.svo` is a conversion of that data and stays CC BY-SA 4.0.
 - Dark nebulae and emission regions (`objects-nebulae.svo`, its own file): Lynds B.T. 1962, ApJS 7, 1 (Lynds' Catalogue of Dark Nebulae, LDN) and Rodgers A.W., Campbell C.T., Whiteoak J.B. 1960, MNRAS 121, 103 (RCW). The tables were obtained from the CDS VizieR catalogues VII/7A and VII/216 (fetched from the CfA mirror) and converted by skyview (B1950 moved to J2000, the LDN area given as the diameter of the circle of that area). **Their terms are not confirmed**: the CDS ReadMes state no licence; the owner decided on 2026-12-18 to bundle them with this credit ([ADR 0076](docs/adr/0076-bundle-the-lynds-and-rcw-catalogues-with-unconfirmed-terms-and-a-removal-path.md)); review before any commercial use.
