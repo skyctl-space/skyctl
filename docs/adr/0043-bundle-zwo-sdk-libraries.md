@@ -86,7 +86,7 @@ ship, so the reply is the only grant; it is recorded in the manifest's `licence`
   compared with the downloaded bytes: unmodified. The library needs only glibc (`libc`, `libm`, `libpthread`, `libdl`, `librt`: no libusb or libstdc++ of its own).
 - **Search order** as for the others (`rustflare_core::vendorlib`): `RUSTFLARE_TOUPCAM_LIB`, then the bundled copy, then the system names (INDI's `libtoupcam`
   package, `/usr/local/lib`). `rustflare-server --diag-cameras` and the log say which file was loaded, its version and whether it is the bundled copy. The udev rule
-  for vendor `0547` and the `usbfs_memory_mb` setting stay as they were (ADR 0038).
+  for vendor `0547` and the `usbfs_memory_mb` setting stay as they were (ADR 0038); the setting now also covers vendor `03c3`, because the bundled ZWO libraries bring no rule of their own.
 - **The acknowledgement** that ToupTek asks for is satisfied in three places: **More, About** in the app (*ToupTek SDK (libtoupcam), version X, (c) ToupTek, used to
   drive ToupTek and compatible cameras*; the version is the loaded library's own `Toupcam_Version()` and, before it is loaded or when it reports none, the version
   the package ships, read from the manifest compiled into the server: `status.toupcam_sdk`), the package's `/usr/share/doc/rustflare/NOTICE-TOUPTEK-SDK.txt`, and

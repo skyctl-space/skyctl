@@ -27,8 +27,8 @@
       {
         "name": "webpki-root-certs",
         "licence": "CDLA-Permissive-2.0",
-        "status": "needs-owner-decision",
-        "reason": "Mozilla's list of trusted certificate authorities, pulled in by rustls-platform-verifier (the Secure address, ADR 0085, slice H2, talks to the relay and to Let's Encrypt with the system's trust store; this crate is the verifier's fallback and test data). CDLA-Permissive-2.0 is a permissive data licence (use, change and share, with the licence text kept). The owner decides whether to add it to the allow-list."
+        "status": "accepted",
+        "reason": "Owner decision 2026-12-21: allowed. A permissive licence for the standard root certificate list. Mozilla's list of trusted certificate authorities, pulled in by rustls-platform-verifier (the Secure address, ADR 0085, slice H2, talks to the relay and to Let's Encrypt with the system's trust store; this crate is the verifier's fallback and test data). CDLA-Permissive-2.0 is a permissive data licence (use, change and share, with the licence text kept)."
       }
     ],
     "npm": []
