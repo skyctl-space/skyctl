@@ -1630,7 +1630,9 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(1500)).await;
         let p = h.status_now().mount.unwrap().pointing.unwrap();
         let dlon = (minutes_past / 60.0 - p.hour_angle_h.unwrap()) * 15.0;
-        h.call(Command::SetSite { latitude: 60.0, longitude: 10.0 + dlon }).await.unwrap();
+        // the hour angle is anything in +-12 h, so the longitude it needs can leave -180..180 at some hours of the day: wrapped, it is the same place
+        let longitude = (10.0 + dlon + 540.0).rem_euclid(360.0) - 180.0;
+        h.call(Command::SetSite { latitude: 60.0, longitude }).await.unwrap();
         let t1 = Instant::now();
         loop {
             let m = minutes_to_meridian(&h.status_now()).unwrap();
