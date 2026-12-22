@@ -25,12 +25,12 @@ Full wire format, canonical string, errors: [PROTOCOL.md](PROTOCOL.md). Vectors:
 | Call | What |
 | --- | --- |
 | `POST /v1/register {box_pubkey}` | random id and full name; signed by the key itself; rate limited (5 per source address and 200 in all, per hour) |
-| `PUT /v1/address {ip}` | A record, private IPv4 only (10/8, 172.16/12, 192.168/16, 100.64/10) |
+| `PUT /v1/address {ip}` | A record, private IPv4 only (10/8, 172.16/12, 192.168/16; not 100.64/10) |
 | `PUT /v1/challenge {token}` | TXT `_acme-challenge`, 43-character base64url, at most 2, gone after 10 minutes |
 | `DELETE /v1/challenge`, `DELETE /v1/box` | clean up |
 | `GET /v1/health` | `{"ok":true,"v":1}` |
 
-Develop: `cd relay && npm ci && npm run check` (type-check and 34 tests).
+Develop: `cd relay && npm ci && npm run check` (type-check and the tests).
 
 ## Threat model
 
@@ -38,7 +38,7 @@ Develop: `cd relay && npm ci && npm run check` (type-check and 34 tests).
 | --- | --- |
 | Someone registers thousands of names | Per-source and global registration limits; registration needs a signature by the key it registers (cheap, but it costs a request each); no id is derived from input |
 | A name outside the box's own is written (apex, `_psl`, NS, wildcard, another box) | `BoxDns` builds names itself from the signed id; `parseOwnName` re-checks; request bodies never carry a name; tested with traversal, case, unicode, dot, wildcard attacks |
-| A public or odd address is published (the relay as a naming service for public hosts) | Strict IPv4 parser (no hex, octal, short forms, spaces, signs), allow list of four private ranges, IPv6 refused whole (so IPv4-mapped tricks cannot pass) |
+| A public or odd address is published (the relay as a naming service for public hosts) | Strict IPv4 parser (no hex, octal, short forms, spaces, signs), allow list of three private ranges, IPv6 refused whole (so IPv4-mapped tricks cannot pass) |
 | A request is forged | Ed25519 over method, path, time, nonce, id and body hash; same `unauthorized` for an unknown id and a bad signature |
 | A request is replayed | 5-minute clock window plus a nonce store, filled only after a valid signature |
 | A captured TXT or address stays forever | TXT values expire after 10 minutes (cleaned on the box's next call and by a scheduled sweep every 10 minutes); `DELETE /v1/box` |
@@ -60,10 +60,16 @@ Nothing below has been run. Values in angle brackets are yours; no secret goes i
 
 1. Domain: register `skyctl.link` at Cloudflare (the registrar and the DNS are then the same account; no Namecheap step, no NS records, `skyctl.space` is not involved). The domain is its own Cloudflare zone; note its zone id.
 2. Cloudflare: create an API token with only "Zone / DNS / Edit" on that one zone (`skyctl.link`).
-3. Create a KV namespace: `npx wrangler@4 kv namespace create RELAY_KV`; put the ids in `wrangler.toml` (the placeholders `REPLACE_WITH_...`).
-4. Secret: `npx wrangler@4 secret put CF_API_TOKEN` (paste the token when asked; it is stored by the platform only).
-5. Deploy: `cd relay && npm ci && npx wrangler@4 deploy`; attach the custom domain `relay.skyctl.link` (a Workers custom domain in the same zone; the commented `[[routes]]` block in `wrangler.toml`). The code reserves `relay`, `www`, `api`, `mail`, `_psl`, `_acme-challenge`, `_dmarc` and every label that is not a random id, so no box can ever take such a name.
+3. Create a KV namespace: `npx wrangler kv namespace create RELAY_KV`; put the ids in `wrangler.toml` (the placeholders `REPLACE_WITH_...`).
+4. Secret: `npx wrangler secret put CF_API_TOKEN` (paste the token when asked; it is stored by the platform only).
+5. Deploy: `cd relay && npm ci && npx wrangler deploy`; attach the custom domain `relay.skyctl.link` (a Workers custom domain in the same zone; the commented `[[routes]]` block in `wrangler.toml`). The code reserves `relay`, `www`, `api`, `mail`, `_psl`, `_acme-challenge`, `_dmarc` and every label that is not a random id, so no box can ever take such a name.
 6. Check `GET /v1/health`; set up the delegation monitor on it and on a test name; run one registration from a test box against Let's Encrypt **staging** first (slice H2).
+
+### Updating a deployed relay (what the owner runs)
+
+The relay code changes independently of the app release. After a pull request that touches `relay/`: `cd relay && git pull && npm ci && npm run check && npx wrangler deploy` (the wrangler in `package.json` is pinned; `npx wrangler login` once if the session has ended). No secret, variable or KV change is needed for the changes below. The new relay accepts the requests of every box that exists (the wire protocol did not change), and a new box works with the old relay.
+
+- 2026-12-22 (security review F1, F2, F7): the registration signature is checked before any counter is written, the per-source limit counts an IPv6 /64 as one source, the global limit counts created boxes only; `100.64.0.0/10` is no longer accepted by `PUT /v1/address` (the box never sent it); `DELETE /v1/challenge` and the sweep remove every TXT at the challenge name. A box that had published a 100.64/10 address (none does) would get 422 on its next update.
 
 ### Checklist before the first real box
 

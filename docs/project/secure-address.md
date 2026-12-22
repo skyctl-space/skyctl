@@ -185,6 +185,17 @@ The relay answers `PUT /v1/challenge` before the record reaches the public resol
 | H7 | Tailscale: the HTTPS consent link from `serve` to the UI as one tap | building |
 | H8 | The iPhone, iPad and router hardware checks, then the default in the wizard | after H5 and H4 |
 
+## Security review of 2026-12-22: the fixes
+
+| Fix | What changed | Needs |
+| --- | --- | --- |
+| F1 | The relay checks the registration signature before it counts anything; the per-source limit counts an IPv6 /64 as one source; the global limit counts created boxes only | relay deploy by the owner |
+| F2 | The relay no longer accepts 100.64/10 (carrier NAT, Tailscale); the box never sent it | relay deploy |
+| F7 | `DELETE /v1/challenge` and the sweep remove every TXT at the box's challenge name, also one the store lost track of | relay deploy |
+| I1 | wrangler is pinned in `relay/package.json` (4.176.2); the README uses `npx wrangler` | nothing |
+
+No wire change: an old box works with the new relay and a new box with the old relay. **The owner deploys the relay** (nothing in this repository talks to Cloudflare): `cd relay && git pull && npm ci && npm run check && npx wrangler deploy`, then `GET https://relay.skyctl.link/v1/health` answers `{"ok":true,"v":1}`. No secret, variable or KV change is involved. Until it is deployed the old relay keeps the old weaknesses (availability only, see the review).
+
 ## Sources opened on 2026-12-21
 
 - https://bugs.webkit.org/show_bug.cgi?id=324968, 303389 and 307158; WebKit pull requests 54700 and 58044

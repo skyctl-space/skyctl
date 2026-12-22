@@ -120,11 +120,11 @@
     },
     {
       "ip": "100.64.0.1",
-      "allowed": true
+      "allowed": false
     },
     {
       "ip": "100.127.255.255",
-      "allowed": true
+      "allowed": false
     },
     {
       "ip": "8.8.8.8",

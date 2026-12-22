@@ -4,7 +4,7 @@ import { checkPrivateAddress } from "./ip.ts";
 import { isId } from "./names.ts";
 import { canonicalString, importPublicKey, verifySignature } from "./sign.ts";
 import type { Box, DnsProvider, RateLimiter, Store } from "./types.ts";
-import { b64uDecode, randomBase32, sha256Hex } from "./util.ts";
+import { b64uDecode, randomBase32, sha256Hex, sourceKey } from "./util.ts";
 
 export interface Deps {
   zone: string;
@@ -127,17 +127,16 @@ export function createHandler(d: Deps): (req: Request) => Promise<Response> {
     const now = d.now();
     const expired = box.txts.filter((t) => t.exp <= now);
     if (expired.length === 0) return box;
-    for (const t of expired) await bdns.removeChallenge(box.id, t.value);
     box.txts = box.txts.filter((t) => t.exp > now);
+    if (box.txts.length === 0) await bdns.clearChallenges(box.id);
+    else for (const t of expired) await bdns.removeChallenge(box.id, t.value);
     await d.store.putBox(box);
     return box;
   }
 
   async function register(req: Request, url: URL): Promise<Response> {
-    const ip = req.headers.get("cf-connecting-ip") ?? "unknown";
-    const ipKey = (await sha256Hex(`ip:${ip}`)).slice(0, 24);
-    if (!(await d.limiter.allow(`reg-ip:${ipKey}`, L.registerPerIpPerHour, 3600))) throw new Fail(429, "rate_limited");
-    if (!(await d.limiter.allow("reg-all", L.registerGlobalPerHour, 3600))) throw new Fail(429, "rate_limited");
+    // The signature is checked first: an unsigned or badly signed request costs the relay no counter write (a KV write each), so it cannot use up
+    // the limits or the storage. Only a request signed by the key it registers is counted.
     let created: { id: string; fresh: boolean } | null = null;
     const a = await authenticate(req, url, async (id, body) => {
       if (id !== "-") throw new Fail(401, "unauthorized");
@@ -145,11 +144,15 @@ export function createHandler(d: Deps): (req: Request) => Promise<Response> {
       if (!(await importPublicKey(pk))) throw new Fail(400, "bad_request");
       return pk;
     });
+    const ipKey = (await sha256Hex(`ip:${sourceKey(req.headers.get("cf-connecting-ip") ?? "unknown")}`)).slice(0, 24);
+    if (!(await d.limiter.allow(`reg-ip:${ipKey}`, L.registerPerIpPerHour, 3600))) throw new Fail(429, "rate_limited");
     // proof of possession done: the request was signed by the key it registers
     const known = await d.store.idByKey(a.pk);
     if (known) {
       created = { id: known, fresh: false };
     } else {
+      // the global limit counts the boxes that are created, nothing else
+      if (!(await d.limiter.allow("reg-all", L.registerGlobalPerHour, 3600))) throw new Fail(429, "rate_limited");
       for (let i = 0; i < 5 && !created; i++) {
         const id = randomBase32(12, d.random);
         if (!(await d.store.getBox(id))) created = { id, fresh: true };
@@ -189,7 +192,7 @@ export function createHandler(d: Deps): (req: Request) => Promise<Response> {
 
   async function deleteChallenge(req: Request, url: URL): Promise<Response> {
     const { box } = await signedBox(req, url);
-    for (const t of box.txts) await bdns.removeChallenge(box.id, t.value);
+    await bdns.clearChallenges(box.id); // every TXT at the name, also one the store does not remember
     box.txts = [];
     await d.store.putBox(box);
     return reply(200, { ok: true });
@@ -241,11 +244,10 @@ export async function sweepChallenges(d: Pick<Deps, "dns" | "store" | "zone" | "
     const now = d.now();
     const gone = box.txts.filter((t) => t.exp <= now);
     if (gone.length === 0) continue;
-    for (const t of gone) {
-      await bdns.removeChallenge(id, t.value);
-      n++;
-    }
     box.txts = box.txts.filter((t) => t.exp > now);
+    if (box.txts.length === 0) await bdns.clearChallenges(id);
+    else for (const t of gone) await bdns.removeChallenge(id, t.value);
+    n += gone.length;
     await d.store.putBox(box);
   }
   return n;
