@@ -1,0 +1,206 @@
+---
+name: SkyCtl
+description: An imaging server's web UI for the Sun, the Moon, planets and deep sky, used at night and in daylight from a phone, an iPad or a laptop.
+colors:
+  ember: "#F2652A"
+  ember-hover: "#ff7d49"
+  ember-ink: "#0E0C0B"
+  night-bg: "#0E0C0B"
+  night-surface: "#181513"
+  night-raised: "#242020"
+  night-line: "#473f3b"
+  night-line-soft: "#2b2624"
+  ink: "#ffffff"
+  ink-muted: "#cdc5c0"
+  ink-faint: "#a39a95"
+  control-line: "#6b7380"
+  disabled-ink: "#9a918b"
+  track: "#5b6370"
+  link: "#9fd0ff"
+  state-ok: "#62e38f"
+  state-warn: "#ffd04d"
+  state-bad: "#ff7466"
+  state-info: "#5fd8ee"
+  danger: "#c5221f"
+  red-bg: "#060000"
+  red-surface: "#0e0000"
+  red-raised: "#160000"
+  red-line: "#5c0000"
+  red-ink: "#ff0000"
+  red-ink-dim: "#e00000"
+  red-control-line: "#c00000"
+typography:
+  body:
+    fontFamily: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
+    fontSize: "13px"
+    lineHeight: 1.38
+  card-title:
+    fontFamily: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
+    fontSize: "13.5px"
+    fontWeight: 600
+  secondary:
+    fontFamily: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
+    fontSize: "12px"
+  badge:
+    fontFamily: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
+    fontSize: "11px"
+    fontWeight: 700
+    letterSpacing: "0.04em"
+  big-number:
+    fontFamily: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
+    fontSize: "24px"
+    fontWeight: 700
+    lineHeight: 1.1
+  wordmark:
+    fontFamily: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
+    fontWeight: 800
+    letterSpacing: "-0.03em"
+rounded:
+  chip: "99px"
+  card: "9px"
+  control: "8px"
+  bar: "4px"
+spacing:
+  gap: "6px"
+  gap-ctl: "8px"
+  pad: "10px"
+  tap: "44px"
+components:
+  button-primary:
+    backgroundColor: "{colors.ember}"
+    textColor: "{colors.ember-ink}"
+    rounded: "{rounded.control}"
+  button:
+    backgroundColor: "{colors.night-raised}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.control}"
+  badge:
+    textColor: "{colors.ink-muted}"
+    typography: "{typography.badge}"
+    rounded: "{rounded.chip}"
+    padding: "1px 8px"
+  chip:
+    textColor: "{colors.ink}"
+    rounded: "{rounded.chip}"
+    height: "30px"
+    padding: "0 11px"
+  card:
+    backgroundColor: "{colors.night-surface}"
+    rounded: "{rounded.card}"
+---
+
+# Design System: SkyCtl
+
+The values above are copied from `web/src/styles.css` (`:root`, `:root[data-theme='red']`, `:root[data-theme='day']`) and `web/src/shell/shell.css` (`.ds`). **The CSS is the source; this file names what the values are for.** If they disagree, the CSS wins and this file is fixed in the same pull request.
+
+This file is the **shared foundation**. The two products have **separate UI guidelines** (owner, 2026-12-22): one palette, one type, one set of state words, but different screens, because the solar and planetary screen is fully operated from a phone and the deep-sky screen is not.
+
+| You are changing | Read, in this order |
+|---|---|
+| `web/src/deepsky/`, `web/src/shell/` | this file, then [docs/project/design/deepsky.md](docs/project/design/deepsky.md), then the mockup it names for your screen |
+| `web/src/App.tsx`, `web/src/components/`, `web/src/sky/` | this file, then [docs/project/design/solar.md](docs/project/design/solar.md), then [ui-guidelines.md](docs/project/ui-guidelines.md) |
+| `web/src/boxsettings/`, `web/src/setup/` (used by both) | this file and both guides; Settings is one modal for both products ([ADR 0056](docs/adr/0056-box-level-settings-live-in-a-settings-modal-opened-from-the-header.md)) |
+
+What is approved but not built yet is listed in [design-gap-2026-12-22.md](docs/project/design-gap-2026-12-22.md).
+
+## Overview
+
+**Creative North Star: "The instrument panel under the night sky."** A dark, warm, quiet surface that holds a picture of the sky and a few numbers a person watches for hours. The picture or the map is the largest thing on every screen; the chrome is near-black and recedes. One ember accent says "this is the thing to press" or "this is running now"; state colours speak only when something has a state. It is an **Operate** surface: scanability, fixed places and familiar controls beat expression. Character lives in precise details: the ember mark, uppercase state badges, numbered targets, one big number above a small graph.
+
+**Key Characteristics:**
+- Near-black warm neutrals (`#0E0C0B` to `#2b2624`), white ink, one ember accent (`#F2652A`) shared with the brand mark ([brand.md](docs/project/brand.md)).
+- Flat surfaces separated by hairlines; depth only for things that float (sheets, pop-overs, chips over the picture).
+- The screen never scrolls; what comes and goes is a chip over the picture ([ADR 0022](docs/adr/0022-fixed-view-and-overlay-chips.md)).
+- A greyed control is dashed and says why under it ([ADR 0021](docs/adr/0021-use-profiles.md)).
+- Three themes: night (the default), day, and the strict red night theme.
+
+## Colors
+
+Warm near-black neutrals, white ink in three levels, one ember accent, four state colours.
+
+### Primary
+- **Ember** (`--accent`): the one filled button per region, the selected segment, the active rail item's left bar, a selected row's border, progress fill, the RUNNING badge. Its ink is `--accent-ink`. Never decoration.
+
+### Neutral
+- **Night ground** (`--bg`): page, inputs. **Surface** (`--surface`): cards, run bar, sheets. **Raised** (`--raised`): plain buttons, the active rail item.
+- **Line** (`--line`) for borders that must be seen (badges, chips); **soft line** (`--line-soft`) for card edges and dividers; **control line** (`--control-line`, 3:1) for the border of every control.
+- **Ink** (`--fg`), **muted** (`--muted`, secondary text), **faint** (`--faint`, labels and reasons). **Disabled ink** (`--disabled-fg`) is greyed text that still reads.
+
+### State
+- **OK** (`--ok`): connected, done, locked. **Warn** (`--warn`): needs you, a warning line (prefixed by a triangle). **Bad** (`--bad`): failed, data may be lost. **Info** (`--info`): good to know. **Danger** (`--danger`): the filled STOP / Stop motion fill on the solar side.
+
+### Named Rules
+**The One Ember Rule.** At most one filled ember button per region and one per state of a workspace; a second action is a plain button.
+**The Word Beside the Colour Rule.** Colour is never the only signal: a state has a word (a badge), a shape (`ToneIcon`: check, triangle, diamond, ring, dot) or a number. This is what makes the red theme possible.
+**The No Literal Colour Rule.** Components use the CSS variables only. A fixed colour that cannot be avoided gets its red override in the red block at the end of `styles.css`.
+
+### The red night theme (`data-theme="red"`)
+Strict red, **green = blue = 0 in every colour** (owner, 2026-12-16): two ink levels (`#ff0000` text, `#e00000` dim), near-black red grounds. There is no orange, green, blue, grey or white anywhere in the chrome. Rank comes from size, weight and outline: a primary or selected control is a 2 px outline, a greyed one is dashed, a danger is a double line, and **STOP / Stop motion is the only filled control** (bars that show a quantity excepted). The sky map and pictures are drawn in red (multiply over grayscale). Checked by `web/scripts/check-theme-contrast.mjs` and `web/e2e/theme-red.spec.ts`. Picture: `docs/project/deep-sky/cohesion/shots/01-monitor-red.png`.
+
+### Day theme (`data-theme="day"`)
+Light grounds (`#f6f3ef`, `#ffffff`), dark ink, ember darkened to `#b03d0b`. For sunlight on the solar side; checked once on main, not in every pull request.
+
+## Typography
+
+**One family: the system UI font** (the box has no internet, no web font is loaded). Weight 800 with -0.03em tracking only for the wordmark "Sky**Ctl**" ("Ctl" in ember).
+
+### Hierarchy
+- **Big number** (700, 24px): the ONE number a card exists for (guiding RMS, frames stacked, HFR). One per card.
+- **Card title** (600, 13.5px): a card header; never wraps, ends in an ellipsis.
+- **Body** (400, 13px on the deep-sky shell `--font`; 16px base on the solar screen, phone first): controls and values.
+- **Secondary** (400, 12px, muted or faint): the detail line of a row, a reason under a greyed control, the status bar.
+- **Badge** (700, 11px, uppercase, 0.04em): state in one word.
+
+**The 12 px Floor Rule.** No text under 12 px except the 11 px badge and the 10.5 px labels of the night strip's axis.
+
+## Layout
+
+The page is a fixed grid as tall as the window: header, body, status bar. Only a card's content, a tab panel or a sheet scrolls inside itself. Density comes from the shell (`.ds`, [ADR 0073 density B](docs/project/deep-sky/sizes.md)): **fine** (mouse) draws controls 32 px; **touch** draws 36 px with a 44 px hit; **gloves** 56 px. Taps are never under 44 px on a touch screen. Gaps are 6 px between cards and 8 px between controls; a card's padding is 10 to 12 px. The two products lay the body out differently: see their guides.
+
+## Elevation & Depth
+
+Flat. Cards sit on the ground with a 1 px soft line and no shadow. Shadows mark only what floats over the picture or the page: a sheet (`0 -12px 30px rgba(0,0,0,.55)`), a pop-over or task sheet (`0 10px 28px rgba(0,0,0,.6)`). Chips and map buttons over the picture use a translucent dark ground (`rgba(8,6,6,.82)`) instead of a shadow. Overlays dim to black (`--scrim`), never to grey.
+
+## Shapes
+
+Chips and badges are pills (99px). Cards 9 to 10px. Controls (buttons, inputs, segmented groups) 7 to 8px. Bars (progress, night strip bars) 3 to 4px. Sheets 14px on their top corners. Numbered target discs and state dots are circles.
+
+## Components
+
+### Buttons
+- **Primary:** ember fill, `--accent-ink` text, 700 weight. One per region.
+- **Plain:** `--raised` fill, `--control-line` border, white ink.
+- **Ghost / link:** transparent; a link is underlined `--link`.
+- **Stop motion / STOP:** never greyed, never asks; outlined red-brown on the deep-sky run bar (`.stopm` in the mockups), the filled danger on the solar screen; the only filled control in the red theme.
+- **Greyed:** dashed border, `--disabled-fg`, the reason written under or beside it once (`gate-why`, `aria-describedby`). A title tooltip is not a reason.
+
+### State badges
+`.badge` (`web/src/shell/shell.css`; `.ok`, `.warn`, `.bad`, `.info`): uppercase word in a pill, coloured border and ink, no fill. Running uses the ember. The words are the state table of each guide; the same word everywhere for the same state.
+
+### Chips
+A pill over the picture or the map with a translucent dark ground; it never moves a control. Solar: `chipsFor` / `notesFor` in `StatusStrip.tsx`. Deep sky: `.lv-chip` (`web/src/deepsky/deepsky.css`), `.ds-chip` (map search).
+
+### Segmented control
+One bordered group, the chosen segment filled ember (outlined in red theme). Solar: `Segmented` (`ui.tsx`); deep sky: `.seg` / `.mode-seg`.
+
+### Icons
+20 px line icons, `currentColor`, one per rail item with a word under it (`web/src/shell/icons.tsx`, `Rail.tsx`). State marks are shapes (`ToneIcon`), not tinted icons.
+
+### Brand mark
+Ember disc with the telescope cut out; `logo-mark.svg` (small variant) in the header. Change the master in `assets/brand/`, never a copy ([brand.md](docs/project/brand.md)).
+
+## Do's and Don'ts
+
+### Do:
+- **Do** use the CSS variables for every colour, and check night and red in every UI pull request.
+- **Do** say a state with a word or shape as well as a colour.
+- **Do** keep one ember primary per region, and write the reason under every greyed control.
+- **Do** put what comes and goes over the picture as a chip.
+- **Do** read your product's guide and the mockup it names before you build, and show the built screen beside it in the pull request.
+
+### Don't:
+- **Don't** invent a new style, colour, radius or font size; if the approved language lacks something, ask the owner and record the answer in the guide.
+- **Don't** let the page scroll or the picture change size.
+- **Don't** put orange, green, blue, grey or white in the red theme.
+- **Don't** hide a control because of the profile (greyed with a reason; the decided exceptions are in the guides).
+- **Don't** draw anything "coming soon" as a control.

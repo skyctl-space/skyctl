@@ -6,6 +6,8 @@ This page describes the web UI as it is on 2026-12-12 (`web/src`, v0.22.x), so t
 
 **This page is the solar and planetary screen (`web/src/App.tsx`, `components/`).** The deep-sky screen (`web/src/deepsky/`, in the shell `web/src/shell/`, behind `SKYCTL_DEEPSKY=1`) has its own design documents: read [deep-sky/README.md](deep-sky/README.md) and [panels.md](deep-sky/panels.md) first ([ADR 0073](../adr/0073-the-deep-sky-ui-is-designed-in-docs-before-it-is-built.md), [0084](../adr/0084-one-map-component-owns-search-selection-plan-and-framing.md)). The rules on copy, i18n, 44 px taps and no HTML sinks apply to both.
 
+**The look of both products is in [DESIGN.md](../../DESIGN.md)** (palette, type, state badges, red theme), with one guide each: [design/solar.md](design/solar.md) (this screen, phone first) and [design/deepsky.md](design/deepsky.md) (iPad and laptop first, the phone for status and rescue only). **Any change under `web/src/deepsky` (or the shell it runs in) reads DESIGN.md, design/deepsky.md and the matching approved mockup first, and the pull request body shows the built screen beside the mockup (1180 x 820) with the differences listed. A screen that differs from its mockup without the owner's decision is not done.** The approved but unbuilt parts are in [design-gap-2026-12-22.md](design-gap-2026-12-22.md).
+
 The page states the design principle of the UI ([below](#the-principle)), the rules that follow from it, and, in [the last section](#where-the-app-does-not-follow-its-own-principle-yet), the places where today's UI does not follow it yet. Those places are listed for the owner to decide item by item; do not move them on your own, and do not copy them as examples.
 
 ## Who it is for, and where

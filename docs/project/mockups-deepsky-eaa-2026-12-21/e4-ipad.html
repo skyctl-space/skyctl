@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>E4 EAA: iPad (1024 x 768)</title>
+<style>
+/* Deep-sky EAA and Monitor-name mockups (2026-12-21). Tokens from web/src/styles.css (night theme). Static, no requests, system fonts. Not product code. */
+:root{color-scheme:dark;--bg:#0E0C0B;--surface:#181513;--raised:#242020;--line:#473f3b;--line-soft:#2b2624;--fg:#fff;--muted:#cdc5c0;--faint:#a39a95;--accent:#F2652A;--accent-ink:#0E0C0B;--ok:#62e38f;--bad:#ff7466;--warn:#ffd04d;--info:#5fd8ee;--control-line:#6b7380;--radius:10px;--map-btn:rgba(8,6,6,.80);--shadow:0 10px 28px rgba(0,0,0,.6)}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:#050404;color:var(--fg);font:14px/1.38 system-ui,-apple-system,"Segoe UI",sans-serif;padding:20px 24px 40px}
+a{color:var(--accent)}
+.page-head{max-width:1460px;margin:0 0 16px}
+.page-head h1{font-size:20px;margin:0 0 4px}
+.page-head p{margin:3px 0;color:var(--muted);max-width:1150px}
+.page-head .nav{display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;font-size:13px}
+.legend{display:flex;gap:14px;align-items:center;font-size:12.5px;color:var(--faint);margin-top:8px;flex-wrap:wrap}
+.legend .k-new{outline:2px dashed var(--accent);outline-offset:2px;padding:0 6px;border-radius:4px;color:var(--fg);margin-right:6px}
+.legend .k-built{border:1px solid var(--line);padding:0 6px;border-radius:4px;color:var(--fg);margin-right:4px}
+label.tog{display:inline-flex;gap:6px;align-items:center;cursor:pointer;min-height:32px}
+body.shownew .new{outline:2px dashed var(--accent);outline-offset:-2px}
+.row-frames{display:flex;gap:28px;align-items:flex-start;flex-wrap:wrap}
+.cap{font-size:13px;color:var(--faint);margin:0 0 6px}
+.notes{max-width:1460px;margin-top:22px;color:var(--muted);font-size:13.5px}
+.notes h2{font-size:15px;color:var(--fg);margin:16px 0 6px}
+.notes ul{margin:4px 0;padding-left:20px}.notes li{margin:3px 0}
+.steps{display:flex;gap:10px;align-items:center;margin:0 0 14px;flex-wrap:wrap}
+.steps .st{border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--surface);font-size:13px;color:var(--muted)}
+.steps .st b{color:var(--fg)}.steps .st.on{border-color:var(--accent)}
+.steps .arr{color:var(--faint)}
+
+/* device frames */
+.dev{position:relative;overflow:hidden;background:var(--bg);border:1px solid #2c2725;border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,.7);display:grid;grid-template-rows:44px 1fr 30px}
+.dev.laptop{width:1463px;height:812px}
+.dev.ipad{width:1024px;height:768px;border-radius:22px}
+.dev.phone{width:390px;height:844px;border-radius:40px;grid-template-rows:48px 1fr 30px 68px}
+.dev.screen{grid-template-rows:1fr;background:#000}
+
+/* top bar */
+.top{display:flex;align-items:center;gap:10px;padding:0 12px;background:var(--bg);border-bottom:1px solid var(--line-soft);font-size:13px;min-width:0}
+.logo{display:flex;align-items:center;gap:7px;font-weight:800;font-size:16px;white-space:nowrap}
+.logo i{width:18px;height:18px;border-radius:50%;background:radial-gradient(circle at 40% 40%,#ffb27a,var(--accent) 60%,#7a2a0a);display:inline-block}
+.scope{border:1px solid var(--line);border-radius:8px;padding:2px 9px;font-size:11px;line-height:1.2;white-space:nowrap}
+.scope b{display:block;font-size:12.5px}
+.top .sp{flex:1}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ok);display:inline-block;margin-right:6px;vertical-align:1px}
+.pill{border:1px solid var(--line);border-radius:99px;padding:4px 11px;color:var(--muted);white-space:nowrap}
+.ico{width:44px;height:44px;display:inline-grid;place-items:center;border-radius:8px;color:var(--muted)}
+.ico svg{width:20px;height:20px}
+
+/* body */
+.app{display:grid;grid-template-columns:72px 1fr;min-height:0;min-width:0}
+.rail{display:flex;flex-direction:column;gap:4px;padding:6px 2px;border-right:1px solid var(--line-soft);background:var(--bg);min-height:0}
+.rail a{display:flex;flex-direction:column;align-items:center;gap:2px;padding:0;color:var(--muted);text-decoration:none;font-size:12px;font-weight:600;min-height:56px;justify-content:center;text-align:center;overflow:hidden;border-radius:6px}
+.rail a span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rail a svg{width:20px;height:20px}
+.rail a.on{color:var(--fg);background:var(--raised);box-shadow:inset 3px 0 var(--accent)}
+.ws{display:grid;grid-template-columns:1fr 372px;gap:8px;padding:8px;min-height:0;min-width:0}
+.dev.ipad .ws{grid-template-columns:1fr 300px}
+.col{display:flex;flex-direction:column;gap:8px;min-height:0;min-width:0;overflow:hidden}
+.stat{display:flex;align-items:center;gap:18px;padding:0 12px;border-top:1px solid var(--line-soft);font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;background:var(--bg)}
+.stat .sp{flex:1}.stat .ok{color:var(--ok)}
+
+/* buttons and inputs */
+button{font:inherit;color:var(--fg);background:var(--raised);border:1px solid var(--control-line);border-radius:9px;min-height:44px;padding:0 14px;cursor:pointer;white-space:nowrap}
+button.pri{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:700}
+button.ghost{background:transparent;border-color:var(--line)}
+button.stop{border-color:#8a3a33;color:#ffb3aa}
+button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.btnrow{display:flex;gap:8px;flex-wrap:wrap}
+.btnrow.fill>button{flex:1}
+.why{font-size:12px;color:var(--faint)}
+.seg{display:inline-flex;border:1px solid var(--control-line);border-radius:9px;overflow:hidden;background:var(--map-btn)}
+.seg button{border:0;border-radius:0;background:transparent;min-height:42px;padding:0 13px}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button.on{background:var(--accent);color:var(--accent-ink);font-weight:700}
+.slider{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center}
+.slider label{font-size:12.5px;color:var(--faint)}
+.slider output{font-size:12.5px;color:var(--muted);text-align:right}
+input[type=range]{grid-column:1/-1;width:100%;height:44px;margin:0;accent-color:var(--accent);background:transparent}
+.sw{display:flex;align-items:center;gap:10px;min-height:44px;font-size:13px}
+.sw .tr{width:42px;height:24px;border-radius:12px;background:#3a3331;position:relative;flex:none;border:1px solid var(--line)}
+.sw .tr::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#bbb}
+.sw.on .tr{background:var(--accent);border-color:var(--accent)}.sw.on .tr::after{left:20px;background:#fff}
+
+/* panels */
+.pnl{background:var(--surface);border:1px solid var(--line-soft);border-radius:9px;display:flex;flex-direction:column;min-height:0;min-width:0}
+.pnl>header{display:flex;align-items:center;gap:6px;height:38px;padding:0 4px 0 12px;border-bottom:1px solid var(--line-soft);flex:none}
+.pnl>header h3{font-size:13.5px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pnl>header .hb{width:36px;height:36px;display:grid;place-items:center;color:var(--faint);border-radius:6px;font-size:16px}
+.pnl .bd{padding:10px 12px;min-height:0;display:flex;flex-direction:column;gap:10px}
+.pnl.strip>header{border-bottom:0}
+.pnl.grow{flex:1}
+.badge{font-size:11.5px;font-weight:700;letter-spacing:.03em;border:1px solid #2f6a43;color:var(--ok);border-radius:99px;padding:1px 9px;white-space:nowrap}
+.badge.soon{border-color:var(--line);color:var(--faint);font-weight:600}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:13px}
+.kv dt{color:var(--faint)}.kv dd{margin:0}
+.big{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.big b{font-size:26px;line-height:1.1}
+.big>span{color:var(--muted);font-size:14px}
+.sep{height:1px;background:var(--line-soft)}
+
+/* picture */
+.pic{position:relative;flex:1;min-height:0;overflow:hidden;border-radius:0 0 9px 9px;background:#000}
+.pic canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+svg.lab{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1}
+.ov{position:absolute;display:flex;gap:8px;flex-wrap:wrap;align-items:center;z-index:2}
+.chip{display:inline-flex;align-items:center;gap:7px;min-height:32px;padding:0 12px;border-radius:99px;background:var(--map-btn);border:1px solid var(--line);font-size:13px;color:var(--fg);white-space:nowrap}
+.chip.acc{border-color:var(--accent)}.chip.warn{color:var(--warn)}.chip.ok{color:var(--ok)}
+.chip b{font-weight:700}
+.prog{position:absolute;left:12px;right:12px;bottom:12px;display:flex;align-items:center;gap:12px;min-height:40px;background:var(--map-btn);border:1px solid var(--line);border-radius:11px;padding:0 12px;font-size:13px;z-index:2}
+.prog .bar{flex:1;height:6px;border-radius:3px;background:#3a3331;overflow:hidden}
+.prog .bar i{display:block;height:100%;width:40%;background:var(--accent)}
+.pop{position:absolute;z-index:6;background:#1d1917;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.pop h4{margin:0;font-size:14px}
+.qr{display:block;background:#fff;border-radius:6px;padding:6px;flex:none}
+
+/* phone */
+.pbar{display:grid;grid-template-columns:repeat(6,1fr);border-top:1px solid var(--line-soft);background:var(--bg)}
+.pbar a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11px;color:var(--muted);text-decoration:none;min-height:56px}
+.pbar a svg{width:20px;height:20px}
+.pbar a.on{color:var(--accent)}
+
+/* guest display */
+.guest{position:relative;width:100%;height:100%;overflow:hidden;background:#000}
+.guest canvas{position:absolute;inset:0;width:100%;height:100%}
+.g-title{position:absolute;left:36px;top:28px;z-index:2;text-shadow:0 2px 12px #000}
+.g-title h2{margin:0;font-size:52px;line-height:1.05;letter-spacing:-.01em}
+.g-title p{margin:6px 0 0;font-size:22px;color:#e8dfd9}
+.g-facts{position:absolute;right:30px;top:30px;width:380px;display:flex;flex-direction:column;gap:12px;z-index:2}
+.fact{background:rgba(10,8,8,.72);border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:14px 18px;font-size:19px;line-height:1.3}
+.fact b{display:block;font-size:30px;color:#ffc59e;line-height:1.15}
+.g-foot{position:absolute;left:30px;right:30px;bottom:26px;display:flex;align-items:flex-end;gap:22px;z-index:2}
+.g-count{background:rgba(10,8,8,.72);border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:12px 18px;font-size:20px}
+.g-count b{font-size:28px;color:#fff}
+.g-count .bar{height:6px;border-radius:3px;background:#3a3331;margin-top:8px;overflow:hidden}
+.g-count .bar i{display:block;height:100%;width:40%;background:var(--accent)}
+.g-cmp{display:flex;gap:10px;background:rgba(10,8,8,.72);border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:10px}
+.g-cmp figure{margin:0;display:flex;flex-direction:column;gap:6px;font-size:15px;color:#e8dfd9;text-align:center}
+.g-cmp .mini{position:relative;width:190px;height:126px;border-radius:8px;overflow:hidden;background:#000}
+.g-cmp .mini canvas{position:absolute;inset:0;width:100%;height:100%}
+.g-join{margin-left:auto;display:flex;gap:12px;align-items:center;background:rgba(10,8,8,.72);border:1px solid rgba(255,255,255,.14);border-radius:14px;padding:10px 14px;font-size:16px;color:#e8dfd9;max-width:400px}
+.g-join b{color:#fff}
+</style>
+</head>
+<body class="shownew">
+<div class="page-head">
+<h1>E4 &#183; The live stack on an iPad</h1>
+<p>The operator's iPad at the telescope (left), and the same iPad handed to visitors in guest mode (right).</p>
+<div class="nav"><a href="index.html">Index</a><a href="e1-eaa-view-laptop.html">E1 EAA view</a><a href="e2-guest-display.html">E2 Guest display</a><a href="e3-start-flow.html">E3 Start flow</a><b>E4 iPad</b><a href="e5-phone.html">E5 Phone</a><a href="e6-rail-names.html">E6 Rail names</a></div>
+<div class="legend"><span><span class="k-new">dashed orange</span> proposed, not built</span><span><span class="k-built">plain</span> built today on simulators (or a shell slot that exists)</span><label class="tog"><input type="checkbox" checked onchange="document.body.classList.toggle('shownew',this.checked)"> Show what is new</label><span>Pictures are drawn by a tiny simulation, sped up: one new frame every second stands for one 10 s exposure. Data is fictitious.</span></div>
+</div>
+<div class="row-frames"><div><p class="cap">iPad 1024 x 768 landscape, Monitor with the Outreach layout: the right column narrows to 300 px.</p>
+<div class="dev ipad"><header class="top"><span class="logo"><i></i>SkyCtl</span><span class="scope"><b>Scope 1</b>skyctl-box</span><span class="pill"><span class="dot"></span>Connected</span><span class="sp"></span><span class="pill">21:12 local</span><span class="ico" title="Journal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20h4"/></svg></span><span class="ico" title="Help"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/></svg></span><span class="ico" title="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></span></header>
+<div class="app"><nav class="rail" aria-label="Workspaces"><a href="#" class="" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg><span>Plan</span></a><a href="#" class="" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="6" width="16" height="12" rx="1.5"/><path d="M9 6v12M15 6v12" opacity=".4"/></svg><span>Frame</span></a><a href="#" class="" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h9"/></svg><span>Sequence</span></a><a href="#" class="on" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5.5v13l11-6.5z"/></svg><span>Monitor</span></a><a href="#" class="" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/></svg><span>Review</span></a><a href="#" class="" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg><span>Equipment</span></a><a href="#" class="" aria-current="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6h12M6 10h12M6 14h12M6 18h8"/></svg><span>Logs</span></a></nav>
+<div class="ws"><div class="col"><section class="pnl grow" aria-label="Live view"><header><h3>Live view</h3><span class="hb">&#8943;</span></header>
+<div class="pic">
+<canvas data-obj="m31" data-id="i" data-n="36" data-labels="0"></canvas><svg class="lab" data-fs="14"></svg>
+<div class="ov" style="left:12px;top:12px"><div class="seg new" role="group" aria-label="What the picture shows"><button class="on" data-ctl="mode" data-v="stack" data-for="i">Stack</button><button data-ctl="mode" data-v="single" data-for="i">Last frame</button></div><span class="chip acc"><b>M 31</b>&nbsp;Andromeda</span></div>
+<div class="ov" style="left:12px;top:64px"><span class="chip new"><b data-out="frames" data-for="i">48</b>&nbsp;frames &#183; <span data-out="time" data-for="i">8 min 00 s</span></span><span class="chip new">Aligned on 212 stars</span><span class="chip warn new"><span data-out="left" data-for="i">3</span>&nbsp;left out</span></div>
+<div class="ov" style="left:12px;bottom:66px"><button class="chip new" data-ctl="labels" data-for="i" style="min-height:44px">Names in the field</button></div>
+<div class="prog"><span data-out="next" data-for="i">Frame 49 exposing</span><span class="bar"><i data-progress></i></span><span>New picture in <b data-secs>5</b> s</span></div>
+</div>
+</section></div>
+<div class="col"><section class="pnl new" aria-label="Live stack">
+<header><h3>Live stack</h3><span class="badge">STACKING</span><span class="hb" aria-label="Panel menu">&#8943;</span></header>
+<div class="bd">
+<div class="big"><b><span data-out="frames" data-for="i">48</span> frames</b><span><span data-out="time" data-for="i">8 min 00 s</span> of light</span></div>
+<div class="why">Each frame 10 s, gain 100.</div>
+<div class="slider"><label for="st-i">Stretch</label><output>Auto</output><input id="st-i" type="range" min="5" max="120" value="60" data-ctl="stretch" data-for="i"></div>
+<div class="seg" role="group" aria-label="Colour"><button class="on" data-ctl="colour" data-v="natural" data-for="i">Natural</button><button data-ctl="colour" data-v="vivid" data-for="i">Vivid</button><button data-ctl="colour" data-v="mono" data-for="i">Mono</button></div>
+<div class="btnrow fill"><button class="pri" data-ctl="snap" data-ack="ack-i">Snapshot</button><button data-ctl="reset" data-for="i">Reset stack</button></div>
+<div class="btnrow fill"><button>Show to guests&#8230;</button></div>
+
+</div></section>
+<section class="pnl" aria-label="Run state">
+<header><h3>Run state</h3><span class="badge">RUNNING</span><span class="hb" aria-label="Panel menu">&#8943;</span></header>
+<div class="bd"><dl class="kv"><dt>Run</dt><dd>Live stack of M 31</dd><dt>Since</dt><dd>20:58, until you stop</dd></dl>
+<div class="btnrow"><button>Pause</button><button>Stop&#8230;</button><button class="stop">Stop motion</button></div></div></section></div></div></div>
+<footer class="stat"><span class="ok">&#9679; Live stack of M 31: 36 frames</span><span>Moon 72&#176; away, 3% lit</span><span>Drive 412 GB free</span><span id="ack-i" hidden style="color:var(--fg)">Snapshot saved: Review, stacks/2026-12-21/live_M42_2112.png and .fits</span><span class="sp"></span><span>21:12 local</span><span>skyctl-box &#183; 0.31.0</span></footer>
+</div></div>
+<div><p class="cap">The same iPad passed around: <i>Show to guests</i>, <i>On this screen</i>. Leaving needs a 3 s hold on the corner mark (and iPadOS Guided Access for a real lock).</p>
+<div class="dev ipad screen new"><div class="guest sm"><canvas data-obj="ngc7000" data-id="j" data-n="30" data-labels="1"></canvas><svg class="lab" data-fs="15"></svg>
+<div class="g-title"><h2>North America Nebula</h2><p>NGC 7000 &#183; glowing hydrogen in Cygnus</p></div>
+<div class="g-facts"><div class="fact"><b>2,600 light-years away</b>Its shape looks like the continent, with the "Gulf of Mexico" a dark cloud of dust in front.</div></div>
+<div class="g-foot"><div class="g-count"><b data-out="frames" data-for="j">30</b> pictures &#183; <b data-out="minutes" data-for="j">5</b> min of light<div class="bar"><i data-progress></i></div></div>
+<div style="margin-left:auto;width:44px;height:44px;border-radius:50%;border:2px solid rgba(255,255,255,.35);display:grid;place-items:center;color:rgba(255,255,255,.6);font-size:12px" aria-label="Hold 3 seconds to leave">hold</div></div></div></div>
+</div></div>
+<div class="notes"><h2>iPad notes</h2><ul>
+<li>The tablet is a target device for deep sky (ADR 0073): the layout is the laptop's with the 300 px right column; the colour buttons and the two button rows keep 44 px targets.</li>
+<li>The raw-frames switch is not in the compact panel; it is in the panel's menu and in the start confirmation (E3), and Run state says whether frames are kept.</li>
+<li>Guest mode on the operator's own iPad keeps the operator's role: the hold-to-leave mark is a courtesy, not a lock. Guided Access (iPadOS) is the lock; the help text says so.</li></ul></div>
+<script>
+(function(){
+'use strict';
+function rng(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;var t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+var GN=65536,GT=new Float32Array(GN);(function(){var r=rng(11);for(var i=0;i<GN;i+=2){var u=r()||1e-9,v=r(),m=Math.sqrt(-2*Math.log(u));GT[i]=m*Math.cos(6.2831853*v);GT[i+1]=m*Math.sin(6.2831853*v);}})();
+function vnoise(W,H,cells,r){var gw=cells+2,gh=Math.ceil(cells*H/W)+2,g=new Float32Array(gw*gh),o=new Float32Array(W*H),i,x,y;for(i=0;i<g.length;i++)g[i]=r();
+ for(y=0;y<H;y++){var fy=y/W*cells,j=fy|0,ty=fy-j;ty=ty*ty*(3-2*ty);for(x=0;x<W;x++){var fx=x/W*cells,k=fx|0,tx=fx-k;tx=tx*tx*(3-2*tx);
+  var a=g[j*gw+k],b=g[j*gw+k+1],c=g[(j+1)*gw+k],d=g[(j+1)*gw+k+1];o[y*W+x]=(a+(b-a)*tx)+((c+(d-c)*tx)-(a+(b-a)*tx))*ty;}}return o;}
+function fbm(W,H,r,oct,base){var o=new Float32Array(W*H),amp=1,tot=0,c=base||3;for(var k=0;k<oct;k++){var n=vnoise(W,H,c,r);for(var i=0;i<o.length;i++)o[i]+=n[i]*amp;tot+=amp;amp*=0.55;c*=2;}for(i=0;i<o.length;i++)o[i]/=tot;return o;}
+function model(kind,W,H,seed){
+ var r=rng(seed),S=new Float32Array(W*H*3),M=Math.min(W,H),labels=[],x,y,i;
+ function add(i,cr,cg,cb,v){S[i*3]+=cr*v;S[i*3+1]+=cg*v;S[i*3+2]+=cb*v;}
+ function blob(cx,cy,sx,sy,ang,col,amp,mod){var ca=Math.cos(ang),sa=Math.sin(ang),R=3.2*Math.max(sx,sy),x0=Math.max(0,(cx-R)|0),x1=Math.min(W-1,(cx+R)|0),y0=Math.max(0,(cy-R)|0),y1=Math.min(H-1,(cy+R)|0);
+  for(y=y0;y<=y1;y++)for(x=x0;x<=x1;x++){var dx=x-cx,dy=y-cy,u=(dx*ca+dy*sa)/sx,v=(-dx*sa+dy*ca)/sy,e=Math.exp(-0.5*(u*u+v*v));if(e<0.002)continue;var m=mod?mod[y*W+x]:1;add(y*W+x,col[0],col[1],col[2],amp*e*m);}}
+ var nf=fbm(W,H,r,5,3),nf2=fbm(W,H,r,4,6);
+ var nstars=180;
+ if(kind==='m42'){
+  var cx=W*0.5,cy=H*0.52;
+  var wing=new Float32Array(W*H),hu=new Float32Array(W*H);for(i=0;i<wing.length;i++){var rd=1-Math.abs(2*nf[i]-1),q=Math.max(0,(rd-0.35)/0.65);wing[i]=q*q*1.3;var r2=1-Math.abs(2*nf2[i]-1);hu[i]=0.45+0.9*r2*r2;}
+  blob(cx-M*0.02,cy+M*0.02,M*0.34,M*0.24,0.45,[0.92,0.26,0.40],0.30,wing);
+  blob(cx+M*0.03,cy+M*0.02,M*0.14,M*0.10,-0.35,[1.0,0.42,0.52],0.32,hu);
+  blob(cx,cy,M*0.07,M*0.05,0.2,[0.75,0.95,1.0],0.35,hu);
+  blob(cx,cy,M*0.022,M*0.02,0,[0.9,1,1],0.9,null);
+  blob(cx+M*0.10,cy-M*0.03,M*0.05,M*0.03,0.8,[-0.35,-0.18,-0.2],0.5,null);
+  blob(cx+M*0.05,cy-M*0.25,M*0.035,M*0.028,0,[0.95,0.4,0.5],0.35,hu);
+  labels.push({x:cx/W,y:cy/H,r:0.11,t:'M 42'},{x:(cx+M*0.05)/W,y:(cy-M*0.25)/H,r:0.05,t:'M 43'});
+  nstars=140;
+ } else if(kind==='m31'){
+  var cx=W*0.5,cy=H*0.5,ang=-0.62,ca=Math.cos(ang),sa=Math.sin(ang);
+  for(y=0;y<H;y++)for(x=0;x<W;x++){var dx=x-cx,dy=y-cy,u=(dx*ca+dy*sa),v=(-dx*sa+dy*ca),rr=Math.sqrt(u*u/(M*0.62*M*0.62)+v*v/(M*0.16*M*0.16));
+   var disk=Math.exp(-rr*2.6)*0.32,core=Math.exp(-rr*rr*60)*0.9,lane=1-0.55*Math.exp(-Math.pow((v-M*0.045+u*0.02)/(M*0.012),2))*Math.exp(-rr*1.2);
+   var arm=0.75+0.5*nf2[y*W+x];
+   add(y*W+x,0.75,0.82,1.0,disk*lane*arm);add(y*W+x,1.0,0.86,0.62,core+disk*0.4*lane);}
+  blob(cx+M*0.10,cy+M*0.13,M*0.022,M*0.02,0,[1,0.9,0.75],0.6,null);
+  blob(cx-M*0.22,cy-M*0.22,M*0.05,M*0.03,0.9,[0.95,0.9,0.85],0.28,null);
+  labels.push({x:cx/W,y:cy/H,r:0.14,t:'M 31'},{x:(cx+M*0.10)/W,y:(cy+M*0.13)/H,r:0.04,t:'M 32'},{x:(cx-M*0.22)/W,y:(cy-M*0.22)/H,r:0.06,t:'M 110'});
+  nstars=220;
+ } else {
+  // NGC 7000: broad red glow with a dark lane (the "Gulf of Mexico") and a bright rim (the "Cygnus Wall")
+  for(y=0;y<H;y++)for(x=0;x<W;x++){var i2=y*W+x,u=x/W,v=y/H,gl=0.45+0.75*nf[i2];
+   var cu=u*0.9+v*0.6+0.07*Math.sin(v*5.5+1)+0.04*(nf2[i2]-0.5),d=cu-0.95;
+   var cont=d<0?1:0.25+0.5*Math.exp(-d*d/0.02),sv=Math.min(1,Math.max(0,(v-0.3)*4));
+   var gulf=Math.exp(-Math.pow(d/0.075,2))*sv,wall=Math.exp(-Math.pow((d-0.1)/0.028,2))*Math.min(1,Math.max(0,(v-0.4)*3))*(0.5+nf2[i2]);
+   var val=gl*0.3*cont*(1-0.92*gulf)+wall*0.45;add(i2,1.0,0.24,0.32,val);add(i2,0.2,0.35,0.6,gl*0.03);}
+  labels.push({x:0.36,y:0.52,r:0.2,t:'North America Nebula'},{x:0.79,y:0.70,r:0.06,t:'Cygnus Wall'});
+  nstars=600;
+ }
+ // stars
+ for(var s=0;s<nstars;s++){var sx=r()*W,sy=r()*H,f=Math.pow(r(),5)*1.4+0.03,sig=0.75+f*0.9,tint=r(),col=tint<0.25?[1,0.8,0.62]:tint<0.6?[1,0.97,0.92]:[0.8,0.88,1];blob(sx,sy,sig,sig,0,col,f,null);}
+ if(kind==='m42'){[[0,0],[2.2,1.4],[-1.8,1.6],[0.6,-2.1]].forEach(function(p){blob(W*0.5+p[0],H*0.52+p[1],0.9,0.9,0,[0.9,0.95,1],1.4,null);});}
+ return {S:S,labels:labels};
+}
+function Sim(cv){
+ var self=this;this.cv=cv;var cw=cv.clientWidth||cv.width,ch=cv.clientHeight||cv.height,sc=Math.max(1,cw/760);
+ var W=this.W=Math.max(60,Math.round(cw/sc)),H=this.H=Math.max(40,Math.round(ch/sc));cv.width=W;cv.height=H;
+ this.kind=cv.dataset.obj||'m42';this.exp=+(cv.dataset.exp||10);this.n0=+(cv.dataset.n||40);this.id=cv.dataset.id||'';
+ this.mode=cv.dataset.mode||'stack';this.stretch=+(cv.dataset.stretch||60);this.black=+(cv.dataset.black||16);this.sat=+(cv.dataset.sat||1.25);this.mono=false;this.labels=cv.dataset.labels==='1';
+ var m=model(this.kind,W,H,+(cv.dataset.seed||(this.kind==='m42'?5:this.kind==='m31'?9:13)));this.S=m.S;this.lab=m.labels;
+ this.sky=new Float32Array(W*H*3);for(var y=0;y<H;y++)for(var x=0;x<W;x++){var g=0.07+0.06*(y/H)+0.025*(x/W),i=(y*W+x)*3;this.sky[i]=g*1.0;this.sky[i+1]=g*0.78;this.sky[i+2]=g*0.55;}
+ this.sig=0.085;this.seed=1234+(+(cv.dataset.seed||0));this.acc=new Float32Array(W*H*3);this.last=new Float32Array(W*H*3);this.img=cv.getContext('2d').createImageData(W,H);
+ this.reset(this.n0);this.drawLabels();
+}
+Sim.prototype.noisy=function(out,sigma){var S=this.S,K=this.sky,n=out.length,k=(this.seed=(this.seed*1103515245+12345)>>>0);for(var i=0;i<n;i++){k=(k*1664525+1013904223)>>>0;out[i]=S[i]+K[i]+GT[k>>>16]*sigma;}};
+Sim.prototype.reset=function(n){this.n=Math.max(1,n);this.noisy(this.acc,this.sig/Math.sqrt(this.n));this.noisy(this.last,this.sig);this.left=this.n>20?Math.round(this.n/16):0;this.t=0;this.render();this.out();};
+Sim.prototype.add=function(){this.noisy(this.last,this.sig);var a=this.acc,l=this.last,n=this.n,w=1/(n+1);for(var i=0;i<a.length;i++)a[i]+=(l[i]-a[i])*w;this.n=n+1;this.render();this.out();};
+Sim.prototype.bg=function(src){var W=this.W,H=this.H,pts=[],c,gx,gy;for(c=0;c<3;c++)pts[c]=[];
+ for(gy=0;gy<3;gy++)for(gx=0;gx<3;gx++){var v=[[],[],[]];for(var y=(gy*H/3)|0;y<((gy+1)*H/3|0);y+=5)for(var x=(gx*W/3)|0;x<((gx+1)*W/3|0);x+=5){var i=(y*W+x)*3;v[0].push(src[i]);v[1].push(src[i+1]);v[2].push(src[i+2]);}
+  for(c=0;c<3;c++){v[c].sort(function(a,b){return a-b});pts[c].push([(gx+0.5)/3,(gy+0.5)/3,v[c][(v[c].length*0.15)|0]]);}}
+ return pts.map(function(p){var mx=0,my=0,mz=0;p.forEach(function(q){mx+=q[0];my+=q[1];mz+=q[2];});mx/=9;my/=9;mz/=9;var sxx=0,syy=0,sxz=0,syz=0;p.forEach(function(q){sxx+=(q[0]-mx)*(q[0]-mx);syy+=(q[1]-my)*(q[1]-my);sxz+=(q[0]-mx)*(q[2]-mz);syz+=(q[1]-my)*(q[2]-mz);});var ax=sxz/sxx,ay=syz/syy,c0=1e9;p.forEach(function(q){c0=Math.min(c0,q[2]-ax*(q[0]-mx)-ay*(q[1]-my));});return [c0,ax,ay,mx,my];});};
+Sim.prototype.render=function(){var src=this.mode==='single'?this.last:this.acc,W=this.W,H=this.H,d=this.img.data,b=this.bg(src),k=1+this.stretch*this.stretch/110,ak=Math.asinh(k*0.9),bl=this.black/400,sat=this.mono?0:this.sat;
+ for(var y=0;y<H;y++)for(var x=0;x<W;x++){var p=y*W+x,i=p*3,u=x/W,v=y/H,ch=[0,0,0];for(var c=0;c<3;c++){var B=b[c],bgv=B[0]+B[1]*(u-B[3])+B[2]*(v-B[4]);var q=src[i+c]-bgv-bl;ch[c]=q<=0?0:Math.min(1,Math.asinh(k*q)/ak);}
+  var L=(ch[0]+ch[1]+ch[2])/3;for(c=0;c<3;c++){var o=L+(ch[c]-L)*sat;d[p*4+c]=o<0?0:o>1?255:o*255;}d[p*4+3]=255;}
+ this.cv.getContext('2d').putImageData(this.img,0,0);};
+Sim.prototype.drawLabels=function(){var svg=this.cv.parentNode.querySelector('svg.lab');if(!svg)return;var on=this.labels;while(svg.firstChild)svg.removeChild(svg.firstChild);if(!on)return;var ns='http://www.w3.org/2000/svg',w=this.cv.clientWidth,h=this.cv.clientHeight,M=Math.min(w,h);svg.setAttribute('viewBox','0 0 '+w+' '+h);
+ this.lab.forEach(function(l){var c=document.createElementNS(ns,'circle');c.setAttribute('cx',l.x*w);c.setAttribute('cy',l.y*h);c.setAttribute('r',l.r*M);c.setAttribute('fill','none');c.setAttribute('stroke','rgba(255,214,170,.75)');c.setAttribute('stroke-width','1.5');c.setAttribute('stroke-dasharray','5 5');svg.appendChild(c);
+  var t=document.createElementNS(ns,'text');t.setAttribute('x',l.x*w+l.r*M*0.75);t.setAttribute('y',l.y*h-l.r*M*0.75);t.setAttribute('fill','#ffe2c6');t.setAttribute('font-size',svg.dataset.fs||'14');t.setAttribute('font-weight','600');t.setAttribute('paint-order','stroke');t.setAttribute('stroke','#000');t.setAttribute('stroke-width','3');t.textContent=l.t;svg.appendChild(t);});};
+function fmt(s){var m=Math.floor(s/60),r=Math.round(s%60);return m+' min '+(r<10?'0':'')+r+' s';}
+Sim.prototype.out=function(){var id=this.id,self=this;if(!id)return;document.querySelectorAll('[data-for="'+id+'"]').forEach(function(e){var k=e.dataset.out;if(k==='frames')e.textContent=self.n;else if(k==='time')e.textContent=fmt(self.n*self.exp);else if(k==='minutes')e.textContent=Math.max(1,Math.round(self.n*self.exp/60));else if(k==='left')e.textContent=self.left;else if(k==='next'){e.textContent='Frame '+(self.n+1)+' exposing';}});};
+var sims={};
+function boot(){document.querySelectorAll('canvas[data-obj]').forEach(function(cv){var s=new Sim(cv);if(s.id&&!sims[s.id])sims[s.id]=s;(sims._all=sims._all||[]).push(s);});
+ var t0=performance.now();setInterval(function(){(sims._all||[]).forEach(function(s){if(s.cv.dataset.play!=='0')s.add();});},1000);
+ function tick(){var f=((performance.now()-t0)%1000)/1000;document.querySelectorAll('[data-progress]').forEach(function(e){e.style.width=(f*100).toFixed(1)+'%';});document.querySelectorAll('[data-secs]').forEach(function(e){e.textContent=Math.max(1,Math.ceil(10-f*10));});requestAnimationFrame(tick);}requestAnimationFrame(tick);
+ document.querySelectorAll('[data-ctl]').forEach(function(el){var ids=(el.dataset.for||'').split(' ');function each(fn){(sims._all||[]).forEach(function(s){if(ids.indexOf(s.id)>=0||ids.indexOf(s.cv.dataset.group)>=0)fn(s);});}
+  var k=el.dataset.ctl;
+  if(el.tagName==='INPUT'){el.addEventListener('input',function(){var v=+el.value;each(function(s){if(k==='stretch')s.stretch=v;if(k==='black')s.black=v;s.render();});var o=el.parentNode.querySelector('output');if(o)o.textContent=k==='stretch'?(v>=55&&v<=65?'Auto':v):v;});}
+  else el.addEventListener('click',function(){if(k==='reset')each(function(s){s.reset(1);});if(k==='auto')each(function(s){s.stretch=60;s.black=16;s.render();});
+   if(k==='mode'||k==='colour'){Array.prototype.forEach.call(el.parentNode.children,function(b){b.classList.toggle('on',b===el);});}
+   if(k==='mode')each(function(s){s.mode=el.dataset.v;s.render();});
+   if(k==='colour')each(function(s){s.mono=el.dataset.v==='mono';s.sat=el.dataset.v==='vivid'?1.8:1.25;s.render();});
+   if(k==='labels'){el.classList.toggle('on');each(function(s){s.labels=el.classList.contains('on');s.drawLabels();});}
+   if(k==='snap'){var a=document.getElementById(el.dataset.ack);if(a){a.hidden=false;setTimeout(function(){a.hidden=true;},4000);}}});});
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>M10 The self-contained map on a phone: the same component, read only, under More › Plan</title>
+<style>
+/* Deep-sky map mockups (2026-12-21). Tokens from web/src/styles.css (night theme). Static, no requests, system fonts. Not product code. */
+:root{color-scheme:dark;--bg:#0E0C0B;--surface:#181513;--raised:#242020;--line:#473f3b;--line-soft:#2b2624;--fg:#fff;--muted:#cdc5c0;--faint:#a39a95;--accent:#F2652A;--accent-ink:#0E0C0B;--ok:#62e38f;--bad:#ff7466;--warn:#ffd04d;--info:#5fd8ee;--control-line:#6b7380;--radius:10px;--map-btn:rgba(8,6,6,.80);--shadow:0 10px 28px rgba(0,0,0,.6);--obj:#b9a2f0;--plan:#ffb27a}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:#050404;color:var(--fg);font:14px/1.38 system-ui,-apple-system,"Segoe UI",sans-serif;padding:20px 24px 40px}
+a{color:var(--accent)}
+.page-head{max-width:1460px;margin:0 0 14px}
+.page-head h1{font-size:20px;margin:0 0 4px}
+.page-head p{margin:2px 0;color:var(--muted);max-width:1100px}
+.page-head .nav{display:flex;gap:14px;flex-wrap:wrap;margin-top:8px;font-size:13px}
+.legend{display:inline-flex;gap:10px;align-items:center;font-size:12.5px;color:var(--faint);margin-top:6px}
+.legend .k-new{outline:2px dashed var(--accent);outline-offset:2px;padding:0 6px;border-radius:4px;color:var(--fg)}
+.legend .k-built{border:1px solid var(--line);padding:0 6px;border-radius:4px;color:var(--fg)}
+label.tog{display:inline-flex;gap:6px;align-items:center;cursor:pointer}
+body.shownew .new{outline:2px dashed var(--accent);outline-offset:2px}
+.row-frames{display:flex;gap:28px;align-items:flex-start;flex-wrap:wrap}
+.cap{font-size:13px;color:var(--faint);margin:0 0 6px}
+
+/* device frames */
+.dev{position:relative;overflow:hidden;background:var(--bg);border:1px solid #2c2725;border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,.7);display:grid;grid-template-rows:40px 1fr}
+.dev.laptop{width:1463px;height:812px}
+.dev.ipad-l{width:1024px;height:768px;border-radius:22px}
+.dev.ipad-p{width:768px;height:1024px;border-radius:22px}
+.dev.phone{width:390px;height:844px;border-radius:40px;grid-template-rows:44px 1fr 64px}
+
+/* top bar */
+.top{display:flex;align-items:center;gap:10px;padding:0 12px;background:var(--bg);border-bottom:1px solid var(--line-soft);font-size:13px}
+.logo{display:flex;align-items:center;gap:6px;font-weight:800;font-size:16px}
+.logo i{width:18px;height:18px;border-radius:50%;background:radial-gradient(circle at 40% 40%,#ffb27a,var(--accent) 60%,#7a2a0a);display:inline-block}
+.box{border:1px solid var(--line);border-radius:7px;padding:1px 8px;font-size:11px;line-height:1.15}
+.box b{display:block;font-size:12px}
+.top .sp{flex:1}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ok);display:inline-block;margin-right:5px}
+.pill{border:1px solid var(--line);border-radius:99px;padding:3px 10px;color:var(--muted)}
+.ico{width:30px;height:30px;display:inline-grid;place-items:center;border-radius:8px;color:var(--muted)}
+.ico svg{width:18px;height:18px}
+
+/* app body */
+.app{display:grid;grid-template-columns:64px 1fr;min-height:0}
+.rail{display:flex;flex-direction:column;gap:2px;padding:6px 0;border-right:1px solid var(--line-soft);background:var(--bg)}
+.rail a{display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 0;color:var(--muted);text-decoration:none;font-size:11.5px;min-height:56px;justify-content:center}
+.rail a svg{width:19px;height:19px}
+.rail a.on{color:var(--fg);background:var(--raised);border-left:3px solid var(--accent)}
+.ws{display:grid;grid-template-rows:44px 1fr;min-height:0;min-width:0}
+.tb{display:flex;align-items:center;gap:8px;padding:0 10px;border-bottom:1px solid var(--line-soft);min-width:0;overflow:hidden}
+.tb button{min-height:34px;padding:0 12px;font-weight:600}
+.tb .soon{border-style:dashed;color:var(--faint);background:transparent}
+.tb .lbl{color:var(--faint);font-size:12.5px}
+.grid2{display:grid;grid-template-columns:1fr 380px;gap:8px;padding:8px;min-height:0;min-width:0}
+.dev.ipad-l .grid2{grid-template-columns:1fr 318px}
+.col{display:flex;flex-direction:column;gap:8px;min-height:0;overflow:hidden}
+
+/* buttons */
+button{font:inherit;color:var(--fg);background:var(--raised);border:1px solid var(--control-line);border-radius:8px;min-height:36px;padding:0 12px;cursor:pointer;white-space:nowrap}
+button.pri{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:700}
+button.ghost{background:transparent;border-color:var(--line)}
+button.dis{color:#8d847f;border-style:dashed;background:transparent;cursor:not-allowed}
+button.sm{min-height:30px;padding:0 9px;font-size:12.5px}
+button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.btnrow{display:flex;gap:8px;flex-wrap:wrap}
+.why{font-size:12px;color:var(--faint)}
+
+/* panels */
+.pnl{background:var(--surface);border:1px solid var(--line-soft);border-radius:8px;display:flex;flex-direction:column;min-height:0;min-width:0}
+.pnl>header{display:flex;align-items:center;gap:6px;height:36px;padding:0 6px 0 12px;border-bottom:1px solid var(--line-soft);flex:none}
+.pnl>header h3{font-size:13.5px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pnl>header .hb{width:30px;height:30px;display:grid;place-items:center;color:var(--faint);border-radius:6px;font-size:15px}
+.pnl .bd{padding:10px 12px;overflow:auto;min-height:0}
+.pnl.strip>header{border-bottom:0}
+.pnl.grow{flex:1}
+.hint{color:var(--faint);font-size:12.5px;margin:4px 0}
+
+/* map */
+.mapwrap{position:relative;flex:1;min-height:0;overflow:hidden;border-radius:0 0 8px 8px;background:#06070c}
+.mapwrap svg.sky{position:absolute;inset:0;width:100%;height:100%;display:block}
+.mbtn{position:absolute;display:grid;place-items:center;width:40px;height:40px;border-radius:9px;background:var(--map-btn);border:1px solid var(--line);color:var(--fg);font-size:18px;cursor:pointer}
+.mbtn svg{width:18px;height:18px}
+.zoomstack{position:absolute;right:12px;bottom:66px;display:flex;flex-direction:column;gap:8px}
+.zoomstack .mbtn{position:static}
+.wide{position:absolute;right:62px;bottom:72px;background:var(--map-btn);border:1px solid var(--line);border-radius:99px;padding:3px 10px;font-size:12px;font-weight:700}
+.layersbtn{position:absolute;top:12px;right:12px;display:flex;gap:6px;align-items:center;background:var(--map-btn);border:1px solid var(--line);border-radius:9px;height:40px;padding:0 12px;font-weight:600}
+.timebar{position:absolute;left:12px;right:12px;bottom:12px;height:44px;display:flex;align-items:center;gap:10px;background:var(--map-btn);border:1px solid var(--line);border-radius:12px;padding:0 10px}
+.timebar .tl{flex:1;height:8px;border-radius:4px;background:linear-gradient(90deg,#555 0%,#3a3f66 18%,#15183a 30%,#15183a 72%,#3a3f66 84%,#555 100%);position:relative}
+.timebar .knob{position:absolute;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;background:#fff;border:4px solid var(--accent)}
+.timebar .t{font-size:12.5px;font-weight:700;white-space:nowrap}
+.timebar .now{border:1px dashed var(--line);border-radius:99px;padding:2px 10px;font-size:12px;color:var(--muted)}
+.chip{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 11px;border-radius:99px;background:var(--map-btn);border:1px solid var(--line);font-size:12.5px;color:var(--muted);white-space:nowrap;cursor:pointer}
+.chip.on{color:var(--fg);border-color:var(--accent)}
+.mapchip{position:absolute;background:var(--map-btn);border:1px solid var(--line);border-radius:99px;padding:4px 12px;font-size:12.5px}
+
+/* search overlay */
+.srch{position:absolute;top:12px;left:12px;width:400px;max-width:calc(100% - 150px);display:flex;flex-direction:column;gap:8px;z-index:5}
+.sfield{display:flex;align-items:center;gap:8px;height:44px;padding:0 10px 0 12px;background:rgba(14,12,11,.92);border:1px solid var(--control-line);border-radius:12px;box-shadow:var(--shadow)}
+.sfield.focus{border-color:var(--accent);box-shadow:0 0 0 2px rgba(242,101,42,.35),var(--shadow)}
+.sfield svg{width:18px;height:18px;color:var(--faint);flex:none}
+.sfield input{flex:1;background:transparent;border:0;color:var(--fg);font:inherit;font-size:15px;outline:none;min-width:0}
+.sfield kbd{font:11px ui-monospace,monospace;color:var(--faint);border:1px solid var(--line);border-radius:4px;padding:1px 5px}
+.schips{display:flex;gap:6px;flex-wrap:wrap}
+.results{background:rgba(20,17,15,.96);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);overflow:hidden}
+.results .rh{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;font-size:12px;color:var(--faint);border-bottom:1px solid var(--line-soft)}
+.res{display:grid;grid-template-columns:1fr 92px 40px;gap:10px;align-items:center;padding:7px 8px 7px 12px;border-bottom:1px solid var(--line-soft);cursor:pointer;min-height:56px}
+.res:last-child{border-bottom:0}
+.res:hover,.res.hl{background:var(--raised)}
+.res b{font-size:14px}
+.res .cn{color:var(--muted);font-size:13px}
+.res .meta{font-size:12px;color:var(--faint)}
+.res .alt{font-size:11.5px;color:var(--muted);text-align:right}
+.res .alt svg{display:block;width:92px;height:22px}
+.res .add{width:40px;height:40px;padding:0;display:grid;place-items:center;font-size:20px;line-height:1}
+.tag{display:inline-block;font-size:11px;border:1px solid var(--line);border-radius:5px;padding:0 5px;color:var(--muted);margin-left:4px}
+.tag.ok{border-color:#2f6a43;color:var(--ok)}
+.tag.warn{border-color:#6a5a2f;color:var(--warn)}
+
+/* object card */
+.oc h2{font-size:18px;margin:0}
+.oc .sub{color:var(--muted);font-size:13px;margin:2px 0 8px}
+.facts{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:12.5px;margin:8px 0}
+.facts dt{color:var(--faint)}.facts dd{margin:0}
+.curve{width:100%;height:84px;display:block;background:#0c0a0a;border:1px solid var(--line-soft);border-radius:6px}
+.sep{height:1px;background:var(--line-soft);margin:10px 0}
+.peek{position:absolute;background:rgba(14,12,11,.94);border:1px solid var(--accent);border-radius:10px;padding:6px 6px 6px 10px;display:flex;gap:8px;align-items:center;box-shadow:var(--shadow);font-size:13px;z-index:4}
+.peek b{font-size:13.5px}
+
+/* plan list */
+.prow{display:grid;grid-template-columns:26px 1fr auto;gap:8px;align-items:center;padding:6px 4px;border-bottom:1px solid var(--line-soft);min-height:44px}
+.prow .n{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:800;background:#3b2a1f;color:var(--plan);border:1px solid #6b4a33}
+.prow .t{font-size:12px;color:var(--faint)}
+.prow.newrow{background:rgba(242,101,42,.12);border-radius:6px;animation:glow 2.4s ease-out 1}
+@keyframes glow{from{background:rgba(242,101,42,.45)}to{background:rgba(242,101,42,.12)}}
+.toast{position:absolute;left:50%;bottom:70px;transform:translateX(-50%);background:#262120;border:1px solid var(--line);border-radius:12px;padding:8px 8px 8px 14px;display:flex;gap:12px;align-items:center;box-shadow:var(--shadow);z-index:6;font-size:13.5px;white-space:nowrap}
+
+/* framing panel */
+.nudge{display:grid;grid-template-columns:repeat(3,40px);grid-template-rows:repeat(3,40px);gap:4px}
+.nudge button{min-height:40px;padding:0}
+.field{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--faint)}
+.field .in{display:flex;align-items:center;gap:4px}
+.field input{width:100%;height:36px;background:#080606;border:1px solid var(--control-line);border-radius:7px;color:var(--fg);font:inherit;padding:0 8px}
+.confirm{border:1px solid var(--accent);border-radius:10px;padding:10px;background:rgba(242,101,42,.08)}
+.confirm p{margin:0 0 6px}
+
+/* status bar & phone */
+.status{position:absolute;left:0;right:0;bottom:0;height:26px;display:flex;align-items:center;gap:12px;padding:0 12px;font-size:12px;color:var(--faint);background:var(--bg);border-top:1px solid var(--line-soft)}
+.dev.laptop .app,.dev.ipad-l .app,.dev.ipad-p .app{padding-bottom:26px}
+.bbar{display:grid;grid-template-columns:repeat(6,1fr);border-top:1px solid var(--line-soft);background:var(--bg)}
+.bbar a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--faint);font-size:10.5px;text-decoration:none}
+.bbar a svg{width:20px;height:20px}
+.bbar a.on{color:var(--fg)}
+.pbody{position:relative;overflow:hidden;min-height:0;display:flex;flex-direction:column}
+.gcard{background:var(--surface);border:1px solid var(--line-soft);border-radius:12px;padding:12px;margin:8px 10px 0}
+.gcard h4{margin:0 0 4px;font-size:13px;color:var(--faint);font-weight:600}
+.big{font-size:20px;font-weight:800}
+.bar{height:8px;border-radius:4px;background:var(--raised);overflow:hidden;margin:8px 0 4px}
+.bar i{display:block;height:100%;background:var(--accent)}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--surface);border-top:1px solid var(--line);border-radius:16px 16px 0 0;box-shadow:0 -10px 30px rgba(0,0,0,.6);padding:8px 14px 14px;z-index:6}
+.sheet .grab{width:44px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 10px}
+.tabs{display:flex;border-bottom:1px solid var(--line-soft)}
+.tabs span{flex:1;text-align:center;padding:10px 0;font-size:13px;color:var(--faint);font-weight:600}
+.tabs span.on{color:var(--fg);box-shadow:inset 0 -2px 0 var(--accent)}
+.note{border-left:3px solid var(--accent);background:var(--raised);padding:8px 10px;border-radius:0 8px 8px 0;font-size:12.5px;color:var(--muted)}
+.chip svg,.layersbtn svg{width:15px;height:15px}
+button svg{width:16px;height:16px;vertical-align:-3px}
+kbd{font:11px ui-monospace,monospace;color:var(--faint);border:1px solid var(--line);border-radius:4px;padding:1px 5px}
+/* the self-contained map component (M8 to M11): the panel owns the search, the card, the plan and the framing tools */
+.mapc{position:relative;display:grid;grid-template-columns:1fr 344px;flex:1;min-height:0}
+.mapc>.mapwrap{border-radius:0 0 0 8px}
+.mrail{display:flex;flex-direction:column;min-height:0;border-left:1px solid var(--line);background:var(--surface);border-radius:0 0 8px 0}
+.mtabs{display:flex;gap:4px;padding:6px;border-bottom:1px solid var(--line-soft);flex:none}
+.mtabs button{flex:1;min-height:36px;padding:0 6px;font-weight:600;background:transparent;border-color:transparent;color:var(--faint)}
+.mtabs button.on{background:var(--raised);border-color:var(--line);color:var(--fg)}
+.mtabs .cnt{font-size:11px;color:var(--plan);margin-left:4px}
+.mbody{padding:10px 12px;overflow:auto;min-height:0;flex:1}
+.mbody[hidden]{display:none}
+.mapc.narrow{grid-template-columns:1fr}
+.msheet{position:absolute;left:0;right:0;bottom:0;background:var(--surface);border-top:1px solid var(--line);border-radius:14px 14px 0 0;box-shadow:0 -10px 30px rgba(0,0,0,.6);display:flex;flex-direction:column;z-index:6}
+.msheet .grab{width:44px;height:5px;border-radius:3px;background:var(--line);margin:8px auto 0;flex:none}
+.mapc.narrow .timebar{bottom:12px}
+.ctx{position:absolute;left:12px;bottom:68px;width:360px;max-height:calc(100% - 150px);background:rgba(24,21,19,.96);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);display:flex;flex-direction:column;z-index:5}
+.planchip{position:absolute;top:12px;left:424px;display:flex;align-items:center;gap:8px;height:44px;padding:0 12px;border-radius:12px;background:var(--map-btn);border:1px solid var(--line);font-size:13px;z-index:5}
+.planchip .n{width:22px;height:22px;font-size:11px}
+</style>
+</head>
+<body>
+<div class="page-head"><h1>M10 The self-contained map on a phone: the same component, read only, under More › Plan</h1><p>The phone draws the same component at 390 px: the rail is a sheet inside the panel. Its phone profile is read only (owner, 2026-12-17: the phone shows status): Target and Plan tabs without the editing buttons, no Frame tab (a sentence says the framing needs an iPad or a laptop), search and selection work. Glance stays the home (M6).</p><div class="legend"><label class="tog"><input type="checkbox" id="shownew" checked> Outline what is proposed</label><span class="k-new">proposed</span><span class="k-built">built today (unmarked)</span></div><div class="nav"><a href="index.html">Index</a> <a href="01-look.html">M1 Look</a> <a href="02-search.html">M2 Search</a> <a href="03-select.html">M3 Select</a> <a href="04-frame.html">M4 Frame</a> <a href="05-add.html">M5 Add</a> <a href="06-phone.html">M6 Phone</a> <a href="07-ipad.html">M7 iPad</a> <a href="08-component-laptop.html">M8 Component: laptop</a> <a href="09-component-ipad.html">M9 Component: iPad</a> <a href="10-component-phone.html" aria-current="page">M10 Component: phone</a> <a href="11-alt-contextual.html">M11 Runner-up</a></div></div>
+<style>
+.mtabs button.dis{color:#8d847f;border-style:dashed}
+</style>
+<div class="row-frames">
+  <div><p class="cap">Peek: M 78 selected (one line, the sheet's 64 px height)</p>
+  <div class="dev phone">
+    <header class="top"><span class="logo"><i></i>SkyCtl</span><span class="box"><b>skybox</b>Deep sky</span><span class="sp"></span><span><i class="dot"></i></span><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0112 0v5l2 2H4z"/><path d="M10 20h4"/></svg></span><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg></span></header>
+    <div class="pbody new">
+      <div class="mapwrap" id="ph1" style="border-radius:0">
+        <div class="srch" style="width:calc(100% - 24px);max-width:none"><div class="sfield"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input value="M 78" aria-label="Search the sky"><span class="hb" style="color:var(--faint)">✕</span></div></div>
+        <div class="zoomstack" style="bottom:150px"><span class="mbtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span><span class="mbtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg></span></div>
+        <div class="msheet" style="height:132px"><div class="grab"></div>
+          <div class="mtabs"><button class="on">Target</button><button>Plan<span class="cnt">3</span></button></div>
+          <div class="mbody" style="padding-top:6px"><b>M 78</b> <span class="why">reflection nebula · 41° high, south-east · up now</span></div>
+        </div>
+      </div>
+    </div>
+    <nav class="bbar"><a class=""><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="7" height="7"/><rect x="13" y="4" width="7" height="7"/><rect x="4" y="13" width="7" height="7"/><rect x="13" y="13" width="7" height="7"/></svg>Glance</a><a class=""><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="3"/></svg>Live</a><a class=""><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Run</a><a class=""><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/></svg>Alerts</a><a class=""><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14l12-7 2 4-12 7zM9 16l-2 5M11 15l2 6"/></svg>Scopes</a><a class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="18" cy="12" r="1.5"/></svg>More</a></nav>
+  </div></div>
+
+  <div><p class="cap">Half: the Plan tab, read only</p>
+  <div class="dev phone">
+    <header class="top"><span class="logo"><i></i>SkyCtl</span><span class="box"><b>skybox</b>Deep sky</span><span class="sp"></span><span><i class="dot"></i></span><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0112 0v5l2 2H4z"/><path d="M10 20h4"/></svg></span><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg></span></header>
+    <div class="pbody new">
+      <div class="mapwrap" id="ph2" style="border-radius:0">
+        <div class="srch" style="width:calc(100% - 24px);max-width:none"><div class="sfield"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input placeholder="Search the sky" aria-label="Search the sky"></div></div>
+        <div class="msheet" style="height:56%"><div class="grab"></div>
+          <div class="mtabs"><button>Target</button><button class="on">Plan<span class="cnt">3</span></button></div>
+          <div class="mbody">
+            <div class="prow"><span class="n">1</span><span><b>M 42</b><br><span class="t">imaging · to 22:40</span></span><span></span></div>
+            <div class="prow"><span class="n">2</span><span><b>NGC 2024</b><br><span class="t">22:40 · to 23:30</span></span><span></span></div>
+            <div class="prow"><span class="n">3</span><span><b>IC 434</b><br><span class="t">23:30 · to 03:10</span></span><span></span></div>
+            <p class="note" style="margin-top:8px">Plans and framing are edited on an iPad or a laptop.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+    <nav class="bbar"><a class=""><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="7" height="7"/><rect x="13" y="4" width="7" height="7"/><rect x="4" y="13" width="7" height="7"/><rect x="13" y="13" width="7" height="7"/></svg>Glance</a><a class=""><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="3"/></svg>Live</a><a class=""><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Run</a><a class=""><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/></svg>Alerts</a><a class=""><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14l12-7 2 4-12 7zM9 16l-2 5M11 15l2 6"/></svg>Scopes</a><a class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="18" cy="12" r="1.5"/></svg>More</a></nav>
+  </div></div>
+</div>
+<script>
+window.addEventListener('DOMContentLoaded', function () {
+  drawSky('ph1', { plan: ['M 42', 'NGC 2024', 'IC 434'], sel: 'M 78', viewBox: '360 160 260 440' });
+  drawSky('ph2', { plan: ['M 42', 'NGC 2024', 'IC 434'], mount: [505, 395], viewBox: '360 240 260 440' });
+});
+</script>
+
+<script>
+/* Deep-sky map mockups (2026-12-21): a drawn sky (no catalogue data, positions are illustrative), plain JS, no requests. Not product code. */
+(function () {
+  var NS = 'http://www.w3.org/2000/svg';
+  function rng(seed) { return function () { seed |= 0; seed = seed + 0x6D2B79F5 | 0; var t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  function el(name, attrs, parent, text) {
+    var e = document.createElementNS(NS, name);
+    for (var k in attrs) e.setAttribute(k, attrs[k]);
+    if (text != null) e.textContent = text;
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  // the wide scene: Orion, Monoceros and Taurus, about 50 degrees across (illustrative positions)
+  var WIDE = {
+    stars: [['Betelgeuse', 420, 200, 4.2, '#ffb27a'], ['Bellatrix', 560, 215, 3, '#cfe0ff'], ['Meissa', 490, 150, 2.2, '#dfe8ff'], ['Alnitak', 470, 330, 2.8, '#cfe0ff'], ['Alnilam', 495, 320, 2.9, '#cfe0ff'], ['Mintaka', 520, 310, 2.7, '#cfe0ff'], ['Saiph', 450, 452, 2.6, '#cfe0ff'], ['Rigel', 592, 440, 3.8, '#cfe0ff'], ['Aldebaran', 770, 118, 3.6, '#ffc890'], ['Sirius', 300, 560, 4.8, '#e8f0ff'], ['Procyon', 110, 258, 3.6, '#fff4dc'], ['Elnath', 690, 20, 2.6, '#dfe8ff']],
+    lines: [[490, 150, 420, 200], [490, 150, 560, 215], [420, 200, 470, 330], [560, 215, 520, 310], [470, 330, 495, 320], [495, 320, 520, 310], [470, 330, 450, 452], [520, 310, 592, 440], [770, 118, 820, 92], [770, 118, 735, 150], [735, 150, 770, 175], [300, 560, 262, 596], [300, 560, 330, 604]],
+    cons: [['Orion', 600, 262], ['Monoceros', 210, 320], ['Taurus', 820, 150], ['Canis Major', 230, 600], ['Eridanus', 760, 470], ['Lepus', 520, 560]],
+    objs: {
+      'M 42': [505, 395, 10, 'nebula'], 'M 43': [497, 383, 4, 'nebula'], 'NGC 1977': [510, 370, 6, 'nebula'], 'NGC 2024': [452, 334, 7, 'nebula'], 'IC 434': [482, 364, 5, 'dark'],
+      'M 78': [482, 280, 6, 'nebula'], 'NGC 2264': [262, 176, 10, 'cluster'], 'NGC 2237': [228, 250, 17, 'nebula'], 'M 1': [700, 52, 5, 'snr'], 'IC 2118': [650, 420, 14, 'nebula'], 'M 35': [380, 30, 9, 'cluster'], 'NGC 2244': [228, 250, 5, 'cluster'], 'M 50': [190, 470, 8, 'cluster'], 'IC 443': [430, 60, 12, 'snr']
+    },
+    label: { 'NGC 2244': false, 'M 43': false, 'NGC 1977': false }
+  };
+  var M42 = {
+    objs: { 'M 42': [520, 335, 120, 'nebula'], 'M 43': [462, 282, 34, 'nebula'], 'NGC 1977': [522, 162, 60, 'nebula'], 'NGC 1980': [548, 520, 26, 'cluster'], 'NGC 1981': [532, 28, 22, 'cluster'] },
+    stars: [['θ¹ Ori (Trapezium)', 516, 330, 4.2, '#e8f0ff'], ['ι Ori', 552, 515, 4.6, '#e8f0ff'], ['42 Ori', 526, 176, 3.6, '#dfe8ff'], ['45 Ori', 496, 150, 2.8, '#dfe8ff'], ['θ² Ori', 548, 356, 3.4, '#e8f0ff']]
+  };
+  function defs(svg) {
+    var d = el('defs', {}, svg);
+    el('feGaussianBlur', { stdDeviation: '28' }, el('filter', { id: 'blur', x: '-50%', y: '-50%', width: '200%', height: '200%' }, d));
+    el('feGaussianBlur', { stdDeviation: '9' }, el('filter', { id: 'blur2', x: '-50%', y: '-50%', width: '200%', height: '200%' }, d));
+    var g = el('radialGradient', { id: 'neb' }, d);
+    el('stop', { offset: '0', 'stop-color': '#ffd6c2', 'stop-opacity': '.95' }, g); el('stop', { offset: '.35', 'stop-color': '#ff6f7d', 'stop-opacity': '.65' }, g); el('stop', { offset: '1', 'stop-color': '#7a1f4a', 'stop-opacity': '0' }, g);
+    var b = el('radialGradient', { id: 'nebb' }, d);
+    el('stop', { offset: '0', 'stop-color': '#bcd2ff', 'stop-opacity': '.55' }, b); el('stop', { offset: '1', 'stop-color': '#3a4fa0', 'stop-opacity': '0' }, b);
+    var gr = el('linearGradient', { id: 'ground', x1: '0', y1: '0', x2: '0', y2: '1' }, d);
+    el('stop', { offset: '0', 'stop-color': '#1c130d' }, gr); el('stop', { offset: '1', 'stop-color': '#0b0806' }, gr);
+  }
+  function starField(svg, n, seed, band) {
+    var r = rng(seed), g = el('g', {}, svg);
+    for (var i = 0; i < n; i++) {
+      var x = r() * 1000, y = r() * 620;
+      if (band && r() < 0.45) { var tt = r(); x = 120 + tt * 200 + (r() - .5) * 170; y = tt * 640; }
+      var m = r(), rad = m > .985 ? 1.9 : m > .93 ? 1.3 : m > .7 ? .9 : .6;
+      var c = r() > .8 ? '#ffd9b0' : r() > .7 ? '#c8d8ff' : '#f2f2f2';
+      el('circle', { cx: x.toFixed(1), cy: y.toFixed(1), r: rad, fill: c, opacity: (0.35 + r() * .65).toFixed(2) }, g);
+    }
+  }
+  function wide(svg, o) {
+    el('rect', { width: 1000, height: 620, fill: '#05060b' }, svg);
+    var mw = el('g', { filter: 'url(#blur)', opacity: '.75' }, svg);
+    [[150, 40, 90, 160, '#3a2a22'], [210, 200, 110, 170, '#4a3426'], [250, 380, 120, 160, '#3c2c24'], [300, 560, 110, 120, '#33261f'], [190, 120, 60, 90, '#6a4a36'], [240, 300, 50, 110, '#5e4232']].forEach(function (b) {
+      el('ellipse', { cx: b[0], cy: b[1], rx: b[2], ry: b[3], fill: b[4], transform: 'rotate(-18 ' + b[0] + ' ' + b[1] + ')' }, mw);
+    });
+    el('ellipse', { cx: 225, cy: 250, rx: 40, ry: 36, fill: '#7a2a3a', opacity: '.5', filter: 'url(#blur2)' }, svg);
+    el('ellipse', { cx: 505, cy: 392, rx: 16, ry: 18, fill: 'url(#neb)', filter: 'url(#blur2)' }, svg);
+    // Barnard's loop
+    el('path', { d: 'M440 230 Q380 340 450 470', fill: 'none', stroke: '#a0405a', 'stroke-width': '6', opacity: '.35', filter: 'url(#blur2)' }, svg);
+    if (o.grid !== false) {
+      var gg = el('g', { stroke: '#2a3550', 'stroke-width': '.8', fill: 'none', opacity: '.8' }, svg);
+      el('path', { d: 'M0 300 Q500 270 1000 300', stroke: '#3a2f55' }, gg);
+      for (var k = 0; k < 6; k++) el('path', { d: 'M' + (90 + k * 170) + ' 0 Q' + (100 + k * 170) + ' 310 ' + (80 + k * 170) + ' 620' }, gg);
+    }
+    starField(svg, 900, 7, true);
+    var lg = el('g', { stroke: '#3d5a8a', 'stroke-width': '1', opacity: '.75' }, svg);
+    WIDE.lines.forEach(function (l) { el('line', { x1: l[0], y1: l[1], x2: l[2], y2: l[3] }, lg); });
+    WIDE.cons.forEach(function (c) { el('text', { x: c[1], y: c[2], fill: '#8b97b8', 'font-size': '12', 'font-family': 'system-ui', opacity: '.8', 'letter-spacing': '1' }, svg, c[0]); });
+    WIDE.stars.forEach(function (s) {
+      el('circle', { cx: s[1], cy: s[2], r: s[3], fill: s[4] }, svg);
+      if (s[0] === 'Alnitak' || s[0] === 'Mintaka') return;
+      el('text', { x: s[1] + 7, y: s[2] - 5, fill: '#c9cfdc', 'font-size': '11', 'font-family': 'ui-monospace,Menlo,monospace' }, svg, s[0]);
+    });
+    objects(svg, WIDE.objs, WIDE.label, 1, o);
+    // horizon and the south point
+    el('path', { d: 'M0 598 Q500 570 1000 598 L1000 620 L0 620Z', fill: 'url(#ground)', stroke: '#8a5a3a', 'stroke-width': '1.2' }, svg);
+    el('text', { x: 497, y: 600, fill: '#ffb27a', 'font-size': '13', 'font-weight': '700', 'font-family': 'system-ui' }, svg, 'S');
+    // the mount's crosshair
+    if (o.mount) { var m = o.mount, mg = el('g', { stroke: '#62e38f', 'stroke-width': '1.6' }, svg); el('line', { x1: m[0] - 12, y1: m[1], x2: m[0] + 12, y2: m[1] }, mg); el('line', { x1: m[0], y1: m[1] - 12, x2: m[0], y2: m[1] + 12 }, mg); el('circle', { cx: m[0], cy: m[1], r: 5, fill: 'none' }, mg); }
+  }
+  function objects(svg, objs, nolabel, scale, o) {
+    var g = el('g', {}, svg);
+    Object.keys(objs).forEach(function (id) {
+      var p = objs[id], dash = p[3] === 'cluster' ? '2 3' : p[3] === 'dark' ? '1 2' : '4 3';
+      if (p[3] === 'dark') el('ellipse', { cx: p[0], cy: p[1], rx: p[2] * .6, ry: p[2], fill: 'none', stroke: 'var(--obj)', 'stroke-width': '1.2', 'stroke-dasharray': dash, opacity: '.9' }, g);
+      else el('circle', { cx: p[0], cy: p[1], r: p[2], fill: 'none', stroke: 'var(--obj)', 'stroke-width': '1.2', 'stroke-dasharray': dash, opacity: '.9' }, g);
+      if (!nolabel || nolabel[id] !== false) el('text', { x: p[0] + p[2] + 4, y: p[1] + 4, fill: '#d7c9ff', 'font-size': scale > 1 ? '14' : '11', 'font-family': 'ui-monospace,Menlo,monospace' }, g, id);
+    });
+    // the plan's targets: numbered, with the path
+    if (o.plan && o.plan.length) {
+      var pts = o.plan.map(function (id) { return objs[id]; });
+      el('polyline', { points: pts.map(function (p) { return p[0] + ',' + p[1]; }).join(' '), fill: 'none', stroke: 'var(--plan)', 'stroke-width': '1.6', 'stroke-dasharray': '6 4', opacity: '.9' }, svg);
+      o.plan.forEach(function (id, i) {
+        var p = objs[id], cx = p[0] - p[2] - 15, cy = p[1], isNew = o.newTarget === id;
+        var gg = el('g', {}, svg);
+        el('circle', { cx: cx, cy: cy, r: 10, fill: isNew ? '#F2652A' : '#3b2a1f', stroke: 'var(--plan)', 'stroke-width': '1.4' }, gg);
+        el('text', { x: cx, y: cy + 4, fill: isNew ? '#0E0C0B' : '#ffb27a', 'font-size': '12', 'font-weight': '800', 'text-anchor': 'middle', 'font-family': 'system-ui' }, gg, String(i + 1));
+      });
+    }
+    if (o.sel && objs[o.sel]) {
+      var s = objs[o.sel], R = Math.max(s[2] + 8, 16), sg = el('g', { stroke: '#F2652A', 'stroke-width': '2', fill: 'none' }, svg);
+      el('circle', { cx: s[0], cy: s[1], r: R }, sg);
+      [[0, -1], [0, 1], [-1, 0], [1, 0]].forEach(function (d) { el('line', { x1: s[0] + d[0] * (R + 3), y1: s[1] + d[1] * (R + 3), x2: s[0] + d[0] * (R + 11), y2: s[1] + d[1] * (R + 11) }, sg); });
+    }
+  }
+  function m42(svg, o) {
+    el('rect', { width: 1000, height: 620, fill: '#04050a' }, svg);
+    var n = el('g', {}, svg);
+    el('ellipse', { cx: 520, cy: 345, rx: 260, ry: 220, fill: '#6a1d3a', opacity: '.35', filter: 'url(#blur)' }, n);
+    el('ellipse', { cx: 520, cy: 340, rx: 150, ry: 130, fill: 'url(#neb)', filter: 'url(#blur2)' }, n);
+    el('ellipse', { cx: 470, cy: 300, rx: 90, ry: 60, fill: '#ff8a6a', opacity: '.25', filter: 'url(#blur)', transform: 'rotate(-30 470 300)' }, n);
+    el('ellipse', { cx: 462, cy: 284, rx: 34, ry: 30, fill: 'url(#neb)', opacity: '.8', filter: 'url(#blur2)' }, n);
+    el('ellipse', { cx: 522, cy: 165, rx: 120, ry: 60, fill: 'url(#nebb)', filter: 'url(#blur2)' }, n);
+    el('path', { d: 'M560 320 Q610 360 600 420', stroke: '#1a0a10', 'stroke-width': '26', fill: 'none', opacity: '.7', filter: 'url(#blur2)' }, n);
+    starField(svg, 520, 11, false);
+    M42.stars.forEach(function (s) { el('circle', { cx: s[1], cy: s[2], r: s[3], fill: s[4] }, svg); });
+    el('text', { x: 140, y: 560, fill: '#8b97b8', 'font-size': '12', 'font-family': 'system-ui' }, svg, '');
+    objects(svg, M42.objs, { 'M 42': false }, 2, o);
+    el('text', { x: 640, y: 240, fill: '#d7c9ff', 'font-size': '14', 'font-family': 'ui-monospace,Menlo,monospace' }, svg, 'M 42');
+    if (o.mount) { var m = o.mount, mg = el('g', { stroke: '#62e38f', 'stroke-width': '2' }, svg); el('line', { x1: m[0] - 16, y1: m[1], x2: m[0] + 16, y2: m[1] }, mg); el('line', { x1: m[0], y1: m[1] - 16, x2: m[0], y2: m[1] + 16 }, mg); el('text', { x: m[0] + 12, y: m[1] + 26, fill: '#62e38f', 'font-size': '12', 'font-family': 'system-ui', stroke: 'none' }, mg, 'mount'); }
+  }
+  // the camera's field: a rectangle (w x h in map units) at (cx, cy), turned by angle, with an optional mosaic grid and the rotate handle
+  function frame(svg, f) {
+    var g = el('g', { id: 'fov', transform: 'translate(' + f.cx + ' ' + f.cy + ') rotate(' + (f.angle || 0) + ')' }, svg);
+    var cols = f.mosaic ? f.mosaic[0] : 1, rows = f.mosaic ? f.mosaic[1] : 1, ov = f.overlap || 0;
+    var W = f.w * (cols - (cols - 1) * ov), H = f.h * (rows - (rows - 1) * ov);
+    for (var i = 0; i < cols; i++) for (var j = 0; j < rows; j++) {
+      var x = -W / 2 + i * f.w * (1 - ov), y = -H / 2 + j * f.h * (1 - ov);
+      el('rect', { x: x, y: y, width: f.w, height: f.h, fill: f.mosaic ? 'rgba(95,216,238,.05)' : 'none', stroke: '#5fd8ee', 'stroke-width': '2', opacity: f.mosaic ? '.9' : '1' }, g);
+      if (f.mosaic) el('text', { x: x + 8, y: y + 18, fill: '#5fd8ee', 'font-size': '13', 'font-family': 'system-ui', 'font-weight': '700' }, g, String(j * cols + i + 1));
+    }
+    el('line', { x1: 0, y1: -H / 2, x2: 0, y2: -H / 2 - 26, stroke: '#5fd8ee', 'stroke-width': '2' }, g);
+    var h = el('circle', { cx: 0, cy: -H / 2 - 34, r: 9, fill: '#0b1418', stroke: '#5fd8ee', 'stroke-width': '2', class: 'rot-handle' }, g);
+    h.style.cursor = 'grab';
+    el('text', { x: -W / 2, y: H / 2 + 18, fill: '#5fd8ee', 'font-size': '12.5', 'font-family': 'system-ui' }, g, f.label || '');
+    el('line', { x1: -8, y1: 0, x2: 8, y2: 0, stroke: '#5fd8ee', 'stroke-width': '1.2' }, g);
+    el('line', { x1: 0, y1: -8, x2: 0, y2: 8, stroke: '#5fd8ee', 'stroke-width': '1.2' }, g);
+    return g;
+  }
+  window.drawSky = function (id, o) {
+    var host = document.getElementById(id);
+    var prev = host.querySelector('svg.sky'); if (prev) prev.remove();
+    var svg = el('svg', { class: 'sky', viewBox: o.viewBox || (o.scene === 'm42' ? '0 0 1000 620' : '150 40 800 560'), preserveAspectRatio: 'xMidYMid slice', role: 'img', 'aria-label': 'Sky map (drawn for the mockup)' });
+    host.insertBefore(svg, host.firstChild);
+    defs(svg);
+    if (o.scene === 'm42') m42(svg, o); else wide(svg, o);
+    if (o.frame) frame(svg, o.frame);
+    return svg;
+  };
+  window.redrawFrame = function (svg, f) { var old = svg.querySelector('#fov'); if (old) old.remove(); return frame(svg, f); };
+  // a small altitude curve for a result row: dusk to dawn, a peak, the part above the limit solid
+  window.altSpark = function (peakX, peakAlt) {
+    var pts = [];
+    for (var i = 0; i <= 24; i++) { var x = i / 24, a = Math.max(-10, peakAlt - Math.pow((x - peakX) * 2.4, 2) * 80); pts.push([x * 92, 20 - (a / 90) * 18]); }
+    var p = pts.map(function (q) { return q[0].toFixed(1) + ',' + q[1].toFixed(1); }).join(' ');
+    return '<svg viewBox="0 0 92 22" aria-hidden="true"><rect x="0" y="0" width="92" height="22" fill="#0c0a0a"/><rect x="14" y="0" width="64" height="22" fill="#15183a"/><line x1="0" y1="' + (20 - 30 / 90 * 18).toFixed(1) + '" x2="92" y2="' + (20 - 30 / 90 * 18).toFixed(1) + '" stroke="#6b7380" stroke-dasharray="2 2" stroke-width=".8"/><polyline points="' + p + '" fill="none" stroke="#F2652A" stroke-width="1.6"/></svg>';
+  };
+
+  // the target card's curve: dusk to dawn (19:40 to 06:10), dark hours shaded, 30 degrees dashed, the plan's band, now
+  window.bigCurve = function (peakX, peakAlt, band) {
+    var W = 300, H = 84, pts = [];
+    for (var i = 0; i <= 48; i++) { var x = i / 48, a = Math.max(0, peakAlt - Math.pow((x - peakX) * 2.3, 2) * 85); pts.push((22 + x * 274).toFixed(1) + ',' + (4 + (1 - a / 90) * 64).toFixed(1)); }
+    var y30 = (4 + (1 - 30 / 90) * 64).toFixed(1);
+    var b = band ? '<rect x="' + (22 + band[0] * 274) + '" y="4" width="' + ((band[1] - band[0]) * 274) + '" height="64" fill="rgba(255,178,122,.18)" stroke="#ffb27a" stroke-width=".6"/>' : '';
+    return '<svg class="curve" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" aria-label="Altitude tonight"><rect x="58" y="4" width="200" height="64" fill="#15183a"/>' + b +
+      '<line x1="22" x2="296" y1="' + y30 + '" y2="' + y30 + '" stroke="#6b7380" stroke-dasharray="3 3"/><polyline points="' + pts.join(' ') + '" fill="none" stroke="#F2652A" stroke-width="2"/>' +
+      '<line x1="120" x2="120" y1="4" y2="68" stroke="#fff" stroke-width="1"/><text x="18" y="12" fill="#a39a95" font-size="9" text-anchor="end">90</text><text x="18" y="70" fill="#a39a95" font-size="9" text-anchor="end">0</text>' +
+      '<text x="22" y="81" fill="#a39a95" font-size="9">19:40</text><text x="296" y="81" fill="#a39a95" font-size="9" text-anchor="end">06:10</text><text x="123" y="13" fill="#fff" font-size="9">now</text></svg>';
+  };
+  // the toggle that outlines what is proposed (not built today)
+  window.addEventListener('DOMContentLoaded', function () {
+    var t = document.getElementById('shownew');
+    if (t) { t.addEventListener('change', function () { document.body.classList.toggle('shownew', t.checked); }); document.body.classList.toggle('shownew', t.checked); }
+    var c = document.querySelectorAll('[data-curve]');
+    for (var j = 0; j < c.length; j++) { var w = c[j].getAttribute('data-curve').split(',').map(Number); c[j].insertAdjacentHTML('afterbegin', window.bigCurve(w[0], w[1], w.length > 3 ? [w[2], w[3]] : null)); }
+
+    // the component's tabs (M8 to M10): Target, Plan, Frame inside the map panel
+    var rails = document.querySelectorAll('[data-rail]');
+    for (var r = 0; r < rails.length; r++) (function (rail) {
+      function show(name) {
+        rail.querySelectorAll('[data-tab]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-tab') === name); b.setAttribute('aria-selected', b.getAttribute('data-tab') === name); });
+        rail.querySelectorAll('[data-body]').forEach(function (b) { b.hidden = b.getAttribute('data-body') !== name; });
+      }
+      rail.addEventListener('click', function (e) { var b = e.target.closest('[data-tab],[data-go]'); if (b) show(b.getAttribute('data-tab') || b.getAttribute('data-go')); });
+      show(rail.getAttribute('data-rail') || 'target');
+    })(rails[r]);
+    var s = document.querySelectorAll('[data-spark]');
+    for (var i = 0; i < s.length; i++) { var v = s[i].getAttribute('data-spark').split(','); s[i].insertAdjacentHTML('afterbegin', window.altSpark(+v[0], +v[1])); }
+  });
+})();
+</script>
+</body>
+</html>

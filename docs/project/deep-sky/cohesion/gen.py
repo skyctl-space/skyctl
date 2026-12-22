@@ -77,7 +77,7 @@ def p_eaa():
             '<div class="ov" style="left:30px;bottom:26px"><span class="chip" style="font-size:20px;min-height:52px;padding:0 20px"><b>48</b>&nbsp;pictures added &#183; 8 minutes of light</span></div>'
             '<div class="ov" style="right:30px;bottom:26px"><span class="chip" style="font-size:16px;min-height:44px">One picture &#8594; all together</span></div></div></div>')
     body = '<div class="frames">' + fr('Laptop 1280 x 800: Monitor in the <b>Outreach</b> layout (Live view, Live stack, Run). Same cards, chips and run bar as every other page.', lap) + fr('The guest page <code>#show</code>, 1280 x 800, read only: no rail, no top bar, no control.', show) + '</div>'
-    notes = '''<h2>EAA in the one language</h2><ul><li>The EAA mockups (<a href="../mockups-deepsky-eaa-2026-12-21/index.html">E1 to E6</a>) are the benchmark of this set; this page only shows them with the shared run bar (a live stack is a run: Pause, Stop the stack, Stop motion in the same place as a night).</li>
+    notes = '''<h2>EAA in the one language</h2><ul><li>The EAA mockups (<a href="../../mockups-deepsky-eaa-2026-12-21/index.html">E1 to E6</a>) are the benchmark of this set; this page only shows them with the shared run bar (a live stack is a run: Pause, Stop the stack, Stop motion in the same place as a night).</li>
 <li>Its start (<i>Live stack&#8230;</i>) is on the map's Target tab, next to <i>Add to plan</i> and <i>Go there now</i>, with the same in-place confirmation: see <a href="03-plan.html">Plan</a>.</li><li>The Run card loses its buttons here too: the run bar has them.</li></ul>'''
     write('02-eaa.html', page('EAA', 'EAA: the live stack in Monitor, and the guest page', '<p>Not built (design accepted 2026-12-21). Shown here only to prove it fits the same language.</p>', '02-eaa.html', body, notes))
 
@@ -662,7 +662,7 @@ def p_index():
         ('13-logs.html', 'Logs', 'journal with filters + Inspector'),
         ('14-settings.html', 'Settings', 'Alerts, Wi-Fi, Remote access, Sky'),
         ('15-phone.html', 'Phone', 'Glance, Live, Run, Alerts, More'),
-        ('built/', 'Built today (screenshots)', 'every built page at 1280, 1024, 768 and 390, from origin/main a411f6cc on the simulators')])
+        ('shots/', 'Approved screens (PNG)', 'the key mockups at 1180 x 820; the screenshots of the built app (a411f6cc) are not kept in the repository')])
     body = f'<h2 style="font-size:16px">Page map</h2>{pm}<h2 style="font-size:16px;margin-top:22px">Pages</h2><div class="map-index">{cards}</div>'
     write('index.html', page('Deep sky: cohesive mockups', 'Deep sky: the whole UI in one language', '<p>Review: <code>docs/project/deep-sky-cohesion-review-2026-12-21.md</code>. One sample night (plan <i>Winter three</i>: 1 M 31, 2 M 42, 3 NGC 2244) runs through every page.</p>', 'index.html', body, ''))
 

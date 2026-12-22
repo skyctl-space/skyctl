@@ -2,6 +2,8 @@
 
 Read this before touching the deep-sky UI (`web/src/deepsky/`, `web/src/shell/`, or a server route that exists only for it). The rule: **build what is drawn here, do not improvise**, and update [panels.md](panels.md) in the same pull request. Decisions are recorded in [ADR 0073](../../adr/0073-the-deep-sky-ui-is-designed-in-docs-before-it-is-built.md).
 
+**The look** (palette, type, badges, chips, the night strip, target colours, the red theme) is [DESIGN.md](../../../DESIGN.md) and [design/deepsky.md](../design/deepsky.md); read them with the mockup of your screen, and list in the pull request how the built screen differs from it.
+
 ## Reading order
 
 | File | What it settles |

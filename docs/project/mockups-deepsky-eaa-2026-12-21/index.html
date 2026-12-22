@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Deep-sky EAA and the Monitor name: mockups (2026-12-21)</title>
+<style>:root{color-scheme:dark}body{background:#0E0C0B;color:#fff;font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;padding:28px 32px;max-width:1200px}a{color:#F2652A}h1{font-size:22px;margin:0 0 6px}p{color:#cdc5c0;margin:4px 0 12px}
+table{border-collapse:collapse;width:100%;margin-top:14px}th,td{border-bottom:1px solid #2b2624;padding:10px 12px;text-align:left;vertical-align:top;font-size:14px}th{color:#a39a95;font-weight:600;font-size:12.5px;text-transform:uppercase;letter-spacing:.04em}td:first-child{white-space:nowrap}code{font-size:12.5px;color:#ffc59e}</style></head>
+<body><h1>Deep sky: an EAA (live stack) mode, and the name of the Monitor tab</h1>
+<p>Mockups for the design note <a href="../deep-sky/eaa.md">deep-sky-eaa-and-monitor-name-2026-12-21.md</a>. Self-contained pages, no network, fictitious data (M 42, M 31, NGC 7000). The pictures are a small simulation: noisy frames are added to a running mean and stretched, sped up to one frame a second. Nothing here is product code.</p>
+<p>Recommendation in short: keep the name <b>Monitor</b>; build EAA as a <b>live stack run shown in Monitor</b> (a new right-column panel, the Live view switched to the stack) plus a read-only guest page <code>#show</code>.</p>
+<table><thead><tr><th>Page</th><th>Built today (on simulators)</th><th>Proposed</th></tr></thead><tbody>
+<tr><td><a href="e1-eaa-view-laptop.html">E1 EAA view in Monitor (laptop)</a></td><td>Monitor, Live view following the run, stretch, Run state, status bar</td><td>Stack / Last frame switch, counts chips, Names in the field, <code>ds.live_stack</code> panel, Outreach layout, Show to guests popover</td></tr>
+<tr><td><a href="e2-guest-display.html">E2 Guest display (projector, tablet)</a></td><td>nothing (the catalogue has name, kind, size, constellation)</td><td><code>#show</code> page, big type, facts, one picture vs all together, QR to the Wi-Fi page, the Observer role behind it</td></tr>
+<tr><td><a href="e3-start-flow.html">E3 Start flow (laptop)</a></td><td>sky map, search, Target tab, Add to plan, Go there now (ADR 0070 check)</td><td>Live stack&#8230; with its in-place confirmation, Showpieces tonight chips</td></tr>
+<tr><td><a href="e4-ipad.html">E4 iPad (1024 x 768)</a></td><td>Monitor at tablet size</td><td>compact Live stack panel; guest mode on the same iPad</td></tr>
+<tr><td><a href="e5-phone.html">E5 Phone remote and visitor (390 x 844)</a></td><td>phone Live screen, bottom bar, Glance with the rescue set</td><td>Snapshot and Reset on the Live screen; <code>#show</code> in portrait</td></tr>
+<tr><td><a href="e6-rail-names.html">E6 Rail names: Monitor, Preview, Live, Watch</a></td><td>the rail with Monitor (fr Suivi)</td><td>nothing to build if Monitor stays; a text change if renamed</td></tr>
+</tbody></table></body></html>
