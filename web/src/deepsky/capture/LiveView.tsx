@@ -4,6 +4,7 @@ import { Histogram } from '../../components/Histogram'
 import { ExposureBar, ModeSwitch, useExposureProgress } from '../../components/LongExposure'
 import { ErrorLine, useAction } from '../../components/ui'
 import { t } from '../../i18n'
+import { Crosshair, CrosshairChip } from '../../components/PolarCrosshair'
 import { useStretchMode, type StretchMode } from '../../stretch'
 import type { PanelCtx } from '../../shell/types'
 import { usePlans } from '../plan/api'
@@ -130,12 +131,14 @@ function Tools({ c }: { c: PanelCtx }) {
     <>
       <div className="lv-stage">
         <Picture status={status} />
+        <Crosshair status={status} />
         {/* one column over the picture, so that what lies on it never covers each other (top: what the camera does; bottom: the histogram) */}
         <div className="lv-over">
           <div className="lv-top">
             {still && idle && !cam?.picture_ready && !progress && <span className="lv-chip">{t('deepsky.no_picture_yet')}</span>}
             <StackChips status={status} />
             <RunChips c={c} />
+            <CrosshairChip status={status} />
             {progress && <ExposureBar p={progress} />}
             {!progress && <FollowBar status={status} />}
             {assistOn && !assist.off && <FocusOverlay assist={assist} />}

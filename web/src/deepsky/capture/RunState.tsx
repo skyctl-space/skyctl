@@ -3,6 +3,7 @@ import { api } from '../../api'
 import { StopAsk, stopAsks, useAskTimeout } from '../../components/StatusStrip'
 import { useExposureProgress } from '../../components/LongExposure'
 import { endsText, ErrorLine, useAction } from '../../components/ui'
+import { PolarLine } from '../../components/PolarRun'
 import { t, tr } from '../../i18n'
 import type { PanelCtx } from '../../shell/types'
 import { recoveryFor, recoveryHeadline, recoveryOf } from '../plan/recovery'
@@ -73,6 +74,7 @@ export function RunState({ c }: { c: PanelCtx }) {
   return (
     <div className="runstate" data-testid="ds-run">
       {!c.phone && <span className={`runbar-badge ${badge} run-badge`} data-testid="run-badge">{t(`runbar.state_${badge}`)}</span>}
+      {status?.polar && <PolarLine status={status} />}
       {recovery ? <RunRecovery r={recovery} serverMs={status?.server_time_unix_ms} phone={!!c.phone} resume={!!c.phone} /> : !c.phone && <p className="ds-run-text" role="status">{sentence}</p>}
       {ready && plans.doc && (
         <>

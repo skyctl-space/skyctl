@@ -34,7 +34,7 @@ const msg = (spec: Partial<PanelSpec>, s: Status | null) => {
 const kindRow = (k: Kind, line: RowDef['line']): RowDef => ({ id: k.id, group: 'devices', title: `deepsky.devices.${k.id}`, line, connected: (s) => k.name(s) !== null })
 
 /** Polar alignment keeps no result in the status: the row says only whether it can start (the mount, the camera and the solver). */
-export const polarState = (s: Status): TaskState => s.mount && s.camera && s.solver?.ready ? { tone: 'ok', key: 'deepsky.equipment.state_ready' } : { tone: 'off', key: 'deepsky.equipment.state_not_ready' }
+export const polarState = (s: Status): TaskState => s.polar ? { tone: s.polar.state === 'failed' ? 'bad' : s.polar.state === 'stopped' ? 'warn' : s.polar.state === 'done' ? 'ok' : 'rec', key: s.polar.state === 'failed' ? 'deepsky.equipment.state_failed' : s.polar.state === 'stopped' ? 'deepsky.equipment.state_stopped' : s.polar.state === 'done' ? 'deepsky.equipment.state_ready' : 'deepsky.equipment.state_running' } : s.mount && s.camera && s.solver?.ready ? { tone: 'ok', key: 'deepsky.equipment.state_ready' } : { tone: 'off', key: 'deepsky.equipment.state_not_ready' }
 /** Autofocus: from `star_focus` (the last run since the box started) and the focuser. */
 export const autofocusState = (s: Status, now: Date = new Date()): TaskState => {
   const f = s.star_focus

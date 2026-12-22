@@ -345,6 +345,10 @@ impl Mount for SimMount {
 
     fn slewing_speed_supported(&self, _speed: RadPerSec) -> bool { true }
 
+    /// Only while a simulated polar axis is on (`PUT /api/debug/sim-polar`, the test hook of the polar alignment run): the run turns the axis at a slow speed
+    /// the driver must name, and a mount that names none is refused. Everywhere else the simulator states none, as before.
+    fn slew_speeds(&self) -> Vec<f64> { if sim_polar().is_some() { vec![1.0, 8.0, 60.0, 256.0, 720.0] } else { Vec::new() } }
+
     fn stop(&mut self) -> Result<()> {
         if self.parked_from.is_some_and(|t| std::time::Instant::now() < t) { self.parked_from = None; } // a park under way is given up
         self.advance();
