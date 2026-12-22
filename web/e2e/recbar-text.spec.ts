@@ -52,8 +52,7 @@ for (const [w, h, project] of sizes) {
       await notCut(page)
       // the full sentence is behind a tap (touch has no hover) and is in the title too
       await expect(page.getByTestId('rec-lines')).toHaveAttribute('title', /ends about .*then the mount goes home/)
-      // dispatched: on a tablet held upright, with no picture yet, the vitals cells lie over the bar's top and take a real tap (seen while writing this test)
-      await page.getByTestId('rec-lines').dispatchEvent('click')
+      await page.getByTestId('rec-lines').click()
       await expect(page.getByTestId('rec-full')).toContainText('stacking, about 15 s left')
       await expect(page.getByTestId('rec-full')).toContainText('then the mount goes home')
       await notCut(page)
