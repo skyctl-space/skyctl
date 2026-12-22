@@ -43,9 +43,9 @@ test('Use as target makes Plan 1 on first use, looking at another object changes
   expect(req.postDataJSON()).toEqual({ object_id: a, mode: 'add' })
   await expect(page.getByTestId('plan-ack')).toContainText('Alpha Field is now the target of Plan 1')
   expect((await activePlan(page)).form.targets.map((t: { object: { id: string } }) => t.object.id)).toEqual([a])
-  // already the target: greyed with its reason
-  await expect(page.getByTestId('plan-use-target')).toBeDisabled()
-  await expect(page.getByTestId('plan-actions')).toContainText('Alpha Field is already the target.')
+  // it is in the plan now: the card shows its place in the plan instead of the two buttons, and the line with Undo stays
+  await expect(page.getByTestId('plan-card')).toHaveAttribute('data-in-plan', '')
+  await expect(page.getByTestId('plan-use-target')).toHaveCount(0)
 
   // looking at another object changes nothing
   await sheet(page, b)
