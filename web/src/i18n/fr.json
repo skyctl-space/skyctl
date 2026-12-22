@@ -1824,6 +1824,8 @@
   "profile.deep_sky.blurb": "Objets faibles sous un ciel noir : les outils du Soleil restent éteints (pas de suivi solaire, pas de conseil de flats du Soleil), le suivi suit les étoiles et les poses sont longues. La protection qui éloigne le télescope du Soleil reste active quel que soit le profil.",
   "profile.offer_deep_sky": "Ce boîtier est prévu pour le ciel profond mais son profil suppose encore le Soleil (suivi solaire, flats du Soleil, poses courtes).",
   "profile.offer_switch": "Passer à Ciel profond",
+  "profile.offer_deep_sky_screen": "Ce boîtier affiche encore l'écran solaire et planétaire.",
+  "profile.offer_deep_sky_screen_switch": "Passer à l'écran de ciel profond",
   "profile.pixels_at_full_scale_reduce": "Pixels à pleine échelle : réduisez l'exposition ou le gain",
   "profile.planet.blurb": "Une planète : un petit disque brillant sur un ciel sombre. Les outils du Soleil sont désactivés. Le profil ne change pas la vitesse de suivi de la monture : Visée propose la vitesse stellaire.",
   "profile.planet.label": "Planète",

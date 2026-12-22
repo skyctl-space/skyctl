@@ -4,6 +4,8 @@ SkyCtl began as a solar imaging server, so most of its words and tools assume th
 
 On a deep-sky box, choose it in **Equipment**, in the **Camera** row's Inspector (*What are you imaging?*): a box still on a Sun profile says so there and offers **Switch to Deep sky** in one tap. SkyCtl never switches the profile by itself, and your own choice is never overwritten. On the solar screen choose it in the **Imaging** row at the top of the **Setup** group of the **Camera** tab (*What are you imaging?*, one compact list; **What is this?** shows the longer sentence). The profile never changes the mount's tracking rate: on **Aim**, when the profile's natural rate (Lunar for the Moon, Star for planets) differs from the mount's, one tap offers to switch it. Choosing a rate there changes the rate only: tracking stays on or off as it was.
 
+On the solar screen of a box that offers the deep-sky screens, choosing **Deep sky** shows a line under the profile: the box still shows the solar screen, with **Switch to the deep-sky screen** (the box's *Mode* in Settings, Box). It never switches by itself.
+
 | Profile | For | What changes |
 |---|---|---|
 | **Sun, H-alpha** (default) | the Sun through an H-alpha telescope | nothing: the application as it was |

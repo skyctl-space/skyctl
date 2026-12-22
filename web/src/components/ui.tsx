@@ -20,6 +20,17 @@ export function usePopover() {
 }
 
 /** Runs an async action, reporting failures inline. */
+/** While a device list came back empty, look again every few seconds (a camera plugged in after the page opened). Only while the page is shown. */
+export function useAgainWhileEmpty(empty: boolean, look: () => void) {
+  const latest = useRef(look)
+  latest.current = look
+  useEffect(() => {
+    if (!empty) return
+    const timer = window.setInterval(() => { if (!document.hidden) latest.current() }, 4000)
+    return () => window.clearInterval(timer)
+  }, [empty])
+}
+
 export function useAction() {
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)

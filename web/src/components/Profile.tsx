@@ -11,6 +11,19 @@ export function Why({ id, text, subject }: { id: string; text: string | null; /*
   return text ? <div className="gate-why hint-text" id={id} role="note">{subject ? <>{rich('profile.subject_is_off', { subject })}{' '}</> : null}{text}</div> : null
 }
 
+/** The profile says Deep sky and the box still opens the solar screen (two switches for one intent): the box's mode is offered in one tap, never changed by itself. */
+function DeepSkyScreenOffer({ recording }: { recording: boolean }) {
+  const { err, busy, run } = useAction()
+  return (
+    <div className="hint-text" data-testid="deepsky-screen-offer" role="note">
+      {t('profile.offer_deep_sky_screen')}{' '}
+      <button type="button" className="quiet" data-testid="deepsky-screen-switch" disabled={busy || recording} aria-describedby={recording ? 'why-deepsky-screen' : undefined} onClick={() => { void run(() => api('PUT', '/box', { mode: 'deepsky' })) }}>{t('profile.offer_deep_sky_screen_switch')}</button>
+      {recording && <div className="gate-why" id="why-deepsky-screen">{t('settings.box_recording')}</div>}
+      <ErrorLine error={err} />
+    </div>
+  )
+}
+
 /**
  * What is being imaged. Without a camera it is the first thing on the tab: one row (the choice), one line of what it means, the long sentence on request.
  * With a camera it is the FIRST ROW of the Camera tab's Setup group (decision 5 of the 2026-12-18 review): a closed section whose summary names the choice,
@@ -32,6 +45,7 @@ export function ProfilePicker({ status, helper = false }: { status: Status | nul
       </div>
       {helper && <PlanetHelperWhy status={status} />}
       <p className="profile-short">{cur?.short}{setupLine(status) && !status?.camera ? <> · <span aria-label={t('profile.optical_setup_in_use_status', { status: setupLine(status) })}>{t('profile.in_use_status', { status: setupLine(status) })}</span></> : null}</p>
+      {p === 'deep_sky' && !!status?.deepsky && status.box?.mode === 'solar' && <DeepSkyScreenOffer recording={status.capture.state !== 'idle'} />}
       {what && (
         <p className="hint-text" id="profile-what">{t('profile.blurb_the_words_and_the', { blurb: cur?.blurb })}</p>
       )}
