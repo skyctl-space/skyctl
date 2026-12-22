@@ -6080,8 +6080,8 @@
   "runbar.unsafe_engine_stalled": "Le boîtier ne répond plus aux appareils depuis {seconds} s. Vérifiez les câbles et l'alimentation.",
   "runbar.unsafe_mount_fault": "La monture n'a pas fait ce qu'on lui demandait. Rien ne bouge tant que vous ne l'avez pas vérifiée.",
   "runbar.unsafe_camera_stalled": "La caméra est bloquée dans son pilote ({seconds} s). L'exécution vous attend.",
-  "runbar.unguided_lost": "Étoiles guides perdues il y a {seconds} s : les images sont prises sans guidage jusqu'à ce qu'elles soient retrouvées.",
-  "runbar.unguided_waiting_camera": "La caméra de guidage a décroché il y a {seconds} s : les images sont prises sans guidage jusqu'à son retour.",
+  "runbar.unguided_lost": "Étoiles guides perdues il y a {seconds} s : les images sont prises sans guidage jusqu'à ce qu'elles soient retrouvées.",
+  "runbar.unguided_waiting_camera": "La caméra de guidage a décroché il y a {seconds} s : les images sont prises sans guidage jusqu'à son retour.",
   "runbar.paused_until": "En pause jusqu'à {time}",
   "seq.night.row_done": "{done} sur {count} prises"
 }
