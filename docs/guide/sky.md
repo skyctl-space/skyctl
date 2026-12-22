@@ -60,6 +60,10 @@ The map follows the app's theme; in the **red** theme it is the map's own strict
 
 *Tried on the simulators only; not on a phone or tablet in the field.*
 
+## Star density
+
+The map shows only the bright stars when the view is wide (the whole Milky Way) and adds fainter ones as you zoom in, so a wide view stays calm and the constellations stand out. The faintest star drawn follows the width of the view: about magnitude 4.3 at the widest, 4.9 at 90 degrees, 6.6 at 20 degrees and the faintest the data has from about 1 degree. Names of stars follow the same rule, so a wide view carries only the names of the brightest ones. **Settings, Sky, Star density** has **Fewer**, **Standard** (the default) and **More**, which move the limit one magnitude down or up at every zoom. It is a setting of this phone or computer, not of the box; slow mode (below) sets its own limit while it is on.
+
 ## Slow mode
 
 On a page whose address starts with `http://` (not `https://`) and is not the computer's own, **Safari** runs the map's engine without its fast mode (Apple says this is intended), and the map can be about twenty times slower to draw. The map then notices it by itself: when it starts it times a short loop (it never looks at which browser you use), and when the loop is that slow a small note appears on the map, **Slow mode: this page is not secure, so Safari runs the map without its fast engine**, with **How to speed it up** and a close button (the mode stays on for the visit). In slow mode the map draws fewer things: the names of stars, objects, constellations and the moons of planets are off and only stars down to magnitude 6.5 are drawn. A layer you switch on yourself in **Layers** stays on.

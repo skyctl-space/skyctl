@@ -1,21 +1,21 @@
 {
  "_comment": "The skyview component (code archive only: wasm, JS glue, sky-view.js, sky-view.d.ts, the font, the licence texts) the page loads (docs/project/skyview-integration-plan-2026-12-16.md, milestone I5). The data pack is pinned separately in vendor/sky-pack-manifest.json. Written by scripts/update-skyview-pin.sh from the release's skyview-artifact.json; scripts/fetch-skyview.sh downloads the archive, checks it and every file against this list and prints vendor/.cache/skyview/<version>/; the package stages the files in /opt/skyctl/sky/skyview/<version>/ and the server serves them at /sky/skyview/<version>/. A change of this file is a pin bump: a pull request that names the skyview commit.",
  "released": true,
- "version": "0.1.0-beta.5",
- "commit": "be0fd1e6e12a436b3ce7847ac3798c30f0b631de",
+ "version": "0.1.0-beta.6",
+ "commit": "a7c18f89ab06cf268cf2b1e1b57e1bd3ff2356de",
  "repo": "skyctl-space/skyview",
- "base_url": "https://github.com/skyctl-space/skyview/releases/download/v0.1.0-beta.5",
+ "base_url": "https://github.com/skyctl-space/skyview/releases/download/v0.1.0-beta.6",
  "licence": "MIT",
  "artifact": {
   "path": "skyview-artifact.json",
   "bytes": 6062,
-  "sha256": "c114f7da385d3a0863ef79bc86986797ed590f86970df6ece990995ab9ac2f29"
+  "sha256": "a4459bc347c38cd105557971d61b9ce72773bcaa124a07c02f0100a1cd8a72dd"
  },
  "archive": {
-  "path": "skyview-0.1.0-beta.5.tgz",
-  "top_dir": "skyview-0.1.0-beta.5",
-  "bytes": 558905,
-  "sha256": "8742e620b3e9e04263903705443a86d2ea4a3cdbd9d95d2ceec3a69b17b92b31"
+  "path": "skyview-0.1.0-beta.6.tgz",
+  "top_dir": "skyview-0.1.0-beta.6",
+  "bytes": 561076,
+  "sha256": "be73cf734cc65679bd2b0089c6e85fccd29b2ba7f3e8dcd5ab3f203984fe286b"
  },
  "files": [
   {
@@ -50,8 +50,8 @@
   },
   {
    "path": "sky-view.d.ts",
-   "bytes": 17627,
-   "sha256": "86dd8c7599f8f17caa19b06c62b028a3853db90f5138c0ca67a31d0f942bd97c",
+   "bytes": 17810,
+   "sha256": "5dc6d45515688448c7003315bb3e8586b8abbbf50d1035e4f4ed4877c9509568",
    "spdx": "MIT"
   },
   {
@@ -62,14 +62,14 @@
   },
   {
    "path": "skyview_wasm.js",
-   "bytes": 54746,
-   "sha256": "fb6f843b545d008b5b3d6ea96b3a481a75c61405b6abad261e17d3d1f5285b2c",
+   "bytes": 54894,
+   "sha256": "f8b4b3f8183a2655bc9849286e613f98def42e1bd82ad02193b8d45df3cc6201",
    "spdx": "MIT"
   },
   {
    "path": "skyview_wasm_bg.wasm",
-   "bytes": 661236,
-   "sha256": "96bf673cfda211b368fa2d15c0250d5b09b6792cbcb13dd78f25eaf0b6670408",
+   "bytes": 662679,
+   "sha256": "bbacd246e521f44856ab4f759b01375fbdd968238ede804bf5459be6aaf7e76c",
    "spdx": "MIT"
   }
  ]
