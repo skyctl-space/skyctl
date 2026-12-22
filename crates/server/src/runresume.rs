@@ -439,10 +439,9 @@ mod tests {
     async fn the_shutdown_ends_a_live_run_at_once_and_the_next_start_reads_it_as_cut() {
         let _turn = crate::engine::real_time_turn().await;
         let r = rig("shutdown").await;
-        let z = chrono::Local;
-        let at = crate::plannight::local_hhmm(&z, unix_now() + 600.0);
+        let (at, night) = crate::planrun::tests::start_at(600.0);
         let plan = make_plan(&r, plan_form(Some(&at)));
-        let (s, v) = call(&r.app, "POST", "/api/run", json!({ "plan_id": plan.id })).await;
+        let (s, v) = call(&r.app, "POST", "/api/run", json!({ "plan_id": plan.id, "night": night })).await;
         assert_eq!(s, axum::http::StatusCode::OK, "{v}");
         let run_id = v["run_id"].as_str().unwrap().to_string();
         until_state(&r, &["waiting"], 240).await;
