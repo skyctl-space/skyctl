@@ -250,7 +250,7 @@ test('the locks and Undo come from the box\'s status and survive a reload; the e
   await expect.poll(async () => (await activePlan(page)).form.targets[2].start?.rule ?? 'asap').toBe('asap')
 })
 
-test('a run that waits for Resume shows it in the Plan tab: it asks first and lists what will move; the carried-on line shows until another run starts', async ({ page }, info) => {
+test('a run that waits for Resume is said in the Plan tab, and the run bar has Resume: it asks first and lists what will move; the carried-on line shows until another run starts', async ({ page }, info) => {
   test.skip(info.project.name.includes('phone'), 'a phone only reads')
   const { plan } = await setup(page)
   overlay.plan_run = { ...(overlay.plan_run as object), state: 'waiting', waiting_for: 'resume', message: 'Waiting for you to resume', message_key: 'run.waiting_resume', message_params: {} }

@@ -5,7 +5,6 @@ import { useExposureProgress } from '../../components/LongExposure'
 import { endsText, ErrorLine, useAction } from '../../components/ui'
 import { t, tr } from '../../i18n'
 import type { PanelCtx } from '../../shell/types'
-import { PlanStart } from '../plan/PlanStart'
 import { recoveryFor, recoveryHeadline, recoveryOf } from '../plan/recovery'
 import { RunRecovery } from './RunRecovery'
 import { activeRun, endedRun, runHeadline, stopPlanRun, useRunSync, waitingLine } from '../plan/run'
@@ -13,8 +12,8 @@ import { useStart } from './model'
 import { exposureOf, span } from './store'
 import { motionNow } from '../motion'
 
-/** The one line that says what runs (the panel's headline and the foot bar's). */
-function runSentence(status: PanelCtx['status'], progress: ReturnType<typeof useExposureProgress>): string {
+/** The one line that says what runs (the panel's headline and the run bar's). */
+export function runSentence(status: PanelCtx['status'], progress: ReturnType<typeof useExposureProgress>): string {
   const cap = status?.capture
   const fp = status?.filter_plan?.phase === 'running' ? status.filter_plan : null
   const paused = !!cap?.paused
@@ -32,40 +31,10 @@ function runSentence(status: PanelCtx['status'], progress: ReturnType<typeof use
   return t('deepsky.idle')
 }
 
-/** The foot bar of Map only (shell.md): the headline and the two rescue buttons that never wait, Stop motion (never asks) and Pause run (asks when it would cut an exposure off). */
-export function RunFoot({ c }: { c: PanelCtx }) {
-  const status = c.status
-  const cap = status?.capture
-  const act = useAction()
-  const progress = useExposureProgress(status)
-  const [asking, setAsking] = useState(false)
-  useAskTimeout(asking ? 'pause' : null, () => setAsking(false))
-  const fp = status?.filter_plan?.phase === 'running' ? status.filter_plan : null
-  const paused = !!cap?.paused
-  const exp = exposureOf(status)
-  const pausable = !fp && (paused || (!!cap && cap.state === 'sequence' && !cap.stopping))
-  const pause = () => { setAsking(false); void act.run(() => api('POST', paused ? '/capture/resume' : '/capture/pause')) }
-  const spoils = !paused && !!exp && exp.value >= 10e6
-  return (
-    <>
-      <p className="ds-run-text ws-foot-text" role="status" data-testid="ds-foot-text">{runSentence(status, progress)}</p>
-      {asking ? (
-        <div className="btnrow" role="alertdialog" aria-label={t('deepsky.pause_ask')}>
-          <button type="button" autoFocus onClick={() => setAsking(false)}>{t('statusstrip.keep_recording')}</button>
-          <button type="button" className="danger" onClick={pause}>{t('deepsky.pause_run')}</button>
-        </div>
-      ) : (
-        <>
-          <button type="button" className={motionNow(status) ? 'rescue stop' : 'rescue'} data-testid="ds-foot-stop-motion" onClick={() => { void act.run(() => api('POST', '/mount/stop')) }}>{t('deepsky.stop_motion')}</button>
-          <button type="button" className="rescue" data-testid="ds-foot-pause" disabled={!pausable} onClick={() => (spoils ? setAsking(true) : pause())}>{t(paused ? 'deepsky.resume_run' : 'deepsky.pause_run')}</button>
-        </>
-      )}
-      <ErrorLine error={act.err} />
-    </>
-  )
-}
-
-/** What runs now and the rescue actions. Start, Pause and Abort act on the run of the Target form; Park, Skip and Refocus are not drawn until their engine exists. */
+/**
+ * What runs now, as a report (cohesion review K2). Where a screen has the run bar the buttons are there, not here (Start the plan, Pause, Resume, Abort, Stop motion);
+ * the phone has no bar, so its card keeps Pause, Abort and Stop motion. The hand run's Start stays here for now. Park, Skip and Refocus are not drawn until their engine exists.
+ */
 export function RunState({ c }: { c: PanelCtx }) {
   const status = c.status
   const cap = status?.capture
@@ -95,7 +64,7 @@ export function RunState({ c }: { c: PanelCtx }) {
 
   return (
     <div className="runstate" data-testid="ds-run">
-      {recovery ? <RunRecovery r={recovery} serverMs={status?.server_time_unix_ms} phone={!!c.phone} /> : <p className="ds-run-text" role="status">{sentence}</p>}
+      {recovery ? <RunRecovery r={recovery} serverMs={status?.server_time_unix_ms} phone={!!c.phone} resume={!!c.phone} /> : <p className="ds-run-text" role="status">{sentence}</p>}
       {planRun && (
         <div className="plan-run-state" data-testid="plan-run" data-state={planRun.state}>
           <p className="hint-text" data-testid="plan-run-target">{t('plan.run.target_of', { n: planRun.target_index, total: planRun.targets_total, target: planRun.target_name ?? '' })}</p>
@@ -112,7 +81,6 @@ export function RunState({ c }: { c: PanelCtx }) {
       )}
       {status?.filter_plan?.flip?.phase === 'not_armed' && <p className="hint-text" role="status" data-testid="ds-flip-not-armed">{t('deepsky.flip_not_armed')}</p>}
       {status?.filter_plan?.dither && <p className="hint-text" role="status" data-testid="ds-dither-state">{tr(status.filter_plan.dither.message_key, status.filter_plan.dither.message_params, status.filter_plan.dither.message)}</p>}
-      <PlanStart c={c} />
       {!c.phone && !running && !paused && (
         <>
           <p className="hint-text">{t('plan.run.by_hand')}</p>
@@ -121,23 +89,25 @@ export function RunState({ c }: { c: PanelCtx }) {
           {why && <p className="hint-text" id="ds-start-why" data-why="">{why}</p>}
         </>
       )}
-      {asking === 'abort' && status ? <StopAsk status={status} onKeep={() => setAsking(null)} onConfirm={stop} /> : asking === 'pause' ? (
-        <div className="tform-needs" role="alertdialog" aria-label={t('deepsky.pause_ask')}>
-          <p>{t('deepsky.pause_ask')}</p>
-          <div className="btnrow">
-            <button type="button" autoFocus onClick={() => setAsking(null)}>{t('statusstrip.keep_recording')}</button>
-            <button type="button" className="danger" onClick={pause}>{t('deepsky.pause_run')}</button>
+      {c.phone && <>
+        {asking === 'abort' && status ? <StopAsk status={status} onKeep={() => setAsking(null)} onConfirm={stop} /> : asking === 'pause' ? (
+          <div className="tform-needs" role="alertdialog" aria-label={t('deepsky.pause_ask')}>
+            <p>{t('deepsky.pause_ask')}</p>
+            <div className="btnrow">
+              <button type="button" autoFocus onClick={() => setAsking(null)}>{t('statusstrip.keep_recording')}</button>
+              <button type="button" className="danger" onClick={pause}>{t('deepsky.pause_run')}</button>
+            </div>
           </div>
-        </div>
-      ) : (
-        <div className="rescue-grid">
-          {/* never asks, never greyed */}
-          <button type="button" className={motionNow(status) ? 'rescue stop' : 'rescue'} data-testid="ds-stop-motion" onClick={() => { void act.run(() => api('POST', '/mount/stop')) }}>{t('deepsky.stop_motion')}</button>
-          <button type="button" className="rescue" data-testid="ds-pause" disabled={!pausable} onClick={() => (spoils ? setAsking('pause') : pause())}>{t(paused ? 'deepsky.resume_run' : 'deepsky.pause_run')}</button>
-          {/* Park, Skip and Refocus are not drawn until their engine exists (owner's decision of 2026-12-21) */}
-          {all && <button type="button" className={running || paused ? 'rescue stop' : 'rescue why-in'} data-testid="ds-abort" disabled={!running && !paused} onClick={() => (status && stopAsks(status) && !paused ? setAsking('abort') : stop())}>{t('deepsky.abort')}{!running && !paused && <small>{t('deepsky.abort_idle')}</small>}</button>}
-        </div>
-      )}
+        ) : (
+          <div className="rescue-grid">
+            {/* never asks, never greyed */}
+            <button type="button" className={motionNow(status) ? 'rescue stop' : 'rescue'} data-testid="ds-stop-motion" onClick={() => { void act.run(() => api('POST', '/mount/stop')) }}>{t('deepsky.stop_motion')}</button>
+            <button type="button" className="rescue" data-testid="ds-pause" disabled={!pausable} onClick={() => (spoils ? setAsking('pause') : pause())}>{t(paused ? 'deepsky.resume_run' : 'deepsky.pause_run')}</button>
+            {/* Park, Skip and Refocus are not drawn until their engine exists (owner's decision of 2026-12-21) */}
+            {all && <button type="button" className={running || paused ? 'rescue stop' : 'rescue why-in'} data-testid="ds-abort" disabled={!running && !paused} onClick={() => (status && stopAsks(status) && !paused ? setAsking('abort') : stop())}>{t('deepsky.abort')}{!running && !paused && <small>{t('deepsky.abort_idle')}</small>}</button>}
+          </div>
+        )}
+      </>}
       <ErrorLine error={act.err || startErr} />
     </div>
   )

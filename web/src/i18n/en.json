@@ -5839,5 +5839,16 @@
   "deepsky.focus_keep_note": "The focuser is already at the answer. Keeping it only remembers the position for the optical setup, to go back to.",
   "deepsky.focus_daytime": "The Sun is {altitude}° above the horizon: stars are hard to find now, so an autofocus will probably find none. It still runs if you start it.",
   "statusbar.session_ready_night": "Ready",
-  "shell.dest_empty": "Nothing to show here yet."
+  "shell.dest_empty": "Nothing to show here yet.",
+  "runbar.label": "The run",
+  "runbar.state_ready": "Ready",
+  "runbar.state_cannot": "Cannot start",
+  "runbar.state_waiting": "Waiting",
+  "runbar.state_running": "Running",
+  "runbar.state_paused": "Paused",
+  "runbar.state_needs": "Needs you",
+  "runbar.state_ended": "Ended",
+  "runbar.state_failed": "Failed",
+  "runbar.more": "More run actions",
+  "runbar.more_short": "More"
 }

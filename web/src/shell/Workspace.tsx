@@ -3,7 +3,7 @@ import { Term } from '../components/Term'
 import { useRef, useState } from 'react'
 import { t } from '../i18n'
 import { PanelBody, PanelMenu, summaryOf, type MenuItem } from './PanelFrame'
-import { mapOnlyFoot, panelById, toolbarFor, toolbarSlotFor } from './registry'
+import { mapOnlyFoot, panelById, runBarSlot, toolbarFor, toolbarSlotFor } from './registry'
 import { resolve, rightRange, type LayoutApi, type Placed } from './layout'
 import type { PanelCtx, PlaceId, Region } from './types'
 
@@ -113,6 +113,7 @@ export function Workspace({ place, ctx, layout }: { place: PlaceId; ctx: Ctx; la
   const px = dragW ?? (saved !== undefined ? clampW(saved) : basis || undefined)
   const dragStart = useRef<{ x: number; w: number } | null>(null)
   const footSpec = footId ? panelById(footId) : undefined
+  const RunBar = runBarSlot()
   return (
     <div className="ws">
       {(tools.length > 0 || Slot) && (
@@ -146,6 +147,7 @@ export function Workspace({ place, ctx, layout }: { place: PlaceId; ctx: Ctx; la
       {mapOnly && footSpec?.foot && (
         <div className="ws-foot" data-testid="ws-foot" data-panel-foot={footSpec.id} role="region" aria-label={t(footSpec.title)}>{footSpec.foot({ ...ctx, region: 'right', workspace: place === 'fleet' ? undefined : place })}</div>
       )}
+      {RunBar && ctx.size !== 'phone' && place !== 'fleet' && <RunBar c={{ ...ctx, region: 'main', workspace: place }} />}
     </div>
   )
 }

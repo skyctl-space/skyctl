@@ -5911,5 +5911,16 @@
   "deepsky.focus_keep_note": "Le focuseur est déjà sur la réponse. Garder ne fait que mémoriser la position pour la configuration optique, afin d’y revenir.",
   "deepsky.focus_daytime": "Le Soleil est à {altitude}° au-dessus de l’horizon : les étoiles sont difficiles à trouver, un autofocus n’en trouvera donc probablement aucune. Il se lance quand même si vous le démarrez.",
   "statusbar.session_ready_night": "Prêt",
-  "shell.dest_empty": "Rien à afficher pour l’instant."
+  "shell.dest_empty": "Rien à afficher pour l’instant.",
+  "runbar.label": "L’exécution",
+  "runbar.state_ready": "Prêt",
+  "runbar.state_cannot": "Ne peut pas démarrer",
+  "runbar.state_waiting": "En attente",
+  "runbar.state_running": "En cours",
+  "runbar.state_paused": "En pause",
+  "runbar.state_needs": "Vous attend",
+  "runbar.state_ended": "Terminée",
+  "runbar.state_failed": "Échouée",
+  "runbar.more": "Autres actions de l’exécution",
+  "runbar.more_short": "Plus"
 }

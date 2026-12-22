@@ -5911,5 +5911,16 @@
   "deepsky.focus_keep_note": "El enfocador ya está en la respuesta. Guardar solo recuerda la posición para la configuración óptica, para volver a ella.",
   "deepsky.focus_daytime": "El Sol está a {altitude}° sobre el horizonte: ahora es difícil encontrar estrellas, así que un autoenfoque probablemente no encontrará ninguna. Se ejecuta igualmente si lo inicias.",
   "statusbar.session_ready_night": "Listo",
-  "shell.dest_empty": "Nada que mostrar todavía."
+  "shell.dest_empty": "Nada que mostrar todavía.",
+  "runbar.label": "La ejecución",
+  "runbar.state_ready": "Listo",
+  "runbar.state_cannot": "No puede empezar",
+  "runbar.state_waiting": "Esperando",
+  "runbar.state_running": "En marcha",
+  "runbar.state_paused": "En pausa",
+  "runbar.state_needs": "Te necesita",
+  "runbar.state_ended": "Terminada",
+  "runbar.state_failed": "Fallida",
+  "runbar.more": "Más acciones de la ejecución",
+  "runbar.more_short": "Más"
 }
