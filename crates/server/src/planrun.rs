@@ -1039,6 +1039,16 @@ pub(crate) mod tests {
         call(&r.app, "GET", "/api/status", json!({})).await.1["plan_run"].clone()
     }
 
+    /// The plan's lock is let go a moment AFTER the run's state says it is over (the runner sets the state, then clears the lock): wait for it, never
+    /// assert it in the same breath as the state.
+    pub(crate) async fn until_unlocked(r: &Rig, plan_id: &str) {
+        let t0 = Instant::now();
+        while let Some(run) = r.st.opts.plans.running_run(plan_id) {
+            assert!(t0.elapsed().as_secs_f64() < 30.0 * crate::engine::test_slack(), "the plan stays locked by {run}");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    }
+
     pub(crate) async fn until_state(r: &Rig, want: &[&str], secs: u64) -> Value {
         let t0 = Instant::now();
         loop {
@@ -1084,7 +1094,7 @@ pub(crate) mod tests {
         assert_eq!((status["run_recovery"]["headline_key"].as_str(), status["run_recovery"]["phase"].as_str()), (Some("run.recovery.mount_fault"), Some("waiting_for_resume")), "{status}");
         let will_move: Vec<&str> = status["run_recovery"]["will_move"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
         assert_eq!(will_move, ["mount_must_move", "end_park_not_done"]);
-        assert!(r.st.opts.plans.running_run(&plan.id).is_none(), "the plan is free to be looked at");
+        until_unlocked(&r, &plan.id).await; // the plan is free to be looked at
         assert_eq!(r.h.status_now().mount.map(|m| m.tracking), Some(false), "tracking is off: the one stop of the End");
         // the journal: the fault, the End's decision (the park skipped), the wait with what was not done; the run is still the active one
         let store = RunStore::in_state_dir(&r.dir.join("state"));
@@ -1242,7 +1252,7 @@ pub(crate) mod tests {
         let last = until_state(&r, &["done", "ended", "stopped", "failed"], 240).await;
         assert_eq!(last["state"], "done", "{last}");
         assert_eq!(last["target_index"], 2, "{last}");
-        assert!(r.st.opts.plans.running_run(&plan.id).is_none(), "the lock is cleared");
+        until_unlocked(&r, &plan.id).await; // the lock is cleared
         // the journal: both targets' frames under the plan's own node ids, every Go to closed, the run ended
         let store = RunStore::in_state_dir(&r.dir.join("state"));
         let j = read_journal(&store.journal_path(&run_id)).unwrap();
@@ -1292,7 +1302,7 @@ pub(crate) mod tests {
         assert_eq!(s, StatusCode::OK);
         let last = until_state(&r, &["stopped", "done", "failed", "ended"], 30).await;
         assert_eq!(last["state"], "stopped", "{last}");
-        assert!(r.st.opts.plans.running_run(&plan.id).is_none());
+        until_unlocked(&r, &plan.id).await;
         let j = read_journal(&RunStore::in_state_dir(&r.dir.join("state")).journal_path(&run_id)).unwrap();
         assert_eq!(j.entries.last().map(|e| e.k.as_str()), Some("stopped_by_user"));
         // the second target never got a Go to

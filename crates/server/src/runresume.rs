@@ -321,7 +321,7 @@ mod tests {
         let n1 = format!("{}.{}.expose", plan.form.targets[0].id, plan.form.targets[0].blocks[0].id);
         assert_eq!(state.frames.get(&n1).map(|m| m.values().sum::<u32>()), Some(2), "the first target was not taken again");
         assert_eq!(state.status, "ended");
-        assert!(r.st.opts.plans.running_run(&plan.id).is_none());
+        crate::planrun::tests::until_unlocked(&r, &plan.id).await;
         let _ = std::fs::remove_dir_all(&r.dir);
     }
 
@@ -335,7 +335,7 @@ mod tests {
         r.h.call(crate::engine::Command::MountHome { switched_on_at_home: true }).await.ok();
         let t0 = Instant::now();
         while !r.h.status_now().mount.as_ref().is_some_and(|m| m.at_home == Some(true)) {
-            assert!(t0.elapsed().as_secs() < 60, "the mount never went home");
+            assert!(t0.elapsed().as_secs_f64() < 60.0 * crate::engine::test_slack(), "the mount never went home");
             tokio::time::sleep(Duration::from_millis(200)).await;
         }
         let (store, run_id, rec) = cut(&r, &plan, 2, 0, "wait_for_me", None);
@@ -390,7 +390,7 @@ mod tests {
         r.h.call(crate::engine::Command::MountHome { switched_on_at_home: true }).await.ok();
         let t0 = Instant::now();
         while !r.h.status_now().mount.as_ref().is_some_and(|m| m.at_home == Some(true)) {
-            assert!(t0.elapsed().as_secs() < 60, "the mount never went home");
+            assert!(t0.elapsed().as_secs_f64() < 60.0 * crate::engine::test_slack(), "the mount never went home");
             tokio::time::sleep(Duration::from_millis(200)).await;
         }
         let (store, run_id, _rec) = cut(&r, &plan, 1, 0, "go_back_to_the_plan", None);
@@ -411,10 +411,10 @@ mod tests {
             if s == axum::http::StatusCode::OK {
                 break;
             }
-            assert!(t1.elapsed().as_secs() < 10, "{s} {v}");
+            assert!(t1.elapsed().as_secs_f64() < 10.0 * crate::engine::test_slack(), "{s} {v}");
             tokio::time::sleep(Duration::from_millis(200)).await;
         }
-        assert_eq!(tokio::time::timeout(Duration::from_secs(10), h).await.expect("the chain ends").unwrap(), Ok(()));
+        assert_eq!(tokio::time::timeout(Duration::from_secs_f64(10.0 * crate::engine::test_slack()), h).await.expect("the chain ends").unwrap(), Ok(()));
         assert!(kinds(&store, &run_id).contains(&"preauth_cancelled".to_string()));
         assert!(!kinds(&store, &run_id).contains(&"resumed".to_string()));
         let _ = std::fs::remove_dir_all(&r.dir);
