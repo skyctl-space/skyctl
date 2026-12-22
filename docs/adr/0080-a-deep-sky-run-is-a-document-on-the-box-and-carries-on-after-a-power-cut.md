@@ -1,6 +1,6 @@
 # 0080. A deep-sky run is a document on the box's disk and carries on after a power cut
 
-- Status: Accepted (built: the run document, journal, replay, resume and recovery are on main; not yet on a real night)
+- Status: Accepted (built: the run document, journal, replay, resume and recovery are on main; not yet on a real night; the design list is to be checked against the code)
 - Date: 2026-12-20 (the owner's answers to the design's questions, same day)
 - Refines: [0034](0034-persistent-sequences.md) (for deep sky), [0057](0057-the-box-never-depends-on-a-connected-client.md), [0030](0030-confirm-our-own-stops-never-interfere.md) (what is "ours" across a restart)
 - Design: [docs/project/deep-sky/persistent-run.md](../project/deep-sky/persistent-run.md); tests: [persistent-run-testing.md](../project/deep-sky/persistent-run-testing.md)

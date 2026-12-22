@@ -1,7 +1,7 @@
 # 16. Optional HTTPS (private CA) and password (HTTPS removed 2026-12-14)
 
 Date: 2026-11-21
-Status: Accepted (the private-certificate HTTPS was removed 2026-12-14; the password is refined by [0064](0064-sessions-and-an-argon2id-password-replace-http-basic.md); trusted HTTPS is now [0085](0085-a-secure-address-a-trusted-https-name-for-the-box-through-a-project-run-dns-relay.md))
+Status: Accepted, partly superseded: the private-CA HTTPS part is gone; the password part is refined by [0064](0064-sessions-and-an-argon2id-password-replace-http-basic.md); trusted HTTPS is [0085](0085-a-secure-address-a-trusted-https-name-for-the-box-through-a-project-run-dns-relay.md) (the private-certificate HTTPS was removed 2026-12-14; the password is refined by [0064](0064-sessions-and-an-argon2id-password-replace-http-basic.md); trusted HTTPS is now [0085](0085-a-secure-address-a-trusted-https-name-for-the-box-through-a-project-run-dns-relay.md))
 
 ## Context
 

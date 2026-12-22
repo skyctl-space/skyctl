@@ -1,6 +1,6 @@
 # 0082. A run from a plan moves the mount on its own record
 
-- Status: Accepted (design only: this record changes no code; the owner decided on 2026-12-20, question 1 of the Plan design)
+- Status: Accepted (built, simulators only: `/api/run`, resume, `runresume.rs`, `planrun.rs`; the owner decided on 2026-12-20, question 1 of the Plan design)
 - Date: 2026-12-20
 - Amends: [0070](0070-go-to-a-coordinate-the-server-is-the-authority.md) rule R5 (the second sentence only; the rest of R5 and R1 to R4, R6, R7 stand)
 - Related: [0057](0057-the-box-never-depends-on-a-connected-client.md), [0080](0080-a-deep-sky-run-is-a-document-on-the-box-and-carries-on-after-a-power-cut.md), [0030](0030-confirm-our-own-stops-never-interfere.md)

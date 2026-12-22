@@ -1,6 +1,6 @@
 # SkyCtl Secure address relay
 
-The small service behind the Secure address ([ADR 0085](../docs/adr/0085-a-secure-address-a-trusted-https-name-for-the-box-through-a-project-run-dns-relay.md), design in [secure-address.md](../docs/project/secure-address.md), slice H1). A box registers, then publishes its **private** address as `<id>.<box-zone>` and puts the `_acme-challenge` TXT value for its Let's Encrypt DNS-01 order. That is all it does. **Nothing here is deployed**, and nothing in the tests calls a real service.
+The small service behind the Secure address ([ADR 0085](../docs/adr/0085-a-secure-address-a-trusted-https-name-for-the-box-through-a-project-run-dns-relay.md), design in [secure-address.md](../docs/project/secure-address.md), slice H1). A box registers, then publishes its **private** address as `<id>.<box-zone>` and puts the `_acme-challenge` TXT value for its Let's Encrypt DNS-01 order. That is all it does. **The worker is deployed** (2026-12-22); the run with a real certificate is not yet verified, and nothing in the tests calls a real service.
 
 It is a separate package: not in the web build, not in the cargo workspace. CI: `.github/workflows/relay.yml`, only when `relay/**` changes.
 
@@ -54,9 +54,9 @@ Develop: `cd relay && npm ci && npm run check` (type-check and the tests).
 - Does **not** hold: any private key (the box's TLS key and signing key stay on the box), a password, a site, a coordinate or any traffic. It never sees the certificate.
 - Cloudflare itself (the platform) has its own request logs and dashboards; the project cannot switch those off. The `workers_dev` hostname is disabled, and observability stays off in `wrangler.toml`.
 
-## Deployment (for the owner; nothing is done yet)
+## Deployment (for the owner; the worker was deployed 2026-12-22, kept for a redeploy)
 
-Nothing below has been run. Values in angle brackets are yours; no secret goes in the repository.
+The steps below were run for the live relay; the run with a real certificate is not yet verified. Values in angle brackets are yours; no secret goes in the repository.
 
 1. Domain: register `skyctl.link` at Cloudflare (the registrar and the DNS are then the same account; no Namecheap step, no NS records, `skyctl.space` is not involved). The domain is its own Cloudflare zone; note its zone id.
 2. Cloudflare: create an API token with only "Zone / DNS / Edit" on that one zone (`skyctl.link`).

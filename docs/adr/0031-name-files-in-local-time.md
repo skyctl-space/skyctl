@@ -1,6 +1,6 @@
 # 0031. Name files in local time
 
-- Status: Accepted (simulators and unit tests; not yet seen on the Pi)
+- Status: Accepted (simulators and unit tests)
 - Date: 2026-12-08
 - Supersedes: the naming part of [0009](0009-capture-formats-and-flats.md) (`<UTC date>/<kind>_<UTC time>`) and the UTC names in [0024](0024-file-layout-and-calibration-catalog.md)
 
