@@ -22,7 +22,10 @@ for (const lang of ['en', 'fr', 'es']) {
     await page.addInitScript((l) => localStorage.setItem('rf-lang', l), lang)
     await page.setViewportSize({ width: 1463, height: 812 })
     await page.goto('/#/plan')
+    // only the hash changed since the beforeEach: the language is read when the page loads
+    await page.reload()
     await expect(page.getByTestId('deepsky')).toBeVisible()
+    await expect(page.locator('html')).toHaveAttribute('lang', lang)
     await page.addStyleTag({ content: '.ds { font-family: Verdana, "DejaVu Sans", sans-serif !important }' })
     const rail = page.locator('.rail')
     const railBox = (await rail.boundingBox())!

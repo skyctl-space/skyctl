@@ -182,6 +182,22 @@ test('a box with no old setting makes no plan until Use as target', async ({ pag
 
 test('Solve shows a line, and Sync asks first and sends nothing until it is confirmed', async ({ page }) => {
   await planWithTarget(page, 'Alpha Field')
+  // the box keeps its last plate solve, and an earlier spec on this server may have left one: this page is told there is none until the test gives it one
+  let solved = false
+  await page.routeWebSocket(/\/api\/ws/, (ws) => {
+    const server = ws.connectToServer()
+    server.onMessage((m) => {
+      try {
+        const s = JSON.parse(String(m))
+        if (solved) {
+          s.solver = { ...(s.solver ?? {}), ready: true }
+          s.solve = { phase: 'solved', message: 'Solved', at_unix: Date.now() / 1000, seconds: 3, stars: 40, ra_hours: 0.7123, dec_deg: 41.27, ra_j2000_hours: 0.7, dec_j2000_deg: 41.2, offset_arcmin: 12.3, rotation_deg: 5, scale_arcsec_px: 1.2, synced: false, simulated: true }
+          if (s.mount) s.mount = { ...s.mount, can_sync: true, slewing: false, park: 'unparked' }
+        } else if ('solve' in s) s.solve = null
+        ws.send(JSON.stringify(s))
+      } catch { ws.send(m) }
+    })
+  })
   await page.goto('/')
   await expect(page.getByTestId('deepsky')).toBeVisible()
   await still(page)
@@ -202,18 +218,7 @@ test('Solve shows a line, and Sync asks first and sends nothing until it is conf
   // a solved picture, as the server reports it (the simulators have no solver program)
   const posts: { path: string; body: unknown }[] = []
   await page.route('**/api/solve/sync', (r) => { posts.push({ path: 'sync', body: r.request().postDataJSON() }); return r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }) })
-  await page.routeWebSocket(/\/api\/ws/, (ws) => {
-    const server = ws.connectToServer()
-    server.onMessage((m) => {
-      try {
-        const s = JSON.parse(String(m))
-        s.solver = { ...(s.solver ?? {}), ready: true }
-        s.solve = { phase: 'solved', message: 'Solved', at_unix: Date.now() / 1000, seconds: 3, stars: 40, ra_hours: 0.7123, dec_deg: 41.27, ra_j2000_hours: 0.7, dec_j2000_deg: 41.2, offset_arcmin: 12.3, rotation_deg: 5, scale_arcsec_px: 1.2, synced: false, simulated: true }
-        if (s.mount) s.mount = { ...s.mount, can_sync: true, slewing: false, park: 'unparked' }
-        ws.send(JSON.stringify(s))
-      } catch { ws.send(m) }
-    })
-  })
+  solved = true
   await page.reload()
   await still(page)
   const f2 = await form(page)

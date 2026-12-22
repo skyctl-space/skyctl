@@ -6,6 +6,7 @@ import { ChoiceControl } from '../../components/ChoiceControl'
 import { Slider } from '../../components/CameraTab'
 import { api } from '../../api'
 import { ProfilePicker } from '../../components/Profile'
+import { StillOfferedBeside } from '../../components/StillButton'
 import { isSun, profileOf } from '../../profile'
 import { controlLabel, t } from '../../i18n'
 import { openSettings } from '../../boxsettings/route'
@@ -132,7 +133,10 @@ export function EquipmentList({ c }: { c: PanelCtx }) {
   const task = useTaskOpen() && TASK_ROWS.includes(sel)
   if (!c.status) return null
   if (c.phone) return <PhoneList c={c} />
-  if (task && !upright) return <div className="eq-live" data-testid="eq-live">{liveView.render!(c)}</div>
+  if (task && !upright) return (
+    // autofocus and polar alignment have their own Switch to Still in the sheet: the live view beside them does not repeat it
+    <div className="eq-live" data-testid="eq-live"><StillOfferedBeside.Provider value={sel !== 'calibration'}>{liveView.render!(c)}</StillOfferedBeside.Provider></div>
+  )
   if (upright && sheet) return (
     <div className="eq-sheet" role="dialog" aria-label={t(ROWS.find((x) => x.id === sel)!.title)} data-testid="eq-sheet">
       <button type="button" className="eq-sheet-close" data-testid="eq-sheet-close" onClick={() => setSheet(false)}>{t('deepsky.close')}</button>

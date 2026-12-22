@@ -42,6 +42,9 @@ test('a hand run is listed: the frames route answers for it and the panel shows 
   const r = await page.request.get('/api/run/active/frames')
   expect(r.status()).toBe(200)
   await expect.poll(async () => (await (await page.request.get('/api/run/active/frames')).json()).frames.length, { timeout: 30_000 }).toBe(2)
+  // each file once, also while the page and this test read the run at the same time
+  const listed = ((await (await page.request.get('/api/run/active/frames')).json()).frames as { file: string }[]).map((f) => f.file)
+  expect(new Set(listed).size).toBe(listed.length)
   await page.setViewportSize({ width: 1440, height: 900 })
   // Monitor shows the line and its caption; the table of every frame is Review's (cohesion review K8)
   await page.goto('/#/monitor')
