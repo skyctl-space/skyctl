@@ -1,0 +1,9 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/debug/sim-polar with a body of keys []",
+  "route": "PUT /api/debug/sim-polar",
+  "shape": {
+    "error": "string"
+  },
+  "status": 400
+}

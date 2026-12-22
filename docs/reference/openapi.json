@@ -9713,6 +9713,50 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/debug/sim-polar": {
+      "put": {
+        "description": "Body `{\"alt_error_arcmin\", \"az_error_arcmin\", \"solve_noise_arcsec\"?, \"screw_alt_arcmin\"?, \"screw_az_arcmin\"?, \"latitude_deg\"?, \"longitude_east_deg\"?, \"enabled\"?}` (`alt_error_arcmin` and `az_error_arcmin` are required, the rest default to 0 and the box's site; `enabled: false` removes it). The axis is that many arcminutes on the sky too high and east of the pole `/api/polar/measure` aims at (its refracted pole); the screws are added to it, so changing them while the live loop runs moves the live value. While it is set the simulated mount's position follows an axis slew in real time (and drifts at the sidereal rate with tracking off), and the simulated plate solve answers where the camera looks, so three solves at three positions of the RA axis measure the injected error. Simulated mount and camera only. 409 without a site, 400 when a required value is missing or out of range. Test routes are served only with `SKYCTL_TEST_ROUTES=1`.",
+        "operationId": "put_api_debug_sim_polar",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Test hook: the simulated mount gets a real polar axis and the simulated plate solve is computed from it.",
+        "tags": [
+          "test"
+        ],
+        "x-safety": "test",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
     "/api/debug/sim-power": {
       "post": {
         "description": "Test hook, simulated camera only: {battery_percent, charging, on_ac, undervoltage, input_v, can_sleep, has_lid} instead of the machine's own readings; {clear: true} goes back to them.",

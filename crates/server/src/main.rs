@@ -9,6 +9,8 @@ mod openapi;
 mod platesolve;
 mod polar;
 mod polarrun;
+#[cfg(test)]
+mod polar_sim_tests;
 mod power;
 mod remote;
 mod securename;

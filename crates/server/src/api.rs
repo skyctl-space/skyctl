@@ -112,6 +112,7 @@ fn test_routes() -> Router<AppState> {
         .route("/api/debug/sim-guide-camera-drop", post(|s| run(s, Command::SimGuideCameraDrop)))
         .route("/api/debug/sim-solve-scale", put(sim_solve_scale))
         .route("/api/debug/sim-solve-delay", put(sim_solve_delay))
+        .route("/api/debug/sim-polar", put(sim_polar))
         .route("/api/debug/sim-power", post(sim_power))
         .route("/api/debug/sim-box-setup", post(crate::boxinfo::sim_box_setup))
 }
@@ -1167,6 +1168,53 @@ struct SimSolveScale { scale_arcsec_px: Option<f64> }
 /// For tests: the scale the simulated plate solve answers.
 async fn sim_solve_scale(s: State<AppState>, Json(b): Json<SimSolveScale>) -> Res {
     run(s, Command::SimSolveScale { scale: b.scale_arcsec_px }).await
+}
+#[derive(Deserialize)]
+struct SimPolarBody {
+    /// `false` removes the simulated polar axis (the simulated mount goes back to a perfect one that does not follow a slew).
+    #[serde(default = "yes")]
+    enabled: bool,
+    /// How far the axis is too high / east of the pole the measurement aims at, arcminutes on the sky.
+    /// Both are required to set an axis (an empty body changes nothing: the route walk of the tests sends one, and the hook is process-wide).
+    alt_error_arcmin: Option<f64>,
+    az_error_arcmin: Option<f64>,
+    /// Noise on each coordinate of the simulated solve, arcseconds.
+    #[serde(default)]
+    solve_noise_arcsec: f64,
+    /// What the "screws" have moved the axis since (up, east), arcminutes: change them while the live loop runs.
+    #[serde(default)]
+    screw_alt_arcmin: f64,
+    #[serde(default)]
+    screw_az_arcmin: f64,
+    /// The place the geometry is for; the box's own site when left out.
+    #[serde(default)]
+    latitude_deg: Option<f64>,
+    #[serde(default)]
+    longitude_east_deg: Option<f64>,
+}
+fn yes() -> bool { true }
+/// For tests: the simulated mount gets a real polar axis and the simulated plate solve is computed from it (`polar::simulated_fix`).
+async fn sim_polar(State(st): State<AppState>, Json(b): Json<SimPolarBody>) -> Res {
+    if !b.enabled {
+        skyctl_mount::simulator::set_sim_polar(None);
+        return (StatusCode::OK, Json(json!({ "enabled": false }))).into_response();
+    }
+    let (Some(alt_err), Some(az_err)) = (b.alt_error_arcmin, b.az_error_arcmin) else {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "error": "alt_error_arcmin and az_error_arcmin are required" }))).into_response();
+    };
+    let site = st.engine.status.borrow().site.as_ref().map(|x| (x.latitude, x.longitude));
+    let (Some(lat), Some(lon)) = (b.latitude_deg.or(site.map(|x| x.0)), b.longitude_east_deg.or(site.map(|x| x.1))) else {
+        return (StatusCode::CONFLICT, Json(crate::api::error_body(&crate::msg::keyed("polar.error.no_site", &[])))).into_response();
+    };
+    let all = [alt_err, az_err, b.solve_noise_arcsec, b.screw_alt_arcmin, b.screw_az_arcmin, lat, lon];
+    if !all.iter().all(|v| v.is_finite()) || b.solve_noise_arcsec < 0.0 || alt_err.abs() > 6000.0 || az_err.abs() > 6000.0 || lat.abs() > 90.0 {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "error": "values out of range" }))).into_response();
+    }
+    skyctl_mount::simulator::set_sim_polar(Some(skyctl_mount::simulator::SimPolar {
+        alt_error_arcmin: alt_err, az_error_arcmin: az_err, solve_noise_arcsec: b.solve_noise_arcsec,
+        screw_alt_arcmin: b.screw_alt_arcmin, screw_az_arcmin: b.screw_az_arcmin, latitude_deg: lat, longitude_east_deg: lon, for_sky: None,
+    }));
+    (StatusCode::OK, Json(json!({ "enabled": true, "latitude_deg": lat, "longitude_east_deg": lon }))).into_response()
 }
 async fn camera_expose(s: State<AppState>) -> Res {
     run(s, Command::Expose).await

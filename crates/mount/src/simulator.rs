@@ -67,6 +67,62 @@ pub fn set_sim_no_native_park(sky: &SimSky) {
     NO_NATIVE_PARK.lock().unwrap_or_else(|e| e.into_inner()).push(sky.id());
 }
 
+// ---- a simulated polar axis (PA-1, docs/project/deep-sky/polar-alignment-engine-plan.md) ----
+
+/// What the simulated mount's polar axis is, for the polar alignment's closed-loop tests. While it is set (`set_sim_polar`) the simulated mount (1) really turns
+/// when an axis is slewed (its position reading follows the slew at the commanded speed, in real time, and drifts at the sidereal rate while tracking is off),
+/// and (2) looks along a direction that turns about an axis which is `alt_error_arcmin` too high and `az_error_arcmin` east of the pole the measurement aims at
+/// (the refracted pole of `/api/polar/measure`'s default), both as angles on the sky, plus what the "screws" have moved since (`screw_*`). The simulated plate solve
+/// is computed from that geometry (`polar::simulated_fix` in the server), with `solve_noise_arcsec` of noise on each coordinate. The site is the one the
+/// geometry is computed for. Process-global, like the other simulator hooks: a test that sets it holds the solve tests' lock.
+#[derive(Copy, Clone, Debug, PartialEq, Default)]
+pub struct SimPolar {
+    pub alt_error_arcmin: f64,
+    pub az_error_arcmin: f64,
+    pub solve_noise_arcsec: f64,
+    pub screw_alt_arcmin: f64,
+    pub screw_az_arcmin: f64,
+    pub latitude_deg: f64,
+    pub longitude_east_deg: f64,
+    /// Only the simulated mount of the sky with this id has the axis (a test, so mounts of other tests running side by side are left alone); `None`: every
+    /// simulated mount (the server's, which has one).
+    pub for_sky: Option<u64>,
+}
+
+static POLAR: std::sync::Mutex<Option<SimPolar>> = std::sync::Mutex::new(None);
+
+/// Sets (or clears, with `None`) the simulated polar axis.
+pub fn set_sim_polar(p: Option<SimPolar>) {
+    *POLAR.lock().unwrap_or_else(|e| e.into_inner()) = p;
+    if p.is_none() { *MOTION.lock().unwrap_or_else(|e| e.into_inner()) = None; }
+}
+
+/// The simulated polar axis, when there is one.
+pub fn sim_polar() -> Option<SimPolar> { *POLAR.lock().unwrap_or_else(|e| e.into_inner()) }
+
+/// One degree of the sidereal rate in hours of right ascension per second (15.041 arcseconds of sky a second).
+const SIDEREAL_HOURS_PER_S: f64 = 360.985_647_366_29 / 86400.0 / 15.0;
+const SIDEREAL_DEG_PER_S: f64 = 360.985_647_366_29 / 86400.0;
+
+/// Where the simulated mount reads, and how it is moving, at an instant: so the simulated solve can ask for the position at ANY moment without the engine
+/// having polled it.
+#[derive(Copy, Clone, Debug)]
+struct Motion { ra_hours: f64, dec_deg: f64, at: std::time::Instant, ra_rate_h_s: f64, dec_rate_deg_s: f64 }
+
+static MOTION: std::sync::Mutex<Option<Motion>> = std::sync::Mutex::new(None);
+
+/// The position the simulated mount reads now (RA hours of date, Dec degrees), extrapolated from its last known motion. `None` without a simulated polar
+/// axis or before the mount has said where it is.
+pub fn sim_mount_reading() -> Option<(f64, f64)> {
+    sim_polar()?;
+    let m = (*MOTION.lock().unwrap_or_else(|e| e.into_inner()))?;
+    Some(extrapolate(&m, m.at.elapsed().as_secs_f64()))
+}
+
+fn extrapolate(m: &Motion, dt: f64) -> (f64, f64) {
+    ((m.ra_hours + m.ra_rate_h_s * dt).rem_euclid(24.0), (m.dec_deg + m.dec_rate_deg_s * dt).clamp(-90.0, 90.0))
+}
+
 /// A simulated mount's own site and clock: `time_offset_s` is the mount's clock minus the real one.
 #[derive(Copy, Clone, Debug, Default, PartialEq)]
 pub struct SimClock {
@@ -96,6 +152,8 @@ pub struct SimMount {
     truth: Option<((f64, f64), f64)>,
     /// The simulated park: parking until that moment, then parked.
     parked_from: Option<std::time::Instant>,
+    /// The last moment `pointing` was brought up to date with the slew (with a simulated polar axis).
+    advanced_at: std::time::Instant,
 }
 
 impl SimMount {
@@ -106,12 +164,36 @@ impl SimMount {
         // a newly connected simulated mount finds the simulated Sun at the frame centre: the shared sky drifts 15 px/s while nothing tracks,
         // so after a slow stretch (a long wait, a loaded CI runner) the Sun would otherwise be out of the frame for whatever runs next
         sky.recentre();
-        SimMount { clock: SimClock::default(), sky, tracking: false, guide: [0.0; 2], slew: [0.0; 2], goto_until: None, pointing: (15.8, -19.9), at_home: false, truth: None, parked_from: None }
+        SimMount { clock: SimClock::default(), sky, tracking: false, guide: [0.0; 2], slew: [0.0; 2], goto_until: None, pointing: (15.8, -19.9), at_home: false, truth: None, parked_from: None, advanced_at: std::time::Instant::now() }
     }
     fn take_hook(&mut self) {
         if let Some(c) = PENDING_CLOCK.lock().unwrap_or_else(|e| e.into_inner()).take() {
             self.clock = c;
         }
+    }
+    /// With a simulated polar axis the position reading follows the slew (primary: right ascension, east is positive; secondary: declination) and, while
+    /// tracking is off, drifts at the sidereal rate; without one it stays as it was (what the other tests expect).
+    fn has_polar(&self) -> bool { sim_polar().is_some_and(|p| p.for_sky.is_none_or(|id| id == self.sky.id())) }
+    fn advance_by(&mut self, dt: f64) {
+        if !self.has_polar() { return; }
+        let (dra, ddec) = self.rates();
+        self.pointing = ((self.pointing.0 + dra * dt).rem_euclid(24.0), (self.pointing.1 + ddec * dt).clamp(-90.0, 90.0));
+    }
+    fn rates(&self) -> (f64, f64) {
+        (self.slew[0] * SIDEREAL_HOURS_PER_S + if self.tracking { 0.0 } else { SIDEREAL_HOURS_PER_S }, self.slew[1] * SIDEREAL_DEG_PER_S)
+    }
+    /// Brings the reading up to date and tells the solve where the mount is and how it moves. Call before any change of the slew or of tracking.
+    fn advance(&mut self) {
+        let now = std::time::Instant::now();
+        let dt = now.duration_since(self.advanced_at).as_secs_f64();
+        self.advanced_at = now;
+        self.advance_by(dt);
+        self.publish_motion();
+    }
+    fn publish_motion(&self) {
+        if !self.has_polar() { return; }
+        let (ra_rate_h_s, dec_rate_deg_s) = self.rates();
+        *MOTION.lock().unwrap_or_else(|e| e.into_inner()) = Some(Motion { ra_hours: self.pointing.0, dec_deg: self.pointing.1, at: self.advanced_at, ra_rate_h_s, dec_rate_deg_s });
     }
     fn push(&self) {
         self.sky.set_axis_rates(self.guide[0] + self.slew[0], self.guide[1] + self.slew[1]);
@@ -157,13 +239,16 @@ impl Mount for SimMount {
     }
 
     fn equatorial(&mut self) -> Result<Option<(f64, f64)>> {
-        if let Some(p) = take_pending(&PENDING_POINTING, &self.sky) { self.pointing = p; }
+        self.advance();
+        if let Some(p) = take_pending(&PENDING_POINTING, &self.sky) { self.pointing = p; self.publish_motion(); }
         Ok(Some(self.pointing))
     }
 
     /// A sync moves nothing: where the mount says it points becomes the given position.
     fn sync_equatorial(&mut self, ra: f64, dec: f64) -> Result<()> {
+        self.advance();
         self.pointing = (ra, dec);
+        self.publish_motion();
         Ok(())
     }
 
@@ -172,6 +257,7 @@ impl Mount for SimMount {
     fn guide_sky_signs(&self) -> Option<(f64, f64)> { ORIENTED.lock().unwrap_or_else(|e| e.into_inner()).contains(&self.sky.id()).then_some((1.0, 1.0)) }
 
     fn goto_equatorial(&mut self, ra: f64, dec: f64) -> Result<()> {
+        self.advance();
         let (sr, sd) = take_pending(&PENDING_SHORTFALL, &self.sky).unwrap_or((0.0, 0.0));
         self.pointing = (ra + sr, dec + sd);
         if let Some((de, dn, k)) = take_truth(&self.sky) {
@@ -190,6 +276,7 @@ impl Mount for SimMount {
         }
         self.at_home = false;
         self.goto_until = Some(std::time::Instant::now() + std::time::Duration::from_secs(3));
+        self.publish_motion();
         self.set_tracking(false)
     }
 
@@ -201,6 +288,7 @@ impl Mount for SimMount {
     }
 
     fn set_tracking(&mut self, enabled: bool) -> Result<()> {
+        self.advance();
         if enabled { self.at_home = false; }
         self.tracking = enabled;
         self.sky.set_tracking(enabled);
@@ -233,7 +321,9 @@ impl Mount for SimMount {
             SlewSpeed::Specific(s) => s.0 / SIDEREAL_RATE.0,
             SlewSpeed::Max(p) => if p { 1440.0 } else { -1440.0 },
         };
+        self.advance();
         match axis { Axis::Primary => self.slew[0] = mult, Axis::Secondary => self.slew[1] = mult }
+        self.publish_motion();
         self.push();
         Ok(())
     }
@@ -242,8 +332,10 @@ impl Mount for SimMount {
 
     fn stop(&mut self) -> Result<()> {
         if self.parked_from.is_some_and(|t| std::time::Instant::now() < t) { self.parked_from = None; } // a park under way is given up
+        self.advance();
         self.guide = [0.0; 2];
         self.slew = [0.0; 2];
+        self.publish_motion();
         self.push();
         Ok(())
     }
@@ -296,5 +388,55 @@ mod tests {
         let r = m.read_site_time().unwrap().unwrap();
         assert!((r.unix_secs.unwrap() - now_unix()).abs() <= 1);
         assert_eq!((r.latitude_deg, r.longitude_east_deg), (Some(40.0), Some(-105.0)));
+    }
+
+    /// The tests that set the simulated polar axis share the process-global hook.
+    static POLAR_TESTS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    #[test]
+    fn with_a_polar_axis_a_slew_turns_the_reading_and_without_one_nothing_moves() {
+        let _g = POLAR_TESTS.lock().unwrap_or_else(|e| e.into_inner());
+        set_sim_polar(None);
+        let mut m = SimMount::new(SimSky::default());
+        m.sync_equatorial(5.0, 20.0).unwrap();
+        m.set_tracking(true).unwrap();
+        m.slew(Axis::Primary, SlewSpeed::Specific(RadPerSec(60.0 * SIDEREAL_RATE.0))).unwrap();
+        m.advance_by(100.0);
+        assert_eq!(m.equatorial().unwrap(), Some((5.0, 20.0)), "no simulated axis: the old behaviour, the reading does not follow the slew");
+        set_sim_polar(Some(SimPolar::default()));
+        m.stop().unwrap();
+        m.set_tracking(true).unwrap();
+        m.sync_equatorial(5.0, 20.0).unwrap();
+        m.slew(Axis::Primary, SlewSpeed::Specific(RadPerSec(60.0 * SIDEREAL_RATE.0))).unwrap();
+        // 30 degrees at 60x takes 119.7 s (the engine plan's number for an AM3): 100 s of it, in one step, is 25.06 degrees = 1.671 hours
+        m.advance_by(100.0);
+        let (ra, dec) = m.pointing;
+        assert!((ra - 5.0 - 60.0 * SIDEREAL_HOURS_PER_S * 100.0).abs() < 1e-9 && (ra - 5.0 - 1.6713).abs() < 1e-3, "{ra}");
+        assert_eq!(dec, 20.0, "the declination is not touched");
+        // not tracking: the reading drifts east at the sidereal rate (the axis stands still on the ground)
+        m.stop().unwrap();
+        m.set_tracking(false).unwrap();
+        let before = m.pointing.0;
+        m.advance_by(3600.0);
+        assert!((m.pointing.0 - before - SIDEREAL_HOURS_PER_S * 3600.0).abs() < 1e-9);
+        set_sim_polar(None);
+    }
+
+    #[test]
+    fn the_solve_can_ask_where_the_mount_is_at_any_moment() {
+        let _g = POLAR_TESTS.lock().unwrap_or_else(|e| e.into_inner());
+        assert_eq!(sim_mount_reading(), None);
+        set_sim_polar(Some(SimPolar::default()));
+        let mut m = SimMount::new(SimSky::default());
+        m.set_tracking(true).unwrap();
+        m.sync_equatorial(7.0, -10.0).unwrap();
+        assert_eq!(sim_mount_reading().map(|r| (r.0.round(), r.1)), Some((7.0, -10.0)));
+        m.slew(Axis::Primary, SlewSpeed::Specific(RadPerSec(256.0 * SIDEREAL_RATE.0))).unwrap();
+        let motion = MOTION.lock().unwrap().unwrap();
+        assert!((motion.ra_rate_h_s - 256.0 * SIDEREAL_HOURS_PER_S).abs() < 1e-12, "the rate the solve extrapolates with");
+        let (ra, _) = extrapolate(&motion, 28.05);
+        assert!((ra - 7.0 - 2.0).abs() < 1e-3, "30 degrees at 256x takes 28 s: {ra}");
+        set_sim_polar(None);
+        assert_eq!(sim_mount_reading(), None);
     }
 }
