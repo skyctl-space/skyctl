@@ -61,6 +61,11 @@ pub fn renewal_due(not_before: i64, not_after: i64, now: i64) -> bool {
 /// How many propagation timeouts in a row are retried after the short fixed wait before the back-off ladder takes over.
 pub const PROPAGATION_SHORT_RETRIES: u32 = 3;
 
+/// The longest the box waits for a rate limit (Let's Encrypt's windows are a week at most), and the shortest.
+pub const RATE_LIMIT_MAX_WAIT: i64 = 7 * 86_400;
+pub const RATE_LIMIT_MIN_WAIT: i64 = 300;
+const RATE_LIMITED_KEY: &str = "error.secure_address.acme_rate_limited";
+
 /// Seconds to wait after the `failures`th failure in a row.
 pub fn backoff_secs(failures: u32, base: i64) -> i64 {
     let n = failures.saturating_sub(1).min(6);
@@ -77,6 +82,8 @@ pub enum State {
     Issued,
     Renewing,
     Error,
+    /// Let's Encrypt's weekly limit was reached: the box waits for it to reset (`retry_at`), it does not hammer.
+    RateLimited,
 }
 
 /// What the person and the page see (`status.secure_address`; absent while it is off and was never turned on). No key, no token, no address, no challenge.
@@ -95,6 +102,8 @@ pub struct SecureAddressStatus {
     /// The port the box serves `https://<name>` on while it holds a valid certificate for the name (443, or 8443 when 443 is not free); absent when it does not
     /// listen (no certificate, an expired one, one that does not match the name, or no port could be bound).
     pub https_port: Option<u16>,
+    /// While `state` is `rate_limited`: when the box tries again by itself (UTC, RFC 3339), the authority's own time when it named one.
+    pub retry_at: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
@@ -229,6 +238,8 @@ struct Live {
     cert: Option<CertFiles>,
     last_error: Option<MsgRef>,
     last_forced: i64,
+    /// When the next try is due while rate limited (Unix seconds).
+    retry_at: Option<i64>,
 }
 
 struct Inner {
@@ -290,8 +301,10 @@ impl SecureName {
         };
         let now = host.now();
         let cert = cert.filter(|c| c.not_after > now);
-        let state = if !enabled { State::Off } else if cert.is_some() && error_key.is_none() { State::Issued } else if error_key.is_some() { State::Error } else { State::Registering };
-        let live = Live { state, name, cert, last_error: error_key.map(|k| msg_ref(&k)), last_forced: 0 };
+        let limited = error_key.as_deref() == Some(RATE_LIMITED_KEY);
+        let retry_at = if limited { store.as_ref().and_then(|s| s.persisted().next_attempt) } else { None };
+        let state = if !enabled { State::Off } else if cert.is_some() && error_key.is_none() { State::Issued } else if limited { State::RateLimited } else if error_key.is_some() { State::Error } else { State::Registering };
+        let live = Live { state, name, cert, last_error: error_key.map(|k| msg_ref(&k)), last_forced: 0, retry_at };
         SecureName { inner: Arc::new(Inner { store, host, journal, cfg, live: Mutex::new(live), busy: tokio::sync::Mutex::new(()), wake: tokio::sync::Notify::new(), force: AtomicBool::new(false), cert_tx: tokio::sync::watch::channel(0).0, https_port: Mutex::new(None), own_names_sent: Mutex::new(Vec::new()) }) }
     }
 
@@ -329,6 +342,7 @@ impl SecureName {
             production: s.production,
             last_error: l.last_error.clone(),
             https_port: self.https_port(),
+            retry_at: if l.state == State::RateLimited { l.retry_at.and_then(|t| chrono::DateTime::from_timestamp(t, 0)).map(|d| d.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)) } else { None },
         })
     }
 
@@ -410,6 +424,7 @@ impl SecureName {
             "expires": st.as_ref().and_then(|x| x.expires.clone()),
             "renew_before_days": cert.as_ref().map(|c| renew_before_secs(c.not_before, c.not_after) / 86400),
             "https": { "listening": self.https_port().is_some(), "port": self.https_port() },
+            "retry_at": st.as_ref().and_then(|x| x.retry_at.clone()),
             "last_error": st.and_then(|x| x.last_error),
             "relay": self.inner.cfg.relay_url,
         })
@@ -457,6 +472,10 @@ impl SecureName {
         }
         let now = self.inner.host.now();
         let mut l = self.inner.live.lock().map_err(|_| Refuse(500, "error.secure_address.store_failed"))?;
+        // a rate limit is not asked again before its time: the authority counts every try
+        if l.state == State::RateLimited && l.retry_at.is_some_and(|t| t > now) {
+            return Err(Refuse(409, "error.secure_address.rate_limit_wait"));
+        }
         if now - l.last_forced < 600 {
             return Err(Refuse(409, "error.secure_address.too_soon"));
         }
@@ -489,7 +508,7 @@ impl SecureName {
         }
         store.forget().map_err(|_| Refuse(500, "error.secure_address.store_failed"))?;
         if let Ok(mut l) = self.inner.live.lock() {
-            *l = Live { state: State::Off, name: None, cert: None, last_error: None, last_forced: 0 };
+            *l = Live { state: State::Off, name: None, cert: None, last_error: None, last_forced: 0, retry_at: None };
         }
         self.inner.cert_tx.send_modify(|g| *g += 1);
         self.journal("secure_address_forgotten", json!({ "relay_told": told }));
@@ -543,6 +562,9 @@ impl SecureName {
             let changed = l.state != state || l.last_error.as_ref().map(|e| &e.key) != new_err.as_ref().map(|e| &e.key);
             l.state = state;
             l.last_error = new_err;
+            if state != State::RateLimited {
+                l.retry_at = None;
+            }
             changed
         };
         if changed {
@@ -613,6 +635,31 @@ impl SecureName {
         self.set_state(State::Error, Some(key));
         self.journal("secure_address_failed", json!({ "reason": key, "code": code, "retry_in_s": wait }));
         Duration::from_secs(wait.max(1) as u64)
+    }
+
+    /// The authority's rate limit: the box waits for the time it named (or the next rung of the ladder when it named none), at least five minutes and at
+    /// most a week, and does not climb the propagation counter. The wait is kept over a restart; "Try again now" is refused until it is over.
+    fn fail_rate_limited(&self, p: &mut Persisted, retry_at: Option<i64>, now: i64) -> Duration {
+        let wait = match retry_at {
+            Some(t) => (t - now).clamp(RATE_LIMIT_MIN_WAIT.min(self.inner.cfg.backoff_base), RATE_LIMIT_MAX_WAIT),
+            None => {
+                p.failures += 1;
+                backoff_secs(p.failures, self.inner.cfg.backoff_base)
+            }
+        };
+        p.next_attempt = Some(now + wait);
+        p.last_error_key = Some(RATE_LIMITED_KEY.to_string());
+        if let Some(s) = &self.inner.store {
+            let _ = s.set_persisted(p);
+        }
+        if let Ok(mut l) = self.inner.live.lock() {
+            l.retry_at = Some(now + wait);
+        }
+        let when = chrono::DateTime::from_timestamp(now + wait, 0).map(|d| d.format("%Y-%m-%d %H:%M UTC").to_string()).unwrap_or_default();
+        log::warn!("{}", crate::msg::keyed("notice.secure_address_rate_limited", &[("when", when.clone())]));
+        self.set_state(State::RateLimited, Some(RATE_LIMITED_KEY));
+        self.journal("secure_address_failed", json!({ "reason": RATE_LIMITED_KEY, "code": "rate_limited", "retry_in_s": wait, "server_named_time": retry_at.is_some() }));
+        Duration::from_secs(wait.clamp(1, 3600) as u64)
     }
 
     fn fail_with(&self, p: &mut Persisted, key: &str, code: &str, now: i64, floor: Option<i64>, permanent: bool) -> Duration {
@@ -786,6 +833,9 @@ impl SecureName {
                 }
                 if let acme::AcmeFail::Relay(r) = &e {
                     return self.fail_relay(&mut p, r, now);
+                }
+                if let acme::AcmeFail::RateLimited { retry_at } = &e {
+                    return self.fail_rate_limited(&mut p, *retry_at, now);
                 }
                 if matches!(e, acme::AcmeFail::Propagation) {
                     return self.fail_fixed(&mut p, e.key(), "dns_propagation", now, cfg.propagation_retry);

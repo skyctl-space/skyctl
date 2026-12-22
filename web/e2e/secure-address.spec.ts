@@ -9,14 +9,14 @@ import { overflowing } from './overflow'
  */
 interface Fake {
   enabled: boolean; production: boolean; state: string; name: string | null; port: number | null; expires: string | null; renew: number | null
-  last_error: { key: string; text: string } | null; puts: Array<Record<string, unknown>>; forgets: number; issues: number; reachable: boolean; hellos: number
+  last_error: { key: string; text: string } | null; retry_at?: string | null; puts: Array<Record<string, unknown>>; forgets: number; issues: number; reachable: boolean; hellos: number
 }
 const NAME = 'k7m2q9x4.skyctl.link'
 const PORT = 8443
 
 async function fakeApi(page: Page, over: Partial<Fake> = {}, withPolicy = true): Promise<Fake> {
   const f: Fake = { enabled: false, production: false, state: 'off', name: null, port: null, expires: null, renew: null, last_error: null, puts: [], forgets: 0, issues: 0, reachable: true, hellos: 0, ...over }
-  const view = () => ({ available: true, enabled: f.enabled, production: f.production, state: f.state, name: f.name, names: f.name ? [f.name, `*.${f.name}`] : [], expires: f.expires, renew_before_days: f.renew, https: { listening: f.port != null, port: f.port }, last_error: f.last_error, relay: 'https://relay.skyctl.link' })
+  const view = () => ({ available: true, enabled: f.enabled, production: f.production, state: f.state, name: f.name, names: f.name ? [f.name, `*.${f.name}`] : [], expires: f.expires, renew_before_days: f.renew, https: { listening: f.port != null, port: f.port }, last_error: f.last_error, retry_at: f.retry_at ?? null, relay: 'https://relay.skyctl.link' })
   const status = () => (f.enabled || f.name ? { enabled: f.enabled, state: f.state, name: f.name, expires: f.expires, production: f.production, last_error: f.last_error, https_port: f.port } : null)
   await page.route('**/api/secure-address', async (r) => {
     if (r.request().method() === 'GET') return r.fulfill({ json: view() })
@@ -48,7 +48,7 @@ async function fakeApi(page: Page, over: Partial<Fake> = {}, withPolicy = true):
 const open = async (page: Page) => {
   await page.goto('/')
   await openSettings(page, 'secure-address')
-  await expect(page.getByTestId('secure-page')).toHaveAttribute('data-state', /off|issued|error|ordering/)
+  await expect(page.getByTestId('secure-page')).toHaveAttribute('data-state', /off|issued|error|ordering|rate_limited/)
 }
 
 test('off: what it is for, the long explanation behind More, no certificate talk of staging', async ({ page }) => {
@@ -128,6 +128,43 @@ test('Forget asks first, then removes the address', async ({ page }) => {
   await expect.poll(() => f.forgets).toBe(1)
   await expect(page.getByTestId('secure-page')).toHaveAttribute('data-state', 'off')
   await expect(page.getByTestId('secure-address')).toHaveCount(0)
+})
+
+test.describe('when the weekly certificate limit is reached', () => {
+  const limited = { enabled: true, production: true, state: 'rate_limited', name: NAME, last_error: { key: 'error.secure_address.acme_rate_limited', text: 'the certificate authority says too many certificates were asked for; the box tries again later' } }
+  test('a plain message with the time and the choices, and Try again now is greyed with its reason until then', async ({ page }) => {
+    const f = await fakeApi(page, { ...limited, retry_at: new Date(Date.now() + 3 * 86_400_000).toISOString() })
+    await open(page)
+    await expect(page.getByTestId('secure-page')).toHaveAttribute('data-state', 'rate_limited')
+    const box = page.getByTestId('secure-rate-limited')
+    await expect(box).toContainText('Your address will be set up automatically when the limit resets (about')
+    await expect(box).toContainText('keep using the box at its normal address')
+    await expect(box).toContainText('Tailscale secure link')
+    await expect(box).toContainText('computer or an Android device')
+    await expect(page.getByTestId('secure-state-text')).toHaveText('Our certificate limit for this week has been reached.')
+    await expect(page.getByTestId('secure-last-error')).toHaveCount(0)
+    await expect(page.getByTestId('secure-issue')).toBeDisabled()
+    await expect(page.getByTestId('secure-try-wait')).toContainText('The limit has not reset yet')
+    expect(f.issues).toBe(0)
+  })
+  test('once the time has passed the button works', async ({ page }) => {
+    const f = await fakeApi(page, { ...limited, retry_at: new Date(Date.now() - 60_000).toISOString() })
+    await open(page)
+    await expect(page.getByTestId('secure-issue')).toBeEnabled()
+    await page.getByTestId('secure-issue').click()
+    await expect.poll(() => f.issues).toBe(1)
+  })
+  test.describe('on an iPhone', () => {
+    test.use({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' })
+    test('another browser is not offered: the choices are waiting, Tailscale or another device', async ({ page }) => {
+      await fakeApi(page, { ...limited, retry_at: new Date(Date.now() + 86_400_000).toISOString() }, false)
+      await open(page)
+      const dev = page.getByTestId('secure-rate-limited-device')
+      await expect(dev).toContainText('every browser uses Safari')
+      await expect(dev).toContainText('open the box from another device')
+      await expect(page.getByTestId('secure-rate-limited')).not.toContainText(/Chrome/i)
+    })
+  })
 })
 
 test('the gear never gets a dot for the Secure address', async ({ page }) => {

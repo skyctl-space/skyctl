@@ -245,6 +245,8 @@ pub struct AcmeState {
     pub lifetime_days: i64,
     /// Answer a new order with this problem (a rate limit).
     pub reject_orders: Option<(u16, String)>,
+    /// The text after "retry after " in the rate-limit problem's detail (the way Let's Encrypt names the time), and the same as a `Retry-After` header in seconds.
+    pub reject_retry: Option<(String, u64)>,
     /// Never find the DNS-01 value (the authority's resolver does not see the record).
     pub break_validation: bool,
     pub calls: Vec<String>,
@@ -308,7 +310,11 @@ async fn acme_handler(State(cx): State<Arc<AcmeCtx>>, req: Request<Body>) -> Res
         }
         "/order" => {
             if let Some((c, t)) = s.reject_orders.clone() {
-                return problem(c, &t, "too many certificates already issued");
+                let detail = match s.reject_retry.clone() {
+                    Some((when, _)) => format!("too many certificates (50) already issued for \"skyctl.link\" in the last 168h0m0s, retry after {when}: see https://letsencrypt.org/docs/rate-limits/"),
+                    None => "too many certificates already issued".to_string(),
+                };
+                return problem(c, &t, &detail);
             }
             let names: Vec<String> = pj["identifiers"].as_array().unwrap().iter().map(|i| i["value"].as_str().unwrap().to_string()).collect();
             let mut ids = Vec::new();
@@ -394,7 +400,7 @@ pub async fn fake_acme(relay: &FakeRelay) -> FakeAcme {
     ca_params.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
     ca_params.distinguished_name.push(rcgen::DnType::CommonName, "Fake test authority");
     let ca = rcgen::CertifiedIssuer::self_signed(ca_params, rcgen::KeyPair::generate().unwrap()).unwrap();
-    let state = Arc::new(Mutex::new(AcmeState { thumbprint: None, orders: vec![], authz: vec![], nonce: 0, accounts_created: 0, lifetime_days: 90, reject_orders: None, break_validation: false, calls: vec![] }));
+    let state = Arc::new(Mutex::new(AcmeState { thumbprint: None, orders: vec![], authz: vec![], nonce: 0, accounts_created: 0, lifetime_days: 90, reject_orders: None, reject_retry: None, break_validation: false, calls: vec![] }));
     let cx = Arc::new(AcmeCtx { st: state.clone(), relay: relay.state.clone(), host: relay.host.clone(), ca, base: Mutex::new(String::new()) });
     let url = serve(Router::new().fallback(acme_handler).with_state(cx.clone())).await;
     *cx.base.lock().unwrap() = url.clone();

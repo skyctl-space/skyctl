@@ -157,6 +157,16 @@ The relay answers `PUT /v1/challenge` before the record reaches the public resol
 * At the cap the order is not marked ready, the published values are removed (the existing cleanup), the status says `error.secure_address.dns_propagation` and the box tries again in 2 minutes. This is not a refusal, so the 300 s, 900 s, 2700 s back-off ladder is not climbed; a real rejection by Let's Encrypt still climbs it.
 * The lookup is a trait (`DnsProbe`); tests use a fake resolver and milliseconds. The certificate names (the name and its wildcard) are unchanged by design: they keep boxes' addresses out of the CT logs.
 
+## Let's Encrypt's rate limit (owner decision of 2026-12-22)
+
+The request to Let's Encrypt for a higher rate limit for `skyctl.link` is **shelved**. The default of 50 new certificates per registered domain per week is accepted: about 50 new boxes a week. In return the box says CLEARLY when the limit has been hit:
+
+* The ACME client tells a rate limit (problem type `urn:ietf:params:acme:error:rateLimited`, or HTTP 429) from every other failure (`AcmeFail::RateLimited`). The state is `rate_limited` and `status.secure_address.retry_at` is the time the box tries again by itself. Let's Encrypt names it in the problem's detail ("retry after 2026-12-28 12:00:00 UTC"), which is what is read: the library does not hand over a `Retry-After` header on an error response. With no time named the wait is the next rung of the back-off ladder (300, 900, 2700 s); a named time is waited out, at least 5 minutes and at most 7 days, kept over a restart. It does not count as a propagation failure.
+* `POST /api/secure-address/issue` ("Try again now") answers 409 `rate_limit_wait` until `retry_at`: every try counts against the limit.
+* Settings, Secure address, shows a plain message with the time and three choices (keep using the normal address, Tailscale, a computer or an Android device). On an iPhone or iPad it does NOT say that another browser helps (every browser there uses Safari's engine): the choices are waiting, Tailscale or another device. The status bar shows an info message pointing to the section instead of the iPhone offer.
+* The server logs and journals one keyed notice (`notice.secure_address_rate_limited`, `{when}`).
+* Not tested: a real Let's Encrypt answer (tests use the fake authority) and an iPhone.
+
 ## 6. What an agent can test, and what needs hardware
 
 | Test | Who |

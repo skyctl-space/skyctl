@@ -369,8 +369,72 @@ async fn an_authority_that_says_too_many_is_told_apart_and_backed_off() {
     let n = w.start();
     n.set(Some(true), None).unwrap();
     let wait = n.step().await;
-    assert_eq!(n.status().unwrap().last_error.unwrap().key, "error.secure_address.acme_rate_limited");
-    assert_eq!(wait, Duration::from_secs(300));
+    let st = n.status().unwrap();
+    assert_eq!(st.last_error.unwrap().key, "error.secure_address.acme_rate_limited");
+    assert_eq!(st.state, State::RateLimited, "a rate limit has its own state");
+    assert_eq!(wait, Duration::from_secs(300), "no time named: the first rung of the ladder");
+    assert!(st.retry_at.is_some());
+    assert_eq!(Store::open(&w.dir).unwrap().persisted().propagation_failures, 0, "it does not count as a propagation failure");
+}
+
+fn utc_text(t: i64) -> String {
+    chrono::DateTime::from_timestamp(t, 0).unwrap().format("%Y-%m-%d %H:%M:%S UTC").to_string()
+}
+
+#[tokio::test]
+async fn a_rate_limit_that_names_a_time_is_waited_out_and_not_asked_again_before_it() {
+    let w = World::new("limit-time").await;
+    let at = w.host.now.load(Ordering::SeqCst) + 2 * 86400;
+    {
+        let mut a = w.acme.state.lock().unwrap();
+        a.reject_orders = Some((429, "rateLimited".into()));
+        a.reject_retry = Some((utc_text(at), 172_800));
+    }
+    let n = w.start();
+    n.set(Some(true), None).unwrap();
+    n.step().await;
+    let st = n.status().unwrap();
+    assert_eq!(st.state, State::RateLimited);
+    assert_eq!(chrono::DateTime::parse_from_rfc3339(&st.retry_at.unwrap()).unwrap().timestamp(), at, "the authority's own time is shown");
+    assert_eq!(Store::open(&w.dir).unwrap().persisted().next_attempt, Some(at), "and kept over a restart");
+    assert_eq!(Store::open(&w.dir).unwrap().persisted().failures, 0, "a named time does not climb the ladder");
+    // "Try again now" is refused until then, and a step before it makes no order
+    let orders = w.acme.state.lock().unwrap().calls.len();
+    assert_eq!(n.issue_now(), Err(Refuse(409, "error.secure_address.rate_limit_wait")));
+    n.step().await;
+    assert_eq!(w.acme.state.lock().unwrap().calls.len(), orders, "nothing is asked of the authority before the time");
+    // a restart still knows
+    let again = w.start();
+    assert_eq!(again.status().unwrap().state, State::RateLimited);
+    assert!(again.status().unwrap().retry_at.is_some());
+    // once the time has come the box asks again by itself, and the limit is gone
+    w.acme.state.lock().unwrap().reject_orders = None;
+    w.host.advance_days(3);
+    again.step().await;
+    assert_eq!(again.status().unwrap().state, State::Issued);
+    assert!(again.status().unwrap().retry_at.is_none());
+}
+
+#[tokio::test]
+async fn a_rate_limit_time_far_away_is_capped_at_a_week() {
+    let w = World::new("limit-cap").await;
+    let at = w.host.now.load(Ordering::SeqCst) + 40 * 86400;
+    {
+        let mut a = w.acme.state.lock().unwrap();
+        a.reject_orders = Some((429, "rateLimited".into()));
+        a.reject_retry = Some((utc_text(at), 0));
+    }
+    let n = w.start();
+    n.set(Some(true), None).unwrap();
+    n.step().await;
+    let now = w.host.now.load(Ordering::SeqCst);
+    assert_eq!(Store::open(&w.dir).unwrap().persisted().next_attempt, Some(now + 7 * 86400));
+}
+
+#[test]
+fn the_time_in_a_rate_limit_detail_is_read() {
+    assert_eq!(acme::retry_after_in("too many new orders (300) recently, retry after 2026-12-28 12:00:00 UTC: see https://x"), Some(1_798_459_200));
+    assert_eq!(acme::retry_after_in("too many certificates"), None);
 }
 
 #[tokio::test]

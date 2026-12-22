@@ -16,6 +16,7 @@
     "production": "bool",
     "relay": "string",
     "renew_before_days": "null",
+    "retry_at": "null",
     "state": "string"
   },
   "status": 200

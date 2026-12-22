@@ -1,7 +1,7 @@
 import { api } from '../../api'
 
 /** `GET /api/secure-address` (ADR 0085, Admin only): never a key, a token or a challenge. */
-export type SecureState = 'off' | 'registering' | 'waiting_for_clock' | 'ordering' | 'issued' | 'renewing' | 'error'
+export type SecureState = 'off' | 'registering' | 'waiting_for_clock' | 'ordering' | 'issued' | 'renewing' | 'error' | 'rate_limited'
 export interface SecureInfo {
   available: boolean
   enabled: boolean
@@ -12,6 +12,8 @@ export interface SecureInfo {
   renew_before_days: number | null
   https: { listening: boolean; port: number | null }
   last_error: { key: string; text: string } | null
+  /** While `state` is `rate_limited`: when the box tries again by itself (RFC 3339). */
+  retry_at?: string | null
 }
 
 export const getSecure = (): Promise<SecureInfo> => api<SecureInfo>('GET', '/secure-address')
