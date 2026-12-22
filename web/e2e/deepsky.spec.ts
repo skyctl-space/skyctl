@@ -21,7 +21,7 @@ test.afterEach(async ({ page }) => {
 const PHONE = ['glance', 'live', 'run', 'alerts', 'scopes', 'more']
 const WIDE = ['monitor', 'plan', 'frame', 'sequence', 'review', 'equipment', 'logs']
 /** Registered, not built: not drawn (docs/project/deep-sky/panels.md, status coming soon). */
-const UNBUILT = ['target_planner', 'framing_numbers', 'last_solve', 'safety', 'flip', 'ready', 'topology', 'guide_log', 'session_report', 'roof', 'power_box', 'connect', 'uploads', 'saved_targets', 'decision_log']
+const UNBUILT = ['target_planner', 'framing_numbers', 'safety', 'flip', 'ready', 'topology', 'guide_log', 'session_report', 'roof', 'power_box', 'connect', 'uploads', 'saved_targets', 'decision_log']
 const panel = (page: Page, id: string) => page.locator(`[data-panel="ds.${id}"]`)
 
 /** The document is as big as the window and nothing sticks out of it. */

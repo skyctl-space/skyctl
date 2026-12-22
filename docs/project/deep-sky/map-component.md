@@ -58,7 +58,7 @@ One map, one search, one selection per workspace. Looking never changes anything
 
 ## Slices
 
-S1 (the search), S2 (the container with the rail or sheet and the Target tab), S3 (the Plan tab) and S4 (the Sky sheet off deep sky) are built; the rest are **designed, not built**. Web only, one pull request at a time, serial on `web/src/sky`, `web/src/deepsky` and `web/src/shell`; none touches `crates/server/src/engine*` or adds a route. Each updates [panels.md](panels.md) (ADR 0073), the guide and the i18n keys.
+S1 (the search), S2 (the container with the rail or sheet and the Target tab), S3 (the Plan tab), S4 (the Sky sheet off deep sky) and S5 (the Frame tab, built 2026-12-22: the angle as a draft the map draws, *Along the object*, *Use this framing for target n* with Undo, *Use as target* for an object outside the plan, *Go there now*, and `ds.last_solve` with the only Solve and Sync buttons) are built; the rest are **designed, not built**. **S5 left out, for want of a plan field:** the nudge pad and the frame drag (the plan's `framing` keeps only `angle_deg`: there is no centre offset to write) and the mosaic (S7). Web only, one pull request at a time, serial on `web/src/sky`, `web/src/deepsky` and `web/src/shell`; none touches `crates/server/src/engine*` or adds a route. Each updates [panels.md](panels.md) (ADR 0073), the guide and the i18n keys.
 
 | # | Slice | panels.md | Tests |
 |---|---|---|---|

@@ -8,6 +8,7 @@ import { SkyMapView, type LayerStore } from '../sky/SkyMapView'
 import { useCard } from '../sky/skyCard'
 import { TargetCard } from './plan/TargetCard'
 import { PlanTargets } from './plan/PlanTargets'
+import { FrameTab } from './plan/FrameTab'
 import { useRunSync } from './plan/run'
 import { NOTHING, type Covered } from '../sky/mapLogic'
 import type { MapList } from '../sky/SkyMap'
@@ -36,14 +37,13 @@ type Level = 'peek' | 'half' | 'full'
 const LEVELS: Level[] = ['peek', 'half', 'full']
 const nextLevel = (l: Level): Level => LEVELS[(LEVELS.indexOf(l) + 1) % LEVELS.length]
 
-/** The rail's tabs: Target and Plan (the Frame tab comes with its own step and is not drawn until then). */
-type Tab = 'target' | 'plan'
-function RailTabs({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) {
+/** The rail's tabs: Target, Plan and Frame (Frame first in the Frame workspace; a phone reads Target and Plan only, map-component.md). */
+type Tab = 'target' | 'plan' | 'frame'
+function RailTabs({ tab, onTab, order }: { tab: Tab; onTab: (t: Tab) => void; order: Tab[] }) {
   const one = (id: Tab, label: string) => <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} data-testid={`ds-tab-${id}`} onClick={() => onTab(id)}>{label}</button>
   return (
     <div className="ds-rail-tabs" role="tablist" aria-label={t('deepsky.rail.label')}>
-      {one('target', t('deepsky.rail.target'))}
-      {one('plan', t('deepsky.rail.plan'))}
+      {order.map((id) => one(id, t(`deepsky.rail.${id}`)))}
     </div>
   )
 }
@@ -87,18 +87,23 @@ function MapBody({ view, c }: { view: ViewId; c: Parameters<NonNullable<PanelSpe
   }, [])
   const rail: 'dock' | 'sheet' | null = view === 'sequence' || width === null ? null : width >= DOCK_MIN ? 'dock' : 'sheet'
   const ws2 = view === 'frame' ? 'frame' : 'plan'
-  const [tab, setTab] = useState<Tab>(selected ? 'target' : 'plan')
+  const order: Tab[] = c.phone ? ['target', 'plan'] : view === 'frame' ? ['frame', 'target', 'plan'] : ['target', 'plan', 'frame']
+  const [tab, setTab] = useState<Tab>(view === 'frame' && !c.phone ? 'frame' : selected ? 'target' : 'plan')
+  // the sky angle of the framing being drafted: the map draws the field at it; another object, another draft
+  const [draft, setDraft] = useState<number | null>(null)
+  useEffect(() => { setDraft(null) }, [selected])
+  const plannedAngle = targets?.find((x) => x.object.id === selected)?.framing?.angle_deg ?? null
   // a pick from the map or the search opens the Target tab; a pick of a row of the plan stays on the Plan tab (the row says so with `rowPick`)
   const rowPick = useRef<string | null>(null)
-  useEffect(() => { const row = rowPick.current; rowPick.current = null; if (selected && selected !== row) setTab('target') }, [selected])
+  useEffect(() => { const row = rowPick.current; rowPick.current = null; if (selected && selected !== row) setTab(view === 'frame' && !c.phone ? 'frame' : 'target') }, [selected])
   useRunSync(c.status)
   const [level, setLevel] = useState<Level>('peek')
   const sheetBox = useRef<HTMLDivElement>(null)
   const picked = useCard(rail === 'sheet' ? selected : null)
   // a new selection lifts the sheet from its peek to half; the person's own size stays until the next selection
   useEffect(() => { setLevel(selected ? 'half' : 'peek') }, [selected])
-  // the plan tab lifts a peeking sheet too (the person asked for it)
-  useEffect(() => { if (tab === 'plan') setLevel((l) => (l === 'peek' ? 'half' : l)) }, [tab])
+  // the Plan and Frame tabs lift a peeking sheet too (the person asked for it)
+  useEffect(() => { if (tab !== 'target') setLevel((l) => (l === 'peek' ? 'half' : l)) }, [tab])
 
   // what the sheet lies over the map: the map is not resized, "centre" lands in the part that shows
   useEffect(() => {
@@ -113,14 +118,19 @@ function MapBody({ view, c }: { view: ViewId; c: Parameters<NonNullable<PanelSpe
 
   const body = (
     <div className="ds-rail-body" data-testid="ds-rail-body" data-tab={tab}>
-      {tab === 'plan' ? <PlanTargets c={c} onRowPick={(id) => { rowPick.current = id }} /> : <TargetCard c={c} ws={ws2} />}
+      {tab === 'plan' ? <PlanTargets c={c} onRowPick={(id) => { rowPick.current = id }} />
+        : tab === 'frame' ? <FrameTab c={c} ws={ws2} draft={draft} setDraft={setDraft} />
+          : <>
+            <TargetCard c={c} ws={ws2} />
+            {selected && !c.phone && <div className="btnrow"><button type="button" data-testid="ds-to-frame" onClick={() => setTab('frame')}>{t('deepsky.frame.open')}</button></div>}
+          </>}
     </div>
   )
   return (
     <div className="ds-panelbox" ref={outer} data-rail={rail ?? 'none'} data-testid="ds-panelbox">
     <div className="ds-map" ref={wrap} data-view={view} data-search={chip ? undefined : ''} data-testid={`ds-map-${view}`} style={{ ['--sky-cov-t' as string]: '0px', ['--sky-cov-b' as string]: `${covered.bottom}px`, ['--sky-cov-r' as string]: '0px' }}>
       <SkyMapView view={view} status={c.status} theme={theme} selectedId={selected} onSelect={chip ? setTapped : select} covered={covered} layerStore={layerStore}
-        layersOpen={layersOpen} onLayersOpen={setLayersOpen} phone={c.phone} recording={recording} list={list} />
+        layersOpen={layersOpen} onLayersOpen={setLayersOpen} phone={c.phone} recording={recording} list={list} fieldAngle={tab === 'frame' && rail ? (draft ?? plannedAngle) : null} />
       {!chip && <MapSearch status={c.status} phone={c.phone} select={select} />}
       {chip && tapped && (
         <div className="sky-map-chip ds-map-tap" role="status" data-testid="ds-map-tap">
@@ -135,11 +145,11 @@ function MapBody({ view, c }: { view: ViewId; c: Parameters<NonNullable<PanelSpe
             <i aria-hidden="true" />
             <span>{!selected ? (plans.doc ? t('plan.list.plan', { name: plans.doc.name }) : t('plan.list.none')) : picked?.s === 'ok' ? picked.a.object.name : t('sky.loading')}</span>
           </button>
-          {level !== 'peek' && <div className="ds-sheet-body" role="tabpanel"><RailTabs tab={tab} onTab={setTab} />{body}</div>}
+          {level !== 'peek' && <div className="ds-sheet-body" role="tabpanel"><RailTabs tab={tab} onTab={setTab} order={order} />{body}</div>}
         </div>
       )}
     </div>
-    {rail === 'dock' && <aside className="ds-rail" data-testid="ds-rail" aria-label={t('deepsky.rail.label')}><RailTabs tab={tab} onTab={setTab} />{body}</aside>}
+    {rail === 'dock' && <aside className="ds-rail" data-testid="ds-rail" aria-label={t('deepsky.rail.label')}><RailTabs tab={tab} onTab={setTab} order={order} />{body}</aside>}
     </div>
   )
 }

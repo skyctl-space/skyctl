@@ -10,7 +10,6 @@ import { Centre } from '../capture/Centre'
 import type { Core } from '../capture/model'
 import { NumberField } from '../capture/NumberField'
 import { StartEnd, TimeField } from '../capture/PlanSettings'
-import { SolveSync } from '../capture/SolveSync'
 import { useExposureMode } from '../../exposureMode'
 import { goTo } from '../../shell/route'
 import { setSelection } from '../../shell/selection'
@@ -130,7 +129,6 @@ function TargetBody({ c, doc, target, off, check, onProblem }: { c: PanelCtx; do
         {adv.map((f) => <Control key={`${target.id}-${f.id}`} f={f} doc={doc} status={status} off={off} onEdit={onEdit} />)}
         <p className="hint-text" data-testid="ds-af-note">{t('plan.autofocus_note')}</p>
         <Centre status={status} idle={idle} still={still} />
-        <SolveSync status={status} idle={idle} still={still} />
       </details>
     </div>
   )

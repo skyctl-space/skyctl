@@ -77,7 +77,7 @@ export function ProblemNote({ p, tone = 'warn', id }: { p: Problem; tone?: 'warn
 }
 
 /** Why Go to is greyed, in the order a person can act on it; none left means it can be asked. */
-function goReason(status: Status | null, vis: Visibility | null | undefined, name: string, tz?: string): Why | null {
+export function goReason(status: Status | null, vis: Visibility | null | undefined, name: string, tz?: string): Why | null {
   if (!status?.mount) return { key: 'nomount', text: t('sky.goto.nomount', { name }), fix: 'aim' }
   if (status.mount.park === 'parked' || status.mount.park === 'parking') return { key: 'parked', text: t('sky.goto.parked', { name }), fix: 'aim' }
   if (status.capture.state !== 'idle') return { key: 'rec', text: t('sky.goto.rec') }

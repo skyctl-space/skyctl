@@ -5942,5 +5942,21 @@
   "srv.error.guide.dither_stars_lost": "le guideur d'étoiles a perdu ses étoiles : un décalage attend qu'il les retrouve",
   "srv.error.guide.dither_amplitude": "le rayon du décalage doit être compris entre 1 et 60 secondes d'arc",
   "srv.error.guide.dither_settling": "le dernier décalage se stabilise encore : un décalage n'est jamais demandé pendant une stabilisation",
-  "srv.notice.guide.dither_not_settled": "Le décalage {n} ne s'est pas stabilisé à temps : la séance continue, et les images suivantes peuvent être un peu décalées."
+  "srv.notice.guide.dither_not_settled": "Le décalage {n} ne s'est pas stabilisé à temps : la séance continue, et les images suivantes peuvent être un peu décalées.",
+  "deepsky.rail.frame": "Cadrage",
+  "deepsky.frame.open": "Cadrer",
+  "deepsky.frame.empty": "Choisissez un objet sur la carte ou dans la recherche pour le cadrer.",
+  "deepsky.frame.no_object": "Cet objet ne peut pas être cadré maintenant.",
+  "deepsky.frame.optics": "{focal} mm, champ {w}° x {h}°, {scale}″ par pixel",
+  "deepsky.frame.no_optics": "Le champ demande une caméra et l'optique (focale et taille de pixel). Réglez-les dans Équipement.",
+  "deepsky.frame.along": "Selon l'objet",
+  "deepsky.frame.along_why": "Le catalogue n'a pas de direction pour cet objet.",
+  "deepsky.frame.use_for": "Utiliser ce cadrage pour la cible {n}",
+  "deepsky.frame.why_same": "L'angle est déjà celui de la cible.",
+  "deepsky.frame.not_in_plan": "Cet objet n'est pas dans le plan. Utilisez-le d'abord comme cible ; son angle est alors enregistré.",
+  "deepsky.frame.used": "Cadrage enregistré pour la cible {n}.",
+  "deepsky.frame.mosaic_later": "Mosaïque : plus tard.",
+  "deepsky.last.none": "Pas encore de résolution. Résoudre prend l'image à l'écran et dit où elle pointe.",
+  "deepsky.last.when": "Résolu à {time} en {seconds} s.",
+  "deepsky.last.angle": "Angle {angle}°."
 }

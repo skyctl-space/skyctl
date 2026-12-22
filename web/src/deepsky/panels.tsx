@@ -11,6 +11,7 @@ import { mount, rotator } from './mount'
 import { PlanBar } from './plan/PlanBar'
 import { PlanViews } from './plan/Month'
 import { Tonight } from './plan/Tonight'
+import { LastSolve } from './capture/LastSolve'
 import { Projects } from './plan/Projects'
 import { polar } from './polar'
 import { RunBar } from './runbar/RunBar'
@@ -44,7 +45,15 @@ export function registerDeepSkyPanels() {
   panel('target_planner', 'plan', [{ workspace: 'plan', order: 20, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'screen', destination: 'more', readOnly: true })
   panel('tonight', 'sequence', [{ workspace: 'plan', order: 40, defaultDock: { '*': { region: 'right', collapsed: true }, laptop: { region: 'right' }, desktop: { region: 'right' } } }], { kind: 'screen', destination: 'more', readOnly: true }, { data: { status: ['capture.state'] }, actions: [], render: (c) => <Tonight c={c} /> })
   panel('framing_numbers', 'more', [{ workspace: 'frame', order: 20, defaultDock: { '*': { region: 'right' } } }], { kind: 'none', why: 'deepsky.phone_none' }, { minSize: { '*': { w: 420, h: 220 } } })
-  panel('last_solve', 'glance', [{ workspace: 'frame', order: 30, defaultDock: { '*': { region: 'right' } } }], { kind: 'none', why: 'deepsky.phone_none' })
+  panel('last_solve', 'glance', [{ workspace: 'frame', order: 30, defaultDock: { '*': { region: 'right' } } }], { kind: 'none', why: 'deepsky.phone_none' }, {
+    data: { status: ['solve.*', 'solver.*', 'camera.*', 'mount.*', 'capture.state', 'goto'] },
+    actions: [
+      { id: 'solve', route: 'POST /api/solve', tag: 'session', confirm: 'none' },
+      { id: 'cancel', route: 'POST /api/solve/cancel', tag: 'session', confirm: 'none' },
+      { id: 'sync', route: 'POST /api/solve/sync', tag: 'moves', confirm: 'inline' },
+    ],
+    render: (c) => <LastSolve c={c} />,
+  })
   panel('mount', 'scopes', [{ workspace: 'frame', order: 40, defaultDock: { '*': { region: 'right', collapsed: true } } }, { workspace: 'monitor', order: 95, defaultDock: { '*': 'hidden' } }], { kind: 'none', why: 'deepsky.phone_none' }, mount)
   panel('rotator', 'theme', [{ workspace: 'frame', order: 50, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'none', why: 'deepsky.phone_none' }, rotator)
   panel('sequence_tree', 'sequence', [{ workspace: 'sequence', order: 10, defaultDock: { '*': { region: 'main' } } }], { kind: 'none', why: 'deepsky.phone_none' }, {
