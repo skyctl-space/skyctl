@@ -31,6 +31,16 @@ pub(super) struct MountSwitches {
     pub link_dead: AtomicBool,
     /// The mount refuses every full stop with an error (the stop is still entered in the ledger, the wrapped mount does not get it).
     pub fail_stop: AtomicBool,
+    /// PA-2: the mount's slew speeds (`None`: the wrapped mount's own, which the simulator does not state).
+    pub speeds: Mutex<Option<Vec<f64>>>,
+    /// PA-2: a primary-axis slew never reaches the wrapped mount (a clutch that is open).
+    pub ignore_slew: AtomicBool,
+    /// PA-2: a primary-axis slew reaches the wrapped mount with its sign turned over (east and west swapped).
+    pub invert_slew: AtomicBool,
+    /// PA-2: a primary-axis slew also turns the declination axis.
+    pub drag_dec: AtomicBool,
+    /// PA-2: the mount says it slews, whatever it does.
+    pub report_slewing: AtomicBool,
 }
 
 /// Wraps any mount; every COMMAND that moves or changes it is written to the ledger (the reads are not: they are periodic and only their
@@ -56,7 +66,9 @@ impl Mount for RecMount {
     fn link(&self) -> Option<skyctl_core::LinkInfo> { self.inner.link() }
     fn state(&mut self) -> skyctl_core::Result<MountState> {
         if self.switches.link_dead.load(Ordering::SeqCst) { return Err(skyctl_core::Error::Mount("no answer (a test cut the link)".into())) }
-        self.inner.state()
+        let mut st = self.inner.state()?;
+        if self.switches.report_slewing.load(Ordering::SeqCst) { st.slewing = Some(true); }
+        Ok(st)
     }
     fn equatorial(&mut self) -> skyctl_core::Result<Option<(f64, f64)>> {
         if self.switches.link_dead.load(Ordering::SeqCst) { return Err(skyctl_core::Error::Mount("no answer (a test cut the link)".into())) }
@@ -66,7 +78,7 @@ impl Mount for RecMount {
     fn why_not_tracking(&mut self) -> Option<String> { self.inner.why_not_tracking() }
     fn raw_flags(&self) -> Option<String> { self.inner.raw_flags() }
     fn go_home(&mut self) -> skyctl_core::Result<()> { self.ledger.push("go_home"); self.inner.go_home() }
-    fn slew_speeds(&self) -> Vec<f64> { self.inner.slew_speeds() }
+    fn slew_speeds(&self) -> Vec<f64> { self.switches.speeds.lock().unwrap().clone().unwrap_or_else(|| self.inner.slew_speeds()) }
     fn can_search_home(&self) -> bool { self.inner.can_search_home() }
     fn search_home(&mut self) -> skyctl_core::Result<()> { self.ledger.push("search_home"); self.inner.search_home() }
     fn info(&self) -> String { self.inner.info() }
@@ -88,6 +100,12 @@ impl Mount for RecMount {
     fn slew(&mut self, axis: skyctl_core::Axis, speed: skyctl_core::SlewSpeed) -> skyctl_core::Result<()> {
         let how = if speed.is_zero() { "stop" } else if speed.positive() { "+" } else { "-" };
         self.ledger.push(format!("slew {axis:?} {how}"));
+        if axis == skyctl_core::Axis::Primary && !speed.is_zero() {
+            if self.switches.ignore_slew.load(Ordering::SeqCst) { return Ok(()) }
+            let speed = match speed { skyctl_core::SlewSpeed::Specific(r) if self.switches.invert_slew.load(Ordering::SeqCst) => skyctl_core::SlewSpeed::Specific(skyctl_core::RadPerSec(-r.0)), s => s };
+            if self.switches.drag_dec.load(Ordering::SeqCst) { self.inner.slew(skyctl_core::Axis::Secondary, speed)?; }
+            return self.inner.slew(axis, speed);
+        }
         self.inner.slew(axis, speed)
     }
     fn slewing_speed_supported(&self, speed: skyctl_core::RadPerSec) -> bool { self.inner.slewing_speed_supported(speed) }
