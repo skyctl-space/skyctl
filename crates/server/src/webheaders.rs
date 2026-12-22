@@ -59,7 +59,10 @@ mod tests {
         let csp = h[header::CONTENT_SECURITY_POLICY].to_str().unwrap();
         assert!(csp.contains("script-src 'self' 'wasm-unsafe-eval';"));
         assert!(csp.contains("object-src 'none'") && csp.contains("base-uri 'none'") && csp.contains("frame-ancestors 'none'"));
-        assert!(!csp.contains("http:") && !csp.contains("https:") && !csp.contains('*'), "no other host may be named: the server is the only fetcher");
+        // the one host named is the Secure address's domain (ADR 0085, H5), for `connect-src` only
+        assert!(csp.contains("connect-src 'self' https://*.skyctl.link:*;"));
+        let rest = csp.replace("https://*.skyctl.link:*", "");
+        assert!(!rest.contains("http:") && !rest.contains("https:") && !rest.contains('*'), "no other host may be named: the server is the only fetcher");
         assert_eq!(h[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
         assert_eq!(h[header::REFERRER_POLICY], "no-referrer");
     }
