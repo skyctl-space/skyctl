@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { sweepChallenges } from "../src/handler.ts";
 import { MemoryLimiter, MemoryStore } from "../src/store.ts";
+import { sourceKey } from "../src/util.ts";
 import { TOKEN, ZONE, makeRelay, randomKey, register, signed, token } from "./helpers.ts";
 
 async function boxWithId(over = {}) {
@@ -264,4 +265,58 @@ test("source addresses are not stored: only a hashed, expiring rate-limit key ex
   const dump = JSON.stringify([...relay.store.boxes.values()]) + JSON.stringify([...(relay.limiter as any).hits.keys()]);
   assert.ok(!dump.includes("203.0.113.200"));
   assert.ok(relay.limiter instanceof MemoryLimiter && relay.store instanceof MemoryStore);
+});
+
+test("an unsigned or badly signed registration costs no counter: it cannot use up the limits", async () => {
+  const relay = makeRelay({ registerPerIpPerHour: 2, registerGlobalPerHour: 2 });
+  const k = await randomKey();
+  for (let i = 0; i < 20; i++) {
+    const bad = await relay.handler(await signed(relay, k, "POST", "/v1/register", { box_pubkey: k.pub }, { ip: `203.0.113.${i}`, tamper: (h) => (h["x-skyctl-signature"] = "A".repeat(86)) }));
+    assert.equal(bad.status, 401);
+    const none = await relay.handler(new Request("https://relay.test/v1/register", { method: "POST", headers: { "cf-connecting-ip": `203.0.113.${i}` }, body: "{}" }));
+    assert.ok(none.status === 401 || none.status === 415);
+  }
+  assert.equal((await register(relay, await randomKey(), "198.51.100.9")).res.status, 201, "the limits are untouched");
+  assert.equal((await register(relay, await randomKey(), "198.51.100.10")).res.status, 201);
+});
+
+test("the global registration limit counts created boxes only: a key that is known registers again freely", async () => {
+  const relay = makeRelay({ registerPerIpPerHour: 100, registerGlobalPerHour: 1 });
+  const k = await randomKey();
+  assert.equal((await register(relay, k)).res.status, 201);
+  for (let i = 0; i < 5; i++) assert.equal((await register(relay, k)).res.status, 200);
+  assert.equal((await register(relay, await randomKey())).res.status, 429, "a second new box is over the global limit");
+});
+
+test("IPv6 sources are counted per /64", async () => {
+  const relay = makeRelay({ registerPerIpPerHour: 2, registerGlobalPerHour: 100 });
+  assert.equal((await register(relay, await randomKey(), "2001:db8:1:2::1")).res.status, 201);
+  assert.equal((await register(relay, await randomKey(), "2001:db8:1:2:aaaa:bbbb:cccc:dddd")).res.status, 201);
+  assert.equal((await register(relay, await randomKey(), "2001:0db8:0001:0002::ffff")).res.status, 429, "same /64, same counter");
+  assert.equal((await register(relay, await randomKey(), "2001:db8:1:3::1")).res.status, 201, "another /64");
+});
+
+test("sourceKey reads every IPv6 notation to the same /64", () => {
+  assert.equal(sourceKey("2001:db8::1"), "2001:0db8:0000:0000::/64");
+  assert.equal(sourceKey("2001:DB8:0:0:1:2:3:4"), sourceKey("2001:db8::9"));
+  assert.equal(sourceKey("::1"), "0000:0000:0000:0000::/64");
+  assert.equal(sourceKey("198.51.100.1"), "198.51.100.1");
+  assert.equal(sourceKey("unknown"), "unknown");
+});
+
+test("DELETE /v1/challenge removes every TXT at the challenge name, also one the store does not list", async () => {
+  const { relay, key, id } = await boxWithId();
+  assert.equal((await call(relay, key, id, "PUT", "/v1/challenge", { token: TOKEN })).status, 200);
+  relay.dns.records.push({ name: `_acme-challenge.${id}.${ZONE}`, type: "TXT", content: token("B"), ttl: 60 }); // orphan
+  assert.equal((await call(relay, key, id, "DELETE", "/v1/challenge")).status, 200);
+  assert.deepEqual(relay.dns.records, []);
+});
+
+test("the sweep clears orphaned values once the box's own values have expired", async () => {
+  const { relay, key, id } = await boxWithId();
+  await call(relay, key, id, "PUT", "/v1/challenge", { token: TOKEN });
+  relay.dns.records.push({ name: `_acme-challenge.${id}.${ZONE}`, type: "TXT", content: token("B"), ttl: 60 });
+  relay.clock.t += 700;
+  await sweepChallenges({ dns: relay.dns, store: relay.store, zone: ZONE, now: () => relay.clock.t });
+  assert.deepEqual(relay.dns.records, []);
 });

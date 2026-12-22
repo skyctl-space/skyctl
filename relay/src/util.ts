@@ -57,3 +57,16 @@ export function randomBase32(len: number, random: (n: number) => Uint8Array): st
 export function systemRandom(n: number): Uint8Array {
   return crypto.getRandomValues(new Uint8Array(n));
 }
+
+/** The key a source address is counted under: the address itself for IPv4, the /64 for IPv6 (one host or one home owns a whole /64, so a
+ * per-address count would give it as many sources as it likes). */
+export function sourceKey(ip: string): string {
+  if (!ip.includes(":")) return ip;
+  if (ip.includes(".")) return ip; // an IPv4-mapped form: counted as written
+  const [head, tail] = ip.toLowerCase().split("::", 2) as [string, string | undefined];
+  const h = head === "" ? [] : head.split(":");
+  const t = tail === undefined || tail === "" ? [] : tail.split(":");
+  const groups = tail === undefined ? h : [...h, ...Array<string>(Math.max(0, 8 - h.length - t.length)).fill("0"), ...t];
+  if (groups.length !== 8 || !groups.every((g) => /^[0-9a-f]{1,4}$/.test(g))) return ip;
+  return groups.slice(0, 4).map((g) => g.padStart(4, "0")).join(":") + "::/64";
+}

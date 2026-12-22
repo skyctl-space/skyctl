@@ -14,7 +14,8 @@ export function parseIPv4(s: string): [number, number, number, number] | null {
   return o.every((n) => n <= 255) ? o : null;
 }
 
-/** Only these ranges may ever be published: 10/8, 172.16/12, 192.168/16 (RFC 1918) and 100.64/10 (CGNAT, Tailscale). IPv6 is refused for now. */
+/** Only these ranges may ever be published: 10/8, 172.16/12, 192.168/16 (RFC 1918). 100.64/10 (carrier NAT, Tailscale) is refused on purpose: an
+ * attacker on the same carrier NAT could point a name at a neighbour's device (security review 2026-12-22, F2). IPv6 is refused for now. */
 export function checkPrivateAddress(s: string): IpVerdict {
   if (typeof s === "string" && s.includes(":")) return { ok: false, reason: "ipv6_unsupported" };
   const o = parseIPv4(s);
@@ -26,7 +27,6 @@ export function checkPrivateAddress(s: string): IpVerdict {
   if (a >= 224 && a <= 239) return { ok: false, reason: "multicast" };
   if (a >= 240) return { ok: false, reason: "reserved" };
   const rfc1918 = a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
-  const cgnat = a === 100 && b >= 64 && b <= 127;
-  if (rfc1918 || cgnat) return { ok: true, ip: o.join(".") };
+  if (rfc1918) return { ok: true, ip: o.join(".") };
   return { ok: false, reason: "public" };
 }

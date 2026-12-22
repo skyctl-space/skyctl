@@ -45,7 +45,7 @@ The body that is hashed is the byte string sent on the wire, so sign what you se
 | Call | Body | Success | Notes |
 | --- | --- | --- | --- |
 | `POST /v1/register` | `{"box_pubkey":"<43 chars>"}` | 201 `{"id","name"}` (200 with the same answer when this key is registered already) | Signed with the key being registered (id `-`): proves possession. Rate limited per source address and globally. |
-| `PUT /v1/address` | `{"ip":"192.168.1.20"}` | 200 `{"name","ttl"}` | Publishes the A record `<id>.<zone>`. IPv4 dotted quad only, in 10/8, 172.16/12, 192.168/16 or 100.64/10; anything else is `ip_not_allowed` (IPv6 is refused in version 1). TTL 120. |
+| `PUT /v1/address` | `{"ip":"192.168.1.20"}` | 200 `{"name","ttl"}` | Publishes the A record `<id>.<zone>`. IPv4 dotted quad only, in 10/8, 172.16/12, 192.168/16 (100.64/10, the carrier-NAT and Tailscale range, is refused on purpose); anything else is `ip_not_allowed` (IPv6 is refused in version 1). TTL 120. |
 | `PUT /v1/challenge` | `{"token":"<43 chars base64url>"}` | 200 `{"name","ttl","expires_in"}` | Sets TXT `_acme-challenge.<id>.<zone>`. The token is the DNS-01 value (base64url SHA-256, 43 characters). At most 2 values; a third removes the oldest. Values vanish after 600 s. |
 | `DELETE /v1/challenge` | none | 200 `{"ok":true}` | Remove the box's TXT values (call it after the order, valid or not). |
 | `DELETE /v1/box` | none | 200 `{"ok":true}` | Removes every record and the registration; the id is never reused. |

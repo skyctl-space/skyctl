@@ -28,6 +28,11 @@ export class BoxDns {
   async removeChallenge(id: string, value: string): Promise<void> {
     return this.provider.removeTxt(this.own(id, true), value);
   }
+  /** Removes every TXT value at the box's challenge name, whatever the store remembers (a value can be orphaned by a failed call). */
+  async clearChallenges(id: string): Promise<void> {
+    const name = this.own(id, true);
+    for (const r of await this.provider.list(name)) if (r.type === "TXT") await this.provider.removeTxt(name, r.content);
+  }
   async removeBox(id: string): Promise<void> {
     await this.provider.removeAll(this.own(id, true));
     await this.provider.removeAll(this.own(id, false));

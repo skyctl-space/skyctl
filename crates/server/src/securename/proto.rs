@@ -105,7 +105,13 @@ mod tests {
 
     #[test]
     fn the_addresses_the_box_sends_are_always_among_those_the_relay_allows() {
-        // the box sends 10/8, 172.16/12 and 192.168/16 only (not 100.64/10, which the relay also takes): never one the relay refuses
+        // the box sends 10/8, 172.16/12 and 192.168/16 only, and the relay refuses 100.64/10 on purpose (review 2026-12-22, F2): never one the relay refuses
+        for c in vectors()["private_addresses"].as_array().unwrap() {
+            let ip = c["ip"].as_str().unwrap();
+            if ip.starts_with("100.64.") || ip.starts_with("100.127.") {
+                assert!(!c["allowed"].as_bool().unwrap(), "{ip} is carrier-NAT space and must be refused");
+            }
+        }
         for c in vectors()["private_addresses"].as_array().unwrap() {
             let ip = c["ip"].as_str().unwrap();
             if let Ok(a) = ip.parse::<std::net::Ipv4Addr>() {
