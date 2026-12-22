@@ -14,16 +14,18 @@ export function useStorage() {
   const [behind, setBehind] = useState(0)
   const lastOk = useRef(0)
   const failures = useRef(0)
+  const serverAge = useRef(0)
   const load = () => api<StorageData>('GET', '/storage').then((d) => {
     lastOk.current = Date.now()
     failures.current = 0
+    serverAge.current = d.stale ? (d.age_s ?? 0) : 0
     setData(d)
-    setBehind(d.stale ? Math.round(d.age_s ?? 0) : 0)
+    setBehind(Math.round(serverAge.current))
   }).catch((e) => {
     // while a recording saturates the drive the answer can be late: what was read last stays on the screen with its age, and only a
     // box that stays silent for a while (or never answered) is an error
     failures.current += 1
-    if (lastOk.current) setBehind(Math.round((Date.now() - lastOk.current) / 1000))
+    if (lastOk.current) setBehind(Math.round(serverAge.current + (Date.now() - lastOk.current) / 1000))
     if (!lastOk.current || failures.current >= 5) reportError(e, tx('storage.reading_the_storage_state'))
   })
   useEffect(() => {
