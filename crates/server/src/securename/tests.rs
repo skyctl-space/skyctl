@@ -742,6 +742,32 @@ async fn a_propagation_timeout_gives_up_at_the_cap_retries_soon_and_leaves_nothi
 }
 
 #[tokio::test]
+async fn after_three_propagation_timeouts_in_a_row_the_wait_climbs_the_back_off_ladder() {
+    let w = World::new("dnsladder").await;
+    w.dns.after.store(u32::MAX, Ordering::SeqCst);
+    let n = w.start();
+    n.set(Some(true), None).unwrap();
+    for i in 1..=3 {
+        assert_eq!(n.step().await, Duration::from_secs(120), "timeout {i}: the short retry");
+        w.host.now.fetch_add(121, Ordering::SeqCst);
+    }
+    let fourth = n.step().await;
+    assert!(fourth > Duration::from_secs(120), "the fourth waits longer: {fourth:?}");
+    assert_eq!(fourth, Duration::from_secs(300), "the first rung of the ladder");
+    w.host.now.fetch_add(301, Ordering::SeqCst);
+    assert_eq!(n.step().await, Duration::from_secs(900), "and it keeps climbing");
+    let p = Store::open(&w.dir).unwrap().persisted();
+    assert_eq!((p.failures, p.propagation_failures), (2, 5));
+    // a success starts over
+    w.dns.after.store(0, Ordering::SeqCst);
+    w.host.now.fetch_add(901, Ordering::SeqCst);
+    n.step().await;
+    assert_eq!(n.status().unwrap().state, State::Issued, "{:?}", n.status());
+    let p = Store::open(&w.dir).unwrap().persisted();
+    assert_eq!((p.failures, p.propagation_failures), (0, 0));
+}
+
+#[tokio::test]
 async fn a_rejection_by_the_authority_still_climbs_the_back_off_ladder_and_removes_the_values() {
     let w = World::new("dnsreject").await;
     w.acme.state.lock().unwrap().break_validation = true;

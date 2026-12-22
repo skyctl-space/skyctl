@@ -22,6 +22,8 @@ export interface Limits {
   challengeTtl: number;
   /** At most this many TXT values per box. */
   maxTxt: number;
+  /** A box with no signed call for this long (seconds) is removed by the scheduled clean-up. */
+  staleAfter: number;
   /** TTLs of the published records. */
   aTtl: number;
   txtTtl: number;
@@ -36,6 +38,7 @@ export const DEFAULT_LIMITS: Limits = {
   perBoxPerHour: 60,
   challengeTtl: 600,
   maxTxt: 2,
+  staleAfter: 120 * 86400,
   aTtl: 120,
   txtTtl: 60,
 };

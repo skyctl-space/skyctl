@@ -29,12 +29,21 @@ export interface Box {
   pk: string;
   created: number;
   ip?: string;
+  /** When `ip` was last published to DNS (Unix seconds): an unchanged address is published again only after a day, to repair a record lost elsewhere. */
+  ipAt?: number;
+  /** The last signed call, kept to the day (Unix seconds); a box not seen for 120 days is removed. Absent in a box stored before it existed. */
+  seen?: number;
   txts: Challenge[];
 }
 
 export interface Store {
   getBox(id: string): Promise<Box | null>;
-  putBox(box: Box): Promise<void>;
+  /** A new box: writes the box and its key. */
+  createBox(box: Box): Promise<void>;
+  /** An existing box: writes the box only; the challenge marker is written only when it changes (`hadChallenges` is what it was when the box was read). */
+  saveBox(box: Box, hadChallenges: boolean): Promise<void>;
+  /** Every box with its last-seen time when the store can say it without reading the box. */
+  listBoxes(): Promise<{ id: string; seen?: number }[]>;
   deleteBox(id: string): Promise<void>;
   idByKey(pk: string): Promise<string | null>;
   /** Remember a nonce; true when it had been seen already. */

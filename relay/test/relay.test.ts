@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { sweepChallenges } from "../src/handler.ts";
-import { MemoryLimiter, MemoryStore } from "../src/store.ts";
+import { sweepChallenges, sweepStale } from "../src/handler.ts";
+import { KvStore, MemoryLimiter, MemoryStore, type KvLike } from "../src/store.ts";
 import { sourceKey } from "../src/util.ts";
 import { TOKEN, ZONE, makeRelay, randomKey, register, signed, token } from "./helpers.ts";
 
@@ -319,4 +319,108 @@ test("the sweep clears orphaned values once the box's own values have expired", 
   relay.clock.t += 700;
   await sweepChallenges({ dns: relay.dns, store: relay.store, zone: ZONE, now: () => relay.clock.t });
   assert.deepEqual(relay.dns.records, []);
+});
+
+test("an unchanged address is a no-op: no DNS call, no box write; it is published again after a day and when it changes", async () => {
+  const { relay, key, id } = await boxWithId();
+  const put = (ip: string) => call(relay, key, id, "PUT", "/v1/address", { ip });
+  assert.equal((await put("192.168.1.20")).status, 200);
+  const calls = relay.dns.calls.length;
+  const writes = relay.store.writes;
+  for (let i = 0; i < 5; i++) {
+    relay.clock.t += 3600;
+    const r = await put("192.168.1.20");
+    assert.equal(r.status, 200);
+    assert.deepEqual(await r.json(), { name: `${id}.${ZONE}`, ttl: 120 });
+  }
+  assert.equal(relay.dns.calls.length, calls, "no DNS call");
+  assert.equal(relay.store.writes, writes, "no box write");
+  assert.equal((await put("192.168.1.21")).status, 200);
+  assert.equal(relay.dns.calls.length, calls + 1, "a changed address is published");
+  relay.clock.t += 86400 + 1;
+  await put("192.168.1.21");
+  assert.equal(relay.dns.calls.length, calls + 2, "an unchanged one is repaired once a day");
+  relay.dns.records = [];
+  relay.clock.t += 86400 + 1;
+  await put("192.168.1.21");
+  assert.deepEqual(relay.dns.records.map((r) => r.content), ["192.168.1.21"], "a record lost elsewhere comes back");
+});
+
+test("a signed call keeps the last-seen time to the day, and a box not seen for 120 days is removed with its records", async () => {
+  const { relay, key, id } = await boxWithId();
+  const otherKey = await randomKey();
+  const other = { id: (await register(relay, otherKey, "198.51.100.77")).json.id as string };
+  const day = 86400;
+  await call(relay, key, id, "PUT", "/v1/address", { ip: "10.0.0.5" });
+  const t0 = relay.clock.t;
+  assert.equal(relay.store.boxes.get(id)!.seen, t0, "set by the call");
+  relay.clock.t += 3600;
+  await call(relay, key, id, "PUT", "/v1/address", { ip: "10.0.0.5" });
+  assert.equal(relay.store.boxes.get(id)!.seen, t0, "not written again within a day");
+  // the first box goes silent; the second was seen yesterday
+  const d = { dns: relay.dns, store: relay.store, zone: ZONE, now: () => relay.clock.t };
+  relay.clock.t = t0 + 119 * day;
+  assert.equal(await sweepStale(d, 120 * day), 0, "119 days: stays");
+  relay.clock.t = t0 + 121 * day;
+  relay.store.boxes.get(other.id)!.seen = relay.clock.t - day; // seen yesterday
+  assert.equal(await sweepStale(d, 120 * day), 1);
+  assert.equal(relay.store.boxes.has(id), false);
+  assert.equal(relay.store.boxes.has(other.id), true);
+  assert.ok(!relay.dns.records.some((r) => r.name.includes(id)), "its records are gone");
+  assert.equal(await relay.store.idByKey(key.pub), null, "its key is free");
+});
+
+test("the clean-up removes a few boxes a run, and judges a box stored before last-seen existed by its creation", async () => {
+  const relay = makeRelay();
+  const keys = [];
+  for (let i = 0; i < 6; i++) {
+    const k = await randomKey();
+    keys.push(k);
+    await register(relay, k, `198.51.100.${i}`).then((r) => assert.equal(r.res.status, 201));
+  }
+  for (const b of relay.store.boxes.values()) delete b.seen;
+  relay.clock.t += 121 * 86400;
+  const d = { dns: relay.dns, store: relay.store, zone: ZONE, now: () => relay.clock.t };
+  assert.equal(await sweepStale(d, 120 * 86400, 4), 4);
+  assert.equal(await sweepStale(d, 120 * 86400, 4), 2);
+  assert.equal(relay.store.boxes.size, 0);
+});
+
+function fakeKv() {
+  const data = new Map<string, { value: string; metadata?: unknown }>();
+  const log: string[] = [];
+  const kv: KvLike = {
+    async get(k) { return data.get(k)?.value ?? null; },
+    async put(k, value, o) { log.push(`put ${k}`); data.set(k, { value, metadata: o?.metadata }); },
+    async delete(k) { log.push(`delete ${k}`); data.delete(k); },
+    async list({ prefix, cursor }) {
+      const all = [...data.keys()].filter((k) => k.startsWith(prefix)).sort();
+      const from = cursor ? Number(cursor) : 0;
+      const page = all.slice(from, from + 2); // small pages: the cursor is exercised
+      const next = from + 2;
+      return { keys: page.map((name) => ({ name, metadata: data.get(name)?.metadata })), list_complete: next >= all.length, cursor: next >= all.length ? undefined : String(next) };
+    },
+  };
+  return { kv, log, data };
+}
+
+test("KvStore: a box is written once (the key and the marker only when they change), listing follows the cursor and carries last-seen", async () => {
+  const { kv, log } = fakeKv();
+  const st = new KvStore(kv, () => 0);
+  const box = { id: "a".repeat(12), pk: "P".repeat(43), created: 5, seen: 7, txts: [] as { value: string; exp: number }[] };
+  await st.createBox(box);
+  assert.deepEqual(log.splice(0), [`put box:${box.id}`, `put pk:${box.pk}`]);
+  await st.saveBox(box, false);
+  assert.deepEqual(log.splice(0), [`put box:${box.id}`], "an update is one write");
+  box.txts.push({ value: "v", exp: 9 });
+  await st.saveBox(box, false);
+  assert.deepEqual(log.splice(0), [`put box:${box.id}`, `put ch:${box.id}`]);
+  await st.saveBox(box, true);
+  assert.deepEqual(log.splice(0), [`put box:${box.id}`], "the marker is already there");
+  for (const c of "bcdef") await st.createBox({ ...box, id: c.repeat(12), pk: c.repeat(43), seen: undefined, txts: [] });
+  const all = await st.listBoxes();
+  assert.equal(all.length, 6);
+  assert.equal(all.find((e) => e.id === box.id)!.seen, 7);
+  assert.equal(all.find((e) => e.id === "b".repeat(12))!.seen, 5, "metadata falls back to the creation time");
+  assert.deepEqual(await st.withChallenges(), [box.id]);
 });

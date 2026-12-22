@@ -192,6 +192,8 @@ The relay answers `PUT /v1/challenge` before the record reaches the public resol
 | F1 | The relay checks the registration signature before it counts anything; the per-source limit counts an IPv6 /64 as one source; the global limit counts created boxes only | relay deploy by the owner |
 | F2 | The relay no longer accepts 100.64/10 (carrier NAT, Tailscale); the box never sent it | relay deploy |
 | F7 | `DELETE /v1/challenge` and the sweep remove every TXT at the box's challenge name, also one the store lost track of | relay deploy |
+| F3 | The relay writes less per call (the key once, the challenge marker when it changes, an unchanged address is a no-op for a day); the box climbs the back-off ladder after three propagation timeouts in a row instead of retrying every two minutes for ever | relay deploy, then the app release |
+| F4 | Every box has a last-seen time (kept to the day); the scheduled run removes boxes not seen for 120 days, with their records (4 a run). A removed box gets 401 until the box-side re-registration on 401 (F5) lands | relay deploy |
 | I1 | wrangler is pinned in `relay/package.json` (4.176.2); the README uses `npx wrangler` | nothing |
 
 No wire change: an old box works with the new relay and a new box with the old relay. **The owner deploys the relay** (nothing in this repository talks to Cloudflare): `cd relay && git pull && npm ci && npm run check && npx wrangler deploy`, then `GET https://relay.skyctl.link/v1/health` answers `{"ok":true,"v":1}`. No secret, variable or KV change is involved. Until it is deployed the old relay keeps the old weaknesses (availability only, see the review).

@@ -53,6 +53,9 @@ pub fn renewal_due(not_before: i64, not_after: i64, now: i64) -> bool {
     not_after - now < renew_before_secs(not_before, not_after)
 }
 
+/// How many propagation timeouts in a row are retried after the short fixed wait before the back-off ladder takes over.
+pub const PROPAGATION_SHORT_RETRIES: u32 = 3;
+
 /// Seconds to wait after the `failures`th failure in a row.
 pub fn backoff_secs(failures: u32, base: i64) -> i64 {
     let n = failures.saturating_sub(1).min(6);
@@ -572,8 +575,14 @@ impl SecureName {
         self.fail_with(p, key, code, now, None, false)
     }
 
-    /// A failure that is not the authority's refusal (the values were not yet in public DNS): a short fixed wait, and the back-off ladder is not climbed.
+    /// A failure that is not the authority's refusal (the values were not yet in public DNS): a short fixed wait, and the back-off ladder is not
+    /// climbed, for the first `PROPAGATION_SHORT_RETRIES` in a row. A network that never lets the values through (DNS-over-HTTPS blocked) would
+    /// otherwise make the relay do a full order every few minutes for ever; after those it waits as any other failure does.
     fn fail_fixed(&self, p: &mut Persisted, key: &str, code: &str, now: i64, wait: i64) -> Duration {
+        p.propagation_failures += 1;
+        if p.propagation_failures > PROPAGATION_SHORT_RETRIES {
+            return self.fail_with(p, key, code, now, None, false);
+        }
         p.next_attempt = Some(now + wait);
         p.last_error_key = Some(key.to_string());
         if let Some(s) = &self.inner.store {
@@ -704,6 +713,7 @@ impl SecureName {
         if !(due || forced) {
             if p.failures != 0 || p.last_error_key.is_some() || p.next_attempt.is_some() {
                 p.failures = 0;
+                p.propagation_failures = 0;
                 p.next_attempt = None;
                 p.last_error_key = None;
                 let _ = store.set_persisted(&p);
@@ -729,6 +739,7 @@ impl SecureName {
                 Some((nb, na)) => match store.install(settings.production, &issued.chain_pem, &issued.key_pem, issued.names, nb, na, now) {
                     Ok(files) => {
                         p.failures = 0;
+                        p.propagation_failures = 0;
                         p.next_attempt = None;
                         p.last_error_key = None;
                         let _ = store.set_persisted(&p);
