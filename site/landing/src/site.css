@@ -330,3 +330,15 @@ figure.round.small svg{display:block;width:100%;height:auto;border-radius:50%}
 .prom img{display:block;width:100%;height:auto;border:1px solid var(--cl);border-radius:10px}
 .prom .cap{margin-top:12px;max-width:42em}
 .prom .cap strong{color:var(--ink)}
+
+/* two equal halves in the home hero: the Sun and the deep sky */
+.hero2 .lead{max-width:44em;margin-top:18px}
+.halves{display:grid;gap:22px;margin:30px 0 20px}
+.half{display:flex;flex-direction:column;gap:12px;background:var(--pan);border:1px solid var(--rule);border-radius:16px;padding:14px 14px 20px}
+.half .hpic{display:block;border-radius:10px;overflow:hidden;aspect-ratio:16/9;background:#000}
+.half .hpic img{display:block;width:100%;height:100%;object-fit:cover}
+.half h2{font-size:1.6rem;margin-top:4px}
+.half p{color:var(--mu)}
+.half .actions{margin-top:auto;padding-top:6px}
+.halves-more{max-width:44em;margin-bottom:22px}
+@media (min-width:760px){.halves{grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}}
