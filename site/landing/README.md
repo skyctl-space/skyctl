@@ -43,6 +43,26 @@ Home presents SkyCtl as open-source automation for astrophotography (the owner's
 | `/hardware/` | What you need: kinds of gear, a link to the manual's list | dark |
 | `/404.html` | "RustFlare is now SkyCtl", migration and rollback commands; `noindex` | dark |
 
+## The contact form (`/contact/`)
+
+A plain form that sends the visitor's message to the maintainer through a form service; the maintainer's address is never in the page or the repository (the service keeps it, keyed by a public access key). No cookies, no tracking, no framework: `src/site.js` POSTs the fields as JSON with `fetch` and says what happened in an `aria-live` region; without JavaScript the form is a normal POST to the same endpoint, which redirects to `/contact/sent/`. The page carries its own meta Content-Security-Policy that names the service host (`connect-src`, `form-action`), never a wildcard.
+
+Config, `site.config.json`, key `contact`:
+
+* `service`: `web3forms` (default) or `formspree`: picks the field names below.
+* `endpoint`: the address the form posts to (Web3Forms: `https://api.web3forms.com/submit`; Formspree: your `https://formspree.io/f/<id>`).
+* `accessKey`: Web3Forms only. A public identifier (it is meant to sit in the page); it is created by the owner for his own verified address. **Empty in the repository**: while it is empty (and for Web3Forms), the page shows a calm "not switched on yet, please open a GitHub issue" note instead of the form, and the build does not fail. `SITE_CONTACT_ACCESS_KEY` at build time overrides it, so the key can live in a repository variable (for example `vars.SITE_CONTACT_ACCESS_KEY`) passed to whatever job builds this folder, instead of in the file.
+
+| | Web3Forms | Formspree |
+|---|---|---|
+| key field | `access_key` (hidden) | none (the id is in the endpoint) |
+| honeypot | `botcheck` | `_gotcha` |
+| subject | `subject` | `_subject` |
+| reply-to | `email` | `email` |
+| other fields | `name`, `message`, `topic`, `redirect` | `name`, `message`, `topic`, `_next` |
+
+Another service: add a row to `FORM_SETS` in `src/build.mjs`. Check it with `SKYCTL_WEB_DIR=<web/ with @playwright/test> node tools/contact-check.mjs` (builds twice, mocks the service: empty key, success, failure, honeypot; `SHOTS=<folder>` saves screenshots).
+
 ## Checks
 
 `npx html-validate -c ../.htmlvalidate.json ../dist/*.html ../dist/*/index.html` (from `tools/`), `node tools/links.mjs`, `node tools/weights.mjs`, `node tools/contrast.mjs`, and `PLAYWRIGHT_BROWSERS_PATH=<dir> node tools/check.mjs` (WebKit: screenshots into `shots/`, axe-core at 390 and 1280, horizontal scroll at 320, 390 and 1280, third-party requests). Results of the last run are in `links.txt`, `weights.txt`, `contrast.txt`, `check-out.txt`; on 2026-12-14 after the rebuild from the approved outline: 0 validation errors, 0 link problems in 519 internal references, 0 axe violations at 390 and 1280 on all 11 pages, no horizontal scroll at 320, 390 and 1280, no external request, 30 to 48 KB of HTML + CSS + JS per page and 98 KB for the Features page, `features-check` 0 problems in 195 document references, and `./build.sh --check-addresses` found all 173 manual and repository addresses answering. WebKit sometimes hangs when it opens a page: run `check.mjs` again.

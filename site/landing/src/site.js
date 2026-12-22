@@ -1,4 +1,32 @@
 /* Three small enhancements, no libraries: copy buttons on command blocks, the group chips of the feature list, and the Raspberry Pi / Linux tabs. */
+/* The contact form: POST the fields as JSON, say what happened in the page. Without this script the form posts normally. */
+(function () {
+  var f = document.getElementById('contact-form');
+  if (!f) return;
+  var st = document.getElementById('contact-status'), btn = f.querySelector('button[type=submit]');
+  function say(text, cls) { st.textContent = text; st.className = 'cstat ' + cls; }
+  f.addEventListener('submit', function (e) {
+    if (!window.fetch || !window.FormData) return;
+    e.preventDefault();
+    if (!f.reportValidity()) return;
+    var data = {}, fd = new FormData(f), hp = f.getAttribute('data-honeypot');
+    fd.forEach(function (v, k) { data[k] = v; });
+    var topic = f.elements.topic; var label = topic.options[topic.selectedIndex].text;
+    data[f.getAttribute('data-subject')] = 'SkyCtl site: ' + label;
+    data.topic_label = label;
+    delete data.redirect; delete data._next;
+    if (data[hp]) { f.reset(); say('Thank you. Your message was sent.', 'ok'); return; } // a bot ticked the hidden box: pretend, send nothing
+    btn.disabled = true; say('Sending…', 'wait');
+    fetch(f.action, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(data) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok && j.success !== false && j.ok !== false, j: j }; }); })
+      .then(function (res) {
+        btn.disabled = false;
+        if (res.ok) { f.reset(); say('Thank you. Your message was sent.', 'ok'); }
+        else say('The message was not sent. Please try again later, or open a GitHub issue.', 'err');
+      })
+      .catch(function () { btn.disabled = false; say('The message was not sent: no connection to the form service. Please try again later, or open a GitHub issue.', 'err'); });
+  });
+})();
 (function () {
   document.querySelectorAll('pre.cmd').forEach(function (pre) {
     if (!navigator.clipboard) return;
