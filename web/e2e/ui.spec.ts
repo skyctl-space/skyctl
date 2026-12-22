@@ -368,7 +368,9 @@ test('a day with several targets gets filter chips that narrow its folders', asy
 
 test('the tags in folder names are listed, can be renamed, and a bad one is refused', async ({ page }) => {
   const tags = async () => (await (await page.request.get('/api/tags')).json()) as { camera: { full: string; tag: string }[]; setup: { full: string; tag: string }[] }
-  const cam = (await tags()).camera[0]
+  // the OPEN camera's entry: the book also holds every camera an earlier spec opened (the colour one sorts first)
+  const open = ((await (await page.request.get('/api/status')).json()).camera?.name ?? '') as string
+  const cam = (await tags()).camera.find(c => c.full === open) ?? (await tags()).camera[0]
   expect(cam.tag).toMatch(/^[A-Za-z0-9-]+$/)
   expect((await put(page, '/tags', { scope: 'camera', full: cam.full, tag: 'has space' })).status()).toBe(400)
   expect((await put(page, '/tags', { scope: 'camera', full: cam.full, tag: '' })).status()).toBe(400)
