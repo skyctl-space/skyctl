@@ -67,7 +67,7 @@ function ticks(n: Night, a: number, b: number): { t: number; text: string }[] {
   return out
 }
 
-function Axis({ n, check, doc, a, b, now }: { n: Night; check: CheckDoc | null; doc: PlanDoc | null; a: number; b: number; now: number }) {
+function Axis({ n, check, doc, a, b, now, compact }: { n: Night; check: CheckDoc | null; doc: PlanDoc | null; a: number; b: number; now: number; compact?: boolean }) {
   const [sel] = useSelection('plan')
   const x = (s: number) => pct(s, a, b)
   const levels = (['sunset', 'civil', 'nautical', 'astronomical'] as const).map((k) => [k, n.twilight[k]] as const)
@@ -89,6 +89,18 @@ function Axis({ n, check, doc, a, b, now }: { n: Night; check: CheckDoc | null; 
       <div className="tn-row tn-moon" data-testid="tn-moon">
         {n.moon.up.map((m, i) => <span key={i} className="tn-moon-up" style={{ left: x(m.start.t), width: `calc(${x(m.end.t)} - ${x(m.start.t)})`, opacity: 0.35 + 0.65 * n.moon.illuminated }} />)}
       </div>
+      {compact
+        ? (
+          <div className="tn-row tn-lane tn-lane-one" data-testid="tn-lane-one">
+            {placed.map((c) => (
+              <button key={c.id} type="button" className="tn-bar" data-target={c.id} aria-current={sel !== null && doc?.form.targets.find((x2) => x2.id === c.id)?.object.id === sel ? 'true' : undefined}
+                aria-label={t('plan.tonight.bar', { n: String(c.number), target: name(c.id), start: serverTime(c.start!.t_local), end: serverTime(c.end!.t_local) })}
+                style={{ left: x(c.start!.t), width: `calc(${x(c.end!.t)} - ${x(c.start!.t)})` }} onClick={() => pick(c.id)}>{c.number}</button>
+            ))}
+            {flips.map((l, i) => <span key={i} className="tn-flip" data-testid="tn-flip" style={{ left: x(l.t) }} />)}
+          </div>
+        )
+        : <>
       {placed.map((c) => (
         <div key={c.id} className="tn-row tn-lane" data-testid="tn-lane" data-target={c.id}>
           <button type="button" className="tn-bar" aria-current={sel !== null && doc?.form.targets.find((x2) => x2.id === c.id)?.object.id === sel ? 'true' : undefined}
@@ -97,6 +109,7 @@ function Axis({ n, check, doc, a, b, now }: { n: Night; check: CheckDoc | null; 
           {flips.filter((l) => l.target_id === c.id).map((l, i) => <span key={i} className="tn-flip" data-testid="tn-flip" style={{ left: x(l.t) }} />)}
         </div>
       ))}
+        </>}
       {now >= a && now <= b && <span className="tn-now" data-testid="tn-now" style={{ left: x(now) }} />}
       <div className="tn-ticks" aria-hidden="true">
         {ticks(n, a, b).map((k) => <span key={k.t} style={{ left: x(k.t) }}>{k.text}</span>)}
@@ -174,7 +187,8 @@ function Targets({ check, doc }: { check: CheckDoc | null; doc: PlanDoc | null }
 }
 
 /** The panel's body. */
-export function Tonight({ c }: { c: PanelCtx }) {
+/** `compact` is the Plan tab's strip: the axis (the night itself is the picker above it) with the targets on ONE lane and the Moon's line; the rows and the list are the Plan tab's own. */
+export function Tonight({ c, compact }: { c: PanelCtx; compact?: boolean }) {
   const recording = !!c.status && c.status.capture.state !== 'idle'
   const p = usePlans()
   useEffect(() => { startPlans() }, [])
@@ -195,12 +209,12 @@ export function Tonight({ c }: { c: PanelCtx }) {
   const n = read.night
   const [a, b] = axisOf(n)
   return (
-    <div className="tn" data-testid="tn" data-night={n.date}>
-      <p className="dry-night" data-testid="tn-night">{t('plan.tonight.night', { night: n.date })}</p>
-      <Axis n={n} check={check} doc={p.doc} a={a} b={b} now={now} />
-      <ul className="dry-lines tn-sky-rows" data-testid="tn-sky-rows"><SkyRows n={n} /></ul>
+    <div className="tn" data-testid="tn" data-night={n.date} data-compact={compact ? '' : undefined}>
+      {!compact && <p className="dry-night" data-testid="tn-night">{t('plan.tonight.night', { night: n.date })}</p>}
+      <Axis n={n} check={check} doc={p.doc} a={a} b={b} now={now} compact={compact} />
+      {!compact && <ul className="dry-lines tn-sky-rows" data-testid="tn-sky-rows"><SkyRows n={n} /></ul>}
       <Notes n={n} />
-      <Targets check={check} doc={p.doc} />
+      {!compact && <Targets check={check} doc={p.doc} />}
     </div>
   )
 }

@@ -89,7 +89,7 @@ function Plans({ close }: { close: () => void }) {
   )
 }
 
-/** The toolbar of Plan: the plan picker (switch, new, duplicate, rename, import, export, delete) and the night. The night is read only here: the date control is not drawn in the design yet. */
+/** The toolbar of Plan: the plan picker (switch, new, duplicate, rename, import, export, delete) and the chips; the night is the head of the Plan tab (`NightPicker`). */
 export function PlanBar() {
   const p = usePlans()
   useEffect(() => { showPlans() }, [])
@@ -97,7 +97,6 @@ export function PlanBar() {
   return (
     <>
       <Menu label={t('plan.bar.menu')} text={<>{label}<span aria-hidden="true"> {'\u25be'}</span></>} testid="plan-picker" className="plan-picker">{(close) => <Plans close={close} />}</Menu>
-      <span className="plan-night" data-testid="plan-night">{t('plan.bar.night', { night: p.doc?.night ?? t('plan.bar.tonight') })}</span>
       <DryRunChip />
       <RunChip />
     </>

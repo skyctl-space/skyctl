@@ -7,7 +7,7 @@ import { activePlan, clearPlans, planWithTargets } from './plan-target'
 const json = (route: Route, status: number, body: unknown) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
 // the month is worked out by the box; the test build of the server is not optimised
 const READ = 20_000
-const pop = (page: Page) => page.getByTestId('tool-month-pop')
+const pop = (page: Page) => page.getByTestId('plan-night-pop')
 const days = (page: Page) => pop(page).getByTestId('mo-day')
 const planPut = (page: Page) => page.waitForRequest((r) => r.method() === 'PUT' && /\/api\/plans\/[0-9a-f-]{36}$/.test(r.url()))
 
@@ -30,7 +30,7 @@ test.afterEach(async ({ page }, info) => {
 const open = async (page: Page) => {
   await page.goto('/')
   await page.goto('/#/plan')
-  await page.getByTestId('tool-month').click()
+  await page.getByTestId('plan-night').click()
   await expect(pop(page)).toBeVisible()
 }
 const openRead = async (page: Page) => { await open(page); await expect(days(page).first()).toBeVisible({ timeout: READ }) }
@@ -104,7 +104,7 @@ test('the best nights of the plan\'s targets are marked, three at most each, and
   await expect(tonight).toBeDisabled()
   expect((await activePlan(page)).night ?? null).toBeNull()
   // the chosen night is the one the calendar marks
-  await page.getByTestId('tool-month').click()
+  await page.getByTestId('plan-night').click()
   await expect(days(page).first()).toBeVisible({ timeout: READ })
   await expect(pop(page).locator('[data-testid=mo-day][aria-pressed=true]')).toHaveAttribute('data-tonight', '')
 })
@@ -124,7 +124,7 @@ test('nights that are over are not offered, and a night of a plan that a run hol
     await json(route, 200, j)
   })
   await page.reload()
-  await page.getByTestId('tool-month').click()
+  await page.getByTestId('plan-night').click()
   await expect(pop(page).getByTestId('mo-why')).toContainText('A run of this plan is going')
   await expect(days(page).last()).toBeDisabled()
   await expect(page.getByTestId('tool-tonight')).toBeDisabled()
@@ -142,7 +142,7 @@ test('no place and a failed read are said, and Read again asks once more', async
   await expect(pop(page).getByTestId('mo-no-site')).toContainText('Set the box\'s place')
   await expect(pop(page).getByTestId('mo-next')).toBeDisabled()
   await page.keyboard.press('Escape')
-  await page.getByTestId('tool-month').click()
+  await page.getByTestId('plan-night').click()
   await expect(pop(page).getByTestId('mo-failed')).toContainText('a recording is running')
   await pop(page).getByTestId('mo-again').click()
   await expect(days(page).first()).toBeVisible({ timeout: READ })

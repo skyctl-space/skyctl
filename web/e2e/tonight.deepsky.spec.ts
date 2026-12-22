@@ -150,3 +150,21 @@ test('no place: the panel says where to set it; a failed read says so and Read a
   await p.getByTestId('tn-again').click()
   await expect(p.getByTestId('tn-axis')).toBeVisible()
 })
+
+test('the Plan tab starts with the night strip: the night, the compact timeline with every target on ONE lane, and no Tonight, Month or Projects in the toolbar', async ({ page }) => {
+  await planWithTargets(page, ['Alpha Field', 'Beta Field'])
+  await stubCheck(page)
+  await page.goto('/')
+  await page.goto('/#/plan')
+  const strip = page.getByTestId('plan-night-strip')
+  await expect(strip).toBeVisible()
+  await expect(strip.getByTestId('plan-night')).toContainText('Night: Tonight')
+  await expect(strip.getByTestId('tool-tonight')).toBeVisible()
+  await expect(strip.getByTestId('tn-lane-one')).toBeVisible()
+  await expect(strip.getByTestId('tn-lane-one').getByRole('button')).toHaveCount(2)
+  await expect(strip.getByTestId('tn-flip')).toHaveCount(1)
+  await expect(strip.getByTestId('tn-target')).toHaveCount(0) // the rows are the Plan tab's own list
+  await expect(page.getByTestId('tool-month')).toHaveCount(0)
+  await expect(page.getByTestId('tool-projects')).toHaveCount(0)
+  await expect(page.locator('[data-panel="ds.tonight"]')).toHaveCount(0) // not twice: the column does not draw it
+})

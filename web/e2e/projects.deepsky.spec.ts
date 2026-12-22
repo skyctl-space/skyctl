@@ -25,18 +25,25 @@ test.afterEach(async ({ page }, info) => {
   await page.request.put('/api/box', { data: { mode: 'solar' } })
 })
 
-const open = async (page: Page) => {
-  await page.goto('/')
-  await page.goto('/#/plan')
-  await page.getByTestId('tool-projects').click()
-  await expect(panel(page).locator('button.pf-collapse')).toHaveAttribute('aria-expanded', 'true')
+/** Projects is a card of the column: the column is opened with its button where the width rule hides it, and the card is expanded. */
+const openProjects = async (page: Page) => {
+  if (await panel(page).count() === 0) await page.getByTestId('ws-column').click()
+  const fold = panel(page).locator('button.pf-collapse')
+  await expect(fold).toBeVisible()
+  if ((await fold.getAttribute('aria-expanded')) === 'false') await fold.click()
+  await expect(fold).toHaveAttribute('aria-expanded', 'true')
   return panel(page)
 }
 
-test('without a plan the panel says so, and the toolbar\'s Projects button opens the strip', async ({ page }) => {
+const open = async (page: Page) => {
+  await page.goto('/')
+  await page.goto('/#/plan')
+  return openProjects(page)
+}
+
+test('without a plan the panel says so, and the card of the column opens', async ({ page }) => {
   const p = await open(page)
   await expect(p.getByTestId('pj-no-plan')).toBeVisible()
-  await expect(page.getByTestId('tool-projects-hidden')).toHaveCount(0)
 })
 
 test('each target has its goal and its best nights, one night is suggested for the whole plan, and Use this night writes it as the plan\'s night', async ({ page }) => {
@@ -89,7 +96,7 @@ test('a plan with no target that is on says so; a read that fails says so and Re
     return route.continue()
   })
   await page.reload()
-  await page.getByTestId('tool-projects').click()
+  await openProjects(page)
   await expect(panel(page).getByTestId('pj-failed')).toContainText('a recording is running', { timeout: READ })
   await panel(page).getByTestId('pj-again').click()
   await expect(panel(page).getByTestId('pj-target')).toHaveCount(1, { timeout: READ })

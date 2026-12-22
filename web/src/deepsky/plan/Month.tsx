@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { ErrorLine } from '../../components/ui'
-import { setColumn } from '../../shell/column'
 import { fmtDate, fmtNumber, t, tr } from '../../i18n'
 import { editPlan, showPlans, usePlans } from './api'
 import { Menu } from './Menu'
@@ -119,33 +118,24 @@ export function MonthBody({ close }: { close: () => void }) {
   )
 }
 
-/** Opens the Projects panel where the layout has it (it is a strip in the right column by default): the panel's own collapse button is pressed, so the layout keeps its way of remembering it. */
-async function showProjects(): Promise<boolean> {
-  let panel = document.querySelector('[data-panel="ds.projects"]')
-  // the column may be hidden by the width rule (ADR 0084): the button opens it, and the panel is looked for again once it is drawn
-  if (!panel) { setColumn('plan', 'open'); await new Promise((r) => setTimeout(r, 60)); panel = document.querySelector('[data-panel="ds.projects"]') }
-  if (!panel) return false
-  const b = panel.querySelector<HTMLButtonElement>('button.pf-collapse')
-  if (b?.getAttribute('aria-expanded') === 'false') b.click()
-  panel.scrollIntoView({ block: 'nearest' })
-  return true
-}
-
-/** The toolbar's items after the chips: *Tonight*, *Month* and *Projects*. */
-export function PlanViews() {
-  const [hidden, setHidden] = useState(false)
+/**
+ * The night picker (S7: the head of the Plan tab's night strip): the night the plan is for, as a button that opens the calendar of the month (`MonthBody`), and *Tonight*,
+ * which puts the plan back on the next night that has not ended. It replaced the toolbar's *Month* and *Tonight*; *Projects* is the column's own card.
+ */
+export function NightPicker({ phone }: { phone: boolean }) {
   const p = usePlans()
   useEffect(() => { showPlans() }, [])
   const locked = !!p.running
   const why = !p.doc ? t('plan.month.no_plan') : locked ? t('plan.why.running') : undefined
   const tonight = !!p.doc && !p.doc.night
+  const label = t('plan.bar.night', { night: p.doc?.night ?? t('plan.bar.tonight') })
+  // a phone reads the plan and changes none of it (ADR 0084): the night is text there
+  if (phone) return <div className="mo-picker" data-testid="night-picker"><span className="plan-night" data-testid="plan-night">{label}</span></div>
   return (
-    <>
+    <div className="mo-picker" data-testid="night-picker">
+      <Menu label={t('plan.month.open')} testid="plan-night" className="mo-open plan-night" text={<>{label}<span aria-hidden="true"> {'\u25be'}</span></>}>{(close) => <MonthBody close={close} />}</Menu>
       <button type="button" className="mo-tonight" data-testid="tool-tonight" aria-pressed={tonight} disabled={!p.doc || locked || tonight} title={tonight ? undefined : why}
         onClick={() => void editPlan(() => undefined, { night: null })}>{t('deepsky.tool_tonight')}</button>
-      <Menu label={t('plan.month.open')} testid="tool-month" className="mo-open" text={t('deepsky.tool_month')}>{(close) => <MonthBody close={close} />}</Menu>
-      <button type="button" className="mo-projects" data-testid="tool-projects" onClick={() => void showProjects().then((ok) => setHidden(!ok))}>{t('deepsky.tool_projects')}</button>
-      {hidden && <span className="hint-text" role="status" data-testid="tool-projects-hidden">{t('plan.projects.hidden')}</span>}
-    </>
+    </div>
   )
 }

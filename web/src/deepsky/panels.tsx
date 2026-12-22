@@ -10,7 +10,6 @@ import { imageHistory } from './history'
 import { framing } from './framing'
 import { mount, rotator } from './mount'
 import { PlanBar } from './plan/PlanBar'
-import { PlanViews } from './plan/Month'
 import { Tonight } from './plan/Tonight'
 import { LastSolve } from './capture/LastSolve'
 import { Projects } from './plan/Projects'
@@ -28,8 +27,6 @@ function panel(id: string, icon: string, workspaces: Placement[], phone: PanelSp
   registerPanel({ id: `ds.${id}`, title: `deepsky.p_${id}`, icon, workspaces, phone, minRole: 'controller', data: {}, actions: [], state: () => ({ kind: 'ready' }), render: () => <Soon line={`deepsky.p_${id}_soon`} />, ...extra, unbuilt: !extra.render })
 }
 
-/** Plan's toolbar: the plan picker, the night and the chips, then *Tonight* and *Month* (L8a). */
-const PlanToolbar = () => <><PlanBar /><PlanViews /></>
 
 /** Sequence: the Night is the main area; the right column's tabs are one stack (the Inspector, and the strips under it), the shown tab is remembered with the layout. */
 const TABS = 'ds.inspector'
@@ -45,7 +42,7 @@ export function registerDeepSkyPanels() {
   panel('journal', 'logs', [{ workspace: 'logs', order: 10, defaultDock: { '*': { region: 'main' } } }, { workspace: 'monitor', order: 80, defaultDock: { '*': 'hidden', desktop: { region: 'right', collapsed: true } } }], { kind: 'screen', destination: 'more', readOnly: true }, journal)
   panel('framing', 'frame', [{ workspace: 'frame', order: 10, defaultDock: { '*': { region: 'main' } } }, { workspace: 'plan', order: 10, defaultDock: { '*': { region: 'main' } } }], { kind: 'screen', destination: 'more', readOnly: true }, { canHide: false, phoneIn: ['plan', 'frame'], minSize: { '*': { w: 560, h: 420 } }, ...framing })
   panel('target_planner', 'plan', [{ workspace: 'plan', order: 20, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'screen', destination: 'more', readOnly: true })
-  panel('tonight', 'sequence', [{ workspace: 'plan', order: 40, defaultDock: { '*': { region: 'right', collapsed: true }, laptop: { region: 'right' }, desktop: { region: 'right' } } }], { kind: 'screen', destination: 'more', readOnly: true }, { data: { status: ['capture.state'] }, actions: [], render: (c) => <Tonight c={c} /> })
+  panel('tonight', 'sequence', [{ workspace: 'plan', order: 40, defaultDock: { '*': 'hidden' } }], { kind: 'screen', destination: 'more', readOnly: true }, { data: { status: ['capture.state'] }, actions: [], render: (c) => <Tonight c={c} /> })
   panel('framing_numbers', 'more', [{ workspace: 'frame', order: 20, defaultDock: { '*': { region: 'right' } } }], { kind: 'none', why: 'deepsky.phone_none' }, { minSize: { '*': { w: 420, h: 220 } } })
   panel('last_solve', 'glance', [{ workspace: 'frame', order: 30, defaultDock: { '*': { region: 'right' } } }], { kind: 'none', why: 'deepsky.phone_none' }, {
     data: { status: ['solve.*', 'solver.*', 'camera.*', 'mount.*', 'capture.state', 'goto'] },
@@ -99,7 +96,7 @@ export function registerDeepSkyPanels() {
   panel('decision_log', 'logs', [{ workspace: 'sequence', order: 70, defaultDock: { '*': { region: 'right', collapsed: true }, tablet: 'hidden' } }], { kind: 'none', why: 'deepsky.phone_none' })
   panel('fleet', 'scopes', [{ workspace: 'fleet', order: 10, defaultDock: { '*': { region: 'main' } } }], { kind: 'screen', destination: 'scopes', readOnly: true })
   panel('alerts', 'alerts', [{ workspace: 'fleet', order: 20, defaultDock: { '*': { region: 'right' } } }, { workspace: 'monitor', order: 85, defaultDock: { '*': 'hidden' } }], { kind: 'screen', destination: 'alerts', readOnly: true })
-  registerToolbarSlot('plan', PlanToolbar)
+  registerToolbarSlot('plan', PlanBar)
   registerToolbarSlot('sequence', SequenceBar)
   registerRunBar(RunBar)
 }
