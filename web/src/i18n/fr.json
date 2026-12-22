@@ -1394,6 +1394,7 @@
   "longexposure.seconds_ms": "{seconds} ms",
   "longexposure.short_exposures_many_pictures_a": "Expositions courtes, beaucoup d'images par seconde : pour le Soleil, la Lune et les planètes. Choisissez <b>Photo</b> à côté du bouton d'enregistrement pour les étoiles.",
   "longexposure.still": "Photo",
+  "deepsky.switch_still": "Passer en Photo",
   "longexposure.switching_to_still_the_camera": "Passage en Photo",
   "longexposure.switching_to_video": "Passage en Vidéo",
   "longexposure.video": "Vidéo",

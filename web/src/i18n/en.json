@@ -948,6 +948,7 @@
   "deepsky.centre_why_object": "Choose a target first: use Use as target on an object's card.",
   "deepsky.centre_why_solver": "Plate solving is not ready.",
   "deepsky.centre_why_still": "Switch to Still (long exposure) first: the loop takes its pictures one by one.",
+  "deepsky.switch_still": "Switch to Still",
   "deepsky.chip_frame": "Frame {n} · {filter} · {seconds} s",
   "deepsky.chip_frame_no_filter": "Frame {n} · {seconds} s",
   "deepsky.chip_hfr": "HFR {hfr} px",

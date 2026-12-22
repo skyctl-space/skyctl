@@ -5,6 +5,7 @@ import { InlineConfirm } from '../../components/InlineConfirm'
 import { starSizeOff } from '../../components/StarSize'
 import { ErrorLine, useAction } from '../../components/ui'
 import { t } from '../../i18n'
+import { StillButton } from '../../components/StillButton'
 
 const KEEP = 20
 
@@ -83,6 +84,7 @@ export function FocusControls({ status, assist, on, setOn }: { status: Status | 
       {running && run && <span className="hint-text" role="status">{t('deepsky.focus_running', { done: run.points.length, total: run.planned })}</span>}
       {assist.off && <p className="hint-text" id="ds-fa-why" data-why="">{assist.off}</p>}
       {why && !running && <p className="hint-text" id="ds-fa-loop-why" data-why="">{why}</p>}
+      {!still && !!f && !running && <StillButton status={status} />}
       <ErrorLine error={act.err} />
     </>
   )

@@ -3,6 +3,7 @@ import { api, type Status } from '../../api'
 import { arcmin, dms, hms } from '../../components/SolveOverlay'
 import { ErrorLine, useAction } from '../../components/ui'
 import { t, tr } from '../../i18n'
+import { StillButton } from '../../components/StillButton'
 
 /**
  * One *Solve* and one *Sync to this solve* in the Target form (walk-through decision 4), before the Last solve panel exists. Solve takes the picture on the
@@ -48,6 +49,7 @@ export function SolveSync({ status, idle, still }: { status: Status | null; idle
         </div>
       )}
       {(solveWhy || syncWhy) && !solving && <p className="hint-text" id="ds-solve-why" data-why="">{solveWhy ?? syncWhy}</p>}
+      {!still && !!cam && idle && !solving && <StillButton status={status} />}
       <ErrorLine error={err} />
     </div>
   )

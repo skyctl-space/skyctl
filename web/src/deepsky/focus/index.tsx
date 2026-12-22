@@ -8,6 +8,7 @@ import { FocuserPanel } from '../../components/FocuserPanel'
 import { StarSize } from '../../components/StarSize'
 import { StarCurve } from '../../components/StarCurve'
 import type { PanelCtx, PanelSpec } from '../../shell/types'
+import { StillButton } from '../../components/StillButton'
 
 function FocusBody({ c }: { c: PanelCtx }) {
   const status = c.status
@@ -43,6 +44,7 @@ function FocusBody({ c }: { c: PanelCtx }) {
       )}
       {bright && !running && <p className="hint-text" role="note" data-testid="ds-focus-day">{t('deepsky.focus_daytime', { altitude: Math.round(status!.sky_sun!.altitude_deg) })}</p>}
       {why && !running && <p className="hint-text" id="ds-focus-why" data-why="">{why}</p>}
+      {!still && !!f && !running && <StillButton status={status} />}
       {run && (
         <>
           <StarCurve points={run.points} best={run.best} />

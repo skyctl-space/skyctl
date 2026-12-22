@@ -4,6 +4,7 @@ import { Disclosure, ErrorLine, Field, Segmented, Switch, useAction } from './ui
 import { t, rich, tr } from '../i18n'
 import { StarCurve } from './StarCurve'
 import { hasStars } from './StarSize'
+import { StillButton } from './StillButton'
 
 interface Found { driver: string; id: string; name: string }
 
@@ -115,6 +116,7 @@ export function FocuserPanel({ status, part }: { status: Status | null; part?: '
                   : <button type="button" className="grow" data-testid="autofocus-start" disabled={!!why} aria-describedby={why ? 'af-why' : undefined} onClick={start}>{stars ? t('focuserpanel.start_autofocus_on_stars') : t('focuserpanel.start_autofocus')}</button>}
               </div>
               {why && !running && <p className="gate-why hint-text" id="af-why" role="note">{why}</p>}
+              {stars && !still && camera && !recording && !running && <StillButton status={status} />}
               {!why && !(stars ? sf : af) && <p className="hint-text">{stars ? t('focuserpanel.star_autofocus_hint') : t('focuserpanel.it_moves_the_focuser_through')}</p>}
               {stars && sf && (
                 <div role="status" aria-live="polite" data-testid="star-autofocus">

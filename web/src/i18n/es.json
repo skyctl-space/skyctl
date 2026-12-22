@@ -1389,6 +1389,7 @@
   "longexposure.seconds_ms": "{seconds} ms",
   "longexposure.short_exposures_many_pictures_a": "Exposiciones cortas, muchas imágenes por segundo: para el Sol, la Luna y los planetas. Elige <b>Fija</b> junto al botón de grabar para las estrellas.",
   "longexposure.still": "Fija",
+  "deepsky.switch_still": "Pasar a Fija",
   "longexposure.switching_to_still_the_camera": "Cambiando a Fija",
   "longexposure.switching_to_video": "Cambiando a Vídeo",
   "longexposure.video": "Vídeo",
