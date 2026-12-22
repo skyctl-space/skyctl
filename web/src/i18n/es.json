@@ -5887,5 +5887,20 @@
   "deepsky.rail.size": "Cambiar la altura del panel",
   "deepsky.rail.target": "Objeto",
   "sky.card.more": "Más acciones para este objeto",
-  "deepsky.rail.plan": "Plan"
+  "deepsky.rail.plan": "Plan",
+  "deepsky.history.none": "No hay ninguna ejecución que mostrar. Las tomas de una ejecución aparecen aquí cuando ha hecho alguna.",
+  "deepsky.history.empty": "La ejecución todavía no ha contado ninguna toma.",
+  "deepsky.history.last": "{count} tomas. La última: HFR {hfr} px, {stars} estrellas.",
+  "deepsky.history.last_no_stars": "{count} tomas. La última no muestra estrellas.",
+  "deepsky.history.measuring_one": "Midiendo {count} toma más.",
+  "deepsky.history.measuring_other": "Midiendo {count} tomas más.",
+  "deepsky.history.graph": "Radio de medio flujo de las estrellas, toma a toma",
+  "deepsky.history.col_time": "Hora",
+  "deepsky.history.col_filter": "Filtro",
+  "deepsky.history.col_hfr": "HFR (px)",
+  "deepsky.history.col_stars": "Estrellas",
+  "deepsky.history.col_exposure": "Segundos",
+  "deepsky.history.col_temp": "Sensor (°C)",
+  "deepsky.history.note": "Medido en los archivos de las tomas. El error de guiado aún no se muestra.",
+  "deepsky.history.summary": "Toma a toma"
 }

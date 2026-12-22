@@ -5887,5 +5887,20 @@
   "deepsky.rail.size": "Changer la hauteur du panneau",
   "deepsky.rail.target": "Cible",
   "sky.card.more": "Autres actions pour cet objet",
-  "deepsky.rail.plan": "Plan"
+  "deepsky.rail.plan": "Plan",
+  "deepsky.history.none": "Aucune exécution à montrer. Les poses d’une exécution sont listées ici dès qu’elle en a fait.",
+  "deepsky.history.empty": "L’exécution n’a pas encore compté de pose.",
+  "deepsky.history.last": "{count} poses. La dernière : HFR {hfr} px, {stars} étoiles.",
+  "deepsky.history.last_no_stars": "{count} poses. La dernière ne montre aucune étoile.",
+  "deepsky.history.measuring_one": "Mesure de {count} pose de plus.",
+  "deepsky.history.measuring_other": "Mesure de {count} poses de plus.",
+  "deepsky.history.graph": "Rayon à mi-flux des étoiles, pose par pose",
+  "deepsky.history.col_time": "Heure",
+  "deepsky.history.col_filter": "Filtre",
+  "deepsky.history.col_hfr": "HFR (px)",
+  "deepsky.history.col_stars": "Étoiles",
+  "deepsky.history.col_exposure": "Secondes",
+  "deepsky.history.col_temp": "Capteur (°C)",
+  "deepsky.history.note": "Mesuré sur les fichiers des poses. L’erreur de guidage n’est pas encore affichée.",
+  "deepsky.history.summary": "Pose par pose"
 }
