@@ -116,6 +116,10 @@ impl Paths {
     pub fn config(&self) -> PathBuf {
         self.state_dir().join("config.json")
     }
+    /// The box's own secure names the hotspot's DNS answers (ADR 0085): root's, written only by the `own-names` verb.
+    pub fn own_names(&self) -> PathBuf {
+        self.state_dir().join("own-names.json")
+    }
     pub fn lkg_dir(&self) -> PathBuf {
         self.state_dir().join("lkg")
     }

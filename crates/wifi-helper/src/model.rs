@@ -10,7 +10,7 @@ pub const MAX_REQUEST_BYTES: u64 = 8 * 1024;
 /// the second group is started by systemd itself (timers, the boot) and is not in the rule.
 pub const APP_VERBS: &[&str] = &[
     "status", "plan", "apply", "confirm", "revert", "scan", "hotspot-on", "hotspot-off", "hotspot-extend", "password", "reveal", "country", "unblock",
-    "adopt",
+    "adopt", "own-names",
 ];
 pub const SYSTEM_VERBS: &[&str] = &["boot", "start", "revert-timer", "hotspot-expire", "revert-files"];
 
@@ -34,6 +34,22 @@ pub struct Request {
     pub profile: Option<String>,
     /// `person` (the default) for a revert asked by a person.
     pub who: Option<String>,
+    /// For `own-names`: the box's own secure names (ADR 0085) that the hotspot's DNS answers. Empty (or absent) turns the DNS off again.
+    pub names: Option<Vec<String>>,
+}
+
+/// The only zone the hotspot's DNS may ever answer for: the project's dedicated domain for box names (ADR 0085).
+pub const OWN_ZONE: &str = "skyctl.link";
+
+/// `<id>.skyctl.link`: one lower-case label (letters and digits, 1 to 32) under the zone and nothing else, so a request can never make the box answer for
+/// any other name.
+pub fn validate_own_name(field: &str, s: &str) -> Result<()> {
+    let bad = || HelperError::invalid(field, "a box name is <id>.skyctl.link: lower-case letters and digits");
+    let id = s.strip_suffix(&format!(".{OWN_ZONE}")).ok_or_else(bad)?;
+    if id.is_empty() || id.len() > 32 || !id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit()) {
+        return Err(bad());
+    }
+    Ok(())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -305,6 +321,14 @@ impl Request {
         if let Some(p) = &self.plan {
             p.validate()?;
         }
+        if let Some(n) = &self.names {
+            if n.len() > 2 {
+                return Err(HelperError::invalid("names", "at most two names"));
+            }
+            for x in n {
+                validate_own_name("names", x)?;
+            }
+        }
         Ok(())
     }
 
@@ -431,6 +455,16 @@ mod tests {
         assert!(channel_allowed_for_band("a", 149));
         assert!(!channel_allowed_for_band("a", 60));
         assert!(!channel_allowed_for_band("x", 1));
+    }
+
+    #[test]
+    fn own_names_are_one_label_under_the_zone() {
+        assert!(validate_own_name("n", "abc123def456.skyctl.link").is_ok());
+        for bad in ["", "skyctl.link", ".skyctl.link", "a.b.skyctl.link", "ABC.skyctl.link", "a-b.skyctl.link", "abc.skyctl.link.evil.com", "abc.example.com", "captive.apple.com", "a b.skyctl.link", "abc.skyctl.link\nserver=1.1.1.1"] {
+            assert!(validate_own_name("n", bad).is_err(), "{bad}");
+        }
+        let r: Request = serde_json::from_str(r#"{"v":1,"verb":"own-names","names":["a.skyctl.link","b.skyctl.link","c.skyctl.link"]}"#).unwrap();
+        assert!(r.validate("own-names").is_err());
     }
 
     #[test]

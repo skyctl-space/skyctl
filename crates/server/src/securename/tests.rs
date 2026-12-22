@@ -458,6 +458,36 @@ async fn forget_tells_the_relay_and_removes_every_key_and_certificate() {
 }
 
 #[tokio::test]
+async fn the_hotspots_dns_is_told_the_box_name_while_it_is_on_and_nothing_after_forget() {
+    use std::sync::atomic::Ordering::SeqCst;
+    let w = World::new("hotspot-dns").await;
+    let n = w.start();
+    n.sync_own_names().await;
+    assert_eq!(w.host.own_names_calls.load(SeqCst), 0, "a box that never had it sends nothing");
+    let n = issued(&w).await;
+    n.sync_own_names().await;
+    let name = n.name().unwrap();
+    assert_eq!(*w.host.own_names.lock().unwrap(), vec![name.clone()]);
+    n.sync_own_names().await;
+    assert_eq!(w.host.own_names_calls.load(SeqCst), 1, "an unchanged name is not sent again");
+    // turned off: the name goes
+    n.set(Some(false), None).unwrap();
+    n.sync_own_names().await;
+    assert!(w.host.own_names.lock().unwrap().is_empty());
+    // a failure is tried again on the next pass
+    n.set(Some(true), None).unwrap();
+    w.host.fail_names.store(true, SeqCst);
+    n.sync_own_names().await;
+    assert!(w.host.own_names.lock().unwrap().is_empty());
+    w.host.fail_names.store(false, SeqCst);
+    n.sync_own_names().await;
+    assert_eq!(*w.host.own_names.lock().unwrap(), vec![name]);
+    // forget: none
+    n.forget().await.unwrap();
+    assert!(w.host.own_names.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn production_is_a_separate_choice_with_its_own_account_and_certificate() {
     let w = World::new("prod").await;
     let n = issued(&w).await;

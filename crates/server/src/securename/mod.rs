@@ -107,6 +107,11 @@ pub trait Host: Send + Sync + 'static {
     fn clock_trusted(&self) -> bool;
     /// The private IPv4 address of the interface the person reaches the box on (not the hotspot's, whose names the box's own DNS answers).
     fn private_ipv4(&self) -> Option<Ipv4Addr>;
+    /// Tells the hotspot's DNS which of the box's own names to answer (ADR 0085, H4): the box's name while the Secure address is on, none otherwise.
+    /// Blocking. The default does nothing (a box with no Wi-Fi helper, the tests).
+    fn publish_own_names(&self, _names: &[String]) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 /// The real box: its clock, and its addresses from the same read as `GET /api/network` (no MAC address is read).
@@ -126,6 +131,14 @@ impl Host for SystemHost {
     fn private_ipv4(&self) -> Option<Ipv4Addr> {
         let net = self.wifi.network().or_else(|| if cfg!(target_os = "linux") { Some(crate::wifi::netinfo::collect(&crate::wifi::netinfo::System::new())) } else { None })?;
         pick_private_ipv4(&net)
+    }
+
+    fn publish_own_names(&self, names: &[String]) -> Result<(), String> {
+        // an absent helper (no hotspot on this box) is not a failure worth retrying
+        if self.wifi.unavailable().is_some() {
+            return Ok(());
+        }
+        self.wifi.call("own-names", json!({ "names": names })).map(|_| ()).map_err(|f| f.code)
     }
 }
 
@@ -223,6 +236,8 @@ struct Inner {
     cert_tx: tokio::sync::watch::Sender<u64>,
     /// The port the TLS listener holds right now (`tls.rs` sets it).
     https_port: Mutex<Option<u16>>,
+    /// The names the hotspot's DNS was last told (none at the start: a box that never had the Secure address sends nothing).
+    own_names_sent: Mutex<Vec<String>>,
 }
 
 /// The handle every part of the server holds. The default has no folder: it is off, answers "not available here" and never does anything.
@@ -269,7 +284,7 @@ impl SecureName {
         let cert = cert.filter(|c| c.not_after > now);
         let state = if !enabled { State::Off } else if cert.is_some() && error_key.is_none() { State::Issued } else if error_key.is_some() { State::Error } else { State::Registering };
         let live = Live { state, name, cert, last_error: error_key.map(|k| msg_ref(&k)), last_forced: 0 };
-        SecureName { inner: Arc::new(Inner { store, host, journal, cfg, live: Mutex::new(live), busy: tokio::sync::Mutex::new(()), wake: tokio::sync::Notify::new(), force: AtomicBool::new(false), cert_tx: tokio::sync::watch::channel(0).0, https_port: Mutex::new(None) }) }
+        SecureName { inner: Arc::new(Inner { store, host, journal, cfg, live: Mutex::new(live), busy: tokio::sync::Mutex::new(()), wake: tokio::sync::Notify::new(), force: AtomicBool::new(false), cert_tx: tokio::sync::watch::channel(0).0, https_port: Mutex::new(None), own_names_sent: Mutex::new(Vec::new()) }) }
     }
 
     /// The real one: its folder is `<state dir>/secure-address/`. Reads the files and nothing else; no network until [`SecureName::spawn`] finds it turned on.
@@ -443,7 +458,36 @@ impl SecureName {
         }
         self.inner.cert_tx.send_modify(|g| *g += 1);
         self.journal("secure_address_forgotten", json!({ "relay_told": told }));
+        drop(_g);
+        self.sync_own_names().await;
         Ok(told)
+    }
+
+    /// The names the hotspot's DNS should answer now: the box's own name while the Secure address is on and registered, none otherwise.
+    fn wanted_own_names(&self) -> Vec<String> {
+        if !self.settings().enabled {
+            return Vec::new();
+        }
+        self.name_now().into_iter().collect()
+    }
+
+    /// Tells the hotspot's DNS (through the Wi-Fi helper) when the wanted names changed. A failure is logged and tried again on the next pass.
+    pub(crate) async fn sync_own_names(&self) {
+        let wanted = self.wanted_own_names();
+        if self.inner.own_names_sent.lock().map(|g| *g == wanted).unwrap_or(true) {
+            return;
+        }
+        let host = self.inner.host.clone();
+        let w = wanted.clone();
+        match tokio::task::spawn_blocking(move || host.publish_own_names(&w)).await {
+            Ok(Ok(())) => {
+                if let Ok(mut g) = self.inner.own_names_sent.lock() {
+                    *g = wanted;
+                }
+            }
+            Ok(Err(code)) => log::warn!("secure address: the hotspot's DNS was not told the box's name ({code}); it is tried again later"),
+            Err(_) => {}
+        }
     }
 
     async fn host_trusted(&self) -> bool {
@@ -482,6 +526,7 @@ impl SecureName {
         tokio::spawn(async move {
             loop {
                 let wait = me.step().await;
+                me.sync_own_names().await;
                 tokio::select! {
                     _ = tokio::time::sleep(wait) => {}
                     _ = me.inner.wake.notified() => {}
