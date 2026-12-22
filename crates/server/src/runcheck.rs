@@ -323,7 +323,7 @@ pub struct CoolerProgress {
     pub temp_c: Option<f64>,
 }
 
-/// The message id of a cause (`power_cut`, `reboot`, `service_restart`, `crash`, `mount_fault`, `camera_stalled`).
+/// The message id of a cause (`power_cut`, `reboot`, `service_restart`, `crash`, `mount_fault`, `camera_stalled`, `on_error_wait`).
 pub fn cause_key(cause: &str) -> String {
     format!("run.recovery.cause.{cause}")
 }
@@ -397,6 +397,28 @@ pub fn stall_wait_view(run_id: &str, seconds: u32) -> RunRecovery {
         headline_params: params_of(&p),
         checks: vec![],
         cause_key: cause_key("camera_stalled"),
+        will_move_keys: vec![],
+        will_move: vec![],
+        waiting_for: vec![],
+        waiting_for_keys: vec![],
+        cooler: None,
+        grace_until_unix: None,
+    }
+}
+
+/// What the page reads while a run waits because the plan said `wait` for the failure of a target (`on_error.then`): nothing is moved, a person looks.
+pub fn policy_wait_view(run_id: &str, target: &str) -> RunRecovery {
+    let p = [("target", target.to_string())];
+    RunRecovery {
+        run_id: run_id.to_string(),
+        phase: "waiting_for_resume",
+        cause: "on_error_wait".to_string(),
+        gap_s: None,
+        headline: crate::msg::keyed("run.recovery.on_error_wait", &[("target", target.to_string())]),
+        headline_key: "run.recovery.on_error_wait".to_string(),
+        headline_params: params_of(&p),
+        checks: vec![],
+        cause_key: cause_key("on_error_wait"),
         will_move_keys: vec![],
         will_move: vec![],
         waiting_for: vec![],
@@ -715,7 +737,7 @@ mod tests {
             let k = word_key(w);
             assert_ne!(crate::msg::render(&k, &[]), k, "{k} is not in the catalog");
         }
-        for c in ["power_cut", "reboot", "service_restart", "crash", "mount_fault", "camera_stalled"] {
+        for c in ["power_cut", "reboot", "service_restart", "crash", "mount_fault", "camera_stalled", "on_error_wait"] {
             let k = cause_key(c);
             assert_ne!(crate::msg::render(&k, &[]), k, "{k} is not in the catalog");
         }

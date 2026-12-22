@@ -31,7 +31,7 @@ fn block_nodes(tid: &str, b: &Block, rounds: Option<u32>) -> Vec<Node> {
     out
 }
 
-fn target_node(t: &Target, flip_after_min: f64) -> Node {
+fn target_node(t: &Target, flip_after_min: f64, on_error: &str) -> Node {
     let _ = flip_after_min;
     let mut kids = Vec::new();
     match t.start.rule.as_str() {
@@ -73,6 +73,10 @@ fn target_node(t: &Target, flip_after_min: f64) -> Node {
             "triggers": triggers,
         }),
     );
+    // only a policy that is not the default is written: a plan that says nothing compiles to the tree it always did
+    if on_error != "skip_to_end" {
+        n.fields.insert("on_error".into(), json!({ "then": on_error }));
+    }
     n.children = kids;
     n
 }
@@ -88,7 +92,7 @@ pub fn compile(form: &Form, name: &str, revision: u64) -> Document {
         d.start.push(node("start.cool", "cool_camera", json!({ "target_c": c })));
     }
     d.start.push(node("start.dark", "wait_until", json!({ "rule": "sun_below", "deg": form.start.when_sun_below_deg })));
-    d.targets = form.targets.iter().filter(|t| t.enabled).map(|t| target_node(t, form.flip.after_min)).collect();
+    d.targets = form.targets.iter().filter(|t| t.enabled).map(|t| target_node(t, form.flip.after_min, form.on_error_of(t))).collect();
     let mut end = Map::new();
     end.insert("when_sun_above_deg".into(), json!(form.end.when_sun_above_deg));
     end.insert("at_local".into(), json!(form.end.at_local));

@@ -148,6 +148,21 @@ impl Default for Dither {
     }
 }
 
+/// What a run does when a target fails (error-handling.md section 5, `on_error`; only the outcomes the runner carries out today). Every field is optional.
+/// `then` is one of [`ON_ERROR_THEN`]: `skip_to_end` (the default and what a run always did: the night ends and the End area runs), `skip_target` (this
+/// target is given up and the next one goes on) or `wait` (the run stops and waits for a person, nothing moves). A mount fault (the mount did not do what
+/// it was told) is never resolved away: the run waits whatever `then` says.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct OnError {
+    pub then: Option<String>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// The values of `on_error.then` this build carries out.
+pub const ON_ERROR_THEN: [&str; 3] = ["skip_to_end", "skip_target", "wait"];
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct Defaults {
@@ -159,6 +174,9 @@ pub struct Defaults {
     pub dither: Option<Dither>,
     #[serde(default = "s_fits")]
     pub format: String,
+    /// What happens when a target fails, for the targets that say nothing (none: `skip_to_end`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub on_error: Option<OnError>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -172,6 +190,7 @@ impl Default for Defaults {
             autofocus: Autofocus::default(),
             dither: None,
             format: "fits".into(),
+            on_error: None,
             extra: Map::new(),
         }
     }
@@ -326,6 +345,9 @@ pub struct Target {
     #[serde(default = "one")]
     pub rounds: u32,
     pub blocks: Vec<Block>,
+    /// What happens when this target fails (none: the plan's `defaults.on_error`, then `skip_to_end`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub on_error: Option<OnError>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -347,6 +369,7 @@ impl Default for Target {
             order: "in_turn".into(),
             rounds: 1,
             blocks: vec![],
+            on_error: None,
             extra: Map::new(),
         }
     }
@@ -375,8 +398,15 @@ impl Form {
             autofocus: d.autofocus.clone(),
             dither: d.dither.clone(),
             blocks: d.blocks.iter().map(|b| Block { id: String::new(), ..b.clone() }).collect(),
+            on_error: d.on_error.clone(),
             ..Target::default()
         }
+    }
+
+    /// What the run does when `t` fails: the target's own `on_error.then`, else the plan's default, else `skip_to_end` (what a run always did).
+    pub fn on_error_of(&self, t: &Target) -> &'static str {
+        let then = t.on_error.as_ref().and_then(|o| o.then.as_deref()).or_else(|| self.defaults.on_error.as_ref().and_then(|o| o.then.as_deref()));
+        ON_ERROR_THEN.iter().copied().find(|x| Some(*x) == then).unwrap_or("skip_to_end")
     }
 }
 
@@ -551,6 +581,15 @@ fn check_dither(d: &Option<Dither>, at: &str) -> Res<()> {
     Ok(())
 }
 
+fn check_on_error(o: &Option<OnError>, at: &str) -> Res<()> {
+    if let Some(then) = o.as_ref().and_then(|o| o.then.as_deref()) {
+        if !ON_ERROR_THEN.contains(&then) {
+            return Err(PlanError::field(&format!("{at}.on_error.then")));
+        }
+    }
+    Ok(())
+}
+
 fn normalize_block(b: &mut Block, at: &str) -> Res<()> {
     if let Some(f) = &b.filter {
         let c = clean_text(f, TextLimit::LABEL);
@@ -586,6 +625,7 @@ impl Form {
         check_constraints(&d.constraints, "defaults")?;
         check_autofocus(&d.autofocus, "defaults")?;
         check_dither(&d.dither, "defaults")?;
+        check_on_error(&d.on_error, "defaults")?;
         if !["fits", "ser"].contains(&d.format.as_str()) {
             return Err(PlanError::field("defaults.format"));
         }
@@ -658,6 +698,7 @@ impl Form {
             }
             check_autofocus(&t.autofocus, &at)?;
             check_dither(&t.dither, &at)?;
+            check_on_error(&t.on_error, &at)?;
             if !["in_turn", "one_after_another"].contains(&t.order.as_str()) {
                 return Err(PlanError::field(&format!("{at}.order")));
             }
@@ -810,6 +851,25 @@ pub(crate) mod tests {
 
     pub(crate) fn object(n: u32) -> Object {
         Object { id: format!("dso:M {n}"), name: format!("Object {n}"), ra_deg: (n as f64 * 7.0) % 360.0, dec_deg: -5.0 + n as f64, extra: Map::new() }
+    }
+
+    #[test]
+    fn if_it_fails_is_checked_resolved_and_compiled_only_when_it_is_not_the_default() {
+        let mut f = sample_form(2);
+        assert_eq!(f.on_error_of(&f.targets[0]), "skip_to_end");
+        f.defaults.on_error = Some(OnError { then: Some("wait".into()), extra: Map::new() });
+        f.targets[1].on_error = Some(OnError { then: Some("skip_target".into()), extra: Map::new() });
+        assert_eq!((f.on_error_of(&f.targets[0]), f.on_error_of(&f.targets[1])), ("wait", "skip_target"));
+        let tree = crate::plancompile::compile(&f, "p", 1);
+        let then = |k: usize| tree.targets.get(k).and_then(|n| n.fields.get("on_error")).and_then(|o| o["then"].as_str()).map(str::to_string);
+        assert_eq!((then(0), then(1)), (Some("wait".into()), Some("skip_target".into())));
+        f.targets[0].on_error = Some(OnError { then: Some("skip_to_end".into()), extra: Map::new() });
+        let tree = crate::plancompile::compile(&f, "p", 1);
+        assert!(tree.targets[0].fields.get("on_error").is_none());
+        let mut bad = sample_form(1);
+        bad.targets[0].on_error = Some(OnError { then: Some("abort".into()), extra: Map::new() });
+        let e = bad.normalize().unwrap_err();
+        assert_eq!((e.key, e.params[0].1.as_str()), ("error.plan.bad_value", "targets[0].on_error.then"));
     }
 
     pub(crate) fn sample_form(targets: u32) -> Form {

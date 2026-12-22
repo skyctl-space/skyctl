@@ -89,6 +89,8 @@ pub struct TargetRun {
     pub centre: bool,
     pub angle_deg: Option<f64>,
     pub autofocus_at_start: bool,
+    /// `skip_to_end` (default), `skip_target` or `wait`: what the run does when this target fails (`plandoc::OnError`).
+    pub on_error: &'static str,
     pub req: PlanRequest,
     /// The journal's node id of each step of `req` once its rounds are taken out (`tgt.blk.expose`, `tgt.blk.expose#2` for the second round).
     pub node_ids: Vec<String>,
@@ -201,6 +203,7 @@ pub fn target_runs(form: &Form, plan_name: &str, evening: (i64, i64, i64), zone:
                 centre: t.centre_on_start,
                 angle_deg: t.framing.angle_deg,
                 autofocus_at_start: t.autofocus.at_start,
+                on_error: form.on_error_of(t),
                 req,
                 node_ids,
             }
@@ -238,6 +241,8 @@ pub struct ExecOpts {
 struct Over {
     phase: &'static str,
     say: Say,
+    /// The plan said `wait` for this failure (`on_error`): the run waits for a person, no End runs.
+    policy_wait: bool,
 }
 
 struct X {
@@ -288,8 +293,8 @@ impl X {
     fn over(&self) -> Option<Over> {
         let (sun, _) = crate::night::sky_now(&self.st.engine.status_now());
         match crate::night::must_end(&self.limits, sun, None, unix_now()) {
-            Some(crate::night::EndWhy::Dawn { sun_deg }) => Some(Over { phase: "ended", say: say("night.plan_dawn", &[("sun", format!("{sun_deg:.1}"))]) }),
-            Some(_) => Some(Over { phase: "ended", say: say("night.plan_time", &[]) }),
+            Some(crate::night::EndWhy::Dawn { sun_deg }) => Some(Over { phase: "ended", say: say("night.plan_dawn", &[("sun", format!("{sun_deg:.1}"))]), policy_wait: false }),
+            Some(_) => Some(Over { phase: "ended", say: say("night.plan_time", &[]), policy_wait: false }),
             None => None,
         }
     }
@@ -314,7 +319,7 @@ impl X {
         let mut off = false;
         loop {
             if self.stopped() {
-                return Err(Over { phase: "stopped", say: say("night.plan_stopped", &[]) });
+                return Err(Over { phase: "stopped", say: say("night.plan_stopped", &[]), policy_wait: false });
             }
             let now = unix_now();
             if let Some(o) = self.over() {
@@ -373,7 +378,7 @@ impl X {
     /// One target: wait, Go to and centre, rotate, focus, frames. `Ok(true)`: the run goes on to the next target; `Ok(false)` never; `Err`: it ends.
     async fn target(&self, k: usize, t: &TargetRun) -> Result<(), Over> {
         let stop = || self.stopped();
-        let stopped = || Over { phase: "stopped", say: say("night.plan_stopped", &[]) };
+        let stopped = || Over { phase: "stopped", say: say("night.plan_stopped", &[]), policy_wait: false };
         // 1. its start time
         match &t.start {
             StartRule::Asap => {}
@@ -421,7 +426,7 @@ impl X {
                     if crate::recentre::goto_timed_out(&e) {
                         crate::night::raise_mount_fault(&self.night, "goto_failed");
                     }
-                    return Err(Over { phase: "failed", say: crate::night::plain(e) });
+                    return Err(Over { phase: "failed", say: crate::night::plain(e), policy_wait: false });
                 }
                 if t.centre && self.st.engine.status_now().solver.ready {
                     self.show("centring", k, Some(t), None, say("run.centring", &[("target", t.name.clone())]));
@@ -466,7 +471,7 @@ impl X {
         self.show("imaging", k, Some(t), None, say("run.imaging", &[("target", t.name.clone())]));
         let flat = match crate::night::check(&t.req) {
             Ok(f) => f,
-            Err(e) => return Err(Over { phase: "failed", say: crate::night::plain(e) }),
+            Err(e) => return Err(Over { phase: "failed", say: crate::night::plain(e), policy_wait: false }),
         };
         *self.night.node_ids.lock().unwrap_or_else(|e| e.into_inner()) = t.node_ids.clone();
         *self.night.outcome.lock().unwrap_or_else(|e| e.into_inner()) = None;
@@ -485,8 +490,8 @@ impl X {
         let out = self.night.outcome.lock().unwrap_or_else(|e| e.into_inner()).take();
         match out {
             Some(("done", _)) => Ok(()),
-            Some(("stopped", m)) => Err(Over { phase: "stopped", say: m }),
-            Some(("failed", m)) => Err(Over { phase: "failed", say: m }),
+            Some(("stopped", m)) => Err(Over { phase: "stopped", say: m, policy_wait: false }),
+            Some(("failed", m)) => Err(Over { phase: "failed", say: m, policy_wait: false }),
             // the target's own limit: its altitude or its end time moves the run on; dawn and the plan's end time end it
             Some(("ended", m)) => {
                 if m.1.as_deref() == Some("night.plan_low") {
@@ -497,7 +502,7 @@ impl X {
                     None => Ok(()),
                 }
             }
-            _ => Err(Over { phase: "failed", say: say("run.lost_track", &[]) }),
+            _ => Err(Over { phase: "failed", say: say("run.lost_track", &[]), policy_wait: false }),
         }
     }
 
@@ -552,7 +557,7 @@ impl X {
         let mut k = 0;
         loop {
             if self.stopped() {
-                return Over { phase: "stopped", say: say("night.plan_stopped", &[]) };
+                return Over { phase: "stopped", say: say("night.plan_stopped", &[]), policy_wait: false };
             }
             if let Some(o) = self.over() {
                 return o;
@@ -572,13 +577,32 @@ impl X {
             };
             // a target that has all its frames (a run taken up again) is not visited at all
             if !t.all_done() {
-                if let Err(o) = self.target(k + 1, &t).await {
+                if let Err(mut o) = self.target(k + 1, &t).await {
+                    // the plan's policy for a failed target (`on_error.then`): the default ends the night; `skip_target` gives this target up and
+                    // goes on; `wait` stops and waits for a person. A mount fault and a Stop are never resolved away.
+                    let faulted = self.night.mount_fault.lock().unwrap_or_else(|e| e.into_inner()).is_some();
+                    if o.phase == "failed" && !faulted && !self.stopped() {
+                        crate::nightrun::note(&self.night, "target_failed", json!({"target": t.id, "then": t.on_error, "reason": o.say.0}));
+                        match t.on_error {
+                            "skip_target" => {
+                                crate::nightrun::note(&self.night, "target_skipped", json!({"target": t.id}));
+                                self.show("skipped", k + 1, Some(&t), None, say("run.target_skipped", &[("target", t.name.clone())]));
+                                k += 1;
+                                continue;
+                            }
+                            "wait" => {
+                                o.policy_wait = true;
+                                *self.night.policy_wait.lock().unwrap_or_else(|e| e.into_inner()) = Some(t.name.clone());
+                            }
+                            _ => {}
+                        }
+                    }
                     return o;
                 }
             }
             k += 1;
         }
-        Over { phase: "done", say: say("run.done", &[("targets", targets.len().to_string())]) }
+        Over { phase: "done", say: say("run.done", &[("targets", targets.len().to_string())]), policy_wait: false }
     }
 }
 
@@ -593,6 +617,7 @@ pub async fn execute(st: AppState, plan: PlanDoc, run_id: Option<String>, target
     crate::runedit::set_edit_info(&night, run_id.as_deref(), plan.rev);
     x.show("starting", 0, None, None, say("night.plan_starting", &[]));
     *night.camera_wait.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    *night.policy_wait.lock().unwrap_or_else(|e| e.into_inner()) = None;
     let watch = crate::mountwatch::spawn(st.engine.clone(), night.clone());
     let stall_watch = crate::stallwatch::spawn(st.engine.clone(), night.clone());
     let over = x.all(targets).await;
@@ -605,14 +630,16 @@ pub async fn execute(st: AppState, plan: PlanDoc, run_id: Option<String>, target
     // a fault that asked the run to stop (an unconfirmed stop, a position that cannot be trusted) is not a Stop by the person: it is an error that ends
     // the night, and the mount-fault rule applies
     if over.phase == "stopped" && fault.is_some() {
-        over = Over { phase: "failed", say: say("run.end_mount_fault", &[("why", fault.unwrap_or("mount_fault").to_string())]) };
+        over = Over { phase: "failed", say: say("run.end_mount_fault", &[("why", fault.unwrap_or("mount_fault").to_string())]), policy_wait: false };
     }
     // a camera stuck in its driver for two minutes (question 10): the run waits; nothing is moved and no End runs (a person looks at the camera first)
     let stalled = night.camera_wait.lock().unwrap_or_else(|e| e.into_inner()).take().filter(|_| over.phase == "stopped" && fault.is_none());
     if let Some(secs) = stalled {
-        over = Over { phase: "failed", say: say("run.recovery.camera_stalled", &[("seconds", secs.to_string())]) };
+        over = Over { phase: "failed", say: say("run.recovery.camera_stalled", &[("seconds", secs.to_string())]), policy_wait: false };
     }
-    if matches!(over.phase, "done" | "ended" | "failed") && stalled.is_none() {
+    // the plan said `wait` for a failed target: like the camera wait, nothing is moved and no End runs
+    let policy = night.policy_wait.lock().unwrap_or_else(|e| e.into_inner()).take().filter(|_| over.policy_wait && over.phase == "failed" && fault.is_none() && stalled.is_none());
+    if matches!(over.phase, "done" | "ended" | "failed") && stalled.is_none() && policy.is_none() {
         x.show("finishing", x.targets_total.load(Ordering::Relaxed) as usize, None, None, say("run.finishing", &[]));
         let mut req = blank_request();
         req.cooler_off = plan.form.end.cooler_off;
@@ -661,12 +688,23 @@ pub async fn execute(st: AppState, plan: PlanDoc, run_id: Option<String>, target
         (Some(secs), Some(_)) => crate::nightrun::wait_for_resume(&night, &["camera_stalled"], &[]).then_some(secs),
         _ => None,
     };
-    let waited = waits.is_some() || stall_waits.is_some();
+    let policy_waits = match (&policy, &run_id) {
+        (Some(name), Some(_)) => crate::nightrun::wait_for_resume(&night, &["on_error_wait"], &[]).then(|| name.clone()),
+        _ => None,
+    };
+    let waited = waits.is_some() || stall_waits.is_some() || policy_waits.is_some();
     match waits {
         Some((w, not_done)) => {
             let mut will_move = vec!["mount_must_move".to_string()];
             will_move.extend(not_done.iter().map(|s| format!("end_{s}_not_done")));
             *night.recovery.lock().unwrap_or_else(|e| e.into_inner()) = Some(crate::runcheck::fault_wait_view(run_id.as_deref().unwrap_or(""), w, will_move));
+            if let Some(e) = night.exec.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+                e.state = "waiting";
+                e.waiting_for = Some("resume");
+            }
+        }
+        None if policy_waits.is_some() => {
+            *night.recovery.lock().unwrap_or_else(|e| e.into_inner()) = Some(crate::runcheck::policy_wait_view(run_id.as_deref().unwrap_or(""), policy_waits.as_deref().unwrap_or("")));
             if let Some(e) = night.exec.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
                 e.state = "waiting";
                 e.waiting_for = Some("resume");
@@ -1124,6 +1162,66 @@ pub(crate) mod tests {
         assert_eq!(s, StatusCode::OK, "{v}");
         let _ = call(&r.app, "POST", "/api/night/plan/stop", json!({})).await;
         until_state(&r, &["stopped", "done", "ended", "failed"], 120).await;
+    }
+
+    /// The plan's answer to a failed target (`on_error.then`): the first target cannot be reached (an object the sky does not know, a refusal),
+    /// `skip_target` goes on with the second, `wait` leaves the run waiting with nothing moved and no End, and a plan that says nothing ends the night.
+    async fn run_with_a_target_that_fails(name: &str, then: Option<&str>) -> (Rig, String, Value) {
+        let r = rig(name).await;
+        let mut form = plan_form(None);
+        form.targets[0].object.id = "dso:No Such Object".into();
+        if let Some(t) = then {
+            form.targets[0].on_error = Some(crate::plandoc::OnError { then: Some(t.into()), extra: Map::new() });
+        }
+        let plan = make_plan(&r, form);
+        let (s, v) = call(&r.app, "POST", "/api/run", json!({ "plan_id": plan.id })).await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        let run_id = v["run_id"].as_str().unwrap().to_string();
+        let t0 = Instant::now();
+        let end = loop {
+            let v = plan_run(&r).await;
+            if v["waiting_for"] == "resume" || ["done", "failed", "stopped", "ended"].contains(&v["state"].as_str().unwrap_or("")) {
+                break v;
+            }
+            assert!(t0.elapsed().as_secs() < 120, "the run never ends: {v}");
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        };
+        (r, run_id, end)
+    }
+
+    fn kinds_of(r: &Rig, run_id: &str) -> Vec<String> {
+        let store = RunStore::in_state_dir(&r.dir.join("state"));
+        read_journal(&store.journal_path(run_id)).unwrap().entries.iter().map(|e| e.k.clone()).collect()
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_failed_target_ends_the_night_unless_the_plan_says_otherwise() {
+        let _turn = crate::engine::real_time_turn().await;
+        let (r, run_id, end) = run_with_a_target_that_fails("onerr-default", None).await;
+        assert_eq!(end["state"], "failed", "{end}");
+        let k = kinds_of(&r, &run_id);
+        assert!(k.contains(&"end_decision".to_string()) && !k.contains(&"target_skipped".to_string()) && !k.contains(&"recovery_wait".to_string()), "{k:?}");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn skip_target_gives_the_failed_target_up_and_goes_on() {
+        let _turn = crate::engine::real_time_turn().await;
+        let (r, run_id, end) = run_with_a_target_that_fails("onerr-skip", Some("skip_target")).await;
+        assert_eq!(end["state"], "done", "{end}");
+        let k = kinds_of(&r, &run_id);
+        assert!(k.contains(&"target_failed".to_string()) && k.contains(&"target_skipped".to_string()), "{k:?}");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn wait_leaves_the_run_waiting_for_a_person_and_moves_nothing() {
+        let _turn = crate::engine::real_time_turn().await;
+        let (r, run_id, end) = run_with_a_target_that_fails("onerr-wait", Some("wait")).await;
+        assert_eq!((end["state"].as_str(), end["waiting_for"].as_str()), (Some("waiting"), Some("resume")), "{end}");
+        let status = call(&r.app, "GET", "/api/status", json!({})).await.1;
+        assert_eq!(status["run_recovery"]["headline_key"], "run.recovery.on_error_wait", "{status}");
+        let k = kinds_of(&r, &run_id);
+        assert!(k.contains(&"recovery_wait".to_string()) && !k.contains(&"end_decision".to_string()), "{k:?}");
+        let _ = call(&r.app, "POST", "/api/night/plan/stop", json!({})).await;
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]

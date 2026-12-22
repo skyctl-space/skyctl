@@ -116,7 +116,7 @@ mod tests {
     async fn a_hand_run_of_frames_gets_a_run_id_and_its_frames_are_counted() {
         let _turn = crate::engine::real_time_turn().await;
         let r = rig("handrun").await;
-        let (s, v) = call(&r.app, "POST", "/api/capture/sequence", json!({ "frames": 3, "seconds": 0.2, "format": "fits" })).await;
+        let (s, v) = call(&r.app, "POST", "/api/capture/sequence", json!({ "frames": 3, "format": "fits" })).await;
         assert_eq!(s, StatusCode::OK, "{v}");
         let t0 = Instant::now();
         let hand = loop {
