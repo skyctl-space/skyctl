@@ -70,7 +70,7 @@ for (const [w, h] of [[390, 844], [1440, 900]]) {
 }
 const html = fs.readFileSync(path.join(on, 'contact/index.html'), 'utf8');
 ok(/Content-Security-Policy/.test(html) && /connect-src 'self' https:\/\/api\.web3forms\.com;/.test(html) && !/\*/.test(html.match(/Content-Security-Policy" content="([^"]*)"/)[1]), 'CSP names the service host, no wildcard');
-ok(!/ddompe|@gmail|@[a-z0-9-]+\.(com|org|net)/i.test(html), 'no email address in the page');
+ok(!/[\w.+-]+@[\w-]+\.[a-z]{2,}|mailto:/i.test(html), 'no email address in the page');
 ok(fs.readFileSync(path.join(on, 'sitemap.xml'), 'utf8').includes('/contact/') && !fs.readFileSync(path.join(on, 'sitemap.xml'), 'utf8').includes('/contact/sent/'), 'sitemap has /contact/, not /contact/sent/');
 a.srv.close(); await browser.close(); fs.rmSync(tmp, { recursive: true, force: true });
 console.log(bad ? `${bad} problems` : 'contact: all checks passed'); process.exit(bad ? 1 : 0);
