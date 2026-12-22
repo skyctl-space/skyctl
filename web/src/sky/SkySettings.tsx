@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { t } from '../i18n'
 import type { Ctx } from '../boxsettings/registry'
 import { Segmented } from '../components/ui'
-import { locate } from './skyviewAssets'
+import { locate, skyData } from './skyviewAssets'
 import { readSlowSetting, SlowSetting, writeSlowSetting } from './jitProbe'
 import { readStarDensity, StarDensity, writeStarDensity } from './starDensity'
 
@@ -36,9 +36,21 @@ function useCredits(): Credits {
   return c
 }
 
+/** The colour sky picture: installed (its version), not installed, or not known yet. A missing package is a normal state: one calm line, never an error. */
+function useColour(): { s: 'loading' } | { s: 'missing' } | { s: 'ready'; v: string } {
+  const [c, setC] = useState<{ s: 'loading' } | { s: 'missing' } | { s: 'ready'; v: string }>({ s: 'loading' })
+  useEffect(() => {
+    const ctl = new AbortController()
+    skyData(ctl.signal).then((d) => setC(d.colour ? { s: 'ready', v: d.colour } : { s: 'missing' })).catch(() => { if (!ctl.signal.aborted) setC({ s: 'missing' }) })
+    return () => ctl.abort()
+  }, [])
+  return c
+}
+
 export function SkyPage({ c }: { c: Ctx }) {
   const site = c.status?.site
   const credits = useCredits()
+  const colour = useColour()
   const [slow, setSlow] = useState<SlowSetting>(readSlowSetting)
   const [density, setDensity] = useState<StarDensity>(readStarDensity)
   return (
@@ -80,6 +92,8 @@ export function SkyPage({ c }: { c: Ctx }) {
             {credits.m.notice && <p className="hint-text">{credits.m.notice}</p>}
           </>
         )}
+        {colour.s === 'missing' && <p className="hint-text" role="status" data-testid="sky-colour-missing">{t('settings.sky_colour_missing')}</p>}
+        {colour.s === 'ready' && <p className="hint-text" data-testid="sky-colour-ready">{t('settings.sky_colour_ready', { version: colour.v })}</p>}
         <p className="hint-text">{t('settings.sky_disclaimer')}</p>
         {credits.s === 'ok' && <p className="hint-text">{t('settings.sky_component', { version: credits.v })}</p>}
       </section>

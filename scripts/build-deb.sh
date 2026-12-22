@@ -135,14 +135,15 @@ else
   exit 1
 fi
 
-# The DSS2 colour tiles of the map (an 86 MB archive: the package grows by about that much): pinned by sha256 in vendor/sky-colour-manifest.json, fetched and
-# verified by scripts/fetch-sky-colour.sh, staged as <version>/ (it ends up in /opt/skyctl/sky/colour/<version>/, served read-only at /sky/colour/<version>/).
-# A box without them draws the pack's own all-sky picture. Exit 3 (release not reachable) is tolerated only with SKYCTL_SKY_COLOUR_OPTIONAL (CI sets it
-# for pull requests), and SKYCTL_SKY_COLOUR=0 leaves them out on purpose (a small local build).
+# The DSS2 colour tiles of the map (an 86 MB archive) are NOT in the app's package: they are the package `skyctl-sky-colour` (ADR 0089), architecture "all", built here by
+# scripts/build-colour-deb.py from the pinned archive (vendor/sky-colour-manifest.json, fetched and verified by scripts/fetch-sky-colour.sh, byte for byte) and installed in
+# /opt/skyctl/sky/colour/<version>/ (served read-only at /sky/colour/<version>/). The app works without it: the map then draws the data pack's own all-sky picture.
+# Exit 3 (release not reachable) is tolerated only with SKYCTL_SKY_COLOUR_OPTIONAL (CI sets it for pull requests), and SKYCTL_SKY_COLOUR=0 leaves the package out on
+# purpose (a small local build).
 COLOUR_STAGE="${CARGO_TARGET_DIR:-target}/$TARGET/release/sky-colour"
 rm -rf "$COLOUR_STAGE"; mkdir -p "$COLOUR_STAGE"
 if [ "${SKYCTL_SKY_COLOUR:-1}" = 0 ]; then
-  echo "This package was built without the colour tiles (SKYCTL_SKY_COLOUR=0)." > "$COLOUR_STAGE/NOT-BUNDLED.txt"
+  echo "no colour package (SKYCTL_SKY_COLOUR=0)" >&2
 else
   set +e
   COLOUR_DIR=$(scripts/fetch-sky-colour.sh)
@@ -153,8 +154,8 @@ else
     mkdir -p "$COLOUR_STAGE/$COLOUR_VERSION"
     (cd "$COLOUR_DIR" && tar -cf - --exclude=.pinned .) | (cd "$COLOUR_STAGE/$COLOUR_VERSION" && tar -xf -)
   elif [ "$COLOUR_FETCH" = 3 ] && [ -n "${SKYCTL_SKY_COLOUR_OPTIONAL:-}" ]; then
-    echo "WARNING: building WITHOUT the colour tiles (SKYCTL_SKY_COLOUR_OPTIONAL)" >&2
-    echo "This package was built without the colour tiles (their release could not be reached)." > "$COLOUR_STAGE/NOT-BUNDLED.txt"
+    echo "WARNING: building WITHOUT the colour package (SKYCTL_SKY_COLOUR_OPTIONAL)" >&2
+    echo "no colour package (their release could not be reached)" >&2
   else
     echo "the colour tiles could not be fetched or verified (exit $COLOUR_FETCH): see scripts/fetch-sky-colour.sh" >&2
     exit 1
@@ -187,6 +188,10 @@ else
   fi
 fi
 
+# the app's package recommends the colour package at least at the version that first held the pictures: the one number lives in the manifest, the Cargo.toml line must agree
+COLOUR_MIN=$(python3 -I scripts/build-colour-deb.py --print min)
+grep -q "skyctl-sky-colour (>= $COLOUR_MIN)" crates/server/Cargo.toml || { echo "crates/server/Cargo.toml: recommends must name skyctl-sky-colour (>= $COLOUR_MIN) (ADR 0089)" >&2; exit 1; }
+
 mkdir -p dist
 # A local build without --version must sort ABOVE the released version it is based on (dpkg: 0.2.6 < 0.2.6+dev...
 # < 0.2.7), so it can be installed over it (a plain `apt install ./x.deb`) and the next release still upgrades it.
@@ -198,6 +203,11 @@ fi
 DEB_ARGS=(--no-build --no-strip --target "$TARGET" -p skyctl-server --output dist/)
 [ -n "$VERSION" ] && DEB_ARGS+=(--deb-version "$VERSION")
 cargo deb "${DEB_ARGS[@]}"
+
+# the colour package: one file for every architecture, rebuilt only when the pinned picture changes (ADR 0089); the same bytes every time
+if [ -d "$COLOUR_STAGE" ] && [ -n "$(ls -A "$COLOUR_STAGE" 2>/dev/null)" ]; then
+  python3 -I scripts/build-colour-deb.py --src "$COLOUR_STAGE" --out dist/
+fi
 
 (cd dist && for f in skyctl_*.deb; do if [ -e "$f" ]; then sha256sum "$f" 2>/dev/null || shasum -a 256 "$f"; fi; done > SHA256SUMS)
 ls -la dist

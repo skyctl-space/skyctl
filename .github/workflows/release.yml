@@ -2,6 +2,8 @@ name: Release
 
 # Push a tag like v0.2.0 to publish a GitHub Release containing the packages for a Raspberry Pi (arm64) and for an x86-64 Linux computer (amd64).
 # The tag must match the version in Cargo.toml ([workspace.package] version).
+# The colour sky picture is a package of its own, skyctl-sky-colour (ADR 0089, Architecture: all, about 83 MB): it is published as the asset of a release of its own
+# (tag sky-colour-<version>) only when that release does not exist yet, so an app release does not carry it and nobody downloads it again for an app update.
 on:
   push:
     tags: ["v*"]
@@ -50,6 +52,23 @@ jobs:
           SKYCTL_SKYVIEW_ATTEST: '1'
           GH_TOKEN: ${{ github.token }}
         run: scripts/build-deb.sh --arch amd64 --skip-web --version "${{ steps.ver.outputs.version }}-1"
+      - name: Publish the colour picture package once (its own release, only when it does not exist yet)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=$(python3 -I scripts/build-colour-deb.py --print tag)
+          ASSET=$(python3 -I scripts/build-colour-deb.py --print asset)
+          [ -f "dist/$ASSET" ] || { echo "dist/$ASSET was not built (the colour pack must be fetched in a release build)"; exit 1; }
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "release $TAG exists: not touched (the picture did not change)"
+            # the build is reproducible: this run's file is the same as the published one, a difference is worth a look but never replaces a published asset
+            mkdir -p published && gh release download "$TAG" --pattern "$ASSET" --dir published --clobber
+            if [ "$(sha256sum "dist/$ASSET" | cut -d' ' -f1)" != "$(sha256sum "published/$ASSET" | cut -d' ' -f1)" ]; then echo "::warning::$ASSET built now differs from the published one (the published one stays)"; fi
+          else
+            gh release create "$TAG" "dist/$ASSET" --target "$GITHUB_SHA" --latest=false \
+              --title "SkyCtl colour sky picture $TAG" \
+              --notes "The package skyctl-sky-colour: the DSS2 colour pictures of the sky map, apart from the app so that an app update does not download them again. Installed by apt (the app recommends it): sudo apt install skyctl-sky-colour. Made by scripts/build-colour-deb.py from the pinned pack in vendor/sky-colour-manifest.json (docs/adr/0089). For non-commercial use."
+          fi
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}

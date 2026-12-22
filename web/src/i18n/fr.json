@@ -2236,6 +2236,8 @@
   "settings.security": "Sécurité",
   "settings.security_summary": "Défini sur l'ordinateur : voir le guide",
   "settings.sky": "Ciel",
+  "settings.sky_colour_missing": "Le ciel en couleur n’est pas installé : sudo apt install skyctl-sky-colour",
+  "settings.sky_colour_ready": "Le ciel en couleur est installé (version {version}).",
   "settings.sky_component": "Composant de carte skyview {version}, licence MIT.",
   "settings.sky_data_loading": "Lecture des crédits…",
   "settings.sky_data_none": "Les données du ciel ne sont pas installées sur ce boîtier : il n'y a pas de crédits à afficher.",

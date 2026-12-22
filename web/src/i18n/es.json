@@ -2231,6 +2231,8 @@
   "settings.security": "Seguridad",
   "settings.security_summary": "Se indica en el equipo: consulta la guía",
   "settings.sky": "Cielo",
+  "settings.sky_colour_missing": "La imagen en color del cielo no está instalada: sudo apt install skyctl-sky-colour",
+  "settings.sky_colour_ready": "La imagen en color del cielo está instalada (versión {version}).",
   "settings.sky_component": "Componente del mapa skyview {version}, licencia MIT.",
   "settings.sky_data_loading": "Leyendo los créditos…",
   "settings.sky_data_none": "Los datos del cielo no están instalados en esta caja, así que no hay créditos que mostrar.",

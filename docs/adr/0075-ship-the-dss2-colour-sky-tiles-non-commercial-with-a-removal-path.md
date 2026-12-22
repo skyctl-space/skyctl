@@ -2,6 +2,7 @@
 
 - Status: Accepted (by the owner, 2026-12-18)
 - Date: 2026-12-18
+- Amended 2026-12-22 by [0089](0089-the-colour-sky-picture-is-a-package-of-its-own.md): the tiles no longer travel inside the `skyctl` package but in the package `skyctl-sky-colour` (same files, same path, same credit and removal path; the build switches `SKYCTL_SKY_COLOUR=0` and `SKYCTL_SKY_COLOUR_OPTIONAL` now decide whether that package is built).
 
 ## Context
 

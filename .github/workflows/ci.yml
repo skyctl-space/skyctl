@@ -486,6 +486,10 @@ jobs:
           grep -q "usr/share/doc/skyctl/LICENSE-PLAYERONE-SDK.txt" contents.txt
           grep -q "usr/share/doc/skyctl/NOTICE-TOUPTEK-SDK.txt" contents.txt
           grep -q "usr/share/doc/skyctl/NOTICE-QHY-SDK.txt" contents.txt
+          # the colour sky picture is the package skyctl-sky-colour (ADR 0089), not part of the app's: the app's stays small
+          if grep -q "opt/skyctl/sky/colour" contents.txt; then echo "the app's package holds colour pictures"; exit 1; fi
+          grep -q "^Recommends:.*skyctl-sky-colour (>= " <(dpkg-deb -f dist/skyctl_*_arm64.deb)
+          ls -l dist/skyctl_*_arm64.deb
       - uses: actions/upload-artifact@v4
         with:
           name: skyctl-arm64-deb
@@ -595,9 +599,25 @@ jobs:
         run: |
           # (a path left behind is a rename that was missed)
           if dpkg-deb -c dist/skyctl_*_amd64.deb | awk '{print $NF}' | grep -i rustflare; then echo 'a path of the old name is in the package'; exit 1; fi # rustflare-legacy: the check for the old name
-      - name: Install the package
+          for f in dist/skyctl-sky-colour_*_all.deb; do [ -e "$f" ] && { if dpkg-deb -c "$f" | awk '{print $NF}' | grep -i rustflare; then echo 'a path of the old name is in the colour package'; exit 1; fi; }; done # rustflare-legacy: the check for the old name
+          if dpkg-deb -c dist/skyctl_*_amd64.deb | grep -q "opt/skyctl/sky/colour"; then echo "the app's package holds colour pictures"; exit 1; fi
+      - name: The colour package takes the pictures over from the 0.30.0 layout (a file moves from one package to another on an upgrade)
         run: |
-          scripts/ci/apt-retry.sh install -y ./dist/skyctl_*_amd64.deb
+          # no colour package in a pull request that could not reach the pictures (SKYCTL_SKY_COLOUR_OPTIONAL): nothing to move
+          if ! ls dist/skyctl-sky-colour_*_all.deb >/dev/null 2>&1; then echo "::warning::no colour package was built (pull request only: the pictures could not be reached)"; exit 0; fi
+          # a stand-in for the 0.30.0 package: it owns a file where the pictures were, as that release's package did
+          W=$(mktemp -d); mkdir -p "$W/DEBIAN" "$W/opt/skyctl/sky/colour/0.1.0-beta.5"
+          echo stand-in > "$W/opt/skyctl/sky/colour/0.1.0-beta.5/manifest.json"
+          printf 'Package: skyctl\nVersion: 0.30.0-1\nArchitecture: amd64\nMaintainer: ci <ci@example.org>\nDescription: stand-in for the 0.30.0 package\n' > "$W/DEBIAN/control"
+          dpkg-deb -Zgzip -b "$W" /tmp/skyctl-0.30.0-stand-in.deb >/dev/null
+          dpkg -i /tmp/skyctl-0.30.0-stand-in.deb >/dev/null
+          # the colour package alone is refused while the old app is there (Breaks), the two together are the upgrade
+          if dpkg -i dist/skyctl-sky-colour_*_all.deb >/dev/null 2>&1; then echo "the colour package must not install over a 0.30.0 app"; exit 1; fi
+          echo "upgrading from the 0.30.0 layout happens in the next step (both packages in one go)"
+      - name: Install the package (and the colour package with it)
+        run: |
+          COLOUR=$(ls dist/skyctl-sky-colour_*_all.deb 2>/dev/null || true)
+          scripts/ci/apt-retry.sh install -y ./dist/skyctl_*_amd64.deb $COLOUR
           dpkg -s skyctl | grep -E '^(Package|Version|Architecture):'
           test -x /opt/skyctl/skyctl-server && test -x /usr/bin/skyctl-stack
           test -e /opt/skyctl/libPlayerOneCamera.so.3
@@ -698,6 +718,23 @@ jobs:
               if os.path.getsize(os.path.join(d, f["path"])) != f["bytes"]: sys.exit(f["path"] + ": wrong size")
           print("deep pack", pin["version"], "installed:", len(m["files"]), "files")
           PY
+      - name: The colour package is installed, holds every tile of its pin, and the installed app serves it
+        run: |
+          if ! ls dist/skyctl-sky-colour_*_all.deb >/dev/null 2>&1; then echo "::warning::no colour package was built (pull request only: the pictures could not be reached); its checks are skipped"; exit 0; fi
+          dpkg -s skyctl-sky-colour | grep -E '^(Package|Version|Architecture|Status):'
+          dpkg -L skyctl-sky-colour | grep -q "/usr/share/doc/skyctl-sky-colour/copyright"
+          # the app's package no longer owns the pictures, the colour package does
+          if dpkg -L skyctl | grep -q "^/opt/skyctl/sky/colour/"; then echo "the app's package still owns the pictures"; exit 1; fi
+          python3 - <<'PY'
+          import json, os, sys
+          pin = json.load(open("vendor/sky-colour-manifest.json"))
+          d = "/opt/skyctl/sky/colour/" + pin["version"]
+          n = sum(f.endswith(".webp") for _, _, fs in os.walk(d) for f in fs)
+          if n != pin["tile_files"]: sys.exit(f"{n} tiles installed, the pin says {pin['tile_files']}")
+          if not os.path.isfile(d + "/" + pin["licence"]): sys.exit("the data licence is not installed beside the tiles")
+          print("colour pack", pin["version"], "installed:", n, "tiles")
+          PY
+          scripts/smoke-colour.sh /opt/skyctl/skyctl-server ready
       - name: Smoke test on the simulators, with the installed binary
         run: |
           scripts/smoke.sh /opt/skyctl/skyctl-server ./data-smoke | tee smoke.log
@@ -706,6 +743,13 @@ jobs:
             grep -q "pack=ready" smoke.log
             grep -q "first=dso:NGC 224" smoke.log
           fi
+      - name: Without the colour package the app works as before (the setup says missing, the colour routes are plain 404s; the full smoke test above ran with it)
+        run: |
+          if ! ls dist/skyctl-sky-colour_*_all.deb >/dev/null 2>&1; then echo "no colour package in this run"; exit 0; fi
+          DEBIAN_FRONTEND=noninteractive apt-get remove -y skyctl-sky-colour
+          test ! -e /opt/skyctl/sky/colour || { echo "the pictures are still there after the removal"; exit 1; }
+          dpkg -s skyctl | grep -q '^Status: install ok installed'
+          scripts/smoke-colour.sh /opt/skyctl/skyctl-server missing
       - name: Removing the package takes the polkit rules it wrote away (the four, the diagnostics, the host-name and the remote-access ones included)
         run: |
           # a container has no polkit, so the postinst wrote none: stand in for what it writes on a computer that has it
