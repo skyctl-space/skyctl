@@ -880,7 +880,7 @@
   "path": "/api/profile",
   "tag": "settings",
   "summary": "Profile: set",
-  "description": "Profile: set. Body: `{id}`: what is imaged, one of `sun_white`, `sun_ha` (default), `moon`, `planet`, `other`. Saved in the settings file, reported as `status.profile`, used for the FITS `OBJECT`, the target of the meridian flip and its tracking rate (`flip_target`), the expected size, the default name of an unnamed recording (`Moon`, the planet's name), which measurer finds the target (disc and limb for the Sun and Moon, the brightest small disc for a planet, none for `other`), the clipping rule (the planet: `camera.peak`) and by the UI for its words and its greyed controls; the API refuses nothing because of it"
+  "description": "Profile: set. Body: `{id}`: what is imaged, one of `sun_white`, `sun_ha` (default), `moon`, `planet`, `deep_sky` (a deep-sky box: stars, no Sun assumptions, ADR 0087), `other`. Saved in the settings file, reported as `status.profile`, used for the FITS `OBJECT`, the target of the meridian flip and its tracking rate (`flip_target`), the expected size, the default name of an unnamed recording (`Moon`, the planet's name), which measurer finds the target (disc and limb for the Sun and Moon, the brightest small disc for a planet, none for `deep_sky` and `other`), the clipping rule (the planet: `camera.peak`) and by the UI for its words and its greyed controls; the API refuses nothing because of it"
  },
  {
   "method": "PUT",

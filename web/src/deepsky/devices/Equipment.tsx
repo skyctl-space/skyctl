@@ -1,9 +1,12 @@
 import { Fragment, useState, type ReactNode } from 'react'
 import type { Status } from '../../api'
 import { FilterWheelPanel } from '../../components/FilterWheelPanel'
-import { Disclosure, ToneIcon, type Tone } from '../../components/ui'
+import { Disclosure, ErrorLine, ToneIcon, useAction, type Tone } from '../../components/ui'
 import { ChoiceControl } from '../../components/ChoiceControl'
 import { Slider } from '../../components/CameraTab'
+import { api } from '../../api'
+import { ProfilePicker } from '../../components/Profile'
+import { isSun, profileOf } from '../../profile'
 import { controlLabel, t } from '../../i18n'
 import { openSettings } from '../../boxsettings/route'
 import { setSelection, useSelection } from '../../shell/selection'
@@ -157,6 +160,27 @@ function CameraAdvanced({ s }: { s: Status }) {
   )
 }
 
+/**
+ * What is imaged (ADR 0087): the profile picker the solar screen has in its Camera tab, here in the camera's row. A box on a Sun profile is OFFERED the Deep sky
+ * profile in one line and one button; nothing switches by itself and the person's choice is never overwritten (ADR 0021).
+ */
+function DeepSkyProfile({ s }: { s: Status }) {
+  const p = profileOf(s)
+  const { err, run } = useAction()
+  return (
+    <div className="eq-profile" data-testid="eq-profile">
+      <ProfilePicker status={s} />
+      {isSun(p) && (
+        <p className="hint-text" data-testid="eq-profile-offer" role="note">
+          {t('profile.offer_deep_sky')}{' '}
+          <button type="button" className="quiet" data-testid="eq-profile-switch" onClick={() => { void run(() => api('PUT', '/profile', { id: 'deep_sky' })) }}>{t('profile.offer_switch')}</button>
+        </p>
+      )}
+      <ErrorLine error={err} />
+    </div>
+  )
+}
+
 function Focuser({ c }: { c: PanelCtx }) {
   const s = c.status!
   return (
@@ -171,7 +195,7 @@ function body(id: RowId, c: PanelCtx): ReactNode {
   const s = c.status!
   switch (id) {
     case 'optics': return optics.render!(c)
-    case 'camera': return <><Device kind={KINDS.camera} status={s} bare />{cameraExtras.render!(c)}<CameraAdvanced s={s} /></>
+    case 'camera': return <><Device kind={KINDS.camera} status={s} bare /><DeepSkyProfile s={s} />{cameraExtras.render!(c)}<CameraAdvanced s={s} /></>
     case 'guide_camera': return <GuideCameraDevice status={s} bare />
     case 'mount': return s.mount ? mount.render!(c) : <Device kind={KINDS.mount} status={s} bare />
     case 'focuser': return <Focuser c={c} />

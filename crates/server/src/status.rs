@@ -1409,36 +1409,36 @@ pub fn build_version() -> String {
 }
 
 /// The use profiles, in the order the UI offers them.
-pub const PROFILES: [&str; 5] = ["sun_white", "sun_ha", "moon", "planet", "other"];
+pub const PROFILES: [&str; 6] = ["sun_white", "sun_ha", "moon", "planet", "deep_sky", "other"];
 
 /// What is being imaged (ADR 0021): the profile adapts the screen and the tracker's defaults, it never makes the API refuse anything.
 /// The status keeps emitting its id as a string (`as_str`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Profile { SunWhite, SunHa, Moon, Planet, Other }
+pub enum Profile { SunWhite, SunHa, Moon, Planet, DeepSky, Other }
 
 impl Profile {
     /// The profile of an id, `None` for an unknown one (the callers decide: the settings file falls back to `sun_ha`, a command refuses).
     pub fn from_id(id: &str) -> Option<Profile> {
-        match id { "sun_white" => Some(Profile::SunWhite), "sun_ha" => Some(Profile::SunHa), "moon" => Some(Profile::Moon), "planet" => Some(Profile::Planet), "other" => Some(Profile::Other), _ => None }
+        match id { "sun_white" => Some(Profile::SunWhite), "sun_ha" => Some(Profile::SunHa), "moon" => Some(Profile::Moon), "planet" => Some(Profile::Planet), "deep_sky" => Some(Profile::DeepSky), "other" => Some(Profile::Other), _ => None }
     }
     /// The id in the status, the settings file and the API (one of `PROFILES`).
     pub fn as_str(self) -> &'static str {
-        match self { Profile::SunWhite => "sun_white", Profile::SunHa => "sun_ha", Profile::Moon => "moon", Profile::Planet => "planet", Profile::Other => "other" }
+        match self { Profile::SunWhite => "sun_white", Profile::SunHa => "sun_ha", Profile::Moon => "moon", Profile::Planet => "planet", Profile::DeepSky => "deep_sky", Profile::Other => "other" }
     }
     pub fn is_sun(self) -> bool { matches!(self, Profile::SunWhite | Profile::SunHa) }
     /// The word for the thing in the picture where the engine speaks (a key of the message terms).
     pub fn noun_key(self) -> &'static str {
-        match self { Profile::Moon => "moon", Profile::Planet => "planet", Profile::Other => "target", _ => "sun" }
+        match self { Profile::Moon => "moon", Profile::Planet => "planet", Profile::DeepSky | Profile::Other => "target", _ => "sun" }
     }
     /// The same word, capitalised where the Sun and the Moon are names.
     pub fn noun(self) -> &'static str {
-        match self { Profile::Moon => "Moon", Profile::Planet => "planet", Profile::Other => "target", _ => "Sun" }
+        match self { Profile::Moon => "Moon", Profile::Planet => "planet", Profile::DeepSky | Profile::Other => "target", _ => "Sun" }
     }
     /// What the profile says is being imaged: `Some(None)` the Sun, `Some(Some(body))` the Moon or a planet, `None` when nothing is known
     /// (`other`, or `planet` before any Go to a planet, whose body is `planet_target`).
     pub fn target_body(self, planet_target: Option<skyctl_tracking::bodies::Body>) -> Option<Option<skyctl_tracking::bodies::Body>> {
         use skyctl_tracking::bodies::Body;
-        match self { Profile::Moon => Some(Some(Body::Moon)), Profile::Planet => planet_target.map(Some), Profile::Other => None, _ => Some(None) }
+        match self { Profile::Moon => Some(Some(Body::Moon)), Profile::Planet => planet_target.map(Some), Profile::DeepSky | Profile::Other => None, _ => Some(None) }
     }
     /// The share of the usual light a picture must fall under to be called dark, and the share it must come back to: (fall, resume). The Sun's are a
     /// quarter and 30 percent. On the Moon at a long focal length the frame is full of lunar surface, and its mean swings with WHAT is in the frame
@@ -1473,8 +1473,24 @@ mod profile_tests {
         assert_eq!(profile_object("sun_ha").as_deref(), Some("Sun"));
         assert_eq!(profile_object("moon").as_deref(), Some("Moon"));
         assert_eq!(profile_object("other"), None);
-        assert!(PROFILES.iter().all(|p| *p == "other" || profile_object(p).is_some()));
+        assert_eq!(profile_object("deep_sky"), None);
+        assert!(PROFILES.iter().all(|p| matches!(*p, "other" | "deep_sky") || profile_object(p).is_some()));
     }
 }
 
 fn is_zero_u32(n: &u32) -> bool { *n == 0 }
+
+#[cfg(test)]
+mod deep_sky_profile_tests {
+    use super::*;
+
+    #[test]
+    fn every_profile_id_round_trips_and_deep_sky_follows_no_body() {
+        for id in PROFILES {
+            assert_eq!(Profile::from_id(id).map(|p| p.as_str()), Some(id));
+        }
+        let p = Profile::from_id("deep_sky").unwrap();
+        assert!(!p.is_sun() && p.target_body(None).is_none());
+        assert_eq!(p.noun(), "target");
+    }
+}

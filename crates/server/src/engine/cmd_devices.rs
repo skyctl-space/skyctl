@@ -338,7 +338,7 @@ impl Engine {
                 self.out.corona.lock().unwrap().sun = None;
             }
         }
-        if p == Profile::Other && self.sun.tracker.is_none() {
+        if matches!(p, Profile::DeepSky | Profile::Other) && self.sun.tracker.is_none() {
             // nothing is assumed about the target: the Sun's outline, mask and chips go away with the detector
             self.sun.model.reset();
         self.eclipse.occluder.reset();

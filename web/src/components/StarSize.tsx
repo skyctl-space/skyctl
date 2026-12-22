@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { api, type StarSize as Size, type Status } from '../api'
-import { profileOf } from '../profile'
+import { isStarry, profileOf } from '../profile'
 import { ErrorLine, Switch, useAction } from './ui'
 import { Term } from './Term'
 import { t, tr } from '../i18n'
 
 /** Profiles whose picture has stars: the number means nothing on the Sun, the Moon or a planet's disc (ADR 0021: greyed with the reason, never hidden). */
-export const hasStars = (status: Status | null) => profileOf(status) === 'other'
+export const hasStars = (status: Status | null) => isStarry(profileOf(status))
 
 /** Why the star size cannot be measured now, or null. */
 export function starSizeOff(status: Status | null): string | null {

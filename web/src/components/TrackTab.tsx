@@ -22,7 +22,7 @@ const MODES: { id: Mode; label: string; help: string }[] = [
 /** The mode help in the words of the profile (the texts are written for the Sun; one whole sentence per case, so a translation can word each). */
 function modeHelp(id: Mode, p: ReturnType<typeof profileOf>): string {
   if (id === 'limb') return tx(p === 'moon' ? 'tracktab.help_limb_moon' : 'tracktab.help_limb')
-  if (id === 'anchor') return tx(p === 'moon' ? 'tracktab.help_anchor_moon' : p === 'planet' ? 'tracktab.help_anchor_planet' : p === 'other' ? 'tracktab.help_anchor_other' : 'tracktab.help_anchor')
+  if (id === 'anchor') return tx(p === 'moon' ? 'tracktab.help_anchor_moon' : p === 'planet' ? 'tracktab.help_anchor_planet' : p === 'other' || p === 'deep_sky' ? 'tracktab.help_anchor_other' : 'tracktab.help_anchor')
   return MODES.find((m) => m.id === id)?.help ?? ''
 }
 
@@ -64,7 +64,7 @@ export function TrackTab({ status, anchorPick, setAnchorPick, toCamera }: { stat
   const [chosen, setMode] = useSetting<Mode | ''>('tracking.mode', '')
   const prof = profileOf(status)
   const sunLike = isSun(prof) // the words say "solar" only for the Sun profiles
-  const profileMode: Mode = prof === 'planet' ? 'planet' : prof === 'other' ? 'anchor' : 'limb'
+  const profileMode: Mode = prof === 'planet' ? 'planet' : prof === 'other' || prof === 'deep_sky' ? 'anchor' : 'limb'
   const offFor = (m: Mode) => (m === 'anchor' ? null : m === 'planet' ? why(prof, 'planetTracker') : why(prof, 'limb'))
   const mode: Mode = chosen && !offFor(chosen) ? chosen : profileMode
   const [radius, setRadius] = useSetting('tracking.radius', '')

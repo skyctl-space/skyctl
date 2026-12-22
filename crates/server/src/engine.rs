@@ -1066,7 +1066,7 @@ impl Engine {
         match self.profile {
             Profile::Planet => self.goto.planet_target.map_or("planet".to_string(), |b| crate::layout::slug(b.name(), 20).to_lowercase()),
             // profile `other` is the deep-sky one: the folder is named for the target the last Go to named (ADR 0031: a name, never a time)
-            Profile::Other => self.goto_name().map(|n| crate::layout::slug(&n, 24)).filter(|n| !n.is_empty()).unwrap_or_else(|| "other".to_string()),
+            Profile::DeepSky | Profile::Other => self.goto_name().map(|n| crate::layout::slug(&n, 24)).filter(|n| !n.is_empty()).unwrap_or_else(|| "other".to_string()),
             p => p.as_str().to_string(),
         }
     }

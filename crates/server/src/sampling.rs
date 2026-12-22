@@ -79,7 +79,7 @@ pub fn report(i: &Input) -> Value {
         return json!({ "ready": false, "message": format!("The report needs {}.", missing.join(" and ")) });
     };
     let scale = scale_arcsec(pixel, i.binning, focal);
-    let lucky = if i.profile == "other" { 1.0 } else { LUCKY };
+    let lucky = if matches!(i.profile.as_str(), "other" | "deep_sky") { 1.0 } else { LUCKY };
     let seeing_eff = fwhm * lucky;
     let diff = i.aperture_mm.map(diffraction);
     let limit = diff.map_or(seeing_eff, |d| (d * d + seeing_eff * seeing_eff).sqrt());

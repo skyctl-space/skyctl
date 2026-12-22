@@ -175,7 +175,7 @@ impl Engine {
             let tracker_on = self.sun.tracker.as_ref().is_some_and(|t| t.mode() != "anchor");
             self.cam.analysis_n = self.cam.analysis_n.wrapping_add(1);
             self.observe_guide_cadence();
-            let need_detect = analyse && self.profile != Profile::Other && (!tracker_on || self.cam.analysis_n % 20 == 0);
+            let need_detect = analyse && !matches!(self.profile, Profile::DeepSky | Profile::Other) && (!tracker_on || self.cam.analysis_n % 20 == 0);
             let hint = self.radius_hint();
             let t_loc = self.now();
             let sun = if need_detect { detect_target(self.profile, &frame, hint, self.sun.expected_radius, if self.sun.held || self.cam.analysis_n % 10 == 0 { None } else { self.out.status.sun.as_ref() }) } else { None };

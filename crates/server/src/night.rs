@@ -1391,7 +1391,7 @@ mod tests {
         r.dither = Some(DitherRequest { every_frames: Some(2), arcsec: Some(12.0), settle_s: Some(3.0), seed: Some(7) });
         assert!(check(&r).is_ok());
         for p in ["sun_white", "sun_ha", "moon", "planet"] { assert!(profile_forbids_dither(p), "{p}"); }
-        assert!(!profile_forbids_dither("other"));
+        assert!(!profile_forbids_dither("other") && !profile_forbids_dither("deep_sky"));
     }
 
     #[test]

@@ -64,7 +64,7 @@ pub(super) const MAX_LEARN_RMS_PX: f64 = 2.0;
 
 pub(super) fn detect_target(profile: Profile, frame: &Frame, hint: Option<f64>, optics: Option<f64>, prev: Option<&SunLocation>) -> Option<SunLocation> {
     match profile {
-        Profile::Other => None,
+        Profile::DeepSky | Profile::Other => None,
         Profile::Planet => locate_planet(frame, prev.map(|p| (p.pos, p.radius))),
         Profile::Moon => skyctl_tracking::tracker::locate_moon(frame, hint),
         _ => skyctl_tracking::tracker::locate_sun_with_optics(frame, hint, optics),

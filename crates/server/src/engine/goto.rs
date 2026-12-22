@@ -36,7 +36,7 @@ impl Engine {
             Profile::SunWhite | Profile::SunHa => Some("sun".into()),
             Profile::Moon => Some("moon".into()),
             Profile::Planet => self.goto.planet_target.map(|b| b.id().to_string()),
-            Profile::Other => None,
+            Profile::DeepSky | Profile::Other => None,
         };
         if body.is_some() && body == followed.as_deref() { return; }
         self.cmd_stop_tracking().ok();
