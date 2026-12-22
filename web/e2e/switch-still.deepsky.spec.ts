@@ -21,6 +21,8 @@ test('Autofocus in Video says Still is needed and one tap switches the camera', 
   await expect(page.getByTestId('ds-focus-start')).toBeDisabled()
   await expect(page.locator('#ds-focus-why')).toContainText('Switch to Still')
   expect(await mode(page)).toBe(false)
+  // one of it: the live view beside the task sheet keeps its reason and not a second button
+  await expect(page.getByTestId('switch-to-still')).toHaveCount(1)
   await page.getByTestId('switch-to-still').click()
   await expect.poll(() => mode(page)).toBe(true)
   await expect(page.getByTestId('switch-to-still')).toHaveCount(0)
