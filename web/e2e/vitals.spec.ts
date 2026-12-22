@@ -32,6 +32,16 @@ test('the strip under the picture is 58 px in every state and the picture keeps 
   const strip = page.locator('.strip')
   const live = page.locator('.live')
   await expect(page.getByRole('button', { name: /^Start/ })).toBeVisible()
+  // the first picture (and the fonts) arrive after the buttons: the picture's size is the one to compare with only once two looks in a row agree
+  let last = ''
+  await expect.poll(async () => {
+    const h = (await strip.boundingBox())!.height
+    const l = (await live.boundingBox())!
+    const now = `${Math.round(h)} ${Math.round(l.width)}x${Math.round(l.height)}`
+    const settled = now === last && Math.round(h) === 58
+    last = now
+    return settled ? 'settled' : `still moving: strip and picture were ${now} (strip must be 58)`
+  }, { intervals: [150], timeout: 15_000 }).toBe('settled')
   const h0 = (await strip.boundingBox())!.height
   const l0 = (await live.boundingBox())!
   expect(Math.round(h0)).toBe(58)
