@@ -58,7 +58,7 @@ One map, one search, one selection per workspace. Looking never changes anything
 
 ## Slices
 
-S1 (the search) and S2 (the container with the rail or sheet and the Target tab) are built; the rest are **designed, not built**. Web only, one pull request at a time, serial on `web/src/sky`, `web/src/deepsky` and `web/src/shell`; none touches `crates/server/src/engine*` or adds a route. Each updates [panels.md](panels.md) (ADR 0073), the guide and the i18n keys.
+S1 (the search), S2 (the container with the rail or sheet and the Target tab) and S3 (the Plan tab) are built; the rest are **designed, not built**. Web only, one pull request at a time, serial on `web/src/sky`, `web/src/deepsky` and `web/src/shell`; none touches `crates/server/src/engine*` or adds a route. Each updates [panels.md](panels.md) (ADR 0073), the guide and the i18n keys.
 
 | # | Slice | panels.md | Tests |
 |---|---|---|---|

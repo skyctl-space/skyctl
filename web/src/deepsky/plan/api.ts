@@ -88,7 +88,7 @@ function problem(w: Wire): Problem {
 
 // ------------------------------------------------------------------ the store
 /** What the box says of the run that holds the plan (`status.plan_run`): the target in hand. `edit`: the run's newest edit that Undo can take back. `refused`: targets the box refused to change (they have frames), with the box's reason. */
-export interface RunInfo { target_id: string | null; target_index: number }
+export interface RunInfo { target_id: string | null; target_index: number; run_id?: string | null; revision?: number; locked?: string[]; undo?: number | null }
 interface State { loaded: boolean; plans: PlanSummary[]; active: string | null; doc: PlanDoc | null; selected: string | null; check: CheckDoc | null; conflict: boolean; runInfo: RunInfo | null; edit: { run: string; revision: number } | null; refused: Record<string, string> }
 let state: State = { loaded: false, plans: [], active: null, doc: null, selected: null, check: null, conflict: false, runInfo: null, edit: null, refused: {} }
 const listeners = new Set<() => void>()
@@ -149,7 +149,13 @@ export function showPlans(): void {
 
 export function usePlans(): State & { target: { id: string; object: PlanObject } | null; running: string | null } {
   const s = useSyncExternalStore(subscribe, () => state)
-  return { ...s, target: targetOf(s), running: runOf(s) }
+  return { ...s, edit: effectiveEdit(s), target: targetOf(s), running: runOf(s) }
+}
+/** The edit Undo takes back: the box's own word (`status.plan_run.undo_revision`, which survives a reload and a restart), else the one this page just made. */
+function effectiveEdit(s: State): State['edit'] {
+  const run = runOf(s)
+  if (run && s.runInfo?.undo != null) return { run, revision: s.runInfo.undo }
+  return s.edit
 }
 const runOf = (s: State): string | null => s.plans.find((p) => p.id === s.active)?.running_run_id ?? null
 /** The id of the live run that holds the active plan, or null. While it lives the plan is edited through the run, never by `PUT`. */
@@ -162,14 +168,18 @@ function clearRunMemory(): void {
 /** The target in hand, from the box's status (`useRunSync`): what a live run protects is read from it. */
 export function setRunInfo(r: RunInfo | null): void {
   const a = state.runInfo
-  if (a?.target_id === r?.target_id && a?.target_index === r?.target_index) return
-  set({ runInfo: r })
+  // the box has caught up with the edit this page made and says there is nothing to undo: the page's own memory of it goes
+  const clear = !!r && r.revision != null && r.undo == null && !!state.edit && state.edit.revision <= r.revision ? { edit: null } : {}
+  if (a?.target_id === r?.target_id && a?.target_index === r?.target_index && a?.revision === r?.revision && a?.undo === r?.undo && (a?.locked ?? []).join('|') === (r?.locked ?? []).join('|')) { if (Object.keys(clear).length) set(clear); return }
+  set({ runInfo: r, ...clear })
 }
 /** Why a target of the live run cannot be changed, moved or removed (the box's rule: the one in hand and every one before it, and any the box has frames for), or null. */
 export function runLockedWhy(x: PlanTargetDoc, s: State = state): string | null {
   if (!runOf(s)) return null
   const reason = () => t('plan.run.target_locked', { target: x.object.name })
   if (s.refused[x.id]) return reason()
+  // the box says which targets an edit cannot touch (`locked_targets`): the page no longer learns it from a refusal (the refusal is still read, above)
+  if (s.runInfo?.locked) return s.runInfo.locked.includes(x.id) ? reason() : null
   const list = (s.doc?.form.targets ?? []).filter((y) => y.enabled !== false && (y.blocks ?? []).some((b) => b.enabled !== false))
   const at = list.findIndex((y) => y.id === x.id)
   if (at < 0 || !s.runInfo) return null
@@ -318,7 +328,7 @@ async function readDoc(id: string): Promise<void> {
 }
 async function editLive(run: string, before: PlanDoc, form: PlanForm): Promise<Edit> {
   if (JSON.stringify(form.targets) === JSON.stringify(before.form.targets)) return { ok: true, before, doc: before }
-  const w = await runCall(`${encodeURIComponent(run)}/edit`, { base_revision: before.rev, ops: [{ op: 'set', path: 'targets', value: form.targets }] })
+  const w = await runCall(`${encodeURIComponent(run)}/edit`, { base_revision: state.runInfo?.revision ?? before.rev, ops: [{ op: 'set', path: 'targets', value: form.targets }] })
   if (ok(w)) {
     set({ edit: { run, revision: Number(w.json.revision ?? before.rev + 1) } })
     await readDoc(before.id)
@@ -336,7 +346,7 @@ async function editLive(run: string, before: PlanDoc, form: PlanForm): Promise<E
 }
 /** Takes back the run's newest edit (the box takes back only that one). */
 export async function undoRunEdit(): Promise<Problem | null> {
-  const e = state.edit, d = state.doc
+  const e = effectiveEdit(state), d = state.doc
   if (!e || !d) return { kind: 'failed', text: t('plan.failed') }
   const w = await runCall(`${encodeURIComponent(e.run)}/undo`, { revision: e.revision })
   if (!ok(w)) {

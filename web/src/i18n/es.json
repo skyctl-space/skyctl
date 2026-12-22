@@ -5544,8 +5544,6 @@
   "plan.card.curve_note": "Sombreado: las horas oscuras. Discontinua: la altura mínima que acepta el plan. Banda: cuándo lo fotografía el plan. Líneas: su hora de inicio y ahora.",
   "plan.why.running": "Se está ejecutando este plan. Cámbialo desde la ejecución.",
   "plan.why.no_plan": "Aún no hay un plan que cambiar.",
-  "deepsky.p_plan_targets": "Plan",
-  "deepsky.p_plan_targets_soon": "Los objetivos del plan, en orden, con sus horas de inicio.",
   "deepsky.current_target": "Objetivo: {name} (plan {plan})",
   "deepsky.no_target": "Aún no hay objetivo. Elige uno con Usar como objetivo en la ficha de un objeto (Buscar un objetivo).",
   "deepsky.solve": "Resolver",
@@ -5883,5 +5881,6 @@
   "deepsky.rail.label": "Objeto, plan y encuadre",
   "deepsky.rail.size": "Cambiar la altura del panel",
   "deepsky.rail.target": "Objeto",
-  "sky.card.more": "Más acciones para este objeto"
+  "sky.card.more": "Más acciones para este objeto",
+  "deepsky.rail.plan": "Plan"
 }

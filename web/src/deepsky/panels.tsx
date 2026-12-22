@@ -7,7 +7,6 @@ import { audit, diagnostics, journal, mountLog } from './logs'
 import { focus } from './focus'
 import { framing } from './framing'
 import { mount, rotator } from './mount'
-import { PlanTargets } from './plan/PlanTargets'
 import { PlanBar } from './plan/PlanBar'
 import { PlanViews } from './plan/Month'
 import { DryRun } from './plan/DryRun'
@@ -41,14 +40,6 @@ export function registerDeepSkyPanels() {
   panel('safety', 'alerts', [{ workspace: 'monitor', order: 70, defaultDock: { '*': 'hidden', desktop: { region: 'right', collapsed: true } } }, { workspace: 'equipment', order: 70, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'none', why: 'deepsky.phone_none' })
   panel('journal', 'logs', [{ workspace: 'logs', order: 10, defaultDock: { '*': { region: 'main' } } }, { workspace: 'monitor', order: 80, defaultDock: { '*': 'hidden', desktop: { region: 'right', collapsed: true } } }], { kind: 'screen', destination: 'more', readOnly: true }, journal)
   panel('framing', 'frame', [{ workspace: 'frame', order: 10, defaultDock: { '*': { region: 'main' } } }, { workspace: 'plan', order: 10, defaultDock: { '*': { region: 'main' } } }, { workspace: 'sequence', order: 1, defaultDock: { '*': { region: 'main' } } }], { kind: 'screen', destination: 'more', readOnly: true }, { canHide: false, phoneIn: ['plan', 'frame'], minSize: { '*': { w: 560, h: 420 } }, ...framing })
-  panel('plan_targets', 'plan', [{ workspace: 'plan', order: 15, defaultDock: { '*': { region: 'right' } } }], { kind: 'screen', destination: 'more', readOnly: true }, {
-    data: { status: ['capture.state'] },
-    actions: [
-      { id: 'edit', route: 'PUT /api/plans/{id}', tag: 'settings', confirm: 'none' },
-      { id: 'switch', route: 'PUT /api/plans/active', tag: 'settings', confirm: 'none' },
-    ],
-    render: (c) => <PlanTargets c={c} />,
-  })
   panel('target_planner', 'plan', [{ workspace: 'plan', order: 20, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'screen', destination: 'more', readOnly: true })
   panel('tonight', 'sequence', [{ workspace: 'plan', order: 40, defaultDock: { '*': { region: 'right', collapsed: true }, laptop: { region: 'right' }, desktop: { region: 'right' } } }, { workspace: 'sequence', order: 50, defaultDock: { '*': { region: 'right', stack: TABS } } }], { kind: 'screen', destination: 'more', readOnly: true }, { data: { status: ['capture.state'] }, actions: [], render: (c) => <Tonight c={c} /> })
   panel('framing_numbers', 'more', [{ workspace: 'frame', order: 20, defaultDock: { '*': { region: 'right' } } }], { kind: 'none', why: 'deepsky.phone_none' }, { minSize: { '*': { w: 420, h: 220 } } })

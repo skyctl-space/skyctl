@@ -52,10 +52,11 @@ test('the rail docks at a panel width of 880 px and is a sheet below it; the map
   await expect(page.getByTestId('ds-sheet')).toBeVisible()
   const map = await box(page, 'ds-map-plan')
   const handle = page.getByTestId('ds-sheet-handle')
-  await expect(page.getByTestId('ds-sheet')).toHaveAttribute('data-h', 'peek')
-  await handle.click(); await expect(page.getByTestId('ds-sheet')).toHaveAttribute('data-h', 'half')
+  // the Plan tab is the one that opens with nothing selected, and it lifts the sheet to half
+  await expect(page.getByTestId('ds-sheet')).toHaveAttribute('data-h', 'half')
   await handle.click(); await expect(page.getByTestId('ds-sheet')).toHaveAttribute('data-h', 'full')
   await handle.click(); await expect(page.getByTestId('ds-sheet')).toHaveAttribute('data-h', 'peek')
+  await handle.click(); await expect(page.getByTestId('ds-sheet')).toHaveAttribute('data-h', 'half')
   expect(await box(page, 'ds-map-plan')).toEqual(map)
   // the sheet stays inside the panel
   const sheet = await box(page, 'ds-sheet'), panel = await box(page, 'ds-panelbox')

@@ -7,7 +7,13 @@ import { needArtifact, serveArtifact } from './skyview'
 // ds.target_card, the numbered targets and the path on the map, the If-Match conflict and the greyed states. Runs on the deep-sky server against the simulators.
 const json = (route: Route, status: number, body: unknown) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
 const panel = (page: Page, id: string) => page.locator(`[data-panel="ds.${id}"]`)
-const rows = (page: Page) => panel(page, 'plan_targets').getByTestId('plan-row')
+/** A tab of the map panel's rail or sheet (Target, Plan). */
+const tab = async (page: Page, id: 'target' | 'plan') => {
+  // a sheet at its peek has no tabs: the handle lifts it
+  const sheet = page.getByTestId('ds-sheet')
+  if ((await sheet.count()) && (await sheet.getAttribute('data-h')) === 'peek') await page.getByTestId('ds-sheet-handle').click()
+  await page.getByTestId(`ds-tab-${id}`).click(); await expect(page.getByTestId(`ds-tab-${id}`)).toHaveAttribute('aria-selected', 'true') }
+const rows = (page: Page) => panel(page, 'framing').getByTestId('plan-row')
 const names = async (page: Page) => (await rows(page).getByTestId('plan-pick').allInnerTexts()).map((x) => x.replace(/^\d+\s*/, '').replace(/\s*Off$/, '').trim())
 const planPut = (page: Page) => page.waitForRequest((r) => r.method() === 'PUT' && /\/api\/plans\/[0-9a-f-]{36}$/.test(r.url()))
 const NOW = Math.floor(Date.now() / 1000)
@@ -135,7 +141,7 @@ test('a change on another device is not written over: the page says so and offer
   await rows(page).first().getByTestId('plan-row-menu').click()
   await page.getByTestId('plan-down').click()
   expect((await put).headers()['if-match']).toBe(`"${cur.rev}"`)
-  await expect(panel(page, 'plan_targets').getByTestId('plan-conflict')).toContainText('changed on another device')
+  await expect(panel(page, 'framing').getByTestId('plan-conflict')).toContainText('changed on another device')
   // nothing of ours was kept, and the rows are greyed until it is read again
   expect((await activePlan(page)).name).toBe('Changed elsewhere')
   await expect(rows(page).first().getByTestId('plan-start')).toBeDisabled()
@@ -235,8 +241,11 @@ test('the target card shows the plan\'s place, the altitude curve and the check\
     warnings: ts.length < 2 ? [] : [issue(ts[1].id, 'plan.check.short_window.dawn', { target: 'Beta Field', minutes: '40', frames: '12', total: '20' }, 'Beta Field gets 40 minutes before dawn: 12 of 20 frames.')],
   }))
   await page.goto('/#/plan')
+  await tab(page, 'target')
   await expect(panel(page, 'framing').getByTestId('plan-card-empty')).toBeVisible()
+  await tab(page, 'plan')
   await rows(page).nth(1).getByTestId('plan-pick').click()
+  await tab(page, 'target')
   const card = panel(page, 'framing')
   await expect(card.getByTestId('plan-card')).toHaveAttribute('data-in-plan', '')
   await expect(card.getByTestId('plan-card-position')).toHaveText('Target 2 of 2 in Orion night')
@@ -246,10 +255,12 @@ test('the target card shows the plan\'s place, the altitude curve and the check\
   await expect(card.getByTestId('plan-card-window')).toHaveText('21:00 to 21:40')
   // the check's own message, from its key and parameters, in the card and as a count in the list
   await expect(card.getByTestId('plan-card-issues')).toContainText('Beta Field gets 40 minutes before dawn: 12 of 20 frames.')
+  await tab(page, 'plan')
   await expect(rows(page).nth(1).getByTestId('plan-issue-count')).toHaveText('1 warning')
   await expect(rows(page).first().getByTestId('plan-issue-count')).toHaveCount(0)
 
   // the note and the sky angle are one PUT each, with the revision read
+  await tab(page, 'target')
   const rev = (await activePlan(page)).rev
   let put = planPut(page)
   await card.getByTestId('plan-card-note').fill('Needs the roof clear')
@@ -274,8 +285,10 @@ test('the target card shows the plan\'s place, the altitude curve and the check\
   await expect(card.getByTestId('plan-card-position')).toHaveText('Target 2 of 2 in Orion night')
   // Remove from plan
   await card.getByTestId('plan-card-remove').click()
+  // nothing is selected now: the sheet goes back to its peek line (the rail would show the card's own empty line)
+  await expect(card.getByText('Tap an object on the map or a row of the plan to see its card.')).toBeVisible()
+  await tab(page, 'plan')
   await expect(rows(page)).toHaveCount(1)
-  await expect(card.getByTestId('plan-card-empty')).toBeVisible()
   await expect.poll(async () => (await activePlan(page)).form.targets.length).toBe(1)
 })
 
@@ -290,6 +303,7 @@ test('the check\'s message is shown in the page\'s language from its key', async
   await page.goto('/#/plan')
   await page.reload()
   await rows(page).first().getByTestId('plan-pick').click()
+  await tab(page, 'target')
   const text = await panel(page, 'framing').getByTestId('plan-card-issues').innerText()
   expect(text).not.toContain('never rises')
   expect(text).toContain('Alpha Field')
@@ -346,7 +360,7 @@ test('a phone reads the plan: the list is in More, with its reason, and nothing 
   await planWithTargets(page, ['Alpha Field', 'Beta Field'])
   await page.goto('/')
   await page.getByTestId('ds-nav-more').click()
-  await page.getByTestId('phone-more').getByRole('button', { name: 'Plan', exact: true }).click()
+  await page.getByTestId('phone-more').getByRole('button', { name: 'Sky map and framing' }).first().click()
   await expect(rows(page)).toHaveCount(2)
   await expect(page.getByTestId('plan-phone-note')).toContainText('Plans are edited on a tablet or a computer.')
   await expect(rows(page).first().getByTestId('plan-start')).toBeDisabled()

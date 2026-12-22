@@ -10,6 +10,13 @@ export function recoveryOf(status: Status | null): RunRecovery | null {
   return status?.run_recovery ?? null
 }
 
+/** The run is waiting for the person's Resume (`status.plan_run.waiting_for` is `resume`): the recovery the box read, or, when it sent none, one made from the run's own line so that Resume is still there (it asks first and the box says what will move). */
+export function recoveryFor(status: Status | null): RunRecovery | null {
+  const r = status?.plan_run
+  if (!r || r.state !== 'waiting' || r.waiting_for !== 'resume' || !r.run_id) return recoveryOf(status)
+  return recoveryOf(status) ?? { run_id: r.run_id, phase: 'waiting_for_resume', cause: '', gap_s: null, headline: r.message, headline_key: r.message_key ?? '', headline_params: r.message_params ?? {}, checks: [], will_move: [], waiting_for: [] }
+}
+
 // each sentence is a literal key (the catalog check reads them); `name|state|reason`
 const CHECKS: Record<string, string> = {
   'left_motion|failed|moving': 'deepsky.recovery.check.left_motion_stopped',
@@ -47,18 +54,20 @@ const MOVES: Record<string, string> = {
   devices_not_checked: 'deepsky.recovery.move.devices_not_checked',
 }
 /** What Resume will do, one word of the box's `will_move` as a sentence. */
-export function moveText(word: string): string {
+export function moveText(word: string, serverKey?: string): string {
   const key = MOVES[word]
-  return key ? t(key) : t('deepsky.recovery.move.other', { word })
+  const own = key ? t(key) : t('deepsky.recovery.move.other', { word })
+  return serverKey ? tr(serverKey, null, own) : own
 }
 
 const WAITS: Record<string, string> = {
   cooler_settling: 'deepsky.recovery.waiting.cooler',
   camera: 'deepsky.recovery.waiting.camera',
 }
-export function waitText(word: string): string {
+export function waitText(word: string, serverKey?: string): string {
   const key = WAITS[word]
-  return key ? t(key) : t('deepsky.recovery.waiting.other', { word })
+  const own = key ? t(key) : t('deepsky.recovery.waiting.other', { word })
+  return serverKey ? tr(serverKey, null, own) : own
 }
 
 const CAUSES: Record<string, string> = {
@@ -67,9 +76,10 @@ const CAUSES: Record<string, string> = {
   crash: 'deepsky.recovery.cause.crash',
   service_restart: 'deepsky.recovery.cause.service_restart',
 }
-export function causeText(word: string): string {
+export function causeText(word: string, serverKey?: string): string {
   const key = CAUSES[word]
-  return key ? t(key) : word
+  const own = key ? t(key) : word
+  return serverKey ? tr(serverKey, null, own) : own
 }
 
 /** The box's own headline, by its key; the codes inside it (`cause`, `what`) are said in the page's language (the English text the box sent is rewritten the same way). */
@@ -82,8 +92,8 @@ export function recoveryHeadline(r: RunRecovery): string {
     params[k] = said
     text = text.replace(raw, said)
   }
-  swap('cause', causeText(params.cause ?? ''))
-  swap('what', r.waiting_for.map(waitText).join(', '))
+  swap('cause', causeText(params.cause ?? '', r.cause_key))
+  swap('what', r.waiting_for.map((w, i) => waitText(w, r.waiting_for_keys?.[i])).join(', '))
   return tr(r.headline_key, params, text)
 }
 
