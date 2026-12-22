@@ -2255,6 +2255,8 @@ h3.grp { margin: .8rem 0 .3rem; font-size: .95rem; }
 .live-slot { display: flex; flex-direction: column; }
 .live-slot > .live-row { flex: 1 1 0; height: auto; }
 .live-slot > .vitals { position: relative; flex: none; left: auto; right: auto; bottom: auto; border-top: 1px solid var(--line); }
+/* a tablet held upright with no picture yet: the panel takes the whole column and the slot would be 0 px tall, so the vitals (a row of the slot) would lie over the strip below (#1024): the slot is never shorter than the vitals row */
+.live-slot { min-height: 45px; }
 .vitals .vt { overflow: hidden; }
 @media (max-width: 420px) {
   .vitals .vt { column-gap: 2px; padding-left: 1px; padding-right: 1px; }
