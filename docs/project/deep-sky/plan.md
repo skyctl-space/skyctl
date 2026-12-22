@@ -43,7 +43,7 @@ On a clear night, with the owner:
 
 * One agent owns `web/src/shell/`. Others add panels as registrations; they do not edit the shell for one feature.
 * A panel with no backend yet is *coming soon*; a panel may be built against a fixture before its route exists, and stays *coming soon* until it works against the simulators.
-* While the engine split's move window applies ([ADR 0068](../../adr/0068-the-engine-is-split-by-moves-first.md)), engine work follows its rules.
+* The engine split's move window ([ADR 0068](../../adr/0068-the-engine-is-split-by-moves-first.md)) is closed (2026-12-16); engine work follows the normal review rules.
 * A new route goes in `api-routes.json` with its tag, the OpenAPI file and `docs/reference/api.md`.
 
 ## Keeping status current

@@ -73,3 +73,7 @@ forward. This replaces the plan's condition R4 (on by default only after a Sun s
   (`camera_thread`) and in the summary of the diagnostics file.
 - The field test ran on an Apollo-M Mini. On 2026-12-17 the ZWO ASI533MC Pro, a cooled camera, passed with the thread on: cooling, bursts, a two-lane recording with 0 dropped frames, cooler changes during a 10 s exposure, STOP, 5 reopens, and the cooler switched off and the power off at the end of a recording. Not field tested: QHY cameras.
 - Rollback: `Environment=SKYCTL_CAMERA_THREAD=0` and a restart; nothing is stored because of the thread.
+
+## Addendum, 2026-12-22: the move window is closed
+
+The move window of decision 4 closed on 2026-12-16 (recorded in the plan sync of that day); the owner confirmed it on 2026-12-22. Feature and fix pull requests may edit `crates/server/src/engine*` under the normal review rules and need no exception. What stays: a refactor or move pull request is generated, proven by `scripts/check-move.sh`, never edits a line it moves, never re-records a golden, and is the only refactor open at a time.
