@@ -24,19 +24,21 @@ async function equipment(page: Page) {
 test('a device is connected and disconnected from the list', async ({ page }, info) => {
   test.skip(info.project.name.includes('phone'), 'read only on a phone')
   await equipment(page)
-  const row = panel(page, 'devices').locator('[data-device="focuser"]')
+  await page.getByTestId('eq-row-focuser').click()
+  const row = panel(page, 'device_inspector').locator('[data-device="focuser"]')
   await row.getByRole('button', { name: /^Connect .*\[simulator\]/ }).click()
   await expect.poll(async () => !!(await status(page)).focuser).toBe(true)
   await row.getByRole('button', { name: 'Disconnect' }).click()
-  await expect(row).toContainText('Not connected')
+  await expect(page.getByTestId('eq-row-focuser')).toContainText('Not connected')
 })
 
-test('the optics panel shows the setups and the cover cap moves only after the question', async ({ page }, info) => {
+test('the optics row shows the setups and the cover cap moves only after the question', async ({ page }, info) => {
   test.skip(info.project.name.includes('phone'), 'not on a phone')
   await equipment(page)
-  await expect(panel(page, 'optics').getByLabel('Optical setup')).toBeVisible()
-  await page.getByTestId('pc-ds.cover').click()
-  const p = panel(page, 'cover')
+  await page.getByTestId('eq-row-optics').click()
+  await expect(panel(page, 'device_inspector').getByLabel('Optical setup')).toBeVisible()
+  await page.getByTestId('eq-row-flat_cover').click()
+  const p = panel(page, 'device_inspector')
   await p.getByRole('button', { name: /^Connect .*\[simulator\]/ }).click()
   await expect.poll(async () => !!(await status(page)).flat_cover).toBe(true)
   const before = (await status(page)).flat_cover.cap as string

@@ -1,14 +1,13 @@
-import { Fragment, useState } from 'react'
+import { useState } from 'react'
 import { DarksFlatsBody } from '../../components/DarksFlats'
 import { calibrationLine } from '../../components/CalibrationModal'
 import { CoolerPanel } from '../../components/CoolerPanel'
-import { FilterWheelPanel } from '../../components/FilterWheelPanel'
 import { FlatCoverBody } from '../../components/FlatCoverCard'
 import { OpticalSetupPicker, OpticalSetupsModal } from '../../components/OpticalSetups'
 import { t } from '../../i18n'
 import type { ActionSpec, PanelCtx, PanelSpec } from '../../shell/types'
 import { Device, KINDS } from './Device'
-import { GuideCameraDevice } from './GuideCamera'
+import { EquipmentList } from './Equipment'
 
 const list = Object.values(KINDS)
 const connects: ActionSpec[] = list.flatMap((k) => [
@@ -24,20 +23,7 @@ export const devices: Partial<PanelSpec> = {
     { id: 'guide_camera_settings', route: 'PUT /api/guide-camera/settings', tag: 'settings', confirm: 'none' },
     { id: 'filter_settings', route: 'PUT /api/filter-wheel/settings', tag: 'settings', confirm: 'none' }],
   summary: (c) => ({ text: { key: 'deepsky.devices.connected_count', params: { count: c.status ? list.filter((k) => k.name(c.status!) !== null).length : 0 } } }),
-  render: (c) => c.status && (
-    <div className="ds-devices">
-      {list.map((k) => (
-        <Fragment key={k.id}>
-          {/* the solar screen's filter names and slot count are inside the wheel's own card (a phone only reads) */}
-          <Device kind={k} status={c.status!} readOnly={c.phone}>
-            {k.id === 'filter_wheel' && c.status!.filter_wheel && !c.phone && <div className="ds-device-extra" data-testid="ds-filter-names"><FilterWheelPanel status={c.status} inList /></div>}
-          </Device>
-          {/* a second camera that only guides (ADR 0083): its own row under the main camera's */}
-          {k.id === 'camera' && <GuideCameraDevice status={c.status!} readOnly={c.phone} />}
-        </Fragment>
-      ))}
-    </div>
-  ),
+  render: (c) => <EquipmentList c={c} />,
 }
 
 /** The camera's cooler, the solar screen's own section (switch, target, power, history, fan, anti-dew); the person's controls, never sent from code. */
@@ -92,7 +78,7 @@ export const cover: Partial<PanelSpec> = {
   render: (c) => c.status && (
     <>
       {c.status.flat_cover && <FlatCoverBody status={c.status} ask />}
-      <Device kind={KINDS.flat_cover} status={c.status} />
+      <Device kind={KINDS.flat_cover} status={c.status} bare />
     </>
   ),
 }

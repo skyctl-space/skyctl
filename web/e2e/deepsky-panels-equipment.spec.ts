@@ -38,12 +38,11 @@ async function equipment(page: Page) {
   await page.goto('/#/equipment')
   await expect(page.getByTestId('deepsky')).toBeVisible()
 }
-const expand = async (page: Page, id: string) => {
-  const p = panel(page, id)
-  const toggle = page.getByTestId(`pc-ds.${id}`)
-  await expect(toggle).toBeVisible()
-  if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+// a row of the list, chosen: its controls are in the one Inspector
+const expand = async (page: Page, row: string) => {
+  await page.getByTestId(`eq-row-${row}`).click()
+  const p = panel(page, 'device_inspector')
+  await expect(p.getByTestId('eq-inspector')).toHaveAttribute('data-row', row)
   return p
 }
 const stars = async (page: Page) => {
@@ -59,7 +58,7 @@ const stars = async (page: Page) => {
 test('the cooler is the person\'s: the state shows, the switch and the target call the solar screen\'s route', async ({ page }) => {
   await openCooled(page)
   await equipment(page)
-  const p = await expand(page, 'camera_extras')
+  const p = await expand(page, 'camera')
   await expect(p.getByTestId('ds-cooler')).toBeVisible()
   expect((await status(page)).camera.cooler.on).toBe(false)
   await p.locator('summary').click()
@@ -72,7 +71,7 @@ test('the cooler is the person\'s: the state shows, the switch and the target ca
 
 test('a camera without a cooler says so, and nothing is sent', async ({ page }) => {
   await equipment(page)
-  const p = await expand(page, 'camera_extras')
+  const p = await expand(page, 'camera')
   await expect(p).toContainText('no cooler')
   await expect(p.getByRole('switch')).toHaveCount(0)
 })
@@ -80,7 +79,7 @@ test('a camera without a cooler says so, and nothing is sent', async ({ page }) 
 test('the filter names are named under the wheel in Devices, with the solar screen\'s route', async ({ page }) => {
   expect((await post(page, '/filter-wheel/open', { driver: 'simulator', id: '0' })).ok()).toBe(true)
   await equipment(page)
-  const p = panel(page, 'devices')
+  const p = await expand(page, 'filter_wheel')
   const names = p.getByTestId('ds-filter-names')
   await expect(names).toBeVisible()
   // the names, the slot count and the light path sit inside the Filter wheel card, never in the Camera's
@@ -99,7 +98,7 @@ test('the Focus panel has the focuser pad and the star size, greyed with a reaso
   await post(page, '/focuser/open', { driver: 'simulator', id: 'sim_eaf' })
   await stars(page)
   await equipment(page)
-  const p = await expand(page, 'focus')
+  const p = await expand(page, 'autofocus')
   const pad = p.getByTestId('ds-focus-pad')
   await expect(pad).toBeVisible()
   const before = (await status(page)).focuser.position as number
@@ -121,7 +120,7 @@ test('the Focus panel has the focuser pad and the star size, greyed with a reaso
 
 test('the star size is greyed with its reason on the Sun profile', async ({ page }) => {
   await equipment(page)
-  const p = await expand(page, 'focus')
+  const p = await expand(page, 'autofocus')
   await expect(p.getByTestId('star-size-measure')).toBeDisabled()
   await expect(p.locator('#star-size-why')).toContainText('Star size is measured on stars')
 })

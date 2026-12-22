@@ -45,14 +45,14 @@ function Connect({ kind }: { kind: Kind }) {
 }
 
 /** A row of the Devices list: the state in words and a shape, and (not on a phone) connect or disconnect. */
-export function Device({ kind, status, readOnly, children }: { kind: Kind; status: Status; readOnly?: boolean; children?: ReactNode }) {
+export function Device({ kind, status, readOnly, bare, children }: { kind: Kind; status: Status; readOnly?: boolean; bare?: boolean; children?: ReactNode }) {
   const { err, run } = useAction()
   const name = kind.name(status)
   const why = name && busy(kind, status) ? t('deepsky.devices.in_use') : null
   const label = t(`deepsky.devices.${kind.id}`)
   return (
     <section className="ds-device" aria-label={label} data-device={kind.id}>
-      <h3>{label}</h3>
+      {!bare && <h3>{label}</h3>}
       <p className="ds-device-state"><ToneIcon tone={name ? 'ok' : 'off'} size={12} /> {name ?? t('deepsky.devices.not_connected')}</p>
       {!readOnly && (name ? (
         <>

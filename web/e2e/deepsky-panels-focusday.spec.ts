@@ -29,9 +29,7 @@ const withSun = async (page: import('@playwright/test').Page, altitude: number) 
 const open = async (page: import('@playwright/test').Page) => {
   await page.goto('/#/equipment')
   await expect(page.getByTestId('deepsky')).toBeVisible()
-  const toggle = page.getByTestId('pc-ds.focus')
-  await expect(toggle).toBeVisible()
-  if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
+  await page.getByTestId('eq-row-autofocus').click()
 }
 
 test('with the Sun up the Focus panel says stars are hard to find and Start stays available', async ({ page }) => {

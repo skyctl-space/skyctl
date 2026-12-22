@@ -92,13 +92,13 @@ function Settings({ g, mainFocal }: { g: GuideCameraStatus; mainFocal: number | 
 }
 
 /** The Guide camera row of Devices (ADR 0083, guiding-sources.md section 3): connect from its own list, settings and guide optics under it once connected. A phone only reads. */
-export function GuideCameraDevice({ status, readOnly }: { status: Status; readOnly?: boolean }) {
+export function GuideCameraDevice({ status, readOnly, bare }: { status: Status; readOnly?: boolean; bare?: boolean }) {
   const { err, run } = useAction()
   const g = status.guide_camera
   const label = t('deepsky.devices.guide_camera')
   return (
     <section className="ds-device" aria-label={label} data-device="guide_camera">
-      <h3>{label}</h3>
+      {!bare && <h3>{label}</h3>}
       <p className="ds-device-state"><ToneIcon tone={g ? 'ok' : 'off'} size={12} /> {g?.name ?? t('deepsky.devices.not_connected')}</p>
       {g && readOnly && <p className="hint-text" data-testid="ds-guide-scale">{g.scale_arcsec_px != null ? t('deepsky.devices.guide_scale_line', { scale: g.scale_arcsec_px.toFixed(2) }) : t('deepsky.devices.guide_scale_unset')}</p>}
       {!readOnly && (g ? (
