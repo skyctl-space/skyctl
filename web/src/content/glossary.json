@@ -382,7 +382,7 @@
   {
     "id": "focus-assist",
     "term": "Focus assist",
-    "short": "On the Focus tab: a sharpness score of the Sun's surface detail (or of a planet's edge and bands) with its history, to focus by. On the deep-sky Monitor the same name is a switch that shows the star size (HFR) and star count of the last frame, with a short trend of the last 20 frames; that one is for stars."
+    "short": "On the Focus tab: a sharpness score of the Sun's surface detail (or of a planet's edge and bands) with its history, to focus by. On the deep-sky Monitor the same name is a switch that shows the star size (HFR) and star count of the last frame, with a short trend of the last 20 frames; that one is for stars and takes no extra exposure: it reads the frames the sequence already takes."
   },
   {
     "id": "hotspot",

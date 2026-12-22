@@ -98,7 +98,7 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 :   The telescope's focal length in millimetres, with any Barlow or reducer. It sets how large things appear.
 
 **Focus assist**
-:   On the Focus tab: a sharpness score of the Sun's surface detail (or of a planet's edge and bands) with its history, to focus by. On the deep-sky Monitor the same name is a switch that shows the star size (HFR) and star count of the last frame, with a short trend of the last 20 frames; that one is for stars.
+:   On the Focus tab: a sharpness score of the Sun's surface detail (or of a planet's edge and bands) with its history, to focus by. On the deep-sky Monitor the same name is a switch that shows the star size (HFR) and star count of the last frame, with a short trend of the last 20 frames; that one is for stars and takes no extra exposure: it reads the frames the sequence already takes.
 
 **Frames per second**
 :   How many pictures the camera delivers each second. A smaller region or a shorter exposure raises it.
