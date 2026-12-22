@@ -106,7 +106,7 @@ for (const [w, h] of [[1024, 768], [1180, 820], [820, 1180]] as const) {
       await settle(page, '.recbar')
       const r = await page.evaluate(() => {
         const q = (s: string) => { const e = document.querySelector(s); if (!e) return null; const b = e.getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom, sw: e.scrollWidth, cw: e.clientWidth } }
-        const small = document.querySelector('.recbar small') as HTMLElement | null
+        const small = document.querySelector('.recbar .t2') as HTMLElement | null
         return { strip: q('.strip'), bar: q('.recbar'), vitals: q('.strip .vitals, .strip .chips-wrap'), side: q('.panels, .panel'), small: small && { text: small.textContent, title: small.title, } }
       })
       expect(r.strip && r.bar).toBeTruthy()

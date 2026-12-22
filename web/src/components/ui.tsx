@@ -224,10 +224,3 @@ export function drainOf(status: Status): Drain | null {
   return { kind: 'finishing', stopping }
 }
 
-/** The words that say a stack from memory is running while a recording goes on (empty when none is). */
-export function stackingNote(status: Status): string {
-  const n = status.after_burst?.stacking ?? 0
-  if (n <= 0) return ''
-  const left = stackLeftText(status.after_burst?.stack_left_s)
-  return ` · stacking ${n === 1 ? t('ui.a_burst') : t('ui.number_bursts', { number: n })} from memory${left ? `, ${left}` : ''}`
-}

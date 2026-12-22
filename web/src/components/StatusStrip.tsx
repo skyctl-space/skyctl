@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { api, Status, StorageInfo, reportError } from '../api'
-import { endsText, ToneIcon, afterText, drainOf, stackingNote } from './ui'
+import { endsText, ToneIcon, afterText, drainOf, stackLeftText } from './ui'
 import { recipeLabel, recordRequest, savedRecipe } from '../recipe'
 import { clipping, isSun, noun, profileOf } from '../profile'
 import { AFTER_MODE_NAME } from '../vocab'
@@ -300,13 +300,12 @@ export function FullRecStop({ status, onStop }: { status: Status; onStop: () => 
 function RecBar({ status, onStop }: { status: Status; onStop: () => void }) {
   const c = status.capture
   const [asking, setAsking] = useState(false)
+  const [fullOpen, setFullOpen] = useState(false)
   useAskTimeout(asking, () => setAsking(false))
   const stopping = c.stopping ?? null
   const running = ['single', 'sequence', 'bursts', 'flats'].includes(c.state)
   useEffect(() => { if (!running && !c.paused) setAsking(false) }, [running, c.paused])
   const pause = () => { api('POST', '/capture/pause').catch((e) => reportError(e, tx('statusstrip.pause'))) }
-  const after = afterText(status)
-  const burstText = c.burst != null ? (c.bursts_total ? tx('statusstrip.burst_of_total', { burst: c.burst, total: c.bursts_total }) : tx('statusstrip.burst_n', { burst: c.burst })) : ''
 
   if (asking) return <StopAsk onKeep={() => setAsking(false)} onConfirm={() => { setAsking(false); onStop() }} />
   const rp = c.resume_pending
@@ -346,19 +345,57 @@ function RecBar({ status, onStop }: { status: Status; onStop: () => void }) {
   }
   const confirms = stopAsks(status)
   const fraction = planFraction(c)
+  const { main, rest } = recLines(status)
+  const full = rest ? `${main} · ${rest}` : main
   return (
     <div className="recbar">
       <button type="button" className="rec-stop" aria-label={tx('statusstrip.stop')} onClick={() => (confirms ? setAsking(true) : onStop())}><RecordGlyph stop fraction={fraction} pulse /></button>
-      <span className="t2">
-        <b>{c.state === 'flats' ? tx('statusstrip.flats') : tx('statusstrip.recording')} <span className="num">{c.done}{c.total != null ? `/${c.total}` : ''}</span></b>
-        <small ref={(e) => { if (e) e.title = e.textContent ?? '' }}>
-          {burstText}{c.resumes ? tx('statusstrip.resumed_resumes_this_hour', { resumes: c.resumes }) : ''}{c.next_in_s != null ? tx('statusstrip.next_in_next_in_s', { next_in_s: c.next_in_s.toFixed(0) }) : ''}{c.eta_s != null && c.eta_s > 0 ? tx('statusstrip.ends_eta_s', { eta_s: endsText(c.eta_s) }) : ''}{stackingNote(status)}{after}
-        </small>
-      </span>
+      <button type="button" className="t2 t2-tap t2-full" data-testid="rec-lines" title={full} aria-expanded={fullOpen} aria-label={tx('statusstrip.rec_details')} onClick={() => setFullOpen(!fullOpen)}>
+        <b data-testid="rec-main">{main}</b>
+        {rest && <small data-testid="rec-rest">{rest}</small>}
+      </button>
+      {fullOpen && <div className="rec-why" role="note" data-testid="rec-full">{full}</div>}
       {c.total != null && <progress className="rec-prog" max={c.total} value={c.done} aria-label={tx('statusstrip.frames_captured')} />}
       {['sequence', 'bursts'].includes(c.state) && <button type="button" onClick={pause}>{tx('statusstrip.pause')}</button>}
     </div>
   )
+}
+
+/**
+ * What the recording bar says NOW, in two lines (the strip stays 58 px). The first line is what is happening: a frame of burst N while one is
+ * recorded, "burst N done, next in S s" while the series waits for the next one (the frame count of the burst that just ended is not shown there,
+ * it read as if the whole job were done). The second line carries the rest, most useful first, so a bar too narrow for it loses the end, which matters least:
+ * the stacker, when the recording ends, what happens then.
+ */
+function recLines(status: Status): { main: string; rest: string } {
+  const c = status.capture
+  const between = c.next_in_s != null
+  const nextIn = c.next_in_s != null ? c.next_in_s.toFixed(0) : ''
+  let main: string
+  const extra: string[] = []
+  if (c.burst != null && between) {
+    main = c.bursts_total ? tx('statusstrip.rec_burst_done_next', { burst: c.burst, total: c.bursts_total, next_in_s: nextIn }) : tx('statusstrip.rec_burst_n_done_next', { burst: c.burst, next_in_s: nextIn })
+  } else if (c.burst != null && c.state === 'bursts') {
+    const withTotal = c.total != null
+    main = c.bursts_total
+      ? tx(withTotal ? 'statusstrip.rec_burst_frame' : 'statusstrip.rec_burst_frame_open', { burst: c.burst, total: c.bursts_total, done: c.done, frames: c.total ?? 0 })
+      : tx(withTotal ? 'statusstrip.rec_burst_n_frame' : 'statusstrip.rec_burst_n_frame_open', { burst: c.burst, done: c.done, frames: c.total ?? 0 })
+  } else {
+    main = `${c.state === 'flats' ? tx('statusstrip.flats') : tx('statusstrip.recording')} ${c.done}${c.total != null ? `/${c.total}` : ''}`
+    // a plain recording is burst 1 of 1: nothing to say; a flat series or a long run keeps its burst number
+    if (c.burst != null && c.bursts_total !== 1) extra.push(c.bursts_total ? tx('statusstrip.burst_of_total', { burst: c.burst, total: c.bursts_total }) : tx('statusstrip.burst_n', { burst: c.burst }))
+    if (between) extra.push(tx('statusstrip.rec_next_in', { next_in_s: nextIn }))
+  }
+  const n = status.after_burst?.stacking ?? 0
+  if (n > 0) {
+    const left = stackLeftText(status.after_burst?.stack_left_s)
+    extra.unshift(n === 1 ? (left ? tx('statusstrip.rec_stacking_left', { left }) : tx('statusstrip.rec_stacking')) : left ? tx('statusstrip.rec_stacking_n_left', { count: n, left }) : tx('statusstrip.rec_stacking_n', { count: n }))
+  }
+  if (c.eta_s != null && c.eta_s > 0) extra.push(tx('statusstrip.rec_ends', { eta_s: endsText(c.eta_s) }))
+  const after = afterText(status).replace(/^ · /, '')
+  if (after) extra.push(after)
+  if (c.resumes) extra.push(tx('statusstrip.rec_resumed', { resumes: c.resumes }))
+  return { main, rest: extra.join(' · ') }
 }
 
 /** The flip's question in the strip, on every tab (decision 17): how far off, the countdown to the flip going on by itself, and the two answers. Full text on Aim. */
