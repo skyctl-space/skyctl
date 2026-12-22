@@ -1,6 +1,6 @@
 # 0064. Sessions and an argon2id password replace HTTP Basic; the box is open until a password is set
 
-- Status: Proposed (nothing is built; the code comes with the setup track, slice 2)
+- Status: Accepted (built; simulators and unit tests only)
 - Date: 2026-12-15
 - Refines: [0016](0016-optional-https-and-password.md) (the password), [0057](0057-the-box-never-depends-on-a-connected-client.md) (the security edges it left open)
 - Related: [0065](0065-roles-come-from-the-route-tags-and-pairing-by-a-qr-code-or-a-6-digit-code.md) (roles, pairing), [0066](0066-a-lost-password-is-reset-by-someone-at-the-box.md) (reset), [0067](0067-the-audit-log.md) (audit)

@@ -1,6 +1,6 @@
 # 0071. Framing angles and parity
 
-- Status: Proposed (a convention, written before any framing code; it changes no code)
+- Status: Accepted (a convention, built in `crates/sky/src/framing.rs`)
 - Date: 2026-12-16
 - Related: [0045](0045-rotators.md) (the sky angle and the mechanical angle), [0070](0070-go-to-a-coordinate-the-server-is-the-authority.md), `crates/server/src/platesolve.rs` (`rotation_deg`)
 

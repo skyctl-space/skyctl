@@ -1,6 +1,6 @@
 # 0068. The engine is split by moves first, then by seams
 
-- Status: Proposed (the tools are in the same pull request as this record; the split itself starts when its safety net is on main)
+- Status: Accepted (the split ran; the move window closed 2026-12-16 and `engine.rs` is now `engine/`)
 - Date: 2026-12-15
 - Related: [0004](0004-engine-actor-and-transport.md) (one engine thread), [0030](0030-confirm-our-own-stops-never-interfere.md) (our own stops), [0052](0052-no-device-call-may-block-the-engine-without-a-deadline.md) (no blocking device call), [0054](0054-an-event-journal-with-a-position-so-a-client-that-was-away-can-catch-up.md) (the journal is a contract)
 

@@ -1,6 +1,6 @@
 # 0065. Roles come from the route tags; pairing by a QR code or a 6-digit code
 
-- Status: Proposed (nothing is built; the code comes with the setup track, slice 2)
+- Status: Accepted (built; simulators and unit tests only)
 - Date: 2026-12-15
 - Refines: [0027](0027-api-description-and-agents.md) (the safety tags), [0057](0057-the-box-never-depends-on-a-connected-client.md)
 - Related: [0064](0064-sessions-and-an-argon2id-password-replace-http-basic.md) (sessions, tokens), [0067](0067-the-audit-log.md) (audit)

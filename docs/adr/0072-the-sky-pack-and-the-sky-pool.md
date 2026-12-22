@@ -1,6 +1,6 @@
 # 0072. The sky's data pack and its small pool
 
-- Status: Proposed (written with milestone I1 of the sky integration plan; the code is in this pull request)
+- Status: Accepted (built; the sky pack and the sky pool are on main)
 - Date: 2026-12-16
 - Related: [0043](0043-bundle-zwo-sdk-libraries.md) (the bundled-files pattern: manifest, fetch script, CI cache), [0053](0053-translate-the-interface-by-key-and-let-the-server-send-keys.md) (the server sends keys), [0070](0070-go-to-a-coordinate-the-server-is-the-authority.md) (R1, R7, T1: the server resolves ids, the catalogue outranks a copy, text is cleaned), [0068](0068-the-engine-is-split-by-moves-first.md); issues #653 (the sky routes), #655 (the pool), #657 (the pin)
 

@@ -1,6 +1,6 @@
 # 0074. Park and Home are separate, and the box parks a mount that has no park
 
-- Status: Proposed
+- Status: Accepted (built, issue #718; simulators only)
 - Date: 2026-12-17
 
 ## Context

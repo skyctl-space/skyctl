@@ -1,6 +1,6 @@
 # 0066. A lost password is reset by someone at the box
 
-- Status: Proposed (nothing is built; the code comes with the setup track, slice 2)
+- Status: Accepted (built; simulators and unit tests only)
 - Date: 2026-12-15
 - Related: [0064](0064-sessions-and-an-argon2id-password-replace-http-basic.md) (the password), [0067](0067-the-audit-log.md) (audit)
 

@@ -1,6 +1,6 @@
 # 0061. A box has a mode, chosen once
 
-- Status: Proposed (nothing is built; the code comes with the setup track, slice 1)
+- Status: Accepted (built; simulators only)
 - Date: 2026-12-15
 - Refines: [0021](0021-use-profiles.md) (profiles), [0060](0060-a-box-has-a-name-and-a-first-run-setup-kept-on-the-box.md) (the `box` key)
 

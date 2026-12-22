@@ -1,6 +1,6 @@
 # 0060. A box has a name and a first-run setup kept on the box
 
-- Status: Proposed (nothing is built; the code comes with the setup track, slice 1)
+- Status: Accepted (built; simulators only)
 - Date: 2026-12-15
 - Refines: [0054](0054-an-event-journal-with-a-position-so-a-client-that-was-away-can-catch-up.md) (the `box_id`), [0056](0056-box-level-settings-live-in-a-settings-modal-opened-from-the-header.md) (Settings > Box), [0057](0057-the-box-never-depends-on-a-connected-client.md) (no client is guaranteed to be there)
 - Research: `docs/project/first-run-and-pairing-ux-2026-12-14.md`, `docs/project/setup-track-plan-2026-12-15.md`

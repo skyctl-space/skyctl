@@ -1,6 +1,6 @@
 # 0067. The audit log: security records kept apart from the journal
 
-- Status: Proposed (nothing is built; the code comes with the setup track, slice 2)
+- Status: Accepted (built; simulators and unit tests only)
 - Date: 2026-12-15
 - Refines: [0054](0054-an-event-journal-with-a-position-so-a-client-that-was-away-can-catch-up.md) (the journal), [0057](0057-the-box-never-depends-on-a-connected-client.md) (the reserved `actor` and `audience`)
 - Related: [0064](0064-sessions-and-an-argon2id-password-replace-http-basic.md), [0065](0065-roles-come-from-the-route-tags-and-pairing-by-a-qr-code-or-a-6-digit-code.md), [0066](0066-a-lost-password-is-reset-by-someone-at-the-box.md)

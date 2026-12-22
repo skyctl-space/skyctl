@@ -1,6 +1,6 @@
 # 0038. ToupTek cameras and a filter wheel device
 
-- Status: Proposed (tried on one ToupTek 290M and one EFW, 2026-12-10)
+- Status: Accepted (built; tried on one ToupTek 290M and one EFW, 2026-12-10)
 - Date: 2026-12-09
 
 ## Context
