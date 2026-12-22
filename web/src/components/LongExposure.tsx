@@ -4,6 +4,7 @@ import { adoptMode, applySetting, cameraKey, remember, settingFor, useExposureMo
 import { useStretch } from '../stretch'
 import { ErrorLine, Segmented, useAction } from './ui'
 import { t as tx, rich } from '../i18n'
+import { Modal } from './Modal'
 
 /** The presets of the long exposure; only those the camera can do are offered (an ASI goes to 2000 s, other makes less). */
 const PRESETS = [2, 5, 10, 20, 30, 60, 120, 180, 300, 600]
@@ -67,10 +68,11 @@ export function ModeSwitch({ status }: { status: Status | null }) {
   const [stretch] = useStretch()
   const exp = status?.camera?.controls.find((c) => c.id === 'exposure_us')
   const idle = status?.capture.state === 'idle'
-  // Still needs the camera free of the tracker and the guider (they read the live picture): the control says so before the press (ADR 0021), and
-  // one explicit button stops them and switches; nothing is stopped by itself.
+  // Still needs the camera free of the tracker and the guider (they read the live picture): Still stays available, and the press asks first (what it stops
+  // and that Video does not bring them back); nothing is stopped by itself and nothing is started again by itself (the mount is never moved silently).
   const blocked = !!status?.tracking || (status?.guiding?.state ?? 'off') !== 'off'
   const [stopping, setStopping] = useState(false)
+  const [ask, setAsk] = useState(false)
   // The server has one mode. This page sends its own when it loads (or a camera is opened: the server starts in Video) and when the user presses a
   // button; any other difference means another page changed it, and this page follows (sending it back made two pages in different modes take
   // turns every 2 s, #358).
@@ -165,9 +167,10 @@ export function ModeSwitch({ status }: { status: Status | null }) {
   }, [camKey, mode, exp?.value, stretch, inSync, idle]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!exp) return null
   const opt = (id: 'video' | 'long', text: string, name: string) => (
-    <button type="button" role="radio" aria-checked={mode === id} aria-label={name} className={mode === id ? 'on' : ''} disabled={!idle || (id === 'long' && blocked && mode !== 'long')} aria-describedby={id === 'long' && blocked && mode !== 'long' ? 'still-why' : undefined} onClick={() => { pushWanted.current = true; if (camKey && id !== mode) pressed.current = `${camKey}|${id}`; setMode(id, { exposureUs: exp.value, stretch }, camKey) }}>{text}</button>
+    <button type="button" role="radio" aria-checked={mode === id} aria-label={name} className={mode === id ? 'on' : ''} disabled={!idle || stopping} onClick={() => { if (id === 'long' && blocked && mode !== 'long') { setAsk(true); return } pushWanted.current = true; if (camKey && id !== mode) pressed.current = `${camKey}|${id}`; setMode(id, { exposureUs: exp.value, stretch }, camKey) }}>{text}</button>
   )
   const stopAndSwitch = async () => {
+    setAsk(false)
     setStopping(true)
     try {
       if (status?.guiding && status.guiding.state !== 'off') await api('POST', '/guiding/stop')
@@ -184,11 +187,18 @@ export function ModeSwitch({ status }: { status: Status | null }) {
         {opt('video', tx('longexposure.video'), tx('longexposure.video'))}
         {opt('long', tx('longexposure.still'), tx('longexposure.still'))}
       </div>
-      {blocked && mode !== 'long' && (
-        <div className="mode-why" data-testid="still-blocked">
-          <span className="hint-text gate-why" id="still-why">{tx('longexposure.still_needs_live_picture')}</span>
-          <button type="button" className="small" disabled={!idle || stopping} onClick={() => void stopAndSwitch()}>{tx('longexposure.stop_tracking_and_switch')}</button>
-        </div>
+      {ask && (
+        <Modal title={tx('longexposure.confirm_title')} onClose={() => setAsk(false)} className="still-ask">
+          <div className="modal-view" data-testid="still-ask">
+            <div className="modal-body"><p>{tx('longexposure.confirm_text')}</p></div>
+            <div className="modal-foot">
+              <div className="btnrow">
+                <button type="button" className="grow" data-testid="still-keep-video" onClick={() => setAsk(false)}>{tx('longexposure.keep_video')}</button>
+                <button type="button" className="primary grow" data-testid="still-proceed" disabled={!idle || stopping} onClick={() => void stopAndSwitch()}>{tx('longexposure.confirm_proceed')}</button>
+              </div>
+            </div>
+          </div>
+        </Modal>
       )}
     </div>
   )

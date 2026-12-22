@@ -26,7 +26,7 @@ The switch beside the round record button (on every tab) chooses **Video** (the 
 - Each mode keeps **its own exposure and stretch, remembered per camera** (in this browser): choosing **Still** puts back what that camera used last time in Still (10 s and auto-stretch on the first time), choosing **Video** puts back its video exposure and stretch, and the live view runs again. Changing the exposure while in a mode changes that mode's setting only.
 - While it exposes, the ring around **Expose** fills. **Snap** is only there in Video mode; in Still mode it is **Save**.
 - **Save** (beside Expose) is the only way a long exposure reaches the disk: a recording or a sequence started from the Record tab exposes as usual whatever the mode.
-- Tracking and guiding need the live picture: Still mode is refused while they run (stop tracking first), and starting tracking or autofocus takes the live picture back.
+- Tracking and guiding need the live picture: **Still** stays available while they run, but pressing it asks first: *Switch to Still* stops tracking and guiding, *Keep Video* changes nothing. Going back to Video does not start them again (start tracking again afterwards, the mount is never moved by itself). Starting tracking or autofocus takes the live picture back.
 - The program stays responsive during a long exposure: a mount STOP, a change of settings, or leaving the mode acts at once (the camera is asked for the picture in short slices). A camera counts as failed only when no picture has come for twice the exposure plus ten seconds.
 - The exposure is not tracked or guided: the mount has to track well, and a longer exposure shows fainter stars but trails if it drifts.
 

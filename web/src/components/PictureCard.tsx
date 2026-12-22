@@ -95,6 +95,8 @@ export function PictureCard({ id, title, label, testId, onClose, children, home 
     }
     el.style.left = `${p.x}px`
     el.style.top = `${p.y}px`
+    // a card that reaches beyond the picture lies over the panels (a short phone picture): their text would show through a see-through card, so it is solid there
+    el.classList.toggle('solid', !(s && p.x >= s.left - 1 && p.y >= s.top - 1 && p.x + c.width <= s.right + 1 && p.y + c.height <= s.bottom + 1))
     el.style.visibility = 'visible'
   }, [stage, home])
 

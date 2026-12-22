@@ -351,7 +351,7 @@ function RecBar({ status, onStop }: { status: Status; onStop: () => void }) {
       <button type="button" className="rec-stop" aria-label={tx('statusstrip.stop')} onClick={() => (confirms ? setAsking(true) : onStop())}><RecordGlyph stop fraction={fraction} pulse /></button>
       <span className="t2">
         <b>{c.state === 'flats' ? tx('statusstrip.flats') : tx('statusstrip.recording')} <span className="num">{c.done}{c.total != null ? `/${c.total}` : ''}</span></b>
-        <small>
+        <small ref={(e) => { if (e) e.title = e.textContent ?? '' }}>
           {burstText}{c.resumes ? tx('statusstrip.resumed_resumes_this_hour', { resumes: c.resumes }) : ''}{c.next_in_s != null ? tx('statusstrip.next_in_next_in_s', { next_in_s: c.next_in_s.toFixed(0) }) : ''}{c.eta_s != null && c.eta_s > 0 ? tx('statusstrip.ends_eta_s', { eta_s: endsText(c.eta_s) }) : ''}{stackingNote(status)}{after}
         </small>
       </span>

@@ -1305,6 +1305,7 @@ button.rec-stop { cursor: pointer; }
 .card-layer .solve-card { position: fixed; display: flex; flex-direction: row; align-items: stretch; padding: 0; overflow: hidden; z-index: auto; right: auto; bottom: auto; width: min(calc(17rem + 40px), var(--card-max-w, 100vw)); max-height: var(--card-max-h, 100dvh); }
 .card-layer .solve-card.pcard-right { width: min(calc(18.5rem + 40px), var(--card-max-w, 100vw)); }
 .card-layer .solve-card[hidden] { display: none; }
+.card-layer .solve-card.solid { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
 .card-strip { flex: none; width: 40px; display: flex; flex-direction: column; align-items: stretch; border-right: 1px solid var(--line-soft); touch-action: none; cursor: grab; -webkit-user-select: none; user-select: none; }
 .card-strip:active { cursor: grabbing; }
 .card-x { flex: none; width: 40px; height: 40px; min-height: 40px; min-width: 40px; padding: 0; border: 0; border-radius: var(--radius) 0 0 0; background: none; font-size: 1.1rem; line-height: 1; cursor: pointer; }
@@ -2266,8 +2267,6 @@ h3.grp { margin: .8rem 0 .3rem; font-size: .95rem; }
 
 /* The Video | Still control with the reason Still is off (tracking or guiding runs) and the one action that stops them and switches. */
 .mode-wrap { display: flex; flex-direction: column; gap: .2rem; flex: none; }
-.mode-why { display: flex; flex-direction: column; align-items: flex-start; gap: .2rem; }
-.mode-why .hint-text { margin: 0; font-size: .75rem; }
 
 /* Polar alignment: the bullseye (shapes and line styles, never hue, so the red theme keeps them apart) */
 .polar-bullseye { margin: .5rem 0; text-align: center; color: var(--fg, currentColor); }
@@ -2281,3 +2280,16 @@ h3.grp { margin: .8rem 0 .3rem; font-size: .95rem; }
 [data-testid='alerts-topic'] { flex: 1 1 12rem; min-width: 0; font-family: ui-monospace, monospace; font-size: .78rem; }
 /* when the map cannot be drawn its message sits in the middle of the map, not under the search field and the chips that cover the top */
 .sky-map-note[data-testid='sky-map-failed'] { top: 50%; transform: translateY(-50%); }
+/* the Record strip never clips a verb and the Video/Still switch hugs its two labels (a real iPad: the switch grew to the width of the "Still is off" hint, its grey
+   filler hid the label, and "Start recording" was cut): the Start label wraps onto a second line */
+.mode-wrap { align-items: flex-start; min-width: 0; max-width: min(24rem, 55%); }
+.mode-seg { width: auto; align-self: flex-start; flex-wrap: nowrap; background: none; }
+.mode-seg button { flex: none; white-space: nowrap; }
+.quick-rec .qr-main, .quick-rec .qr-keep { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: break-word; }
+.quick-rec .rec-glyph { flex: none; }
+.quick > .quick-rec { min-height: 44px; height: auto; }
+@media (max-width: 600px) { .quick { flex-wrap: wrap; } .quick > .quick-rec { flex: 1 1 11rem; } .mode-wrap { max-width: 100%; } }
+/* the recording bar stays inside the picture column (a grid item is as wide as its longest line unless told otherwise): its lines are cut with an ellipsis and the
+   whole sentence is in the title (the strip is 58 px in every state, the picture never changes size) */
+.strip { grid-template-columns: minmax(0, 1fr); }
+.strip > .recbar { min-width: 0; max-width: 100%; }
