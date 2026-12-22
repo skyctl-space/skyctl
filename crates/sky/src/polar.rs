@@ -312,3 +312,83 @@ mod tests {
         assert_eq!(check_turn(&t, &TurnLimits::default(), None, 0.0).unwrap_err().key, "polar.turn.bad_position");
     }
 }
+
+// ---- the turn itself: speed, time, stop ----
+
+/// The sidereal rate in degrees of turn per second (360.9856 degrees a day).
+pub const SIDEREAL_DEG_PER_S: f64 = 360.985_647_366_29 / 86400.0;
+/// The fastest speed the box turns the right-ascension axis at, in times the sidereal rate: a thread that hangs must not leave a mount running at 720x.
+pub const MAX_TURN_SPEED_X: f64 = 256.0;
+
+/// The speed of the turn: the fastest of the mount's `speeds_x` (times sidereal) that is at most [`MAX_TURN_SPEED_X`] and that the mount supports. `None`
+/// when there is none (the box does not turn that mount; the person turns it by hand).
+pub fn choose_turn_speed(speeds_x: &[f64], supported: impl Fn(f64) -> bool) -> Option<f64> {
+    speeds_x.iter().copied().filter(|s| s.is_finite() && *s > 0.0 && *s <= MAX_TURN_SPEED_X && supported(*s)).max_by(|a, b| a.total_cmp(b))
+}
+
+/// What the engine needs to run one turn of the axis.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
+pub struct TurnPlan {
+    pub speed_x: f64,
+    pub planned_deg: f64,
+    /// How long the turn takes at that speed.
+    pub expected_s: f64,
+    /// The turn is stopped by us and fails after this long: twice the expected time plus 10 seconds.
+    pub time_cap_s: f64,
+    /// Our stop is sent when the turned angle reaches `planned_deg - stop_short_deg`.
+    pub stop_short_deg: f64,
+}
+
+/// Plans a turn of `deg` degrees at `speed_x`. The first turn stops short by what the mount covers in one second; the next ones by the overshoot measured on the
+/// turn before (`last_overshoot_deg`), never more than a tenth of the turn.
+pub fn plan_turn(speed_x: f64, deg: f64, last_overshoot_deg: Option<f64>) -> Option<TurnPlan> {
+    if !(speed_x.is_finite() && speed_x > 0.0 && deg.is_finite() && deg > 0.0) { return None; }
+    let rate = speed_x * SIDEREAL_DEG_PER_S;
+    let expected_s = deg / rate;
+    let short = last_overshoot_deg.filter(|o| o.is_finite() && *o >= 0.0).unwrap_or(rate);
+    Some(TurnPlan { speed_x, planned_deg: deg, expected_s, time_cap_s: 2.0 * expected_s + 10.0, stop_short_deg: short.min(deg / 10.0) })
+}
+
+impl TurnPlan {
+    /// The turned angle at which our stop is sent.
+    pub fn stop_at_deg(&self) -> f64 { self.planned_deg - self.stop_short_deg }
+}
+
+#[cfg(test)]
+mod turn_tests {
+    use super::*;
+
+    #[test]
+    fn the_speed_is_the_fastest_that_is_at_most_256_and_supported() {
+        // a ZWO AM3 offers 60x and 720x: 60
+        assert_eq!(choose_turn_speed(&[1.0, 2.0, 60.0, 720.0], |_| true), Some(60.0));
+        assert_eq!(choose_turn_speed(&[16.0, 64.0, 256.0, 800.0], |_| true), Some(256.0));
+        assert_eq!(choose_turn_speed(&[48.0, 400.0], |s| s != 48.0), None);
+        assert_eq!(choose_turn_speed(&[128.0, 256.0], |s| s < 200.0), Some(128.0));
+        assert_eq!(choose_turn_speed(&[], |_| true), None);
+        assert_eq!(choose_turn_speed(&[f64::NAN, 0.0, -4.0], |_| true), None);
+    }
+
+    #[test]
+    fn thirty_degrees_takes_the_time_of_each_mount() {
+        for (speed, seconds) in [(60.0, 119.7), (256.0, 28.05), (48.0, 149.6), (128.0, 56.1)] {
+            let p = plan_turn(speed, 30.0, None).unwrap();
+            assert!((p.expected_s - seconds).abs() < 0.1, "{speed}x: {}", p.expected_s);
+            assert!((p.time_cap_s - (2.0 * p.expected_s + 10.0)).abs() < 1e-9);
+        }
+        // the design's number for an AM3: a cap of about 250 seconds
+        assert!((plan_turn(60.0, 30.0, None).unwrap().time_cap_s - 249.4).abs() < 0.2);
+    }
+
+    #[test]
+    fn the_stop_is_sent_short_by_a_second_of_travel_then_by_the_overshoot() {
+        let p = plan_turn(60.0, 30.0, None).unwrap();
+        assert!((p.stop_short_deg - 60.0 * SIDEREAL_DEG_PER_S).abs() < 1e-12);
+        assert!((p.stop_at_deg() - (30.0 - 0.2507)).abs() < 1e-3);
+        let q = plan_turn(60.0, 30.0, Some(0.4)).unwrap();
+        assert!((q.stop_at_deg() - 29.6).abs() < 1e-12);
+        // a wild overshoot reading cannot swallow the turn
+        assert!((plan_turn(60.0, 30.0, Some(25.0)).unwrap().stop_at_deg() - 27.0).abs() < 1e-12);
+        assert!(plan_turn(0.0, 30.0, None).is_none() && plan_turn(60.0, f64::NAN, None).is_none());
+    }
+}

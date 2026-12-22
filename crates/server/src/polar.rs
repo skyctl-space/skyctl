@@ -51,15 +51,12 @@ fn rotate(v: V, axis: V, theta: f64) -> V {
     add(add(scale(v, c), scale(cross(axis, v), s)), scale(axis, dot(axis, v) * (1.0 - c)))
 }
 
-/// The refraction in arcminutes at a true altitude in degrees (Bennett's formula: 1010 mbar, 10 degrees C), 0 below -1 degree.
-pub fn refraction_arcmin(true_alt_deg: f64) -> f64 {
-    if true_alt_deg < -1.0 { return 0.0; }
-    1.0 / (true_alt_deg + 7.31 / (true_alt_deg + 4.4)).to_radians().tan()
-}
+use skyctl_sky::polar::refraction_arcmin;
 
 /// The apparent horizon-frame vector of a solved picture, with the refraction added to the altitude when `refraction` is set.
 pub fn apparent_vec(f: &Fix, site: Site, refraction: bool) -> V {
-    let (ra, dec) = crate::platesolve::j2000_to_date(f.ra_j2000_hours, f.dec_j2000_deg, f.at_unix);
+    // the apparent place (precession, nutation, aberration, light bending), then the refraction of the sky crate (Saemundsson, true altitude in)
+    let (ra, dec) = skyctl_sky::apparent::apparent_place(f.ra_j2000_hours, f.dec_j2000_deg, f.at_unix);
     let (alt, az) = alt_az(ra, dec, f.at_unix, site);
     vec_of(if refraction { alt + refraction_arcmin(alt) / 60.0 } else { alt }, az)
 }
@@ -331,15 +328,122 @@ pub fn plan(site: Site, mount: (f64, f64), at_unix: f64, field_arcmin: Option<f6
     Plan { ok: true, refusal: None, warnings, steps }
 }
 
-/// The inverse of `apparent_vec`, for tests and the simulator: a solved picture for an apparent direction at a time (the refraction taken off with
-/// Saemundsson's formula).
+/// The inverse of `apparent_vec`, for tests and the simulator: a solved picture for an apparent direction at a time. The refraction is taken off by
+/// inverting the same formula `apparent_vec` adds (a fixed point on the true altitude), and the apparent place goes back to J2000 by the same
+/// `apparent_place` (a few fixed-point steps), so the two are exact inverses.
 pub fn fix_of(v: V, at_unix: f64, site: Site, refraction: bool) -> Fix {
     let (alt, az) = altaz_of(v);
-    let app = alt;
-    let true_alt = if refraction { app - 1.02 / (app + 10.3 / (app + 5.11)).to_radians().tan() / 60.0 } else { app };
+    let mut true_alt = alt;
+    if refraction { for _ in 0..6 { true_alt = alt - refraction_arcmin(true_alt) / 60.0; } }
     let (ra, dec) = radec_from_altaz(true_alt, az, at_unix, site);
-    let (j_ra, j_dec) = crate::platesolve::date_to_j2000(ra, dec, at_unix);
+    let (mut j_ra, mut j_dec) = crate::platesolve::date_to_j2000(ra, dec, at_unix);
+    for _ in 0..4 {
+        let (a_ra, a_dec) = skyctl_sky::apparent::apparent_place(j_ra, j_dec, at_unix);
+        j_ra = (j_ra + wrap_hours(ra - a_ra)).rem_euclid(24.0);
+        j_dec = (j_dec + (dec - a_dec)).clamp(-90.0, 90.0);
+    }
     Fix { ra_j2000_hours: j_ra, dec_j2000_deg: j_dec, at_unix }
+}
+
+/// A difference of hours of right ascension, in -12 to 12.
+fn wrap_hours(h: f64) -> f64 { (h + 12.0).rem_euclid(24.0) - 12.0 }
+
+// ---- the time of a point ----
+
+/// The time a picture is MIDDLE of its exposure, from the start of the exposure (the camera's `captured_at`) and its length. With the mount tracking, one
+/// second of error in a point's time is 15 arcseconds on the sky, so the engine times every point with this and never with the time the solve began or
+/// ended. A length that is not a positive number leaves the start (the old behaviour).
+#[allow(dead_code)]
+pub fn mid_exposure_unix(start_unix: f64, exposure_s: f64) -> f64 {
+    if exposure_s.is_finite() && exposure_s > 0.0 { start_unix + exposure_s / 2.0 } else { start_unix }
+}
+
+// ---- the overlay on the picture ----
+
+/// A tangent-plane (FITS `TAN`) projection, the form of a plate solution (`FitsWcs` in the capture crate): the reference point on the sky (J2000, degrees),
+/// its pixel (FITS numbering: the first pixel's centre is 1) and the matrix `cd` (degrees per pixel) `[CD1_1, CD1_2, CD2_1, CD2_2]`.
+#[allow(dead_code)] // used by the engine operation (PA-3)
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Tan { pub crval_ra_deg: f64, pub crval_dec_deg: f64, pub crpix: (f64, f64), pub cd: [f64; 4] }
+
+#[allow(dead_code)]
+impl Tan {
+    /// The J2000 position (RA hours, Dec degrees) of a pixel.
+    pub fn pixel_to_sky(&self, px: f64, py: f64) -> (f64, f64) {
+        let (dx, dy) = (px - self.crpix.0, py - self.crpix.1);
+        let xi = (self.cd[0] * dx + self.cd[1] * dy).to_radians();
+        let eta = (self.cd[2] * dx + self.cd[3] * dy).to_radians();
+        let (a0, d0) = (self.crval_ra_deg.to_radians(), self.crval_dec_deg.to_radians());
+        let den = d0.cos() - eta * d0.sin();
+        let ra = a0 + xi.atan2(den);
+        let dec = (d0.sin() + eta * d0.cos()).atan2(xi.hypot(den));
+        (ra.to_degrees().rem_euclid(360.0) / 15.0, dec.to_degrees())
+    }
+
+    /// The pixel of a J2000 position, or `None` when it is 90 degrees or more from the reference point (it has no place on the plane).
+    pub fn sky_to_pixel(&self, ra_hours: f64, dec_deg: f64) -> Option<(f64, f64)> {
+        let (a0, d0) = (self.crval_ra_deg.to_radians(), self.crval_dec_deg.to_radians());
+        let (a, d) = ((ra_hours * 15.0).to_radians(), dec_deg.to_radians());
+        let c = d0.sin() * d.sin() + d0.cos() * d.cos() * (a - a0).cos();
+        if c <= 1e-9 { return None; }
+        let xi = (d.cos() * (a - a0).sin() / c).to_degrees();
+        let eta = ((d0.cos() * d.sin() - d0.sin() * d.cos() * (a - a0).cos()) / c).to_degrees();
+        let det = self.cd[0] * self.cd[3] - self.cd[1] * self.cd[2];
+        if det == 0.0 || !det.is_finite() { return None; }
+        let dx = (self.cd[3] * xi - self.cd[1] * eta) / det;
+        let dy = (-self.cd[2] * xi + self.cd[0] * eta) / det;
+        Some((self.crpix.0 + dx, self.crpix.1 + dy))
+    }
+}
+
+/// The turn that takes the axis `(alt, az)` onto the pole it is judged against: about the vertical by `dz` and then about the east-west line by `dy`,
+/// radians, in the order and sense `adjust` uses (a positive `dz` turns the azimuth up, a positive `dy` tips north-pointing things down).
+#[allow(dead_code)]
+pub fn correction_for(axis_alt_deg: f64, axis_az_deg: f64, site: Site, refraction: bool) -> (f64, f64) {
+    let (up, east) = ([0.0, 0.0, 1.0], [0.0, 1.0, 0.0]);
+    let n = vec_of(axis_alt_deg, axis_az_deg);
+    let (talt, taz) = altaz_of(pole_vec(site, refraction));
+    let mut dz = wrap180(taz - axis_az_deg).to_radians();
+    let facing = if taz.to_radians().cos() >= 0.0 { 1.0 } else { -1.0 };
+    let mut dy = (axis_alt_deg - talt).to_radians() * facing;
+    // the exact turns are about the same two lines but in the other order: a few steps of correcting what is left close the gap
+    for _ in 0..8 {
+        let (alt, az) = altaz_of(rotate(rotate(n, east, dy), up, dz));
+        dz += wrap180(taz - az).to_radians();
+        dy += (alt - talt).to_radians() * facing;
+    }
+    (dz, dy)
+}
+
+/// Where the live picture's chosen star, its ring and the target, are (pixels of the picture the solve used, the same FITS numbering as `Tan`).
+#[allow(dead_code)]
+#[derive(Clone, Copy, Debug, Serialize, PartialEq)]
+pub struct Overlay {
+    pub star_px: (f64, f64),
+    /// Where the star will be once the screws have made the correction.
+    pub target_px: (f64, f64),
+    /// The target is inside the picture (otherwise the page draws an arrow at the edge).
+    pub inside: bool,
+    /// The angle between the star's direction now and after the correction, arcminutes (about the total error for a star far from the pole).
+    pub distance_arcmin: f64,
+    /// The direction from the star to the target in the picture's pixel axes: `atan2(dy, dx)`, degrees 0 to 360 (y grows with the pixel row).
+    pub angle_deg: f64,
+}
+
+/// The overlay for a star at `star_px` of a picture `size` (width, height) pixels that solved to `tan`, taken at `at_unix`: the star's direction is turned
+/// by the inverse of `correction` (`correction_for`: after the mount has turned by it, the star appears where that direction projects), and the result
+/// is projected back with the same plate solution. `None` when the star or the target has no place on the plane.
+#[allow(dead_code)]
+pub fn overlay(tan: &Tan, size: (f64, f64), star_px: (f64, f64), correction: (f64, f64), at_unix: f64, site: Site, refraction: bool) -> Option<Overlay> {
+    let (up, east) = ([0.0, 0.0, 1.0], [0.0, 1.0, 0.0]);
+    let (ra, dec) = tan.pixel_to_sky(star_px.0, star_px.1);
+    let s = apparent_vec(&Fix { ra_j2000_hours: ra, dec_j2000_deg: dec, at_unix }, site, refraction);
+    let moved = rotate(rotate(s, up, -correction.0), east, -correction.1);
+    let f = fix_of(moved, at_unix, site, refraction);
+    let target_px = tan.sky_to_pixel(f.ra_j2000_hours, f.dec_j2000_deg)?;
+    let (dx, dy) = (target_px.0 - star_px.0, target_px.1 - star_px.1);
+    let inside = target_px.0 >= 1.0 && target_px.0 <= size.0 && target_px.1 >= 1.0 && target_px.1 <= size.1;
+    Some(Overlay { star_px, target_px, inside, distance_arcmin: angle_deg(s, moved) * 60.0, angle_deg: dy.atan2(dx).to_degrees().rem_euclid(360.0) })
 }
 
 // ---- the routes ----
@@ -748,5 +852,110 @@ mod tests {
     fn without_a_mount_the_first_reason_is_the_mount() {
         let s = crate::status::Status::default();
         assert_eq!(precondition(&s), Some("polar.check.no_mount"));
+    }
+
+    #[test]
+    fn the_apparent_place_and_its_inverse_agree_to_a_hundredth_of_an_arcsecond() {
+        for refraction in [false, true] {
+            for (alt, az) in [(30.0, 120.0), (50.0, 150.0), (70.0, 10.0), (25.0, 250.0)] {
+                let v = vec_of(alt, az);
+                let f = fix_of(v, T0, SITE, refraction);
+                let back = apparent_vec(&f, SITE, refraction);
+                close(angle_deg(v, back) * 3600.0, 0.0, 0.01, "round trip in arcseconds");
+            }
+        }
+    }
+
+    #[test]
+    fn one_refraction_formula_both_ways() {
+        // the picture of an apparent altitude of 30 degrees: its true altitude is lower by the refraction of that true altitude (Saemundsson)
+        let v = vec_of(30.0, 150.0);
+        let f = fix_of(v, T0, SITE, true);
+        let plain = apparent_vec(&f, SITE, false);
+        let lowered = (altaz_of(v).0 - altaz_of(plain).0) * 60.0;
+        close(lowered, refraction_arcmin(altaz_of(plain).0), 1e-3, "the refraction taken off is the one that is added");
+        close(lowered, 1.02 / (30.0f64 + 10.3 / 35.11).to_radians().tan(), 0.05, "about 1.7 arcminutes at 30 degrees");
+    }
+
+    #[test]
+    fn a_point_is_timed_at_the_middle_of_its_exposure() {
+        close(mid_exposure_unix(T0, 4.0), T0 + 2.0, 1e-9, "half of 4 s");
+        close(mid_exposure_unix(T0, 0.0), T0, 1e-9, "no length: the start");
+        close(mid_exposure_unix(T0, f64::NAN), T0, 1e-9, "not a number: the start");
+        // a point timed 4 s late moves along the circle (the sky turns about nearly the same axis), so the axis moves little, but it does move: the arithmetic uses the times
+        let axis = axis_with(0.3, 0.3, false);
+        let truth = error_of(axis, SITE, false);
+        let mut late = pictures(axis, aim(), &[0.0, 30.0, 60.0], false);
+        late[1].at_unix += 4.0;
+        let m = measure(&late, SITE, false).unwrap();
+        let off = (m.error.move_alt_arcmin - truth.move_alt_arcmin).hypot(m.error.move_az_arcmin - truth.move_az_arcmin);
+        assert!(off > 0.01 && off < 2.0, "{off}");
+    }
+
+    #[test]
+    fn the_projection_goes_both_ways() {
+        let tan = Tan { crval_ra_deg: 83.8, crval_dec_deg: -5.4, crpix: (1504.5, 1504.5), cd: [-0.0005, 0.00001, 0.00001, 0.0005] };
+        let (ra, dec) = tan.pixel_to_sky(1504.5, 1504.5);
+        close(ra * 15.0, 83.8, 1e-9, "the reference pixel is the reference point");
+        close(dec, -5.4, 1e-9, "declination");
+        for (x, y) in [(1.0, 1.0), (3008.0, 100.0), (1700.0, 2900.0), (200.0, 1504.5)] {
+            let (ra, dec) = tan.pixel_to_sky(x, y);
+            let (bx, by) = tan.sky_to_pixel(ra, dec).unwrap();
+            close(bx, x, 1e-6, "x"); close(by, y, 1e-6, "y");
+        }
+        // 100 pixels along the first axis of a matrix with no skew is 100 x 0.0005 degrees on the sky (east is to the left: CD1_1 < 0)
+        let plain = Tan { cd: [-0.0005, 0.0, 0.0, 0.0005], ..tan };
+        let (ra, dec) = plain.pixel_to_sky(1604.5, 1504.5);
+        close(dec, -5.4, 1e-4, "no change of declination along a row");
+        close((ra * 15.0 - 83.8) * (-5.4f64).to_radians().cos(), -0.05, 1e-5, "the east is to the left, a tangent projection");
+        // the other side of the sky has no pixel
+        assert!(tan.sky_to_pixel(ra + 12.0, -dec).is_none());
+    }
+
+    #[test]
+    fn the_correction_takes_the_axis_onto_the_pole() {
+        let (up, east) = ([0.0, 0.0, 1.0], [0.0, 1.0, 0.0]);
+        for (a, z) in [(0.5, -0.8), (-0.3, 0.6), (1.2, 1.0)] {
+            let n = axis_with(a, z, true);
+            let (alt, az) = altaz_of(n);
+            let (dz, dy) = correction_for(alt, az, SITE, true);
+            let after = rotate(rotate(n, east, dy), up, dz);
+            close(angle_deg(after, pole_vec(SITE, true)) * 3600.0, 0.0, 0.01, "arcseconds from the pole");
+        }
+        // a southern site faces south
+        let south = Site::new(-35.0, 150.0);
+        let n = vec_of(35.4, 181.0);
+        let (dz, dy) = correction_for(35.4, 181.0, south, false);
+        close(angle_deg(rotate(rotate(n, east, dy), up, dz), pole_vec(south, false)) * 3600.0, 0.0, 0.01, "arcseconds from the south pole");
+    }
+
+    /// A picture centred on a direction, 2 arcseconds a pixel, 3000 pixels square, east to the left.
+    fn picture_of(v: V) -> Tan {
+        let f = fix_of(v, T0, SITE, true);
+        Tan { crval_ra_deg: f.ra_j2000_hours * 15.0, crval_dec_deg: f.dec_j2000_deg, crpix: (1500.5, 1500.5), cd: [-2.0 / 3600.0, 0.0, 0.0, 2.0 / 3600.0] }
+    }
+
+    #[test]
+    fn with_nothing_to_correct_the_target_is_the_star() {
+        let tan = picture_of(vec_of(50.0, 150.0));
+        let o = overlay(&tan, (3000.0, 3000.0), (1200.0, 900.0), (0.0, 0.0), T0, SITE, true).unwrap();
+        close(o.target_px.0, 1200.0, 1e-3, "x"); close(o.target_px.1, 900.0, 1e-3, "y");
+        close(o.distance_arcmin, 0.0, 1e-6, "distance"); assert!(o.inside);
+    }
+
+    #[test]
+    fn a_turn_about_the_vertical_moves_a_star_by_the_cosine_of_its_altitude() {
+        let tan = picture_of(vec_of(50.0, 150.0));
+        let dz = 0.1f64.to_radians();
+        let o = overlay(&tan, (3000.0, 3000.0), (1500.5, 1500.5), (dz, 0.0), T0, SITE, true).unwrap();
+        // the star is at (apparent) altitude 50: 0.1 degree about the vertical is 6 arcminutes x cos(50) on the sky
+        close(o.distance_arcmin, 6.0 * 50f64.to_radians().cos(), 0.02, "distance");
+        // in pixels (2 arcseconds each) the target is that far from the star
+        close((o.target_px.0 - 1500.5).hypot(o.target_px.1 - 1500.5) * 2.0 / 60.0, o.distance_arcmin, 0.02, "pixels agree with the angle");
+        assert!(o.inside && (0.0..360.0).contains(&o.angle_deg));
+        // a correction of two degrees puts the target outside the picture, and the arrow still has a direction
+        let far = overlay(&tan, (3000.0, 3000.0), (1500.5, 1500.5), (2f64.to_radians(), 0.0), T0, SITE, true).unwrap();
+        assert!(!far.inside, "{far:?}");
+        close(far.distance_arcmin, 120.0 * 50f64.to_radians().cos(), 0.1, "far distance");
     }
 }
