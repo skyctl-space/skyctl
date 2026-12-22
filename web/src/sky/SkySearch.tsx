@@ -59,7 +59,7 @@ const ResultsList = memo(function ResultsList({ objects, onPick, onAdd, testid }
         <li key={o.id} className={onAdd ? 'sky-result-add' : undefined}>
           <button type="button" className="sky-row" onClick={() => onPick(o.id)} data-testid={`${testid}-result`}>
             <span className="sky-row-name">{o.name}</span>
-            <ul className="sky-dots sky-row-meta">{[o.names.find((n) => n !== o.name) ?? null, kindWord(o.kind), o.mag != null ? t('sky.card.mag', { mag: num(o.mag, 1) }) : null].filter((x): x is string => !!x).map((x) => <li key={x}>{x}</li>)}</ul>
+            <ul className="sky-dots sky-row-meta">{[o.names.find((n) => !o.name.includes(n)) ?? null, kindWord(o.kind), o.mag != null ? t('sky.card.mag', { mag: num(o.mag, 1) }) : null].filter((x): x is string => !!x).map((x) => <li key={x}>{x}</li>)}</ul>
           </button>
           {onAdd && <button type="button" className="sky-result-plus" aria-label={t('sky.result.add', { name: o.name })} title={t('sky.result.add', { name: o.name })} onClick={() => onAdd(o)} data-testid={`${testid}-add`}>{'+'}</button>}
         </li>

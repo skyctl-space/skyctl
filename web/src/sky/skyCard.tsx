@@ -104,7 +104,7 @@ export function ObjectCard({ a, status, close, toAim, readOnly = false, slots, l
   const deep = useEntry() === 'deepsky'
   const o = a.object, v = a.visibility
   const tz = status?.server_tz?.name
-  const common = o.names.find((n) => n !== o.name) ?? ''
+  const common = o.names.find((n) => !o.name.includes(n)) ?? ''
   const size = sizeText(o)
   const meta = [kindWord(o.kind), size, o.constellation, o.mag != null ? t('sky.card.mag', { mag: num(o.mag, 1) }) : null, o.opacity != null ? t('sky.card.opacity', { n: o.opacity }) : null].filter((x): x is string => !!x)
   let verdict: string[] = []
