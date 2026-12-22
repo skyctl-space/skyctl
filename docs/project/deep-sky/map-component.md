@@ -48,7 +48,7 @@ The component lays itself out by **its own width**, never by the device's size c
 |---|---|---|---|---|
 | `plan` | yes | Target, Plan, Frame | Target when something is selected, else Plan | the full editing set |
 | `frame` | yes | Frame, Target, Plan | Frame | the frame drag waits for the Frame tab's number fields |
-| `sequence` | no | none (no rail) | | the side panel has the plan and the Target form; a tap names the object with *Open in Plan* (sky-map.md Q6) |
+| `pick` | no | none (no rail) | | **K6 (2026-12-22):** the picker Sequence opens over the Night from *Add target*: the map and its search (no quick +), a tap or a result only chooses (the bar names it), *Add to the plan* hands the id back and closes, *Cancel* closes; the Night adds it through `useObject(.., 'add')` (the box resolves the id, ADR 0070). The `sequence` profile is retired |
 | `locator` (Monitor, later) | no | none | | read only, small: the crosshair, the running and next targets |
 | phone (`plan` or `frame`, read only) | yes | Target, Plan, no control that changes anything | Target or Plan | under More > Plan; one sentence: plans and framing are edited on an iPad or a laptop |
 

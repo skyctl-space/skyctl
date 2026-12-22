@@ -50,3 +50,11 @@ li[data-mark='done'] > .seq-row .seq-line { color: var(--muted); }
 .seq-advanced { margin-top: 0.75rem; }
 .seq-advanced > summary { cursor: pointer; display: flex; flex-direction: column; gap: 0.125rem; }
 .seq-advanced > summary small { color: var(--muted, inherit); font-weight: normal; }
+
+/* The picker (K6): the map and its search over the Night; it covers the workspace, the page never scrolls (ADR 0022) */
+.night-pick { position: fixed; inset: 0; z-index: var(--z-dialog); display: flex; flex-direction: column; background: var(--bg); }
+.night-pick-bar { flex: none; display: flex; align-items: center; gap: var(--gap); padding: var(--gap) var(--pad); border-bottom: 1px solid var(--line); }
+.night-pick-chosen { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.night-pick .ds-panelbox { position: relative; display: flex; flex: 1; min-height: 0; }
+.night-pick .ds-panelbox > .ds-map { position: relative; flex: 1 1 0; min-width: 0; min-height: 0; overflow: hidden; }
+.night-tail { display: flex; flex-wrap: wrap; gap: var(--gap); }

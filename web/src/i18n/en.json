@@ -1142,7 +1142,6 @@
   "deepsky.no_camera": "No camera is connected. Connecting one from this screen is coming soon.",
   "deepsky.no_mount": "No mount connected: aim the telescope by hand, or connect the mount on the solar screen (Aim tab).",
   "deepsky.no_picture_yet": "No picture yet: take a test exposure.",
-  "deepsky.open_in_plan": "Open in Plan",
   "deepsky.p_alerts": "Alerts",
   "deepsky.p_alerts_soon": "Alerts from the box, worst first, with one Acknowledge.",
   "deepsky.p_audit": "Audit log",
@@ -5875,5 +5874,10 @@
   "deepsky.last.when": "Solved at {time} in {seconds} s.",
   "deepsky.last.angle": "Angle {angle}°.",
   "shell.column": "Column",
-  "shell.column_hint": "Show or hide the column beside the map (it starts hidden when the map would be too narrow to hold its tabs)"
+  "shell.column_hint": "Show or hide the column beside the map (it starts hidden when the map would be too narrow to hold its tabs)",
+  "seq.night.add_target": "Add target",
+  "seq.pick.title": "Choose a target",
+  "seq.pick.none": "Search or tap an object on the map",
+  "seq.pick.add": "Add to the plan",
+  "seq.pick.cancel": "Cancel"
 }

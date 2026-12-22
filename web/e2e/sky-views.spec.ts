@@ -46,16 +46,14 @@ test('layer changes are kept per view in the device store', () => {
   expect(layerSettingKey('frame')).toBe('sky.layers.frame')
 })
 
-test('the Sequence map: objects and labels off, the Moon and the meridian on, no Frame button, a tap names the object, it never moves by itself', () => {
-  const v = VIEWS.sequence
-  expect(v.layers).toMatchObject({ deep_sky_objects: false, deep_sky_labels: false, constellation_lines: false, star_labels: false, planets: true, meridian: true, observation_list: true })
+test('the picker map (K6): a tap only chooses, no Frame button, no drag, the plan is not drawn', () => {
+  const v = VIEWS.pick
   expect(v.frameButton).toBe(false)
   expect(v.framePressed).toBe(false)
   expect(v.moveFrame).toBe('never')
-  expect(v.tapChip).toBe(true)
-  expect(v.neverMoves).toBe(true)
-  expect(v.readOnlyOnPhone).toBe(true)
-  expect(frameDraggable('sequence', true, false)).toBe(false)
-  expect([VIEWS.sheet, VIEWS.plan, VIEWS.frame].map((x) => x.tapChip)).toEqual([false, false, false])
-  expect(layerSettingKey('sequence')).toBe('sky.layers.sequence')
+  expect(v.tapSelects).toBe(true)
+  expect(v.planList).toBe(false)
+  expect(frameDraggable('pick', true, false)).toBe(false)
+  expect(layerSettingKey('pick')).toBe('sky.layers.pick')
+  expect('sequence' in VIEWS).toBe(false)
 })

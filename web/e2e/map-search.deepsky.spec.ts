@@ -139,11 +139,32 @@ test('a phone has no + on a result', async ({ page }, info) => {
   await expect(page.getByTestId('ds-search-add')).toHaveCount(0)
 })
 
-test('in Sequence there is no search, Plan has it, and there is no Sky sheet in deep sky', async ({ page }, info) => {
+test('Sequence has no map of its own: Add target opens the picker with the search, a pick only chooses, Add to the plan makes a card, Cancel changes nothing', async ({ page }, info) => {
   test.skip(info.project.name.includes('phone'), 'the Sequence is not on a phone')
+  await clearPlans(page)
+  const id = await makeObject(page, 'Picked one')
+  found = [obj(id, 'Picked one')]
   await page.goto('/#/sequence')
   await expect(page.getByTestId('ds-map-search')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Find a target' })).toHaveCount(0) // the Target form's button is retired: Plan owns the search
+  await expect(page.getByTestId('ds-map-sequence')).toHaveCount(0)
+  await page.getByTestId('night-add-target').click()
+  await expect(page.getByTestId('night-pick')).toBeVisible()
+  await expect(page.getByTestId('ds-map-search')).toBeVisible()
+  await page.getByTestId('ds-search-input').fill('picked')
+  await expect(page.getByTestId('ds-search-add')).toHaveCount(0) // the picker has no quick +: one way to add, the button below
+  await page.getByTestId('ds-search-result').first().click()
+  await expect(page.getByTestId('night-pick-chosen')).toContainText('M 31') // the object card is the mocked one for any id
+  expect((await activePlan(page))?.form.targets.length ?? 0).toBe(0) // looking changes nothing
+  await page.getByTestId('night-pick-cancel').click()
+  await expect(page.getByTestId('night-pick')).toHaveCount(0)
+  expect((await activePlan(page))?.form.targets.length ?? 0).toBe(0)
+  await page.getByTestId('night-add-target').click()
+  await page.getByTestId('ds-search-input').fill('picked')
+  await page.getByTestId('ds-search-result').first().click()
+  await page.getByTestId('night-pick-add').click()
+  await expect(page.getByTestId('night-pick')).toHaveCount(0)
+  await expect(page.getByTestId('night-target')).toHaveCount(1)
+  await expect.poll(async () => (await activePlan(page))?.form.targets.length).toBe(1)
   await page.goto('/#/plan')
   await expect(page.getByTestId('ds-map-search')).toBeVisible()
   await expect(page.getByTestId('sky-sheet')).toHaveCount(0)

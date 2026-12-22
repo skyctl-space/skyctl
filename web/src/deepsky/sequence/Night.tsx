@@ -5,10 +5,11 @@ import { t } from '../../i18n'
 import { setSelection } from '../../shell/selection'
 import type { PanelCtx } from '../../shell/types'
 import { NumberField } from '../capture/NumberField'
-import { checkIssues, checkTarget, edits, editPlan, runLockedWhy, selectTarget, startPlans, useCheck, usePlans, type PlanBlock, type PlanDoc, type PlanForm, type PlanTargetDoc, type Problem } from '../plan/api'
+import { checkIssues, checkTarget, edits, editPlan, runLockedWhy, selectTarget, startPlans, useCheck, useObject, usePlans, type PlanBlock, type PlanDoc, type PlanForm, type PlanTargetDoc, type Problem } from '../plan/api'
 import { Issues, lockWhy } from '../plan/PlanTargets'
 import { useRunSync } from '../plan/run'
 import { Tonight } from '../plan/Tonight'
+import { PickMap } from '../PickMap'
 import { filterRows, flatten, hm, liveRunOf, marksOf, nodeLine, selectNode, setMode, targetOfNode, targetTotals, treeOf, useTreeView, type TreeNode } from './model'
 import { blockOf } from './inspect'
 import { SequenceTree } from './Tree'
@@ -68,9 +69,14 @@ export function Night({ c }: { c: PanelCtx }) {
   const doc = treeOf(planDoc)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<Problem | null>(null)
+  const [picking, setPicking] = useState(false)
   const run1 = async (m: (f: PlanForm) => void) => { setBusy(true); setErr(null); const r = await editPlan(m); setBusy(false); if (!r.ok) setErr(r.problem) }
+  // the picker hands back an id; the target is added by the one add-target path (the box resolves the id, ADR 0070), saved on the box at once
+  const addPicked = async (id: string, name: string) => { setPicking(false); setBusy(true); setErr(null); const r = await useObject(id, name, 'add'); setBusy(false); if (!r.ok) setErr(r.problem) }
+  const addBtn = <button type="button" data-testid="night-add-target" disabled={busy || p.conflict || !!lockWhy(c.phone, true)} onClick={() => setPicking(true)}>{t('seq.night.add_target')}</button>
+  const picker = picking ? <PickMap status={c.status} phone={c.phone} onPick={(id, name) => void addPicked(id, name)} onClose={() => setPicking(false)} /> : null
   const strip = <section className="night-strip" data-testid="night-strip" aria-label={t('seq.night.strip')}><Tonight c={c} /></section>
-  if (!planDoc || !doc) return <div className="night" data-testid="night">{strip}<SequenceTree c={c} bare /></div>
+  if (!planDoc || !doc) return <div className="night" data-testid="night">{strip}<SequenceTree c={c} bare /><div className="night-tail">{addBtn}</div>{picker}</div>
   const marks = marksOf(doc, c.status)
   const run = liveRunOf(c.status)
   const modes = ['targets', 'steps'] as const
@@ -83,6 +89,7 @@ export function Night({ c }: { c: PanelCtx }) {
         </div>
       </div>
       {strip}
+      {picker}
       {view.mode === 'steps'
         ? <SequenceTree c={c} bare />
         : (
@@ -130,6 +137,7 @@ export function Night({ c }: { c: PanelCtx }) {
                 </section>
               )
             })}
+            <div className="night-tail">{addBtn}</div>
             <ErrorLine error={err && err.kind !== 'stale' ? err.text : null} />
             <Lines area="end" nodes={doc.end} planDoc={planDoc} selected={view.selected} />
             <Lines area="triggers" nodes={doc.triggers} planDoc={planDoc} selected={view.selected} />

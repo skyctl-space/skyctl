@@ -5194,7 +5194,6 @@
   "shell.wider": "Colonne plus large",
   "shell.reset_width": "Réinitialiser la largeur",
   "shell.resize_right": "Largeur de la colonne latérale",
-  "deepsky.open_in_plan": "Ouvrir dans Plan",
   "deepsky.close": "Fermer",
   "glossary.map-only.term": "Carte seule",
   "glossary.map-only.short": "Sur l'écran Séquence du ciel profond, masque la colonne à côté de la carte pour que la carte prenne toute la largeur. L'état de l'exécution reste en barre fine au pied, avec sa phrase, Arrêter le mouvement et Pause. Elle ne s'ouvre ni ne se ferme jamais d'elle-même. Afficher le plan ramène la colonne.",
@@ -5961,5 +5960,10 @@
   "deepsky.last.when": "Résolu à {time} en {seconds} s.",
   "deepsky.last.angle": "Angle {angle}°.",
   "shell.column": "Colonne",
-  "shell.column_hint": "Afficher ou masquer la colonne à côté de la carte (elle démarre masquée quand la carte serait trop étroite pour ses onglets)"
+  "shell.column_hint": "Afficher ou masquer la colonne à côté de la carte (elle démarre masquée quand la carte serait trop étroite pour ses onglets)",
+  "seq.night.add_target": "Ajouter une cible",
+  "seq.pick.title": "Choisir une cible",
+  "seq.pick.none": "Cherchez ou touchez un objet sur la carte",
+  "seq.pick.add": "Ajouter au plan",
+  "seq.pick.cancel": "Annuler"
 }
