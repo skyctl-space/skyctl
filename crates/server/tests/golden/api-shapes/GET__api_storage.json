@@ -3,8 +3,10 @@
   "request": "GET /api/storage",
   "route": "GET /api/storage",
   "shape": {
+    "age_s": "(host)",
     "candidates": "(host)",
-    "current": "(host)"
+    "current": "(host)",
+    "stale": "(host)"
   },
   "status": "2xx",
   "top_level_only": "the drives mounted on the machine"
