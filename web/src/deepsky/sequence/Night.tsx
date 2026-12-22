@@ -1,0 +1,109 @@
+import { useEffect } from 'react'
+import { t } from '../../i18n'
+import { setSelection } from '../../shell/selection'
+import type { PanelCtx } from '../../shell/types'
+import { checkIssues, checkTarget, selectTarget, startPlans, useCheck, usePlans, type PlanDoc } from '../plan/api'
+import { Issues } from '../plan/PlanTargets'
+import { useRunSync } from '../plan/run'
+import { Tonight } from '../plan/Tonight'
+import { filterRows, flatten, hm, liveRunOf, marksOf, nodeLine, selectNode, setMode, targetOfNode, targetTotals, treeOf, useTreeView, type TreeNode } from './model'
+import { SequenceTree } from './Tree'
+import './sequence.css'
+
+/**
+ * The Night (`ds.sequence_tree`, docs/project/deep-sky/cohesion/README.md, Sequence): the night as ONE document in the main area. The night strip, Start, the targets as
+ * cards (one row per filter, with progress and the warnings of that target on it), End and All night. *Every step* shows the same document as the tree. A row selects its
+ * step for the Inspector; the plan is edited there (and, until the Inspector has it all, in the Target form), and saved on the box at every change.
+ */
+function pickNode(planDoc: PlanDoc, id: string) {
+  selectNode(id)
+  const x = targetOfNode(planDoc, id)
+  if (x) { selectTarget(x.id); setSelection('plan', x.object.id) }
+}
+
+function Lines({ area, nodes, planDoc, selected }: { area: string; nodes: TreeNode[]; planDoc: PlanDoc; selected: string | null }) {
+  const all = nodes.flatMap(flatten).filter((n) => n.kind !== 'sequential')
+  return (
+    <section className="night-card" data-testid={`night-${area}`} aria-label={t(`seq.tree.${area}`)}>
+      <h3>{t(`seq.tree.${area}`)}</h3>
+      {all.length > 0
+        ? <ul className="night-lines">{all.map((n) => (
+          <li key={n.id}><button type="button" className="night-line" data-testid="night-step" data-node={n.id} data-selected={selected === n.id ? '' : undefined} onClick={() => pickNode(planDoc, n.id)}>{nodeLine(n)}</button></li>
+        ))}</ul>
+        : <p className="hint-text">{t('seq.night.nothing')}</p>}
+    </section>
+  )
+}
+
+export function Night({ c }: { c: PanelCtx }) {
+  const p = usePlans()
+  const view = useTreeView()
+  const recording = !!c.status && c.status.capture.state !== 'idle'
+  const check = useCheck(recording)
+  useEffect(() => { startPlans() }, [])
+  useRunSync(c.status)
+  const planDoc = p.doc
+  const doc = treeOf(planDoc)
+  const strip = <section className="night-strip" data-testid="night-strip" aria-label={t('seq.night.strip')}><Tonight c={c} /></section>
+  if (!planDoc || !doc) return <div className="night" data-testid="night">{strip}<SequenceTree c={c} bare /></div>
+  const marks = marksOf(doc, c.status)
+  const run = liveRunOf(c.status)
+  const modes = ['targets', 'steps'] as const
+  return (
+    <div className="night" data-testid="night" data-plan={planDoc.id} data-mode={view.mode} data-run={run ? '' : undefined}>
+      <div className="night-head">
+        <p className="plan-name-line" data-testid="seq-plan-name">{t('plan.list.plan', { name: planDoc.name })}</p>
+        <div className="night-switch" role="group" aria-label={t('seq.night.view')}>
+          {modes.map((m) => <button key={m} type="button" data-testid={`night-mode-${m}`} aria-pressed={view.mode === m} onClick={() => setMode(m)}>{t(`seq.night.mode_${m}`)}</button>)}
+        </div>
+      </div>
+      {strip}
+      {view.mode === 'steps'
+        ? <SequenceTree c={c} bare />
+        : (
+          <>
+            <Lines area="start" nodes={doc.start} planDoc={planDoc} selected={view.selected} />
+            {doc.targets.length === 0 && <p className="hint-text" data-testid="seq-empty-targets">{t('seq.tree.no_targets')}</p>}
+            {doc.targets.map((n) => {
+              const mark = marks.get(n.id)
+              const rows = filterRows(n)
+              const tot = targetTotals(n)
+              const ct = checkTarget(check, n.id)
+              const issues = checkIssues(check, n.id)
+              const sel = p.target?.id === n.id
+              const off = n.disabled === true
+              return (
+                <section key={n.id} className="night-card night-target" data-testid="night-target" data-target={n.id} data-mark={mark} data-selected={sel ? '' : undefined} data-off={off ? '' : undefined} aria-label={nodeLine(n)}>
+                  <div className="night-target-head">
+                    <button type="button" className="night-line night-name" data-testid="night-target-pick" onClick={() => pickNode(planDoc, n.id)}>{nodeLine(n)}</button>
+                    {tot.frames > 0 && <span className="seq-chip" data-testid="seq-totals">{t('seq.tree.totals', { count: tot.frames, ...hm(tot.seconds) })}</span>}
+                    {mark && <span className="seq-mark" data-testid="seq-mark" data-mark={mark}>{t(`seq.mark.${mark}`)}</span>}
+                    {off && <span className="seq-chip">{t('seq.tree.off')}</span>}
+                    {issues.length > 0 && <span className="night-warn-n" data-testid="night-warn-n" data-blocking={issues.some((i) => i.blocking) ? '' : undefined}>{t('seq.night.warnings', { count: issues.length })}</span>}
+                  </div>
+                  <ul className="night-rows">{rows.map((r) => (
+                    <li key={r.id}>
+                      <button type="button" className="night-line night-row" data-testid="night-row" data-node={r.id} data-selected={view.selected === r.id ? '' : undefined} onClick={() => pickNode(planDoc, r.id)}>
+                        <span className="night-filter">{r.filter || t('seq.night.no_filter')}</span>
+                        <span>{t('seq.node.expose', { count: r.count, seconds: String(Math.round(r.seconds * 100) / 100) })}</span>
+                        {r.gain != null && <span className="seq-chip">{t('seq.chip.gain', { gain: String(r.gain) })}</span>}
+                      </button>
+                    </li>
+                  ))}</ul>
+                  {ct && ct.frames_total > 0 && (
+                    <div className="night-progress" data-testid="night-progress" role="progressbar" aria-valuemin={0} aria-valuemax={ct.frames_total} aria-valuenow={ct.frames_done} aria-label={t('seq.night.progress', { done: ct.frames_done, total: ct.frames_total })}>
+                      <span style={{ width: `${Math.min(100, (100 * ct.frames_done) / ct.frames_total)}%` }} />
+                      <small>{t('seq.night.progress', { done: ct.frames_done, total: ct.frames_total })}</small>
+                    </div>
+                  )}
+                  <Issues issues={issues} testid="night-target-issues" />
+                </section>
+              )
+            })}
+            <Lines area="end" nodes={doc.end} planDoc={planDoc} selected={view.selected} />
+            <Lines area="triggers" nodes={doc.triggers} planDoc={planDoc} selected={view.selected} />
+          </>
+        )}
+    </div>
+  )
+}

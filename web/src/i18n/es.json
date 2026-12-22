@@ -4398,7 +4398,7 @@
   "deepsky.p_last_solve_soon": "Resultado de la resolución astrométrica, desviación del objeto y sincronización.",
   "deepsky.p_mount": "Montura",
   "deepsky.p_rotator": "Rotador",
-  "deepsky.p_sequence_tree": "Árbol de la secuencia",
+  "deepsky.p_sequence_tree": "Noche",
   "deepsky.p_sequence_tree_soon": "Objetos, instrucciones, condiciones y disparadores, con un final de noche que aparca la montura o la lleva a la posición inicial.",
   "deepsky.p_target_form": "Formulario del objeto",
   "deepsky.p_target_form_soon": "Un objeto y sus exposiciones por filtro en un formulario, que escribe el árbol por ti. La entrada principal.",
@@ -5922,5 +5922,14 @@
   "runbar.state_ended": "Terminada",
   "runbar.state_failed": "Fallida",
   "runbar.more": "Más acciones de la ejecución",
-  "runbar.more_short": "Más"
+  "runbar.more_short": "Más",
+  "seq.night.nothing": "Nada aquí.",
+  "seq.night.view": "Vista de la noche",
+  "seq.night.mode_targets": "Objetivos",
+  "seq.night.mode_steps": "Cada paso",
+  "seq.night.strip": "El cielo de esta noche",
+  "seq.night.no_filter": "Sin filtro",
+  "seq.night.warnings_one": "{count} aviso",
+  "seq.night.warnings_other": "{count} avisos",
+  "seq.night.progress": "{done} de {total} imágenes"
 }

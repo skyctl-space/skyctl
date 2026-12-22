@@ -55,7 +55,7 @@ async function setup(page: Page) {
 }
 async function open(page: Page) {
   await page.goto('/#/sequence')
-  await page.getByRole('tab', { name: 'Sequence tree' }).click()
+  await page.getByTestId('night-mode-steps').click()
   await expect(panel(page, 'sequence_tree')).toBeVisible()
 }
 
@@ -121,13 +121,13 @@ test('a run marks the target in hand, the ones before it done and the ones after
   await expect(tree.getByTestId('seq-read-only')).toContainText('A run holds this plan')
   overlay.run_recovery = { run_id: 'run-1', phase: 'waiting_for_resume', cause: 'power_cut', gap_s: 60, headline: 'x', headline_key: 'run.recovery.waiting', headline_params: {}, checks: [], will_move: [], waiting_for: [] }
   await page.reload()
-  await page.getByRole('tab', { name: 'Sequence tree' }).click()
+  await page.getByTestId('night-mode-steps').click()
   await expect(marks.nth(1)).toHaveAttribute('data-mark', 'interrupted')
   await expect(marks.nth(1).getByTestId('seq-mark').first()).toHaveText('Interrupted')
   await expect(marks.nth(0)).toHaveAttribute('data-mark', 'done')
 })
 
 test('with no plan the tree says so and offers nothing to press', async ({ page }) => {
-  await open(page)
+  await page.goto('/#/sequence')
   await expect(panel(page, 'sequence_tree').getByTestId('seq-none')).toContainText('No plan yet')
 })
