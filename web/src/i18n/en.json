@@ -5859,5 +5859,9 @@
   "seq.night.no_filter": "No filter",
   "seq.night.warnings_one": "{count} warning",
   "seq.night.warnings_other": "{count} warnings",
-  "seq.night.progress": "{done} of {total} frames"
+  "seq.night.progress": "{done} of {total} frames",
+  "seq.night.remove_filter": "Remove filter",
+  "seq.night.remove_target": "Remove {name} from the plan",
+  "seq.night.remove_target_short": "Remove",
+  "seq.night.add_filter": "Add a filter"
 }

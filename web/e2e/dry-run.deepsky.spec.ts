@@ -151,7 +151,7 @@ test('the chip in Plan\'s toolbar counts what needs a look and opens the same dr
   await page.goto('/#/plan')
   const chip = page.getByTestId('dry-chip')
   await expect(chip).toBeVisible()
-  await expect(page.getByTestId('dry-chip-count')).toHaveText('2')
+  await expect(page.getByTestId('dry-chip-count')).toHaveText('2 warnings')
   await expect(page.getByTestId('dry-chip-count')).toHaveAttribute('data-blocking', '')
   await expect(chip).toHaveAttribute('aria-label', 'Dry run, 2 things to look at')
   // as tall as the plan picker beside it (the shell's own target size for the pointer)
