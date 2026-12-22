@@ -4427,7 +4427,7 @@
   "help.panel.library": "Les sessions et images du disque de capture. Choisissez-en une pour l’ouvrir dans la Visionneuse. Rien ici ne modifie un fichier.",
   "help.panel.viewer": "Une image enregistrée, étirée seulement pour la regarder ; le fichier n’est jamais modifié. Choisissez l’image dans la Bibliothèque.",
   "help.panel.storage": "La place qui reste sur le disque de capture et ce qui attend d’être déplacé. Un disque plein ou absent est la première chose à régler avant une nuit.",
-  "help.panel.devices": "Tous les appareils que la boîte peut utiliser, une ligne chacun avec son état. Choisissez une ligne pour le connecter, le déconnecter et le régler dans l’Inspecteur à côté de la liste. Une ligne « non connecté » n’a pas encore été ouverte.",
+  "help.panel.devices": "Tous les appareils que la boîte peut utiliser, une ligne chacun avec son état. Choisissez une ligne pour le connecter, le déconnecter et le régler dans l’Inspecteur à côté de la liste. Une ligne « non connecté » n’a pas encore été ouverte.",
   "help.panel.device_inspector": "Les commandes de l’appareil choisi dans la liste : connecter ou déconnecter, ses réglages et ses tâches (darks et flats, mise en station, mise au point). Ce qui ne s’applique pas est grisé, avec le motif dessous.",
   "help.panel.optics": "Focale, ouverture et réducteur : les nombres dont dépendent le champ, le solveur et le guidage. Réglez-les une fois pour chaque montage.",
   "help.panel.calibration": "Les masters de darks et de flats de la boîte, avec quoi chacun a été pris et s’il convient à la caméra maintenant. Un master qui ne convient pas n’est pas appliqué.",
