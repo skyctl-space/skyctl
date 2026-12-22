@@ -1,6 +1,7 @@
 import { Icon } from './icons'
+import { setColumn, useColumnChoice } from './column'
 import { Term } from '../components/Term'
-import { useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { t } from '../i18n'
 import { PanelBody, PanelMenu, summaryOf, type MenuItem } from './PanelFrame'
 import { mapOnlyFoot, panelById, runBarSlot, toolbarFor, toolbarSlotFor } from './registry'
@@ -36,6 +37,20 @@ export function Workspace({ place, ctx, layout }: { place: PlaceId; ctx: Ctx; la
   const mapOnly = !!footId && layout.layout.mapOnly?.[place] === true && ctx.size !== 'phone'
   const docks = useRef<HTMLDivElement>(null)
   const [dragW, setDragW] = useState<number | null>(null)
+  // the column beside the main area starts hidden when the main panel could not dock what it needs (the map panel's rail, 880 px): a width rule, never a device rule
+  const col = useColumnChoice(place)
+  const setCol = (v: 'auto' | 'open' | 'shut') => setColumn(place, v)
+  const [dockW, setDockW] = useState<number | null>(null)
+  const slack = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    const el = docks.current
+    if (!el) return
+    const measure = () => setDockW(Math.round(el.getBoundingClientRect().width))
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
   const clampW = (w: number) => Math.round(Math.min(range.max, Math.max(range.min, w)))
   const widthNow = () => docks.current?.querySelector<HTMLElement>('.ws-right')?.getBoundingClientRect().width ?? range.min
   const setWidth = (w: number) => layout.width(place, clampW(w))
@@ -70,8 +85,7 @@ export function Workspace({ place, ctx, layout }: { place: PlaceId; ctx: Ctx; la
     return items
   }
 
-  const region = (name: Region) => stacks(shown.filter((p) => p.region === name && !(mapOnly && name === 'right')))
-  const main = region('main'), right = stacks(shown.filter((p) => p.region === 'right'))
+  const main = stacks(shown.filter((p) => p.region === 'main')), right = stacks(shown.filter((p) => p.region === 'right'))
   const frame = (s: Stack) => {
     const tab = layout.layout.tabs[`${place}/${s.id}`]
     const p = s.panels.find((x) => x.spec.id === tab) ?? s.panels[0]
@@ -111,23 +125,37 @@ export function Workspace({ place, ctx, layout }: { place: PlaceId; ctx: Ctx; la
   const basis = Math.max(0, ...right.map((s) => s.panels[0].basis ?? 0))
   const saved = layout.layout.widths?.[place]
   const px = dragW ?? (saved !== undefined ? clampW(saved) : basis || undefined)
+  const need = Math.max(0, ...main.map((s) => s.panels[0].spec.needsWidth?.(place) ?? 0))
+  const hasColumn = right.length > 0 && beside && !mapOnly
+  const colButton = need > 0 && hasColumn
+  const el = docks.current
+  const cs = el ? getComputedStyle(el) : null
+  const gap = cs ? parseFloat(cs.getPropertyValue('--gap')) || 12 : 12
+  const rightNow = el?.querySelector<HTMLElement>('.ws-right')?.getBoundingClientRect().width
+  const mainNow = el?.querySelector<HTMLElement>('.ws-main')?.getBoundingClientRect().width
+  if (rightNow && mainNow && dockW) slack.current = dockW - rightNow - mainNow
+  const rightEff = rightNow || clampW(px ?? (cs ? parseFloat(cs.getPropertyValue('--right-def')) || range.min : range.min))
+  const fits = dockW == null || !colButton || dockW - rightEff - (slack.current ?? 3 * gap) >= need
+  const shut = colButton && (col === 'shut' || (col === 'auto' && !fits))
+  const columnOn = hasColumn && !shut
   const dragStart = useRef<{ x: number; w: number } | null>(null)
   const footSpec = footId ? panelById(footId) : undefined
   const RunBar = runBarSlot()
   return (
     <div className="ws">
-      {(tools.length > 0 || Slot) && (
+      {(tools.length > 0 || Slot || colButton) && (
         <div className="ws-tools" role="toolbar" aria-label={t('shell.toolbar')} data-scrolls="">
           {Slot && <Slot />}
           {tools.map((k) => <button key={k} type="button" disabled aria-describedby="ws-tools-why">{t(k)}</button>)}
+          {colButton && <button type="button" className="ws-column" data-testid="ws-column" aria-pressed={!shut} title={t('shell.column_hint')} onClick={() => setCol(shut ? 'open' : 'shut')}>{t('shell.column')}</button>}
           {tools.length > 0 && <span id="ws-tools-why" className="hint-text" data-why="">{t('shell.coming_soon')}</span>}
         </div>
       )}
-      <div ref={docks} className={`ws-docks${right.length && !mapOnly ? '' : ' one'}`} data-map-only={mapOnly ? '' : undefined}
+      <div ref={docks} className={`ws-docks${columnOn ? '' : ' one'}`} data-map-only={mapOnly ? '' : undefined}
         style={{ ['--right-min' as string]: `${range.min}px`, ['--right-max' as string]: `${range.max}px`, ...(px && beside ? { ['--right-w' as string]: `${px}px` } : {}) } as React.CSSProperties}>
         <div className="ws-main" data-slot="main" data-scrolls="">{main.map(frame)}{main.length + right.length === 0 && <p className="hint-text">{t('shell.dest_empty')}</p>}</div>
-        {right.length > 0 && !mapOnly && <div className="ws-right" data-slot="right" data-scrolls="">{right.map(frame)}</div>}
-        {right.length > 0 && !mapOnly && beside && (
+        {columnOn && <div className="ws-right" data-slot="right" data-scrolls="">{right.map(frame)}</div>}
+        {columnOn && (
           <div className="ws-resize" role="separator" aria-orientation="vertical" tabIndex={0} aria-label={t('shell.resize_right')} data-testid="ws-resize"
             aria-valuemin={range.min} aria-valuemax={range.max} aria-valuenow={Math.round(px ?? widthNow())}
             onKeyDown={(e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); setWidth(widthNow() + (e.key === 'ArrowLeft' ? range.step : -range.step)) } }}

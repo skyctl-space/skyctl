@@ -128,3 +128,4 @@
 :root[data-size-class='phone'] .ds .tb button { min-width: min(40px, var(--ctl)); }
 :root[data-size-class='phone'] .switcher { flex: 0 1 auto; }
 :root[data-size-class='phone'] .tb-link { font-size: 0; }
+.ws-column { margin-left: auto; flex: none; }

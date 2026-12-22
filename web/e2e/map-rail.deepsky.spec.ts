@@ -90,3 +90,32 @@ test('a phone gets the sheet, read only', async ({ page }, info) => {
   await expect(page.getByTestId('ds-panelbox')).toHaveAttribute('data-rail', 'sheet')
   await expect(page.getByTestId('plan-add-to-plan')).toHaveCount(0)
 })
+
+test('the column starts hidden behind Column where the rail would not dock, and the button shows and hides it (a width rule)', async ({ page }, info) => {
+  test.skip(info.project.name.includes('phone'), 'a phone has no column')
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await open(page, info)
+  // Plan at 1280: the column (372) would leave the map panel under 880, so it starts hidden and the rail docks
+  const col = page.getByTestId('ws-column')
+  await expect(col).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.locator('.ws-right')).toHaveCount(0)
+  await expect(page.getByTestId('ds-panelbox')).toHaveAttribute('data-rail', 'dock')
+  // opening it gives the sheet (the panel is narrower), closing it docks the rail again
+  await col.click()
+  await expect(col).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.ws-right')).toHaveCount(1)
+  await expect(page.getByTestId('ds-panelbox')).toHaveAttribute('data-rail', 'sheet')
+  await col.click()
+  await expect(page.getByTestId('ds-panelbox')).toHaveAttribute('data-rail', 'dock')
+  // a wide window keeps the column (the panel stays 880 px or more)
+  await page.setViewportSize({ width: 1920, height: 1000 })
+  await page.goto('/#/frame')
+  await expect(page.getByTestId('ds-panelbox')).toBeVisible()
+  await expect(page.getByTestId('ws-column')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByTestId('ds-panelbox')).toHaveAttribute('data-rail', 'dock')
+  // Sequence has no rail and keeps its column whatever the width
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/#/sequence')
+  await expect(page.getByTestId('ws-column')).toHaveCount(0)
+  await expect(page.locator('.ws-right')).toHaveCount(1)
+})

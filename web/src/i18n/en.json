@@ -5873,5 +5873,7 @@
   "deepsky.frame.mosaic_later": "Mosaic: later.",
   "deepsky.last.none": "No plate solve yet. Solve takes the picture on the screen and says where it points.",
   "deepsky.last.when": "Solved at {time} in {seconds} s.",
-  "deepsky.last.angle": "Angle {angle}°."
+  "deepsky.last.angle": "Angle {angle}°.",
+  "shell.column": "Column",
+  "shell.column_hint": "Show or hide the column beside the map (it starts hidden when the map would be too narrow to hold its tabs)"
 }

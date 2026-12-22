@@ -66,7 +66,7 @@ Update the row in the same pull request that changes a panel. Status words are d
 | S3 | the Plan tab | `ds.plan_targets` | built |
 | S4 | the Sky sheet off deep sky, `#sky` to `#/plan` | | built |
 | S5 | the Frame tab (angle draft, Along the object, Use this framing with Undo, Go there now) and `ds.last_solve`; the frame drag and nudge wait for a framing offset in the plan | `ds.framing_numbers` | built (tab and Last solve) |
-| S6 | iPad column button, phone read-only profile | | designed, not built |
+| S6 | the Column button by width (Plan and Frame: the column starts hidden where the map panel would be under 880 px); the phone's read-only profile came with S2 | | built |
 | S7 | mosaic (later, needs a skyview grid of frames) | | designed, not built |
 
 ## Screens and settings that are not panels

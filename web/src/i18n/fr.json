@@ -5959,5 +5959,7 @@
   "deepsky.frame.mosaic_later": "Mosaïque : plus tard.",
   "deepsky.last.none": "Pas encore de résolution. Résoudre prend l'image à l'écran et dit où elle pointe.",
   "deepsky.last.when": "Résolu à {time} en {seconds} s.",
-  "deepsky.last.angle": "Angle {angle}°."
+  "deepsky.last.angle": "Angle {angle}°.",
+  "shell.column": "Colonne",
+  "shell.column_hint": "Afficher ou masquer la colonne à côté de la carte (elle démarre masquée quand la carte serait trop étroite pour ses onglets)"
 }

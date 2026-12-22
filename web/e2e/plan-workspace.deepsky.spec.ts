@@ -286,7 +286,9 @@ test('the target card shows the plan\'s place, the altitude curve and the check\
   // Remove from plan
   await card.getByTestId('plan-card-remove').click()
   // nothing is selected now: the sheet goes back to its peek, whose line is the Plan tab's first line (the plan's name)
-  await expect(page.getByTestId('ds-sheet-handle')).toContainText('Orion night')
+  // (with the column hidden by the width rule the rail docks and shows the Target tab's empty line instead of a sheet)
+  if ((await page.getByTestId('ds-panelbox').getAttribute('data-rail')) === 'sheet') await expect(page.getByTestId('ds-sheet-handle')).toContainText('Orion night')
+  else await expect(page.getByTestId('plan-card-empty')).toBeVisible()
   await tab(page, 'plan')
   await expect(rows(page)).toHaveCount(1)
   await expect.poll(async () => (await activePlan(page)).form.targets.length).toBe(1)
