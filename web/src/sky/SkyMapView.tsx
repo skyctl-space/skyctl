@@ -110,7 +110,7 @@ export function SkyMapView({ view, status, theme, selectedId, onSelect, covered,
   return (
     <>
       <SkyMap status={status} theme={theme} selectedId={selectedId} covered={covered} layers={viewLayers(view, choice, slowMode, starOffset)} timeOffset={timeOffset} onFramed={setFramed} apiRef={mapApi}
-        onSuggest={suggest} onState={setMapState} onWidth={widthBus.emit} start={profile.start === 'framing' ? 'framing' : 'selected'} list={profile.planList ? list : null} fieldAngle={fieldAngle} />
+        onSuggest={suggest} onState={setMapState} onWidth={widthBus.emit} start={profile.start === 'framing' ? 'framing' : 'selected'} list={profile.planList ? list : null} fieldAngle={fieldAngle} slow={slow} />
       {slow && !slowShut && (
         <div className="sky-slow-chip" role="status" data-testid="sky-slow-chip">
           <span>{setting === 'always' ? t('sky.map.slow_chip_chosen') : t('sky.map.slow_chip')}</span>

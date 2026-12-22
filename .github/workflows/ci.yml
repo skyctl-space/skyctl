@@ -450,6 +450,11 @@ jobs:
         with:
           path: vendor/.cache/sky-colour
           key: sky-colour-${{ hashFiles('vendor/sky-colour-manifest.json') }}
+      - name: Sky deep star pack (cache keyed on the manifest)
+        uses: actions/cache@v4
+        with:
+          path: vendor/.cache/sky-deep
+          key: sky-deep-${{ hashFiles('vendor/sky-deep-manifest.json') }}
       - name: Build package
         env:
           # a pull request may build without the libraries while the vendor release does not exist yet; main and tags may not
@@ -463,6 +468,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           # and the colour tiles (an 86 MB asset)
           SKYCTL_SKY_COLOUR_OPTIONAL: ${{ github.event_name == 'pull_request' && '1' || '' }}
+          # and the deep star pack (a 4 MB asset)
+          SKYCTL_SKY_DEEP_OPTIONAL: ${{ github.event_name == 'pull_request' && '1' || '' }}
         run: scripts/build-deb.sh
       - name: The package carries ZWO's arm64 libraries and their licence
         run: |
@@ -529,6 +536,11 @@ jobs:
         with:
           path: vendor/.cache/sky-colour
           key: sky-colour-${{ hashFiles('vendor/sky-colour-manifest.json') }}
+      - name: Sky deep star pack (cache keyed on the manifest)
+        uses: actions/cache@v4
+        with:
+          path: vendor/.cache/sky-deep
+          key: sky-deep-${{ hashFiles('vendor/sky-deep-manifest.json') }}
       - name: Build package
         env:
           # a pull request may build without the libraries while the vendor release does not exist yet; main and tags may not
@@ -542,6 +554,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           # and the colour tiles (an 86 MB asset)
           SKYCTL_SKY_COLOUR_OPTIONAL: ${{ github.event_name == 'pull_request' && '1' || '' }}
+          # and the deep star pack (a 4 MB asset)
+          SKYCTL_SKY_DEEP_OPTIONAL: ${{ github.event_name == 'pull_request' && '1' || '' }}
         run: scripts/build-deb.sh --arch amd64
       - uses: actions/upload-artifact@v4
         with:
@@ -669,6 +683,20 @@ jobs:
           for f in m["files"]:
               if os.path.getsize(os.path.join(d, f["path"])) != f["bytes"]: sys.exit(f["path"] + ": wrong size")
           print("skyview", m["version"], "installed:", len(want), "files")
+          PY
+      - name: The package carries the deep star pack, every file the pack's own manifest lists
+        run: |
+          if [ -e /opt/skyctl/sky/deep/NOT-BUNDLED.txt ] && [ "${{ github.event_name }}" = pull_request ]; then
+            echo "built without the deep star pack (pull request, release not reachable)"; exit 0
+          fi
+          python3 - <<'PY'
+          import json, os, sys
+          pin = json.load(open("vendor/sky-deep-manifest.json"))
+          d = "/opt/skyctl/sky/deep/" + pin["version"]
+          m = json.load(open(d + "/manifest.json"))
+          for f in m["files"]:
+              if os.path.getsize(os.path.join(d, f["path"])) != f["bytes"]: sys.exit(f["path"] + ": wrong size")
+          print("deep pack", pin["version"], "installed:", len(m["files"]), "files")
           PY
       - name: Smoke test on the simulators, with the installed binary
         run: |

@@ -3,7 +3,8 @@ import { MutableRefObject, useCallback, useEffect, useRef, useState } from 'reac
 import type { Status } from '../api'
 import { t } from '../i18n'
 import { BodyLook, bodiesFrom, boxNow, centreAltAz, centreFor, Covered, fieldRect, LayerDef, lstDeg, julianDay, mountPoint, skyTheme, suggestion } from './mapLogic'
-import { colourTiles, loadSkyview, Located, tilePath } from './skyviewAssets'
+import { applyKnobs, hostKnobs } from './hostKnobs'
+import { colourTiles, deepPack, loadSkyview, Located, tilePath } from './skyviewAssets'
 
 /**
  * The map in the Sky sheet (milestone I6): the wrapper around the pinned `<sky-view>` component. The component draws; this file hands it what the BOX says
@@ -16,7 +17,7 @@ interface SkyViewEl extends HTMLElement {
   ready: Promise<unknown>
   theme: string
   density?: number
-  dataSource: ((path: string) => Promise<ArrayBuffer>) | null
+  dataSource: ((path: string, pack?: 'deep') => Promise<ArrayBuffer>) | null
   viewMode: 'horizon' | 'sky'
   layers: Record<string, boolean | number | null>
   layerDefs: LayerDef[]
@@ -65,7 +66,7 @@ const withField = (l: Record<string, boolean | number | null>, has: boolean) => 
 
 const safe = <T,>(f: () => T): T | undefined => { try { return f() } catch (e) { console.warn('sky map:', (e as Error)?.message ?? e); return undefined } }
 
-export function SkyMap({ status, theme, selectedId, covered, layers, timeOffset, apiRef, onSuggest, onState, onWidth, onFramed, start = 'selected', list, fieldAngle }: {
+export function SkyMap({ status, theme, selectedId, covered, layers, timeOffset, apiRef, onSuggest, onState, onWidth, onFramed, start = 'selected', list, fieldAngle, slow = false }: {
   status: Status | null
   /** the app's theme (`data-theme`) */
   theme: string
@@ -87,14 +88,17 @@ export function SkyMap({ status, theme, selectedId, covered, layers, timeOffset,
   list?: MapList | null
   /** the sky angle of a framing being drafted: the field is drawn at it (the Frame tab) */
   fieldAngle?: number | null
+  /** slow mode is on (Safari without its JIT): the draws are capped (hostKnobs) */
+  slow?: boolean
 }) {
   const host = useRef<HTMLDivElement>(null)
   const elRef = useRef<SkyViewEl | null>(null)
   const [state, setState] = useState<MapState>('loading')
   const [attempt, setAttempt] = useState(0)
   countRender('SkyMap')
-  const latest = useRef({ status, covered, selectedId, layers, timeOffset, onSuggest, onWidth, onFramed, start })
-  latest.current = { status, covered, selectedId, layers, timeOffset, onSuggest, onWidth, onFramed, start }
+  const latest = useRef({ status, covered, selectedId, layers, timeOffset, onSuggest, onWidth, onFramed, start, slow })
+  latest.current = { status, covered, selectedId, layers, timeOffset, onSuggest, onWidth, onFramed, start, slow }
+  const deepBase = useRef<string | null>(null)
   const framed = useRef(false)
   const timed = useRef(false) // the component has a time of its own set (the slider is off the present)
   const clock = useRef<{ serverMs?: number; at: number }>({ at: 0 })
@@ -170,13 +174,17 @@ export function SkyMap({ status, theme, selectedId, covered, layers, timeOffset,
       el.setAttribute('aria-label', t('sky.map.label'))
       el.setAttribute('list-label', t('sky.map.list'))
       el.setAttribute('cardinals', [t('sky.map.n'), t('sky.map.e'), t('sky.map.s'), t('sky.map.w')].join(','))
-      el.dataSource = async (path) => {
+      deepBase.current = null
+      el.dataSource = async (path, pack) => {
         if (/(^|\/)\.\.(\/|$)/.test(path) || path.startsWith('/')) throw new Error('bad path')
-        const r = await fetch(at.pack + path)
+        const base = pack === 'deep' ? deepBase.current : at.pack
+        if (!base) throw new Error('no deep pack')
+        const r = await fetch(base + path)
         if (!r.ok) throw new Error(`pack ${r.status}`)
         return r.arrayBuffer()
       }
       el.theme = skyTheme(document.documentElement.dataset.theme)
+      applyKnobs(el, hostKnobs(window.matchMedia('(max-width: 700px)').matches, latest.current.slow))
       el.setAttribute('density', window.matchMedia('(max-width: 700px)').matches ? '1.3' : '1')
       el.addEventListener('sky-tap', ((e: CustomEvent) => { const id = suggestion(e.detail); if (id) latest.current.onSuggest(id) }) as EventListener)
       el.addEventListener('sky-view', ((e: CustomEvent) => { const f = Number(e.detail?.fov_deg); if (Number.isFinite(f)) latest.current.onWidth?.(f) }) as EventListener)
@@ -198,6 +206,12 @@ export function SkyMap({ status, theme, selectedId, covered, layers, timeOffset,
           return r && r.ok ? r.blob() : null
         }))
       }).catch(() => { /* no colour tiles: the map is the same without them */ })
+      // the deep stars the package carries: the component reads them once, the first time the field is under 3 degrees; a box without them draws the base pack's stars
+      void deepPack(at).then((d) => {
+        if (!d || dead) return
+        deepBase.current = d
+        safe(() => el.setAttribute('pack-deep', d))
+      }).catch(() => { /* no deep stars: the map is the same without them */ })
       placed.current = false
       set('ready')
     })().catch((e) => { console.warn('sky map did not start:', (e as Error)?.message ?? e); if (!dead) set('failed') })
@@ -335,6 +349,9 @@ export function SkyMap({ status, theme, selectedId, covered, layers, timeOffset,
     if (state !== 'ready' || !el || !list) return
     safe(() => { el.setUserObjects(list.own); el.setList({ ids: list.ids, path: list.path, next: list.next }) })
   }, [state, listKey]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // slow mode comes and goes after the map started (the probe takes a moment, the person can switch it)
+  useEffect(() => { const el = elRef.current; if (state === 'ready' && el) applyKnobs(el, hostKnobs(window.matchMedia('(max-width: 700px)').matches, slow)) }, [state, slow])
 
   // the person's layer changes
   const layersKey = JSON.stringify(layers)

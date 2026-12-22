@@ -54,5 +54,15 @@ export async function colourTiles(at: Located, signal?: AbortSignal): Promise<Co
   return { base, order_min: lo, order_max: hi, tile_w: w }
 }
 
+/** The deep star pack's folder of this version (`/sky/deep/<version>/`): stars of magnitude 9 to 12 near the ecliptic and the framing targets, read by the map when the field is
+ * under 3 degrees. Null when the box has none (a package built without it, a 404): the map then draws the base pack's stars. */
+export async function deepPack(at: Located, signal?: AbortSignal): Promise<string | null> {
+  const base = `/sky/deep/${at.version}/`
+  const r = await fetch(`${base}manifest.json`, { signal })
+  if (!r.ok) return null
+  const m = await r.json() as { format?: unknown; files?: unknown }
+  return m.format === 'skyview-pack' && Array.isArray(m.files) ? base : null
+}
+
 /** The path of one tile, in the HiPS layout the pack uses (`Dir` is the tile number rounded down to 10000). */
 export const tilePath = (order: number, npix: number): string => `Norder${order}/Dir${Math.floor(npix / 10000) * 10000}/Npix${npix}.webp`

@@ -1,6 +1,6 @@
 import { expect, Page, Route, test } from '@playwright/test'
 import { resetSimulators } from './reset'
-import { needArtifact, serveArtifact } from './skyview'
+import { HAS_DEEP, needArtifact, serveArtifact } from './skyview'
 
 // The map in the Sky sheet (milestone I6): the component draws what the box says, a tap is only a suggestion that ends in the same selection and card as a
 // search pick, the map never sends a move, the red theme is the component's own strict red, and a map that cannot start leaves the rest of the sheet working.
@@ -41,6 +41,33 @@ test.describe('the map in the Sky sheet', () => {
     await expect(page.getByTestId('sky-card')).toContainText('M 31')
     await page.getByTestId('sky-search').fill('')
     await page.getByTestId('sky-card').getByRole('button', { name: 'Close' }).click().catch(() => {})
+  })
+
+  test('the deep star pack is offered to the map only when the box has it, and the slow-device knobs are set', async ({ page }) => {
+    needArtifact()
+    test.skip(!HAS_DEEP, 'no dp/ (the deep star pack) in SKYVIEW_E2E_DIR')
+    await serveArtifact(page)
+    await stubSky(page)
+    await page.goto('/#sky')
+    await expect.poll(() => mapState(page)).toBe('ready')
+    await expect(el(page)).toHaveAttribute('pack-deep', /^\/sky\/deep\/[0-9A-Za-z._+-]+\/$/)
+    await expect(el(page)).toHaveAttribute('idle-fps', '4')
+    // a field under 3 degrees asks for it: its files are read from the box and nothing else is
+    const asked: string[] = []
+    page.on('request', (r) => { if (r.url().includes('/sky/deep/')) asked.push(new URL(r.url()).pathname.split('/').pop() ?? '') })
+    const deep = page.evaluate(() => new Promise<string>((ok) => { const e = document.querySelector('sky-view')!; e.addEventListener('sky-deep', () => ok('deep'), { once: true }); e.addEventListener('sky-deep-error', () => ok('error'), { once: true }); (e as unknown as { setView(a: number, b: number, c: number): void }).setView(83.8, -5.4, 0.8) }))
+    expect(await deep).toBe('deep')
+    expect(asked).toEqual(expect.arrayContaining(['manifest.json', 'stars-L2.svs', 'stars-L3.svs', 'stars-L4.svs']))
+  })
+
+  test('without a deep pack on the box the map asks for none', async ({ page }) => {
+    needArtifact()
+    await serveArtifact(page)
+    await page.route(/\/sky\/deep\//, (r) => r.fulfill({ status: 404, body: '' }))
+    await stubSky(page)
+    await page.goto('/#sky')
+    await expect.poll(() => mapState(page)).toBe('ready')
+    await expect(el(page)).not.toHaveAttribute('pack-deep', /./)
   })
 
   test('the map is drawn, in the box\'s site, with the app\'s theme', async ({ page }) => {

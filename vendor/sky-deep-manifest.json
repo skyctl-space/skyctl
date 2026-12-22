@@ -1,0 +1,19 @@
+{
+ "_comment": "The deep star pack of the sky map (skyview's optional second pack: stars of magnitude 9 to 12 within 5 degrees of the ecliptic and 2 degrees of each framing target, 4.74 MB raw, ESA Hipparcos and Tycho-2, CC BY-NC 3.0 IGO, NON-COMMERCIAL use only, the same licence as the base pack's star files). One archive, an asset of a skyview release, pinned by sha256, with the sha256 of its own manifest.json (which lists and hashes every other file); scripts/fetch-sky-deep.sh downloads it, verifies it and unpacks it into vendor/.cache/sky-deep/<version>/; scripts/build-deb.sh stages it (it ends up in /opt/skyctl/sky/deep/<version>/, about 4.7 MB more in the package) and the server serves it read-only at /sky/deep/<version>/. The map reads it only when the field is under 3 degrees. Never downloaded at request time. A change of this file is a pin bump: a pull request that names the skyview commit. The pack index (skyview ADR 0017) is not used: this file is the pin.",
+ "version": "0.1.0-beta.7",
+ "release": "v0.1.0-beta.7",
+ "repo": "skyctl-space/skyview",
+ "base_url": "https://github.com/skyctl-space/skyview/releases/download/v0.1.0-beta.7",
+ "archive": {
+  "path": "skyview-pack-deep-0.1.0-beta.7.tgz",
+  "top_dir": "skyview-pack-deep-0.1.0-beta.7",
+  "bytes": 3974287,
+  "sha256": "e5f16e50691c1e9803560944657b3eadb16e89d67ba240f61f9c51c4231b4b5c"
+ },
+ "manifest": {
+  "path": "manifest.json",
+  "bytes": 3245,
+  "sha256": "660b619c50d978af1558e7bb5973fe949597f6190c9dff1ea1b0da5fff24be1e"
+ },
+ "licence": "licenses/LICENSE-DATA-stars-ESA.txt"
+}
