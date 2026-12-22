@@ -21,10 +21,13 @@ export function registerMapOnly(workspace: PlaceId, footPanel: string): void { m
 export const mapOnlyFoot = (w: PlaceId): string | undefined => mapOnly.get(w)
 export const toolbarFor = (w: PlaceId): string[] => toolbars.get(w) ?? []
 export const panelById = (id: string): PanelSpec | undefined => panels.get(id)
+/** Every registered panel, built or not (`#kit` shows them all). */
 export const allPanels = (): PanelSpec[] => [...panels.values()]
+/** What a screen may draw: a panel that is not built is never drawn (owner's decision of 2026-12-21). */
+export const builtPanels = (): PanelSpec[] => allPanels().filter((p) => !p.unbuilt)
 export function panelsIn(workspace: PlaceId): PanelSpec[] {
   const at = (p: PanelSpec) => p.workspaces.find((w) => w.workspace === workspace)
-  return allPanels().filter(at).sort((a, b) => at(a)!.order - at(b)!.order)
+  return builtPanels().filter(at).sort((a, b) => at(a)!.order - at(b)!.order)
 }
 export function useRegistry(): number {
   return useSyncExternalStore((f) => { listeners.add(f); return () => { listeners.delete(f) } }, () => version)

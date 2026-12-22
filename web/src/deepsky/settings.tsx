@@ -5,7 +5,6 @@ import { t } from '../i18n'
 import { useDeviceSetting } from '../shell/device'
 import { PRESETS, useLayout } from '../shell/layout'
 import { useScreen } from '../shell/sizeClass'
-import { Soon } from './Soon'
 
 export const GLOVES_KEY = 'gloves'
 
@@ -44,7 +43,5 @@ export function registerDeepSkySettings() {
     registerSection({ id, title: () => t(`deepsky.set_${key}`), icon: 'sliders', group: 'deepsky', order, scope, safeDuringRecording: true, summary: () => ({ text: t(summary) }), render })
   section('display', 'display', 5, 'device', () => <Display />, 'shell.summary_layouts')
   section('layouts', 'layouts', 10, 'device', () => <Layouts />, 'shell.summary_layouts')
-  for (const [id, key, order, scope] of [['boxes', 'boxes', 20, 'device'], ['notifications', 'notifications', 30, 'box'], ['safety-policy', 'safety_policy', 40, 'box'], ['sequencer', 'sequencer', 50, 'box']] as const) {
-    section(id, key, order, scope, () => <Soon line={`deepsky.set_${key}_soon`} />, 'deepsky.coming_soon')
-  }
+  // Boxes, Notifications (it is Alerts), Safety policy and Sequencer defaults are not registered until they have a page (owner's decision of 2026-12-21)
 }

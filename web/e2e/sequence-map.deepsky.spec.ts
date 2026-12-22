@@ -39,14 +39,14 @@ const menu = async (page: Page, id: string, item: string) => {
 const columnWidth = async (page: Page) => Math.round((await box(page, '.ws-right')).width)
 const mapShare = async (page: Page) => (await box(page, '[data-slot=main]')).width / (await box(page, '.area')).width
 
-test('layout A: the map is the main area; the tabs are Target form, Sequence tree, Inspector, Dry run, Tonight; Run state under them; Flip a strip', async ({ page }) => {
+test('layout A: the map is the main area; the tabs are Target form, Sequence tree, Inspector, Dry run, Tonight; Run state under them; Flip and Decision log are not drawn (not built)', async ({ page }) => {
   await expect(page.locator('[data-slot=main] [data-panel="ds.framing"]')).toBeVisible()
   const right = page.locator('[data-slot=right]')
   await expect(right.getByRole('tab')).toHaveText(['Target form', 'Sequence tree', 'Inspector', 'Dry run', 'Tonight timeline'])
   await expect(panel(page, 'target_form')).toBeVisible()
   const order = await right.locator('> [data-panel]').evaluateAll((els) => els.map((e) => e.getAttribute('data-panel')))
-  expect(order).toEqual(['ds.target_form', 'ds.run_state', 'ds.flip', ...(page.viewportSize()!.width >= 1280 ? ['ds.decision_log'] : [])])
-  await expect(panel(page, 'flip')).toHaveClass(/strip/)
+  expect(order).toEqual(['ds.target_form', 'ds.run_state'])
+  await expect(panel(page, 'flip')).toHaveCount(0)
   await expect(page.getByTestId('ds-stop-motion')).toBeVisible()
   // the tab is remembered with the layout
   await right.getByRole('tab', { name: 'Inspector' }).click()
@@ -54,8 +54,7 @@ test('layout A: the map is the main area; the tabs are Target form, Sequence tre
   await page.getByTestId('ds-nav-monitor').click()
   await page.getByTestId('ds-nav-sequence').click()
   await expect(panel(page, 'inspector')).toBeVisible()
-  // a laptop also has the Decision log as a strip; a tablet brings it back from a menu
-  await expect(panel(page, 'decision_log')).toHaveCount(page.viewportSize()!.width >= 1280 ? 1 : 0)
+  await expect(panel(page, 'decision_log')).toHaveCount(0)
 })
 
 test('the column keeps the map over 60 percent of the width at the default and at the widest, on a tablet and on a laptop', async ({ page }) => {

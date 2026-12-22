@@ -2,7 +2,7 @@ import { ReactNode, useState } from 'react'
 import { t } from '../i18n'
 import type { Status } from '../api'
 import { PanelBody, PanelMenu, summaryOf } from './PanelFrame'
-import { allPanels, panelById } from './registry'
+import { builtPanels, panelById } from './registry'
 import { Workspace } from './Workspace'
 import { Icon } from './icons'
 import { GearIcon } from '../boxsettings/icons'
@@ -113,10 +113,10 @@ function PhoneScreen({ dest, ctx }: { dest: Destination; ctx: Omit<PanelCtx, 're
     </section>
   )
   let list: PanelSpec[]
-  if (dest === 'glance') list = allPanels().filter((s) => s.phone.kind === 'glance').sort((a, b) => order(a) - order(b))
+  if (dest === 'glance') list = builtPanels().filter((s) => s.phone.kind === 'glance').sort((a, b) => order(a) - order(b))
   // the Run screen is the Run state's own card with all its rescue actions
-  else if (dest === 'run') list = allPanels().filter((s) => on(s) || s.phone.kind === 'glance' && s.phone.order === 1)
-  else list = allPanels().filter(on)
+  else if (dest === 'run') list = builtPanels().filter((s) => on(s) || s.phone.kind === 'glance' && s.phone.order === 1)
+  else list = builtPanels().filter(on)
   if (dest === 'more') {
     const open = more ? panelById(more.id) : undefined
     return (
@@ -132,5 +132,5 @@ function PhoneScreen({ dest, ctx }: { dest: Destination; ctx: Omit<PanelCtx, 're
       </div>
     )
   }
-  return <div className="phone-screen" data-scrolls="" data-testid={`phone-${dest}`}>{list.map(card)}</div>
+  return <div className="phone-screen" data-scrolls="" data-testid={`phone-${dest}`}>{list.length ? list.map(card) : <p className="hint-text">{t('shell.dest_empty')}</p>}</div>
 }

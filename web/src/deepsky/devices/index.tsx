@@ -65,7 +65,6 @@ function Optics({ c }: { c: PanelCtx }) {
         {row('deepsky.devices.pixel_size', o?.pixel_size_um != null ? `${o.pixel_size_um} µm` : null)}
         {row('deepsky.devices.scale', o?.scale_arcsec_per_px != null ? `${o.scale_arcsec_per_px.toFixed(2)}″/px` : null)}
       </dl>
-      <p className="hint-text" data-why="">{t('deepsky.devices.offsets_soon')}</p>
       {manage && <OpticalSetupsModal status={c.status} onClose={() => setManage(false)} />}
     </div>
   )

@@ -124,7 +124,7 @@ export function Workspace({ place, ctx, layout }: { place: PlaceId; ctx: Ctx; la
       )}
       <div ref={docks} className={`ws-docks${right.length && !mapOnly ? '' : ' one'}`} data-map-only={mapOnly ? '' : undefined}
         style={{ ['--right-min' as string]: `${range.min}px`, ['--right-max' as string]: `${range.max}px`, ...(px && beside ? { ['--right-w' as string]: `${px}px` } : {}) } as React.CSSProperties}>
-        <div className="ws-main" data-slot="main" data-scrolls="">{main.map(frame)}</div>
+        <div className="ws-main" data-slot="main" data-scrolls="">{main.map(frame)}{main.length + right.length === 0 && <p className="hint-text">{t('shell.dest_empty')}</p>}</div>
         {right.length > 0 && !mapOnly && <div className="ws-right" data-slot="right" data-scrolls="">{right.map(frame)}</div>}
         {right.length > 0 && !mapOnly && beside && (
           <div className="ws-resize" role="separator" aria-orientation="vertical" tabIndex={0} aria-label={t('shell.resize_right')} data-testid="ws-resize"

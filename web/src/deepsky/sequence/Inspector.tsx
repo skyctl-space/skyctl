@@ -126,11 +126,6 @@ export function Inspector({ c }: { c: PanelCtx }) {
         )}
         <ErrorLine error={err && err.kind !== 'stale' ? err.text : null} />
       </section>
-      <section className="seq-area" aria-label={t('seq.insp.on_error')}>
-        <h3>{t('seq.insp.on_error')}</h3>
-        <p className="soon-tag">{t('deepsky.coming_soon')}</p>
-        <p className="hint-text" data-testid="insp-on-error">{t('seq.insp.on_error_soon')}</p>
-      </section>
       <section className="seq-area" aria-label={t('seq.insp.why')}>
         <h3>{t('seq.insp.why')}</h3>
         <Why node={node} target={target} check={check} />

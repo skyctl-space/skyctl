@@ -32,15 +32,12 @@ test('Stop motion is one tap away at all times but red only while the mount trac
   await expect(stop).toBeEnabled() // never greyed, either way
 })
 
-test('a button that is not built is greyed with its reason inside it, and Abort says why it waits', async ({ page }) => {
+test('a button that is not built is not drawn, and Abort says why it waits', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/#/sequence')
   const run = page.getByTestId('ds-run')
-  for (const name of ['Park', 'Skip', 'Refocus']) {
-    const b = run.getByRole('button', { name: new RegExp(`^${name}`) })
-    await expect(b).toBeDisabled()
-    await expect(b).toContainText('Coming soon')
-  }
+  for (const name of ['Park', 'Skip', 'Refocus']) await expect(run.getByRole('button', { name: new RegExp(`^${name}`) })).toHaveCount(0)
+  await expect(run).not.toContainText('Coming soon')
   await expect(page.getByTestId('ds-abort')).toBeDisabled()
   await expect(page.getByTestId('ds-abort')).toContainText('Nothing is running')
   await expect(run).not.toContainText('are coming soon') // no line below the row

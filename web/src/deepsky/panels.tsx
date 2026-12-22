@@ -22,7 +22,7 @@ import { GuidingSoon, Soon } from './Soon'
 
 type Extra = Partial<Omit<PanelSpec, 'id' | 'title' | 'icon' | 'workspaces' | 'phone'>>
 function panel(id: string, icon: string, workspaces: Placement[], phone: PanelSpec['phone'], extra: Extra = {}) {
-  registerPanel({ id: `ds.${id}`, title: `deepsky.p_${id}`, icon, workspaces, phone, minRole: 'controller', data: {}, actions: [], state: () => ({ kind: 'ready' }), render: () => <Soon line={`deepsky.p_${id}_soon`} />, ...extra })
+  registerPanel({ id: `ds.${id}`, title: `deepsky.p_${id}`, icon, workspaces, phone, minRole: 'controller', data: {}, actions: [], state: () => ({ kind: 'ready' }), render: () => <Soon line={`deepsky.p_${id}_soon`} />, ...extra, unbuilt: !extra.render })
 }
 
 /** Plan's toolbar: the plan picker, the night and the chips, then *Tonight* and *Month* (L8a). */
@@ -34,7 +34,7 @@ const TABS = 'ds.target_form'
 export function registerDeepSkyPanels() {
   panel('live_view', 'live', [{ workspace: 'monitor', order: 10, defaultDock: { '*': { region: 'main' } } }, { workspace: 'frame', order: 60, defaultDock: { '*': 'hidden' } }, { workspace: 'review', order: 60, defaultDock: { '*': 'hidden' } }], { kind: 'screen', destination: 'live', readOnly: true }, { canHide: false, minSize: { '*': { w: 480, h: 320 } }, ...liveView })
   panel('run_state', 'run', [{ workspace: 'monitor', order: 20, defaultDock: { '*': { region: 'right' } } }, { workspace: 'sequence', order: 30, defaultDock: { '*': { region: 'right' } } }], { kind: 'glance', order: 1 }, { canHide: false, ...runState })
-  panel('guiding', 'monitor', [{ workspace: 'monitor', order: 30, defaultDock: { '*': { region: 'right' } } }, { workspace: 'equipment', order: 60, defaultDock: { '*': 'hidden' } }], { kind: 'glance', order: 3 }, { data: { status: ['guide_camera.*'] }, render: (c) => <GuidingSoon phone={c.phone} status={c.status} /> })
+  panel('guiding', 'monitor', [{ workspace: 'monitor', order: 30, defaultDock: { '*': { region: 'right' } } }, { workspace: 'equipment', order: 60, defaultDock: { '*': 'hidden' } }], { kind: 'glance', order: 3 }, { data: { status: ['guide_camera.*'] }, render: (c) => <GuidingSoon status={c.status} /> })
   panel('flip', 'sequence', [{ workspace: 'monitor', order: 40, defaultDock: { '*': { region: 'right', collapsed: true }, tablet: { region: 'right' }, desktop: { region: 'right' } } }, { workspace: 'sequence', order: 60, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'glance', order: 2 })
   panel('image_history', 'review', [{ workspace: 'monitor', order: 50, defaultDock: { '*': { region: 'right', collapsed: true }, tablet: { region: 'right' }, desktop: { region: 'main' } } }, { workspace: 'review', order: 50, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'screen', destination: 'more', readOnly: true }, imageHistory)
   panel('focus', 'frame', [{ workspace: 'monitor', order: 60, defaultDock: { '*': 'hidden', desktop: { region: 'right', collapsed: true } } }, { workspace: 'equipment', order: 50, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'none', why: 'deepsky.phone_none' }, focus)

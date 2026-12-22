@@ -2,7 +2,7 @@
 
 Update the row in the same pull request that changes a panel. Status words are defined in [plan.md](plan.md#keeping-status-current). Release: `0.1` (first deep-sky release), `later`, or `not set` (nobody has decided). Frames are named as on the [canvas](README.md#the-canvas). "Hidden" places are brought back from a panel menu. Desktop (1920) differs from laptop only where the panel says so. "Right, strip" starts collapsed.
 
-A registered placeholder says *Coming soon* on screen. **Status below is what is on `main`.**
+**A panel that is registered and not built (status *coming soon*) is not drawn at all** (owner's decision of 2026-12-21, cohesion review K1): it has no placement on any workspace, no phone card and no entry in *More*, and a screen never says "Coming soon"; it stays registered (`unbuilt`, shown only in `#kit`) so the list and the design keep it. A panel gets its place the day it has behaviour. A button that does nothing is not drawn either. **Status below is what is on `main`.**
 
 ## Panels
 
@@ -78,14 +78,14 @@ A registered placeholder says *Coming soon* on screen. **Status below is what is
 | App shipped alone: connect to a box | outside a box | `UI-Alone` | later | not started |
 | Settings: Display (gloves) | Settings | density tokens | 0.1 | on simulators |
 | Settings: Layouts (preset, reset) | Settings | `Docking` (behaviour only) | 0.1 | on simulators (no own or renamed presets) |
-| Settings: Boxes | Settings | `Scope-Switcher` | later | coming soon |
+| Settings: Boxes | Settings | `Scope-Switcher` | later | coming soon (not registered, not drawn) |
 | Settings: Notifications | Settings | `SP-Homes` | 0.1 | built as **Settings, Alerts** (2026-12-21, L6; ntfy only; `web/src/boxsettings/alerts/`) |
-| Settings: Safety policy | Settings | `SP-Safety` | 0.1 | coming soon |
-| Settings: Sequencer defaults | Settings | `SQ-End` | 0.1 | coming soon |
+| Settings: Safety policy | Settings | `SP-Safety` | 0.1 | coming soon (not registered, not drawn) |
+| Settings: Sequencer defaults | Settings | `SQ-End` | 0.1 | coming soon (not registered, not drawn) |
 | Remote seat states (stills, lost, while you were away) | the shell | `Remote-Seat`, `Remote-Lost`, `Remote-Away` | not set | not started |
 | Workspace toolbars (Plan, Sequence) | the shell | `WS-Plan`, `SQ-Edit` | 0.1 | coming soon (Plan's Tonight, Month, Projects). **Sequence built (L8d-3, 2026-12-21):** *Save*, *Undo*, *Redo*. The plan is saved on the box at every change (plan-workspace.md: no Save button), so *Save* is greyed with that reason and a line says "Saved on the box, revision N". *Undo* and *Redo* put back the changes made from this page: the page keeps the plan as it was before each of its own edits (`editPlan`, `web/src/deepsky/sequence/history.ts`) and an Undo is one `PUT` with `If-Match`, so a change from another device is never written over (the entry ends and the button says the plan was changed elsewhere). While a run holds the plan, Undo is the run's own (`POST /api/run/{id}/undo`, the newest change only) and there is no Redo. Not built: a history that outlives the page, keyboard shortcuts, a named *Save a copy* (open question for the owner: what Save should mean beyond autosave) |
 | Status bar, top bar, rail, bottom bar | the shell | `DN-B-Tiered-Main`, `Shell-Phone` | 0.1 | on simulators (no run sentence, latency or drag docking) |
 
 ## Hook: the Aggressiveness setting for the deep-sky Guiding panel (2026-12-17)
 
-`ds.guiding` is still *Coming soon*, so it has no control for this yet. The solar and planetary Track tab has one slider, **Aggressiveness** (gentle to firm), over the guider's window, dead band, gain and fast threshold: `PUT /api/guiding/aggressiveness` with `{"level": 0..100}`, one mapping in `crates/tracking/src/aggressiveness.rs` ([track guide](../../guide/track.md#aggressiveness)). The multistar guider will have its own numbers (its aggression, its minimum move, its star-selection noise); when it exists, give it a `Baseline` in that file and the same route, and put the same slider (component `web/src/components/Aggressiveness.tsx`) in the panel, greyed with its reason where the algorithm has no such numbers. Ask the owner before drawing it into the panel's mockups.
+`ds.guiding` shows only the guide camera's picture so far, so it has no control for this yet. The solar and planetary Track tab has one slider, **Aggressiveness** (gentle to firm), over the guider's window, dead band, gain and fast threshold: `PUT /api/guiding/aggressiveness` with `{"level": 0..100}`, one mapping in `crates/tracking/src/aggressiveness.rs` ([track guide](../../guide/track.md#aggressiveness)). The multistar guider will have its own numbers (its aggression, its minimum move, its star-selection noise); when it exists, give it a `Baseline` in that file and the same route, and put the same slider (component `web/src/components/Aggressiveness.tsx`) in the panel, greyed with its reason where the algorithm has no such numbers. Ask the owner before drawing it into the panel's mockups.
