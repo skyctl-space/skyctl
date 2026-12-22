@@ -7,6 +7,7 @@ import { setSelection, useSelection } from '../../shell/selection'
 import type { PanelCtx } from '../../shell/types'
 import { checkIssues, checkTarget, edits, parseClock, reloadPlans, restore, runLockedWhy, selectTarget, undoRunEdit, showPlans, startsOutOfOrder, undoDelete, useCheck, useDeleted, usePlans, editPlan, rememberDeleted, type CheckIssue, type PlanDoc, type PlanTargetDoc, type Problem } from './api'
 import { Menu } from './Menu'
+import { PlanRun } from './PlanRun'
 import { useRunSync } from './run'
 import './plan.css'
 
@@ -43,7 +44,7 @@ export function lockWhy(phone: boolean, hasPlan: boolean): string | null {
 
 const num = (v: number) => (Number.isInteger(v) ? String(v) : String(Math.round(v * 100) / 100))
 
-function Row({ x, n, total, locked: planLocked, imaging, prevLocked, selected, onDone, onError }: { x: PlanTargetDoc; n: number; total: number; locked: boolean; imaging: boolean; prevLocked: boolean; selected: boolean; onDone: (d: PlanDoc, name: string) => void; onError: (p: Problem | null) => void }) {
+function Row({ x, n, total, locked: planLocked, imaging, prevLocked, selected, onDone, onError, onRowPick }: { onRowPick?: (objectId: string) => void; x: PlanTargetDoc; n: number; total: number; locked: boolean; imaging: boolean; prevLocked: boolean; selected: boolean; onDone: (d: PlanDoc, name: string) => void; onError: (p: Problem | null) => void }) {
   const p = usePlans()
   const [bad, setBad] = useState(false)
   const held = runLockedWhy(x, p)
@@ -59,7 +60,7 @@ function Row({ x, n, total, locked: planLocked, imaging, prevLocked, selected, o
     if (!r.ok) { onError(r.problem); return }
     if (removed && !p.running) onDone(r.before, x.object.name)
   }
-  const pick = () => { selectTarget(x.id); setSelection('plan', x.object.id) }
+  const pick = () => { onRowPick?.(x.object.id); selectTarget(x.id); setSelection('plan', x.object.id) }
   const commit = (text: string) => {
     const v = text.trim()
     if (v === '') { setBad(false); if (rule === 'at_time') void run(edits.start(x.id, null)); return }
@@ -113,8 +114,8 @@ function Row({ x, n, total, locked: planLocked, imaging, prevLocked, selected, o
   )
 }
 
-/** `ds.plan_targets`: the plan's targets, numbered, in order (plan-workspace.md, (d)). Reorder, turn off and remove are in each row's menu (the twins of a drag); the start is a *not before* time. A phone reads it. */
-export function PlanTargets({ c }: { c: PanelCtx }) {
+/** The Plan tab of the map panel (`ds.framing`; the panel `ds.plan_targets` it replaces is retired): the plan's targets, numbered, in order (plan-workspace.md, (d)). Reorder, turn off and remove are in each row's menu (the twins of a drag); the start is a *not before* time. A phone reads it. */
+export function PlanTargets({ c, onRowPick }: { c: PanelCtx; onRowPick?: (objectId: string) => void }) {
   const p = usePlans()
   const recording = !!c.status && c.status.capture.state !== 'idle'
   const check = useCheck(recording)
@@ -161,6 +162,7 @@ export function PlanTargets({ c }: { c: PanelCtx }) {
       {doc ? <p className="plan-name-line" data-testid="plan-name">{t('plan.list.plan', { name: doc.name })}</p> : <p className="hint-text" data-testid="plan-none">{t('plan.list.none')}</p>}
       {c.phone && <p className="hint-text" data-testid="plan-phone-note">{t('plan.phone_note')}</p>}
       <Conflict />
+      <PlanRun c={c} />
       {deleted && (
         <p className="hint-text" role="status" data-testid="plan-deleted">{t('plan.deleted', { name: deleted.name })}{' '}
           <button type="button" data-testid="plan-undo-delete" disabled={busy} onClick={() => void undoPlan()}>{t('plan.undo')}</button></p>
@@ -168,7 +170,7 @@ export function PlanTargets({ c }: { c: PanelCtx }) {
       {doc && targets.length === 0 && <p className="hint-text" data-testid="plan-empty">{t('plan.list.empty')}</p>}
       {targets.length > 0 && (
         <ol className="plan-rows" data-testid="plan-rows">
-          {targets.map((x, i) => <Row key={x.id} x={x} n={i + 1} total={targets.length} locked={locked} imaging={!!p.running && !!c.status?.plan_run?.target_id && c.status.plan_run.target_id === x.id && c.status.plan_run.state === 'imaging'} prevLocked={i > 0 && !!runLockedWhy(targets[i - 1], p)} selected={selObj === x.object.id} onDone={(before, name) => setDone({ before, name })} onError={setErr} />)}
+          {targets.map((x, i) => <Row key={x.id} x={x} n={i + 1} total={targets.length} locked={locked} imaging={!!p.running && !!c.status?.plan_run?.target_id && c.status.plan_run.target_id === x.id && c.status.plan_run.state === 'imaging'} prevLocked={i > 0 && !!runLockedWhy(targets[i - 1], p)} selected={selObj === x.object.id} onDone={(before, name) => setDone({ before, name })} onError={setErr} onRowPick={onRowPick} />)}
         </ol>
       )}
       {why && doc && <p className="hint-text" id="plan-list-why" data-why="" data-testid="plan-list-why">{why}</p>}

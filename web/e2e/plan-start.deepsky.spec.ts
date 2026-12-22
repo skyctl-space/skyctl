@@ -312,7 +312,7 @@ test('the target in hand is locked in Plan and in the form while a run goes, and
   await expect(f.getByTestId('ds-form-lock')).toContainText('is running or was begun')
   await expect(f.getByLabel('Frames 1')).toBeDisabled()
   await page.goto('/#/plan')
-  await expect(panel(page, 'plan_targets').getByTestId('plan-row-why').first()).toContainText('is running or was begun')
+  await expect(panel(page, 'framing').getByTestId('plan-row-why').first()).toContainText('is running or was begun')
   // the toolbar's chip and the status bar say it on every screen
   await expect(page.getByTestId('plan-run-chip')).toHaveText('Run: 2 of 3, Beta Field')
   await barSays(page, 'Orion night: target 2 of 3.')

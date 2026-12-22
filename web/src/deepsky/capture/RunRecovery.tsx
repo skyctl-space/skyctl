@@ -33,7 +33,7 @@ export function RunRecovery({ r, serverMs, phone }: { r: Recovery; serverMs: num
       )}
       {r.waiting_for.length > 0 && (
         <ul className="hint-text" data-testid="run-recovery-waiting" aria-label={t('deepsky.recovery.waiting_list')}>
-          {r.waiting_for.map((w) => <li key={w}>{waitText(w)}</li>)}
+          {r.waiting_for.map((w, i) => <li key={w}>{waitText(w, r.waiting_for_keys?.[i])}</li>)}
         </ul>
       )}
       {cool && <p className="hint-text" data-testid="run-recovery-cooler">{cool}</p>}
@@ -46,7 +46,7 @@ export function RunRecovery({ r, serverMs, phone }: { r: Recovery; serverMs: num
       {waits && asking && (
         <div className="tform-needs" role="alertdialog" aria-label={t('deepsky.recovery.resume_ask')} data-testid="run-recovery-ask">
           <p>{t('deepsky.recovery.resume_ask')}</p>
-          <ul data-testid="run-recovery-will-move">{asking.map((w) => <li key={w}>{moveText(w)}</li>)}</ul>
+          <ul data-testid="run-recovery-will-move">{asking.map((w) => <li key={w}>{moveText(w, r.will_move_keys?.[r.will_move.indexOf(w)])}</li>)}</ul>
           <div className="btnrow">
             <button type="button" autoFocus data-testid="run-recovery-keep" onClick={() => setAsking(null)}>{t('deepsky.recovery.keep_waiting')}</button>
             <button type="button" className="primary" data-testid="run-recovery-confirm" disabled={busy} onClick={() => go(() => confirmResume(r.run_id))}>{t('deepsky.recovery.resume_yes')}</button>

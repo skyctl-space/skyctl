@@ -6,7 +6,7 @@ import { endsText, ErrorLine, useAction } from '../../components/ui'
 import { t, tr } from '../../i18n'
 import type { PanelCtx } from '../../shell/types'
 import { PlanStart } from '../plan/PlanStart'
-import { recoveryHeadline, recoveryOf } from '../plan/recovery'
+import { recoveryFor, recoveryHeadline, recoveryOf } from '../plan/recovery'
 import { RunRecovery } from './RunRecovery'
 import { activeRun, endedRun, runHeadline, stopPlanRun, useRunSync, waitingLine } from '../plan/run'
 import { useStart } from './model'
@@ -76,7 +76,7 @@ export function RunState({ c }: { c: PanelCtx }) {
   useAskTimeout(asking, () => setAsking(null))
   const fp = status?.filter_plan?.phase === 'running' ? status.filter_plan : null
   const planRun = activeRun(status)
-  const recovery = planRun ? null : recoveryOf(status ?? null)
+  const recovery = planRun && planRun.waiting_for !== 'resume' ? null : recoveryFor(status ?? null)
   const running = (!!cap && cap.state !== 'idle') || !!fp || !!planRun
   useRunSync(status)
   // a paused run is idle on the box, which keeps what is left of it

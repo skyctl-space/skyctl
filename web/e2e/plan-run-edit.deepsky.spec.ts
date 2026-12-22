@@ -8,16 +8,16 @@ import { activePlan, cardFor, clearPlans, makeObject, planWithTargets } from './
 // plan list says a run holds the plan, and the two run routes are answered by the test, which applies the change to the real plan so the page sees what the box would have.
 const json = (route: Route, status: number, body: unknown) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
 const panel = (page: Page, id: string) => page.locator(`[data-panel="ds.${id}"]`)
-const rows = (page: Page) => panel(page, 'plan_targets').getByTestId('plan-row')
+const rows = (page: Page) => panel(page, 'framing').getByTestId('plan-row')
 const NOW = 1_800_000_000
 
-interface Overlay { plan_run?: unknown }
+interface Overlay { plan_run?: unknown; run_recovery?: unknown; run_carried_on?: unknown }
 const overlay: Overlay = {}
 async function patchStatus(page: Page) {
   await page.routeWebSocket(/\/api\/ws/, (ws) => {
     const server = ws.connectToServer()
     server.onMessage((m) => {
-      try { const s = JSON.parse(String(m)); if ('plan_run' in overlay) s.plan_run = overlay.plan_run; ws.send(JSON.stringify(s)) } catch { ws.send(m) }
+      try { const s = JSON.parse(String(m)); for (const k of Object.keys(overlay)) s[k] = (overlay as Record<string, unknown>)[k]; ws.send(JSON.stringify(s)) } catch { ws.send(m) }
     })
     ws.onMessage((m) => server.send(m))
   })
@@ -131,12 +131,12 @@ test('an edit of a future target goes through the run with the revision, never t
   // the page read the plan the run wrote, and says there is a change to take back
   await expect(c.getByTestId('plan-start')).toHaveValue('23:30')
   expect(calls.puts).toBe(0) // the page never sends the plan's PUT (the test's own writes are not the page's)
-  const undo = panel(page, 'plan_targets').getByTestId('plan-run-undo')
-  await expect(panel(page, 'plan_targets').getByTestId('plan-run-edited')).toContainText('The run has your change.')
+  const undo = panel(page, 'framing').getByTestId('plan-run-undo')
+  await expect(panel(page, 'framing').getByTestId('plan-run-edited')).toContainText('The run has your change.')
   await undo.click()
   await expect.poll(() => calls.undos.length).toBe(1)
   expect(calls.undos[0].revision).toBe(rev + 1)
-  await expect(panel(page, 'plan_targets').getByTestId('plan-run-edited')).toHaveCount(0)
+  await expect(panel(page, 'framing').getByTestId('plan-run-edited')).toHaveCount(0)
   await expect(c.getByTestId('plan-start')).toHaveValue('')
 })
 
@@ -152,7 +152,7 @@ test('removing a future target is an edit of the run, and Undo is the run\'s Und
   await expect.poll(() => calls.edits.length).toBe(1)
   expect(calls.edits[0].ops[0].value.map((x) => x.id)).toEqual([ids[0], ids[1]])
   await expect(rows(page)).toHaveCount(2)
-  await panel(page, 'plan_targets').getByTestId('plan-run-undo').click()
+  await panel(page, 'framing').getByTestId('plan-run-undo').click()
   await expect(rows(page)).toHaveCount(3)
   expect(calls.undos).toHaveLength(1)
 })
@@ -199,7 +199,7 @@ test('a stale revision stops the edit and offers to read the plan again', async 
   const c = rows(page).nth(2)
   await c.getByTestId('plan-start').fill('23:30')
   await c.getByTestId('plan-start').press('Enter')
-  const conflict = panel(page, 'plan_targets').getByTestId('plan-conflict')
+  const conflict = panel(page, 'framing').getByTestId('plan-conflict')
   await expect(conflict).toContainText('changed on another device')
   await expect(c.getByTestId('plan-start')).toBeDisabled()
   await conflict.getByTestId('plan-reload').click()
@@ -213,10 +213,65 @@ test('a phone only reads a live run\'s plan: nothing to edit, no Undo, and the r
   const calls = await liveRun(page, plan)
   await page.goto('/')
   await page.getByTestId('ds-nav-more').click()
-  await page.getByTestId('phone-more').getByRole('button', { name: 'Plan', exact: true }).click()
+  await page.getByTestId('phone-more').getByRole('button', { name: 'Sky map and framing' }).first().click()
   await expect(rows(page)).toHaveCount(3)
   await expect(rows(page).nth(2).getByTestId('plan-start')).toBeDisabled()
   await expect(page.getByTestId('plan-list-why')).toContainText('A phone only reads the plan.')
   await expect(page.getByTestId('plan-run-undo')).toHaveCount(0)
   expect(calls.edits).toHaveLength(0)
+})
+
+test('the locks and Undo come from the box\'s status and survive a reload; the edit\'s base revision is the status\'s', async ({ page }, info) => {
+  test.skip(info.project.name.includes('phone'), 'a phone only reads')
+  const { plan, ids } = await setup(page)
+  // the box says: the first two are locked, the newest edit is revision 4243 (made before this page was opened), the plan is at revision 4243
+  overlay.plan_run = { ...(overlay.plan_run as object), revision: 4243, locked_targets: [ids[0], ids[1]], undo_revision: 4243 }
+  const calls = await liveRun(page, plan)
+  await page.goto('/')
+  await page.goto('/#/plan')
+  await expect(rows(page)).toHaveCount(3)
+  await expect(rows(page).nth(0)).toHaveAttribute('data-locked', '')
+  await expect(rows(page).nth(1)).toHaveAttribute('data-locked', '')
+  await expect(rows(page).nth(2)).not.toHaveAttribute('data-locked', '')
+  await expect(page.getByTestId('plan-run-undo')).toBeVisible()
+  await page.reload()
+  await expect(rows(page)).toHaveCount(3)
+  await expect(page.getByTestId('plan-run-undo')).toBeVisible()
+  // an edit names the status's revision, not the page's copy of the plan
+  await rows(page).nth(2).getByTestId('plan-start').fill('23:30')
+  await rows(page).nth(2).getByTestId('plan-start').press('Enter')
+  await expect.poll(() => calls.edits.length).toBe(1)
+  expect(calls.edits[0].base_revision).toBe(4243)
+  // Undo answers to the status's undo revision
+  await page.getByTestId('plan-run-undo').click()
+  await expect.poll(() => calls.undos.length).toBe(1)
+  expect(calls.undos[0].revision).toBe(4243)
+  // the stubbed box has put the plan back before the test ends
+  await expect.poll(async () => (await activePlan(page)).form.targets[2].start?.rule ?? 'asap').toBe('asap')
+})
+
+test('a run that waits for Resume shows it in the Plan tab: it asks first and lists what will move; the carried-on line shows until another run starts', async ({ page }, info) => {
+  test.skip(info.project.name.includes('phone'), 'a phone only reads')
+  const { plan } = await setup(page)
+  overlay.plan_run = { ...(overlay.plan_run as object), state: 'waiting', waiting_for: 'resume', message: 'Waiting for you to resume', message_key: 'run.waiting_resume', message_params: {} }
+  overlay.run_recovery = { run_id: 'run-1', phase: 'waiting_for_resume', cause: 'power_cut', cause_key: 'run.recovery.cause.power_cut', gap_s: 120, headline: 'Waiting for you: the mount must move.', headline_key: 'run.recovery.waiting', headline_params: {}, checks: [], will_move: ['mount_must_move'], will_move_keys: ['run.recovery.word.mount_must_move'], waiting_for: [], waiting_for_keys: [] }
+  overlay.run_carried_on = { run_id: 'run-0', cause: 'service_restart', cause_key: 'run.recovery.cause.service_restart', gap_s: 30, at_unix: NOW, message: 'The box restarted (restart of SkyCtl) and the run carried on by itself: nothing had to move.', message_key: 'run.carried_on', message_params: { cause: 'restart of SkyCtl' } }
+  await patchStatus(page)
+  const bodies: unknown[] = []
+  await page.route(/\/api\/run\/run-1\/resume$/, (route) => {
+    const body = route.request().postDataJSON() ?? {}
+    bodies.push(body)
+    return body.confirm === true ? json(route, 200, { ok: true }) : json(route, 409, { error: 'Something must move', key: 'error.run.confirm', will_move: ['mount_must_move'] })
+  })
+  await liveRun(page, plan)
+  await page.goto('/')
+  await page.goto('/#/plan')
+  await expect(page.getByTestId('plan-carried-on')).toContainText('carried on by itself')
+  await expect(page.getByTestId('run-recovery-headline')).toContainText('the mount must move')
+  await page.getByTestId('run-recovery-resume').click()
+  await expect(page.getByTestId('run-recovery-will-move')).toContainText('mount')
+  expect(bodies).toEqual([{}])
+  await page.getByTestId('run-recovery-confirm').click()
+  await expect.poll(() => bodies.length).toBe(2)
+  expect(bodies[1]).toEqual({ confirm: true })
 })

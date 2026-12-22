@@ -5549,8 +5549,6 @@
   "plan.card.curve_note": "Grisé : les heures sombres. Pointillé : la hauteur minimale acceptée par le plan. Bande : quand le plan la photographie. Traits : son heure de début et maintenant.",
   "plan.why.running": "Ce plan est en cours d’exécution. Modifiez-le par l’exécution.",
   "plan.why.no_plan": "Il n’y a pas encore de plan à modifier.",
-  "deepsky.p_plan_targets": "Plan",
-  "deepsky.p_plan_targets_soon": "Les cibles du plan, dans l’ordre, avec leurs heures de début.",
   "deepsky.current_target": "Cible : {name} (plan {plan})",
   "deepsky.no_target": "Pas encore de cible. Choisissez-en une avec Utiliser comme cible sur la fiche d'un objet (Trouver une cible).",
   "deepsky.solve": "Résoudre",
@@ -5888,5 +5886,6 @@
   "deepsky.rail.label": "Cible, plan et cadrage",
   "deepsky.rail.size": "Changer la hauteur du panneau",
   "deepsky.rail.target": "Cible",
-  "sky.card.more": "Autres actions pour cet objet"
+  "sky.card.more": "Autres actions pour cet objet",
+  "deepsky.rail.plan": "Plan"
 }

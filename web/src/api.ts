@@ -47,7 +47,13 @@ export interface PlanRunStatus {
   run_id: string | null; plan_id: string; plan_name: string
   state: 'starting' | 'cooling' | 'waiting' | 'slewing' | 'centring' | 'rotating' | 'focusing' | 'imaging' | 'flipping' | 'finishing' | 'done' | 'ended' | 'stopped' | 'failed'
   target_index: number; targets_total: number; target_id: string | null; target_name: string | null
-  waiting_for?: 'dark' | 'start_time' | 'target_up'; waiting_until_unix?: number
+  waiting_for?: 'dark' | 'start_time' | 'target_up' | 'resume'; waiting_until_unix?: number
+  /** the plan's revision now, and the `base_revision` of the next edit of the run */
+  revision?: number
+  /** ids of the targets an edit cannot touch: the one in hand and every one with a node or a frame in the journal (sorted) */
+  locked_targets?: string[]
+  /** present while the newest edit is not undone and the plan is still at it: the revision Undo answers to */
+  undo_revision?: number
   message: string; message_key?: string; message_params?: Record<string, string>; started_unix: number; ended_unix: number | null
 }
 
@@ -56,6 +62,7 @@ export interface RunRecoveryCheck { name: string; state: 'passed' | 'failed' | '
 export interface RunRecovery {
   run_id: string; phase: 'checking' | 'waiting_for_resume' | 'waiting_for' | 'no_executor'; cause: string; gap_s: number | null
   headline: string; headline_key: string; headline_params: Record<string, string>
+  cause_key?: string; will_move_keys?: string[]; waiting_for_keys?: string[]
   checks: RunRecoveryCheck[]; will_move: string[]; waiting_for: string[]
   cooler?: { target_c: number; temp_c: number | null }
   /** "Go back to the plan": when the box goes back by itself unless a person says Wait (seconds of the box's clock). */
@@ -181,6 +188,8 @@ export interface Status {
   plan_run?: PlanRunStatus | null
   /** What the box found and did after a restart that cut a run; absent when none was interrupted. */
   run_recovery?: RunRecovery | null
+  /** a restarted run that took itself up again because nothing had to move; stays until another run starts */
+  run_carried_on?: { run_id: string; cause: string; cause_key: string; gap_s: number | null; at_unix: number; message: string; message_key: string; message_params: Record<string, string> } | null
   filter_plan?: { phase: 'running' | 'done' | 'stopped' | 'ended' | 'failed'; message: string; message_key?: string; message_params?: Record<string, string>; step: number; steps_total: number; round: number; rounds: number; filter: string | null; frames_done: number; frames_total: number; started_unix: number; ended_unix: number | null; ends_at_unix?: number | null; flip?: NightFlip | null; dither?: NightDither | null } | null
   /** USB trouble that was seen (never predicted): absent until a camera drop or a lost drive happened. */
   usb_trouble?: UsbTrouble | null

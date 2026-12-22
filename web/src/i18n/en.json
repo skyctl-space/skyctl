@@ -1214,8 +1214,6 @@
   "deepsky.p_mount": "Mount",
   "deepsky.p_mount_log": "Mount commands",
   "deepsky.p_optics": "Optics",
-  "deepsky.p_plan_targets": "Plan",
-  "deepsky.p_plan_targets_soon": "The targets of the plan, in order, with their start times.",
   "deepsky.p_polar": "Polar alignment",
   "deepsky.p_polar_soon": "Measure the polar error and correct it step by step.",
   "deepsky.p_power_box": "Switches and power box",
@@ -5817,5 +5815,6 @@
   "deepsky.rail.label": "Target, plan and frame",
   "deepsky.rail.size": "Change the height of the panel",
   "deepsky.rail.target": "Target",
-  "sky.card.more": "More actions for this object"
+  "sky.card.more": "More actions for this object",
+  "deepsky.rail.plan": "Plan"
 }

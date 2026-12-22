@@ -27,7 +27,11 @@ export function useRunSync(status: Status | null): void {
   const id = active ? (active.run_id ?? active.plan_id) : null
   useEffect(() => { void refreshPlans() }, [id])
   const cur = active?.target_id ?? null, n = active?.target_index ?? 0
-  useEffect(() => { setRunInfo(id ? { target_id: cur, target_index: n } : null) }, [id, cur, n])
+  const pr = active
+  const locked = pr?.locked_targets, lockedKey = locked ? locked.join('|') : null
+  useEffect(() => {
+    setRunInfo(id ? { target_id: cur, target_index: n, run_id: pr?.run_id ?? null, revision: pr?.revision, locked: locked ?? undefined, undo: pr ? (pr.undo_revision ?? (pr.revision != null ? null : undefined)) : undefined } : null)
+  }, [id, cur, n, pr?.revision, pr?.undo_revision, lockedKey]) // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /** What the box may do by itself if the night is interrupted and nobody answers (unattended-nights.md): nothing that moves (the default), or go back to the plan. */
