@@ -1031,6 +1031,24 @@ pub(crate) mod tests {
         f
     }
 
+    /// A start time `ahead_s` seconds from now (`HH:MM`) and the evening to name when the run starts (`night`, `YYYY-MM-DD`). The run places `HH:MM` on
+    /// its night (12:00 to 23:59 on the evening, 00:00 to 11:59 on the next day) and a night begins at the SITE's local noon, which is not 12:00 on the
+    /// clock: for about ten minutes before 12:00 the evening is today and an `at` of 11:5x lands a day ahead (CI ran at that hour and the run waited
+    /// until tomorrow). Naming the evening the time belongs to keeps a test from depending on the hour of the day.
+    pub(crate) fn start_at(ahead_s: f64) -> (String, String) {
+        let z = chrono::Local;
+        let now = unix_now();
+        let at = crate::plannight::local_hhmm(&z, now + ahead_s);
+        let evening = (-1..=1)
+            .map(|d| {
+                let (y, m, dd, ..) = skyctl_sky::time::civil_from_unix(now + crate::plannight::Zone::offset_s(&z, now) as f64 + d as f64 * 86400.0);
+                (y, m, dd)
+            })
+            .find(|e| crate::plannight::on_night(&z, *e, &at).is_some_and(|(u, _)| u > now && u < now + ahead_s + 90.0))
+            .expect("an evening that puts the start time just ahead");
+        (at, crate::plannight::date_text(evening))
+    }
+
     pub(crate) fn make_plan(r: &Rig, form: Form) -> PlanDoc {
         r.st.opts.plans.create(None, "Night one", None, form, Map::new()).unwrap()
     }
@@ -1068,11 +1086,11 @@ pub(crate) mod tests {
     async fn a_mount_fault_leaves_the_run_waiting_for_a_person_who_has_looked() {
         let _turn = crate::engine::real_time_turn().await;
         let r = rig("fault-wait").await;
-        let at = crate::plannight::local_hhmm(&chrono::Local, unix_now() + 150.0);
+        let (at, night) = start_at(150.0);
         let mut form = plan_form(Some(&at));
         form.end.then = "park".into();
         let plan = make_plan(&r, form);
-        let (s, v) = call(&r.app, "POST", "/api/run", json!({ "plan_id": plan.id })).await;
+        let (s, v) = call(&r.app, "POST", "/api/run", json!({ "plan_id": plan.id, "night": night })).await;
         assert_eq!(s, StatusCode::OK, "{v}");
         let run_id = v["run_id"].as_str().unwrap().to_string();
         let w = until_state(&r, &["waiting"], 120).await;
@@ -1141,11 +1159,11 @@ pub(crate) mod tests {
     async fn a_stalled_camera_leaves_the_run_waiting_and_moves_nothing() {
         let _turn = crate::engine::real_time_turn().await;
         let r = rig("stall-wait").await;
-        let at = crate::plannight::local_hhmm(&chrono::Local, unix_now() + 150.0);
+        let (at, night) = start_at(150.0);
         let mut form = plan_form(Some(&at));
         form.end.then = "park".into();
         let plan = make_plan(&r, form);
-        let (s, v) = call(&r.app, "POST", "/api/run", json!({ "plan_id": plan.id })).await;
+        let (s, v) = call(&r.app, "POST", "/api/run", json!({ "plan_id": plan.id, "night": night })).await;
         assert_eq!(s, StatusCode::OK, "{v}");
         let run_id = v["run_id"].as_str().unwrap().to_string();
         until_state(&r, &["waiting"], 120).await;
@@ -1276,10 +1294,9 @@ pub(crate) mod tests {
         let _turn = crate::engine::real_time_turn().await;
         let r = rig("wait").await;
         // the second target is due in about three minutes: the run takes the first and waits
-        let z = chrono::Local;
-        let at = crate::plannight::local_hhmm(&z, unix_now() + 200.0);
+        let (at, night) = start_at(200.0);
         let plan = make_plan(&r, plan_form(Some(&at)));
-        let (s, v) = call(&r.app, "POST", "/api/run", json!({ "plan_id": plan.id })).await;
+        let (s, v) = call(&r.app, "POST", "/api/run", json!({ "plan_id": plan.id, "night": night })).await;
         assert_eq!(s, StatusCode::OK, "{v}");
         let run_id = v["run_id"].as_str().unwrap().to_string();
         let w = until_state(&r, &["waiting", "done", "failed", "ended"], 240).await;

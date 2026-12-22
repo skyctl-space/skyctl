@@ -481,10 +481,9 @@ mod tests {
     async fn an_edit_of_a_live_run_reaches_the_next_target_and_undo_takes_it_back() {
         let _turn = crate::engine::real_time_turn().await;
         let r = rig("edit").await;
-        let z = chrono::Local;
-        let at = crate::plannight::local_hhmm(&z, crate::night::unix_now() + 90.0);
+        let (at, night) = crate::planrun::tests::start_at(90.0);
         let plan = make_plan(&r, plan_form(Some(&at)));
-        let (s, v) = call(&r.app, "POST", "/api/run", json!({ "plan_id": plan.id })).await;
+        let (s, v) = call(&r.app, "POST", "/api/run", json!({ "plan_id": plan.id, "night": night })).await;
         assert_eq!(s, axum::http::StatusCode::OK, "{v}");
         let run_id = v["run_id"].as_str().unwrap().to_string();
         let w = until_state(&r, &["waiting"], 240).await;
