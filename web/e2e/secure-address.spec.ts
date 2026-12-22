@@ -33,6 +33,13 @@ async function fakeApi(page: Page, over: Partial<Fake> = {}): Promise<Fake> {
   await page.route('**/api/secure-address/forget', (r) => { f.forgets++; Object.assign(f, { enabled: false, state: 'off', name: null, port: null, expires: null, renew: null }); return r.fulfill({ json: { ...view(), relay_told: true } }) })
   await page.route('**/api/secure-address/issue', (r) => { f.issues++; f.state = 'ordering'; return r.fulfill({ status: 202, json: view() }) })
   await page.route(`https://${NAME}:${PORT}/api/hello`, (r) => { f.hellos++; return f.reachable ? r.fulfill({ json: { box_id: 'x', name: 'box' }, headers: { 'access-control-allow-origin': '*' } }) : r.abort('failed') })
+  // the real server names no address (its feature is off), so its policy rightly refuses the fetch; the stand-in makes the page's policy the one a box with this name sends
+  await page.route((u) => u.pathname === '/', async (r) => {
+    if (r.request().resourceType() !== 'document') return r.fallback()
+    const res = await r.fetch()
+    const csp = (res.headers()['content-security-policy'] ?? '').replace("connect-src 'self'", `connect-src 'self' https://${NAME}:${PORT}`)
+    return r.fulfill({ response: res, headers: { ...res.headers(), 'content-security-policy': csp } })
+  })
   // the status carries the line for the list (and the iPhone offer): the page's own socket is the server's, so a stand-in cannot add to it; the test reads the page instead
   void status
   return f
