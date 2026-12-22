@@ -90,7 +90,7 @@ const sequence = async (page: Page) => {
   await page.goto('/')
   await page.goto('/#/sequence')
   const p = panel(page, 'run_state')
-  await expect(p.getByTestId('plan-start')).toBeVisible()
+  await expect(page.getByTestId('plan-start')).toBeVisible()
   return p
 }
 
@@ -116,9 +116,9 @@ test('Start asks first and says what it will do; cancel sends nothing, confirm s
   await stubCheck(page)
   const bodies = runPosts(page)
   const p = await sequence(page)
-  await expect(p.getByTestId('plan-start')).toBeEnabled()
-  await p.getByTestId('plan-start').click()
-  const ask = p.getByTestId('plan-start-ask')
+  await expect(page.getByTestId('plan-start')).toBeEnabled()
+  await page.getByTestId('plan-start').click()
+  const ask = page.getByTestId('plan-start-ask')
   await expect(ask).toContainText('Start the plan “Orion night”?')
   await expect(ask).toContainText('It runs 2 targets and 40 frames in all')
   await expect(ask).toContainText('It moves the mount')
@@ -131,8 +131,8 @@ test('Start asks first and says what it will do; cancel sends nothing, confirm s
   await ask.getByTestId('plan-start-cancel').click()
   await expect(ask).toHaveCount(0)
   expect(bodies).toHaveLength(0)
-  await p.getByTestId('plan-start').click()
-  await p.getByTestId('plan-start-yes').click()
+  await page.getByTestId('plan-start').click()
+  await page.getByTestId('plan-start-yes').click()
   await expect.poll(() => bodies.length).toBe(1)
   expect(bodies[0]).toEqual({ plan_id: plan, preauth: 'wait_for_me' })
   await expect(ask).toHaveCount(0)
@@ -147,8 +147,8 @@ test('a plan with a cooler target and a park says both in the question', async (
   await put(page, plan, cur)
   await stubCheck(page)
   const p = await sequence(page)
-  await p.getByTestId('plan-start').click()
-  const ask = p.getByTestId('plan-start-ask')
+  await page.getByTestId('plan-start').click()
+  const ask = page.getByTestId('plan-start-ask')
   await expect(ask).toContainText('It runs 1 target and 20 frames')
   await expect(ask).toContainText('It cools the camera to -10 degrees')
   await expect(ask).toContainText('At the end it parks the mount. It then switches the cooler off.')
@@ -160,10 +160,10 @@ test('the box refuses: its text is shown with the question still open, and nothi
   await stubCheck(page)
   await page.route(/\/api\/run$/, (route) => json(route, 409, { error: 'the mount is parked: unpark it first, a run never unparks it by itself', key: 'error.run.mount_parked', params: {} }))
   const p = await sequence(page)
-  await p.getByTestId('plan-start').click()
-  await p.getByTestId('plan-start-yes').click()
-  await expect(p.getByTestId('plan-start-ask').getByRole('alert')).toContainText('the mount is parked: unpark it first')
-  await expect(p.getByTestId('plan-start-yes')).toBeEnabled()
+  await page.getByTestId('plan-start').click()
+  await page.getByTestId('plan-start-yes').click()
+  await expect(page.getByTestId('plan-start-ask').getByRole('alert')).toContainText('the mount is parked: unpark it first')
+  await expect(page.getByTestId('plan-start-yes')).toBeEnabled()
 })
 
 test('Start is allowed without a mount connected (the owner decided 2026-12-21): no grey reason, and the box is asked', async ({ page }) => {
@@ -174,10 +174,10 @@ test('Start is allowed without a mount connected (the owner decided 2026-12-21):
   await patchStatus(page)
   const bodies = runPosts(page)
   const p = await sequence(page)
-  await expect(p.getByTestId('plan-start')).toBeEnabled()
-  await expect(p.getByTestId('plan-start-why')).toHaveCount(0)
-  await p.getByTestId('plan-start').click()
-  await p.getByTestId('plan-start-yes').click()
+  await expect(page.getByTestId('plan-start')).toBeEnabled()
+  await expect(page.getByTestId('plan-start-why')).toHaveCount(0)
+  await page.getByTestId('plan-start').click()
+  await page.getByTestId('plan-start-yes').click()
   await expect.poll(() => bodies.length).toBe(1)
   expect(bodies[0]).toEqual({ plan_id: plan, preauth: 'wait_for_me' })
 })
@@ -189,9 +189,9 @@ test.describe('greyed with its reason', () => {
   })
   const reason = async (page: Page, text: string) => {
     const p = panel(page, 'run_state')
-    await expect(p.getByTestId('plan-start')).toBeDisabled()
-    await expect(p.getByTestId('plan-start-why')).toContainText(text)
-    await expect(p.getByTestId('plan-start')).toHaveAttribute('aria-describedby', 'plan-start-why')
+    await expect(page.getByTestId('plan-start')).toBeDisabled()
+    await expect(page.getByTestId('plan-start-why')).toContainText(text)
+    await expect(page.getByTestId('plan-start')).toHaveAttribute('aria-describedby', 'plan-start-why')
   }
   test('blocking errors of the dry run', async ({ page }) => {
     await stubCheck(page, [{ blocking: true, target_id: null, key: 'plan.check.no_targets', params: {}, text: 'The plan has no target.' }])
@@ -207,7 +207,10 @@ test.describe('greyed with its reason', () => {
   test('a recording is running', async ({ page }) => {
     await stubCheck(page); overlay.recording = true; await patchStatus(page)
     await page.goto('/'); await page.goto('/#/sequence')
-    await reason(page, 'A recording is running.')
+    // the run bar is Running: Start is not offered while something runs, and the box's reason is not lost (Pause, Stop motion are there)
+    await expect(page.getByTestId('runbar')).toHaveAttribute('data-state', 'running')
+    await expect(page.getByTestId('plan-start')).toHaveCount(0)
+    await expect(page.getByTestId('ds-stop-motion')).toBeEnabled()
   })
   test('no camera is connected', async ({ page }) => {
     await stubCheck(page); overlay.no_camera = true; await patchStatus(page)
@@ -217,7 +220,9 @@ test.describe('greyed with its reason', () => {
   test('a run is already going', async ({ page }) => {
     await stubCheck(page); overlay.plan_run = run('imaging'); await patchStatus(page)
     await page.goto('/'); await page.goto('/#/sequence')
-    await reason(page, 'A run is going.')
+    await expect(page.getByTestId('runbar')).toHaveAttribute('data-state', 'running')
+    await expect(page.getByTestId('plan-start')).toHaveCount(0)
+    await expect(page.getByTestId('ds-stop-motion')).toBeEnabled()
   })
   test('the plan is held by a run the page does not know', async ({ page }) => {
     await stubCheck(page)
@@ -242,7 +247,7 @@ test('the hand run of the selected target stays, with its own Start', async ({ p
   await stubCheck(page)
   const p = await sequence(page)
   await expect(p.getByTestId('ds-start')).toHaveText('Start 20 frames')
-  await expect(p.getByTestId('plan-start')).toHaveText('Start the plan')
+  await expect(page.getByTestId('plan-start')).toHaveText('Start the plan')
 })
 
 test('Run state draws each phase of status.plan_run, the next change on the box clock, and Stop is never greyed', async ({ page }) => {
@@ -276,8 +281,9 @@ test('Run state draws each phase of status.plan_run, the next change on the box 
     await expect(p.getByTestId('plan-run-next')).toHaveCount(0)
   }
   // Stop is the abort button: enabled during a run, immediate, and it stops the plan
-  await expect(p.getByTestId('ds-abort')).toBeEnabled()
-  await p.getByTestId('ds-abort').click()
+  await page.getByTestId('runbar-more').click()
+  await expect(page.getByTestId('ds-abort')).toBeEnabled()
+  await page.getByTestId('ds-abort').click()
   await expect.poll(() => stops.length).toBeGreaterThan(0)
   // the run ends: the state goes, Start is back to its own reasons
   overlay.plan_run = run('stopped', { ended_unix: NOW })

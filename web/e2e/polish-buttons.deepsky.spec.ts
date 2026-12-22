@@ -32,13 +32,14 @@ test('Stop motion is one tap away at all times but red only while the mount trac
   await expect(stop).toBeEnabled() // never greyed, either way
 })
 
-test('a button that is not built is not drawn, and Abort says why it waits', async ({ page }) => {
+test('a button that is not built is not drawn, and Abort is there only while something runs', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/#/sequence')
-  const run = page.getByTestId('ds-run')
-  for (const name of ['Park', 'Skip', 'Refocus']) await expect(run.getByRole('button', { name: new RegExp(`^${name}`) })).toHaveCount(0)
-  await expect(run).not.toContainText('Coming soon')
-  await expect(page.getByTestId('ds-abort')).toBeDisabled()
-  await expect(page.getByTestId('ds-abort')).toContainText('Nothing is running')
-  await expect(run).not.toContainText('are coming soon') // no line below the row
+  const bar = page.getByTestId('runbar')
+  for (const name of ['Park', 'Skip', 'Refocus']) await expect(bar.getByRole('button', { name: new RegExp(`^${name}`) })).toHaveCount(0)
+  await expect(bar).not.toContainText('Coming soon')
+  // idle: Start the plan (greyed with its reason) and Stop motion; no Pause, no Abort
+  await expect(bar.getByTestId('ds-abort')).toHaveCount(0)
+  await expect(bar.getByTestId('ds-pause')).toHaveCount(0)
+  await expect(bar.getByTestId('ds-stop-motion')).toBeEnabled()
 })

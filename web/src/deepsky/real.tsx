@@ -1,7 +1,7 @@
 import type { PanelSpec } from '../shell/types'
 import { openSettings } from '../boxsettings/route'
 import { LiveViewBody } from './capture/LiveView'
-import { RunFoot, RunState } from './capture/RunState'
+import { RunState } from './capture/RunState'
 import { TargetForm } from './capture/TargetForm'
 
 /** The panels that show and do something on the box. */
@@ -23,7 +23,6 @@ export const runState: Partial<PanelSpec> = {
   ],
   summary: (c) => ({ text: { key: c.status && c.status.capture.state !== 'idle' ? 'deepsky.capturing' : 'deepsky.idle' } }),
   render: (c) => <RunState c={c} />,
-  foot: (c) => <RunFoot c={c} />,
 }
 
 export const targetForm: Partial<PanelSpec> = {

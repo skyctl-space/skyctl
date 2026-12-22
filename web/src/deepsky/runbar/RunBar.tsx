@@ -1,0 +1,104 @@
+import { useEffect, useState } from 'react'
+import { api } from '../../api'
+import { StopAsk, stopAsks, useAskTimeout } from '../../components/StatusStrip'
+import { useExposureProgress } from '../../components/LongExposure'
+import { ErrorLine, useAction } from '../../components/ui'
+import { t } from '../../i18n'
+import type { PanelCtx } from '../../shell/types'
+import { runSentence } from '../capture/RunState'
+import { ResumeControl } from '../capture/RunRecovery'
+import { exposureOf } from '../capture/store'
+import { motionNow } from '../motion'
+import { useCheck, usePlans } from '../plan/api'
+import { PlanStart } from '../plan/PlanStart'
+import { recoveryFor } from '../plan/recovery'
+import { activeRun, endedRun, startWhy, stopPlanRun, useRunSync, waitingLine } from '../plan/run'
+
+export type RunBarState = 'ready' | 'cannot' | 'waiting' | 'running' | 'paused' | 'needs' | 'ended' | 'failed'
+
+/**
+ * The run bar (cohesion review, section 5; owner's decision of 2026-12-21): one 48 px bar at the foot of every deep-sky workspace, the one place the run is
+ * started, paused, resumed and stopped. A badge (Ready, Cannot start, Waiting, Running, Paused, Needs you, Ended, Failed), one sentence, the buttons of that
+ * state and Stop motion last, which never asks and is never greyed. Start, Resume and Abort ask first as before. Park, Skip target and Refocus are not drawn
+ * until their engine exists; Unsafe, Unguided and Paused until wait for the box to say them in `status`. A phone has no bar: its Run state card keeps the
+ * rescue buttons (the phone shows status and rescue only).
+ */
+export function RunBar({ c }: { c: PanelCtx }) {
+  const status = c.status
+  const cap = status?.capture
+  const act = useAction()
+  const progress = useExposureProgress(status)
+  const plans = usePlans()
+  const check = useCheck(!!status && status.capture.state !== 'idle')
+  const [asking, setAsking] = useState<'abort' | 'pause' | null>(null)
+  const [menu, setMenu] = useState(false)
+  useAskTimeout(asking, () => setAsking(null))
+  useRunSync(status)
+  const fp = status?.filter_plan?.phase === 'running' ? status.filter_plan : null
+  const planRun = activeRun(status ?? null)
+  const rec = recoveryFor(status ?? null)
+  const ended = endedRun(status ?? null)
+  const paused = !!cap?.paused
+  const running = (!!cap && cap.state !== 'idle') || !!fp || !!planRun
+  const needs = rec?.phase === 'waiting_for_resume'
+  const exp = exposureOf(status)
+  const spoils = !paused && !!exp && exp.value >= 10e6
+  const pausable = !fp && (paused || (!!cap && cap.state === 'sequence' && !cap.stopping))
+  const why = startWhy(status ?? null, plans.doc, plans.running, check)
+  useEffect(() => { if (!running) { setAsking(null); setMenu(false) } }, [running])
+
+  const state: RunBarState = needs ? 'needs'
+    : rec || planRun?.state === 'waiting' ? 'waiting'
+    : paused ? 'paused'
+    : running ? 'running'
+    : ended?.state === 'failed' ? 'failed'
+    : ended ? 'ended'
+    : why ? 'cannot' : 'ready'
+  const idle = state === 'ready' || state === 'cannot' || state === 'ended' || state === 'failed'
+  const sentence = (planRun && waitingLine(planRun, status?.server_time_unix_ms)) ?? runSentence(status, progress)
+
+  const stop = () => { setAsking(null); setMenu(false); void act.run(() => (fp || planRun ? stopPlanRun() : api('POST', '/capture/stop'))) }
+  const pause = () => { setAsking(null); void act.run(() => api('POST', paused ? '/capture/resume' : '/capture/pause')) }
+
+  return (
+    <div className="runbar" role="region" aria-label={t('runbar.label')} data-testid="runbar" data-state={state}>
+      <span className={`runbar-badge ${state}`} data-testid="runbar-badge">{t(`runbar.state_${state}`)}</span>
+      {asking === 'abort' && status ? <StopAsk status={status} onKeep={() => setAsking(null)} onConfirm={stop} /> : asking === 'pause' ? (
+        <div className="btnrow" role="alertdialog" aria-label={t('deepsky.pause_ask')}>
+          <button type="button" autoFocus onClick={() => setAsking(null)}>{t('statusstrip.keep_recording')}</button>
+          <button type="button" className="danger" onClick={pause}>{t('deepsky.pause_run')}</button>
+        </div>
+      ) : (
+        <>
+          {idle ? (
+            <>
+              {ended && <span className="runbar-text hint-text" data-testid="runbar-ended">{sentence}</span>}
+              <PlanStart c={c} bar />
+            </>
+          ) : (
+            <p className="runbar-text" role="status" data-testid="ds-foot-text">{rec ? rec.headline : sentence}</p>
+          )}
+          {needs && rec && <ResumeControl r={rec} sheet />}
+          {(running || paused) && !needs && (
+            <>
+              <button type="button" className="rescue" data-testid="ds-pause" disabled={!pausable} onClick={() => (spoils ? setAsking('pause') : pause())}>{t(paused ? 'deepsky.resume_run' : 'deepsky.pause_run')}</button>
+              <div className="runbar-more">
+                <button type="button" className="rescue" aria-haspopup="menu" aria-expanded={menu} aria-label={t('runbar.more')} data-testid="runbar-more" onClick={() => setMenu(!menu)}>{t('runbar.more_short')}</button>
+                {menu && (
+                  <div className="runbar-menu" role="menu" data-testid="runbar-menu">
+                    <button type="button" role="menuitem" className="danger" data-testid="ds-abort" onClick={() => { setMenu(false); if (status && stopAsks(status) && !paused) setAsking('abort'); else stop() }}>{t('deepsky.abort')}</button>
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+          {needs && rec && (
+            <button type="button" className="rescue" data-testid="ds-abort" onClick={() => stop()}>{t('deepsky.abort')}</button>
+          )}
+          <button type="button" className={motionNow(status) ? 'rescue stop' : 'rescue'} data-testid="ds-stop-motion" onClick={() => { void act.run(() => api('POST', '/mount/stop')) }}>{t('deepsky.stop_motion')}</button>
+        </>
+      )}
+      <ErrorLine error={act.err} />
+    </div>
+  )
+}

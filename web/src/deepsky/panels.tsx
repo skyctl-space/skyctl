@@ -1,5 +1,5 @@
 // The deep-sky panel catalogue: every panel of the design, registered where it belongs. Those without behaviour yet say so and what will be there.
-import { registerMapOnly, registerPanel, registerToolbarSlot } from '../shell/registry'
+import { registerMapOnly, registerPanel, registerRunBar, registerToolbarSlot } from '../shell/registry'
 import type { PanelSpec, Placement } from '../shell/types'
 import { liveView, runState, targetForm } from './real'
 import { calibration, cameraExtras, cover, devices, optics } from './devices'
@@ -14,6 +14,7 @@ import { DryRun } from './plan/DryRun'
 import { Tonight } from './plan/Tonight'
 import { Projects } from './plan/Projects'
 import { polar } from './polar'
+import { RunBar } from './runbar/RunBar'
 import { library, storage, viewer } from './review'
 import { Inspector } from './sequence/Inspector'
 import { SequenceBar } from './sequence/SequenceBar'
@@ -94,4 +95,5 @@ export function registerDeepSkyPanels() {
   registerToolbarSlot('plan', PlanToolbar)
   registerMapOnly('sequence', 'ds.run_state')
   registerToolbarSlot('sequence', SequenceBar)
+  registerRunBar(RunBar)
 }

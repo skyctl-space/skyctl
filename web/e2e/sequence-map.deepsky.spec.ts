@@ -88,7 +88,7 @@ test('the edge answers the arrow keys, and the width is kept per size class', as
   await expect.poll(() => columnWidth(page)).toBe(420)
 })
 
-test('Map only hides the column, keeps Stop motion and Pause in a foot bar, and comes back on the same tab; it is kept per size class', async ({ page }) => {
+test('Map only hides the column, keeps the run bar (Stop motion, Pause), and comes back on the same tab; it is kept per size class', async ({ page }) => {
   await page.setViewportSize(TABLET)
   const right = page.locator('[data-slot=right]')
   await right.getByRole('tab', { name: 'Dry run' }).click()
@@ -99,39 +99,39 @@ test('Map only hides the column, keeps Stop motion and Pause in a foot bar, and 
   await page.getByTestId('ws-map-only').click()
   await expect(page.locator('[data-slot=right]')).toHaveCount(0)
   await expect.poll(async () => (await box(page, '[data-slot=main]')).width / (await box(page, '.area')).width).toBeGreaterThan(0.95)
-  const foot = page.getByTestId('ws-foot')
-  await expect(foot).toBeVisible()
-  expect((await foot.boundingBox())!.height).toBeGreaterThanOrEqual(48)
-  await expect(page.getByTestId('ds-foot-text')).toBeVisible()
-  await expect(page.getByTestId('ds-foot-pause')).toBeVisible()
+  // the run bar is the same one with the column shown or hidden (the old foot bar is gone)
+  await expect(page.getByTestId('ws-foot')).toHaveCount(0)
+  const bar = page.getByTestId('runbar')
+  await expect(bar).toBeVisible()
+  expect((await bar.boundingBox())!.height).toBeGreaterThanOrEqual(48)
   const sent = page.waitForRequest((r) => r.url().endsWith('/api/mount/stop') && r.method() === 'POST')
-  await page.getByTestId('ds-foot-stop-motion').click()
+  await bar.getByTestId('ds-stop-motion').click()
   await sent
   // another size class has its own state
   await page.setViewportSize(LAPTOP)
-  await expect(page.getByTestId('ws-foot')).toHaveCount(0)
+  await expect(page.getByTestId('ws-show-plan')).toHaveCount(0)
   await expect(page.locator('[data-slot=right]')).toBeVisible()
   await page.setViewportSize(TABLET)
-  await expect(page.getByTestId('ws-foot')).toBeVisible()
+  await expect(page.getByTestId('ws-show-plan')).toBeVisible()
   // it never changes by itself, and Show plan puts the column back on the tab it had
   await page.getByTestId('ws-show-plan').click()
-  await expect(page.getByTestId('ws-foot')).toHaveCount(0)
+  await expect(page.getByTestId('ws-show-plan')).toHaveCount(0)
   await expect(panel(page, 'dry_run')).toBeVisible()
   // the menu has the same entry
   await menu(page, 'dry_run', 'map-only')
-  await expect(page.getByTestId('ws-foot')).toBeVisible()
+  await expect(page.getByTestId('ws-show-plan')).toBeVisible()
   await page.getByTestId('ws-show-plan').click()
 })
 
 test('the Map only choice survives a reload', async ({ page }) => {
   await page.getByTestId('ws-map-only').click()
-  await expect(page.getByTestId('ws-foot')).toBeVisible()
+  await expect(page.getByTestId('ws-show-plan')).toBeVisible()
   await expect.poll(() => page.evaluate(() => new Promise<string>((ok) => {
     const open = indexedDB.open('skyctl')
     open.onsuccess = () => { const get = open.result.transaction('device').objectStore('device').get('layouts'); get.onsuccess = () => { open.result.close(); ok(JSON.stringify(get.result ?? null)) } }
   }))).toContain('mapOnly')
   await page.reload()
-  await expect(page.getByTestId('ws-foot')).toBeVisible()
+  await expect(page.getByTestId('ws-show-plan')).toBeVisible()
   await page.getByTestId('ws-show-plan').click()
 })
 
