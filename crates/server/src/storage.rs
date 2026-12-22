@@ -211,6 +211,8 @@ pub struct Storage {
     snap: Mutex<Option<(std::time::Instant, serde_json::Value)>>,
     /// A computation of that answer is running (a drive that does not answer must not pile up threads).
     snap_inflight: std::sync::atomic::AtomicBool,
+    /// Raised by every change, so that an answer computed before it is not kept.
+    snap_gen: std::sync::atomic::AtomicU64,
     /// The folders that hold the box's own secrets (the state folder: `auth.json`, `audit/`, the settings): never chosen as the capture folder, never
     /// served or deleted through the file routes (review of #507, B2).
     protected: Mutex<Vec<PathBuf>>,
@@ -283,7 +285,7 @@ impl Storage {
         if !dir.exists() && required_mount.is_none() {
             let _ = std::fs::create_dir_all(&dir);
         }
-        Storage { state: Mutex::new(State { dir, required_mount, uuid, rel, checked: None }), config_file, internal_dir, used_cache: Mutex::new(None), walking: Default::default(), snap: Mutex::new(None), snap_inflight: Default::default(), protected: Mutex::new(vec![]) }
+        Storage { state: Mutex::new(State { dir, required_mount, uuid, rel, checked: None }), config_file, internal_dir, used_cache: Mutex::new(None), walking: Default::default(), snap: Mutex::new(None), snap_inflight: Default::default(), snap_gen: Default::default(), protected: Mutex::new(vec![]) }
     }
 
     /// THE way to a file or folder of the capture folder named by a request: the relative name must be plain, the resolved path must stay under the
@@ -445,8 +447,11 @@ impl Storage {
         if !self.snap_inflight.swap(true, SeqCst) {
             let me = self.clone();
             tokio::task::spawn_blocking(move || {
+                let gen = me.snap_gen.load(SeqCst);
                 let v = compute(&me);
-                *me.snap.lock().unwrap() = Some((std::time::Instant::now(), v));
+                if me.snap_gen.load(SeqCst) == gen {
+                    *me.snap.lock().unwrap() = Some((std::time::Instant::now(), v));
+                }
                 me.snap_inflight.store(false, SeqCst);
             });
         }
@@ -480,7 +485,14 @@ impl Storage {
         (gb.clamp(2.0, 100.0) * 1e9) as u64
     }
 
+    /// Forgets the last answer of `snapshot`: the next read is made afresh (a change was just made).
+    pub fn forget_snapshot(&self) {
+        self.snap_gen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        *self.snap.lock().unwrap() = None;
+    }
+
     pub fn set_reserve_gb(&self, gb: f64) -> Result<f64, String> {
+        self.forget_snapshot();
         if !(2.0..=100.0).contains(&gb) {
             return Err("keep between 2 and 100 GB free".into());
         }
@@ -539,6 +551,7 @@ impl Storage {
     /// Safely removes a drive: flushes it, unmounts it and (where possible) powers the port down. `mount_point` must
     /// be one of `candidates()`. Returns a message for the user.
     pub fn eject(&self, mount_point: &Path) -> Result<String, String> {
+        self.forget_snapshot();
         if !is_removable_mount(mount_point) {
             return Err("that is one of the computer's own disks, not a drive to unplug".into());
         }
@@ -587,6 +600,7 @@ impl Storage {
     /// [`Storage::select`] for a caller: only an admin may choose a folder that is not on a drive the page lists (the Pi's own folder or a
     /// removable or fixed drive's mount); nobody may choose the folder of the box's own files or one that contains it.
     pub fn select_as(&self, path: &Path, admin: bool) -> Result<Info, String> {
+        self.forget_snapshot();
         if !path.is_absolute() {
             return Err("path must be absolute".into());
         }
