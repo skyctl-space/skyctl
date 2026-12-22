@@ -3093,6 +3093,7 @@
   "syncpanel.the_planet_s_position_is": " La position de la planète est précise à quelques minutes d'arc : c'est donc une correction approximative.",
   "syncpanel.the_sun": "le Soleil",
   "syncpanel.this_tells_the_mount_that": "Cela indique à la monture que l'endroit où elle pointe maintenant est celui de {name}",
+  "term.about_card": "À propos de cette carte",
   "term.camera": "caméra",
   "term.camera.the": "la caméra",
   "term.dark": "dark",

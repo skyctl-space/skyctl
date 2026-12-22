@@ -51,7 +51,9 @@ export function resolve(workspace: PlaceId, size: SizeClass, key: ClassKey, layo
     const base: Dock = dock === 'hidden' ? { region: 'right', collapsed: false } : dock
     const change = layout.changes[workspace]?.[spec.id] ?? {}
     // "cannot be hidden" holds where the design puts the panel; elsewhere it is one the person may show
-    const hide = spec.canHide === false && dock !== 'hidden' ? false : change.hidden ?? (shows ? !shows.includes(spec.id) : dock === 'hidden')
+    // K3: a strip is for something with a live one-line summary; a panel that would start as a strip with none starts hidden (its menu shows it, the kit keeps it)
+    const bare = !shows && !!base.collapsed && !spec.summary
+    const hide = spec.canHide === false && dock !== 'hidden' ? false : change.hidden ?? (shows ? !shows.includes(spec.id) : dock === 'hidden' || bare)
     const stack = change.stack ?? base.stack ?? spec.id
     let collapsed = change.collapsed ?? (shows ? false : !!base.collapsed)
     // tabs of one stack are one open panel

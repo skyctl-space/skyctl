@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from '../../api'
 import { ErrorLine } from '../../components/ui'
+import { InfoTip } from '../../components/Term'
 import { t } from '../../i18n'
 import type { PanelCtx, PanelSpec } from '../../shell/types'
 import { formatTime } from '../../timeofday'
@@ -88,7 +89,7 @@ function HistoryBody({ c }: { c: PanelCtx }) {
           </tbody>
         </table>
       )}
-      {!compact && <p className="hint-text">{t('deepsky.history.note')}</p>}
+      {!compact && <p className="ds-facts"><InfoTip title={t('deepsky.p_image_history')} text={t('deepsky.history.note')} /></p>}
     </div>
   )
 }

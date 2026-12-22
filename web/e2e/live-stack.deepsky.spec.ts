@@ -1,6 +1,7 @@
 import { expect, Page, test } from '@playwright/test'
 import { resetSimulators, stopCapture } from './reset'
 import { overflowing } from './overflow'
+import { showPanel } from './panel-menu'
 
 // The live stack (EAA, slices S2 and S3): Start in the Monitor's Live stack card, the Live view switches to the stack with chips on it, Stretch and Colour,
 // Stack / Last frame, Snapshot, Reset stack with Undo, Stop. On the simulated star field (Sim scene 4); a phone reads, an iPad has the same card.
@@ -31,6 +32,8 @@ test.afterEach(async ({ page }) => {
 async function open(page: Page, w: number, h: number) {
   await page.setViewportSize({ width: w, height: h })
   await page.goto('/#/monitor')
+  // the Monitor's column holds the Run state, Guiding and Image history (cohesion K3): the Live stack is shown from the menu until the map starts it
+  await showPanel(page, 'live_stack', 'run_state')
 }
 
 test('Start stacks the frames, the Live view shows the stack, and the display choices, Snapshot, Reset, Undo and Stop work', async ({ page }, info) => {

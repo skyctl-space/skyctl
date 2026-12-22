@@ -21,6 +21,18 @@ const usePicked = () => useSyncExternalStore((f) => { listeners.add(f); return (
 const size = (b: number) => (b >= 1e9 ? gb(b) : b >= 1e6 ? t('deepsky.review.mb', { value: (b / 1e6).toFixed(1) }) : t('deepsky.review.kb', { value: Math.max(b > 0 ? 1 : 0, Math.round(b / 1e3)) }))
 const parent = (p: string) => p.split('/').slice(0, -1).join('/')
 
+/** The drive line (cohesion design 10-review): where the recordings go and what is free, with a link to Settings > Storage. Storage's own card is out of the default Review (a strip needs a live summary). */
+function DriveLine({ phone }: { phone: boolean }) {
+  const { data } = useStorage()
+  const cur = data?.current
+  return (
+    <p className="hint-text" data-testid="ds-drive-line">
+      {cur ? (cur.available ? t('deepsky.review.free_on', { label: cur.label, free: gb(cur.free) }) : t('deepsky.review.unavailable', { label: cur.label })) : null}
+      {!phone && <>{cur ? ' ' : ''}<button type="button" className="linklike" data-testid="ds-drive-settings" onClick={() => openSettings('storage')}>{t('deepsky.review.storage_settings')}</button></>}
+    </p>
+  )
+}
+
 function Library({ c }: { c: PanelCtx }) {
   const [cwd, setCwd] = useState('')
   const [q, setQ] = useState('')
@@ -65,6 +77,7 @@ function Library({ c }: { c: PanelCtx }) {
         ))}
       </ul>
       {shown.length > 200 && <p className="hint-text">{t('deepsky.review.more', { count: shown.length - 200 })}</p>}
+      <DriveLine phone={!!c.phone} />
       {manage && <FileManagerScreen status={c.status} onClose={() => setManage(false)} />}
     </>
   )

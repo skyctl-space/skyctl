@@ -1,6 +1,7 @@
 import { expect, Page, test } from '@playwright/test'
 import { resetSimulators } from './reset'
 import { overflowing } from './overflow'
+import { showPanel } from './panel-menu'
 
 // The Journal, Mount commands, Audit log and Diagnostics panels of the Deep sky screen, on the simulators.
 test.beforeEach(async ({ page }) => {
@@ -21,10 +22,10 @@ test('the logs workspace shows what happened, the security log and the diagnosti
   await page.goto('/#/logs')
   await expect(panel(page, 'journal').getByTestId('ds-journal').locator('li').first()).toBeVisible()
   await expect(panel(page, 'mount_log')).toContainText('commands')
-  await page.getByTestId('pc-ds.audit').click()
+  await showPanel(page, 'audit', 'mount_log')
   await panel(page, 'audit').getByText('Security log').click()
   await expect(panel(page, 'audit').getByTestId('audit-list').or(panel(page, 'audit').getByRole('note'))).toBeAttached()
-  await page.getByTestId('pc-ds.diagnostics').click()
+  await showPanel(page, 'diagnostics', 'mount_log')
   // either the file can be made (after the question) or the box says why not
   const d = panel(page, 'diagnostics')
   const make = d.getByRole('button', { name: 'Make the diagnostic file' })

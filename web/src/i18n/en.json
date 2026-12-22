@@ -5867,6 +5867,7 @@
   "syncpanel.the_planet_s_position_is": " The planet's position is good to a few arcminutes, so this is a rough correction.",
   "syncpanel.the_sun": "the Sun",
   "syncpanel.this_tells_the_mount_that": "This tells the mount that where it points now is where {name} is",
+  "term.about_card": "About this card",
   "term.camera": "camera",
   "term.camera.the": "the camera",
   "term.dark": "dark",

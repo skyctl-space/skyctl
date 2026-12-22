@@ -56,7 +56,7 @@ test('each workspace has its panels, and a placeholder says what will be there',
   for (const [ws, ids] of Object.entries({
     plan: ['framing'], frame: ['framing', 'mount', 'rotator'],
     sequence: ['sequence_tree', 'inspector', 'run_state'], monitor: ['live_view', 'run_state', 'guiding', 'image_history'],
-    review: ['library', 'viewer', 'storage'], equipment: ['devices', 'device_inspector'], logs: ['journal', 'mount_log', 'audit'],
+    review: ['library', 'viewer'], equipment: ['devices', 'device_inspector'], logs: ['journal', 'mount_log'],
   })) {
     await page.getByTestId(`ds-nav-${ws}`).click()
     // the column starts hidden where the map panel would be under 880 px (the width rule): open it to see its panels
@@ -64,6 +64,10 @@ test('each workspace has its panels, and a placeholder says what will be there',
     for (const id of ids) await expect(panel(page, id), `${ws} ${id}`).toBeVisible()
     // Tonight is the night strip of the Plan tab, not a card of the column (S7b): hidden by default
     if (ws === 'plan') await expect(panel(page, 'tonight')).toHaveCount(0)
+    // a strip needs a live summary (cohesion K3): Storage, the Audit log and Diagnostics have none, so they are shown from a card's menu, not placed; Live stack waits for the map's entry
+    if (ws === 'review') await expect(panel(page, 'storage')).toHaveCount(0)
+    if (ws === 'logs') for (const id of ['audit', 'diagnostics']) await expect(panel(page, id)).toHaveCount(0)
+    if (ws === 'monitor') await expect(panel(page, 'live_stack')).toHaveCount(0)
   }
   // a panel that is registered and not built is never drawn, on any workspace (it is still in the kit)
   for (const ws of ['plan', 'frame', 'sequence', 'monitor', 'review', 'equipment', 'logs']) {

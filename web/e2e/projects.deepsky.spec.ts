@@ -25,13 +25,14 @@ test.afterEach(async ({ page }, info) => {
   await page.request.put('/api/box', { data: { mode: 'solar' } })
 })
 
-/** Projects is a card of the column: the column is opened with its button where the width rule hides it, and the card is expanded. */
+/** Projects is a card of the column: the column is opened with its button where the width rule hides it; the card is open in it. */
 const openProjects = async (page: Page) => {
   if (await panel(page).count() === 0) await page.getByTestId('ws-column').click()
+  await expect(panel(page)).toBeVisible()
+  // the card is open in the column (the only card of the Plan column, cohesion K3: no chevron on an open card); a folded one is opened
   const fold = panel(page).locator('button.pf-collapse')
-  await expect(fold).toBeVisible()
-  if ((await fold.getAttribute('aria-expanded')) === 'false') await fold.click()
-  await expect(fold).toHaveAttribute('aria-expanded', 'true')
+  if ((await fold.count()) && (await fold.getAttribute('aria-expanded')) === 'false') await fold.click()
+  await expect(panel(page)).not.toHaveClass(/strip/)
   return panel(page)
 }
 

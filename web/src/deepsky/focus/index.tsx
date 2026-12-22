@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { api } from '../../api'
 import { InlineConfirm } from '../../components/InlineConfirm'
 import { ErrorLine, useAction } from '../../components/ui'
-import { Term } from '../../components/Term'
+import { InfoTip, Term } from '../../components/Term'
 import { t, tr } from '../../i18n'
 import { FocuserPanel } from '../../components/FocuserPanel'
 import { StarSize } from '../../components/StarSize'
@@ -58,13 +58,13 @@ function FocusBody({ c }: { c: PanelCtx }) {
             <>
               <button type="button" data-testid="ds-focus-keep" disabled={noSetup || act.busy || !!f?.moving} aria-describedby={noSetup ? 'ds-focus-keep-why' : undefined} onClick={keep}>{t('deepsky.focus_keep')}</button>
               {noSetup && <p className="hint-text" id="ds-focus-keep-why" data-why="">{t('deepsky.focus_keep_why')}</p>}
-              <p className="hint-text">{t('deepsky.focus_keep_note')}</p>
+              <InfoTip title={t('deepsky.p_focus')} text={t('deepsky.focus_keep_note')} />
             </>
           )}
         </>
       )}
       <p className="ds-facts"><Term id="hfr" /></p>
-      <p className="hint-text">{t('deepsky.focus_note')}</p>
+      <p className="ds-facts"><InfoTip title={t('deepsky.p_focus')} text={t('deepsky.focus_note')} /></p>
       <ErrorLine error={act.err} />
     </div>
   )
