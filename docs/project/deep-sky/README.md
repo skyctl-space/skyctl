@@ -22,6 +22,7 @@ Read this before touching the deep-sky UI (`web/src/deepsky/`, `web/src/shell/`,
 | [panels.md](panels.md) | **The list**: every panel, its place, frame, release, status, missing backend |
 | [plan.md](plan.md) | Order of work, what can run in parallel, how status stays current |
 | [cohesion/README.md](cohesion/README.md) | The cohesion review of every page (2026-12-21, owner-approved) and its mockups: the run bar, the Night document, unbuilt panels not drawn; slices K1 to K9 |
+| [visual/README.md](visual/README.md) | The visual design approved 2026-12-22 (top bar, Monitor, Equipment as a drawing of the rig, the telescope drawing of [ADR 0091](../../adr/0091-a-user-made-telescope-drawing-is-validated-json-per-optical-setup.md), Logs, Review); wins where it differs from cohesion; its [build plan](visual/build-plan.md): slices in the order Monitor, top bar, Logs, Equipment, Review, and the server data each needs |
 
 ## What is agreed
 

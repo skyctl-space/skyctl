@@ -1,0 +1,105 @@
+{
+  "schema": "skyctl.drawing/2",
+  "name": "William Optics RedCat 71 (first generation)",
+  "type": "refractor",
+  "style": {
+    "accent": "red",
+    "shading": "soft"
+  },
+  "optical_tube": [
+    {
+      "part": "dew_shield",
+      "length_mm": 112,
+      "diameter_mm": 100,
+      "colour": "accent",
+      "finish": "anodised",
+      "details": [
+        "bevel",
+        "dew_strap"
+      ]
+    },
+    {
+      "part": "helical_focuser",
+      "length_mm": 44,
+      "diameter_mm": 98,
+      "colour": "accent",
+      "finish": "knurled",
+      "details": [
+        "gear_teeth"
+      ],
+      "label": "helical, 2GT gear"
+    },
+    {
+      "part": "tube",
+      "length_mm": 150,
+      "diameter_mm": 84,
+      "colour": "black",
+      "finish": "grooved"
+    },
+    {
+      "part": "field_flattener",
+      "length_mm": 58,
+      "diameter_mm": 96,
+      "colour": "accent",
+      "finish": "anodised",
+      "details": [
+        "bevel"
+      ],
+      "label": "rear lens group"
+    },
+    {
+      "part": "rotation_ring",
+      "length_mm": 16,
+      "diameter_mm": 92,
+      "colour": "black",
+      "finish": "matte",
+      "details": [
+        "engraved_scale"
+      ]
+    },
+    {
+      "part": "adapter",
+      "length_mm": 22,
+      "diameter_mm": 70,
+      "colour": "black",
+      "finish": "matte"
+    }
+  ],
+  "focus_motor": {
+    "at_mm": 134,
+    "side": "below",
+    "drive": "belt"
+  },
+  "mounting": {
+    "rings_at_mm": [
+      178,
+      246
+    ],
+    "ring_width_mm": 20,
+    "ring_style": "clamp",
+    "ring_colour": "black",
+    "handle": true,
+    "handle_colour": "accent",
+    "dovetail": {
+      "from_mm": 150,
+      "to_mm": 300,
+      "kind": "vixen",
+      "colour": "accent"
+    }
+  },
+  "guiding": {
+    "kind": "guide_scope",
+    "guide_scope": {
+      "aperture_mm": 32,
+      "length_mm": 150,
+      "on": "handle",
+      "colour": "white",
+      "accent": "gold",
+      "ring_colour": "accent"
+    }
+  },
+  "train": [
+    "filter_wheel",
+    "camera"
+  ]
+}

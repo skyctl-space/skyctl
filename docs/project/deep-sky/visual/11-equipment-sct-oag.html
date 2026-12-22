@@ -1,0 +1,431 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Equipment: C11 with OAG</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>/* SkyCtl deep sky: one design language (2026-12-21). Static mockups, not product code.
+   Tokens are the app's own: web/src/styles.css (:root, night theme), shell/shell.css (.ds density "fine"), the red theme of styles.css.
+   The EAA mockups (mockups-deepsky-eaa-2026-12-21) are the benchmark for the look. */
+:root{color-scheme:dark;
+  --bg:#0E0C0B;--surface:#181513;--raised:#242020;--line:#473f3b;--line-soft:#2b2624;
+  --fg:#fff;--muted:#cdc5c0;--faint:#a39a95;--accent:#F2652A;--accent-ink:#0E0C0B;
+  --ok:#62e38f;--bad:#ff7466;--warn:#ffd04d;--info:#5fd8ee;--danger:#c5221f;
+  --control-line:#6b7380;--disabled-fg:#9a918b;--track:#5b6370;--link:#9fd0ff;
+  --map-btn:rgba(8,6,6,.82);--shadow:0 10px 28px rgba(0,0,0,.6);
+  /* shell density "fine" (mouse); touch = 36 drawn / 44 hit, set on .touch */
+  --ctl:32px;--tb-h:44px;--sb-h:30px;--run-h:48px;--rail-w:72px;--gap:8px;--pad:12px;--radius:9px;--font:13px;
+  --c1:#e8894f;--c2:#5fd8ee;--c3:#b48cff; /* the three targets of the sample night: always these colours, always with their number */
+}
+.touch{--ctl:36px}
+body.red{--bg:#060000;--surface:#0e0000;--raised:#160000;--line:#5c0000;--line-soft:#2a0000;--fg:#ff0000;--muted:#e00000;--faint:#e00000;
+  --accent:#ff0000;--accent-ink:#060000;--ok:#ff0000;--warn:#ff0000;--bad:#ff0000;--info:#ff0000;--danger:#ff0000;--control-line:#c00000;
+  --disabled-fg:#c00000;--track:#c00000;--link:#ff0000;--map-btn:rgba(10,0,0,.85);--c1:#ff0000;--c2:#e00000;--c3:#c00000}
+body.red .pic::after,body.red .map::after,body.red .curve::after{content:"";position:absolute;inset:0;background:#ff0000;mix-blend-mode:multiply;pointer-events:none;z-index:9}
+body.red .pic svg,body.red .map svg{filter:grayscale(1)}
+body.red .qr{filter:grayscale(1) brightness(.6)}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:#050404;color:var(--fg);font:14px/1.38 system-ui,-apple-system,"Segoe UI",sans-serif;padding:18px 24px 40px}
+a{color:var(--accent)}
+code{font-size:12.5px;background:#1d1917;padding:0 4px;border-radius:4px}
+
+/* the page around the devices */
+.page-head{max-width:1300px;margin:0 0 14px}
+.page-head h1{font-size:20px;margin:0 0 4px}
+.page-head p{margin:3px 0;color:var(--muted);max-width:1150px}
+.nav{display:flex;gap:12px;flex-wrap:wrap;margin-top:8px;font-size:13px}
+.nav b{color:var(--fg)}
+.tools{display:flex;gap:16px;align-items:center;font-size:12.5px;color:var(--faint);margin-top:8px;flex-wrap:wrap}
+.tools label{display:inline-flex;gap:6px;align-items:center;cursor:pointer}
+.frames{display:flex;gap:26px;align-items:flex-start;flex-wrap:wrap;margin-top:12px}
+.cap{font-size:13px;color:var(--faint);margin:0 0 6px;max-width:1280px}
+.notes{max-width:1280px;margin-top:20px;color:var(--muted);font-size:13.5px}
+.notes h2{font-size:15px;color:var(--fg);margin:16px 0 6px}
+.notes ul{margin:4px 0;padding-left:20px}.notes li{margin:3px 0}
+.count{display:inline-block;border:1px solid var(--line);border-radius:6px;padding:0 6px;font-size:12px;color:var(--muted)}
+body.shownew .new{outline:2px dashed var(--accent);outline-offset:-2px}
+
+/* device frames: exact viewports */
+.dev{position:relative;overflow:hidden;background:var(--bg);border:1px solid #2c2725;border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,.7);display:grid;grid-template-rows:var(--tb-h) 1fr auto var(--sb-h)}
+.dev.laptop{width:1280px;height:800px}
+.dev.ipad{width:1024px;height:768px;border-radius:20px}
+.dev.ipadp{width:768px;height:1024px;border-radius:20px}
+.dev.phone{width:390px;height:844px;border-radius:38px;grid-template-rows:48px 1fr auto 26px 60px}
+.dev.screen{grid-template-rows:1fr;background:#000}
+
+/* top bar: mark, scope, link chip, bell, theme, help, gear. Nothing else. */
+.top{display:flex;align-items:center;gap:8px;padding:0 10px;border-bottom:1px solid var(--line-soft);font-size:13px;min-width:0}
+.logo{display:flex;align-items:center;gap:7px;font-weight:800;font-size:16px;white-space:nowrap}
+.logo i{width:18px;height:18px;border-radius:50%;background:radial-gradient(circle at 40% 40%,#ffb27a,var(--accent) 60%,#7a2a0a)}
+body.red .logo i{background:var(--accent)}
+.scope{border:1px solid var(--line);border-radius:8px;padding:2px 9px;font-size:11px;line-height:1.2;white-space:nowrap}
+.scope b{display:block;font-size:12.5px}
+.sp{flex:1}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ok);display:inline-block;margin-right:6px;vertical-align:1px}
+.ico{width:36px;height:36px;display:inline-grid;place-items:center;border-radius:8px;color:var(--muted)}
+.ico svg,.rail svg,.pbar svg{width:20px;height:20px}
+
+/* body: rail + workspace */
+.app{display:grid;grid-template-columns:var(--rail-w) 1fr;min-height:0;min-width:0}
+.rail{display:flex;flex-direction:column;gap:2px;padding:6px 2px;border-right:1px solid var(--line-soft);min-height:0}
+.rail a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:54px;color:var(--muted);text-decoration:none;font-size:11.5px;font-weight:600;border-radius:6px;position:relative}
+.rail a.on{color:var(--fg);background:var(--raised);box-shadow:inset 3px 0 var(--accent)}
+.rail a .pip{position:absolute;top:8px;right:14px;width:7px;height:7px;border-radius:50%;background:var(--warn)}
+.wsp{display:grid;grid-template-rows:auto 1fr;min-height:0;min-width:0}
+.tbar{display:flex;align-items:center;gap:8px;padding:6px 8px 0;min-width:0;white-space:nowrap}
+.tbar .quiet{color:var(--faint);font-size:12.5px}
+.ws{display:grid;grid-template-columns:1fr 372px;gap:var(--gap);padding:var(--gap);min-height:0;min-width:0}
+.ws.wide-right{grid-template-columns:1fr 400px}
+.ws.one{grid-template-columns:1fr}
+.col{display:flex;flex-direction:column;gap:var(--gap);min-height:0;min-width:0;overflow:hidden}
+
+/* status bar: the run sentence, free space, clock, box and version. One line. */
+.stat{display:flex;align-items:center;gap:16px;padding:0 12px;border-top:1px solid var(--line-soft);font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden}
+.stat .ok{color:var(--ok)}.stat .warn{color:var(--warn)}
+
+/* the run bar: the ONE place for Start, Pause, Skip, Stop motion (new) */
+.runbar{display:flex;align-items:center;gap:10px;height:var(--run-h);padding:0 10px;border-top:1px solid var(--line-soft);background:var(--surface);min-width:0;white-space:nowrap}
+.runbar .what{display:flex;flex-direction:column;line-height:1.2;min-width:0;overflow:hidden}
+.runbar .what b{font-size:13.5px;overflow:hidden;text-overflow:ellipsis}
+.runbar .what span{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis}
+.runbar .bar{flex:1;min-width:60px;max-width:280px}
+
+/* buttons: one primary per region; plain; ghost; Stop motion; greyed = dashed with its reason */
+button,.btn{font:inherit;font-size:13.5px;color:var(--fg);background:var(--raised);border:1px solid var(--control-line);border-radius:8px;min-height:var(--ctl);padding:0 12px;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.pri{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:700}
+.ghost{background:transparent;border-color:var(--line)}
+.link{background:none;border:0;color:var(--link);padding:0 4px;text-decoration:underline}
+.stopm{border-color:#a8433a;color:#ffb3aa;font-weight:700}
+body.red .stopm{color:var(--fg);border-color:var(--fg)}
+button[disabled]{border-style:dashed;color:var(--disabled-fg);background:transparent;cursor:default}
+.icon-btn{width:var(--ctl);padding:0;color:var(--muted);background:transparent;border-color:transparent}
+.btnrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.btnrow.fill>button{flex:1}
+.why{font-size:12px;color:var(--faint)}
+.seg{display:inline-flex;border:1px solid var(--control-line);border-radius:8px;overflow:hidden}
+.seg button{border:0;border-radius:0;background:transparent;min-height:calc(var(--ctl) - 2px);padding:0 11px;font-size:13px}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button.on{background:var(--accent);color:var(--accent-ink);font-weight:700}
+.sw{display:flex;align-items:center;gap:10px;min-height:var(--ctl);font-size:13px}
+.sw .tr{width:38px;height:22px;border-radius:11px;background:#3a3331;position:relative;flex:none;border:1px solid var(--line)}
+.sw .tr::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#bbb}
+.sw.on .tr{background:var(--accent);border-color:var(--accent)}.sw.on .tr::after{left:18px;background:#fff}
+.field{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--faint);min-width:0}
+.inp{font:inherit;font-size:13.5px;color:var(--fg);background:var(--bg);border:1px solid var(--control-line);border-radius:7px;min-height:var(--ctl);padding:0 9px;display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden}
+.inp.sel::after{content:"\25BE";margin-left:auto;color:var(--faint)}
+.inp.search{border-radius:9px;min-height:40px;background:var(--map-btn)}
+
+/* cards (a panel's body; the frame draws title, badge and one menu) */
+.card{background:var(--surface);border:1px solid var(--line-soft);border-radius:var(--radius);display:flex;flex-direction:column;min-height:0;min-width:0}
+.card>header{display:flex;align-items:center;gap:8px;height:36px;padding:0 4px 0 12px;flex:none}
+.card>header h3{font-size:13.5px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card>header .menu{width:32px;height:32px;display:grid;place-items:center;color:var(--faint);border-radius:6px;font-size:16px}
+.card .bd{padding:2px 12px 12px;min-height:0;display:flex;flex-direction:column;gap:10px}
+.card.grow{flex:1}
+.card.strip>header{height:40px}
+.card .scroll{overflow:auto;min-height:0}
+.badge{font-size:11px;font-weight:700;letter-spacing:.04em;border:1px solid var(--line);color:var(--muted);border-radius:99px;padding:1px 8px;white-space:nowrap;text-transform:uppercase}
+.badge.ok{border-color:#2f6a43;color:var(--ok)}.badge.run{border-color:var(--accent);color:var(--accent)}.badge.warn{border-color:#7a6220;color:var(--warn)}.badge.bad{border-color:#7a2a24;color:var(--bad)}
+body.red .badge{border-color:var(--line)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;font-size:13px;margin:0}
+.kv dt{color:var(--faint)}.kv dd{margin:0}
+.big{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.big b{font-size:24px;line-height:1.1}.big span{color:var(--muted)}
+.sep{height:1px;background:var(--line-soft);flex:none}
+.prog{height:5px;border-radius:3px;background:#3a3331;overflow:hidden;flex:none}
+.prog i{display:block;height:100%;background:var(--accent)}
+.prog.ok i{background:var(--ok)}
+.info{width:18px;height:18px;border-radius:50%;border:1px solid var(--faint);color:var(--faint);display:inline-grid;place-items:center;font-size:11px;font-style:italic;font-weight:700;font-family:Georgia,serif;flex:none}
+
+/* rows: a list item, 44 px, number, name, meta, a menu */
+.row{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 10px;border:1px solid var(--line-soft);border-radius:8px;background:var(--surface);min-width:0}
+.row.sel{border-color:var(--accent);background:#211814}
+body.red .row.sel{background:var(--raised)}
+.row .nm{flex:1;min-width:0;overflow:hidden}
+.row .nm b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .nm span{font-size:12px;color:var(--faint);white-space:nowrap}
+.num{width:22px;height:22px;border-radius:50%;display:inline-grid;place-items:center;font-size:12px;font-weight:800;color:#0e0c0b;flex:none}
+.n1{background:var(--c1)}.n2{background:var(--c2)}.n3{background:var(--c3)}
+.warnline{display:flex;gap:6px;align-items:flex-start;font-size:12.5px;color:var(--warn)}
+.warnline::before{content:"\25B2";font-size:10px;line-height:18px}
+.okline{font-size:12.5px;color:var(--ok)}
+
+/* target card in the night document */
+.tgt{border:1px solid var(--line-soft);border-radius:10px;background:var(--surface);padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.tgt.sel{border-color:var(--accent)}
+.tgt .hd{display:flex;align-items:center;gap:10px}
+.tgt .hd b{font-size:14.5px}
+.tgt .hd .when{margin-left:auto;font-size:12.5px;color:var(--muted);white-space:nowrap}
+.blk{display:grid;grid-template-columns:54px 1fr 70px 120px;gap:10px;align-items:center;font-size:13px;padding-left:32px}
+.blk .f{font-weight:700}.blk .n{color:var(--muted);text-align:right}
+.step{display:flex;align-items:center;gap:10px;min-height:40px;padding:0 12px;border:1px dashed var(--line);border-radius:10px;font-size:13px;color:var(--muted)}
+.step b{color:var(--fg);min-width:64px}
+
+/* the night strip (Tonight): one component, drawn in Plan, Sequence, Monitor, phone */
+.night{position:relative;height:58px;border-radius:8px;background:linear-gradient(90deg,#2b2a3c 0,#0b0b17 7%,#05050c 50%,#0b0b17 93%,#2b2a3c 100%);border:1px solid var(--line-soft);overflow:hidden;flex:none}
+body.red .night{background:var(--bg)}
+.night .bars{position:absolute;left:0;right:0;top:12px;height:16px}
+.night .bars i{position:absolute;top:0;height:16px;border-radius:4px;font-style:normal;font-size:11px;font-weight:800;color:#0e0c0b;padding-left:5px;line-height:16px;overflow:hidden;white-space:nowrap}
+.night .now{position:absolute;top:0;bottom:0;width:2px;background:#fff}
+body.red .night .now{background:var(--fg)}
+.night .flip{position:absolute;top:6px;height:28px;border-left:2px dotted var(--warn)}
+.night .lab{position:absolute;bottom:3px;font-size:10.5px;color:var(--faint)}
+.night .moon{position:absolute;left:0;right:0;bottom:16px;height:3px}
+
+/* the picture and the map: never resized; everything over them is a chip */
+.pic,.map{position:relative;flex:1;min-height:0;overflow:hidden;background:#000;border-radius:0 0 var(--radius) var(--radius)}
+.map{background:#05060d}
+.pic>svg,.map>svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.ov{position:absolute;display:flex;gap:6px;flex-wrap:wrap;align-items:center;z-index:2}
+.chip{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:0 11px;border-radius:99px;background:var(--map-btn);border:1px solid var(--line);font-size:12.5px;color:var(--fg);white-space:nowrap}
+.chip.acc{border-color:var(--accent)}.chip.warn{color:var(--warn)}.chip.ok{color:var(--ok)}
+.mapbtn{width:40px;height:40px;border-radius:9px;background:var(--map-btn);border:1px solid var(--line);display:grid;place-items:center;font-size:18px;color:var(--fg)}
+.tbbar{position:absolute;left:10px;right:58px;bottom:10px;display:flex;align-items:center;gap:10px;min-height:38px;background:var(--map-btn);border:1px solid var(--line);border-radius:10px;padding:0 12px;font-size:12.5px;z-index:2}
+.tbbar .tr{flex:1;height:4px;border-radius:2px;background:var(--track);position:relative}
+.tbbar .tr::after{content:"";position:absolute;left:40%;top:-7px;width:18px;height:18px;border-radius:50%;background:#fff;border:3px solid var(--accent)}
+
+/* the map component's own rail (ADR 0084): tabs Target, Plan, Frame */
+.mapc{display:grid;grid-template-columns:1fr 344px;min-height:0;flex:1}
+.mrail{border-left:1px solid var(--line-soft);display:flex;flex-direction:column;min-height:0;background:var(--surface)}
+.tabs{display:flex;gap:2px;padding:6px 8px 0;border-bottom:1px solid var(--line-soft);flex:none}
+.tabs a{flex:1;text-align:center;padding:8px 4px 9px;font-size:13.5px;color:var(--muted);text-decoration:none;font-weight:600;border-bottom:2px solid transparent}
+.tabs a.on{color:var(--fg);border-color:var(--accent)}
+.tabs a small{color:var(--faint);font-weight:500}
+.mrail .bd{padding:10px 12px;display:flex;flex-direction:column;gap:10px;overflow:hidden;min-height:0}
+.curve{position:relative;height:84px;border-radius:7px;background:#0b0a12;border:1px solid var(--line-soft);overflow:hidden;flex:none}
+.curve svg{position:absolute;inset:0;width:100%;height:100%}
+
+/* sheet inside a panel (below 880 px) and task sheets (480 px) */
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--surface);border-top:1px solid var(--line);border-radius:14px 14px 0 0;box-shadow:0 -12px 30px rgba(0,0,0,.55);display:flex;flex-direction:column;z-index:5}
+.sheet .grab{width:40px;height:5px;border-radius:3px;background:var(--line);margin:7px auto 2px;flex:none}
+.task{position:absolute;top:0;right:0;bottom:0;width:480px;background:var(--surface);border-left:1px solid var(--line);box-shadow:var(--shadow);display:flex;flex-direction:column;z-index:6}
+.task header{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line-soft)}
+.task header h3{margin:0;font-size:15px;flex:1}
+.steps{display:flex;gap:6px;padding:10px 12px 0}
+.steps i{flex:1;height:4px;border-radius:2px;background:#3a3331}.steps i.on{background:var(--accent)}.steps i.done{background:var(--ok)}
+.pop{position:absolute;z-index:7;background:#1d1917;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+body.red .pop{background:var(--surface)}
+.pop h4{margin:0;font-size:14px}
+.ack{display:flex;align-items:center;gap:10px;color:var(--fg)}
+details.adv{border-top:1px solid var(--line-soft);padding-top:8px}
+details.adv summary{cursor:pointer;font-weight:600;font-size:13px;list-style:none;display:flex;align-items:center;gap:8px;min-height:32px}
+details.adv summary::before{content:"\25B8";color:var(--faint)}
+details.adv[open] summary::before{content:"\25BE"}
+details.adv summary span{font-weight:400;color:var(--faint);font-size:12px;margin-left:auto;text-align:right}
+.tbl{width:100%;border-collapse:collapse;font-size:13px}
+.tbl th{font-weight:600;color:var(--faint);font-size:11.5px;text-align:left;padding:3px 4px;border-bottom:1px solid var(--line-soft)}
+.tbl td{padding:3px 4px;border-bottom:1px solid var(--line-soft);white-space:nowrap}
+.tbl td .inp{min-height:30px;font-size:13px}
+
+/* phone */
+.pbar{display:grid;grid-template-columns:repeat(6,1fr);border-top:1px solid var(--line-soft)}
+.pbar a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:10.5px;color:var(--muted);text-decoration:none}
+.pbar a.on{color:var(--accent)}
+.pscreen{padding:8px;display:flex;flex-direction:column;gap:8px;min-height:0;overflow:hidden}
+.phone .stat{font-size:11px;padding:0 10px}
+
+/* the language sheet */
+.sheetgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:16px;max-width:1300px}
+.spec{background:var(--bg);border:1px solid var(--line-soft);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.spec h2{font-size:14px;margin:0}
+.spec p{margin:0;font-size:12.5px;color:var(--muted)}
+.sw8{display:inline-grid;grid-template-columns:28px auto;gap:8px;align-items:center;font-size:12px}
+.sw8 i{width:28px;height:20px;border-radius:5px;border:1px solid var(--line)}
+.map-index{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;max-width:1300px}
+.map-index a.cardlink{display:block;background:var(--surface);border:1px solid var(--line-soft);border-radius:12px;padding:12px 14px;text-decoration:none;color:var(--fg)}
+.map-index a.cardlink:hover{border-color:var(--accent)}
+.map-index a.cardlink b{display:block;font-size:15px}
+.map-index a.cardlink span{display:block;font-size:12.5px;color:var(--muted);margin-top:4px}
+
+
+/* ---- 2026-12-22 extensions to the approved language ---- */
+:root{--draw-line:#9a8f89;--draw-fill:#1c1816;--draw-detail:#5d5450;
+  --fL:#ece6e0;--fR:#ff6b5e;--fG:#62e38f;--fB:#6aa2ff;--fHa:#ff5277;--fO:#3fd3c6;--fS:#ffab4a}
+body.red{--draw-line:#c00000;--draw-fill:#0e0000;--draw-detail:#5c0000;
+  --fL:#ff0000;--fR:#ff0000;--fG:#ff0000;--fB:#ff0000;--fHa:#ff0000;--fO:#e00000;--fS:#c00000}
+body{padding:0;font-variant-numeric:tabular-nums}
+::selection{background:var(--accent);color:var(--accent-ink)}
+.dev.ipadl{width:1180px;height:820px;border-radius:0;border:0;box-shadow:none}
+.below{padding:22px 28px 60px;max-width:1180px}
+.below h1{font-size:20px;margin:0 0 6px}.below h2{font-size:15px;margin:18px 0 6px}
+.below p,.below li{color:var(--muted);font-size:13.5px;max-width:980px}
+.below .nav{margin:8px 0 10px}
+.below table{border-collapse:collapse;font-size:13px;margin:6px 0}
+.below td,.below th{border-bottom:1px solid var(--line-soft);padding:5px 10px;text-align:left;vertical-align:top;color:var(--muted)}
+.below th{color:var(--fg)}
+.ico svg{width:20px;height:20px}
+svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+svg.i.s{width:15px;height:15px}svg.i.l{width:26px;height:26px}
+.badge{display:inline-flex;align-items:center;gap:4px}
+.badge svg.i{width:11px;height:11px;stroke-width:2.6}
+.badge.need{border-color:#7a6220;color:var(--warn)}
+.badge.off{border-style:dashed}
+
+/* top bar, proposed: mark, rig, the night clock, then help, theme, gear (trouble only otherwise) */
+.top2{display:flex;align-items:center;gap:10px;padding:0 10px;border-bottom:1px solid var(--line-soft);font-size:13px;min-width:0;height:44px;background:var(--bg)}
+.rig{display:flex;flex-direction:column;line-height:1.15;padding:3px 10px;border-radius:8px;border:1px solid transparent}
+.rig b{font-size:13.5px}.rig span{font-size:11px;color:var(--faint)}
+.rig.multi{border-color:var(--line)}
+.top2{position:relative}.top2 .grow{flex:1}
+.clock{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:10px;font-size:12px;color:var(--muted);white-space:nowrap}
+.clock b{font-size:15px;color:var(--fg);letter-spacing:.01em}
+.nb{position:relative;width:150px;height:12px;border-radius:6px;overflow:hidden;border:1px solid var(--line-soft)}
+.nb .sky{position:absolute;inset:0}
+.nb .now{position:absolute;top:-1px;bottom:-1px;width:2px;background:var(--fg)}
+.trouble{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:0 10px;border-radius:99px;border:1px solid #7a2a24;color:var(--bad);font-size:12.5px;white-space:nowrap}
+.trouble.w{border-color:#7a6220;color:var(--warn)}
+.trouble.q{border-color:var(--line);color:var(--muted)}
+
+/* the rig drawing with callouts */
+.rigwrap{position:relative;flex:1;min-height:0}
+.rigwrap>svg{position:absolute;inset:0;width:100%;height:100%}
+.dl{fill:var(--draw-fill);stroke:var(--draw-line);stroke-width:1.15;vector-effect:non-scaling-stroke}
+.dd{fill:none;stroke:var(--draw-detail);stroke-width:1;vector-effect:non-scaling-stroke}
+.dl.sel{stroke:var(--accent);stroke-width:1.8}
+.dl.ghost{fill:none;stroke-dasharray:4 3;stroke:var(--faint)}
+.dl.glass{fill:#141b22}
+body.red .dl.glass{fill:var(--draw-fill)}
+.cl{fill:none;stroke:#6f6661;stroke-width:1;vector-effect:non-scaling-stroke}
+.cl.sel{stroke:var(--accent)}
+.ca{fill:var(--bg);stroke:#8a807a;stroke-width:1.2}
+.ca.sel{stroke:var(--accent);fill:var(--accent)}
+.axis{stroke:var(--draw-detail);stroke-width:.8;stroke-dasharray:10 4 2 4;fill:none;vector-effect:non-scaling-stroke}
+.co{position:absolute;width:168px;height:66px;overflow:hidden;background:var(--surface);border:1px solid var(--line);border-radius:9px;padding:6px 9px 7px;font-size:12px;display:flex;flex-direction:column;gap:3px;cursor:pointer}
+.co.sel{border-color:var(--accent);background:#211814}
+body.red .co.sel{background:var(--raised)}
+.co.ghost{border-style:dashed;background:transparent}
+.co .t{display:flex;align-items:center;gap:6px;font-weight:700;font-size:12.5px;white-space:nowrap}
+.co .m{white-space:nowrap;overflow:hidden}
+.co .t .badge{margin-left:auto;font-size:9.5px;padding:0 6px}
+.co .s{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.co .m{display:flex;align-items:center;gap:7px;color:var(--faint);font-size:11.5px}
+.dimtag{position:absolute;font-size:10.5px;color:var(--faint);letter-spacing:.02em}
+
+/* tasks */
+.tasks{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tile .btnrow{flex-wrap:nowrap}
+.tile{display:grid;grid-template-columns:48px 1fr;gap:10px;align-items:start;border:1px solid var(--line-soft);border-radius:9px;padding:8px 10px;background:var(--bg)}
+.tile .pv{width:48px;height:48px;overflow:hidden;border-radius:7px;background:#0b0a09;border:1px solid var(--line-soft);display:grid;place-items:center}
+.tile .tt{display:flex;flex-direction:column;gap:3px;min-width:0}
+.tile .tt b{font-size:13px;display:flex;gap:6px;align-items:center;white-space:nowrap}
+.tile .tt b .badge{margin-left:auto}
+.tile .tt span{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile button{margin-top:4px;align-self:flex-start;min-height:32px}
+
+/* meters */
+.meter-row{display:flex;align-items:center;gap:12px}
+.fbar{display:grid;grid-template-columns:34px 1fr 92px;gap:8px;align-items:center;font-size:12.5px}
+.fbar .tr{height:10px;border-radius:5px;background:#2a2421;overflow:hidden;position:relative}
+.fbar .tr i{position:absolute;top:0;bottom:0;left:0;border-radius:5px}
+.fbar .tr i.plan{background:repeating-linear-gradient(135deg,transparent 0 3px,rgba(255,255,255,.14) 3px 6px)}
+.fbar .n{text-align:right;color:var(--muted)}
+.fl{display:inline-grid;place-items:center;min-width:28px;height:20px;padding:0 4px;border-radius:5px;font-size:11px;font-weight:800;color:#0e0c0b}
+body.red .fl{color:var(--accent-ink)}
+.space{height:10px;border-radius:5px;background:#2a2421;position:relative;overflow:hidden}
+.space i{position:absolute;top:0;bottom:0;left:0}
+.plot{position:relative;border-radius:7px;background:var(--plot-bg,#080606);border:1px solid var(--line-soft);overflow:hidden;flex:none}
+.plot svg{position:absolute;inset:0;width:100%;height:100%}
+.legend{display:flex;gap:12px;font-size:11.5px;color:var(--faint);flex-wrap:wrap}
+.legend i{display:inline-block;width:14px;height:0;border-top:2px solid;vertical-align:3px;margin-right:4px}
+.legend i.d{border-top-style:dashed}
+
+/* filmstrip under the picture */
+.film{display:flex;gap:6px;padding:8px 10px;border-top:1px solid var(--line-soft);align-items:flex-end;flex:none;overflow:hidden}
+.film .fr{display:flex;flex-direction:column;gap:3px;align-items:center;font-size:10.5px;color:var(--faint)}
+.film .fr .th{width:58px;height:40px;border-radius:4px;overflow:hidden;border:1px solid var(--line-soft);position:relative;background:#000}
+.film .fr .th svg{position:absolute;inset:0;width:100%;height:100%}
+.film .fr .q{width:58px;height:4px;border-radius:2px;background:var(--ok)}
+.film .fr.out .q{background:var(--warn)}
+.film .fr.out .th{border-color:#7a6220}
+.film .fr.now .th{border-color:var(--accent)}
+.film .lab{font-size:11.5px;color:var(--faint);writing-mode:vertical-rl;transform:rotate(180deg);align-self:center}
+
+/* logs timeline */
+.tl{position:relative}
+.lane{display:grid;grid-template-columns:86px 1fr;align-items:center;height:30px;border-bottom:1px solid var(--line-soft)}
+.lane>span{font-size:12px;color:var(--faint);display:flex;gap:6px;align-items:center}
+.lane .lt{position:relative;height:100%}
+.lane .lt svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.tax{display:grid;grid-template-columns:86px 1fr;height:20px}
+.tax .lt{position:relative;font-size:10.5px;color:var(--faint)}
+.tax .lt b{position:absolute;font-weight:500;transform:translateX(-50%)}
+.story{display:flex;flex-direction:column;gap:2px;overflow:hidden}
+.st{display:grid;grid-template-columns:44px 22px 1fr auto;gap:8px;align-items:center;min-height:36px;padding:3px 8px;border-radius:7px;font-size:13px}
+.st time{color:var(--faint);font-size:12px}
+.st.sel{background:#211814;outline:1px solid var(--accent)}
+body.red .st.sel{background:var(--raised)}
+.st.ch{color:var(--faint);font-size:11.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;min-height:24px;grid-template-columns:44px 1fr}
+.st .w{color:var(--warn)}
+
+/* pictures */
+.picbox{position:relative;overflow:hidden;background:#000;border-radius:8px}
+.picbox>svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+body.red .picbox::after{content:"";position:absolute;inset:0;background:#ff0000;mix-blend-mode:multiply;pointer-events:none;z-index:3}
+.stale{position:absolute;inset:0;background:rgba(0,0,0,.45);z-index:2}
+
+/* compare page */
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:10px 0 6px}
+.cmp figure{margin:0}.cmp img{width:100%;border:1px solid var(--line-soft);border-radius:8px;display:block}
+.cmp figcaption{font-size:12.5px;color:var(--faint);margin-top:5px}
+.lost{columns:2;column-gap:28px}
+.lost li{break-inside:avoid;margin:0 0 6px}
+
+/* board pages (language, top bar) at 1180 wide */
+.board{width:1180px;min-height:820px;background:var(--bg);padding:18px 22px;display:flex;flex-direction:column;gap:14px}
+.board h1{font-size:19px;margin:0}
+.board .sub{color:var(--muted);font-size:13px;margin:0}
+.bgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.bgrid.two{grid-template-columns:1fr 1fr}
+.spec{background:var(--surface)}
+.icons{display:grid;grid-template-columns:repeat(6,1fr);gap:8px 6px}
+.icons div{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:10.5px;color:var(--faint);text-align:center}
+.icons svg.i{width:24px;height:24px;color:var(--fg)}
+.tbdemo{border:1px solid var(--line-soft);border-radius:9px;overflow:hidden;position:relative}
+.tbdemo .lab{font-size:12px;color:var(--faint);padding:6px 10px;border-top:1px solid var(--line-soft);background:var(--surface)}
+.pop2{position:absolute;z-index:7;background:#1d1917;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:8px;display:flex;flex-direction:column;gap:4px;font-size:13px}
+body.red .pop2{background:var(--surface)}
+.toggle-red{position:fixed;right:14px;bottom:14px;z-index:50}
+body.red .tile .pv,body.red .fbar .tr,body.red .space,body.red .plot{background:var(--bg)}body.red .prog,body.red .steps i{background:var(--line-soft)}
+/* red theme: every picture and painted band goes through the same strict-red filter */
+body.red .film .th,body.red .nb,body.red .tl{isolation:isolate}
+body.red .film .th svg,body.red .nb .sky,body.red .tl svg{filter:grayscale(1)}
+body.red .film .th::after,body.red .nb::after,body.red .tl::after{content:"";position:absolute;inset:0;background:#ff0000;mix-blend-mode:multiply;pointer-events:none;z-index:3}
+body.red .cl{stroke:var(--line)}body.red .ca{stroke:var(--draw-line)}body.red .co.sel{border-width:2px}
+body.red .film .fr.out .q{background:transparent;border:1px dashed var(--fg);height:5px}
+body.red .film .fr.out .th{border-style:dashed}
+
+:root{--pal-black:#1b1b1e;--pal-white:#d8d5cf;--pal-grey:#6e7075;--pal-silver:#a7abb1;--pal-red:#c8381f;--pal-orange:#de6a2c;
+  --pal-gold:#b8923e;--pal-blue:#2d5591;--pal-green:#2f7a4f;--pal-carbon:#232325;--hl:#ffffff;--edge:rgba(0,0,0,.55);--etch:rgba(255,255,255,.16)}
+body.red{--pal-black:#0a0000;--pal-white:#2e0000;--pal-grey:#1c0000;--pal-silver:#260000;--pal-red:#9a0000;--pal-orange:#9a0000;
+  --pal-gold:#3c0000;--pal-blue:#140000;--pal-green:#140000;--pal-carbon:#0c0000;--hl:#ff0000;--edge:#ff0000;--etch:rgba(255,0,0,.35)}
+.lk-edge{fill:none;stroke:var(--edge);stroke-width:1;vector-effect:non-scaling-stroke}
+body.red .lk-edge{stroke-width:.8;stroke-opacity:.7}
+.dl.lk-black{fill:var(--pal-black);stroke:var(--edge)}.dl.lk-white{fill:var(--pal-white);stroke:var(--edge)}.dl.lk-grey{fill:var(--pal-grey);stroke:var(--edge)}.dl.lk-silver{fill:var(--pal-silver);stroke:var(--edge)}.dl.lk-red{fill:var(--pal-red);stroke:var(--edge)}.dl.lk-orange{fill:var(--pal-orange);stroke:var(--edge)}.dl.lk-gold{fill:var(--pal-gold);stroke:var(--edge)}.dl.lk-blue{fill:var(--pal-blue);stroke:var(--edge)}.dl.lk-green{fill:var(--pal-green);stroke:var(--edge)}.dl.lk-carbon{fill:var(--pal-carbon);stroke:var(--edge)}
+.dl.lkfill{fill:var(--pal-black);stroke:var(--edge)}.dl.lkacc{fill:var(--pal-red);stroke:var(--edge)}
+.lk-sel{fill:none;stroke:var(--accent);stroke-width:2.2;vector-effect:non-scaling-stroke}
+</style></head><body>
+<div class="dev ipadl touch"><header class="top2">
+<span class="logo"><i></i>SkyCtl</span>
+<span class="rig " title="This rig: its optical setup and camera"><b style="display:flex;align-items:center;gap:4px">C11</b><span>ASI2600MM · AM5 · OAG</span></span>
+<span class="clock"><b>21:02</b><span class="nb" title="Tonight 16:00 to 07:00"><span class="sky" style="background:linear-gradient(90deg,#5b4a63 0,#3a3350 8.7%,#15142a 14.7%,#05050c 19.1%,#05050c 96.8%,#15142a 99.3%,#3a3350 100%)"></span><span class="now" style="left:33.5%"></span></span><span>Dark 18:52 – 06:31 · Moon 97 %</span></span><span class="grow"></span>
+
+<span class="ico" title="Help"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7"/><circle cx="12" cy="17" r=".6"/></svg></span><span class="ico" title="Theme"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4v16a8 8 0 0 0 0-16z" fill="currentColor"/></svg></span><span class="ico" title="Settings"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/></svg></span>
+</header><div class="app"><nav class="rail"><a class=""><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><span>Plan</span></a><a class=""><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/><rect x="9" y="9" width="6" height="6" rx="1"/></svg><span>Frame</span></a><a class=""><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h9"/></svg><span>Sequence</span></a><a class=""><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg><span>Monitor</span></a><a class=""><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 6"/><circle cx="16" cy="9" r="1.5"/></svg><span>Review</span></a><a class="on"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v5M15 3v5M7 8h10v4a5 5 0 0 1-10 0V8zM12 17v4"/></svg><span>Equipment</span></a><a class=""><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9 11h7M9 15h7M9 7h3"/></svg><span>Logs</span></a></nav><div class="wsp" style="grid-template-rows:1fr"><div class="ws"><div class="col"><section class="card" style="flex:none"><header><h3>C11 + 0.7× reducer, OAG</h3><span class="why">7 devices · drawing: SCT · guiding: off-axis</span>
+<div class="seg" style="margin-left:8px"><button class="on">Picture</button><button>List</button></div><span class="menu">⋯</span></header><div class="rigwrap" style="width:710px;height:470px;flex:none"><svg viewBox="0 0 710 470"><line class="axis" x1="138.6" y1="164.5" x2="651.2" y2="164.5"/><rect class="dl" x="152.7" y="88.9" width="7.6" height="151.1" rx="0.9"/><circle class="dd" cx="156.5" cy="164.5" r="14.2"/><rect class="dl" x="160.3" y="90.8" width="256.8" height="147.3" rx="0.0"/><path class="dl" d="M417.1 90.8 L437.8 104.0 L437.8 224.9 L417.1 238.1 Z"/><rect class="dl" x="437.8" y="141.8" width="17.0" height="45.3" rx="0.9"/><rect class="dl" x="454.8" y="144.6" width="26.4" height="39.7" rx="0.9"/><rect class="dl ghost" x="147.1" y="88.0" width="4.7" height="152.9" rx="0.9"/><rect class="dl" x="481.3" y="139.0" width="14.2" height="51.0" rx="1.4"/><line class="dd" x1="488.4" y1="139.0" x2="488.4" y2="190.0"/><rect class="dl sel" x="495.4" y="142.8" width="9.4" height="43.4" rx="1.4"/><rect class="dl sel" x="497.3" y="124.8" width="5.7" height="17.9" rx="0.5"/><rect class="dl sel" x="493.5" y="119.2" width="13.2" height="5.7" rx="0.9"/><rect class="dl sel" x="492.6" y="93.7" width="15.1" height="25.5" rx="2.4"/><line class="dd" x1="494.5" y1="99.3" x2="505.8" y2="99.3"/><line class="dd" x1="494.5" y1="103.6" x2="505.8" y2="103.6"/><line class="dd" x1="494.5" y1="107.8" x2="505.8" y2="107.8"/><line class="dd" x1="494.5" y1="112.1" x2="505.8" y2="112.1"/><rect class="dl" x="504.9" y="108.8" width="15.1" height="77.4" rx="4.7"/><line class="dd" x1="507.2" y1="112.5" x2="507.2" y2="182.4"/><circle class="dd" cx="512.4" cy="122.9" r="1.9"/><rect class="dl" x="520.0" y="145.6" width="8.5" height="37.8" rx="0.9"/><rect class="dl" x="528.5" y="145.6" width="32.1" height="37.8" rx="3.3"/><line class="dd" x1="535.1" y1="150.3" x2="535.1" y2="178.6"/><line class="dd" x1="537.9" y1="150.3" x2="537.9" y2="178.6"/><line class="dd" x1="540.7" y1="150.3" x2="540.7" y2="178.6"/><line class="dd" x1="543.6" y1="150.3" x2="543.6" y2="178.6"/><line class="dd" x1="546.4" y1="150.3" x2="546.4" y2="178.6"/><line class="dd" x1="549.2" y1="150.3" x2="549.2" y2="178.6"/><line class="dd" x1="552.1" y1="150.3" x2="552.1" y2="178.6"/><line class="dd" x1="554.9" y1="150.3" x2="554.9" y2="178.6"/><rect class="dl" x="560.6" y="150.3" width="3.8" height="28.3" rx="1.4"/><rect class="dl" x="564.3" y="160.7" width="3.3" height="7.6" rx="0.5"/><rect class="dl" x="457.2" y="186.2" width="23.6" height="23.6" rx="2.8"/><circle class="dd" cx="469.0" cy="198.0" r="4.2"/><rect class="dl" x="204.7" y="243.3" width="184.1" height="8.5" rx="0.5"/><rect class="dl" x="267.4" y="251.8" width="58.5" height="6.1" rx="0.9"/><circle class="dl" cx="329.7" cy="254.9" r="2.8"/><rect class="dl" x="298.7" y="344.2" width="62.3" height="12.3" rx="1.9"/><rect class="dl" x="287.4" y="356.5" width="85.0" height="5.7" rx="0.9"/><path class="dl" d="M279.6 318.0 L313.8 291.3 L348.7 335.9 L314.5 362.7 Z"/><line class="dd" x1="304.0" y1="349.3" x2="338.2" y2="322.5"/><rect class="dl" x="273.1" y="257.9" width="47.2" height="49.6" rx="5.7"/><circle class="dd" cx="296.7" cy="281.1" r="15.6"/><circle class="dd" cx="296.7" cy="281.1" r="5.7"/><line class="dl" x1="292.1" y1="362.2" x2="259.0" y2="400.9"/><line class="dl" x1="329.8" y1="362.2" x2="329.8" y2="400.9"/><line class="dl" x1="367.6" y1="362.2" x2="400.6" y2="400.9"/><line class="axis" x1="254.3" y1="400.9" x2="405.4" y2="400.9"/><rect class="dl" x="377.0" y="366.9" width="31.2" height="15.1" rx="1.4"/><line class="dd" x1="371.4" y1="371.6" x2="377.0" y2="371.6"/><path class="cl " d="M90 74 L211.6 90.8"/><circle class="ca " cx="211.6" cy="90.8" r="3.2"/><path class="cl " d="M265 74 L488.4 139.0"/><circle class="ca " cx="488.4" cy="139.0" r="3.2"/><path class="cl sel" d="M440 74 L500.2 93.7"/><circle class="ca sel" cx="500.2" cy="93.7" r="3.2"/><path class="cl " d="M618 74 L512.4 108.8"/><circle class="ca " cx="512.4" cy="108.8" r="3.2"/><path class="cl " d="M90 396 L273.1 284.8"/><circle class="ca " cx="273.1" cy="284.8" r="3.2"/><path class="cl " d="M265 396 L392.6 382.0"/><circle class="ca " cx="392.6" cy="382.0" r="3.2"/><path class="cl " d="M440 396 L469.0 209.8"/><circle class="ca " cx="469.0" cy="209.8" r="3.2"/><path class="cl " d="M618 396 L544.5 183.4"/><circle class="ca " cx="544.5" cy="183.4" r="3.2"/></svg><div class="co  " style="left:6px;top:8px"><div class="t"><svg class="i s" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l14-4 2 7-14 4z"/><path d="M17 5l3 10"/><path d="M8 15l-2 6M12 14l2 7"/></svg>Optics<span class="badge "><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>In use</span></div><div class="s">C11 + 0.7× reducer</div><div class="m">1960 mm · f/7 · 0.40″/px</div></div><div class="co  " style="left:181px;top:8px"><div class="t"><svg class="i s" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-3-6.2"/><path d="M17 2v4h4"/><path d="M12 8v4l3 2"/></svg>Rotator<span class="badge ok"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>Ready</span></div><div class="s">ZWO CAA</div><div class="m"><svg width="20" height="20" viewBox="-18 -18 36 36"><circle r="16" fill="none" stroke="var(--line)"/><path d="M0 -16v4M16 0h-4M0 16v-4M-16 0h4" stroke="var(--faint)"/><path d="M0 0L-6.9 11.0" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"/><circle r="2" fill="var(--accent)"/></svg>sky angle 212.0°</div></div><div class="co sel " style="left:356px;top:8px"><div class="t"><svg class="i s" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="9" width="12" height="6" rx="1"/><rect x="14.5" y="8" width="6" height="8" rx="1.5"/><path d="M5 9V7M11 9V7"/></svg>Guider<span class="badge run"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5" fill="currentColor"/></svg>Guiding</span></div><div class="s">ASI462MM · off-axis</div><div class="m">0.71″ RMS · 0.31″/px</div></div><div class="co  " style="left:534px;top:8px"><div class="t"><svg class="i s" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="7" r="2"/><circle cx="16.8" cy="13.5" r="2"/><circle cx="7.2" cy="13.5" r="2"/></svg>Filters<span class="badge ok"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>Ready</span></div><div class="s">ZWO EFW · 7 slots</div><div class="m"><svg width="20" height="20" viewBox="-20 -20 40 40"><circle r="18.5" fill="none" stroke="var(--line)"/><circle cx="0.0" cy="-12.5" r="4.6" fill="var(--fL)" opacity="1" stroke="var(--fg)" stroke-width="1.2"/><circle cx="9.8" cy="-7.8" r="3.6" fill="var(--fR)" opacity="0.55" stroke="none" stroke-width="1.2"/><circle cx="12.2" cy="2.8" r="3.6" fill="var(--fG)" opacity="0.55" stroke="none" stroke-width="1.2"/><circle cx="5.4" cy="11.3" r="3.6" fill="var(--fB)" opacity="0.55" stroke="none" stroke-width="1.2"/><circle cx="-5.4" cy="11.3" r="3.6" fill="var(--fHa)" opacity="0.55" stroke="none" stroke-width="1.2"/><circle cx="-12.2" cy="2.8" r="3.6" fill="var(--fS)" opacity="0.55" stroke="none" stroke-width="1.2"/><circle cx="-9.8" cy="-7.8" r="3.6" fill="var(--fO)" opacity="0.55" stroke="none" stroke-width="1.2"/></svg>L now</div></div><div class="co  " style="left:6px;top:396px"><div class="t"><svg class="i s" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="3" width="8" height="7" rx="1.5"/><path d="M12 10v4M12 14l-6 7M12 14l6 7M12 14v7"/></svg>Mount<span class="badge run"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5" fill="currentColor"/></svg>Tracking</span></div><div class="s">ZWO AM5 · USB</div><div class="m">West of the pier · flip 23:05</div></div><div class="co  " style="left:181px;top:396px"><div class="t"><svg class="i s" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></svg>The box<span class="badge ok"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>Ready</span></div><div class="s">Drive · 1.6 TB free</div><div class="m"><span class="space" style="width:56px;flex:none"><i style="width:8%;background:var(--ok)"></i></span>30 000+ frames</div></div><div class="co  " style="left:356px;top:396px"><div class="t"><svg class="i s" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>Focuser<span class="badge ok"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>Ready</span></div><div class="s">ZWO EAF · 31 260</div><div class="m">3.2 °C · last 19:58</div></div><div class="co  " style="left:534px;top:396px"><div class="t"><svg class="i s" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="14" height="10" rx="2"/><path d="M17 10l4-2v8l-4-2"/><circle cx="10" cy="12" r="2.5"/></svg>Camera<span class="badge run"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5" fill="currentColor"/></svg>Exposing</span></div><div class="s">ASI2600MM Pro</div><div class="m"><svg class="i s" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4a2 2 0 0 1 4 0v10a4 4 0 1 1-4 0z"/><path d="M12 9v7"/></svg>−10.0 °C · 61 %</div></div><span class="dimtag" style="left:119px;top:247px">No flat cover</span></div></section><section class="card" style="flex:none"><header><h3>Before the night</h3><span class="why" style="margin-right:8px">Each opens beside the live view</span></header>
+<div class="bd" style="padding-top:0"><div class="tasks">
+<div class="tile"><div class="pv"><svg width="44" height="44" viewBox="0 0 62 62"><rect x="6" y="6" width="34" height="34" rx="2" style="fill:var(--bg)" stroke="var(--ok)" stroke-opacity="0.4"/><rect x="11" y="11" width="34" height="34" rx="2" style="fill:var(--bg)" stroke="var(--ok)" stroke-opacity="0.6000000000000001"/><rect x="16" y="16" width="34" height="34" rx="2" style="fill:var(--bg)" stroke="var(--ok)" stroke-opacity="0.8"/></svg></div><div class="tt"><b>Darks and flats</b><span>60 s, 120 s · 0 °C</span><span>Flats: in the morning</span><div class="btnrow"><button>Open</button><span class="badge ok"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>Done</span></div></div></div>
+<div class="tile"><div class="pv"><svg width="44" height="44" viewBox="-30 -30 60 60"><circle r="26" fill="none" stroke="var(--line)"/><circle r="14" fill="none" stroke="var(--line)"/><circle r="4" fill="none" stroke="var(--line)"/><path d="M-30 0H30M0 -30V30" stroke="var(--line-soft)"/><text y="4" text-anchor="middle" fill="var(--faint)" font-size="9">?</text></svg></div><div class="tt"><b>Polar alignment</b><span>1′ 24″ at 18:31</span><span>Held while running</span><div class="btnrow"><button disabled>Start</button><span class="badge ok"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>Done</span></div></div></div>
+<div class="tile"><div class="pv"><svg width="44" height="36" viewBox="0 0 62 50"><path d="M4 6 C18 44 44 44 58 6" fill="none" stroke="var(--line)" stroke-dasharray="3 3"/><path d="M4 46H58" stroke="var(--line-soft)"/></svg></div><div class="tt"><b>Autofocus</b><span>19:58 · HFR 2.9 px</span><span>Next: about 21:30</span><div class="btnrow"><button disabled>Start</button><span class="badge ok"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>Done</span></div></div></div>
+</div></div></section></div>
+<div class="col"><section class="card grow" style="overflow:hidden"><header><h3>Guide camera</h3><span class="badge run"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5" fill="currentColor"/></svg>Guiding</span><span class="menu">⋯</span></header>
+<div class="bd">
+<div style="display:flex;align-items:center;gap:8px"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="9" width="12" height="6" rx="1"/><rect x="14.5" y="8" width="6" height="8" rx="1.5"/><path d="M5 9V7M11 9V7"/></svg><div><b>ZWO ASI462MM</b><div class="why">through the off-axis guider · 2.9 µm</div></div></div>
+<dl class="kv"><dt>Focal length</dt><dd>1960 mm (the C11's, with the reducer)</dd><dt>Scale</dt><dd>0.31″/px · 2 s exposures</dd><dt>Prism</dt><dd>before the filter wheel: the guide star is unfiltered</dd></dl>
+<div class="plot" style="height:80px"><svg viewBox="0 0 340 80"><path d="M0 40.0H340" stroke="var(--line-soft)"/><polyline points="4.0,44.7 6.8,47.8 9.6,42.8 12.4,51.1 15.2,48.3 17.9,54.7 20.7,46.0 23.5,43.4 26.3,37.0 29.1,39.9 31.9,38.3 34.7,40.0 37.5,42.9 40.3,41.5 43.1,46.0 45.8,45.6 48.6,41.2 51.4,40.6 54.2,42.0 57.0,32.8 59.8,34.7 62.6,38.6 65.4,38.4 68.2,40.9 71.0,42.2 73.7,42.9 76.5,34.0 79.3,35.7 82.1,36.3 84.9,34.7 87.7,28.3 90.5,32.7 93.3,37.4 96.1,28.4 98.9,37.6 101.6,39.8 104.4,37.2 107.2,29.0 110.0,36.1 112.8,46.9 115.6,42.2 118.4,43.6 121.2,44.1 124.0,41.0 126.8,39.8 129.5,38.7 132.3,40.8 135.1,35.5 137.9,30.9 140.7,33.5 143.5,37.2 146.3,35.2 149.1,34.7 151.9,40.4 154.7,42.1 157.4,37.3 160.2,38.5 163.0,40.3 165.8,39.3 168.6,39.7 171.4,39.8 174.2,47.5 177.0,38.3 179.8,38.0 182.6,42.1 185.3,37.6 188.1,37.1 190.9,37.9 193.7,34.4 196.5,27.1 199.3,28.8 202.1,25.9 204.9,21.6 207.7,31.1 210.5,35.9 213.2,34.0 216.0,42.6 218.8,42.9 221.6,36.9 224.4,33.7 227.2,33.3 230.0,42.8 232.8,32.7 235.6,32.7 238.4,31.8 241.1,32.3 243.9,41.4 246.7,46.7 249.5,49.5 252.3,39.0 255.1,42.6 257.9,42.8 260.7,43.0 263.5,39.8 266.3,37.9 269.0,37.5 271.8,43.2 274.6,54.7 277.4,49.6 280.2,45.7 283.0,39.1 285.8,39.8 288.6,42.3 291.4,40.0 294.2,46.1 296.9,48.4 299.7,49.9 302.5,45.8 305.3,35.8 308.1,34.0 310.9,31.3 313.7,33.0 316.5,34.0 319.3,37.6 322.1,39.4 324.8,49.2 327.6,51.2 330.4,52.9 333.2,45.7 336.0,41.4" fill="none" stroke="var(--info)" stroke-width="1.4"/><polyline points="4.0,37.8 6.8,46.4 9.6,48.1 12.4,45.5 15.2,37.3 17.9,38.1 20.7,46.1 23.5,43.0 26.3,47.5 29.1,39.9 31.9,41.1 34.7,32.8 37.5,35.4 40.3,41.3 43.1,47.5 45.8,47.1 48.6,43.1 51.4,36.9 54.2,36.5 57.0,40.8 59.8,38.3 62.6,45.3 65.4,41.5 68.2,44.5 71.0,36.5 73.7,33.0 76.5,33.3 79.3,39.8 82.1,37.4 84.9,36.4 87.7,39.9 90.5,42.7 93.3,36.3 96.1,39.1 98.9,37.4 101.6,31.8 104.4,40.8 107.2,32.5 110.0,30.1 112.8,35.8 115.6,41.2 118.4,46.4 121.2,40.4 124.0,51.9 126.8,44.3 129.5,42.4 132.3,44.8 135.1,45.7 137.9,45.8 140.7,45.2 143.5,39.7 146.3,43.6 149.1,37.6 151.9,33.9 154.7,36.7 157.4,34.9 160.2,38.8 163.0,38.9 165.8,36.9 168.6,29.1 171.4,32.3 174.2,35.2 177.0,36.4 179.8,38.2 182.6,43.6 185.3,34.1 188.1,38.6 190.9,41.6 193.7,44.4 196.5,40.0 199.3,26.7 202.1,16.7 204.9,18.8 207.7,23.2 210.5,28.0 213.2,35.9 216.0,33.7 218.8,35.9 221.6,27.6 224.4,32.3 227.2,39.0 230.0,47.6 232.8,53.5 235.6,46.9 238.4,43.4 241.1,47.7 243.9,52.4 246.7,47.7 249.5,47.1 252.3,44.1 255.1,43.0 257.9,45.7 260.7,52.0 263.5,48.0 266.3,45.3 269.0,43.0 271.8,37.9 274.6,34.3 277.4,38.1 280.2,36.0 283.0,46.9 285.8,41.9 288.6,41.5 291.4,36.5 294.2,33.0 296.9,39.2 299.7,40.0 302.5,34.9 305.3,38.8 308.1,38.8 310.9,41.9 313.7,38.7 316.5,37.7 319.3,42.1 322.1,48.0 324.8,55.8 327.6,47.5 330.4,47.4 333.2,48.5 336.0,48.5" fill="none" stroke="var(--warn)" stroke-width="1.4" stroke-dasharray="4 2"/><text x="4" y="11" fill="var(--faint)" font-size="10">±2″ · last 10 min</text></svg></div>
+<div class="big"><b>0.71″</b><span>RMS · RA 0.52 · Dec 0.48</span></div>
+<div class="why">The setup's Guiding answer (Off-axis guider) set this focal length; no guide-scope optics to enter.</div>
+<details class="adv"><summary>Advanced<span>gain 300, binning 2, star SNR 24</span></summary></details>
+<div class="btnrow" style="margin-top:auto"><button>Pause guiding</button><button class="ghost">Disconnect</button></div>
+</div></section></div></div></div></div><div class="runbar"><span class="badge run"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5" fill="currentColor"/></svg>Running</span><div class="what"><b>2 M 51 · L 14 of 40</b><span>Ends 04:10 · flip at 23:05</span></div><div class="bar"><div class="prog"><i style="width:35%"></i></div></div><button>Pause</button><button>More</button><button class="stopm">Stop motion</button></div><div class="stat"><span class="ok">Nothing needs you.</span><span style="flex:1"></span><span>v0.31.0</span></div></div>
+<section class="below"><h1>Equipment: C11 with an off-axis guider</h1><div class="nav"><a href="index.html">Index</a> <a href="00-language.html">Language</a> <a href="01-approved-vs-built.html">Approved vs built</a> <a href="02-topbar.html">Top bar</a> <a href="03-equipment.html">Equipment</a> <a href="04-equipment-sct.html">Equipment, C11</a> <a href="05-equipment-readiness.html">Equipment, alternative</a> <a href="06-optical-setup.html">Optical setup form</a> <a href="07-monitor.html">Monitor</a> <a href="08-monitor-focus.html">Monitor, Focus assist</a> <a href="09-review.html">Review</a> <a href="10-logs.html">Logs</a> <b>C11 with OAG</b> <a href="12-equipment-newton.html">Newtonian</a> <a href="13-drawing-prompt.html">My telescope: paste</a> <a href="14-drawing-preview.html">My telescope: preview</a> <a href="15-equipment-redcat.html">RedCat 71</a></div>
+<p>When the optical setup's <b>Guiding</b> answer is <b>Off-axis guider</b>, the guide scope is not drawn. The OAG sits in the train behind the rotator and <b>before the filter wheel</b>, so the guide star is unfiltered. It is drawn as a thin body with its prism housing, and the guide camera sticks out sideways (here, upwards). The Guider callout points at that camera. Its Inspector shows that the guide focal length is the main telescope's (1960 mm, 0.31″/px), so no guide optics need entering. Tonight's log found that "set the guide optics in Devices" step confusing; here it disappears.</p>
+<p>Drawn from the same declarative schema as custom drawings (<code>SCT_OAG</code> in <code>spec_draw.py</code>): a built-in drawing is just a stored JSON.</p></section>
+<button class="toggle-red" onclick="document.body.classList.toggle('red')">Red night theme</button>
+<script>if(location.hash==='#red')document.body.classList.add('red')</script>
+</body></html>
