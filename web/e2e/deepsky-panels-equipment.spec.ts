@@ -181,3 +181,26 @@ test('the Inspector has a title of its own, not a key', async ({ page }) => {
   await expect(page.getByText('deepsky.p_device_inspector')).toHaveCount(0)
   await expect(page.locator('[data-panel="ds.device_inspector"] h2')).toHaveText('Inspector')
 })
+
+test('a task row opens the task sheet beside the live view, Close gives the list back, and opening it starts nothing', async ({ page }) => {
+  await equipment(page)
+  const sent: string[] = []
+  page.on('request', (r) => { if (r.method() !== 'GET' && r.url().includes('/api/')) sent.push(`${r.method()} ${new URL(r.url()).pathname}`) })
+  for (const row of ['autofocus', 'calibration', 'polar']) {
+    await page.getByTestId(`eq-row-${row}`).click()
+    const sheet = page.getByTestId('eq-task-sheet')
+    await expect(sheet).toHaveAttribute('data-row', row)
+    await expect(sheet.getByTestId('eq-task-close')).toBeVisible()
+    // the live view takes the place of the list, so the stars stay in view
+    await expect(page.getByTestId('eq-live').locator('.lv-stage')).toBeVisible()
+    await expect(page.getByTestId('eq-list')).toHaveCount(0)
+    await sheet.getByTestId('eq-task-close').click()
+    await expect(page.getByTestId('eq-list')).toBeVisible()
+    await expect(page.getByTestId('eq-task-sheet')).toHaveCount(0)
+  }
+  // a device row is the Inspector as before: no sheet, the list stays
+  await page.getByTestId('eq-row-camera').click()
+  await expect(page.getByTestId('eq-list')).toBeVisible()
+  await expect(page.getByTestId('eq-task-sheet')).toHaveCount(0)
+  expect(sent.filter((x) => !x.includes('/ui') && !x.includes('/debug'))).toEqual([])
+})

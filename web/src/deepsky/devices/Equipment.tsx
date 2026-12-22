@@ -1,4 +1,4 @@
-import { Fragment, useState, type ReactNode } from 'react'
+import { Fragment, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { Status } from '../../api'
 import { FilterWheelPanel } from '../../components/FilterWheelPanel'
 import { Disclosure, ErrorLine, ToneIcon, useAction, type Tone } from '../../components/ui'
@@ -17,6 +17,7 @@ import { polar } from '../polar'
 import { Device, KINDS, type Kind } from './Device'
 import { GuideCameraDevice } from './GuideCamera'
 import { calibration, cameraExtras, cover, optics } from './index'
+import { liveView } from '../real'
 
 /**
  * Equipment is one list and one Inspector (cohesion design K7, `08-equipment.html`): the list names what is there, each row with one line and its state; the Inspector shows
@@ -69,12 +70,22 @@ const ROWS: RowDef[] = [
   { id: 'calibration', group: 'tasks', title: 'deepsky.equipment.darks_flats', line: (s) => msg(calibration, s), state: calibrationState },
 ]
 const GROUPS: RowDef['group'][] = ['optics', 'devices', 'tasks']
+
+/**
+ * The task sheet (cohesion design K7, `09-tasks.html`): a task row (polar alignment, autofocus, darks and flats) opens its body as a sheet in the column, and the
+ * Live view takes the place of the list beside it, so the stars stay in view while the person works. Close gives the list back. A task never starts by being opened.
+ */
+const TASK_ROWS: RowId[] = ['polar', 'autofocus', 'calibration']
+let taskOpen = false
+const taskListeners = new Set<() => void>()
+const setTaskOpen = (v: boolean) => { if (taskOpen !== v) { taskOpen = v; taskListeners.forEach((f) => f()) } }
+const useTaskOpen = () => useSyncExternalStore((f) => { taskListeners.add(f); return () => { taskListeners.delete(f) } }, () => taskOpen)
 const DEFAULT: RowId = 'camera'
 
 const useRow = (): [RowId, (id: RowId) => void] => {
   const [sel] = useSelection('equipment')
   const id = (ROWS.find((r) => r.id === sel)?.id ?? DEFAULT) as RowId
-  return [id, (v) => setSelection('equipment', v)]
+  return [id, (v) => { setSelection('equipment', v); setTaskOpen(TASK_ROWS.includes(v)) }]
 }
 
 /** A phone reads the devices and what is connected; it does not act (the solar screen's rule), so it keeps the plain rows. */
@@ -118,8 +129,10 @@ export function EquipmentList({ c }: { c: PanelCtx }) {
   // a tablet held upright has no column beside the list (the shell docks it only beside): the chosen row's Inspector opens as a sheet over the list instead
   const upright = c.size === 'tablet' && c.orientation === 'portrait'
   const [sheet, setSheet] = useState(false)
+  const task = useTaskOpen() && TASK_ROWS.includes(sel)
   if (!c.status) return null
   if (c.phone) return <PhoneList c={c} />
+  if (task && !upright) return <div className="eq-live" data-testid="eq-live">{liveView.render!(c)}</div>
   if (upright && sheet) return (
     <div className="eq-sheet" role="dialog" aria-label={t(ROWS.find((x) => x.id === sel)!.title)} data-testid="eq-sheet">
       <button type="button" className="eq-sheet-close" data-testid="eq-sheet-close" onClick={() => setSheet(false)}>{t('deepsky.close')}</button>
@@ -214,9 +227,19 @@ function body(id: RowId, c: PanelCtx): ReactNode {
 
 /** The Inspector (`ds.device_inspector`): the chosen row's controls, titled by the row. */
 export function EquipmentInspector({ c }: { c: PanelCtx }) {
-  const [sel] = useRow()
+  const [sel, pick] = useRow()
   const r = ROWS.find((x) => x.id === sel)!
+  const task = useTaskOpen() && TASK_ROWS.includes(sel) && !c.phone && !(c.size === 'tablet' && c.orientation === 'portrait')
   if (!c.status) return null
+  if (task) return (
+    <div className="eq-task" data-testid="eq-task-sheet" data-row={sel} role="region" aria-label={t(r.title)}>
+      <div className="eq-task-head">
+        <h3>{t(r.title)}</h3>
+        <button type="button" data-testid="eq-task-close" onClick={() => { setTaskOpen(false); pick(DEFAULT) }}>{t('deepsky.close')}</button>
+      </div>
+      <div className="eq-inspector" data-testid="eq-inspector" data-row={sel}>{body(sel, c)}</div>
+    </div>
+  )
   return (
     <div className="eq-inspector" data-testid="eq-inspector" data-row={sel}>
       <h3>{t(r.title)}</h3>
