@@ -398,3 +398,16 @@ fn the_real_pack_when_it_is_there() {
         assert!(c.caldwell_twin(c.get("dso:NGC 884").unwrap()).is_some());
     }
 }
+
+#[test]
+fn an_object_is_shown_under_its_common_name_first() {
+    use skyctl_sky::catalogue::display_name;
+    let n = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    assert_eq!(display_name(&n(&["NGC 224", "M 31", "Andromeda Galaxy"])), "Andromeda Galaxy (M 31)");
+    assert_eq!(display_name(&n(&["NGC 7000", "North America Nebula"])), "North America Nebula (NGC 7000)");
+    assert_eq!(display_name(&n(&["NGC 3031", "M 81"])), "M 81 (NGC 3031)");
+    assert_eq!(display_name(&n(&["NGC 1234"])), "NGC 1234");
+    assert_eq!(display_name(&n(&["Sh2-155", "Barnard 33"])), "Sh2-155");
+    assert_eq!(display_name(&n(&["NGC 104", "47 Tucanae"])), "47 Tucanae (NGC 104)");
+    assert_eq!(display_name(&n(&["M 31"])), "M 31");
+}

@@ -371,11 +371,40 @@ fn tier_of(e: &Entry, qk: &str, qw: &[String]) -> Option<u8> {
     None
 }
 
+/// Whether a name is a catalogue designation ("NGC 224", "M 31", "Sh2-155", "Barnard 33"): letters, then a number, nothing after it but one letter.
+fn is_designation(n: &str) -> bool {
+    let n = n.trim();
+    if !n.chars().next().is_some_and(|c| c.is_ascii_alphabetic()) {
+        return false;
+    }
+    let Some(i) = n.find(|c: char| c.is_ascii_digit()) else { return false };
+    let (head, tail) = n.split_at(i);
+    let head = head.trim_end();
+    let tail = tail.trim_end_matches(|c: char| c.is_ascii_alphabetic());
+    !head.contains(' ') && tail.chars().all(|c| c.is_ascii_digit() || c == '.' || c == '-')
+}
+
+/// The name an object is SHOWN under ("Andromeda Galaxy (M 31)"): the common name first when the pack has one, then the Messier number or else the
+/// primary designation in brackets; with no common name the Messier number comes first, with the primary designation second ("M 81 (NGC 3031)").
+/// The id (`dso:<primary>`) and the `names` stay as the pack has them, and the search reads all of them.
+pub fn display_name(names: &[String]) -> String {
+    let Some(primary) = names.first() else { return String::new() };
+    let messier = names.iter().find(|n| n.starts_with("M ") && n[2..].chars().all(|c| c.is_ascii_digit()) && n.len() > 2);
+    let common = names.iter().find(|n| !is_designation(n));
+    match (common, messier) {
+        (Some(c), Some(m)) => format!("{c} ({m})"),
+        (Some(c), None) if is_designation(primary) => format!("{c} ({primary})"),
+        (Some(c), None) => c.clone(),
+        (None, Some(m)) if m != primary => format!("{m} ({primary})"),
+        _ => primary.clone(),
+    }
+}
+
 fn dso(o: &PackObject) -> Object {
     let primary = o.names.first().cloned().unwrap_or_default();
     Object {
         id: format!("dso:{primary}"),
-        name: primary,
+        name: display_name(&o.names),
         names: o.names.clone(),
         kind: kind_name(o.type_code),
         ra_hours: Some(o.ra_deg / 15.0),

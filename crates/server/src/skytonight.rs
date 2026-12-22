@@ -653,7 +653,7 @@ mod tests {
         let r = rig("transit");
         let (s, _, v) = get(&r.app, "/api/sky/tonight?lat=0&lon=0&date=2024-03-20&min_hours=0.5&min_alt_deg=20&limit=200").await;
         assert_eq!(s, StatusCode::OK, "{v}");
-        let m42 = v["objects"].as_array().unwrap().iter().find(|o| o["name"] == "NGC 1976").unwrap_or_else(|| panic!("M 42 is up in the dark: {v}"));
+        let m42 = v["objects"].as_array().unwrap().iter().find(|o| o["id"] == "dso:NGC 1976").unwrap_or_else(|| panic!("M 42 is up in the dark: {v}"));
         let d0 = 2460389.5 - 2451545.0;
         let gmst0_h = (6.697374558_f64 + 0.06570982441908 * d0).rem_euclid(24.0);
         let ra_h: f64 = 83.8221 / 15.0 + 71.5 / 3600.0;
