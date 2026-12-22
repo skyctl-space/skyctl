@@ -19,6 +19,9 @@ function FocusBody({ c }: { c: PanelCtx }) {
   const still = !!status?.camera?.manual_exposure
   const recording = !!status && status.capture.state !== 'idle'
   const why = !f ? t('deepsky.focus_no_focuser') : !still ? t('deepsky.centre_why_still') : recording ? t('deepsky.why_recording') : null
+  const done = !!run && run.phase === 'done'
+  const noSetup = !f?.setup
+  const keep = () => void act.run(() => api('POST', '/focuser/save-position'))
   const go = () => { setAsk(false); void act.run(() => api('POST', '/night/autofocus', {})) }
   return (
     <div className="focus-star" data-testid="ds-focus">
@@ -46,7 +49,15 @@ function FocusBody({ c }: { c: PanelCtx }) {
               <tbody>{run.points.map((p) => <tr key={p[0]}><td>{p[0]}</td><td>{p[1].toFixed(2)}</td><td>{p[2]}</td></tr>)}</tbody>
             </table>
           )}
+          {run.fit && <p className="hint-text" data-testid="ds-focus-fit">{t('deepsky.focus_fit', { dropped: run.fit.dropped, rms: run.fit.rms_px.toFixed(2), backlash: run.backlash })}{run.recentred ? ` ${t('deepsky.focus_recentred')}` : ''}</p>}
           {!running && <p className={run.phase === 'failed' ? 'solve-fail' : 'hint-text'} role={run.phase === 'failed' ? 'alert' : 'status'} data-testid="ds-focus-result">{tr(run.message_key, run.message_params, run.message)}</p>}
+          {done && (
+            <>
+              <button type="button" data-testid="ds-focus-keep" disabled={noSetup || act.busy || !!f?.moving} aria-describedby={noSetup ? 'ds-focus-keep-why' : undefined} onClick={keep}>{t('deepsky.focus_keep')}</button>
+              {noSetup && <p className="hint-text" id="ds-focus-keep-why" data-why="">{t('deepsky.focus_keep_why')}</p>}
+              <p className="hint-text">{t('deepsky.focus_keep_note')}</p>
+            </>
+          )}
         </>
       )}
       <p className="ds-facts"><Term id="hfr" /></p>
@@ -62,6 +73,7 @@ export const focus: Partial<PanelSpec> = {
     { id: 'move', route: 'POST /api/focuser/move', tag: 'moves', confirm: 'none' },
     { id: 'halt', route: 'POST /api/focuser/halt', tag: 'session', confirm: 'none' },
     { id: 'start', route: 'POST /api/night/autofocus', tag: 'moves', confirm: 'inline' },
+    { id: 'keep', route: 'POST /api/focuser/save-position', tag: 'settings', confirm: 'none' },
     { id: 'stop', route: 'POST /api/night/autofocus/stop', tag: 'session', confirm: 'none', rescue: true },
   ],
   summary: (c) => ({ text: { key: c.status?.focuser ? (c.status.star_focus?.phase === 'running' ? 'deepsky.focus_summary_running' : 'deepsky.focus_summary') : 'deepsky.focus_no_focuser' } }),

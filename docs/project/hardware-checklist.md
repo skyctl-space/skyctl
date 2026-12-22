@@ -419,6 +419,7 @@ The HFR arithmetic is tested on synthetic Gaussian star fields; nothing here has
 - [ ] (PR ds3) *Then a finer pass* on real stars: the second sweep (a quarter of the first span) starts and ends from below, ends at the same or a slightly better minimum than the first, never leaves the focuser's range near either end, and a cloud passing during it leaves the first result with the message. Check the exposure and the 1 s settle per point suit the seeing; the sweep waits on a new still after each move (no stream is assumed).
 
 - [ ] (L8c) *Image history* after a night run on a real camera: the HFR, star count, exposure and sensor temperature of each row agree with the frames' headers and with another program's numbers on three frames (within 10 to 15 percent for the HFR); a frame taken through cloud shows a dash; the line of the HFR follows a focus drift over the night.
+- [ ] (L8c) The hyperbola fit on real stars: the answer agrees with the minimum a person picks from the table within one step of the sweep; a cloud over one picture is dropped (the panel says how many) and the answer stays; a sweep started 1000 steps off makes the one extra sweep toward the focus (*recentred*); with the focuser's backlash set (EAF) two runs from different starts end within a few steps of each other; *Keep this focus for the setup* then *Go to* the saved position returns there.
 
 ### 16. Guiding while a burst flushes and is stacked (2026-12-17, Moon session)
 

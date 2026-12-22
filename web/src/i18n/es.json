@@ -5902,5 +5902,11 @@
   "deepsky.history.col_exposure": "Segundos",
   "deepsky.history.col_temp": "Sensor (°C)",
   "deepsky.history.note": "Medido en los archivos de las tomas. El error de guiado aún no se muestra.",
-  "deepsky.history.summary": "Toma a toma"
+  "deepsky.history.summary": "Toma a toma",
+  "srv.night.focus_recentre": "El enfoque no está dentro del primer barrido: un barrido más, centrado en {pos}",
+  "deepsky.focus_fit": "Curva ajustada con {dropped} descartados por anómalos; dispersión {rms} px; holgura de {backlash} pasos absorbida.",
+  "deepsky.focus_recentred": "El primer barrido no alcanzó el enfoque por un lado, así que se hizo otro hacia él.",
+  "deepsky.focus_keep": "Guardar este enfoque para la configuración",
+  "deepsky.focus_keep_why": "Elige o guarda antes una configuración óptica: el enfoque se guarda con ella.",
+  "deepsky.focus_keep_note": "El enfocador ya está en la respuesta. Guardar solo recuerda la posición para la configuración óptica, para volver a ella."
 }

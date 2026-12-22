@@ -53,8 +53,23 @@ pub struct StarFocusStatus {
     /// Where it went, and the radius the curve says is there (pixels).
     pub best: Option<u32>,
     pub best_hfr_px: Option<f64>,
+    /// How well the curve of the last sweep fitted: the points that were left out as outliers, the RMS of the rest (pixels) and the slope of the arms
+    /// (pixels per step). `None` until a sweep has been fitted.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fit: Option<FitSummary>,
+    /// The first sweep missed the focus on one side and the run went one more sweep toward it.
+    pub recentred: bool,
+    /// The focuser's backlash (steps) the sweeps took up.
+    pub backlash: u32,
     pub started_unix: f64,
     pub ended_unix: Option<f64>,
+}
+
+#[derive(Clone, Debug, Serialize, schemars::JsonSchema)]
+pub struct FitSummary {
+    pub dropped: u32,
+    pub rms_px: f64,
+    pub slope_px_per_step: f64,
 }
 
 fn unix_now() -> f64 {
@@ -69,58 +84,12 @@ fn plain(e: String) -> Say {
     (e, k.as_ref().map(|k| k.0.clone()), k.map(|k| k.1))
 }
 
-/// The positions of a sweep: `points` of them over `span`, centred on `start`, rising (so every one is approached from below), kept inside `0..=max`.
-pub fn positions(start: u32, span: u32, points: u32, max: u32) -> Vec<u32> {
-    let n = points.max(2);
-    let lo = (start as i64 - span as i64 / 2).clamp(0, max as i64);
-    let hi = (lo + span as i64).clamp(0, max as i64);
-    let lo = (hi - span as i64).clamp(0, max as i64);
-    (0..n).map(|i| (lo + (hi - lo) * i as i64 / (n as i64 - 1)) as u32).collect()
-}
-
-#[derive(Debug, PartialEq)]
-pub enum FitError {
-    TooFew,
-    /// The smallest radius is at an end of the sweep: the focus is outside it.
-    AtAnEnd,
-    /// The points do not bend like a focus curve.
-    Flat,
-}
-
-/// Where the minimum is: a parabola through the lowest point and the two on each side, its vertex. `points` are `(position, hfr)`, rising.
-pub fn fit(points: &[(f64, f64)]) -> Result<(f64, f64), FitError> {
-    if points.len() < 5 { return Err(FitError::TooFew) }
-    let (bi, _) = points.iter().enumerate().min_by(|a, b| a.1 .1.partial_cmp(&b.1 .1).unwrap_or(std::cmp::Ordering::Equal)).unwrap();
-    if bi == 0 || bi == points.len() - 1 { return Err(FitError::AtAnEnd) }
-    let lo = bi.saturating_sub(2);
-    let hi = (bi + 2).min(points.len() - 1);
-    let win = &points[lo..=hi];
-    // least squares y = a x^2 + b x + c, x centred on the lowest point for the numbers' sake
-    let x0 = points[bi].0;
-    let (mut s0, mut s1, mut s2, mut s3, mut s4, mut t0, mut t1, mut t2) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
-    for (x, y) in win {
-        let x = (x - x0) / 1000.0;
-        s0 += 1.0; s1 += x; s2 += x * x; s3 += x.powi(3); s4 += x.powi(4);
-        t0 += y; t1 += x * y; t2 += x * x * y;
-    }
-    // solve [s4 s3 s2; s3 s2 s1; s2 s1 s0] [a b c] = [t2 t1 t0]
-    let m = [[s4, s3, s2, t2], [s3, s2, s1, t1], [s2, s1, s0, t0]];
-    let det3 = |m: [[f64; 3]; 3]| m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
-    let col = |k: usize| [[if k == 0 { m[0][3] } else { m[0][0] }, if k == 1 { m[0][3] } else { m[0][1] }, if k == 2 { m[0][3] } else { m[0][2] }], [if k == 0 { m[1][3] } else { m[1][0] }, if k == 1 { m[1][3] } else { m[1][1] }, if k == 2 { m[1][3] } else { m[1][2] }], [if k == 0 { m[2][3] } else { m[2][0] }, if k == 1 { m[2][3] } else { m[2][1] }, if k == 2 { m[2][3] } else { m[2][2] }]];
-    let d = det3([[m[0][0], m[0][1], m[0][2]], [m[1][0], m[1][1], m[1][2]], [m[2][0], m[2][1], m[2][2]]]);
-    if d.abs() < 1e-12 { return Err(FitError::Flat) }
-    let (a, b, c) = (det3(col(0)) / d, det3(col(1)) / d, det3(col(2)) / d);
-    if a <= 0.0 { return Err(FitError::Flat) }
-    let xv = -b / (2.0 * a);
-    let (xmin, xmax) = ((win[0].0 - x0) / 1000.0, (win[win.len() - 1].0 - x0) / 1000.0);
-    if xv < xmin || xv > xmax { return Err(FitError::AtAnEnd) }
-    Ok((x0 + xv * 1000.0, a * xv * xv + b * xv + c))
-}
-
 /// What the loop asks of the box. A test has its own.
 pub trait Ops {
     /// The focuser's position now, and its largest.
     fn range(&self) -> (u32, u32);
+    /// The focuser's backlash in steps (what it takes extra when the direction changes); 0 when it says none.
+    fn backlash(&self) -> u32 { 0 }
     async fn move_to(&self, pos: u32) -> Result<(), String>;
     /// Take a picture and measure its stars: (hfr in pixels, stars).
     async fn measure(&self) -> Result<(f64, usize), String>;
@@ -128,22 +97,26 @@ pub trait Ops {
     fn progress(&self, f: &mut dyn FnMut(&mut StarFocusStatus));
 }
 
-/// One sweep: `points` positions over `span` centred on `centre`, each approached from below, and the minimum of the curve (not yet moved to).
-async fn sweep<O: Ops>(ops: &O, centre: u32, span: u32, points: u32, max: u32) -> Result<(f64, f64), Result<FitError, String>> {
-    let plan = positions(centre, span, points, max);
-    ops.progress(&mut |s| { s.planned = plan.len() as u32; s.points.clear(); });
+use crate::focuscurve::{self, CurveError, Fit, Sample};
+
+/// One sweep: `points` positions over `span` centred on `centre`, each approached from below with the backlash taken up, and the curve's fit (the
+/// focuser is not yet moved to the minimum).
+async fn sweep<O: Ops>(ops: &O, centre: u32, span: u32, points: u32, max: u32) -> Result<Fit, Result<CurveError, String>> {
+    let plan = focuscurve::plan_sweep(centre, span, points, max, ops.backlash());
+    ops.progress(&mut |s| { s.planned = plan.positions.len() as u32; s.points.clear(); });
     // a first move below the sweep, so the first position too is reached from below (the slack of the gears is taken up the same way every time)
-    let lead = plan[0].saturating_sub(span / 4 + 50);
-    ops.move_to(lead).await.map_err(Err)?;
-    for p in &plan {
+    ops.move_to(plan.lead_in).await.map_err(Err)?;
+    for p in &plan.positions {
         if ops.stopped() { return Err(Err(crate::msg::keyed("night.focus_stopped", &[]))) }
         ops.move_to(*p).await.map_err(Err)?;
         let (h, n) = ops.measure().await.map_err(Err)?;
         ops.progress(&mut |s| s.points.push([*p as f64, (h * 100.0).round() / 100.0, n as f64]));
     }
-    let mut pts: Vec<(f64, f64)> = Vec::new();
-    ops.progress(&mut |s| pts = s.points.iter().map(|p| (p[0], p[1])).collect());
-    fit(&pts).map_err(Ok)
+    let mut samples: Vec<Sample> = Vec::new();
+    ops.progress(&mut |s| samples = s.points.iter().map(|p| Sample { position: p[0], hfr: p[1], stars: p[2] as u32 }).collect());
+    let fit = focuscurve::fit(&samples).map_err(Ok)?;
+    ops.progress(&mut |s| s.fit = Some(FitSummary { dropped: fit.dropped.len() as u32, rms_px: (fit.rms * 1000.0).round() / 1000.0, slope_px_per_step: (fit.slope * 1e5).round() / 1e5 }));
+    Ok(fit)
 }
 
 pub async fn run_loop<O: Ops>(ops: &O, req: &FocusRequest) {
@@ -156,21 +129,33 @@ pub async fn run_loop<O: Ops>(ops: &O, req: &FocusRequest) {
     // the finer pass is a quarter of the first span (a sweep of 800 steps, then 200), and only when that still leaves room to tell positions apart
     let finer_span = span / 4;
     let finer = req.then_finer.unwrap_or(true) && finer_span >= 50;
-    ops.progress(&mut |s| { s.pass = 1; s.passes = if finer { 2 } else { 1 }; });
-    let (mut best, mut hfr) = match sweep(ops, start, span, points, max).await {
-        Ok(r) => r,
-        Err(Ok(FitError::AtAnEnd)) => { let _ = ops.move_to(start).await; return end("failed", say("night.focus_at_an_end", &[])) }
-        Err(Ok(FitError::Flat)) => { let _ = ops.move_to(start).await; return end("failed", say("night.focus_flat", &[])) }
-        Err(Ok(FitError::TooFew)) => return end("failed", say("night.focus_too_few", &[])),
+    let backlash = ops.backlash();
+    ops.progress(&mut |s| { s.pass = 1; s.passes = if finer { 2 } else { 1 }; s.backlash = backlash; });
+    // a sweep that has the focus outside it on one side is made once more, one half span toward it; a second miss is the end
+    let mut centre = start;
+    let mut first = sweep(ops, centre, span, points, max).await;
+    if let Err(Ok(e)) = &first {
+        if let Some(c) = focuscurve::recentre_after(e, centre, span, max).filter(|c| *c != centre) {
+            centre = c;
+            ops.progress(&mut |s| { s.recentred = true; (s.message, s.message_key, s.message_params) = say("night.focus_recentre", &[("pos", c.to_string())]); });
+            first = sweep(ops, centre, span, points, max).await;
+        }
+    }
+    let first = match first {
+        Ok(f) => f,
+        Err(Ok(CurveError::OneSided { .. })) => { let _ = ops.move_to(start).await; return end("failed", say("night.focus_at_an_end", &[])) }
+        Err(Ok(CurveError::Flat)) => { let _ = ops.move_to(start).await; return end("failed", say("night.focus_flat", &[])) }
+        Err(Ok(CurveError::TooFew)) => return end("failed", say("night.focus_too_few", &[])),
         Err(Err(e)) => return fail(e),
     };
+    let (mut best, mut hfr) = (first.best, first.hfr_at_best);
     let mut done_key = "night.focus_done";
     let mut last_span = span;
     if finer {
-        let first = best.round().clamp(0.0, max as f64) as u32;
-        ops.progress(&mut |s| { s.pass = 2; (s.message, s.message_key, s.message_params) = say("night.focus_pass_two", &[("pos", first.to_string())]); });
-        match sweep(ops, first, finer_span, points, max).await {
-            Ok((b, h)) => { best = b; hfr = h; last_span = finer_span }
+        let near = best.round().clamp(0.0, max as f64) as u32;
+        ops.progress(&mut |s| { s.pass = 2; (s.message, s.message_key, s.message_params) = say("night.focus_pass_two", &[("pos", near.to_string())]); });
+        match sweep(ops, near, finer_span, points, max).await {
+            Ok(f) => { best = f.best; hfr = f.hfr_at_best; last_span = finer_span }
             // a finer pass that fails (a stopped run excepted) keeps what the first one found: it was a good result, the second was a refinement
             Err(Err(e)) if ops.stopped() => return fail(e),
             Err(_) => done_key = "night.focus_done_first_kept",
@@ -178,11 +163,11 @@ pub async fn run_loop<O: Ops>(ops: &O, req: &FocusRequest) {
     }
     let best = best.round().clamp(0.0, max as f64) as u32;
     // the last move is upward too: below, then up to it
-    let back = last_span / 4 + 50;
-    if let Err(e) = ops.move_to(best.saturating_sub(back)).await { return end("failed", plain(e)) }
-    if let Err(e) = ops.move_to(best).await { return end("failed", plain(e)) }
-    ops.progress(&mut |s| { s.best = Some(best); s.best_hfr_px = Some((hfr * 100.0).round() / 100.0) });
-    end("done", say(done_key, &[("pos", best.to_string()), ("hfr", format!("{hfr:.2}"))]));
+    let (below, to) = focuscurve::final_approach(best, backlash.max(last_span / 4), max);
+    if let Err(e) = ops.move_to(below).await { return end("failed", plain(e)) }
+    if let Err(e) = ops.move_to(to).await { return end("failed", plain(e)) }
+    ops.progress(&mut |s| { s.best = Some(to); s.best_hfr_px = Some((hfr * 100.0).round() / 100.0) });
+    end("done", say(done_key, &[("pos", to.to_string()), ("hfr", format!("{hfr:.2}"))]));
 }
 
 struct Real { st: AppState, seconds: Option<f64> }
@@ -205,6 +190,7 @@ impl Ops for Real {
         let f = self.st.engine.status_now().focuser;
         f.map_or((0, 0), |f| (f.position, f.max_step))
     }
+    fn backlash(&self) -> u32 { self.st.engine.status_now().focuser.map_or(0, |f| f.backlash) }
     async fn move_to(&self, pos: u32) -> Result<(), String> {
         self.st.engine.call(Command::FocuserMove { to: Some(pos), by: None }).await?;
         let t0 = Instant::now();
@@ -256,7 +242,7 @@ pub(crate) async fn run_for_plan(st: &AppState, req: &FocusRequest) -> Option<St
         let mut g = night.focus.lock().unwrap_or_else(|e| e.into_inner());
         let (message, message_key, message_params) = say("night.focus_starting", &[]);
         night.focus_stop.store(false, Ordering::Relaxed);
-        *g = Some(StarFocusStatus { phase: "running", message, message_key, message_params, points: vec![], planned: 0, pass: 1, passes: 1, best: None, best_hfr_px: None, started_unix: unix_now(), ended_unix: None });
+        *g = Some(StarFocusStatus { phase: "running", message, message_key, message_params, points: vec![], planned: 0, pass: 1, passes: 1, best: None, best_hfr_px: None, fit: None, recentred: false, backlash: 0, started_unix: unix_now(), ended_unix: None });
     }
     let real = Real { st: st.clone(), seconds: req.exposure_s };
     run_loop(&real, req).await;
@@ -282,7 +268,7 @@ pub async fn start(State(st): State<AppState>, body: Option<Json<FocusRequest>>)
         if g.as_ref().is_some_and(|s| s.phase == "running") { return refuse(StatusCode::CONFLICT, crate::msg::keyed("error.night.focus_running", &[])) }
         let (message, message_key, message_params) = say("night.focus_starting", &[]);
         night.focus_stop.store(false, Ordering::Relaxed);
-        *g = Some(StarFocusStatus { phase: "running", message, message_key, message_params, points: vec![], planned: 0, pass: 1, passes: 1, best: None, best_hfr_px: None, started_unix: unix_now(), ended_unix: None });
+        *g = Some(StarFocusStatus { phase: "running", message, message_key, message_params, points: vec![], planned: 0, pass: 1, passes: 1, best: None, best_hfr_px: None, fit: None, recentred: false, backlash: 0, started_unix: unix_now(), ended_unix: None });
     }
     let real = Arc::new(Real { st: st.clone(), seconds: req.exposure_s });
     tokio::spawn(async move { run_loop(&*real, &req).await });
@@ -308,34 +294,6 @@ mod tests {
     use super::*;
     use std::sync::Mutex;
 
-    #[test]
-    fn a_sweep_rises_stays_inside_the_range_and_keeps_its_width() {
-        assert_eq!(positions(5000, 600, 7, 10_000), [4700, 4800, 4900, 5000, 5100, 5200, 5300]);
-        assert_eq!(positions(100, 600, 7, 10_000), [0, 100, 200, 300, 400, 500, 600]);
-        assert_eq!(positions(9900, 600, 7, 10_000), [9400, 9500, 9600, 9700, 9800, 9900, 10_000]);
-    }
-
-    fn vcurve(best: f64, floor: f64, slope: f64, at: &[f64]) -> Vec<(f64, f64)> {
-        at.iter().map(|x| (*x, (floor * floor + (slope * (x - best)).powi(2)).sqrt())).collect()
-    }
-
-    #[test]
-    fn the_minimum_of_a_focus_curve_is_found_between_the_positions() {
-        let at: Vec<f64> = (0..7).map(|i| 4700.0 + 100.0 * i as f64).collect();
-        let (best, hfr) = fit(&vcurve(5043.0, 2.1, 0.02, &at)).unwrap();
-        assert!((best - 5043.0).abs() < 25.0, "{best}");
-        assert!((hfr - 2.1).abs() < 0.2, "{hfr}");
-    }
-
-    #[test]
-    fn a_sweep_that_misses_the_focus_or_is_flat_is_said_so() {
-        let at: Vec<f64> = (0..7).map(|i| 4700.0 + 100.0 * i as f64).collect();
-        assert_eq!(fit(&vcurve(6000.0, 2.0, 0.02, &at)), Err(FitError::AtAnEnd));
-        assert_eq!(fit(&vcurve(3000.0, 2.0, 0.02, &at)), Err(FitError::AtAnEnd));
-        assert_eq!(fit(&at.iter().map(|x| (*x, 3.0)).collect::<Vec<_>>()), Err(FitError::AtAnEnd), "a flat curve has no minimum inside the sweep");
-        assert_eq!(fit(&[(1.0, 2.0), (2.0, 1.0)]), Err(FitError::TooFew));
-    }
-
     struct Fake {
         best: f64,
         pos: Mutex<u32>,
@@ -343,14 +301,16 @@ mod tests {
         status: Mutex<StarFocusStatus>,
         blind_after: Option<usize>,
         measured: Mutex<usize>,
+        backlash: u32,
     }
     impl Fake {
         fn new(best: f64) -> Fake {
-            Fake { best, pos: Mutex::new(5000), moves: Default::default(), blind_after: None, measured: Default::default(), status: Mutex::new(StarFocusStatus { phase: "running", message: String::new(), message_key: None, message_params: None, points: vec![], planned: 0, pass: 1, passes: 1, best: None, best_hfr_px: None, started_unix: 0.0, ended_unix: None }) }
+            Fake { best, pos: Mutex::new(5000), moves: Default::default(), blind_after: None, measured: Default::default(), backlash: 0, status: Mutex::new(StarFocusStatus { phase: "running", message: String::new(), message_key: None, message_params: None, points: vec![], planned: 0, pass: 1, passes: 1, best: None, best_hfr_px: None, fit: None, recentred: false, backlash: 0, started_unix: 0.0, ended_unix: None }) }
         }
     }
     impl Ops for Fake {
         fn range(&self) -> (u32, u32) { (*self.pos.lock().unwrap(), 10_000) }
+        fn backlash(&self) -> u32 { self.backlash }
         async fn move_to(&self, p: u32) -> Result<(), String> { self.moves.lock().unwrap().push(p); *self.pos.lock().unwrap() = p; Ok(()) }
         async fn measure(&self) -> Result<(f64, usize), String> {
             let mut n = self.measured.lock().unwrap();
@@ -361,6 +321,53 @@ mod tests {
         }
         fn stopped(&self) -> bool { false }
         fn progress(&self, f: &mut dyn FnMut(&mut StarFocusStatus)) { f(&mut self.status.lock().unwrap()) }
+    }
+
+    #[tokio::test]
+    async fn a_first_sweep_that_misses_on_one_side_is_made_again_toward_the_focus() {
+        // the focus is above the first sweep (4700..5300): one more sweep, centred a half span higher, finds it
+        let f = Fake::new(5450.0);
+        run_loop(&f, &FocusRequest { span: Some(600), points: Some(7), exposure_s: None, then_finer: Some(false) }).await;
+        let s = f.status.lock().unwrap().clone();
+        assert_eq!(s.phase, "done", "{}", s.message);
+        assert!(s.recentred);
+        assert!((s.best.unwrap() as f64 - 5450.0).abs() < 30.0, "{:?}", s.best);
+        assert!(s.fit.is_some());
+    }
+
+    #[tokio::test]
+    async fn the_backlash_is_taken_up_before_the_first_position_and_before_the_last_move() {
+        let mut f = Fake::new(5120.0);
+        f.backlash = 150;
+        run_loop(&f, &FocusRequest { span: Some(600), points: Some(7), exposure_s: None, then_finer: Some(false) }).await;
+        let s = f.status.lock().unwrap().clone();
+        assert_eq!((s.phase, s.backlash), ("done", 150), "{}", s.message);
+        let m = f.moves.lock().unwrap().clone();
+        assert!(m[0] + 150 < m[1], "the lead-in is below the first position by more than the backlash: {m:?}");
+        let (n, best) = (m.len(), s.best.unwrap());
+        assert!(m[n - 2] + 150 <= best && m[n - 1] == best, "{m:?}");
+    }
+
+    #[tokio::test]
+    async fn a_wild_frame_in_the_sweep_is_dropped_and_said() {
+        struct Wild(Fake);
+        impl Ops for Wild {
+            fn range(&self) -> (u32, u32) { self.0.range() }
+            async fn move_to(&self, p: u32) -> Result<(), String> { self.0.move_to(p).await }
+            async fn measure(&self) -> Result<(f64, usize), String> {
+                let (h, n) = self.0.measure().await?;
+                // the fourth picture of the sweep has a cloud in it
+                Ok(if *self.0.measured.lock().unwrap() == 4 { (h + 3.0, n) } else { (h, n) })
+            }
+            fn stopped(&self) -> bool { false }
+            fn progress(&self, f: &mut dyn FnMut(&mut StarFocusStatus)) { self.0.progress(f) }
+        }
+        let f = Wild(Fake::new(5120.0));
+        run_loop(&f, &FocusRequest { span: Some(600), points: Some(7), exposure_s: None, then_finer: Some(false) }).await;
+        let s = f.0.status.lock().unwrap().clone();
+        assert_eq!(s.phase, "done", "{}", s.message);
+        assert_eq!(s.fit.unwrap().dropped, 1);
+        assert!((s.best.unwrap() as f64 - 5120.0).abs() < 30.0, "{:?}", s.best);
     }
 
     #[tokio::test]

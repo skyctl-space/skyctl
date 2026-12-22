@@ -101,7 +101,6 @@ mod stallwatch;
 mod nightnodes;
 mod starhfr;
 mod starfocus;
-#[allow(dead_code)] // wired by the focus run in the next step
 mod focuscurve;
 mod simguidecam;
 mod starsize;

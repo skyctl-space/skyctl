@@ -181,7 +181,7 @@ export interface Status {
   /** The re-centre loop on a catalogue object: Go to, solve, sync, Go to again until the picture is centred. */
   recentre?: { phase: 'running' | 'done' | 'stopped' | 'failed'; stage: '' | 'goto' | 'exposing' | 'syncing'; message: string; message_key?: string; message_params?: Record<string, string>; object_id: string; round: number; max_rounds: number; tolerance_arcmin: number; offsets_arcmin: number[]; started_unix: number; ended_unix: number | null } | null
   /** The autofocus on stars: the half-flux radius at each position of the sweep, and where it went. */
-  star_focus?: { phase: 'running' | 'done' | 'stopped' | 'failed'; message: string; message_key?: string; message_params?: Record<string, string>; points: [number, number, number][]; planned: number; pass: number; passes: number; best: number | null; best_hfr_px: number | null; started_unix: number; ended_unix: number | null } | null
+  star_focus?: { phase: 'running' | 'done' | 'stopped' | 'failed'; message: string; message_key?: string; message_params?: Record<string, string>; points: [number, number, number][]; planned: number; pass: number; passes: number; best: number | null; best_hfr_px: number | null; fit?: { dropped: number; rms_px: number; slope_px_per_step: number }; recentred: boolean; backlash: number; started_unix: number; ended_unix: number | null } | null
   /** Downloads from the file manager that run or wait; `throttled`: a capture slows them (absent when none). */
   downloads?: { active: number; waiting: number; throttled: boolean }
   /** The executor of a run started from a plan (`POST /api/run`, S6): where it is, what it waits for and until when (the box's clock). `done`, `ended`, `stopped` and `failed` are its last states. */

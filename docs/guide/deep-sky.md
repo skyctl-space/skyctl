@@ -64,6 +64,7 @@ You do not need the solar screen on a deep-sky night. In **Equipment**, **Camera
 ## Image history
 
 **Image history** (Monitor and Review; a phone reads it under More) lists the frames of the plan run that is on, one row each: the time, the filter, the **HFR** and the number of stars, the exposure in seconds and the sensor's temperature, newest first, with a line over the last 60 that shows the HFR frame by frame (a sharper night is a lower line). The numbers are measured from the frames' own files the first time the panel asks, a few at a time (it says how many are still to do), and kept with the run. A frame with no stars shows a dash. The guide error is not shown yet. A run started by hand with *Start N frames* is listed too. Tested on the simulators only.
+After a finished **autofocus** the Focus panel says how well the curve fitted (how many pictures were left out as wild, the scatter, the backlash taken up) and, when the first sweep missed the focus on one side, that one more was made toward it. **Keep this focus for the setup** remembers the position for the active optical setup (the focuser is already there); it is greyed, with the reason, until an optical setup is chosen or saved. Tested on the simulators only; never run on a real focuser.
 
 ## The guide camera
 
