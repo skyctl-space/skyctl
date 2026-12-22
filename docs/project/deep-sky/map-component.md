@@ -73,3 +73,8 @@ S1 (the search), S2 (the container with the rail or sheet and the Target tab), S
 ## Retired panel ids
 
 `ds.target_card`, `ds.plan_targets` and `ds.framing_numbers` are retired by ADR 0084 (their bodies become the tabs) and **their ids are never reused**. A saved layout that names one is repaired by the shell, as it already does for unknown ids. Until their slice is built they stay registered and keep their rows in [panels.md](panels.md).
+
+## Not built: the night strip on the Plan tab (cohesion review, section 7 change 3)
+
+Left for its own slice, with the reasons (2026-12-22): it moves four things at once and every one has browser tests that must move with it. (1) The strip would embed `Tonight` (today the panel `ds.tonight`, which draws from `GET /api/sky/night` and the plan's check) in the 344 px rail above the tab's body: the component takes a `PanelCtx` and sizes itself to a column, so it needs a compact variant first. (2) *Month* becomes the calendar of the night picker (`plan-night`, today read only text), which replaces the `tool-month` menu. (3) *Projects* leaves the toolbar for the column, where `ds.projects` already is (the toolbar button already opens the column, S6). (4) *Dry run (n)* (`DryRunChip`, `dry-chip`) becomes the shared *n warnings* button with the Check pop-over that K4 builds for Sequence; doing it before that pop-over exists would make two. None of it needs a server field; none touches `ds.target_form`, `ds.sequence_tree` or `ds.inspector`. Do it after the Check pop-over (K4's follow-up) so the button is built once.
+
