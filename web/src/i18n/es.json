@@ -4584,6 +4584,7 @@
   "deepsky.p_storage": "Almacenamiento y copia",
   "deepsky.p_ready": "Listo",
   "deepsky.p_ready_soon": "Datos en vivo con salto a la solución (refrigeración, montura, enfoque, guiado, reloj, datos del cielo, espacio).",
+  "deepsky.p_device_inspector": "Inspector",
   "deepsky.p_devices": "Dispositivos",
   "deepsky.p_optics": "Óptica",
   "deepsky.p_calibration": "Biblioteca de calibración",

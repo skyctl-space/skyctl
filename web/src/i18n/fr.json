@@ -4584,6 +4584,7 @@
   "deepsky.p_storage": "Stockage et transfert",
   "deepsky.p_ready": "Prêt",
   "deepsky.p_ready_soon": "Des constats en direct avec accès direct au réglage, comme refroidissement, monture, mise au point, guidage, horloge, données du ciel et espace.",
+  "deepsky.p_device_inspector": "Inspecteur",
   "deepsky.p_devices": "Appareils",
   "deepsky.p_optics": "Optique",
   "deepsky.p_calibration": "Bibliothèque d’étalonnage",

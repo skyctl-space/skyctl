@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import type { Status } from '../../api'
 import { FilterWheelPanel } from '../../components/FilterWheelPanel'
 import { Disclosure, ToneIcon, type Tone } from '../../components/ui'
@@ -112,14 +112,23 @@ function Row({ r, c, on, pick }: { r: RowDef; c: PanelCtx; on: boolean; pick: ()
 /** The list (`ds.devices`): optics, devices and tasks, one row each. */
 export function EquipmentList({ c }: { c: PanelCtx }) {
   const [sel, pick] = useRow()
+  // a tablet held upright has no column beside the list (the shell docks it only beside): the chosen row's Inspector opens as a sheet over the list instead
+  const upright = c.size === 'tablet' && c.orientation === 'portrait'
+  const [sheet, setSheet] = useState(false)
   if (!c.status) return null
   if (c.phone) return <PhoneList c={c} />
+  if (upright && sheet) return (
+    <div className="eq-sheet" role="dialog" aria-label={t(ROWS.find((x) => x.id === sel)!.title)} data-testid="eq-sheet">
+      <button type="button" className="eq-sheet-close" data-testid="eq-sheet-close" onClick={() => setSheet(false)}>{t('deepsky.close')}</button>
+      <EquipmentInspector c={c} />
+    </div>
+  )
   return (
     <div className="eq-list" data-testid="eq-list">
       {GROUPS.map((g) => (
         <section key={g} aria-label={t(`deepsky.equipment.group_${g}`)}>
           <h3>{t(`deepsky.equipment.group_${g}`)}</h3>
-          <ul>{ROWS.filter((r) => r.group === g).map((r) => <Row key={r.id} r={r} c={c} on={r.id === sel} pick={() => pick(r.id)} />)}</ul>
+          <ul>{ROWS.filter((r) => r.group === g).map((r) => <Row key={r.id} r={r} c={c} on={r.id === sel} pick={() => { pick(r.id); setSheet(true) }} />)}</ul>
         </section>
       ))}
       <p className="hint-text"><button type="button" className="quiet" data-testid="eq-storage" onClick={() => openSettings('storage')}>{t('deepsky.equipment.storage_link')}</button></p>
