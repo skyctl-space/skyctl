@@ -132,6 +132,8 @@ jobs:
         run: scripts/rename-to-skyctl.sh --check
       - name: The filters that decide which checks a pull request runs (sample cases)
         run: scripts/test-ci-scope.sh
+      - name: Which release the site's manual shows (sample cases)
+        run: scripts/test-site-manual-ref.sh
       - name: The apt retry of the install jobs (against a fake apt-get, a mirror flake is retried and a real error is not)
         run: scripts/ci/test-apt-retry.sh
       - name: The package's migration of the old default SKYCTL_BIND=0.0.0.0:8080 (ADR 0063, addendum)

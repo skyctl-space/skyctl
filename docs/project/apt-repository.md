@@ -42,6 +42,15 @@ Afterwards `sudo apt update && sudo apt upgrade` updates SkyCtl along with the s
 Since 0.27 the repository lists `skyctl` only. The packages of the old name (`rustflare_*` of the releases up to 0.24, the transitional `rustflare` 0.25), the old key file names (`rustflare.gpg`, `rustflare.asc`) and the build of the stub for the old address (`ddompe.github.io/rustflare`, the artifact `bridge-site`) are gone from `apt-repo.yml`. The stub that the owner published from the 0.26 run stays as it is, frozen at 0.26 (the right version for a box still on 0.24: it moves that box, see [Updating](../guide/updating.md#coming-from-rustflare-024-or-older)); retire it (delete the folder `rustflare/` of `ddompe/ddompe.github.io`) three months after the 0.25 release, mid-March 2027. Never create a repository `skyctl-space/skyctl` again (it would end every redirect), and never a repository `ddompe/rustflare`.
 <!-- rustflare-legacy:end -->
 
+## The manual on the site
+
+The *Site* workflow publishes two copies of the user manual (owner's decision of 2026-12-22: the manual shows the latest release, never a feature that no release has):
+
+- `/manual/` is built from the **latest stable release tag** (`vX.Y.Z`). A run started by a *Release* run builds that run's own tag; a push to `main` or a manual run takes the newest stable tag of `gh release list` (a beta, a `sky-colour-*` release or any other name is skipped); with no stable release yet it falls back to `main`. `scripts/site-manual-ref.sh` decides, `scripts/test-site-manual-ref.sh` holds the cases (run by CI).
+- `/manual/next/` is built from `main` and is titled "SkyCtl (development version)", with a bar at the foot of every page saying so, so the pages about unreleased features stay readable. A push to `main` that touches `docs/**` or `mkdocs.yml` rebuilds it (the paths filter of the workflow is unchanged).
+
+The apt files, the landing page and the `APT_PUBLISH` switch are built from `main` as before. A change to a guide page therefore shows in `/manual/next/` at once and in `/manual/` with the next release. A page that must be fixed in the released manual before the next release needs a release.
+
 ## Rotating the key
 
 Generate a new key, replace the two secrets, run *Apt repository*, and on each Pi replace `/usr/share/keyrings/skyctl-archive-keyring.gpg` with the new public key.

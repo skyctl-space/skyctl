@@ -42,10 +42,34 @@ jobs:
       APT_DOMAIN: ${{ vars.APT_DOMAIN || 'apt.skyctl.app' }}
     steps:
       - uses: actions/checkout@v4
-      - name: Build the user manual
+      # /manual/ shows the LATEST RELEASE (a release run: its own tag; a push to main or a manual run: the newest stable v<x.y.z> release; no release yet: main),
+      # so it never describes a feature that no release has. /manual/next/ is built from main and says so on every page.
+      # scripts/site-manual-ref.sh decides the ref (cases in scripts/test-site-manual-ref.sh); docs/project/apt-repository.md, "The manual on the site".
+      - name: Which release does the manual show?
+        env:
+          EVENT: ${{ github.event_name }}
+          RUN_TAG: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          tags="$(gh release list --exclude-drafts --limit 100 --json tagName -q '.[].tagName')"
+          # shellcheck disable=SC2086
+          ref="$(scripts/site-manual-ref.sh "$EVENT" "$RUN_TAG" $tags)"
+          echo "The manual shows: $ref"
+          echo "MANUAL_REF=$ref" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.MANUAL_REF }}
+          path: manual-src
+      - name: Build the user manual (the release) and its development copy (main)
         run: |
           pip install mkdocs
-          mkdocs build -d site/manual
+          (cd manual-src && mkdocs build -d ../site/manual)
+          # the copy from main: the same pages with the site name and a bar on every page that say it is the development version
+          cat > docs/dev-banner.css <<'CSS'
+          body::after { content: "Development version: this manual describes SkyCtl as it is on main, with features that may not be in a release yet. The released manual is the one at /manual/"; position: fixed; left: 0; right: 0; bottom: 0; z-index: 1000; padding: .5em 1em; text-align: center; background: #b45309; color: #fff; font: 600 14px sans-serif; }
+          body { padding-bottom: 3em; }
+          CSS
+          printf '%s\n' 'INHERIT: mkdocs.yml' 'site_name: SkyCtl (development version)' 'extra_css: [dev-banner.css]' > mkdocs-next.yml
+          mkdocs build -f mkdocs-next.yml -d site/manual/next
       - name: Signing key present?
         run: |
           [ -n "${{ secrets.APT_GPG_PRIVATE_KEY }}" ] || { echo "::error::secret APT_GPG_PRIVATE_KEY is not set: see docs/project/apt-repository.md"; exit 1; }

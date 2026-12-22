@@ -174,6 +174,7 @@ lane_docs() (
   scripts/rename-to-skyctl.sh --check
   scripts/test-ci-scope.sh
   scripts/test-local-ci.sh
+  scripts/test-site-manual-ref.sh
   scripts/ci/test-apt-retry.sh
   sh scripts/test-postinst-bind-migration.sh
   sh scripts/test-postinst-first-install.sh
