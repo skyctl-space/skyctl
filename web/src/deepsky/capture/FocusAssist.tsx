@@ -4,7 +4,7 @@ import { InlineConfirm } from '../../components/InlineConfirm'
 import { starSizeOff } from '../../components/StarSize'
 import { ErrorLine, useAction } from '../../components/ui'
 import { t } from '../../i18n'
-import { StillButton } from '../../components/StillButton'
+import { notReadyWhy } from '../singleExposures'
 
 const KEEP = 20
 
@@ -68,7 +68,7 @@ export function AutofocusControl({ status }: { status: Status | null }) {
   const exposing = !!status && status.capture.state !== 'idle'
   const f = status?.focuser
   const still = !!status?.camera?.manual_exposure
-  const why = exposing ? t('deepsky.fa_loop_why_sequence') : !f ? t('deepsky.focus_no_focuser') : !still ? t('deepsky.centre_why_still') : null
+  const why = exposing ? t('deepsky.fa_loop_why_sequence') : !f ? t('deepsky.focus_no_focuser') : !still ? notReadyWhy(status) : null
   return (
     <div className="lv-card">
       {running ? (
@@ -80,7 +80,6 @@ export function AutofocusControl({ status }: { status: Status | null }) {
       )}
       {running && run && <span className="hint-text" role="status">{t('deepsky.focus_running', { done: run.points.length, total: run.planned })}</span>}
       {why && !running && <p className="hint-text" id="ds-fa-loop-why" data-why="">{why}</p>}
-      {!still && !!f && !running && <StillButton status={status} />}
       <ErrorLine error={act.err} />
     </div>
   )

@@ -117,10 +117,7 @@ for (const size of [{ name: 'iPad landscape', width: 1180, height: 820 }, { name
     await expect(page.locator('[data-panel="ds.run_state"]')).toHaveCount(0)
     const bar = stage.getByTestId('ds-testbar')
     await expect(bar).toBeVisible()
-    // in Video the bar says why and has the way out; then it takes frames
-    await expect(bar.getByTestId('ds-expose')).toBeDisabled()
-    await expect(bar.locator('#ds-test-why')).toContainText('Still')
-    await bar.getByTestId('switch-to-still').click()
+    // the screen puts the camera in single exposures by itself: nothing to press
     await expect(bar.getByTestId('ds-expose')).toBeEnabled()
     await expect(bar.getByTestId('ds-expose')).toHaveText('Take one')
     await expect(bar.getByTestId('ds-save-frames')).toHaveText('Take 10 frames')
@@ -132,7 +129,6 @@ for (const size of [{ name: 'iPad landscape', width: 1180, height: 820 }, { name
     await page.goto('/#/sequence')
     await expect(page.locator('[data-panel="ds.sequence_tree"]')).toBeVisible()
     await expect(page.locator('[data-panel="ds.run_state"]')).toHaveCount(0)
-    await page.request.put('/api/camera/manual-exposure', { data: { enabled: false } })
   })
 }
 

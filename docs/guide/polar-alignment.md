@@ -7,7 +7,7 @@ Polar alignment points the mount's right-ascension axis at the celestial pole. S
 
 ## Before you start
 
-The list shows each thing the run needs, with a tick or a cross and a sentence: the site is set, the mount is connected and equatorial (not for *I turn it*), the camera is open and in **Still** mode, the plate solver is ready, and the turn is clear of the mount's limits, the horizon and the Sun. **Start** stays grey until every line is ticked and the first line that is not is written under the button. If the tube is close to the meridian you are asked which side of the mount it is on; near the pole you say that the counterweight is down.
+The list shows each thing the run needs, with a tick or a cross and a sentence: the site is set, the mount is connected and equatorial (not for *I turn it*), the camera is open and ready to take single frames (the screen sees to that by itself), the plate solver is ready, and the turn is clear of the mount's limits, the horizon and the Sun. **Start** stays grey until every line is ticked and the first line that is not is written under the button. If the tube is close to the meridian you are asked which side of the mount it is on; near the pole you say that the counterweight is down.
 
 Choose the **direction** (the page proposes the one that turns away from the meridian) and the **turn between pictures** (30 degrees by default, 20 to 45 work best).
 

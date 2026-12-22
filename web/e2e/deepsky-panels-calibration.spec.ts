@@ -47,6 +47,8 @@ async function open(page: Page) {
   return p
 }
 const takeDark = async (page: Page) => {
+  // the deep-sky screen keeps the camera in single exposures: take the dark as it will find the camera, or the screen's own exposure would no longer fit it
+  await put(page, '/camera/manual-exposure', { enabled: true })
   await put(page, '/camera/control', { id: 'gain', value: await freeGain(page) })
   await post(page, '/capture/darks', { frames: 3 })
   await expect.poll(async () => (await status(page)).capture.state, { timeout: 60_000 }).toBe('idle')

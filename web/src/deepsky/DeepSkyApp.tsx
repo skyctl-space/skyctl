@@ -28,6 +28,7 @@ import { useWizardOpen } from '../setup/state'
 import { layerSettingKey } from '../sky/views'
 import { registerDeepSkyPanels } from './panels'
 import { startPlans } from './plan/api'
+import { useSingleExposures } from './singleExposures'
 import { GLOVES_KEY, registerDeepSkySettings } from './settings'
 import './deepsky.css'
 
@@ -45,6 +46,7 @@ export function DeepSkyApp() {
   useEffect(() => { startPlans() }, [])
   const { status, connected } = useStatus()
   const { data: storage } = useStorage()
+  useSingleExposures(status)
   const [saved] = useSaved(status)
   const [filesOpen, setFilesOpen] = useState(false)
   const [calOpen, setCalOpen] = useState(false)

@@ -4,7 +4,6 @@ import { ErrorLine, useAction } from './ui'
 import { t, tr } from '../i18n'
 import { PolarBullseye } from './PolarBullseye'
 import { NumberField } from '../deepsky/capture/NumberField'
-import { StillButton } from './StillButton'
 import { formatTime } from '../timeofday'
 
 /** Within this many arcminutes the axis counts as aligned (a few arcminutes is what a measurement from plate solves can tell). */
@@ -268,7 +267,7 @@ function Start({ status }: { status: Status }) {
     { id: 'site', ok: siteOk, text: t(siteOk ? 'polarrun.chk_site_ok' : 'polarrun.chk_site_no') },
     mode === 'hand' ? { id: 'mount', ok: true, text: t('polarrun.chk_mount_hand') } : { id: 'mount', ok: mountOk, text: t(!m ? 'polarrun.chk_mount_no' : m.alt_az ? 'polarrun.chk_mount_altaz' : 'polarrun.chk_mount_ok') },
     { id: 'camera', ok: !!cam, text: t(cam ? 'polarrun.chk_camera_ok' : 'polarrun.chk_camera_no') },
-    { id: 'still', ok: stillOk || !cam, text: t(stillOk ? 'polarrun.chk_still_ok' : 'polarrun.chk_still_no') },
+    { id: 'still', ok: stillOk || !cam, text: t(stillOk ? 'polarrun.chk_frames_ok' : 'polarrun.chk_frames_no') },
     { id: 'solver', ok: solverOk, text: solverOk ? t('polarrun.chk_solver_ok') : status.solver?.reason ?? t('polarrun.chk_solver_no') },
   ]
   if (mode === 'box' && m && siteOk) items.push({ id: 'arc', ok: !refusal, text: refusal ? tr(refusal.key, refusal.params, refusal.text) : t('polarrun.chk_arc_ok') })
@@ -305,7 +304,6 @@ function Start({ status }: { status: Status }) {
         <>
           <button type="button" className="wide primary" data-testid="polar-start-go" disabled={act.busy || !!firstWhy} aria-describedby={firstWhy ? 'why-polar' : undefined} onClick={() => (mode === 'box' ? setAsking(true) : start())}>{t(mode === 'box' ? 'polarrun.start_box' : 'polarrun.start_hand')}</button>
           {firstWhy && <p className="gate-why hint-text" id="why-polar" role="note" data-testid="polar-why">{firstWhy}</p>}
-          {!stillOk && !!cam && <StillButton status={status} />}
         </>
       )}
       {asking && (

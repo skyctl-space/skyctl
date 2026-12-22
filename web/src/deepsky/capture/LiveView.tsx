@@ -4,7 +4,7 @@ import { Histogram } from '../../components/Histogram'
 import { ExposureBar, useExposureProgress } from '../../components/LongExposure'
 import { Term } from '../../components/Term'
 import { PolarLine } from '../../components/PolarRun'
-import { StillButton } from '../../components/StillButton'
+import { notReadyWhy } from '../singleExposures'
 import { ErrorLine, useAction } from '../../components/ui'
 import { t } from '../../i18n'
 import { Crosshair, CrosshairChip } from '../../components/PolarCrosshair'
@@ -138,7 +138,7 @@ function ViewTools({ histogram, setHistogram }: { histogram: boolean; setHistogr
 
 /**
  * The one test bar, on the picture while nothing runs: the exposure, *Take one* (a test frame, not saved) and *Take N frames* (saved, a run of its own). The
- * camera needs Still for both; while it is not, the bar says so and has the one tap that switches it (there is no Video or Still switch on this screen).
+ * screen keeps the camera in single exposures by itself (singleExposures.ts); the moment it is not yet, the buttons wait and say so.
  */
 function TestBar({ status }: { status: PanelCtx['status'] }) {
   const cam = status?.camera
@@ -151,7 +151,7 @@ function TestBar({ status }: { status: PanelCtx['status'] }) {
   const why = !cam ? t('deepsky.why_no_camera')
     : status?.capture.paused ? t('deepsky.why_paused')
     : status?.guiding.state === 'calibrating' ? t('deepsky.why_calibrating')
-    : !still ? t('deepsky.why_not_still') : null
+    : !still ? notReadyWhy(status) : null
   return (
     <div className="lv-card lv-testbar" role="group" aria-label={t('deepsky.test_bar')} data-testid="ds-testbar">
       {still && <ExposureSelect status={status} run={(f) => void run(f)} />}
@@ -159,7 +159,6 @@ function TestBar({ status }: { status: PanelCtx['status'] }) {
       <NumberField label={t('deepsky.save_frames_n')} value={frames} min={1} max={100000} onSet={(v) => setFrames(Math.round(v))} />
       <button type="button" data-testid="ds-save-frames" disabled={!!why || busy} aria-describedby={why ? 'ds-test-why' : undefined} onClick={() => void run(() => api('POST', '/capture/sequence', { frames, format }))}>{t('deepsky.save_frames', { count: frames })}</button>
       {why ? <p className="hint-text" id="ds-test-why" data-why="">{why}</p> : <span className="hint-text">{t('deepsky.test_note')}</span>}
-      {!still && <StillButton status={status} />}
       <ErrorLine error={err} />
     </div>
   )
@@ -167,7 +166,7 @@ function TestBar({ status }: { status: PanelCtx['status'] }) {
 
 /**
  * Monitor C (decided 2026-12-19): one picture that follows the run, a switch for the Focus assist view, the run's numbers as chips, and one test bar on the
- * picture while nothing runs. Nothing under the picture, and no Video or Still.
+ * picture while nothing runs. Nothing under the picture, and no live video anywhere in deep sky.
  */
 function Tools({ c }: { c: PanelCtx }) {
   const status = c.status

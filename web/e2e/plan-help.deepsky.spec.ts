@@ -133,11 +133,11 @@ test('Centre on an object asks before it moves the mount, and cancelling moves n
   expect((await status(page)).recentre ?? null).toEqual(before.recentre ?? null)
 })
 
-test('Centre on an object says why it is greyed when the camera is not in Still mode', async ({ page }) => {
+test('Centre on an object needs no mode switch: the screen has the camera ready by itself', async ({ page }) => {
   await oneBlock(page)
   const form = await sequence(page)
-  await expect(form.getByTestId('ds-centre-ask')).toBeDisabled()
-  await expect(form.getByTestId('ds-centre').getByText('Switch to Still (long exposure) first: the loop takes its pictures one by one.')).toBeVisible()
+  await expect(form.getByTestId('ds-centre-ask')).toBeEnabled()
+  await expect(form.getByTestId('ds-centre')).not.toContainText('Still')
 })
 
 test('autofocus on stars asks first and ends with No stars on the simulator, which has none', async ({ page }) => {

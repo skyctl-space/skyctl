@@ -20,7 +20,7 @@ export function starSizeOff(status: Status | null): string | null {
  * stars that can be trusted, with their count. With no usable star it says so and shows no number. Measured on request, or every few seconds while
  * "Keep measuring" is on (a still's picture changes only when you expose again).
  */
-export function StarSize({ status }: { status: Status | null }) {
+export function StarSize({ status, singleFrames = false }: { status: Status | null; /** the deep-sky screen: there is no Video or Still to name */ singleFrames?: boolean }) {
   const { err, run } = useAction()
   const [size, setSize] = useState<Size | null>(null)
   const [keep, setKeep] = useState(false)
@@ -43,7 +43,7 @@ export function StarSize({ status }: { status: Status | null }) {
       <div className="btnrow tight">
         <button type="button" className="grow" data-testid="star-size-measure" disabled={!!off || busy} aria-describedby={off ? 'star-size-why' : undefined} onClick={() => void measure()}>{t('starsize.measure')}</button>
       </div>
-      <Switch label={t('starsize.keep')} checked={keep} disabled={!!off} describedBy="star-size-why" hint={t('starsize.keep_hint')} onChange={setKeep} />
+      <Switch label={t('starsize.keep')} checked={keep} disabled={!!off} describedBy="star-size-why" hint={t(singleFrames ? 'starsize.keep_hint_frames' : 'starsize.keep_hint')} onChange={setKeep} />
       {off && <p className="gate-why hint-text" id="star-size-why" role="note">{off}</p>}
       {!off && size && (size.measured ? (
         <div role="status" aria-live="polite" data-testid="star-size-result">

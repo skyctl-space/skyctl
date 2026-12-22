@@ -3,7 +3,7 @@ import { api, type Status } from '../../api'
 import { arcmin, dms, hms } from '../../components/SolveOverlay'
 import { ErrorLine, useAction } from '../../components/ui'
 import { t, tr } from '../../i18n'
-import { StillButton } from '../../components/StillButton'
+import { notReadyWhy } from '../singleExposures'
 
 /**
  * One *Solve* and one *Sync to this solve* in the Target form (walk-through decision 4), before the Last solve panel exists. Solve takes the picture on the
@@ -17,7 +17,7 @@ export function SolveSync({ status, idle, still }: { status: Status | null; idle
   const solving = solve?.phase === 'solving'
   const solved = solve?.phase === 'solved' && solve.ra_hours != null && solve.dec_deg != null
   const noPicture = cam?.manual_exposure === true && cam.picture_ready === false
-  const solveWhy = !cam ? t('deepsky.why_no_camera') : !idle ? t('deepsky.why_recording') : !still ? t('deepsky.centre_why_still') : noPicture ? t('deepsky.solve_why_picture') : !sv?.ready ? (sv?.reason ?? t('deepsky.centre_why_solver')) : null
+  const solveWhy = !cam ? t('deepsky.why_no_camera') : !idle ? t('deepsky.why_recording') : !still ? notReadyWhy(status) : noPicture ? t('deepsky.solve_why_picture') : !sv?.ready ? (sv?.reason ?? t('deepsky.centre_why_solver')) : null
   const moving = !!status?.goto || !!m?.slewing || status?.recentre?.phase === 'running'
   const syncWhy = !solved ? t('deepsky.sync_why_solve') : !m ? t('deepsky.no_mount') : !m.can_sync ? t('deepsky.sync_why_driver') : m.park === 'parked' || m.park === 'parking' ? t('deepsky.parked') : moving ? t('deepsky.sync_why_moving') : !idle ? t('deepsky.why_recording') : null
   return (
@@ -49,7 +49,6 @@ export function SolveSync({ status, idle, still }: { status: Status | null; idle
         </div>
       )}
       {(solveWhy || syncWhy) && !solving && <p className="hint-text" id="ds-solve-why" data-why="">{solveWhy ?? syncWhy}</p>}
-      {!still && !!cam && idle && !solving && <StillButton status={status} />}
       <ErrorLine error={err} />
     </div>
   )
