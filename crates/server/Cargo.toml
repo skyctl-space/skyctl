@@ -113,6 +113,8 @@ assets = [
   ["target/release/skyview/**/*", "opt/skyctl/sky/skyview/", "644"],
   # the DSS2 colour tiles (an 86 MB archive, unpacked), staged as <version>/ by scripts/build-deb.sh from vendor/sky-colour-manifest.json; served read-only at /sky/colour/<version>/
   ["target/release/sky-colour/**/*", "opt/skyctl/sky/colour/", "644"],
+  # the deep star pack (4.7 MB: stars of magnitude 9 to 12, ESA, non-commercial), staged as <version>/ by scripts/build-deb.sh from vendor/sky-deep-manifest.json; served read-only at /sky/deep/<version>/
+  ["target/release/sky-deep/**/*", "opt/skyctl/sky/deep/", "644"],
   ["../../packaging/skyctl.service", "lib/systemd/system/", "644"],
   ["../../packaging/skyctl-stack.service", "lib/systemd/system/", "644"],
   ["../../packaging/skyctl-reset.service", "lib/systemd/system/", "644"],

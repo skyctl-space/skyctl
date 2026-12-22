@@ -161,6 +161,32 @@ else
   fi
 fi
 
+# The deep star pack of the map (a 4 MB archive, stars of magnitude 9 to 12 near the ecliptic and the framing targets, non-commercial like the base pack's stars):
+# pinned by sha256 in vendor/sky-deep-manifest.json, fetched and verified by scripts/fetch-sky-deep.sh, staged as <version>/ (it ends up in
+# /opt/skyctl/sky/deep/<version>/, served read-only at /sky/deep/<version>/). A box without it draws the base pack's stars (to magnitude 9). Exit 3 is tolerated
+# only with SKYCTL_SKY_DEEP_OPTIONAL (CI sets it for pull requests), and SKYCTL_SKY_DEEP=0 leaves it out on purpose.
+DEEP_STAGE="${CARGO_TARGET_DIR:-target}/$TARGET/release/sky-deep"
+rm -rf "$DEEP_STAGE"; mkdir -p "$DEEP_STAGE"
+if [ "${SKYCTL_SKY_DEEP:-1}" = 0 ]; then
+  echo "This package was built without the deep star pack (SKYCTL_SKY_DEEP=0)." > "$DEEP_STAGE/NOT-BUNDLED.txt"
+else
+  set +e
+  DEEP_DIR=$(scripts/fetch-sky-deep.sh)
+  DEEP_FETCH=$?
+  set -e
+  if [ "$DEEP_FETCH" = 0 ]; then
+    DEEP_VERSION=$(basename "$DEEP_DIR")
+    mkdir -p "$DEEP_STAGE/$DEEP_VERSION"
+    (cd "$DEEP_DIR" && tar -cf - --exclude=.pinned .) | (cd "$DEEP_STAGE/$DEEP_VERSION" && tar -xf -)
+  elif [ "$DEEP_FETCH" = 3 ] && [ -n "${SKYCTL_SKY_DEEP_OPTIONAL:-}" ]; then
+    echo "WARNING: building WITHOUT the deep star pack (SKYCTL_SKY_DEEP_OPTIONAL)" >&2
+    echo "This package was built without the deep star pack (its release could not be reached)." > "$DEEP_STAGE/NOT-BUNDLED.txt"
+  else
+    echo "the deep star pack could not be fetched or verified (exit $DEEP_FETCH): see scripts/fetch-sky-deep.sh" >&2
+    exit 1
+  fi
+fi
+
 mkdir -p dist
 # A local build without --version must sort ABOVE the released version it is based on (dpkg: 0.2.6 < 0.2.6+dev...
 # < 0.2.7), so it can be installed over it (a plain `apt install ./x.deb`) and the next release still upgrades it.

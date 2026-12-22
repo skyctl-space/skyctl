@@ -259,6 +259,7 @@ async fn run() -> std::io::Result<()> {
     // S4: once the devices are up the box READS them, stops a move of its own that was left running, and says what has to move. Moves nothing.
     opts.skyview_dirs = skyview::default_dirs(&state_dir);
     opts.colour_dirs = skyview::colour_dirs(&state_dir);
+    opts.deep_dirs = skyview::deep_dirs(&state_dir);
     let state_night = opts.night.clone();
     let state = api::AppState { engine: handle, storage, stretch, demand, opts, access };
     let mut prologue_task = None;

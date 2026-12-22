@@ -2,6 +2,7 @@ import { expect, Page, test } from '@playwright/test'
 import { resetSimulators } from './reset'
 import { needArtifact, serveArtifact } from './skyview'
 import { decideSlow, SLOW_RATIO, slowNow } from '../src/sky/jitProbe'
+import { hostKnobs } from '../src/sky/hostKnobs'
 import { SLOW_LAYERS, SLOW_MAG_LIMIT, viewLayers } from '../src/sky/views'
 
 // Slow mode of the sky map (H0): the probe's decision is pure and tested with injected timings; the page tests use the test hook
@@ -39,6 +40,14 @@ test.describe('the decision', () => {
     expect(back.mag_limit).toBeNull()
     for (const id of Object.keys(SLOW_LAYERS)) expect(back[id]).toBe(true)
     expect(viewLayers('frame', {}, 'back').constellation_lines).toBe(false) // the profile's own value, not the default
+  })
+})
+
+test.describe('the slow-device knobs', () => {
+  test('idle is slowed everywhere, a phone caps draws and resolution, slow mode caps them hard, and a fast desktop is uncapped', () => {
+    expect(hostKnobs(false, false)).toEqual({ 'idle-fps': '4', 'max-fps': null, 'gesture-fps': null, 'pixel-ratio': null })
+    expect(hostKnobs(true, false)).toEqual({ 'idle-fps': '4', 'max-fps': '30', 'gesture-fps': null, 'pixel-ratio': '2' })
+    for (const phone of [false, true]) expect(hostKnobs(phone, true)).toEqual({ 'idle-fps': '4', 'max-fps': '15', 'gesture-fps': '10', 'pixel-ratio': '1' })
   })
 })
 

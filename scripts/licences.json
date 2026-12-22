@@ -80,6 +80,11 @@
       "source": "SkyCtl's own pin of skyview's DSS2 colour tiles (the pictures are CDS DSS2 colour, for non-commercial use; their credit is in NOTICE.md, section Sky data)"
     },
     {
+      "path": "vendor/sky-deep-manifest.json",
+      "licence": "MIT",
+      "source": "SkyCtl's own pin of skyview's deep star pack (Hipparcos and Tycho-2 stars to magnitude 12, ESA, CC BY-NC 3.0 IGO, non-commercial; their credit is in NOTICE.md, section Sky data)"
+    },
+    {
       "path": "vendor/skyview-manifest.json",
       "licence": "MIT",
       "source": "SkyCtl's own pin of skyview's code archive (the sky map component, MIT; its font is Bitstream Vera); the files are not in the repository, NOTICE.md, section skyview"

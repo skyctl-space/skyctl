@@ -37,6 +37,17 @@ pub fn colour_dirs(state_dir: &std::path::Path) -> Vec<PathBuf> {
     v
 }
 
+/// The folders a deep star pack's version folder is looked for in: `SKYCTL_SKY_DEEP_DIR` (a local build, tests), the package's folder, then `sky/deep` in the state folder.
+pub fn deep_dirs(state_dir: &std::path::Path) -> Vec<PathBuf> {
+    let mut v = Vec::new();
+    if let Some(d) = std::env::var_os("SKYCTL_SKY_DEEP_DIR").filter(|d| !d.is_empty()) {
+        v.push(PathBuf::from(d));
+    }
+    v.push(PathBuf::from("/opt/skyctl/sky/deep"));
+    v.push(state_dir.join("sky").join("deep"));
+    v
+}
+
 /// `n` is `<prefix><digits>` with at most `max` digits (no sign, no leading zero unless it is `0`).
 fn numbered(n: &str, prefix: &str, max: usize) -> bool {
     n.strip_prefix(prefix).is_some_and(|d| !d.is_empty() && d.len() <= max && d.bytes().all(|b| b.is_ascii_digit()) && (d == "0" || !d.starts_with('0')))
@@ -75,6 +86,36 @@ async fn serve_colour(st: &AppState, parts: &[&str]) -> Response {
     not_found()
 }
 
+/// `/sky/deep/<version>/<file>` (or `.../licenses/<file>`): the deep star pack, served read-only to the map. Only the folder's `manifest.json` and a file that manifest
+/// lists are answered; anything else is `404`. The version (the skyview release) is in the path, so the answer may be kept for a year.
+async fn serve_deep(st: &AppState, parts: &[&str]) -> Response {
+    let (version, rel) = match parts {
+        [v, f] if plain(v) && plain(f) => (*v, f.to_string()),
+        [v, d, f] if plain(v) && *d == "licenses" && plain(f) => (*v, format!("licenses/{f}")),
+        _ => return not_found(),
+    };
+    for dir in &st.opts.deep_dirs {
+        let root = dir.join(version);
+        let Ok(manifest) = tokio::fs::read(root.join("manifest.json")).await else { continue };
+        let listed = rel == "manifest.json"
+            || serde_json::from_slice::<serde_json::Value>(&manifest).ok().is_some_and(|m| m["files"].as_array().is_some_and(|fs| fs.iter().any(|f| f["path"].as_str() == Some(rel.as_str()))));
+        if !listed {
+            continue;
+        }
+        let path = root.join(&rel);
+        if !tokio::fs::symlink_metadata(&path).await.map(|md| md.is_file()).unwrap_or(false) {
+            continue;
+        }
+        let Ok(bytes) = tokio::fs::read(&path).await else { continue };
+        let mut res = bytes.into_response();
+        let h = res.headers_mut();
+        h.insert(header::CONTENT_TYPE, HeaderValue::from_static(if rel.ends_with(".json") { "application/json" } else if rel.starts_with("licenses/") { "text/plain; charset=utf-8" } else { "application/octet-stream" }));
+        h.insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=31536000, immutable"));
+        return res;
+    }
+    not_found()
+}
+
 /// A name the route accepts: letters, digits and `. _ + -`, no leading dot (so never `.` or `..`), at most 100 characters.
 fn plain(name: &str) -> bool {
     !name.is_empty() && name.len() <= 100 && !name.starts_with('.') && name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'+' | b'-'))
@@ -103,6 +144,9 @@ pub async fn serve(State(st): State<AppState>, Path(rest): Path<String>) -> Resp
     }
     if parts.first() == Some(&"colour") {
         return serve_colour(&st, &parts[1..]).await;
+    }
+    if parts.first() == Some(&"deep") {
+        return serve_deep(&st, &parts[1..]).await;
     }
     let [kind, version, file] = parts.as_slice() else { return not_found() };
     if *kind != "skyview" || !plain(version) || !plain(file) {
@@ -321,6 +365,37 @@ mod route_tests {
         assert_eq!(get(&app, "/sky/colour/0.1.0/manifest.json").await.1[header::CONTENT_TYPE], "application/json");
         for path in ["/sky/colour/0.1.0/Norder3/Dir0/Npix9.webp", "/sky/colour/0.9.9/Norder3/Dir0/Npix7.webp", "/sky/colour/0.1.0/Norder3/Dir0/notes.txt", "/sky/colour/0.1.0/.pinned",
             "/sky/colour/0.1.0/Norder3/Dir0/Npix8.webp", "/sky/colour/0.1.0/Norder03/Dir0/Npix7.webp", "/sky/colour/0.1.0/Norder3/Dir0/../../../secret.txt", "/sky/colour/0.1.0/Norder3/Dir0", "/sky/colour/0.1.0", "/sky/colour/", "/sky/colour"] {
+            assert_eq!(get(&app, path).await.0, StatusCode::NOT_FOUND, "{path}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn the_deep_pack_serves_what_its_manifest_lists_and_nothing_else() {
+        let dir = std::env::temp_dir().join(format!("skyctl-deep-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let deep = dir.join("deep").join("0.1.0");
+        std::fs::create_dir_all(deep.join("licenses")).unwrap();
+        std::fs::write(deep.join("manifest.json"), br#"{"files":[{"path":"stars-L2.svs"},{"path":"licenses/LICENSE-DATA-stars-ESA.txt"}]}"#).unwrap();
+        std::fs::write(deep.join("stars-L2.svs"), b"SVST").unwrap();
+        std::fs::write(deep.join("licenses").join("LICENSE-DATA-stars-ESA.txt"), b"ESA").unwrap();
+        std::fs::write(deep.join("stars-L9.svs"), b"not listed").unwrap();
+        std::fs::write(deep.join(".pinned"), b"hash").unwrap();
+        std::fs::write(dir.join("secret.txt"), b"not for the web").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(dir.join("secret.txt"), deep.join("stars-L2x.svs")).unwrap();
+        std::fs::create_dir_all(dir.join("web")).unwrap();
+        let storage = Arc::new(crate::storage::Storage::load(dir.join("cfg.json"), dir.join("data")));
+        let (h, _t) = crate::engine::spawn(storage.clone(), Default::default(), Default::default());
+        let opts = Options { deep_dirs: vec![dir.join("missing"), dir.join("deep")], ..Default::default() };
+        let app = router(AppState { engine: h, storage, stretch: Default::default(), demand: Default::default(), access: crate::access_http::Access::temp(), opts }, dir.join("web"));
+        let (s, h, b) = get(&app, "/sky/deep/0.1.0/stars-L2.svs").await;
+        assert_eq!((s, h[header::CONTENT_TYPE].to_str().unwrap(), b), (StatusCode::OK, "application/octet-stream", b"SVST".to_vec()));
+        assert_eq!(h[header::CACHE_CONTROL], "public, max-age=31536000, immutable");
+        assert_eq!(get(&app, "/sky/deep/0.1.0/manifest.json").await.1[header::CONTENT_TYPE], "application/json");
+        assert_eq!(get(&app, "/sky/deep/0.1.0/licenses/LICENSE-DATA-stars-ESA.txt").await.1[header::CONTENT_TYPE], "text/plain; charset=utf-8");
+        for path in ["/sky/deep/0.1.0/stars-L9.svs", "/sky/deep/0.1.0/stars-L2x.svs", "/sky/deep/0.9.9/stars-L2.svs", "/sky/deep/0.1.0/.pinned", "/sky/deep/0.1.0/../secret.txt",
+            "/sky/deep/0.1.0/licenses", "/sky/deep/0.1.0", "/sky/deep/", "/sky/deep"] {
             assert_eq!(get(&app, path).await.0, StatusCode::NOT_FOUND, "{path}");
         }
         let _ = std::fs::remove_dir_all(&dir);
