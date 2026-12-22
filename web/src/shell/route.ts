@@ -3,6 +3,8 @@ import type { Destination, WorkspaceId } from './types'
 
 export const WORKSPACES: WorkspaceId[] = ['plan', 'frame', 'sequence', 'monitor', 'review', 'equipment', 'logs']
 export const DESTINATIONS: Destination[] = ['glance', 'live', 'run', 'alerts', 'scopes', 'more']
+/** The destinations of a phone's bar: one scope has no Scopes page (a dead end on the device you carry), so it is not drawn until there are several. */
+export const PHONE_DESTINATIONS: Destination[] = DESTINATIONS.filter((d) => d !== 'scopes')
 export type Route =
   | { at: 'workspace'; ws: WorkspaceId }
   | { at: 'fleet' }

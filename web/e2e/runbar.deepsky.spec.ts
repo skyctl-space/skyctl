@@ -28,9 +28,16 @@ test('every workspace has the run bar: 48 px, a badge, Stop motion last, nothing
   }
 })
 
-test('a phone has no bar', async ({ page }, info) => {
+test('a phone has the compact bar under every screen but Glance (its card has the buttons), and no Start', async ({ page }, info) => {
   test.skip(!info.project.name.includes('phone'), 'the phone project only')
   await page.goto('/')
   await expect(page.getByTestId('deepsky')).toBeVisible()
   await expect(page.getByTestId('runbar')).toHaveCount(0)
+  for (const d of ['live', 'run', 'alerts', 'more']) {
+    await page.getByTestId(`ds-nav-${d}`).click()
+    await expect(page.getByTestId('runbar'), d).toBeVisible()
+    await expect(page.getByTestId('runbar-badge'), d).toHaveText('Idle')
+    await expect(page.getByTestId('plan-start'), d).toHaveCount(0)
+    await expect(page.getByTestId('ds-stop-motion'), d).toBeEnabled()
+  }
 })

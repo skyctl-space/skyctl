@@ -73,10 +73,12 @@ export function Night({ c }: { c: PanelCtx }) {
   const run1 = async (m: (f: PlanForm) => void) => { setBusy(true); setErr(null); const r = await editPlan(m); setBusy(false); if (!r.ok) setErr(r.problem) }
   // the picker hands back an id; the target is added by the one add-target path (the box resolves the id, ADR 0070), saved on the box at once
   const addPicked = async (id: string, name: string) => { const replace = picking?.replace ?? undefined; setPicking(null); setBusy(true); setErr(null); const r = await useObject(id, name, 'add', replace); setBusy(false); if (!r.ok) setErr(r.problem) }
-  const addBtn = <button type="button" data-testid="night-add-target" disabled={busy || p.conflict || !!lockWhy(c.phone, true)} onClick={() => setPicking({ replace: null })}>{t('seq.night.add_target')}</button>
+  // a phone reads the night and edits nothing (K9): the editing controls are not drawn, the Run screen's bar and More say where to edit
+  const ro = c.phone
+  const addBtn = ro ? null : <button type="button" data-testid="night-add-target" disabled={busy || p.conflict || !!lockWhy(c.phone, true)} onClick={() => setPicking({ replace: null })}>{t('seq.night.add_target')}</button>
   const picker = picking ? <PickMap status={c.status} phone={c.phone} onPick={(id, name) => void addPicked(id, name)} onClose={() => setPicking(null)} replacing={!!picking.replace} /> : null
   const strip = <section className="night-strip" data-testid="night-strip" aria-label={t('seq.night.strip')}><Tonight c={c} /></section>
-  if (!planDoc || !doc) return <div className="night" data-testid="night">{strip}<SequenceTree c={c} bare /><div className="night-tail">{addBtn}</div>{picker}</div>
+  if (!planDoc || !doc) return <div className="night" data-testid="night">{strip}<SequenceTree c={c} bare />{addBtn && <div className="night-tail">{addBtn}</div>}{picker}</div>
   const marks = marksOf(doc, c.status)
   const run = liveRunOf(c.status)
   // frames the journal holds per step (`status.plan_run.frames`, the rounds added up), while this plan's run goes
@@ -86,13 +88,13 @@ export function Night({ c }: { c: PanelCtx }) {
     <div className="night" data-testid="night" data-plan={planDoc.id} data-mode={view.mode} data-run={run ? '' : undefined}>
       <div className="night-head">
         <p className="plan-name-line" data-testid="seq-plan-name">{t('plan.list.plan', { name: planDoc.name })}</p>
-        <div className="night-switch" role="group" aria-label={t('seq.night.view')}>
+        {!ro && <div className="night-switch" role="group" aria-label={t('seq.night.view')}>
           {modes.map((m) => <button key={m} type="button" data-testid={`night-mode-${m}`} aria-pressed={view.mode === m} onClick={() => setMode(m)}>{t(`seq.night.mode_${m}`)}</button>)}
-        </div>
+        </div>}
       </div>
       {strip}
       {picker}
-      {view.mode === 'steps'
+      {view.mode === 'steps' && !ro
         ? <SequenceTree c={c} bare />
         : (
           <>
@@ -115,8 +117,8 @@ export function Night({ c }: { c: PanelCtx }) {
                     {tot.frames > 0 && <span className="seq-chip" data-testid="seq-totals">{t('seq.tree.totals', { count: tot.frames, ...hm(tot.seconds) })}</span>}
                     {mark && <span className="seq-mark" data-testid="seq-mark" data-mark={mark}>{t(`seq.mark.${mark}`)}</span>}
                     {off && <span className="seq-chip">{t('seq.tree.off')}</span>}
-                    <button type="button" className="night-add" data-testid="night-target-choose" disabled={locked} aria-label={t('seq.night.choose_for', { name: nodeLine(n) })} onClick={() => setPicking({ replace: n.id })}>{t('seq.night.choose_short')}</button>
-                    <button type="button" className="night-add" data-testid="night-target-remove" disabled={locked} aria-label={t('seq.night.remove_target', { name: nodeLine(n) })} onClick={() => void run1(edits.remove(n.id))}>{t('seq.night.remove_target_short')}</button>
+                    {!ro && <button type="button" className="night-add" data-testid="night-target-choose" disabled={locked} aria-label={t('seq.night.choose_for', { name: nodeLine(n) })} onClick={() => setPicking({ replace: n.id })}>{t('seq.night.choose_short')}</button>}
+                    {!ro && <button type="button" className="night-add" data-testid="night-target-remove" disabled={locked} aria-label={t('seq.night.remove_target', { name: nodeLine(n) })} onClick={() => void run1(edits.remove(n.id))}>{t('seq.night.remove_target_short')}</button>}
                     {issues.length > 0 && <span className="night-warn-n" data-testid="night-warn-n" data-blocking={issues.some((i) => i.blocking) ? '' : undefined}>{t('seq.night.warnings', { count: issues.length })}</span>}
                   </div>
                   <ul className="night-rows">{rows.map((r) => (
@@ -127,10 +129,10 @@ export function Night({ c }: { c: PanelCtx }) {
                         {done.has(r.id) && <span className="seq-chip" data-testid="night-row-done" data-done={done.get(r.id)}>{t('seq.night.row_done', { done: done.get(r.id) ?? 0, count: r.count })}</span>}
                         {r.gain != null && <span className="seq-chip">{t('seq.chip.gain', { gain: String(r.gain) })}</span>}
                       </button>
-                      {tg && view.selected === r.id && <RowEditor x={tg} nodeId={r.id} status={c.status} off={locked} only={rows.length <= 1} run={(m) => void run1(m)} />}
+                      {!ro && tg && view.selected === r.id && <RowEditor x={tg} nodeId={r.id} status={c.status} off={locked} only={rows.length <= 1} run={(m) => void run1(m)} />}
                     </li>
                   ))}</ul>
-                  <div className="btnrow"><button type="button" data-testid="night-add-filter" disabled={locked || (tg?.blocks?.length ?? 0) >= 12} onClick={() => void run1((f) => { const y = f.targets.find((k) => k.id === n.id); if (y) { const last = y.blocks?.[y.blocks.length - 1]; y.blocks = [...(y.blocks ?? []), { id: '', enabled: true, filter: '', exposure_s: last?.exposure_s || 120, count: last?.count ?? 20, gain: last?.gain ?? null }] } })}>{t('seq.night.add_filter')}</button></div>
+                  {!ro && <div className="btnrow"><button type="button" data-testid="night-add-filter" disabled={locked || (tg?.blocks?.length ?? 0) >= 12} onClick={() => void run1((f) => { const y = f.targets.find((k) => k.id === n.id); if (y) { const last = y.blocks?.[y.blocks.length - 1]; y.blocks = [...(y.blocks ?? []), { id: '', enabled: true, filter: '', exposure_s: last?.exposure_s || 120, count: last?.count ?? 20, gain: last?.gain ?? null }] } })}>{t('seq.night.add_filter')}</button></div>}
                   {ct && ct.frames_total > 0 && (
                     <div className="night-progress" data-testid="night-progress" role="progressbar" aria-valuemin={0} aria-valuemax={ct.frames_total} aria-valuenow={ct.frames_done} aria-label={t('seq.night.progress', { done: ct.frames_done, total: ct.frames_total })}>
                       <span style={{ width: `${Math.min(100, (100 * ct.frames_done) / ct.frames_total)}%` }} />
@@ -141,7 +143,7 @@ export function Night({ c }: { c: PanelCtx }) {
                 </section>
               )
             })}
-            <div className="night-tail">{addBtn}</div>
+            {addBtn && <div className="night-tail">{addBtn}</div>}
             <ErrorLine error={err && err.kind !== 'stale' ? err.text : null} />
             <Lines area="end" nodes={doc.end} planDoc={planDoc} selected={view.selected} />
             <Lines area="triggers" nodes={doc.triggers} planDoc={planDoc} selected={view.selected} />

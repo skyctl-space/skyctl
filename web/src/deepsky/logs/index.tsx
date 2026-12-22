@@ -43,7 +43,14 @@ const maskSite = (v: unknown, show: boolean): unknown => {
   return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, SITE_FIELD.test(k) ? MASK : maskSite(x, show)]))
 }
 
+/** Copies text; true when it was copied (a page that is not secure has no clipboard: the text stays selectable in its box). */
+async function copyText(text: string): Promise<boolean> {
+  try { await navigator.clipboard.writeText(text); return true } catch { return false }
+}
+
 function Journal({ c }: { c: PanelCtx }) {
+  const [open, setOpen] = useState<number | null>(null)
+  const [copied, setCopied] = useState<'yes' | 'no' | null>(null)
   const [events, setEvents] = useState<JournalEvent[] | null>(null)
   const [only, setOnly] = useState<'all' | 'warn' | 'error'>('all')
   const [sun, setSun] = useState(false)
@@ -77,6 +84,30 @@ function Journal({ c }: { c: PanelCtx }) {
         {shown.map((e) => {
           const words = e.event === 'notice' && typeof e.detail?.text === 'string' ? e.detail.text : WORDS[e.event] ? t(WORDS[e.event]) : null
           const raw = e.detail ? JSON.stringify(maskSite(e.detail, site), null, 2) : null
+          if (c.phone) {
+            // a phone: one 44 px row to tap; the raw fields open under it as plain text that can be selected or copied (never HTML)
+            const isOpen = open === e.seq
+            const line = `${e.t} ${e.severity} ${e.event}${words ? ` (${words})` : ''}${raw ? `\n${raw}` : ''}`
+            return (
+              <li key={e.seq} data-event={e.event} data-severity={e.severity} className="ds-log-phone">
+                <button type="button" className="ds-log-row" aria-expanded={isOpen} data-testid="ds-log-row" onClick={() => { setOpen(isOpen ? null : e.seq); setCopied(null) }}>
+                  <span className="ds-log-top">{(e.severity === 'warn' || e.severity === 'error') && <ToneIcon tone={e.severity === 'warn' ? 'warn' : 'bad'} size={12} />}<span className="hint-text">{when(e.t)}</span></span>
+                  <b className="ds-words">{words ?? e.event}</b>
+                </button>
+                {isOpen && (
+                  <div className="ds-log-open" data-testid="ds-log-open">
+                    <code className="ds-key">{e.event}</code>
+                    {raw && <pre>{raw}</pre>}
+                    <div className="btnrow">
+                      <button type="button" data-testid="ds-log-copy" onClick={() => { void copyText(line).then((ok) => setCopied(ok ? 'yes' : 'no')) }}>{t('deepsky.logs.copy')}</button>
+                      {raw && (raw.includes(MASK) || site) ? <button type="button" className="quiet" aria-pressed={site} onClick={() => setSite(!site)}>{site ? t('deepsky.logs.hide_site') : t('deepsky.logs.show_site')}</button> : null}
+                    </div>
+                    {copied && <p className="hint-text" role="status">{t(copied === 'yes' ? 'deepsky.logs.copied' : 'deepsky.logs.copy_failed')}</p>}
+                  </div>
+                )}
+              </li>
+            )
+          }
           return (
             <li key={e.seq} data-event={e.event}>
               {(e.severity === 'warn' || e.severity === 'error') && <><ToneIcon tone={e.severity === 'warn' ? 'warn' : 'bad'} size={12} />{' '}</>}

@@ -1,3 +1,4 @@
+import { runBarState } from './runbar/state'
 import type { PanelSpec } from '../shell/types'
 import { openSettings } from '../boxsettings/route'
 import { LiveViewBody } from './capture/LiveView'
@@ -20,6 +21,12 @@ export const runState: Partial<PanelSpec> = {
     { id: 'resume', route: 'POST /api/capture/resume', tag: 'session', confirm: 'none' },
     { id: 'abort', route: 'POST /api/capture/stop', tag: 'session', confirm: 'inline', rescue: true },
   ],
-  summary: (c) => c.status && c.status.capture.state !== 'idle' ? { text: { key: 'deepsky.capturing' }, tone: 'info' } : { text: { key: 'deepsky.idle' }, tone: 'off' },
+  summary: (c) => {
+    // the run bar's word for the night (a plan run counts: it may wait with no recording)
+    const state = runBarState(c.status, null)
+    return c.status && c.status.capture.state !== 'idle' ? { text: { key: 'deepsky.capturing' }, tone: 'info' }
+      : state === 'ready' || state === 'cannot' || state === 'ended' ? { text: { key: 'deepsky.idle' }, tone: 'off' }
+      : { text: { key: `runbar.state_${state}` }, tone: state === 'failed' || state === 'unsafe' ? 'bad' : state === 'running' ? 'info' : 'warn' }
+  },
   render: (c) => <RunState c={c} />,
 }
