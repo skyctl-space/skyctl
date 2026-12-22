@@ -1,4 +1,5 @@
 import { expect, Page, test } from '@playwright/test'
+import { openColumn } from './column'
 import { openSettings, resetSimulators } from './reset'
 import { overflowing } from './overflow'
 
@@ -58,6 +59,8 @@ test('each workspace has its panels, and a placeholder says what will be there',
     review: ['library', 'viewer', 'storage'], equipment: ['devices', 'optics', 'calibration', 'polar'], logs: ['journal', 'mount_log', 'audit'],
   })) {
     await page.getByTestId(`ds-nav-${ws}`).click()
+    // the column starts hidden where the map panel would be under 880 px (the width rule): open it to see its panels
+    if (ws === 'plan' || ws === 'frame') await openColumn(page)
     for (const id of ids) await expect(panel(page, id), `${ws} ${id}`).toBeVisible()
   }
   // a panel that is registered and not built is never drawn, on any workspace (it is still in the kit)

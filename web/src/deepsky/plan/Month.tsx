@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ErrorLine } from '../../components/ui'
+import { setColumn } from '../../shell/column'
 import { fmtDate, fmtNumber, t, tr } from '../../i18n'
 import { editPlan, showPlans, usePlans } from './api'
 import { Menu } from './Menu'
@@ -119,8 +120,10 @@ export function MonthBody({ close }: { close: () => void }) {
 }
 
 /** Opens the Projects panel where the layout has it (it is a strip in the right column by default): the panel's own collapse button is pressed, so the layout keeps its way of remembering it. */
-function showProjects(): boolean {
-  const panel = document.querySelector('[data-panel="ds.projects"]')
+async function showProjects(): Promise<boolean> {
+  let panel = document.querySelector('[data-panel="ds.projects"]')
+  // the column may be hidden by the width rule (ADR 0084): the button opens it, and the panel is looked for again once it is drawn
+  if (!panel) { setColumn('plan', 'open'); await new Promise((r) => setTimeout(r, 60)); panel = document.querySelector('[data-panel="ds.projects"]') }
   if (!panel) return false
   const b = panel.querySelector<HTMLButtonElement>('button.pf-collapse')
   if (b?.getAttribute('aria-expanded') === 'false') b.click()
@@ -141,7 +144,7 @@ export function PlanViews() {
       <button type="button" className="mo-tonight" data-testid="tool-tonight" aria-pressed={tonight} disabled={!p.doc || locked || tonight} title={tonight ? undefined : why}
         onClick={() => void editPlan(() => undefined, { night: null })}>{t('deepsky.tool_tonight')}</button>
       <Menu label={t('plan.month.open')} testid="tool-month" className="mo-open" text={t('deepsky.tool_month')}>{(close) => <MonthBody close={close} />}</Menu>
-      <button type="button" className="mo-projects" data-testid="tool-projects" onClick={() => setHidden(!showProjects())}>{t('deepsky.tool_projects')}</button>
+      <button type="button" className="mo-projects" data-testid="tool-projects" onClick={() => void showProjects().then((ok) => setHidden(!ok))}>{t('deepsky.tool_projects')}</button>
       {hidden && <span className="hint-text" role="status" data-testid="tool-projects-hidden">{t('plan.projects.hidden')}</span>}
     </>
   )

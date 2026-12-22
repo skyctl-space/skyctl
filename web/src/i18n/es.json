@@ -5958,5 +5958,7 @@
   "deepsky.frame.mosaic_later": "Mosaico: más adelante.",
   "deepsky.last.none": "Aún no hay resolución. Resolver toma la imagen de la pantalla y dice adónde apunta.",
   "deepsky.last.when": "Resuelto a las {time} en {seconds} s.",
-  "deepsky.last.angle": "Ángulo {angle}°."
+  "deepsky.last.angle": "Ángulo {angle}°.",
+  "shell.column": "Columna",
+  "shell.column_hint": "Mostrar u ocultar la columna junto al mapa (empieza oculta cuando el mapa quedaría demasiado estrecho para sus pestañas)"
 }

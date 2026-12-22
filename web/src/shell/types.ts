@@ -70,6 +70,8 @@ export interface PanelExtensions {
   canUndock?: boolean
   /** registered but not built: it is in `#kit` and in panels.md, and never drawn (no placement, no phone card, no More entry) until it has behaviour */
   unbuilt?: boolean
+  /** the width (px) this panel needs in the main area for what it docks (the map panel's rail: 880); where the column beside it would leave less, the column starts hidden behind the toolbar's *Column* button (ADR 0084, a width rule and not a device rule) */
+  needsWidth?: (workspace: PlaceId) => number
   /** the workspaces under which More lists the panel on a phone (default: the first of its placements) */
   phoneIn?: WorkspaceId[]
   summary?: (c: { status: Status | null }) => { text: Msg; tone?: 'ok' | 'warn' | 'bad' }

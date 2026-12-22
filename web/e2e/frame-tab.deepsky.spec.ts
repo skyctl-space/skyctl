@@ -1,5 +1,6 @@
 import { expect, Page, Route, test } from '@playwright/test'
 import { resetSimulators } from './reset'
+import { openColumn } from './column'
 import { clearPlans, makeObject } from './plan-target'
 
 // The Frame tab of the map panel (ds.framing, ADR 0084, slice S5) and the Last solve card (ds.last_solve): the angle is a draft until it is used, Use this
@@ -72,6 +73,7 @@ test('the Target tab has a Frame this button, Go there now asks first, and Solve
   // the first press only asks the server what the Go to would do (check_only): nothing is sent that moves
   for (const b of gotos) expect(String(b)).toContain('check_only')
   await page.goto('/#/frame')
+  await openColumn(page)
   await expect(page.getByTestId('ds-last-solve')).toBeVisible()
   await expect(page.getByTestId('ds-solve')).toBeVisible()
   await page.goto('/#/sequence')

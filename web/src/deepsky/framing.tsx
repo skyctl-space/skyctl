@@ -162,6 +162,8 @@ function Framing({ c }: { c: Parameters<NonNullable<PanelSpec['render']>>[0] }) 
 }
 
 export const framing: Partial<PanelSpec> = {
+  // the rail docks in Plan and Frame (Sequence has none)
+  needsWidth: (w) => (w === 'plan' || w === 'frame' ? DOCK_MIN : 0),
   data: { status: ['mount.*', 'camera.*', 'capture.state', 'goto', 'sky_targets', 'site', 'optics.*', 'plan_run', 'run_recovery', 'run_carried_on'] },
   actions: [
     { id: 'edit', route: 'PUT /api/plans/{id}', tag: 'settings', confirm: 'none' },
