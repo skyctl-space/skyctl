@@ -2118,7 +2118,7 @@ h3.grp { margin: .8rem 0 .3rem; font-size: .95rem; }
 .recbar .t2-tap small::after { content: ' ›'; }
 .recbar .t2-full small::after { content: none; }
 .strip > .recbar button:not(.rec-stop):not(.t2) { flex: none; min-height: 40px; padding: 0 .75rem; font-size: .9rem; }
-@media (max-width: 440px) { .recbar .t2-full b { font-size: .76rem; } .strip > .recbar button:not(.rec-stop):not(.t2) { padding: 0 .5rem; } } /* "Burst 11 of 230 done · next in 22 s" fits a 390 px phone whole */
+@media (max-width: 440px) { .recbar .t2-full b { font-size: .74rem; } .strip > .recbar button:not(.rec-stop):not(.t2) { padding: 0 .4rem; } } /* "Burst 11 of 230 done · next in 22 s" fits a 390 px phone whole */
 .strip > .recbar .rec-stop { width: 44px; height: 44px; min-height: 44px; }
 .strip > .recbar .rec-stop .rec-glyph { width: 38px; height: 38px; }
 .strip > .recbar.confirm .quick-rec, .strip > .recbar.confirm .danger { min-width: 4.5rem; min-height: 40px; flex: none; }
