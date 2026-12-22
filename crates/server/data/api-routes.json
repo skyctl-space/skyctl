@@ -1729,7 +1729,7 @@
   "tag": "read",
   "min_role": "admin",
   "summary": "The Secure address: its state, the name, when the certificate ends and the last error (ADR 0085).",
-  "description": "Admin only. `{available, enabled, production, state: off|registering|waiting_for_clock|ordering|issued|renewing|error, name, names, expires, renew_before_days, last_error: {key, text}|null, relay}`. Never a key, a token, the box's address or a challenge value. `available: false` on a box with no state folder. `status.secure_address` carries `{enabled, state, name, expires, production, last_error}` for everyone and is absent while it is off and was never turned on. Answered `no-store`."
+  "description": "Admin only. `{available, enabled, production, state: off|registering|waiting_for_clock|ordering|issued|renewing|error, name, names, expires, renew_before_days, https: {listening, port}, last_error: {key, text}|null, relay}`. `https` says whether the box serves `https://<name>` right now and on which port (443, or 8443 when 443 is not free); it listens only while a valid certificate for the name exists, never replaces the plain http ports and serves nothing otherwise. Never a key, a token, the box's address or a challenge value. `available: false` on a box with no state folder. `status.secure_address` carries `{enabled, state, name, expires, production, last_error, https_port}` for everyone and is absent while it is off and was never turned on. Answered `no-store`."
  },
  {
   "method": "PUT",

@@ -2301,6 +2301,7 @@ dependencies = [
  "skyctl-wifi-helper",
  "time",
  "tokio",
+ "tokio-rustls",
  "tokio-tungstenite",
  "tower 0.4.13",
  "tower-http",

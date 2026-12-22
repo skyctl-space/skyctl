@@ -6,6 +6,10 @@
     "available": "bool",
     "enabled": "bool",
     "expires": "null",
+    "https": {
+      "listening": "bool",
+      "port": "null"
+    },
     "last_error": "null",
     "name": "null",
     "names": [],
