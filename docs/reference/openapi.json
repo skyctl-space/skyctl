@@ -1556,6 +1556,13 @@
               "null"
             ]
           },
+          "frames": {
+            "description": "The frames the journal holds per step and filter (the Night's per-filter progress: match `node` to the step's id).",
+            "items": {
+              "$ref": "#/components/schemas/StepFrames"
+            },
+            "type": "array"
+          },
           "locked_targets": {
             "default": [],
             "description": "The targets an edit may not touch: the one in hand and every one with a node or a frame in the journal (ids, sorted). The page shows them locked from the status, not from a `409`.",
@@ -1578,6 +1585,16 @@
             "type": [
               "object",
               "null"
+            ]
+          },
+          "paused_until": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunPausedUntil"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "plan_id": {
@@ -1638,6 +1655,27 @@
               "integer",
               "null"
             ]
+          },
+          "unguided": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunUnguided"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "unsafe": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunUnsafe"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the run bar says beyond the state (`runsignals.rs`; set when the status is made, optional, absent when none applies): the run is unsafe, the frames are unguided, the run is paused until something."
           },
           "waiting_for": {
             "description": "What a wait is for (`dark`, `start_time`, `target_up`) and until when, when that is known.",
@@ -4674,6 +4712,25 @@
         ],
         "type": "object"
       },
+      "RunPausedUntil": {
+        "description": "The run holds still until a time or a condition: `start_time`, `target_up`, `dark` (the run's wait, with `until_unix` when known) or `user`, `flip`, and the like (a paused recording; no time).",
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "until_unix": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "type": "object"
+      },
       "RunRecovery": {
         "properties": {
           "cause": {
@@ -4771,6 +4828,51 @@
           "waiting_for_keys",
           "will_move",
           "will_move_keys"
+        ],
+        "type": "object"
+      },
+      "RunUnguided": {
+        "description": "The frames are being taken with no guiding: the guide stars are lost (`lost`) or the guide camera dropped (`waiting_camera`).",
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "seconds": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "since_unix": {
+            "description": "When the box first saw it (Unix seconds of the box's clock) and how long ago that is.",
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "reason",
+          "seconds",
+          "since_unix"
+        ],
+        "type": "object"
+      },
+      "RunUnsafe": {
+        "description": "The run cannot be trusted to go on: `engine_stalled`, `mount_fault` or `camera_stalled`.",
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "seconds": {
+            "description": "How long it has lasted, when known (seconds).",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "reason"
         ],
         "type": "object"
       },
@@ -6436,6 +6538,28 @@
           "version"
         ],
         "title": "Status",
+        "type": "object"
+      },
+      "StepFrames": {
+        "description": "Frames accepted by the run's journal for one step of the plan (`<target>.<block>.expose`; the rounds `#2`, `#3` are added to it) and one filter.",
+        "properties": {
+          "done": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "filter": {
+            "type": "string"
+          },
+          "node": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "done",
+          "filter",
+          "node"
+        ],
         "type": "object"
       },
       "StoppingStatus": {

@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
-import { api } from '../../api'
+import { api, type PlanRunStatus } from '../../api'
 import { StopAsk, stopAsks, useAskTimeout } from '../../components/StatusStrip'
 import { useExposureProgress } from '../../components/LongExposure'
 import { ErrorLine, useAction } from '../../components/ui'
 import { t } from '../../i18n'
+import { formatTime } from '../../timeofday'
 import type { PanelCtx } from '../../shell/types'
 import { runSentence } from '../capture/RunState'
 import { ResumeControl } from '../capture/RunRecovery'
@@ -14,13 +15,22 @@ import { PlanStart } from '../plan/PlanStart'
 import { recoveryFor } from '../plan/recovery'
 import { activeRun, endedRun, startWhy, stopPlanRun, useRunSync, waitingLine } from '../plan/run'
 
-export type RunBarState = 'ready' | 'cannot' | 'waiting' | 'running' | 'paused' | 'needs' | 'ended' | 'failed'
+export type RunBarState = 'ready' | 'cannot' | 'waiting' | 'running' | 'unguided' | 'unsafe' | 'paused' | 'needs' | 'ended' | 'failed'
+
+/** What the box says is wrong or held, in words: Unsafe and Unguided with how long, Paused with the time it holds until. Null when it has nothing to add. */
+function signalLine(r: PlanRunStatus | null, state: RunBarState): string | null {
+  if (!r) return null
+  if (state === 'unsafe' && r.unsafe) return t(`runbar.unsafe_${r.unsafe.reason}`, { seconds: String(r.unsafe.seconds ?? 0) })
+  if (state === 'unguided' && r.unguided) return t(`runbar.unguided_${r.unguided.reason}`, { seconds: String(r.unguided.seconds) })
+  if (state === 'paused' && r.paused_until?.until_unix != null) return t('runbar.paused_until', { time: formatTime(new Date(r.paused_until.until_unix * 1000)) })
+  return null
+}
 
 /**
  * The run bar (cohesion review, section 5; owner's decision of 2026-12-21): one 48 px bar at the foot of every deep-sky workspace, the one place the run is
  * started, paused, resumed and stopped. A badge (Ready, Cannot start, Waiting, Running, Paused, Needs you, Ended, Failed), one sentence, the buttons of that
  * state and Stop motion last, which never asks and is never greyed. Start, Resume and Abort ask first as before. Park, Skip target and Refocus are not drawn
- * until their engine exists; Unsafe, Unguided and Paused until wait for the box to say them in `status`. A phone has no bar: its Run state card keeps the
+ * until their engine exists; Unsafe, Unguided and Paused until the box says them. Unsafe, Unguided and the time of a pause come from `status.plan_run` (`unsafe`, `unguided`, `paused_until`). A phone has no bar: its Run state card keeps the
  * rescue buttons (the phone shows status and rescue only).
  */
 export function RunBar({ c }: { c: PanelCtx }) {
@@ -48,14 +58,16 @@ export function RunBar({ c }: { c: PanelCtx }) {
   useEffect(() => { if (!running) { setAsking(null); setMenu(false) } }, [running])
 
   const state: RunBarState = needs ? 'needs'
+    : planRun?.unsafe ? 'unsafe'
     : rec || planRun?.state === 'waiting' ? 'waiting'
     : paused ? 'paused'
+    : running && planRun?.unguided ? 'unguided'
     : running ? 'running'
     : ended?.state === 'failed' ? 'failed'
     : ended ? 'ended'
     : why ? 'cannot' : 'ready'
   const idle = state === 'ready' || state === 'cannot' || state === 'ended' || state === 'failed'
-  const sentence = (planRun && waitingLine(planRun, status?.server_time_unix_ms)) ?? runSentence(status, progress)
+  const sentence = signalLine(planRun, state) ?? (planRun && waitingLine(planRun, status?.server_time_unix_ms)) ?? runSentence(status, progress)
 
   const stop = () => { setAsking(null); setMenu(false); void act.run(() => (fp || planRun ? stopPlanRun() : api('POST', '/capture/stop'))) }
   const pause = () => { setAsking(null); void act.run(() => api('POST', paused ? '/capture/resume' : '/capture/pause')) }
