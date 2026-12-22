@@ -75,11 +75,13 @@ test('Save N frames takes FITS frames with the camera as it is, and Run state co
   await live.getByLabel('Frames to save').fill('3')
   await live.getByLabel('Frames to save').press('Enter')
   await expect(live.getByTestId('ds-save-frames')).toHaveText('Save 3 frames')
+  // the status keeps the last file of an EARLIER sequence (an earlier test's) until this one writes its first
+  const before = (await status(page)).capture.last_file ?? null
   const sent = page.waitForRequest((r) => r.url().endsWith('/api/capture/sequence') && r.method() === 'POST')
   await live.getByTestId('ds-save-frames').click()
   expect((await sent).postDataJSON()).toEqual({ frames: 3, format: 'fits' })
-  // idle also is the state before the sequence has started: wait for the finished sequence (it names its folder), not for idle alone
-  await expect.poll(async () => { const c = (await status(page)).capture; return c.state === 'idle' && !!c.last_file }, { timeout: 30_000 }).toBe(true)
+  // idle also is the state before the sequence has started: wait for the finished sequence (it names its folder, another than the last one), not for idle alone
+  await expect.poll(async () => { const c = (await status(page)).capture; return c.state === 'idle' && !!c.last_file && c.last_file !== before }, { timeout: 30_000 }).toBe(true)
   const file = (await status(page)).capture.last_file as string
   const list = await (await page.request.get(`/api/files/list?path=${encodeURIComponent(file)}`)).json()
   expect(list.entries.filter((e: { name: string }) => e.name.endsWith('.fits'))).toHaveLength(3)
