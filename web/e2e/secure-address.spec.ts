@@ -14,7 +14,7 @@ interface Fake {
 const NAME = 'k7m2q9x4.skyctl.link'
 const PORT = 8443
 
-async function fakeApi(page: Page, over: Partial<Fake> = {}): Promise<Fake> {
+async function fakeApi(page: Page, over: Partial<Fake> = {}, withPolicy = true): Promise<Fake> {
   const f: Fake = { enabled: false, production: false, state: 'off', name: null, port: null, expires: null, renew: null, last_error: null, puts: [], forgets: 0, issues: 0, reachable: true, hellos: 0, ...over }
   const view = () => ({ available: true, enabled: f.enabled, production: f.production, state: f.state, name: f.name, names: f.name ? [f.name, `*.${f.name}`] : [], expires: f.expires, renew_before_days: f.renew, https: { listening: f.port != null, port: f.port }, last_error: f.last_error, relay: 'https://relay.skyctl.link' })
   const status = () => (f.enabled || f.name ? { enabled: f.enabled, state: f.state, name: f.name, expires: f.expires, production: f.production, last_error: f.last_error, https_port: f.port } : null)
@@ -34,7 +34,7 @@ async function fakeApi(page: Page, over: Partial<Fake> = {}): Promise<Fake> {
   await page.route('**/api/secure-address/issue', (r) => { f.issues++; f.state = 'ordering'; return r.fulfill({ status: 202, json: view() }) })
   await page.route(`https://${NAME}:${PORT}/api/hello`, (r) => { f.hellos++; return f.reachable ? r.fulfill({ json: { box_id: 'x', name: 'box' }, headers: { 'access-control-allow-origin': '*' } }) : r.abort('failed') })
   // the real server names no address (its feature is off), so its policy rightly refuses the fetch; the stand-in makes the page's policy the one a box with this name sends
-  await page.route((u) => u.pathname === '/', async (r) => {
+  if (withPolicy) await page.route((u) => u.pathname === '/', async (r) => {
     if (r.request().resourceType() !== 'document') return r.fallback()
     const res = await r.fetch()
     const csp = (res.headers()['content-security-policy'] ?? '').replace("connect-src 'self'", `connect-src 'self' https://${NAME}:${PORT}`)
@@ -140,7 +140,7 @@ test('the gear never gets a dot for the Secure address', async ({ page }) => {
 test.describe('on an iPhone', () => {
   test.use({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' })
   test('the status bar offers the secure address, and its button opens the section', async ({ page }) => {
-    await fakeApi(page)
+    await fakeApi(page, {}, false)
     await page.goto('/')
     const bar = page.locator('.sbar-btn')
     await expect(bar).toBeVisible()
