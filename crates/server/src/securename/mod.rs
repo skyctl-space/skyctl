@@ -325,6 +325,33 @@ impl SecureName {
         self.name_now()
     }
 
+    /// The one origin the page's policy may fetch (`connect-src`, `webheaders.rs`): this box's own `https://<id>.skyctl.link[:<port>]`, and only
+    /// while the feature is on (registered, ordering, issued or renewing) and the TLS listener's port is known. Nothing otherwise; a name that is
+    /// not a plain host name in `skyctl.link` is never put in a header.
+    pub fn csp_origin(&self) -> Option<String> {
+        let port = self.https_port()?;
+        let l = self.inner.live.lock().ok()?;
+        if matches!(l.state, State::Off | State::Registering | State::WaitingForClock) {
+            return None;
+        }
+        let name = l.name.as_deref()?;
+        let ok = name.ends_with(".skyctl.link") && name.len() > ".skyctl.link".len() && name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'.');
+        if !ok {
+            return None;
+        }
+        Some(if port == 443 { format!("https://{name}") } else { format!("https://{name}:{port}") })
+    }
+
+    /// For a test of another module: a name and a port as if registered and issued.
+    #[cfg(test)]
+    pub fn set_test_name(&self, name: Option<&str>, port: Option<u16>) {
+        if let Ok(mut l) = self.inner.live.lock() {
+            l.name = name.map(String::from);
+            l.state = if name.is_some() { State::Issued } else { State::Off };
+        }
+        self.set_https_port(port);
+    }
+
     /// Unix seconds by the box's clock (the one that decides whether a certificate has ended).
     pub fn now(&self) -> i64 {
         self.inner.host.now()

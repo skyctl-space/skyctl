@@ -96,7 +96,7 @@ fn app() -> axum::Router {
                 format!("https={} tls={} peer={}", https.is_some(), tls.is_some(), a.ip())
             }),
         )
-        .layer(axum::middleware::from_fn(crate::webheaders::layer))
+        .layer(axum::middleware::from_fn_with_state(SecureName::default(), crate::webheaders::layer))
 }
 
 struct Running {
