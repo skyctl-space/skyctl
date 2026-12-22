@@ -5,10 +5,11 @@ import { t, tr } from '../../i18n'
 import { formatTime } from '../../timeofday'
 import type { Ctx } from '../registry'
 import { CopyLine, QrBlock } from '../remote/RemotePage'
-import { checkReach, forgetSecure, getSecure, issueSecure, putSecure, secureAddress, type Reach, type SecureInfo } from './api'
+import { checkReach, forgetSecure, isIos, getSecure, issueSecure, putSecure, secureAddress, type Reach, type SecureInfo } from './api'
 import { rememberSecure } from './section'
 
 const dateText = (iso: string): string => formatTime(new Date(iso), { year: 'numeric', month: 'long', day: 'numeric' })
+const whenText = (iso: string): string => formatTime(new Date(iso), { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 /** The certificate ends within this many days: a warning. */
 const SOON_DAYS = 21
 const BUSY: SecureInfo['state'][] = ['registering', 'waiting_for_clock', 'ordering', 'renewing']
@@ -99,7 +100,10 @@ export function SecurePage({ c }: { c: Ctx }) {
     : info.state === 'renewing' ? t('secure.state_renewing')
     : info.state === 'issued' ? (info.https.listening ? t('secure.state_issued') : t('secure.state_issued_not_serving'))
     : info.state === 'error' ? t('secure.state_error')
+    : info.state === 'rate_limited' ? t('secure.state_rate_limited')
     : t('secure.state_off')
+  const limited = info.enabled && info.state === 'rate_limited'
+  const limitOver = !info.retry_at || Date.parse(info.retry_at) <= Date.now()
   const errorText = info.last_error ? tr(info.last_error.key, undefined, info.last_error.text) : null
 
   return (
@@ -111,8 +115,18 @@ export function SecurePage({ c }: { c: Ctx }) {
       <section aria-labelledby="sec-state">
         <h2 className="subhead" id="sec-state">{t('secure.state_title')}</h2>
         <p role="status" data-testid="secure-state-text">{stateText}</p>
-        {(info.state === 'error' || (info.enabled && errorText && info.state !== 'issued')) && errorText && <p className="field-err" role="alert" data-testid="secure-last-error" data-key={info.last_error?.key}>{errorText}</p>}
+        {!limited && (info.state === 'error' || (info.enabled && errorText && info.state !== 'issued')) && errorText && <p className="field-err" role="alert" data-testid="secure-last-error" data-key={info.last_error?.key}>{errorText}</p>}
         {info.enabled && info.state === 'error' && <p className="hint-text">{t('secure.error_retry')}</p>}
+        {limited && (
+          <div className="needs" role="note" data-testid="secure-rate-limited">
+            <p>{t('secure.rate_limited_what', { when: info.retry_at ? whenText(info.retry_at) : t('secure.rate_limited_soon') })}</p>
+            <ul>
+              <li>{t('secure.rate_limited_opt_1')}</li>
+              <li>{t('secure.rate_limited_opt_2')}</li>
+              <li data-testid="secure-rate-limited-device">{isIos() ? t('secure.rate_limited_opt_3_ios') : t('secure.rate_limited_opt_3')}</li>
+            </ul>
+          </div>
+        )}
         {info.enabled && !info.production && <p className="needs" role="note" data-testid="secure-staging-note">{t('secure.staging_active')}</p>}
         {expiresSoon && <p className="needs" role="note" data-testid="secure-expiry-soon">{t('secure.expiry_soon', { date: dateText(info.expires ?? '') })}</p>}
       </section>
@@ -152,10 +166,11 @@ export function SecurePage({ c }: { c: Ctx }) {
           ? <button type="button" className="primary wide" data-testid="secure-on" disabled={!admin || busy} aria-describedby={why1 ? 'sec-why' : undefined} onClick={() => void act(() => putSecure({ enabled: true, ...(fresh ? { production: true } : {}) }))}>{t('secure.turn_on')}</button>
           : (
             <div className="btnrow tight">
-              {info.state === 'error' && <button type="button" className="grow" data-testid="secure-issue" disabled={!admin || busy} onClick={() => void act(issueSecure)}>{t('secure.try_now')}</button>}
+              {(info.state === 'error' || limited) && <button type="button" className="grow" data-testid="secure-issue" disabled={!admin || busy || (limited && !limitOver)} aria-describedby={limited && !limitOver ? 'sec-limit-why' : undefined} onClick={() => void act(issueSecure)}>{t('secure.try_now')}</button>}
               <button type="button" className="grow" data-testid="secure-off" disabled={!admin || busy} onClick={() => void act(() => putSecure({ enabled: false }))}>{t('secure.turn_off')}</button>
             </div>
           )}
+        {limited && !limitOver && info.retry_at && <p className="hint-text gate-why" id="sec-limit-why" role="note" data-testid="secure-try-wait">{t('secure.try_now_wait', { when: whenText(info.retry_at) })}</p>}
         {why1 && <p className="hint-text gate-why" id="sec-why" role="note">{why1}</p>}
         {!info.enabled && <p className="hint-text">{t('secure.turn_on_note')}</p>}
         <ErrorLine error={error} />

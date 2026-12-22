@@ -29,6 +29,9 @@ pub enum AcmeFail {
     Relay(RelayError),
     /// Let's Encrypt said no, or something went wrong talking to it (the detail is the library's own text, for the log, never for the screen).
     Acme(String),
+    /// Let's Encrypt's rate limit (problem type `rateLimited`, HTTP 429): not a fault of the box, and not a propagation problem. `retry_at` is the Unix time the
+    /// authority names ("retry after 2026-12-28 12:00:00 UTC" in its detail; the library does not hand over a `Retry-After` header on an error), when it names one.
+    RateLimited { retry_at: Option<i64> },
     /// The state folder could not be written.
     Store(String),
     /// The published values did not show in public DNS within the cap: not a refusal by the authority, so the box tries again soon, not on the back-off ladder.
@@ -39,12 +42,30 @@ impl AcmeFail {
     pub fn key(&self) -> &'static str {
         match self {
             AcmeFail::Relay(e) => e.key(),
-            AcmeFail::Acme(t) if t.contains("rateLimited") || t.contains("too many") => "error.secure_address.acme_rate_limited",
+            AcmeFail::RateLimited { .. } => "error.secure_address.acme_rate_limited",
             AcmeFail::Acme(_) => "error.secure_address.acme_failed",
             AcmeFail::Store(_) => "error.secure_address.store_failed",
             AcmeFail::Propagation => "error.secure_address.dns_propagation",
         }
     }
+}
+
+/// "retry after 2026-12-28 12:00:00 UTC" in a problem's detail, as Unix seconds.
+pub fn retry_after_in(detail: &str) -> Option<i64> {
+    let rest = &detail[detail.find("retry after ")? + "retry after ".len()..];
+    let stamp: String = rest.chars().take(19).collect();
+    chrono::NaiveDateTime::parse_from_str(&stamp, "%Y-%m-%d %H:%M:%S").ok().map(|d| d.and_utc().timestamp())
+}
+
+/// What the library's error means: a rate limit (type `...:error:rateLimited`, or HTTP 429) is told apart from everything else.
+pub fn classify(e: instant_acme::Error) -> AcmeFail {
+    if let instant_acme::Error::Api(p) = &e {
+        let by_type = p.r#type.as_deref().is_some_and(|t| t.ends_with(":rateLimited") || t.ends_with("rateLimited"));
+        if by_type || p.status == Some(429) {
+            return AcmeFail::RateLimited { retry_at: p.detail.as_deref().and_then(retry_after_in) };
+        }
+    }
+    AcmeFail::Acme(e.to_string())
 }
 
 /// Where Let's Encrypt is: staging unless production was chosen; `SKYCTL_SECURE_ACME_URL` (tests, Pebble) overrides both.
@@ -70,7 +91,7 @@ fn builder(url: &str) -> Result<instant_acme::AccountBuilder, instant_acme::Erro
 }
 
 async fn account(store: &Store, production: bool, url: &str) -> Result<Account, AcmeFail> {
-    let fail = |e: instant_acme::Error| AcmeFail::Acme(e.to_string());
+    let fail = classify;
     if let Some(text) = store.acme_credentials(production) {
         if let Ok(cred) = serde_json::from_str::<AccountCredentials>(&text) {
             return builder(url).map_err(fail)?.from_credentials(cred).await.map_err(fail);
@@ -103,7 +124,7 @@ pub async fn issue(store: &Store, production: bool, directory: &str, name: &str,
 }
 
 async fn order(acct: &Account, name: &str, relay: &Relay, key: &Ed25519KeyPair, id: &str, now: &(dyn Fn() -> i64 + Send + Sync), on_published: &(dyn Fn(bool) + Send + Sync), published: &std::sync::atomic::AtomicBool, probe: &dyn DnsProbe, waits: Waits) -> Result<Issued, AcmeFail> {
-    let fail = |e: instant_acme::Error| AcmeFail::Acme(e.to_string());
+    let fail = classify;
     let wildcard = format!("*.{name}");
     let ids = [Identifier::Dns(name.to_string()), Identifier::Dns(wildcard.clone())];
     let mut order = acct.new_order(&NewOrder::new(&ids)).await.map_err(fail)?;

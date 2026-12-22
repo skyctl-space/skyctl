@@ -71,6 +71,7 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
     const sa = status.secure_address
     const addr = sa?.enabled && sa.state === 'issued' ? secureAddress(sa) : null
     if (addr) out.push({ id: 'safari.secure_open', sig: addr, severity: 'warn', text: tx('messages.secure_open'), detail: tx('messages.secure_open_detail', { address: addr }), action: { label: tx('messages.secure_action'), go: 'secure' } })
+    else if (sa?.enabled && sa.state === 'rate_limited') out.push({ id: 'safari.secure_limited', sig: sa.retry_at ?? 'limited', severity: 'info', text: tx('messages.secure_limited'), detail: tx('messages.secure_limited_detail'), action: { label: tx('messages.secure_action'), go: 'secure' } })
     else if (!sa?.enabled) out.push({ id: 'safari.secure_offer', sig: 'off', severity: 'warn', text: tx('messages.secure_offer'), detail: tx('messages.secure_offer_detail'), action: { label: tx('messages.secure_action'), go: 'secure' } })
   }
   if (status.box?.unavailable_mode) out.push({ id: 'box.mode_unavailable', sig: status.box.unavailable_mode, severity: 'warn', text: tx('messages.mode_unavailable'), detail: tx('messages.mode_unavailable_detail'), action: { label: tx('messages.change'), go: 'box' } })

@@ -18,6 +18,7 @@ function summary(c: Ctx): Summary {
   void last
   const s = c.status?.secure_address
   if (!s || !s.enabled) return { text: t('secure.summary_off') }
+  if (s.state === 'rate_limited') return { text: t('secure.summary_limited'), tone: 'warn' }
   if (s.state === 'error') return { text: t('secure.summary_trouble'), tone: 'warn' }
   if (s.state === 'issued' || (s.state === 'renewing' && s.https_port != null)) {
     const a = secureAddress(s)

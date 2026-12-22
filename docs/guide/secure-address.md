@@ -55,6 +55,18 @@ The page checks whether **this device** can reach the secure address and says so
 
 Press **Try again now** to make the box try at once instead of waiting for its own timing (not more than once in ten minutes).
 
+## If the weekly limit is reached
+
+Let's Encrypt, the free service that issues the certificates, allows 50 new certificates a week for all SkyCtl boxes together. When that limit is reached the page in Settings, Secure address, says **Our certificate limit for this week has been reached** and when the box tries again by itself (the time Let's Encrypt gives, never more than a week away). Nothing is lost and nothing needs doing: your address is set up automatically when the limit resets. Meanwhile you can:
+
+- keep using the box at its normal address;
+- use the Tailscale secure link if you have set it up (see [Remote access](remote-access.md));
+- open the box from a computer or an Android device, where the page runs fast without the secure address.
+
+On an iPhone or iPad every browser, Chrome included, uses Safari's engine, so another browser does not help there: the choices are to wait, to use Tailscale, or to use another device.
+
+**Try again now** is greyed, with the reason written under it, until the time the limit resets: asking earlier only counts against the limit again. The status bar does not offer the secure address on an iPhone or iPad meanwhile; it points to this page instead.
+
 ## On the box's own Wi-Fi hotspot in the field
 
 When the box makes its own Wi-Fi network (see [Field networking](hotspot.md)), the phone has no router and probably no way to look the name up on the internet. While the Secure address is on, the box answers the lookup for **its own name only**, with its hotspot address `10.42.0.1`, and nothing else: it does not pass other lookups on, and it does not give the phone a route to anything. The phone will still say *No Internet Connection* for that Wi-Fi: stay connected. *Not checked yet on a real box and phone:* whether an iPhone uses the box for that lookup on a Wi-Fi with no router.
