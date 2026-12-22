@@ -32,8 +32,12 @@ test('a hand run is listed: the frames route answers for it and the panel shows 
   test.skip(info.project.name.includes('phone'), 'the phone has no docks')
   await page.request.post('/api/camera/open', { data: { driver: 'simulator', id: 'sim0' } })
   await expect.poll(async () => !!(await (await page.request.get('/api/status')).json()).camera).toBe(true)
+  // `status.hand_run` keeps the LAST hand run until the next one starts: an earlier spec on this server left one in state 'done' (its frames are what
+  // `/api/run/active/frames` then answers), so wait for THIS run: another id, and done
+  const lastId = async () => (await (await page.request.get('/api/status')).json()).hand_run?.run_id ?? null
+  const before = await lastId()
   await expect.poll(async () => (await page.request.post('/api/capture/sequence', { data: { frames: 2, seconds: 0.2, format: 'fits' } })).ok(), { timeout: 30_000 }).toBe(true)
-  await expect.poll(async () => (await (await page.request.get('/api/status')).json()).hand_run?.state, { timeout: 60_000 }).toBe('done')
+  await expect.poll(async () => { const h = (await (await page.request.get('/api/status')).json()).hand_run; return h && h.run_id !== before ? h.state : 'not started' }, { timeout: 60_000 }).toBe('done')
   const r = await page.request.get('/api/run/active/frames')
   expect(r.status()).toBe(200)
   await expect.poll(async () => (await (await page.request.get('/api/run/active/frames')).json()).frames.length, { timeout: 30_000 }).toBe(2)
