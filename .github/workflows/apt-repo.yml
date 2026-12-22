@@ -2,6 +2,11 @@ name: Site (user manual and apt repository)
 
 # Builds a signed apt repository from every released .deb and publishes it with GitHub Pages
 # (https://<owner>.github.io/<repo>/). Runs after each Release and can be started by hand.
+# Where the apt files go is one repository variable, APT_PUBLISH (docs/project/apt-repository.md, section "Where the apt files are published"):
+#   pages (default, also when unset): as always, inside this repository's own Pages site together with the manual.
+#   both: also pushed to the apt repository's own repository (APT_TARGET_REPO, branch APT_TARGET_BRANCH), served at apt.skyctl.app.
+#   repo: only there; the manual's site no longer carries dists/, pool/ or the key.
+# Needs the secret APT_REPO_TOKEN (write access to that one repository) in both and repo.
 # One-time setup: docs/project/apt-repository.md (signing key as repository secrets, Pages source = GitHub Actions).
 on:
   workflow_run:
@@ -27,6 +32,10 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
+      APT_PUBLISH: ${{ vars.APT_PUBLISH || 'pages' }}
+      APT_TARGET_REPO: ${{ vars.APT_TARGET_REPO || 'skyctl-space/skyctl-apt' }}
+      APT_TARGET_BRANCH: ${{ vars.APT_TARGET_BRANCH || 'main' }}
+      APT_DOMAIN: ${{ vars.APT_DOMAIN || 'apt.skyctl.app' }}
     steps:
       - uses: actions/checkout@v4
       - name: Build the user manual
@@ -72,16 +81,44 @@ jobs:
           printf '%s' "$GPG_PASSPHRASE" | $GPG --armor --detach-sign -o dists/stable/Release.gpg dists/stable/Release
           gpg --export "$KEYID" > skyctl.gpg
           gpg --armor --export "$KEYID" > skyctl.asc
-          cat > index.html <<'HTML'
+          # the address written on the index page follows where the repository is served
+          case "$APT_PUBLISH" in
+            pages) APT_URL="https://skyctl-space.github.io/skyctl"; MANUAL_URL="manual/" ;;
+            both|repo) ;;
+            *) echo "::error::APT_PUBLISH must be pages, both or repo (got '$APT_PUBLISH')"; exit 1 ;;
+          esac
+          if [ "$APT_PUBLISH" != pages ]; then APT_URL="https://$APT_DOMAIN"; MANUAL_URL="https://skyctl.app/skyctl/manual/"; fi
+          cat > index.html <<HTML
           <!doctype html><title>SkyCtl apt repository</title>
           <h1>SkyCtl</h1>
-          <p><a href="manual/">User manual</a></p>
+          <p><a href="$MANUAL_URL">User manual</a></p>
           <h2>apt repository</h2>
-          <pre>curl -fsSL https://skyctl-space.github.io/skyctl/skyctl.gpg | sudo tee /usr/share/keyrings/skyctl-archive-keyring.gpg >/dev/null
-          echo "deb [signed-by=/usr/share/keyrings/skyctl-archive-keyring.gpg arch=$(dpkg --print-architecture)] https://skyctl-space.github.io/skyctl stable main" | sudo tee /etc/apt/sources.list.d/skyctl.list
+          <pre>curl -fsSL $APT_URL/skyctl.gpg | sudo tee /usr/share/keyrings/skyctl-archive-keyring.gpg >/dev/null
+          echo "deb [signed-by=/usr/share/keyrings/skyctl-archive-keyring.gpg arch=\$(dpkg --print-architecture)] $APT_URL stable main" | sudo tee /etc/apt/sources.list.d/skyctl.list
           sudo apt update &amp;&amp; sudo apt install skyctl</pre>
           <p>For a Raspberry Pi (arm64) or an x86-64 Linux computer (amd64); the architecture is taken from your system.</p>
           HTML
+      - name: Publish the apt files to their own repository (APT_PUBLISH both or repo)
+        if: env.APT_PUBLISH != 'pages'
+        env:
+          APT_REPO_TOKEN: ${{ secrets.APT_REPO_TOKEN }}
+        run: |
+          [ -n "$APT_REPO_TOKEN" ] || { echo "::error::secret APT_REPO_TOKEN is not set: see docs/project/apt-repository.md"; exit 1; }
+          rm -rf apt-out && mkdir apt-out
+          cp -r site/dists site/pool site/skyctl.gpg site/skyctl.asc site/index.html apt-out/
+          printf '%s\n' "$APT_DOMAIN" > apt-out/CNAME
+          touch apt-out/.nojekyll
+          cd apt-out
+          git init -q -b "$APT_TARGET_BRANCH"
+          git config user.name "skyctl apt publisher"
+          git config user.email "noreply@users.noreply.github.com"
+          git add -A
+          git commit -q -m "apt repository from $GITHUB_REPOSITORY@$GITHUB_SHA"
+          # one commit that replaces the last: the history of 400 MB of packages would only grow
+          git push -q --force "https://x-access-token:${APT_REPO_TOKEN}@github.com/${APT_TARGET_REPO}.git" "HEAD:refs/heads/${APT_TARGET_BRANCH}"
+      - name: Leave the apt files out of the manual's site (APT_PUBLISH repo)
+        if: env.APT_PUBLISH == 'repo'
+        run: rm -rf site/dists site/pool site/skyctl.gpg site/skyctl.asc
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
