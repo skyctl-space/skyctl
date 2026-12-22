@@ -39,7 +39,7 @@ export function registerDeepSkyPanels() {
   panel('run_state', 'run', [{ workspace: 'monitor', order: 20, defaultDock: { '*': { region: 'right' } } }, { workspace: 'sequence', order: 30, defaultDock: { '*': { region: 'right' } } }], { kind: 'glance', order: 1 }, { canHide: false, ...runState })
   panel('guiding', 'monitor', [{ workspace: 'monitor', order: 30, defaultDock: { '*': { region: 'right' } } }, { workspace: 'equipment', order: 60, defaultDock: { '*': 'hidden' } }], { kind: 'glance', order: 3 }, guiding)
   panel('flip', 'sequence', [{ workspace: 'monitor', order: 40, defaultDock: { '*': { region: 'right', collapsed: true }, tablet: { region: 'right' }, desktop: { region: 'right' } } }, { workspace: 'sequence', order: 60, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'glance', order: 2 })
-  panel('image_history', 'review', [{ workspace: 'monitor', order: 50, defaultDock: { '*': { region: 'right', collapsed: true }, tablet: { region: 'right' }, desktop: { region: 'main' } } }, { workspace: 'review', order: 50, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'screen', destination: 'more', readOnly: true }, imageHistory)
+  panel('image_history', 'review', [{ workspace: 'monitor', order: 50, defaultDock: { '*': { region: 'right' } } }, { workspace: 'review', order: 50, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'screen', destination: 'more', readOnly: true }, imageHistory)
   panel('focus', 'frame', [{ workspace: 'monitor', order: 60, defaultDock: { '*': 'hidden', desktop: { region: 'right', collapsed: true } } }], { kind: 'none', why: 'deepsky.phone_none' }, focus)
   panel('safety', 'alerts', [{ workspace: 'monitor', order: 70, defaultDock: { '*': 'hidden', desktop: { region: 'right', collapsed: true } } }, { workspace: 'equipment', order: 70, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'none', why: 'deepsky.phone_none' })
   panel('journal', 'logs', [{ workspace: 'logs', order: 10, defaultDock: { '*': { region: 'main' } } }, { workspace: 'monitor', order: 80, defaultDock: { '*': 'hidden', desktop: { region: 'right', collapsed: true } } }], { kind: 'screen', destination: 'more', readOnly: true }, journal)
@@ -72,10 +72,10 @@ export function registerDeepSkyPanels() {
     ],
     render: (c) => <Inspector c={c} />,
   })
-  panel('library', 'review', [{ workspace: 'review', order: 10, defaultDock: { '*': { region: 'main' } } }], { kind: 'screen', destination: 'more', readOnly: true }, library)
-  panel('viewer', 'live', [{ workspace: 'review', order: 20, defaultDock: { '*': { region: 'main' } } }], { kind: 'screen', destination: 'more', readOnly: true }, viewer)
+  panel('library', 'review', [{ workspace: 'review', order: 20, defaultDock: { '*': { region: 'right' } } }], { kind: 'screen', destination: 'more', readOnly: true }, library)
+  panel('viewer', 'live', [{ workspace: 'review', order: 10, defaultDock: { '*': { region: 'main' } } }], { kind: 'screen', destination: 'more', readOnly: true }, viewer)
   panel('session_report', 'logs', [{ workspace: 'review', order: 30, defaultDock: { '*': { region: 'main' } } }], { kind: 'screen', destination: 'more', readOnly: true })
-  panel('storage', 'equipment', [{ workspace: 'review', order: 40, defaultDock: { '*': { region: 'right' } } }], { kind: 'screen', destination: 'more', readOnly: true }, storage)
+  panel('storage', 'equipment', [{ workspace: 'review', order: 40, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'screen', destination: 'more', readOnly: true }, storage)
   panel('ready', 'glance', [{ workspace: 'equipment', order: 5, defaultDock: { '*': { region: 'right', collapsed: true } } }, { workspace: 'sequence', order: 70, defaultDock: { '*': 'hidden' } }], { kind: 'none', why: 'deepsky.phone_none' })
   panel('devices', 'equipment', [{ workspace: 'equipment', order: 10, defaultDock: { '*': { region: 'main' } } }, { workspace: 'monitor', order: 90, defaultDock: { '*': 'hidden' } }], { kind: 'screen', destination: 'more', readOnly: true }, { canHide: false, phoneIn: ['equipment'], ...devices })
   // the Inspector of the list: the chosen row's controls (K7); the panels below are its bodies, with no frame of their own

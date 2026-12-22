@@ -11,6 +11,8 @@ import { ExposureSelect } from './Exposure'
 import { NumberField } from './NumberField'
 import { FocusControls, FocusOverlay, StarZoom, useFocusAssist, ZoomLevels, type Zoom } from './FocusAssist'
 import { exposureOf, span } from './store'
+import { activeRun } from '../plan/run'
+import { useRunFrames } from '../history'
 
 const STRETCH: StretchMode[] = ['off', 'auto', 'faint']
 
@@ -53,6 +55,31 @@ function FollowBar({ status }: { status: PanelCtx['status'] }) {
   )
 }
 
+/**
+ * What the picture is, as chips on it while a run goes (cohesion mockup 01-monitor): the target, the last finished frame (number, filter, exposure), the size and
+ * count of its stars and the sensor's temperature. Only what the box has measured: no chip for a number it does not have.
+ */
+function RunChips({ c }: { c: PanelCtx }) {
+  const { data } = useRunFrames(c)
+  const run = activeRun(c.status)
+  const running = !!run || (!!c.status && c.status.capture.state !== 'idle') || c.status?.filter_plan?.phase === 'running'
+  if (!running) return null
+  const frames = data?.frames ?? []
+  const last = frames[frames.length - 1]
+  const temp = c.status?.camera?.temperature_c
+  const chips: { key: string; text: string }[] = []
+  if (run?.target_name) chips.push({ key: 'target', text: t('deepsky.chip_target', { n: run.target_index, name: run.target_name }) })
+  if (last) {
+    const secs = last.exposure_s != null ? String(Math.round(last.exposure_s * 100) / 100) : null
+    if (secs) chips.push({ key: 'frame', text: last.filter ? t('deepsky.chip_frame', { n: frames.length, filter: last.filter, seconds: secs }) : t('deepsky.chip_frame_no_filter', { n: frames.length, seconds: secs }) })
+    if (last.hfr_px != null) chips.push({ key: 'hfr', text: t('deepsky.chip_hfr', { hfr: last.hfr_px.toFixed(1) }) })
+    if (last.stars > 0) chips.push({ key: 'stars', text: t('deepsky.chip_stars', { count: last.stars }) })
+  }
+  if (temp != null) chips.push({ key: 'temp', text: t('deepsky.chip_temp', { temp: temp.toFixed(1) }) })
+  if (chips.length === 0) return null
+  return <div className="lv-chips" data-testid="ds-run-chips">{chips.map((x) => <span key={x.key} className="lv-chip" data-chip={x.key}>{x.text}</span>)}</div>
+}
+
 /** The picture with what is needed to judge it: a test exposure, the stretch of the screen (the files stay raw) and the histogram of the raw frame. */
 function Tools({ c }: { c: PanelCtx }) {
   const status = c.status
@@ -83,6 +110,7 @@ function Tools({ c }: { c: PanelCtx }) {
         <div className="lv-over">
           <div className="lv-top">
             {still && idle && !cam?.picture_ready && !progress && <span className="lv-chip">{t('deepsky.no_picture_yet')}</span>}
+            <RunChips c={c} />
             {progress && <ExposureBar p={progress} />}
             {!progress && <FollowBar status={status} />}
             {assistOn && !assist.off && <FocusOverlay assist={assist} />}

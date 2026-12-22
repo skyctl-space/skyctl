@@ -5997,5 +5997,19 @@
   "runbar.unguided_lost": "Guide stars lost {seconds} s ago: the frames are taken unguided until they are found again.",
   "runbar.unguided_waiting_camera": "The guide camera dropped {seconds} s ago: the frames are taken unguided until it is back.",
   "runbar.paused_until": "Paused until {time}",
-  "seq.night.row_done": "{done} of {count} taken"
+  "seq.night.row_done": "{done} of {count} taken",
+  "deepsky.chip_target": "{n} · {name}",
+  "deepsky.chip_frame": "Frame {n} · {filter} · {seconds} s",
+  "deepsky.chip_frame_no_filter": "Frame {n} · {seconds} s",
+  "deepsky.chip_hfr": "HFR {hfr} px",
+  "deepsky.chip_stars_one": "{count} star",
+  "deepsky.chip_stars_other": "{count} stars",
+  "deepsky.chip_temp": "{temp} °C",
+  "deepsky.history.caption_one": "HFR of the last frame",
+  "deepsky.history.caption_other": "HFR of the last {count} frames",
+  "deepsky.run_ready_one": "Nothing is running. {plan} is ready: {count} target, {frames} frames in all.",
+  "deepsky.run_ready_other": "Nothing is running. {plan} is ready: {count} targets, {frames} frames in all.",
+  "deepsky.run_open_sequence": "Open Sequence",
+  "deepsky.run_row_ends": "Ends",
+  "deepsky.review.storage_settings": "Storage settings"
 }

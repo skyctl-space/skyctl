@@ -7,7 +7,11 @@ import { t, tr } from '../../i18n'
 import type { PanelCtx } from '../../shell/types'
 import { recoveryFor, recoveryHeadline, recoveryOf } from '../plan/recovery'
 import { RunRecovery } from './RunRecovery'
-import { activeRun, endedRun, runHeadline, stopPlanRun, useRunSync, waitingLine } from '../plan/run'
+import { activeRun, endedRun, planSize, runHeadline, startWhy, stopPlanRun, useRunSync, waitingLine } from '../plan/run'
+import { useCheck, usePlans } from '../plan/api'
+import { runBarState } from '../runbar/state'
+import { goTo } from '../../shell/route'
+import { formatTime } from '../../timeofday'
 import { exposureOf, span } from './store'
 import { motionNow } from '../motion'
 
@@ -58,11 +62,25 @@ export function RunState({ c }: { c: PanelCtx }) {
   const spoils = !paused && !!exp && exp.value >= 10e6
 
   const sentence = runSentence(status, progress)
+  const plans = usePlans()
+  const check = useCheck(!!status && status.capture.state !== 'idle')
+  const badge = runBarState(status ?? null, startWhy(status ?? null, plans.doc, plans.running, check))
+  // a plan that can start now is said as such, with the way to its night (cohesion mockup 01-monitor, nothing running)
+  const ready = !c.phone && badge === 'ready' && !running && !recovery && plans.doc ? planSize(plans.doc) : null
+  const endsAt = fp?.ends_at_unix
   const pausable = !fp && (paused || (!!cap && cap.state === 'sequence' && !cap.stopping))
 
   return (
     <div className="runstate" data-testid="ds-run">
+      {!c.phone && <span className={`runbar-badge ${badge} run-badge`} data-testid="run-badge">{t(`runbar.state_${badge}`)}</span>}
       {recovery ? <RunRecovery r={recovery} serverMs={status?.server_time_unix_ms} phone={!!c.phone} resume={!!c.phone} /> : <p className="ds-run-text" role="status">{sentence}</p>}
+      {ready && plans.doc && (
+        <>
+          <p className="hint-text" data-testid="run-ready">{t('deepsky.run_ready', { plan: plans.doc.name, count: ready.targets, frames: ready.frames })}</p>
+          <div className="btnrow"><button type="button" data-testid="run-open-sequence" onClick={() => goTo('#/sequence')}>{t('deepsky.run_open_sequence')}</button></div>
+        </>
+      )}
+      {!c.phone && running && endsAt != null && <dl className="ds-facts" data-testid="run-ends"><dt>{t('deepsky.run_row_ends')}</dt><dd>{formatTime(new Date(endsAt * 1000))}</dd></dl>}
       {planRun && (
         <div className="plan-run-state" data-testid="plan-run" data-state={planRun.state}>
           <p className="hint-text" data-testid="plan-run-target">{t('plan.run.target_of', { n: planRun.target_index, total: planRun.targets_total, target: planRun.target_name ?? '' })}</p>

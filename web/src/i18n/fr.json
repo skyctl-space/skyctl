@@ -6083,5 +6083,19 @@
   "runbar.unguided_lost": "Étoiles guides perdues il y a {seconds} s : les images sont prises sans guidage jusqu'à ce qu'elles soient retrouvées.",
   "runbar.unguided_waiting_camera": "La caméra de guidage a décroché il y a {seconds} s : les images sont prises sans guidage jusqu'à son retour.",
   "runbar.paused_until": "En pause jusqu'à {time}",
-  "seq.night.row_done": "{done} sur {count} prises"
+  "seq.night.row_done": "{done} sur {count} prises",
+  "deepsky.chip_target": "{n} · {name}",
+  "deepsky.chip_frame": "Pose {n} · {filter} · {seconds} s",
+  "deepsky.chip_frame_no_filter": "Pose {n} · {seconds} s",
+  "deepsky.chip_hfr": "HFR {hfr} px",
+  "deepsky.chip_stars_one": "{count} étoile",
+  "deepsky.chip_stars_other": "{count} étoiles",
+  "deepsky.chip_temp": "{temp} °C",
+  "deepsky.history.caption_one": "HFR de la dernière pose",
+  "deepsky.history.caption_other": "HFR des {count} dernières poses",
+  "deepsky.run_ready_one": "Rien ne tourne. {plan} est prêt : {count} cible, {frames} poses en tout.",
+  "deepsky.run_ready_other": "Rien ne tourne. {plan} est prêt : {count} cibles, {frames} poses en tout.",
+  "deepsky.run_open_sequence": "Ouvrir la Séquence",
+  "deepsky.run_row_ends": "Fin",
+  "deepsky.review.storage_settings": "Réglages du stockage"
 }
