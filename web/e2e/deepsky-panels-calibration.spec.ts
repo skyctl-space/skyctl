@@ -6,7 +6,7 @@ const status = async (page: Page) => (await page.request.get('/api/status')).jso
 const put = (page: Page, path: string, data: unknown) => page.request.put(`/api${path}`, { data })
 const post = (page: Page, path: string, data: unknown = {}) => page.request.post(`/api${path}`, { data })
 const panel = (page: Page, id: string) => page.locator(`[data-panel="ds.${id}"]`)
-const step = (page: Page, kind: string) => page.locator(`[data-panel="ds.calibration"] [data-step="${kind}"]`)
+const step = (page: Page, kind: string) => page.locator(`[data-panel="ds.device_inspector"] [data-step="${kind}"]`)
 const control = async (page: Page, id: string) => ((await status(page)).camera.controls as { id: string; value: number }[]).find((c) => c.id === id)!.value
 const resetPlan = async (page: Page) => { for (const kind of ['dark', 'flat', 'flat_dark']) await put(page, '/calibration/plan', { kind, choice: 'default' }) }
 
@@ -41,10 +41,8 @@ test.afterEach(async ({ page }, info) => {
 async function open(page: Page) {
   await page.goto('/#/equipment')
   await expect(page.getByTestId('deepsky')).toBeVisible()
-  const p = panel(page, 'calibration')
-  const toggle = page.getByTestId('pc-ds.calibration')
-  await expect(toggle).toBeVisible()
-  if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
+  await page.getByTestId('eq-row-calibration').click()
+  const p = panel(page, 'device_inspector')
   await expect(p.getByTestId('ds-calibration')).toBeVisible()
   return p
 }

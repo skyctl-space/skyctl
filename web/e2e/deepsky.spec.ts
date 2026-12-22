@@ -56,7 +56,7 @@ test('each workspace has its panels, and a placeholder says what will be there',
   for (const [ws, ids] of Object.entries({
     plan: ['framing', 'tonight'], frame: ['framing', 'mount', 'rotator'],
     sequence: ['sequence_tree', 'inspector', 'run_state'], monitor: ['live_view', 'run_state', 'guiding', 'image_history'],
-    review: ['library', 'viewer', 'storage'], equipment: ['devices', 'optics', 'calibration', 'polar'], logs: ['journal', 'mount_log', 'audit'],
+    review: ['library', 'viewer', 'storage'], equipment: ['devices', 'device_inspector'], logs: ['journal', 'mount_log', 'audit'],
   })) {
     await page.getByTestId(`ds-nav-${ws}`).click()
     // the column starts hidden where the map panel would be under 880 px (the width rule): open it to see its panels

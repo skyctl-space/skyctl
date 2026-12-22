@@ -170,3 +170,15 @@
 .ds-guide-buttons button, .ds-guide-dither button { min-height: var(--tap); }
 .ds-guide-dither label { display: flex; flex-direction: column; gap: 2px; }
 .ds-guide-dither input { min-height: var(--tap); width: 6em; }
+
+/* Equipment: one list and one Inspector (K7) */
+.eq-list { display: flex; flex-direction: column; gap: var(--gap); }
+.eq-list h3, .eq-inspector > h3 { margin: 0 0 4px; font-size: var(--font-head); }
+.eq-list ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.eq-row { display: grid; grid-template-columns: 1fr auto; gap: 2px var(--gap); width: 100%; min-height: var(--tap); text-align: left; align-items: center; }
+.eq-row.on { border-color: var(--accent, currentColor); }
+.eq-name { font-weight: 600; }
+.eq-badge { display: inline-flex; gap: 4px; align-items: center; color: var(--muted); }
+.eq-line { grid-column: 1 / -1; color: var(--muted); overflow-wrap: anywhere; }
+.eq-inspector { display: flex; flex-direction: column; gap: var(--gap-ctl, 8px); align-items: flex-start; }
+.eq-inspector > * { max-width: 100%; }

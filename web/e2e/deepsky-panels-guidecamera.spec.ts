@@ -4,7 +4,7 @@ import { resetSimulators } from './reset'
 // The guide camera in Devices and its picture in Guiding (slice G4), on the simulators' "Simulated guide camera".
 const status = async (page: Page) => (await page.request.get('/api/status')).json()
 const panel = (page: Page, id: string) => page.locator(`[data-panel="ds.${id}"]`)
-const row = (page: Page) => panel(page, 'devices').locator('[data-device="guide_camera"]')
+const row = (page: Page) => panel(page, 'device_inspector').locator('[data-device="guide_camera"]')
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/')
@@ -34,6 +34,7 @@ test('the guide camera is listed, connected, set up with its optics and disconne
     await route.fulfill({ json: [{ driver: 'zwo', id: 'main-cam', name: 'Main imaging camera', in_use_as: 'main' }, ...real] })
   })
   await equipment(page)
+  await page.getByTestId('eq-row-guide_camera').click()
   const g = row(page)
   await expect(g).toContainText('Not connected')
   // a camera open as the main camera is listed greyed with its reason, never hidden
@@ -110,7 +111,8 @@ test('on a phone the guide camera row only says what is connected', async ({ pag
   await page.goto('/')
   await page.getByTestId('ds-nav-more').click()
   await page.getByRole('button', { name: 'Devices' }).click()
-  await expect(row(page)).toContainText('Simulated guide camera')
-  await expect(row(page).getByRole('button')).toHaveCount(0)
-  await expect(row(page).getByRole('spinbutton')).toHaveCount(0)
+  const r = panel(page, 'devices').locator('[data-device="guide_camera"]')
+  await expect(r).toContainText('Simulated guide camera')
+  await expect(r.getByRole('button')).toHaveCount(0)
+  await expect(r.getByRole('spinbutton')).toHaveCount(0)
 })
