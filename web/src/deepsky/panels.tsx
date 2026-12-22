@@ -1,7 +1,7 @@
 // The deep-sky panel catalogue: every panel of the design, registered where it belongs. Those without behaviour yet say so and what will be there.
 import { registerPanel, registerRunBar, registerToolbarSlot } from '../shell/registry'
 import type { PanelSpec, Placement } from '../shell/types'
-import { liveView, runState } from './real'
+import { liveStack, liveView, runState } from './real'
 import { calibration, cameraExtras, cover, devices, optics } from './devices'
 import { EquipmentInspector, inspectorActions } from './devices/Equipment'
 import { audit, diagnostics, journal, mountLog } from './logs'
@@ -37,6 +37,7 @@ export function registerDeepSkyPanels() {
   // the phone's status card (K9): what the night does, the next step, the four health chips and the problems with what to do; no placement on a wide screen
   panel('phone_status', 'glance', [], { kind: 'glance', order: 0 }, { data: { status: ['capture.*', 'plan_run', 'run_recovery', 'camera.*', 'mount.*', 'guide.*', 'guide_camera.*', 'focuser.*', 'star_focus', 'usb_trouble'] }, render: (c) => <PhoneStatus c={c} /> })
   panel('run_state', 'run', [{ workspace: 'monitor', order: 20, defaultDock: { '*': { region: 'right' } } }, { workspace: 'sequence', order: 30, defaultDock: { '*': { region: 'right' } } }], { kind: 'glance', order: 1 }, { canHide: false, ...runState })
+  panel('live_stack', 'live', [{ workspace: 'monitor', order: 25, defaultDock: { '*': { region: 'right' } } }], { kind: 'glance', order: 2 }, liveStack)
   panel('guiding', 'monitor', [{ workspace: 'monitor', order: 30, defaultDock: { '*': { region: 'right' } } }, { workspace: 'equipment', order: 60, defaultDock: { '*': 'hidden' } }], { kind: 'glance', order: 3 }, guiding)
   panel('flip', 'sequence', [{ workspace: 'monitor', order: 40, defaultDock: { '*': { region: 'right', collapsed: true }, tablet: { region: 'right' }, desktop: { region: 'right' } } }, { workspace: 'sequence', order: 60, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'glance', order: 2 })
   panel('image_history', 'review', [{ workspace: 'monitor', order: 50, defaultDock: { '*': { region: 'right' } } }, { workspace: 'review', order: 50, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'screen', destination: 'more', readOnly: true }, imageHistory)

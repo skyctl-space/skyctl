@@ -3031,6 +3031,139 @@
         ],
         "type": "object"
       },
+      "LiveStackStatus": {
+        "description": "`status.live_stack`: absent until a live stack was started since the server started.",
+        "properties": {
+          "colour": {
+            "type": "boolean"
+          },
+          "colour_mode": {
+            "description": "`natural`, `vivid` or `mono`; `colour` is false for a mono camera (the choice does nothing then).",
+            "type": "string"
+          },
+          "frame_s": {
+            "description": "Seconds of one frame, as asked at the start.",
+            "format": "double",
+            "type": "number"
+          },
+          "frames_added": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "frames_rejected": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "height": {
+            "format": "uint",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "last_snapshot": {
+            "description": "The last snapshot saved, relative to the capture folder.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "picture_seq": {
+            "description": "Counts up each time the picture changes: the page asks for `GET /api/live-stack/picture?v=<picture_seq>`.",
+            "format": "uint64",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "rejected_few_stars": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "rejected_in_a_row": {
+            "description": "Frames that did not align one after the other just now (0 after a frame that did).",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "rejected_no_match": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "rejected_star_loss": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "reset_suggested": {
+            "description": "True after `SUGGEST_RESET_AFTER` rejections in a row: the page offers Reset.",
+            "type": "boolean"
+          },
+          "stars": {
+            "description": "Stars the reference frame had.",
+            "format": "uint",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "started_unix": {
+            "format": "double",
+            "type": "number"
+          },
+          "state": {
+            "description": "`running` (frames are being taken and added), `stopped` (the sequence ended; the stack stays on screen), `failed` (see `message`).",
+            "type": "string"
+          },
+          "stretch": {
+            "description": "`auto`, `gentle` or `strong`.",
+            "type": "string"
+          },
+          "total_exposure_s": {
+            "description": "Total exposure of the frames that are in the stack, seconds.",
+            "format": "double",
+            "type": "number"
+          },
+          "undo_until_unix": {
+            "description": "A Reset can be taken back with `POST /api/live-stack/undo` until this time.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "width": {
+            "format": "uint",
+            "minimum": 0.0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "colour",
+          "colour_mode",
+          "frame_s",
+          "frames_added",
+          "frames_rejected",
+          "height",
+          "picture_seq",
+          "rejected_few_stars",
+          "rejected_in_a_row",
+          "rejected_no_match",
+          "rejected_star_loss",
+          "reset_suggested",
+          "stars",
+          "started_unix",
+          "state",
+          "stretch",
+          "total_exposure_s",
+          "width"
+        ],
+        "type": "object"
+      },
       "Mat2": {
         "description": "Row-major 2x2 matrix.",
         "properties": {
@@ -6188,6 +6321,17 @@
           },
           "last_flip": {
             "description": "The last recorded flip (pre-flip pointing and Sun position; after a flip also its duration and result)."
+          },
+          "live_stack": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LiveStackStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The live stack (EAA, `livestack.rs`, `/api/live-stack`): the counts and what the page needs to ask for the picture. Omitted until one was started."
           },
           "memory": {
             "allOf": [
@@ -12419,6 +12563,336 @@
           }
         },
         "summary": "Planet settings, measured: test frames find the exposure that keeps the frame rate and the gain for a disc level. Puts both back.",
+        "tags": [
+          "session"
+        ],
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/live-stack": {
+      "get": {
+        "description": "Live stack: state. Body: `{state}` (`idle` when none was started) or the same as `status.live_stack`: `{state (running|stopped|failed), started_unix, frame_s, frames_added, frames_rejected, rejected_few_stars, rejected_star_loss, rejected_no_match, rejected_in_a_row, reset_suggested, total_exposure_s, stars, width, height, stretch, colour_mode, colour, picture_seq, undo_until_unix, last_snapshot, message}`. A frame that does not align (cloud, a bump, no stars) is left out and counted; the raw frame is saved all the same.",
+        "operationId": "get_api_live_stack",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Live stack: state",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/live-stack/display": {
+      "put": {
+        "description": "Live stack: display. Body `{stretch?: auto|gentle|strong, colour?: natural|vivid|mono}`. Changes how the stack is shown, never the stack.",
+        "operationId": "put_api_live_stack_display",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Live stack: display",
+        "tags": [
+          "session"
+        ],
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/live-stack/picture": {
+      "get": {
+        "description": "Live stack: the stacked picture as a JPEG (at most 1600 px wide, auto-stretched for display; the stack itself stays linear). `404` until a frame is in. Ask again when `picture_seq` changes.",
+        "operationId": "get_api_live_stack_picture",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Live stack: the stretched picture",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/live-stack/reset": {
+      "post": {
+        "description": "Live stack: reset. Starts the stack again (the next frame is the reference). Deletes no raw frame. `POST /api/live-stack/undo` takes it back for 10 seconds (`status.live_stack.undo_until_unix`).",
+        "operationId": "post_api_live_stack_reset",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Live stack: reset",
+        "tags": [
+          "session"
+        ],
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/live-stack/snapshot": {
+      "post": {
+        "description": "Live stack: snapshot. Saves the stacked picture as a PNG (what is on screen, full size) and a float FITS whose header says `LIVESTCK = T` under `stacks/<day>/` of the capture folder. Answers `{path}` (the PNG, relative to the folder). `400` while the stack has no frame.",
+        "operationId": "post_api_live_stack_snapshot",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Live stack: snapshot",
+        "tags": [
+          "session"
+        ],
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/live-stack/start": {
+      "post": {
+        "description": "Live stack: start. Body `{exposure_s?}` (0.1 to 600, default 10). Sets the exposure and starts a Still sequence of FITS frames until stopped (every frame is saved as in any sequence); each finished frame is added to the stack, aligned by its stars. It moves nothing: point the mount first. `409` when a live stack runs; `400` for a camera that cannot expose, a recording that runs, or an exposure out of range.",
+        "operationId": "post_api_live_stack_start",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Live stack: start",
+        "tags": [
+          "session"
+        ],
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/live-stack/stop": {
+      "post": {
+        "description": "Live stack: stop. Ends the sequence (the same as `POST /api/capture/stop`); the stack stays on screen and can still be saved.",
+        "operationId": "post_api_live_stack_stop",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Live stack: stop",
+        "tags": [
+          "session"
+        ],
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/live-stack/undo": {
+      "post": {
+        "description": "Live stack: undo a reset, within 10 seconds; frames added since the reset are not in the restored stack (their files are saved all the same).",
+        "operationId": "post_api_live_stack_undo",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Live stack: undo a reset",
         "tags": [
           "session"
         ],

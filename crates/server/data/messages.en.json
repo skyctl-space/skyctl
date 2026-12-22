@@ -921,5 +921,14 @@
   "polar.solve.no_solve": "No picture could be solved after three tries (the last with a longer exposure). Check the focus, the exposure and that there are stars in the picture, then try again.",
   "polar.overlay.no_star": "No star the cross-hair could be drawn on: the picture shows too few or too narrow stars.",
   "polar.overlay.no_solve": "The cross-hair waits for a solved picture.",
-  "polar.overlay.paused": "The updates are paused: the cross-hair shows the last picture."
+  "polar.overlay.paused": "The updates are paused: the cross-hair shows the last picture.",
+  "error.a_live_stack_frame_is_0_1": "a live stack frame is 0.1 to {max} seconds",
+  "error.a_live_stack_is_already_running": "a live stack is already running",
+  "error.a_live_stack_needs_the_capture_drive": "a live stack needs the capture drive",
+  "error.the_live_stack_never_got_a_frame": "the live stack did not get a frame",
+  "error.there_is_no_live_stack_to_reset": "there is no live stack to reset",
+  "error.nothing_to_undo_on_the_live_stack": "there is nothing to undo on the live stack",
+  "error.the_live_stack_has_no_frame_yet": "the live stack has no frame yet",
+  "error.the_live_stack_stretch_is_auto_gentle_or": "the stretch is auto, gentle or strong",
+  "error.the_live_stack_colour_is_natural_vivid_or": "the colour is natural, vivid or mono"
 }

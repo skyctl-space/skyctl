@@ -3,7 +3,7 @@
 Status: built and tested on synthetic star fields only; **not measured on a Pi** (slice S8). Design and decisions:
 `deep-sky-eaa-and-monitor-name-2026-12-21.md` (the owner's design note). Code: `crates/stack/src/live/`, tests
 `crates/stack/tests/live.rs`. It is additive: the lucky-imaging stacker (`stack`, `align`, ADR 0041's offline path) is not touched, and
-the server does not call it yet (S2 does).
+the server calls it since S2 (`crates/server/src/livestack.rs`, below).
 
 ## API (`skyctl_stack::live`)
 
@@ -59,3 +59,13 @@ Mac (Apple silicon, other agents running, so rough), 9 MP (3008 x 3008) RGGB, 40
 **about 170 ms with 1 thread and 125 ms with 2**; a snapshot (stretch) about 70 ms. `cargo test -p skyctl-stack --release --test
 live -- --ignored --nocapture bench`. These are **Mac numbers, not Pi numbers**: the design's 0.3 to 0.6 s per 9 MP frame on two Pi
 cores is an estimate to be measured in slice S8 (hardware checklist). The debayer and the detection run on one thread.
+
+## Server side (slice S2, observing now)
+
+`crates/server/src/livestack.rs` and `livestack_api.rs`, routes `/api/live-stack*` (`docs/reference/api.md`), `status.live_stack`. Start sets the
+exposure (`exposure_us`) and starts the engine's own Still sequence (`CaptureBursts`, FITS, 100000 frames, until stopped); a worker watches
+`status.capture.last_file` and adds each new FITS to a `LiveStack` on a blocking thread, one frame at a time. The stack lives in the **server process**
+(not in `skyctl-stack`: the frames are files either way and nothing else would read a picture file contract yet); a different process is a later change
+if the Pi measurements ask for it (S8). A frame of another size or layout starts a new stack. After 5 frames in a row that do not align the status says
+`reset_suggested`. Not built: the plan-executor run kind (Go to and centring), a new stack on a new target or a flip, the Observer role and `#show`,
+Live only, Names in the field. No engine file was changed.

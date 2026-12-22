@@ -204,3 +204,7 @@
 .ds-log-top { display: flex; align-items: center; gap: 6px; }
 .ds-log-open { padding: 0 4px 8px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .ds-log-open pre { margin: 0; max-height: 40vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; font-size: var(--font-small); }
+/* the live stack panel (EAA): rows of controls under the counts */
+.ds-ls { display: flex; flex-direction: column; gap: var(--gap); }
+.ds-ls-state { margin: 0; font-weight: 600; }
+.ds-ls-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap); }

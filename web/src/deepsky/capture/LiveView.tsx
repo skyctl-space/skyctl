@@ -11,13 +11,37 @@ import { ExposureSelect } from './Exposure'
 import { NumberField } from './NumberField'
 import { FocusControls, FocusOverlay, StarZoom, useFocusAssist, ZoomLevels, type Zoom } from './FocusAssist'
 import { exposureOf, span } from './store'
+import { useStackView, type StackView } from './liveStackView'
 import { activeRun } from '../plan/run'
 import { useRunFrames } from '../history'
 
 const STRETCH: StretchMode[] = ['off', 'auto', 'faint']
 
-function Picture() {
+/** The live stack replaces the stream while there is one with a frame in it and the person has not asked for the last frame. */
+function showingStack(status: PanelCtx['status'], view: StackView) {
+  const s = status?.live_stack
+  return view === 'stack' && !!s && s.frames_added > 0 ? s : null
+}
+
+function Picture({ status }: { status: PanelCtx['status'] }) {
+  const [view] = useStackView()
+  const s = showingStack(status, view)
+  if (s) return <img className="ds-picture" data-testid="ds-stack-picture" src={`/api/live-stack/picture?v=${s.picture_seq}`} alt={t('deepsky.ls.picture_alt')} draggable={false} />
   return <img className="ds-picture" src="/stream.mjpg?fps=4" alt={t('deepsky.p_live_view')} draggable={false} />
+}
+
+/** What the stack is, as chips on the picture: frames and light, the stars it is lined up on, how many were left out. */
+function StackChips({ status }: { status: PanelCtx['status'] }) {
+  const [view] = useStackView()
+  const s = showingStack(status, view)
+  if (!s) return null
+  return (
+    <div className="lv-chips" data-testid="ds-stack-chips">
+      <span className="lv-chip" data-chip="stack">{t('deepsky.ls.frames', { count: s.frames_added })} · {t('deepsky.ls.light', { time: span(s.total_exposure_s) })}</span>
+      <span className="lv-chip" data-chip="aligned">{t('deepsky.ls.stars', { count: s.stars })}</span>
+      {s.frames_rejected > 0 && <span className="lv-chip" data-chip="left-out">{t('deepsky.ls.chip_left_out', { count: s.frames_rejected })}</span>}
+    </div>
+  )
 }
 
 
@@ -105,11 +129,12 @@ function Tools({ c }: { c: PanelCtx }) {
   return (
     <>
       <div className="lv-stage">
-        <Picture />
+        <Picture status={status} />
         {/* one column over the picture, so that what lies on it never covers each other (top: what the camera does; bottom: the histogram) */}
         <div className="lv-over">
           <div className="lv-top">
             {still && idle && !cam?.picture_ready && !progress && <span className="lv-chip">{t('deepsky.no_picture_yet')}</span>}
+            <StackChips status={status} />
             <RunChips c={c} />
             {progress && <ExposureBar p={progress} />}
             {!progress && <FollowBar status={status} />}
@@ -140,4 +165,4 @@ function Tools({ c }: { c: PanelCtx }) {
 }
 
 /** A phone shows the picture only (and how far the exposure is): it acts on nothing. */
-export const LiveViewBody = ({ c }: { c: PanelCtx }) => (c.phone ? <Picture /> : <Tools c={c} />)
+export const LiveViewBody = ({ c }: { c: PanelCtx }) => (c.phone ? <Picture status={c.status} /> : <Tools c={c} />)

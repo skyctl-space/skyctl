@@ -203,6 +203,8 @@ pub struct Night {
     pub(crate) carried_on: Mutex<Option<crate::runcheck::CarriedOn>>,
     /// The last hand run (`handrun.rs`), shown as `status.hand_run`.
     pub(crate) hand_run: Mutex<Option<crate::handrun::HandRun>>,
+    /// The live stack for observing now (`livestack.rs`), shown as `status.live_stack`.
+    pub(crate) live_stack: crate::livestack::Shared,
     /// The plan's executor (`planrun.rs`) runs one target after the other through `run_plan`: while this is set `end` records how a target ended
     /// (`outcome`) and leaves the plan's phase `running`, so that a Stop or a second start never sees a gap between two targets.
     pub(crate) hold: AtomicBool,
@@ -251,6 +253,7 @@ pub fn stamp(s: &mut crate::status::Status, n: &Night) {
     s.run_recovery = n.recovery.lock().unwrap_or_else(|e| e.into_inner()).clone();
     s.run_carried_on = n.carried_on.lock().unwrap_or_else(|e| e.into_inner()).clone();
     s.hand_run = n.hand_run.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    s.live_stack = n.live_stack.status();
     s.plan_run = n.exec.lock().unwrap_or_else(|e| e.into_inner()).clone();
     if let Some(e) = s.plan_run.as_mut() {
         let (rev, undo) = *n.edit_info.lock().unwrap_or_else(|e| e.into_inner());
