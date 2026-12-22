@@ -4117,6 +4117,7 @@
   "help.panel.runbar": "The state of the night (ready, running, paused, needs you) and its buttons. Start the night asks first and says what it will do; Stop motion stops the mount at once. When Start is greyed the reason is written beside it, and the Check lists what blocks it.",
   "help.panel.phone_status": "What the night is doing now, what comes next, and four health chips (camera, mount, guiding, focus) with what to do about a problem. A phone only reads: to change the plan, use a tablet or a computer.",
   "help.panel.check": "A model of tonight, made before you start. What blocks Start comes first, then the warnings. Each line names its target; fix it in the Inspector.",
+  "help.panel.live_stack": "A live view that stacks the frames as they arrive, to watch a faint object build up. Set the frame length, then Start and Stop. Stretch and Colour change only how it looks. Stack shows the sum, Last frame shows the newest one. Snapshot saves the picture you see. Reset starts the stack again and can be undone. It is greyed with its reason when no camera is connected.",
   "shell.hide": "Hide",
   "shell.kind_deepsky": "Deep sky",
   "shell.kit": "Kit gallery",

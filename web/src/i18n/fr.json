@@ -4459,6 +4459,7 @@
   "help.panel.runbar": "L’état de la nuit (prête, en cours, en pause, a besoin de vous) et ses boutons. Lancer la nuit demande d’abord et dit ce qu’il va faire ; Arrêter le mouvement arrête la monture aussitôt. Quand Lancer la nuit est grisé, le motif est écrit à côté et la Vérification liste ce qui le bloque.",
   "help.panel.phone_status": "Ce que fait la nuit maintenant, ce qui vient ensuite et quatre indicateurs de santé (caméra, monture, guidage, mise au point) avec quoi faire en cas de problème. Un téléphone ne fait que lire : pour modifier le plan, utilisez une tablette ou un ordinateur.",
   "help.panel.check": "Un modèle de cette nuit, fait avant de démarrer. Ce qui bloque Lancer la nuit vient d’abord, puis les avertissements. Chaque ligne nomme sa cible ; corrigez-la dans l’Inspecteur.",
+  "help.panel.live_stack": "Une vue en direct qui empile les images à mesure qu’elles arrivent, pour voir un objet faible apparaître. Réglez la durée d’une image, puis Démarrer et Arrêter. L’étirement et la couleur ne changent que l’aspect. Pile montre la somme, Dernière image montre la plus récente. Instantané enregistre l’image que vous voyez. Réinitialiser repart d’une pile vide et peut être annulé. Le panneau est grisé, avec son motif, sans caméra connectée.",
   "shell.more_menu": "Thème et aide",
   "shell.workspaces": "Espaces de travail",
   "shell.ws_plan": "Plan",

@@ -4459,6 +4459,7 @@
   "help.panel.runbar": "El estado de la noche (lista, en marcha, en pausa, le necesita) y sus botones. Iniciar la noche pregunta antes y dice lo que hará; Parar movimiento detiene la montura al instante. Cuando Iniciar está en gris, el motivo está escrito al lado y la Comprobación lista lo que lo impide.",
   "help.panel.phone_status": "Lo que hace la noche ahora, lo que viene después y cuatro indicadores de estado (cámara, montura, guiado, enfoque) con lo que hay que hacer ante un problema. Un teléfono solo lee: para cambiar el plan, use una tableta o un ordenador.",
   "help.panel.check": "Un modelo de esta noche, hecho antes de empezar. Primero lo que impide Iniciar, luego los avisos. Cada línea nombra su objeto; corríjalo en el Inspector.",
+  "help.panel.live_stack": "Una vista en vivo que apila los fotogramas según llegan, para ver cómo crece un objeto débil. Fije la duración del fotograma y use Iniciar y Parar. Estiramiento y Color solo cambian cómo se ve. Pila muestra la suma y Último fotograma muestra el más reciente. Instantánea guarda la imagen que ve. Reiniciar empieza la pila de nuevo y se puede deshacer. Aparece en gris con su motivo si no hay cámara conectada.",
   "shell.more_menu": "Tema y ayuda",
   "shell.workspaces": "Espacios de trabajo",
   "shell.ws_plan": "Plan",
