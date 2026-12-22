@@ -699,6 +699,8 @@ pub async fn setup(State(st): State<AppState>) -> Response {
         "angle": { "source": angle.word(), "angle_deg": angle.angle_deg().map(r3) },
         "recording": rec,
         "pack": st.opts.sky.pack_info(),
+        // the colour sky picture is a package of its own (ADR 0089): the map asks for it only when this says it is there
+        "colour": crate::skyview::colour_state(&st.opts.colour_dirs).await,
     }))
     .into_response()
 }
@@ -1009,6 +1011,8 @@ mod tests {
         assert_eq!(s, StatusCode::OK, "{v}");
         assert_eq!((v["site"].clone(), v["field"].clone(), v["angle"]["source"].clone(), v["recording"].clone()), (Value::Null, Value::Null, json!("none"), json!(false)));
         assert!(v["field_missing"].as_array().unwrap().contains(&json!("camera")), "{v}");
+        // no colour package on this box (the rig has no folder for it): a plain state, never an error
+        assert_eq!(v["colour"], json!({ "state": "missing" }), "{v}");
         assert!(v["profile"].is_string() && v["limit_deg"] == 30.0 && v["t"].as_i64().unwrap() > 1_700_000_000);
         r.h.call(crate::engine::Command::SetSite { latitude: 51.5, longitude: -0.1 }).await.unwrap();
         r.h.call(crate::engine::Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await.unwrap();

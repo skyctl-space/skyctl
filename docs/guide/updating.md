@@ -13,6 +13,14 @@ sudo apt install ./skyctl_*_$(dpkg --print-architecture).deb      # installs or 
 
 There is no update command on the computer: it only changes when you install a package (or run `apt upgrade` with the repository below).
 
+## The colour sky picture is a package of its own
+
+The colour pictures of the sky map (about 83 MB) are not part of `skyctl`: they are the package `skyctl-sky-colour`, which changes a few times a year, so an update of the program does not download them again. `sudo apt install skyctl` installs both (apt installs what a package recommends); `sudo apt install --no-install-recommends skyctl` leaves the pictures out, and the map then draws the all-sky picture of its data pack instead, with one line in Settings > Sky that says how to add them: `sudo apt install skyctl-sky-colour`. Everything else works the same without it.
+
+- **Updating from 0.30.0 or older** moves the pictures from one package to the other. With the repository, `sudo apt update && sudo apt upgrade` does it in one go. Plain `apt-get upgrade` keeps `skyctl` back for one round, because the update needs a package that is new to your box: use `sudo apt install skyctl` (or `apt-get dist-upgrade`).
+- **With downloaded files** (no repository): the colour package is on its own release page, `sky-colour-<version>` on the [releases page](https://github.com/skyctl-space/skyctl/releases) (named like `skyctl-sky-colour_0.1.0.beta.5-1_all.deb`: it is the same file for a Pi and a computer). Install it with the program: `sudo apt install ./skyctl_*_$(dpkg --print-architecture).deb ./skyctl-sky-colour_*_all.deb`. Installing the new `skyctl` over 0.30.0 without it removes the old pictures with the old package; install the colour package afterwards, the same way, and nothing else is lost.
+- The pictures are for non-commercial use: [Sky](sky.md).
+
 ## Which account the service runs as
 
 The first time you install SkyCtl with `sudo apt install` from a normal login, the service is set to run as that login (so the drives the desktop mounts for you are writable). **Only then**: an update, a reinstall or `apt upgrade` never changes the account again, so a choice made with `sudo skyctl-user skyctl` (the dedicated account) or `sudo skyctl-user <login>` stays. `skyctl-user` also rewrites the polkit rules that let the recorder start the stacker, power the computer off, collect diagnostics, rename the computer and use the remote-access helper, so they always name the account that runs the service.

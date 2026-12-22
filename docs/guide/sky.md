@@ -56,6 +56,8 @@ Deep-sky objects are drawn as outlines at their size: a **dark nebula** (Lynds' 
 
 The map follows the app's theme; in the **red** theme it is the map's own strict red. If the map cannot start (no WebGL on the phone, or the sky data is not installed on the box) the sheet says so and the search, the card and Go to keep working; **Try again** asks again.
 
+The colour pictures that the map shows when you zoom in come in their own package, `skyctl-sky-colour`, which `sudo apt install skyctl` installs by default. Without it the map is the same, drawn from the data pack's own all-sky picture, and **Settings, Sky** says in one line how to add them (`sudo apt install skyctl-sky-colour`); once they are installed it names their version ([Updating](updating.md#the-colour-sky-picture-is-a-package-of-its-own)).
+
 **Settings, Sky** has a row that opens Site and clock, and the credits of the sky data (the stars from ESA's Hipparcos and Tycho-2 catalogues, the objects from OpenNGC, the dark nebulae and emission regions from Lynds (1962) and Rodgers, Campbell and Whiteoak (1960) (their terms are not confirmed, see NOTICE.md), the pictures from the Digitized Sky Survey and ESA's Gaia) with their licences, as the data pack lists them. The code of the map is MIT; the star and picture files are for non-commercial use.
 
 *Tried on the simulators only; not on a phone or tablet in the field.*

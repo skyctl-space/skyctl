@@ -3880,6 +3880,8 @@
   "settings.security": "Security",
   "settings.security_summary": "Set on the computer: see the guide",
   "settings.sky": "Sky",
+  "settings.sky_colour_missing": "The colour sky picture is not installed: sudo apt install skyctl-sky-colour",
+  "settings.sky_colour_ready": "The colour sky picture is installed (version {version}).",
   "settings.sky_component": "Map component skyview {version}, MIT licence.",
   "settings.sky_data_loading": "Reading the credits…",
   "settings.sky_data_none": "The sky data is not installed on this box, so there are no credits to show.",

@@ -48,6 +48,57 @@ pub fn deep_dirs(state_dir: &std::path::Path) -> Vec<PathBuf> {
     v
 }
 
+/// The colour pack the box has, as `GET /api/sky/setup` reports it: `{state: "ready", version}` when a version folder in `dirs` holds a `manifest.json` (the package
+/// `skyctl-sky-colour` installs one, ADR 0089), else `{state: "missing"}`. The folder's name is the PICTURE's version, not the map component's: the two are
+/// released apart. With several, the highest version wins. Nothing here is an error: a box without the package draws the data pack's own all-sky picture.
+pub async fn colour_state(dirs: &[PathBuf]) -> serde_json::Value {
+    let mut best: Option<String> = None;
+    for dir in dirs {
+        let Ok(mut rd) = tokio::fs::read_dir(dir).await else { continue };
+        while let Ok(Some(e)) = rd.next_entry().await {
+            let Some(name) = e.file_name().to_str().map(str::to_owned) else { continue };
+            if !plain(&name) || !tokio::fs::symlink_metadata(e.path().join("manifest.json")).await.map(|m| m.is_file()).unwrap_or(false) {
+                continue;
+            }
+            if best.as_deref().is_none_or(|b| natural_cmp(&name, b).is_gt()) {
+                best = Some(name);
+            }
+        }
+    }
+    match best {
+        Some(v) => serde_json::json!({ "state": "ready", "version": v }),
+        None => serde_json::json!({ "state": "missing" }),
+    }
+}
+
+/// Orders `0.1.0-beta.5` and `0.1.0-beta.10` the way a person would: runs of digits by their number, anything else by its characters.
+fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
+    fn parts(s: &str) -> Vec<(bool, String)> {
+        let mut v: Vec<(bool, String)> = Vec::new();
+        for c in s.chars() {
+            let d = c.is_ascii_digit();
+            match v.last_mut() {
+                Some((k, t)) if *k == d => t.push(c),
+                _ => v.push((d, c.to_string())),
+            }
+        }
+        v
+    }
+    let (pa, pb) = (parts(a), parts(b));
+    for (x, y) in pa.iter().zip(pb.iter()) {
+        let o = if x.0 && y.0 {
+            let (nx, ny) = (x.1.trim_start_matches('0'), y.1.trim_start_matches('0'));
+            nx.len().cmp(&ny.len()).then_with(|| nx.cmp(ny))
+        } else {
+            x.1.cmp(&y.1)
+        };
+        if o.is_ne() {
+            return o;
+        }
+    }
+    pa.len().cmp(&pb.len())
+}
+
 /// `n` is `<prefix><digits>` with at most `max` digits (no sign, no leading zero unless it is `0`).
 fn numbered(n: &str, prefix: &str, max: usize) -> bool {
     n.strip_prefix(prefix).is_some_and(|d| !d.is_empty() && d.len() <= max && d.bytes().all(|b| b.is_ascii_digit()) && (d == "0" || !d.starts_with('0')))
@@ -338,6 +389,26 @@ mod route_tests {
         for path in ["/sky/pack/2026.12.1/unlisted.bin", "/sky/pack/2099.1.1/stars-L0.svs", "/sky/pack/2026.12.1/../manifest.json", "/sky/pack/2026.12.1/licenses/../stars-L0.svs", "/sky/pack/2026.12.1/a/b/c", "/sky/pack/2026.12.1", "/sky/pack/", "/sky/pack/2026.12.1/nope.svs"] {
             assert_eq!(get(&app, path).await.0, StatusCode::NOT_FOUND, "{path}");
         }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn the_colour_pack_is_missing_until_a_version_folder_with_a_manifest_exists_and_the_highest_version_wins() {
+        let dir = std::env::temp_dir().join(format!("skyctl-colour-state-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (empty, state) = (dir.join("empty"), dir.join("state"));
+        std::fs::create_dir_all(&empty).unwrap();
+        // no folder at all, an empty one, a version folder without a manifest (a half-installed pack): the same calm answer
+        assert_eq!(colour_state(&[dir.join("nowhere")]).await, serde_json::json!({ "state": "missing" }));
+        assert_eq!(colour_state(std::slice::from_ref(&empty)).await, serde_json::json!({ "state": "missing" }));
+        std::fs::create_dir_all(state.join("0.1.0-beta.5")).unwrap();
+        assert_eq!(colour_state(std::slice::from_ref(&state)).await["state"], "missing");
+        for v in ["0.1.0-beta.5", "0.1.0-beta.10", "0.1.0-beta.9"] {
+            std::fs::create_dir_all(state.join(v)).unwrap();
+            std::fs::write(state.join(v).join("manifest.json"), b"{}").unwrap();
+        }
+        assert_eq!(colour_state(&[empty, state]).await, serde_json::json!({ "state": "ready", "version": "0.1.0-beta.10" }));
+        assert!(natural_cmp("0.2.0", "0.10.0").is_lt() && natural_cmp("1.0", "1.0.1").is_lt() && natural_cmp("0.1.0-beta.5", "0.1.0-beta.5").is_eq());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

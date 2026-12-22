@@ -7,6 +7,9 @@
       "angle_deg": "float",
       "source": "string"
     },
+    "colour": {
+      "state": "string"
+    },
     "field": "null",
     "field_missing": [
       "string"

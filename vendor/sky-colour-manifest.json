@@ -1,5 +1,5 @@
 {
- "_comment": "The DSS2 colour tiles the sky map draws when zoomed in (skyview's colour tile folder, a SEPARATE pack: Norder*/Dir*/Npix*.webp, manifest.json, properties and its data licence, NON-COMMERCIAL use only). One archive, an asset of a skyview release, pinned by sha256; scripts/fetch-sky-colour.sh downloads it, verifies it and unpacks it into vendor/.cache/sky-colour/<version>/; scripts/build-deb.sh stages it (it ends up in /opt/skyctl/sky/colour/<version>/, about 86 MB more in the package) and the server serves it read-only at /sky/colour/<version>/. Never downloaded at request time (issue #654). A change of this file is a pin bump: a pull request that names the skyview commit.",
+ "_comment": "The DSS2 colour tiles the sky map draws when zoomed in (skyview's colour tile folder, a SEPARATE pack: Norder*/Dir*/Npix*.webp, manifest.json, properties and its data licence, NON-COMMERCIAL use only). One archive, an asset of a skyview release, pinned by sha256; scripts/fetch-sky-colour.sh downloads it, verifies it and unpacks it into vendor/.cache/sky-colour/<version>/; scripts/build-colour-deb.py makes the package skyctl-sky-colour from it (ADR 0089: the files end up in /opt/skyctl/sky/colour/<version>/, the package's version is this version with the first - written ~ and -1 after it; package_min is the first package version that held the pictures, the one the app's package recommends: it does not change with a pin bump) and the server serves it read-only at /sky/colour/<version>/. Never downloaded at request time (issue #654). A change of this file is a pin bump: a pull request that names the skyview commit.",
  "version": "0.1.0-beta.5",
  "release": "v0.1.0-beta.5",
  "repo": "skyctl-space/skyview",
@@ -10,6 +10,7 @@
   "bytes": 83365120,
   "sha256": "66c52d51b3d3e7df2ce959ec49bb819b859b05e1ef0af0028a42927c20ce4cb2"
  },
+ "package_min": "0.1.0~beta.5-1",
  "licence": "LICENSE-DATA-sky-DSS2-colour.txt",
  "tile_files": 3563
 }

@@ -8,6 +8,7 @@ name: Site (user manual and apt repository)
 #         Only the small signed files go there (dists/, the key, the index page, CNAME): GitHub refuses a file over 100 MB in git and the
 #         packages are about 100 MB, so pool/ is NOT pushed. apt.skyctl.app redirects /pool/main/<arch>/skyctl_<ver>-1_<arch>.deb to the
 #         release asset https://github.com/<repo>/releases/download/v<ver>/skyctl_<ver>-1_<arch>.deb (a Cloudflare rule, see apt-repository.md).
+#         The colour picture package (pool/main/all/skyctl-sky-colour_<v>_all.deb, ADR 0089) is the asset of its own release sky-colour-<v>: a second rule.
 #   repo: only there; the manual's site no longer carries dists/, pool/ or the key.
 # Needs the secret APT_REPO_TOKEN (write access to that one repository) in both and repo.
 # One-time setup: docs/project/apt-repository.md (signing key as repository secrets, Pages source = GitHub Actions).
@@ -55,12 +56,17 @@ jobs:
           echo "KEYID=$KEYID" >> "$GITHUB_ENV"
       - name: Collect released packages
         run: |
-          # one pool per architecture, so a Packages file only lists the packages of its own; releases before 0.14.0 have no amd64 package
-          mkdir -p site/pool/main/arm64 site/pool/main/amd64
+          # one pool per architecture, so a Packages file only lists the packages of its own; releases before 0.14.0 have no amd64 package.
+          # The pool "all" holds the colour sky picture (skyctl-sky-colour, Architecture: all, ADR 0089): its own releases (tag sky-colour-<version>) carry it, and
+          # every architecture's Packages file lists it (below).
+          mkdir -p site/pool/main/arm64 site/pool/main/amd64 site/pool/main/all
           for tag in $(gh release list --limit 100 --json tagName -q '.[].tagName'); do
             for arch in arm64 amd64; do
               gh release download "$tag" --pattern "skyctl_*_${arch}.deb" --dir "site/pool/main/$arch" || true
             done
+            case "$tag" in
+              sky-colour-*) gh release download "$tag" --pattern "skyctl-sky-colour_*_all.deb" --dir "site/pool/main/all" || true ;;
+            esac
           done
           ls -la site/pool/main/*
       - name: Build and sign the repository
@@ -73,6 +79,9 @@ jobs:
             D=dists/stable/main/binary-$arch
             mkdir -p "$D"
             apt-ftparchive packages pool/main/$arch > "$D/Packages"
+            # the "all" packages are in every architecture's index (Debian repository format: an apt client reads binary-<its arch>/Packages, and binary-all/ only where
+            # the Release file lists "all" as an architecture, which this one does not)
+            if [ -n "$(ls pool/main/all 2>/dev/null)" ]; then apt-ftparchive packages pool/main/all >> "$D/Packages"; fi
             gzip -9kf "$D/Packages"
           done
           apt-ftparchive -o APT::FTPArchive::Release::Origin=SkyCtl -o APT::FTPArchive::Release::Label=SkyCtl \
@@ -112,6 +121,8 @@ jobs:
           bad=0
           for f in dists/stable/main/binary-*/Packages; do
             grep '^Filename: ' "$f" | sed 's/^Filename: //' | while read -r fn; do
+              # the colour picture package has its own release and its own redirect rule: the next step checks it
+              case "$fn" in pool/main/all/skyctl-sky-colour_*_all.deb) continue ;; esac
               if ! printf '%s' "$fn" | grep -Eq '^pool/main/(arm64|amd64)/skyctl_[0-9][^_/]*-1_(arm64|amd64)\.deb$'; then
                 echo "::error::$fn does not follow pool/main/<arch>/skyctl_<ver>-1_<arch>.deb: the redirect rule would be wrong for it"; echo bad >> /tmp/apt-bad; continue
               fi
@@ -122,6 +133,24 @@ jobs:
             done
           done
           if [ -e /tmp/apt-bad ]; then exit 1; fi
+      - name: Check that the colour picture package is a release asset of its own release (APT_PUBLISH both or repo)
+        if: env.APT_PUBLISH != 'pages'
+        run: |
+          # The second redirect of apt.skyctl.app maps  pool/main/all/skyctl-sky-colour_<v>_all.deb
+          #                                         to  https://github.com/$GITHUB_REPOSITORY/releases/download/sky-colour-<v>/skyctl-sky-colour_<v>_all.deb
+          # (<v> is like 0.1.0.beta.5-1: the package's version with "~" written ".", see scripts/build-colour-deb.py; docs/project/apt-repository.md)
+          echo "rule: pool/main/all/skyctl-sky-colour_<v>_all.deb -> https://github.com/$GITHUB_REPOSITORY/releases/download/sky-colour-<v>/skyctl-sky-colour_<v>_all.deb"
+          bad=0
+          for f in site/pool/main/all/*.deb; do
+            [ -e "$f" ] || continue
+            base=${f##*/}
+            v=${base#skyctl-sky-colour_}; v=${v%_all.deb}
+            case "$base" in skyctl-sky-colour_*_all.deb) ;; *) echo "::error::$base does not follow skyctl-sky-colour_<v>_all.deb"; bad=1; continue ;; esac
+            url="https://github.com/$GITHUB_REPOSITORY/releases/download/sky-colour-$v/$base"
+            code=$(curl -s -o /dev/null -w '%{http_code}' -I "$url")
+            case "$code" in 200|302) echo "ok $code $url" ;; *) echo "::error::no release asset for $base: $url answers $code"; bad=1 ;; esac
+          done
+          [ "$bad" = 0 ]
       - name: Publish the apt files to their own repository (APT_PUBLISH both or repo)
         if: env.APT_PUBLISH != 'pages'
         env:
