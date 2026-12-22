@@ -5932,5 +5932,9 @@
   "seq.night.no_filter": "Sans filtre",
   "seq.night.warnings_one": "{count} avertissement",
   "seq.night.warnings_other": "{count} avertissements",
-  "seq.night.progress": "{done} images sur {total}"
+  "seq.night.progress": "{done} images sur {total}",
+  "seq.night.remove_filter": "Retirer le filtre",
+  "seq.night.remove_target": "Retirer {name} du plan",
+  "seq.night.remove_target_short": "Retirer",
+  "seq.night.add_filter": "Ajouter un filtre"
 }

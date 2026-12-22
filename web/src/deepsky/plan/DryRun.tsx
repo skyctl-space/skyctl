@@ -85,7 +85,7 @@ export function DryRunChip() {
   const n = check ? check.blocking.length + check.warnings.length : 0
   const blocking = !!check && check.blocking.length > 0
   return (
-    <Menu label={t('plan.dry.chip_label', { count: n })} testid="dry-chip" className="dry-chip" text={<>{t('plan.dry.chip')}{n > 0 && <span className="dry-chip-n" data-testid="dry-chip-count" data-blocking={blocking ? '' : undefined}>{n}</span>}</>}>
+    <Menu label={t('plan.dry.chip_label', { count: n })} testid="dry-chip" className="dry-chip" text={check ? <span className="dry-chip-n" data-testid="dry-chip-count" data-blocking={blocking ? '' : undefined}>{t('seq.night.warnings', { count: n })}</span> : t('plan.dry.chip')}>
       {() => (p.doc ? <div className="dry-pop"><DryRunBody recording={recording} /></div> : <p className="hint-text" data-testid="dry-none">{t('plan.dry.none')}</p>)}
     </Menu>
   )

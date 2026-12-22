@@ -41,3 +41,7 @@ li[data-mark='done'] > .seq-row .seq-line { color: var(--muted); }
 .night-progress > small { position: relative; padding: 0 8px; font-size: var(--font-small); }
 .night-card[data-mark='running'] { border-color: var(--accent); }
 .night-card[data-mark='done'] .night-name { color: var(--muted); }
+
+.night-edit { display: flex; flex-wrap: wrap; align-items: end; gap: var(--gap-ctl); padding: 4px 0 4px 12px; }
+.night-edit input { width: 6rem; }
+.night-add { min-height: var(--hit); }
