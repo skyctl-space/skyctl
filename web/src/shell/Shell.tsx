@@ -1,7 +1,7 @@
 import { ReactNode, useState } from 'react'
 import { t } from '../i18n'
 import type { Status } from '../api'
-import { PanelBody, PanelMenu, summaryOf } from './PanelFrame'
+import { PanelBody, PanelMenu, SummaryBadge } from './PanelFrame'
 import { builtPanels, panelById } from './registry'
 import { Workspace } from './Workspace'
 import { Icon } from './icons'
@@ -108,7 +108,7 @@ function PhoneScreen({ dest, ctx }: { dest: Destination; ctx: Omit<PanelCtx, 're
   const on = (s: PanelSpec) => s.phone.kind === 'screen' && s.phone.destination === dest
   const card = (s: PanelSpec) => (
     <section key={s.id} className="pf card" data-panel={s.id} aria-label={t(s.title)}>
-      <header className="pf-head"><h2>{t(s.title)}</h2><span className="pf-sum">{summaryOf(s, c)}</span><PanelMenu title={t(s.title)} items={[]} /></header>
+      <header className="pf-head"><h2>{t(s.title)}</h2><SummaryBadge spec={s} ctx={c} /><PanelMenu title={t(s.title)} items={[]} /></header>
       <PanelBody spec={s} ctx={c} />
     </section>
   )

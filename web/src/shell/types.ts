@@ -74,7 +74,7 @@ export interface PanelExtensions {
   needsWidth?: (workspace: PlaceId) => number
   /** the workspaces under which More lists the panel on a phone (default: the first of its placements) */
   phoneIn?: WorkspaceId[]
-  summary?: (c: { status: Status | null }) => { text: Msg; tone?: 'ok' | 'warn' | 'bad' }
+  summary?: (c: { status: Status | null }) => { text: Msg; tone?: 'ok' | 'warn' | 'bad' | 'info' | 'off' }
   /** what a panel that cannot be hidden and has rescue actions shows in the 48 px bar at the foot of the workspace while the right region is hidden (*Map only*) */
   foot?: (c: PanelCtx) => ReactNode
 }

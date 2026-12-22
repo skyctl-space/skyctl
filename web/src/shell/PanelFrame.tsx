@@ -1,5 +1,6 @@
 import { Component, ReactNode, useEffect, useRef, useState } from 'react'
 import { t } from '../i18n'
+import { ToneIcon } from '../components/ui'
 import type { PanelCtx, PanelSpec } from './types'
 
 /** A panel body that throws stops only its own frame (C.8). */
@@ -61,4 +62,21 @@ export function summaryOf(spec: PanelSpec, ctx: PanelCtx): string {
   if (ctx.link.state === 'lost') return t('shell.stale')
   const s = spec.summary?.({ status: ctx.status })
   return s ? t(s.text.key, s.text.params) : ''
+}
+
+/**
+ * The state badge of a card's header (cohesion K3): the panel's one-line summary as a pill, with a shape when the panel gave it a tone
+ * (a state is never a colour alone). A lost link says so in the same place.
+ */
+export function SummaryBadge({ spec, ctx }: { spec: PanelSpec; ctx: PanelCtx }) {
+  const lost = ctx.link.state === 'lost'
+  const s = lost ? null : spec.summary?.({ status: ctx.status })
+  const text = summaryOf(spec, ctx)
+  if (!text) return <span className="pf-sum" />
+  const tone = lost ? 'warn' : s?.tone
+  return (
+    <span className="pf-sum"><span className={`badge${tone ? ` ${tone}` : ''}`} data-testid="pf-badge" data-tone={tone ?? 'plain'}>
+      {tone && <ToneIcon tone={tone} size={12} />}<span className="badge-text">{text}</span>
+    </span></span>
+  )
 }

@@ -54,7 +54,7 @@ test('the screen is fixed in every place, at phone, tablet and laptop sizes, in 
 test('each workspace has its panels, and a placeholder says what will be there', async ({ page }, info) => {
   test.skip(info.project.name.includes('phone'), 'the phone has destinations, not workspaces')
   for (const [ws, ids] of Object.entries({
-    plan: ['framing', 'tonight'], frame: ['framing', 'mount', 'rotator'],
+    plan: ['framing'], frame: ['framing', 'mount', 'rotator'],
     sequence: ['sequence_tree', 'inspector', 'run_state'], monitor: ['live_view', 'run_state', 'guiding', 'image_history'],
     review: ['library', 'viewer', 'storage'], equipment: ['devices', 'device_inspector'], logs: ['journal', 'mount_log', 'audit'],
   })) {
@@ -62,6 +62,8 @@ test('each workspace has its panels, and a placeholder says what will be there',
     // the column starts hidden where the map panel would be under 880 px (the width rule): open it to see its panels
     if (ws === 'plan' || ws === 'frame') await openColumn(page)
     for (const id of ids) await expect(panel(page, id), `${ws} ${id}`).toBeVisible()
+    // Tonight is the night strip of the Plan tab, not a card of the column (S7b): hidden by default
+    if (ws === 'plan') await expect(panel(page, 'tonight')).toHaveCount(0)
   }
   // a panel that is registered and not built is never drawn, on any workspace (it is still in the kit)
   for (const ws of ['plan', 'frame', 'sequence', 'monitor', 'review', 'equipment', 'logs']) {
@@ -78,8 +80,11 @@ test('a panel is collapsed, floated, hidden and brought back from its menu, and 
     await panel(page, id).getByRole('button', { name: /^Menu of/ }).click()
     await page.getByTestId(`pm-${item}`).click()
   }
-  await page.getByTestId('pc-ds.guiding').click()
+  // an open card has no chevron (cohesion K3): its menu folds it, and then the chevron is there to open it again
+  await expect(page.getByTestId('pc-ds.guiding')).toHaveCount(0)
+  await menu('guiding', 'fold')
   await expect(guiding).toHaveClass(/strip/)
+  await expect(page.getByTestId('pc-ds.guiding')).toHaveAttribute('aria-expanded', 'false')
   // the write to the device store is not waited for by the page: wait for it here, then reload
   await expect.poll(() => page.evaluate(() => new Promise<string>((ok) => {
     const open = indexedDB.open('skyctl')
