@@ -47,7 +47,8 @@ fn refusal_key(r: StarCalRefusal) -> (&'static str, &'static str) {
     match r {
         StarCalRefusal::TooLittleMotion { .. } => ("too_little_motion", "notice.guide.calibration_too_little_motion"),
         StarCalRefusal::NotPerpendicular => ("not_perpendicular", "notice.guide.calibration_not_perpendicular"),
-        StarCalRefusal::NotReturned { .. } => ("not_returned", "notice.guide.calibration_not_returned"),
+        StarCalRefusal::NotReturned { axis: CalAxis::Ra, .. } => ("not_returned", "notice.guide.calibration_not_returned_ra"),
+        StarCalRefusal::NotReturned { axis: CalAxis::Dec, .. } => ("not_returned", "notice.guide.calibration_not_returned_dec"),
         StarCalRefusal::StarLost => ("star_lost", "notice.guide.calibration_star_lost"),
         StarCalRefusal::TooNoisy { .. } => ("too_noisy", "notice.guide.calibration_too_noisy"),
         StarCalRefusal::BadParams => ("bad_params", "notice.guide.calibration_bad_params"),

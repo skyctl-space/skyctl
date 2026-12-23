@@ -3064,6 +3064,18 @@ mod tests {
     }
 
     #[test]
+    fn backlash_on_dec_alone_shows_as_a_short_return_on_dec_alone() {
+        let mut w = backlash_world();
+        w.backlash = 55.0;
+        w.backlash_axis = Some(1);
+        let (cal, c, _) = calibrate_with(&mut w, { let mut c = Calibrator::for_field(wide_field()); c.max_retries = 0; c });
+        cal.expect_err("it should have failed");
+        let Some(CalFailure::Residual { moved, recovered: [Some(ra), Some(dec)], .. }) = c.failure() else { panic!("{:?}", c.failure()) };
+        // the server's message (calmsg) reads exactly this
+        assert!(ra / moved[0] >= 0.7 && dec / moved[1] < 0.6, "{moved:?} {ra} {dec}");
+    }
+
+    #[test]
     fn a_small_move_that_failed_is_tried_again_with_twice_the_time_and_passes() {
         // without the retry it fails, as it did
         let (cal, c, _) = calibrate_with(&mut backlash_world(), { let mut c = Calibrator::for_field(wide_field()); c.max_retries = 0; c });
