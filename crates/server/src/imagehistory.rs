@@ -6,6 +6,10 @@
 //! `frames.jsonl` in the run's folder, so a frame is measured once and a restart keeps them. A frame whose file cannot be read yet is left out
 //! and counted in `pending`; the page asks again. Nothing here moves a device. The guide error (`guide_rms_arcsec`) is the star guider's rolling RMS
 //! when the step that took the frame ended, stamped on the journal line; `null` when unguided. A hand run (`status.hand_run`, "Start N frames") is a run with a journal too.
+//!
+//! **Left out** (slice D2 of `docs/project/deep-sky/visual/build-plan.md`): a frame that reads much worse than the frames before it (a cloud?) carries
+//! `left_out: {reason}`. It is a mark for the screen and for choosing frames, worked out again at every request: **no file is moved, renamed or deleted**,
+//! and the run's counts are not changed. **Put back** (`POST /api/run/:id/frames/keep`) is remembered in `kept.json` in the run's folder.
 
 use crate::api::{error_body, AppState};
 use crate::runstore::{read_journal_on, RunStore};
@@ -39,6 +43,74 @@ pub struct Record {
     pub stars: u32,
     /// The star guider's rolling RMS when the step that took the frame ended (the journal's `guide_rms_arcsec`); None: unguided, or not known.
     pub guide_rms_arcsec: Option<f64>,
+    /// Null: kept. Worked out from the records at each request, never stored.
+    #[serde(default, skip_deserializing)]
+    pub left_out: Option<LeftOut>,
+    /// The person put it back: it is never marked again (until they leave it to the judgement again).
+    #[serde(default, skip_deserializing)]
+    pub put_back: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct LeftOut {
+    /// `no_stars`, `few_stars` or `large_stars`.
+    pub reason: &'static str,
+}
+
+/// A frame is compared with the last kept frames of its kind, this many at most...
+const BASELINE: usize = 10;
+/// ...and only once there are this many (one measurement is never acted on).
+const BASELINE_MIN: usize = 3;
+
+fn median(mut v: Vec<f64>) -> Option<f64> {
+    if v.is_empty() { return None }
+    v.sort_by(f64::total_cmp);
+    Some((v[(v.len() - 1) / 2] + v[v.len() / 2]) / 2.0)
+}
+
+fn reason(r: &Record, before: &[(u32, Option<f64>)]) -> Option<&'static str> {
+    if before.len() < BASELINE_MIN { return None }
+    let stars = median(before.iter().map(|b| f64::from(b.0)).collect())?;
+    let hfr = median(before.iter().filter_map(|b| b.1).collect());
+    let n = f64::from(r.stars);
+    if r.stars == 0 && stars >= 5.0 { return Some("no_stars") }
+    if stars >= 10.0 && n < 0.5 * stars { return Some("few_stars") }
+    match (r.hfr_px, hfr) {
+        (Some(h), Some(m)) if h > 1.4 * m => Some("large_stars"),
+        _ => None,
+    }
+}
+
+/// Marks the frames (in the order taken). The frames of one step, filter and exposure are compared among themselves; a frame that was left out is not
+/// part of what the next ones are compared with, a frame that was put back is.
+pub fn judge(records: &mut [Record], kept: &BTreeSet<String>) {
+    let mut seen: std::collections::BTreeMap<(String, String, String), Vec<(u32, Option<f64>)>> = Default::default();
+    for r in records {
+        let before = seen.entry((r.node.clone(), r.filter.clone(), format!("{:?}", r.exposure_s))).or_default();
+        r.put_back = kept.contains(&r.file);
+        r.left_out = if r.put_back { None } else { reason(r, before).map(|reason| LeftOut { reason }) };
+        if r.left_out.is_none() {
+            before.push((r.stars, r.hfr_px));
+            if before.len() > BASELINE { before.remove(0); }
+        }
+    }
+}
+
+const KEPT: &str = "kept.json";
+
+fn read_kept(run_dir: &Path) -> BTreeSet<String> {
+    std::fs::read(run_dir.join(KEPT)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+/// Puts a frame back (`keep`) or leaves it to the judgement again. Only the run's own list changes; the frame's file is not touched.
+pub fn set_kept(run_dir: &Path, file: &str, keep: bool) -> std::io::Result<()> {
+    static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let mut kept = read_kept(run_dir);
+    let changed = if keep { kept.insert(file.to_string()) } else { kept.remove(file) };
+    if !changed { return Ok(()) }
+    let bytes = serde_json::to_vec(&kept).map_err(std::io::Error::other)?;
+    skyctl_core::durable::write_atomic(&run_dir.join(KEPT), &[&bytes], skyctl_core::durable::Sync::Full)
 }
 
 fn num(cards: &[(String, String)], key: &str) -> Option<f64> {
@@ -63,6 +135,8 @@ pub fn measure_file(path: &Path, rel: &str, node: &str, filter: &str) -> Result<
         fwhm_px: hfr.as_ref().map(|r| r2(r.fwhm_px * k)),
         stars: hfr.map_or(0, |r| r.stars as u32),
         guide_rms_arcsec: None,
+        left_out: None,
+        put_back: false,
     })
 }
 
@@ -106,16 +180,19 @@ pub fn history(run_dir: &Path, data_dir: &Path, entries: &[crate::runstore::Entr
     all.retain(|r| once.insert(r.file.clone()));
     let order: Vec<String> = counted(entries).into_iter().map(|f| f.0).collect();
     all.sort_by_key(|r| order.iter().position(|o| *o == r.file).unwrap_or(usize::MAX));
+    judge(&mut all, &read_kept(run_dir));
     (all, pending)
 }
 
 /// The run `active` means: the plan run on the status, else the last hand run.
 pub fn active_run_id(plan: Option<String>, hand: Option<String>) -> Option<String> { plan.or(hand) }
 
-/// `GET /api/run/:id/frames` (tag `read`): one record per frame of the run (`active` is the run that is on or waits). Reads the frames' files; moves nothing.
-pub async fn get(State(st): State<AppState>, AxPath(id): AxPath<String>) -> Response {
+type Found = (String, RunStore, std::path::PathBuf, Vec<crate::runstore::Entry>);
+
+/// The run an id means (`active` is the run that is on or waits), with its journal. `Err` is the 404 to answer.
+fn find_run(st: &AppState, id: String) -> Result<Found, Response> {
     let no_run = || (StatusCode::NOT_FOUND, Json(error_body(&crate::msg::keyed("error.run.no_such_run", &[])))).into_response();
-    let Some(dirs) = st.opts.night.runs.lock().unwrap_or_else(|e| e.into_inner()).clone() else { return no_run() };
+    let Some(dirs) = st.opts.night.runs.lock().unwrap_or_else(|e| e.into_inner()).clone() else { return Err(no_run()) };
     let id = if id == "active" {
         // the runners' own state (the engine's status does not carry it: `night::stamp` adds it on the way out)
         let n = &st.opts.night;
@@ -123,14 +200,43 @@ pub async fn get(State(st): State<AppState>, AxPath(id): AxPath<String>) -> Resp
         let hand = n.hand_run.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|h| h.run_id.clone());
         active_run_id(plan, hand)
     } else { Some(id) };
-    let Some(id) = id.filter(|i| crate::runstore::valid_run_id(i)) else { return no_run() };
+    let Some(id) = id.filter(|i| crate::runstore::valid_run_id(i)) else { return Err(no_run()) };
     let store = RunStore::in_state_dir(&dirs.state_dir);
-    if !store.journal_path(&id).is_file() { return no_run() }
-    let Ok(read) = read_journal_on(store.fs().as_ref(), &store.journal_path(&id)) else { return no_run() };
+    if !store.journal_path(&id).is_file() { return Err(no_run()) }
+    let Ok(read) = read_journal_on(store.fs().as_ref(), &store.journal_path(&id)) else { return Err(no_run()) };
+    Ok((id, store, dirs.data_dir.clone(), read.entries))
+}
+
+/// `GET /api/run/:id/frames` (tag `read`): one record per frame of the run. Reads the frames' files; moves nothing.
+pub async fn get(State(st): State<AppState>, AxPath(id): AxPath<String>) -> Response {
+    let (id, store, data, entries) = match find_run(&st, id) { Ok(f) => f, Err(r) => return r };
     let run_dir = store.run_dir(&id);
-    let data = dirs.data_dir.clone();
-    match tokio::task::spawn_blocking(move || history(&run_dir, &data, &read.entries, PER_REQUEST)).await {
+    match tokio::task::spawn_blocking(move || history(&run_dir, &data, &entries, PER_REQUEST)).await {
         Ok((frames, pending)) => Json(json!({ "run_id": id, "frames": frames, "pending": pending })).into_response(),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(error_body(&e.to_string()))).into_response(),
+    }
+}
+
+#[derive(Deserialize)]
+pub struct Keep {
+    file: String,
+    #[serde(default = "yes")]
+    keep: bool,
+}
+
+fn yes() -> bool { true }
+
+/// `POST /api/run/:id/frames/keep` (tag `session`): put a left-out frame back. Only a frame the run's journal counted; no file is touched.
+pub async fn keep(State(st): State<AppState>, AxPath(id): AxPath<String>, Json(b): Json<Keep>) -> Response {
+    let (id, store, _, entries) = match find_run(&st, id) { Ok(f) => f, Err(r) => return r };
+    if !counted(&entries).iter().any(|f| f.0 == b.file) {
+        return (StatusCode::NOT_FOUND, Json(error_body("the run has no such frame"))).into_response();
+    }
+    let run_dir = store.run_dir(&id);
+    let (file, put_back) = (b.file.clone(), b.keep);
+    match tokio::task::spawn_blocking(move || set_kept(&run_dir, &file, put_back)).await {
+        Ok(Ok(())) => Json(json!({ "run_id": id, "file": b.file, "put_back": b.keep })).into_response(),
+        Ok(Err(e)) => (StatusCode::INTERNAL_SERVER_ERROR, Json(error_body(&e.to_string()))).into_response(),
         Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(error_body(&e.to_string()))).into_response(),
     }
 }
@@ -230,5 +336,46 @@ mod tests {
         let (b, pending) = history(&d, &d, &entries, 10);
         assert_eq!((b.len(), pending), (3, 1));
         assert_eq!(b[0].file, "1.fits");
+    }
+
+    fn rec(file: &str, stars: u32, hfr: Option<f64>) -> Record {
+        Record { file: file.into(), node: "n".into(), filter: "Ha".into(), t: None, exposure_s: Some(120.0), temp_c: None, hfr_px: hfr, fwhm_px: None, stars, guide_rms_arcsec: None, left_out: None, put_back: false }
+    }
+
+    fn marks(r: &[Record]) -> Vec<Option<&str>> { r.iter().map(|r| r.left_out.as_ref().map(|l| l.reason)).collect() }
+
+    #[test]
+    fn a_frame_far_worse_than_the_frames_before_it_is_left_out_and_does_not_lower_the_bar() {
+        let mut r = vec![rec("1", 100, Some(2.0)), rec("2", 2, Some(2.0)), rec("3", 104, Some(2.1)), rec("4", 96, Some(2.0)),
+            rec("5", 30, Some(2.0)), rec("6", 0, None), rec("7", 40, Some(2.0)), rec("8", 99, Some(3.2)), rec("9", 98, Some(2.1))];
+        judge(&mut r, &Default::default());
+        // the second one has nothing to be compared with: one measurement is never acted on
+        assert_eq!(marks(&r), [None, None, None, None, Some("few_stars"), Some("no_stars"), Some("few_stars"), Some("large_stars"), None]);
+    }
+
+    #[test]
+    fn another_filter_or_exposure_is_compared_with_its_own_kind_and_a_frame_put_back_stays() {
+        let mut r = vec![rec("1", 100, Some(2.0)), rec("2", 100, Some(2.0)), rec("3", 100, Some(2.0)), rec("4", 20, Some(2.0)), rec("o", 20, Some(2.0))];
+        r[4].filter = "OIII".into();
+        let kept: BTreeSet<String> = ["4".to_string()].into();
+        judge(&mut r, &kept);
+        assert_eq!(marks(&r), [None; 5]);
+        assert!(r[3].put_back);
+    }
+
+    #[test]
+    fn put_back_is_remembered_and_can_be_undone_and_no_frame_file_changes() {
+        let d = dir("keep");
+        for i in 1..=4 { write_frame(&d.join(format!("{i}.fits")), if i == 4 { 80.0 } else { 0.0 }, -10.0) }
+        let before = std::fs::read(d.join("4.fits")).unwrap();
+        let entries: Vec<Entry> = (1..=4).map(|i| line(i, &format!("{i}.fits"))).collect();
+        let (all, _) = history(&d, &d, &entries, 10);
+        assert!(all[3].left_out.is_some() && all[..3].iter().all(|r| r.left_out.is_none()), "{all:?}");
+        set_kept(&d, "4.fits", true).unwrap();
+        let (all, _) = history(&d, &d, &entries, 10);
+        assert!(all[3].left_out.is_none() && all[3].put_back);
+        set_kept(&d, "4.fits", false).unwrap();
+        assert!(history(&d, &d, &entries, 10).0[3].left_out.is_some());
+        assert_eq!(std::fs::read(d.join("4.fits")).unwrap(), before);
     }
 }

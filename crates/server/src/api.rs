@@ -344,6 +344,7 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/run/:id/edit", post(crate::runedit::edit))
         .route("/api/run/:id/undo", post(crate::runedit::undo))
         .route("/api/run/:id/frames", get(crate::imagehistory::get))
+        .route("/api/run/:id/frames/keep", post(crate::imagehistory::keep))
         .route("/api/plans/active", put(crate::planapi::active_put).layer(axum::extract::DefaultBodyLimit::max(crate::skystore::MAX_BODY_BYTES)))
         .route("/api/plans/import", post(crate::planapi::plan_import).layer(axum::extract::DefaultBodyLimit::max(crate::plandoc::MAX_FILE_BYTES)))
         .route("/api/plans/:id/targets", post(crate::planapi::targets_post).layer(axum::extract::DefaultBodyLimit::max(crate::skystore::MAX_BODY_BYTES)))
