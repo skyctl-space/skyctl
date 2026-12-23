@@ -4,7 +4,7 @@ import { registerHelp } from '../shell/helpTopics'
 import type { PanelSpec, Placement } from '../shell/types'
 import { liveStack, liveView, runState } from './real'
 import { calibration, cameraExtras, cover, devices, optics } from './devices'
-import { EquipmentInspector, inspectorActions } from './devices/Equipment'
+import { EquipmentHeader, EquipmentInspector, InspectorBadge, inspectorActions, InspectorTitle } from './devices/Equipment'
 import { audit, diagnostics, journal, mountLog } from './logs'
 import { focus } from './focus'
 import { imageHistory } from './history'
@@ -100,9 +100,10 @@ export function registerDeepSkyPanels() {
   panel('session_report', 'logs', [{ workspace: 'review', order: 30, defaultDock: { '*': { region: 'main' } } }], { kind: 'screen', destination: 'more', readOnly: true })
   panel('storage', 'equipment', [{ workspace: 'review', order: 40, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'screen', destination: 'more', readOnly: true }, storage)
   panel('ready', 'glance', [{ workspace: 'equipment', order: 5, defaultDock: { '*': { region: 'right', collapsed: true } } }, { workspace: 'sequence', order: 70, defaultDock: { '*': 'hidden' } }], { kind: 'none', why: 'deepsky.phone_none' })
-  panel('devices', 'equipment', [{ workspace: 'equipment', order: 10, defaultDock: { '*': { region: 'main' } } }, { workspace: 'monitor', order: 90, defaultDock: { '*': 'hidden' } }], { kind: 'screen', destination: 'more', readOnly: true }, { canHide: false, phoneIn: ['equipment'], ...devices })
+  panel('devices', 'equipment', [{ workspace: 'equipment', order: 10, defaultDock: { '*': { region: 'main' } } }, { workspace: 'monitor', order: 90, defaultDock: { '*': 'hidden' } }], { kind: 'screen', destination: 'more', readOnly: true }, { canHide: false, phoneIn: ['equipment'], ...devices,
+    heading: (c) => (c.phone ? null : c.status?.optics?.setup?.active ?? null), header: (c) => (c.phone ? null : <EquipmentHeader c={c} />) })
   // the Inspector of the list: the chosen row's controls (K7); the panels below are its bodies, with no frame of their own
-  panel('device_inspector', 'more', [{ workspace: 'equipment', order: 20, defaultDock: { '*': { region: 'right' } } }], { kind: 'none', why: 'deepsky.phone_none' }, { canHide: false, data: { status: ['camera.*', 'guide_camera.*', 'mount.*', 'focuser.*', 'filter_wheel.*', 'rotator.*', 'flat_cover.*', 'optics.*', 'star_focus', 'capture.state', 'solver.*', 'darks.*', 'flats.*'] }, actions: inspectorActions(), render: (c) => <EquipmentInspector c={c} /> })
+  panel('device_inspector', 'more', [{ workspace: 'equipment', order: 20, defaultDock: { '*': { region: 'right' } } }], { kind: 'none', why: 'deepsky.phone_none' }, { canHide: false, data: { status: ['camera.*', 'guide_camera.*', 'mount.*', 'focuser.*', 'filter_wheel.*', 'rotator.*', 'flat_cover.*', 'optics.*', 'star_focus', 'capture.state', 'solver.*', 'darks.*', 'flats.*'] }, actions: inspectorActions(), heading: () => <InspectorTitle />, header: (c) => <InspectorBadge c={c} />, render: (c) => <EquipmentInspector c={c} /> })
   panel('optics', 'live', [], { kind: 'none', why: 'deepsky.phone_none' }, optics)
   panel('calibration', 'review', [], { kind: 'none', why: 'deepsky.phone_none' }, calibration)
   panel('polar', 'plan', [], { kind: 'none', why: 'deepsky.phone_none' }, polar)

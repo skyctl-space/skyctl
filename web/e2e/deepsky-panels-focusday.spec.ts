@@ -1,9 +1,11 @@
 import { expect, test } from '@playwright/test'
 import { resetSimulators } from './reset'
+import { listView } from './equipment-list'
 
 // The Focus panel's daytime hint: advisory only (the box never refuses by the clock), from status.sky_sun.
 test.beforeEach(async ({ page }, info) => {
   test.skip(info.project.name.includes('phone'), 'a phone has no docks')
+  await listView(page)
   await page.goto('/')
   await resetSimulators(page)
   await page.request.put('/api/box', { data: { mode: 'deepsky' } })

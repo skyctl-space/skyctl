@@ -1,5 +1,6 @@
 import { expect, Page, test } from '@playwright/test'
 import { resetSimulators } from './reset'
+import { listView } from './equipment-list'
 
 // The guide camera in Devices and its picture in Guiding (slice G4), on the simulators' "Simulated guide camera".
 const status = async (page: Page) => (await page.request.get('/api/status')).json()
@@ -7,6 +8,7 @@ const panel = (page: Page, id: string) => page.locator(`[data-panel="ds.${id}"]`
 const row = (page: Page) => panel(page, 'device_inspector').locator('[data-device="guide_camera"]')
 
 test.beforeEach(async ({ page }) => {
+  await listView(page)
   await page.goto('/')
   await resetSimulators(page)
   await page.request.post('/api/guide-camera/disconnect')
