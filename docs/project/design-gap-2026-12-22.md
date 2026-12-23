@@ -21,6 +21,7 @@ What the approved deep-sky language ([docs/project/design/deepsky.md](design/dee
 | 14 | Plan toolbar | plan name, night, "▲ 1 warning" (the Check pop-over), Column (`03-plan`) | plan name, check chip (shown also as *0 warnings*), run chip, Column; the night picker is in the Plan tab; *Add from search* (rule 1: *Add to the night*) | S |
 | 16 | Review, left over | autofocus marks on the plot, a picture stretched in colour where the camera has it, a field to set a goal (`visual/09-review`) | no autofocus marks; the picture is made from the frame as saved; a goal is set only through the API | S |
 | 17 | EAA guest page `#show` | big type, facts, one vs all, QR (EAA E2) | not built | L |
+| 20 | Sequencer and Plan as drawn on 2026-12-23 | every setting in its one place, rows that select with one editor box, focus offsets, Start the night sheet and Check, the run states (approved, [deep-sky/sequencer/](deep-sky/sequencer/README.md), #1093) | not re-checked screen by screen here: the pages mark what is to be built, and that folder's table is the list; it wins over items 6 and 14 where they differ | L |
 
 ## 2. Where the two products drift (questions for the owner)
 
