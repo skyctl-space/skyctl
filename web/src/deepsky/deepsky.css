@@ -332,3 +332,12 @@
 .mon-guide, .mon-sky { gap: 6px; }
 .runbar .runbar-progress { flex: 0 1 220px; min-width: 0; }
 @media (max-width: 1000px) { .runbar .runbar-progress { display: none; } .runbar .runbar-what { min-width: 6rem; flex-basis: 6rem; } }
+
+/* Start the night and Pause sheets */
+.runbar-sheet.plan-start-sheet { left: auto; width: min(34rem, calc(100% - 2 * var(--pad))); }
+.plan-run-facts { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 0; }
+.plan-run-facts dt { color: var(--muted); }
+.plan-run-facts dd { margin: 0; }
+.plan-run-warn { margin: 0; color: var(--warn); }
+.runbar-until { display: inline-flex; align-items: center; gap: var(--gap); }
+.runbar-until input { width: 5.5rem; }

@@ -2,13 +2,13 @@ import { expect, Page, Route, test } from '@playwright/test'
 import { resetSimulators } from './reset'
 import { needArtifact, serveArtifact } from './skyview'
 
-// The sky map in Plan and Frame (ds.framing, docs/project/deep-sky/sky-map.md): the Sky sheet's map with the profile of the workspace. Runs on the
+// The sky map of Targets, Sky view (ds.targets, docs/project/deep-sky/sky-map.md): the Sky sheet's map with the profile of the workspace. Runs on the
 // deep-sky server. The specs that draw the map need a built skyview artifact (SKYVIEW_E2E_DIR); the others run without it.
 const NOW = Math.floor(Date.now() / 1000)
 const m31 = { id: 'dso:NGC 224', name: 'M 31', names: ['M 31', 'Andromeda Galaxy'], kind: 'galaxy', group: 'dso', source: 'catalogue', epoch: 'j2000', ra_hours: 0.7123, dec_deg: 41.27, mag: 3.4, size_arcmin: [190, 60], pa_deg: 35, constellation: 'Andromeda', match: 'designation', copies_catalogue: false }
 const vis = { site: { lat_deg: 40, lon_deg: -105 }, t: NOW, limit_deg: 30, now: { alt_deg: 58, az_deg: 225, above_limit: true }, state: 'crosses', rise: NOW + 3600, transit: NOW + 7200, set: NOW + 20000, transit_alt_deg: 71, sun: { alt_deg: -30, separation_deg: 124 }, moon: { separation_deg: 95 } }
 const json = (route: Route, status: number, body: unknown) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
-const panel = (page: Page) => page.locator('[data-panel="ds.framing"]')
+const panel = (page: Page) => page.locator('[data-panel="ds.targets"]')
 const tap = (page: Page, id: string) => page.locator('sky-view').evaluate((e, host_id) => e.dispatchEvent(new CustomEvent('sky-tap', { detail: { host_id } })), id)
 
 test.beforeEach(async ({ page }) => {
@@ -25,22 +25,19 @@ test.afterEach(async ({ page }) => {
   await page.request.put('/api/box', { data: { mode: 'solar' } })
 })
 
-test('Plan and Frame draw the map with their own profile, and a map that cannot start says so', async ({ page }, info) => {
+test('the Sky view of Targets draws the map with its own profile, and a map that cannot start says so', async ({ page }, info) => {
   test.skip(info.project.name.includes('phone'), 'no sky map on a phone')
   await page.route('**/api/sky/setup', (r) => json(r, 503, { error: 'no data', key: 'error.sky.no_data' }))
-  await expect(panel(page)).toBeVisible()
-  await expect(panel(page)).not.toContainText('Coming soon')
+  await page.getByTestId('targets-view-sky').click()
   await expect(panel(page).getByTestId('ds-map-plan')).toBeVisible()
   await expect(panel(page).getByTestId('sky-map-failed')).toBeVisible()
   await expect(panel(page).getByTestId('sky-tools')).toHaveAttribute('data-view', 'plan')
-  await page.getByTestId('ds-nav-frame').click()
-  await expect(panel(page).getByTestId('ds-map-frame')).toBeVisible()
-  await expect(panel(page).getByTestId('sky-tools')).toHaveAttribute('data-view', 'frame')
 })
 
 test('the Layers list opens on the map, and an old #sky link does not open a Sky sheet', async ({ page }, info) => {
   test.skip(info.project.name.includes('phone'), 'no sky map on a phone')
   await page.route('**/api/sky/setup', (r) => json(r, 503, { error: 'no data', key: 'error.sky.no_data' }))
+  await page.getByTestId('targets-view-sky').click()
   await panel(page).getByRole('button', { name: 'What is Layers (on the sky map)?' }).click()
   await expect(page.getByRole('dialog', { name: 'Layers (on the sky map)' })).toContainText(/never the mount/)
   await page.keyboard.press('Escape')
@@ -59,44 +56,29 @@ test('the Layers list opens on the map, and an old #sky link does not open a Sky
 
 test.describe('with the sky drawn', () => {
   test.setTimeout(120_000)
-  test.beforeEach(async ({ page }, info) => { test.skip(info.project.name.includes('phone'), 'no sky map on a phone'); needArtifact(); await serveArtifact(page); await page.reload() })
+  test.beforeEach(async ({ page }, info) => { test.skip(info.project.name.includes('phone'), 'no sky map on a phone'); needArtifact(); await serveArtifact(page); await page.reload(); await page.getByTestId('targets-view-sky').click() })
 
-  test('a tap in Plan selects and opens the card; nothing is sent to the mount; Frame is not pressed', async ({ page }) => {
+  test('a tap selects and shows the object on its card; nothing is sent to the mount; Frame is not pressed', async ({ page }) => {
     const sent: string[] = []
     page.on('request', (r) => { if (r.method() !== 'GET' && /\/api\/(mount|sky|night)\//.test(r.url())) sent.push(`${r.method()} ${new URL(r.url()).pathname}`) })
     await expect(panel(page).getByTestId('sky-map')).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
     await expect(panel(page).getByTestId('sky-frame')).toHaveAttribute('aria-pressed', 'false')
     await tap(page, m31.id)
-    // the card is in the map panel's rail (the Target tab), not a sheet over the map
-    const card = page.locator('[data-panel="ds.framing"]')
-    await expect(card.getByTestId('sky-card')).toContainText('M 31')
+    await expect(page.getByTestId('object-name')).toContainText('M 31')
     await expect(panel(page).getByTestId('sky-frame')).toHaveAttribute('aria-pressed', 'false')
     expect(sent).toEqual([])
   })
 
-  test('layer changes are kept per view: Plan keeps its own, Frame starts with the compass on and the constellations off', async ({ page }) => {
+  test('layer changes are kept for the view', async ({ page }) => {
     await expect(panel(page).getByTestId('sky-map')).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
     await panel(page).getByTestId('sky-layers-open').click()
     const stars = panel(page).getByTestId('sky-layer-star_labels')
     const was = await stars.isChecked()
     await stars.click()
     await expect(stars).toBeChecked({ checked: !was })
-    await panel(page).getByTestId('sky-layers-close').click()
-    await page.getByTestId('ds-nav-frame').click()
+    await page.reload()
     await expect(panel(page).getByTestId('sky-map')).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
     await panel(page).getByTestId('sky-layers-open').click()
-    await expect(panel(page).getByTestId('sky-layer-star_labels')).toBeChecked({ checked: was })
-    await expect(panel(page).getByTestId('sky-layer-constellation_lines')).not.toBeChecked()
-    await expect(panel(page).getByTestId('sky-layer-constellation_names')).not.toBeChecked()
-    await expect(panel(page).getByTestId('sky-layer-fov_compass')).toBeChecked()
-  })
-
-  test('in Frame the field goes on the selected target at once when the camera has a field', async ({ page }) => {
-    await page.getByTestId('ds-nav-frame').click()
-    await expect(panel(page).getByTestId('sky-map')).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
-    await tap(page, m31.id)
-    const button = panel(page).getByTestId('sky-frame')
-    test.skip(await button.isDisabled(), 'the simulated camera has no field here')
-    await expect(button).toHaveAttribute('aria-pressed', 'true')
+    await expect(panel(page).getByTestId('sky-layer-star_labels')).toBeChecked({ checked: !was })
   })
 })

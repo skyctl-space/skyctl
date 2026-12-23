@@ -2,8 +2,8 @@ import { expect, Page, Route, test } from '@playwright/test'
 import { resetSimulators, stopCapture } from './reset'
 import { activePlan, clearPlans, planWithTargets } from './plan-target'
 
-// The Inspector (ds.inspector, docs/project/deep-sky/sequencer.md): the selected step of the tree, its settings (the plan's own fields: a change is one PUT of the plan, or
-// one edit of the run while it holds the plan), the on-error policy (not in the plan yet) and the why from the dry run. The run is stubbed the way plan-run-edit does it.
+// The Inspector of the Night (docs/project/deep-sky/sequencer/, approved 2026-12-23): every sequencer setting once: the target, Start, End and All night. A change is one
+// PUT of the plan, or one edit of the run while it holds the plan (targets only). The run is stubbed the way plan-run-edit does it.
 const panel = (page: Page, id: string) => page.locator(`[data-panel="ds.${id}"]`)
 const json = (route: Route, status: number, body: unknown) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
 const NOW = 1_800_000_000
@@ -35,7 +35,9 @@ test.beforeEach(async ({ page }, info) => {
   for (const k of Object.keys(overlay)) delete (overlay as Record<string, unknown>)[k]
   await page.goto('/')
   await resetSimulators(page)
-  await page.request.post('/api/filter-wheel/close') // the preset test connects a wheel; the next run of it starts with none
+  await page.request.post('/api/filter-wheel/close')
+  await page.request.post('/api/flat-cover/disconnect')
+  await page.request.put('/api/profile', { data: { id: 'other' } }) // dither is a deep-sky (or Other) thing
   await clearPlans(page)
   await page.request.put('/api/site', { data: { latitude: 40, longitude: -105 } })
   await page.request.put('/api/box', { data: { mode: 'deepsky' } })
@@ -62,101 +64,156 @@ async function setup(page: Page) {
   const ids = (await activePlan(page)).form.targets.map((x: { id: string }) => x.id) as string[]
   return { plan, ids }
 }
-const tree = (page: Page) => panel(page, 'sequence_tree')
-const openTree = async (page: Page) => {
-  await page.goto('/#/sequence')
-  await page.getByTestId('night-mode-steps').click()
-  await expect(tree(page)).toBeVisible()
-}
-/** Chooses a node of the tree by its kind (the n-th of that kind), then shows the Inspector. */
-async function choose(page: Page, kind: string, n = 0) {
-  await page.getByTestId('night-mode-steps').click()
-  await tree(page).locator(`[data-kind="${kind}"]`).nth(n).getByTestId('seq-pick').first().click()
-  await expect(panel(page, 'inspector').getByTestId('seq-inspector')).toHaveAttribute('data-kind', kind)
-}
 const insp = (page: Page) => panel(page, 'inspector')
-/** Opens the one Advanced fold (it is closed at first; a fold that is open stays so). */
+const night = async (page: Page) => { await page.goto('/#/sequence'); await expect(page.getByTestId('night')).toBeVisible() }
+const form = async (page: Page) => (await activePlan(page)).form
+/** Opens the one Advanced fold (a fold that is open stays so). */
 async function advanced(page: Page) {
   const d = insp(page).getByTestId('insp-advanced')
   if (!(await d.evaluate((e) => (e as HTMLDetailsElement).open))) await d.locator('summary').click()
-  return d
 }
+const type = async (page: Page, id: string, value: string) => { const f = insp(page).getByTestId(`insp-${id}`); await f.fill(value); await f.press('Enter') }
+const toggle = (page: Page, id: string) => insp(page).getByTestId(`insp-field-${id}`).getByRole('switch')
 
-test('with no step chosen the Inspector says to choose one; a step with no settings of its own says so', async ({ page }) => {
+test('Start: begin at a time, how dark, the cooler; the cover is greyed with its reason and the way out', async ({ page }) => {
   await setup(page)
-  await openTree(page)
-  await expect(insp(page).getByTestId('insp-choose')).toContainText('Choose a target or a step in the Night')
-  await choose(page, 'unpark')
-  await expect(insp(page).getByTestId('insp-no-settings')).toBeVisible()
+  await night(page)
+  await page.getByTestId('night-start').click()
+  await expect(insp(page).getByTestId('insp-title')).toHaveText('Start of the night')
+  await insp(page).getByTestId('insp-begin').selectOption('time')
+  await type(page, 'begin_at', '22:15')
+  await expect.poll(async () => (await form(page)).start.at_local).toBe('22:15')
+  await expect(page.getByTestId('night-start')).toContainText('begins at')
+  await insp(page).getByTestId('insp-begin').selectOption('dark')
+  await expect.poll(async () => (await form(page)).start.at_local ?? null).toBeNull()
+  await type(page, 'sun_below', '15')
+  await expect.poll(async () => (await form(page)).start.when_sun_below_deg).toBe(-15)
+  await type(page, 'cool', '-15')
+  await expect.poll(async () => (await form(page)).start.cool?.target_c).toBe(-15)
+  await expect(toggle(page, 'cover_open')).toBeDisabled()
+  await expect(insp(page).getByTestId('insp-field-cover_open')).toContainText('No cover in this rig.')
+  await expect(insp(page).getByTestId('insp-field-cover_open').getByRole('link')).toHaveAttribute('href', '#/equipment')
 })
 
-test('an exposure step changes its seconds, frames and gain in the plan, and the tree reads them back', async ({ page }) => {
-  const { plan } = await setup(page)
-  await openTree(page)
-  await choose(page, 'expose')
-  const writes: string[] = []
-  page.on('request', (r) => { if (r.method() === 'PUT' && r.url().includes(`/api/plans/${plan}`)) writes.push(r.url()) })
-  const frames = insp(page).getByLabel('Frames 1')
-  await expect(frames).toHaveValue('20')
-  await frames.fill('36')
-  await frames.press('Enter')
-  await expect.poll(async () => (await activePlan(page)).form.targets[0].blocks[0].count).toBe(36)
-  expect(writes).toHaveLength(1)
-  const seconds = insp(page).getByLabel('Seconds 1')
-  await seconds.fill('300')
-  await seconds.press('Enter')
-  await expect.poll(async () => (await activePlan(page)).form.targets[0].blocks[0].exposure_s).toBe(300)
-  await insp(page).getByLabel('Gain 1').fill('90')
-  await insp(page).getByLabel('Gain 1').press('Enter')
-  await expect.poll(async () => (await activePlan(page)).form.targets[0].blocks[0].gain).toBe(90)
-  await expect(insp(page).getByTestId('insp-title')).toHaveText('36 × 300 s')
-  await page.getByTestId('night-mode-steps').click()
-  await expect(tree(page).locator('[data-kind="expose"]').first()).toContainText('36 × 300 s')
-  await expect(tree(page).locator('[data-kind="expose"]').first()).toContainText('Gain 90')
-})
-
-test('the plan\'s own steps (cool, dither, flip, the end) change the plan\'s settings', async ({ page }) => {
+test('End: what the mount does, a time, sky flats and their wait; panel flats, the cover and power off are greyed with reasons', async ({ page }) => {
   await setup(page)
-  await openTree(page)
-  await choose(page, 'cool_camera')
-  const cool = insp(page).getByTestId('insp-field-cool').getByRole('textbox')
-  await expect(cool).toHaveValue('-10')
-  await cool.fill('-15')
-  await cool.press('Enter')
-  await expect.poll(async () => (await activePlan(page)).form.start.cool.target_c).toBe(-15)
-  await choose(page, 'trigger_dither')
+  await night(page)
+  await page.getByTestId('night-end').click()
+  await insp(page).getByTestId('insp-then').selectOption('home')
+  await expect.poll(async () => (await form(page)).end.then).toBe('home')
+  await type(page, 'end_at', '05:30')
+  await expect.poll(async () => (await form(page)).end.at_local).toBe('05:30')
+  await toggle(page, 'cooler_off').click()
+  await expect.poll(async () => (await form(page)).end.cooler_off).toBe(false)
   await advanced(page)
-  const every = insp(page).getByTestId('insp-field-dither_every').getByRole('textbox')
-  await every.fill('5')
-  await every.press('Enter')
-  await expect.poll(async () => (await activePlan(page)).form.targets[0].dither.every_frames).toBe(5)
-  await choose(page, 'meridian_flip')
-  const after = insp(page).getByTestId('insp-field-flip_after').getByRole('textbox')
-  await after.fill('12')
-  await after.press('Enter')
-  await expect.poll(async () => (await activePlan(page)).form.flip.after_min).toBe(12)
-  await choose(page, 'park')
-  await insp(page).getByTestId('insp-field-then').getByRole('combobox').selectOption('home')
-  await expect.poll(async () => (await activePlan(page)).form.end.then).toBe('home')
+  await expect(toggle(page, 'panel_flats')).toBeDisabled()
+  await expect(insp(page).getByTestId('insp-field-panel_flats')).toContainText('No flat panel in this rig.')
+  await expect(insp(page).getByTestId('insp-flats_frames')).toBeDisabled()
+  await toggle(page, 'sky_flats').click()
+  await expect.poll(async () => (await form(page)).end.sky_flats).toBe(true)
+  await type(page, 'flats_frames', '15')
+  await expect.poll(async () => (await form(page)).end.flats_frames).toBe(15)
+  await type(page, 'flats_wait', '60')
+  await expect.poll(async () => (await form(page)).end.sky_flats_wait_min).toBe(60)
+  const power = (await (await page.request.get('/api/status')).json()).power_off_available
+  if (power) {
+    await toggle(page, 'power_off').click()
+    await expect.poll(async () => (await form(page)).end.power_off).toBe(true)
+  } else {
+    await expect(toggle(page, 'power_off')).toBeDisabled()
+  }
+  await expect(page.getByTestId('night-end')).toContainText('send home')
+  await expect(page.getByTestId('night-end')).toContainText('sky flats')
 })
 
-test('the why of a target is the dry run\'s: its status and the lines about it', async ({ page }) => {
-  const { ids } = await setup(page)
-  // the real check reads the sky at the clock's hour (these targets are below the horizon part of the day and are skipped then): the status the Inspector tells is the check's
-  await page.route(/\/api\/plans\/[0-9a-f-]{36}\/check/, async (route) => {
-    const r = await route.fetch()
-    const j = await r.json()
-    j.blocking = []
-    j.targets = (j.targets ?? []).map((x: object) => ({ ...x, status: 'imaged', reason: null }))
-    // the model night's line about the first target's slew and centre (its node is the target's id and `.acquire`)
-    j.timeline = [{ t: NOW, t_local: '21:10', kind: 'start', target_id: ids[0], node_id: `${ids[0]}.acquire`, key: 'plan.dry.start_centre', params: { n: '1', target: 'Alpha Field', frames: '20' }, text: '1 Alpha Field: Go to and centre. 20 frames planned.', guess: false }]
-    await route.fulfill({ response: r, json: j })
-  })
-  await openTree(page)
-  await choose(page, 'target')
-  await expect(insp(page).getByTestId('insp-why-status')).toContainText('This target will be imaged')
-  await choose(page, 'slew_center')
-  await expect(insp(page).getByTestId('insp-why-lines')).toContainText('Go to and centre')
+test('All night: the rules are written to form.rules, dither and autofocus every N to every target', async ({ page }) => {
+  await setup(page)
+  await page.request.post('/api/focuser/close')
+  await night(page)
+  await page.getByTestId('night-triggers').click()
+  // no focuser: autofocus is greyed with its reason
+  await expect(insp(page).getByTestId('insp-af_min')).toBeDisabled()
+  await expect(toggle(page, 'af_flip')).toBeDisabled()
+  await expect(insp(page).getByTestId('insp-field-af_flip')).toContainText('No focuser is connected.')
+  await page.request.post('/api/focuser/open', { data: { driver: 'simulator', id: 'sim_eaf' } })
+  await expect(toggle(page, 'af_flip')).toBeEnabled({ timeout: 30_000 })
+  await expect(toggle(page, 'af_flip')).toBeChecked()
+  await toggle(page, 'af_flip').click()
+  await expect.poll(async () => (await form(page)).rules?.af_after_flip).toBe(false)
+  await type(page, 'af_min', '60')
+  await expect.poll(async () => (await form(page)).rules?.af_every_min).toBe(60)
+  await toggle(page, 'af_filter').click()
+  await expect.poll(async () => (await form(page)).rules?.af_on_filter_change).toBe(true)
+  await type(page, 'af_frames', '12')
+  await expect.poll(async () => (await form(page)).targets.map((x: { autofocus: { every_frames: number } }) => x.autofocus?.every_frames)).toEqual([12, 12, 12])
+  await type(page, 'dither_every', '4')
+  await expect.poll(async () => (await form(page)).targets.map((x: { dither: { every_frames: number } }) => x.dither?.every_frames)).toEqual([4, 4, 4])
+  await toggle(page, 'clouds').click()
+  await expect.poll(async () => (await form(page)).rules?.cloud_hold).toBe(true)
+  await type(page, 'flip_after', '12')
+  await expect.poll(async () => (await form(page)).flip.after_min).toBe(12)
+  await insp(page).getByTestId('insp-default_on_error').selectOption('wait')
+  await expect.poll(async () => (await form(page)).defaults.on_error?.then).toBe('wait')
+  await advanced(page)
+  await type(page, 'dither_arcsec', '7')
+  await expect.poll(async () => (await form(page)).targets[1].dither?.arcsec).toBe(7)
+  await type(page, 'cloud_check', '90')
+  await expect.poll(async () => (await form(page)).rules?.cloud_check_s).toBe(90)
+  await type(page, 'attempts', '3')
+  await expect.poll(async () => (await form(page)).defaults.on_error?.attempts).toBe(3)
+  await type(page, 'retry', '120')
+  await expect.poll(async () => (await form(page)).defaults.on_error?.retry_delay_s).toBe(120)
+  await toggle(page, 'flip_recentre').click()
+  await expect.poll(async () => (await form(page)).flip.recentre).toBe(false)
+  await expect(page.getByTestId('night-triggers')).toContainText('dither every 4')
+  await expect(page.getByTestId('night-triggers')).toContainText('clouds: hold and alert')
+})
+
+test('the target: start above an altitude, end, and the Advanced fold (moon, offset, bin, if it fails)', async ({ page }) => {
+  await setup(page)
+  await night(page)
+  await page.getByTestId('night-target-pick').nth(0).click()
+  await insp(page).getByTestId('insp-start').selectOption('when_up')
+  await type(page, 'above', '35')
+  await expect.poll(async () => (await form(page)).targets[0].start).toEqual({ rule: 'when_up', at_local: null, above_deg: 35 })
+  await insp(page).getByTestId('insp-end').selectOption('done')
+  await expect.poll(async () => (await form(page)).targets[0].end.at_next_start).toBe(false)
+  await advanced(page)
+  await type(page, 'moon_sep', '40')
+  await expect.poll(async () => (await form(page)).targets[0].constraints.moon_min_sep_deg).toBe(40)
+  await type(page, 'offset', '30')
+  await expect.poll(async () => (await form(page)).targets[0].blocks[0].offset).toBe(30)
+  await insp(page).getByTestId('insp-bin').selectOption('2')
+  await expect.poll(async () => (await form(page)).targets[0].blocks[0].bin).toBe(2)
+  await insp(page).getByTestId('insp-on_error').selectOption('skip_target')
+  await type(page, 'attempts', '2')
+  await expect.poll(async () => (await form(page)).targets[0].on_error).toMatchObject({ then: 'skip_target', attempts: 2 })
+  await expect(insp(page).getByTestId('insp-advanced-list')).toContainText('Moon ≥ 40°')
+  await expect(insp(page).getByTestId('insp-choose')).toHaveCount(0)
+})
+
+test('a preset fills the filters from the wheel\'s names; one the wheel cannot serve is greyed with the filter it lacks', async ({ page }) => {
+  await setup(page)
+  await night(page)
+  await page.getByTestId('night-target-pick').nth(0).click()
+  const preset = insp(page).getByTestId('insp-preset')
+  await expect(preset.locator('option[value="sho"]')).toBeDisabled()
+  await expect(preset.locator('option[value="sho"]')).toContainText('no filter wheel is connected')
+  await preset.selectOption('colour')
+  await expect.poll(async () => (await form(page)).targets[0].blocks.map((b: { filter: string | null }) => b.filter ?? '')).toEqual([''])
+})
+
+test('Every step shows the same night as a tree; choosing a step opens the pane it belongs to', async ({ page }) => {
+  await setup(page)
+  await night(page)
+  await page.getByTestId('night-mode-steps').click()
+  const tree = page.getByTestId('seq-tree')
+  for (const [kind, pane] of [['cool_camera', 'start'], ['park', 'end'], ['meridian_flip', 'night'], ['target', 'target']]) {
+    await tree.locator(`[data-kind="${kind}"]`).first().getByTestId('seq-pick').first().click()
+    await expect(insp(page).getByTestId('seq-inspector')).toHaveAttribute('data-kind', pane)
+  }
+  await page.getByTestId('night-mode-targets').click()
+  await expect(page.getByTestId('night-target')).toHaveCount(3)
 })
 
 test('a run: the target in hand is locked with the box\'s reason, a later target changes through the run, the plan\'s own settings wait', async ({ page }) => {
@@ -179,69 +236,29 @@ test('a run: the target in hand is locked with the box\'s reason, a later target
     json(route, 200, { revision: cur.rev + 1, undo: { revision: cur.rev + 1 } })
   })
   await page.goto('/')
-  await openTree(page)
-  // the target in hand (second): read only, with the reason
-  await choose(page, 'expose', 1)
-  await expect(insp(page).getByLabel('Frames 1')).toBeDisabled()
+  await night(page)
+  await page.getByTestId('night-target-pick').nth(1).click()
+  await expect(insp(page).getByTestId('insp-frames')).toBeDisabled()
   await expect(insp(page).getByTestId('insp-lock')).toContainText('is running or was begun')
-  // the plan's own step: read only with its reason
-  await choose(page, 'meridian_flip')
-  await expect(insp(page).getByTestId('insp-field-flip_after').getByRole('textbox')).toBeDisabled()
+  await page.getByTestId('night-triggers').click()
+  await expect(insp(page).getByTestId('insp-flip_after')).toBeDisabled()
   await expect(insp(page).getByTestId('insp-lock')).toContainText('only the targets that have not begun')
-  // a later target: one edit of the run, with the revision, and an Undo
-  await page.getByTestId('night-mode-steps').click()
-  await tree(page).locator('[data-kind="target"]').nth(2).getByTestId('seq-toggle').first().click()
-  await tree(page).locator('[data-kind="target"]').nth(2).locator('[data-kind="expose"]').first().getByTestId('seq-pick').click()
-  const frames = insp(page).getByLabel('Frames 1')
-  await expect(frames).toBeEnabled()
-  await frames.fill('44')
-  await frames.press('Enter')
+  await page.getByTestId('night-target-pick').nth(2).click()
+  await expect(insp(page).getByTestId('insp-frames')).toBeEnabled()
+  await type(page, 'frames', '44')
   await expect.poll(() => edits.length).toBe(1)
   expect(edits[0].ops[0].path).toBe('targets')
   expect(edits[0].ops[0].value[2].blocks[0].count).toBe(44)
   await expect(insp(page).getByTestId('insp-run-edited')).toBeVisible()
 })
 
-test('a preset fills the table from the wheel\'s filters; one the wheel cannot serve is greyed with the filter it lacks', async ({ page }) => {
-  const { plan } = await setup(page)
-  await openTree(page)
-  await choose(page, 'target')
-  const preset = insp(page).getByTestId('insp-preset')
-  // no wheel: only the colour camera is open
-  await expect(preset.locator('option[value="sho"]')).toBeDisabled()
-  await expect(preset.locator('option[value="sho"]')).toContainText('no filter wheel is connected')
-  await expect(preset.locator('option[value="colour"]')).toBeEnabled()
-  await preset.selectOption('colour')
-  await expect.poll(async () => (await activePlan(page)).form.targets[0].blocks.map((b: { filter: string | null }) => b.filter ?? '')).toEqual([''])
-  expect((await page.request.post('/api/filter-wheel/open', { data: { driver: 'simulator', id: '0' } })).ok()).toBe(true)
-  await expect.poll(async () => (await (await page.request.get('/api/status')).json()).filter_wheel?.name, { timeout: 10_000 }).toBeTruthy()
-  const names: string[] = (await (await page.request.get('/api/status')).json()).filter_wheel.filters
-  const lrgb = ['L', 'R', 'G', 'B'].every((k) => names.some((n) => n.toLowerCase() === k.toLowerCase()))
-  if (lrgb) {
-    await expect(preset.locator('option[value="lrgb"]')).toBeEnabled()
-    await preset.selectOption('lrgb')
-    await expect.poll(async () => (await activePlan(page)).form.targets[0].blocks.length).toBe(4)
-  } else {
-    await expect(preset.locator('option[value="lrgb"]')).toBeDisabled()
-  }
-  void plan
-})
-
-test('the Advanced fold holds the rest, says what is inside, and If it fails is written to the target; All night has the plan\'s default', async ({ page }) => {
-  await page.request.post('/api/focuser/close')
-  await setup(page)
-  await openTree(page)
-  await choose(page, 'target')
-  await expect(insp(page).getByTestId('insp-advanced')).toHaveCount(1)
-  await expect(insp(page).getByTestId('insp-advanced-list')).toContainText('autofocus')
-  await advanced(page)
-  await insp(page).getByTestId('insp-field-on_error').getByRole('combobox').selectOption('skip_target')
-  await expect.poll(async () => (await activePlan(page)).form.targets[0].on_error?.then).toBe('skip_target')
-  // autofocus is greyed with its reason without a focuser, and the note says it was never tried on a real one
-  await expect(insp(page).getByTestId('insp-field-af_every').getByRole('textbox')).toBeDisabled()
-  await expect(insp(page).getByTestId('insp-advanced')).toContainText('No focuser is connected.')
-  await expect(insp(page).getByTestId('ds-af-note')).toHaveText('Autofocus during a run has not been tried on a real focuser yet.')
-  await choose(page, 'meridian_flip')
-  await insp(page).getByTestId('insp-field-default_on_error').getByRole('combobox').selectOption('wait')
-  await expect.poll(async () => (await activePlan(page)).form.defaults.on_error.then).toBe('wait')
+test('a new plan made on the page starts with clouds: hold on; guiding only with a guide camera', async ({ page }) => {
+  await night(page)
+  await page.getByTestId('plan-picker').click()
+  await page.getByTestId('plan-new').click()
+  await page.getByTestId('plan-name-ok').click()
+  await expect.poll(async () => (await activePlan(page))?.form.rules?.cloud_hold ?? null).toBe(true)
+  const status = await (await page.request.get('/api/status')).json()
+  expect((await form(page)).rules?.guiding ?? false).toBe(!!status.guide_camera?.connected)
+  expect((await form(page)).rules?.recentre_every_min ?? null).toBe(status.solver?.ready ? 30 : null)
 })

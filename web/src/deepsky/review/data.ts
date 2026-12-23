@@ -2,6 +2,7 @@
 // (`/api/run/{id}/frames`). Nothing here changes a file: the one write is *Put back*, a mark in the run's own list.
 import { useCallback, useEffect, useState } from 'react'
 import { api, type Status } from '../../api'
+import { t as tr } from '../../i18n'
 import type { PlanDoc, PlanTargetDoc } from '../plan/api'
 import { activeBlocks } from '../capture/model'
 
@@ -34,6 +35,9 @@ function shared<T>(path: string): Promise<T> {
 }
 /** After a write the next reading is a new one. */
 export const forget = () => recent.clear()
+
+/** A length of light in words. */
+export const span = (s: number) => (s >= 3600 ? tr('deepsky.review.hm', { h: Math.floor(s / 3600), m: Math.floor((s % 3600) / 60) }) : s >= 60 ? tr('deepsky.review.m', { m: Math.round(s / 60) }) : tr('deepsky.review.seconds', { value: Math.round(s) }))
 
 const sum = (into: Light, more: Light) => { for (const [f, s] of Object.entries(more)) into[f] = (into[f] ?? 0) + s; return into }
 export const totalOf = (l: Light) => Object.values(l).reduce((a, b) => a + b, 0)

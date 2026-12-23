@@ -11,7 +11,7 @@ const NOW = Math.floor(Date.now() / 1000)
 const vis = { site: { lat_deg: 40, lon_deg: -105 }, t: NOW, limit_deg: 30, now: { alt_deg: 58, az_deg: 225, above_limit: true }, state: 'crosses', rise: NOW + 3600, transit: NOW + 7200, set: NOW + 20000, transit_alt_deg: 71, sun: { alt_deg: -30, separation_deg: 124 }, moon: { separation_deg: 95 } }
 const json = (route: Route, status: number, body: unknown) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
 const status = async (page: Page) => (await page.request.get('/api/status')).json()
-const card = (page: Page) => page.getByTestId('sky-card').first()
+const card = (page: Page) => page.getByTestId('plan-card')
 
 /** An object of the person's own `offsetDeg` of declination away from where the mount points, and the card routes that answer for it. */
 async function objectAt(page: Page, name: string, offsetDeg: number) {

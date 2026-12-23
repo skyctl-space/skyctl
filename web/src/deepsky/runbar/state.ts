@@ -14,7 +14,7 @@ export function runBarState(status: Status | null, why: string | null): RunBarSt
   const running = (!!cap && cap.state !== 'idle') || !!fp || !!planRun
   return rec?.phase === 'waiting_for_resume' ? 'needs'
     : planRun?.unsafe ? 'unsafe'
-    : rec || planRun?.state === 'waiting' ? 'waiting'
+    : rec || planRun?.state === 'waiting' || planRun?.state === 'holding' ? 'waiting'
     : cap?.paused || planRun?.state === 'paused' ? 'paused'
     : running && planRun?.unguided ? 'unguided'
     : running ? 'running'

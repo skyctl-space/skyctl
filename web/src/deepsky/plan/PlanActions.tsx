@@ -10,8 +10,8 @@ const MAX_TARGETS = 50
  * *Use as target* and *Add to plan* on an object's card (the deep-sky screen only; the solar screens have no plan). Both are one request to the active plan
  * and nothing moves: the mount is the card's Go to. The answer is one line with Undo for 10 seconds. A button that cannot act is greyed with its reason.
  */
-/** `quiet`: the object is in the plan already (its row is the card's other block), so only the last action's line and its Undo are drawn. */
-export function PlanActions({ id, name, phone, quiet }: { id: string; name: string; phone: boolean; quiet?: boolean }) {
+/** `addOnly`: just *Add to the night* (Targets and Frame). */
+export function PlanActions({ id, name, phone, addOnly }: { id: string; name: string; phone: boolean; addOnly?: boolean }) {
   const p = usePlans()
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState<Done | null>(null)
@@ -40,14 +40,14 @@ export function PlanActions({ id, name, phone, quiet }: { id: string; name: stri
     setBusy(false)
     setDone(null); setErr(e)
   }
-  const why = useWhy ?? addWhy
+  const why = addOnly ? addWhy : useWhy ?? addWhy
   return (
     <div className="plan-actions" data-testid="plan-actions">
-      {!quiet && <div className="btnrow">
-        <button type="button" data-testid="plan-use-target" disabled={busy || !!useWhy} aria-describedby={useWhy ? 'plan-why' : undefined} onClick={() => void go('use')}>{t('plan.use_as_target')}</button>
-        <button type="button" data-testid="plan-add-to-plan" disabled={busy || !!addWhy} aria-describedby={addWhy ? 'plan-why' : undefined} onClick={() => void go('add')}>{t('plan.add_to_plan')}</button>
-      </div>}
-      {why && !quiet && <p className="hint-text" id="plan-why" data-why="">{why}</p>}
+      <div className="btnrow">
+        {!addOnly && <button type="button" data-testid="plan-use-target" disabled={busy || !!useWhy} aria-describedby={useWhy ? 'plan-why' : undefined} onClick={() => void go('use')}>{t('plan.use_as_target')}</button>}
+        <button type="button" data-testid="plan-add-to-plan" disabled={busy || !!addWhy} aria-describedby={addWhy ? 'plan-why' : undefined} onClick={() => void go('add')}>{t(addOnly ? 'targets.add' : 'plan.add_to_plan')}</button>
+      </div>
+      {why && <p className="hint-text" id="plan-why" data-why="">{why}</p>}
       {done && (
         <p className="hint-text" role="status" data-testid="plan-ack">
           {t(done.how === 'use' ? 'plan.ack_use' : 'plan.ack_add', { name: done.name, plan: done.planName })}{' '}

@@ -1,7 +1,9 @@
 // The Focuser in the Inspector, picture first (visual/04-equipment-sct): the position big, the four nudges, the last autofocus as its curve, the rest behind Advanced.
+import { useEffect, useState } from 'react'
 import { api, type Status } from '../../api'
 import { FocuserPanel } from '../../components/FocuserPanel'
-import { Disclosure, ErrorLine, useAction } from '../../components/ui'
+import { Disclosure, ErrorLine, Switch, useAction } from '../../components/ui'
+import { FilterBadge } from '../sequence/TargetPane'
 import { t, tr } from '../../i18n'
 import { Icon } from '../../shell/icons'
 import { setSelection } from '../../shell/selection'
@@ -10,7 +12,11 @@ import { formatTime } from '../../timeofday'
 import { FocuserNudges } from '../monitor/FocusCards'
 import { Device, KINDS } from './Device'
 
-export const focuserSettingsActions: ActionSpec[] = [{ id: 'focuser_settings', route: 'PUT /api/focuser/settings', tag: 'settings', confirm: 'none' }]
+export const focuserSettingsActions: ActionSpec[] = [
+  { id: 'focuser_settings', route: 'PUT /api/focuser/settings', tag: 'settings', confirm: 'none' },
+  { id: 'focus_offsets', route: 'PUT /api/focus-offsets', tag: 'settings', confirm: 'none' },
+  { id: 'focus_offsets_forget', route: 'POST /api/focus-offsets/forget', tag: 'destructive', confirm: 'inline' },
+]
 
 type Sweep = NonNullable<Status['star_focus']>
 const W = 340, H = 104
@@ -54,6 +60,64 @@ function LastAutofocus({ run }: { run: Sweep | null }) {
   )
 }
 
+interface Offsets { setup: string; wheel: string; enabled: boolean; offsets: Record<string, { steps: number; at_unix: number; temp_c: number | null }> }
+
+/** Focus offsets per filter, set once per rig (the box learns them from autofocus sweeps in plan runs and moves the focuser by them at a filter change). */
+function FocusOffsets({ status }: { status: Status }) {
+  const [data, setData] = useState<Offsets | null>(null)
+  const [asking, setAsking] = useState(false)
+  const act = useAction()
+  const wheel = status.filter_wheel
+  const sig = `${status.optics?.setup?.active ?? ''}|${wheel?.filters.join('|') ?? ''}|${status.plan_run?.state ?? ''}|${status.star_focus?.ended_unix ?? ''}`
+  const [again, setAgain] = useState(0)
+  useEffect(() => {
+    let live = true
+    void api<Offsets>('GET', '/focus-offsets').then((d) => { if (live) setData(d) }, () => {})
+    return () => { live = false }
+  }, [sig, again])
+  if (!data) return null
+  const change = (f: () => Promise<unknown>) => void act.run(async () => { await f(); setAsking(false); setAgain((n) => n + 1) })
+  const names = [...new Set([...(wheel?.filters ?? []), ...Object.keys(data.offsets)])].filter(Boolean)
+  const none = Object.keys(data.offsets).length === 0
+  return (
+    <section className="eq-offsets" data-testid="eq-offsets" aria-label={t('seq.offsets.title')}>
+      <h4>{t('seq.offsets.title')}</h4>
+      <Switch label={t('seq.offsets.enable')} checked={data.enabled} disabled={!wheel || act.busy} describedBy={wheel ? undefined : 'why-offsets'} onChange={(enabled) => change(() => api('PUT', '/focus-offsets', { enabled }))} />
+      {!wheel && <p className="hint-text" id="why-offsets" data-why="">{t('seq.offsets.no_wheel')}</p>}
+      {names.length > 0 && (
+        <table className="eq-offsets-table">
+          <thead><tr><th>{t('seq.insp.filter')}</th><th>{t('seq.offsets.steps')}</th><th>{t('seq.offsets.from')}</th><th><span className="sr-only">{t('seq.offsets.forget')}</span></th></tr></thead>
+          <tbody>{names.map((f) => {
+            const o = data.offsets[f]
+            return (
+              <tr key={f} data-testid="eq-offset" data-filter={f}>
+                <td><FilterBadge name={f} /></td>
+                <td>{o ? o.steps : '\u2014'}</td>
+                <td>{o ? (o.temp_c != null ? t('seq.offsets.learned_at', { date: formatTime(new Date(o.at_unix * 1000), { day: 'numeric', month: 'short' }), temp: o.temp_c.toFixed(1) }) : t('seq.offsets.learned', { date: formatTime(new Date(o.at_unix * 1000), { day: 'numeric', month: 'short' }) })) : t('seq.offsets.not_learned')}</td>
+                <td>{o && <button type="button" className="linklike" data-testid="eq-offset-forget" disabled={act.busy} onClick={() => change(() => api('POST', '/focus-offsets/forget', { filter: f }))}>{t('seq.offsets.forget')}</button>}</td>
+              </tr>
+            )
+          })}</tbody>
+        </table>
+      )}
+      <p className="hint-text">{t('seq.offsets.note')}</p>
+      {asking ? (
+        <div className="btnrow" role="alertdialog" aria-label={t('seq.offsets.forget_ask')}>
+          <p>{t('seq.offsets.forget_ask')}</p>
+          <button type="button" autoFocus onClick={() => setAsking(false)}>{t('plan.menu.cancel')}</button>
+          <button type="button" className="danger" data-testid="eq-offsets-forget-yes" disabled={act.busy} onClick={() => change(() => api('POST', '/focus-offsets/forget', {}))}>{t('seq.offsets.forget_all')}</button>
+        </div>
+      ) : (
+        <>
+          <button type="button" data-testid="eq-offsets-forget" disabled={none} aria-describedby={none ? 'why-forget' : undefined} onClick={() => setAsking(true)}>{t('seq.offsets.forget_all')}</button>
+          {none && <p className="hint-text" id="why-forget" data-why="">{t('seq.offsets.none_yet')}</p>}
+        </>
+      )}
+      <ErrorLine error={act.err} />
+    </section>
+  )
+}
+
 export function FocuserInspector({ c }: { c: PanelCtx }) {
   const status = c.status!
   const f = status.focuser
@@ -66,6 +130,7 @@ export function FocuserInspector({ c }: { c: PanelCtx }) {
       <FocuserNudges status={status} act={act} />
       {f.moving && <button type="button" className="rescue stop" data-testid="eq-focuser-halt" onClick={() => void act.run(() => api('POST', '/focuser/halt'))}>{t('focuserpanel.stop')}</button>}
       <LastAutofocus run={status.star_focus ?? null} />
+      <FocusOffsets status={status} />
       <Disclosure title={t('deepsky.equipment.advanced')} summary={t('deepsky.insp.focuser_summary', { backlash: f.backlash, direction: f.reverse ? t('deepsky.insp.reversed') : t('deepsky.insp.forward') })}>
         <FocuserPanel status={status} part="advanced" />
       </Disclosure>

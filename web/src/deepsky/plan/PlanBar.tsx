@@ -3,8 +3,11 @@ import { ErrorLine } from '../../components/ui'
 import { t } from '../../i18n'
 import { createPlan, deletePlan, importPlan, rememberDeleted, renamePlan, showPlans, switchPlan, usePlans, type Problem } from './api'
 import { DryRunChip } from './DryRun'
+import { NightPicker } from './Month'
 import { Menu } from './Menu'
 import { RunChip } from './RunChip'
+import { setAdding, useAdding } from '../sequence/back'
+import { goTo } from '../../shell/route'
 import './plan.css'
 
 type Mode = 'menu' | 'new' | 'rename' | 'delete'
@@ -89,15 +92,18 @@ function Plans({ close }: { close: () => void }) {
   )
 }
 
-/** The toolbar of Plan: the plan picker (switch, new, duplicate, rename, import, export, delete) and the chips; the night is the head of the Plan tab (`NightPicker`). */
-export function PlanBar() {
+/** The toolbar of Targets: the plan picker (switch, new, duplicate, rename, import, export, delete), the night picker and the chips. `plain` (Frame): the picker alone. */
+export function PlanBar({ plain }: { plain?: boolean }) {
   const p = usePlans()
   useEffect(() => { showPlans() }, [])
+  const adding = useAdding()
   const label = p.doc ? t('plan.bar.picker', { name: p.doc.name }) : t('plan.bar.no_plan')
   return (
     <>
       <Menu label={t('plan.bar.menu')} text={<>{label}<span aria-hidden="true"> {'\u25be'}</span></>} testid="plan-picker" className="plan-picker">{(close) => <Plans close={close} />}</Menu>
-      <DryRunChip />
+      {!plain && <NightPicker phone={false} />}
+      {!plain && <DryRunChip />}
+      {!plain && adding && <button type="button" className="ds-chip on" data-testid="back-to-night" onClick={() => { setAdding(false); goTo('#/sequence') }}>{t('seq.night.back')}</button>}
       <RunChip />
     </>
   )

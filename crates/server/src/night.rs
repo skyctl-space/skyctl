@@ -108,6 +108,13 @@ pub struct PlanRequest {
     pub run: crate::runtriggers::RunRules,
 }
 
+impl PlanRequest {
+    /// Where the run's Go to, flip and re-centring point: the object and the frame's offset from it.
+    pub(crate) fn aim(&self) -> Option<crate::aim::Aim> {
+        self.object_id.as_deref().map(|id| crate::aim::Aim::new(id, self.run.offset))
+    }
+}
+
 /// A dither: after every `every_frames` frames the mount is nudged to a new place within `arcsec` of where the plan started.
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 pub struct DitherRequest {
@@ -875,7 +882,7 @@ fn flip_phase(night: &Night, phase: &'static str) {
 /// target again (the mount turns over: the engine's Go to applies the pointing offset of the side it ends on), settle, re-centre by a solve, and
 /// the caller carries on. Nothing here sends a move except the server's own Go to (the Sun guard and the limits hold) and the solve's sync.
 async fn night_flip(cx: &Ctx<'_>) -> Result<(), Say> {
-    let (Some(reach), Some(id)) = (cx.reach, cx.req.object_id.as_deref()) else { return Err(say("night.flip_unavailable", &[])) };
+    let (Some(reach), Some(aim)) = (cx.reach, cx.req.aim()) else { return Err(say("night.flip_unavailable", &[])) };
     let stopped = || cx.night.stop.load(Ordering::Relaxed);
     flip_phase(cx.night, "running");
     flip_stage(cx.night, "pausing", say("night.flip_pausing", &[]));
@@ -887,7 +894,7 @@ async fn night_flip(cx: &Ctx<'_>) -> Result<(), Say> {
         tokio::time::sleep(POLL).await;
     }
     flip_stage(cx.night, "going", say("night.flip_going", &[]));
-    if let Err(e) = crate::recentre::goto_and_wait(&reach.st, id, cx.req.allow_unsynced_clock, &stopped).await {
+    if let Err(e) = crate::recentre::goto_and_wait(&reach.st, &aim, cx.req.allow_unsynced_clock, &stopped).await {
         if stopped() { let _ = cx.engine.call(Command::MountStop).await; return Err(say("night.plan_stopped", &[])); }
         return Err(plain(e));
     }
@@ -906,7 +913,7 @@ async fn night_flip(cx: &Ctx<'_>) -> Result<(), Say> {
     if cx.req.flip_recentre.unwrap_or(true) {
         flip_stage(cx.night, "centring", say("night.flip_centring", &[]));
         let exposure = cx.req.steps.first().and_then(|s| s.exposure_s).unwrap_or(5.0).min(30.0);
-        if let Err(e) = crate::recentre::run_for(&reach.st, id, cx.req.allow_unsynced_clock, exposure).await {
+        if let Err(e) = crate::recentre::run_for(&reach.st, &aim, cx.req.allow_unsynced_clock, exposure).await {
             if stopped() { return Err(say("night.plan_stopped", &[])); }
             // the night goes on at the Go to's aim: a solve that failed (no stars, no index) must not cost the rest of it
             flip_stage(cx.night, "not_centred", say("night.flip_not_centred", &[("why", e)]));

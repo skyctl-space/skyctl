@@ -2,7 +2,7 @@ import { expect, Page, test } from '@playwright/test'
 import { resetSimulators, stopCapture } from './reset'
 import { again, activePlan, clearPlans, planWithTargets } from './plan-target'
 
-// The Sequence toolbar (docs/project/deep-sky/shell.md): Save says the plan is already saved, Undo and Redo put back the changes made from this page, each greyed with its reason.
+// The Night's toolbar: it says the plan is saved on the box, Undo and Redo put back the changes made from this page, each greyed with its reason.
 const panel = (page: Page, id: string) => page.locator(`[data-panel="ds.${id}"]`)
 const bar = (page: Page) => page.locator('.ws-tools')
 
@@ -32,27 +32,24 @@ test.afterEach(async ({ page }, info) => {
   await page.request.put('/api/box', { data: { mode: 'solar' } })
 })
 
-test('with no plan the three buttons are greyed with the reason', async ({ page }) => {
+test('with no plan Undo and Redo are greyed with the reason', async ({ page }) => {
   await page.goto('/#/sequence')
-  await expect(bar(page).getByTestId('seq-save')).toBeDisabled()
   await expect(bar(page).getByTestId('seq-undo')).toBeDisabled()
   await expect(bar(page).getByTestId('seq-redo')).toBeDisabled()
   await expect(bar(page).getByTestId('seq-bar-saved')).toHaveText('No plan yet')
   await expect(bar(page).getByTestId('seq-bar-why')).toContainText('no plan')
 })
 
-test('Save says the plan is saved; Undo puts back the page\'s change with the revision, Redo does it again, and a change from elsewhere ends them', async ({ page }) => {
+test('the bar says the plan is saved; Undo puts back the page\'s change with the revision, Redo does it again, and a change from elsewhere ends them', async ({ page }) => {
   await onePlan(page)
   const first = await activePlan(page)
   await page.goto('/#/sequence')
-  await expect(bar(page).getByTestId('seq-save')).toBeDisabled()
   await expect(bar(page).getByTestId('seq-bar-saved')).toContainText(`revision ${first.rev}`)
   await expect(bar(page).getByTestId('seq-undo')).toBeDisabled()
   await expect(bar(page).getByTestId('seq-bar-why')).toContainText('Nothing to undo')
   // a change from the Inspector
-  await page.getByTestId('night-mode-steps').click()
-  await panel(page, 'sequence_tree').locator('[data-kind="expose"]').first().getByTestId('seq-pick').first().click()
-  const frames = panel(page, 'inspector').getByLabel('Frames 1')
+  await page.getByTestId('night-row').first().click()
+  const frames = panel(page, 'inspector').getByLabel('Frames', { exact: true })
   const before = (await activePlan(page)).form.targets[0].blocks[0].count
   await frames.fill('77')
   await frames.press('Enter')
@@ -82,9 +79,8 @@ test('Save says the plan is saved; Undo puts back the page\'s change with the re
 test('a change that was not the page\'s own (read again from the box) is never undone over', async ({ page }) => {
   await onePlan(page)
   await page.goto('/#/sequence')
-  await page.getByTestId('night-mode-steps').click()
-  await panel(page, 'sequence_tree').locator('[data-kind="expose"]').first().getByTestId('seq-pick').first().click()
-  const frames = panel(page, 'inspector').getByLabel('Frames 1')
+  await page.getByTestId('night-row').first().click()
+  const frames = panel(page, 'inspector').getByLabel('Frames', { exact: true })
   await frames.fill('31')
   await frames.press('Enter')
   await expect(bar(page).getByTestId('seq-undo')).toBeEnabled()

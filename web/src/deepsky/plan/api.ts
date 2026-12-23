@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { requestSignIn } from '../../access/auth'
+import { api, type Status } from '../../api'
 import { t, tr } from '../../i18n'
 import { getDeviceSetting, loadDeviceSettings, setDeviceSetting } from '../../shell/device'
 
@@ -10,11 +11,15 @@ import { getDeviceSetting, loadDeviceSettings, setDeviceSetting } from '../../sh
  * (and with NO target), under a fixed id: a second tab or device that makes it at the same time gets `409 error.plan.exists` and uses the one that is there.
  */
 export interface PlanObject { id: string; name: string; ra_deg?: number; dec_deg?: number }
-export interface PlanBlock { id: string; enabled: boolean; filter: string; exposure_s: number; count: number; gain?: number | null; [k: string]: unknown }
+export interface PlanBlock { id: string; enabled: boolean; filter: string; exposure_s: number; count: number; gain?: number | null; offset?: number | null; bin?: number; [k: string]: unknown }
+export interface OnError { then?: string; attempts?: number; retry_delay_s?: number; [k: string]: unknown }
 export interface PlanTargetDoc {
   id: string; object: PlanObject; enabled?: boolean; note?: string
-  start?: { rule: 'asap' | 'at_time' | 'when_up'; at_local: string | null }
-  framing?: { angle_deg: number | null; [k: string]: unknown }
+  /** Hours of light wanted across nights, per filter (`""`: no filter); absent: no goal. */
+  goal_h?: Record<string, number>
+  order?: string; on_error?: OnError
+  start?: { rule: 'asap' | 'at_time' | 'when_up'; at_local: string | null; above_deg?: number | null }
+  framing?: { angle_deg: number | null; offset_east_arcmin?: number; offset_north_arcmin?: number; [k: string]: unknown }
   constraints?: { min_alt_deg?: number | null; [k: string]: unknown }
   end?: { when_done?: boolean; at_next_start?: boolean; at_local?: string | null; below_alt_deg?: number | null; [k: string]: unknown }
   centre_on_start?: boolean
@@ -25,12 +30,19 @@ export interface PlanTargetDoc {
   blocks?: PlanBlock[]; rounds?: number
   [k: string]: unknown
 }
+/** What holds for the whole night (`form.rules`, edited under All night, Start and End). Left out is off (`af_after_flip`: on). */
+export interface PlanRules {
+  guiding?: boolean; cover_open?: boolean; cover_close?: boolean; cloud_hold?: boolean; cloud_check_s?: number | null
+  recentre_every_min?: number | null; recentre_over_arcmin?: number | null; af_every_min?: number | null; af_on_filter_change?: boolean; af_on_temp_c?: number | null
+  af_after_flip?: boolean; unguided_after_min?: number | null; unguided_then?: string; [k: string]: unknown
+}
 /** The plan's own settings, shared by all targets (plan-workspace.md, the form). */
 export interface PlanSettings {
-  defaults?: { format?: string; [k: string]: unknown }
-  start?: { when_sun_below_deg?: number; [k: string]: unknown }
-  end?: { when_sun_above_deg?: number; at_local?: string | null; then?: string; cooler_off?: boolean; [k: string]: unknown }
-  flip?: { after_min?: number; [k: string]: unknown }
+  defaults?: { format?: string; on_error?: OnError; dither?: PlanTargetDoc['dither']; [k: string]: unknown }
+  start?: { when_sun_below_deg?: number; at_local?: string | null; cool?: { target_c?: number | null }; [k: string]: unknown }
+  end?: { when_sun_above_deg?: number; at_local?: string | null; then?: string; cooler_off?: boolean; panel_flats?: boolean; sky_flats?: boolean; flats_frames?: number | null; sky_flats_wait_min?: number | null; power_off?: boolean; [k: string]: unknown }
+  flip?: { after_min?: number; recentre?: boolean; settle_s?: number; [k: string]: unknown }
+  rules?: PlanRules
 }
 export type PlanForm = PlanSettings & { targets: PlanTargetDoc[]; [k: string]: unknown }
 export interface PlanDoc { id: string; rev: number; name: string; night?: string | null; form: PlanForm; [k: string]: unknown }
@@ -132,8 +144,18 @@ async function migrate(): Promise<void> {
   setDeviceSetting(MIGRATED, true)
 }
 
+/**
+ * What a plan made from the web starts with (the owner, 2026-12-23): hold for clouds always; guiding only when a guide camera is present; re-centre every
+ * 30 minutes beyond 1' only when the plate solver is ready for the field (its index files cover it). Plans that exist are never changed.
+ */
+async function newPlanRules(): Promise<PlanRules> {
+  let s: Status | null = null
+  try { s = await api<Status>('GET', '/status') } catch { /* nothing known: only what needs no device */ }
+  return { cloud_hold: true, ...(s?.guide_camera?.connected ? { guiding: true } : {}), ...(s?.solver?.ready ? { recentre_every_min: 30, recentre_over_arcmin: 1 } : {}) }
+}
+
 async function makeFirst(fromDevice?: unknown): Promise<boolean> {
-  const w = await call('POST', '', { id: FIRST_PLAN_ID, name: t('plan.first_name'), ...(fromDevice !== undefined ? { from_device_plan: fromDevice } : {}) })
+  const w = await call('POST', '', { id: FIRST_PLAN_ID, name: t('plan.first_name'), ...(fromDevice !== undefined ? { from_device_plan: fromDevice } : { form: { rules: await newPlanRules() } }) })
   if (!ok(w) && w.status !== 409) return false
   await call('PUT', '/active', { id: FIRST_PLAN_ID })
   await refreshPlans()
@@ -214,8 +236,7 @@ export interface Done { ok: true; targetId: string; name: string; undo: PlanDoc 
 export type Result = Done | { ok: false; problem: Problem }
 
 /** *Use as target* (replaces the selected target, or makes target 1 in an empty plan) and *Add to plan* (appends). One request each; the plan is made on first use. */
-/** `forTarget` names the target whose object is replaced (*Choose on the map* in a card of the Night or the Inspector: its blocks, times and rules stay); without it *Use as target* replaces the selected one. */
-export async function useObject(objectId: string, name: string, how: 'use' | 'add', forTarget?: string): Promise<Result> {
+export async function useObject(objectId: string, name: string, how: 'use' | 'add'): Promise<Result> {
   await refreshPlans()
   if (!state.doc) {
     if (state.plans.length > 0) await call('PUT', '/active', { id: state.plans[0].id })
@@ -225,16 +246,15 @@ export async function useObject(objectId: string, name: string, how: 'use' | 'ad
   for (let tries = 0; tries < 2; tries++) {
     const doc = state.doc
     if (!doc) return { ok: false, problem: { kind: 'failed', text: t('plan.failed') } }
-    const cur = forTarget ? doc.form.targets.find((x) => x.id === forTarget) ?? null : targetOf()
-    if (forTarget && !cur) return { ok: false, problem: { kind: 'failed', text: t('plan.failed') } }
-    const mode = (how === 'use' || forTarget) && cur ? 'replace' : 'add'
+    const cur = targetOf()
+    const mode = how === 'use' && cur ? 'replace' : 'add'
     if (runOf(state)) return useObjectLive(doc, objectId, name, how, mode === 'replace' ? cur : null)
     const w = await call('POST', `/${encodeURIComponent(doc.id)}/targets`, { object_id: objectId, mode, ...(mode === 'replace' ? { target_id: cur!.id } : {}) }, doc.rev)
     if (ok(w)) {
       const fresh = { ...(w.json as unknown as PlanDoc), rev: w.rev ?? Number(w.json.rev ?? 0) }
       const targetId = String(w.json.target_id ?? '')
       // Add to plan keeps the selected target; Use as target (or the first target of an empty plan) selects the one it made
-      set({ doc: fresh, selected: how === 'use' || forTarget || !cur ? targetId || state.selected : state.selected })
+      set({ doc: fresh, selected: how === 'use' || !cur ? targetId || state.selected : state.selected })
       void refreshPlans()
       return { ok: true, targetId, name, undo: doc, how, planName: fresh.name }
     }
@@ -401,12 +421,21 @@ export const nightMinute = (hhmm: string): number => { const [h, m] = hhmm.split
 const find = (f: PlanForm, id: string) => f.targets.findIndex((x) => x.id === id)
 export const edits = {
   move: (id: string, by: number) => (f: PlanForm) => { const i = find(f, id), j = i + by; if (i < 0 || j < 0 || j >= f.targets.length) return; const [x] = f.targets.splice(i, 1); f.targets.splice(j, 0, x) },
+  moveTo: (id: string, at: number) => (f: PlanForm) => { const i = find(f, id); if (i < 0 || at < 0 || at >= f.targets.length || at === i) return; const [x] = f.targets.splice(i, 1); f.targets.splice(at, 0, x) },
   remove: (id: string) => (f: PlanForm) => { f.targets = f.targets.filter((x) => x.id !== id) },
   enable: (id: string, on: boolean) => (f: PlanForm) => { const x = f.targets[find(f, id)]; if (x) x.enabled = on },
   /** `null` takes the time away: the target starts when the one before it ends. */
   start: (id: string, hhmm: string | null) => (f: PlanForm) => { const x = f.targets[find(f, id)]; if (x) x.start = hhmm ? { rule: 'at_time', at_local: hhmm } : { rule: 'asap', at_local: null } },
   note: (id: string, note: string) => (f: PlanForm) => { const x = f.targets[find(f, id)]; if (x) x.note = note },
   angle: (id: string, deg: number | null) => (f: PlanForm) => { const x = f.targets[find(f, id)]; if (x) x.framing = { ...(x.framing ?? {}), angle_deg: deg } },
+  /** The framing's sky angle and centre offset together (the Frame screen): an offset of zero is not kept. */
+  framing: (id: string, deg: number | null, east: number, north: number) => (f: PlanForm) => {
+    const x = f.targets[find(f, id)]
+    if (!x) return
+    const { offset_east_arcmin: _e, offset_north_arcmin: _n, ...rest } = x.framing ?? { angle_deg: null }
+    void _e; void _n
+    x.framing = { ...rest, angle_deg: deg, ...(east ? { offset_east_arcmin: east } : {}), ...(north ? { offset_north_arcmin: north } : {}) }
+  },
   /** The targets that have a time take the places of those that have one, in time order; the others stay where they are. */
   sortByStart: () => (f: PlanForm) => {
     const slots = f.targets.map((x, i) => (x.start?.rule === 'at_time' && x.start.at_local ? i : -1)).filter((i) => i >= 0)
@@ -436,7 +465,7 @@ export async function switchPlan(id: string): Promise<Problem | null> {
 }
 /** A new plan (empty, or a copy of the active one) becomes the active plan. */
 export async function createPlan(name: string, copyOf?: string): Promise<Problem | null> {
-  const w = await call('POST', '', { name, ...(copyOf ? { from_plan: copyOf } : {}) })
+  const w = await call('POST', '', { name, ...(copyOf ? { from_plan: copyOf } : { form: { rules: await newPlanRules() } }) })
   if (!ok(w)) return problem(w)
   return switchPlan(String(w.json.id ?? ''))
 }

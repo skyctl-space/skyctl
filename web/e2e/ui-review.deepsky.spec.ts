@@ -1,7 +1,6 @@
 import { expect, Page, Route, test } from '@playwright/test'
 import { listView } from './equipment-list'
 import { resetSimulators } from './reset'
-import { openTab } from './map-tab'
 
 // The clear bugs of the UI review of 2026-12-23 and the owner's answers of that day, on the deep-sky server (the map itself is not needed).
 const NOW = Math.floor(Date.now() / 1000)
@@ -31,30 +30,31 @@ test.afterEach(async ({ page }) => {
 
 async function plan(page: Page) {
   await page.goto('/#/plan')
-  await expect(page.getByTestId('ds-panelbox')).toBeVisible()
+  await page.getByTestId('targets-view-sky').click()
+  await expect(page.getByTestId('ds-map-plan')).toBeVisible()
 }
-const pick = async (page: Page) => { await page.getByTestId('ds-search-input').fill('rigil'); await page.getByTestId('ds-search-result').click(); await openTab(page, 'target') }
+const pick = async (page: Page) => { await page.getByTestId('ds-search-input').fill('rigil'); await page.getByTestId('ds-search-result').click() }
 
 test('a phone has no sky map: no More entry, and a sky link lands on the status with a line that says where the map is', async ({ page }, info) => {
   test.skip(!isPhone(info.project.name), 'a phone only')
   await page.goto('/#sky/star%3A71683')
   await expect(page.getByTestId('phone-status')).toBeVisible()
   await expect(page.getByTestId('ps-map-elsewhere')).toHaveText('The sky map is on a tablet or a laptop.')
-  await expect(page.getByTestId('ds-panelbox')).toHaveCount(0)
+  await expect(page.getByTestId('ds-map-plan')).toHaveCount(0)
   await page.getByTestId('ds-nav-more').click()
   await expect(page.getByTestId('phone-more')).toBeVisible()
-  await expect(page.getByTestId('phone-more').getByRole('button', { name: 'Sky map and framing' })).toHaveCount(0)
+  await expect(page.getByTestId('phone-more').getByRole('button', { name: 'Targets' })).toHaveCount(0)
 })
 
-test('a star that stays under the limit says "Never above", Go to stays pressable and is the one filled button', async ({ page }, info) => {
-  test.skip(isPhone(info.project.name), 'no map on a phone')
+test('a star that stays under the limit says "never above", Go to stays pressable, and the run bar has the one filled button', async ({ page }, info) => {
+  test.skip(isPhone(info.project.name), 'no planning screens on a phone')
   await plan(page)
   await pick(page)
-  const card = page.getByTestId('ds-panelbox').getByTestId('sky-card')
-  await expect(card.getByTestId('sky-verdict')).toHaveText('Never above 30° at your site')
-  await expect(card).not.toContainText('Never rises')
-  await expect(card.getByTestId('plan-use-target')).not.toHaveClass(/primary/)
-  await expect(page.getByTestId('ds-panelbox').locator('button.primary:visible')).toHaveCount(1)
+  await expect(page.getByTestId('object-facts')).toContainText('never above 30°')
+  await page.getByTestId('object-more').locator('summary').click()
+  await expect(page.getByTestId('object-more').getByTestId('sky-goto')).toBeVisible()
+  await expect(page.getByTestId('plan-add-to-plan')).not.toHaveClass(/primary/)
+  await expect(page.locator('button.primary:visible')).toHaveCount(1)
 })
 
 test('a greyed Go to keeps its dashed border in the red theme', async ({ page }, info) => {
@@ -63,6 +63,7 @@ test('a greyed Go to keeps its dashed border in the red theme', async ({ page },
   await plan(page)
   await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'red'))
   await pick(page)
+  await page.getByTestId('object-more').locator('summary').click()
   const go = page.getByTestId('sky-goto')
   await expect(go).toHaveAttribute('aria-disabled', 'true')
   await expect(go).toHaveCSS('border-top-style', 'dashed')
@@ -162,9 +163,8 @@ test('on the drawn map: a tap the box has no card for selects nothing, the greye
   await tap('star:999')
   await refused
   await expect(page.getByTestId('sky-notfound')).toHaveCount(0)
-  await expect(page.getByTestId('sky-card')).toHaveCount(0)
+  await expect(page.getByTestId('object-name')).toHaveCount(0)
   await tap(star.id)
-  await openTab(page, 'target')
-  await expect(page.getByTestId('ds-panelbox').getByTestId('sky-card')).toContainText('Rigil Kentaurus')
+  await expect(page.getByTestId('object-name')).toContainText('Rigil Kentaurus')
   expect(asked).toEqual([])
 })

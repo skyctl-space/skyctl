@@ -117,9 +117,10 @@ test('Start asks first and says what it will do; cancel sends nothing, confirm s
   await expect(page.getByTestId('plan-start')).toBeEnabled()
   await page.getByTestId('plan-start').click()
   const ask = page.getByTestId('plan-start-ask')
-  await expect(ask).toContainText('Start the plan “Orion night”?')
-  await expect(ask).toContainText('It runs 2 targets and 40 frames in all')
-  await expect(ask).toContainText('It moves the mount')
+  await expect(ask).toContainText('Start the night?')
+  await expect(ask).toContainText('Orion night · 2 targets')
+  await expect(ask).toContainText('40 frames')
+  await expect(ask).toContainText('The mount goes to each target')
   // the plan has no cooler target: it says so, it does not stay silent
   await expect(ask).toContainText('It does not touch the cooler')
   await expect(ask.getByTestId('plan-start-choice')).toContainText('If the night is interrupted and nobody answers')
@@ -147,9 +148,11 @@ test('a plan with a cooler target and a park says both in the question', async (
   await sequence(page)
   await page.getByTestId('plan-start').click()
   const ask = page.getByTestId('plan-start-ask')
-  await expect(ask).toContainText('It runs 1 target and 20 frames')
+  await expect(ask).toContainText('1 target')
+  await expect(ask).toContainText('20 frames')
   await expect(ask).toContainText('It cools the camera to -10 degrees')
-  await expect(ask).toContainText('At the end it parks the mount. It then switches the cooler off.')
+  await expect(ask).toContainText('At the end it parks the mount.')
+  await expect(ask).toContainText('It then switches the cooler off.')
 })
 
 test('the box refuses: its text is shown with the question still open, and nothing is hidden', async ({ page }) => {
@@ -196,10 +199,21 @@ test.describe('greyed with its reason', () => {
     await page.goto('/'); await page.goto('/#/sequence')
     await reason(page, '1 problem blocks Start: open the warnings above.')
   })
-  test('the mount is parked', async ({ page }) => {
+  test('a parked mount: the sheet asks to unpark it, sends unpark, and Start is greyed with the reason when that is off', async ({ page }) => {
     await stubCheck(page); overlay.parked = true; await patchStatus(page)
+    const bodies = runPosts(page)
     await page.goto('/'); await page.goto('/#/sequence')
-    await reason(page, 'The mount is parked: unpark it first.')
+    await page.getByTestId('plan-start').click()
+    const ask = page.getByTestId('plan-start-ask')
+    const unpark = ask.getByRole('switch', { name: 'The mount is parked: unpark it before the first Go to' })
+    await expect(unpark).toBeChecked()
+    await unpark.click()
+    await expect(page.getByTestId('plan-start-yes')).toBeDisabled()
+    await expect(ask).toContainText('switch Unpark on')
+    await unpark.click()
+    await page.getByTestId('plan-start-yes').click()
+    await expect.poll(() => bodies.length).toBe(1)
+    expect(bodies[0]).toMatchObject({ unpark: true })
   })
   test('a recording is running', async ({ page }) => {
     await stubCheck(page); overlay.recording = true; await patchStatus(page)
@@ -259,7 +273,8 @@ test('the run bar and its Details draw each phase of status.plan_run, the next c
   await page.route(/\/api\/night\/plan\/stop$/, async (route) => { stops.push(route.request().method()); await json(route, 200, {}) })
   await page.goto('/'); await page.goto('/#/sequence')
   const bar = page.getByTestId('runbar')
-  await expect(bar.getByTestId('ds-foot-text')).toContainText('in 18 minutes')
+  await expect(bar.getByTestId('ds-foot-text')).toHaveText('Beta Field waits for its start time')
+  await expect(bar.getByTestId('runbar-waits')).toContainText('in 18 minutes')
   await bar.getByTestId('runbar-details').click()
   const p = bar.getByTestId('run-details')
   const state = p.getByTestId('plan-run')
@@ -301,7 +316,7 @@ test('a failed run says so in words', async ({ page }) => {
   await expect(page.getByTestId('runbar-ended')).toHaveText('The run lost track of its target and stopped')
 })
 
-test('the target in hand is locked in Plan and in the form while a run goes, and freed when it ends', async ({ page }) => {
+test('the target in hand is locked in the Inspector while a run goes, and freed when it ends', async ({ page }) => {
   const { plan } = await planWithTargets(page, ['Alpha Field', 'Beta Field'])
   await giveBlocks(page, plan)
   await stubCheck(page)
@@ -312,16 +327,13 @@ test('the target in hand is locked in Plan and in the form while a run goes, and
   await page.goto('/'); await page.goto('/#/sequence')
   await page.getByTestId('night-target-pick').first().click()
   const f = panel(page, 'inspector')
-  await expect(f.getByLabel('Frames 1')).toBeEnabled()
+  await expect(f.getByLabel('Frames', { exact: true })).toBeEnabled()
   // the box starts the run: the status says so and the plan list holds the plan
   held = true
   overlay.plan_run = run('imaging')
   // the target in hand and the one before it are locked with the box's reason (the rest is edited through the run: plan-run-edit.deepsky.spec.ts)
   await expect(f.getByTestId('insp-lock')).toContainText('is running or was begun')
-  await expect(f.getByLabel('Frames 1')).toBeDisabled()
-  await page.goto('/#/plan')
-  await panel(page, 'framing').getByTestId('ds-tab-plan').click() // the Night's pick selected the object: the rail opens on its Target tab
-  await expect(panel(page, 'framing').getByTestId('plan-row-why').first()).toContainText('is running or was begun')
+  await expect(f.getByLabel('Frames', { exact: true })).toBeDisabled()
   // the toolbar's chip and the status bar say it on every screen
   await expect(page.getByTestId('plan-run-chip')).toHaveText('Run: 2 of 3, Beta Field')
   await barSays(page, 'Orion night: target 2 of 3.')
@@ -330,7 +342,7 @@ test('the target in hand is locked in Plan and in the form while a run goes, and
   overlay.plan_run = run('done', { ended_unix: NOW })
   await expect(page.getByTestId('plan-run-chip')).toHaveCount(0)
   await page.goto('/#/sequence')
-  await expect(f.getByLabel('Frames 1')).toBeEnabled()
+  await expect(f.getByLabel('Frames', { exact: true })).toBeEnabled()
 })
 
 test('on a phone: status only, no Start, but the status bar says a run goes', async ({ page }, info) => {

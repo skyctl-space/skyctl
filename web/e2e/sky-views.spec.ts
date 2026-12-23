@@ -46,14 +46,3 @@ test('layer changes are kept per view in the device store', () => {
   expect(layerSettingKey('frame')).toBe('sky.layers.frame')
 })
 
-test('the picker map (K6): a tap only chooses, no Frame button, no drag, the plan is not drawn', () => {
-  const v = VIEWS.pick
-  expect(v.frameButton).toBe(false)
-  expect(v.framePressed).toBe(false)
-  expect(v.moveFrame).toBe('never')
-  expect(v.tapSelects).toBe(true)
-  expect(v.planList).toBe(false)
-  expect(frameDraggable('pick', true, false)).toBe(false)
-  expect(layerSettingKey('pick')).toBe('sky.layers.pick')
-  expect('sequence' in VIEWS).toBe(false)
-})

@@ -1,22 +1,47 @@
 import { useState } from 'react'
-import { ErrorLine } from '../../components/ui'
+import { ErrorLine, Switch, ToneIcon } from '../../components/ui'
+import { useStorage } from '../../components/Storage'
+import type { Status } from '../../api'
+import { serverTime } from '../../timeofday'
+import { hm } from '../sequence/model'
+import { issueText } from './PlanTargets'
 import { t } from '../../i18n'
 import type { PanelCtx } from '../../shell/types'
-import { useCheck, usePlans, type PlanDoc } from './api'
+import { useCheck, usePlans, type CheckDoc, type PlanDoc } from './api'
 import { planSize, startPlanRun, startWhy, type Preauth } from './run'
 
-/** What Start will do, one sentence a line (the cooler only when the plan has a target for it; what the end does as the plan says). */
-function Plain({ doc }: { doc: PlanDoc }) {
+/** What the run will do, in rows: the plan, what is expected, the room on the drive, what moves; and the first warning. */
+function Plain({ status, doc, check }: { status: Status | null; doc: PlanDoc; check: CheckDoc | null }) {
+  const { data: storage } = useStorage()
   const size = planSize(doc)
-  const cool = (doc.form.start as { cool?: { target_c?: number | null } } | undefined)?.cool?.target_c
+  const placed = (check?.targets ?? []).filter((x) => x.start && x.end)
+  const from = placed.length ? placed.reduce((a, x) => (x.start!.t < a.t ? x.start! : a), placed[0].start!) : null
+  const to = placed.length ? placed.reduce((a, x) => (x.end!.t > a.t ? x.end! : a), placed[0].end!) : null
+  const cam = status?.camera, cur = storage?.current
+  const room = cam && cur?.free != null && cam.width * cam.height > 0 ? Math.floor(Math.max(0, cur.free - (cur.reserve_bytes ?? 0)) / (cam.width * cam.height * (cam.bits > 8 ? 2 : 1))) : null
+  const cool = doc.form.start?.cool?.target_c
   const then = doc.form.end?.then ?? 'none'
+  const on = doc.form.targets.filter((x) => x.enabled !== false)
+  const angles = [...new Set(on.map((x) => x.framing?.angle_deg).filter((x): x is number => x != null))]
+  const flips = (check?.timeline ?? []).filter((l) => l.kind === 'flip').map((l) => serverTime(l.t_local))
+  const moves = [
+    on.some((x) => x.centre_on_start !== false) ? t('plan.run.ask.moves_centre') : t('plan.run.ask.moves_goto'),
+    status?.rotator && angles.length ? t('plan.run.ask.moves_rotator', { angles: angles.map((a) => `${a}\u00b0`).join(', ') }) : null,
+    flips.length ? t('plan.run.ask.moves_flips', { times: flips.join(', ') }) : null,
+    then === 'park' ? t('plan.run.ask.end_park') : then === 'home' ? t('plan.run.ask.end_home') : t('plan.run.ask.end_none'),
+  ].filter(Boolean).join(' ')
+  const warn = check?.warnings ?? []
   return (
-    <ul className="plan-run-ask" data-testid="plan-start-ask-list">
-      <li>{t('plan.run.ask.size', { count: size.targets, frames: size.frames })}</li>
-      <li>{t('plan.run.ask.moves')}</li>
-      <li>{typeof cool === 'number' ? t('plan.run.ask.cools', { target_c: cool }) : t('plan.run.ask.no_cooler')}</li>
-      <li>{then === 'park' ? t('plan.run.ask.end_park') : then === 'home' ? t('plan.run.ask.end_home') : t('plan.run.ask.end_none')}{doc.form.end?.cooler_off ? ` ${t('plan.run.ask.end_cooler_off')}` : ''}</li>
-    </ul>
+    <>
+      <dl className="ds-facts plan-run-facts" data-testid="plan-start-ask-list">
+        <dt>{t('plan.run.ask.row_plan')}</dt><dd>{doc.name} {'\u00b7'} {t('plan.run.ask.targets', { count: size.targets })}{from && to ? ` \u00b7 ${t('plan.list.window', { start: serverTime(from.t_local), end: serverTime(to.t_local) })}` : ''}</dd>
+        <dt>{t('plan.run.ask.row_expected')}</dt><dd>{t('plan.run.ask.frames', { count: size.frames })}{check ? `, ${t('plan.run.ask.light', hm(check.totals.exposure_s))}` : ''}{check?.dark ? `. ${t('plan.run.ask.dawn', { time: serverTime(check.dark.end.t_local) })}` : ''}</dd>
+        <dt>{t('plan.run.ask.row_room')}</dt><dd data-testid="plan-start-room">{room == null ? t('plan.run.ask.room_unknown') : t('plan.run.ask.room', { count: room })}</dd>
+        <dt>{t('plan.run.ask.row_moves')}</dt><dd>{moves}</dd>
+      </dl>
+      <p className="hint-text">{typeof cool === 'number' ? t('plan.run.ask.cools', { target_c: cool }) : t('plan.run.ask.no_cooler')}{doc.form.end?.cooler_off !== false && typeof cool === 'number' ? ` ${t('plan.run.ask.end_cooler_off')}` : ''}</p>
+      {warn.length > 0 && <p className="plan-run-warn" data-testid="plan-start-warn"><ToneIcon tone="warn" size={14} /> {t('seq.night.warnings', { count: warn.length })}: {issueText(warn[0])}</p>}
+    </>
   )
 }
 
@@ -51,32 +76,37 @@ export function PlanStart({ c, bar = false }: { c: PanelCtx; bar?: boolean }) {
   const [busy, setBusy] = useState(false)
   const [preauth, setPreauth] = useState<Preauth>('wait_for_me')
   const [err, setErr] = useState<string | null>(null)
+  const [unpark, setUnpark] = useState(true)
   if (c.phone) return null
+  const parked = status?.mount?.park === 'parked'
   const why = startWhy(status, p.doc, p.running, check)
   const doc = p.doc
-  if (asking && doc) {
-    return (
-      <div className={bar ? 'tform-needs runbar-sheet' : 'tform-needs'} role="alertdialog" aria-label={t('plan.run.ask.title', { name: doc.name })} data-testid="plan-start-ask">
-        <p>{t('plan.run.ask.title', { name: doc.name })}</p>
-        <Plain doc={doc} />
+  const open = () => { setPreauth('wait_for_me'); setUnpark(true); setAsking(true) }
+  const sheet = asking && doc ? (
+      <div className={bar ? 'tform-needs runbar-sheet plan-start-sheet' : 'tform-needs plan-start-sheet'} role="alertdialog" aria-label={t('plan.run.ask.title')} data-testid="plan-start-ask">
+        <p><b>{t('plan.run.ask.title')}</b></p>
+        <Plain status={status} doc={doc} check={check} />
+        {parked && <Switch label={t('plan.run.ask.unpark')} checked={unpark} onChange={setUnpark} />}
         <Choice value={preauth} onChange={setPreauth} />
+        {parked && !unpark && <p className="hint-text" data-why="" id="plan-start-parked">{t('plan.run.why.parked')}</p>}
         <div className="btnrow">
           <button type="button" autoFocus data-testid="plan-start-cancel" onClick={() => { setAsking(false); setErr(null); setPreauth('wait_for_me') }}>{t('plan.run.ask.cancel')}</button>
-          <button type="button" className="primary" data-testid="plan-start-yes" disabled={busy} onClick={() => {
+          <button type="button" className="primary" data-testid="plan-start-yes" disabled={busy || (parked && !unpark)} aria-describedby={parked && !unpark ? 'plan-start-parked' : undefined} onClick={() => {
             setBusy(true); setErr(null)
-            startPlanRun(doc.id, preauth).then(() => { setAsking(false); setPreauth('wait_for_me') }, (e: Error) => setErr(e.message)).finally(() => setBusy(false))
+            startPlanRun(doc.id, preauth, parked && unpark).then(() => { setAsking(false); setPreauth('wait_for_me') }, (e: Error) => setErr(e.message)).finally(() => setBusy(false))
           }}>{t('plan.run.ask.yes')}</button>
         </div>
         <ErrorLine error={err} />
       </div>
-    )
-  }
-  const button = <button type="button" className={bar ? 'primary rescue' : 'primary rescue minor'} data-testid="plan-start" disabled={!!why} aria-describedby={why ? 'plan-start-why' : undefined} onClick={() => { setPreauth('wait_for_me'); setAsking(true) }}>{t('plan.run.start')}</button>
+  ) : null
+  // one filled button at a time: while the sheet asks, its Start is the filled one
+  const button = <button type="button" className={bar ? (asking ? 'rescue' : 'primary rescue') : 'primary rescue minor'} data-testid="plan-start" disabled={!!why} aria-describedby={why ? 'plan-start-why' : undefined} onClick={open}>{t('plan.run.start')}</button>
   // the run bar: the reason (or what Start will run) is the bar's one sentence, the button follows it
   if (bar) {
     const size = doc ? planSize(doc) : null
     return (
       <>
+        {sheet}
         {why ? <p className="runbar-text hint-text" id="plan-start-why" data-why="" data-testid="plan-start-why">{why}</p>
           : <p className="runbar-text" role="status" data-testid="runbar-text">{size ? t('plan.run.ask.size', { count: size.targets, frames: size.frames }) : ''}</p>}
         {button}
@@ -85,6 +115,7 @@ export function PlanStart({ c, bar = false }: { c: PanelCtx; bar?: boolean }) {
   }
   return (
     <div className="plan-start" data-testid="plan-start-box">
+      {sheet}
       {button}
       {why && <p className="hint-text" id="plan-start-why" data-why="" data-testid="plan-start-why">{why}</p>}
     </div>

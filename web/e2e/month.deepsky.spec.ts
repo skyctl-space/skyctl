@@ -100,8 +100,8 @@ test('the best nights of the plan\'s targets are marked, three at most each, and
   await tonight.click()
   expect((await put2).postDataJSON().night).toBeNull()
   await expect(page.getByTestId('plan-night')).toContainText('Night: Tonight')
+  // pressed, and not greyed: a greyed button says why, and there is nothing to say
   await expect(tonight).toHaveAttribute('aria-pressed', 'true')
-  await expect(tonight).toBeDisabled()
   expect((await activePlan(page)).night ?? null).toBeNull()
   // the chosen night is the one the calendar marks
   await page.getByTestId('plan-night').click()

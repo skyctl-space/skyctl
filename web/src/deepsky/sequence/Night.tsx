@@ -1,129 +1,182 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ErrorLine } from '../../components/ui'
 import { t } from '../../i18n'
 import { TargetDisc } from '../TargetDisc'
 import { setSelection } from '../../shell/selection'
+import { goTo } from '../../shell/route'
 import type { PanelCtx } from '../../shell/types'
-import { checkIssues, checkTarget, selectTarget, startPlans, useCheck, useObject, usePlans, type PlanDoc, type Problem } from '../plan/api'
+import { serverTime } from '../../timeofday'
+import { checkIssues, checkTarget, edits, editPlan, restore, runLockedWhy, selectTarget, startPlans, startsOutOfOrder, useCheck, usePlans, type PlanDoc, type PlanTargetDoc, type Problem } from '../plan/api'
+import { Menu } from '../plan/Menu'
+import { PlanRun } from '../plan/PlanRun'
 import { Issues, lockWhy } from '../plan/PlanTargets'
 import { useRunSync } from '../plan/run'
-import { Tonight } from '../plan/Tonight'
-import { PickMap } from '../PickMap'
-import { filterRows, flatten, hm, liveRunOf, marksOf, nodeLine, selectNode, setMode, targetOfNode, targetTotals, treeOf, useTreeView, type TreeNode } from './model'
+import { span, useProgress } from '../review/data'
+import { setAdding } from './back'
+import { filterRows, hm, liveRunOf, marksOf, selectNode, setMode, targetOfNode, treeOf, useTreeView } from './model'
+import { Inspector, paneOf } from './Inspector'
+import { Strip } from './Strip'
+import { FilterBadge } from './TargetPane'
 import { SequenceTree } from './Tree'
+import { endLine, nightLine, startLine } from './words'
 import './sequence.css'
 
 /**
- * The Night (`ds.sequence_tree`, docs/project/deep-sky/cohesion/README.md, Sequence): the night as ONE document in the main area. The night strip, Start, the targets as
- * cards (one row per filter, with progress and the warnings of that target on it), End and All night. *Every step* shows the same document as the tree. A row selects its
- * step for the Inspector, which is the ONLY editor of a block or a target (seconds, frames, gain, filter, start, on or off, remove, order); a change is saved on the box at once.
+ * The Night (`ds.sequence_tree`, docs/project/deep-sky/sequencer/, approved 2026-12-23): the night as ONE document: the night strip, Start, a card a target (a row per
+ * filter with its progress and goal), End and All night, each step said in one sentence. A row or a step only selects; the Inspector is the ONLY editor of exposures, goals,
+ * starts and rules. Here only the order (drag, or the row menu), on or off and Remove. *Every step* shows the same night as the box's tree.
  */
-function pickNode(planDoc: PlanDoc, id: string) {
+function pick(planDoc: PlanDoc, id: string) {
   selectNode(id)
   const x = targetOfNode(planDoc, id)
   if (x) { selectTarget(x.id); setSelection('plan', x.object.id) }
 }
 
-function Lines({ area, nodes, planDoc, selected }: { area: string; nodes: TreeNode[]; planDoc: PlanDoc; selected: string | null }) {
-  const all = nodes.flatMap(flatten).filter((n) => n.kind !== 'sequential')
-  return (
-    <section className="night-card" data-testid={`night-${area}`} aria-label={t(`seq.tree.${area}`)}>
-      <h3>{t(`seq.tree.${area}`)}</h3>
-      {all.length > 0
-        ? <ul className="night-lines">{all.map((n) => (
-          <li key={n.id}><button type="button" className="night-line" data-testid="night-step" data-node={n.id} data-selected={selected === n.id ? '' : undefined} onClick={() => pickNode(planDoc, n.id)}>{nodeLine(n)}</button></li>
-        ))}</ul>
-        : <p className="hint-text">{t('seq.night.nothing')}</p>}
-    </section>
-  )
-}
-
+type Badge = 'now' | 'done' | 'planned' | 'needs' | 'skipped' | 'off'
 
 export function Night({ c }: { c: PanelCtx }) {
   const p = usePlans()
   const view = useTreeView()
   const recording = !!c.status && c.status.capture.state !== 'idle'
   const check = useCheck(recording)
-  useEffect(() => { startPlans() }, [])
+  useEffect(() => { startPlans(); setAdding(false) }, [])
   useRunSync(c.status)
   const planDoc = p.doc
   const doc = treeOf(planDoc)
+  const progress = useProgress(planDoc?.id ?? null, `${planDoc?.rev ?? 0}|${c.status?.filter_plan?.frames_done ?? 0}`)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<Problem | null>(null)
-  const [picking, setPicking] = useState<{ replace: string | null } | null>(null)
-  // the picker hands back an id; the target is added by the one add-target path (the box resolves the id, ADR 0070), saved on the box at once
-  const addPicked = async (id: string, name: string) => { const replace = picking?.replace ?? undefined; setPicking(null); setBusy(true); setErr(null); const r = await useObject(id, name, 'add', replace); setBusy(false); if (!r.ok) setErr(r.problem) }
-  // a phone reads the night and edits nothing (K9): the editing controls are not drawn, the Run screen's bar and More say where to edit
+  const [removed, setRemoved] = useState<{ before: PlanDoc; name: string } | null>(null)
+  const [drag, setDrag] = useState<{ id: string; over: number } | null>(null)
+  const list = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!removed) return
+    const h = window.setTimeout(() => setRemoved(null), 10_000)
+    return () => window.clearTimeout(h)
+  }, [removed])
+  // a phone reads the night and edits nothing (K9)
   const ro = c.phone
-  const addBtn = ro ? null : <button type="button" data-testid="night-add-target" disabled={busy || p.conflict || !!lockWhy(c.phone, true)} onClick={() => setPicking({ replace: null })}>{t('seq.night.add_target')}</button>
-  const picker = picking ? <PickMap status={c.status} phone={c.phone} onPick={(id, name) => void addPicked(id, name)} onClose={() => setPicking(null)} replacing={!!picking.replace} /> : null
-  const strip = <section className="night-strip" data-testid="night-strip" aria-label={t('seq.night.strip')}><Tonight c={c} fold /></section>
-  if (!planDoc || !doc) return <div className="night" data-testid="night">{strip}<SequenceTree c={c} bare />{addBtn && <div className="night-tail">{addBtn}</div>}{picker}</div>
+  // an iPad held upright has no column beside the Night: the Inspector of what was tapped is a sheet inside the panel (sequencer page 12)
+  const sheet = c.size === 'tablet' && c.orientation === 'portrait' && view.selected ? (
+    <div className="night-sheet" data-testid="night-sheet" role="dialog" aria-label={t('deepsky.p_inspector')} data-scrolls="">
+      <button type="button" className="night-sheet-close" data-testid="night-sheet-close" onClick={() => selectNode(null)}>{t('seq.night.close')}</button>
+      <Inspector c={c} />
+    </div>
+  ) : null
+  const add = () => { setAdding(true); goTo('#/plan') }
+  const addBtn = ro ? null : <button type="button" className="night-add" data-testid="night-add-target" disabled={p.conflict || !!lockWhy(c.phone, true)} onClick={add}>{t('seq.night.add_target')}</button>
+  if (!planDoc || !doc) return <div className="night" data-testid="night"><Strip c={c} /><SequenceTree c={c} bare />{addBtn && <div className="night-tail">{addBtn}</div>}</div>
   const marks = marksOf(doc, c.status)
   const run = liveRunOf(c.status)
   // frames the journal holds per step (`status.plan_run.frames`, the rounds added up), while this plan's run goes
-  const done = new Map((c.status?.plan_run && c.status.plan_run.plan_id === planDoc?.id ? c.status.plan_run.frames ?? [] : []).map((f) => [f.node, f.done]))
-  const modes = ['targets', 'steps'] as const
+  const done = new Map((c.status?.plan_run && c.status.plan_run.plan_id === planDoc.id ? c.status.plan_run.frames ?? [] : []).map((f) => [f.node, f.done]))
+  const targets = planDoc.form.targets
+  const save = async (f: (form: PlanDoc['form']) => void, gone?: PlanTargetDoc) => {
+    setBusy(true); setErr(null)
+    const r = await editPlan(f)
+    setBusy(false)
+    if (!r.ok) { setErr(r.problem); return }
+    if (gone) { if (!p.running) setRemoved({ before: r.before, name: gone.object.name }); setSelection('plan', null); selectNode(null) }
+  }
+  const undo = async () => { if (!removed) return; setBusy(true); const e = await restore(removed.before); setBusy(false); setRemoved(null); setErr(e) }
+  const lockedAt = (i: number) => !!targets[i] && !!runLockedWhy(targets[i], p)
+  // drag by the handle (mouse or touch): the card under the pointer is where it goes
+  const overOf = (y: number) => {
+    const cards = [...(list.current?.querySelectorAll('[data-testid="night-target"]') ?? [])]
+    const i = cards.findIndex((el) => y < el.getBoundingClientRect().bottom)
+    return i < 0 ? cards.length - 1 : i
+  }
+  const tot = check?.totals
+  const selectedPane = paneOf(doc, view.selected, !!view.selected && !!targetOfNode(planDoc, view.selected))
+  const step = (id: 'start' | 'end' | 'night', name: string, line: string) => (
+    <button type="button" className="night-card night-step" data-testid={`night-${id === 'night' ? 'triggers' : id}`} data-selected={selectedPane === id ? '' : undefined} onClick={() => selectNode(id)}>
+      <b>{name}</b><span>{line}</span>
+    </button>
+  )
   return (
     <div className="night" data-testid="night" data-plan={planDoc.id} data-mode={view.mode} data-run={run ? '' : undefined}>
       <div className="night-head">
-        <p className="plan-name-line" data-testid="seq-plan-name">{t('plan.list.plan', { name: planDoc.name })}</p>
-        {!ro && <div className="night-switch" role="group" aria-label={t('seq.night.view')}>
-          {modes.map((m) => <button key={m} type="button" data-testid={`night-mode-${m}`} aria-pressed={view.mode === m} onClick={() => setMode(m)}>{t(`seq.night.mode_${m}`)}</button>)}
-        </div>}
+        {tot && <span className="hint-text" data-testid="night-totals">{t('seq.night.totals', { count: tot.targets, frames: tot.frames, ...hm(tot.exposure_s) })}</span>}
       </div>
-      {strip}
-      {picker}
+      <PlanRun c={c} />
+      <Strip c={c} />
+      {removed && <p className="hint-text" role="status" data-testid="plan-removed">{t('plan.removed', { name: removed.name, plan: planDoc.name })}{' '}<button type="button" data-testid="plan-undo-remove" disabled={busy} onClick={() => void undo()}>{t('plan.undo')}</button></p>}
+      <ErrorLine error={err && err.kind !== 'stale' ? err.text : null} />
       {view.mode === 'steps' && !ro
         ? <SequenceTree c={c} bare />
         : (
           <>
-            <Lines area="start" nodes={doc.start} planDoc={planDoc} selected={view.selected} />
-            {doc.targets.length === 0 && <p className="hint-text" data-testid="seq-empty-targets">{t('seq.tree.no_targets')}</p>}
-            {doc.targets.map((n, i) => {
-              const mark = marks.get(n.id)
-              const rows = filterRows(n)
-              const tot = targetTotals(n)
-              const ct = checkTarget(check, n.id)
-              const issues = checkIssues(check, n.id)
-              const sel = p.target?.id === n.id
-              const off = n.disabled === true
-              return (
-                <section key={n.id} className="night-card night-target" data-testid="night-target" data-target={n.id} data-mark={mark} data-selected={sel ? '' : undefined} data-off={off ? '' : undefined} aria-label={nodeLine(n)}>
-                  <div className="night-target-head">
-                    <TargetDisc n={i + 1} />
-                    <button type="button" className="night-line night-name" data-testid="night-target-pick" onClick={() => pickNode(planDoc, n.id)}>{nodeLine(n)}</button>
-                    {tot.frames > 0 && <span className="seq-chip" data-testid="seq-totals">{t('seq.tree.totals', { count: tot.frames, ...hm(tot.seconds) })}</span>}
-                    {mark && <span className="seq-mark" data-testid="seq-mark" data-mark={mark}>{t(`seq.mark.${mark}`)}</span>}
-                    {off && <span className="seq-chip">{t('seq.tree.off')}</span>}
-                    {issues.length > 0 && <span className="night-warn-n" data-testid="night-warn-n" data-blocking={issues.some((i) => i.blocking) ? '' : undefined}>{t('seq.night.warnings', { count: issues.length })}</span>}
-                  </div>
-                  <ul className="night-rows">{rows.map((r) => (
-                    <li key={r.id}>
-                      <button type="button" className="night-line night-row" data-testid="night-row" data-node={r.id} data-selected={view.selected === r.id ? '' : undefined} onClick={() => pickNode(planDoc, r.id)}>
-                        <span className="night-filter">{r.filter || t('seq.night.no_filter')}</span>
-                        <span>{t('seq.node.expose', { count: r.count, seconds: String(Math.round(r.seconds * 100) / 100) })}</span>
-                        {done.has(r.id) && <span className="seq-chip" data-testid="night-row-done" data-done={done.get(r.id)}>{t('seq.night.row_done', { done: done.get(r.id) ?? 0, count: r.count })}</span>}
-                        {r.gain != null && <span className="seq-chip">{t('seq.chip.gain', { gain: String(r.gain) })}</span>}
-                      </button>
-                    </li>
-                  ))}</ul>
-                  {ct && ct.frames_total > 0 && (
-                    <div className="night-progress" data-testid="night-progress" role="progressbar" aria-valuemin={0} aria-valuemax={ct.frames_total} aria-valuenow={ct.frames_done} aria-label={t('seq.night.progress', { done: ct.frames_done, total: ct.frames_total })}>
-                      <span style={{ width: `${Math.min(100, (100 * ct.frames_done) / ct.frames_total)}%` }} />
-                      <small>{t('seq.night.progress', { done: ct.frames_done, total: ct.frames_total })}</small>
+            {step('start', t('seq.tree.start'), startLine(planDoc, check))}
+            {targets.length === 0 && <p className="hint-text" data-testid="seq-empty-targets">{t('seq.tree.no_targets')}</p>}
+            <div className="night-targets" ref={list}>
+              {/* from the form: the box's tree leaves out what is switched off, and it must stay here to be switched on again */}
+              {targets.map((target, i) => {
+                const n = doc.targets.find((x) => x.id === target.id) ?? { id: target.id, kind: 'target' }
+                const rows = n.children ? filterRows(n) : (target.blocks ?? []).filter((b) => b.enabled !== false).map((b) => ({ id: `${target.id}.${b.id}.expose`, filter: b.filter ?? '', count: b.count * (target.rounds ?? 1), seconds: b.exposure_s, gain: b.gain ?? null }))
+                const mark = marks.get(n.id)
+                const ct = checkTarget(check, n.id)
+                const issues = checkIssues(check, n.id)
+                const sel = selectedPane === 'target' || selectedPane === null ? p.target?.id === n.id : false
+                const off = target.enabled === false
+                const badge: Badge = mark === 'running' ? 'now' : mark === 'done' ? 'done' : mark === 'interrupted' ? 'needs' : off ? 'off' : ct?.status === 'skipped' ? 'skipped' : 'planned'
+                const name = target.object.name
+                const locked = !!runLockedWhy(target, p) || !!target.detached
+                const kept = progress.find((x) => x.id === n.id)
+                const catalogue = target.object.id.startsWith('dso:') ? target.object.id.slice(4) : null
+                return (
+                  <section key={n.id} className="night-card night-target" data-testid="night-target" data-target={n.id} data-mark={mark} data-selected={sel ? '' : undefined} data-off={off ? '' : undefined} data-over={drag && drag.over === i && drag.id !== n.id ? '' : undefined} aria-label={name}>
+                    <div className="night-target-head">
+                      {!ro && <span className="night-grip" data-testid="night-grip" aria-hidden="true" data-off={locked ? '' : undefined}
+                        onPointerDown={(e) => { if (locked || busy) return; e.currentTarget.setPointerCapture(e.pointerId); setDrag({ id: n.id, over: i }) }}
+                        onPointerMove={(e) => { if (drag) { const over = overOf(e.clientY); if (over !== drag.over) setDrag({ ...drag, over }) } }}
+                        onPointerUp={(e) => { if (!drag) return; const over = overOf(e.clientY); setDrag(null); if (over !== i && !lockedAt(over)) void save(edits.moveTo(drag.id, over)) }}
+                        onPointerCancel={() => setDrag(null)}>{'\u2261'}</span>}
+                      <TargetDisc n={i + 1} />
+                      <button type="button" className="night-line night-name" data-testid="night-target-pick" onClick={() => pick(planDoc, n.id)}><b>{name}</b>{catalogue && catalogue !== name && <small>{catalogue}</small>}</button>
+                      <span className={`badge${badge === 'now' ? ' night-now' : badge === 'done' ? ' ok' : badge === 'needs' || badge === 'skipped' ? ' warn' : ''}`} data-testid="night-badge">{t(`seq.badge.${badge}`)}</span>
+                      {mark && <span className="sr-only" data-testid="seq-mark" data-mark={mark}>{t(`seq.mark.${mark}`)}</span>}
+                      {ct?.start && ct.end && <span className="night-window" data-testid="night-window">{t('plan.list.window', { start: serverTime(ct.start.t_local), end: serverTime(ct.end.t_local) })}</span>}
+                      {issues.length > 0 && <span className="night-warn-n" data-testid="night-warn-n" data-blocking={issues.some((x) => x.blocking) ? '' : undefined}>{t('seq.night.warnings', { count: issues.length })}</span>}
+                      {!ro && (
+                        <Menu label={t('seq.night.target_menu', { name })} text={'\u22ef'} testid="night-target-menu" className="night-more" width={220}>{(close) => (
+                          <div className="plan-actions-list">
+                            <button type="button" role="menuitem" data-testid="plan-up" disabled={busy || locked || i <= 0 || lockedAt(i - 1)} onClick={() => { close(); void save(edits.move(n.id, -1)) }}>{t('plan.row.up')}</button>
+                            <button type="button" role="menuitem" data-testid="plan-down" disabled={busy || locked || i >= targets.length - 1} onClick={() => { close(); void save(edits.move(n.id, 1)) }}>{t('plan.row.down')}</button>
+                            <button type="button" role="menuitem" data-testid="plan-sort" disabled={busy || !startsOutOfOrder(targets)} onClick={() => { close(); void save(edits.sortByStart()) }}>{t('plan.row.sort')}</button>
+                            <button type="button" role="menuitemcheckbox" aria-checked={!off} data-testid="plan-enable" disabled={busy || locked} onClick={() => { close(); void save(edits.enable(n.id, off)) }}>{t(off ? 'seq.night.turn_on' : 'seq.night.turn_off')}</button>
+                            <button type="button" role="menuitem" data-testid="plan-remove" disabled={busy || locked} onClick={() => { close(); void save(edits.remove(n.id), target) }}>{t('plan.card.remove')}</button>
+                            {locked && <p className="hint-text" data-why="">{runLockedWhy(target, p) ?? t('plan.why.detached')}</p>}
+                          </div>
+                        )}</Menu>
+                      )}
                     </div>
-                  )}
-                  <Issues issues={issues} testid="night-target-issues" />
-                </section>
-              )
-            })}
+                    <ul className="night-rows">{rows.map((r) => {
+                      const got = done.get(r.id) ?? 0
+                      const goal = target.goal_h?.[r.filter]
+                      const before = kept?.nights.reduce((s, x) => s + (x.kept_s[r.filter] ?? 0), 0) ?? 0
+                      return (
+                        <li key={r.id}>
+                          <button type="button" className="night-line night-row" data-testid="night-row" data-node={r.id} data-selected={view.selected === r.id ? '' : undefined} onClick={() => pick(planDoc, r.id)}>
+                            <FilterBadge name={r.filter} />
+                            <span className="night-bar" role="progressbar" aria-valuemin={0} aria-valuemax={r.count} aria-valuenow={got} aria-label={t('seq.night.progress', { done: got, total: r.count })}><span style={{ width: `${r.count ? Math.min(100, (100 * got) / r.count) : 0}%` }} /></span>
+                            <span data-testid={done.has(r.id) ? 'night-row-done' : undefined} data-done={done.get(r.id)}>{t('seq.night.row', { done: got, count: r.count, seconds: String(Math.round(r.seconds * 100) / 100) })}</span>
+                            <span className="night-goal" data-testid="night-row-goal">{goal ? t('seq.night.goal', { hours: String(goal) }) : ''}{goal && before ? <span className="sr-only">{t('seq.insp.goal_kept', { time: span(before) })}</span> : null}</span>
+                          </button>
+                        </li>
+                      )
+                    })}</ul>
+                    <Issues issues={issues} testid="night-target-issues" />
+                  </section>
+                )
+              })}
+            </div>
             {addBtn && <div className="night-tail">{addBtn}</div>}
-            <ErrorLine error={err && err.kind !== 'stale' ? err.text : null} />
-            <Lines area="end" nodes={doc.end} planDoc={planDoc} selected={view.selected} />
-            <Lines area="triggers" nodes={doc.triggers} planDoc={planDoc} selected={view.selected} />
+            {step('end', t('seq.tree.end'), endLine(planDoc, check))}
+            {step('night', t('seq.tree.triggers'), nightLine(planDoc, c.status))}
           </>
         )}
+      {!ro && <button type="button" className="linklike night-steps" data-testid={view.mode === 'steps' ? 'night-mode-targets' : 'night-mode-steps'} onClick={() => setMode(view.mode === 'steps' ? 'targets' : 'steps')}>{t(view.mode === 'steps' ? 'seq.night.mode_targets' : 'seq.night.mode_steps')}</button>}
+      {sheet}
     </div>
   )
 }

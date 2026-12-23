@@ -29,7 +29,7 @@ const noRawKey = async (page: Page) => {
   expect(text).not.toMatch(/^help\.|\bhelp\.panel/)
 }
 
-const WS: [string, string][] = [['sequence', 'ds.sequence_tree'], ['plan', 'ds.framing'], ['monitor', 'ds.live_view'], ['equipment', 'ds.devices'], ['review', 'ds.night_review'], ['logs', 'ds.journal'], ['frame', 'ds.framing']]
+const WS: [string, string][] = [['sequence', 'ds.sequence_tree'], ['plan', 'ds.targets'], ['monitor', 'ds.live_view'], ['equipment', 'ds.devices'], ['review', 'ds.night_review'], ['logs', 'ds.journal'], ['frame', 'ds.framing']]
 
 test('the "?" explains the panel of the workspace, with a link to the manual; Close and Escape put it away; the general help is one button', async ({ page }, info) => {
   test.skip(info.project.name.includes('phone'), 'the phone has its own test')
@@ -39,7 +39,7 @@ test('the "?" explains the panel of the workspace, with a link to the manual; Cl
     await expect(page.getByTestId(`ds-nav-${ws}`)).toHaveAttribute('aria-current', 'page')
     await openHelp(page)
     // the workspace's own panel when nothing was touched; a panel of this workspace in any case
-    expect(['ds.sequence_tree', 'ds.framing', 'ds.live_view', 'ds.devices', 'ds.night_review', 'ds.journal', 'ds.run_state', 'ds.inspector']).toContain(await help(page).getAttribute('data-topic'))
+    expect(['ds.sequence_tree', 'ds.targets', 'ds.framing', 'ds.live_view', 'ds.devices', 'ds.night_review', 'ds.journal', 'ds.run_state', 'ds.inspector']).toContain(await help(page).getAttribute('data-topic'))
     if (ws !== 'monitor' && ws !== 'logs') expect(await help(page).getAttribute('data-topic'), ws).toBe(first)
     await noRawKey(page)
     await expect(page.getByTestId('panel-help-manual')).toHaveAttribute('href', /docs\/guide\/deep-sky\.md/)
@@ -74,12 +74,6 @@ test('the "?" follows where the person worked: the Inspector, the run bar, anoth
   await page.getByTestId('panel-help-other').filter({ hasText: 'Night' }).first().click()
   await expect(help(page)).toHaveAttribute('data-topic', 'ds.sequence_tree')
   await page.getByTestId('panel-help-close').click()
-  // the Plan's rail: the Inspector tab is the Inspector's help
-  await page.goto('/#/plan')
-  await page.getByTestId('ds-tab-inspector').click().catch(async () => { await page.getByTestId('ds-sheet-handle').click(); await page.getByTestId('ds-tab-inspector').click() })
-  await page.getByTestId('ds-rail-body').click({ position: { x: 4, y: 4 } })
-  await openHelp(page)
-  await expect(help(page)).toHaveAttribute('data-topic', 'ds.inspector')
 })
 
 for (const size of [{ w: 390, h: 844 }, { w: 844, h: 390 }]) {

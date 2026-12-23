@@ -102,6 +102,9 @@ pub struct TargetRun {
     pub id: String,
     pub name: String,
     pub object_id: String,
+    /// The frame's centre from the object (`plandoc::Framing`).
+    pub offset: crate::aim::Offset,
+    /// The frame's centre: the object plus `offset`. What the run waits for and checks is where it will point.
     pub ra_h: f64,
     pub dec_deg: f64,
     pub start: StartRule,
@@ -121,6 +124,11 @@ pub struct TargetRun {
 }
 
 impl TargetRun {
+    /// Where this target's Go to and re-centring point.
+    pub fn aim(&self) -> crate::aim::Aim {
+        crate::aim::Aim::new(&self.object_id, self.offset)
+    }
+
     /// Every step is taken already (a resumed run): nothing to do for this target.
     pub fn all_done(&self) -> bool {
         self.req.steps.iter().all(|s| s.disabled)
@@ -165,7 +173,8 @@ fn request_of(form: &Form, plan_name: &str, t: &Target, end_at_unix: Option<f64>
     r.run = crate::runtriggers::RunRules {
         guide: rules.guiding,
         moon_min_sep_deg: t.constraints.moon_min_sep_deg,
-        target: has_target.then_some((t.object.ra_deg / 15.0, t.object.dec_deg)),
+        offset: t.framing.offset(),
+        target: has_target.then(|| t.framing.offset().apply(t.object.ra_deg / 15.0, t.object.dec_deg)),
         unguided_after_s: rules.unguided_after_min.filter(|_| matches!(unguided_then_of(form), "wait" | "skip_target")).map(|m| m * 60.0),
         cloud_hold: rules.cloud_hold,
         cloud_check_s: rules.cloud_check_s.unwrap_or(120.0),
@@ -240,12 +249,15 @@ pub fn target_runs(form: &Form, plan_name: &str, evening: (i64, i64, i64), zone:
                 end = Some(end.map_or(c, |e| e.min(c)));
             }
             let (req, node_ids) = request_of(form, plan_name, t, end, done);
+            let offset = t.framing.offset();
+            let (ra_h, dec_deg) = offset.apply(t.object.ra_deg / 15.0, t.object.dec_deg);
             TargetRun {
                 id: t.id.clone(),
                 name: plandoc::shown(t, k + 1),
                 object_id: t.object.id.clone(),
-                ra_h: t.object.ra_deg / 15.0,
-                dec_deg: t.object.dec_deg,
+                offset,
+                ra_h,
+                dec_deg,
                 start: start_of(t),
                 centre: t.centre_on_start,
                 angle_deg: t.framing.angle_deg,
@@ -582,7 +594,7 @@ impl X {
                 crate::nightrun::node_begin(&self.night, &node);
                 self.show("slewing", k, Some(t), None, say("run.slewing", &[("target", t.name.clone())]));
                 let mid = crate::nightrun::motion_intent(&self.night, "goto");
-                let r = crate::recentre::goto_and_wait(&self.st, &t.object_id, false, &stop).await;
+                let r = crate::recentre::goto_and_wait(&self.st, &t.aim(), false, &stop).await;
                 if stop() || r.is_err() {
                     let _ = self.st.engine.call(Command::MountStop).await;
                 }
@@ -602,7 +614,7 @@ impl X {
                 if t.centre && !stop() && self.st.engine.status_now().solver.ready {
                     self.show("centring", k, Some(t), None, say("run.centring", &[("target", t.name.clone())]));
                     let exposure = t.req.steps.first().and_then(|s| s.exposure_s).unwrap_or(5.0).clamp(1.0, 30.0);
-                    if let Err(e) = crate::recentre::run_for(&self.st, &t.object_id, false, exposure).await {
+                    if let Err(e) = crate::recentre::run_for(&self.st, &t.aim(), false, exposure).await {
                         if stop() {
                             crate::nightrun::node_ended(&self.night, &node, None, "stopped");
                             return Err(stopped());
@@ -1655,6 +1667,41 @@ pub(crate) mod tests {
         // no cooler command was sent: the plan has no cooler target
         assert!(!j.entries.iter().any(|e| e.k == "cooler"), "{:?}", j.entries.iter().map(|e| &e.k).collect::<Vec<_>>());
         assert!(!r.h.status_now().camera.unwrap().cooler.on);
+        let _ = std::fs::remove_dir_all(&r.dir);
+    }
+
+    /// A framing with a centre offset: the run's Go to lands on the offset position, not on the object.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_plan_run_points_at_the_framed_centre() {
+        let _turn = crate::engine::real_time_turn().await;
+        let r = rig("offset").await;
+        let mut form = plan_form(None);
+        form.targets.truncate(1);
+        form.targets[0].framing.offset_east_arcmin = Some(90.0);
+        form.targets[0].framing.offset_north_arcmin = Some(-120.0);
+        let plan = make_plan(&r, form);
+        let t = &target_runs(&plan.form, &plan.name, (2026, 12, 21), &FixedZone(0), None, &BTreeMap::new())[0];
+        let o = &plan.form.targets[0].object;
+        assert_eq!((t.ra_h, t.dec_deg), t.aim().offset.apply(o.ra_deg / 15.0, o.dec_deg));
+        assert_eq!(t.req.aim(), Some(t.aim()), "the flip and the drift check go where the first Go to goes");
+        assert_eq!(t.req.run.target, Some((t.ra_h, t.dec_deg)), "and a solve is compared with it");
+        // the pack's own place of M 31 is what the server resolves, whatever the plan carries
+        let (ra, dec) = t.aim().offset.apply(10.6847 / 15.0, 41.2687);
+        let (s, v) = call(&r.app, "POST", "/api/run", json!({ "plan_id": plan.id })).await;
+        assert_eq!(s, StatusCode::OK, "{v}");
+        let last = until_state(&r, &["done", "ended", "stopped", "failed"], 240).await;
+        assert_eq!(last["state"], "done", "{last}");
+        let want = skyctl_sky::apparent::apparent_place(ra, dec, unix_now());
+        let t0 = Instant::now();
+        loop {
+            let p = r.h.status_now().mount.and_then(|m| m.pointing).map(|p| (p.ra_hours, p.dec_deg));
+            if p.is_some_and(|p| skyctl_sky::separation::separation_deg(p.0, p.1, want.0, want.1) < 0.1) {
+                break;
+            }
+            assert!(t0.elapsed().as_secs_f64() < 20.0 * crate::engine::test_slack(), "the mount says {p:?}, the framed centre is {want:?}");
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        until_unlocked(&r, &plan.id).await;
         let _ = std::fs::remove_dir_all(&r.dir);
     }
 

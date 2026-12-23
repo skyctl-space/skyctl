@@ -27,6 +27,10 @@ pub struct GotoBody {
     pub allow_below_horizon: bool,
     /// `dso:`, `star:`, `body:` of the bundled catalogue (`user:<uuid>` is a person's own object, read from the sky store). The server finds the position itself.
     pub object_id: Option<String>,
+    /// Only with `object_id`: go this many arcminutes east of the object (toward increasing right ascension) and north of it (the Frame screen's
+    /// centre). Applied to the server's own position before the Sun guard and the limits.
+    pub offset_east_arcmin: Option<f64>,
+    pub offset_north_arcmin: Option<f64>,
     /// A point, J2000: only for "Go to this point".
     pub coords: Option<Coords>,
     /// The same point as flat fields (J2000).
@@ -133,6 +137,13 @@ pub async fn goto(State(st): State<AppState>, body: Option<Json<GotoBody>>) -> R
     if point.is_some_and(|(ra, dec)| !valid_point(ra, dec)) {
         return refuse(StatusCode::BAD_REQUEST, "error.goto.bad_coords", &[]);
     }
+    let offset = crate::aim::Offset::new(b.offset_east_arcmin, b.offset_north_arcmin);
+    if !offset.is_valid() {
+        return refuse(StatusCode::BAD_REQUEST, "error.goto.bad_offset", &[]);
+    }
+    if !offset.is_zero() && b.object_id.is_none() {
+        return refuse(StatusCode::BAD_REQUEST, "error.goto.offset_needs_object", &[]);
+    }
     let mut own_object: Option<String> = None;
     let what = match (&b.target, &b.object_id, point) {
         (t, None, None) => GotoWhat::Body(t.clone().unwrap_or_else(|| "sun".into())),
@@ -145,8 +156,12 @@ pub async fn goto(State(st): State<AppState>, body: Option<Json<GotoBody>>) -> R
                         return refuse(StatusCode::BAD_REQUEST, "error.goto.coords_differ", &[]);
                     }
                 }
+                // the framed centre: what the guard and the limits of the engine judge
+                let (ra, dec) = offset.apply(ra, dec);
                 GotoWhat::Point { ra_hours: ra, dec_deg: dec, name: clean_name(&name), user: own }
             }
+            // a body moves and is followed by name: it has no framed centre
+            Ok(Found::Body(_)) if !offset.is_zero() => return refuse(StatusCode::BAD_REQUEST, "error.goto.offset_needs_object", &[]),
             Ok(Found::Body(t)) => GotoWhat::Body(t),
             Err(r) => return r,
         },
@@ -338,6 +353,30 @@ mod tests {
         assert_eq!(s, StatusCode::BAD_REQUEST, "a real Go to near the Sun is refused without the ticket: {v}");
         let (s, v) = post(&r.app, json!({ "object_id": near.id, "confirm": true, "allow_near_sun": true, "near_sun_ticket": "forged" })).await;
         assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");
+        // the framed centre: the server's position plus the offset, and the guard judges THAT point. 20 degrees from the Sun as an object, 10 as framed
+        let side = mk("Beside the Sun", sra, sdec + 20.0);
+        let (s, plain) = post(&r.app, json!({ "object_id": side.id, "check_only": true })).await;
+        assert_eq!((s, plain["would"].clone()), (StatusCode::OK, json!("go")), "{plain}");
+        let (s, v) = post(&r.app, json!({ "object_id": side.id, "offset_north_arcmin": -600.0, "check_only": true })).await;
+        assert_eq!((s, v["would"].clone(), v["kind"].clone()), (StatusCode::OK, json!("refuse"), json!("sun")), "{v}");
+        assert!((v["dec_deg"].as_f64().unwrap() - plain["dec_deg"].as_f64().unwrap() + 10.0).abs() < 0.05, "{v} {plain}");
+        let (s, v) = post(&r.app, json!({ "object_id": side.id, "offset_north_arcmin": -600.0, "confirm": true })).await;
+        assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");
+        // east is more right ascension, by 1 / cos(dec) of it
+        let (_, v) = post(&r.app, json!({ "object_id": far.id, "offset_east_arcmin": 120.0, "check_only": true })).await;
+        let (_, base) = post(&r.app, json!({ "object_id": far.id, "check_only": true })).await;
+        let moved = (v["ra_hours"].as_f64().unwrap() - base["ra_hours"].as_f64().unwrap()).rem_euclid(24.0);
+        assert!((moved - 2.0 / 15.0 / 20f64.to_radians().cos()).abs() < 0.002, "{moved}: {v} {base}");
+        // only with an object that has a place, and only within 600 arcminutes
+        for (body, key) in [
+            (json!({ "coords": { "ra_hours": 1.0, "dec_deg": 1.0 }, "offset_east_arcmin": 5.0, "check_only": true }), "error.goto.offset_needs_object"),
+            (json!({ "target": "moon", "offset_north_arcmin": 5.0, "check_only": true }), "error.goto.offset_needs_object"),
+            (json!({ "object_id": "body:Moon", "offset_north_arcmin": 5.0, "check_only": true }), "error.goto.offset_needs_object"),
+            (json!({ "object_id": far.id, "offset_north_arcmin": 601.0, "check_only": true }), "error.goto.bad_offset"),
+        ] {
+            let (s, v) = post(&r.app, body.clone()).await;
+            assert_eq!((s, v["key"].clone()), (StatusCode::BAD_REQUEST, json!(key)), "{body}: {v}");
+        }
         // a deleted object is gone for the Go to too
         let rev = store.objects_rev();
         store.delete_object(&near.id, Some(rev)).unwrap();

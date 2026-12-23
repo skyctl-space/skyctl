@@ -144,11 +144,11 @@ pub(crate) async fn hold_step(night: &Night, reach: Option<&AppState>, engine: &
     if !matches!(held, Held::Go) || cut(night).is_some() {
         return held;
     }
-    if let (true, Some(st), Some(id)) = (moved(at, &engine.status_now()), reach, req.object_id.as_deref()) {
+    if let (true, Some(st), Some(aim)) = (moved(at, &engine.status_now()), reach, req.aim()) {
         show(night, "slewing", say("run.going_back", &[]));
         let stop = || stopped() || cut(night).is_some();
         let mid = crate::nightrun::motion_intent(night, "goto");
-        let r = crate::recentre::goto_and_wait(st, id, req.allow_unsynced_clock, &stop).await;
+        let r = crate::recentre::goto_and_wait(st, &aim, req.allow_unsynced_clock, &stop).await;
         if stop() || r.is_err() {
             let _ = engine.call(crate::engine::Command::MountStop).await;
         }
@@ -164,7 +164,7 @@ pub(crate) async fn hold_step(night: &Night, reach: Option<&AppState>, engine: &
         }
         if req.flip_recentre.unwrap_or(true) && engine.status_now().solver.ready {
             let exposure = req.steps.first().and_then(|s| s.exposure_s).unwrap_or(5.0).clamp(1.0, 30.0);
-            if let Err(e) = crate::recentre::run_for(st, id, req.allow_unsynced_clock, exposure).await {
+            if let Err(e) = crate::recentre::run_for(st, &aim, req.allow_unsynced_clock, exposure).await {
                 crate::nightrun::note(night, "centre_failed", json!({"why": e}));
             }
         }

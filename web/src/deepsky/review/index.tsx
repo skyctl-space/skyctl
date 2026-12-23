@@ -18,9 +18,10 @@ import { activeBlocks } from '../capture/model'
 import { FilterMark } from '../monitor/Chips'
 import { filterTone } from '../monitor/data'
 import {
-  bestOf, foldersOf, forget, keptLight, keyOf, nightOf, plannedLight, runsOf, stripOf, targetState, thumbUrl, totalOf, useNightFrames, useProgress,
+  bestOf, foldersOf, forget, keptLight, keyOf, nightOf, plannedLight, runsOf, span, stripOf, targetState, thumbUrl, totalOf, useNightFrames, useProgress,
   type Light, type NightFrame, type TargetProgress,
 } from './data'
+import { openGoal } from '../sequence/goal'
 import './review.css'
 
 /** The frames that belong to no target of the plan (*Save N frames*, another plan): their own row in Tonight. */
@@ -38,7 +39,6 @@ const putListeners = new Set<() => void>()
 const usePuts = () => useSyncExternalStore((f) => { putListeners.add(f); return () => { putListeners.delete(f) } }, () => puts)
 const putDone = () => { puts++; putListeners.forEach((f) => f()) }
 
-const span = (s: number) => (s >= 3600 ? t('deepsky.review.hm', { h: Math.floor(s / 3600), m: Math.floor((s % 3600) / 60) }) : s >= 60 ? t('deepsky.review.m', { m: Math.round(s / 60) }) : t('deepsky.review.seconds', { value: Math.round(s) }))
 const size = (b: number) => (b >= 1e9 ? gb(b) : t('deepsky.review.mb', { value: (b / 1e6).toFixed(1) }))
 const filterName = (f: string) => f || t('deepsky.review.no_filter')
 const dayLabel = (night: string) => formatTime(new Date(`${night}T12:00:00`), { day: 'numeric', month: 'short' })
@@ -116,7 +116,7 @@ function Bar({ filter, kept, earlier, whole, label, plan }: { filter: string; ke
 }
 
 /** Tonight's light per filter against the plan (hatched: still to come), and the light of every night against the goal. */
-function Integration({ r, frames, progress }: { r: Review; frames: NightFrame[]; progress: TargetProgress | undefined }) {
+function Integration({ r, frames, progress, phone }: { r: Review; frames: NightFrame[]; progress: TargetProgress | undefined; phone: boolean }) {
   const check = useCheck(false)
   const isTonight = r.night === r.tonight
   const kept = keptLight(frames)
@@ -148,7 +148,9 @@ function Integration({ r, frames, progress }: { r: Review; frames: NightFrame[];
       {totalOf(planned) > 0 && <p className="rv-why">{ends ? t('deepsky.review.hatched_until', { time: formatTime(new Date(ends * 1000), { hour: '2-digit', minute: '2-digit' }) }) : t('deepsky.review.hatched')}</p>}
       {progress && (
         <div className="rv-all" data-testid="ds-review-all">
-          <p><b>{t('deepsky.review.all_nights')}</b> <span className="rv-why">{hasGoal ? t('deepsky.review.goal', { goal: Object.entries(goals).map(([f, h]) => t('deepsky.review.goal_one', { time: span(h * 3600), filter: filterName(f) })).join(', ') }) : t('deepsky.review.no_goal')}</span></p>
+          <p><b>{t('deepsky.review.all_nights')}</b> {hasGoal || phone || !r.doc
+            ? <span className="rv-why">{hasGoal ? t('deepsky.review.goal', { goal: Object.entries(goals).map(([f, h]) => t('deepsky.review.goal_one', { time: span(h * 3600), filter: filterName(f) })).join(', ') }) : t('deepsky.review.no_goal')}</span>
+            : <button type="button" className="linklike" data-testid="ds-review-no-goal" onClick={() => openGoal(r.doc!)}>{t('deepsky.review.no_goal')}</button>}</p>
           {goalFilters.map((f) => {
             const total = all[f] ?? 0, goal = (goals[f] ?? 0) * 3600
             return <Bar key={f} filter={f} kept={chosen[f] ?? 0} earlier={total - (chosen[f] ?? 0)} whole={goal > 0 ? goal : Math.max(1, ...Object.values(all))} label={goal > 0 ? t('deepsky.review.of', { kept: span(total), total: span(goal) }) : span(total)} />
@@ -218,7 +220,7 @@ function NightReview({ c }: { c: PanelCtx }) {
           {shown && <figcaption className="lv-chip">{shown === best ? t('deepsky.review.best', { n: n(shown), hfr: shown.hfr_px!.toFixed(1) }) : shown.hfr_px != null ? t('deepsky.review.chosen', { n: n(shown), hfr: shown.hfr_px.toFixed(1) }) : t('deepsky.review.chosen_no_stars', { n: n(shown) })}</figcaption>}
         </figure>
         <div className="rv-right">
-          <Integration r={r} frames={all} progress={progress} />
+          <Integration r={r} frames={all} progress={progress} phone={c.phone} />
           <div className="rv-actions">
             <button type="button" disabled={!shown} onClick={() => setShow(true)}>{t('deepsky.review.show_frame')}</button>
             <button type="button" data-testid="ds-review-download" disabled={busy || r.frames.length === 0} aria-describedby={busy ? 'rv-download-why' : undefined}

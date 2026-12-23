@@ -39,7 +39,7 @@ import './deepsky.css'
 
 registerDeepSkyPanels()
 registerDeepSkySettings()
-const loaded = loadDeviceSettings([LAYOUT_KEY, GLOVES_KEY, 'workspace', layerSettingKey('plan'), layerSettingKey('frame')])
+const loaded = loadDeviceSettings([LAYOUT_KEY, GLOVES_KEY, 'workspace', layerSettingKey('plan'), 'targets.view'])
 
 export function DeepSkyApp() {
   useLanguage()
@@ -61,7 +61,7 @@ export function DeepSkyApp() {
   const screen = useScreen(gloves)
   const layout = useLayout(screen.size, screen.orientation)
   const [lastWs, setLastWs] = useDeviceSetting<WorkspaceId>('workspace', 'monitor')
-  // the Sky sheet is not part of deep sky (ADR 0084): an old link `#sky[/id]` lands in Plan with the object selected
+  // the Sky sheet is not part of deep sky (ADR 0084): an old link `#sky[/id]` lands in Targets with the object selected
   const sky = useSkyRoute()
   useEffect(() => {
     if (!sky.open) return

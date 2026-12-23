@@ -71,7 +71,7 @@ test('nothing running: no chips, the run bar has its badge', async ({ page }, in
   await expect(page.getByTestId('ds-run-chips')).toHaveCount(0)
 })
 
-test('a plan run is paused and resumed from the bar (a resume that moves the mount is asked first); More skips a target, ends the night and parks, each asked first', async ({ page }, info) => {
+test('a plan run is paused and resumed from the bar (a resume that moves the mount is asked first); Skip target on the bar skips a target, More ends the night and parks, each asked first', async ({ page }, info) => {
   const phone = info.project.name.includes('phone')
   const sent: { path: string; body: unknown }[] = []
   await page.route(/\/api\/(run\/run-k8\/(pause|resume|skip|end)|mount\/park)$/, async (route) => {
@@ -88,7 +88,10 @@ test('a plan run is paused and resumed from the bar (a resume that moves the mou
   await page.reload()
   const bar = phone ? page.getByTestId('ds-run') : page.getByTestId('runbar')
   await expect(bar.getByTestId('ds-pause')).toHaveText('Pause run')
+  // Pause offers now or until a time (the phone's pause too)
   await bar.getByTestId('ds-pause').click()
+  await expect(bar.getByTestId('run-pause-until')).toBeDisabled()
+  await bar.getByTestId('run-pause-now').click()
   await expect(bar.getByTestId('ds-pause')).toHaveText('Resume run')
   await bar.getByTestId('ds-pause').click()
   await bar.getByTestId('run-resume-confirm').click()
@@ -97,7 +100,8 @@ test('a plan run is paused and resumed from the bar (a resume that moves the mou
   if (phone) return // the phone's card has its design's set only
   for (const [what, path, body] of [['skip', '/api/run/run-k8/skip', { confirm: true, target_id: 't2' }], ['end', '/api/run/run-k8/end', { confirm: true }], ['park', '/api/mount/park', null]] as const) {
     sent.length = 0
-    await bar.getByTestId('runbar-more').click()
+    // Skip target is a button of the bar; End the night and Park are under More
+    if (what !== 'skip') await bar.getByTestId('runbar-more').click()
     await bar.getByTestId(`runbar-${what}`).click()
     await expect(bar.getByTestId(`runbar-${what}-ask`)).toBeVisible()
     expect(sent).toEqual([])

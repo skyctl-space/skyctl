@@ -27,7 +27,6 @@ test.afterEach(async ({ page }, info) => {
 
 /** Projects is a card of the column: the column is opened with its button where the width rule hides it; the card is open in it. */
 const openProjects = async (page: Page) => {
-  if (await panel(page).count() === 0) await page.getByTestId('ws-column').click()
   await expect(panel(page)).toBeVisible()
   // the card is open in the column (the only card of the Plan column, cohesion K3: no chevron on an open card); a folded one is opened
   const fold = panel(page).locator('button.pf-collapse')

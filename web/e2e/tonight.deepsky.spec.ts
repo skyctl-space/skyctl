@@ -154,25 +154,18 @@ test('no place: the panel says where to set it; a failed read says so and Read a
   await expect(p.getByTestId('tn-axis')).toBeVisible()
 })
 
-test('the Plan tab starts with the night strip: the night, the compact timeline with every target on ONE lane, and no Tonight, Month or Projects in the toolbar', async ({ page }) => {
+test('Targets has the night on one axis in its list (your night, a bar a target) and the night picker in the toolbar, with no timeline card beside it', async ({ page }) => {
   await planWithTargets(page, ['Alpha Field', 'Beta Field'])
   await stubCheck(page)
   await page.goto('/')
   await page.goto('/#/plan')
-  const strip = page.getByTestId('plan-night-strip')
-  await expect(strip).toBeVisible()
-  await expect(strip.getByTestId('plan-night')).toContainText('Night: Tonight')
-  await expect(strip.getByTestId('tool-tonight')).toBeVisible()
-  await expect(strip.getByTestId('tn-lane-one')).toBeVisible()
-  await expect(strip.getByTestId('tn-lane-one').getByRole('button')).toHaveCount(2)
-  await expect(strip.getByTestId('tn-flip')).toHaveCount(1)
-  await expect(strip.getByTestId('tn-target')).toHaveCount(0) // the rows are the Plan tab's own list
-  await expect(page.getByTestId('tool-month')).toHaveCount(0)
-  await expect(page.getByTestId('tool-projects')).toHaveCount(0)
-  await expect(page.locator('[data-panel="ds.tonight"]')).toHaveCount(0) // not twice: the column does not draw it
+  await expect(page.getByTestId('plan-night')).toContainText('Night: Tonight')
+  await expect(page.getByTestId('tool-tonight')).toBeVisible()
+  await expect(page.getByTestId('targets-your-night').locator('.tl-target')).toHaveCount(2)
+  await expect(page.locator('[data-panel="ds.tonight"]')).toHaveCount(0) // not twice: no column card draws it
 })
 
-test('the Night\'s strip is one lane and a closed fold, so the target cards open the screen', async ({ page }) => {
+test('the Night\'s strip is one lane and nothing else, so the target cards open the screen', async ({ page }) => {
   await planWithTargets(page, ['Alpha Field', 'Beta Field'])
   await stubCheck(page)
   await page.goto('/#/sequence')
@@ -180,12 +173,8 @@ test('the Night\'s strip is one lane and a closed fold, so the target cards open
   await expect(strip.getByTestId('tn-lane-one')).toBeVisible()
   await expect(strip.getByTestId('tn-lane')).toHaveCount(0)
   await expect(strip.getByTestId('tn-target')).toHaveCount(0)
-  await expect(strip.getByTestId('tn-moon-line')).toBeVisible()
-  // the times in words are one closed line
-  await expect(strip.getByTestId('tn-sky-rows')).toBeHidden()
-  await strip.getByTestId('tn-fold').locator('summary').click()
-  await expect(strip.getByTestId('tn-sunset')).toBeVisible()
-  await strip.getByTestId('tn-fold').locator('summary').click()
+  await expect(strip.getByTestId('tn-moon')).toBeAttached()
+  await expect(strip.getByTestId('tn-fold')).toHaveCount(0)
   // the first target card is on screen without scrolling, on any size
   for (const vp of [{ width: 1180, height: 820 }, { width: 820, height: 1180 }]) {
     await page.setViewportSize(vp)
