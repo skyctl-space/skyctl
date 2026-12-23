@@ -352,6 +352,12 @@ struct CentreState {
     done: bool,
     /// The last move: the error along each axis before it (axis px) and what it was expected to move (axis px, signed; 0 = not moved).
     last: Option<([f64; 2], [f64; 2])>,
+    /// The last move as sent: the error in the picture before it and, per axis, the signed speed times the seconds.
+    sent: Option<(Vec2, [f64; 2])>,
+    /// What every judged move did: the picture's displacement and the speed times seconds it was made with (`centring_calibration`).
+    seen: Vec<(Vec2, [f64; 2])>,
+    /// The mode ended because the error reached the hand-over, not because it stalled or went wrong.
+    arrived: bool,
     /// Per axis: measured over expected of the moves so far (starts at 1), and whether a move of that axis has been seen to go the right way.
     factor: [f64; 2],
     confirmed: [bool; 2],
@@ -389,6 +395,46 @@ pub const CENTRE_CHECK_MIN_PX: f64 = 20.0;
 pub const CENTRE_WRONG_WAY: f64 = 0.3;
 pub const CENTRE_HANDOVER_MIN_PX: f64 = 20.0;
 pub const CENTRE_MARGIN_MIN_PX: f64 = 5.0;
+
+/// The least each axis has moved the picture in the centring (px) for its calibration to be taken from it.
+pub const CENTRE_CAL_MIN_PX: f64 = 100.0;
+/// The fitted axes must be square within this (degrees), agree with the turned-over calibration's directions within `CENTRE_CAL_DIR_DEG`,
+/// and have rates between these shares of it (2026-12-23 on the AM3: the RA holds ran 1.45 times the calibrated rate).
+pub const CENTRE_CAL_SQUARE_DEG: f64 = 10.0;
+pub const CENTRE_CAL_DIR_DEG: f64 = 20.0;
+pub const CENTRE_CAL_RATE: (f64, f64) = (0.6, 1.8);
+
+fn fit_centring(seen: &[(Vec2, [f64; 2])], cal: &Calibration) -> Option<Calibration> {
+    let (mut s00, mut s01, mut s11) = (0.0, 0.0, 0.0);
+    let (mut r0, mut r1) = (Vec2::default(), Vec2::default());
+    for (d, x) in seen {
+        s00 += x[0] * x[0];
+        s01 += x[0] * x[1];
+        s11 += x[1] * x[1];
+        r0 = r0 + *d * x[0];
+        r1 = r1 + *d * x[1];
+    }
+    let det = s00 * s11 - s01 * s01;
+    // moves that always ran both axes in the same proportion cannot say which did what
+    if !(det > 0.05 * s00 * s11 && det > 0.0) { return None; }
+    let a = (r0 * s11 - r1 * s01) * (1.0 / det);
+    let b = (r1 * s00 - r0 * s01) * (1.0 / det);
+    let rate = [a.len(), b.len()];
+    if !(rate[0] > 0.0 && rate[1] > 0.0) { return None; }
+    let n = seen.len() as f64;
+    let moved = |i: usize| seen.iter().map(|(_, x)| (x[i] * rate[i]).abs()).sum::<f64>();
+    let rms = (seen.iter().map(|(d, x)| (*d - a * x[0] - b * x[1]).len().powi(2)).sum::<f64>() / n).sqrt();
+    let mean = seen.iter().map(|(d, _)| d.len()).sum::<f64>() / n;
+    if moved(0) < CENTRE_CAL_MIN_PX || moved(1) < CENTRE_CAL_MIN_PX || rms > (0.05 * mean).max(8.0) { return None; }
+    let (p, q) = (a * (1.0 / rate[0]), b * (1.0 / rate[1]));
+    if (p.x * q.x + p.y * q.y).abs() > CENTRE_CAL_SQUARE_DEG.to_radians().sin() { return None; }
+    let near = CENTRE_CAL_DIR_DEG.to_radians().cos();
+    for (i, (got, was)) in [(p, cal.primary_dir), (q, cal.secondary_dir)].into_iter().enumerate() {
+        let ratio = rate[i] / cal.rate[i];
+        if got.x * was.x + got.y * was.y < near * was.len() || !(CENTRE_CAL_RATE.0..=CENTRE_CAL_RATE.1).contains(&ratio) { return None; }
+    }
+    Some(Calibration { primary_dir: p, secondary_dir: q, img_to_axes: skyctl_core::Mat2::from_cols(p, q).invert()?, rate })
+}
 
 /// The guider backed off after a divergence (for the `guiding_backoff` event).
 #[derive(Clone, Debug, PartialEq)]
@@ -459,6 +505,15 @@ impl Guider {
 
     /// What the centring mode did since the last call (for the journal).
     pub fn take_centre_events(&mut self) -> Vec<CentreEvent> { std::mem::take(&mut self.centre.events) }
+
+    /// The guiding calibration the centring's own moves measured, once it brought the target home: a least squares fit of the picture's
+    /// displacement against what was sent on each axis. `None` (calibrate from scratch) unless both axes moved the picture at least
+    /// `CENTRE_CAL_MIN_PX`, the moves tell the two axes apart, the fit leaves little over, the axes come out square, and each agrees in
+    /// direction and rate with the calibration the centring ran on (the turned-over one).
+    pub fn centring_calibration(&self) -> Option<Calibration> {
+        if !self.centre.arrived || self.centre.wrong_way { return None; }
+        fit_centring(&self.centre.seen, &self.cal)
+    }
 
     /// New tuning while guiding (the Aggressiveness slider, the Save button): the next judgement uses it. The window, dead band, gain and
     /// speeds are read from `params` at every judgement, so nothing else needs resetting; the samples already collected stay.
@@ -731,6 +786,9 @@ impl Guider {
         let axes_now = self.cal.img_to_axes.apply(offset);
         let now_ax = [axes_now.x, axes_now.y];
         // what the last move did along each axis: the change of the error over what it was expected to move
+        if let Some((before_img, x)) = self.centre.sent.take() {
+            self.centre.seen.push((before_img - offset, x)); // the object moved by the fall of the error
+        }
         if let Some((before, expected)) = self.centre.last.take() {
             let mut any_judged = false;
             let mut stalled = true;
@@ -764,7 +822,7 @@ impl Guider {
         }
         let moves = self.centre.events.iter().filter(|e| matches!(e, CentreEvent::Move { .. })).count() as u32;
         if len <= self.centre_handover() {
-            if self.centre.active { self.centre.events.push(CentreEvent::Done { offset_px: len, moves }); }
+            if self.centre.active { self.centre.events.push(CentreEvent::Done { offset_px: len, moves }); self.centre.arrived = true; }
             self.centre.active = false;
             self.centre.done = true;
             self.after_centring();
@@ -780,6 +838,7 @@ impl Guider {
         let margin = self.centre_margin();
         self.pending.clear();
         let (mut planned, mut secs, mut probe) = ([0.0f64; 2], [0.0f64; 2], [false; 2]);
+        let mut sent = [0.0f64; 2];
         for i in 0..2 {
             let err = now_ax[i];
             let want = (err.abs() * CENTRE_GAIN).min(err.abs() - margin);
@@ -801,10 +860,12 @@ impl Guider {
             self.applied = self.applied + dir * (self.cal.rate[i] * v * dur.as_secs_f64());
             planned[i] = err.signum() * self.cal.rate[i] * speed * self.centre.factor[i] * dur.as_secs_f64();
             secs[i] = dur.as_secs_f64();
+            sent[i] = v * dur.as_secs_f64();
             probe[i] = !self.centre.confirmed[i];
         }
         // judged against what was planned with the factor in force (`factor` times the response then gives the mount's own)
         self.centre.last = Some((now_ax, planned));
+        self.centre.sent = Some((offset, sent));
         let Some((cmd, dur)) = self.pending.pop_front() else {
             // nothing worth sending although the error is large (a zero rate): hand over
             self.centre.active = false;
@@ -1112,6 +1173,8 @@ impl CalField {
 
 /// The default move: 4 s at 0.5x per axis.
 const DEFAULT_MOVE: Duration = Duration::from_secs(4);
+/// The most a move made longer by `Calibrator::at_least` is expected to move the picture (px).
+const LONGER_MOVE_MAX_PX: f64 = 100.0;
 const DEFAULT_SPEED: f64 = 0.5;
 /// Sizing never goes below this move time or this speed (the mounts accept 0.1 to 0.9 of sidereal and a shorter move is lost in the start-up of the motor).
 const MIN_MOVE: Duration = Duration::from_millis(1000);
@@ -1349,6 +1412,8 @@ pub struct Calibrator {
     init_since: Option<Instant>,
     motion: [Option<Vec2>; 2],
     pub move_time: Duration,
+    /// The first try was made longer (`at_least`): the guide time one attempt may command grows with it.
+    longer: bool,
     pub settle_time: Duration,
     pub speed: f64,
     pub min_move_px: f64,
@@ -1408,6 +1473,7 @@ impl Calibrator {
             init_since: None,
             motion: [None; 2],
             move_time: DEFAULT_MOVE,
+            longer: false,
             settle_time: Duration::from_millis(1500),
             speed: DEFAULT_SPEED,
             min_move_px: 5.0,
@@ -1459,6 +1525,19 @@ impl Calibrator {
         c
     }
 
+    /// Makes the first try at least this long per axis (the flip's calibration on a target that shows only an arc of its edge: 2026-12-23,
+    /// a 4 s move of about 30 px was inside the noise of the fit and failed the return check), but not so long that the picture is expected
+    /// to move more than `LONGER_MOVE_MAX_PX`: on a fine plate scale the arc itself changes too much. Call before the first step.
+    pub fn at_least(&mut self, per_axis: Duration) {
+        let mut secs = per_axis.as_secs_f64();
+        if let Some(p) = self.predicted_px.filter(|p| *p > 0.0) { secs = secs.min(self.move_time.as_secs_f64() * LONGER_MOVE_MAX_PX / p); }
+        if secs <= self.move_time.as_secs_f64() { return; }
+        let k = secs / self.move_time.as_secs_f64().max(1e-9);
+        self.predicted_px = self.predicted_px.map(|p| p * k);
+        self.move_time = Duration::from_secs_f64(secs);
+        self.longer = true;
+    }
+
     /// The number of the attempt in progress (1 is the first).
     pub fn attempt(&self) -> u8 {
         self.attempt
@@ -1472,7 +1551,7 @@ impl Calibrator {
     /// The most guide time one attempt may command (the default move needs 16 s of the 20; a longer one, on a retry, needs its own four moves).
     fn hard_cap(&self) -> Duration {
         // the Moon's clearing move is sent out and taken back
-        (if self.attempt > 1 { HARD_CAP.max(self.move_time * 4) } else { HARD_CAP }) + self.clear_planned * 2
+        (if self.attempt > 1 || self.longer { HARD_CAP.max(self.move_time * 4) } else { HARD_CAP }) + self.clear_planned * 2
     }
 
     /// Length of the guide pulse the last `CalAction::Guide` started (`None` for a stop).
@@ -3837,6 +3916,62 @@ mod tests {
                 assert!(r.final_len < 2.0 * 28.0, "{tag}: {:.0} px off at the end", r.final_len);
             }
         }
+    }
+
+    #[test]
+    fn the_centring_moves_give_the_calibration_of_the_new_side() {
+        for follows in [true, false] {
+            for (sa, sb) in [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] {
+                let (mut w, cal) = flipped_world(follows);
+                w.pps = 17.4 * 1.45; // the RA holds of 2026-12-23 ran 1.45 times the turned-over rate
+                let target = w.pos;
+                let (p, q) = w.axes.unwrap();
+                w.pos = w.pos + p * (1600.0 * sa) + q * (500.0 * sb);
+                let mut g = Guider::new(target, cal, flip_params()).with_centring(300.0);
+                assert!(g.centring_calibration().is_none(), "nothing measured yet");
+                let r = centre_run(&mut w, &mut g, 500.0);
+                let got = g.centring_calibration().unwrap_or_else(|| panic!("follows {follows} ({sa}, {sb}): no calibration from {:?}", r.events));
+                assert!((got.primary_dir - p).len() < 0.1 && (got.secondary_dir - q).len() < 0.1, "{got:?} against {p:?} {q:?}");
+                assert!((got.rate[0] / w.pps - 1.0).abs() < 0.1 && (got.rate[1] / w.pps - 1.0).abs() < 0.15, "{:?} against {}", got.rate, w.pps);
+            }
+        }
+    }
+
+    #[test]
+    fn no_calibration_is_taken_from_a_centring_that_measured_one_axis_or_went_wrong() {
+        let (mut w, cal) = flipped_world(true);
+        let target = w.pos;
+        let (p, _) = w.axes.unwrap();
+        w.pos = w.pos + p * 1200.0;
+        let mut g = Guider::new(target, cal, flip_params()).with_centring(300.0);
+        centre_run(&mut w, &mut g, 400.0);
+        assert!(g.centring_calibration().is_none(), "the declination axis was never measured");
+        // and a wrong turn-over, which the wrong-way guard stops
+        let (mut w, _) = flipped_world(true);
+        let (_, wrong) = flipped_world(false);
+        let target = w.pos;
+        let (p, q) = w.axes.unwrap();
+        w.pos = w.pos + p * 900.0 + q * 400.0;
+        let mut g = Guider::new(target, wrong, flip_params()).with_centring(300.0);
+        let r = centre_run(&mut w, &mut g, 200.0);
+        assert!(r.wrong_way && g.centring_calibration().is_none());
+    }
+
+    #[test]
+    fn a_first_try_can_be_made_longer() {
+        let mut c = Calibrator::new();
+        c.at_least(Duration::from_secs(8));
+        assert_eq!(c.move_time, Duration::from_secs(8));
+        c.at_least(Duration::from_secs(2));
+        assert_eq!(c.move_time, Duration::from_secs(8), "never shortened");
+        let mut w = World::new(Vec2::default(), 0.3);
+        let (cal, c, _) = calibrate_with(&mut w, c);
+        assert!(cal.is_ok(), "{cal:?}");
+        assert_eq!(c.report().secs, [8.0, 8.0]);
+        // a fine plate scale: 4 s already moves 80 px, so the longer try stops at 100 px (5 s)
+        let mut c = Calibrator::for_field(CalField { width: 1936.0, height: 1096.0, radius: Some(1200.0), px_per_sec_1x: Some(40.0), edge_margin: 0.0 });
+        c.at_least(Duration::from_secs(8));
+        assert!((c.move_time.as_secs_f64() - 5.0).abs() < 1e-6, "{:?}", c.move_time);
     }
 
     #[test]

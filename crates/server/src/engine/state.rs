@@ -444,6 +444,8 @@ pub(super) struct CaptureUnit {
     /// Sink of a finished/aborted capture that is still writing its buffered frames to disk.
     pub(super) draining: Option<FrameSink>,
     pub(super) draining_no: u64,
+    #[cfg(test)]
+    pub(super) test_hold_drain: bool,
     /// The finished recording's sink stays open until the bursts waiting for a stack are answered.
     pub(super) close_when_stacked: bool,
     pub(super) bridge: Bridge,

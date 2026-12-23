@@ -697,6 +697,8 @@ impl Engine {
             finished.extend(d.take_finished());
             err = d.error();
             done = d.queued() == 0 && d.is_finished();
+            #[cfg(test)]
+            { done = done && !self.capture.test_hold_drain; }
             if done && d.rate_bytes_per_s() > 0.0 {
                 self.capture.last_disk_mb_s = d.rate_bytes_per_s() / 1e6;
             }

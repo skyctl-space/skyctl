@@ -177,6 +177,12 @@ pub enum Command {
     /// Test only: how long the framing may take, how long the owner has to answer (seconds) and the tolerance (pixels).
     #[cfg(test)]
     TestFlipFraming { limit_s: f64, ask_s: f64, tolerance_px: f64, cloud_patience_s: f64 },
+    /// Test only: the learned pointing offsets (as the store keeps them).
+    #[cfg(test)]
+    TestPointingStore(crate::pointing::Store),
+    /// Test only: the writer of a stopped recording never reports that it is done, until released (a drive still busy with the buffered frames).
+    #[cfg(test)]
+    TestHoldDrain(bool),
     /// Test hook: what a look that sees only a sliver of limb does: `n` free fits of radius `r` given to the radius learning.
     #[cfg(test)]
     TestSliver { r: f64, n: u32 },

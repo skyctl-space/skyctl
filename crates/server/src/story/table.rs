@@ -181,7 +181,7 @@ pub(super) const QUIET: &[&str] = &[
     "disc_position_missing", "dither_started", "eclipse_settings", "eclipse_state", "eclipse_trace_started", "eclipse_trace_stopped",
     "exposure", "filter_wheel_move", "flat_cover_at", "flat_cover_cap", "flat_cover_light", "flip_afterwards_done",
     "flip_afterwards_gave_up", "flip_asked", "flip_jump_cleared", "flip_jump_learned", "flip_jump_refused", "flip_jump_used",
-    "flip_nudge", "flip_nudge_given_up", "flip_nudge_refused", "flip_nudge_skipped", "flip_pointing_offset", "flip_rotation_applied",
+    "flip_calibration_from_centring", "flip_calibration_from_centring_dropped", "flip_nudge", "flip_nudge_given_up", "flip_nudge_refused", "flip_nudge_skipped", "flip_pointing_offset", "flip_rotation_applied",
     "flip_rotation_dropped_frames", "flip_rotation_settings", "flip_search_sighted", "frame_gap", "frames_dropped", "guide_boost",
     "guide_centring", "guide_correction", "guide_frames_late_during_stack", "guide_mass_changed", "guide_params_set", "guide_response",
     "guide_star_replaced", "guide_stars_reselected", "guiding_backoff", "guiding_held_wrong_radius", "guiding_pulse_forced_during_capture", "job",

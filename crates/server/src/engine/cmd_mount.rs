@@ -314,7 +314,7 @@ impl Engine {
             | SetStartup { .. } | CaptureFlats { .. } | CapturePause | CaptureResume | SetOptics { .. } | ListSetups | OpticsSampling { .. } | SaveSetup { .. }
             | DeleteSetup { .. } | SaveDrawing { .. } | ResetDrawing { .. } | ApplySetup { .. } => false,
             #[cfg(test)]
-            TestStarCalibration(_) | TestFlipSearch { .. } | TestFlipLevel { .. } | TestFlipHoldUntilSighted | TestFlipFraming { .. } | TestSliver { .. } | TestMotion { .. } | TestIntent => false,
+            TestStarCalibration(_) | TestFlipSearch { .. } | TestFlipLevel { .. } | TestFlipHoldUntilSighted | TestFlipFraming { .. } | TestSliver { .. } | TestPointingStore(_) | TestHoldDrain(_) | TestMotion { .. } | TestIntent => false,
         }
     }
     /// The window after a sync in which nothing may talk to the mount (the read-back is parked and not yet due).
@@ -378,7 +378,8 @@ impl Engine {
         Err(crate::msg::keyed("error.say_learn_or_clear", &[]))
     }
     pub(super) fn cmd_start_flip(&mut self, record_only: bool, restore: bool) -> Reply {
-        self.require_idle()?;
+        // the automatic flip does not wait for the writer to empty its buffer (it has paused the recording); a person's flip does
+        if !(self.flip.is_auto && matches!(self.capture.job, Job::Idle)) { self.require_idle()?; }
         self.require_not_parked()?;
         if self.flip.state.is_some() || self.goto.state.is_some() {
             return Err(crate::msg::keyed("error.a_goto_or_flip_is_already", &[]));
@@ -404,23 +405,22 @@ impl Engine {
         let target_now = self.target_equatorial(Some(pre_body), now_unix).unwrap_or_else(|| skyctl_tracking::solar::sun_equatorial(now_unix));
         let base = skyctl_tracking::flip::carried_target((f("ra_hours"), f("dec_deg")), (f("sun_ra_hours"), f("sun_dec_deg")), target_now);
         let mount_ha_h = self.mount_meridian().map(|v| v.0);
-        let (target, flip_offset) = self.flip_target_with_offset(base, target_now, now_unix);
-        // The flip jump (ADR 0079): when no offset of the new side is known, the recorded position plus what this mount jumped by the last time it
-        // flipped here. Never invented: with none known the flip aims where the mount was, and searches.
+        // The flip jump (ADR 0079) is what this mount moved by, at the same framing, the last times it flipped here: for a framing off the middle of the
+        // sensor it is the best aim (it needs no picture direction); for a centred one it is the fallback when no offset of the new side is known.
+        // Never invented: with none known the flip aims where the mount was, and searches.
         let from_side = mount_ha_h.map(crate::flipjump::side_before);
+        let jump = self.flip.jump.zip(from_side);
+        let framed_off = self.recorded_off_centre(&pre).is_some();
+        let (mut target, flip_offset, framing) = if framed_off && jump.is_some() { (base, None, Value::Null) } else { self.flip_target_with_offset(base, target_now, &pre) };
         let mut jump_used = None;
-        let target = match (flip_offset, self.flip.jump, from_side) {
-            (None, Some(j), Some(side)) => {
-                let (jra, jdec) = j.from(side);
-                let aim = crate::pointing::apply(base, jra, jdec);
-                jump_used = Some(json!({ "dra_deg": jra, "ddec_deg": jdec, "n": j.n, "learned_unix": j.at, "from": side.word(), "aim_ra_hours": aim.0, "aim_dec_deg": aim.1 }));
-                aim
-            }
-            _ => target,
-        };
+        if let (None, Some((j, side))) = (flip_offset, jump) {
+            let (jra, jdec) = j.from(side);
+            target = crate::pointing::apply(base, jra, jdec);
+            jump_used = Some(json!({ "dra_deg": jra, "ddec_deg": jdec, "n": j.n, "learned_unix": j.at, "from": side.word(), "aim_ra_hours": target.0, "aim_dec_deg": target.1 }));
+        }
         let pre_offset = { let (sra, sdec) = (f("sun_ra_hours"), f("sun_dec_deg")); (pre.get("sun_ra_hours").is_some() && pre.get("ra_hours").is_some()).then(|| crate::pointing::measure((f("ra_hours"), f("dec_deg")), (sra, sdec))) };
         self.mnt.sync_ha_ref = self.site_time.site.map(|st| hour_angle_wrapped(skyctl_tracking::solar::local_sidereal_hours(now_unix, st.longitude), target.0)); // the side the mount takes now
-        if let Some(u) = flip_offset { self.event("flip_pointing_offset", json!({ "offset": u })); }
+        if flip_offset.is_some() || !framing.is_null() { self.event("flip_pointing_offset", json!({ "offset": flip_offset, "framing": framing })); }
         if let Some(j) = &jump_used { self.event("flip_jump_used", j.clone()); }
         let flags_before = self.mnt.mount.raw_flags();
         let auto = std::mem::take(&mut self.flip.is_auto);
@@ -440,7 +440,7 @@ impl Engine {
         self.flip.last_flip = Some(json!({ "pre": pre, "started_unix": now_unix, "mount_hour_angle_h": mount_ha_h}));
         self.flip.state = Some(FlipState { started: self.now(), pre, moved: false, last_check: self.now(), slew_done_at: None, slew_s: None, phase: "slewing", centre: None, good_since: None, was_guiding, cal_gen: 0, rate,
             mount_ha_h, turned: None, cal_gen0: self.guide.cal_generation, not_in_view_since: None, flags_before, auto, sent: target, search: None, searched: None,
-            pre_offset, from_side, jump_used, centring_since: None, nudges: 0, nudge_off: false, nudge: None, nudge_err: None, nudge_seen: Vec::new(), nudge_wait_since: None, hold_fixed: false });
+            pre_offset, from_side, jump_used, centring_since: None, nudges: 0, nudge_off: false, nudge: None, nudge_err: None, nudge_seen: Vec::new(), nudge_wait_since: None, hold_fixed: false, cal_from_centring: false });
         Ok(json!({ "target_ra_hours": target.0, "target_dec_deg": target.1 }))
     }
     pub(super) fn cmd_set_flip_rotation(&mut self, rotate_recordings: Option<bool>, rotate_live: Option<bool>) -> Reply {

@@ -416,6 +416,8 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
             job: Job::Idle,
             draining: None,
             draining_no: 0,
+            #[cfg(test)]
+            test_hold_drain: false,
             close_when_stacked: false,
             bridge: Bridge::start(&storage.config_file().with_file_name("stack.sock")),
             direct_io: crate::config::read(storage.config_file()).get("direct_io").and_then(|v| v.as_bool()).unwrap_or(false),

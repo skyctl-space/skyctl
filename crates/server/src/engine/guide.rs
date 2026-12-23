@@ -80,6 +80,8 @@ pub(super) trait GuideAlgorithm {
     fn wrong_way(&self) -> bool;
     /// What the centring mode did, for the journal (taken once).
     fn take_centre_events(&mut self) -> Vec<skyctl_tracking::guiding::CentreEvent>;
+    /// The calibration the centring's moves measured (`Guider::centring_calibration`).
+    fn centring_calibration(&self) -> Option<Calibration>;
 }
 
 /// The solar guider behind the trait: every method is the call the engine made on `skyctl_tracking::Guider`.
@@ -110,6 +112,7 @@ impl GuideAlgorithm for SolarGuider {
     fn set_params(&mut self, params: GuideParams) { self.0.set_params(params) }
     fn wrong_way(&self) -> bool { self.0.wrong_way() }
     fn take_centre_events(&mut self) -> Vec<skyctl_tracking::guiding::CentreEvent> { self.0.take_centre_events() }
+    fn centring_calibration(&self) -> Option<Calibration> { self.0.centring_calibration() }
 }
 
 pub(super) enum GuideState {
