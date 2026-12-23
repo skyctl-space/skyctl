@@ -700,8 +700,18 @@ impl SecureName {
         let mut p = store.persisted();
         let forced = self.inner.force.swap(false, Ordering::SeqCst);
 
+        // 0. in the field (the box's own hotspot, no internet): no time server and no home address, but a certificate for the name that is not due. Nothing
+        //    needs sending, so it is not a fault: the listener serves, the hotspot's DNS answers the name, and the page offers the address
+        let holds = |p: &Persisted| -> bool {
+            let Some(name) = p.name.as_deref() else { return false };
+            store.current(settings.production).is_some_and(|c| c.not_after > now && c.names.iter().any(|n| n == name) && !renewal_due(c.not_before, c.not_after, now))
+        };
         // 1. the clock: a signed request and a certificate order both carry a time
         if !self.host_trusted().await {
+            if !forced && holds(&p) {
+                self.set_state(State::Issued, None);
+                return cfg.clock_wait;
+            }
             self.set_state(State::WaitingForClock, Some("error.secure_address.clock"));
             return cfg.clock_wait;
         }
@@ -756,6 +766,10 @@ impl SecureName {
         let h2 = host.clone();
         let ip = tokio::task::spawn_blocking(move || h2.private_ipv4()).await.ok().flatten();
         let Some(ip) = ip else {
+            if !forced && holds(&p) {
+                self.set_state(State::Issued, None);
+                return cfg.poll;
+            }
             return self.fail(&mut p, "error.secure_address.no_private_address", "no_address", now);
         };
         let ip_text = ip.to_string();
