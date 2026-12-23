@@ -51,6 +51,14 @@ test('before the guide optics are set nothing can be calibrated and the card say
   await expect(c.getByTestId('ds-guide-start')).toBeDisabled()
   await expect(c.getByTestId('ds-guide-dither-now')).toBeDisabled()
   await expect(c.getByTestId('ds-guide-dither-why')).toContainText('needs the guider')
+  // the missing optics are typed here, not on another screen
+  const fix = c.getByTestId('ds-guide-fix-optics')
+  await fix.getByTestId('ds-guide-fix-focal').fill('400')
+  const pixel = fix.getByTestId('ds-guide-fix-pixel')
+  if (await pixel.count()) await pixel.fill('3.75')
+  await fix.getByTestId('ds-guide-fix-apply').click()
+  await expect.poll(async () => (await status(page)).guide_camera.scale_arcsec_px).toBeTruthy()
+  await expect(fix).toHaveCount(0)
 })
 
 test('calibrate, start, dither and stop through the card, with the reason where a control is greyed', async ({ page }, info) => {
@@ -123,6 +131,11 @@ test('a parked mount greys Calibrate and Start with its reason', async ({ page }
   await page.goto('/#/monitor')
   await expect(card(page).getByTestId('ds-guide-calibrate')).toBeDisabled()
   await expect(card(page).getByTestId('ds-guide-why')).toContainText('not tracking')
+  // one tap, asked first, under the reason
+  await card(page).getByTestId('ds-guide-fix-track').click()
+  expect((await status(page)).mount.tracking).toBe(false)
+  await card(page).getByRole('alertdialog').getByRole('button', { name: 'Change tracking' }).click()
+  await expect.poll(async () => (await status(page)).mount.tracking).toBe(true)
 })
 
 test('a phone reads the guiding state and has no control', async ({ page }, info) => {

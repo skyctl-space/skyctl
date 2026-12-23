@@ -1,9 +1,11 @@
 import { useEffect, useId, useState } from 'react'
-import { api, Status, StarGuideStatus } from '../../api'
+import { api, GuideCameraStatus, Status, StarGuideStatus } from '../../api'
+import { InlineConfirm } from '../../components/InlineConfirm'
 import { ErrorLine, useAction } from '../../components/ui'
 import { t } from '../../i18n'
 import { formatTime } from '../../timeofday'
 import type { PanelCtx, PanelSpec } from '../../shell/types'
+import { profileOf } from '../../profile'
 import { GuidePicture } from '../devices/GuideCamera'
 import { Bullseye, GuidePlot, useGuideSamples } from '../monitor/GuideGraph'
 
@@ -23,6 +25,62 @@ function whyNot(status: Status, g: G | null | undefined, forStart: boolean): str
   if (cam.scale_arcsec_px == null) return t('deepsky.guiding.why_optics')
   if (forStart && !g?.calibrated) return t('deepsky.guiding.why_calibrate_first')
   return null
+}
+
+const next = [0.5, 1, 2, 4] // the guide camera's exposure presets
+
+/** The way out of a reason, under it: the missing guide optics as fields, tracking as one tap (asked first, as on the Mount panel), a longer exposure after a run that found no star. */
+function Fix({ status, why, noStar }: { status: Status; why: 'optics' | 'tracking' | null; noStar: number | null }) {
+  const act = useAction()
+  const [ask, setAsk] = useState(false)
+  const [focal, setFocal] = useState('')
+  const [pixel, setPixel] = useState('')
+  const cam = status.guide_camera!
+  const mainFocal = status.optics?.effective_focal_mm ?? null
+  const put = (body: Record<string, number>) => void act.run(() => api('PUT', '/guide-camera/settings', body))
+  const longer = next.find((x) => x > cam.exposure_s)
+  return (
+    <>
+      {why === 'optics' && <Optics cam={cam} mainFocal={mainFocal} busy={act.busy} focal={focal} pixel={pixel} setFocal={setFocal} setPixel={setPixel} put={put} />}
+      {why === 'tracking' && (ask
+        ? <InlineConfirm label={t('confirm.tracking_label')} action={t('confirm.tracking_do')} text={t('confirm.tracking_on')} onCancel={() => setAsk(false)} onConfirm={() => { setAsk(false); void act.run(() => api('POST', '/mount/tracking', { enabled: true })) }} />
+        : <button type="button" data-testid="ds-guide-fix-track" disabled={act.busy || !!status.goto || !!status.mount?.slewing} onClick={() => setAsk(true)}>{profileOf(status) === 'deep_sky' && status.mount?.rate === 'sidereal' ? t('deepsky.guiding.fix_track_star') : t('deepsky.guiding.fix_track')}</button>)}
+      {noStar != null && (
+        <div data-testid="ds-guide-nostar">
+          <p className="gate-why hint-text" role="note">{t('deepsky.guiding.why_no_star', { s: cam.exposure_s })}</p>
+          {longer != null && <button type="button" data-testid="ds-guide-fix-exposure" disabled={act.busy} onClick={() => void act.run(async () => { await api('PUT', '/guide-camera/settings', { exposure_s: longer }); await api('POST', '/notices/ack', { id: noStar }) })}>{t('deepsky.guiding.fix_exposure', { s: longer })}</button>}
+        </div>
+      )}
+      <ErrorLine error={act.err} />
+    </>
+  )
+}
+
+/** The guide optics that are missing, only those, sent to the box as the Guide camera Inspector sends them. An off-axis guider takes the setup's focal length, so there is nothing to type: a link. */
+function Optics({ cam, mainFocal, busy, focal, pixel, setFocal, setPixel, put }: { cam: GuideCameraStatus; mainFocal: number | null; busy: boolean; focal: string; pixel: string; setFocal: (v: string) => void; setPixel: (v: string) => void; put: (b: Record<string, number>) => void }) {
+  const needFocal = cam.focal_mm == null && !cam.focal_from_setup
+  const needPixel = cam.pixel_um == null
+  const body: Record<string, number> = {}
+  if (needFocal && Number(focal) > 0) body.focal_mm = Number(focal)
+  if (needPixel && Number(pixel) > 0) body.pixel_um = Number(pixel)
+  const complete = (!needFocal || body.focal_mm != null) && (!needPixel || body.pixel_um != null)
+  return (
+    <div className="ds-guide-fix" data-testid="ds-guide-fix-optics">
+      {cam.focal_from_setup && cam.focal_mm == null && <><p className="hint-text">{t('deepsky.devices.guide_oag_no_focal')}</p><a href="#/equipment">{t('deepsky.guiding.fix_setup')}</a></>}
+      {needFocal && (
+        <label>{t('deepsky.devices.guide_focal')}
+          <input type="number" inputMode="decimal" min={10} max={5000} step={1} value={focal} onChange={(e) => setFocal(e.target.value)} data-testid="ds-guide-fix-focal" />
+        </label>
+      )}
+      {needPixel && (
+        <label>{t('deepsky.devices.guide_pixel')}
+          <input type="number" inputMode="decimal" min={0.5} max={30} step={0.01} value={pixel} onChange={(e) => setPixel(e.target.value)} data-testid="ds-guide-fix-pixel" />
+        </label>
+      )}
+      {needFocal && mainFocal != null && !needPixel && <button type="button" data-testid="ds-guide-fix-same" disabled={busy} onClick={() => put({ focal_mm: Math.round(mainFocal) })}>{t('deepsky.guiding.fix_same', { focal: Math.round(mainFocal) })}</button>}
+      {(needFocal || needPixel) && <button type="button" data-testid="ds-guide-fix-apply" disabled={busy || !complete} onClick={() => put(body)}>{t('deepsky.devices.guide_apply')}</button>}
+    </div>
+  )
 }
 
 /** The marked stars over the picture: the marks are in the guide picture's own pixels, so the overlay takes the picture's box and its size as the view box. */
@@ -94,6 +152,9 @@ function GuidingBody({ c }: { c: PanelCtx }) {
   const amountOk = Number.isFinite(amountN) && amountN >= 1 && amountN <= 60
   const reason = (!running && !calibrating ? startWhy : null) ?? null
   const cal = g?.calibration
+  const shownWhy = running || calibrating ? null : reason ?? calWhy
+  const fix = shownWhy === t('deepsky.guiding.why_optics') ? 'optics' : shownWhy === t('deepsky.guiding.why_not_tracking') ? 'tracking' : null
+  const noStar = running || calibrating ? null : [...(status.notices ?? [])].reverse().find((n) => n.key === 'notice.guide.no_star' && !n.acked)?.id ?? null
   const ra = arcsec(g?.rms_ra_px, scale)
   const dec = arcsec(g?.rms_dec_px, scale)
   const facts = (
@@ -121,6 +182,7 @@ function GuidingBody({ c }: { c: PanelCtx }) {
   )
   const ditherNow = <button type="button" data-testid="ds-guide-dither-now" disabled={!!ditherWhy || !amountOk || act.busy} aria-describedby={ditherWhy ? `${whyId}-d` : undefined} onClick={() => void act.run(() => api('POST', '/guide/dither', { arcsec: amountN }))}>{t('deepsky.guiding.dither_now')}</button>
   const why = (reason ?? calWhy) && !running ? <p className="gate-why hint-text" id={whyId} data-why="" data-testid="ds-guide-why">{reason ?? calWhy}</p> : null
+  const fixes = c.phone ? null : <Fix status={status} why={fix} noStar={noStar} />
   const ditherReason = ditherWhy ? <p className="gate-why hint-text" id={`${whyId}-d`} data-why="" data-testid="ds-guide-dither-why">{ditherWhy}</p> : null
   const rmsText = g?.rms_arcsec != null ? t('deepsky.guiding.rms_value', { total: g.rms_arcsec.toFixed(2), ra: ra ?? '–', dec: dec ?? '–' }) : g?.rms_px != null ? t('deepsky.guiding.rms_px', { total: g.rms_px.toFixed(2) }) : t('deepsky.guiding.rms_none')
   const lost = state === 'lost' ? <p className="hint-text" role="status" data-testid="ds-guide-lost">{t('deepsky.guiding.lost_line')}</p> : null
@@ -148,6 +210,7 @@ function GuidingBody({ c }: { c: PanelCtx }) {
         {lost}
         <div className="mon-two">{startStop}{running ? ditherNow : calibrate}</div>
         {why}
+        {fixes}
         {running && ditherReason}
         <details className="mon-more" data-testid="ds-guide-more"><summary>{t('deepsky.mon.more')}</summary>
           {facts}
@@ -170,6 +233,7 @@ function GuidingBody({ c }: { c: PanelCtx }) {
         <>
           <div className="ds-guide-buttons">{startStop}{calibrate}</div>
           {why}
+          {fixes}
           <div className="ds-guide-dither">{amountField}{ditherNow}</div>
           {ditherReason}
           {log && <a className="ds-guide-log" data-testid="ds-guide-log" href={log} target="_blank" rel="noreferrer">{t('deepsky.guiding.log')}</a>}
