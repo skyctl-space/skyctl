@@ -1,0 +1,9 @@
+/* The target's colour: `data-colour` (1 to 5) puts it in --tc, for the disc and for a night strip bar. The tokens are in styles.css (DESIGN.md, "Target colours"). */
+[data-colour='1'] { --tc: var(--target-1); }
+[data-colour='2'] { --tc: var(--target-2); }
+[data-colour='3'] { --tc: var(--target-3); }
+[data-colour='4'] { --tc: var(--target-4); }
+[data-colour='5'] { --tc: var(--target-5); }
+.target-disc { flex: none; display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 3px; border-radius: 999px; background: var(--tc); color: var(--target-ink); font-weight: 700; font-size: 12px; line-height: 1; font-variant-numeric: tabular-nums; }
+/* a pale colour on the white day ground gets an edge */
+:root[data-theme='day'] .target-disc { box-shadow: inset 0 0 0 1px var(--line); }

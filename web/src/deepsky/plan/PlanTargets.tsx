@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ErrorLine, ToneIcon } from '../../components/ui'
 import { t, tr } from '../../i18n'
+import { TargetDisc } from '../TargetDisc'
 import { serverTime, serverTimes } from '../../timeofday'
 import { goTo } from '../../shell/route'
 import { focusMapSearch } from '../../sky/searchFocus'
@@ -60,7 +61,7 @@ function Row({ x, n, selected, imaging, onRowPick }: { onRowPick?: (objectId: st
     <li className="plan-row" data-testid="plan-row" data-target={x.id} data-object={x.object.id} data-off={off ? '' : undefined} data-locked={held ? '' : undefined} data-imaging={imaging ? '' : undefined} aria-current={selected ? 'true' : undefined}>
       <div className="plan-row-top">
         <button type="button" className="plan-pick" data-testid="plan-pick" onClick={pick}>
-          <span className="plan-num" aria-hidden="true">{n}</span>
+          <TargetDisc n={n} hidden />
           <span className="plan-name" title={name}>{name}</span>
           {off && <span className="plan-off">{t('plan.list.off')}</span>}
           {imaging && <span className="plan-imaging" data-testid="plan-imaging">{t('plan.row.imaging')}</span>}

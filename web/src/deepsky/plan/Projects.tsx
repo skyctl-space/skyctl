@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ErrorLine } from '../../components/ui'
 import { fmtNumber, t, tr } from '../../i18n'
+import { TargetDisc } from '../TargetDisc'
 import type { PanelCtx } from '../../shell/types'
 import { editPlan, startPlans, usePlans, type PlanDoc } from './api'
 import { shift, short, type MonthDoc } from './Month'
@@ -121,7 +122,7 @@ export function Projects({ c }: { c: PanelCtx }) {
           const w = byId.get(x.id)
           return (
             <li key={x.id} data-testid="pj-target">
-              <span className="plan-num">{n}</span><span className="pj-name">{x.object.name}</span>
+              <TargetDisc n={n} /><span className="pj-name">{x.object.name}</span>
               <span className="pj-goal" data-testid="pj-goal">{t('plan.projects.goal', minutes(goalSeconds(x)))}</span>
               {w && (w.best.length === 0 ? <span className="pj-none">{t('plan.projects.best_none', { days: String(WINDOW) })}</span> : <span className="pj-dates">{w.best.map((d) => <time key={d} dateTime={d}>{short(d)}</time>)}</span>)}
             </li>

@@ -35,7 +35,7 @@ The night itself is already served: `GET /api/sky/night` (twilights, dark window
 
 | Slice | What it must look like | Files (main ones) | Data | Size |
 |---|---|---|---|---|
-| **F1 Target disc and colour** | The numbered disc in its colour wherever a target shows (chip, card, row, strip bar): `00-language` "Target colours", `07-monitor` (chip "1 California Nebula"). Closes gap 2. The palette for a 4th target and beyond is **not decided: ask the owner** before merging. | a shared `TargetDisc` in `web/src/deepsky/`, `deepsky.css`, `plan/markers.ts` | none | S |
+| **F1 Target disc and colour** | The numbered disc in its colour wherever a target shows (chip, card, row, strip bar): `00-language` "Target colours", `07-monitor` (chip "1 California Nebula"). Closes gap 2. Palette (owner, 2026-12-22): five colours, orange, cyan, violet, green, yellow, then the cycle repeats ([DESIGN.md](../../../../DESIGN.md#target-colours-deep-sky)). | a shared `TargetDisc` in `web/src/deepsky/`, `deepsky.css`, `plan/markers.ts` | none | S |
 | **F2 Night strip, one component** | The strip of the **Tonight** card in `07-monitor` and `08-monitor-focus`: dark-to-dawn gradient, targets as numbered bars in their colours, the flip as a dotted amber mark, a white now line, 18:00 / 00:00 / 06:30, autofocus ticks. Used first in Monitor; Plan's `Tonight.tsx` moves onto it. Closes gap 3 (Monitor). | `plan/Tonight.tsx`, `timeline.css` into a shared component | `/api/sky/night`, the plan run | M |
 
 ### 1. Monitor (`07-monitor`, `08-monitor-focus`)

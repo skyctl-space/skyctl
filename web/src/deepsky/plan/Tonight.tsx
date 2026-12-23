@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { t, tr } from '../../i18n'
+import { TargetDisc, targetColour } from '../TargetDisc'
 import { setSelection, useSelection } from '../../shell/selection'
 import type { PanelCtx } from '../../shell/types'
 import { serverTime } from '../../timeofday'
@@ -93,7 +94,7 @@ function Axis({ n, check, doc, a, b, now, compact }: { n: Night; check: CheckDoc
         ? (
           <div className="tn-row tn-lane tn-lane-one" data-testid="tn-lane-one">
             {placed.map((c) => (
-              <button key={c.id} type="button" className="tn-bar" data-target={c.id} aria-current={sel !== null && doc?.form.targets.find((x2) => x2.id === c.id)?.object.id === sel ? 'true' : undefined}
+              <button key={c.id} type="button" className="tn-bar" data-colour={targetColour(c.number)} data-target={c.id} aria-current={sel !== null && doc?.form.targets.find((x2) => x2.id === c.id)?.object.id === sel ? 'true' : undefined}
                 aria-label={t('plan.tonight.bar', { n: String(c.number), target: name(c.id), start: serverTime(c.start!.t_local), end: serverTime(c.end!.t_local) })}
                 style={{ left: x(c.start!.t), width: `calc(${x(c.end!.t)} - ${x(c.start!.t)})` }} onClick={() => pick(c.id)}>{c.number}</button>
             ))}
@@ -103,7 +104,7 @@ function Axis({ n, check, doc, a, b, now, compact }: { n: Night; check: CheckDoc
         : <>
       {placed.map((c) => (
         <div key={c.id} className="tn-row tn-lane" data-testid="tn-lane" data-target={c.id}>
-          <button type="button" className="tn-bar" aria-current={sel !== null && doc?.form.targets.find((x2) => x2.id === c.id)?.object.id === sel ? 'true' : undefined}
+          <button type="button" className="tn-bar" data-colour={targetColour(c.number)} aria-current={sel !== null && doc?.form.targets.find((x2) => x2.id === c.id)?.object.id === sel ? 'true' : undefined}
             aria-label={t('plan.tonight.bar', { n: String(c.number), target: name(c.id), start: serverTime(c.start!.t_local), end: serverTime(c.end!.t_local) })}
             style={{ left: x(c.start!.t), width: `calc(${x(c.end!.t)} - ${x(c.start!.t)})` }} onClick={() => pick(c.id)}>{c.number}</button>
           {flips.filter((l) => l.target_id === c.id).map((l, i) => <span key={i} className="tn-flip" data-testid="tn-flip" style={{ left: x(l.t) }} />)}
@@ -173,7 +174,7 @@ function Targets({ check, doc }: { check: CheckDoc | null; doc: PlanDoc | null }
           return (
             <li key={c.id} data-testid="tn-target" data-status={c.status}>
               <button type="button" aria-current={sel === x.object.id ? 'true' : undefined} onClick={() => { selectTarget(c.id); setSelection('plan', x.object.id) }}>
-                <span className="plan-num">{c.number}</span>
+                <TargetDisc n={c.number} />
                 <span className="tn-name">{x.object.name}</span>
                 <span className="tn-when">{text}</span>
               </button>

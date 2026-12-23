@@ -1,7 +1,7 @@
 import { expect, Page, test } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
-import { check } from '../scripts/check-theme-contrast.mjs'
+import { check, checkTargets } from '../scripts/check-theme-contrast.mjs'
 import { openSettings, resetSimulators } from './reset'
 
 /**
@@ -16,6 +16,7 @@ const put = (page: Page, path: string, body: unknown) => page.request.put(`/api$
 
 test('the palette keeps the contract contrast ratios and the hue rule', () => {
   expect(check()).toEqual([])
+  expect(checkTargets()).toEqual([])
 })
 
 test.beforeEach(async ({ page }) => {

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ErrorLine } from '../../components/ui'
 import { fmtDate, fmtNumber, t, tr } from '../../i18n'
+import { TargetDisc } from '../TargetDisc'
 import { editPlan, showPlans, usePlans } from './api'
 import { Menu } from './Menu'
 import './month.css'
@@ -109,7 +110,7 @@ export function MonthBody({ close }: { close: () => void }) {
           <ul className="mo-targets" data-testid="mo-targets">
             {doc.targets.map((x) => (
               <li key={x.id} data-testid="mo-target">
-                <span className="plan-num">{x.number}</span><span className="mo-name">{x.name}</span>
+                <TargetDisc n={x.number} /><span className="mo-name">{x.name}</span>
                 {x.best.length === 0 ? <span className="mo-none">{t('plan.month.best_none')}</span> : <span className="mo-dates">{x.best.map((d) => <time key={d} dateTime={d}>{short(d)}</time>)}</span>}
               </li>
             ))}

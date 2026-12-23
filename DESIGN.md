@@ -22,6 +22,12 @@ colors:
   state-bad: "#ff7466"
   state-info: "#5fd8ee"
   danger: "#c5221f"
+  target-1: "#e8894f"
+  target-2: "#5fd8ee"
+  target-3: "#b48cff"
+  target-4: "#5c9a32"
+  target-5: "#f2f59b"
+  target-ink: "#0E0C0B"
   red-bg: "#060000"
   red-surface: "#0e0000"
   red-raised: "#160000"
@@ -128,6 +134,9 @@ Warm near-black neutrals, white ink in three levels, one ember accent, four stat
 
 ### State
 - **OK** (`--ok`): connected, done, locked. **Warn** (`--warn`): needs you, a warning line (prefixed by a triangle). **Bad** (`--bad`): failed, data may be lost. **Info** (`--info`): good to know. **Danger** (`--danger`): the filled STOP / Stop motion fill on the solar side.
+
+### Target colours (deep sky)
+Every target has its number AND a colour, the same in every view: `--target-1` orange `#e8894f`, `--target-2` cyan `#5fd8ee`, `--target-3` violet `#b48cff`, `--target-4` green `#5c9a32`, `--target-5` yellow `#f2f59b`; the sixth target is orange again (owner, 2026-12-22: two more colours for the 4th and later targets). The number's ink is `--target-ink`. The green is a darker leaf than **OK** and the yellow a much paler lemon than **Warn**, so neither reads as a state, and the number always shows. In the red theme all five are `#ff0000`: the number carries the target. Component: `TargetDisc` (`web/src/deepsky/TargetDisc.tsx`), a 22 px disc; a night strip bar takes the same colour with `data-colour`. Checked by `web/scripts/check-theme-contrast.mjs`.
 
 ### Named Rules
 **The One Ember Rule.** At most one filled ember button per region and one per state of a workspace; a second action is a plain button.

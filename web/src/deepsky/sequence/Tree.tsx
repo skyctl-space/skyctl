@@ -4,6 +4,7 @@ import { setSelection } from '../../shell/selection'
 import type { PanelCtx } from '../../shell/types'
 import { selectTarget, startPlans, usePlans, type PlanDoc } from '../plan/api'
 import { useRunSync } from '../plan/run'
+import { TargetDisc } from '../TargetDisc'
 import { hm, liveRunOf, marksOf, nodeChips, nodeLine, selectNode, setOpen, targetOfNode, targetTotals, targetTriggers, triggerLine, treeOf, useTreeView, type Mark, type TreeNode } from './model'
 import './sequence.css'
 
@@ -36,6 +37,7 @@ function Row({ n, parent, depth, marks, selected, view, planDoc }: { n: TreeNode
           ? <button type="button" className="seq-toggle" data-testid="seq-toggle" aria-expanded={open} aria-label={open ? t('seq.tree.hide', { name: line }) : t('seq.tree.show', { name: line })} onClick={() => setOpen(n.id, !open)}><span aria-hidden="true">{open ? '\u25be' : '\u25b8'}</span></button>
           : <span className="seq-toggle-gap" aria-hidden="true" />}
         <button type="button" className="seq-pick" data-testid="seq-pick" onClick={pick}>
+          {isTarget && <TargetDisc n={(treeOf(planDoc)?.targets.findIndex((x) => x.id === n.id) ?? 0) + 1} />}
           <span className="seq-line">{line}</span>
           {nodeChips(n).map((c) => <span key={c} className="seq-chip">{c}</span>)}
           {totals && totals.frames > 0 && <span className="seq-chip" data-testid="seq-totals">{t('seq.tree.totals', { count: totals.frames, ...hm(totals.seconds) })}</span>}
