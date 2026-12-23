@@ -363,6 +363,8 @@ impl Night {
         drop_unless(&self.focus, |f| f.phase == "running");
         drop_unless(&self.recentre, |r| r.phase == "running");
         drop_unless(&self.plan, |p| p.phase == "running");
+        // a plan run that is over (the run bar would still say Ended to the next browser test)
+        drop_unless(&self.exec, |e| !matches!(e.state, "done" | "ended" | "stopped" | "failed"));
     }
 }
 

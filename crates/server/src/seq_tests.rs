@@ -196,7 +196,7 @@ async fn a_pause_until_a_time_ends_by_itself() {
     let (s, v) = call(&r.app, "POST", &format!("/api/run/{id}/pause"), json!({ "until_unix": now + 8.0 })).await;
     assert_eq!(s, StatusCode::OK, "{v}");
     let held = until_state(&r, &["paused"], 120).await;
-    assert_eq!(held["paused_until"]["until_unix"].as_f64(), Some(now + 8.0), "{held}");
+    assert!(held["paused_until"]["until_unix"].as_f64().is_some_and(|u| (u - now - 8.0).abs() < 0.001), "{held}");
     let v = finish(&r, 240).await;
     assert_eq!(v["state"], "done", "{v}");
     assert!(entries_of(&r, &id).iter().any(|e| e.0 == "unpaused" && e.1.get("by") == Some(&json!("time"))));

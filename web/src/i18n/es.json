@@ -6423,7 +6423,6 @@
   "plan.run.ask.size_other": "Ejecuta {count} objetivos y {frames} tomas en total, tal como está el plan ahora.",
   "plan.run.ask.moves": "Mueve la montura: va a cada objetivo, lo centra cuando el objetivo lo pide y hace el volteo en el meridiano.",
   "plan.run.ask.cools": "Enfría la cámara a {target_c} grados, como dice el plan.",
-  "plan.run.ask.no_cooler": "No toca el enfriador: el plan no tiene temperatura objetivo.",
   "plan.run.ask.end_park": "Al final aparca la montura.",
   "plan.run.ask.end_home": "Al final envía la montura a su posición de origen.",
   "plan.run.ask.end_none": "Al final la montura se queda donde está.",

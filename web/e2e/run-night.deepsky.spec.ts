@@ -59,6 +59,8 @@ test.describe('a real run', () => {
   test.afterEach(async ({ page }) => {
     await page.request.post('/api/night/plan/stop', { data: {} })
     await expect.poll(async () => (await status(page)).filter_plan?.phase ?? 'none', { timeout: 30_000 }).not.toBe('running')
+    // an ended run stays on the box: the next spec must find it ready
+    await page.request.post('/api/debug/sim-reset', { data: {} })
     await clearPlans(page)
     await page.request.put('/api/box', { data: { mode: 'solar' } })
   })

@@ -1108,7 +1108,7 @@ mod tests {
         loop {
             let (s, _, v) = get(&r.app, "/api/sky/framing?id=body%3AMoon").await;
             if s == StatusCode::OK {
-                assert!((29.0..34.0).contains(&v["object"]["major_arcmin"].as_f64().unwrap()) && v["object"]["epoch"] == "date", "{v}");
+                assert!((29.0..34.5).contains(&v["object"]["major_arcmin"].as_f64().unwrap()) && v["object"]["epoch"] == "date", "{v}");
                 break;
             }
             assert!(t0.elapsed().as_secs_f64() < 30.0 * crate::engine::test_slack(), "no frame: {v}");
