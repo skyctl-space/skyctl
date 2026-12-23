@@ -26,10 +26,10 @@ export function Drawing({ spec, mode = 'line', devices, selected, label, classNa
   const shading = shapes.some((s) => s.k === 'rect' && s.shade)
   const shape = (s: Shape, i: number) => {
     const cls = selected && s.part === selected && /dwg-(l|edge|edged|leg)\b/.test(s.cls) ? `${s.cls} dwg-sel` : s.cls
-    if (s.k === 'rect') return <rect key={i} className={cls} x={s.x} y={s.y} width={s.w} height={s.h} rx={s.rx} fill={s.shade ? `url(#${s.shade === 'down' ? down : across})` : undefined} />
-    if (s.k === 'line') return <line key={i} className={cls} x1={s.x1} y1={s.y1} x2={s.x2} y2={s.y2} />
-    if (s.k === 'circle') return <circle key={i} className={cls} cx={s.cx} cy={s.cy} r={s.r} />
-    return <path key={i} className={cls} d={`M${s.points.map(([a, b]) => `${a} ${b}`).join(' L')}${s.close ? ' Z' : ''}`} />
+    if (s.k === 'rect') return <rect key={i} data-part={s.part} className={cls} x={s.x} y={s.y} width={s.w} height={s.h} rx={s.rx} fill={s.shade ? `url(#${s.shade === 'down' ? down : across})` : undefined} />
+    if (s.k === 'line') return <line key={i} data-part={s.part} className={cls} x1={s.x1} y1={s.y1} x2={s.x2} y2={s.y2} />
+    if (s.k === 'circle') return <circle key={i} data-part={s.part} className={cls} cx={s.cx} cy={s.cy} r={s.r} />
+    return <path key={i} data-part={s.part} className={cls} d={`M${s.points.map(([a, b]) => `${a} ${b}`).join(' L')}${s.close ? ' Z' : ''}`} />
   }
   const gradient = (id: string, x2: number, y2: number) => (
     <linearGradient id={id} x1="0" y1="0" x2={x2} y2={y2}>

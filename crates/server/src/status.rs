@@ -560,6 +560,9 @@ pub struct GuideCameraStatus {
     pub binning_modes: Vec<u32>,
     /// The guide optics (settings of this camera): the focal length of the guide scope, the pixel size (the driver's when it reports one), and the scale they give.
     pub focal_mm: Option<f64>,
+    /// The active setup guides off axis, so `focal_mm` is the telescope's (with its reducer), not the camera's own setting.
+    #[serde(default)]
+    pub focal_from_setup: bool,
     pub pixel_um: Option<f64>,
     pub scale_arcsec_px: Option<f64>,
     pub width: Option<u32>,

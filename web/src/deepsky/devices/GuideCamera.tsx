@@ -57,7 +57,7 @@ function Settings({ g, mainFocal }: { g: GuideCameraStatus; mainFocal: number | 
   const apply = () => {
     const body: Record<string, number> = {}
     const add = (k: string, v: string, was: number | null) => { if (v.trim() !== '' && Number(v) !== was) body[k] = Number(v) }
-    add('exposure_s', exp, g.exposure_s); add('gain', gain, g.gain); add('focal_mm', focal, g.focal_mm); add('pixel_um', pixel, g.pixel_um)
+    add('exposure_s', exp, g.exposure_s); add('gain', gain, g.gain); if (!g.focal_from_setup) add('focal_mm', focal, g.focal_mm); add('pixel_um', pixel, g.pixel_um)
     if (Object.keys(body).length === 0) { setTyped([]); return Promise.resolve() }
     return put(body)
   }
@@ -78,11 +78,17 @@ function Settings({ g, mainFocal }: { g: GuideCameraStatus; mainFocal: number | 
             {g.binning_modes.map((b) => <button key={b} type="button" role="radio" aria-checked={g.binning === b} disabled={busy} className={g.binning === b ? 'on' : ''} onClick={() => put({ binning: b })}>{t('deepsky.devices.guide_binning_n', { n: b })}</button>)}
           </div>
         )}
+        {g.focal_from_setup ? (
+          <p className="ds-guide-oag" data-testid="ds-guide-oag">
+            {g.focal_mm != null ? t('deepsky.devices.guide_oag_focal', { focal: Math.round(g.focal_mm) }) : t('deepsky.devices.guide_oag_no_focal')}
+          </p>
+        ) : (<>
         <label>{t('deepsky.devices.guide_focal')}
           <input type="number" inputMode="decimal" min={10} max={5000} step={1} value={focal} onChange={edit('focal_mm', setFocal)} />
         </label>
         <button type="button" className="quiet" disabled={busy || mainFocal == null} aria-describedby={mainFocal == null ? sameWhy : undefined} onClick={() => { setFocal(String(Math.round(mainFocal!))); touch('focal_mm') }}>{t('deepsky.devices.guide_same_scope')}</button>
         {mainFocal == null && <p id={sameWhy} className="gate-why hint-text" role="note">{t('deepsky.devices.guide_same_scope_why')}</p>}
+        </>)}
         <label>{t('deepsky.devices.guide_pixel')}
           <input type="number" inputMode="decimal" min={0.5} max={30} step={0.01} value={pixel} onChange={edit('pixel_um', setPixel)} />
         </label>

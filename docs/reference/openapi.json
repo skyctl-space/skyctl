@@ -2646,6 +2646,11 @@
             "format": "double",
             "type": "number"
           },
+          "focal_from_setup": {
+            "default": false,
+            "description": "The active setup guides off axis, so `focal_mm` is the telescope's (with its reducer), not the camera's own setting.",
+            "type": "boolean"
+          },
           "focal_mm": {
             "description": "The guide optics (settings of this camera): the focal length of the guide scope, the pixel size (the driver's when it reports one), and the scale they give.",
             "format": "double",

@@ -128,3 +128,21 @@ async fn the_guide_role_and_its_settings_are_remembered_across_a_restart() {
     assert!(cfg.contains("\"startup\": null") || cfg.contains("\"startup\":null"), "{cfg}");
     let _ = std::fs::remove_dir_all(&d);
 }
+
+/// With an off-axis guider the guide camera looks through the telescope: the setup's focal length with its reducer is the guide focal length.
+#[tokio::test]
+async fn an_off_axis_guider_guides_at_the_setups_focal_length() {
+    let d = dir("oag");
+    let (h, _jh) = engine_in(&d);
+    connect_guide(&h).await;
+    h.call(Command::GuideCameraSettings { exposure_s: None, gain: None, binning: None, focal_mm: Some(240.0), pixel_um: Some(3.75) }).await.unwrap();
+    let setup = |guiding: &str| Command::SaveSetup { name: "C11".into(), body: serde_json::json!({ "focal_length_mm": 2800.0, "focal_multiplier": 0.7, "guiding": guiding }) };
+    h.call(Command::SetOptics { focal_length_mm: Some(2800.0), focal_multiplier: 0.7, pixel_size_um: None, binning: 1 }).await.unwrap();
+    h.call(setup("oag")).await.unwrap();
+    until(&h, 20.0, "the setup's focal length", |s| s.guide_camera.as_ref().is_some_and(|g| g.focal_from_setup && g.focal_mm.is_some_and(|f| (f - 1960.0).abs() < 1e-6))).await;
+    assert!((h.status.borrow().guide_camera.as_ref().unwrap().scale_arcsec_px.unwrap() - 0.39).abs() < 0.01);
+    // back to a guide scope: the camera's own entry is what it was
+    h.call(setup("guide_scope")).await.unwrap();
+    until(&h, 20.0, "the guide scope again", |s| s.guide_camera.as_ref().is_some_and(|g| !g.focal_from_setup && g.focal_mm == Some(240.0))).await;
+    let _ = std::fs::remove_dir_all(&d);
+}

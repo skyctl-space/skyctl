@@ -310,6 +310,7 @@ impl Engine {
         let saved = next.save(&name, &body, &cur)?;
         next.persist(self.storage.config_file())?;
         self.cam.setups = next;
+        self.refresh_guide_status();
         self.event("optics_setup_saved", json!({ "name": saved.name }));
         Ok(json!({ "saved": saved, "active": self.cam.setups.active, "modified": self.cam.setups.modified(&cur) }))
     }
@@ -318,6 +319,7 @@ impl Engine {
         let gone = next.delete(&name)?;
         next.persist(self.storage.config_file())?;
         self.cam.setups = next;
+        self.refresh_guide_status();
         self.event("optics_setup_deleted", json!({ "name": gone.name }));
         Ok(json!({ "deleted": gone.name, "active": self.cam.setups.active }))
     }

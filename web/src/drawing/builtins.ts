@@ -69,3 +69,18 @@ export function builtin(type: BuiltinType, size: { length: number; diameter: num
     },
   }
 }
+
+export const GUIDING_KINDS = ['guide_scope', 'oag', 'none'] as const
+export type GuidingKind = (typeof GUIDING_KINDS)[number]
+export const isGuiding = (s: string | null | undefined): s is GuidingKind => (GUIDING_KINDS as readonly string[]).includes(s ?? '')
+
+/** The setup's Guiding answer drawn: an off-axis guider goes in the train before the filter wheel and there is no guide tube. */
+export function withGuiding(spec: Spec, kind: GuidingKind): Spec {
+  const train = (spec.train ?? ['rotator', 'filter_wheel', 'camera']).filter((k) => k !== 'oag')
+  if (kind === 'oag') {
+    const at = [train.indexOf('filter_wheel'), train.indexOf('camera'), train.length].find((i) => i >= 0)!
+    train.splice(at, 0, 'oag')
+  }
+  const guide_scope = spec.guiding?.guide_scope ?? BUILTINS.refractor.guiding?.guide_scope
+  return { ...spec, train, guiding: kind === 'guide_scope' ? { kind, guide_scope } : { kind } }
+}

@@ -18,6 +18,7 @@
       "focal_length_mm": "float",
       "focal_multiplier": "float",
       "focuser_position": "null",
+      "guiding": "null",
       "name": "string",
       "notes": "null",
       "pixel_size_um": "null",

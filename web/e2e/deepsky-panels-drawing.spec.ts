@@ -8,7 +8,7 @@ import { resetSimulators } from './reset'
 const put = (page: Page, url: string, data: unknown) => page.request.put(`/api${url}`, { data })
 const post = (page: Page, url: string, data: unknown = {}) => page.request.post(`/api${url}`, { data })
 const del = (page: Page, url: string) => page.request.delete(`/api${url}`)
-const setups = async (page: Page) => (await (await page.request.get('/api/optics/setups')).json()).setups as { name: string; drawing_type: string | null; drawing: unknown }[]
+const setups = async (page: Page) => (await (await page.request.get('/api/optics/setups')).json()).setups as { name: string; guiding: string | null; drawing_type: string | null; drawing: unknown }[]
 const NAMES = ['Askar V80 + reducer', 'C11 + 0.7x reducer', 'SkyMax 150 Mak', '200P Newtonian', 'RedCat 71']
 const redcat = fs.readFileSync(path.resolve('..', 'crates', 'server', 'tests', 'fixtures', 'drawing', 'redcat71-gen1.json'), 'utf8')
 
@@ -137,6 +137,46 @@ test('a drawing of one\'s own: picture and line, hostile text is refused, strict
   }
   await d.getByRole('button', { name: 'Save', exact: true }).click()
   await expect.poll(async () => { const s = (await setups(page)).find((x) => x.name === 'RedCat 71'); return [s?.drawing_type, s?.drawing] }).toEqual(['sct', null])
+})
+
+test('the Guiding answer is drawn, saved, and an off-axis guider guides at the setup\'s focal length', async ({ page }) => {
+  expect((await save(page, 'C11 + 0.7x reducer', 280, 2800, { focal_multiplier: 0.7 })).ok()).toBe(true)
+  let d = await edit(page, 'C11 + 0.7x reducer')
+  const guiding = d.getByRole('group', { name: 'Guiding', exact: true })
+  const guideShapes = d.getByTestId('setup-drawing-preview').locator('[data-part="guide"]')
+  await expect(guiding.getByRole('button', { name: 'Guide scope' })).toHaveAttribute('aria-pressed', 'true')
+  const scope = await guideShapes.count()
+  await guiding.getByRole('button', { name: 'None' }).click()
+  await expect(guideShapes).toHaveCount(0)
+  await guiding.getByRole('button', { name: 'Off-axis guider' }).click()
+  await expect(d).toContainText('no guide optics to enter')
+  await expect.poll(() => guideShapes.count()).toBeGreaterThan(0)
+  expect(await guideShapes.count()).not.toBe(scope)
+  await shot(page, 'night-oag-form')
+  await put(page, '/ui', { key: 'ui.theme', value: 'red' })
+  await page.reload()
+  d = await edit(page, 'C11 + 0.7x reducer')
+  await d.getByRole('group', { name: 'Guiding', exact: true }).getByRole('button', { name: 'Off-axis guider' }).click()
+  await shot(page, 'red-oag-form')
+  await put(page, '/ui', { key: 'ui.theme', value: 'night' })
+  await d.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect.poll(async () => (await setups(page)).find((s) => s.name === 'C11 + 0.7x reducer')?.guiding).toBe('oag')
+
+  // the guide camera then guides at 2800 x 0.7 mm: nothing to enter
+  expect((await post(page, `/optics/setups/${encodeURIComponent('C11 + 0.7x reducer')}/apply`)).ok()).toBe(true)
+  expect((await post(page, '/guide-camera/connect', { driver: 'simulator-guide', id: 'simg0' })).ok()).toBe(true)
+  await page.goto('/')
+  await page.goto('/#/equipment')
+  await page.getByTestId('eq-row-guide_camera').click()
+  await expect(page.getByTestId('ds-guide-oag')).toContainText('1960 mm')
+  await expect(page.getByLabel('Focal length of the guide scope (mm)')).toHaveCount(0)
+  await shot(page, 'night-oag-inspector')
+  await put(page, '/ui', { key: 'ui.theme', value: 'red' })
+  await page.reload()
+  await page.getByTestId('eq-row-guide_camera').click()
+  await expect(page.getByTestId('ds-guide-oag')).toBeVisible()
+  await shot(page, 'red-oag-inspector')
+  await post(page, '/guide-camera/disconnect')
 })
 
 test('the solar screen\'s form has no drawing', async ({ page }) => {

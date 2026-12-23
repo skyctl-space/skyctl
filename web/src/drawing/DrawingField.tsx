@@ -2,7 +2,7 @@
 // of its tube, and the preview as Equipment will draw it.
 import { t } from '../i18n'
 import { Drawing } from './Drawing'
-import { builtin, BUILTIN_TYPES, BuiltinType, tubeSize } from './builtins'
+import { builtin, BUILTIN_TYPES, BuiltinType, GUIDING_KINDS, GuidingKind, tubeSize, withGuiding } from './builtins'
 import type { Mode } from './layout'
 import type { Devices, Spec } from './schema'
 
@@ -14,12 +14,29 @@ export interface DrawingChoice {
   length: string
   diameter: string
   mode: Mode
+  /** the setup's Guiding answer: the drawing follows it, the person's own drawing too */
+  guiding: GuidingKind
 }
 
 const label = (k: BuiltinType) => ({ refractor: t('drawingform.refractor'), sct: t('drawingform.sct'), maksutov: t('drawingform.maksutov'), newtonian: t('drawingform.newtonian') })[k]
 const hint = (k: BuiltinType) => ({ refractor: t('drawingform.refractor_hint'), sct: t('drawingform.sct_hint'), maksutov: t('drawingform.maksutov_hint'), newtonian: t('drawingform.newtonian_hint') })[k]
 const number = (s: string): number | null => (s.trim() === '' || !Number.isFinite(Number(s)) ? null : Number(s))
 export const sizeError = (s: string, min: number, max: number): boolean => s.trim() !== '' && !(Number(s) >= min && Number(s) <= max)
+
+const guidingLabel = (k: GuidingKind) => ({ guide_scope: t('drawingform.guide_scope'), oag: t('drawingform.oag'), none: t('drawingform.no_guiding') })[k]
+
+/** "Guiding: Guide scope / Off-axis guider / None", with what the choice draws and, for an off-axis guider, the focal length it guides at. */
+export function GuidingChoice({ value, onChange }: { value: DrawingChoice; onChange: (v: DrawingChoice) => void }) {
+  return (
+    <div className="field" role="group" aria-labelledby="setup-guiding">
+      <span id="setup-guiding">{t('drawingform.guiding')}</span>
+      <span className="seg dwg-guiding">
+        {GUIDING_KINDS.map((k) => <button key={k} type="button" className={value.guiding === k ? 'on' : ''} aria-pressed={value.guiding === k} onClick={() => onChange({ ...value, guiding: k })}>{guidingLabel(k)}</button>)}
+      </span>
+      <div className="hint-text">{value.guiding === 'oag' ? t('drawingform.oag_why') : value.guiding === 'none' ? t('drawingform.no_guiding_why') : t('drawingform.guide_scope_why')}</div>
+    </div>
+  )
+}
 
 /** The tiles and the size fold. */
 export function DrawingTiles({ value, onChange, own, guess, aperture, focal }: { value: DrawingChoice; onChange: (v: DrawingChoice) => void; own: Spec | null; guess: BuiltinType; aperture: number | null; focal: number | null }) {
@@ -28,7 +45,7 @@ export function DrawingTiles({ value, onChange, own, guess, aperture, focal }: {
   const typed = value.length.trim() !== '' || value.diameter.trim() !== ''
   const tile = (k: BuiltinType | 'own', spec: Spec, name: string, sub: string) => (
     <button key={k} type="button" className="dwg-tile" aria-pressed={value.type === k} onClick={() => onChange({ ...value, type: k, chosen: true })}>
-      <span><Drawing spec={spec} mode={k === 'own' ? value.mode : 'line'} /></span>
+      <span><Drawing spec={withGuiding(spec, value.guiding)} mode={k === 'own' ? value.mode : 'line'} /></span>
       <b>{name}</b>
       <small>{sub}</small>
     </button>
@@ -62,14 +79,14 @@ export function DrawingTiles({ value, onChange, own, guess, aperture, focal }: {
 /** "Preview, as Equipment will draw it", with the numbers the drawing comes from. */
 export function DrawingPreview({ value, onChange, own, guess, aperture, focal, devices, effective, facts }: { value: DrawingChoice; onChange: (v: DrawingChoice) => void; own: Spec | null; guess: BuiltinType; aperture: number | null; focal: number | null; devices?: Devices; effective: number | null; facts: string }) {
   const type = value.type === 'own' ? guess : value.type
-  const spec = value.type === 'own' && own ? own : builtin(type, tubeSize(type, aperture, focal, { length_mm: number(value.length), diameter_mm: number(value.diameter) }))
+  const spec = withGuiding(value.type === 'own' && own ? own : builtin(type, tubeSize(type, aperture, focal, { length_mm: number(value.length), diameter_mm: number(value.diameter) })), value.guiding)
   return (
     <div className="dwg-preview">
       <div className="dwg-preview-head">
         <span className="hint-text">{t('drawingform.preview')}</span>
         {value.type === 'own' && own?.schema === 'skyctl.drawing/2' && (
           <span className="seg" role="group" aria-label={t('drawingform.style')}>
-            {(['picture', 'line'] as const).map((m) => <button key={m} type="button" className="small" aria-pressed={value.mode === m} onClick={() => onChange({ ...value, mode: m })}>{m === 'picture' ? t('drawingform.picture') : t('drawingform.line')}</button>)}
+            {(['picture', 'line'] as const).map((m) => <button key={m} type="button" className={value.mode === m ? 'small on' : 'small'} aria-pressed={value.mode === m} onClick={() => onChange({ ...value, mode: m })}>{m === 'picture' ? t('drawingform.picture') : t('drawingform.line')}</button>)}
           </span>
         )}
       </div>
