@@ -10,6 +10,9 @@ pub fn failure_text(f: CalFailure, moon: bool, noun: String) -> String {
     match f {
         CalFailure::Residual { moved_px, back_px, percent, limit_percent, attempts, no_retry, moved, recovered, drift_px_s, scatter_px } => {
             let px = |v: Option<f64>| v.map_or("?".to_string(), |v| format!("{v:.0}"));
+            if let Some((key, out, back)) = short_axis(moved, recovered) {
+                return crate::msg::keyed(key, &[noun, ("moved", format!("{out:.0}")), ("back", format!("{back:.0}")), ("percent", format!("{:.0}", back / out * 100.0)), ("tries", attempts.to_string())])
+            }
             if let Some(CalNoRetry::SteadyMove { scatter_px: steady, .. }) = no_retry {
                 let scatter = format!("{:.1}", scatter_px.unwrap_or(steady));
                 let (moved, back, percent, limit, tries) = (format!("{moved_px:.0}"), format!("{back_px:.0}"), format!("{percent:.0}"), format!("{limit_percent:.0}"), attempts.to_string());
@@ -26,6 +29,26 @@ pub fn failure_text(f: CalFailure, moon: bool, noun: String) -> String {
             crate::msg::keyed(key, &[noun, ("moved", format!("{moved_px:.1}")), ("axis", axis.to_string()), ("tries", attempts.to_string())])
         }
     }
+}
+
+/// Below this share of its way out an axis came back short; from [`CAME_BACK`] on it came back.
+const SHORT: f64 = 0.6;
+const CAME_BACK: f64 = 0.7;
+
+/// The likely cause, from how much of its way out each axis came back (axis 0 is RA, 1 is Dec): play in the gears loses the start of the move
+/// that reverses, so it shows on one axis. The message's key with the pixels out and back of the axis it is about (the worse one when both are
+/// short). `None` when the recovery does not say (the drift or unsteady texts stand).
+fn short_axis(moved: [f64; 2], recovered: [Option<f64>; 2]) -> Option<(&'static str, f64, f64)> {
+    let [Some(ra), Some(dec)] = recovered else { return None };
+    if !(moved[0] > 0.0 && moved[1] > 0.0) { return None; }
+    let f_ra = ra / moved[0];
+    let f_dec = dec / moved[1];
+    if f_dec < SHORT && f_ra >= CAME_BACK { Some(("error.calibration_failed_dec_backlash", moved[1], dec)) }
+    else if f_ra < SHORT && f_dec >= CAME_BACK { Some(("error.calibration_failed_ra_play", moved[0], ra)) }
+    else if f_ra < SHORT && f_dec < SHORT {
+        let (m, r) = if f_ra < f_dec { (moved[0], ra) } else { (moved[1], dec) };
+        Some(("error.calibration_failed_both_short", m, r))
+    } else { None }
 }
 
 /// The text of a calibration ended at once because what it measured cannot be true (the tracker followed something else).
@@ -71,6 +94,20 @@ mod tests {
         assert!(failure_text(residual(None, Some(3.0)), false, "@sun".into()).contains("steadier air or light"));
         let small = CalFailure::TooLittle { axis: 2, moved_px: 1.5, attempts: 3, cut: false, no_retry: None };
         assert!(failure_text(small, false, "@sun".into()).contains("moved only 1.5 px on axis 2"));
+    }
+
+    #[test]
+    fn an_axis_that_came_back_short_is_named_with_what_to_do() {
+        let case = |moved: [f64; 2], back: [f64; 2]| failure_text(CalFailure::Residual { moved_px: 36.0, back_px: 21.0, percent: 58.0, limit_percent: 50.0, attempts: 2, no_retry: None, moved, recovered: [Some(back[0]), Some(back[1])], drift_px_s: Some(0.4), scatter_px: None }, false, "@sun".into());
+        // 2026-12-23: Dec came back 15 of 36 px, RA came back
+        let t = case([40.0, 36.0], [39.0, 15.0]);
+        assert!(t.contains("15 of 36 px") && t.contains("42 percent") && t.contains("backlash") && t.contains("balance"), "{t}");
+        let t = case([40.0, 36.0], [12.0, 35.0]);
+        assert!(t.contains("RA axis") && t.contains("12 of 40 px") && t.contains("clutch"), "{t}");
+        let t = case([40.0, 36.0], [10.0, 15.0]);
+        assert!(t.contains("Both axes") && t.contains("10 of 40 px") && t.contains("loose"), "{t}");
+        // both came back: the recovery does not say, the older text stands
+        assert!(case([40.0, 36.0], [38.0, 35.0]).contains("steadier air or light"));
     }
 
     #[test]
