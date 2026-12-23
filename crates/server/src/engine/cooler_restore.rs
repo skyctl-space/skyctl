@@ -8,7 +8,8 @@
 //! switch sends (no ramp), only if the service stopped less than 15 minutes ago on the same boot of the computer. The boot id is what tells a restart of
 //! the service (a package install, a manual restart) from a power-off or a reboot, which is a clean slate: the sensor is warm, the person is not at the
 //! camera, and nothing is switched on by itself. A crash leaves no stop record, so nothing is restored then either. A record that is not used is dropped,
-//! so a later restart never acts on an old one.
+//! so a later restart never acts on an old one. Every restore that is not done says why (the event `cooler_restore_skipped`, with `reason`), and the stop
+//! says that a cooler was kept (`cooler_stop_recorded`), so a cooler found off after an upgrade can be explained from the events alone.
 //!
 //! QHY is left out: its library may start a cooler by itself and the app writes no cooler parameter until the person switches it on (ADR 0055).
 use super::*;
@@ -25,9 +26,17 @@ pub(super) fn boot_id() -> String {
 
 /// Whether the stop record says "the service stopped a moment ago on this boot".
 pub(super) fn is_service_restart(stopped: Option<&Value>, now_unix: u64, boot: &str) -> bool {
-    let Some(v) = stopped else { return false };
-    let Some(at) = v.get("at").and_then(|a| a.as_u64()) else { return false };
-    at <= now_unix && now_unix - at <= WINDOW_S && v.get("boot").and_then(|b| b.as_str()) == Some(boot)
+    not_a_restart(stopped, now_unix, boot).is_none()
+}
+
+/// Why the stop record does not say "the service stopped a moment ago on this boot" (`None` when it does): the reason the skip event names.
+pub(super) fn not_a_restart(stopped: Option<&Value>, now_unix: u64, boot: &str) -> Option<&'static str> {
+    let Some(v) = stopped else { return Some("no_stop_record") }; // a crash, a kill at the end of TimeoutStopSec, or a record an earlier open used
+    let Some(at) = v.get("at").and_then(|a| a.as_u64()) else { return Some("no_stop_record") };
+    if v.get("boot").and_then(|b| b.as_str()) != Some(boot) { return Some("another_boot"); }
+    if at > now_unix { return Some("stop_record_from_the_future"); }
+    if now_unix - at > WINDOW_S { return Some("stopped_too_long_ago"); }
+    None
 }
 
 impl Engine {
@@ -46,26 +55,60 @@ impl Engine {
 
     /// The engine is shutting down: says when and on which boot, for the next start.
     pub(super) fn mark_service_stopped(&mut self) {
-        let _ = crate::config::set(self.storage.config_file(), STOPPED, json!({ "at": unix_now(), "boot": boot_id() }));
+        let at = unix_now();
+        let _ = crate::config::set(self.storage.config_file(), STOPPED, json!({ "at": at, "boot": boot_id() }));
+        // said only when a cooler is kept: the next start's event can then be read against it (a stop with no such line was not a clean one)
+        let saved: Vec<String> = crate::config::read(self.storage.config_file()).get(SAVED).and_then(|v| v.as_object()).map(|m| m.keys().cloned().collect()).unwrap_or_default();
+        if !saved.is_empty() {
+            log::info!("the service stops with a cooler kept for {saved:?}: it is put back if the camera opens within 15 minutes on this boot");
+            self.event("cooler_stop_recorded", json!({ "at": at, "saved": saved }));
+        }
+    }
+
+    /// A restore that is not done, with the reason, in the log and the events (the box of 2026-12-22 lost its cooler on an upgrade with nothing said).
+    /// Said only when a cooler was kept for some camera: a box that never had one on says nothing.
+    fn cooler_restore_skipped(&self, key: &str, reason: &str, extra: Value) {
+        log::info!("cooler of {key}: not switched back on after the start ({reason}, {extra})");
+        let mut d = json!({ "camera": key, "reason": reason });
+        if let (Some(o), Some(x)) = (d.as_object_mut(), extra.as_object()) { o.extend(x.clone()); }
+        self.event("cooler_restore_skipped", d);
     }
 
     /// A cooled camera has just opened (status and cooler read): puts the cooler back if this is the first open after a restart of the service.
     pub(super) fn restore_cooler_after_restart(&mut self) {
         let Some(cam) = self.out.status.camera.as_ref() else { return };
-        if !cam.cooler.available { return; } // no cooler: nothing to restore, and the stop record waits for a camera that has one
-        let (key, driver, already_on) = (format!("{}/{}", cam.driver, cam.id), cam.driver.clone(), cam.cooler.on);
+        let (key, driver, available, already_on) = (format!("{}/{}", cam.driver, cam.id), cam.driver.clone(), cam.cooler.available, cam.cooler.on);
         let cfg = crate::config::read(self.storage.config_file());
         let stopped = cfg.get(STOPPED).cloned();
+        let kept: Vec<String> = cfg.get(SAVED).and_then(|v| v.as_object()).map(|m| m.keys().cloned().collect()).unwrap_or_default();
+        if !available {
+            // no cooler: nothing to restore, and the stop record waits for a camera that has one (said when a cooler is kept for another camera and the
+            // record is still there: the camera that opened may not be the one that was cooled)
+            if stopped.is_some() && !kept.is_empty() { self.cooler_restore_skipped(&key, "camera_has_no_cooler", json!({ "kept_for": kept })); }
+            return;
+        }
         if stopped.is_some() { let _ = crate::config::update(self.storage.config_file(), |m| { m.remove(STOPPED); }); } // used once
-        let Some(saved) = cfg.get(SAVED).and_then(|v| v.get(&key)).cloned() else { return };
-        if already_on { return; } // the camera kept it on itself: nothing to do, the record stays true
+        let Some(saved) = cfg.get(SAVED).and_then(|v| v.get(&key)).cloned() else {
+            // a cooler kept for another camera (another id after a re-plug, say) is left for that camera; nothing is switched on here
+            if !kept.is_empty() { self.cooler_restore_skipped(&key, "nothing_kept_for_this_camera", json!({ "kept_for": kept, "stop_record": stopped.is_some() })); }
+            return;
+        };
+        if already_on { // the camera kept it on itself: nothing to do, the record stays true
+            if stopped.is_some() { self.cooler_restore_skipped(&key, "already_on", json!({})); }
+            return;
+        }
         let forget = |e: &Engine| { let _ = crate::config::update(e.storage.config_file(), |m| { if let Some(s) = m.get_mut(SAVED).and_then(|v| v.as_object_mut()) { s.remove(&key); } }); };
         if driver == "qhy" {
             log::info!("cooler of {key}: not restored, a QHY cooler is only ever switched on by the person (ADR 0055)");
+            self.cooler_restore_skipped(&key, "qhy", json!({}));
             return forget(self);
         }
-        if !is_service_restart(stopped.as_ref(), unix_now(), &boot_id()) {
-            return forget(self); // a power-off, a reboot, a crash or a camera that came back late: the cooler stays off until the person switches it on
+        let now = unix_now();
+        if let Some(reason) = not_a_restart(stopped.as_ref(), now, &boot_id()) {
+            // a power-off, a reboot, a crash or a camera that came back late: the cooler stays off until the person switches it on
+            let at = stopped.as_ref().and_then(|v| v.get("at")).and_then(|a| a.as_u64());
+            self.cooler_restore_skipped(&key, reason, json!({ "stopped_s_ago": at.map(|a| now as i64 - a as i64) }));
+            return forget(self);
         }
         let target = saved.get("target_c").and_then(|t| t.as_f64());
         let req = skyctl_core::CoolerRequest { on: Some(true), target_c: target, fan: None, heater: None };

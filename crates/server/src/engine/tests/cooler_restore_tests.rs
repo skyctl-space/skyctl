@@ -76,20 +76,83 @@ async fn a_cooler_the_person_switched_off_stays_off_after_a_restart() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+fn skipped(h: &Handle) -> Vec<Value> {
+    h.journal.since(0, 1000).events.into_iter().filter(|e| e["event"] == "cooler_restore_skipped").map(|e| e["detail"].clone()).collect()
+}
+
 #[tokio::test]
-async fn a_stop_record_older_than_the_window_or_from_another_boot_restores_nothing() {
-    for (name, stopped) in [("stale", json!({ "at": unix_now() - 901, "boot": cooler_restore::boot_id() })), ("reboot", json!({ "at": unix_now(), "boot": "another-boot" }))] {
+async fn a_stop_record_older_than_the_window_or_from_another_boot_restores_nothing_and_says_why() {
+    for (name, stopped, reason) in [
+        ("stale", Some(json!({ "at": unix_now() - 901, "boot": cooler_restore::boot_id() })), "stopped_too_long_ago"),
+        ("reboot", Some(json!({ "at": unix_now(), "boot": "another-boot" })), "another_boot"),
+        ("crash", None, "no_stop_record"), // a crash, or systemd's kill at the end of TimeoutStopSec: the engine's shutdown never ran
+    ] {
         let dir = dir_for(name);
         let (h, jh) = start(&dir);
         open_cooled(&h).await;
         switch(&h, true, Some(-5.0)).await;
         stop(h, jh);
-        crate::config::set(&dir.join("cfg.json"), "cooler_stopped", stopped).unwrap();
+        match stopped {
+            Some(v) => crate::config::set(&dir.join("cfg.json"), "cooler_stopped", v).unwrap(),
+            None => { crate::config::update(&dir.join("cfg.json"), |m| { m.remove("cooler_stopped"); }).unwrap(); }
+        }
         let (h, _jh) = start(&dir);
         open_cooled(&h).await;
         assert!(!cooler(&h).0, "{name}: the sensor stays as the power cycle left it");
+        let s = skipped(&h);
+        assert_eq!(s.len(), 1, "{name}: one event says why ({s:?})");
+        assert_eq!(s[0]["reason"], reason, "{name}");
+        assert_eq!(s[0]["camera"], "simulator/sim_cooled", "{name}");
         let _ = std::fs::remove_dir_all(&dir);
     }
+}
+
+/// The box of 2026-12-22: a cooler on, the service restarted by a package install, the cooler off afterwards and nothing in the events. A clean stop
+/// says that it kept the cooler, and a start that puts nothing back says why; a restart that puts it back says nothing of a skip.
+#[tokio::test]
+async fn a_clean_stop_says_it_kept_the_cooler_and_a_camera_that_is_not_the_cooled_one_is_named() {
+    let dir = dir_for("named");
+    let (h, jh) = start(&dir);
+    open_cooled(&h).await;
+    switch(&h, true, Some(-5.0)).await;
+    stop(h, jh);
+    // the stop record is on file (the engine's shutdown ran); the event line is written by the log's own thread, so it is waited for
+    assert!(crate::config::read(&dir.join("cfg.json")).get("cooler_stopped").is_some());
+    let t0 = Instant::now();
+    let recorded = loop {
+        let n = events_on_disk(&dir, "cooler_stop_recorded");
+        if !n.is_empty() || t0.elapsed() > Duration::from_secs_f64(5.0 * test_slack()) { break n; }
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    assert_eq!(recorded.len(), 1, "the clean stop is in the events");
+    assert_eq!(recorded[0]["detail"]["saved"], json!(["simulator/sim_cooled"]));
+    // the next start opens a camera with no cooler first: the record waits, and the event names the camera that was cooled
+    let (h, _jh) = start(&dir);
+    h.call(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await.unwrap();
+    let s = skipped(&h);
+    assert_eq!(s.len(), 1, "{s:?}");
+    assert_eq!(s[0]["reason"], "camera_has_no_cooler");
+    assert_eq!(s[0]["kept_for"], json!(["simulator/sim_cooled"]));
+    // then the cooled camera, still within the window: put back, and no skip
+    open_cooled(&h).await;
+    until(&h, 10.0, "the cooler is on again", |s| s.camera.as_ref().is_some_and(|c| c.cooler.on)).await;
+    assert_eq!(skipped(&h).len(), 1, "nothing more is skipped");
+    assert_eq!(h.journal.since(0, 1000).events.iter().filter(|e| e["event"] == "cooler_restored").count(), 1);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+fn events_on_disk(dir: &std::path::Path, name: &str) -> Vec<Value> {
+    fn find(d: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
+            let p = e.path();
+            if p.is_dir() { find(&p, out) } else if p.file_name().is_some_and(|n| n == "events.jsonl") { out.push(p) }
+        }
+    }
+    let mut files = vec![];
+    find(dir, &mut files);
+    files.iter().filter_map(|f| std::fs::read_to_string(f).ok())
+        .flat_map(|t| t.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()).collect::<Vec<_>>())
+        .filter(|v| v["event"] == name).collect()
 }
 
 #[tokio::test]
