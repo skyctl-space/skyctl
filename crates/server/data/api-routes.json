@@ -1041,7 +1041,7 @@
   "path": "/api/events",
   "tag": "read",
   "summary": "The event journal: events after `since` (a seq), with a gap marker and the server epoch",
-  "description": "The event journal (ADR 0054). `since` (a seq, default 0), `limit` (default 200, at most 2000) and `epoch` (the opaque epoch you last saw: when it is not this run of the server the answer is still 200, with a gap whose reason is `epoch_changed`, and starts at the first event). Returns `box_id`, `epoch`, `head`, `more`, `events` (oldest first, each with `seq`, `severity`) and `gap` (null, or `reason` aged_out when the in-memory ring no longer holds events: they are in events.jsonl). Only a gap means events were missed: never infer it from a jump in seq."
+  "description": "The event journal (ADR 0054). `since` (a seq, default 0), `limit` (default 200, at most 2000) and `epoch` (the opaque epoch you last saw: when it is not this run of the server the answer is still 200, with a gap whose reason is `epoch_changed`, and starts at the first event). Returns `box_id`, `epoch`, `head`, `more`, `events` (oldest first, each with `seq`, `severity`) and `gap` (null, or `reason` aged_out when the in-memory ring no longer holds events: they are in events.jsonl). Only a gap means events were missed: never infer it from a jump in seq. An event worth telling also has `story: {key, params, text, lane, chapter, needs_you}` (the Logs screen's sentence; `chapter` setup, night or morning); detail-only events have none."
  },
  {
   "method": "GET",

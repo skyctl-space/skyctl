@@ -121,6 +121,7 @@ mod recentre;
 mod recommend;
 mod recommend_api;
 mod stopwatch;
+mod story;
 #[cfg(test)]
 mod padlease_tests;
 mod stack_api;
