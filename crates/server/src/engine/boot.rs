@@ -205,6 +205,7 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
             pointing_read_ms: None,
             poll_failures: 0,
             pending: None,
+            connecting: None,
             link_was_lost: false,
             sync_ha_ref: None,
             position_synced_at: None,

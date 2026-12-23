@@ -175,6 +175,7 @@ impl Engine {
             self.retry_calibration();
             self.step_stopping();
             self.auto_connect_tick();
+            self.step_mount_connect(); // a mount opened on its own thread is adopted here
             self.step_sync_readback(); // the read-back is the first thing the mount is asked after a sync, before any poll
             self.poll_mount();
             self.poll_focuser();
@@ -276,6 +277,13 @@ impl Engine {
         }
         self.publish();
         crate::journal::set_current_request(None);
+        // a mount being opened on its own thread keeps the answer of the request that asked for it until it is adopted (`step_mount_connect`)
+        if res.is_ok() {
+            if let Some(c) = self.mnt.connecting.as_mut().filter(|c| c.origin == Some(seq) && c.reply.is_none()) {
+                c.reply = Some(r.reply);
+                return;
+            }
+        }
         // a sync keeps its answer until the mount's read-back is due (`step_sync_readback`), without holding the engine: only the request that made it
         if res.is_ok() {
             if let Some(p) = self.mnt.sync_readback.as_mut().filter(|p| p.origin == Some(seq) && p.reply.is_none()) {
@@ -898,7 +906,7 @@ impl Engine {
             match rx.try_recv() {
                 Ok(Ok(m)) => {
                     self.mnt.pending = None;
-                    if !self.mnt.mount.connected() && self.cam.startup.mount.is_some() {
+                    if !self.mnt.mount.connected() && self.cam.startup.mount.is_some() && self.mnt.connecting.is_none() {
                         self.adopt_mount(m);
                         log::info!("reconnected mount over Bluetooth ({})", self.connected_summary());
                         self.event("mount_reconnected", json!({ "driver": "bluetooth" }));
@@ -912,7 +920,7 @@ impl Engine {
                 Err(TryRecvError::Disconnected) => self.mnt.pending = None,
             }
         }
-        if !self.mnt.mount.connected() && self.mnt.pending.is_none() {
+        if !self.mnt.mount.connected() && self.mnt.pending.is_none() && self.mnt.connecting.is_none() {
             if let Some((driver, device)) = self.cam.startup.mount.clone() {
                 if device.as_deref().is_some_and(|d| d.starts_with(skyctl_mount::BLE_PREFIX)) {
                     // Bluetooth may take many seconds (the mount might not be advertising): never on the engine thread.

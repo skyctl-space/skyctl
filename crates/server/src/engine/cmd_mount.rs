@@ -548,14 +548,69 @@ impl Engine {
         Ok(json!({}))
     }
     pub(super) fn cmd_connect_mount(&mut self, driver: String, device: Option<String>) -> Reply {
+        if self.mnt.connecting.is_some() {
+            return Err(crate::msg::keyed("error.a_mount_connection_is_already_being", &[]));
+        }
+        // a real mount is opened on a thread of its own (`step_mount_connect` finishes it and answers): the engine keeps turning meanwhile
+        if let Some(open) = self.mount_opener(&driver, device.as_deref()) {
+            self.disconnect_mount();
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::Builder::new().name("mount-connect".into()).spawn(move || { let _ = tx.send(open()); }).map_err(|e| e.to_string())?;
+            self.mnt.connecting = Some(MountConnecting { rx, driver, device, origin: self.mnt.dispatching, reply: None, request_id: crate::journal::current_request() });
+            return Ok(json!({}));
+        }
         self.connect_mount(&driver, device.as_deref())?;
+        self.remember_connected_mount(driver, device);
+        Ok(json!({}))
+    }
+    fn remember_connected_mount(&mut self, driver: String, device: Option<String>) {
         if driver != "simulator" {
             self.cam.startup.mount = Some((driver, device));
             self.save_startup();
         }
-        Ok(json!({}))
+    }
+    /// Finishes a connection `cmd_connect_mount` started on its own thread, once that thread has answered: the mount is adopted on the engine
+    /// thread (all its calls from here on are the engine's), the startup choice is saved and the held reply is sent.
+    pub(super) fn step_mount_connect(&mut self) {
+        let Some(c) = &self.mnt.connecting else { return };
+        let got = match c.rx.try_recv() {
+            Ok(r) => r,
+            Err(TryRecvError::Empty) => return,
+            Err(TryRecvError::Disconnected) => Err(crate::msg::keyed("error.the_mount_connection_ended_without_an", &[])),
+        };
+        let Some(c) = self.mnt.connecting.take() else { return };
+        crate::journal::set_current_request(c.request_id.clone());
+        let res = got.map(|m| {
+            self.disconnect_mount();
+            self.adopt_mount(m);
+            self.remember_connected_mount(c.driver, c.device);
+            json!({})
+        });
+        if res.is_ok() { self.out.status.error = None; }
+        self.check_link();
+        self.publish();
+        crate::journal::set_current_request(None);
+        if let Some(reply) = c.reply { let _ = reply.send(res); }
+    }
+    /// How a mount is opened off the engine thread, or `None` for one that opens at once on it (the simulator, the tests' mock mounts).
+    fn mount_opener(&self, driver: &str, device: Option<&str>) -> Option<Box<dyn FnOnce() -> Result<Box<dyn Mount>, String> + Send>> {
+        #[cfg(test)]
+        {
+            if let Some((m, delay)) = crate::stopwatch::test_support::take_slow(driver) {
+                return Some(Box::new(move || { std::thread::sleep(delay); Ok(m) }));
+            }
+            if crate::stopwatch::test_support::is_put(driver) { return None; }
+        }
+        if driver == "simulator" { return None; }
+        let opts = skyctl_mount::ConnectOptions { ble_token: crate::config::read(self.storage.config_file()).get("zwo_ble_token").and_then(|v| v.as_str()).map(String::from) };
+        let (sky, driver, device) = (self.cam.sky.clone(), driver.to_string(), device.map(String::from));
+        Some(Box::new(move || skyctl_mount::connect_with(&driver, device.as_deref(), &sky, &opts).map_err(|e| e.to_string())))
     }
     pub(super) fn cmd_disconnect_mount(&mut self) -> Reply {
+        // a connection still being opened is given up: its mount is closed when its thread finds nobody waiting
+        if let Some(c) = self.mnt.connecting.take() {
+            if let Some(reply) = c.reply { let _ = reply.send(Err(crate::msg::keyed("error.the_mount_connection_was_given_up", &[]))); }
+        }
         self.disconnect_mount();
         self.cam.startup.mount = None;
         self.save_startup();
