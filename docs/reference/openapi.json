@@ -8304,6 +8304,39 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/camera/cooler/history": {
+      "get": {
+        "description": "`{on, on_since_unix_ms, samples: [{t, temp_c, power_pct, target_c}]}`, oldest first: one sample a minute since the cooler was switched on, at most the last 8 hours, taken from the status (the camera is not asked for anything). `t` is Unix ms (UTC). After the cooler is switched off or the camera closes the samples are kept and `on` is false once the status says so; another camera, or switching the cooler on again, starts a new history. In memory only; empty after a restart of the server.",
+        "operationId": "get_api_camera_cooler_history",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Cooler: the history.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
     "/api/camera/expose": {
       "post": {
         "description": "One picture at the current exposure, gain and binning: shown on the live view and kept as the picture a plate solve uses; not saved to disk (use `/api/capture/single` for a file). Needs `PUT /api/camera/manual-exposure` first; refused while a recording runs. The camera stops exposing afterwards.",
