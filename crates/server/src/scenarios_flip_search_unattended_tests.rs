@@ -505,6 +505,19 @@ async fn the_automatic_flip_slews_while_frames_are_still_being_written() {
     h.call(Command::CaptureStop).await.unwrap();
 }
 
+/// A calibration that takes over from a guider in the middle of a move (the post-flip one) stops that move first: left running, the picture moves
+/// under the calibrator's still window, is taken for drift and the axes come out skewed, the calibration fails and the recording stays paused.
+#[tokio::test]
+async fn a_calibration_that_takes_over_stops_the_guide_move_first() {
+    let r = start().await;
+    r.up().await;
+    let since = r.h.journal.head();
+    r.h.call(Command::TestCalibrateOverPulse).await.unwrap();
+    let done = r.event(120.0, "calibration_done", since).await["detail"].clone();
+    assert!(done["drift_px_s"].is_null(), "no leftover motion was measured: {}", done["drift_px_s"]);
+    assert!(r.events(since, "calibration_failed").is_empty());
+}
+
 /// Without a focuser, or with the option off, the flip ends as before: no autofocus, nothing moves but the mount.
 #[tokio::test]
 async fn a_flip_without_a_focuser_or_with_the_option_off_does_not_focus() {
