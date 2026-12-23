@@ -46,7 +46,7 @@ function Connect({ kind, status }: { kind: Kind; status: Status }) {
     <>
       {shown?.length === 0 && <p className="hint-text">{t('deepsky.devices.none_found')}</p>}
       {shown?.map((d) => (
-        <button key={`${d.driver}|${d.id}`} type="button" disabled={going} onClick={() => run(() => api('POST', kind.open!, { driver: d.driver, id: d.id }))}>{t('deepsky.devices.connect_name', { name: `${d.name} [${d.driver}]` })}</button>
+        <button key={`${d.driver}|${d.id}`} type="button" disabled={going} onClick={() => run(() => api('POST', kind.open!, { driver: d.driver, id: d.id }))}>{t('deepsky.devices.connect_name', { name: shown.some((x) => x !== d && x.name === d.name) ? `${d.name} [${d.driver}]` : d.name })}</button>
       ))}
       <button type="button" className="quiet" onClick={rescan}>{t('deepsky.devices.rescan')}</button>
       <ErrorLine error={err} />

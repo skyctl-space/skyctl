@@ -174,7 +174,7 @@ test('on a tablet held upright a device row opens its Inspector as a sheet, and 
   await expect(sheet.getByTestId('eq-inspector')).toHaveAttribute('data-row', 'focuser')
   const close = sheet.getByTestId('eq-sheet-close')
   expect((await close.boundingBox())!.height).toBeGreaterThanOrEqual(44)
-  await sheet.getByRole('button', { name: /^Connect .*\[simulator\]/ }).click()
+  await sheet.getByRole('button', { name: /^Connect Simulated / }).click()
   await expect.poll(async () => !!(await status(page)).focuser).toBe(true)
   await close.click()
   await expect(page.getByTestId('eq-list')).toBeVisible()
