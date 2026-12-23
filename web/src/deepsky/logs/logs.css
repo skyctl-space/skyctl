@@ -1,0 +1,89 @@
+/* The Logs screen (visual mockup 10-logs). Colours are the shell's and the target tokens, so the red theme turns all of it red. */
+.ds .pf[data-panel='ds.journal']:has(.logs-screen) { background: none; border: 0; }
+.ds .pf[data-panel='ds.journal']:has(.logs-screen) > .pf-head { display: none; }
+.ds .pf[data-panel='ds.journal'] > .pf-body:has(> .logs-screen) { padding: 0; overflow: hidden; }
+.logs-screen { container-type: size; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: var(--gap); }
+.lg-card { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line-soft); border-radius: var(--radius-shell); }
+.lg-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--gap); min-height: var(--head-h); padding: 0 var(--pad); border-bottom: 1px solid var(--line-soft); }
+.lg-head h3 { margin: 0; font-size: var(--font-head); color: var(--fg); text-transform: none; letter-spacing: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lg-tools { display: flex; align-items: center; gap: var(--gap); min-width: 0; }
+.ds .lg-tools .seg button.on, .ds .lg-phone .seg button.on { background: var(--accent); color: var(--accent-ink); }
+.lg-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--gap) var(--pad); display: flex; flex-direction: column; gap: var(--gap-ctl); }
+.lg-body p { margin: 0; }
+.lg-lower { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) var(--right-def); grid-template-rows: minmax(0, 1fr); gap: var(--gap); }
+@container (max-width: 800px) {
+  .lg-lower { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
+  .lg-timeline .lg-head { flex-wrap: wrap; padding-block: 4px; }
+  .lg-axis b:nth-child(even) { display: none; }
+}
+.lg-event { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.lg-phone { display: flex; flex-direction: column; gap: var(--gap); }
+.lg-phone .seg { flex-wrap: wrap; }
+.lg-phone .lg-body { padding-inline: 4px; }
+
+/* the timeline */
+.lg-timeline { --lg-name: 6.6rem; --lg-dusk: color-mix(in srgb, var(--target-3) 40%, var(--surface)); flex: none; }
+.lg-lanes { position: relative; padding: 4px var(--pad) 6px; display: flex; flex-direction: column; font-size: var(--font-small); }
+.lg-lane, .lg-axis, .lg-over { display: grid; grid-template-columns: var(--lg-name) minmax(0, 1fr); align-items: stretch; }
+.lg-lane { height: 1.9rem; border-bottom: 1px solid var(--line-soft); }
+.lg-lane-name { display: flex; align-items: center; gap: 6px; color: var(--muted); white-space: nowrap; overflow: hidden; }
+.lg-track { position: relative; min-width: 0; }
+.lg-track > * { position: absolute; }
+.lg-sky { left: 0; right: 0; top: 4px; bottom: 4px; border-radius: 4px; background: var(--raised); }
+.lg-note { top: 50%; transform: translateY(-50%); white-space: nowrap; color: var(--muted); z-index: 1; }
+.lg-note.end { right: 8px; }
+.lg-note.on-band { color: var(--target-ink); font-weight: 700; padding-left: 6px; }
+.lg-temp + .lg-note { text-shadow: 0 0 3px var(--surface), 0 0 3px var(--surface); }
+:root[data-theme='red'] .lg-block[data-colour] { background: var(--raised); color: var(--fg); border-color: var(--control-line); }
+.lg-block { top: 5px; bottom: 5px; border-radius: 4px; background: var(--raised); border: 1px solid var(--line); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 0 5px; line-height: 1.15rem; font-weight: 700; }
+.lg-block[data-colour] { background: var(--tc); border-color: var(--tc); color: var(--target-ink); }
+.lg-block[data-colour='1'] { --tc: var(--target-1); }
+.lg-block[data-colour='2'] { --tc: var(--target-2); }
+.lg-block[data-colour='3'] { --tc: var(--target-3); }
+.lg-block[data-colour='4'] { --tc: var(--target-4); }
+.lg-block[data-colour='5'] { --tc: var(--target-5); }
+.lg-block.planned[data-colour] { background: color-mix(in srgb, var(--tc) 28%, var(--surface)); border-color: color-mix(in srgb, var(--tc) 45%, var(--surface)); color: var(--fg); }
+.lg-temp { left: 0; top: 0; width: 100%; height: 100%; color: var(--info); }
+.lg-tick { bottom: 3px; width: 2px; height: 5px; background: var(--faint); }
+.lg-tick.out { background: var(--warn); height: 9px; }
+.lg-guide { top: 8px; bottom: 8px; background: var(--ok); opacity: .7; }
+.lg-guide.high { background: var(--warn); }
+.lg-dot { top: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: var(--info); }
+.lg-dot.planned { background: none; border: 1px dashed var(--info); }
+.lg-mark { top: 50%; transform: translate(-6px, -50%); white-space: nowrap; font-style: normal; }
+.lg-mark.planned { color: var(--faint); }
+/* three classes: the shell's `.ds .pf button { position: relative }` would otherwise put the marks one after another */
+.ds .lg-track > button.lg-need { position: absolute; top: 50%; width: 26px; height: 26px; min-width: 0; min-height: 0; margin: -13px 0 0 -13px; padding: 0; display: grid; place-items: center; border: 0; background: none; color: var(--warn); }
+.ds .lg-track > button.lg-need.bad { color: var(--bad); }
+.ds .lg-track > button.lg-need[aria-current='true'] { outline: 2px solid var(--accent); outline-offset: -1px; border-radius: 50%; }
+.lg-axis { height: 1.4rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.lg-axis b { top: 2px; transform: translateX(-50%); font-weight: 500; white-space: nowrap; }
+.lg-axis b:first-child { transform: none; }
+.lg-axis b:last-child { transform: translateX(-100%); }
+.lg-over { position: absolute; left: var(--pad); right: var(--pad); top: 4px; bottom: 6px; pointer-events: none; }
+.lg-future { top: 0; bottom: 0; right: 0; background: color-mix(in srgb, var(--bg) 30%, transparent); }
+.lg-now { top: 0; bottom: 0; width: 2px; background: var(--fg); }
+.lg-now em { position: absolute; top: -4px; left: 4px; font-style: normal; font-weight: 700; white-space: nowrap; }
+
+/* the story */
+.ds-log.lg-story { gap: 0; }
+.lg-chapter { padding: 8px 4px 2px; color: var(--faint); font-size: var(--font-small); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
+.ds .lg-story button.lg-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--hit); padding: 4px 6px; text-align: left; background: none; border: 1px solid transparent; border-radius: var(--radius-shell); }
+.ds .lg-story button.lg-row[aria-current='true'] { border-color: var(--accent); }
+.lg-time { flex: none; min-width: 3.2rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.lg-lane-icon { flex: none; display: flex; color: var(--muted); }
+.lg-lane-icon.hot { color: var(--warn); }
+.lg-words { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.lg-words code { margin-left: 8px; }
+.lg-look { flex: none; text-transform: uppercase; }
+
+/* the open event */
+.lg-pics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap-ctl); max-width: 26rem; }
+.lg-thumb { margin: 0; min-width: 0; }
+.lg-thumb:only-child { grid-column: 1 / -1; max-width: 12rem; }
+.lg-pic { position: relative; display: block; aspect-ratio: 3 / 2; background: #000; border-radius: 6px; overflow: hidden; isolation: isolate; }
+.lg-pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
+:root[data-theme='red'] .lg-pic::after { content: ''; position: absolute; inset: 0; background: var(--fg); mix-blend-mode: multiply; }
+.lg-thumb figcaption { color: var(--faint); font-size: var(--font-small); }
+.lg-did { color: var(--muted); }
+.lg-switch { display: flex; align-items: center; gap: var(--gap); min-height: var(--hit); border-top: 1px solid var(--line-soft); }

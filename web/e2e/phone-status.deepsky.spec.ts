@@ -134,8 +134,9 @@ test('the bar has no Scopes destination, and More lists workspaces once each, wi
 
 const ev = (seq: number, event: string, severity: string, detail: Record<string, unknown> | null) => ({ type: 'event', v: 1, seq, t: `2026-12-21T2${seq % 10}:00:00.000Z`, event, severity, detail })
 
-test('Logs: newest first, filter by level, tap an entry to read it, copy it, never HTML', async ({ page }) => {
-  const events = [ev(1, 'capture_start', 'info', { frames: 40 }), ev(2, 'frame_gap', 'warn', { missing: 3, note: '<img src=x onerror=alert(1)>' }), ev(3, 'usb_trouble', 'error', { port: 'usb2' }), ev(4, 'capture_end', 'info', null)]
+test('Logs: newest first, what needs you, tap an entry to read it, copy it, never HTML', async ({ page }) => {
+  const told = (e: ReturnType<typeof ev>, text: string) => ({ ...e, story: { key: 'story.test', params: {}, text, lane: 'run', chapter: 'night', needs_you: false } })
+  const events = [told(ev(1, 'capture_start', 'info', { frames: 40 }), 'The capture started.'), ev(2, 'frame_gap', 'warn', { missing: 3, note: '<img src=x onerror=alert(1)>' }), ev(3, 'usb_trouble', 'error', { port: 'usb2' }), told(ev(4, 'capture_end', 'info', null), 'The capture ended.')]
   await page.route(/\/api\/events\?/, (r) => {
     const u = new URL(r.request().url())
     return r.fulfill({ json: u.searchParams.get('limit') === '1' ? { head: 4, events: [] } : { head: 4, events } })
@@ -151,24 +152,25 @@ test('Logs: newest first, filter by level, tap an entry to read it, copy it, nev
     // newest first
     await expect(page.locator('[data-testid="ds-journal"] li').first()).toHaveAttribute('data-event', 'capture_end')
     for (const r of await rows.all()) await tall(r as never, 'a log row is 44 px')
-    // the level filter
-    await page.getByRole('radio', { name: 'Errors', exact: true }).click()
-    await expect(rows).toHaveCount(1)
-    await expect(page.locator('[data-testid="ds-journal"] li').first()).toHaveAttribute('data-event', 'usb_trouble')
-    await page.getByRole('radio', { name: 'Warnings and errors', exact: true }).click()
+    // only what needs you
+    await page.getByRole('radio', { name: 'Needs you', exact: true }).click()
     await expect(rows).toHaveCount(2)
+    await expect(page.locator('[data-testid="ds-journal"] li').first()).toHaveAttribute('data-event', 'usb_trouble')
     await page.getByRole('radio', { name: 'All', exact: true }).click()
     // tap to read: the raw fields as text, the markup is not interpreted
     const warn = page.locator('li[data-event="frame_gap"]')
     await warn.getByTestId('ds-log-row').click()
     await expect(warn.getByTestId('ds-log-row')).toHaveAttribute('aria-expanded', 'true')
+    // the raw name and fields are behind the switch
+    await warn.getByTestId('logs-names').check()
     await expect(warn.locator('pre')).toContainText('<img src=x onerror=alert(1)>')
     await expect(warn.locator('img')).toHaveCount(0)
     await warn.getByTestId('ds-log-copy').click()
     await expect(warn.getByRole('status')).toBeVisible()
     await shot(page, `logs-${w}x${h}`)
     await fixed(page, `logs ${w}x${h}`)
+    await warn.getByTestId('logs-names').uncheck()
     await warn.getByTestId('ds-log-row').click()
-    await expect(warn.locator('pre')).toHaveCount(0)
+    await expect(warn.getByTestId('ds-log-open')).toHaveCount(0)
   }
 })

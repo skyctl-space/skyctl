@@ -31,16 +31,3 @@ for (const size of sizes) {
     }
   })
 }
-
-test('a help line behind the small i: the Mount commands card says what it lists only when asked', async ({ page }, info) => {
-  test.skip(info.project.name.includes('phone'), 'a phone has no Logs card')
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto('/#/logs')
-  const card = page.locator('[data-panel="ds.mount_log"]')
-  await expect(card).toBeVisible()
-  await expect(card).not.toContainText('The last 100 commands and replies')
-  await card.getByRole('button', { name: 'What is Mount commands?' }).click()
-  await expect(page.getByRole('dialog', { name: 'Mount commands' })).toContainText('The last 100 commands and replies, newest first')
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog', { name: 'Mount commands' })).toHaveCount(0)
-})

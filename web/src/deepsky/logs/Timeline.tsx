@@ -1,0 +1,165 @@
+import { useEffect, type ReactNode } from 'react'
+import { t } from '../../i18n'
+import { ToneIcon } from '../../components/ui'
+import { formatTime } from '../../timeofday'
+import type { PanelCtx } from '../../shell/types'
+import { startPlans, useCheck, usePlans } from '../plan/api'
+import { targetColour } from '../TargetDisc'
+import { msOf, noonOf, useCoolerHistory, useGuideSamples, useSkyNight, type Frame, type LogEvent, type Row } from './data'
+import { LaneIcon, type LaneName } from './icons'
+
+/**
+ * The night as a timeline (visual mockup 10-logs, slice L2): seven lanes on one axis with a now line. What happened is read from the journal, the run's
+ * frames, the guide samples and the cooler's history; what is still planned is the plan's model night (the dry run), drawn faded. It moves nothing.
+ */
+const HOUR = 3600_000
+const hhmm = (ms: number) => formatTime(new Date(ms), { hour: '2-digit', minute: '2-digit' })
+
+/** Frames close together and of one step are one block of the night. */
+function blocks(frames: Frame[]): { node: string; filter: string; from: number; to: number; count: number }[] {
+  const out: { node: string; filter: string; from: number; to: number; count: number }[] = []
+  for (const f of frames) {
+    const end = msOf(f.t) + (f.exposure_s ?? 0) * 1000
+    if (!Number.isFinite(end)) continue
+    const last = out[out.length - 1]
+    if (last && last.node === f.node && msOf(f.t) - last.to < 30 * 60_000) { last.to = end; last.count++ }
+    else out.push({ node: f.node, filter: f.filter, from: msOf(f.t), to: end, count: 1 })
+  }
+  return out
+}
+
+/** The guiding error over five minutes at a time, as the RMS in arcseconds: from the frames' own numbers, and from the samples where there are any. */
+function guideBins(frames: Frame[], samples: { t: number; ra: number | null; dec: number | null }[]): { from: number; rms: number }[] {
+  const WIDTH = 5 * 60_000
+  const bins = new Map<number, number[]>()
+  const add = (ms: number, square: number) => { const k = Math.floor(ms / WIDTH) * WIDTH; const v = bins.get(k); if (v) v.push(square); else bins.set(k, [square]) }
+  for (const s of samples) if (s.ra != null && s.dec != null) add(s.t, s.ra * s.ra + s.dec * s.dec)
+  const sampled = new Set(bins.keys())
+  for (const f of frames) if (f.guide_rms_arcsec != null && Number.isFinite(msOf(f.t)) && !sampled.has(Math.floor(msOf(f.t) / WIDTH) * WIDTH)) add(msOf(f.t), f.guide_rms_arcsec ** 2)
+  return [...bins].sort((a, b) => a[0] - b[0]).map(([from, v]) => ({ from, rms: Math.sqrt(v.reduce((s, x) => s + x, 0) / v.length) }))
+}
+
+export function Timeline({ c, night, tonight, events, frames, rows, selected, pick, tools }: {
+  c: PanelCtx; night: string; tonight: boolean; events: LogEvent[]; frames: Frame[]; rows: Row[]; selected: string | null; pick: (id: string) => void; tools: ReactNode
+}) {
+  const sky = useSkyNight(night)
+  const samples = useGuideSamples()
+  const cooler = useCoolerHistory()
+  const recording = (c.status?.capture.state ?? 'idle') !== 'idle'
+  const check = useCheck(recording)
+  const { doc } = usePlans()
+  useEffect(() => { startPlans() }, [])
+  const now = Date.now()
+  const noon = noonOf(night), nextNoon = noon + 24 * HOUR
+  const inNight = (ms: number) => Number.isFinite(ms) && ms >= noon && ms < nextNoon
+  const planned = tonight ? (check?.timeline ?? []).filter((l) => inNight(l.t * 1000) && l.t * 1000 > now) : []
+  const targets = tonight ? (check?.targets ?? []).filter((x) => x.start && x.end && inNight(x.start.t * 1000) && x.end.t * 1000 > now) : []
+
+  // the axis: the sunset (less two hours of setting up) to the sunrise, else 16:00 to 07:00, stretched to hold everything that happened
+  const sunset = sky?.twilight.sunset.dusk?.t, sunrise = sky?.twilight.sunset.dawn?.t
+  const times = [...rows.map((r) => r.ms), ...targets.map((x) => x.end!.t * 1000), ...planned.map((l) => l.t * 1000)].filter(inNight)
+  const a = Math.max(noon, Math.floor(Math.min(sunset ? sunset * 1000 - 2 * HOUR : noon + 4 * HOUR, ...times) / HOUR) * HOUR)
+  const b = Math.min(nextNoon, Math.ceil(Math.max(sunrise ? sunrise * 1000 : noon + 19 * HOUR, ...times, a + 6 * HOUR) / HOUR) * HOUR)
+  const at = (ms: number) => Math.min(Math.max((ms - a) / (b - a), 0), 1) * 100
+  const left = (ms: number) => ({ left: `${at(ms).toFixed(2)}%` })
+  const span = (from: number, to: number) => ({ left: `${at(from).toFixed(2)}%`, width: `${Math.max(at(to) - at(from), 0.4).toFixed(2)}%` })
+  const step = (b - a) / HOUR > 16 ? 3 : 2
+  const ticks: number[] = []
+  for (let x = noon; x <= b; x += step * HOUR) if (x >= a) ticks.push(x)
+
+  const colourOf = (node: string) => {
+    const i = doc?.form.targets.findIndex((x) => x.blocks?.some((bl) => bl.id === node)) ?? -1
+    return i < 0 ? null : { n: i + 1, name: doc!.form.targets[i].object.name }
+  }
+  const temps = cooler.filter((s) => s.temp_c != null && inNight(s.t))
+  const frameTemps = frames.filter((f) => f.temp_c != null && inNight(msOf(f.t)))
+  const temperature = temps.length > 1 ? temps.map((s) => ({ t: s.t, y: s.temp_c! })) : frameTemps.map((f) => ({ t: msOf(f.t), y: f.temp_c! }))
+  const lo = Math.min(...temperature.map((p) => p.y)), hi = Math.max(...temperature.map((p) => p.y))
+  const bins = guideBins(frames, samples).filter((g) => inNight(g.from))
+  const events_ = (kind: string) => events.filter((e) => e.event === kind && inNight(msOf(e.t)))
+  const focus = events_('autofocus_end'), gotos = events_('goto'), flips = events_('flip_done')
+  const starts = events_('capture_start'), ends = events_('capture_end')
+  const captures = starts.map((s) => { const e = ends.find((x) => msOf(x.t) >= msOf(s.t)); return { seq: s.seq, from: msOf(s.t), to: e ? msOf(e.t) : tonight ? now : msOf(s.t) } })
+  const needs = rows.filter((r) => r.needs)
+  const park = planned.find((l) => l.kind === 'finish')
+
+  const lane = (id: LaneName, label: string, body: ReactNode) => (
+    <div className="lg-lane" data-lane={id}><span className="lg-lane-name"><LaneIcon lane={id} />{label}</span><div className="lg-track">{body}</div></div>
+  )
+  const nowOn = tonight && now >= a && now <= b
+  return (
+    <section className="lg-card lg-timeline" data-testid="logs-timeline" aria-label={t('deepsky.logs.timeline')}>
+      <header className="lg-head">
+        <h3>{t(tonight ? 'deepsky.logs.tonight' : 'deepsky.logs.night_of', { date: formatTime(new Date(noon), { day: 'numeric', month: 'short' }) })}</h3>
+        {tools}
+      </header>
+      <div className="lg-lanes">
+        {lane('sky', t('deepsky.logs.lane_sky'), (
+          <>
+            {sky ? <span className="lg-sky" data-testid="logs-sky" style={{ background: `linear-gradient(90deg, var(--lg-dusk) 0, var(--lg-dusk) ${at((sunset ?? a / 1000) * 1000)}%, var(--bg) ${at((sky.dark[0]?.start.t ?? b / 1000) * 1000)}%, var(--bg) ${at((sky.dark[sky.dark.length - 1]?.end.t ?? b / 1000) * 1000)}%, var(--lg-dusk) ${at((sunrise ?? b / 1000) * 1000)}%)` }} />
+              : <span className="lg-sky" />}
+            {sky?.dark[0] && <span className="lg-note" style={left(sky.dark[0].start.t * 1000 + 6 * 60_000)}>{t('deepsky.logs.dark_from', { time: hhmm(sky.dark[0].start.t * 1000) })}</span>}
+            {sky && <span className="lg-note end">{t('deepsky.logs.moon', { percent: Math.round(sky.moon.illuminated * 100) })}</span>}
+          </>
+        ))}
+        {lane('night', t('deepsky.logs.lane_night'), (
+          <>
+            {captures.filter((k) => !frames.some((f) => msOf(f.t) >= k.from && msOf(f.t) <= k.to)).map((k) => <span key={k.seq} className="lg-block" style={span(k.from, k.to)} />)}
+            {blocks(frames).filter((k) => inNight(k.from)).map((k) => {
+              const g = colourOf(k.node)
+              return <span key={k.from} className="lg-block" data-colour={g ? targetColour(g.n) : undefined} style={span(k.from, k.to)}>{[g ? `${g.n} ${g.name}` : '', k.filter].filter(Boolean).join(' · ')}</span>
+            })}
+            {targets.map((x) => (
+              <span key={x.id} className="lg-block planned" data-testid="logs-planned" data-colour={targetColour(x.number)} style={span(Math.max(x.start!.t * 1000, now), x.end!.t * 1000)}>
+                {t('deepsky.logs.planned', { n: x.number, name: doc?.form.targets.find((y) => y.id === x.id)?.object.name ?? '' })}
+              </span>
+            ))}
+          </>
+        ))}
+        {lane('camera', t('deepsky.logs.lane_camera'), (
+          <>
+            {temperature.length > 1 && (
+              <svg className="lg-temp" viewBox="0 0 1000 24" preserveAspectRatio="none" aria-hidden="true">
+                <polyline fill="none" stroke="currentColor" strokeWidth="1.5" vectorEffect="non-scaling-stroke" points={temperature.map((p) => `${(at(p.t) * 10).toFixed(1)},${hi > lo ? (3 + ((hi - p.y) / (hi - lo)) * 14).toFixed(1) : '12'}`).join(' ')} />
+              </svg>
+            )}
+            {temperature.length > 1 && <span className="lg-note" data-testid="logs-temp" style={left(temperature[0].t)}>{Math.round(temperature[0].y) === Math.round(temperature[temperature.length - 1].y) ? t('deepsky.logs.temp_one', { to: Math.round(temperature[0].y) }) : t('deepsky.logs.temps', { from: Math.round(temperature[0].y), to: Math.round(temperature[temperature.length - 1].y) })}</span>}
+            {frames.filter((f) => inNight(msOf(f.t))).map((f) => <i key={f.n} className={`lg-tick${f.left_out ? ' out' : ''}`} style={left(msOf(f.t))} />)}
+          </>
+        ))}
+        {lane('guiding', t('deepsky.logs.lane_guiding'), (
+          <>
+            {bins.map((g) => <span key={g.from} className={`lg-guide${g.rms > 1 ? ' high' : ''}`} data-testid="logs-guide" style={span(g.from, g.from + 5 * 60_000)} />)}
+            {bins.length > 0 && <span className="lg-note on-band" style={left(bins[0].from)}>{t('deepsky.logs.rms_range', { from: Math.min(...bins.map((g) => g.rms)).toFixed(1), to: Math.max(...bins.map((g) => g.rms)).toFixed(1) })}</span>}
+          </>
+        ))}
+        {lane('focus', t('deepsky.logs.lane_focus'), (
+          <>
+            {focus.map((e) => <i key={e.seq} className="lg-dot" data-testid="logs-focus" style={left(msOf(e.t))} />)}
+            {planned.filter((l) => l.kind === 'autofocus').map((l) => <i key={`${l.t}-${l.target_id}`} className="lg-dot planned" style={left(l.t * 1000)} />)}
+          </>
+        ))}
+        {lane('mount', t('deepsky.logs.lane_mount'), (
+          <>
+            {gotos.map((e) => <span key={e.seq} className="lg-mark" style={left(msOf(e.t))}>→</span>)}
+            {flips.map((e) => <span key={e.seq} className="lg-mark" style={left(msOf(e.t))}>◆</span>)}
+            {planned.filter((l) => l.kind === 'flip').map((l) => <span key={`${l.t}-${l.target_id}`} className="lg-mark planned" data-testid="logs-flip" style={left(l.t * 1000)}>◇ {t('deepsky.logs.flip_at', { time: hhmm(l.t * 1000) })}</span>)}
+            {park && <span className="lg-mark planned" style={left(park.t * 1000)}>{t(park.key.endsWith('end_park') ? 'deepsky.logs.park_at' : 'deepsky.logs.end_at', { time: hhmm(park.t * 1000) })}</span>}
+          </>
+        ))}
+        {lane('needs', t('deepsky.logs.needs_you'), needs.map((r) => (
+          <button key={r.id} type="button" className={`lg-need ${r.tone ?? 'warn'}`} data-testid="logs-need" aria-current={r.id === selected ? 'true' : undefined} style={left(r.ms)} title={`${hhmm(r.ms)} ${r.text}`} aria-label={`${hhmm(r.ms)} ${r.text}`} onClick={() => pick(r.id)}>
+            <ToneIcon tone={r.tone ?? 'warn'} size={14} />
+          </button>
+        )))}
+        <div className="lg-axis"><span /><div className="lg-track">{ticks.map((x) => <b key={x} style={left(x)}>{hhmm(x)}</b>)}</div></div>
+        {nowOn && (
+          <div className="lg-over" aria-hidden="true"><span /><div className="lg-track">
+            <span className="lg-future" style={{ left: `${at(now)}%` }} />
+            <span className="lg-now" data-testid="logs-now" style={left(now)}><em>{t('deepsky.logs.now', { time: hhmm(now) })}</em></span>
+          </div></div>
+        )}
+      </div>
+    </section>
+  )
+}
