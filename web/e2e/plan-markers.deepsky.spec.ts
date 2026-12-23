@@ -7,9 +7,9 @@ import { resetSimulators } from './reset'
 // The plan's targets as skyview target markers (docs/project/deep-sky/map-component.md): numbered in plan order, a state from the run and the check, the
 // selected one with brackets, a tap on one selects it like its row. The first tests are the pure part; the ones that draw the map need the built skyview
 // artifact (SKYVIEW_E2E_DIR) and read what the real component was handed (`data-markers`) and what it drew (`getState().markers`).
-const panel = (page: Page) => page.locator('[data-panel="ds.framing"]')
+const panel = (page: Page) => page.locator('[data-panel="ds.targets"]')
+const sky = (page: Page) => page.getByTestId('targets-view-sky').click()
 const mapOf = (page: Page) => panel(page).getByTestId('sky-map')
-const rows = (page: Page) => panel(page).getByTestId('plan-row')
 const NOW = 1_800_000_000
 const tgt = (id: string, name: string, extra: object = {}) => ({ id, object: { id: `user:${id}`, name }, ...extra }) as never
 const run = (planId: string, state: string, target_id: string | null, extra: object = {}) => ({
@@ -82,12 +82,10 @@ test.describe('with the sky drawn', () => {
     test.skip(phone, 'no sky map on a phone')
     await planWithTargets(page, ['Alpha Field', 'Beta Field', 'Gamma Field'])
     await page.goto(phone ? '/' : '/#/plan')
+    await sky(page)
     await expect(mapOf(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
     await expect(mapOf(page)).toHaveAttribute('data-markers', JSON.stringify([['1 Alpha Field', 'planned', false], ['2 Beta Field', 'planned', false], ['3 Gamma Field', 'planned', false]]))
     await expect.poll(async () => (await page.locator('sky-view').evaluate((e) => (e as unknown as { markers: unknown[] | null }).markers?.length ?? 0))).toBe(3)
-    // a row of the plan selects: its marker takes the brackets
-    await rows(page).nth(1).getByTestId('plan-pick').click()
-    await expect(mapOf(page)).toHaveAttribute('data-markers', JSON.stringify([['1 Alpha Field', 'planned', false], ['2 Beta Field', 'planned', true], ['3 Gamma Field', 'planned', false]]))
   })
 
   test('the markers follow the run: done, the one in hand running, the rest planned; a switched-off target is skipped', async ({ page }, info) => {
@@ -102,15 +100,17 @@ test.describe('with the sky drawn', () => {
     // a hash change alone keeps the page's old socket: load the page again so the status comes through the patched one
     await page.goto('/#/plan')
     await page.reload()
+    await sky(page)
     await expect(mapOf(page)).toHaveAttribute('data-markers', JSON.stringify([['1 Alpha Field', 'done', false], ['2 Beta Field', 'running', false], ['3 Gamma Field', 'planned', false], ['4 Delta Field', 'skipped', false]]), { timeout: 60_000 })
   })
 
-  test('a tap on a marker selects that target in the Plan like its row, the Target tab shows it, and nothing is changed or sent', async ({ page }, info) => {
+  test('a tap on a marker selects that target, the object card shows it, and nothing is changed or sent', async ({ page }, info) => {
     test.skip(info.project.name.includes('phone'), 'a phone only reads; the tap is the same selection')
     const { plan } = await planWithTargets(page, ['Alpha Field', 'Beta Field', 'Gamma Field'])
     const sent: string[] = []
     page.on('request', (r) => { if (r.method() !== 'GET' && !/\/api\/(sky\/objects|debug|log)/.test(r.url())) sent.push(`${r.method()} ${new URL(r.url()).pathname}`) })
     await page.goto('/#/plan')
+    await sky(page)
     await expect(mapOf(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
     await expect(mapOf(page)).toHaveAttribute('data-markers', /Gamma Field/)
     const before = (await activePlan(page)).rev
@@ -123,10 +123,7 @@ test.describe('with the sky drawn', () => {
     expect(mk).toBeTruthy()
     await page.mouse.click(box.x + mk[1], box.y + mk[2])
     await expect(mapOf(page)).toHaveAttribute('data-markers', /\["3 Gamma Field","planned",true\]/)
-    await expect(panel(page).getByTestId('plan-card-position')).toHaveText('Target 3 of 3 in Orion night')
-    // the row of the Plan tab is the selected one too
-    await panel(page).getByTestId('ds-tab-plan').click()
-    await expect(rows(page).nth(2)).toHaveAttribute('aria-current', 'true')
+    await expect(page.getByTestId('plan-card-position')).toHaveText('Target 3 of 3 in Orion night')
     expect((await activePlan(page)).rev).toBe(before)
     expect(sent.filter((s) => !/\/api\/(plans\/active|status)/.test(s))).toEqual([])
     void plan
@@ -137,6 +134,7 @@ test.describe('with the sky drawn', () => {
     test.skip(phone, 'no sky map on a phone')
     await planWithTargets(page, ['Alpha Field'])
     await page.goto(phone ? '/' : '/#/plan')
+    await sky(page)
     await expect(mapOf(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
     const alpha = (await activePlan(page)).form.targets[0].object.id
     await page.locator('sky-view').evaluate((e, id) => { const v = e as unknown as { hostPosition(i: string): [number, number] | null; setView(ra: number, dec: number, fov: number): void }; const p = v.hostPosition(id); if (p) v.setView(p[0], p[1], 20) }, alpha)

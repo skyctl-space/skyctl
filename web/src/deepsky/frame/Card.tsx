@@ -9,7 +9,7 @@ import { fieldRect } from '../../sky/mapLogic'
 import { goReason, useCard } from '../../sky/skyCard'
 import { edits, editPlan, restore, runLockedWhy, usePlans, type PlanDoc, type Problem } from '../plan/api'
 import { PlanActions } from '../plan/PlanActions'
-import { lockWhy } from '../plan/PlanTargets'
+import { Conflict, lockWhy } from '../plan/PlanTargets'
 import { normAngle, plannedOf, round1, sameFraming, setDraft, useDraft, type Framed } from './draft'
 import { useFrameObject } from './Picture'
 import './frame.css'
@@ -75,6 +75,7 @@ function Body({ c }: { c: PanelCtx }) {
   const offset = shown.east || shown.north ? { offset_east_arcmin: shown.east, offset_north_arcmin: shown.north } : undefined
   return (
     <div className="frm-card" data-testid="frame-tab">
+      <Conflict />
       {dirty && <span className="badge frm-draft" data-testid="frame-draft">{t('frame.draft')}</span>}
       <span className="sr-only" data-testid="frame-name">{o.name}</span>
       <div className="frm-angle" role="group" aria-label={t('plan.card.angle')}>
