@@ -117,7 +117,7 @@ test('the Logs lanes mark what the story tells', async ({ page }, info) => {
   const found = await (await page.request.get('/api/focusers')).json()
   await page.request.post('/api/focuser/open', { data: { driver: found[0].driver, id: found[0].id } })
   await page.goto('/#/logs')
-  await expect(page.getByTestId('logs-timeline').locator('[data-lane="focus"]').getByTestId('logs-event').first()).toBeAttached()
+  await expect(page.getByTestId('logs-timeline').locator('[data-lane="focus"]').getByTestId('logs-mark').first()).toBeAttached()
   await page.request.post('/api/focuser/close')
 })
 

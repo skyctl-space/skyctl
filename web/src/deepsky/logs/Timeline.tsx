@@ -89,7 +89,7 @@ export function Timeline({ c, night, tonight, events, frames, rows, selected, pi
   // every sentence of the story has a mark on its lane (a connected camera, a filter wheel): the ones with a drawing of their own are not drawn twice
   const drawn = new Set(['goto', 'flip_done', 'autofocus_end', 'capture_start', 'capture_end'])
   const marks = (lanes: Row['lane'][]) => rows.filter((r) => !r.needs && lanes.includes(r.lane) && !drawn.has(r.ev?.event ?? '') && inNight(r.ms)).map((r) => (
-    <button key={r.id} type="button" className="lg-ev" data-testid="logs-event" aria-current={r.id === selected ? 'true' : undefined} style={left(r.ms)} title={`${hhmm(r.ms)} ${r.text}`} aria-label={`${hhmm(r.ms)} ${r.text}`} onClick={() => pick(r.id)} />
+    <button key={r.id} type="button" className="lg-ev" data-testid="logs-mark" aria-current={r.id === selected ? 'true' : undefined} style={left(r.ms)} title={`${hhmm(r.ms)} ${r.text}`} aria-label={`${hhmm(r.ms)} ${r.text}`} onClick={() => pick(r.id)} />
   ))
   const lane = (id: LaneName, label: string, body: ReactNode) => (
     <div className="lg-lane" data-lane={id}><span className="lg-lane-name"><LaneIcon lane={id} />{label}</span><div className="lg-track">{body}</div></div>
