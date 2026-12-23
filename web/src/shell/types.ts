@@ -68,7 +68,9 @@ export interface PanelExtensions {
   minSize?: PerClass<Size>
   canHide?: boolean
   /** absent, not greyed, while this is true (the rail's rotator rule, ADR 0045: a card for a device most setups lack would only clutter the column; the connection stays in Equipment) */
-  absent?: (c: { status: Status | null }) => boolean
+  absent?: (c: { status: Status | null; place?: PlaceId }) => boolean
+  /** what stands in the card's header beside its title (a two-way switch of the view); the card with one has no state badge */
+  header?: (c: PanelCtx) => ReactNode
   canUndock?: boolean
   /** registered but not built: it is in `#kit` and in panels.md, and never drawn (no placement, no phone card, no More entry) until it has behaviour */
   unbuilt?: boolean
