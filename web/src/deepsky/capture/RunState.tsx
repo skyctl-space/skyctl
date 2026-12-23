@@ -13,6 +13,9 @@ import { RunLines } from './RunLines'
 import { PlanPause } from '../runbar/PlanPause'
 import { exposureOf, span } from './store'
 import { motionNow } from '../motion'
+import { MiniGrid } from '../mosaic/PanelGrid'
+import { mosaicOf, runPlace } from '../mosaic/model'
+import { usePlans } from '../plan/api'
 
 /** The one line that says what runs (the panel's headline and the run bar's). */
 export function runSentence(status: PanelCtx['status'], progress: ReturnType<typeof useExposureProgress>): string {
@@ -41,7 +44,8 @@ export function RunState({ c }: { c: PanelCtx }) {
   const status = c.status
   const cap = status?.capture
   const act = useAction()
-  const [asking, setAsking] = useState<'abort' | 'pause' | null>(null)
+  const [asking, setAsking] = useState<'abort' | 'pause' | 'skip_panel' | null>(null)
+  const plans = usePlans()
   useAskTimeout(asking, () => setAsking(null))
   const fp = status?.filter_plan?.phase === 'running' ? status.filter_plan : null
   const planRun = activeRun(status)
@@ -58,13 +62,28 @@ export function RunState({ c }: { c: PanelCtx }) {
   const spoils = !paused && !!exp && exp.value >= 10e6
   const pausable = paused || (!!cap && cap.state === 'sequence' && !cap.stopping)
 
+  const place = planRun ? runPlace(planRun, plans.doc) : null
+  const mz = mosaicOf(place?.target)
+  const skipPanel = () => { setAsking(null); void act.run(() => api('POST', `/run/${encodeURIComponent(planRun!.run_id ?? 'active')}/skip`, { confirm: true, to: 'next_panel', ...(planRun!.target_id ? { target_id: planRun!.target_id } : {}) })) }
+
   return (
     <div className="runstate" data-testid="ds-run">
       {status?.polar && <PolarLine status={status} />}
       {recovery && <RunRecovery r={recovery} serverMs={status?.server_time_unix_ms} phone resume />}
       {!planRun && endedRun(status)?.state === 'failed' && <p className="hint-text" role="status" data-testid="plan-run-failed">{runHeadline(endedRun(status)!)}</p>}
       <RunLines status={status} />
-      {asking === 'abort' && status ? <StopAsk status={status} onKeep={() => setAsking(null)} onConfirm={stop} /> : asking === 'pause' ? (
+      {place?.panel && (
+        <p className="run-panel" data-testid="run-panel">{mz && <MiniGrid m={mz} now={place.panel.id} />} {t('mosaic.chip', { target: place.name, n: String(place.panel.n), total: String(place.panel.of) })}</p>
+      )}
+      {asking === 'skip_panel' && place?.panel ? (
+          <div className="tform-needs" role="alertdialog" aria-label={t('mosaic.skip_panel_ask', { panel: place.panel.label })}>
+            <p>{t('mosaic.skip_panel_ask', { panel: place.panel.label })}</p>
+            <div className="btnrow">
+              <button type="button" autoFocus onClick={() => setAsking(null)}>{t('statusstrip.keep_recording')}</button>
+              <button type="button" className="danger" data-testid="run-skip-panel-confirm" onClick={skipPanel}>{t('mosaic.skip_panel')}</button>
+            </div>
+          </div>
+        ) : asking === 'abort' && status ? <StopAsk status={status} onKeep={() => setAsking(null)} onConfirm={stop} /> : asking === 'pause' ? (
           <div className="tform-needs" role="alertdialog" aria-label={t('deepsky.pause_ask')}>
             <p>{t('deepsky.pause_ask')}</p>
             <div className="btnrow">
@@ -79,6 +98,7 @@ export function RunState({ c }: { c: PanelCtx }) {
             {planRun
               ? <PlanPause status={status} />
               : <button type="button" className="rescue" data-testid="ds-pause" disabled={!pausable} onClick={() => (spoils ? setAsking('pause') : pause())}>{t(paused ? 'deepsky.resume_run' : 'deepsky.pause_run')}</button>}
+            {place?.panel && <button type="button" className="rescue" data-testid="run-skip-panel" disabled={!!planRun?.pending} onClick={() => setAsking('skip_panel')}>{t('mosaic.skip_panel')}</button>}
             {/* Park, Skip and Refocus are not drawn until their engine exists (owner's decision of 2026-12-21) */}
             <button type="button" className={running || paused ? 'rescue stop' : 'rescue why-in'} data-testid="ds-abort" disabled={!running && !paused} onClick={() => (status && stopAsks(status) && !paused ? setAsking('abort') : stop())}>{t('deepsky.abort')}{!running && !paused && <small>{t('deepsky.abort_idle')}</small>}</button>
           </div>

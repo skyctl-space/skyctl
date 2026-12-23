@@ -23,10 +23,11 @@ export function FrameBar() {
       <span className="frm-chips" role="group" aria-label={t('frame.targets')}>
         {targets.map((x, i) => {
           const d = draft && draft.id === x.object.id && !sameFraming(draft, plannedOf(x))
+          const mz = draft && draft.id === x.object.id ? draft.mosaic : plannedOf(x).mosaic
           const a = x.framing?.angle_deg
           return (
             <button key={x.id} type="button" className="frm-target" aria-pressed={selected === x.object.id} data-testid="frame-target" onClick={() => { setSelection('frame', x.object.id); selectTarget(x.id); selectNode(x.id) }}>
-              <TargetDisc n={i + 1} hidden /><span>{x.object.name}</span><small>{d ? t('frame.draft_word') : a != null ? `${a}\u00b0` : t('frame.camera_word')}</small>
+              <TargetDisc n={i + 1} hidden /><span>{x.object.name}</span><small>{d ? t('frame.draft_word') : mz ? t('mosaic.chip_grid', { columns: String(mz.columns), rows: String(mz.rows) }) : a != null ? `${a}\u00b0` : t('frame.camera_word')}</small>
             </button>
           )
         })}

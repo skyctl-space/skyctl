@@ -22,6 +22,8 @@ import { span, useProgress } from '../review/data'
 import { TargetDisc } from '../TargetDisc'
 import { Num, Sel, TimeIn, Toggle } from './fields'
 import { goalShown, wantedGoal } from './goal'
+import { PanelsBlock } from './PanelsBlock'
+import { mosaicOf } from '../mosaic/model'
 import { selectNode } from './model'
 import { PRESETS, presetBlocks, presetMissing, type PresetId } from './presets'
 
@@ -78,7 +80,7 @@ function Goal({ doc, status, target, block, off, edit }: { doc: PlanDoc; status:
   }, [asked])
   return (
     <div className="insp-goal" data-testid="insp-goal-box" ref={box}>
-      <Num id="goal" label={t('seq.insp.goal')} nullable min={0} max={MAX_HOURS} value={value} disabled={off} onSet={(v) => edit((x) => {
+      <Num id="goal" label={t(mosaicOf(target) ? 'mosaic.goal_panel' : 'seq.insp.goal')} nullable min={0} max={MAX_HOURS} value={value} disabled={off} onSet={(v) => edit((x) => {
         const next = { ...(x.goal_h ?? {}) }
         if (!v) delete next[filter]; else next[filter] = v
         if (Object.keys(next).length) x.goal_h = next; else delete x.goal_h
@@ -106,7 +108,7 @@ function Filters({ c, doc, target, selected, off, edit }: { c: PanelCtx; doc: Pl
             <button type="button" className="insp-block" data-testid="ds-step" data-enabled={b.enabled === false ? 'off' : 'on'} aria-pressed={k === i} onClick={() => selectNode(`${target.id}.${b.id}.expose`)}>
               <FilterBadge name={b.filter ?? ''} />
               <span>{t('seq.node.expose', { count: b.count, seconds: secs(b.exposure_s || camS) })}</span>
-              <small>{b.enabled === false ? t('seq.tree.off') : span(length(b, target.rounds ?? 1))}</small>
+              <small>{b.enabled === false ? t('seq.tree.off') : mosaicOf(target) ? t('mosaic.a_panel', { time: span(length(b, target.rounds ?? 1)) }) : span(length(b, target.rounds ?? 1))}</small>
             </button>
           </li>
         ))}
@@ -117,7 +119,7 @@ function Filters({ c, doc, target, selected, off, edit }: { c: PanelCtx; doc: Pl
       </div>
       {selected && i >= 0 && (
         <div className="insp-box" data-testid="insp-box" key={selected.id}>
-          <div className="insp-box-head"><FilterBadge name={selected.filter ?? ''} /><span>{t('seq.insp.this_filter')}</span>
+          <div className="insp-box-head"><FilterBadge name={selected.filter ?? ''} /><span>{t(mosaicOf(target) ? 'mosaic.this_filter' : 'seq.insp.this_filter')}</span>
             <button type="button" className="linklike" data-testid="insp-remove-filter" disabled={off || blocks.length <= 1} onClick={() => { selectNode(target.id); edit((x) => { x.blocks = (x.blocks ?? []).filter((_, k) => k !== i) }) }}>{t('seq.insp.remove_filter')}</button></div>
           <FilterPick status={status} label={t('seq.insp.filter')} value={selected.filter ?? ''} onChange={(filter) => { if (!off) set({ filter }) }} deepSky />
           <div className="insp-grid">
@@ -125,7 +127,7 @@ function Filters({ c, doc, target, selected, off, edit }: { c: PanelCtx; doc: Pl
             <Num id="frames" label={t('seq.insp.frames')} value={selected.count} min={1} max={100000} integer disabled={off} onSet={(v) => set({ count: v ?? 1 })} />
             <Num id="gain" label={t('seq.insp.gain')} nullable value={selected.gain ?? null} placeholder={gain ? String(gain.value) : ''} min={gain?.min ?? 0} max={gain?.max ?? 10000} disabled={off} why={gain ? null : t('plan.why.no_gain')} onSet={(v) => set({ gain: v })} />
           </div>
-          <Goal doc={doc} status={status} target={target} block={selected} off={off} edit={edit} />
+          {!mosaicOf(target) && <Goal doc={doc} status={status} target={target} block={selected} off={off} edit={edit} />}
         </div>
       )}
     </>
@@ -263,6 +265,7 @@ export function TargetPane({ c, doc, target, number, blockId, off, check, edit }
       <Issues issues={checkIssues(check, target.id)} testid="insp-why-issues" />
       <Presets status={status} target={target} off={off} edit={own} />
       <Filters c={c} doc={doc} target={target} selected={block} off={off} edit={own} />
+      <PanelsBlock c={c} target={target} check={info} off={off} edit={own} goal={block ? <Goal doc={doc} status={status} target={target} block={block} off={off} edit={own} /> : null} />
       <StartEnd key={target.id} target={target} off={off} edit={own} />
       <Advanced c={c} doc={doc} target={target} block={block} off={off} edit={own} />
     </div>

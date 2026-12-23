@@ -1,3 +1,4 @@
+import { mosaicOf } from '../mosaic/model'
 import { useCallback, useEffect, useState } from 'react'
 import { t, tr } from '../../i18n'
 import { TargetDisc, targetColour } from '../TargetDisc'
@@ -133,11 +134,18 @@ export function NightStrip({ n, check, doc, now, names, still, gaps }: { n: Nigh
       {n.dark.map((d, i) => <span key={i} className="tn-night-dark" data-testid="tn-dark" style={{ left: x(d.start.t), width: width(d.start.t, d.end.t) }} />)}
       {gaps?.map((g) => <span key={g.from} className="tn-gap" data-testid="tn-gap" title={g.label} style={{ left: x(g.from), width: width(g.from, g.to) }}>{g.label}</span>)}
       <div className="tn-lane-one tn-night-bars" data-testid="tn-lane-one">
-        {placed.map((c) => (
-          <Bar key={c.id} type={still ? undefined : 'button'} className="tn-bar" data-colour={targetColour(c.number)} data-target={c.id} aria-current={!still && sel !== null && object(c.id)?.id === sel ? 'true' : undefined}
-            aria-label={t('plan.tonight.bar', { n: String(c.number), target: object(c.id)?.name ?? '', start: serverTime(c.start!.t_local), end: serverTime(c.end!.t_local) })}
-            style={{ left: x(c.start!.t), width: width(c.start!.t, c.end!.t) }} onClick={still ? undefined : () => pick(c.id)}>{names ? `${c.number} ${object(c.id)?.name ?? ''}` : c.number}</Bar>
-        ))}
+        {placed.flatMap((c) => {
+          // a mosaic's bar is cut into its panels, in the order the night takes them; the first carries the target's number (and name)
+          const panels = mosaicOf(doc?.form.targets.find((t2) => t2.id === c.id))?.panels
+          const parts = c.panels && panels
+            ? c.panels.filter((q) => q.start && q.end).map((q, i) => ({ key: `${c.id}-${i}`, from: q.start!, to: q.end!, text: `${i === 0 ? `${c.number} ` : ''}P${panels.find((z) => z.id === q.panel)?.seq ?? i + 1}`, cut: i === 0 ? 'first' : 'next' }))
+            : [{ key: c.id, from: c.start!, to: c.end!, text: names ? `${c.number} ${object(c.id)?.name ?? ''}` : String(c.number), cut: undefined }]
+          return parts.map((q, i) => (
+            <Bar key={q.key} type={still ? undefined : 'button'} className="tn-bar" data-colour={targetColour(c.number)} data-target={c.id} data-cut={q.cut && i === parts.length - 1 ? 'last' : q.cut} aria-current={!still && sel !== null && object(c.id)?.id === sel ? 'true' : undefined}
+              aria-label={t('plan.tonight.bar', { n: String(c.number), target: object(c.id)?.name ?? '', start: serverTime(q.from.t_local), end: serverTime(q.to.t_local) })}
+              style={{ left: x(q.from.t), width: width(q.from.t, q.to.t) }} onClick={still ? undefined : () => pick(c.id)}>{q.text}</Bar>
+          ))
+        })}
       </div>
       {lines.filter((l) => l.kind === 'autofocus').map((l, i) => <span key={i} className="tn-af" data-testid="tn-af" style={{ left: x(l.t) }} />)}
       {lines.filter((l) => l.kind === 'flip').map((l, i) => <span key={i} className="tn-flip" data-testid="tn-flip" style={{ left: x(l.t) }} />)}

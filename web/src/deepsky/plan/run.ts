@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react'
 import { api, type PlanRunStatus, type Status } from '../../api'
 import { t, tr } from '../../i18n'
 import { formatTime } from '../../timeofday'
+import { baseId, panelCount, runPlace } from '../mosaic/model'
 import { activeBlocks } from '../capture/model'
 import { readPlans, refreshPlans, setRunInfo, type CheckDoc, type PlanDoc } from './api'
 
@@ -30,11 +31,11 @@ export function useRunSync(status: Status | null): void {
     void (first.current ? readPlans() : refreshPlans()) // drawn: the shared read; a run that starts or ends: a fresh one
     first.current = false
   }, [id])
-  const cur = active?.target_id ?? null, n = active?.target_index ?? 0
+  const cur = active?.target_id ? baseId(active.target_id) : null, n = active?.target_index ?? 0
   const pr = active
   const locked = pr?.locked_targets, lockedKey = locked ? locked.join('|') : null
   useEffect(() => {
-    setRunInfo(id ? { target_id: cur, target_index: n, run_id: pr?.run_id ?? null, revision: pr?.revision, locked: locked ?? undefined, undo: pr ? (pr.undo_revision ?? (pr.revision != null ? null : undefined)) : undefined } : null)
+    setRunInfo(id ? { target_id: cur, target_index: n, run_id: pr?.run_id ?? null, revision: pr?.revision, locked: locked?.map(baseId) ?? undefined, undo: pr ? (pr.undo_revision ?? (pr.revision != null ? null : undefined)) : undefined } : null)
   }, [id, cur, n, pr?.revision, pr?.undo_revision, lockedKey]) // eslint-disable-line react-hooks/exhaustive-deps
 }
 
@@ -77,7 +78,7 @@ export function startWhy(status: Status | null, doc: PlanDoc | null, lockedBy: s
 /** The enabled targets and the frames the plan has now (rounds included), for the question. */
 export function planSize(doc: PlanDoc): { targets: number; frames: number } {
   const ts = doc.form.targets.filter((x) => x.enabled !== false && activeBlocks(x).length > 0)
-  return { targets: ts.length, frames: ts.reduce((a, x) => a + activeBlocks(x).reduce((n, b) => n + b.count, 0) * (x.rounds ?? 1), 0) }
+  return { targets: ts.length, frames: ts.reduce((a, x) => a + activeBlocks(x).reduce((n, b) => n + b.count, 0) * (x.rounds ?? 1) * panelCount(x), 0) }
 }
 
 /** What the box says it does now, in the person's language (the server's own key, else its English). */
@@ -97,6 +98,8 @@ export function waitingLine(r: PlanRunStatus, serverMs: number | undefined): str
 
 /** The one line of the chip and the status bar: the plan, the target and where it is. */
 export function runChipText(r: PlanRunStatus): string {
+  // a mosaic's run counts a target a panel: the plan counts one
+  if (r.panel) return t('mosaic.chip', { target: runPlace(r, null).name, n: String(r.panel.n), total: String(r.panel.of) })
   return r.targets_total > 0 && r.target_index > 0
     ? t('plan.run.chip_target', { n: String(r.target_index), total: String(r.targets_total), target: r.target_name ?? '' })
     : t('plan.run.chip', { plan: r.plan_name })

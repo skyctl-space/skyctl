@@ -1,3 +1,4 @@
+import { baseId } from './mosaic/model'
 import { useEffect, useState } from 'react'
 import type { Status, StorageInfo } from '../api'
 import { useExposureProgress } from '../components/LongExposure'
@@ -17,7 +18,7 @@ const size = (bytes: number) => (bytes >= 1e12 ? t('deepsky.rig.tb', { n: (bytes
 function useMoonAway(status: Status | null): number | null {
   const run = activeRun(status)
   const { doc } = usePlans()
-  const id = run && doc?.id === run.plan_id ? doc.form.targets.find((x) => x.id === run.target_id)?.object.id ?? null : null
+  const id = run && doc?.id === run.plan_id ? doc.form.targets.find((x) => x.id === (run.target_id ? baseId(run.target_id) : null))?.object.id ?? null : null
   const [away, setAway] = useState<{ id: string; deg: number } | null>(null)
   useEffect(() => {
     if (!id) return

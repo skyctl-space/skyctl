@@ -58,3 +58,27 @@ div.rv-target { border: 1px solid var(--line); border-radius: var(--radius-shell
 :root[data-theme='red'] .rv-plot rect.out { fill: none; stroke: var(--warn); stroke-width: 1px; vector-effect: non-scaling-stroke; }
 .rv-beside { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--pad); border-top: 1px solid var(--line); padding-top: var(--gap-ctl); }
 .rv-beside h4 { margin: 0 0 var(--gap-ctl); font-size: var(--font-head); }
+/* a mosaic: the panels where they sit, and one row of light each */
+.rv-mosaic { position: relative; margin: 0; flex: 1 1 360px; min-width: 0; height: 300px; background: #000; border-radius: 8px; display: flex; align-items: center; justify-content: center; }
+.rv-mosaic svg { width: 100%; height: 100%; }
+.rv-mosaic figcaption { position: absolute; left: 8px; bottom: 8px; }
+.rv-cell { cursor: pointer; outline: none; }
+.rv-cell polygon { fill: none; stroke: var(--accent); }
+.rv-cell[data-empty] polygon { stroke: var(--muted); stroke-dasharray: 4% 3%; fill: transparent; }
+.rv-cell:focus-visible polygon { stroke: var(--fg); }
+.rv-cell rect { fill: var(--accent); }
+.rv-cell text { fill: var(--accent-ink); font: 700 12px system-ui, sans-serif; }
+.rv-cell[data-empty] rect { fill: var(--surface); stroke: var(--line); }
+.rv-cell[data-empty] text { fill: var(--muted); }
+[data-theme='red'] .rv-cell rect { fill: var(--surface); stroke: var(--fg); }
+[data-theme='red'] .rv-cell text { fill: var(--fg); }
+[data-theme='red'] .rv-mosaic image { filter: grayscale(1) brightness(.8); }
+[data-theme='red'] .rv-mosaic::after { content: ''; position: absolute; inset: 0; background: #ff0000; mix-blend-mode: multiply; pointer-events: none; }
+.rv-panels { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.rv-panel-row, .ds .rv-panels button.rv-panel-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 28px; padding: 2px 6px; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--fg); text-align: left; }
+.rv-panel-row[aria-pressed='true'], .ds .rv-panels button.rv-panel-row[aria-pressed='true'] { border-color: var(--accent); }
+.rv-panel-row > b { width: 24px; }
+.rv-panel-f { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; }
+.rv-panel-f .rv-track { flex: 1; }
+.rv-panel-row .rv-n { min-width: 66px; text-align: right; }
+.rv-folders { list-style: none; margin: 0; padding: 0; font: 12px ui-monospace, monospace; overflow-wrap: anywhere; }

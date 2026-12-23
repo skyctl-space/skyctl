@@ -3,6 +3,7 @@ import { requestSignIn } from '../../access/auth'
 import { api, type Status } from '../../api'
 import { t, tr } from '../../i18n'
 import { moonOf, withMoonRule } from '../limits/moon'
+import { foldCheck } from '../mosaic/model'
 import { getDeviceSetting, loadDeviceSettings, setDeviceSetting } from '../../shell/device'
 
 /**
@@ -15,13 +16,18 @@ export interface PlanObject { id: string; name: string; ra_deg?: number; dec_deg
 export interface PlanBlock { id: string; enabled: boolean; filter: string; exposure_s: number; count: number; gain?: number | null; offset?: number | null; bin?: number; [k: string]: unknown }
 export interface OnError { then?: string; attempts?: number; retry_delay_s?: number; [k: string]: unknown }
 export interface Constraints { min_alt_deg?: number | null; max_alt_deg?: number | null; moon_min_sep_deg?: number | null; moon_max_illumination_pct?: number | null; moon_down_only?: boolean | null; [k: string]: unknown }
+export interface MosaicPanel { id: string; col: number; row: number; enabled?: boolean; seq?: number; again?: boolean; [k: string]: unknown }
+/** `framing.mosaic` (ADR 0092): the grid; the server makes the panels' ids and order. */
+export interface MosaicDoc { columns: number; rows: number; overlap_pct?: number; order?: string; visit?: string; panels?: MosaicPanel[]; layout?: string; sensor_angle_deg?: number | null; [k: string]: unknown }
+/** What Frame chooses of a mosaic: the grid and the cells left out (`col,row`). */
+export interface MosaicChoice { columns: number; rows: number; overlap: number; order: string; off: string[] }
 export interface PlanTargetDoc {
   id: string; object: PlanObject; enabled?: boolean; note?: string
   /** Hours of light wanted across nights, per filter (`""`: no filter); absent: no goal. */
   goal_h?: Record<string, number>
   order?: string; on_error?: OnError
   start?: { rule: 'asap' | 'at_time' | 'when_up'; at_local: string | null; above_deg?: number | null }
-  framing?: { angle_deg: number | null; offset_east_arcmin?: number; offset_north_arcmin?: number; [k: string]: unknown }
+  framing?: { angle_deg: number | null; offset_east_arcmin?: number; offset_north_arcmin?: number; mosaic?: MosaicDoc | null; [k: string]: unknown }
   constraints?: Constraints
   end?: { when_done?: boolean; at_next_start?: boolean; at_local?: string | null; below_alt_deg?: number | null; [k: string]: unknown }
   centre_on_start?: boolean
@@ -53,7 +59,7 @@ export interface PlanSummary { id: string; name: string; rev: number; targets: n
 /** What `GET /api/plans/{id}/check` answers (PL3): the structural checks always, the model night when the box knows its place and no recording runs. Texts are the server's own keys with parameters. */
 export interface When { t: number; t_utc: string; t_local: string }
 export interface CheckIssue { blocking?: boolean; target_id: string | null; key: string; params: Record<string, string>; text: string }
-export interface CheckTarget { id: string; number: number; status: 'off' | 'imaged' | 'skipped'; reason: string | null; start: When | null; end: When | null; frames_done: number; frames_total: number }
+export interface CheckTarget { id: string; number: number; status: 'off' | 'imaged' | 'skipped'; reason: string | null; start: When | null; end: When | null; frames_done: number; frames_total: number; /** a mosaic's panels, each visit (`foldCheck`) */ panels?: (CheckTarget & { panel: string })[] }
 /** One line of the model night: when, what kind of step, the reason as a key and its parameters; `guess` is true when the time rests on an estimate that no Pi has measured. */
 export interface DryLine extends When { kind: string; target_id: string | null; node_id?: string | null; key: string; params: Record<string, string>; text: string; guess: boolean }
 export interface CheckDoc {
@@ -287,7 +293,7 @@ async function useObjectLive(doc: PlanDoc, objectId: string, name: string, how: 
   const d = (doc.form.defaults ?? {}) as { blocks?: PlanBlock[]; constraints?: object; centre_on_start?: boolean; autofocus?: object; dither?: object | null }
   const had = new Set(doc.form.targets.map((x) => x.id))
   const r = await editPlan((f) => {
-    if (replace) { const x = f.targets.find((y) => y.id === replace.id); if (x) { x.object = { id: objectId, name }; x.framing = { ...(x.framing ?? {}), angle_deg: null } } }
+    if (replace) { const x = f.targets.find((y) => y.id === replace.id); if (x) { x.object = { id: objectId, name }; x.framing = { ...(x.framing ?? {}), angle_deg: null }; delete x.framing.mosaic } }
     else f.targets.push({ id: '', object: { id: objectId, name }, enabled: true, blocks: (d.blocks ?? []).map((b) => ({ ...b, id: '' })), constraints: withMoonRule(d.constraints as Constraints | undefined, d.blocks ?? []), ...(d.centre_on_start !== undefined ? { centre_on_start: d.centre_on_start } : {}), ...(d.autofocus ? { autofocus: d.autofocus } : {}), ...(d.dither !== undefined ? { dither: d.dither } : {}) } as PlanTargetDoc)
   })
   if (!r.ok) return r
@@ -433,6 +439,15 @@ export function parseClock(text: string): string | null {
 /** Where a clock time falls on the plan's night, which begins at noon: 01:30 belongs to the evening before (plan-workspace.md, (e)). */
 export const nightMinute = (hhmm: string): number => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m + (h < 12 ? 1440 : 0) }
 
+/** The stored grid with the choice: the same grid keeps its panels' ids; a new one sends only the cells left out, and the box makes the panels. */
+function mosaicDoc(had: MosaicDoc | null, c: MosaicChoice): MosaicDoc {
+  const layout = `${c.columns}x${c.rows}`
+  const same = !!had && had.columns === c.columns && had.rows === c.rows
+  const panels = same
+    ? (had!.panels ?? []).map((p) => ({ ...p, enabled: !c.off.includes(`${p.col},${p.row}`) }))
+    : c.off.map((k) => { const [col, row] = k.split(',').map(Number); return { id: '', col, row, enabled: false, seq: 0 } })
+  return { ...(had ?? {}), columns: c.columns, rows: c.rows, overlap_pct: c.overlap, order: c.order, panels, layout }
+}
 const find = (f: PlanForm, id: string) => f.targets.findIndex((x) => x.id === id)
 export const edits = {
   move: (id: string, by: number) => (f: PlanForm) => { const i = find(f, id), j = i + by; if (i < 0 || j < 0 || j >= f.targets.length) return; const [x] = f.targets.splice(i, 1); f.targets.splice(j, 0, x) },
@@ -444,13 +459,16 @@ export const edits = {
   note: (id: string, note: string) => (f: PlanForm) => { const x = f.targets[find(f, id)]; if (x) x.note = note },
   angle: (id: string, deg: number | null) => (f: PlanForm) => { const x = f.targets[find(f, id)]; if (x) x.framing = { ...(x.framing ?? {}), angle_deg: deg } },
   /** The framing's sky angle and centre offset together (the Frame screen): an offset of zero is not kept. */
-  framing: (id: string, deg: number | null, east: number, north: number) => (f: PlanForm) => {
+  framing: (id: string, deg: number | null, east: number, north: number, mosaic?: MosaicChoice | null) => (f: PlanForm) => {
     const x = f.targets[find(f, id)]
     if (!x) return
     const { offset_east_arcmin: _e, offset_north_arcmin: _n, ...rest } = x.framing ?? { angle_deg: null }
     void _e; void _n
     x.framing = { ...rest, angle_deg: deg, ...(east ? { offset_east_arcmin: east } : {}), ...(north ? { offset_north_arcmin: north } : {}) }
+    if (mosaic !== undefined) { if (mosaic) x.framing.mosaic = mosaicDoc(x.framing.mosaic ?? null, mosaic); else delete x.framing.mosaic }
   },
+  /** What a mosaic's card sets that is not framing: the visit order, and whether a panel is taken. */
+  mosaic: (id: string, change: (m: MosaicDoc) => void) => (f: PlanForm) => { const m = f.targets[find(f, id)]?.framing?.mosaic; if (m) change(m) },
   /** The targets that have a time take the places of those that have one, in time order; the others stay where they are. */
   sortByStart: () => (f: PlanForm) => {
     const slots = f.targets.map((x, i) => (x.start?.rule === 'at_time' && x.start.at_local ? i : -1)).filter((i) => i >= 0)
@@ -537,7 +555,7 @@ export function ensureCheck(recording: boolean, force = false): void {
   void call('GET', `/${encodeURIComponent(d.id)}/check`).then((w) => {
     if (checkKey !== key || checking !== mine || !ok(w)) return
     const j = w.json as Partial<CheckDoc>
-    set({ check: { ...(j as CheckDoc), blocking: j.blocking ?? [], warnings: j.warnings ?? [], targets: j.targets ?? [] } })
+    set({ check: foldCheck({ ...(j as CheckDoc), blocking: j.blocking ?? [], warnings: j.warnings ?? [], targets: j.targets ?? [] }) })
   })
 }
 /** The Dry run's *Work out again*: the same read, asked for even when the plan is the one it was read for (the sky, the Moon and the clock move on). */
