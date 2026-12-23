@@ -244,3 +244,7 @@ The docs are MkDocs (`mkdocs.yml`, `docs/`), published to GitHub Pages at `/manu
 The screenshots in `docs/img/manual/` are produced from the simulator by `web/e2e/manual-shots.mjs` (`node e2e/manual-shots.mjs ../docs/img/manual`).
 
 The signed apt repository is set up by the maintainer once: see [Apt repository setup](apt-repository.md).
+
+## The page is compressed when the package is built
+
+`scripts/build-deb.sh` runs `web/scripts/precompress.mjs` on `web/dist` and on the staged skyview component: every script, style, page, wasm and font over 1 KiB gets a `.br` and a `.gz` beside it (about 1.6 MB more in the package for 3.2 MB of files; the wire shrinks to about a quarter). The server sends them to a browser that takes the encoding (`ServeDir::precompressed_*` for the page, `skyview.rs` for the component) with the same type and the same Content-Security-Policy, and compresses nothing on the box. A development server has no such files and sends the plain ones.

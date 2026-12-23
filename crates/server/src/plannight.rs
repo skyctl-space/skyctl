@@ -178,6 +178,36 @@ pub fn night_of(site: Site, night: Option<&str>, now: f64, z: &dyn Zone) -> Nigh
     }
 }
 
+/// The night the plan's CHECK judges, with its model night. A named evening is that evening. With none it is the night [`night_of`] means, except that after
+/// the local midnight a night that is all but over is not judged: when the plan asked about it would be refused only because what is left of the dark is
+/// short (a target that "never rises" because it has already set, no dark, under an hour left, or no target that gets a frame), the COMING night is judged
+/// instead, when it does no worse. A night in progress that the plan can still use stays the one judged.
+#[allow(clippy::too_many_arguments)]
+pub fn judge(form: &Form, site: Site, named: Option<&str>, now: f64, z: &dyn Zone, solver_ready: bool, focal_mm: Option<f64>) -> (Night, Dry) {
+    let run = |n: Night| {
+        let run_start = if n.t0 <= now && now < n.t1() { now } else { skyctl_sky::twilight::sun_limit(site, n.t0, skyctl_sky::twilight::SUNRISE_DEG).down.unwrap_or(n.t0) };
+        let dry = dry_run(&Facts { form, site, night: n, run_start, zone: z, solver_ready, focal_mm });
+        (n, dry)
+    };
+    let night = night_of(site, named, now, z);
+    let (night, dry) = run(night);
+    // noon to noon: past twelve hours of it is past the local midnight
+    if named.is_some() || now - night.t0 < 43200.0 || now >= night.t1() {
+        return (night, dry);
+    }
+    let lost = |d: &Dry| d.issues.iter().filter(|i| i.blocking && (i.key == "plan.check.never_up" || i.key == "plan.check.no_dark")).count();
+    let takes = |d: &Dry| d.targets.iter().any(|t| t.frames_done > 0);
+    let enabled = form.targets.iter().any(|t| t.enabled);
+    let nearly_over = dry.dark.is_none_or(|(from, to)| to - from < 3600.0);
+    if !(lost(&dry) > 0 || nearly_over || (enabled && !takes(&dry))) {
+        return (night, dry);
+    }
+    let t0 = night.t0 + 86400.0;
+    let (y, m, d, ..) = civil_from_unix(t0 + z.offset_s(t0) as f64);
+    let (next, coming) = run(Night { t0, evening: (y, m, d) });
+    if lost(&coming) <= lost(&dry) { (next, coming) } else { (night, dry) }
+}
+
 // ------------------------------------------------------------------ the inputs and the output
 
 /// Everything the model night reads.
@@ -849,6 +879,26 @@ mod tests {
         assert!(d.issues.iter().any(|i| i.key == "plan.check.daylight_start"));
         assert!(d.timeline.iter().any(|l| l.kind == "wait_dark" || l.kind == "wait"), "{:?}", d.timeline.iter().map(|l| l.kind).collect::<Vec<_>>());
         assert!(sun_altitude(SITE, d.targets[0].start.unwrap()) <= -12.0 + 0.05);
+    }
+
+    #[test]
+    fn after_midnight_the_check_judges_the_coming_night_once_this_one_is_all_but_over() {
+        let z = FixedZone(3600);
+        let mut f = Form::default();
+        at(&mut f, 5.59, -5.4, 20); // M 42: up in the evening, set before the dawn of 2026-12-22
+        let never = |d: &Dry| d.issues.iter().any(|i| i.key == "plan.check.never_up");
+        let ask = |day: i64, h: i64, named: Option<&str>| judge(&f, SITE, named, unix_from_civil(2026, 12, day, h, 0, 0.0) - 3600.0, &z, true, Some(1000.0));
+        // 06:00 local: still dark, M 42 is down. The coming night is judged, and it rises in it
+        let (n, d) = ask(22, 6, None);
+        assert_eq!(n.evening, (2026, 12, 22), "{:?}", d.issues);
+        assert!(!never(&d), "{:?}", d.issues);
+        // 01:00: the night in progress still has M 42 up, so it is the one judged
+        let (n, d) = ask(22, 1, None);
+        assert_eq!(n.evening, (2026, 12, 21), "{:?}", d.issues);
+        assert!(!never(&d), "{:?}", d.issues);
+        // the evening, and a night named by the person, are never moved
+        assert_eq!(ask(21, 22, None).0.evening, (2026, 12, 21));
+        assert_eq!(ask(22, 6, Some("2026-12-21")).0.evening, (2026, 12, 21));
     }
 
     #[test]

@@ -594,6 +594,7 @@ button:disabled.danger { background: var(--raised); color: var(--faint); border-
 /* notices: stay in the status bar until dismissed */
 .sbar-dismiss { flex: none; min-height: 0; border: 0; border-left: 1px solid #fff3; border-radius: 0; background: #fff1; color: inherit; font-size: .85rem; font-weight: 700; padding: 0 .9rem; }
 .sbar.bad .sbar-dismiss { color: #ffe1dd; } .sbar.warn .sbar-dismiss { color: #ffeeb8; }
+:root[data-theme='day'] .sbar.bad .sbar-dismiss { color: #5c1410; border-left-color: #5c141055; } :root[data-theme='day'] .sbar.warn .sbar-dismiss { color: #5c4510; border-left-color: #5c451055; }
 .sbar-pop p { margin: 0 0 .55rem; font-weight: 500; line-height: 1.35; }
 .sbar-pop p.error b { color: #ffb3aa; } .sbar-pop p.warning b { color: #f1d27a; }
 .sbar-pop .link { background: none; border: 0; padding: 0 .2rem; min-height: 0; text-decoration: underline; font-weight: 700; color: inherit; }
@@ -1781,7 +1782,7 @@ fieldset.locked:disabled { opacity: .55; }
 :root[data-theme='red'] button.primary:hover:not(:disabled), :root[data-theme='red'] a.btn-link:hover { background: var(--raised); border-color: var(--fg); }
 :root[data-theme='red'] .quick-rec.warn { border-style: dashed; }
 :root[data-theme='red'] button.danger, :root[data-theme='red'] button.danger:hover:not(:disabled) { background: var(--bg); color: var(--fg); border: 4px double var(--fg); font-weight: 800; }
-:root[data-theme='red'] button:disabled.danger, :root[data-theme='red'] button.primary:disabled { background: var(--surface); color: var(--disabled-fg); border: 1.5px dashed var(--control-line); }
+:root[data-theme='red'] button:disabled.danger, :root[data-theme='red'] button.primary:disabled, :root[data-theme='red'] button.primary[aria-disabled='true'] { background: var(--surface); color: var(--disabled-fg); border: 1.5px dashed var(--control-line); }
 :root[data-theme='red'] input:not([type=range]):not([type=checkbox]), :root[data-theme='red'] .hist svg, :root[data-theme='red'] .seg button { background: var(--bg); }
 :root[data-theme='red'] .seg { gap: 0; background: none; }
 :root[data-theme='red'] .seg button + button { border-left: 1.5px solid var(--control-line); }
@@ -2013,6 +2014,7 @@ fieldset.locked:disabled { opacity: .55; }
 .sky-tools { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
 .sky-tools > * { pointer-events: auto; }
 .sky-tools-right { position: absolute; right: .5rem; bottom: calc(var(--sky-cov-b, 0px) + 12px); display: grid; gap: 8px; justify-items: end; }
+.sky-frame-why { margin: 0; max-width: 11rem; padding: 2px 8px; border: 1px dashed var(--control-line); border-radius: 8px; background: var(--surface); color: var(--muted); font-size: 12px; text-align: right; }
 .sky-tool { width: 44px; min-width: 44px; height: 44px; min-height: 44px; padding: 0; display: grid; place-items: center; background: var(--surface); }
 .sky-width { font-size: .8rem; font-weight: 650; padding: 2px 8px; background: var(--surface); border: 1px solid var(--line-soft); border-radius: 999px; }
 .sky-sheet > .sky-body.sky-panel { align-self: end; justify-self: stretch; width: 100%; z-index: 2; position: relative; background: var(--bg); border-top: 1px solid var(--line); border-radius: 14px 14px 0 0; padding-top: 0; box-shadow: 0 -6px 18px color-mix(in srgb, var(--scrim) 50%, transparent); }

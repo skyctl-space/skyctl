@@ -79,9 +79,9 @@ test.describe('with the sky drawn', () => {
 
   test('every target of the plan is a numbered marker, the selected one has brackets, and the component draws them', async ({ page }, info) => {
     const phone = info.project.name.includes('phone')
+    test.skip(phone, 'no sky map on a phone')
     await planWithTargets(page, ['Alpha Field', 'Beta Field', 'Gamma Field'])
     await page.goto(phone ? '/' : '/#/plan')
-    if (phone) { await page.getByTestId('ds-nav-more').click(); await page.getByTestId('phone-more').getByRole('button', { name: 'Sky map and framing' }).first().click() }
     await expect(mapOf(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
     await expect(mapOf(page)).toHaveAttribute('data-markers', JSON.stringify([['1 Alpha Field', 'planned', false], ['2 Beta Field', 'planned', false], ['3 Gamma Field', 'planned', false]]))
     await expect.poll(async () => (await page.locator('sky-view').evaluate((e) => (e as unknown as { markers: unknown[] | null }).markers?.length ?? 0))).toBe(3)
@@ -134,9 +134,9 @@ test.describe('with the sky drawn', () => {
 
   test('the markers keep the density of the component: a ring is 28 px and the tap area 44 px (phone 36 and 44), never shrunk by the host', async ({ page }, info) => {
     const phone = info.project.name.includes('phone')
+    test.skip(phone, 'no sky map on a phone')
     await planWithTargets(page, ['Alpha Field'])
     await page.goto(phone ? '/' : '/#/plan')
-    if (phone) { await page.getByTestId('ds-nav-more').click(); await page.getByTestId('phone-more').getByRole('button', { name: 'Sky map and framing' }).first().click() }
     await expect(mapOf(page)).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
     const alpha = (await activePlan(page)).form.targets[0].object.id
     await page.locator('sky-view').evaluate((e, id) => { const v = e as unknown as { hostPosition(i: string): [number, number] | null; setView(ra: number, dec: number, fov: number): void }; const p = v.hostPosition(id); if (p) v.setView(p[0], p[1], 20) }, alpha)

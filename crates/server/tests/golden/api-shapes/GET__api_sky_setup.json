@@ -10,6 +10,9 @@
     "colour": {
       "state": "string"
     },
+    "deep": {
+      "state": "string"
+    },
     "field": "null",
     "field_missing": [
       "string"

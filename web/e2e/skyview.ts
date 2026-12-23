@@ -16,7 +16,7 @@ const TYPES: Record<string, string> = { '.js': 'text/javascript', '.wasm': 'appl
 export async function serveArtifact(page: Page) {
   const dir = ARTIFACT_DIR!
   // the box under test has no sky pack (the simulators have none): its setup route says there is one, and the files come from the folder
-  await page.route('**/api/sky/setup', (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ pack: { state: 'ready', version: '2026.12.1' } }) }))
+  await page.route('**/api/sky/setup', (r) => r.fulfill({ contentType: 'application/json', body: JSON.stringify({ pack: { state: 'ready', version: '2026.12.1' }, deep: HAS_DEEP ? { state: 'ready', versions: [SKYVIEW_VERSION] } : { state: 'missing' } }) }))
   const file = (root: string, depth: number) => async (r: import('@playwright/test').Route) => {
     const rel = decodeURIComponent(new URL(r.request().url()).pathname.split('/').slice(depth).join('/'))
     const p = path.join(dir, root, rel)

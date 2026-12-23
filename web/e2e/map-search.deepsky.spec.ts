@@ -34,12 +34,9 @@ test.afterEach(async ({ page }) => {
 
 /** The map's panel on the workspace: on a phone it is under More. */
 async function open(page: Page, ws: 'plan' | 'frame', info: { project: { name: string } }) {
+  test.skip(info.project.name.includes('phone'), 'no sky map on a phone')
   await page.goto(`/#/${ws}`)
   await expect(page.getByTestId('deepsky')).toBeVisible()
-  if (info.project.name.includes('phone')) {
-    await page.getByTestId('ds-nav-more').click()
-    await page.getByTestId('phone-more').getByRole('button', { name: 'Sky map and framing' }).first().click()
-  }
   await expect(page.getByTestId('ds-map-search')).toBeVisible()
 }
 
@@ -130,14 +127,6 @@ test.describe('with the plan', () => {
     await expect(page.getByTestId('ds-search-input')).toBeFocused()
     await expect(page.getByTestId('sky-sheet')).toHaveCount(0)
   })
-})
-
-test('a phone has no + on a result', async ({ page }, info) => {
-  test.skip(!info.project.name.includes('phone'), 'a phone only')
-  await open(page, 'plan', info)
-  await page.getByTestId('ds-search-input').fill('m31')
-  await expect(page.getByTestId('ds-search-result')).toHaveCount(1)
-  await expect(page.getByTestId('ds-search-add')).toHaveCount(0)
 })
 
 test('Sequence has no map of its own: Add target opens the picker with the search, a pick only chooses, Add to the plan makes a card, Cancel changes nothing', async ({ page }, info) => {

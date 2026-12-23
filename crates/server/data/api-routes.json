@@ -1315,7 +1315,7 @@
   "path": "/api/sky/setup",
   "tag": "read",
   "summary": "What the sky is shown for: the site, the time, the field of view the optics give, the camera angle and its source, the profile.",
-  "description": "`{t, site {lat_deg, lon_deg} | null, lst_hours, profile, limit_deg, limit_source, field {width_deg, height_deg, diagonal_deg, scale_arcsec_px, focal_mm, pixel_um, binning, frame_px} | null, field_missing [focal_length, pixel_size, camera], angle {source: rotator | solve | none, angle_deg}, recording, pack {state: ready | missing | damaged | loading, version?, objects?}}`. Read from the status; it does no sky maths, starts nothing and answers during a recording. The field is the sensor's frame (after binning) at the effective focal length."
+  "description": "`{t, site {lat_deg, lon_deg} | null, lst_hours, profile, limit_deg, limit_source, field {width_deg, height_deg, diagonal_deg, scale_arcsec_px, focal_mm, pixel_um, binning, frame_px} | null, field_missing [focal_length, pixel_size, camera], angle {source: rotator | solve | none, angle_deg}, recording, pack {state: ready | missing | damaged | loading, version?, objects?}}`. Read from the status; it does no sky maths, starts nothing and answers during a recording. The field is the sensor's frame (after binning) at the effective focal length. `deep`: `{state: ready | missing, versions?}`, the deep star pack on the box."
  },
  {
   "method": "GET",

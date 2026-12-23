@@ -11,6 +11,7 @@ Read this before touching the deep-sky UI (`web/src/deepsky/`, `web/src/shell/`,
 | [shell.md](shell.md) | The screen: slots, rail, panels, overlays, safety, night use, data, layouts. [v1] and later |
 | [sizes.md](sizes.md) | Densities, size classes, target devices |
 | [sequencer.md](sequencer.md) | The sequence model, the run rules, every NINA piece and where it lives |
+| [planning/](planning/README.md) | The approved screens (2026-12-23) Targets / Frame / Night; supersede the map component's rail |
 | [sequencer/](sequencer/README.md) | The approved mockups (2026-12-23) of every sequencer setting and of the Plan, with the settings-to-place map |
 | [sequencer-matrix.md](sequencer-matrix.md) | What the sequencer does, compared with NINA, ASIAIR and Ekos, with the test of each row |
 | [polar-alignment.md](polar-alignment.md) | Three-point polar alignment: the sheet, the method, the engine operation, API, tests (screens approved, not built) |

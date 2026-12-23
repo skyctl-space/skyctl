@@ -14,7 +14,9 @@
 //! `best_time` is the moment of greatest altitude within the dark time. `warning` is a key (`sky.tonight.too_low`: never above the limit in the dark;
 //! `sky.tonight.moon_near`: the Moon is up and within 30 degrees of the object at its best time) or null.
 //!
-//! **The ranking** of the general list: whole half hours of darkness above the limit first (more is better), then the brighter, then the higher at its
+//! **The ranking** of the general list: whole half hours of darkness above the limit, discounted for the Moon ([`moon_penalty`]: a bright Moon that is up
+//! pushes down what is near it, and galaxies and reflection or dark nebulae more than clusters, and those more than emission nebulae, planetary nebulae and
+//! supernova remnants, which a narrowband filter saves) first (more is better; with no Moon it is the half hours alone), then the brighter, then the higher at its
 //! best, then the larger, then the id. A list's items keep the list's order. An object with no magnitude (a dark cloud of Lynds' catalogue, an RCW emission
 //! region) comes after those that have one within its half-hour block and is ranked by its height and then its size, never by a brightness it does not
 //! have; a `max_mag` limit leaves such objects out (they have no magnitude to compare). **Once each:** an object that carries a Caldwell number another
@@ -145,6 +147,33 @@ pub(crate) fn site_key(s: Option<Site>) -> String {
 
 fn mag_key(m: Option<f64>) -> String {
     m.map_or("-".to_string(), |m| format!("{m}"))
+}
+
+// ------------------------------------------------------------------ the Moon
+
+/// How much a lit sky costs an object of this kind: little where a narrowband filter cuts the moonlight, all of it for faint continuum light.
+fn moon_sensitivity(kind: &str) -> f64 {
+    match kind {
+        "emission_nebula" | "planetary_nebula" | "supernova_remnant" | "cluster_nebula" => 0.3,
+        "open_cluster" | "globular_cluster" | "star_group" | "star" => 0.5,
+        "nebula" | "nova" | "other" => 0.7,
+        _ => 1.0,
+    }
+}
+
+/// How much of an object's dark hours the Moon takes away, 0 to 0.9: the lit fraction (0 when the Moon is down at the object's best time) times the kind's
+/// sensitivity times the distance (all of it within 30 degrees, down to 0.4 of it from 150 degrees on: a full Moon brightens the whole sky).
+pub fn moon_penalty(illuminated: f64, moon_up: bool, separation_deg: f64, kind: &str) -> f64 {
+    if !moon_up {
+        return 0.0;
+    }
+    let near = ((150.0 - separation_deg) / 120.0).clamp(0.0, 1.0);
+    0.9 * illuminated.clamp(0.0, 1.0) * moon_sensitivity(kind) * (0.4 + 0.6 * near)
+}
+
+/// The first key of the ranking: the whole half hours above the limit in the dark, less the Moon's share, in whole half hours.
+fn ranked_half_hours(hours: f64, penalty: f64) -> f64 {
+    ((hours * 2.0).floor() * (1.0 - penalty)).round()
 }
 
 // ------------------------------------------------------------------ the maths of one row
@@ -344,10 +373,19 @@ fn tonight_answer(sky: &Sky, site: Site, t0: f64, a: &Ask) -> Result<Value, SkyE
             found.push((c, o, target));
         }
     }
-    let half_hours = |c: &Core| (c.hours * 2.0).floor();
-    found.sort_by(|x, y| {
-        half_hours(&y.0)
-            .total_cmp(&half_hours(&x.0))
+    let illuminated = moon_phase(t0 + 43200.0).illuminated;
+    let moon = Target::Body(Body::Moon);
+    let mut found: Vec<(f64, Core, &Object, Target)> = found
+        .into_iter()
+        .map(|(c, o, target)| {
+            let t = c.best.map_or(t0 + 43200.0, |b| b.0);
+            let penalty = moon_penalty(illuminated, moon.alt_az(site, t).0 > 0.0, moon_separation_deg(target, site, t), o.kind);
+            (ranked_half_hours(c.hours, penalty), c, o, target)
+        })
+        .collect();
+    found.sort_by(|a, b| {
+        let (x, y) = ((&a.1, a.2), (&b.1, b.2));
+        b.0.total_cmp(&a.0)
             .then_with(|| x.1.mag.unwrap_or(99.0).total_cmp(&y.1.mag.unwrap_or(99.0)))
             .then_with(|| y.0.best.map_or(-99.0, |b| b.1).total_cmp(&x.0.best.map_or(-99.0, |b| b.1)))
             .then_with(|| y.1.major_arcmin.unwrap_or(0.0).total_cmp(&x.1.major_arcmin.unwrap_or(0.0)))
@@ -358,7 +396,7 @@ fn tonight_answer(sky: &Sky, site: Site, t0: f64, a: &Ask) -> Result<Value, SkyE
         .iter()
         .skip(a.offset)
         .take(a.limit)
-        .map(|(c, o, target)| {
+        .map(|(_, c, o, target)| {
             let mut r = row_json(&o.id, &o.name, o.kind, o.mag, *target, site, t0, c, a.min_hours, true);
             r["source"] = json!(if o.source == Source::User { "user" } else { "catalogue" });
             r["ra_hours"] = json!(o.ra_hours.map(|v| (v * 1e6).round() / 1e6));
@@ -604,6 +642,36 @@ mod tests {
         unix_from_civil(y, m, d, h, mi, s as f64)
     }
 
+    #[test]
+    fn a_bright_moon_costs_near_and_broadband_targets_most() {
+        let p = |illum, up, sep, kind| moon_penalty(illum, up, sep, kind);
+        assert_eq!(p(1.0, false, 10.0, "galaxy"), 0.0, "a Moon that is down costs nothing");
+        assert_eq!(p(0.0, true, 10.0, "galaxy"), 0.0, "nor does a new one");
+        assert!(p(1.0, true, 30.0, "galaxy") > p(1.0, true, 150.0, "galaxy"), "near costs more than far");
+        assert!(p(1.0, true, 90.0, "galaxy") > p(1.0, true, 90.0, "open_cluster") && p(1.0, true, 90.0, "open_cluster") > p(1.0, true, 90.0, "emission_nebula"));
+        assert!(p(1.0, true, 0.0, "galaxy") <= 0.9 && p(1.0, true, 180.0, "galaxy") > 0.0, "a full Moon brightens the whole sky and never removes everything");
+        assert_eq!((ranked_half_hours(8.2, 0.0), ranked_half_hours(8.2, 0.5)), (16.0, 8.0), "with no Moon the key is the half hours, as before");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn under_a_full_moon_a_target_far_from_it_ranks_above_one_beside_it() {
+        let r = rig("moonrank");
+        let site = Site::new(40.0, 0.0);
+        let t0 = night_t0(site, Some((2024, 12, 15)), 0.0);
+        let (ra, dec) = Target::Body(skyctl_tracking::bodies::Body::Moon).apparent(site, t0 + 43200.0);
+        let add = |name: &str, ra_deg: f64, dec_deg: f64, mag: f64, i| r.sky.store.create_object(&crate::skystore::ObjectIn { name: Some(name.into()), ra_deg: Some(ra_deg), dec_deg: Some(dec_deg), mag: Some(mag), ..Default::default() }, Some(i)).unwrap().0;
+        // the same whole half hours of dark for both, and the one beside the Moon is the brighter: without the Moon's say it would come first
+        add("Beside", ra * 15.0, dec, 5.0, 0);
+        add("Away", (ra * 15.0 + 315.0) % 360.0, 60.0, 9.0, 1);
+        let order = |v: &Value| v["objects"].as_array().unwrap().iter().map(|o| o["name"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+        let (s, _, full) = get(&r.app, "/api/sky/tonight?lat=40&lon=0&date=2024-12-15&types=user&min_hours=1").await;
+        assert_eq!(s, StatusCode::OK, "{full}");
+        let halves: Vec<f64> = full["objects"].as_array().unwrap().iter().map(|o| (o["hours_above"].as_f64().unwrap() * 2.0).floor()).collect();
+        assert!(halves[0] <= halves[1] + 1.0, "the far one is not first for its hours: {full}");
+        assert_eq!(order(&full), ["Away", "Beside"], "{full}");
+        let _ = std::fs::remove_dir_all(&r.dir);
+    }
+
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn without_a_site_it_answers_200_with_a_reason() {
         let r = rig("nosite");
@@ -679,7 +747,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn the_list_is_ranked_filtered_and_bounded_and_the_same_inputs_give_the_same_answer() {
         let r = rig("rank");
-        let q = "/api/sky/tonight?lat=40&lon=-100&date=2026-10-15&min_hours=0.5";
+        let q = "/api/sky/tonight?lat=40&lon=-100&date=2026-10-10&min_hours=0.5"; // a new Moon: the ranking is by the hours alone
         let (s, _, a) = get(&r.app, q).await;
         assert_eq!(s, StatusCode::OK, "{a}");
         let (_, _, b) = get(&r.app, q).await;

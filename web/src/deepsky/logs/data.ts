@@ -61,7 +61,7 @@ export function useFrames(c: PanelCtx): { runId: string | null; frames: Frame[] 
 }
 
 /** A read that may be refused (no site, no camera): then there is nothing to draw, and nothing to say. Read again every `everyS`. */
-function useQuiet<T>(path: string | null, everyS = 60): T | null {
+export function useQuiet<T>(path: string | null, everyS = 60): T | null {
   const [data, setData] = useState<T | null>(null)
   useEffect(() => {
     setData(null)

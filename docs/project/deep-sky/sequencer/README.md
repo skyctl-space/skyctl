@@ -8,6 +8,10 @@ Static, self-contained HTML, iPad landscape 1180 x 820 (plus one iPad portrait 8
 
 **Data.** Tonight's rig as in the approved visual mockups: Askar V80 + 0.8x reducer, ASI2600MM Pro, AM5, EFW 7 (L R G B Ha SII OIII), CAA, EAF, **ASI462MM** guide camera on a 32/120 guide scope (the owner confirmed the 462), SD card. Targets: 1 California Nebula (Ha 120 x 120 s, goal 10 h, 1 h 30 kept on 2026-12-22), 2 Rosette Nebula (SII and OIII 45 x 180 s, goal 6 h each), full Moon (99 %). Times after 17:14 on 2026-12-22 are fictitious; the Moon-distance wait on Rosette, the flips at 22:41 and 01:12 and the power cut at 02:20 are made up to show the states. No site, serial number or address appears.
 
+## Superseded in part, the same day
+
+The owner then approved three planning screens, **Targets / Frame / Night** ([../planning/](../planning/README.md); [ADR 0084, addendum](../../../adr/0084-one-map-component-owns-search-selection-plan-and-framing.md)). **Pages `02-plan-inspector` and `03-plan-order` are not built**: there is no Plan tab and no Inspector in a map's rail. A target is edited and the order changed only on **Night** (pages `04` and `05`, the name replaces *Sequence* on every page); a target is added with *Add to the night* on Targets; the Frame screen writes the target's sky angle and centre offset. Every other page and every setting stands.
+
 ## The pages
 
 | Page | What it is for | What changes from the build | Cost |
@@ -44,19 +48,19 @@ Inspector controls before Advanced (limit 16): Plan target 11 and 13, Sequence t
 | Setting | The one place | Level | Today |
 |---|---|---|---|
 | **Every night (the simple view)** | | | |
-| Targets of the night, their order | Plan > Plan tab (rows, drag, menu); add with Add to the night on the Target tab | simple | built |
+| Targets of the night, their order | Night (drag or the row menu); add with Add to the night on Targets | simple | built |
 | Filters of a target (preset) | Inspector > target > Preset | simple | built (buttons; becomes a select) |
 | Seconds, Frames, Gain per filter | Inspector > target > the selected filter's box | simple | built (table) |
 | Goal across nights (h) per filter | Inspector > target > the selected filter's box | simple | held branch (fold): move |
 | Start of a target: as soon as possible, at a time, or when above N° | Inspector > target | simple | to build |
 | End of a target (when done, next start, time, altitude) | Inspector > target | simple | built |
-| Plan picker, night picker | Plan and Sequence toolbars | simple | built |
+| Plan picker, night picker | Targets and Night toolbars | simple | built |
 | **Sometimes (Advanced of the target)** | | | |
 | Lowest altitude | Inspector > target > Advanced | Advanced | built |
 | Moon at least (°) | Inspector > target > Advanced | Advanced | built; enforced while running: to build |
 | Moon at most lit (%) | Inspector > target > Advanced | Advanced | to build |
 | Centre on the target after the Go to | Inspector > target > Advanced | Advanced | built |
-| Sky angle (rotator) | Inspector > target > Advanced | Advanced | built (the Frame tab's framing writes this same field; the copy on Plan's Target card goes) |
+| Sky angle (rotator) | Inspector > target > Advanced | Advanced | built (Frame writes this same field) |
 | Autofocus at the start of this target | Inspector > target > Advanced | Advanced | built |
 | Filters in turn or one after another; Rounds | Inspector > target > Advanced | Advanced | built (simple view today: move) |
 | Offset, Bin of a filter | Inspector > target > Advanced (of the selected filter) | Advanced | stored, not applied: to build |

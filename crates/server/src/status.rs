@@ -1508,3 +1508,28 @@ mod deep_sky_profile_tests {
         assert_eq!(p.noun(), "target");
     }
 }
+
+/// What a mount calls itself, without the device it was found on: "ZWO AM5 on /dev/serial/by-id/usb-..._SERIAL-if00" is "ZWO AM5". The path carries the
+/// device's serial number, and no screen (nor a screenshot somebody shares) should. What follows the path (" (advanced command set)") stays.
+pub fn shown_device_name(info: &str) -> String {
+    match info.split_once(" on ") {
+        Some((name, rest)) if rest.starts_with('/') || rest.starts_with("COM") => match rest.split_once(' ') {
+            Some((_, tail)) => format!("{name} {tail}"),
+            None => name.to_string(),
+        },
+        _ => info.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod shown_device_name_tests {
+    use super::shown_device_name;
+
+    #[test]
+    fn a_device_path_and_its_serial_number_are_never_part_of_a_name() {
+        assert_eq!(shown_device_name("ZWO AM5 on /dev/serial/by-id/usb-ZWO_Systems_ZWO_Device_123456-if00"), "ZWO AM5");
+        assert_eq!(shown_device_name("Wave 150i on /dev/ttyUSB0 (advanced command set)"), "Wave 150i (advanced command set)");
+        assert_eq!(shown_device_name("Simulated mount"), "Simulated mount");
+        assert_eq!(shown_device_name("A mount on Bluetooth"), "A mount on Bluetooth");
+    }
+}

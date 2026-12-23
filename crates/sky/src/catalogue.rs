@@ -400,12 +400,21 @@ pub fn display_name(names: &[String]) -> String {
     }
 }
 
+/// Common names the pack lacks, by Messier number: they are added to the object's names, so it is shown and found under them.
+const MISSING_NAMES: [(&str, &str); 1] = [("M 101", "Pinwheel Galaxy")];
+
 fn dso(o: &PackObject) -> Object {
+    let mut names = o.names.clone();
+    for (messier, common) in MISSING_NAMES {
+        if names.iter().any(|n| n == messier) && !names.iter().any(|n| n == common) {
+            names.push(common.to_string());
+        }
+    }
     let primary = o.names.first().cloned().unwrap_or_default();
     Object {
         id: format!("dso:{primary}"),
-        name: display_name(&o.names),
-        names: o.names.clone(),
+        name: display_name(&names),
+        names,
         kind: kind_name(o.type_code),
         ra_hours: Some(o.ra_deg / 15.0),
         dec_deg: Some(o.dec_deg),

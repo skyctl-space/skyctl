@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom'
 import type { Status } from '../api'
 import { t } from '../i18n'
 import { LayersSheet } from './Layers'
+import { objectCard } from './skyApi'
 import { Covered, fieldRect, layerChanges } from './mapLogic'
 import { MapApi, MapList, MapMarker, MapState, SkyMap } from './SkyMap'
 import { TimeBar } from './TimeBar'
@@ -99,7 +100,13 @@ export function SkyMapView({ view, status, theme, selectedId, onSelect, covered,
     setChoice(next)
     layerStore.set(layerChanges(viewDefs(view, mapApi.current?.layerDefs() ?? [], slow), next))
   }
-  const suggest = useCallback((id: string) => { if (profile.tapSelects) onSelect(id) }, [profile.tapSelects, onSelect])
+  // a tap may land on a star the map draws and the box has no card for: that selects nothing, like the empty sky, never an error card
+  const tapped = useRef(0)
+  const suggest = useCallback((id: string) => {
+    if (!profile.tapSelects) return
+    const mine = ++tapped.current
+    void objectCard(id, new AbortController().signal).then((r) => { if (tapped.current === mine && !(!r.ok && r.problem.kind === 'not_found')) onSelect(id) })
+  }, [profile.tapSelects, onSelect])
 
   // the Frame view puts the field on the selected target at the start and on every new selection
   useEffect(() => {
@@ -140,6 +147,7 @@ export function SkyMapView({ view, status, theme, selectedId, onSelect, covered,
               {profile.frameButton && (
                 <button type="button" className="sky-tool" onClick={() => mapApi.current?.frame()} disabled={!hasField || !actions} aria-pressed={framed} aria-label={frameLabel} title={!hasField || !actions ? frameLabel : undefined} data-testid="sky-frame"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M2 5V2h3M11 2h3v3M14 11v3h-3M5 14H2v-3" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /><rect x="5.5" y="5.5" width="5" height="5" rx="1" fill="none" stroke="currentColor" strokeWidth="1.4" /></svg></button>
               )}
+              {profile.frameButton && actions && !hasField && <p className="sky-frame-why" data-testid="sky-frame-why">{t('sky.map.frame_needs_short')}</p>}
               <button type="button" className="sky-tool" onClick={() => mapApi.current?.recentre()} aria-label={t('sky.map.recentre')} data-testid="sky-recentre"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><circle cx="8" cy="8" r="3.2" fill="none" stroke="currentColor" strokeWidth="1.8" /><path d="M8 1v3M8 12v3M1 8h3M12 8h3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg></button>
             </div>
           )}

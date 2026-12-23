@@ -44,7 +44,7 @@ export function PlanActions({ id, name, phone, quiet }: { id: string; name: stri
   return (
     <div className="plan-actions" data-testid="plan-actions">
       {!quiet && <div className="btnrow">
-        <button type="button" className="primary" data-testid="plan-use-target" disabled={busy || !!useWhy} aria-describedby={useWhy ? 'plan-why' : undefined} onClick={() => void go('use')}>{t('plan.use_as_target')}</button>
+        <button type="button" data-testid="plan-use-target" disabled={busy || !!useWhy} aria-describedby={useWhy ? 'plan-why' : undefined} onClick={() => void go('use')}>{t('plan.use_as_target')}</button>
         <button type="button" data-testid="plan-add-to-plan" disabled={busy || !!addWhy} aria-describedby={addWhy ? 'plan-why' : undefined} onClick={() => void go('add')}>{t('plan.add_to_plan')}</button>
       </div>}
       {why && !quiet && <p className="hint-text" id="plan-why" data-why="">{why}</p>}

@@ -97,6 +97,9 @@ function sizeText(o: ObjectAnswer['object']): string | null {
   return minor != null && Math.abs(minor - major) > 0.05 ? t('sky.card.size_two', { major: num(major, 1), minor: num(minor, 1) }) : t('sky.card.size_one', { size: num(major, 1) })
 }
 
+/** The box says `never_rises` of anything that never gets above the limit: an object that does rise, and stays under it, says so. */
+const neverRises = (v: Visibility) => (v.transit_alt_deg != null && v.transit_alt_deg > 0 ? t('sky.verdict.never_above', { limit: num(v.limit_deg) }) : t('sky.verdict.never_rises'))
+
 /** `slots` are for the Plan's target card (the Target tab): what it adds after the facts (the altitude curve) and in place of the two plan buttons (the target's own line and actions). */
 export interface CardSlots { facts?: ReactNode; actions?: ReactNode }
 export function ObjectCard({ a, status, close, toAim, readOnly = false, slots, listMenu = false }: { a: ObjectAnswer; status: Status | null; close: () => void; toAim: () => void; readOnly?: boolean; slots?: CardSlots; listMenu?: boolean }) {
@@ -110,7 +113,7 @@ export function ObjectCard({ a, status, close, toAim, readOnly = false, slots, l
   const meta = [kindWord(o.kind), size, o.constellation, o.mag != null ? t('sky.card.mag', { mag: num(o.mag, 1) }) : null, o.opacity != null ? t('sky.card.opacity', { n: o.opacity }) : null].filter((x): x is string => !!x)
   let verdict: string[] = []
   if (v) {
-    verdict = v.state === 'never_rises' ? [t('sky.verdict.never_rises')]
+    verdict = v.state === 'never_rises' ? [neverRises(v)]
       : v.now.above_limit ? [t('sky.verdict.up'), t('sky.verdict.high', { alt: num(v.now.alt_deg) }), dirWord(v.now.az_deg)]
         : v.now.alt_deg >= 0 ? [t('sky.verdict.low', { limit: num(v.limit_deg) }), t('sky.verdict.high', { alt: num(v.now.alt_deg) }), dirWord(v.now.az_deg)]
           : [t('sky.verdict.down')]

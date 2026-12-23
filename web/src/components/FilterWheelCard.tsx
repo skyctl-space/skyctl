@@ -21,7 +21,7 @@ export function FilterWheelCard({ status }: { status: Status | null }) {
   const off = recording ? t('filterwheelcard.the_filter_wheel_does_not') : null
   return (
     <PictureCard id="filterwheel" home="left" title={t('filterwheelcard.filter_wheel')} testId="filterwheel-card" onClose={closeIt}>
-      <p className="hint-text" aria-live="polite" title={w.identity ? t('filterwheelcard.serial_identity', { identity: w.identity }) : undefined}>
+      <p className="hint-text" aria-live="polite">
         {w.moving ? <>{t('filterwheelcard.turning')}{w.target != null ? <>{' '}{rich('filterwheelcard.to_filters', { filters: w.filters[w.target] })}</> : ''}…</> : <>{rich('filterwheelcard.in_the_light_path_filter', { filter: w.filter ?? '?', position: (w.position ?? 0) + 1, slots: w.slots })}</>}
       </p>
       <div className="btnrow tight wrap" role="group" aria-label={t('filterwheelcard.filters')}>

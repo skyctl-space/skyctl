@@ -9,6 +9,7 @@ import { SettingsShell } from '../boxsettings/SettingsShell'
 import { closeSettings, openSettings } from '../boxsettings/route'
 import { AccessLayer } from '../access/AccessLayer'
 import { useSkyRoute } from '../sky/route'
+import { noteMapLink } from '../shell/mapLink'
 import { setSelection } from '../shell/selection'
 import { FileManagerScreen } from '../components/FileManager'
 import { CalSignal } from '../components/CalSignal'
@@ -62,10 +63,13 @@ export function DeepSkyApp() {
   const sky = useSkyRoute()
   useEffect(() => {
     if (!sky.open) return
-    if (sky.id) setSelection('plan', sky.id)
-    window.history.replaceState(null, '', window.location.pathname + window.location.search + '#/plan')
+    // a phone has no map (status and rescue only): the link lands on the status, which says where the map is
+    const phone = screen.size === 'phone'
+    if (phone) noteMapLink()
+    else if (sky.id) setSelection('plan', sky.id)
+    window.history.replaceState(null, '', window.location.pathname + window.location.search + (phone ? '' : '#/plan'))
     window.dispatchEvent(new HashChangeEvent('hashchange'))
-  }, [sky.open, sky.id])
+  }, [sky.open, sky.id]) // eslint-disable-line react-hooks/exhaustive-deps
   // Settings is an overlay: the route underneath stays
   const route = parseRoute(useHash())
   const last = useRef<Route | null>(null)
