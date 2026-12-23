@@ -158,6 +158,8 @@ jobs:
         run: sh scripts/test-skyctl-wifi.sh
       - name: The skyview pin (the fetch script refuses placeholders, a changed file and a changed archive; the pin script writes a manifest from a release)
         run: bash scripts/test-fetch-skyview.sh
+      - name: The install check of the skyview component accepts what the package build writes and nothing else (the install jobs run on main only)
+        run: scripts/test-check-skyview-install.sh
       - name: The MCP server for agents (against a mock Pi that serves the committed API description)
         run: python3 scripts/test_skyctl_mcp.py
       - name: The diagnostic collector (what it removes, that a bare machine still gives a bundle)
@@ -629,7 +631,7 @@ jobs:
       - name: Tools the smoke test needs (a mirror's flakes are retried, see scripts/ci/apt-retry.sh)
         run: |
           scripts/ci/apt-retry.sh update
-          scripts/ci/apt-retry.sh install -y curl ca-certificates git
+          scripts/ci/apt-retry.sh install -y curl ca-certificates git brotli
       - uses: actions/download-artifact@v4
         with:
           name: skyctl-amd64-deb
@@ -758,19 +760,8 @@ jobs:
             echo "::warning::package built WITHOUT the skyview component (pull request only: its release could not be reached); its checks are skipped"
             exit 0
           fi
-          # the manifest names the files: every one is installed, none other is
-          python3 - <<'PY'
-          import json, os, sys
-          m = json.load(open("vendor/skyview-manifest.json"))
-          if not m["released"]: sys.exit("the manifest is not pinned, yet the package has the component")
-          d = "/opt/skyctl/sky/skyview/" + m["version"]
-          want = sorted(f["path"] for f in m["files"])
-          got = sorted(os.listdir(d))
-          if want != got: sys.exit(f"installed {got}, the manifest pins {want}")
-          for f in m["files"]:
-              if os.path.getsize(os.path.join(d, f["path"])) != f["bytes"]: sys.exit(f["path"] + ": wrong size")
-          print("skyview", m["version"], "installed:", len(want), "files")
-          PY
+          # every pinned file is installed, with the .br and .gz the build writes beside the compressible ones, and nothing else
+          python3 -I scripts/check-skyview-install.py vendor/skyview-manifest.json /opt/skyctl/sky/skyview
       - name: The package carries the deep star pack, every file the pack's own manifest lists
         run: |
           if [ -e /opt/skyctl/sky/deep/NOT-BUNDLED.txt ] && [ "${{ github.event_name }}" = pull_request ]; then
