@@ -4343,6 +4343,7 @@
   "seq.mark.interrupted": "Interrupted",
   "seq.mark.running": "Running",
   "seq.mark.waiting": "Waiting",
+  "seq.night.close": "Close",
   "seq.night.add_target": "+ Add to the night",
   "seq.night.back": "Back to the night",
   "seq.night.goal": "goal {hours} h",

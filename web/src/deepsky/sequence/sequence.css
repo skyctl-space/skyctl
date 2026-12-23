@@ -86,3 +86,6 @@ li[data-mark='done'] > .seq-row .seq-line { color: var(--muted); }
 .seq-advanced > summary { cursor: pointer; display: flex; flex-direction: column; gap: 0.125rem; min-height: var(--hit); justify-content: center; }
 .seq-advanced > summary small { color: var(--muted, inherit); font-weight: normal; }
 .seq-advanced > :not(summary) { margin-top: var(--gap-ctl); }
+
+.night-sheet { position: sticky; bottom: 0; z-index: 4; display: flex; flex-direction: column; gap: var(--gap-ctl); max-height: 56vh; overflow-y: auto; overscroll-behavior: contain; padding: var(--gap) var(--pad); background: var(--surface); border: 1px solid var(--control-line); border-radius: 14px 14px 0 0; box-shadow: 0 -12px 30px rgba(0, 0, 0, .55); }
+.ds .pf button.night-sheet-close { align-self: flex-end; flex: none; }

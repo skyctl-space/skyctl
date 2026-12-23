@@ -132,6 +132,7 @@ test('the order changes from the row menu and by dragging the handle; a target c
   await page.mouse.move(grip.x + grip.width / 2, to.y + to.height / 2, { steps: 4 })
   await page.mouse.up()
   await expect.poll(names).toEqual(['Alpha Field', 'Beta Field', 'Gamma Field'])
+  await expect(page.getByTestId('night-target').nth(0)).toContainText('Alpha Field') // the page has it too, not only the box
   await page.getByTestId('night-target').nth(1).getByTestId('night-target-menu').click()
   await page.getByTestId('plan-enable').click()
   await expect.poll(async () => (await activePlan(page)).form.targets[1].enabled).toBe(false)
@@ -157,4 +158,19 @@ test('the night strip\'s hour labels do not overlap, at the laptop and the uprig
     const boxes = await page.locator('.tn-night-hours > span').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.right] }))
     for (let i = 1; i < boxes.length; i++) expect(boxes[i][0]).toBeGreaterThan(boxes[i - 1][1])
   }
+})
+
+test('an iPad held upright: tapping a target opens its Inspector as a sheet inside the Night, and Close puts it away', async ({ page }) => {
+  const { plan } = await setup(page)
+  await page.setViewportSize({ width: 820, height: 1180 })
+  await open(page)
+  await expect(page.getByTestId('night-sheet')).toHaveCount(0)
+  await page.getByTestId('night-target-pick').first().click()
+  const sheet = page.getByTestId('night-sheet')
+  await expect(sheet.getByTestId('seq-inspector')).toBeVisible()
+  await sheet.getByTestId('insp-frames').fill('33')
+  await sheet.getByTestId('insp-frames').press('Enter')
+  await expect.poll(async () => (await (await page.request.get(`/api/plans/${plan}`)).json()).form.targets[0].blocks[0].count).toBe(33)
+  await page.getByTestId('night-sheet-close').click()
+  await expect(sheet).toHaveCount(0)
 })

@@ -6551,6 +6551,7 @@
   "runbar.state_failed": "Échouée",
   "runbar.more": "Autres actions de l’exécution",
   "runbar.more_short": "Plus",
+  "seq.night.close": "Fermer",
   "seq.night.back": "Retour à la nuit",
   "seq.night.goal": "objectif {hours} h",
   "seq.night.row": "{done} sur {count} · {seconds} s",

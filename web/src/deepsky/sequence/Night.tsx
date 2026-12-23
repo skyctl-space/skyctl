@@ -14,7 +14,7 @@ import { useRunSync } from '../plan/run'
 import { span, useProgress } from '../review/data'
 import { setAdding } from './back'
 import { filterRows, hm, liveRunOf, marksOf, selectNode, setMode, targetOfNode, treeOf, useTreeView } from './model'
-import { paneOf } from './Inspector'
+import { Inspector, paneOf } from './Inspector'
 import { Strip } from './Strip'
 import { FilterBadge } from './TargetPane'
 import { SequenceTree } from './Tree'
@@ -56,6 +56,13 @@ export function Night({ c }: { c: PanelCtx }) {
   }, [removed])
   // a phone reads the night and edits nothing (K9)
   const ro = c.phone
+  // an iPad held upright has no column beside the Night: the Inspector of what was tapped is a sheet inside the panel (sequencer page 12)
+  const sheet = c.size === 'tablet' && c.orientation === 'portrait' && view.selected ? (
+    <div className="night-sheet" data-testid="night-sheet" role="dialog" aria-label={t('deepsky.p_inspector')} data-scrolls="">
+      <button type="button" className="night-sheet-close" data-testid="night-sheet-close" onClick={() => selectNode(null)}>{t('seq.night.close')}</button>
+      <Inspector c={c} />
+    </div>
+  ) : null
   const add = () => { setAdding(true); goTo('#/plan') }
   const addBtn = ro ? null : <button type="button" className="night-add" data-testid="night-add-target" disabled={p.conflict || !!lockWhy(c.phone, true)} onClick={add}>{t('seq.night.add_target')}</button>
   if (!planDoc || !doc) return <div className="night" data-testid="night"><Strip c={c} /><SequenceTree c={c} bare />{addBtn && <div className="night-tail">{addBtn}</div>}</div>
@@ -169,6 +176,7 @@ export function Night({ c }: { c: PanelCtx }) {
           </>
         )}
       {!ro && <button type="button" className="linklike night-steps" data-testid={view.mode === 'steps' ? 'night-mode-targets' : 'night-mode-steps'} onClick={() => setMode(view.mode === 'steps' ? 'targets' : 'steps')}>{t(view.mode === 'steps' ? 'seq.night.mode_targets' : 'seq.night.mode_steps')}</button>}
+      {sheet}
     </div>
   )
 }

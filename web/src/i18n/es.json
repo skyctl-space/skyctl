@@ -6551,6 +6551,7 @@
   "runbar.state_failed": "Fallida",
   "runbar.more": "Más acciones de la ejecución",
   "runbar.more_short": "Más",
+  "seq.night.close": "Cerrar",
   "seq.night.back": "Volver a la noche",
   "seq.night.goal": "meta {hours} h",
   "seq.night.row": "{done} de {count} · {seconds} s",
