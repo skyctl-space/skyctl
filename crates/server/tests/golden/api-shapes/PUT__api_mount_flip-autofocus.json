@@ -1,0 +1,10 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/mount/flip-autofocus with a body of keys []",
+  "route": "PUT /api/mount/flip-autofocus",
+  "shape": {
+    "enabled": "bool",
+    "span": "int"
+  },
+  "status": 200
+}

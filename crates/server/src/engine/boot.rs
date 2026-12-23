@@ -144,6 +144,7 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
             last_try: Instant::now(),
             autofocus: None,
             autofocus_result: None,
+            last_back: None,
             state: None,
         },
         wheel: WheelUnit {
@@ -310,6 +311,9 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
             search_total_override: None,
             stop_kind: None,
             aborted: false,
+            af_enabled: crate::config::read(storage.config_file()).get("flip_autofocus").and_then(|v| v.get("enabled")).and_then(|v| v.as_bool()).unwrap_or(true),
+            af_span: crate::config::read(storage.config_file()).get("flip_autofocus").and_then(|v| v.get("span")).and_then(|v| v.as_u64()).map_or(FLIP_AF_SPAN, |v| (v as u32).clamp(20, 5000)),
+            af_after: None,
             framing_limits: (Duration::from_secs(FLIP_CENTRING_LIMIT_S), Duration::from_secs(FLIP_ASK_TIMEOUT_S), FLIP_FRAMING_TOLERANCE_PX),
         },
         guide: GuideUnit {

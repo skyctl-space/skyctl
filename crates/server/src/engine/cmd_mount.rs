@@ -306,7 +306,7 @@ impl Engine {
             | SetCoolerOffWhenDone { .. } | EclipseRehearsal { .. } | FocuserSettings { .. } | OpenCamera { .. } | SetControl { .. } | SetCooler { .. }
             | SetSite { .. } | SetAutoSiteSync { .. } | SetGotoSpeed { .. } | SimCameraDrop | SimCameraSilent { .. } | SetSequenceResume { .. } | CancelSequenceResume
             | SimPower { .. } | SetPowerSettings { .. } | DebugState
-            | CalibrationLibrary | DebugSnapshot | LastFrame(_) | SetLostFrames { .. } | SetKeepCalibrationFrames { .. } | SetFlipRotation { .. } | SetRoi { .. }
+            | CalibrationLibrary | DebugSnapshot | LastFrame(_) | SetLostFrames { .. } | SetKeepCalibrationFrames { .. } | SetFlipRotation { .. } | SetFlipAutofocus { .. } | SetRoi { .. }
             | SetBinning { .. } | SetReadMode { .. } | SetManualExposure { .. } | Expose | SaveLastExposure { .. } | SetSessionLog { .. } | CaptureProminence { .. }
             | CaptureDarks { .. } | CaptureFlatDarks { .. } | SetDarkApplied { .. } | SetCoronagraph { .. } | SetProfile { .. } | SetColour { .. }
             | SetFocus { .. } | RefreshCatalog { .. } | ExportCatalog { .. } | GetTags { .. } | SetTag { .. } | SetGuideParams { .. } | SetFlatApplied { .. }

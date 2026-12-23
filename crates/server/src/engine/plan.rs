@@ -323,7 +323,8 @@ impl Engine {
     /// Starts the paused recording again once the automatic flip is done.
     pub(super) fn step_resume(&mut self) {
         let Some(at) = self.plan.resume_at else { return };
-        if self.now() < at || self.flip.state.is_some() || self.require_idle().is_err() {
+        // never while the focus after the flip runs: the focuser must not move under a recording
+        if self.now() < at || self.flip.state.is_some() || self.flip.af_after.is_some() || self.focus.autofocus.is_some() || self.require_idle().is_err() {
             return;
         }
         self.plan.resume_at = None;

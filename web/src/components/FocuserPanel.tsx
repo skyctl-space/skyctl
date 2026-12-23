@@ -197,7 +197,7 @@ function AutofocusResult({ af }: { af: Autofocus }) {
   const Y = (y: number) => H - P - (y / y1) * (H - 2 * P)
   return (
     <div className={t('focuserpanel.af_result_af_state', { state: af.state })} role="status" aria-live="polite">
-      <p><b>{af.state === 'running' ? t('focuserpanel.autofocus_point_step_of_of', { step: Math.min(af.step + 1, af.of), of: af.of }) : af.state === 'done' ? t('focuserpanel.autofocus_done') : af.state === 'stopped' ? t('focuserpanel.autofocus_stopped') : t('focuserpanel.autofocus_failed')}</b></p>
+      <p><b>{af.state === 'running' ? t('focuserpanel.autofocus_point_step_of_of', { step: Math.min(af.step + 1, af.of), of: af.of }) : af.state === 'done' ? t('focuserpanel.autofocus_done') : af.state === 'stopped' ? t('focuserpanel.autofocus_stopped') : af.state === 'kept' ? t('focuserpanel.autofocus_kept') : t('focuserpanel.autofocus_failed')}</b>{af.after_flip && <> {t('focuserpanel.after_the_flip')}</>}</p>
       <p className="hint-text">{af.message}</p>
       {pts.length > 1 && (
         <svg viewBox={`0 0 ${W} ${H}`} className="af-curve" role="img" aria-label={`Sharpness score at ${pts.length} focuser positions${af.best != null ? t('focuserpanel.best_at_best', { best: af.best }) : ''}`}>

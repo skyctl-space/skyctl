@@ -430,9 +430,12 @@ impl Engine {
             self.flip.help = Some(h);
         }
         if retry { return; } // the recording stays paused until the flip works
+        let done = !gave_up && self.flip.last_flip.as_ref().and_then(|l| l.get("result")).and_then(|r| r.as_str()).is_some_and(|r| r.starts_with("done"));
+        // the target is back in its framing: focus first when a focuser is connected (the recording goes on when that ends, `step_flip_autofocus`)
+        let focusing = done && self.focus_after_flip();
         if self.flip.resume_after_flip.is_some() {
-            if !gave_up && self.flip.last_flip.as_ref().and_then(|l| l.get("result")).and_then(|r| r.as_str()).is_some_and(|r| r.starts_with("done")) {
-                self.plan.resume_at = Some(self.now() + Duration::from_secs(5)); // let the mount and guiding settle first
+            if done {
+                if !focusing { self.plan.resume_at = Some(self.now() + Duration::from_secs(5)); } // let the mount and guiding settle first
             } else if self.flip.afterwards.is_some() {
                 // waiting for the target to come back: the recording stays paused and starts again by itself when guiding holds it (`step_flip_afterwards`)
             } else if let Some((spec, start)) = self.flip.resume_after_flip.take() {
@@ -1017,7 +1020,7 @@ impl Engine {
                 }
                 self.notice_key("info", "notice.meridian_flip_afterwards_done", &[("text", text)]);
                 self.event("flip_afterwards_done", json!({}));
-                if self.flip.resume_after_flip.is_some() { self.plan.resume_at = Some(now + Duration::from_secs(5)); }
+                if !self.focus_after_flip() && self.flip.resume_after_flip.is_some() { self.plan.resume_at = Some(now + Duration::from_secs(5)); }
             }
         } else {
             if let Some(a) = self.flip.afterwards.as_mut() { a.steady_since = None; }
@@ -1186,5 +1189,77 @@ impl Engine {
         self.event("flip_jump_cleared", json!({}));
         self.publish();
         Ok(json!({ "cleared": true }))
+    }
+}
+
+impl Engine {
+    /// After a flip that brought the target back to its framing: a short autofocus (`start_flip_autofocus`) when the option is on, a focuser is
+    /// connected and the target is the Sun, the Moon or a planet (deep sky has its own, star-based autofocus). True when it started; the paused
+    /// recording then goes on once it ends, whatever it found (`step_flip_autofocus`).
+    pub(super) fn focus_after_flip(&mut self) -> bool {
+        // no focuser (most solar setups): nothing to do and nothing to say
+        if !self.flip.af_enabled || self.flip.af_after.is_some() || self.focus.focuser.is_none() { return false; }
+        let why = if !matches!(self.profile, Profile::SunWhite | Profile::SunHa | Profile::Moon | Profile::Planet) { Some("profile") }
+            else { None };
+        if let Some(why) = why {
+            self.event("flip_autofocus_skipped", json!({ "why": why }));
+            return false;
+        }
+        let focus_was_on = self.out.status.focus.enabled;
+        match self.start_flip_autofocus(self.flip.af_span) {
+            Ok(()) => {
+                self.flip.af_after = Some(AfterFlipAf { focus_was_on });
+                self.event("flip_autofocus_start", json!({ "span": self.flip.af_span, "recording_waits": self.flip.resume_after_flip.is_some() }));
+                true
+            }
+            Err(e) => {
+                self.event("flip_autofocus_skipped", json!({ "why": e }));
+                self.notice_key("warning", "notice.flip_autofocus_not_started", &[]);
+                false
+            }
+        }
+    }
+
+    /// Ends the focus after a flip once its sweep has ended (done, kept, failed or stopped): says what it did, switches focus assist off again when
+    /// it was off before, and lets the paused recording go on.
+    pub(super) fn step_flip_autofocus(&mut self) {
+        if self.flip.af_after.is_none() || self.focus.autofocus.is_some() { return; }
+        let after = self.flip.af_after.take().unwrap();
+        if !after.focus_was_on {
+            self.focus.state = None;
+            self.out.status.focus = FocusStatus::default();
+        }
+        let r = self.focus.autofocus_result.clone();
+        let state = r.as_ref().map_or("failed".to_string(), |r| r.state.clone());
+        let start = r.as_ref().map_or(0, |r| r.start);
+        let position = self.focus.focuser.as_ref().map(|f| f.state.position);
+        match state.as_str() {
+            "done" => self.notice_key("info", "notice.flip_autofocus_done", &[("from", start.to_string()), ("to", r.as_ref().and_then(|r| r.best).or(position).unwrap_or(start).to_string())]),
+            "kept" => {
+                let key = self.focus.last_back.unwrap_or("notice.flip_autofocus_kept_no_peak");
+                self.notice_key("warning", key, &[("start", start.to_string())]);
+            }
+            _ => self.notice_key("warning", "notice.flip_autofocus_stopped", &[("position", position.map_or("?".to_string(), |p| p.to_string()))]),
+        }
+        let rec = json!({ "state": state, "from": start, "to": position, "best": r.as_ref().and_then(|r| r.best), "kept_why": self.focus.last_back.filter(|_| state == "kept") });
+        self.event("flip_autofocus_end", rec.clone());
+        if let Some(l) = self.flip.last_flip.as_mut() {
+            l["autofocus"] = rec;
+            let _ = crate::config::set(self.storage.config_file(), "last_flip", l.clone());
+        }
+        if self.flip.resume_after_flip.is_some() { self.plan.resume_at = Some(self.now() + Duration::from_secs(5)); }
+        self.publish();
+    }
+
+    pub(super) fn cmd_set_flip_autofocus(&mut self, enabled: Option<bool>, span: Option<u32>) -> Reply {
+        if let Some(sp) = span {
+            if !(20..=5000).contains(&sp) { return Err(crate::msg::keyed("error.flip_autofocus_span", &[])); }
+            self.flip.af_span = sp;
+        }
+        if let Some(on) = enabled { self.flip.af_enabled = on; }
+        crate::config::set(self.storage.config_file(), "flip_autofocus", json!({ "enabled": self.flip.af_enabled, "span": self.flip.af_span }))?;
+        self.event("flip_autofocus_settings", json!({ "enabled": self.flip.af_enabled, "span": self.flip.af_span }));
+        self.publish();
+        Ok(json!({ "enabled": self.flip.af_enabled, "span": self.flip.af_span }))
     }
 }

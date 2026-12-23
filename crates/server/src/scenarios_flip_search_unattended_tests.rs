@@ -324,3 +324,85 @@ async fn a_dec_follows_pier_mount_skips_the_nudge_and_centres_622_px_on_its_own_
 async fn a_dec_follows_pier_mount_skips_the_nudge_and_centres_622_px_after_a_turned_over_flip() {
     the_nudge_is_skipped_and_the_centring_brings_622_px_back(true).await;
 }
+
+impl Rig {
+    /// A flip that turns the mount over (the Sun mirrored during the slew, as the turned picture shows it), to its end.
+    async fn turned_flip(&self, mirror: Vec2) -> Value {
+        self.h.call(Command::StartFlip { record_only: false, restore: false }).await.unwrap();
+        self.until(15.0, "the flip slews", |s| s.flip.as_ref().is_some_and(|f| f.phase == "slewing")).await;
+        self.sky.nudge(mirror);
+        self.until(120.0, "the flip is finished", |s| s.flip.is_none() && s.last_flip.as_ref().and_then(|l| l.get("result")).is_some()).await;
+        self.h.status.borrow().last_flip.clone().unwrap()
+    }
+}
+
+/// Focus after a flip: with a focuser connected, a flip that framed the Sun again ends with a short autofocus round the focuser's position (the
+/// simulated telescope is sharpest at 4300; the focuser starts at 4200). It measures where it starts, sweeps, checks the chosen position and keeps
+/// it only when it is no worse, then switches focus assist off again. The simulated focuser's blur is shared by every simulated camera of the test
+/// process, so another test moving its own simulated focuser at the same moment can spoil the sweep: then the run must have gone back to 4200 and
+/// said why (`kept`), which is the behaviour asked for when in doubt.
+#[tokio::test]
+async fn a_flip_with_a_focuser_focuses_after_the_sun_is_back_in_its_framing() {
+    let r = start().await;
+    r.up().await;
+    let since = r.h.journal.head();
+    r.h.call(Command::OpenFocuser { driver: "simulator".into(), id: "sim_eaf".into() }).await.unwrap();
+    r.h.call(Command::FocuserMove { to: Some(4200), by: None }).await.unwrap();
+    r.until(20.0, "the focuser is at 4200", |s| s.focuser.as_ref().is_some_and(|f| f.position == 4200 && !f.moving)).await;
+    assert!(r.h.status.borrow().flip_autofocus.enabled && r.h.status.borrow().flip_autofocus.focuser, "on by default with a focuser");
+    r.h.call(Command::StartFlip { record_only: false, restore: false }).await.unwrap();
+    r.until(15.0, "the flip slews", |s| s.flip.as_ref().is_some_and(|f| f.phase == "slewing")).await;
+    r.sky.nudge(Vec2::new(-400.0, -200.0));
+    r.until(150.0, "the focus after the flip starts", |s| s.flip_autofocus.running).await;
+    {
+        let s = r.h.status.borrow();
+        let af = s.focuser.as_ref().and_then(|f| f.autofocus.clone()).expect("the sweep shows in the focuser's status");
+        assert!(af.after_flip && af.state == "running" && af.start == 4200, "{} {}", af.state, af.message);
+        assert!(s.flip.is_none(), "the flip itself has ended: the focus comes after it");
+        assert!(s.last_flip.as_ref().and_then(|l| l["result"].as_str()).is_some_and(|t| t.starts_with("done")), "{:?}", s.last_flip);
+        assert!(s.auto_flip.stage == "off" || s.auto_flip.message.contains("Focusing"), "{}", s.auto_flip.message);
+    }
+    r.until(300.0, "the focus after the flip ends", |s| !s.flip_autofocus.running && s.last_flip.as_ref().is_some_and(|l| l.get("autofocus").is_some())).await;
+    let (l, pos, focus_on) = { let s = r.h.status.borrow(); (s.last_flip.clone().unwrap(), s.focuser.as_ref().map(|f| f.position), s.focus.enabled) };
+    let af = &l["autofocus"];
+    match af["state"].as_str().unwrap() {
+        "done" => assert!((af["to"].as_i64().unwrap() - 4300).abs() <= 60, "went to the sharpest place: {af}"),
+        "kept" => assert_eq!(pos, Some(4200), "in doubt it went back to where it started: {af}"),
+        other => panic!("the focus after the flip ended {other}: {af}"),
+    }
+    assert!(!focus_on, "focus assist was off before the flip and is off again");
+    // the order: the flip ended, then the baseline, the sweep, the check, the end; never one measurement acted on
+    let names = ["flip_done", "flip_autofocus_start", "autofocus_baseline", "autofocus_verify", "autofocus_end", "flip_autofocus_end"];
+    let ev: Vec<String> = r.h.journal.since(since, 4000).events.into_iter().filter_map(|e| e["event"].as_str().filter(|n| names.contains(n)).map(String::from)).collect();
+    let at = |n: &str| ev.iter().position(|e| e == n).unwrap_or_else(|| panic!("no {n} in {ev:?}"));
+    assert!(at("flip_done") < at("flip_autofocus_start") && at("flip_autofocus_start") < at("autofocus_baseline") && at("autofocus_baseline") < at("autofocus_end") && at("autofocus_end") < at("flip_autofocus_end"), "{ev:?}");
+    if af["state"] == "done" { assert!(at("autofocus_verify") < at("autofocus_end"), "{ev:?}"); }
+    assert!(r.h.status.borrow().notices.iter().any(|n| n.text.starts_with("Focus after the flip")), "a status-bar message says what it did");
+    r.h.call(Command::CloseFocuser).await.unwrap();
+}
+
+/// Without a focuser, or with the option off, the flip ends as before: no autofocus, nothing moves but the mount.
+#[tokio::test]
+async fn a_flip_without_a_focuser_or_with_the_option_off_does_not_focus() {
+    let r = start().await;
+    r.up().await;
+    let since = r.h.journal.head();
+    let l = r.turned_flip(Vec2::new(-400.0, -200.0)).await;
+    assert!(l["result"].as_str().unwrap().starts_with("done"), "{l}");
+    assert!(r.events(since, "flip_autofocus_skipped").is_empty(), "no focuser: nothing to do and nothing said");
+    assert!(r.events(since, "flip_autofocus_start").is_empty() && r.events(since, "autofocus_start").is_empty());
+    assert!(l.get("autofocus").is_none() && !r.h.status.borrow().flip_autofocus.running);
+    // switched off: kept in the settings, and no run (and nothing said) even with a focuser
+    let v = r.h.call(Command::SetFlipAutofocus { enabled: Some(false), span: Some(150) }).await.unwrap();
+    assert_eq!(v, json!({ "enabled": false, "span": 150 }));
+    assert!(r.h.call(Command::SetFlipAutofocus { enabled: None, span: Some(5) }).await.unwrap_err().contains("20 to 5000"));
+    assert_eq!(crate::config::read(&r.dir.join("cfg.json"))["flip_autofocus"], json!({ "enabled": false, "span": 150 }));
+    r.h.call(Command::OpenFocuser { driver: "simulator".into(), id: "sim_eaf".into() }).await.unwrap();
+    r.until(5.0, "the status says the option is off", |s| !s.flip_autofocus.enabled && s.flip_autofocus.span == 150 && s.flip_autofocus.focuser).await;
+    let since = r.h.journal.head();
+    let l = r.turned_flip(Vec2::new(400.0, 200.0)).await; // the second turn puts the picture back
+    assert!(l["result"].as_str().unwrap().starts_with("done"), "{l}");
+    assert!(r.events(since, "flip_autofocus_start").is_empty() && r.events(since, "autofocus_start").is_empty(), "switched off: no autofocus");
+    assert!(l.get("autofocus").is_none());
+    r.h.call(Command::CloseFocuser).await.unwrap();
+}

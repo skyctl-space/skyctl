@@ -272,6 +272,10 @@
       },
       "AutofocusStatus": {
         "properties": {
+          "after_flip": {
+            "description": "Started by itself after a meridian flip (not by the person): it measures where it starts, sweeps, checks the result and goes back to where it started when in doubt (`kept`). Left out when false.",
+            "type": "boolean"
+          },
           "best": {
             "description": "Where it went to (the fitted peak) when it is done.",
             "format": "uint32",
@@ -319,6 +323,7 @@
           }
         },
         "required": [
+          "after_flip",
           "message",
           "of",
           "points",
@@ -2001,6 +2006,35 @@
         ],
         "type": "object"
       },
+      "FlipAutofocusStatus": {
+        "description": "Recording (and optionally live-view) frames turned 180 degrees after a meridian flip turned the mount over (issue #81): both options off by default, and both only take effect while `active` (a flip that turned the mount over happened in this run; a second one turns it back and clears `active`). Focusing after a meridian flip (Sun, Moon and planets): once the target is back in its framing and before the paused recording goes on, a short autofocus sweep runs around the focuser's position, when a focuser is connected and this is on (the default). The recording goes on whatever it found.",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "focuser": {
+            "description": "A focuser is connected (without one nothing runs).",
+            "type": "boolean"
+          },
+          "running": {
+            "description": "The focus after a flip is running now (the recording waits for it).",
+            "type": "boolean"
+          },
+          "span": {
+            "description": "Steps either side of the focuser's position the sweep covers.",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enabled",
+          "focuser",
+          "running",
+          "span"
+        ],
+        "type": "object"
+      },
       "FlipHelpStatus": {
         "description": "What the flip needs from the person (ADR 0079). The recording stays paused, guiding is off, the framing is kept.",
         "properties": {
@@ -2080,7 +2114,6 @@
         "type": "object"
       },
       "FlipRotationStatus": {
-        "description": "Recording (and optionally live-view) frames turned 180 degrees after a meridian flip turned the mount over (issue #81): both options off by default, and both only take effect while `active` (a flip that turned the mount over happened in this run; a second one turns it back and clears `active`).",
         "properties": {
           "active": {
             "description": "The mount has turned over (an odd number of times, by a flip assist) since the app started.",
@@ -6404,6 +6437,14 @@
             ],
             "description": "Set while the flip waits for the owner after a framing that was not reached (ADR 0079): how far off and which way, and the seconds left."
           },
+          "flip_autofocus": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FlipAutofocusStatus"
+              }
+            ],
+            "description": "Focusing after a meridian flip: the option (on by default), its sweep and whether it runs now."
+          },
           "flip_help": {
             "anyOf": [
               {
@@ -6870,6 +6911,7 @@
           "event_head",
           "flats",
           "flip_abortable",
+          "flip_autofocus",
           "flip_rotation",
           "focus",
           "guide_params",
@@ -13601,6 +13643,50 @@
           "moves"
         ],
         "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/mount/flip-autofocus": {
+      "put": {
+        "description": "Mount: focus after a flip. Body: `{\"enabled\"?,\"span\"?}`: after a meridian flip that brought the Sun, the Moon or a planet back to its framing, and before a paused recording goes on, a short autofocus runs when a focuser is connected (on by default; `span`, 20 to 5000, default 200, is the steps either side of the focuser's position). It measures where the focuser is, sweeps, checks the chosen position and goes back to where it started when in doubt; the recording goes on whatever it found. `status.flip_autofocus` carries the option; `status.focuser.autofocus.after_flip` marks the run. A setting only: it moves nothing by itself",
+        "operationId": "put_api_mount_flip_autofocus",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Mount: focus after a flip",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings",
         "x-skyctl-public": false,
         "x-skyctl-role": "device"
       }

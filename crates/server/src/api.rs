@@ -288,6 +288,7 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/mount/flip/answer", put(mount_flip_answer))
         .route("/api/mount/flip-jump", axum::routing::delete(mount_flip_jump_clear))
         .route("/api/mount/flip-rotation", put(mount_flip_rotation))
+        .route("/api/mount/flip-autofocus", put(mount_flip_autofocus))
         .route("/api/colour", put(colour))
         .route("/api/profile", put(profile))
         .route("/api/focus", put(focus))
@@ -2060,6 +2061,14 @@ struct FlipRotationBody { rotate_recordings: Option<bool>, rotate_live: Option<b
 /// and both options are off by default. `status.flip_rotation` carries them and whether it is in effect.
 async fn mount_flip_rotation(s: State<AppState>, Json(b): Json<FlipRotationBody>) -> Res {
     run(s, Command::SetFlipRotation { rotate_recordings: b.rotate_recordings, rotate_live: b.rotate_live }).await
+}
+
+#[derive(Deserialize)]
+struct FlipAutofocusBody { enabled: Option<bool>, span: Option<u32> }
+/// Focusing after a meridian flip: on by default, it runs only when a focuser is connected (Sun, Moon and planet profiles). A setting only: it
+/// moves nothing by itself. `status.flip_autofocus` carries it.
+async fn mount_flip_autofocus(s: State<AppState>, Json(b): Json<FlipAutofocusBody>) -> Res {
+    run(s, Command::SetFlipAutofocus { enabled: b.enabled, span: b.span }).await
 }
 
 #[derive(Deserialize)]

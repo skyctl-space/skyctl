@@ -172,6 +172,12 @@
     "flip": "null",
     "flip_abortable": "bool",
     "flip_ask": "null",
+    "flip_autofocus": {
+      "enabled": "bool",
+      "focuser": "bool",
+      "running": "bool",
+      "span": "int"
+    },
     "flip_help": "null",
     "flip_rotation": {
       "active": "bool",

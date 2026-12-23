@@ -99,6 +99,36 @@ fn the_analysis_finds_a_peak_between_points_and_says_when_there_is_none() {
     assert!(msg.contains("No clear peak"), "{msg}");
 }
 
+/// The automatic sweep after a flip moves only on a clear verdict, and the verdict compares repeated measurements, never one.
+#[test]
+fn the_automatic_sweep_moves_only_on_a_clear_verdict() {
+    let step = |i: usize| 3950.0 + 200.0 / 3.0 * i as f64;
+    // a clear peak at 4300 inside a sweep round 4150, the sweep's point at the start agreeing with the baseline
+    let curve = |x: f64| 10.0 - (x - 4300.0).powi(2) / 20_000.0;
+    let pts: Vec<[f64; 3]> = (0..7).map(|i| [step(i), curve(step(i)), 0.1]).collect();
+    let base = [4150.0, curve(4150.0), 0.1];
+    let t = judge_auto_sweep(&pts, 4150, base).expect("a clear peak");
+    assert!((t as i64 - 4300).abs() <= 15, "{t}");
+    // seeing or cloud changed during the sweep: the start measured again disagrees with the baseline, so it stays
+    assert_eq!(judge_auto_sweep(&pts, 4150, [4150.0, curve(4150.0) * 1.4, 0.1]), Err("notice.flip_autofocus_kept_changed"));
+    // the peak at the end of the sweep: the true focus may lie beyond it, so it stays
+    let rising: Vec<[f64; 3]> = (0..7).map(|i| [step(i), 1.0 + i as f64, 0.1]).collect();
+    assert_eq!(judge_auto_sweep(&rising, 4150, [4150.0, 4.0, 0.1]), Err("notice.flip_autofocus_kept_edge"));
+    // flat: no peak
+    let flat: Vec<[f64; 3]> = (0..7).map(|i| [step(i), 5.0, 0.1]).collect();
+    assert_eq!(judge_auto_sweep(&flat, 4150, [4150.0, 5.0, 0.1]), Err("notice.flip_autofocus_kept_no_peak"));
+    // a peak smaller than the noise of the best point: it stays
+    let noisy: Vec<[f64; 3]> = (0..7).map(|i| [step(i), if i == 4 { 7.0 } else { 5.0 }, 1.5]).collect();
+    assert_eq!(judge_auto_sweep(&noisy, 4150, [4150.0, 5.0, 1.5]), Err("notice.flip_autofocus_kept_noise"));
+    // the check at the chosen position: worse than the start beyond the noise of both means back; within it, kept
+    assert!(verified([4150.0, 8.0, 0.1], [4300.0, 9.5, 0.1]));
+    assert!(verified([4150.0, 8.0, 0.2], [4300.0, 7.8, 0.2]), "within the noise");
+    assert!(!verified([4150.0, 8.0, 0.1], [4300.0, 6.0, 0.1]), "clearly worse");
+    // every approach ends with an upward move (backlash): from above it goes a margin below first
+    assert_eq!(approach(4300, 4150, 30).into_iter().collect::<Vec<_>>(), vec![4050, 4150]);
+    assert_eq!(approach(4100, 4150, 300).into_iter().collect::<Vec<_>>(), vec![4150]);
+}
+
 #[tokio::test]
 async fn the_simulated_focuser_opens_moves_stops_and_keeps_its_settings() {
     let (h, dir) = engine("sim");
