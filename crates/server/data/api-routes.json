@@ -1125,7 +1125,7 @@
   "path": "/api/files/archive",
   "tag": "read",
   "summary": "Prepares a .tar download of many items: answers a token",
-  "description": "Body `{\"path\",\"names\":[...]}` (up to 100000 names inside `path`; no names = the whole folder). Does every check of the download (no `/` or duplicate names, 409 while a capture is running except under `stacks/`, names that do not fit in tar) and answers JSON errors, then keeps the plan 10 minutes in memory and answers `{token,size,files}`. Exists because a URL with a few hundred names is too long for HTTP/2 (431)"
+  "description": "Body `{\"path\",\"names\":[...]}` (up to 100000 names inside `path`; no names = the whole folder). Or `{\"folders\":[...]}`: folders anywhere below the capture folder (a night's frames), each kept with its whole path inside the .tar. Does every check of the download (no `/` or duplicate names, 409 while a capture is running except under `stacks/`, names that do not fit in tar) and answers JSON errors, then keeps the plan 10 minutes in memory and answers `{token,size,files}`. Exists because a URL with a few hundred names is too long for HTTP/2 (431)"
  },
  {
   "method": "POST",
@@ -2094,7 +2094,7 @@
   "path": "/api/run/:id/frames",
   "tag": "read",
   "summary": "Image history: the radius of the stars, their count, the exposure, the sensor temperature and the time of every frame of a run.",
-  "description": "`:id` is a run id or `active` (the plan run on the status, else the last hand run). One record per frame the run's journal counted, in its order: `file`, `node`, `filter`, `t` (the frame's `DATE-OBS`, UTC), `exposure_s`, `temp_c`, `hfr_px`, `fwhm_px` (null with no stars), `stars`, `guide_rms_arcsec` (the star guider's rolling RMS when the step that took the frame ended, null when unguided). The records are measured from the frames' files at the first request, six at a time, and kept in the run's folder (`frames.jsonl`); `pending` is how many are still to do, so ask again until it is 0. Moves nothing. `404` with no such run."
+  "description": "`:id` is a run id or `active` (the plan run on the status, else the last hand run). One record per frame the run's journal counted, in its order: `file`, `node`, `filter`, `t` (the frame's `DATE-OBS`, UTC), `exposure_s`, `temp_c`, `hfr_px`, `fwhm_px` (null with no stars), `stars`, `guide_rms_arcsec` (the star guider's rolling RMS when the step that took the frame ended, null when unguided). The records are measured from the frames' files at the first request, six at a time, and kept in the run's folder (`frames.jsonl`); `pending` is how many are still to do, so ask again until it is 0. Each record has `size` (the file's bytes), and `targets` (`id`, `object_id`, `name`) says which object a record's `node` belongs to (it begins with the target's id). Moves nothing. `404` with no such run."
  },
  {
   "method": "POST",
@@ -2108,7 +2108,7 @@
   "path": "/api/run/:id/frames/:n/thumb.jpg",
   "tag": "read",
   "summary": "Image history: a frame's small picture.",
-  "description": "A grey JPEG about 160 px wide, stretched, of the run's `n`th counted frame (from 1; `n` in `GET /api/run/:id/frames`). Made once, at the lowest priority, when the frame is counted or here, and kept in the hidden `.thumbs` folder beside the frame; the frame is only read. `404` for an unknown run or frame, or a frame that is not a FITS file or cannot be read; `503` with `Retry-After` while it is not made yet (a high-rate recording runs, or the queue is busy)."
+  "description": "A grey JPEG about 160 px wide, stretched, of the run's `n`th counted frame (from 1; `n` in `GET /api/run/:id/frames`). `?size=large` asks for one about 960 px wide (made only when asked for). Made once, at the lowest priority, when the frame is counted or here, and kept in the hidden `.thumbs` folder beside the frame; the frame is only read. `404` for an unknown run or frame, or a frame that is not a FITS file or cannot be read; `503` with `Retry-After` while it is not made yet (a high-rate recording runs, or the queue is busy)."
  },
  {
   "method": "POST",

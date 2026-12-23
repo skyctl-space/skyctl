@@ -73,7 +73,10 @@ export function registerSolarSections(): void {
       return { text: t('moretab.free_free_problem', { free: gb(cur.free), problem: cur.problem || cur.max_file_bytes != null ? t('moretab.check') : '' }), tone: bad ? 'warn' : undefined }
     },
     safeDuringRecording: 'partly', keywords: ['drive', 'folder', 'eject', 'usb', 'disk', 'free space'],
-    render: (c) => <StorageSettings status={c.status} />,
+    // the deep-sky screen counts frames, and its file manager opens from here (its Review is not one)
+    render: (c) => c.mode === 'deepsky'
+      ? <><p><button type="button" data-testid="storage-manage-files" onClick={() => c.openFiles()}>{t('deepsky.review.manage')}</button></p><StorageSettings status={c.status} deepSky /></>
+      : <StorageSettings status={c.status} />,
   })
   registerSection({
     id: 'power', title: () => t('moretab.power_and_computer'), icon: 'power', group: 'place', order: 30, scope: 'box',

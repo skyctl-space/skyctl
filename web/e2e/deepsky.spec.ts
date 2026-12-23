@@ -22,7 +22,7 @@ test.afterEach(async ({ page }) => {
 const PHONE = ['glance', 'live', 'run', 'alerts', 'more'] // no Scopes while there is one scope (K9)
 const WIDE = ['monitor', 'plan', 'frame', 'sequence', 'review', 'equipment', 'logs']
 /** Registered, not built: not drawn (docs/project/deep-sky/panels.md, status coming soon). */
-const UNBUILT = ['target_planner', 'framing_numbers', 'safety', 'flip', 'ready', 'topology', 'guide_log', 'session_report', 'roof', 'power_box', 'connect', 'uploads', 'saved_targets', 'decision_log']
+const UNBUILT = ['target_planner', 'framing_numbers', 'safety', 'flip', 'ready', 'topology', 'guide_log', 'roof', 'power_box', 'connect', 'uploads', 'saved_targets', 'decision_log']
 const panel = (page: Page, id: string) => page.locator(`[data-panel="ds.${id}"]`)
 
 /** The document is as big as the window and nothing sticks out of it. */
@@ -56,7 +56,7 @@ test('each workspace has its panels, and a placeholder says what will be there',
   for (const [ws, ids] of Object.entries({
     plan: ['framing'], frame: ['framing', 'mount'], // the Rotator card is absent without a rotator (deepsky-panels-mount.spec.ts)
     sequence: ['sequence_tree', 'inspector'], monitor: ['live_view', 'monitor_tonight', 'guiding', 'sky_focus'],
-    review: ['library', 'viewer'], equipment: ['devices', 'device_inspector'], logs: ['journal'],
+    review: ['night_review', 'review_tonight', 'review_files'], equipment: ['devices', 'device_inspector'], logs: ['journal'],
   })) {
     await page.getByTestId(`ds-nav-${ws}`).click()
     // the column starts hidden where the map panel would be under 880 px (the width rule): open it to see its panels
@@ -64,8 +64,9 @@ test('each workspace has its panels, and a placeholder says what will be there',
     for (const id of ids) await expect(panel(page, id), `${ws} ${id}`).toBeVisible()
     // Tonight is the night strip of the Plan tab, not a card of the column (S7b): hidden by default
     if (ws === 'plan') await expect(panel(page, 'tonight')).toHaveCount(0)
-    // a strip needs a live summary (cohesion K3): Storage has none, so it is shown from a card's menu, not placed; Live stack waits for the map's entry. Mount commands, the security log and Diagnostics are behind the Logs screen's menu
-    if (ws === 'review') await expect(panel(page, 'storage')).toHaveCount(0)
+    // a strip needs a live summary (cohesion K3): Live stack waits for the map's entry. Mount commands, the security log and Diagnostics are behind the Logs screen's menu
+    // Review is not a file manager: that is in Settings > Storage
+    if (ws === 'review') await expect(panel(page, 'image_history')).toHaveCount(0)
     if (ws === 'logs') for (const id of ['mount_log', 'audit', 'diagnostics']) await expect(panel(page, id)).toHaveCount(0)
     if (ws === 'monitor') await expect(panel(page, 'live_stack')).toHaveCount(0)
   }

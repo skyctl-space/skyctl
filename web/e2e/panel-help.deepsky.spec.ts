@@ -29,7 +29,7 @@ const noRawKey = async (page: Page) => {
   expect(text).not.toMatch(/^help\.|\bhelp\.panel/)
 }
 
-const WS: [string, string][] = [['sequence', 'ds.sequence_tree'], ['plan', 'ds.framing'], ['monitor', 'ds.live_view'], ['equipment', 'ds.devices'], ['review', 'ds.viewer'], ['logs', 'ds.journal'], ['frame', 'ds.framing']]
+const WS: [string, string][] = [['sequence', 'ds.sequence_tree'], ['plan', 'ds.framing'], ['monitor', 'ds.live_view'], ['equipment', 'ds.devices'], ['review', 'ds.night_review'], ['logs', 'ds.journal'], ['frame', 'ds.framing']]
 
 test('the "?" explains the panel of the workspace, with a link to the manual; Close and Escape put it away; the general help is one button', async ({ page }, info) => {
   test.skip(info.project.name.includes('phone'), 'the phone has its own test')
@@ -39,8 +39,8 @@ test('the "?" explains the panel of the workspace, with a link to the manual; Cl
     await expect(page.getByTestId(`ds-nav-${ws}`)).toHaveAttribute('aria-current', 'page')
     await openHelp(page)
     // the workspace's own panel when nothing was touched; a panel of this workspace in any case
-    expect(['ds.sequence_tree', 'ds.framing', 'ds.live_view', 'ds.devices', 'ds.viewer', 'ds.library', 'ds.journal', 'ds.run_state', 'ds.inspector']).toContain(await help(page).getAttribute('data-topic'))
-    if (ws !== 'monitor' && ws !== 'logs') expect(await help(page).getAttribute('data-topic'), ws).toBe(first === 'ds.viewer' ? 'ds.viewer' : first)
+    expect(['ds.sequence_tree', 'ds.framing', 'ds.live_view', 'ds.devices', 'ds.night_review', 'ds.journal', 'ds.run_state', 'ds.inspector']).toContain(await help(page).getAttribute('data-topic'))
+    if (ws !== 'monitor' && ws !== 'logs') expect(await help(page).getAttribute('data-topic'), ws).toBe(first)
     await noRawKey(page)
     await expect(page.getByTestId('panel-help-manual')).toHaveAttribute('href', /docs\/guide\/deep-sky\.md/)
     await page.keyboard.press('Escape')

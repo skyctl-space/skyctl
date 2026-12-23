@@ -15,11 +15,14 @@ use std::time::Duration;
 use tokio::sync::{oneshot, watch};
 
 pub const WIDTH: usize = 160;
+/// The larger picture Review shows of one frame (`?size=large`), made only when it is asked for.
+pub const LARGE: usize = 960;
 /// Frames waiting for their picture. A full queue drops the offer.
 const QUEUE: usize = 64;
 
 struct Job {
     frame: PathBuf,
+    width: usize,
     done: Option<oneshot::Sender<Result<(), String>>>,
 }
 
@@ -61,7 +64,7 @@ fn queue() -> &'static SyncSender<Job> {
                 while busy() { std::thread::sleep(Duration::from_secs(1)) }
                 // whoever asked has given up: do not read the drive for nobody
                 if job.done.as_ref().is_some_and(|d| d.is_closed()) { continue }
-                let r = make(&job.frame);
+                let r = make_at(&job.frame, job.width);
                 if let Err(e) = &r { log::debug!("no thumbnail for {}: {e}", job.frame.display()) }
                 if let Some(d) = job.done { let _ = d.send(r); }
             }
@@ -84,7 +87,7 @@ fn is_fits(p: &Path) -> bool { p.extension().and_then(|e| e.to_str()).is_some_an
 pub fn offer(data_dir: &Path, rel: &str) {
     if !EAGER.load(Ordering::Relaxed) { return }
     let Some(frame) = frame_path(data_dir, rel) else { return };
-    let _ = queue().try_send(Job { frame, done: None });
+    let _ = queue().try_send(Job { frame, width: WIDTH, done: None });
 }
 
 /// The frame a journal line names, when it is a FITS file below the capture folder.
@@ -93,22 +96,26 @@ pub fn frame_path(data_dir: &Path, rel: &str) -> Option<PathBuf> {
     (p.components().all(|c| matches!(c, Component::Normal(_))) && is_fits(p)).then(|| data_dir.join(p))
 }
 
-pub fn path_of(frame: &Path) -> PathBuf {
+pub fn path_at(frame: &Path, width: usize) -> PathBuf {
     let stem = frame.file_stem().unwrap_or_default().to_string_lossy();
-    frame.parent().unwrap_or_else(|| Path::new(".")).join(".thumbs").join(format!("{stem}.jpg"))
+    let large = if width > WIDTH { ".large" } else { "" };
+    frame.parent().unwrap_or_else(|| Path::new(".")).join(".thumbs").join(format!("{stem}{large}.jpg"))
 }
 
 /// Asks the thread for this frame's picture. `None`: the queue is full.
-pub fn request(frame: PathBuf) -> Option<oneshot::Receiver<Result<(), String>>> {
+pub fn request(frame: PathBuf, width: usize) -> Option<oneshot::Receiver<Result<(), String>>> {
     let (tx, rx) = oneshot::channel();
-    queue().try_send(Job { frame, done: Some(tx) }).ok().map(|()| rx)
+    queue().try_send(Job { frame, width, done: Some(tx) }).ok().map(|()| rx)
 }
 
 /// Makes the picture when there is none yet.
-pub fn make(frame: &Path) -> Result<(), String> {
-    let out = path_of(frame);
+#[cfg(test)]
+fn make(frame: &Path) -> Result<(), String> { make_at(frame, WIDTH) }
+
+fn make_at(frame: &Path, width: usize) -> Result<(), String> {
+    let out = path_at(frame, width);
     if out.is_file() { return Ok(()) }
-    let jpg = render(frame)?;
+    let jpg = render(frame, width)?;
     let dir = out.parent().ok_or("no folder")?;
     match std::fs::create_dir(dir) {
         Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => return Err(e.to_string()),
@@ -118,11 +125,11 @@ pub fn make(frame: &Path) -> Result<(), String> {
 }
 
 /// The frame made small: a colour mosaic is averaged in 2x2 first, then boxes of pixels, then stretched from the sky's level to the bright end.
-fn render(frame: &Path) -> Result<Vec<u8>, String> {
+fn render(frame: &Path, width: usize) -> Result<Vec<u8>, String> {
     let (w, h, px, cards) = skyctl_stack::fits::read_with_cards(frame)?;
     let (px, w, h) = if cards.iter().any(|c| c.0 == "BAYERPAT") { crate::starhfr::bin2(&px, w, h) } else { (px, w, h) };
     if w == 0 || h == 0 || px.len() < w * h { return Err("an empty frame".into()) }
-    let f = w.div_ceil(WIDTH).max(1);
+    let f = w.div_ceil(width).max(1);
     let (tw, th) = ((w / f).max(1), (h / f).max(1));
     let mut small = Vec::with_capacity(tw * th);
     for y in 0..th {

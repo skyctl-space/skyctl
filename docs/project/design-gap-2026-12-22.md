@@ -16,7 +16,7 @@ What the approved deep-sky language ([docs/project/design/deepsky.md](design/dee
 | 12 | One row component | 44 px row: number/icon, name, one detail line, badge or action, menu (`00-language`) | separate row styles per page (`.eq-row`, `.tn-targets`, `.ds-log-row`); four badge classes (`.badge`, `.runbar-badge`, `.eq-badge`, `.run-badge`) | M |
 | 13 | Map rail tabs | underlined tabs Target, Plan, Frame (map M8) | boxed buttons, and a fourth tab (Inspector) | S |
 | 14 | Plan toolbar | plan name, night, "▲ 1 warning" (the Check pop-over), Column (`03-plan`) | "No plan yet ▾", "Dry run", Column; "Add from search" (rule 1: "Add to the night") | S |
-| 16 | Review | what the night made, per target; the folder browser moves to Settings > Storage (`visual/09-review`, slices R1, R2; replaces `10-review`) | a viewer and a folder library (no frames on the simulator) | M |
+| 16 | Review | what the night made, per target; the folder browser moves to Settings > Storage (`visual/09-review`, slices R1, R2; replaces `10-review`) | built (R1, R2). Left: no autofocus marks on the plot, the picture is grey (made from the frame as saved), no field to set a goal | S |
 | 17 | EAA guest page `#show` | big type, facts, one vs all, QR (EAA E2) | not built | L |
 | 19 | Red night on deep sky | target colours collapse to red with the number; the night strip's gradient becomes the ground (`01-monitor-red`) | depends on 2 and 3 | S |
 
@@ -47,7 +47,7 @@ New elements of `deep-sky/visual/` that no earlier mockup drew. Slices and the s
 | V3 | Sky and focus card | HFR line over star bars, autofocus marks, cloud, frames left out (`visual/07-monitor`) | Image history line (item 4) | M4, needs D2 | M |
 | V4 | Filmstrip | last frames with quality bars (`visual/07-monitor`) | none | M5, needs D3 | M |
 | V5 | Focus assist as drawn | star profile, focus score, Focuser, Take frames, Tonight (`visual/08-monitor-focus`) | a column under the switch (PR #1053, difference 6) | M6 | M |
-| V9 | Review goals across nights and Put back | (`visual/09-review`) | none | R2, needs D2, D8 | S |
+| V9 | Review goals across nights and Put back | (`visual/09-review`) | built; a goal is set only through the API | R2 (done) | S |
 
 ## 4. Built without a drawing (for the owner to approve or redraw)
 
