@@ -2885,6 +2885,10 @@
               "null"
             ]
           },
+          "calibration_unchecked": {
+            "description": "The calibration in use was restored and something may have moved since (a restart of the computer, hours, the camera away, the rotator): the next guiding corrections are compared with it. Absent when there is no doubt.",
+            "type": "boolean"
+          },
           "correction_held": {
             "description": "A correction is being held back right now because frames are being captured.",
             "type": "boolean"
@@ -2959,6 +2963,7 @@
           }
         },
         "required": [
+          "calibration_unchecked",
           "correction_held",
           "dead_reckoning",
           "held",

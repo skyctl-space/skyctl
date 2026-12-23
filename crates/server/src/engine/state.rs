@@ -533,6 +533,10 @@ pub(super) struct GuideUnit {
     pub(super) cal_restored_from: Option<String>,
     /// When the saved guiding calibration was refused at restore (the pier side rule): shown on the guiding card, not as a notice.
     pub(super) cal_refused_from: Option<String>,
+    /// The restored calibration is doubted (`calcheck`): the guiding corrections are compared with it.
+    pub(super) cal_check: Option<crate::calcheck::Check>,
+    /// Since when the camera has been away, while a calibration is in use.
+    pub(super) camera_gone_since: Option<Instant>,
     /// The side of the pier the guiding calibration in use is for (measured on it, restored for it, or turned over to it): None when that is not known.
     pub(super) cal_side: Option<crate::calstore::Side>,
     /// What each guiding correction was expected to do and what the picture did (guidediag.rs): for the event log.

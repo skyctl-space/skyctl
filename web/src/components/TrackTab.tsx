@@ -207,6 +207,7 @@ export function TrackTab({ status, anchorPick, setAnchorPick, toCamera }: { stat
             {calibrating && <div className="hint-text" role="status">{tx('tracktab.the_mount_is_moving_each')}</div>}
             {calWhy && <div className="gate-why hint-text" id="why-cal">{calWhy}</div>}
             {g?.calibration_from && <div className="hint-text" role="note">{tx('tracktab.this_calibration_is_from_calibration', { calibration_from: serverTime(g.calibration_from) })}</div>}
+            {g?.calibration_unchecked && <div className="hint-text" role="note">{tx('tracktab.calibration_being_checked')}</div>}
             {!calibrated && g?.calibration_refused && <div className="hint-text" role="note">{tx('tracktab.calibrate_before_guiding_other_side', { calibration_refused: serverTime(g.calibration_refused) })}</div>}
             <div className="hint-text">{calibrated ? tx('tracktab.calibrated_mount_directions_ra_moves', { primary_dir: angle(g!.calibration!.primary_dir), secondary_dir: angle(g!.calibration!.secondary_dir) }) : tx('tracktab.teaches_skyctl_which_way_each')}</div>
             {calibrated && (() => {

@@ -27,6 +27,7 @@ mod sampling;
 mod bench;
 mod calkey;
 mod calmaster;
+mod calcheck;
 mod calmsg;
 mod calstore;
 mod star_calstore;

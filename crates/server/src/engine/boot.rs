@@ -329,6 +329,8 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
             cal_restore_since: None,
             cal_restored_from: None,
             cal_refused_from: None,
+            cal_check: None,
+            camera_gone_since: None,
             cal_side: None,
             gdiag: Default::default(),
             state: GuideState::Off,

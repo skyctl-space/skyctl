@@ -338,7 +338,11 @@ impl Engine {
         if let GuideState::Guiding(g) = &mut self.guide.state { g.set_hold(hold, budget); }
         // the other ways dead reckoning ends (guiding resumed, given up) are caught here
         self.guide.gdiag.dead_reckoning(now, self.guide.dead.is_some());
-        if let Some(ev) = self.guide.gdiag.poll(now) { self.event("guide_response", ev); }
+        let mut rejected = None;
+        if let Some(ev) = self.guide.gdiag.poll(now) {
+            rejected = self.check_calibration(&ev);
+            self.event("guide_response", ev);
+        }
         match &mut self.guide.state {
             GuideState::Off => {}
             GuideState::Guiding(g) if g.wrong_way() => {
@@ -398,12 +402,14 @@ impl Engine {
                         self.event("calibration_done", ev);
                         self.guide.calibration = Some(cal);
                         self.guide.cal_restored_from = None;
+                        self.guide.cal_check = None;
                         self.guide.cal_side = self.mount_meridian().and_then(|v| crate::calstore::Side::from_hour_angle_checked(v.0));
                         self.guide.cal_generation += 1;
                         if let Some(ctx) = self.cal_context() {
                             let now = chrono::Utc::now().timestamp();
                             let side = self.mount_meridian().map(|v| crate::calstore::Side::from_hour_angle(v.0));
                             if let Err(e) = crate::calstore::save(self.storage.config_file(), &ctx, &cal, now, side) { log::warn!("the guiding calibration was not saved: {e}"); }
+                            self.stamp_calibration();
                             self.guide.cal_restore_tried = Some(ctx);
                         }
                         self.guide.state = GuideState::Off;
@@ -452,6 +458,16 @@ impl Engine {
             };
             if v["what"] == "wrong_way" { self.guide.centring_wrong_way = Some(v.clone()); }
             self.event("guide_centring", v);
+        }
+        if let Some(angle) = rejected {
+            if matches!(self.guide.state, GuideState::Guiding(_)) {
+                self.guide.state = GuideState::Off;
+                self.guide.hold = None;
+                self.out.status.guiding.target = None;
+                self.out.status.guiding.error_px = None;
+                cmd = Some(GuideCommand::STOP);
+            }
+            self.reject_calibration(angle);
         }
         if wrong_way {
             let cal = self.guide.calibration.map(|c| json!({ "primary_dir": [c.primary_dir.x, c.primary_dir.y], "secondary_dir": [c.secondary_dir.x, c.secondary_dir.y], "rate": c.rate }));
@@ -538,6 +554,9 @@ impl Engine {
             crate::calstore::Judged::Side(s) => s,
         };
         if side_now.is_none() && ha.is_none() && self.site_time.site.is_some() && waited.elapsed() < Duration::from_secs(20) { return; }
+        // a rotator may open a little after the mount: wait for it, to say whether it turned since the calibration
+        if self.out.status.rotator.is_none() && waited.elapsed() < Duration::from_secs(20)
+            && crate::calstore::load(self.storage.config_file(), &ctx, chrono::Utc::now().timestamp()).is_some_and(|s| s.stamp.rotator_deg.is_some()) { return; }
         self.guide.cal_restore_tried = Some(ctx.clone());
         self.guide.cal_restore_since = None;
         let now = chrono::Utc::now().timestamp();
@@ -546,15 +565,29 @@ impl Engine {
         let dec_pier = self.mnt.mount.dec_guide_follows_pier();
         let Some(r) = crate::calstore::restore(self.storage.config_file(), &ctx, now, side_now, flip_turned, dec_pier) else { return };
         let when = chrono::DateTime::from_timestamp(r.at, 0).map(|d| d.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M").to_string()).unwrap_or_default();
+        let verdict = crate::calcheck::judge(&r.stamp, r.at, now, &super::cooler_restore::boot_id(), self.out.status.rotator.as_ref().map(|r| r.angle_deg));
         match (r.cal, r.plan) {
+            (Some(_), _) if matches!(verdict, crate::calcheck::Verdict::Turned(_)) => {
+                let crate::calcheck::Verdict::Turned(deg) = verdict else { return };
+                self.event("calibration_not_restored", json!({ "at": r.at, "why": "the rotator turned", "degrees": deg }));
+                self.notice_key("warning", "notice.calibration_rotator_turned", &[("when", when.clone()), ("degrees", format!("{deg:.0}"))]);
+                self.guide.cal_refused_from = Some(when);
+            }
             (Some(cal), plan) => {
                 self.guide.calibration = Some(cal);
                 self.guide.cal_side = side_now;
                 let turned = plan == crate::calstore::Restore::TurnedOver;
-                self.event("calibration_restored", json!({ "at": r.at, "turned_over": turned }));
+                let doubt = match verdict { crate::calcheck::Verdict::Use(d) => d, _ => None };
+                self.guide.cal_check = doubt.map(crate::calcheck::Check::new);
+                self.event("calibration_restored", json!({ "at": r.at, "turned_over": turned, "doubt": doubt.map(|d| format!("{d:?}")) }));
                 self.guide.cal_restored_from = Some(when.clone());
-                let extra = if turned { " It was turned over because the mount is on the other side of the pier than when it was made (a meridian flip since)." } else { "" };
-                self.notice_key("info", "notice.the_guiding_calibration_from_is_in", &[("when", when.to_string()), ("extra", extra.to_string())]);
+                match doubt {
+                    Some(d) => self.notice_doubt(d, when),
+                    None => {
+                        let extra = if turned { " It was turned over because the mount is on the other side of the pier than when it was made (a meridian flip since)." } else { "" };
+                        self.notice_key("info", "notice.the_guiding_calibration_from_is_in", &[("when", when.to_string()), ("extra", extra.to_string())]);
+                    }
+                }
             }
             (None, plan) => {
                 let why = match plan { crate::calstore::Restore::Refuse(w) => w, _ => "it could not be used".into() };
@@ -565,11 +598,81 @@ impl Engine {
         }
     }
 
+    fn notice_doubt(&mut self, doubt: crate::calcheck::Doubt, when: String) {
+        use crate::calcheck::Doubt;
+        match doubt {
+            Doubt::Rebooted => self.notice_key("warning", "notice.calibration_check_boot", &[("when", when)]),
+            Doubt::Old { hours } => self.notice_key("warning", "notice.calibration_check_old", &[("when", when), ("hours", hours.to_string())]),
+            Doubt::Away { minutes } => self.notice_key("warning", "notice.calibration_check_away", &[("when", when), ("minutes", minutes.to_string())]),
+            Doubt::RotatorUnknown => self.notice_key("warning", "notice.calibration_check_rotator", &[("when", when)]),
+        }
+    }
+
+    /// What is known of the set-up now, kept with the saved calibration (`calcheck`).
+    pub(super) fn stamp_calibration(&mut self) {
+        let boot = super::cooler_restore::boot_id();
+        let stamp = crate::calstore::Stamp {
+            boot: (!boot.is_empty()).then_some(boot),
+            rotator_deg: self.out.status.rotator.as_ref().map(|r| r.angle_deg),
+            checked: Some(chrono::Utc::now().timestamp()),
+        };
+        if let Err(e) = crate::calstore::stamp(self.storage.config_file(), &stamp) { log::warn!("the guiding calibration's stamp was not saved: {e}"); }
+    }
+
+    /// Compares a correction's answer with a doubted calibration (the `guide_response` body). Returns the angle when it is rejected.
+    fn check_calibration(&mut self, ev: &Value) -> Option<f64> {
+        let check = self.guide.cal_check.as_mut()?;
+        let pair = |k: &str| Some(Vec2::new(ev.get(k)?.get(0)?.as_f64()?, ev.get(k)?.get(1)?.as_f64()?));
+        // an answer cut short, or one with the tracker lost or dead reckoning inside it, says nothing about the calibration
+        let trusted = ev["overlapped_by_next_correction"] == json!(false) && ev["flicker"]["lost_found_transitions"] == json!(0) && ev["flicker"]["dead_reckoning_s"].as_f64() == Some(0.0);
+        let (Some(expected), Some(measured), true) = (pair("expected_px"), pair("moved_less_drift_px").or_else(|| pair("measured_px")), trusted) else { return None };
+        match check.correction(expected, measured) {
+            crate::calcheck::Judgement::Pending => None,
+            crate::calcheck::Judgement::Verified { angle_deg } => {
+                self.guide.cal_check = None;
+                self.stamp_calibration();
+                self.event("calibration_verified", json!({ "angle_off_deg": angle_deg }));
+                self.notice_key("info", "notice.calibration_checked", &[("degrees", format!("{angle_deg:.0}"))]);
+                None
+            }
+            crate::calcheck::Judgement::Rejected { angle_deg } => Some(angle_deg),
+        }
+    }
+
+    /// The picture answered in another direction than the restored calibration says: it is not used again, and not restored next time.
+    fn reject_calibration(&mut self, angle_deg: f64) {
+        self.event("calibration_rejected", json!({ "angle_off_deg": angle_deg, "calibration_from": self.guide.cal_restored_from, "recent_responses": self.guide.gdiag.recent() }));
+        self.guide.cal_check = None;
+        self.guide.calibration = None;
+        self.guide.cal_side = None;
+        self.guide.cal_restored_from = None;
+        if let Err(e) = crate::calstore::forget(self.storage.config_file()) { log::warn!("the rejected guiding calibration was not removed: {e}"); }
+        self.notice_key("warning", "notice.calibration_rejected", &[("degrees", format!("{angle_deg:.0}"))]);
+    }
+
+    /// The camera away for long (unplugged, powered off) while a calibration stayed in use: the rig may have been rebuilt meanwhile.
+    pub(super) fn step_camera_away(&mut self) {
+        let now = self.now();
+        if self.out.status.camera.is_none() {
+            if self.guide.calibration.is_some() { self.guide.camera_gone_since.get_or_insert(now); }
+            return;
+        }
+        let Some(since) = self.guide.camera_gone_since.take() else { return };
+        let away = now.saturating_duration_since(since);
+        if away < crate::calcheck::AWAY_AFTER || self.guide.calibration.is_none() { return; }
+        let doubt = crate::calcheck::Doubt::Away { minutes: away.as_secs() / 60 };
+        self.guide.cal_check = Some(crate::calcheck::Check::new(doubt));
+        self.event("calibration_doubted", json!({ "doubt": format!("{doubt:?}") }));
+        let when = self.guide.cal_restored_from.clone().unwrap_or_else(|| chrono::Local::now().format("%Y-%m-%d").to_string());
+        self.notice_doubt(doubt, when);
+        self.publish();
+    }
+
     /// The camera, optics and mount a guiding calibration belongs to (None until there is a camera and a mount).
     pub(super) fn cal_context(&self) -> Option<crate::calstore::Context> {
         let cam = self.out.status.camera.as_ref()?;
         // a simulated camera is the same one every time and means nothing on the sky: nothing is saved for it or restored to it
-        if cam.driver == "simulator" { return None; }
+        if cam.driver == "simulator" && !(cfg!(test) && crate::config::read(self.storage.config_file()).contains_key("test_keep_sim_calibration")) { return None; }
         let mount_info = self.mnt.mount.info()?;
         let o = &self.out.status.optics;
         Some(crate::calstore::Context::new(&cam.name, o.effective_focal_mm, o.pixel_size_um, o.binning, &mount_info))

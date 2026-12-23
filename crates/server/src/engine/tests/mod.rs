@@ -25,6 +25,7 @@ mod resume_record_tests;
 #[cfg(test)]
 mod power_tests;
 #[cfg(test)]
+mod calibration_doubt_tests;
 mod calibration_return_tests;
 #[cfg(test)]
 mod calibration_load_and_stop_tests;

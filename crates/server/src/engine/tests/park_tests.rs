@@ -52,7 +52,7 @@ async fn until<F: Fn(&Status) -> bool>(h: &Handle, secs: f64, what: &str, f: F) 
 fn park_of(s: &Status) -> Option<ParkState> { s.mount.as_ref().and_then(|m| m.park) }
 
 /// A site where it is about noon now, so that the Sun is up whenever the test runs.
-fn noon_longitude() -> f64 {
+pub(super) fn noon_longitude() -> f64 {
     let utc_h = (unix_now_f64() / 3600.0).rem_euclid(24.0);
     ((12.0 - utc_h) * 15.0 + 180.0).rem_euclid(360.0) - 180.0
 }

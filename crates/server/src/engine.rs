@@ -189,6 +189,7 @@ impl Engine {
             self.step_rehearsal();
             self.step_power_off();
             self.step_after_restart();
+            self.step_camera_away();
             self.step_goto();
             self.step_polar();
             self.step_park();
