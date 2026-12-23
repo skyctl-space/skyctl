@@ -32,6 +32,7 @@ mod pointing;
 mod flipsearch;
 mod flipjump;
 mod guidediag;
+mod guidesamples;
 mod catalog;
 mod asynclog;
 mod config;

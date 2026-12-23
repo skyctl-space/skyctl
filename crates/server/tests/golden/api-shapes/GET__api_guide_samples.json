@@ -1,0 +1,11 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/guide/samples",
+  "route": "GET /api/guide/samples",
+  "shape": {
+    "epoch": "string",
+    "head": "int",
+    "samples": []
+  },
+  "status": 200
+}
