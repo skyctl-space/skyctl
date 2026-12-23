@@ -11,7 +11,8 @@
 //  2. no language file has a key that en lacks (a plural variant `key_one` needs `key` or `key_other` or the same variant in en);
 //  3. every translation has the same named {parameters} as the English of the same key (a plural variant is compared with the same variant
 //     in en, else with its `_other`, else the bare key), keeps its numbers and its units (MB, ms, px, %, degrees), and the same <b>/<code> tags;
-//  4. `srv.*` in en.json is the server's catalog, word for word.
+//  4. `srv.*` in en.json is the server's catalog, word for word;
+//  5. no language file, en included, writes a key twice (JSON.parse would keep the last value without a word).
 // Not an error: an en key nothing refers to (listed; --prune removes it), a key a language has not translated yet (counted).
 import fs from 'node:fs'
 import path from 'node:path'
@@ -36,6 +37,20 @@ const numbersOf = (s) => [...ungroup(s.replace(/\{\w+\}/g, '')).matchAll(/\d+(?:
 const unitCount = (s, u) => {
   const esc = u.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')
   return (s.replace(/\{\w+\}/g, '').match(new RegExp(/[A-Za-z]/.test(u[0]) ? `(?<![A-Za-z])${esc}(?![A-Za-z])` : esc, 'g')) ?? []).length
+}
+
+/** Keys written twice in a flat catalog: JSON.parse keeps the last value without a word. Every string is consumed whole, so a colon inside a
+ * text is never read as a key. */
+export function duplicateKeys(text) {
+  const seen = new Set()
+  const out = new Set()
+  for (const m of text.matchAll(/("(?:[^"\\]|\\.)*")(\s*:)?/g)) {
+    if (!m[2]) continue
+    const k = JSON.parse(m[1])
+    if (seen.has(k)) out.add(k)
+    seen.add(k)
+  }
+  return [...out]
 }
 
 /** Problems of one translation against its English text (an empty list is fine). */
@@ -91,6 +106,12 @@ function main() {
   const sync = process.argv.includes('--sync')
   const prune = process.argv.includes('--prune')
   const enPath = path.join(I18N, 'en.json')
+  // 0. no key twice, checked before --sync or --prune rewrites a file (rewriting would drop one value unnoticed)
+  const twice = ['en', ...LANGS].flatMap((lang) => duplicateKeys(fs.readFileSync(path.join(I18N, `${lang}.json`), 'utf8')).map((k) => `${lang}.json: ${k} is written twice: keep one`))
+  if (twice.length) {
+    console.error(`\n${twice.length} problem(s):\n  ` + twice.join('\n  '))
+    process.exit(1)
+  }
   let en = readJson(enPath)
   const catalog = readJson(CATALOG)
   const content = contentEntries(readJson(path.join(SRC, 'content', 'tour.json')), readJson(path.join(SRC, 'content', 'glossary.json')))
