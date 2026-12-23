@@ -1,6 +1,6 @@
 # Deep sky, approved visual design (2026-12-22): the build plan
 
-The owner approved the mockups in this folder on 2026-12-22 ([README.md](README.md); rules in [design/deepsky.md](../../design/deepsky.md); the drawing is [ADR 0091](../../../adr/0091-a-user-made-telescope-drawing-is-validated-json-per-optical-setup.md)). The **order** is the owner's: **Monitor, then the top bar, then Logs, then the Equipment drawing, then Review**. Each slice below is one pull request.
+The owner approved the mockups in this folder on 2026-12-22 ([README.md](README.md); rules in [design/deepsky.md](../../design/deepsky.md); the drawing is [ADR 0091](../../../adr/0091-a-user-made-telescope-drawing-is-validated-json-per-optical-setup.md)). The **order** is **Monitor, then the top bar, then Logs, then the Equipment drawing, then Review**: the coordinator's recommendation, not separately confirmed by the owner. Each slice below is one pull request.
 
 **It starts on top of PR #1053** (`monc-monitor`, "retire the Run state card, finish Monitor C, no video mode"): that PR builds the *Follows the run / Focus assist* switch on the picture, the test bar, the run chips and the round stretch button, and retires the Run state card. Nothing here redoes it. A slice that starts before #1053 is merged rebases onto it.
 
@@ -57,7 +57,7 @@ M1 and M2 need only F1 and F2; M3, M4 and M5 need their data slice. The web slic
 |---|---|---|---|---|
 | **T1 Rig name and night clock** | `shots/02-topbar.png`, the "Calm" row: the **rig name** (the optical setup in use) with camera · mount under it; in the middle the time, the 16:00 to 07:00 band with dark shaded and a now tick, "Dark 18:52 – 06:31 · Moon 97 %"; help, theme, gear. **Online and In control are gone while normal**; one chip only when they are not ("Watching: the laptop has control · Take control", "1 watching", "Connection lost · trying again"). Two boxes: the rig name opens the switcher, where the box's computer name is the second line. The phone strip at the foot of the page. | `web/src/shell/Shell.tsx`, `shell.css` (`.tb`, `.switcher`) | `/api/sky/night`, **D6** | M |
 
-**Question for the owner:** the approved top bar draws **no bell** (gap 10 asked for one, after the 2026-12-21 language). Recommend: no bell in the top bar; the "Needs you" alerts stay in the status bar and the phone's Alerts. Until answered, T1 builds the picture as drawn.
+**No bell** (owner, 2026-12-22): the top bar has no notification bell; the "Needs you" alerts stay in the status bar and the phone's Alerts.
 
 ### 3. Logs (`10-logs`)
 
