@@ -812,6 +812,8 @@ code { font-size: max(.875em, 12px); }
 .fullbtn { position: fixed; z-index: 30; right: calc(.6rem + env(safe-area-inset-right)); bottom: calc(45px + .5rem + env(safe-area-inset-bottom)); min-height: 44px; padding: 0 .8rem; font-size: .9rem; background: var(--surface); border: 1.5px solid var(--control-line); color: var(--fg); border-radius: 8px; }
 .fullrec { position: fixed; z-index: 30; left: calc(.6rem + env(safe-area-inset-left)); bottom: calc(45px + .5rem + env(safe-area-inset-bottom)); min-height: 44px; padding: 0 .9rem; display: inline-flex; align-items: center; gap: .45rem; background: var(--danger); color: #fff; border: 1px solid #ff8a80; border-radius: 8px; font-weight: 800; }
 .fullrec .tone-icon { color: #fff; }
+/* side by side on a narrow screen, each keeps to its half: a long frame count or a long word wraps (two lines fit the band) and never lies on the other button */
+.fullbtn, .fullrec { max-width: calc(50vw - .85rem); line-height: 1.2; }
 .fullrec-ask { position: fixed; z-index: 31; left: calc(.6rem + env(safe-area-inset-left)); right: calc(.6rem + env(safe-area-inset-right)); bottom: calc(45px + .5rem + env(safe-area-inset-bottom)); }
 @media (min-width: 700px), (orientation: landscape) { .fullrec-ask { left: auto; width: min(560px, calc(100vw - 1.2rem)); } }
 .app[data-full] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); grid-template-areas: 'view'; }
