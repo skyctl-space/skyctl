@@ -74,6 +74,14 @@ The full install brought in 0.31.0, the four `skyctl-driver-*` packages and `sky
 
 **Not run**: the site's pages in Chrome and Safari on a phone and a desktop width, the manual in a browser, the skyview demo's pack and wasm, the Place step's location hop from a phone, and the source line on the Pi (the owner's to tell).
 
+**Decision (owner, 2026-12-23): tell users to switch.** The GitHub Pages and DNS settings stay as they are. The release notes of 0.31.0, the Install page of the site and the manual say that the `github.io` line no longer works and give the fix:
+
+```sh
+sudo sed -i 's#https://skyctl-space.github.io/skyctl#https://apt.skyctl.app#' /etc/apt/sources.list.d/skyctl.list && sudo apt update
+```
+
+If your file is `skyctl.sources` (the deb822 format), put that name in the command. The key file and the `signed-by` line stay as they are. Checked in a Debian 12 arm64 container against the real addresses, with the one-line and the deb822 source: `apt update` failed on the old line and passed after the command, with 0.31.0 as the candidate. So the `github.io` row above stays **fail** on purpose.
+
 ### The curl matrix after B3
 
 ```
