@@ -537,6 +537,7 @@ pub(crate) fn line(store: &RunStore, run_id: &str, k: &str, f: Value, how: Sync)
     if found.run_id != run_id || !matches!(found.state.status.as_str(), "waiting_for_resume" | "paused") {
         return false;
     }
+    let _one = crate::runstore::ONE_LINE.lock().unwrap_or_else(|e| e.into_inner());
     let Ok(mut j) = Journal::open_on(store.fs(), &store.journal_path(run_id)) else { return false };
     j.append(&t(), k, fields(f), how).is_ok()
 }

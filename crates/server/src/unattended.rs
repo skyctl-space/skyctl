@@ -153,11 +153,13 @@ pub fn wait_route_effect(store: &RunStore, run_id: &str) -> bool {
     if f.run_id != run_id || f.state.status != "waiting_for_resume" {
         return false;
     }
+    let _one = crate::runstore::ONE_LINE.lock().unwrap_or_else(|e| e.into_inner());
     let Ok(mut j) = crate::runstore::Journal::open_on(store.fs(), &store.journal_path(run_id)) else { return false };
     j.append(&crate::runrec::now_utc(), "preauth_cancelled", json!({"by": "person"}).as_object().cloned().unwrap_or_default(), crate::runstore::Sync::Now).is_ok()
 }
 
 fn put(store: &RunStore, run_id: &str, k: &str, v: Value) {
+    let _one = crate::runstore::ONE_LINE.lock().unwrap_or_else(|e| e.into_inner());
     if let Ok(mut j) = crate::runstore::Journal::open_on(store.fs(), &store.journal_path(run_id)) {
         let _ = j.append(&crate::runrec::now_utc(), k, v.as_object().cloned().unwrap_or_default(), crate::runstore::Sync::Now);
     }
