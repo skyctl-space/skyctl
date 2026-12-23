@@ -16,7 +16,6 @@ What the approved deep-sky language ([docs/project/design/deepsky.md](design/dee
 | 12 | One row component | 44 px row: number/icon, name, one detail line, badge or action, menu (`00-language`) | separate row styles per page (`.eq-row`, `.tn-targets`, `.ds-log-row`); four badge classes (`.badge`, `.runbar-badge`, `.eq-badge`, `.run-badge`) | M |
 | 13 | Map rail tabs | underlined tabs Target, Plan, Frame (map M8) | boxed buttons, and a fourth tab (Inspector) | S |
 | 14 | Plan toolbar | plan name, night, "▲ 1 warning" (the Check pop-over), Column (`03-plan`) | "No plan yet ▾", "Dry run", Column; "Add from search" (rule 1: "Add to the night") | S |
-| 15 | Logs | timeline in seven lanes, the story in sentences, one event opened (`visual/10-logs`, slices L1 to L3; replaces `13-logs`) | filter segment draws its selected item white, not ember; right column is Mount commands, not an Inspector | S |
 | 16 | Review | what the night made, per target; the folder browser moves to Settings > Storage (`visual/09-review`, slices R1, R2; replaces `10-review`) | a viewer and a folder library (no frames on the simulator) | M |
 | 17 | EAA guest page `#show` | big type, facts, one vs all, QR (EAA E2) | not built | L |
 | 18 | Telescope / optics drawing | the drawing on Equipment with callouts (`visual/03`, `06`, `11` to `16`; [ADR 0091](../adr/0091-a-user-made-telescope-drawing-is-validated-json-per-optical-setup.md); slice E2) | built: the renderer, the four built-ins, the Drawing field and preview of the optical setup form, the Guiding question and the off-axis guider's focal length, *Make a drawing of my telescope*, the server's field, routes and validator | M |
@@ -35,7 +34,6 @@ The owner's decision of 2026-12-22: one palette, separate UI guidelines. These a
 | D5 | Confirming a move | inline `.confirm` block with red border | Go there now asks in the map card; run actions ask in the run bar menu | **Q:** use one confirmation component on both sides? Recommend yes (`.confirm`), drawn per guide | M |
 | D6 | Cards | floating `PictureCard` with a left strip | docked `.pf` cards with a 36 px header | Keep separate (phone vs tablet); do not mix inside one product | none |
 | D7 | Header | name, Online, camera; ? Files theme gear Hide controls | rig name, night clock, a chip only when not normal, ? theme gear (no bell) | none: the two headers differ on purpose | S |
-| D8 | Segmented "selected" | ember fill | ember fill in `.seg`; Logs filter white | Fix Logs to ember (gap 15) | S |
 | D9 | Settings modal | shared | shared, but Box row may say "Solar and planetary" in Deep sky mode (cohesion page 14) | Settings reads the box mode for its words | S |
 | D10 | Sky map | Sky sheet (`#sky`) | the map component (ADR 0084) | Keep separate (decided 2026-12-21); share the skyview component's colours | none |
 
@@ -45,15 +43,11 @@ New elements of `deep-sky/visual/` that no earlier mockup drew. Slices and the s
 
 | # | Element | Approved (picture) | Built today | Slice | Size |
 |---|---|---|---|---|---|
-<<<<<<< HEAD
 | V1 | Monitor's Tonight card | night strip, *Next*, *Then* (`visual/07-monitor`); answers item 7: no report card, this card | none (the Run state card is retired by PR #1053) | M2 | S |
 | V2 | Guiding card as a graph | RA / Dec over 10 min, bullseye, RMS big, *Pause guiding*, *Dither now* (`visual/07-monitor`) | facts list (item 4) | M3, needs data D1 | M |
 | V3 | Sky and focus card | HFR line over star bars, autofocus marks, cloud, frames left out (`visual/07-monitor`) | Image history line (item 4) | M4, needs D2 | M |
 | V4 | Filmstrip | last frames with quality bars (`visual/07-monitor`) | none | M5, needs D3 | M |
 | V5 | Focus assist as drawn | star profile, focus score, Focuser, Take frames, Tonight (`visual/08-monitor-focus`) | a column under the switch (PR #1053, difference 6) | M6 | M |
-=======
-| V6 | Night clock in the top bar | (`visual/02-topbar`) | none | T1 | in item 10 |
->>>>>>> 989e2b93 (Docs: the Monitor as built; gap list, panels and guide)
 | V7 | The box as a device, Before the night, Matches darks | (`visual/03-equipment`) | Tasks rows; no darks match | E2, needs D4 | in item 11 |
 | V9 | Review goals across nights and Put back | (`visual/09-review`) | none | R2, needs D2, D8 | S |
 

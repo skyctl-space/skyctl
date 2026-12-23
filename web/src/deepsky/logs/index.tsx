@@ -3,128 +3,105 @@ import { useAuth } from '../../access/auth'
 import { api } from '../../api'
 import { AuditLog } from '../../boxsettings/security/SecurityPage'
 import { Diagnostics } from '../../components/Diagnostics'
-import { ErrorLine, Segmented, ToneIcon } from '../../components/ui'
+import { ErrorLine, Segmented } from '../../components/ui'
 import { InfoTip } from '../../components/Term'
 import { t } from '../../i18n'
-import type { JournalEvent } from '../../journal'
+import { PanelMenu, type MenuItem } from '../../shell/PanelFrame'
 import type { PanelCtx, PanelSpec } from '../../shell/types'
 import { formatTime } from '../../timeofday'
+import { MASK, rowsOf, shownNight, useEvents, useFrames, type Row } from './data'
+import { EventCard, StoryList, timeOf } from './Story'
+import { Timeline } from './Timeline'
+import './logs.css'
 
-/** Journal, Mount commands, Audit log and Diagnostics: read from the box's own routes. Event and command names are shown as the box writes them. */
+/** The Logs screen (visual mockup 10-logs): the night as a timeline, the story in sentences, one event opened; Mount commands, the security log and the diagnostics are behind its menu. */
 const when = (iso: string) => { const ms = Date.parse(iso); return Number.isFinite(ms) ? formatTime(new Date(ms), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' }) : iso }
 
-const SHOWN = 200
+type Filter = 'all' | 'needs' | 'run' | 'mount' | 'guiding' | 'camera'
+const passes = (f: Filter, r: Row) => f === 'all' || (f === 'needs' ? r.needs : f === 'camera' ? r.lane === 'camera' || r.lane === 'focus' : r.lane === f)
+type Side = 'event' | 'mount_log' | 'audit' | 'diagnostics'
 
-/**
- * Words first: the sentence for an event kind (a literal key each, so the catalogs are checked); an event with no sentence shows its key as the primary text. The raw key is
- * always kept as small secondary text and the raw fields are behind Details.
- */
-const WORDS: Record<string, string> = {
-  frame_gap: 'deepsky.logs.ev_frame_gap', frames_dropped: 'deepsky.logs.ev_frames_dropped', mount_rate_from_record: 'deepsky.logs.ev_mount_rate_from_record', mount_rate_at_connect: 'deepsky.logs.ev_mount_rate_at_connect',
-  mount_sync: 'deepsky.logs.ev_mount_sync', mount_slew_finished: 'deepsky.logs.ev_mount_slew_finished', mount_reconnected: 'deepsky.logs.ev_mount_reconnected', mount_link_lost: 'deepsky.logs.ev_mount_link_lost',
-  mount_tracking_changed: 'deepsky.logs.ev_mount_tracking_changed', mount_stopped_tracking: 'deepsky.logs.ev_mount_stopped_tracking', mount_moving_not_ours: 'deepsky.logs.ev_mount_moving_not_ours',
-  capture_start: 'deepsky.logs.ev_capture_start', capture_end: 'deepsky.logs.ev_capture_end', capture_abort: 'deepsky.logs.ev_capture_abort', capture_resumed: 'deepsky.logs.ev_capture_resumed', capture_stopped_early: 'deepsky.logs.ev_capture_stopped_early',
-  goto: 'deepsky.logs.ev_goto', goto_residual: 'deepsky.logs.ev_goto_residual', plate_solve: 'deepsky.logs.ev_plate_solve',
-  guiding_start: 'deepsky.logs.ev_guiding_start', guiding_stop: 'deepsky.logs.ev_guiding_stop', guiding_diverged: 'deepsky.logs.ev_guiding_diverged',
-  calibration_started: 'deepsky.logs.ev_calibration_started', calibration_done: 'deepsky.logs.ev_calibration_done', calibration_failed: 'deepsky.logs.ev_calibration_failed',
-  filter_wheel_open: 'deepsky.logs.ev_filter_wheel_open', filter_wheel_move: 'deepsky.logs.ev_filter_wheel_move', filter_wheel_at: 'deepsky.logs.ev_filter_wheel_at',
-  focuser_open: 'deepsky.logs.ev_focuser_open', focuser_move: 'deepsky.logs.ev_focuser_move', focuser_halt: 'deepsky.logs.ev_focuser_halt',
-  rotator_open: 'deepsky.logs.ev_rotator_open', rotator_move: 'deepsky.logs.ev_rotator_move', stack_done: 'deepsky.logs.ev_stack_done', usb_trouble: 'deepsky.logs.ev_usb_trouble',
-  cooler_off_armed: 'deepsky.logs.ev_cooler_off_armed', cooler_off_when_done: 'deepsky.logs.ev_cooler_off_when_done', optics_setup_applied: 'deepsky.logs.ev_optics_setup_applied',
-  flip_done: 'deepsky.logs.ev_flip_done', 'security.wifi_applied': 'deepsky.logs.ev_wifi_applied', home: 'deepsky.logs.ev_home', search_home: 'deepsky.logs.ev_search_home',
-}
-/** What the Sun model and the Sun tracker say: noise on the deep-sky screens (filtered, never deleted: a switch shows it). */
-const SUN_NOISE = /^(sun_predicted|tracking_(found|lost|resumed)|tracker_reseeded|dead_reckoning_\w+|eclipse_\w+|disc_position_missing|rehearsal_(start|end)|guiding_held_wrong_radius)$/
-/** A site's coordinates are private (a screenshot leaks them): fields that carry them are masked until the person asks. */
-const SITE_FIELD = /^(lat|latitude|lon|lng|longitude)(_deg|_east_deg)?$/i
-const MASK = '••••'
-const maskSite = (v: unknown, show: boolean): unknown => {
-  if (show || v == null || typeof v !== 'object') return v
-  if (Array.isArray(v)) return v.map((x) => maskSite(x, show))
-  return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, SITE_FIELD.test(k) ? MASK : maskSite(x, show)]))
-}
+function Logs({ c }: { c: PanelCtx }) {
+  const { events, err } = useEvents(c)
+  const { runId, frames } = useFrames(c)
+  const { role } = useAuth()
+  const [filter, setFilter] = useState<Filter>('all')
+  const [picked, setPicked] = useState<string | null>(null)
+  const [names, setNames] = useState(false)
+  const [all, setAll] = useState(false)
+  const [around, setAround] = useState<number | null>(null)
+  const [side, setSide] = useState<Side>('event')
+  const { night, tonight } = shownNight(events)
+  const rows = rowsOf(events ?? [], frames, night, all)
+  const total = rowsOf(events ?? [], frames, night, true).length
+  const shown = rows.filter((r) => passes(filter, r) && (around === null || Math.abs(r.ms - around) <= 10 * 60_000))
+  const options = [
+    { id: 'all' as const, label: t('deepsky.logs.all') }, { id: 'needs' as const, label: t('deepsky.logs.needs_you') }, { id: 'run' as const, label: t('deepsky.logs.f_run') },
+    { id: 'mount' as const, label: t('deepsky.logs.f_mount') }, { id: 'guiding' as const, label: t('deepsky.logs.f_guiding') }, { id: 'camera' as const, label: t('deepsky.logs.f_camera') },
+  ]
+  const segment = <Segmented label={t('deepsky.logs.filter')} value={filter} onChange={setFilter} options={options} />
+  const empty = events && shown.length === 0 && <p className="hint-text" data-testid="logs-empty">{t('deepsky.logs.no_events')}</p>
 
-/** Copies text; true when it was copied (a page that is not secure has no clipboard: the text stays selectable in its box). */
-async function copyText(text: string): Promise<boolean> {
-  try { await navigator.clipboard.writeText(text); return true } catch { return false }
-}
+  if (c.phone) {
+    return (
+      <div className="lg-phone">
+        {segment}
+        <ErrorLine error={err} />
+        {empty}
+        <StoryList rows={shown} selected={picked} pick={(id) => setPicked(picked === id ? null : id)} names={names} newestFirst
+          open={(r) => <EventCard row={r} runId={runId} frames={frames} names={names} setNames={setNames} />} />
+      </div>
+    )
+  }
+  // the Monitor's column (shown from its menu): the sentences alone
+  if (c.workspace !== 'logs') return <><ErrorLine error={err} />{empty}<StoryList rows={shown} selected={null} pick={() => { window.location.hash = '#/logs' }} names={false} newestFirst /></>
 
-function Journal({ c }: { c: PanelCtx }) {
-  const [open, setOpen] = useState<number | null>(null)
-  const [copied, setCopied] = useState<'yes' | 'no' | null>(null)
-  const [events, setEvents] = useState<JournalEvent[] | null>(null)
-  const [only, setOnly] = useState<'all' | 'warn' | 'error'>('all')
-  const [sun, setSun] = useState(false)
-  const [site, setSite] = useState(false)
-  const [err, setErr] = useState<string | null>(null)
-  // read again when the box has journalled something new
-  const head = c.status?.event_head
-  useEffect(() => {
-    let alive = true
-    api<{ head: number }>('GET', '/events?limit=1')
-      .then((h) => api<{ events: JournalEvent[] }>('GET', `/events?since=${Math.max(0, h.head - SHOWN)}&limit=${SHOWN}`))
-      .then((r) => { if (alive) { setEvents(r.events.slice().reverse()); setErr(null) } })
-      .catch((e: Error) => { if (alive) setErr(e.message) })
-    return () => { alive = false }
-  }, [head])
-  const bySeverity = (events ?? []).filter((e) => only === 'all' || e.severity === 'error' || (only === 'warn' && e.severity === 'warn'))
-  const hidden = bySeverity.filter((e) => SUN_NOISE.test(e.event) && e.severity !== 'warn' && e.severity !== 'error').length
-  const shown = sun ? bySeverity : bySeverity.filter((e) => !(SUN_NOISE.test(e.event) && e.severity !== 'warn' && e.severity !== 'error'))
+  // the open event: the one picked, else the newest that needed a look, else the newest
+  const open = shown.find((r) => r.id === picked) ?? [...shown].reverse().find((r) => r.needs) ?? shown[shown.length - 1] ?? null
+  const pick = (id: string) => { setPicked(id); setSide('event') }
+  const menu: MenuItem[] = [
+    { id: 'all-events', label: all ? t('deepsky.logs.told_only') : t('deepsky.logs.all_events'), go: () => setAll(!all) },
+    { id: 'mount_log', label: t('deepsky.p_mount_log'), go: () => setSide('mount_log') },
+    ...(role === 'admin' ? [{ id: 'audit', label: t('deepsky.p_audit'), go: () => setSide('audit') }] : []),
+    { id: 'diagnostics', label: t('deepsky.p_diagnostics'), go: () => setSide('diagnostics') },
+  ]
   return (
-    <>
-      <Segmented label={t('deepsky.logs.filter')} value={only} onChange={setOnly} options={[{ id: 'all', label: t('deepsky.logs.all') }, { id: 'warn', label: t('deepsky.logs.warnings') }, { id: 'error', label: t('deepsky.logs.errors') }]} />
-      <ErrorLine error={err} />
-      {(hidden > 0 || sun) && (
-        <p className="hint-text" data-testid="ds-sun-noise">
-          {sun ? t('deepsky.logs.sun_shown') : t('deepsky.logs.sun_hidden', { count: hidden })}{' '}
-          <button type="button" className="quiet small" aria-pressed={sun} onClick={() => setSun(!sun)}>{sun ? t('deepsky.logs.hide') : t('deepsky.logs.show')}</button>
-        </p>
-      )}
-      {events && shown.length === 0 && <p className="hint-text">{t('deepsky.logs.no_events')}</p>}
-      <ul className="ds-log" data-testid="ds-journal">
-        {shown.map((e) => {
-          const words = e.event === 'notice' && typeof e.detail?.text === 'string' ? e.detail.text : WORDS[e.event] ? t(WORDS[e.event]) : null
-          const raw = e.detail ? JSON.stringify(maskSite(e.detail, site), null, 2) : null
-          if (c.phone) {
-            // a phone: one 44 px row to tap; the raw fields open under it as plain text that can be selected or copied (never HTML)
-            const isOpen = open === e.seq
-            const line = `${e.t} ${e.severity} ${e.event}${words ? ` (${words})` : ''}${raw ? `\n${raw}` : ''}`
-            return (
-              <li key={e.seq} data-event={e.event} data-severity={e.severity} className="ds-log-phone">
-                <button type="button" className="ds-log-row" aria-expanded={isOpen} data-testid="ds-log-row" onClick={() => { setOpen(isOpen ? null : e.seq); setCopied(null) }}>
-                  <span className="ds-log-top">{(e.severity === 'warn' || e.severity === 'error') && <ToneIcon tone={e.severity === 'warn' ? 'warn' : 'bad'} size={12} />}<span className="hint-text">{when(e.t)}</span></span>
-                  <b className="ds-words">{words ?? e.event}</b>
-                </button>
-                {isOpen && (
-                  <div className="ds-log-open" data-testid="ds-log-open">
-                    <code className="ds-key">{e.event}</code>
-                    {raw && <pre>{raw}</pre>}
-                    <div className="btnrow">
-                      <button type="button" data-testid="ds-log-copy" onClick={() => { void copyText(line).then((ok) => setCopied(ok ? 'yes' : 'no')) }}>{t('deepsky.logs.copy')}</button>
-                      {raw && (raw.includes(MASK) || site) ? <button type="button" className="quiet" aria-pressed={site} onClick={() => setSite(!site)}>{site ? t('deepsky.logs.hide_site') : t('deepsky.logs.show_site')}</button> : null}
-                    </div>
-                    {copied && <p className="hint-text" role="status">{t(copied === 'yes' ? 'deepsky.logs.copied' : 'deepsky.logs.copy_failed')}</p>}
-                  </div>
-                )}
-              </li>
-            )
-          }
-          return (
-            <li key={e.seq} data-event={e.event}>
-              {(e.severity === 'warn' || e.severity === 'error') && <><ToneIcon tone={e.severity === 'warn' ? 'warn' : 'bad'} size={12} />{' '}</>}
-              <span className="hint-text">{when(e.t)}</span> {words ? <><b className="ds-words">{words}</b> <code className="ds-key">{e.event}</code></> : <code>{e.event}</code>}
-              {raw && (
-                <details className="ds-raw">
-                  <summary>{t('deepsky.logs.details')}</summary>
-                  <pre>{raw}</pre>
-                  {raw.includes(MASK) || site ? <button type="button" className="quiet small" aria-pressed={site} onClick={() => setSite(!site)}>{site ? t('deepsky.logs.hide_site') : t('deepsky.logs.show_site')}</button> : null}
-                </details>
-              )}
-            </li>
-          )
-        })}
-      </ul>
-    </>
+    <div className="logs-screen" data-testid="logs-screen">
+      <Timeline c={c} night={night} tonight={tonight} events={events ?? []} frames={frames} rows={rows} selected={open?.id ?? null} pick={(id) => { setFilter('all'); setAround(null); pick(id) }}
+        tools={<span className="lg-tools">{segment}<PanelMenu title={t('shell.ws_logs')} items={menu} /></span>} />
+      <div className="lg-lower">
+        <section className="lg-card lg-story-card" aria-label={t('deepsky.logs.story')}>
+          <header className="lg-head">
+            <h3>{t('deepsky.logs.story')}</h3>
+            <span className="hint-text lg-count" data-testid="logs-count">
+              {around !== null ? t('deepsky.logs.around_time', { time: timeOf(around) }) : shown.length < total ? t('deepsky.logs.count_some', { shown: shown.length, total }) : t('deepsky.logs.count', { count: total })}
+            </span>
+          </header>
+          <div className="lg-body" data-scrolls="">
+            <ErrorLine error={err} />
+            {empty}
+            <StoryList rows={shown} selected={open?.id ?? null} pick={pick} names={names} />
+          </div>
+        </section>
+        <section className="lg-card lg-side" data-testid="logs-side" data-side={side}>
+          {side === 'event'
+            ? open
+              ? <EventCard head row={open} runId={runId} frames={frames} names={names} setNames={setNames} around={around !== null} setAround={(v) => setAround(v ? open.ms : null)} />
+              : <div className="lg-body"><p className="hint-text">{t('deepsky.logs.nothing_open')}</p></div>
+            : (
+              <>
+                <header className="lg-head">
+                  <h3>{t(`deepsky.p_${side}`)}</h3>
+                  <button type="button" className="quiet small" onClick={() => setSide('event')}>{t('deepsky.logs.back')}</button>
+                </header>
+                <div className="lg-body" data-scrolls="">
+                  {side === 'mount_log' ? <MountLog /> : side === 'audit' ? <AuditLog admin={role === 'admin'} /> : <Diagnostics status={c.status} ask />}
+                </div>
+              </>
+            )}
+        </section>
+      </div>
+    </div>
   )
 }
 
@@ -170,9 +147,18 @@ function Audit() {
 }
 
 export const journal: Partial<PanelSpec> = {
-  data: { status: ['event_head'] },
-  actions: [{ id: 'events', route: 'GET /api/events', tag: 'read', confirm: 'none' }],
-  render: (c) => <Journal c={c} />,
+  // the frame draws no header on the Logs workspace: the screen's cards have their own
+  canHide: false,
+  data: { status: ['event_head', 'plan_run', 'hand_run', 'filter_plan', 'capture.state'] },
+  actions: [
+    { id: 'events', route: 'GET /api/events', tag: 'read', confirm: 'none' },
+    { id: 'night', route: 'GET /api/sky/night', tag: 'read', confirm: 'none' },
+    { id: 'frames', route: 'GET /api/run/{id}/frames', tag: 'read', confirm: 'none' },
+    { id: 'thumb', route: 'GET /api/run/{id}/frames/{n}/thumb.jpg', tag: 'read', confirm: 'none' },
+    { id: 'guide_samples', route: 'GET /api/guide/samples', tag: 'read', confirm: 'none' },
+    { id: 'cooler_history', route: 'GET /api/camera/cooler/history', tag: 'read', confirm: 'none' },
+  ],
+  render: (c) => <Logs c={c} />,
 }
 export const mountLog: Partial<PanelSpec> = {
   actions: [{ id: 'mount_log', route: 'GET /api/debug/mount', tag: 'debug', confirm: 'none' }],
