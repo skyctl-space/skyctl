@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { detectLanguage, formatNumber, interpolate, paramsOf, pluralCategory, pseudo, resolve, termResolver } from '../src/i18n/core'
-import { compareText, englishFor } from '../scripts/check-i18n.mjs'
+import { compareText, duplicateKeys, englishFor } from '../scripts/check-i18n.mjs'
 import { contentEntries } from '../src/i18n/contentKeys.mjs'
 
 // The translation layer's rules (ADR 0053), without a browser: lookup, plurals, interpolation, the fallback, the check of a translation.
@@ -123,4 +123,9 @@ test.describe('terms: the server sends a word as an id and the page writes it wi
     expect(compareText('The {body} was lost for {blind} s', '{body_The} se perdió durante {blind} s')).toEqual([])
     expect(compareText('The {body} was lost', '{cuerpo_The} se perdió')).toEqual([expect.stringContaining('parameters')])
   })
+})
+
+test('a key written twice in a catalog is found, a colon inside a text is not a key', () => {
+  expect(duplicateKeys('{ "a.b": "x", "c.d": "say \\"a.b\\": now", "a.b": "y" }')).toEqual(['a.b'])
+  expect(duplicateKeys('{ "a.b": "c.d", "c.d": "c.d: x" }')).toEqual([])
 })

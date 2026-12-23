@@ -25,7 +25,7 @@ SkyCtl's page is translated into **Spanish** and **French** (epic #335). English
 5. **Markup** inside a sentence: `<b>..</b>`, `<code>..</code>`, `<em>`, `<i>`, `<kbd>`, `<br/>` and `*term*` are understood by `rich(key, params)` (it returns nodes) and by `<T k="key" p={{..}} />`. A sentence that holds a button or a link is split into the sentence parts and the control, each its own key.
 6. Things that are not text stay out of the files: units (`MB`, `ms`, `px`) are part of the sentence, not translated separately; identifiers, class names, API values and settings keys are not keys.
 7. A module-level label (outside a function) must be read when it is used, not when the page loads: use a getter (`get label() { return t('...') }`, see `PROFILES` and `TABS`).
-8. Run `node web/scripts/check-i18n.mjs`. It fails when a key is used and missing, and tells you the keys of `en.json` nothing refers to (`--prune` removes them).
+8. Run `node web/scripts/check-i18n.mjs`. It fails when a key is used and missing, and tells you the keys of `en.json` nothing refers to (`--prune` removes them). It also fails when a catalog writes a key twice.
 9. A new control that a first-time user needs gets a step in `tour.json` or a term in `glossary.json` (see AGENTS.md); their keys come from their ids.
 10. User-facing text that the manual quotes (a button's name, a tab's name): when you rename it, update `docs/guide/`.
 
