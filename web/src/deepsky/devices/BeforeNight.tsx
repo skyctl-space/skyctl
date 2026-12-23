@@ -3,10 +3,10 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { api, type PolarSaved, type Status } from '../../api'
 import { ToneIcon, type Tone } from '../../components/ui'
 import { t } from '../../i18n'
-import { serverTime } from '../../timeofday'
+import { formatTime } from '../../timeofday'
 import { autofocusState, calibrationState, polarState, type RowId, type TaskState } from './Equipment'
 
-const hm = (unix: number) => serverTime(new Date(unix * 1000).toTimeString().slice(0, 5))
+const hm = (unix: number) => formatTime(new Date(unix * 1000))
 
 /** The badge of a tile: done, to do, running or failed, from the same task state as the list's row. */
 function badge(st: TaskState, done: boolean): { tone: Tone; text: string } {
