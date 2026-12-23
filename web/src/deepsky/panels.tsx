@@ -108,9 +108,10 @@ export function registerDeepSkyPanels() {
   panel('polar', 'plan', [], { kind: 'none', why: 'deepsky.phone_none' }, polar)
   panel('topology', 'scopes', [{ workspace: 'equipment', order: 90, defaultDock: { '*': { region: 'right', collapsed: true } } }, { workspace: 'monitor', order: 99, defaultDock: { '*': 'hidden' } }], { kind: 'none', why: 'deepsky.phone_none' })
   panel('guide_log', 'monitor', [{ workspace: 'logs', order: 20, defaultDock: { '*': { region: 'right' } } }], { kind: 'screen', destination: 'more', readOnly: true })
-  panel('mount_log', 'logs', [{ workspace: 'logs', order: 30, defaultDock: { '*': { region: 'right' } } }], { kind: 'none', why: 'deepsky.phone_none' }, mountLog)
-  panel('audit', 'logs', [{ workspace: 'logs', order: 40, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'none', why: 'deepsky.phone_none' }, { minRole: 'admin', ...audit })
-  panel('diagnostics', 'help', [{ workspace: 'logs', order: 50, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'none', why: 'deepsky.phone_none' }, diagnostics)
+  // Mount commands, the security log and the diagnostics have no card of their own: the Logs screen's menu opens them beside the story
+  panel('mount_log', 'logs', [], { kind: 'none', why: 'deepsky.phone_none' }, mountLog)
+  panel('audit', 'logs', [], { kind: 'none', why: 'deepsky.phone_none' }, { minRole: 'admin', ...audit })
+  panel('diagnostics', 'help', [], { kind: 'none', why: 'deepsky.phone_none' }, diagnostics)
   panel('roof', 'equipment', [{ workspace: 'equipment', order: 91, defaultDock: { '*': { region: 'main', collapsed: true } } }], { kind: 'none', why: 'deepsky.phone_none' })
   panel('power_box', 'equipment', [{ workspace: 'equipment', order: 92, defaultDock: { '*': { region: 'main', collapsed: true } } }], { kind: 'none', why: 'deepsky.phone_none' })
   panel('cover', 'equipment', [], { kind: 'none', why: 'deepsky.phone_none' }, cover)
