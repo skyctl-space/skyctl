@@ -283,6 +283,11 @@
     "power_off": "null",
     "profile": "string",
     "rehearsal": "null",
+    "rig": {
+      "camera": "string",
+      "mount": "string",
+      "setup": "null"
+    },
     "roi": {
       "height": "int",
       "limits": {

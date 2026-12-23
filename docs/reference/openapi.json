@@ -26,6 +26,15 @@
           "throttled": {
             "description": "Sign-in is being throttled: many wrong guesses from many addresses spent the box's budget, so it lets one try through every 5 seconds (a device that already signed in during this run and the reset code are not held; loopback is). A signed-in device shows a notice (\"sign-in is being throttled\"); a person who is locked out is told why in the 429 of `login` and `pair` (`error.access.throttled`).",
             "type": "boolean"
+          },
+          "watching": {
+            "description": "How many OTHER status sockets (`/api/ws`) are open now: other screens or tools watching this box. Only on the status a socket is sent; absent from `GET /api/status`. Two tabs of one browser count as two.",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "required": [
@@ -4651,6 +4660,32 @@
         ],
         "type": "object"
       },
+      "RigStatus": {
+        "properties": {
+          "camera": {
+            "description": "The open main camera's name; null when none is open.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mount": {
+            "description": "What the connected mount calls itself; null when none is connected.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "setup": {
+            "description": "The name of the optical setup in use (`GET /api/optics/setups`, `active`); null when none is.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "RoiLimits": {
         "description": "What a camera accepts for a region: the multiples its SDK wants and the smallest window it reads out.",
         "properties": {
@@ -6455,6 +6490,17 @@
               }
             ],
             "description": "A rehearsal of an eclipse on the simulated camera, while one runs."
+          },
+          "rig": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RigStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The optical setup in use, the camera and the mount, for the top bar (`rig.rs`). Set by the HTTP side."
           },
           "roi": {
             "anyOf": [

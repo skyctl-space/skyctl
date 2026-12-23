@@ -160,6 +160,10 @@ pub struct AccessStatus {
     pub throttled: bool,
     /// `SKYCTL_PASSWORD` is still set in the box's settings although the password was imported: delete the line from `/etc/default/skyctl`.
     pub env_password_left: bool,
+    /// How many OTHER status sockets (`/api/ws`) are open now: other screens or tools watching this box. Only on the status a socket is sent; absent
+    /// from `GET /api/status`. Two tabs of one browser count as two.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub watching: Option<u32>,
 }
 
 #[derive(Clone, serde::Serialize, PartialEq, Debug, schemars::JsonSchema)]
@@ -325,6 +329,7 @@ impl Access {
             locked: matches!(st, AuthState::Locked(_)),
             throttled: self.limiter.throttled(Instant::now()),
             env_password_left: !open && self.env_password_set.load(Ordering::Relaxed),
+            watching: None,
         }
     }
 

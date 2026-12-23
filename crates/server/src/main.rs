@@ -76,6 +76,7 @@ mod unattended;
 mod runfs;
 mod runstore;
 mod runrec;
+mod rig;
 mod runcheck;
 mod nightrun;
 #[cfg(test)]
