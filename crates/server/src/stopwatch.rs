@@ -294,6 +294,25 @@ pub mod test_support {
     pub fn take(name: &str) -> Option<Box<dyn Mount>> {
         MOUNTS.lock().unwrap().as_mut().and_then(|m| m.remove(name))
     }
+
+    pub fn is_put(name: &str) -> bool {
+        MOUNTS.lock().unwrap().as_ref().is_some_and(|m| m.contains_key(name))
+    }
+
+    /// Mock mounts that take `Duration` to open (a Bluetooth pairing): `ConnectMount` opens them on its own thread.
+    static SLOW: Mutex<Option<HashMap<String, (Box<dyn Mount>, std::time::Duration)>>> = Mutex::new(None);
+
+    pub fn put_slow(name: &str, m: Box<dyn Mount>, delay: std::time::Duration) {
+        SLOW.lock().unwrap().get_or_insert_with(HashMap::new).insert(name.into(), (m, delay));
+    }
+
+    pub fn slow_waiting(name: &str) -> bool {
+        SLOW.lock().unwrap().as_ref().is_some_and(|m| m.contains_key(name))
+    }
+
+    pub fn take_slow(name: &str) -> Option<(Box<dyn Mount>, std::time::Duration)> {
+        SLOW.lock().unwrap().as_mut().and_then(|m| m.remove(name))
+    }
 }
 
 /// The stop watch through the real engine: a mock mount that drops a stop, one that never obeys, one that moves by itself.
@@ -351,6 +370,50 @@ mod engine_tests {
         put(&driver, Box::new(Stubborn(s.clone())));
         h.call(Command::ConnectMount { driver, device: None }).await.unwrap();
         s
+    }
+
+    /// A mount that takes seconds to open (a Bluetooth pairing held the engine 8 to 12 s three times on 2026-12-23) is opened on a thread of its own:
+    /// the engine answers other commands meanwhile, a second Connect is refused, and the Connect's own answer comes once the mount is adopted.
+    #[tokio::test]
+    async fn a_slow_mount_connection_does_not_hold_the_engine() {
+        let (h, dir) = engine("slow-connect");
+        let s = Arc::new(Mutex::new(Script::default()));
+        put_slow("test-mount-slow", Box::new(Stubborn(s.clone())), Duration::from_secs(4));
+        let h2 = h.clone();
+        let connecting = tokio::spawn(async move { h2.call(Command::ConnectMount { driver: "test-mount-slow".into(), device: None }).await });
+        // the engine has taken the request (a second one is refused while it opens), and it keeps turning meanwhile
+        wait_for(10, "the engine takes the Connect", || !slow_waiting("test-mount-slow")).await;
+        let err = h.call(Command::ConnectMount { driver: "test-mount-other".into(), device: None }).await.unwrap_err();
+        assert!(err.contains("already being opened"), "a second Connect is refused while the first is being opened: {err}");
+        for _ in 0..10 {
+            h.call(Command::DebugState).await.unwrap();
+            assert!(!connecting.is_finished(), "the engine answered while the mount was still being opened");
+        }
+        assert!(h.status.borrow().mount.is_none(), "no mount is shown before it is open");
+        connecting.await.unwrap().unwrap();
+        assert!(h.status.borrow().mount.is_some(), "the Connect answers once the mount is adopted");
+        assert!(h.status_now().engine_stalled_s.is_none());
+        assert!(events(&dir, "engine_stalled").is_empty(), "the engine never stalled");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Disconnect while a mount is still being opened gives the connection up: the Connect is answered with an error and no mount appears.
+    #[tokio::test]
+    async fn disconnect_gives_up_a_connection_being_opened() {
+        let (h, dir) = engine("slow-connect-cancel");
+        let s = Arc::new(Mutex::new(Script::default()));
+        put_slow("test-mount-slow-cancel", Box::new(Stubborn(s.clone())), Duration::from_secs(2));
+        let h2 = h.clone();
+        let connecting = tokio::spawn(async move { h2.call(Command::ConnectMount { driver: "test-mount-slow-cancel".into(), device: None }).await });
+        wait_for(10, "the engine takes the Connect", || !slow_waiting("test-mount-slow-cancel")).await;
+        h.call(Command::DisconnectMount).await.unwrap();
+        let err = connecting.await.unwrap().unwrap_err();
+        assert!(err.contains("given up"), "{err}");
+        // the opening thread ends with nobody waiting: its mount is dropped (closed), never adopted
+        wait_for(20, "the given-up mount is dropped", || Arc::strong_count(&s) == 1).await;
+        h.call(Command::DebugState).await.unwrap();
+        assert!(h.status.borrow().mount.is_none(), "the given-up mount is never adopted");
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[tokio::test]

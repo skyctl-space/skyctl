@@ -22,6 +22,19 @@ pub(super) struct SyncReadback {
     pub(super) request_id: Option<String>,
 }
 
+/// A connection the person asked for (`ConnectMount`), opened on a thread of its own: a Bluetooth scan and pairing take up to 20 s and a serial
+/// handshake seconds, and the engine thread must keep turning meanwhile (three stalls of 8 to 12 s on 2026-12-23). The request's reply waits here
+/// until `step_mount_connect` adopts the mount or passes the error on.
+pub(super) struct MountConnecting {
+    pub(super) rx: Receiver<Result<Box<dyn Mount>, String>>,
+    pub(super) driver: String,
+    pub(super) device: Option<String>,
+    /// The request that asked for it (`Engine::dispatch` numbers them): only that request's reply is held.
+    pub(super) origin: Option<u64>,
+    pub(super) reply: Option<oneshot::Sender<Reply>>,
+    pub(super) request_id: Option<String>,
+}
+
 pub(super) struct MountUnit {
     pub(super) mount: Mounted,
     /// A sync whose read-back is still to come.
@@ -59,6 +72,8 @@ pub(super) struct MountUnit {
     pub(super) poll_failures: u32,
     /// A Bluetooth connection attempt running on its own thread (auto-reconnect must not stall the engine).
     pub(super) pending: Option<Receiver<Result<Box<dyn Mount>, String>>>,
+    /// A connection the person asked for, still being opened on its own thread.
+    pub(super) connecting: Option<MountConnecting>,
     /// The mount's link was lost (a power cycle, a re-plug): what was learned about its pointing may belong to a model it no longer has (#612).
     pub(super) link_was_lost: bool,
     /// The mount's hour angle (hours) when we last positioned it (a Go to or a sync): a sync is refused once the mount has tracked across the meridian since.
