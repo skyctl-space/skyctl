@@ -118,6 +118,8 @@ export function StorageSettings({ status, deepSky }: { status: Status | null; /*
   const used = cur.total && cur.free != null ? 1 - cur.free / cur.total : 0
   const canEject = !!cur.mount_point && !cur.fixed && cur.available && data.candidates.some((c) => c.mount_point === cur.mount_point)
   const others = data.candidates.filter((c) => c.path !== cur.path)
+  // the computer's own folder the app already uses (the first candidate the server lists): offered by name, not only inside the drive list
+  const own = data.candidates.find((c) => c.internal)
   return (
     <div>
       <div className="store-main">
@@ -157,8 +159,16 @@ export function StorageSettings({ status, deepSky }: { status: Status | null; /*
       </div>
       <button type="button" className="wide" disabled={!sel || busy} aria-describedby={!sel || busy ? 'why-use-drive' : undefined} onClick={() => run(async () => { await api('PUT', '/storage', { path: sel }); setSel(''); await load() })}>{tx('storage.use_this_drive')}</button>
       {(!sel || busy) && <div className="hint-text gate-why" id="why-use-drive" role="note">{busy ? tx('storage.can_t_change_storage_while') : tx('storage.choose_a_drive_in_the')}</div>}
-      <Field label={tx('storage.or_a_folder_on_this')} hint={tx('storage.for_example_home_skyctl_on')}>
-        {(id) => <input id={id} type="text" inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder="/home/skyctl" value={folder} onChange={(e) => setFolder(e.target.value)} />}
+      {own && own.path !== cur.path && (
+        <>
+          <button type="button" className="wide" data-testid="use-internal" disabled={busy || !own.available} aria-describedby="use-internal-what" onClick={() => run(async () => { await api('PUT', '/storage', { path: own.path }); setSel(''); await load() })}>{own.sd_card ? tx('storage.use_the_sd_card') : tx('storage.use_internal_storage')}</button>
+          <div className={busy || !own.available ? 'hint-text gate-why' : 'hint-text'} id="use-internal-what" role="note">
+            {busy ? tx('storage.can_t_change_storage_while') : !own.available ? own.problem : tx('storage.internal_free_and_kept', { free: gb(own.free), reserve: gb(own.reserve_bytes ?? 0), folder: own.path })}
+          </div>
+        </>
+      )}
+      <Field label={tx('storage.or_a_folder_on_this')} hint={tx('storage.folder_the_service_may_write')}>
+        {(id) => <input id={id} type="text" inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder={own?.path ?? ''} value={folder} onChange={(e) => setFolder(e.target.value)} />}
       </Field>
       <button type="button" className="wide" disabled={!folder.trim().startsWith('/') || busy} onClick={() => run(async () => { await api('PUT', '/storage', { path: folder.trim() }); setFolder(''); await load() })}>{tx('storage.use_this_folder')}</button>
       <Switch label={tx('storage.write_recordings_directly_to_the')} checked={!!status?.capture.direct_io?.wanted} disabled={busy} onChange={(v) => run(async () => { await api('PUT', '/capture/direct-io', { enabled: v }) })}
