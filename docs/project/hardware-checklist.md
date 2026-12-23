@@ -20,6 +20,10 @@ Everything below was built and tested on the simulators; each item needs the rea
 
 - [ ] Real guide camera and mount: with no guide optics, type them on the Monitor's Guiding card and Calibrate; with tracking off, **Turn tracking on** on the card asks first and then tracks; cap the guide scope, Calibrate, and after about 30 s the card offers a longer exposure (tested on simulators only).
 
+## Deep sky: the Star rate by default
+
+- [ ] Real mount (AM3, iOptron, Sky-Watcher, OnStep), Deep sky profile, mount at the Solar rate and not tracking: connect; `GET /api/debug/mount` shows no rate or tracking command; the screen says Star; switch tracking on: the Star rate (`:TQ#`, `:RT0#`) goes out with the switch and the mount tracks at it (tested with a mock mount only).
+
 ## Binning
 
 - [ ] Player One Apollo-M MINI and ZWO ASI533MC: *Camera, Frame size, Binning* 2×2 (and the others the camera lists): the picture halves, the scale in the optical setup doubles, a region still means sensor pixels, a ZWO colour camera keeps its colour and shows no pattern at any binning (2×2, 3×3, 4×4), a Player One colour camera: say which it does, back to *None* restores everything

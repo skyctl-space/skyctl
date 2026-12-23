@@ -129,3 +129,37 @@ async fn a_mount_that_is_not_tracking_shows_the_rate_the_app_will_send() {
     drop(s);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Deep sky: the Star rate is shown and goes with the person's tracking switch; connecting sends nothing, a rate chosen afterwards stands, a mount
+/// found tracking is left as it is, and the Sun profiles are not touched.
+#[tokio::test]
+async fn a_deep_sky_box_holds_the_star_rate_until_a_rate_is_chosen() {
+    let (h, script, dir) = connected("deepsky", Script { reports: Some(TrackingRate::Solar), ..Default::default() }, None).await;
+    let shown = |h: &Handle| h.status.borrow().mount.as_ref().unwrap().rate;
+    assert_eq!(shown(&h), TrackingRate::Solar, "a Sun profile shows what the mount holds");
+    h.call(Command::SetProfile { id: "deep_sky".into() }).await.unwrap();
+    until(&h, 10.0, "the Star rate", |s| s.mount.as_ref().is_some_and(|m| m.rate == TrackingRate::Sidereal)).await;
+    assert!(script.lock().unwrap().rate_sets.is_empty() && script.lock().unwrap().tracking_sets.is_empty(), "nothing is sent for the default");
+    h.call(Command::MountTracking { enabled: Some(true), rate: None }).await.unwrap();
+    assert_eq!(script.lock().unwrap().rate_sets, vec![TrackingRate::Sidereal]);
+    // the person's choice stands, also after the switch goes off and on
+    h.call(Command::MountTracking { enabled: None, rate: Some(TrackingRate::Lunar) }).await.unwrap();
+    h.call(Command::MountTracking { enabled: Some(false), rate: None }).await.unwrap();
+    h.call(Command::MountTracking { enabled: Some(true), rate: None }).await.unwrap();
+    assert_eq!(script.lock().unwrap().rate_sets.last(), Some(&TrackingRate::Lunar));
+    until(&h, 10.0, "lunar", |s| s.mount.as_ref().is_some_and(|m| m.rate == TrackingRate::Lunar)).await;
+    assert_eq!(shown(&h), TrackingRate::Lunar);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn a_deep_sky_box_leaves_a_mount_found_tracking_as_it_is() {
+    let (h, script, dir) = connected("deepsky-tracking", Script { reports: Some(TrackingRate::Solar), tracking: true, ..Default::default() }, None).await;
+    h.call(Command::SetProfile { id: "deep_sky".into() }).await.unwrap();
+    until(&h, 10.0, "the profile", |s| s.profile == "deep_sky").await;
+    assert_eq!(h.status.borrow().mount.as_ref().unwrap().rate, TrackingRate::Solar);
+    let s = script.lock().unwrap();
+    assert!(s.rate_sets.is_empty() && s.tracking_sets.is_empty());
+    drop(s);
+    let _ = std::fs::remove_dir_all(&dir);
+}

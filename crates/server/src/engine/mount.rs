@@ -358,12 +358,21 @@ impl Engine {
         ((0..=7 * 86400).contains(&(chrono::Utc::now().timestamp() - at))).then_some((rate, at))
     }
 
+    /// The Star rate a deep-sky box holds by default: under the Deep sky profile, on a mount that is not tracking, until a rate is set by the app or
+    /// the person after the connect. It is only what is shown and what goes out WITH the person's tracking switch: nothing is sent for it on its own.
+    pub(super) fn default_rate(&self) -> Option<TrackingRate> {
+        // every set of ours leaves `rate_persisted` empty until `persist_mount_rate` has noted it
+        let untouched = !self.mnt.rate_chosen && self.mnt.rate_persisted.is_some();
+        (self.profile == Profile::DeepSky && !self.mnt.tracking && untouched).then_some(TrackingRate::Sidereal)
+    }
+
     /// Writes the rate the app has set to the record when it changed, so that a mount that cannot report it shows it after a restart. A change
     /// also ends the "this is the app's own record" note, since the owner or the app has just set it again.
     pub(super) fn persist_mount_rate(&mut self) {
         let Some(key) = self.mount_rate_key() else { return };
         if self.mnt.rate_persisted == Some(self.mnt.rate) { return; }
         self.mnt.rate_persisted = Some(self.mnt.rate);
+        self.mnt.rate_chosen = true;
         self.mnt.rate_record = None;
         let mut all = crate::config::read(self.storage.config_file()).get("mount_rates").and_then(|v| v.as_object().cloned()).unwrap_or_default();
         all.insert(key, json!({ "rate": self.mnt.rate, "at": chrono::Utc::now().timestamp() }));
@@ -401,6 +410,7 @@ impl Engine {
         }
         // the rate the mount holds, not the engine's default (a reconnect used to show Solar while the mount was on the lunar rate, #216)
         self.mnt.rate_record = None;
+        self.mnt.rate_chosen = false;
         self.mnt.rate_source = RateSource::Set;
         if let Some(Ok(Some(r))) = self.mnt.mount.tracking_rate() {
             self.mnt.rate = r;

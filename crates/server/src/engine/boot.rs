@@ -195,6 +195,7 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
             rate_source: RateSource::Set,
             rate_persisted: None,
             rate_record: None,
+            rate_chosen: false,
             state: MountState::default(),
             last_poll: Instant::now(),
             pointing: None,

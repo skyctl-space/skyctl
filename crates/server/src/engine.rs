@@ -549,11 +549,13 @@ impl Engine {
                 if enabled {
                     self.require_not_parked()?;
                 }
-                // switching tracking on keeps the rate the mount was last given (a Go to Saturn leaves it sidereal), unless one is asked for; a rate nobody knows is not guessed
-                if enabled && rate.is_none() && self.mnt.rate_source == RateSource::Unknown {
+                // switching tracking on keeps the rate the mount was last given (a Go to Saturn leaves it sidereal), unless one is asked for; a rate nobody knows is not guessed.
+                // A deep-sky box that has set no rate yet sends the Star rate (`default_rate`).
+                let default = self.default_rate();
+                if enabled && rate.is_none() && default.is_none() && self.mnt.rate_source == RateSource::Unknown {
                     return Err(crate::msg::keyed("error.the_tracking_rate_of_this_mount_is_not_known", &[]));
                 }
-                let want = rate.unwrap_or(self.mnt.rate);
+                let want = rate.or(default).unwrap_or(self.mnt.rate);
                 let mut m = self.mnt.mount.port().ok_or("no mount connected")?;
                 if enabled {
                     m.set_tracking_rate(want).map_err(s)?;
