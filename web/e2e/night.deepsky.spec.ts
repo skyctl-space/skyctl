@@ -57,7 +57,7 @@ test('the Monitor\'s test bar saves N frames and follows the running sequence wi
   await expect.poll(async () => (await status(page)).capture.state).toBe('sequence')
   const bar = live.getByTestId('ds-follow')
   await expect(bar).toBeVisible()
-  await expect(bar).toContainText(/Frame \d+ of 10/)
+  await expect(bar).toContainText(/\d+ of 10/)
   await expect(bar).toHaveAttribute('aria-valuemax', '1')
   // the test bar is only there while nothing runs
   await expect(live.getByTestId('ds-testbar')).toHaveCount(0)

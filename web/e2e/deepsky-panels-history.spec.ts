@@ -18,7 +18,7 @@ test('the frames route has no such run for an unknown id, and the panel says so 
   // `active` is the plan run or the last hand run: an earlier spec on this server may have left one, so only an unknown id is asserted here
   expect((await page.request.get('/api/run/run_nothing/frames')).status()).toBe(404)
   await page.setViewportSize({ width: 1440, height: 900 })
-  await page.goto('/#/monitor')
+  await page.goto('/#/review')
   const p = page.locator('[data-panel="ds.image_history"]')
   await expect(p).toBeVisible()
   const toggle = page.getByTestId('pc-ds.image_history')
@@ -46,9 +46,9 @@ test('a hand run is listed: the frames route answers for it and the panel shows 
   const listed = ((await (await page.request.get('/api/run/active/frames')).json()).frames as { file: string }[]).map((f) => f.file)
   expect(new Set(listed).size).toBe(listed.length)
   await page.setViewportSize({ width: 1440, height: 900 })
-  // Monitor shows the line and its caption; the table of every frame is Review's (cohesion review K8)
+  // the Monitor shows the Sky and focus plot; the table of every frame is Review's
   await page.goto('/#/monitor')
-  await expect(page.locator('[data-panel="ds.image_history"]').getByTestId('ds-history')).toHaveAttribute('data-compact', '')
+  await expect(page.locator('[data-panel="ds.sky_focus"]').getByTestId('ds-history-graph')).toBeVisible()
   await expect(page.getByTestId('ds-history-table')).toHaveCount(0)
   await page.goto('/#/review')
   const toggle = page.getByTestId('pc-ds.image_history')

@@ -1,10 +1,11 @@
 import { expect, Page, test } from '@playwright/test'
 import { resetSimulators, stopCapture } from './reset'
 
-// Focus assist and the focus loop in the Monitor's live view, on the simulated star field (Sim scene 4).
+// Focus assist on the Monitor (the switch in the Live view's header) and the autofocus of its Focuser card, on the simulated star field (Sim scene 4).
 const status = async (page: Page) => (await page.request.get('/api/status')).json()
 const put = (page: Page, path: string, data: unknown) => page.request.put(`/api${path}`, { data })
 const live = (page: Page) => page.locator('[data-panel="ds.live_view"]')
+const focuser = (page: Page) => page.locator('[data-panel="ds.focus"]')
 
 test.beforeEach(async ({ page }, info) => {
   test.skip(info.project.name.includes('phone'), 'a phone shows the picture only')
@@ -49,7 +50,9 @@ test('Focus assist puts the HFR of the last finished frame on the picture', asyn
   await expect(page.getByRole('dialog', { name: 'Focus assist' })).toContainText(/takes no extra exposure/)
   await page.keyboard.press('Escape')
   await live(page).getByTestId('ds-fa-toggle').click()
-  await expect(live(page).getByTestId('ds-fa-hfr')).toContainText(/HFR \d+\.\d+ px, \d+ stars/, { timeout: 30_000 })
+  await expect(live(page).getByTestId('ds-fa-hfr')).toContainText(/HFR \d+\.\d+ px/, { timeout: 30_000 })
+  await expect(live(page).getByTestId('ds-fa-chips').locator('[data-chip=stars]')).toHaveText(/\d+ stars/)
+  await expect(live(page).getByTestId('ds-fa-best')).toContainText(/best \d+\.\d+/)
   await live(page).getByTestId('ds-view-follow').click()
   await expect(live(page).getByTestId('ds-fa')).toHaveCount(0)
 })
@@ -65,16 +68,16 @@ test('the focus loop is greyed while a sequence exposes and on when it is idle',
   await page.goto('/#/monitor')
   await page.reload()
   await live(page).getByTestId('ds-fa-toggle').click()
-  const loop = live(page).getByTestId('ds-fa-loop')
+  const loop = focuser(page).getByTestId('ds-fa-loop')
   await expect(loop).toBeEnabled()
   await page.request.post('/api/camera/expose')
   await expect.poll(async () => (await status(page)).camera.picture_ready, { timeout: 30_000 }).toBe(true)
   await expect.poll(async () => (await page.request.post('/api/capture/sequence', { data: { frames: 5, format: 'fits' } })).ok(), { timeout: 20_000 }).toBe(true)
   await expect(loop).toBeDisabled()
-  await expect(live(page).locator('#ds-fa-loop-why')).toContainText('A sequence is exposing')
+  await expect(focuser(page).locator('#ds-fa-loop-why')).toContainText('A sequence is exposing')
   await stopCapture(page)
   await expect(loop).toBeEnabled()
   await loop.click()
-  await live(page).getByRole('button', { name: 'Autofocus on stars' }).click()
+  await focuser(page).getByRole('button', { name: 'Autofocus on stars' }).click()
   await expect.poll(async () => (await status(page)).star_focus?.phase, { timeout: 60_000 }).toBeTruthy()
 })

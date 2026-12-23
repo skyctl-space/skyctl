@@ -15,7 +15,7 @@ export function runBarState(status: Status | null, why: string | null): RunBarSt
   return rec?.phase === 'waiting_for_resume' ? 'needs'
     : planRun?.unsafe ? 'unsafe'
     : rec || planRun?.state === 'waiting' ? 'waiting'
-    : cap?.paused ? 'paused'
+    : cap?.paused || planRun?.state === 'paused' ? 'paused'
     : running && planRun?.unguided ? 'unguided'
     : running ? 'running'
     : ended?.state === 'failed' ? 'failed'

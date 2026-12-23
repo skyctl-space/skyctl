@@ -89,6 +89,7 @@ test('the guide picture is asked for only while a guide camera is connected, and
   expect(pictures).toBe(0)
   await page.request.post('/api/guide-camera/connect', { data: { driver: 'simulator-guide', id: (await (await page.request.get('/api/guide-camera/list')).json()).find((d: { driver: string }) => d.driver === 'simulator-guide').id } })
   await expect.poll(() => pictures).toBeGreaterThan(0)
+  await panel(page, 'guiding').getByTestId('ds-guide-more').locator('summary').click()
   await expect(panel(page, 'guiding').getByTestId('ds-guide-picture')).toBeVisible()
   await expect(panel(page, 'guiding')).toContainText('Stars: not counted yet')
   expect((await page.request.get('/guide.jpg')).status()).toBe(200)

@@ -9,6 +9,7 @@ import type { PanelCtx } from '../../shell/types'
 import { runSentence } from '../capture/RunState'
 import { ResumeControl } from '../capture/RunRecovery'
 import { barRecovery, hasDetails, RunDetails } from './RunDetails'
+import { PlanPause } from './PlanPause'
 import { TargetDisc } from '../TargetDisc'
 import '../target.css'
 import { exposureOf } from '../capture/store'
@@ -33,8 +34,8 @@ function signalLine(r: PlanRunStatus | null, state: RunBarState): string | null 
 /**
  * The run bar (cohesion review, section 5; owner's decision of 2026-12-21): one 48 px bar at the foot of every deep-sky workspace, the one place the run is
  * started, paused, resumed and stopped. A badge (Ready, Cannot start, Waiting, Running, Paused, Needs you, Ended, Failed), one sentence, the buttons of that
- * state and Stop motion last, which never asks and is never greyed. Start, Resume and Abort ask first as before. Park, Skip target and Refocus are not drawn
- * until their engine exists; Unsafe, Unguided and Paused until the box says them. Unsafe, Unguided and the time of a pause come from `status.plan_run` (`unsafe`, `unguided`, `paused_until`). A phone has a compact bar under every screen but Glance (K9): badge, sentence, Pause, More (Abort) and Stop motion, no Start (the phone shows status and the rescue set only); Glance's card keeps the same buttons.
+ * state and Stop motion last, which never asks and is never greyed. Start, Resume and Abort ask first as before. Refocus is not drawn until its
+ * engine exists; a plan run has Pause and Resume on the bar and Skip target and End the night (asked first) in More; Unsafe, Unguided and Paused until the box says them. Unsafe, Unguided and the time of a pause come from `status.plan_run` (`unsafe`, `unguided`, `paused_until`). A phone has a compact bar under every screen but Glance (K9): badge, sentence, Pause, More (Abort) and Stop motion, no Start (the phone shows status and the rescue set only); Glance's card keeps the same buttons.
  */
 export function RunBar({ c }: { c: PanelCtx }) {
   const status = c.status
@@ -43,7 +44,7 @@ export function RunBar({ c }: { c: PanelCtx }) {
   const progress = useExposureProgress(status)
   const plans = usePlans()
   const check = useCheck(!!status && status.capture.state !== 'idle')
-  const [asking, setAsking] = useState<'abort' | 'pause' | 'park' | null>(null)
+  const [asking, setAsking] = useState<'abort' | 'pause' | 'park' | 'skip' | 'end' | null>(null)
   const [menu, setMenu] = useState(false)
   const [details, setDetails] = useState(false)
   useAskTimeout(asking, () => setAsking(null))
@@ -60,9 +61,7 @@ export function RunBar({ c }: { c: PanelCtx }) {
   const needs = rec?.phase === 'waiting_for_resume'
   const exp = exposureOf(status)
   const spoils = !paused && !!exp && exp.value >= 10e6
-  const pausable = !fp && (paused || (!!cap && cap.state === 'sequence' && !cap.stopping))
-  // the server cannot pause a plan run (pausing clears the plan the run is working through): say why, never grey it silently
-  const noPause = !!fp && !paused
+  const pausable = paused || (!!cap && cap.state === 'sequence' && !cap.stopping)
   const why = startWhy(status ?? null, plans.doc, plans.running, check)
   useEffect(() => { if (!running) { setAsking(null); setMenu(false) } }, [running])
 
@@ -86,6 +85,12 @@ export function RunBar({ c }: { c: PanelCtx }) {
         <div className="btnrow" role="alertdialog" aria-label={t('deepsky.pause_ask')}>
           <button type="button" autoFocus onClick={() => setAsking(null)}>{t('statusstrip.keep_recording')}</button>
           <button type="button" className="danger" onClick={pause}>{t('deepsky.pause_run')}</button>
+        </div>
+      ) : (asking === 'skip' || asking === 'end') && planRun ? (
+        <div className="btnrow" role="alertdialog" aria-label={t(`runbar.${asking}_ask`, { target: planRun.target_name ?? '' })} data-testid={`runbar-${asking}-ask`}>
+          <p className="runbar-text">{t(`runbar.${asking}_ask`, { target: planRun.target_name ?? '' })}</p>
+          <button type="button" autoFocus onClick={() => setAsking(null)}>{t('statusstrip.keep_recording')}</button>
+          <button type="button" className="danger" data-testid={`runbar-${asking}-confirm`} onClick={() => { const what = asking; setAsking(null); void act.run(() => api('POST', `/run/${encodeURIComponent(planRun.run_id ?? 'active')}/${what}`, what === 'skip' && planRun.target_id ? { confirm: true, target_id: planRun.target_id } : { confirm: true })) }}>{t(`runbar.${asking}`)}</button>
         </div>
       ) : asking === 'park' ? (
         <div className="btnrow" role="alertdialog" aria-label={t('deepsky.mount.park_ask')} data-testid="runbar-park-ask">
@@ -116,11 +121,18 @@ export function RunBar({ c }: { c: PanelCtx }) {
           {needs && rec && <ResumeControl r={rec} sheet onAsk={() => setDetails(false)} />}
           {(running || paused) && !needs && (
             <>
-              <button type="button" className={noPause ? 'rescue why-in' : 'rescue'} data-testid="ds-pause" disabled={!pausable} aria-describedby={noPause ? 'runbar-pause-why' : undefined} title={noPause ? t('deepsky.pause_plan_why') : undefined} onClick={() => (spoils ? setAsking('pause') : pause())}>{t(paused ? 'deepsky.resume_run' : 'deepsky.pause_run')}{noPause && <small id="runbar-pause-why" data-testid="ds-pause-why">{t('deepsky.pause_plan_short')}</small>}</button>
+              {planRun
+                ? <PlanPause status={status ?? null} sheet onAsk={() => setDetails(false)} />
+                : <button type="button" className="rescue" data-testid="ds-pause" disabled={!pausable} onClick={() => (spoils ? setAsking('pause') : pause())}>{t(paused ? 'deepsky.resume_run' : 'deepsky.pause_run')}</button>}
               <div className="runbar-more">
                 <button type="button" className="rescue" aria-haspopup="menu" aria-expanded={menu} aria-label={t('runbar.more')} data-testid="runbar-more" onClick={() => setMenu(!menu)}>{t('runbar.more_short')}</button>
                 {menu && (
                   <div className="runbar-menu" role="menu" data-testid="runbar-menu">
+                    {/* the phone keeps the rescue set of its design (Pause, Abort, Park, Stop motion) */}
+                    {planRun && !c.phone && <>
+                      <button type="button" role="menuitem" data-testid="runbar-skip" disabled={!!planRun.pending} onClick={() => { setMenu(false); setAsking('skip') }}>{t('runbar.skip')}</button>
+                      <button type="button" role="menuitem" data-testid="runbar-end" disabled={planRun.pending === 'end'} onClick={() => { setMenu(false); setAsking('end') }}>{t('runbar.end')}</button>
+                    </>}
                     <button type="button" role="menuitem" data-testid="runbar-park" onClick={() => { setMenu(false); setAsking('park') }}>{t('deepsky.mount.park')}</button>
                     <button type="button" role="menuitem" className="danger" data-testid="ds-abort" onClick={() => { setMenu(false); if (status && stopAsks(status) && !paused) setAsking('abort'); else stop() }}>{t('deepsky.abort')}</button>
                   </div>
@@ -128,6 +140,7 @@ export function RunBar({ c }: { c: PanelCtx }) {
               </div>
             </>
           )}
+          {needs && rec && planRun && !c.phone && <button type="button" className="rescue" data-testid="runbar-end" onClick={() => setAsking('end')}>{t('runbar.end')}</button>}
           {needs && rec && (
             <button type="button" className="rescue" data-testid="ds-abort" onClick={() => stop()}>{t('deepsky.abort')}</button>
           )}
