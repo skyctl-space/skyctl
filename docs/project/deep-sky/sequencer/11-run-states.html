@@ -1,0 +1,476 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Run states, Pause until, holding for clouds, resume</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>/* SkyCtl deep sky: one design language (2026-12-21). Static mockups, not product code.
+   Tokens are the app's own: web/src/styles.css (:root, night theme), shell/shell.css (.ds density "fine"), the red theme of styles.css.
+   The EAA mockups (mockups-deepsky-eaa-2026-12-21) are the benchmark for the look. */
+:root{color-scheme:dark;
+  --bg:#0E0C0B;--surface:#181513;--raised:#242020;--line:#473f3b;--line-soft:#2b2624;
+  --fg:#fff;--muted:#cdc5c0;--faint:#a39a95;--accent:#F2652A;--accent-ink:#0E0C0B;
+  --ok:#62e38f;--bad:#ff7466;--warn:#ffd04d;--info:#5fd8ee;--danger:#c5221f;
+  --control-line:#6b7380;--disabled-fg:#9a918b;--track:#5b6370;--link:#9fd0ff;
+  --map-btn:rgba(8,6,6,.82);--shadow:0 10px 28px rgba(0,0,0,.6);
+  /* shell density "fine" (mouse); touch = 36 drawn / 44 hit, set on .touch */
+  --ctl:32px;--tb-h:44px;--sb-h:30px;--run-h:48px;--rail-w:72px;--gap:8px;--pad:12px;--radius:9px;--font:13px;
+  --c1:#e8894f;--c2:#5fd8ee;--c3:#b48cff; /* the three targets of the sample night: always these colours, always with their number */
+}
+.touch{--ctl:36px}
+body.red{--bg:#060000;--surface:#0e0000;--raised:#160000;--line:#5c0000;--line-soft:#2a0000;--fg:#ff0000;--muted:#e00000;--faint:#e00000;
+  --accent:#ff0000;--accent-ink:#060000;--ok:#ff0000;--warn:#ff0000;--bad:#ff0000;--info:#ff0000;--danger:#ff0000;--control-line:#c00000;
+  --disabled-fg:#c00000;--track:#c00000;--link:#ff0000;--map-btn:rgba(10,0,0,.85);--c1:#ff0000;--c2:#e00000;--c3:#c00000}
+body.red .pic::after,body.red .map::after,body.red .curve::after{content:"";position:absolute;inset:0;background:#ff0000;mix-blend-mode:multiply;pointer-events:none;z-index:9}
+body.red .pic svg,body.red .map svg{filter:grayscale(1)}
+body.red .qr{filter:grayscale(1) brightness(.6)}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:#050404;color:var(--fg);font:14px/1.38 system-ui,-apple-system,"Segoe UI",sans-serif;padding:18px 24px 40px}
+a{color:var(--accent)}
+code{font-size:12.5px;background:#1d1917;padding:0 4px;border-radius:4px}
+
+/* the page around the devices */
+.page-head{max-width:1300px;margin:0 0 14px}
+.page-head h1{font-size:20px;margin:0 0 4px}
+.page-head p{margin:3px 0;color:var(--muted);max-width:1150px}
+.nav{display:flex;gap:12px;flex-wrap:wrap;margin-top:8px;font-size:13px}
+.nav b{color:var(--fg)}
+.tools{display:flex;gap:16px;align-items:center;font-size:12.5px;color:var(--faint);margin-top:8px;flex-wrap:wrap}
+.tools label{display:inline-flex;gap:6px;align-items:center;cursor:pointer}
+.frames{display:flex;gap:26px;align-items:flex-start;flex-wrap:wrap;margin-top:12px}
+.cap{font-size:13px;color:var(--faint);margin:0 0 6px;max-width:1280px}
+.notes{max-width:1280px;margin-top:20px;color:var(--muted);font-size:13.5px}
+.notes h2{font-size:15px;color:var(--fg);margin:16px 0 6px}
+.notes ul{margin:4px 0;padding-left:20px}.notes li{margin:3px 0}
+.count{display:inline-block;border:1px solid var(--line);border-radius:6px;padding:0 6px;font-size:12px;color:var(--muted)}
+body.shownew .new{outline:2px dashed var(--accent);outline-offset:-2px}
+
+/* device frames: exact viewports */
+.dev{position:relative;overflow:hidden;background:var(--bg);border:1px solid #2c2725;border-radius:12px;box-shadow:0 20px 60px rgba(0,0,0,.7);display:grid;grid-template-rows:var(--tb-h) 1fr auto var(--sb-h)}
+.dev.laptop{width:1280px;height:800px}
+.dev.ipad{width:1024px;height:768px;border-radius:20px}
+.dev.ipadp{width:768px;height:1024px;border-radius:20px}
+.dev.phone{width:390px;height:844px;border-radius:38px;grid-template-rows:48px 1fr auto 26px 60px}
+.dev.screen{grid-template-rows:1fr;background:#000}
+
+/* top bar: mark, scope, link chip, bell, theme, help, gear. Nothing else. */
+.top{display:flex;align-items:center;gap:8px;padding:0 10px;border-bottom:1px solid var(--line-soft);font-size:13px;min-width:0}
+.logo{display:flex;align-items:center;gap:7px;font-weight:800;font-size:16px;white-space:nowrap}
+.logo i{width:18px;height:18px;border-radius:50%;background:radial-gradient(circle at 40% 40%,#ffb27a,var(--accent) 60%,#7a2a0a)}
+body.red .logo i{background:var(--accent)}
+.scope{border:1px solid var(--line);border-radius:8px;padding:2px 9px;font-size:11px;line-height:1.2;white-space:nowrap}
+.scope b{display:block;font-size:12.5px}
+.sp{flex:1}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ok);display:inline-block;margin-right:6px;vertical-align:1px}
+.ico{width:36px;height:36px;display:inline-grid;place-items:center;border-radius:8px;color:var(--muted)}
+.ico svg,.rail svg,.pbar svg{width:20px;height:20px}
+
+/* body: rail + workspace */
+.app{display:grid;grid-template-columns:var(--rail-w) 1fr;min-height:0;min-width:0}
+.rail{display:flex;flex-direction:column;gap:2px;padding:6px 2px;border-right:1px solid var(--line-soft);min-height:0}
+.rail a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:54px;color:var(--muted);text-decoration:none;font-size:11.5px;font-weight:600;border-radius:6px;position:relative}
+.rail a.on{color:var(--fg);background:var(--raised);box-shadow:inset 3px 0 var(--accent)}
+.rail a .pip{position:absolute;top:8px;right:14px;width:7px;height:7px;border-radius:50%;background:var(--warn)}
+.wsp{display:grid;grid-template-rows:auto 1fr;min-height:0;min-width:0}
+.tbar{display:flex;align-items:center;gap:8px;padding:6px 8px 0;min-width:0;white-space:nowrap}
+.tbar .quiet{color:var(--faint);font-size:12.5px}
+.ws{display:grid;grid-template-columns:1fr 372px;gap:var(--gap);padding:var(--gap);min-height:0;min-width:0}
+.ws.wide-right{grid-template-columns:1fr 400px}
+.ws.one{grid-template-columns:1fr}
+.col{display:flex;flex-direction:column;gap:var(--gap);min-height:0;min-width:0;overflow:hidden}
+
+/* status bar: the run sentence, free space, clock, box and version. One line. */
+.stat{display:flex;align-items:center;gap:16px;padding:0 12px;border-top:1px solid var(--line-soft);font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden}
+.stat .ok{color:var(--ok)}.stat .warn{color:var(--warn)}
+
+/* the run bar: the ONE place for Start, Pause, Skip, Stop motion (new) */
+.runbar{display:flex;align-items:center;gap:10px;height:var(--run-h);padding:0 10px;border-top:1px solid var(--line-soft);background:var(--surface);min-width:0;white-space:nowrap}
+.runbar .what{display:flex;flex-direction:column;line-height:1.2;min-width:0;overflow:hidden}
+.runbar .what b{font-size:13.5px;overflow:hidden;text-overflow:ellipsis}
+.runbar .what span{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis}
+.runbar .bar{flex:1;min-width:60px;max-width:280px}
+
+/* buttons: one primary per region; plain; ghost; Stop motion; greyed = dashed with its reason */
+button,.btn{font:inherit;font-size:13.5px;color:var(--fg);background:var(--raised);border:1px solid var(--control-line);border-radius:8px;min-height:var(--ctl);padding:0 12px;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.pri{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:700}
+.ghost{background:transparent;border-color:var(--line)}
+.link{background:none;border:0;color:var(--link);padding:0 4px;text-decoration:underline}
+.stopm{border-color:#a8433a;color:#ffb3aa;font-weight:700}
+body.red .stopm{color:var(--fg);border-color:var(--fg)}
+button[disabled]{border-style:dashed;color:var(--disabled-fg);background:transparent;cursor:default}
+.icon-btn{width:var(--ctl);padding:0;color:var(--muted);background:transparent;border-color:transparent}
+.btnrow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.btnrow.fill>button{flex:1}
+.why{font-size:12px;color:var(--faint)}
+.seg{display:inline-flex;border:1px solid var(--control-line);border-radius:8px;overflow:hidden}
+.seg button{border:0;border-radius:0;background:transparent;min-height:calc(var(--ctl) - 2px);padding:0 11px;font-size:13px}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button.on{background:var(--accent);color:var(--accent-ink);font-weight:700}
+.sw{display:flex;align-items:center;gap:10px;min-height:var(--ctl);font-size:13px}
+.sw .tr{width:38px;height:22px;border-radius:11px;background:#3a3331;position:relative;flex:none;border:1px solid var(--line)}
+.sw .tr::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#bbb}
+.sw.on .tr{background:var(--accent);border-color:var(--accent)}.sw.on .tr::after{left:18px;background:#fff}
+.field{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--faint);min-width:0}
+.inp{font:inherit;font-size:13.5px;color:var(--fg);background:var(--bg);border:1px solid var(--control-line);border-radius:7px;min-height:var(--ctl);padding:0 9px;display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden}
+.inp.sel::after{content:"\25BE";margin-left:auto;color:var(--faint)}
+.inp.search{border-radius:9px;min-height:40px;background:var(--map-btn)}
+
+/* cards (a panel's body; the frame draws title, badge and one menu) */
+.card{background:var(--surface);border:1px solid var(--line-soft);border-radius:var(--radius);display:flex;flex-direction:column;min-height:0;min-width:0}
+.card>header{display:flex;align-items:center;gap:8px;height:36px;padding:0 4px 0 12px;flex:none}
+.card>header h3{font-size:13.5px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card>header .menu{width:32px;height:32px;display:grid;place-items:center;color:var(--faint);border-radius:6px;font-size:16px}
+.card .bd{padding:2px 12px 12px;min-height:0;display:flex;flex-direction:column;gap:10px}
+.card.grow{flex:1}
+.card.strip>header{height:40px}
+.card .scroll{overflow:auto;min-height:0}
+.badge{font-size:11px;font-weight:700;letter-spacing:.04em;border:1px solid var(--line);color:var(--muted);border-radius:99px;padding:1px 8px;white-space:nowrap;text-transform:uppercase}
+.badge.ok{border-color:#2f6a43;color:var(--ok)}.badge.run{border-color:var(--accent);color:var(--accent)}.badge.warn{border-color:#7a6220;color:var(--warn)}.badge.bad{border-color:#7a2a24;color:var(--bad)}
+body.red .badge{border-color:var(--line)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;font-size:13px;margin:0}
+.kv dt{color:var(--faint)}.kv dd{margin:0}
+.big{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.big b{font-size:24px;line-height:1.1}.big span{color:var(--muted)}
+.sep{height:1px;background:var(--line-soft);flex:none}
+.prog{height:5px;border-radius:3px;background:#3a3331;overflow:hidden;flex:none}
+.prog i{display:block;height:100%;background:var(--accent)}
+.prog.ok i{background:var(--ok)}
+.info{width:18px;height:18px;border-radius:50%;border:1px solid var(--faint);color:var(--faint);display:inline-grid;place-items:center;font-size:11px;font-style:italic;font-weight:700;font-family:Georgia,serif;flex:none}
+
+/* rows: a list item, 44 px, number, name, meta, a menu */
+.row{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 10px;border:1px solid var(--line-soft);border-radius:8px;background:var(--surface);min-width:0}
+.row.sel{border-color:var(--accent);background:#211814}
+body.red .row.sel{background:var(--raised)}
+.row .nm{flex:1;min-width:0;overflow:hidden}
+.row .nm b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .nm span{font-size:12px;color:var(--faint);white-space:nowrap}
+.num{width:22px;height:22px;border-radius:50%;display:inline-grid;place-items:center;font-size:12px;font-weight:800;color:#0e0c0b;flex:none}
+.n1{background:var(--c1)}.n2{background:var(--c2)}.n3{background:var(--c3)}
+.warnline{display:flex;gap:6px;align-items:flex-start;font-size:12.5px;color:var(--warn)}
+.warnline::before{content:"\25B2";font-size:10px;line-height:18px}
+.okline{font-size:12.5px;color:var(--ok)}
+
+/* target card in the night document */
+.tgt{border:1px solid var(--line-soft);border-radius:10px;background:var(--surface);padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.tgt.sel{border-color:var(--accent)}
+.tgt .hd{display:flex;align-items:center;gap:10px}
+.tgt .hd b{font-size:14.5px}
+.tgt .hd .when{margin-left:auto;font-size:12.5px;color:var(--muted);white-space:nowrap}
+.blk{display:grid;grid-template-columns:54px 1fr 70px 120px;gap:10px;align-items:center;font-size:13px;padding-left:32px}
+.blk .f{font-weight:700}.blk .n{color:var(--muted);text-align:right}
+.step{display:flex;align-items:center;gap:10px;min-height:40px;padding:0 12px;border:1px dashed var(--line);border-radius:10px;font-size:13px;color:var(--muted)}
+.step b{color:var(--fg);min-width:64px}
+
+/* the night strip (Tonight): one component, drawn in Plan, Sequence, Monitor, phone */
+.night{position:relative;height:58px;border-radius:8px;background:linear-gradient(90deg,#2b2a3c 0,#0b0b17 7%,#05050c 50%,#0b0b17 93%,#2b2a3c 100%);border:1px solid var(--line-soft);overflow:hidden;flex:none}
+body.red .night{background:var(--bg)}
+.night .bars{position:absolute;left:0;right:0;top:12px;height:16px}
+.night .bars i{position:absolute;top:0;height:16px;border-radius:4px;font-style:normal;font-size:11px;font-weight:800;color:#0e0c0b;padding-left:5px;line-height:16px;overflow:hidden;white-space:nowrap}
+.night .now{position:absolute;top:0;bottom:0;width:2px;background:#fff}
+body.red .night .now{background:var(--fg)}
+.night .flip{position:absolute;top:6px;height:28px;border-left:2px dotted var(--warn)}
+.night .lab{position:absolute;bottom:3px;font-size:10.5px;color:var(--faint)}
+.night .moon{position:absolute;left:0;right:0;bottom:16px;height:3px}
+
+/* the picture and the map: never resized; everything over them is a chip */
+.pic,.map{position:relative;flex:1;min-height:0;overflow:hidden;background:#000;border-radius:0 0 var(--radius) var(--radius)}
+.map{background:#05060d}
+.pic>svg,.map>svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.ov{position:absolute;display:flex;gap:6px;flex-wrap:wrap;align-items:center;z-index:2}
+.chip{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:0 11px;border-radius:99px;background:var(--map-btn);border:1px solid var(--line);font-size:12.5px;color:var(--fg);white-space:nowrap}
+.chip.acc{border-color:var(--accent)}.chip.warn{color:var(--warn)}.chip.ok{color:var(--ok)}
+.mapbtn{width:40px;height:40px;border-radius:9px;background:var(--map-btn);border:1px solid var(--line);display:grid;place-items:center;font-size:18px;color:var(--fg)}
+.tbbar{position:absolute;left:10px;right:58px;bottom:10px;display:flex;align-items:center;gap:10px;min-height:38px;background:var(--map-btn);border:1px solid var(--line);border-radius:10px;padding:0 12px;font-size:12.5px;z-index:2}
+.tbbar .tr{flex:1;height:4px;border-radius:2px;background:var(--track);position:relative}
+.tbbar .tr::after{content:"";position:absolute;left:40%;top:-7px;width:18px;height:18px;border-radius:50%;background:#fff;border:3px solid var(--accent)}
+
+/* the map component's own rail (ADR 0084): tabs Target, Plan, Frame */
+.mapc{display:grid;grid-template-columns:1fr 344px;min-height:0;flex:1}
+.mrail{border-left:1px solid var(--line-soft);display:flex;flex-direction:column;min-height:0;background:var(--surface)}
+.tabs{display:flex;gap:2px;padding:6px 8px 0;border-bottom:1px solid var(--line-soft);flex:none}
+.tabs a{flex:1;text-align:center;padding:8px 4px 9px;font-size:13.5px;color:var(--muted);text-decoration:none;font-weight:600;border-bottom:2px solid transparent}
+.tabs a.on{color:var(--fg);border-color:var(--accent)}
+.tabs a small{color:var(--faint);font-weight:500}
+.mrail .bd{padding:10px 12px;display:flex;flex-direction:column;gap:10px;overflow:hidden;min-height:0}
+.curve{position:relative;height:84px;border-radius:7px;background:#0b0a12;border:1px solid var(--line-soft);overflow:hidden;flex:none}
+.curve svg{position:absolute;inset:0;width:100%;height:100%}
+
+/* sheet inside a panel (below 880 px) and task sheets (480 px) */
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--surface);border-top:1px solid var(--line);border-radius:14px 14px 0 0;box-shadow:0 -12px 30px rgba(0,0,0,.55);display:flex;flex-direction:column;z-index:5}
+.sheet .grab{width:40px;height:5px;border-radius:3px;background:var(--line);margin:7px auto 2px;flex:none}
+.task{position:absolute;top:0;right:0;bottom:0;width:480px;background:var(--surface);border-left:1px solid var(--line);box-shadow:var(--shadow);display:flex;flex-direction:column;z-index:6}
+.task header{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line-soft)}
+.task header h3{margin:0;font-size:15px;flex:1}
+.steps{display:flex;gap:6px;padding:10px 12px 0}
+.steps i{flex:1;height:4px;border-radius:2px;background:#3a3331}.steps i.on{background:var(--accent)}.steps i.done{background:var(--ok)}
+.pop{position:absolute;z-index:7;background:#1d1917;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+body.red .pop{background:var(--surface)}
+.pop h4{margin:0;font-size:14px}
+.ack{display:flex;align-items:center;gap:10px;color:var(--fg)}
+details.adv{border-top:1px solid var(--line-soft);padding-top:8px}
+details.adv summary{cursor:pointer;font-weight:600;font-size:13px;list-style:none;display:flex;align-items:center;gap:8px;min-height:32px}
+details.adv summary::before{content:"\25B8";color:var(--faint)}
+details.adv[open] summary::before{content:"\25BE"}
+details.adv summary span{font-weight:400;color:var(--faint);font-size:12px;margin-left:auto;text-align:right}
+.tbl{width:100%;border-collapse:collapse;font-size:13px}
+.tbl th{font-weight:600;color:var(--faint);font-size:11.5px;text-align:left;padding:3px 4px;border-bottom:1px solid var(--line-soft)}
+.tbl td{padding:3px 4px;border-bottom:1px solid var(--line-soft);white-space:nowrap}
+.tbl td .inp{min-height:30px;font-size:13px}
+
+/* phone */
+.pbar{display:grid;grid-template-columns:repeat(6,1fr);border-top:1px solid var(--line-soft)}
+.pbar a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:10.5px;color:var(--muted);text-decoration:none}
+.pbar a.on{color:var(--accent)}
+.pscreen{padding:8px;display:flex;flex-direction:column;gap:8px;min-height:0;overflow:hidden}
+.phone .stat{font-size:11px;padding:0 10px}
+
+/* the language sheet */
+.sheetgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:16px;max-width:1300px}
+.spec{background:var(--bg);border:1px solid var(--line-soft);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.spec h2{font-size:14px;margin:0}
+.spec p{margin:0;font-size:12.5px;color:var(--muted)}
+.sw8{display:inline-grid;grid-template-columns:28px auto;gap:8px;align-items:center;font-size:12px}
+.sw8 i{width:28px;height:20px;border-radius:5px;border:1px solid var(--line)}
+.map-index{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;max-width:1300px}
+.map-index a.cardlink{display:block;background:var(--surface);border:1px solid var(--line-soft);border-radius:12px;padding:12px 14px;text-decoration:none;color:var(--fg)}
+.map-index a.cardlink:hover{border-color:var(--accent)}
+.map-index a.cardlink b{display:block;font-size:15px}
+.map-index a.cardlink span{display:block;font-size:12.5px;color:var(--muted);margin-top:4px}
+
+
+/* ---- 2026-12-22 extensions to the approved language ---- */
+:root{--draw-line:#9a8f89;--draw-fill:#1c1816;--draw-detail:#5d5450;
+  --fL:#ece6e0;--fR:#ff6b5e;--fG:#62e38f;--fB:#6aa2ff;--fHa:#ff5277;--fO:#3fd3c6;--fS:#ffab4a}
+body.red{--draw-line:#c00000;--draw-fill:#0e0000;--draw-detail:#5c0000;
+  --fL:#ff0000;--fR:#ff0000;--fG:#ff0000;--fB:#ff0000;--fHa:#ff0000;--fO:#e00000;--fS:#c00000}
+body{padding:0;font-variant-numeric:tabular-nums}
+::selection{background:var(--accent);color:var(--accent-ink)}
+.dev.ipadl{width:1180px;height:820px;border-radius:0;border:0;box-shadow:none}
+.below{padding:22px 28px 60px;max-width:1180px}
+.below h1{font-size:20px;margin:0 0 6px}.below h2{font-size:15px;margin:18px 0 6px}
+.below p,.below li{color:var(--muted);font-size:13.5px;max-width:980px}
+.below .nav{margin:8px 0 10px}
+.below table{border-collapse:collapse;font-size:13px;margin:6px 0}
+.below td,.below th{border-bottom:1px solid var(--line-soft);padding:5px 10px;text-align:left;vertical-align:top;color:var(--muted)}
+.below th{color:var(--fg)}
+.ico svg{width:20px;height:20px}
+svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+svg.i.s{width:15px;height:15px}svg.i.l{width:26px;height:26px}
+.badge{display:inline-flex;align-items:center;gap:4px}
+.badge svg.i{width:11px;height:11px;stroke-width:2.6}
+.badge.need{border-color:#7a6220;color:var(--warn)}
+.badge.off{border-style:dashed}
+
+/* top bar, proposed: mark, rig, the night clock, then help, theme, gear (trouble only otherwise) */
+.top2{display:flex;align-items:center;gap:10px;padding:0 10px;border-bottom:1px solid var(--line-soft);font-size:13px;min-width:0;height:44px;background:var(--bg)}
+.rig{display:flex;flex-direction:column;line-height:1.15;padding:3px 10px;border-radius:8px;border:1px solid transparent}
+.rig b{font-size:13.5px}.rig span{font-size:11px;color:var(--faint)}
+.rig.multi{border-color:var(--line)}
+.top2{position:relative}.top2 .grow{flex:1}
+.clock{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:10px;font-size:12px;color:var(--muted);white-space:nowrap}
+.clock b{font-size:15px;color:var(--fg);letter-spacing:.01em}
+.nb{position:relative;width:150px;height:12px;border-radius:6px;overflow:hidden;border:1px solid var(--line-soft)}
+.nb .sky{position:absolute;inset:0}
+.nb .now{position:absolute;top:-1px;bottom:-1px;width:2px;background:var(--fg)}
+.trouble{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:0 10px;border-radius:99px;border:1px solid #7a2a24;color:var(--bad);font-size:12.5px;white-space:nowrap}
+.trouble.w{border-color:#7a6220;color:var(--warn)}
+.trouble.q{border-color:var(--line);color:var(--muted)}
+
+/* the rig drawing with callouts */
+.rigwrap{position:relative;flex:1;min-height:0}
+.rigwrap>svg{position:absolute;inset:0;width:100%;height:100%}
+.dl{fill:var(--draw-fill);stroke:var(--draw-line);stroke-width:1.15;vector-effect:non-scaling-stroke}
+.dd{fill:none;stroke:var(--draw-detail);stroke-width:1;vector-effect:non-scaling-stroke}
+.dl.sel{stroke:var(--accent);stroke-width:1.8}
+.dl.ghost{fill:none;stroke-dasharray:4 3;stroke:var(--faint)}
+.dl.glass{fill:#141b22}
+body.red .dl.glass{fill:var(--draw-fill)}
+.cl{fill:none;stroke:#6f6661;stroke-width:1;vector-effect:non-scaling-stroke}
+.cl.sel{stroke:var(--accent)}
+.ca{fill:var(--bg);stroke:#8a807a;stroke-width:1.2}
+.ca.sel{stroke:var(--accent);fill:var(--accent)}
+.axis{stroke:var(--draw-detail);stroke-width:.8;stroke-dasharray:10 4 2 4;fill:none;vector-effect:non-scaling-stroke}
+.co{position:absolute;width:168px;height:66px;overflow:hidden;background:var(--surface);border:1px solid var(--line);border-radius:9px;padding:6px 9px 7px;font-size:12px;display:flex;flex-direction:column;gap:3px;cursor:pointer}
+.co.sel{border-color:var(--accent);background:#211814}
+body.red .co.sel{background:var(--raised)}
+.co.ghost{border-style:dashed;background:transparent}
+.co .t{display:flex;align-items:center;gap:6px;font-weight:700;font-size:12.5px;white-space:nowrap}
+.co .m{white-space:nowrap;overflow:hidden}
+.co .t .badge{margin-left:auto;font-size:9.5px;padding:0 6px}
+.co .s{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.co .m{display:flex;align-items:center;gap:7px;color:var(--faint);font-size:11.5px}
+.dimtag{position:absolute;font-size:10.5px;color:var(--faint);letter-spacing:.02em}
+
+/* tasks */
+.tasks{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tile .btnrow{flex-wrap:nowrap}
+.tile{display:grid;grid-template-columns:48px 1fr;gap:10px;align-items:start;border:1px solid var(--line-soft);border-radius:9px;padding:8px 10px;background:var(--bg)}
+.tile .pv{width:48px;height:48px;overflow:hidden;border-radius:7px;background:#0b0a09;border:1px solid var(--line-soft);display:grid;place-items:center}
+.tile .tt{display:flex;flex-direction:column;gap:3px;min-width:0}
+.tile .tt b{font-size:13px;display:flex;gap:6px;align-items:center;white-space:nowrap}
+.tile .tt b .badge{margin-left:auto}
+.tile .tt span{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile button{margin-top:4px;align-self:flex-start;min-height:32px}
+
+/* meters */
+.meter-row{display:flex;align-items:center;gap:12px}
+.fbar{display:grid;grid-template-columns:34px 1fr 92px;gap:8px;align-items:center;font-size:12.5px}
+.fbar .tr{height:10px;border-radius:5px;background:#2a2421;overflow:hidden;position:relative}
+.fbar .tr i{position:absolute;top:0;bottom:0;left:0;border-radius:5px}
+.fbar .tr i.plan{background:repeating-linear-gradient(135deg,transparent 0 3px,rgba(255,255,255,.14) 3px 6px)}
+.fbar .n{text-align:right;color:var(--muted)}
+.fl{display:inline-grid;place-items:center;min-width:28px;height:20px;padding:0 4px;border-radius:5px;font-size:11px;font-weight:800;color:#0e0c0b}
+body.red .fl{color:var(--accent-ink)}
+.space{height:10px;border-radius:5px;background:#2a2421;position:relative;overflow:hidden}
+.space i{position:absolute;top:0;bottom:0;left:0}
+.plot{position:relative;border-radius:7px;background:var(--plot-bg,#080606);border:1px solid var(--line-soft);overflow:hidden;flex:none}
+.plot svg{position:absolute;inset:0;width:100%;height:100%}
+.legend{display:flex;gap:12px;font-size:11.5px;color:var(--faint);flex-wrap:wrap}
+.legend i{display:inline-block;width:14px;height:0;border-top:2px solid;vertical-align:3px;margin-right:4px}
+.legend i.d{border-top-style:dashed}
+
+/* filmstrip under the picture */
+.film{display:flex;gap:6px;padding:8px 10px;border-top:1px solid var(--line-soft);align-items:flex-end;flex:none;overflow:hidden}
+.film .fr{display:flex;flex-direction:column;gap:3px;align-items:center;font-size:10.5px;color:var(--faint)}
+.film .fr .th{width:58px;height:40px;border-radius:4px;overflow:hidden;border:1px solid var(--line-soft);position:relative;background:#000}
+.film .fr .th svg{position:absolute;inset:0;width:100%;height:100%}
+.film .fr .q{width:58px;height:4px;border-radius:2px;background:var(--ok)}
+.film .fr.out .q{background:var(--warn)}
+.film .fr.out .th{border-color:#7a6220}
+.film .fr.now .th{border-color:var(--accent)}
+.film .lab{font-size:11.5px;color:var(--faint);writing-mode:vertical-rl;transform:rotate(180deg);align-self:center}
+
+/* logs timeline */
+.tl{position:relative}
+.lane{display:grid;grid-template-columns:86px 1fr;align-items:center;height:30px;border-bottom:1px solid var(--line-soft)}
+.lane>span{font-size:12px;color:var(--faint);display:flex;gap:6px;align-items:center}
+.lane .lt{position:relative;height:100%}
+.lane .lt svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.tax{display:grid;grid-template-columns:86px 1fr;height:20px}
+.tax .lt{position:relative;font-size:10.5px;color:var(--faint)}
+.tax .lt b{position:absolute;font-weight:500;transform:translateX(-50%)}
+.story{display:flex;flex-direction:column;gap:2px;overflow:hidden}
+.st{display:grid;grid-template-columns:44px 22px 1fr auto;gap:8px;align-items:center;min-height:36px;padding:3px 8px;border-radius:7px;font-size:13px}
+.st time{color:var(--faint);font-size:12px}
+.st.sel{background:#211814;outline:1px solid var(--accent)}
+body.red .st.sel{background:var(--raised)}
+.st.ch{color:var(--faint);font-size:11.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;min-height:24px;grid-template-columns:44px 1fr}
+.st .w{color:var(--warn)}
+
+/* pictures */
+.picbox{position:relative;overflow:hidden;background:#000;border-radius:8px}
+.picbox>svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+body.red .picbox::after{content:"";position:absolute;inset:0;background:#ff0000;mix-blend-mode:multiply;pointer-events:none;z-index:3}
+.stale{position:absolute;inset:0;background:rgba(0,0,0,.45);z-index:2}
+
+/* compare page */
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:10px 0 6px}
+.cmp figure{margin:0}.cmp img{width:100%;border:1px solid var(--line-soft);border-radius:8px;display:block}
+.cmp figcaption{font-size:12.5px;color:var(--faint);margin-top:5px}
+.lost{columns:2;column-gap:28px}
+.lost li{break-inside:avoid;margin:0 0 6px}
+
+/* board pages (language, top bar) at 1180 wide */
+.board{width:1180px;min-height:820px;background:var(--bg);padding:18px 22px;display:flex;flex-direction:column;gap:14px}
+.board h1{font-size:19px;margin:0}
+.board .sub{color:var(--muted);font-size:13px;margin:0}
+.bgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.bgrid.two{grid-template-columns:1fr 1fr}
+.spec{background:var(--surface)}
+.icons{display:grid;grid-template-columns:repeat(6,1fr);gap:8px 6px}
+.icons div{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:10.5px;color:var(--faint);text-align:center}
+.icons svg.i{width:24px;height:24px;color:var(--fg)}
+.tbdemo{border:1px solid var(--line-soft);border-radius:9px;overflow:hidden;position:relative}
+.tbdemo .lab{font-size:12px;color:var(--faint);padding:6px 10px;border-top:1px solid var(--line-soft);background:var(--surface)}
+.pop2{position:absolute;z-index:7;background:#1d1917;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:8px;display:flex;flex-direction:column;gap:4px;font-size:13px}
+body.red .pop2{background:var(--surface)}
+.toggle-red{position:fixed;right:14px;bottom:14px;z-index:50}
+body.red .tile .pv,body.red .fbar .tr,body.red .space,body.red .plot{background:var(--bg)}body.red .prog,body.red .steps i{background:var(--line-soft)}
+/* red theme: every picture and painted band goes through the same strict-red filter */
+body.red .film .th,body.red .nb,body.red .tl{isolation:isolate}
+body.red .film .th svg,body.red .nb .sky,body.red .tl svg{filter:grayscale(1)}
+body.red .film .th::after,body.red .nb::after,body.red .tl::after{content:"";position:absolute;inset:0;background:#ff0000;mix-blend-mode:multiply;pointer-events:none;z-index:3}
+body.red .cl{stroke:var(--line)}body.red .ca{stroke:var(--draw-line)}body.red .co.sel{border-width:2px}
+body.red .film .fr.out .q{background:transparent;border:1px dashed var(--fg);height:5px}
+body.red .film .fr.out .th{border-style:dashed}
+
+/* ---- 2026-12-23 sequencer mockups: only layouts of existing parts ---- */
+.dev.ipadp2{width:820px;height:1180px;border-radius:20px}
+.step{border-style:solid;border-color:var(--line-soft);background:var(--surface);cursor:pointer;color:var(--muted)}
+.step.sel{border-color:var(--accent);background:#211814}
+body.red .step.sel{background:var(--raised)}
+.tgt{cursor:pointer}
+.tgt.off{opacity:.55}
+.blk{grid-template-columns:44px 1fr 120px 70px}.blk .n{white-space:nowrap}
+.blk .goal{font-size:11.5px;color:var(--faint)}
+.wsbar{display:flex;align-items:center;gap:8px;padding:6px 8px 0;min-width:0;white-space:nowrap}
+.wsbar .quiet{color:var(--faint);font-size:12.5px}
+.insp .bd{gap:8px}
+.ihead{display:flex;align-items:center;gap:8px;min-width:0}
+.ihead b{font-size:15.5px;white-space:nowrap}
+.ihead .why{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ihead .sp,.btnrow .sp{flex:1}
+.brow{display:grid;grid-template-columns:42px 1fr auto;gap:8px;align-items:center;min-height:36px;padding:0 8px;border:1px solid var(--line-soft);border-radius:8px;font-size:13px;cursor:pointer;background:var(--bg)}
+.brow.sel{border-color:var(--accent);background:#211814}
+body.red .brow.sel{background:var(--raised)}
+.brow .t{color:var(--faint);font-size:12px;white-space:nowrap}
+.bed{border:1px solid var(--line-soft);border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:6px;background:var(--surface)}
+.bed .r3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.bed .r2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.r2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.r3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.inp.lock{border-style:dashed;color:var(--disabled-fg);background:transparent}
+.sw.dis{color:var(--disabled-fg)}.sw.dis .tr{border-style:dashed;background:transparent}
+.rule{display:grid;grid-template-columns:84px 1fr;gap:2px 8px;align-items:center;padding:1px 0;border-bottom:1px solid var(--line-soft);font-size:13px}
+.rule:last-of-type{border-bottom:0}
+.rule>span:first-child{color:var(--faint);font-size:12px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;align-self:start;padding-top:11px}
+.rule .ln{display:flex;align-items:center;gap:7px;flex-wrap:nowrap;white-space:nowrap;min-height:var(--ctl)}
+.rule .ln .inp{width:50px;justify-content:flex-end}.rule .ln .inp.sel{width:auto}
+.rule .why{grid-column:2}
+.mini{width:60px;justify-content:flex-end}
+.menu2{position:absolute;z-index:8;background:#1d1917;border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:4px;display:flex;flex-direction:column;min-width:210px}
+body.red .menu2{background:var(--surface)}
+.menu2 a{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 12px;border-radius:7px;color:var(--fg);text-decoration:none;font-size:13.5px}
+.menu2 a.dang{color:var(--bad)}
+.menu2 a:hover,.menu2 a.on{background:var(--raised)}
+.menu2 .sepm{height:1px;background:var(--line-soft);margin:4px 0}
+.gap{position:absolute;top:8px;height:22px;box-sizing:border-box;border:1px dashed var(--muted);border-radius:5px;color:var(--muted);font-size:10.5px;line-height:20px;text-align:center;white-space:nowrap;overflow:hidden}
+.ofs{width:100%;border-collapse:collapse;font-size:13px}
+.ofs td,.ofs th{padding:4px 4px;border-bottom:1px solid var(--line-soft);text-align:left;white-space:nowrap}
+.ofs th{font-size:11.5px;color:var(--faint);font-weight:600}
+.ofs td.n{text-align:right;font-variant-numeric:tabular-nums}
+.ofs .grp{color:var(--faint);font-size:12px}
+.mk{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--info);vertical-align:2px;margin-right:4px}
+.boardw{width:1180px;background:var(--bg);padding:18px 22px;display:flex;flex-direction:column;gap:12px}
+.lay{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+.lay .spec{gap:6px}
+.lay .spec h2{display:flex;gap:6px;align-items:center}
+.lay .spec ul{margin:0;padding-left:16px;font-size:12.5px;color:var(--muted)}
+.lay .spec li{margin:2px 0}
+.maptbl{border-collapse:collapse;font-size:12.5px;width:100%}
+.maptbl th,.maptbl td{border-bottom:1px solid var(--line-soft);padding:4px 8px;text-align:left;vertical-align:top}
+.maptbl th{color:var(--faint);font-weight:600;font-size:11.5px;text-transform:uppercase;letter-spacing:.03em}
+.maptbl td:first-child{color:var(--fg)}
+.maptbl td{color:var(--muted)}
+.maptbl tr.g td{color:var(--fg);font-weight:700;background:var(--surface);font-size:12px;letter-spacing:.03em;text-transform:uppercase}
+.lv{display:inline-block;border:1px solid var(--line);border-radius:99px;padding:0 7px;font-size:11px;font-weight:700;white-space:nowrap}
+.lv.l1{border-color:var(--accent);color:var(--accent)}
+.lv.l2{color:var(--muted)}
+.lv.l3{border-style:dotted;color:var(--faint)}
+.toggle-new{position:fixed;right:170px;bottom:14px;z-index:50}
+body.shownew .new{outline:2px dashed var(--accent);outline-offset:-2px}
+body.red.shownew .new{outline-color:var(--fg)}
+</style></head><body class="shownew">
+<div class="boardw"><p class="cap" style="margin:4px 0 0">Pause pressed: a time can be given (new). Pause finishes the frame; tracking and guiding are kept.</p><div style="position:relative;height:200px;width:1108px;border:1px solid var(--line-soft);border-radius:8px;background:var(--bg)"><div class="pop" style="left:auto;right:300px;bottom:54px;width:380px"><h4>Pause</h4><div class="why">The frame being taken finishes and is kept (1 min 10 left). Tracking and guiding are kept.</div><div class="btnrow"><button>Pause</button><span class="why">or until</span><span class="inp ">01:30</span><button class="new">Pause until 01:30</button></div></div><div style="position:absolute;left:0;right:0;bottom:0"><div class="runbar"><span class="badge run"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5" fill="currentColor"/></svg>Running</span><div class="what"><b>1 California Nebula &#183; Ha 85 of 120</b><span>Ends 04:40 &#183; next: 2 Rosette Nebula at 23:40</span></div><div class="bar"><div class="prog"><i style="width:71%"></i></div></div><button style="border-color:var(--accent)">Pause</button><button>Skip target</button><button>More</button><button class="stopm">Stop motion</button></div></div></div><p class="cap" style="margin:4px 0 0">Paused until a time (new):</p><div style="width:1108px;border:1px solid var(--line-soft);border-radius:8px;overflow:hidden"><div class="runbar"><span class="badge warn"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg>Paused</span><div class="what"><b>Paused until 01:30 by you</b><span>Frame 23 was saved. Tracking and guiding kept. Resumes by itself at 01:30.</span></div><span style="flex:1"></span><button class="pri">Resume</button><button>More</button><button class="stopm">Stop motion</button></div></div><p class="cap" style="margin:4px 0 0">Waiting for the plan's start time (new):</p><div style="width:1108px;border:1px solid var(--line-soft);border-radius:8px;overflow:hidden"><div class="runbar"><span class="badge "><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>Waiting</span><div class="what"><b>The night begins at 21:00</b><span>Mount parked. Cooling starts then. Leave it on: nothing to do.</span></div><span style="flex:1"></span><button>Pause</button><button>More</button><button class="stopm">Stop motion</button></div></div><p class="cap" style="margin:4px 0 0">Waiting for a target's start time (new):</p><div style="width:1108px;border:1px solid var(--line-soft);border-radius:8px;overflow:hidden"><div class="runbar"><span class="badge "><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>Waiting</span><div class="what"><b>2 Rosette Nebula starts at 23:40</b><span>1 California Nebula is done. Tracking stopped, cooler on.</span></div><span style="flex:1"></span><button>Pause</button><button>Skip target</button><button>More</button><button class="stopm">Stop motion</button></div></div><p class="cap" style="margin:4px 0 0">Waiting for a target to climb (new):</p><div style="width:1108px;border:1px solid var(--line-soft);border-radius:8px;overflow:hidden"><div class="runbar"><span class="badge "><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>Waiting</span><div class="what"><b>2 Rosette Nebula starts when above 40&deg; (about 23:55)</b><span>It is at 33&deg; now. Nothing to do.</span></div><span style="flex:1"></span><button>Pause</button><button>Skip target</button><button>More</button><button class="stopm">Stop motion</button></div></div><p class="cap" style="margin:4px 0 0">Waiting for the Moon (the distance is now enforced while running):</p><div style="width:1108px;border:1px solid var(--line-soft);border-radius:8px;overflow:hidden"><div class="runbar"><span class="badge "><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>Waiting</span><div class="what"><b>2 Rosette waits for the Moon to be 40&deg; away (00:20)</b><span>Tracking on the target, guiding kept. Nothing to do.</span></div><span style="flex:1"></span><button>Pause</button><button>Skip target</button><button>More</button><button class="stopm">Stop motion</button></div></div><p class="cap" style="margin:4px 0 0">Clouds: hold and alert (owner 2026-12-23):</p><div style="width:1108px;border:1px solid var(--line-soft);border-radius:8px;overflow:hidden"><div class="runbar"><span class="badge warn"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg>Waiting</span><div class="what"><b>Holding: no stars in the last 5 frames (22:41)</b><span>A test frame every 2 min; goes on when stars return. Alert sent. The mount is not moved.</span></div><span style="flex:1"></span><button>Pause</button><button>Skip target</button><button>More</button><button class="stopm">Stop motion</button></div></div><p class="cap" style="margin:4px 0 0">Re-centring (every 30 min, off by more than 1&prime;): only the sentence changes.</p><div style="width:1108px;border:1px solid var(--line-soft);border-radius:8px;overflow:hidden"><div class="runbar"><span class="badge run"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5" fill="currentColor"/></svg>Running</span><div class="what"><b>1 California Nebula &#183; re-centring: off by 1.4&prime;</b><span>Plate solve 4 s, then Ha 86 of 120</span></div><div class="bar"><div class="prog"><i style="width:72%"></i></div></div><button>Pause</button><button>Skip target</button><button>More</button><button class="stopm">Stop motion</button></div></div><p class="cap" style="margin:4px 0 0">Guide stars lost (built): frames go on, marked unguided.</p><div style="width:1108px;border:1px solid var(--line-soft);border-radius:8px;overflow:hidden"><div class="runbar"><span class="badge warn"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg>Unguided</span><div class="what"><b>1 California Nebula &#183; Ha 86 of 120, exposing unguided</b><span>Guide stars lost 2 min ago. Frames go on (All night &gt; Advanced says what after N min).</span></div><div class="bar"><div class="prog"><i style="width:72%"></i></div></div><button>Pause</button><button>Skip target</button><button>More</button><button class="stopm">Stop motion</button></div></div><p class="cap" style="margin:4px 0 0">After a power cut, when the mount must move (built: Wait for me):</p><div style="width:1108px;border:1px solid var(--line-soft);border-radius:8px;overflow:hidden"><div class="runbar"><span class="badge need"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg>Needs you</span><div class="what"><b>Interrupted: the box restarted at 02:20 during 2 Rosette, OIII 23 of 45</b><span>The mount must move, so the run waits for you. The half frame is not counted.</span></div><span style="flex:1"></span><button class="pri">Resume&#8230;</button><button>End the night</button><button class="stopm">Stop motion</button></div></div></div><div style="margin:0 0 22px"><p class="cap" style="margin:10px 22px 6px">Resume after a power cut (the run bar's Resume&#8230;).</p><div class="dev ipadl touch"><header class="top2">
+<span class="logo"><i></i>SkyCtl</span>
+<span class="rig " title="This rig: its optical setup and camera"><b style="display:flex;align-items:center;gap:4px">Askar V80</b><span>ASI2600MM · AM5</span></span>
+<span class="clock"><b>02:24</b><span class="nb" title="Tonight 16:00 to 07:00"><span class="sky" style="background:linear-gradient(90deg,#5b4a63 0,#3a3350 8.7%,#15142a 14.7%,#05050c 19.1%,#05050c 96.8%,#15142a 99.3%,#3a3350 100%)"></span><span class="now" style="left:69.3%"></span></span><span>Dark 18:52 – 06:31 · Moon 99 %</span></span><span class="grow"></span>
+
+<span class="ico" title="Help"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7"/><circle cx="12" cy="17" r=".6"/></svg></span><span class="ico" title="Theme"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4v16a8 8 0 0 0 0-16z" fill="currentColor"/></svg></span><span class="ico" title="Settings"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/></svg></span>
+</header><div class="app"><nav class="rail"><a class=""><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><span>Plan</span></a><a class=""><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/><rect x="9" y="9" width="6" height="6" rx="1"/></svg><span>Frame</span></a><a class="on"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h9"/></svg><span>Sequence</span></a><a class=""><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2-6 4 12 2-6h6"/></svg><span>Monitor</span></a><a class=""><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 16l5-5 4 4 3-3 6 6"/><circle cx="16" cy="9" r="1.5"/></svg><span>Review</span></a><a class=""><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v5M15 3v5M7 8h10v4a5 5 0 0 1-10 0V8zM12 17v4"/></svg><span>Equipment</span></a><a class=""><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9 11h7M9 15h7M9 7h3"/></svg><span>Logs</span></a></nav><div class="wsp" style="grid-template-rows:1fr;position:relative"><div class="ws" style="opacity:.5" style="grid-template-columns:1fr 372px"><div class="col"><section class="card grow"><header><h3>Night</h3><span class="why">2 targets &#183; 8 h 30 of light &#183; 210 frames</span><span class="menu">&#8943;</span></header><div class="bd scroll" style="gap:8px"><div class="night" style="height:58px"><div class="bars"><i style="left:7.4%;width:36.6%;background:var(--c1)">1 California</i><i style="left:45.4%;width:40.0%;background:var(--c2)">2 Rosette</i></div><span title="autofocus" style="position:absolute;top:30px;left:7.2%;width:2px;height:6px;background:var(--info)"></span><span title="autofocus" style="position:absolute;top:30px;left:15.6%;width:2px;height:6px;background:var(--info)"></span><span title="autofocus" style="position:absolute;top:30px;left:23.6%;width:2px;height:6px;background:var(--info)"></span><span title="autofocus" style="position:absolute;top:30px;left:31.6%;width:2px;height:6px;background:var(--info)"></span><span title="autofocus" style="position:absolute;top:30px;left:45.6%;width:2px;height:6px;background:var(--info)"></span><span title="autofocus" style="position:absolute;top:30px;left:54.0%;width:2px;height:6px;background:var(--info)"></span><span title="autofocus" style="position:absolute;top:30px;left:62.0%;width:2px;height:6px;background:var(--info)"></span><span title="autofocus" style="position:absolute;top:30px;left:70.0%;width:2px;height:6px;background:var(--info)"></span><span title="autofocus" style="position:absolute;top:30px;left:78.0%;width:2px;height:6px;background:var(--info)"></span><span title="re-centre" style="position:absolute;top:31px;left:11.6%;width:4px;height:4px;border-radius:50%;background:var(--faint)"></span><span title="re-centre" style="position:absolute;top:31px;left:15.6%;width:4px;height:4px;border-radius:50%;background:var(--faint)"></span><span title="re-centre" style="position:absolute;top:31px;left:19.6%;width:4px;height:4px;border-radius:50%;background:var(--faint)"></span><span title="re-centre" style="position:absolute;top:31px;left:23.6%;width:4px;height:4px;border-radius:50%;background:var(--faint)"></span><span title="re-centre" style="position:absolute;top:31px;left:27.6%;width:4px;height:4px;border-radius:50%;background:var(--faint)"></span><span title="re-centre" style="position:absolute;top:31px;left:31.6%;width:4px;height:4px;border-radius:50%;background:var(--faint)"></span><span title="re-centre" style="position:absolute;top:31px;left:35.6%;width:4px;height:4px;border-radius:50%;background:var(--faint)"></span><span title="re-centre" style="position:absolute;top:31px;left:39.6%;width:4px;height:4px;border-radius:50%;background:var(--faint)"></span><span title="re-centre" style="position:absolute;top:31px;left:49.6%;width:4px;height:4px;border-radius:50%;background:var(--faint)"></span><span title="re-centre" style="position:absolute;top:31px;left:53.6%;width:4px;height:4px;border-radius:50%;background:var(--faint)"></span><span title="re-centre" style="position:absolute;top:31px;left:57.6%;width:4px;height:4px;border-radius:50%;background:var(--faint)"></span><span title="re-centre" style="position:absolute;top:31px;left:61.6%;width:4px;height:4px;border-radius:50%;background:var(--faint)"></span><span title="re-centre" style="position:absolute;top:31px;left:65.6%;width:4px;height:4px;border-radius:50%;background:var(--faint)"></span><span title="re-centre" style="position:absolute;top:31px;left:69.6%;width:4px;height:4px;border-radius:50%;background:var(--faint)"></span><span title="re-centre" style="position:absolute;top:31px;left:73.6%;width:4px;height:4px;border-radius:50%;background:var(--faint)"></span><span title="re-centre" style="position:absolute;top:31px;left:77.6%;width:4px;height:4px;border-radius:50%;background:var(--faint)"></span><span title="re-centre" style="position:absolute;top:31px;left:81.6%;width:4px;height:4px;border-radius:50%;background:var(--faint)"></span><div class="flip" style="left:37.4%"></div><div class="flip" style="left:57.6%"></div><span class="lab" style="left:4px">18:00</span><span class="lab" style="left:48.0%">00:00</span><span class="lab" style="right:4px">06:30</span><div class="moon" style="background:linear-gradient(90deg,transparent,rgba(255,255,255,.35) 8%,rgba(255,255,255,.35) 92%,transparent)"></div></div><div class="step"><b>Start</b>cool to &minus;10 &deg;C &#183; wait for dark (Sun 12&deg; down, 18:55)</div><div class="tgt"><div class="hd"><span class="num n1">1</span><b>California Nebula</b><span class="why">NGC 1499</span><span class="when"><span class="badge ok"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>Done</span> 18:55 to 23:30</span></div><div class="blk"><span><span class="fl" style="background:var(--fHa)">Ha</span></span><span class="prog"><i style="width:100%"></i></span><span class="n">120 of 120 &#183; 120 s</span><span class="n"><span class="goal">goal 10 h</span></span></div></div><div class="tgt sel"><div class="hd"><span class="num n2">2</span><b>Rosette Nebula</b><span class="why">NGC 2244</span><span class="when"><span class="badge run"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5" fill="currentColor"/></svg>Now</span> 23:40 to 04:40</span></div><div class="blk"><span><span class="fl" style="background:var(--fS)">SII</span></span><span class="prog"><i style="width:100%"></i></span><span class="n">45 of 45 &#183; 180 s</span><span class="n"><span class="goal">goal 6 h</span></span></div><div class="blk"><span><span class="fl" style="background:var(--fO)">OIII</span></span><span class="prog"><i style="width:51%"></i></span><span class="n">23 of 45 &#183; 180 s</span><span class="n"><span class="goal">goal 6 h</span></span></div></div><button class="ghost" style="justify-content:flex-start;border-style:solid;color:var(--muted)">+ Add to the night</button><div class="step"><b>End</b>at 06:31 or when done &#183; park &#183; cooler off</div><div class="step" style="align-items:flex-start;padding:8px 12px"><b>All night</b><span>guide with the ASI462MM &#183; dither every 3 &#183; autofocus every 60 min and at 1 &deg;C &#183; re-centre every 30 min beyond 1&prime; &#183; clouds: hold and alert &#183; flip 5 min after &#183; if a step fails: skip to End</span></div></div></section></div><div class="col"><section class="card grow insp"><header><h3>Inspector</h3><span class="menu">&#8943;</span></header><div class="bd scroll"><div class="ihead"><span class="num n2">2</span><b>Rosette Nebula</b><span class="why">NGC 2244</span><span class="sp"></span><span class="menu" style="color:var(--faint);width:32px;text-align:center">&#8943;</span></div><div class="curve" style="height:56px"><svg viewBox="0 0 300 56" preserveAspectRatio="none"><rect x="138" y="0" width="120" height="56" fill="var(--c2)" opacity=".16"/><line x1="0" x2="300" y1="37" y2="37" stroke="var(--faint)" stroke-dasharray="3 4"/><polyline points="0,48 6,46 12,45 18,43 24,42 30,41 36,39 42,38 48,37 54,36 60,34 66,33 72,32 78,31 84,30 90,29 96,28 102,27 108,26 114,25 120,25 126,24 132,23 138,23 144,22 150,22 156,21 162,21 168,21 174,21 180,21 186,21 192,21 198,21 204,21 210,21 216,21 222,22 228,22 234,23 240,23 246,24 252,25 258,25 264,26 270,27 276,28 282,29 288,30 294,31 300,32" fill="none" stroke="var(--faint)" stroke-width="1" stroke-dasharray="2 3"/><polyline points="0,50 6,50 12,50 18,50 24,48 30,46 36,44 42,42 48,40 54,38 60,36 66,34 72,32 78,30 84,29 90,27 96,25 102,24 108,23 114,21 120,20 126,19 132,18 138,16 144,16 150,15 156,14 162,13 168,13 174,12 180,12 186,12 192,11 198,11 204,11 210,12 216,12 222,12 228,13 234,13 240,14 246,15 252,16 258,16 264,18 270,19 276,20 282,21 288,23 294,24 300,25" fill="none" stroke="var(--c2)" stroke-width="2.2"/><text x="4" y="53" font-size="10" fill="var(--faint)" font-family="system-ui">18:00</text><text x="296" y="53" font-size="10" fill="var(--faint)" text-anchor="end" font-family="system-ui">06:30</text><text x="296" y="34" font-size="10" fill="var(--faint)" text-anchor="end" font-family="system-ui">30&deg;</text></svg></div><div class="btnrow" style="gap:8px"><span class="field" style="flex-direction:row;align-items:center;gap:8px">Exposures <span class="inp sel ">Preset: SII + OIII</span></span></div><div class="brow"><span><span class="fl" style="background:var(--fS)">SII</span></span><span>45 &#215; 180 s</span><span class="t">2 h 15</span></div><div class="brow sel"><span><span class="fl" style="background:var(--fO)">OIII</span></span><span>45 &#215; 180 s</span><span class="t">2 h 15</span></div><button class="ghost" style="align-self:flex-start;min-height:30px">+ Filter</button><div class="bed"><div style="display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--faint)"><span class="fl" style="background:var(--fO)">OIII</span> this filter</div><div class="r3"><div class="field">Seconds<span class="inp ">180</span></div><div class="field">Frames<span class="inp ">45</span></div><div class="field">Gain<span class="inp ">100</span></div></div><div class="r2" style="align-items:end"><div class="field new">Goal across nights (h)<span class="inp ">6</span></div><div class="why" style="padding-bottom:6px">0 min kept so far<br>tonight adds 2 h 15</div></div></div><div class="r3" style="grid-template-columns:1.25fr .75fr 1.15fr"><div class="field new">Start<span class="inp sel ">At a time</span></div><div class="field">At<span class="inp ">23:40</span></div><div class="field">End<span class="inp sel ">When done</span></div></div><details class="adv"><summary>Advanced <span>above 30&deg; &#183; Moon &ge; 40&deg; &#183; centre &#183; camera angle &#183; bin 1</span></summary></details></div></section></div></div><div class="sheet" style="height:430px;left:0"><div class="grab"></div><div style="padding:6px 18px 16px;display:grid;grid-template-columns:1fr 1fr;gap:20px"><div style="display:flex;flex-direction:column;gap:8px"><h3 style="margin:0">What happened</h3><dl class="kv"><dt>02:20</dt><dd>The box restarted (power). The run was on 2 Rosette, OIII frame 24.</dd><dt>Kept</dt><dd>45 SII and 23 OIII frames, all read back.</dd><dt>Lost</dt><dd>frame 24 (half written, set aside).</dd><dt>Now</dt><dd>mount stopped tracking 0.6&deg; from Rosette; cooler back at &minus;10 &deg;C; guide camera found.</dd></dl></div><div style="display:flex;flex-direction:column;gap:8px"><h3 style="margin:0">Resume will</h3><ol style="margin:0;padding-left:18px;color:var(--muted);font-size:13px"><li>start tracking, go to 2 Rosette (moves the mount)</li><li>plate solve and centre</li><li>start guiding (calibration kept, west side)</li><li>autofocus: the temperature moved 2.1 &deg;C</li><li>OIII frame 24 of 45; ends 04:40 as planned</li></ol><div class="why">Check the cables: the mount moves. Nothing moves until you press Resume.</div><div class="btnrow"><span class="sp" style="flex:1"></span><button class="ghost">Keep waiting</button><button class="pri">Resume</button></div></div></div></div></div></div><div class="runbar"><span class="badge need"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></svg>Needs you</span><div class="what"><b>Interrupted: the box restarted at 02:20 during 2 Rosette, OIII 23 of 45</b><span>The mount must move, so the run waits for you.</span></div><span style="flex:1"></span><button style="border-color:var(--accent)">Resume&#8230;</button><button>End the night</button><button class="stopm">Stop motion</button></div><div class="stat"><span class="warn">The run needs you: Resume or End the night.</span><span style="flex:1"></span><span>v0.31.0</span></div></div></div>
+<section class="below"><h1>Run states, Pause until, holding for clouds, resume</h1><div class="nav"><a href="index.html">Index</a> <a href="01-settings-map.html">Where every setting lives</a> <a href="02-plan-inspector.html">Plan: a target</a> <a href="03-plan-order.html">Plan: add and order</a> <a href="04-sequence-night.html">Sequence: the night</a> <a href="05-target-advanced.html">Target: Advanced</a> <a href="06-all-night.html">All night</a> <a href="07-start-end.html">Start and End</a> <a href="08-focus-offsets.html">Focus offsets</a> <a href="09-start-the-night.html">Start the night, Check</a> <a href="10-running-edit.html">Running: edit live</a> <b>Run states, resume</b> <a href="12-ipad-portrait.html">iPad portrait</a> <a href="13-phone.html">Phone</a></div><h2>One run bar, every state</h2><ul>
+<li>The same badge words everywhere: Ready, Waiting, Running, Paused, Needs you, Ended (plus the built Unguided). Clouds and the Moon are <b>Waiting</b> with a sentence that says why; no new state word.</li>
+<li><b>Pause until</b> (new): the Pause pop-over has the time field and "Pause until 01:30". Owner 2026-12-20.</li>
+<li><b>Holding for clouds</b> (new): stops frames, alerts, test frame every 2 min, goes on by itself when stars return; never parks or moves (owner 2026-12-23).</li>
+<li>A conflict to settle in the build: the built Pause asks "Pause now? The frame being exposed is lost." while sequencer.md says Pause finishes the frame. Drawn here as sequencer.md says.</li></ul>
+<h2>Resume after a power cut</h2><ul><li>The sheet says what happened, what was kept and lost, and in order what Resume does and what moves (built in parts in the recovery panel; drawn as cohesion page 11 with this plan's new steps: guiding, autofocus on temperature).</li></ul>
+<p>Cost: <b>S</b> (Pause until, the hold sentence), resume sheet <b>M</b> (the list of steps from the recovery prologue).</p></section>
+<button class="toggle-new" onclick="document.body.classList.toggle('shownew')">Mark what is to be built</button><button class="toggle-red" onclick="document.body.classList.toggle('red')">Red night theme</button>
+<script>if(location.hash==='#red')document.body.classList.add('red')</script>
+</body></html>

@@ -183,6 +183,8 @@ Chips and badges are pills (99px). Cards 9 to 10px. Controls (buttons, inputs, s
 - **Stop motion / STOP:** never greyed, never asks; outlined red-brown on the deep-sky run bar (`.stopm` in the mockups), the filled danger on the solar screen; the only filled control in the red theme.
 - **Greyed:** dashed border, `--disabled-fg`, the reason written under or beside it once (`gate-why`, `aria-describedby`). A title tooltip is not a reason.
 
+On deep sky, a short list whose items are edited one at a time is rows you tap with one editor box for the selected row ([design/deepsky.md](docs/project/design/deepsky.md#elements)). A switch that does not apply is greyed and dashed, with its reason under it.
+
 ### State badges
 `.badge` (`web/src/shell/shell.css`; `.ok`, `.warn`, `.bad`, `.info`): uppercase word in a pill, coloured border and ink, no fill. Running uses the ember. The words are the state table of each guide; the same word everywhere for the same state.
 
