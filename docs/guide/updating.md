@@ -23,7 +23,7 @@ The colour pictures of the sky map (about 83 MB) are not part of `skyctl`: they 
 
 ## The camera libraries are packages of their own
 
-The libraries the makers publish for their cameras, filter wheels, focusers and rotators are not part of `skyctl` either: there is one package per maker, `skyctl-driver-zwo`, `skyctl-driver-toupcam`, `skyctl-driver-qhy` (with its camera firmware) and `skyctl-driver-playerone` (the filter wheel). They change when the makers publish a new library, so a new ASI camera can be supported by updating one small package (the ZWO one is about 1.6 MB on a Pi) without touching the program. `skyctl` depends on all four, so `sudo apt install skyctl` and `sudo apt upgrade` bring and update them; you install nothing by hand, and the files are where they always were, in `/opt/skyctl/lib/`. Each package has its maker's licence or notice in `/usr/share/doc/<package>/`. The version of a driver package is the maker's SDK version (the ZWO one `1.42-1`, the ToupTek one `60.33015.20261024-1`); the last number counts our own repackaging.
+The libraries the makers publish for their cameras, filter wheels, focusers and rotators are not part of `skyctl` either: there is one package per maker, `skyctl-driver-zwo`, `skyctl-driver-toupcam`, `skyctl-driver-qhy` (with its camera firmware) and `skyctl-driver-playerone` (the filter wheel). They change when the makers publish a new library, so a new ASI camera can be supported by updating one small package (the ZWO one is about 1.6 MB on a Pi) without touching the program. `skyctl` depends on all four, so `sudo apt install skyctl` and `sudo apt upgrade` bring and update them; you install nothing by hand, and the files are where they always were, in `/opt/skyctl/lib/`. Each package has its maker's licence or notice in `/usr/share/doc/<package>/`. The version of a driver package is the maker's SDK version (the ZWO one `1.42-2`, the ToupTek one `60.33015.20261024-2`); the last number counts our own repackaging.
 
 - **Updating from 0.30.0 or older** moves the libraries from the program's package to theirs, the same way as the pictures: `sudo apt update && sudo apt upgrade` (or `sudo apt install skyctl`) takes everything in one go, and nothing is lost.
 - **With downloaded files**, each maker's package is on its own release page (`driver-<maker>-<version>`, with the file for the Pi and the one for a computer), and goes in the same single `apt install` command as above.
@@ -56,7 +56,7 @@ If the service restarts while a real camera is tracking (an update, a crash, a r
 
 A restart of the service (an update, `systemctl restart`, a crash, a reboot) keeps what is in the settings file and the drive, and forgets what only lived in the running program.
 
-**Kept:** the site, the optical setups and the current optics (focal length, multiplier, pixel size, the binning typed in the setup), the profile, the camera's controls (gain and the others, as of their last change), the guiding calibration (for its pier side), the mount's park and pointing offsets, the cooler's target (comes back by itself for 15 minutes, see [Camera](camera.md)), the tracking mode and guiding (come back by themselves for 15 minutes when the camera and the mount are back), a recording sequence that was running, the calibration masters, the preview's **auto-stretch** switch and the power settings.
+**Kept:** the site, the optical setups and the current optics (focal length, multiplier, pixel size, the binning typed in the setup), the profile, the camera's controls (gain and the others, as of their last change), the guiding calibration (for its pier side), the mount's park and pointing offsets, the session log when it was on, the cooler's target (comes back by itself for 15 minutes, see [Camera](camera.md)), the tracking mode and guiding (come back by themselves for 15 minutes when the camera and the mount are back), a recording sequence that was running, the calibration masters, the preview's **auto-stretch** switch and the power settings.
 
 **Forgotten, set it again after a restart:**
 
@@ -65,9 +65,10 @@ A restart of the service (an update, `systemctl restart`, a crash, a reboot) kee
 | Tracking on an **anchor** (a place you held, not a Sun or Moon disc or a planet) | not resumed: it needs a place; hold it again |
 | The camera's **binning and region (ROI)** | back to the full frame, unbinned (the binning typed into the optical setup is kept) |
 | **Still (long exposure) mode** | back to Video; the page sends its own mode again when it loads, and the box then takes that mode (the exposure it reports is never overwritten by a page that loads) |
-| The **session log** | off: turn it on again in More |
 | **Power off when done** (armed for one recording) | disarmed |
 | The faint-object stretch | off |
+
+**The session log and the cooler.** A session log you had on stays on: SkyCtl starts a new log file after the restart or the reboot (when the capture drive is not there yet, as soon as it is). Ejecting the drive, a failed write and the log's size limit switch it off, and then it stays off. When a camera's cooler was on before a restart of the service and is not on now, the status bar says so once. SkyCtl switches no cooler on because of that message and sends it nothing: switch it on again if you want it. A cooler that came back by itself (see [Camera](camera.md#cooler-cooled-cameras)) is not mentioned. The message waits up to two minutes for the camera to open. After a reboot or a power cycle there is no such message.
 
 Settings that a page keeps in its own browser (the exposure of each mode, the last screen) are not on the box: another phone starts from the box's values.
 

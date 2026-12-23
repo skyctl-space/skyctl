@@ -44,6 +44,7 @@ export function problems(status: Status | null, lost: boolean): Problem[] {
   if (state === 'needs' || recoveryFor(status)?.phase === 'waiting_for_resume') out.push({ id: 'needs', tone: 'warn', text: t('deepsky.phone.p_needs') })
   if (run?.unsafe) out.push({ id: 'unsafe', tone: 'bad', text: t('deepsky.phone.p_unsafe') })
   if (run?.unguided) out.push({ id: 'unguided', tone: 'warn', text: t('deepsky.phone.p_unguided') })
+  if (run?.no_stars && state !== 'failed') out.push({ id: 'no_stars', tone: 'warn', text: t('deepsky.phone.p_no_stars') })
   if (state === 'failed') out.push({ id: 'failed', tone: 'bad', text: t('deepsky.phone.p_failed') })
   if (run && status.mount && (status.mount.park === 'parked' || status.mount.park === 'parking')) out.push({ id: 'parked', tone: 'warn', text: t('deepsky.phone.p_parked') })
   if (status.usb_trouble) out.push({ id: 'usb', tone: 'warn', text: t('deepsky.phone.p_usb') })

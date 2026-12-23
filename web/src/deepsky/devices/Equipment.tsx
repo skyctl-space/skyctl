@@ -6,6 +6,7 @@ import { ChoiceControl } from '../../components/ChoiceControl'
 import { Slider } from '../../components/CameraTab'
 import { api } from '../../api'
 import { ProfilePicker } from '../../components/Profile'
+import { GainCheck } from '../../components/GainCheck'
 import { StillOfferedBeside } from '../../components/StillButton'
 import { isSun, profileOf } from '../../profile'
 import { controlLabel, t } from '../../i18n'
@@ -187,6 +188,7 @@ function DeepSkyProfile({ s }: { s: Status }) {
   return (
     <div className="eq-profile" data-testid="eq-profile">
       <ProfilePicker status={s} />
+      <GainCheck status={s} />
       {isSun(p) && (
         <p className="hint-text" data-testid="eq-profile-offer" role="note">
           {t('profile.offer_deep_sky')}{' '}

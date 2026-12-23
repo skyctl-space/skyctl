@@ -95,6 +95,7 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
     let flat: skyctl_capture::SharedFlat = Default::default();
     // masters are loaded when a camera opens: each camera has its own (see `load_calibration_for_camera`)
     // read before `storage` is moved into the engine (the group's literal comes after it)
+    let after_restart = after_restart::load(storage.config_file(), &cooler_restore::boot_id(), Instant::now());
     let intent = intent::Intent::new(storage.config_file().parent().unwrap_or_else(|| std::path::Path::new("."))); // a record a previous process left is found here (intent.rs)
     let keep_cal_frames = crate::config::read(storage.config_file()).get("calibration_frames").and_then(|d| d.get("keep")).and_then(|v| v.as_bool()).unwrap_or(false);
     let guide_cam = guide_camera::GuideCamUnit::new(&storage, sky.clone(), tx.clone(), Arc::downgrade(&alive), camera_thread, guide_jpeg_tx);
@@ -391,6 +392,7 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
             heartbeat: heartbeat.clone(),
             last_prune: None,
             notice_id: 0,
+            after_restart,
             mem_at: None,
             low_mem_noticed: None,
             mem_event_at: None,

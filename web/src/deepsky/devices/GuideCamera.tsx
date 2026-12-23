@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { api, GuideCameraStatus, Status } from '../../api'
-import { ErrorLine, ToneIcon, useAction } from '../../components/ui'
+import { ErrorLine, ToneIcon, useAction, useAgainWhileEmpty } from '../../components/ui'
 import { t } from '../../i18n'
 
 interface Found { driver: string; id: string; name: string; in_use_as: 'main' | 'guide' | null }
@@ -12,6 +12,7 @@ function Connect() {
   const why = useId()
   const rescan = () => run(async () => setList(await api<Found[]>('GET', '/guide-camera/list')))
   useEffect(() => { void rescan() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useAgainWhileEmpty(list?.length === 0, () => { void api<Found[]>('GET', '/guide-camera/list').then(setList).catch(() => {}) })
   return (
     <>
       {list?.length === 0 && <p className="hint-text">{t('deepsky.devices.guide_none_found')}</p>}
@@ -39,33 +40,38 @@ function Settings({ g, mainFocal }: { g: GuideCameraStatus; mainFocal: number | 
   const [gain, setGain] = useState(num(g.gain))
   const [focal, setFocal] = useState(num(g.focal_mm))
   const [pixel, setPixel] = useState(num(g.pixel_um))
-  const [dirty, setDirty] = useState(false)
+  // what the person has typed and not yet sent, field by field: a preset button or an answer from the box never takes another field's text away
+  const [typed, setTyped] = useState<string[]>([])
+  const dirty = typed.length > 0
   const sameWhy = useId()
-  // follow the box until the person has typed something
+  // every field the person has not typed in follows the box
   useEffect(() => {
-    if (dirty) return
-    setExp(num(g.exposure_s)); setGain(num(g.gain)); setFocal(num(g.focal_mm)); setPixel(num(g.pixel_um))
-  }, [g.exposure_s, g.gain, g.focal_mm, g.pixel_um, dirty])
-  const edit = (set: (v: string) => void) => (e: { target: { value: string } }) => { set(e.target.value); setDirty(true) }
-  const put = (body: Record<string, number>) => run(async () => { await api('PUT', '/guide-camera/settings', body); setDirty(false) })
+    if (!typed.includes('exposure_s')) setExp(num(g.exposure_s))
+    if (!typed.includes('gain')) setGain(num(g.gain))
+    if (!typed.includes('focal_mm')) setFocal(num(g.focal_mm))
+    if (!typed.includes('pixel_um')) setPixel(num(g.pixel_um))
+  }, [g.exposure_s, g.gain, g.focal_mm, g.pixel_um, typed])
+  const touch = (k: string) => setTyped((cur) => (cur.includes(k) ? cur : [...cur, k]))
+  const edit = (k: string, set: (v: string) => void) => (e: { target: { value: string } }) => { set(e.target.value); touch(k) }
+  const put = (body: Record<string, number>) => run(async () => { await api('PUT', '/guide-camera/settings', body); setTyped((cur) => cur.filter((k) => !(k in body))) })
   const apply = () => {
     const body: Record<string, number> = {}
     const add = (k: string, v: string, was: number | null) => { if (v.trim() !== '' && Number(v) !== was) body[k] = Number(v) }
     add('exposure_s', exp, g.exposure_s); add('gain', gain, g.gain); add('focal_mm', focal, g.focal_mm); add('pixel_um', pixel, g.pixel_um)
-    if (Object.keys(body).length === 0) { setDirty(false); return Promise.resolve() }
+    if (Object.keys(body).length === 0) { setTyped([]); return Promise.resolve() }
     return put(body)
   }
   return (
     <div className="ds-guide-settings" data-testid="ds-guide-settings">
       <div className="ds-guide-fields">
         <label>{t('deepsky.devices.guide_exposure')}
-          <input type="number" inputMode="decimal" min={0.1} max={10} step={0.1} value={exp} onChange={edit(setExp)} />
+          <input type="number" inputMode="decimal" min={0.1} max={10} step={0.1} value={exp} onChange={edit('exposure_s', setExp)} />
         </label>
         <div className="seg" role="group" aria-label={t('deepsky.devices.guide_exposure_presets')}>
           {[0.5, 1, 2, 4].map((s) => <button key={s} type="button" disabled={busy} className={g.exposure_s === s ? 'on' : ''} aria-pressed={g.exposure_s === s} onClick={() => put({ exposure_s: s })}>{t('deepsky.devices.guide_seconds', { s })}</button>)}
         </div>
         <label>{t('deepsky.devices.guide_gain')}
-          <input type="number" inputMode="decimal" step={1} value={gain} onChange={edit(setGain)} />
+          <input type="number" inputMode="decimal" step={1} value={gain} onChange={edit('gain', setGain)} />
         </label>
         {g.binning_modes.length > 1 && (
           <div className="seg" role="radiogroup" aria-label={t('deepsky.devices.guide_binning')}>
@@ -73,12 +79,12 @@ function Settings({ g, mainFocal }: { g: GuideCameraStatus; mainFocal: number | 
           </div>
         )}
         <label>{t('deepsky.devices.guide_focal')}
-          <input type="number" inputMode="decimal" min={10} max={5000} step={1} value={focal} onChange={edit(setFocal)} />
+          <input type="number" inputMode="decimal" min={10} max={5000} step={1} value={focal} onChange={edit('focal_mm', setFocal)} />
         </label>
-        <button type="button" className="quiet" disabled={busy || mainFocal == null} aria-describedby={mainFocal == null ? sameWhy : undefined} onClick={() => { setFocal(String(Math.round(mainFocal!))); setDirty(true) }}>{t('deepsky.devices.guide_same_scope')}</button>
+        <button type="button" className="quiet" disabled={busy || mainFocal == null} aria-describedby={mainFocal == null ? sameWhy : undefined} onClick={() => { setFocal(String(Math.round(mainFocal!))); touch('focal_mm') }}>{t('deepsky.devices.guide_same_scope')}</button>
         {mainFocal == null && <p id={sameWhy} className="gate-why hint-text" role="note">{t('deepsky.devices.guide_same_scope_why')}</p>}
         <label>{t('deepsky.devices.guide_pixel')}
-          <input type="number" inputMode="decimal" min={0.5} max={30} step={0.01} value={pixel} onChange={edit(setPixel)} />
+          <input type="number" inputMode="decimal" min={0.5} max={30} step={0.01} value={pixel} onChange={edit('pixel_um', setPixel)} />
         </label>
         <button type="button" disabled={busy || !dirty} onClick={apply}>{t('deepsky.devices.guide_apply')}</button>
       </div>

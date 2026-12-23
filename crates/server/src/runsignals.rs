@@ -43,6 +43,47 @@ pub struct StepFrames {
     pub done: u32,
 }
 
+/// The last frames of one step (one target in one filter) show (almost) no stars: a cloud, dew, a lost target, a cap left on. The run goes on; the person decides.
+#[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+pub struct RunNoStars {
+    /// Frames in a row that show fewer than a quarter of the stars the target's earlier frames showed (or none).
+    pub frames: u32,
+    /// What the earlier frames of the target showed (the median of their ten richest), the yardstick: never a fixed number.
+    pub earlier_stars: u32,
+    /// The English sentence, its key and parameters (`night.no_stars_run`, ADR 0053): the page says it in its language.
+    pub message: String,
+    pub message_key: String,
+    pub message_params: BTreeMap<String, String>,
+}
+
+/// Frames in a row with no stars before the run says so (the owner decides what to do: nothing is stopped or moved).
+pub const NO_STARS_FRAMES: usize = 5;
+/// Earlier frames of the same target the yardstick needs; with fewer the box cannot tell a cloud from a sparse field and says nothing.
+const NO_STARS_BASELINE: usize = 3;
+/// How many of the richest earlier frames make the yardstick.
+const NO_STARS_TOP: usize = 10;
+
+/// `frames` are `(step, stars)` in (a step is a target's block, so a filter change never counts as a loss of stars) the order the journal counted them. The trailing frames of the last target are "low" when they show fewer than a
+/// quarter of the yardstick (`stars * 4 < yardstick`: with a yardstick of 3 that is zero stars, so a sparse field never trips on an ordinary count).
+/// The alert holds from [`NO_STARS_FRAMES`] low frames in a row and clears itself at the first frame whose stars are back.
+pub fn no_stars(frames: &[(String, u32)]) -> Option<RunNoStars> {
+    let (target, _) = frames.last()?;
+    let same: Vec<u32> = frames.iter().rev().take_while(|f| &f.0 == target).map(|f| f.1).collect::<Vec<_>>().into_iter().rev().collect();
+    if same.len() < NO_STARS_FRAMES + NO_STARS_BASELINE { return None }
+    let before = &same[..same.len() - NO_STARS_FRAMES];
+    let mut rich: Vec<u32> = before.iter().copied().filter(|n| *n > 0).collect();
+    if rich.len() < NO_STARS_BASELINE { return None }
+    rich.sort_unstable_by(|a, b| b.cmp(a));
+    rich.truncate(NO_STARS_TOP);
+    let yardstick = rich[rich.len() / 2];
+    let low = |n: u32| (n as u64) * 4 < yardstick as u64;
+    let streak = same.iter().rev().take_while(|n| low(**n)).count();
+    if streak < NO_STARS_FRAMES { return None }
+    let message = crate::msg::keyed("night.no_stars_run", &[("frames", streak.to_string()), ("earlier", yardstick.to_string())]);
+    let message_params = BTreeMap::from([("frames".to_string(), streak.to_string()), ("earlier".to_string(), yardstick.to_string())]);
+    Some(RunNoStars { frames: streak as u32, earlier_stars: yardstick, message, message_key: "night.no_stars_run".into(), message_params })
+}
+
 /// What the status holds, read by [`signals`].
 pub struct Inputs<'a> {
     pub run_state: &'a str,
@@ -185,6 +226,44 @@ mod tests {
         i.recording_paused = true;
         i.paused_reason = Some("flip");
         assert_eq!(signals(&i, &mut None).paused_until, Some(RunPausedUntil { reason: "flip".into(), until_unix: None }));
+    }
+
+    fn run(target: &str, counts: &[u32]) -> Vec<(String, u32)> { counts.iter().map(|n| (target.to_string(), *n)).collect() }
+
+    #[test]
+    fn five_frames_in_a_row_with_no_stars_after_a_good_start_say_so_and_it_clears_when_they_return() {
+        let mut f = run("m42", &[40, 38, 42, 41]);
+        assert!(no_stars(&f).is_none());
+        f.extend(run("m42", &[0, 0, 1, 0]));
+        assert!(no_stars(&f).is_none(), "four are not five");
+        f.extend(run("m42", &[2]));
+        let a = no_stars(&f).expect("five low frames");
+        assert_eq!((a.frames, a.earlier_stars), (5, 40));
+        assert_eq!(a.message_key, "night.no_stars_run");
+        f.extend(run("m42", &[0]));
+        assert_eq!(no_stars(&f).unwrap().frames, 6, "it keeps counting while it lasts");
+        f.extend(run("m42", &[39]));
+        assert!(no_stars(&f).is_none(), "the first frame with its stars back clears it");
+    }
+
+    #[test]
+    fn a_sparse_field_is_judged_by_its_own_earlier_frames_not_by_a_fixed_number() {
+        // a field of three stars: one star in a frame is no alarm, none five times is
+        let mut f = run("t", &[3, 3, 4, 3, 2, 1, 2, 1, 2]);
+        assert!(no_stars(&f).is_none());
+        f.extend(run("t", &[0, 0, 0, 0, 0]));
+        assert!(no_stars(&f).is_some());
+        // a rich field: a drop to a third is cloud thinning, not "no stars"
+        assert!(no_stars(&run("t", &[90, 90, 90, 30, 30, 30, 30, 30])).is_none());
+        assert!(no_stars(&run("t", &[90, 90, 90, 20, 20, 20, 20, 20])).is_some());
+    }
+
+    #[test]
+    fn a_run_that_never_saw_stars_and_a_new_target_say_nothing() {
+        assert!(no_stars(&run("t", &[0; 12])).is_none(), "no yardstick: the box cannot judge");
+        let mut f = run("a", &[50, 50, 50, 50]);
+        f.extend(run("b", &[0, 0, 0, 0, 0]));
+        assert!(no_stars(&f).is_none(), "another target has its own yardstick, and it has none yet");
     }
 
     #[test]

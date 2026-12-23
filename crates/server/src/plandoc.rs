@@ -794,6 +794,16 @@ pub fn check_filters(form: &Form, wheel: &[String]) -> Vec<CheckIssue> {
     out
 }
 
+/// The warning for a camera whose gain and offset were not set under Deep sky: only when some block that runs leaves one of them to the camera.
+pub fn check_camera_gain(form: &Form, gain: &str, offset: &str) -> Option<CheckIssue> {
+    form.targets
+        .iter()
+        .filter(|t| t.enabled)
+        .flat_map(|t| t.blocks.iter().filter(|b| b.enabled))
+        .any(|b| b.gain.is_none() || b.offset.is_none())
+        .then(|| issue(false, None, "plan.check.gain_not_deep_sky", &[("gain", gain.to_string()), ("offset", offset.to_string())]))
+}
+
 pub(crate) fn shown(t: &Target, n: usize) -> String {
     if t.object.name.is_empty() { format!("#{n}") } else { t.object.name.clone() }
 }
@@ -890,6 +900,17 @@ pub(crate) mod tests {
         assert_eq!(default_filter(Some(&v(&["Slot 1", "Slot 2"]))), None);
         assert_eq!(default_filter(Some(&v(&["Slot 1", "Ha", "OIII"]))), Some("Ha".into()));
         assert_eq!(default_filter(Some(&v(&["L", "R"]))), Some("L".into()));
+    }
+
+    #[test]
+    fn an_unchecked_gain_warns_only_when_a_block_leaves_it_to_the_camera() {
+        let mut f = sample_form(1);
+        let w = check_camera_gain(&f, "299", "12").expect("the sample blocks leave gain and offset to the camera");
+        assert!(!w.blocking);
+        for b in f.targets.iter_mut().flat_map(|t| t.blocks.iter_mut()) {
+            (b.gain, b.offset) = (Some(100.0), Some(50.0));
+        }
+        assert!(check_camera_gain(&f, "299", "12").is_none());
     }
 
     #[test]

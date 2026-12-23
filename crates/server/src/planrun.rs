@@ -70,6 +70,9 @@ pub struct ExecStatus {
     pub unguided: Option<crate::runsignals::RunUnguided>,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub paused_until: Option<crate::runsignals::RunPausedUntil>,
+    /// The last frames show no stars (`runsignals::no_stars`): said, never acted on; clears when the stars return.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub no_stars: Option<crate::runsignals::RunNoStars>,
     /// The frames the journal holds per step and filter (the Night's per-filter progress: match `node` to the step's id).
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
     pub frames: Vec<crate::runsignals::StepFrames>,
@@ -299,6 +302,7 @@ impl X {
             unsafe_: None,
             unguided: None,
             paused_until: None,
+            no_stars: None,
             frames: vec![],
         });
         self.night.set(|p| (p.message, p.message_key, p.message_params) = (message, message_key, message_params));

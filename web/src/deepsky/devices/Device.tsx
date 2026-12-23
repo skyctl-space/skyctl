@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { api, Status } from '../../api'
 import { MountConnect } from '../../components/AimTab'
-import { ErrorLine, ToneIcon, useAction } from '../../components/ui'
+import { ErrorLine, ToneIcon, useAction, useAgainWhileEmpty } from '../../components/ui'
 import { t } from '../../i18n'
 
 /** One kind of equipment: where it is listed, connected and disconnected, and what is connected now. Nothing here moves anything. */
@@ -32,6 +32,7 @@ function Connect({ kind }: { kind: Kind }) {
   const [list, setList] = useState<Found[] | null>(null)
   const rescan = () => run(async () => setList(await api<Found[]>('GET', kind.list!)))
   useEffect(() => { void rescan() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useAgainWhileEmpty(list?.length === 0, () => { void api<Found[]>('GET', kind.list!).then(setList).catch(() => {}) })
   return (
     <>
       {list?.length === 0 && <p className="hint-text">{t('deepsky.devices.none_found')}</p>}

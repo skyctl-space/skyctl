@@ -117,3 +117,75 @@ fn the_stop_record_is_judged_by_time_and_boot() {
     assert!(!is_service_restart(None, 1_000_300, "b1"));
     assert!(!is_service_restart(Some(&json!({ "boot": "b1" })), 1_000_300, "b1"));
 }
+
+fn restart_notices(h: &Handle) -> usize {
+    h.status.borrow().notices.iter().filter(|n| n.key.as_deref() == Some("notice.restart_left_cooler_off")).count()
+}
+
+async fn session_log(h: &Handle, enabled: bool) {
+    h.call(Command::SetSessionLog { enabled, frame_every_s: None }).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_session_log_that_was_on_stays_on_after_a_restart_and_one_switched_off_stays_off() {
+    let dir = dir_for("log");
+    let (h, jh) = start(&dir);
+    session_log(&h, true).await;
+    stop(h, jh);
+    let (h, jh) = start(&dir);
+    until(&h, 10.0, "the log is on again", |s| s.session_log.enabled && s.session_log.file.is_some()).await;
+    session_log(&h, false).await;
+    stop(h, jh);
+    let (h, _jh) = start(&dir);
+    open_cooled(&h).await;
+    assert!(!h.status.borrow().session_log.enabled, "off by the person: it stays off");
+    assert_eq!(restart_notices(&h), 0, "the cooler was never on");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn a_cooler_that_is_not_put_back_is_named_once_and_one_that_is_put_back_is_not() {
+    for (name, stopped_ago, said) in [("notice-off", 901, 1), ("notice-restored", 1, 0)] {
+        let dir = dir_for(name);
+        let (h, jh) = start(&dir);
+        open_cooled(&h).await;
+        switch(&h, true, Some(-5.0)).await;
+        stop(h, jh);
+        crate::config::set(&dir.join("cfg.json"), "cooler_stopped", json!({ "at": unix_now() - stopped_ago, "boot": cooler_restore::boot_id() })).unwrap();
+        let (h, jh) = start(&dir);
+        open_cooled(&h).await;
+        if said == 1 {
+            until(&h, 10.0, "the notice", |s| s.notices.iter().any(|n| n.key.as_deref() == Some("notice.restart_left_cooler_off"))).await;
+        }
+        assert_eq!(restart_notices(&h), said, "{name}");
+        assert_eq!(cooler(&h).0, said == 0, "{name}: only the restore of ADR 0040 switches the cooler on");
+        stop(h, jh);
+        if said == 1 {
+            let (h, _jh) = start(&dir);
+            open_cooled(&h).await;
+            assert_eq!(restart_notices(&h), 0, "{name}: said once");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[tokio::test]
+async fn nothing_is_said_about_the_cooler_after_a_reboot_or_when_the_person_switched_it_off() {
+    let dir = dir_for("notice-none");
+    let (h, jh) = start(&dir);
+    open_cooled(&h).await;
+    switch(&h, true, Some(-5.0)).await;
+    stop(h, jh);
+    crate::config::set(&dir.join("cfg.json"), "cooler_on_before_restart", json!({ "boot": "another-boot" })).unwrap();
+    crate::config::set(&dir.join("cfg.json"), "cooler_stopped", json!({ "at": unix_now(), "boot": "another-boot" })).unwrap();
+    let (h, jh) = start(&dir);
+    open_cooled(&h).await;
+    assert_eq!(restart_notices(&h), 0, "a reboot");
+    switch(&h, true, Some(-5.0)).await;
+    switch(&h, false, None).await;
+    stop(h, jh);
+    let (h, _jh) = start(&dir);
+    open_cooled(&h).await;
+    assert_eq!(restart_notices(&h), 0, "off by the person");
+    let _ = std::fs::remove_dir_all(&dir);
+}

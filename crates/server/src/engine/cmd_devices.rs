@@ -56,6 +56,7 @@ impl Engine {
                     o.insert(id.clone(), json!(value.clamp(cs.controls.iter().find(|c| c.id == id).map_or(f64::MIN, |c| c.min), cs.controls.iter().find(|c| c.id == id).map_or(f64::MAX, |c| c.max))));
                 }
                 self.cam.controls_dirty = Some(self.now()); // written to disk a moment later, not per slider tick
+                self.note_control_choice(&id, value);
             }
         }
         Ok(json!({}))
@@ -68,6 +69,7 @@ impl Engine {
         if let Some(c) = self.out.status.camera.as_mut() { c.temperature_c = temp.or(c.temperature_c); }
         self.refresh_cooler();
         self.remember_cooler();
+        if let Some(on) = self.out.status.camera.as_ref().map(|c| c.cooler.on) { self.remember_cooler_on(on); }
         Ok(json!({}))
     }
     pub(super) fn cmd_set_roi(&mut self, fraction: Option<f64>, region: Option<skyctl_core::Roi>) -> Reply {
@@ -352,6 +354,7 @@ impl Engine {
         self.out.peak_stretch.store(p == Profile::Planet, std::sync::atomic::Ordering::Relaxed);
         crate::config::set(self.storage.config_file(), "profile", json!(p.as_str()))?;
         self.event("profile", json!({ "profile": p.as_str() }));
+        self.apply_deep_sky_camera();
         Ok(json!({}))
     }
     pub(super) fn cmd_set_colour(&mut self, mode: String, r: f64, b: f64) -> Reply {

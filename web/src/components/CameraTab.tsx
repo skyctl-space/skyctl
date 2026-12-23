@@ -4,7 +4,7 @@ import { ProfilePicker } from './Profile'
 import { clipping, profileOf } from '../profile'
 import { api, CameraInfo, Control, Status } from '../api'
 import { ChoiceControl } from './ChoiceControl'
-import { Disclosure, ErrorLine, Section, Switch, useAction } from './ui'
+import { Disclosure, ErrorLine, Section, Switch, useAction, useAgainWhileEmpty } from './ui'
 import { useSetting } from '../settings'
 import { calibrationLine } from './CalibrationModal'
 import { darkView } from '../calline'
@@ -212,6 +212,8 @@ export function CameraTab({ status, region, openOptics, openCalibration }: { sta
     if (l.length && !l.some((c) => `${c.driver}|${c.id}` === sel)) setSel(`${l[0].driver}|${l[0].id}`)
   })
   useEffect(() => { refresh() }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  // a camera plugged in after the page was opened shows up by itself (the first real night: "no cameras found" until a reload)
+  useAgainWhileEmpty(!cam && list.length === 0, () => { void api<CameraInfo[]>('GET', '/cameras').then((l) => { setList(l); if (l.length && !l.some((c) => `${c.driver}|${c.id}` === sel)) setSel(`${l[0].driver}|${l[0].id}`) }).catch(() => {}) })
 
   // the filter wheel, the rotator and the flat cover connect on their own: they are shown with or without a camera
   const devices = (

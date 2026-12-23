@@ -32,6 +32,7 @@ mod scenarios;
 #[cfg(test)]
 mod tests;
 mod cover;
+mod deep_sky_camera;
 mod command;
 mod types;
 mod boot;
@@ -40,6 +41,7 @@ use state::*;
 use camera_port::CameraPort;
 use inbox::Input;
 mod cooler_restore;
+mod after_restart;
 mod afterburst;
 mod events;
 mod calframes;
@@ -184,6 +186,7 @@ impl Engine {
             self.step_autofocus();
             self.step_rehearsal();
             self.step_power_off();
+            self.step_after_restart();
             self.step_goto();
             self.step_polar();
             self.step_park();
@@ -836,6 +839,7 @@ impl Engine {
         self.refresh_roi();
         self.refresh_cooler();
         self.restore_cooler_after_restart();
+        self.apply_deep_sky_camera();
         Ok(())
     }
 
@@ -1036,10 +1040,12 @@ impl Engine {
         }
         if let Some(e) = self.hk.slog.error.take() {
             self.event("session_log_stopped", json!({ "why": e }));
+            self.remember_session_log(None);
             self.out.status.error = Some(crate::msg::keyed("error.the_session_log_stopped_was_the", &[("e", e.to_string())]));
         }
         if self.hk.slog.capped {
             self.hk.slog.capped = false;
+            self.remember_session_log(None);
             self.out.status.error = Some(crate::msg::keyed("error.session_log_stopped_it_reached_its", &[]));
         }
     }
