@@ -1,0 +1,25 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/guide/settings with a body of keys []",
+  "route": "PUT /api/guide/settings",
+  "shape": {
+    "advanced": {
+      "dec_resist_switch": "bool",
+      "max_move_px": "float",
+      "ra_hysteresis": "float"
+    },
+    "aggression": "float",
+    "backlash_adjust": "bool",
+    "backlash_in_use_ms": "float",
+    "backlash_ms": "float",
+    "can_save": "bool",
+    "dec_mode": "string",
+    "effective_dec_mode": "string",
+    "measured_backlash_ms": "null",
+    "min_move_px": {
+      "dec": "float",
+      "ra": "float"
+    }
+  },
+  "status": 200
+}

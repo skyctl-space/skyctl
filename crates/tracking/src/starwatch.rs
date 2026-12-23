@@ -378,6 +378,36 @@ impl StarWatch {
     }
 }
 
+/// The Dec drift watcher of the one-way modes: the error has stayed on the side the guider may not correct, and has grown, for `hold_s`.
+/// It says so once; an error back inside the minimum move starts again. It never changes anything itself.
+#[derive(Clone, Copy, Debug)]
+pub struct DriftAgainst {
+    hold_s: f64,
+    since: Option<(f64, f64)>,
+    told: bool,
+}
+
+/// How long the drift must go the other way before it is said.
+pub const DRIFT_AGAINST_S: f64 = 300.0;
+
+impl DriftAgainst {
+    pub fn new(hold_s: f64) -> DriftAgainst { DriftAgainst { hold_s, since: None, told: false } }
+
+    /// One measured frame: `dec_err` (pixels along Dec), whether a correction of it is one the mode forbids (`against`) and the minimum move.
+    /// True once, when it is to be said.
+    pub fn update(&mut self, t: f64, dec_err: f64, against: bool, min_move: f64) -> bool {
+        let e = dec_err.abs();
+        if !against || e <= min_move {
+            self.since = None;
+            return false;
+        }
+        let (t0, e0) = *self.since.get_or_insert((t, e));
+        if self.told || t - t0 < self.hold_s || e < e0 + min_move { return false; }
+        self.told = true;
+        true
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -560,5 +590,15 @@ mod tests {
             assert!(o.error_px.is_some() && o.stars >= 1);
             assert!(w.feed(&o).is_empty());
         }
+    }
+
+    #[test]
+    fn a_drift_the_one_way_mode_cannot_correct_is_said_once_after_it_has_grown_for_long() {
+        let mut d = DriftAgainst::new(300.0);
+        let said: Vec<usize> = (0..1000).filter(|&t| d.update(t as f64, 0.5 + t as f64 * 0.002, true, 0.15)).collect();
+        assert_eq!(said, vec![300]);
+        let mut d = DriftAgainst::new(300.0);
+        assert!(!(0..1000).any(|t| d.update(t as f64, 0.6, true, 0.15)), "a steady error is not a drift");
+        assert!(!(0..1000).any(|t| d.update(t as f64, t as f64 * 0.002, false, 0.15)), "the side it can correct is the guider's business");
     }
 }

@@ -107,6 +107,10 @@ pub struct SimGuideConfig {
     pub full_scale: f64,
     /// Dec backlash (arc seconds of travel lost after every reversal of the Dec pulses, and before the first one). 0 is none.
     pub dec_backlash_arcsec: f64,
+    /// The same play given as milliseconds of Dec guide pulse (added to the above).
+    pub dec_backlash_ms: f64,
+    /// Polar alignment error (arc minutes): a Dec drift of this error, added to `drift_dec_arcsec_s`.
+    pub polar_error_arcmin: f64,
     pub events: Vec<SimEvent>,
 }
 
@@ -143,6 +147,8 @@ impl Default for SimGuideConfig {
             shot_noise: true,
             full_scale: 65535.0,
             dec_backlash_arcsec: 0.0,
+            dec_backlash_ms: 0.0,
+            polar_error_arcmin: 0.0,
             events: Vec::new(),
         }
     }
@@ -262,7 +268,7 @@ impl SimGuideCamera {
     pub fn pulse_dec(&mut self, ms: f64) {
         let dist = self.pulse_rates_px_s().1 * ms / 1000.0;
         let sign = if dist > 0.0 { 1.0 } else if dist < 0.0 { -1.0 } else { return };
-        let lash = self.cfg.dec_backlash_arcsec.max(0.0) / self.cfg.scale();
+        let lash = self.cfg.dec_backlash_arcsec.max(0.0) / self.cfg.scale() + self.pulse_rates_px_s().1 * self.cfg.dec_backlash_ms.max(0.0) / 1000.0;
         if self.last_dec_sign != 0.0 && sign != self.last_dec_sign {
             self.lash_left = lash;
         }
@@ -290,7 +296,9 @@ impl SimGuideCamera {
         let pe = if self.cfg.pe_period_s > 0.0 { self.cfg.pe_amp_arcsec * (std::f64::consts::TAU * t / self.cfg.pe_period_s + self.cfg.pe_phase).sin() } else { 0.0 };
         let pe0 = if self.cfg.pe_period_s > 0.0 { self.cfg.pe_amp_arcsec * self.cfg.pe_phase.sin() } else { 0.0 };
         // The error is measured from where the camera started, so a fresh camera has every star at its catalogue place.
-        ((pe - pe0 + self.cfg.drift_ra_arcsec_s * t) * c / s, self.cfg.drift_dec_arcsec_s * t / s)
+        // PHD2's published relation: error (arc minutes) = 3.81 x drift (arc seconds a minute) / cos(dec)
+        let polar = self.cfg.polar_error_arcmin * c / 3.81 / 60.0;
+        ((pe - pe0 + self.cfg.drift_ra_arcsec_s * t) * c / s, (self.cfg.drift_dec_arcsec_s + polar) * t / s)
     }
 
     /// Where the picture is now (image pixels from the catalogue places), without seeing: pulses, periodic error and drift, at `t`.

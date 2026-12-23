@@ -9,6 +9,8 @@ pub enum Command {
     /// Starts the star guider on the guide camera's pictures (ADR 0083, G5). `source`: `guide_camera` (the default; the main camera as a source is a later slice).
     StarGuideStart { source: Option<String> },
     StarGuideStop,
+    /// The star guider's corrections (`/api/guide/settings`): any subset changes them, an empty one only reads.
+    StarGuideSettings(crate::starsettings::Patch),
     /// Calibrates the star guider on the guide camera (ADR 0083, G6): pulses on each axis, the star's places, the fit.
     StarGuideCalibrate,
     /// One dither through the star guider (ADR 0083, G7; ADR 0077 item 5 as amended): the guider moves its lock position by the next step of the seeded
@@ -18,6 +20,9 @@ pub enum Command {
     /// Test hook: a calibration for the star guider (the calibration run of G6 makes it in use).
     #[cfg(test)]
     TestStarCalibration(skyctl_tracking::starguide::StarCalibration),
+    /// Test hook: Dec backlash (guide pixels) of the simulated guide camera's mount.
+    #[cfg(test)]
+    TestSimGuideBacklash(f64),
     /// Exposure (seconds), gain, binning and the guide optics (focal length in mm, pixel size in micrometres) of the open guide camera; any subset.
     GuideCameraSettings { exposure_s: Option<f64>, gain: Option<f64>, binning: Option<u32>, focal_mm: Option<f64>, pixel_um: Option<f64> },
     /// Test hook: the simulated guide camera drops as if unplugged.

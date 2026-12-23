@@ -181,16 +181,17 @@ impl Engine {
         let now_unix = chrono::Utc::now().timestamp();
         let side_save = self.mount_meridian().map(|v| Side::from_hour_angle(v.0));
         let side_now = self.mount_meridian().and_then(|v| Side::from_hour_angle_checked(v.0));
+        let backlash = skyctl_tracking::starguide::usable_backlash_ms(result.backlash_px, result.noise_px, result.backlash_ms);
         if let Some(ctx) = self.star_cal_context() {
-            if let Err(e) = crate::star_calstore::save(self.storage.config_file(), "guide_camera", &ctx, &c, now_unix, side_save) { log::warn!("the star guider's calibration was not saved: {e}"); }
+            if let Err(e) = crate::star_calstore::save(self.storage.config_file(), "guide_camera", &ctx, &c, now_unix, side_save, Some(backlash)) { log::warn!("the star guider's calibration was not saved: {e}"); }
             self.star.restore_tried = Some(ctx);
         }
         self.star.cal = Some(c);
-        self.star.cal_info = Some(CalInfo { at: now_unix, side: side_now.or(side_save), restored: false, turned_over: false });
+        self.star.cal_info = Some(CalInfo { at: now_unix, side: side_now.or(side_save), restored: false, turned_over: false, backlash_ms: Some(backlash) });
         self.event("guide_calibration_done", json!({
             "source": "guide_camera", "side": side_save.map(|s| s.word()), "ra_angle_deg": result.ra_angle_deg, "dec_angle_deg": result.dec_angle_deg,
             "ra_rate_px_s": c.ra_rate, "dec_rate_px_s": c.dec_rate, "dec_deg": c.dec_deg, "ra_steps": result.ra_steps, "dec_steps": result.dec_steps,
-            "ra_residual": result.ra_residual, "dec_residual": result.dec_residual, "backlash_px": result.backlash_px, "backlash_ms": result.backlash_ms,
+            "ra_residual": result.ra_residual, "dec_residual": result.dec_residual, "backlash_px": result.backlash_px, "backlash_ms": result.backlash_ms, "backlash_usable_ms": backlash,
             "noise_px": result.noise_px, "mirrored": result.mirrored, "table_rows": result.steps.len() }));
         self.notice_key("info", "notice.guide.calibrated", &[]);
         self.star.watch.calibration_renewed();
@@ -228,7 +229,7 @@ impl Engine {
                 let turned = r.plan == crate::calstore::Restore::TurnedOver;
                 self.star.cal = Some(c);
                 self.star.cal_ctx = Some(ctx);
-                self.star.cal_info = Some(CalInfo { at: r.at, side: side_now, restored: true, turned_over: turned });
+                self.star.cal_info = Some(CalInfo { at: r.at, side: side_now, restored: true, turned_over: turned, backlash_ms: r.backlash_ms });
                 self.event("guide_calibration_restored", json!({ "source": "guide_camera", "at": r.at, "turned_over": turned }));
                 let when = chrono::DateTime::from_timestamp(r.at, 0).map(|d| d.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M").to_string()).unwrap_or_default();
                 self.notice_key("info", if turned { "notice.guide.calibration_restored_turned" } else { "notice.guide.calibration_restored" }, &[("when", when)]);

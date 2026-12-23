@@ -17,8 +17,9 @@
 //! stops the pulses and waits for it, and guiding starts again by itself when it is back (error-handling.md, Q2).
 
 use super::*;
-use skyctl_tracking::starguide::{GuideParams as StarParams, StarCalibration, StarGuide, StarTracker, TrackParams};
-use skyctl_tracking::starwatch::{FrameObs, GuideEventKind, StarWatch, WatchParams};
+use crate::status::StarDecStatus;
+use skyctl_tracking::starguide::{DecMode, GuideParams as StarParams, StarCalibration, StarGuide, StarTracker, TrackParams};
+use skyctl_tracking::starwatch::{DriftAgainst, DRIFT_AGAINST_S, FrameObs, GuideEventKind, StarWatch, WatchParams};
 use std::collections::VecDeque;
 
 /// The guide speed of a star pulse, in multiples of the sidereal rate (the calibration is measured at the same speed, G6).
@@ -113,18 +114,23 @@ pub(super) struct StarGuideUnit {
     pub(super) last_m: Option<skyctl_tracking::starguide::Measurement>,
     pub(super) last_step: Option<skyctl_tracking::starguide::GuideStep>,
     pub(super) log_events: Vec<skyctl_tracking::guidelog::LogEvent>,
+    /// The stored corrections, as read for their context.
+    pub(super) settings: Option<(crate::calstore::Context, crate::starsettings::Settings)>,
+    /// The drift a one-way Dec mode cannot correct.
+    pub(super) drift: DriftAgainst,
+    pub(super) drifting_against: bool,
 }
 
 /// About the calibration in use (for the status).
 #[derive(Clone, Copy, Debug)]
-pub(super) struct CalInfo { pub(super) at: i64, pub(super) side: Option<crate::calstore::Side>, pub(super) restored: bool, pub(super) turned_over: bool }
+pub(super) struct CalInfo { pub(super) at: i64, pub(super) side: Option<crate::calstore::Side>, pub(super) restored: bool, pub(super) turned_over: bool, pub(super) backlash_ms: Option<f64> }
 
 impl StarGuideUnit {
     pub(super) fn new() -> Self {
         let now = Instant::now();
         StarGuideUnit {
             phase: StarPhase::Off, cal: None, tracker: None, guide: None, watch: StarWatch::new(WatchParams::guide_camera()), t0: now, selecting_since: now, lost_since: None,
-            segs: VecDeque::new(), seg_end: None, pulse_end: now, confirmed: 0, errors: VecDeque::new(), frames: 0, measured: 0, pulses: 0, last_error: None, last_snr: None, stars: 0, run: None, restore_tried: None, restore_since: None, cal_info: None, cal_ctx: None, dither: None, dither_started: None, last_m: None, last_step: None, log_events: vec![],
+            segs: VecDeque::new(), seg_end: None, pulse_end: now, confirmed: 0, errors: VecDeque::new(), frames: 0, measured: 0, pulses: 0, last_error: None, last_snr: None, stars: 0, run: None, restore_tried: None, restore_since: None, cal_info: None, cal_ctx: None, dither: None, dither_started: None, last_m: None, last_step: None, log_events: vec![], settings: None, drift: DriftAgainst::new(DRIFT_AGAINST_S), drifting_against: false,
         }
     }
 
@@ -180,9 +186,10 @@ impl Engine {
         let cal = self.star.cal.ok_or_else(|| crate::msg::keyed("error.guide.calibrate_first", &[]))?;
         let now = self.now();
         self.star.reset(now);
-        self.star.guide = Some(StarGuide::new(cal, StarParams::default()));
+        let p = self.star_params();
+        self.star.guide = Some(StarGuide::new(cal, p));
         self.star.phase = StarPhase::Selecting;
-        self.event("guide_started", json!({ "source": "guide_camera" }));
+        self.event("guide_started", json!({ "source": "guide_camera", "dec_mode": crate::starsettings::word(p.dec_mode), "dec_backlash_ms": p.dec_backlash_ms }));
         self.refresh_star_status();
         self.publish();
         Ok(json!({}))
@@ -251,7 +258,7 @@ impl Engine {
         self.star.reset(now);
         self.star.cal = cal;
         self.star.pulses = pulses;
-        if let Some(c) = cal { self.star.guide = Some(StarGuide::new(c, StarParams::default())); }
+        if let Some(c) = cal { let p = self.star_params(); self.star.guide = Some(StarGuide::new(c, p)); }
         self.star.phase = StarPhase::Selecting;
         self.star_log_guiding_ends();
         self.event("guide_resumed", json!({ "why": "guide_camera_back" }));
@@ -391,6 +398,7 @@ impl Engine {
         let cal = match self.star.guide.as_ref() { Some(g) => g.cal, None => return };
         let (ra_err, dec_err) = cal.to_axes(off);
         self.star.errors.push_back((ra_err, dec_err));
+        self.star_watch_drift(t, dec_err);
         while self.star.errors.len() > RMS_WINDOW { self.star.errors.pop_front(); }
         // a frame whose exposure began before the last pulse ended (and settled) shows the pulse itself: read, never acted on
         let started = now.checked_sub(exposure).unwrap_or(now);
@@ -403,11 +411,29 @@ impl Engine {
         let dec_deg = self.mnt.pointing.map(|((_, d), _)| d).unwrap_or(cal.dec_deg);
         let step = match self.star.guide.as_mut() { Some(g) => g.step(off, dec_deg), None => return };
         self.star.last_step = Some(step);
+        if step.backlash_adjusted != 0 {
+            let ms = self.star.guide.as_ref().map_or(0.0, |g| g.backlash_ms());
+            self.event("guide_backlash_adjusted", json!({ "source": "guide_camera", "backlash_ms": ms, "raised": step.backlash_adjusted > 0 }));
+        }
         let segs = plan_pulses(step.ra_ms, step.dec_ms, STAR_GUIDE_SPEED);
         if segs.is_empty() { return; }
         self.star.pulses += 1;
         self.star.segs = segs.into();
         if let Some(first) = self.star.segs.pop_front() { self.star_send(first); }
+    }
+
+    /// In a one-way Dec mode, a drift the other way cannot be corrected: it is said once, after it has grown for long. The mode stays.
+    fn star_watch_drift(&mut self, t: f64, dec_err: f64) {
+        let Some(g) = self.star.guide.as_ref() else { return };
+        let (mode, min) = (g.params.dec_mode, g.params.dec.min_move_px);
+        let against = match mode { DecMode::NorthOnly => dec_err > 0.0, DecMode::SouthOnly => dec_err < 0.0, _ => false };
+        if !against { self.star.drifting_against = false; }
+        if !self.star.drift.update(t, dec_err, against, min) { return; }
+        self.star.drifting_against = true;
+        // the words are those of the mode the person chose
+        let chosen = self.star_settings().dec_mode;
+        self.event("guide_dec_drift_against", json!({ "source": "guide_camera", "dec_mode": chosen, "error_px": dec_err.abs() }));
+        self.notice_key("warning", if chosen == "south_only" { "notice.guide.dec_drifts_north" } else { "notice.guide.dec_drifts_south" }, &[]);
     }
 
     pub(super) fn refresh_star_status(&mut self) {
@@ -440,15 +466,65 @@ impl Engine {
             count: p.count(), not_settled: p.failed(), settling: p.settling(),
             at_ra_arcsec: scale.map(|s| (p.at().0 * s * 10.0).round() / 10.0), at_dec_arcsec: scale.map(|s| (p.at().1 * s * 10.0).round() / 10.0),
         });
+        let chosen = self.star_settings();
+        let params = self.star_params();
+        let dec = StarDecStatus {
+            mode: chosen.dec_mode.clone(), effective_mode: crate::starsettings::word(params.dec_mode),
+            backlash_ms: self.star.guide.as_ref().map_or(params.dec_backlash_ms, |g| g.backlash_ms()), backlash_set_ms: chosen.backlash_ms,
+            backlash_adjust: chosen.backlash_adjust, backlash_measured_ms: self.star.cal_info.and_then(|i| i.backlash_ms), drifting_against: self.star.drifting_against,
+        };
         let calibrating = self.star.run.as_ref().map(|r| StarCalProgress { leg: r.cal.table().last().map(|t| t.direction.name()), steps: r.cal.table().len() as u32 });
         self.out.status.guide = Some(StarGuideStatus {
             state, source: "guide_camera", stars: self.star.stars, tracked, lost, unguided: self.star.active() && (lost || self.star.phase != StarPhase::Guiding),
             error_px: self.star.last_error, rms_px: rms.map(|r| r.0), rms_ra_px: rms.map(|r| r.1), rms_dec_px: rms.map(|r| r.2),
             rms_arcsec: rms.zip(scale).map(|(r, s)| (r.0 * s * 100.0).round() / 100.0), snr: self.star.last_snr,
-            frames: self.star.frames, measured: self.star.measured, pulses: self.star.pulses, lock, marks, calibrated: self.star.cal.is_some(), calibration, calibrating, dither,
+            frames: self.star.frames, measured: self.star.measured, pulses: self.star.pulses, lock, marks, calibrated: self.star.cal.is_some(), calibration, calibrating, dither, dec,
         });
         let n = if self.star.phase == StarPhase::Guiding { Some(self.star.stars) } else { None };
         if let Some(o) = self.out.status.guide_camera.as_mut() { o.stars = n; }
+    }
+
+    /// The corrections of this guide camera on this mount (the defaults while either is missing). Read once for each context and kept.
+    pub(super) fn star_settings(&mut self) -> crate::starsettings::Settings {
+        let Some(ctx) = self.star_cal_context() else { return Default::default() };
+        if let Some((c, s)) = &self.star.settings {
+            if *c == ctx { return s.clone(); }
+        }
+        let s = crate::starsettings::load(self.storage.config_file(), &ctx);
+        self.star.settings = Some((ctx, s.clone()));
+        s
+    }
+
+    /// The guider's parameters: the stored corrections, with the Dec mode as it applies on the side of the pier the telescope is on now.
+    pub(super) fn star_params(&mut self) -> StarParams {
+        let s = self.star_settings();
+        s.params(self.pier_side_now(), self.mnt.mount.dec_guide_follows_pier())
+    }
+
+    pub(super) fn pier_side_now(&self) -> Option<crate::calstore::Side> { self.mount_meridian().and_then(|v| crate::calstore::Side::from_hour_angle_checked(v.0)) }
+
+    /// `GET` and `PUT /api/guide/settings`: an empty change only reads. A running guider takes the new values at its next frame.
+    pub(super) fn cmd_star_guide_settings(&mut self, patch: crate::starsettings::Patch) -> Reply {
+        let ctx = self.star_cal_context();
+        let mut s = self.star_settings();
+        if !patch.is_empty() {
+            let Some(ctx) = ctx.clone() else { return Err(crate::msg::keyed("error.guide.settings_need_rig", &[])) };
+            s = s.patched(&patch, self.pier_side_now()).map_err(|key| crate::msg::keyed(key, &[]))?;
+            crate::starsettings::save(self.storage.config_file(), &ctx, &s)?;
+            self.star.settings = Some((ctx, s.clone()));
+            let p = self.star_params();
+            if let Some(g) = self.star.guide.as_mut() { g.set_params(p); }
+            if patch.dec_mode.is_some() { self.star.drift = DriftAgainst::new(DRIFT_AGAINST_S); self.star.drifting_against = false; }
+            self.event("guide_settings", json!({ "source": "guide_camera", "dec_mode": s.dec_mode, "backlash_ms": s.backlash_ms, "backlash_adjust": s.backlash_adjust, "min_move_px": s.min_move_px, "aggression": s.aggression }));
+            self.refresh_star_status();
+            self.publish();
+        }
+        let p = self.star_params();
+        Ok(json!({
+            "dec_mode": s.dec_mode, "backlash_ms": s.backlash_ms, "backlash_adjust": s.backlash_adjust, "min_move_px": s.min_move_px, "aggression": s.aggression, "advanced": s.advanced,
+            "effective_dec_mode": crate::starsettings::word(p.dec_mode), "backlash_in_use_ms": self.star.guide.as_ref().map_or(p.dec_backlash_ms, |g| g.backlash_ms()),
+            "measured_backlash_ms": self.star.cal_info.and_then(|i| i.backlash_ms), "can_save": ctx.is_some(),
+        }))
     }
 
     /// Test hook (G5): puts a calibration in place, as the calibration run of G6 will.

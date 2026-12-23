@@ -14,7 +14,8 @@ use std::path::Path;
 const KEY: &str = "star_calibration";
 const MAX_AGE_S: i64 = 30 * 24 * 3600;
 
-pub struct Saved { pub cal: StarCalibration, pub at: i64, pub side: Option<Side> }
+/// `backlash_ms` is the Dec backlash the calibration measured (milliseconds of Dec pulse; absent in a file written before it was kept).
+pub struct Saved { pub cal: StarCalibration, pub at: i64, pub side: Option<Side>, pub backlash_ms: Option<f64> }
 
 fn to_json(c: &StarCalibration) -> Value {
     json!({ "ra_dir": [c.ra_dir.x, c.ra_dir.y], "dec_dir": [c.dec_dir.x, c.dec_dir.y], "ra_rate": c.ra_rate, "dec_rate": c.dec_rate, "dec_deg": c.dec_deg })
@@ -29,9 +30,9 @@ fn from_json(v: &Value) -> Option<StarCalibration> {
     Some(StarCalibration { ra_dir, dec_dir, ra_rate, dec_rate, dec_deg })
 }
 
-pub fn save(file: &Path, source: &str, ctx: &Context, cal: &StarCalibration, now_unix: i64, side: Option<Side>) -> Result<(), String> {
+pub fn save(file: &Path, source: &str, ctx: &Context, cal: &StarCalibration, now_unix: i64, side: Option<Side>, backlash_ms: Option<f64>) -> Result<(), String> {
     let mut all = crate::config::read(file).remove(KEY).and_then(|v| v.as_object().cloned()).unwrap_or_default();
-    all.insert(source.to_string(), json!({ "context": ctx, "calibration": to_json(cal), "at": now_unix, "side": side }));
+    all.insert(source.to_string(), json!({ "context": ctx, "calibration": to_json(cal), "at": now_unix, "side": side, "backlash_ms": backlash_ms }));
     crate::config::set(file, KEY, Value::Object(all))
 }
 
@@ -42,7 +43,8 @@ pub fn load(file: &Path, source: &str, ctx: &Context, now_unix: i64) -> Option<S
     let cal = from_json(v.get("calibration")?)?;
     let at = v.get("at").and_then(Value::as_i64)?;
     let side = v.get("side").and_then(|s| serde_json::from_value(s.clone()).ok());
-    (saved == *ctx && (0..=MAX_AGE_S).contains(&(now_unix - at))).then_some(Saved { cal, at, side })
+    let backlash_ms = v.get("backlash_ms").and_then(Value::as_f64).filter(|b| b.is_finite() && *b >= 0.0);
+    (saved == *ctx && (0..=MAX_AGE_S).contains(&(now_unix - at))).then_some(Saved { cal, at, side, backlash_ms })
 }
 
 /// The calibration turned over for the other side of the pier.
@@ -51,7 +53,7 @@ pub fn turned_over(c: &StarCalibration, dec_follows_pier: bool) -> StarCalibrati
     if dec_follows_pier { StarCalibration { dec_dir: c.dec_dir, ..t } } else { t }
 }
 
-pub struct Restored { pub cal: Option<StarCalibration>, pub at: i64, pub plan: Restore }
+pub struct Restored { pub cal: Option<StarCalibration>, pub at: i64, pub plan: Restore, pub backlash_ms: Option<f64> }
 
 /// Looks the saved calibration up and decides what to do with it. A turned-over one is saved again at once with the side it now holds for.
 pub fn restore(file: &Path, source: &str, ctx: &Context, now_unix: i64, side_now: Option<Side>, flip_turned_unix: Option<i64>, dec_follows_pier: bool) -> Option<Restored> {
@@ -60,10 +62,10 @@ pub fn restore(file: &Path, source: &str, ctx: &Context, now_unix: i64, side_now
     let plan = plan_restore(s.side, side_now, flipped_since);
     let cal = match &plan {
         Restore::AsSaved => Some(s.cal),
-        Restore::TurnedOver => { let c = turned_over(&s.cal, dec_follows_pier); let _ = save(file, source, ctx, &c, s.at, side_now); Some(c) }
+        Restore::TurnedOver => { let c = turned_over(&s.cal, dec_follows_pier); let _ = save(file, source, ctx, &c, s.at, side_now, s.backlash_ms); Some(c) }
         Restore::Refuse(_) => None,
     };
-    Some(Restored { cal, at: s.at, plan })
+    Some(Restored { cal, at: s.at, plan, backlash_ms: s.backlash_ms })
 }
 
 #[cfg(test)]
@@ -82,7 +84,7 @@ mod tests {
     #[test]
     fn a_calibration_comes_back_for_its_source_context_and_side_and_for_nothing_else() {
         let f = file("roundtrip");
-        save(&f, "guide_camera", &ctx(), &cal(), 1000, Some(Side::East)).unwrap();
+        save(&f, "guide_camera", &ctx(), &cal(), 1000, Some(Side::East), None).unwrap();
         let r = restore(&f, "guide_camera", &ctx(), 2000, Some(Side::East), None, false).unwrap();
         assert_eq!((r.plan, r.cal), (Restore::AsSaved, Some(cal())));
         // the other source never gets it, nor another camera, optics or mount
@@ -90,7 +92,7 @@ mod tests {
         assert!(load(&f, "guide_camera", &Context::new("Guide cam", Some(300.0), Some(3.75), 1, "Mount X"), 2000).is_none());
         assert!(load(&f, "guide_camera", &ctx(), 1000 + MAX_AGE_S + 1).is_none());
         // the two sources live side by side
-        save(&f, "main_camera", &ctx(), &StarCalibration { ra_rate: 9.0, ..cal() }, 1000, Some(Side::East)).unwrap();
+        save(&f, "main_camera", &ctx(), &StarCalibration { ra_rate: 9.0, ..cal() }, 1000, Some(Side::East), None).unwrap();
         assert_eq!(load(&f, "guide_camera", &ctx(), 2000).unwrap().cal.ra_rate, 3.0);
         assert_eq!(load(&f, "main_camera", &ctx(), 2000).unwrap().cal.ra_rate, 9.0);
     }
@@ -98,7 +100,7 @@ mod tests {
     #[test]
     fn the_other_side_is_turned_over_with_a_flip_on_record_and_refused_without() {
         let f = file("sides");
-        save(&f, "guide_camera", &ctx(), &cal(), 1000, Some(Side::East)).unwrap();
+        save(&f, "guide_camera", &ctx(), &cal(), 1000, Some(Side::East), None).unwrap();
         let none = restore(&f, "guide_camera", &ctx(), 2000, Some(Side::West), None, false).unwrap();
         assert!(none.cal.is_none() && matches!(none.plan, Restore::Refuse(_)));
         let r = restore(&f, "guide_camera", &ctx(), 2000, Some(Side::West), Some(1500), false).unwrap();
@@ -108,7 +110,7 @@ mod tests {
         assert_eq!(load(&f, "guide_camera", &ctx(), 2000).unwrap().side, Some(Side::West));
         // a mount whose Dec guide follows the pier keeps its Dec direction
         let f2 = file("follows");
-        save(&f2, "guide_camera", &ctx(), &cal(), 1000, Some(Side::East)).unwrap();
+        save(&f2, "guide_camera", &ctx(), &cal(), 1000, Some(Side::East), None).unwrap();
         let c2 = restore(&f2, "guide_camera", &ctx(), 2000, Some(Side::West), Some(1500), true).unwrap().cal.unwrap();
         assert_eq!((c2.ra_dir, c2.dec_dir), (Vec2::new(-1.0, 0.0), Vec2::new(0.0, 1.0)));
     }
@@ -116,9 +118,18 @@ mod tests {
     #[test]
     fn a_calibration_with_no_side_or_not_a_calibration_is_refused() {
         let f = file("noside");
-        save(&f, "guide_camera", &ctx(), &cal(), 1000, None).unwrap();
+        save(&f, "guide_camera", &ctx(), &cal(), 1000, None, None).unwrap();
         assert!(matches!(restore(&f, "guide_camera", &ctx(), 2000, Some(Side::East), None, false).unwrap().plan, Restore::Refuse(_)));
-        save(&f, "guide_camera", &ctx(), &StarCalibration { ra_rate: f64::NAN, ..cal() }, 1000, Some(Side::East)).unwrap();
+        save(&f, "guide_camera", &ctx(), &StarCalibration { ra_rate: f64::NAN, ..cal() }, 1000, Some(Side::East), None).unwrap();
         assert!(load(&f, "guide_camera", &ctx(), 2000).is_none());
+    }
+
+    #[test]
+    fn the_measured_backlash_is_kept_with_the_calibration_and_through_a_flip() {
+        let f = file("backlash");
+        save(&f, "guide_camera", &ctx(), &cal(), 1000, Some(Side::East), Some(420.0)).unwrap();
+        let r = restore(&f, "guide_camera", &ctx(), 2000, Some(Side::West), Some(1500), false).unwrap();
+        assert_eq!(r.backlash_ms, Some(420.0));
+        assert_eq!(load(&f, "guide_camera", &ctx(), 2000).unwrap().backlash_ms, Some(420.0));
     }
 }

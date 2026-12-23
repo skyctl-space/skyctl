@@ -125,6 +125,7 @@ mod starhfr;
 mod starfocus;
 mod focuscurve;
 mod simguidecam;
+mod starsettings;
 mod starsize;
 mod recentre;
 mod recommend;

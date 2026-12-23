@@ -2223,6 +2223,20 @@
   "description": "Star guider calibration (ADR 0083, G6). Moves the mount: guide pulses on RA (out and back), a Dec backlash clearing, then Dec (out and back), each followed by a settled guide frame, then the fit. Same refusals as `POST /api/guide/start` (no guide camera, no mount, parked or not tracking, the solar guider running, already running) and `error.guide.optics_needed` when the guide camera has no focal length and pixel size. Answers at once; `status.guide.state` is `calibrating` with `status.guide.calibrating` (`leg`, `steps`) until it ends, then `idle` with `status.guide.calibration` (the angles and rates, the side of the pier, `restored`) or the notice that says why it was refused (too little motion, axes not perpendicular, the star did not come back, the star lost, too noisy). The result is saved for this guide camera, its optics, binning and the mount, with the side of the pier (ADR 0037), and comes back after a restart; a flip turns it over, the other side refuses it. Stop (`POST /api/guide/stop`) and Stop motion end it. Events `guide_calibration_started`, `guide_calibration_done`, `guide_calibration_failed`, `guide_calibration_restored`."
  },
  {
+  "method": "GET",
+  "path": "/api/guide/settings",
+  "tag": "read",
+  "summary": "Star guider: the corrections in use.",
+  "description": "The star guider's corrections for the guide camera and mount in use (the defaults while either is missing, `can_save` false then), with `effective_dec_mode`, `backlash_in_use_ms` and `measured_backlash_ms`. The shape is the one `PUT` takes."
+ },
+ {
+  "method": "PUT",
+  "path": "/api/guide/settings",
+  "tag": "settings",
+  "summary": "Star guider: change the corrections (Dec mode, backlash compensation, minimum move, aggressiveness).",
+  "description": "Star guider corrections (ADR 0083) for the guide camera (optics and binning) on the mount in use, kept like its calibration. Body, any subset: `{\"dec_mode\":\"both\"|\"north_only\"|\"south_only\"|\"off\",\"backlash_ms\":0..3000,\"backlash_adjust\":bool,\"min_move_px\":{\"ra\":0..5,\"dec\":0..5},\"aggression\":0.1..1,\"advanced\":{\"ra_hysteresis\":0..0.9,\"dec_resist_switch\":bool,\"max_move_px\":0.5..20}}`. Defaults: the guider as before (`both`, `backlash_ms` 0). `north_only` and `south_only` send Dec pulses of one sign only; on a mount whose Dec guide command changes sense with the side of the pier they swap by themselves on the other side from where they were chosen. With a one-way or off mode dithers move along RA only, and a drift the mode cannot correct is said once after 5 minutes. `backlash_ms` is added to the first Dec pulse after a reversal (once two frames agree; no pulse is over 2.5 s); with `backlash_adjust` it follows what the star does after it (0 to 1.5 times). The calibration does not set it: `measured_backlash_ms` in the answer is what it measured. A running guider takes the change at its next frame. Answers the settings plus `effective_dec_mode`, `backlash_in_use_ms`, `measured_backlash_ms`, `can_save`. 400 for a value out of range, an unknown field, or with no guide camera or mount."
+ },
+ {
   "method": "POST",
   "path": "/api/guide/dither",
   "tag": "moves",

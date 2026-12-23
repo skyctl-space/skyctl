@@ -726,6 +726,16 @@ impl StarCalibration {
     }
 }
 
+/// The longest Dec backlash compensation, milliseconds. One pulse with its share is also never longer than `max_pulse_ms`; the rest goes with the next.
+pub const MAX_BACKLASH_MS: f64 = 3000.0;
+
+/// The backlash of a calibration that compensation may use (milliseconds). A lost travel that is inside the noise of the measurement (under
+/// half a pixel or twice the scatter of the steps) is none; the rest is capped at [`MAX_BACKLASH_MS`].
+pub fn usable_backlash_ms(backlash_px: f64, noise_px: f64, backlash_ms: f64) -> f64 {
+    if !(backlash_px.is_finite() && backlash_ms.is_finite()) || backlash_px < (2.0 * noise_px).max(0.5) { return 0.0; }
+    backlash_ms.clamp(0.0, MAX_BACKLASH_MS)
+}
+
 /// Which way Dec corrections may go.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DecMode {
@@ -814,6 +824,10 @@ pub struct GuideStep {
     /// Signed pulse lengths in milliseconds: positive is RA+ (or Dec+). Zero is no pulse.
     pub ra_ms: f64,
     pub dec_ms: f64,
+    /// The backlash take up that is part of `dec_ms` (milliseconds; 0 when none was added).
+    pub dec_backlash_ms: f64,
+    /// The amount was just moved by what the star did: -1 lowered (it overshot), 1 raised (nothing moved), 0 not.
+    pub backlash_adjusted: i8,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -824,11 +838,15 @@ pub struct GuideParams {
     /// A pulse is never longer than this (milliseconds), and never shorter than `min_pulse_ms` (shorter is not sent).
     pub max_pulse_ms: f64,
     pub min_pulse_ms: f64,
+    /// Added to the first Dec pulse after a change of direction, to take up the play in the gears (milliseconds; 0 is off, the default).
+    pub dec_backlash_ms: f64,
+    /// Move the amount by what the star does after a compensated pulse: less on an overshoot, more when nothing moved.
+    pub dec_backlash_adjust: bool,
 }
 
 impl Default for GuideParams {
     fn default() -> Self {
-        GuideParams { ra: AxisParams::ra(), dec: AxisParams::dec(), dec_mode: DecMode::Both, max_pulse_ms: 2500.0, min_pulse_ms: 20.0 }
+        GuideParams { ra: AxisParams::ra(), dec: AxisParams::dec(), dec_mode: DecMode::Both, max_pulse_ms: 2500.0, min_pulse_ms: 20.0, dec_backlash_ms: 0.0, dec_backlash_adjust: true }
     }
 }
 
@@ -839,17 +857,74 @@ pub struct StarGuide {
     pub params: GuideParams,
     ra: AxisCorrector,
     dec: AxisCorrector,
+    backlash: Backlash,
 }
+
+/// What the backlash compensation remembers between frames.
+#[derive(Clone, Copy, Debug)]
+struct Backlash {
+    /// The sign of the last Dec pulse sent (0 before the first: nothing is known, nothing is added).
+    last_sign: i8,
+    /// The direction changed and the take up has not been added yet.
+    due: bool,
+    /// Pulse already sent the new way since the direction changed (milliseconds): it took up that much of the play itself.
+    taken_ms: f64,
+    /// The compensated pulse whose effect is being watched.
+    watch: Option<Watch>,
+    /// The Dec error of the frame before.
+    last_error: f64,
+    /// The share of `dec_backlash_ms` used: lowered by an overshoot, raised when nothing moved, between 0 and [`MAX_BACKLASH_SCALE`].
+    scale: f64,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Watch {
+    /// The sign of the pulse, and the Dec error it was sent for.
+    pulse: i8,
+    error: f64,
+    /// What the first frame after it showed: past the target, or not moved.
+    first: Option<Seen>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Seen { Past, Still }
+
+/// The adjusted amount never grows beyond this share of the chosen one.
+pub const MAX_BACKLASH_SCALE: f64 = 1.5;
+
+impl Default for Backlash {
+    fn default() -> Self { Backlash { last_sign: 0, due: false, taken_ms: 0.0, watch: None, last_error: 0.0, scale: 1.0 } }
+}
+
+fn sign_of(v: f64) -> i8 { if v > 0.0 { 1 } else if v < 0.0 { -1 } else { 0 } }
 
 impl StarGuide {
     pub fn new(cal: StarCalibration, params: GuideParams) -> StarGuide {
-        StarGuide { cal, params, ra: AxisCorrector::new(params.ra), dec: AxisCorrector::new(params.dec) }
+        StarGuide { cal, params, ra: AxisCorrector::new(params.ra), dec: AxisCorrector::new(params.dec), backlash: Backlash::default() }
     }
 
     pub fn reset(&mut self) {
         self.ra.reset();
         self.dec.reset();
+        self.backlash = Backlash::default();
     }
+
+    /// Changes the parameters of a running guider; they hold from the next frame. A new backlash amount starts again from its full value.
+    pub fn set_params(&mut self, params: GuideParams) {
+        if (params.dec_backlash_ms - self.params.dec_backlash_ms).abs() > 1e-9 || params.dec_backlash_adjust != self.params.dec_backlash_adjust {
+            self.backlash.scale = 1.0;
+            self.backlash.watch = None;
+        }
+        self.params = params;
+        self.ra.params = params.ra;
+        self.dec.params = params.dec;
+    }
+
+    /// The lock position was moved on purpose (a dither): the error that follows is not the last pulse's doing.
+    pub fn lock_moved(&mut self) { self.backlash.watch = None; }
+
+    /// The compensation in use now (milliseconds): the chosen amount as adjusted.
+    pub fn backlash_ms(&self) -> f64 { (self.params.dec_backlash_ms.min(MAX_BACKLASH_MS) * self.backlash.scale).clamp(0.0, MAX_BACKLASH_MS) }
 
     /// One frame's correction. `offset` is the star's offset from the lock position in image pixels, `dec_deg` the declination now.
     pub fn step(&mut self, offset: Vec2, dec_deg: f64) -> GuideStep {
@@ -871,7 +946,66 @@ impl StarGuide {
             let ms = -mv / rate * 1000.0;
             if ms.abs() < self.params.min_pulse_ms { 0.0 } else { ms.clamp(-self.params.max_pulse_ms, self.params.max_pulse_ms) }
         };
-        GuideStep { ra_error_px: ra_err, dec_error_px: dec_err, ra_move_px: ra_move, dec_move_px: dec_move, ra_ms: to_ms(ra_move, ra_rate), dec_ms: to_ms(dec_move, self.cal.dec_rate.max(1e-6)) }
+        let ra_ms = to_ms(ra_move, ra_rate);
+        let mut dec_ms = to_ms(dec_move, self.cal.dec_rate.max(1e-6));
+        let (dec_backlash_ms, backlash_adjusted) = self.compensate(dec_err, &mut dec_ms);
+        GuideStep { ra_error_px: ra_err, dec_error_px: dec_err, ra_move_px: ra_move, dec_move_px: dec_move, ra_ms, dec_ms, dec_backlash_ms, backlash_adjusted }
+    }
+
+    /// The backlash take up of one frame: what is added to `dec_ms` and how the amount was just adjusted. Nothing here acts on one frame: it
+    /// is added only when this frame's error and the one before agree, and it is adjusted only when two frames after it say the same.
+    fn compensate(&mut self, dec_err: f64, dec_ms: &mut f64) -> (f64, i8) {
+        let min = self.params.dec.min_move_px.max(1e-3);
+        let before = self.backlash.last_error;
+        self.backlash.last_error = dec_err;
+        let agree = |s: i8| sign_of(dec_err) == s && sign_of(before) == s && dec_err.abs() >= min && before.abs() >= min;
+        let mut adjusted = 0;
+        if let Some(w) = self.backlash.watch.take() {
+            // a pulse of sign `s` corrects an error of the other sign: an error of sign `s` after it is past the target, and an error of the
+            // other sign that is no smaller than it was means the gears have not taken up yet
+            let seen = if dec_err.abs() < min {
+                None
+            } else if sign_of(dec_err) == w.pulse {
+                Some(Seen::Past)
+            } else if dec_err.abs() > w.error.abs() - min {
+                Some(Seen::Still)
+            } else {
+                None
+            };
+            match (w.first, seen) {
+                (None, Some(_)) => self.backlash.watch = Some(Watch { first: seen, ..w }),
+                (Some(a), Some(b)) if a == b => {
+                    if a == Seen::Past {
+                        self.backlash.scale *= 0.5;
+                        adjusted = -1;
+                    } else {
+                        self.backlash.scale = (self.backlash.scale * 1.25).min(MAX_BACKLASH_SCALE);
+                        adjusted = 1;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let s = sign_of(*dec_ms);
+        if s == 0 { return (0.0, adjusted); }
+        if self.backlash.last_sign != 0 && s != self.backlash.last_sign {
+            self.backlash.due = true;
+            self.backlash.taken_ms = 0.0;
+        }
+        self.backlash.last_sign = s;
+        if !self.backlash.due { return (0.0, adjusted); }
+        let left = self.backlash_ms() - self.backlash.taken_ms;
+        if left <= 0.0 { self.backlash.due = false; return (0.0, adjusted); }
+        let room = (self.params.max_pulse_ms - dec_ms.abs()).max(0.0);
+        let add = left.min(room);
+        // not confirmed yet (or no room): this pulse goes as it is, and what it takes up is counted
+        if !agree(-s) || add <= 0.0 { self.backlash.taken_ms += dec_ms.abs(); return (0.0, adjusted); }
+        // a take up longer than one pulse goes on with the next
+        self.backlash.due = add < left;
+        self.backlash.taken_ms += dec_ms.abs() + add;
+        if self.params.dec_backlash_adjust && !self.backlash.due { self.backlash.watch = Some(Watch { pulse: s, error: dec_err, first: None }); }
+        *dec_ms += f64::from(s) * add;
+        (add, adjusted)
     }
 }
 
@@ -1437,5 +1571,127 @@ mod tests {
         let mut t = SettleTracker::start(100.0, 1.5, 10.0, 60.0);
         assert_eq!(t.update(130.0, None), Settle::Settling);
         assert_eq!(t.update(160.0, Some(9.0)), Settle::TimedOut);
+    }
+
+    fn square() -> StarCalibration {
+        StarCalibration { ra_dir: Vec2::new(1.0, 0.0), dec_dir: Vec2::new(0.0, 1.0), ra_rate: 2.0, dec_rate: 2.0, dec_deg: 0.0 }
+    }
+
+    fn with_backlash(ms: f64) -> StarGuide {
+        let dec = AxisParams { aggression: 1.0, resist_switch: false, ..AxisParams::dec() };
+        StarGuide::new(square(), GuideParams { dec, dec_backlash_ms: ms, ..GuideParams::default() })
+    }
+
+    #[test]
+    fn backlash_compensation_is_off_by_default_and_needs_two_agreeing_frames_after_a_reversal() {
+        assert_eq!(GuideParams::default().dec_backlash_ms, 0.0);
+        let mut off = with_backlash(0.0);
+        off.step(Vec2::new(0.0, 1.0), 0.0);
+        for _ in 0..2 {
+            let s = off.step(Vec2::new(0.0, -1.0), 0.0);
+            assert_eq!((s.dec_ms, s.dec_backlash_ms), (500.0, 0.0), "off: the pulse is the plain one");
+        }
+        let mut g = with_backlash(900.0);
+        let first = g.step(Vec2::new(0.0, 1.0), 0.0);
+        assert_eq!((first.dec_ms, first.dec_backlash_ms), (-500.0, 0.0), "nothing is known before the first pulse");
+        let one = g.step(Vec2::new(0.0, -1.0), 0.0);
+        assert_eq!((one.dec_ms, one.dec_backlash_ms), (500.0, 0.0), "one reading the other way is not acted on");
+        let two = g.step(Vec2::new(0.0, -1.0), 0.0);
+        assert_eq!((two.dec_ms, two.dec_backlash_ms), (900.0, 400.0), "what the first pulse the new way took up is not added again");
+        let three = g.step(Vec2::new(0.0, -0.5), 0.0);
+        assert_eq!((three.dec_ms, three.dec_backlash_ms), (250.0, 0.0), "once for each reversal");
+    }
+
+    #[test]
+    fn a_compensated_pulse_stays_within_the_longest_pulse() {
+        let mut g = with_backlash(9000.0);
+        assert_eq!(g.backlash_ms(), MAX_BACKLASH_MS);
+        g.step(Vec2::new(0.0, 1.0), 0.0);
+        g.step(Vec2::new(0.0, -1.0), 0.0);
+        let s = g.step(Vec2::new(0.0, -4.0), 0.0);
+        assert_eq!((s.dec_ms, s.ra_ms), (2500.0, 0.0), "under the ZWO AM3's 3 s whatever is asked for");
+        assert_eq!(s.dec_backlash_ms, 500.0);
+        // 3000 ms have then gone the new way: the whole take up, so the next pulse is the plain one
+        let rest = g.step(Vec2::new(0.0, -4.0), 0.0);
+        assert_eq!((rest.dec_ms, rest.dec_backlash_ms), (2000.0, 0.0));
+    }
+
+    #[test]
+    fn the_amount_follows_the_star_only_when_it_may() {
+        for (adjust, after, want) in [(true, 1.0, 300.0 * 0.5), (true, -1.0, 300.0 * 1.25), (false, 1.0, 300.0)] {
+            let mut g = with_backlash(300.0);
+            g.params.dec_backlash_adjust = adjust;
+            g.step(Vec2::new(0.0, 0.5), 0.0);
+            g.step(Vec2::new(0.0, -0.3), 0.0);
+            // 0.3 px is 150 ms: it took up part of the play, the next one gets the rest
+            let s = g.step(Vec2::new(0.0, -0.3), 0.0);
+            assert!(s.dec_backlash_ms > 0.0);
+            // two frames: past the target (+), or still where it was (-)
+            for _ in 0..2 { g.step(Vec2::new(0.0, if after > 0.0 { 0.3 } else { -0.3 }), 0.0); }
+            assert!((g.backlash_ms() - want).abs() < 1e-9, "adjust {adjust}, after {after}: {}", g.backlash_ms());
+        }
+    }
+
+    #[test]
+    fn one_way_dec_guiding_only_ever_pulses_that_way() {
+        for (mode, sign) in [(DecMode::NorthOnly, 1.0), (DecMode::SouthOnly, -1.0), (DecMode::Off, 0.0)] {
+            let mut g = with_backlash(400.0);
+            g.set_params(GuideParams { dec_mode: mode, ..g.params });
+            for k in 0..40 {
+                let s = g.step(Vec2::new(0.0, if (k / 5) % 2 == 0 { 1.0 } else { -1.0 }), 0.0);
+                assert!(s.dec_ms == 0.0 || s.dec_ms.signum() == sign, "{mode:?}: {}", s.dec_ms);
+                assert_eq!(s.dec_backlash_ms, 0.0, "a guider that never reverses has no play to take up");
+            }
+        }
+    }
+
+    #[test]
+    fn a_measured_backlash_inside_the_noise_is_none() {
+        assert_eq!(usable_backlash_ms(0.4, 0.05, 100.0), 0.0);
+        assert_eq!(usable_backlash_ms(1.0, 0.8, 300.0), 0.0);
+        assert_eq!(usable_backlash_ms(4.0, 0.3, 1100.0), 1100.0);
+        assert_eq!(usable_backlash_ms(40.0, 0.3, 11000.0), MAX_BACKLASH_MS);
+    }
+
+    /// The simulated mount with Dec backlash: the error changes side again and again and the guider brings it back. Returns the frames it
+    /// took to be back, all reversals together, and the Dec RMS over the six frames after each reversal.
+    fn reversals(backlash_ms: f64, mode: DecMode) -> (usize, f64, bool) {
+        use crate::simguide::{SimGuideCamera, SimGuideConfig};
+        let cfg = SimGuideConfig { drift_dec_arcsec_s: 0.0, drift_ra_arcsec_s: 0.0, pe_amp_arcsec: 0.0, dec_backlash_ms: 1600.0, ..SimGuideConfig::perfect() };
+        let dec = cfg.dec_deg;
+        let mut cam = SimGuideCamera::new(cfg);
+        let cal = cam.true_calibration();
+        let mut guide = StarGuide::new(cal, GuideParams { dec_backlash_ms: backlash_ms, dec_mode: mode, ..GuideParams::default() });
+        let (mut frames, mut sum, mut n, mut pulses) = (0, 0.0, 0, (false, false));
+        for k in 0..10 {
+            let want = cal.dec_dir * if k % 2 == 0 { 3.0 } else { -3.0 };
+            cam.nudge_px(want - cam.truth());
+            guide.lock_moved();
+            let mut back = None;
+            for i in 0..12 {
+                let off = cam.truth();
+                if back.is_none() && off.len() <= 0.5 { back = Some(i); }
+                if i < 6 { sum += off.len() * off.len(); n += 1; }
+                let s = guide.step(off, dec);
+                pulses = (pulses.0 || s.dec_ms > 0.0, pulses.1 || s.dec_ms < 0.0);
+                cam.pulse_ra(s.ra_ms);
+                cam.pulse_dec(s.dec_ms);
+            }
+            frames += back.unwrap_or(12);
+        }
+        (frames, (sum / n as f64).sqrt(), pulses.0 && pulses.1)
+    }
+
+    #[test]
+    fn with_compensation_the_error_after_reversals_drops() {
+        let (without, with) = (reversals(0.0, DecMode::Both), reversals(1600.0, DecMode::Both));
+        eprintln!("ten reversals: {} frames, {:.2} px RMS without; {} frames, {:.2} px RMS with compensation", without.0, without.1, with.0, with.1);
+        assert!(with.1 < 0.9 * without.1, "RMS {} against {}", with.1, without.1);
+        assert!(with.0 < without.0, "frames {} against {}", with.0, without.0);
+    }
+
+    #[test]
+    fn in_a_one_way_mode_no_opposite_pulse_is_ever_sent() {
+        for mode in [DecMode::NorthOnly, DecMode::SouthOnly] { assert!(!reversals(1600.0, mode).2, "{mode:?}"); }
     }
 }
