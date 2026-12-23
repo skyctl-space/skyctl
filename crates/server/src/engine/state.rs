@@ -452,6 +452,8 @@ pub(super) struct Housekeeping {
     pub(super) heartbeat: Arc<crate::heartbeat::Heartbeat>,
     pub(super) last_prune: Option<Instant>,
     pub(super) notice_id: u64,
+    /// What a restart still has to put back or say (`after_restart.rs`).
+    pub(super) after_restart: super::after_restart::Pending,
     /// Memory as last sampled (every 5 s while the engine publishes), when, and when a low-memory notice was last raised / a memory event last logged.
     pub(super) mem_at: Option<Instant>,
     pub(super) low_mem_noticed: Option<Instant>,

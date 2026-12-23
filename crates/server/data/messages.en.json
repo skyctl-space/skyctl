@@ -372,6 +372,7 @@
   "notice.the_camera_is_back_too_late": "The camera is back too late (or the target was not found) for tracking and guiding to start again by themselves: start them from the Aim tab.",
   "notice.the_computer_could_not_be_powered": "The computer could not be powered off: {e}",
   "notice.the_cooler_was_switched_back_on_at": "The camera's cooler was switched back on at {target} °C after the restart.",
+  "notice.restart_left_cooler_off": "The camera's cooler was on before the restart. It is not on now.",
   "notice.the_eclipse_trace_could_not_start": "The eclipse trace could not start: {e}. Is the drive in?",
   "notice.the_filter_wheel_has_not_said": "The filter wheel ({name}) has not said it arrived after {wheel_move_limit} s. Disconnect it and connect it again: it finds its reference and the filters can be chosen again.",
   "notice.mount_back_tracking_off": "The mount is back. Tracking is off: turn it on before you solve or take a long exposure, or the stars will trail.",

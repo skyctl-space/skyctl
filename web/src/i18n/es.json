@@ -2728,6 +2728,7 @@
   "srv.notice.the_camera_is_back_too_late": "La cámara ha vuelto demasiado tarde (o no se encontró el objetivo) para que el seguimiento y el guiado se inicien solos: inícialos desde la pestaña Apuntar.",
   "srv.notice.the_computer_could_not_be_powered": "No se pudo apagar el equipo: {e}",
   "srv.notice.the_cooler_was_switched_back_on_at": "El enfriador de la cámara se volvió a encender a {target} °C tras el reinicio.",
+  "srv.notice.restart_left_cooler_off": "El enfriador de la cámara estaba encendido antes del reinicio. Ahora no está encendido.",
   "srv.notice.the_eclipse_trace_could_not_start": "No se pudo iniciar la traza del eclipse: {e}. ¿Está puesta la unidad?",
   "srv.notice.the_filter_wheel_has_not_said": "La rueda de filtros ({name}) no ha avisado de que llegó tras {wheel_move_limit} s. Desconéctala y vuelve a conectarla: encuentra su referencia y se pueden volver a elegir los filtros.",
   "srv.notice.mount_back_tracking_off": "La montura ha vuelto. El seguimiento está apagado: actívalo antes de resolver o de hacer una exposición larga, o las estrellas saldrán arrastradas.",
