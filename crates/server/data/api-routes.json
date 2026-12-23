@@ -2090,6 +2090,13 @@
   "description": "Body `{file, keep?: true}`: `file` as `GET /api/run/:id/frames` gives it. `keep: true` puts a left-out frame back (it is not marked again), `false` leaves it to the judgement again. `active` is the run that is on or waits. Only the run's own list (`kept.json` in the run's folder) is written: the frame's file is not moved, renamed or deleted, and the run's counts do not change. `404` for an unknown run or a file the run did not count. Answers `{run_id, file, put_back}`."
  },
  {
+  "method": "GET",
+  "path": "/api/run/:id/frames/:n/thumb.jpg",
+  "tag": "read",
+  "summary": "Image history: a frame's small picture.",
+  "description": "A grey JPEG about 160 px wide, stretched, of the run's `n`th counted frame (from 1; `n` in `GET /api/run/:id/frames`). Made once, at the lowest priority, when the frame is counted or here, and kept in the hidden `.thumbs` folder beside the frame; the frame is only read. `404` for an unknown run or frame, or a frame that is not a FITS file or cannot be read; `503` with `Retry-After` while it is not made yet (a high-rate recording runs, or the queue is busy)."
+ },
+ {
   "method": "POST",
   "path": "/api/run/:id/wait",
   "tag": "session",

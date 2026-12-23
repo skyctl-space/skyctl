@@ -17037,6 +17037,57 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/run/{id}/frames/{n}/thumb.jpg": {
+      "get": {
+        "description": "A grey JPEG about 160 px wide, stretched, of the run's `n`th counted frame (from 1; `n` in `GET /api/run/:id/frames`). Made once, at the lowest priority, when the frame is counted or here, and kept in the hidden `.thumbs` folder beside the frame; the frame is only read. `404` for an unknown run or frame, or a frame that is not a FITS file or cannot be read; `503` with `Retry-After` while it is not made yet (a high-rate recording runs, or the queue is busy).",
+        "operationId": "get_api_run_id_frames_n_thumb_jpg",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "n",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Image history: a frame's small picture.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
     "/api/run/{id}/resume": {
       "post": {
         "description": "Body `{confirm?}`. The run must be the active one and wait for Resume (`status.run_recovery.phase` `waiting_for_resume`, `will_move` lists what has to move). While something has to move the body must say `{\"confirm\": true}`, otherwise `409 error.run.confirm_the_moves` with `will_move`. The executor then takes the run up again from its journal (a `resumed` line, `by` `person`): it asks only for the frames not yet counted, goes to the target in hand through the server's Go to (the Sun guard and the limits hold), centres, and carries on. `404` no such run or plan; `409` the run does not wait, the plan was changed since the run started (`error.run.plan_changed`), another run or a night plan is on. Answers `{run_id, plan_id, how, targets, frames_left}`. A run that has nothing to move is taken up again by itself after a restart (`how` `carry_on`), without this route.",

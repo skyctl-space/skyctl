@@ -127,6 +127,7 @@ mod stack_api;
 mod stack_best;
 mod guidecadence;
 mod threadprio;
+mod thumbs;
 mod stackbridge;
 mod status;
 mod storage;
@@ -225,6 +226,7 @@ async fn run() -> std::io::Result<()> {
     let stretch = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(config::read(storage.config_file()).get("preview_stretch").and_then(|v| v.as_bool()).unwrap_or(false)));
     let demand = std::sync::Arc::new(preview::Demand::default());
     let (handle, engine_thread) = engine::spawn(storage.clone(), stretch.clone(), demand.clone());
+    thumbs::start(handle.status.clone()); // small pictures of counted deep-sky frames (it holds no engine handle)
     stack_api::spawn_watchdog(storage.config_file().parent().map(|p| p.to_path_buf()).unwrap_or_default());
     // it holds a handle to the engine: the engine stops (and runs shutdown()) only when every handle is gone, so it is ended before the join below
     let mut stall_watch = None;
