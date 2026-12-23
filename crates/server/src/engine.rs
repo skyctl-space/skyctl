@@ -665,6 +665,7 @@ impl Engine {
             Command::SolveCancel => self.cmd_solve_cancel(),
             Command::SimSolveDelay { seconds } => self.cmd_sim_solve_delay(seconds),
             Command::SimSolveScale { scale } => self.cmd_sim_solve_scale(scale),
+            Command::SimReset => self.cmd_sim_reset(),
             Command::SolveSync { goto, allow_unsynced_clock } => self.cmd_solve_sync(goto, allow_unsynced_clock),
             Command::SolverSettings { settings } => self.cmd_solver_settings(settings),
             Command::SolverDownload { action } => self.cmd_solver_download(&action),

@@ -10312,6 +10312,50 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/debug/sim-reset": {
+      "post": {
+        "description": "No body. The browser tests share one server: `status.solve` is cleared (a running solve is cancelled), so are `status.star_focus`, `status.recentre` and `status.filter_plan` when they are not running, and the simulated solve's delay, scale and polar axis go back to their defaults. Simulated camera only. Test routes are served only with `SKYCTL_TEST_ROUTES=1`.",
+        "operationId": "post_api_debug_sim_reset",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Test hook: forgets the last plate solve and puts the simulated solver back.",
+        "tags": [
+          "test"
+        ],
+        "x-safety": "test",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
     "/api/debug/sim-solve-delay": {
       "put": {
         "description": "Body `{\"seconds\": 5}`; 0 answers at once. Simulated camera only.",
@@ -16221,7 +16265,7 @@
     },
     "/api/polar/updates": {
       "post": {
-        "description": "Body `{on: true|false}`. Only while adjusting. The updates also stop by themselves after 15 minutes without a change of half an arcminute (`status.polar.live.updates` is `idle_stopped`); `{on: true}` starts them again.",
+        "description": "Body `{on: true|false}`. Only while adjusting. The updates also stop by themselves after 15 minutes without a change of half an arcminute (`status.polar.live.updates` is `idle_stopped`); `{on: true}` starts them again. A picture already being taken or solved when you pause does not change the values.",
         "operationId": "post_api_polar_updates",
         "requestBody": {
           "content": {

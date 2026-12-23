@@ -1,4 +1,5 @@
 import { expect, Page, Route, test } from '@playwright/test'
+import { openTab } from './map-tab'
 import { resetSimulators, stopCapture } from './reset'
 import { activePlan, cardFor, clearPlans, makeObject, planWithTargets } from './plan-target'
 
@@ -12,16 +13,14 @@ const rows = (page: Page) => panel(page, 'framing').getByTestId('plan-row')
 const NOW = 1_800_000_000
 /** Rows only select; the Inspector tab edits. Selects row `i` of the Plan tab and opens the Inspector on it. */
 async function inspect(page: Page, i: number) {
-  const sheet = page.getByTestId('ds-sheet')
-  if ((await sheet.count()) && (await sheet.getAttribute('data-h')) === 'peek') await page.getByTestId('ds-sheet-handle').click()
-  await page.getByTestId('ds-tab-plan').click()
+  await openTab(page, 'plan')
   await rows(page).nth(i).getByTestId('plan-pick').click()
-  await page.getByTestId('ds-tab-inspector').click()
+  await openTab(page, 'inspector')
   const insp = panel(page, 'framing').getByTestId('seq-inspector')
   await expect(insp).toBeVisible()
   return insp
 }
-const planTab = (page: Page) => page.getByTestId('ds-tab-plan').click()
+const planTab = (page: Page) => openTab(page, 'plan')
 /** Sets the target's not-before time in the Inspector (the rule At a time, then the time). */
 async function setStart(insp: ReturnType<Page['getByTestId']>, hhmm: string) {
   const rule = insp.getByTestId('ds-start-rule')

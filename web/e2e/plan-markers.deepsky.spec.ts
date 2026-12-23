@@ -1,5 +1,5 @@
 import { expect, Page, test } from '@playwright/test'
-import { clearPlans, planWithTargets, activePlan } from './plan-target'
+import { again, clearPlans, planWithTargets, activePlan } from './plan-target'
 import { markerLabel, planMarkers } from '../src/deepsky/plan/markers'
 import { needArtifact, serveArtifact } from './skyview'
 import { resetSimulators } from './reset'
@@ -58,6 +58,8 @@ test.describe('with the sky drawn', () => {
     await page.request.put('/api/site', { data: { latitude: 40, longitude: -105 } })
     await page.request.put('/api/box', { data: { mode: 'deepsky' } })
     await serveArtifact(page)
+    // the page above loaded the solar screen and switches by itself some time later: each test loads its own, with its routes already in place
+    await page.goto('about:blank')
   })
   test.afterEach(async ({ page }) => {
     await page.unrouteAll({ behavior: 'ignoreErrors' })
@@ -93,7 +95,7 @@ test.describe('with the sky drawn', () => {
     const { plan, ids } = await planWithTargets(page, ['Alpha Field', 'Beta Field', 'Gamma Field', 'Delta Field'])
     const cur = await activePlan(page)
     cur.form.targets[3].enabled = false
-    expect((await page.request.put(`/api/plans/${plan}`, { data: { name: cur.name, form: cur.form }, headers: { 'If-Match': `"${cur.rev}"` } })).status()).toBe(200)
+    expect((await again(() => page.request.put(`/api/plans/${plan}`, { data: { name: cur.name, form: cur.form }, headers: { 'If-Match': `"${cur.rev}"` } }))).status()).toBe(200)
     const targetId = (await activePlan(page)).form.targets[1].id as string
     void ids
     await say(page, plan, 'imaging', targetId)

@@ -533,6 +533,13 @@
   "description": "Body `{\"alt_error_arcmin\", \"az_error_arcmin\", \"solve_noise_arcsec\"?, \"screw_alt_arcmin\"?, \"screw_az_arcmin\"?, \"latitude_deg\"?, \"longitude_east_deg\"?, \"aim_refracted_pole\"?, \"fail_solves\"?, \"enabled\"?}` (`fail_solves`: the next that many simulated solves find nothing; `alt_error_arcmin` and `az_error_arcmin` are required, the rest default to 0 and the box's site; `enabled: false` removes it). The axis is that many arcminutes on the sky too high and east of the TRUE pole (the pole the run aims at; `aim_refracted_pole: true` measures them from the refracted pole `/api/polar/measure` aims at by default); the screws are added to it, so changing them while the live loop runs moves the live value. While it is set the simulated mount's position follows an axis slew in real time (and drifts at the sidereal rate with tracking off), and the simulated plate solve answers where the camera looks, so three solves at three positions of the RA axis measure the injected error. Simulated mount and camera only. 409 without a site, 400 when a required value is missing or out of range. Test routes are served only with `SKYCTL_TEST_ROUTES=1`."
  },
  {
+  "method": "POST",
+  "path": "/api/debug/sim-reset",
+  "tag": "test",
+  "summary": "Test hook: forgets the last plate solve and puts the simulated solver back.",
+  "description": "No body. The browser tests share one server: `status.solve` is cleared (a running solve is cancelled), so are `status.star_focus`, `status.recentre` and `status.filter_plan` when they are not running, and the simulated solve's delay, scale and polar axis go back to their defaults. Simulated camera only. Test routes are served only with `SKYCTL_TEST_ROUTES=1`."
+ },
+ {
   "method": "PUT",
   "path": "/api/debug/sim-solve-delay",
   "tag": "test",
@@ -1280,7 +1287,7 @@
   "path": "/api/polar/updates",
   "tag": "session",
   "summary": "Polar alignment: pause or resume the live updates of the adjustment.",
-  "description": "Body `{on: true|false}`. Only while adjusting. The updates also stop by themselves after 15 minutes without a change of half an arcminute (`status.polar.live.updates` is `idle_stopped`); `{on: true}` starts them again."
+  "description": "Body `{on: true|false}`. Only while adjusting. The updates also stop by themselves after 15 minutes without a change of half an arcminute (`status.polar.live.updates` is `idle_stopped`); `{on: true}` starts them again. A picture already being taken or solved when you pause does not change the values."
  },
  {
   "method": "POST",

@@ -1,6 +1,6 @@
 import { expect, Page, Route, test } from '@playwright/test'
 import { resetSimulators, stopCapture } from './reset'
-import { activePlan, clearPlans, planWithTargets } from './plan-target'
+import { again, activePlan, clearPlans, planWithTargets } from './plan-target'
 
 // The Dry run (U4 of docs/project/deep-sky/plan-workspace.md): the Check pop-over of the toolbar chip (Plan and Sequence), from GET /api/plans/{id}/check. Runs on the deep-sky
 // server against the simulators; the check is stubbed where a test needs a known night (the model night needs the sky, and its times move with the clock).
@@ -116,28 +116,32 @@ test('Work out again asks for the check, and so does an edit of the plan, with n
   const { plan } = await planWithTargets(page, ['Alpha Field', 'Beta Field'])
   const cur = await activePlan(page)
   for (const x of cur.form.targets) x.blocks = [{ enabled: true, filter: null, exposure_s: 120, count: 20, gain: null }]
-  expect((await page.request.put(`/api/plans/${plan}`, { data: { name: cur.name, form: cur.form }, headers: { 'If-Match': `"${cur.rev}"` } })).status()).toBe(200)
-  const reads = await stubCheck(page, (n) => ({ timeline: [line('21:10', 'start', 'plan.dry.start_plain', { n: '1', target: 'Alpha Field', frames: String(n) }, `1 Alpha Field: Go to. ${n} frames planned.`)] }))
+  expect((await again(() => page.request.put(`/api/plans/${plan}`, { data: { name: cur.name, form: cur.form }, headers: { 'If-Match': `"${cur.rev}"` } }))).status()).toBe(200)
+  // the answer changes when the test says so, not with the count of reads: the page may read the check more than once when it opens
+  let frames = 1
+  const reads = await stubCheck(page, () => ({ timeline: [line('21:10', 'start', 'plan.dry.start_plain', { n: '1', target: 'Alpha Field', frames: String(frames) }, `1 Alpha Field: Go to. ${frames} frames planned.`)] }))
   const p = await open(page)
   await expect(p.getByTestId('dry-line')).toContainText('1 Alpha Field: Go to. 1 frames planned.')
   const before = reads.length
-  const again = checkGet(page)
+  frames = 2
+  const asked = checkGet(page)
   await p.getByTestId('dry-refresh').click()
-  await again
+  await asked
   await expect(p.getByTestId('dry-line')).toContainText('2 frames planned.')
-  expect(reads.length).toBe(before + 1)
+  expect(reads.length).toBeGreaterThan(before)
   // an edit through the Inspector is one PUT, and the plan's check is read again for the new revision
   await page.getByTestId('night-target-pick').first().click()
   const f = panel(page, 'inspector')
   await expect(f.getByLabel('Frames 1')).toHaveValue('20')
   const put = planPut(page)
+  const edited = reads.length
   const read = checkGet(page)
   await f.getByLabel('Frames 1').fill('9')
   await f.getByLabel('Frames 1').press('Enter')
   await put
   await read
   await page.getByTestId('dry-chip').click()
-  await expect.poll(() => reads.length).toBeGreaterThan(before + 1)
+  await expect.poll(() => reads.length).toBeGreaterThan(edited)
 })
 
 test('the chip in Plan\'s toolbar counts what needs a look and opens the same dry run', async ({ page }) => {

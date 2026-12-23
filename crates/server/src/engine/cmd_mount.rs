@@ -302,7 +302,7 @@ impl Engine {
             | OpenRotator { .. } | CloseRotator | RotatorMove { .. } | RotatorHalt | RotatorSettings { .. } | RotatorSync { .. } | ListFlatCovers
             | OpenFlatCover { .. } | CloseFlatCover | FlatCoverCap { .. } | FlatCoverLight { .. } | ListFocusers | OpenFocuser { .. } | CloseFocuser
             | FocuserMove { .. } | FocuserHalt | FocuserSavePosition | AutofocusStart { .. } | AutofocusStop | SetEclipse { .. } | EclipseNext { .. }
-            | PlateSolve { .. } | SolveCancel | SimSolveScale { .. } | SimSolveDelay { .. } | SolverSettings { .. } | SolverDownload { .. } | SetPowerOff { .. }
+            | PlateSolve { .. } | SolveCancel | SimSolveScale { .. } | SimSolveDelay { .. } | SimReset | SolverSettings { .. } | SolverDownload { .. } | SetPowerOff { .. }
             | SetCoolerOffWhenDone { .. } | EclipseRehearsal { .. } | FocuserSettings { .. } | OpenCamera { .. } | SetControl { .. } | SetCooler { .. }
             | SetSite { .. } | SetAutoSiteSync { .. } | SetGotoSpeed { .. } | SimCameraDrop | SimCameraSilent { .. } | SetSequenceResume { .. } | CancelSequenceResume
             | SimPower { .. } | SetPowerSettings { .. } | DebugState

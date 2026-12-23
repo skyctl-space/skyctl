@@ -105,6 +105,7 @@ pub const TEST_ROUTES: &[&str] = &[
     "/api/debug/sim-guide-camera-drop",
     "/api/debug/sim-solve-scale",
     "/api/debug/sim-solve-delay",
+    "/api/debug/sim-reset",
     "/api/debug/sim-power",
     "/api/debug/sim-box-setup",
 ];
@@ -116,6 +117,7 @@ fn test_routes() -> Router<AppState> {
         .route("/api/debug/sim-guide-camera-drop", post(|s| run(s, Command::SimGuideCameraDrop)))
         .route("/api/debug/sim-solve-scale", put(sim_solve_scale))
         .route("/api/debug/sim-solve-delay", put(sim_solve_delay))
+        .route("/api/debug/sim-reset", post(sim_reset))
         .route("/api/debug/sim-polar", put(sim_polar))
         .route("/api/debug/sim-power", post(sim_power))
         .route("/api/debug/sim-box-setup", post(crate::boxinfo::sim_box_setup))
@@ -1205,6 +1207,11 @@ struct SimSolveDelay { seconds: f64 }
 /// For tests: how long the simulated plate solve takes.
 async fn sim_solve_delay(s: State<AppState>, Json(b): Json<SimSolveDelay>) -> Res {
     run(s, Command::SimSolveDelay { seconds: b.seconds }).await
+}
+/// For tests: forgets the last plate solve and the finished runs, and puts the simulated solver back.
+async fn sim_reset(s: State<AppState>) -> Res {
+    s.opts.night.forget_results();
+    run(s, Command::SimReset).await
 }
 /// Stops the plate solve that is running.
 async fn solve_cancel(s: State<AppState>) -> Res {

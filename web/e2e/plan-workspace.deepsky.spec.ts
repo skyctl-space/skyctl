@@ -1,5 +1,6 @@
 import { expect, Page, Route, test } from '@playwright/test'
 import { resetSimulators } from './reset'
+import { openTab } from './map-tab'
 import { activePlan, cardFor, clearPlans, planWithTargets } from './plan-target'
 import { needArtifact, serveArtifact } from './skyview'
 
@@ -9,10 +10,7 @@ const json = (route: Route, status: number, body: unknown) => route.fulfill({ st
 const panel = (page: Page, id: string) => page.locator(`[data-panel="ds.${id}"]`)
 /** A tab of the map panel's rail or sheet (Target, Plan, Inspector). */
 const tab = async (page: Page, id: 'target' | 'plan' | 'inspector') => {
-  // a sheet at its peek has no tabs: the handle lifts it
-  const sheet = page.getByTestId('ds-sheet')
-  if ((await sheet.count()) && (await sheet.getAttribute('data-h')) === 'peek') await page.getByTestId('ds-sheet-handle').click()
-  await page.getByTestId(`ds-tab-${id}`).click(); await expect(page.getByTestId(`ds-tab-${id}`)).toHaveAttribute('aria-selected', 'true') }
+  await openTab(page, id); await expect(page.getByTestId(`ds-tab-${id}`)).toHaveAttribute('aria-selected', 'true') }
 const rows = (page: Page) => panel(page, 'framing').getByTestId('plan-row')
 /** Rows and cards only select: a target is edited in the Inspector tab. Selects row `i` of the Plan tab and opens the Inspector on it. */
 const inspect = async (page: Page, i: number) => {

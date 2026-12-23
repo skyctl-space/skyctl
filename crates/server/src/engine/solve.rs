@@ -173,6 +173,14 @@ impl Engine {
         Ok(json!({}))
     }
 
+    /// No solve is running and none has been made: the answer of a solve still running is dropped with its job.
+    pub(super) fn forget_solve(&mut self) {
+        if let Some(job) = self.solve.job.take() { job.cancel.store(true, std::sync::atomic::Ordering::Relaxed); }
+        self.solve.last = None;
+        self.solve.exposure_astrometry = None;
+        self.out.status.solve = None;
+    }
+
     pub(super) fn step_solver_data(&mut self) {
         let recording = matches!(self.capture.job, Job::Capture(_) | Job::Darks(_) | Job::Flats(_) | Job::Prominence(_));
         self.solve.dl.set_paused(recording);
