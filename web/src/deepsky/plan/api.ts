@@ -110,6 +110,13 @@ export async function refreshPlans(): Promise<void> {
   if (!liveRun()) clearRunMemory()
 }
 
+let reading: Promise<void> | null = null
+/** [`refreshPlans`] for a reader that only wants the page to be current (a panel that was drawn): several panels drawn together share one read. */
+export function readPlans(): Promise<void> {
+  reading ??= refreshPlans().finally(() => { reading = null })
+  return reading
+}
+
 /** The migration, once: no plan on the box and the old device setting exists. A lock keeps two tabs of one browser from both asking; the fixed id keeps two devices from both making it. */
 async function migrate(): Promise<void> {
   if (state.plans.length > 0 || getDeviceSetting(MIGRATED) === true) return
@@ -138,13 +145,15 @@ let started = false
 export function startPlans(): void {
   if (started) return
   started = true
-  void loadDeviceSettings([OLD_PLAN, MIGRATED]).then(refreshPlans).then(migrate).catch(() => { started = false })
+  // the first read is the shared one: panels drawn while it is on its way wait for it
+  const first = reading = loadDeviceSettings([OLD_PLAN, MIGRATED]).then(refreshPlans).finally(() => { reading = null })
+  void first.then(migrate).catch(() => { started = false })
 }
 
 /** A Plan panel was drawn: the plans are read again (another device or page may have changed them since the page first read them). */
 export function showPlans(): void {
   if (!started) startPlans()
-  else void refreshPlans()
+  else void readPlans()
 }
 
 export function usePlans(): State & { target: { id: string; object: PlanObject } | null; running: string | null } {

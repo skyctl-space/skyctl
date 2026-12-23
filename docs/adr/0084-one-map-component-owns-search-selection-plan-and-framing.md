@@ -34,3 +34,7 @@ The dimensions (880 and 344 px), the hidden workspace column behind a *Column* b
 - The deep-sky user loses the sheet's solar-first home; the solar sheet and its specs stay. The browser tests that open `#sky` on the deep-sky screen move to the new search; the tour is the solar screen's and is unaffected.
 - On an iPad in landscape the workspace column starts hidden so the rail can dock (accepted 2026-12-21).
 - Web only; no route and no engine file changes (ADR 0068 window is respected). The work is seven slices, S1 to S7, in [map-component.md](../project/deep-sky/map-component.md), each updating panels.md in the same pull request (ADR 0073).
+
+## Addendum, 2026-12-23: no sky map on a phone
+
+The owner decided that the deep-sky phone is status and rescue only: the map (at 390 px about 230 px tall, its controls on top of each other) is not drawn on a phone and More does not list it. A `#sky` link on a phone lands on the status page with one line saying the map is on a tablet or a laptop. This replaces "a phone reads Target, Plan and the Inspector" above; the plan stays readable under More > Sequence and in Tonight.

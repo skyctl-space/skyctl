@@ -9,22 +9,23 @@ declare const __SKYVIEW_VERSION__: string
 export const SKYVIEW_VERSION: string = (typeof __SKYVIEW_VERSION__ === 'string' && __SKYVIEW_VERSION__) || '0.0.0'
 
 /** `colour` is the folder name of the colour sky picture's version (the box's `skyctl-sky-colour` package, ADR 0089), or null when the box has none: the picture is released apart from the map component, so its version is read from the box, never assumed to be `version`. */
-export interface Located { code: string; pack: string; version: string; packVersion: string; colour: string | null }
+export interface Located { code: string; pack: string; version: string; packVersion: string; colour: string | null; deep: string[] }
 
 const plain = (v: unknown): v is string => typeof v === 'string' && /^[0-9A-Za-z._+-]{1,40}$/.test(v) && !v.startsWith('.')
 
 /** What the box's setup route says about the sky's data (the sky routes read the same pack): the data pack's version (throws when the box has no pack) and the colour picture's version (null when it is not installed). */
-export async function skyData(signal?: AbortSignal): Promise<{ pack: string; colour: string | null }> {
+export async function skyData(signal?: AbortSignal): Promise<{ pack: string; colour: string | null; deep: string[] }> {
   const r = await fetch('/api/sky/setup', { signal, cache: 'no-cache' })
   if (!r.ok) throw new Error(`setup ${r.status}`)
-  const j = await r.json() as { pack?: { state?: unknown; version?: unknown }; colour?: { state?: unknown; version?: unknown } }
+  const j = await r.json() as { pack?: { state?: unknown; version?: unknown }; colour?: { state?: unknown; version?: unknown }; deep?: { state?: unknown; versions?: unknown } }
   if (j.pack?.state !== 'ready' || !plain(j.pack.version)) throw new Error('no sky data')
-  return { pack: j.pack.version, colour: j.colour?.state === 'ready' && plain(j.colour.version) ? j.colour.version : null }
+  const deep = j.deep?.state === 'ready' && Array.isArray(j.deep.versions) ? j.deep.versions.filter(plain) : []
+  return { pack: j.pack.version, colour: j.colour?.state === 'ready' && plain(j.colour.version) ? j.colour.version : null, deep }
 }
 
 export async function locate(signal?: AbortSignal): Promise<Located> {
   const d = await skyData(signal)
-  return { code: `/sky/skyview/${SKYVIEW_VERSION}/`, pack: `/sky/pack/${d.pack}/`, version: SKYVIEW_VERSION, packVersion: d.pack, colour: d.colour }
+  return { code: `/sky/skyview/${SKYVIEW_VERSION}/`, pack: `/sky/pack/${d.pack}/`, version: SKYVIEW_VERSION, packVersion: d.pack, colour: d.colour, deep: d.deep }
 }
 
 let loading: Promise<Located> | null = null
@@ -59,6 +60,7 @@ export async function colourTiles(at: Located, signal?: AbortSignal): Promise<Co
 /** The deep star pack's folder of this version (`/sky/deep/<version>/`): stars of magnitude 9 to 12 near the ecliptic and the framing targets, read by the map when the field is
  * under 3 degrees. Null when the box has none (a package built without it, a 404): the map then draws the base pack's stars. */
 export async function deepPack(at: Located, signal?: AbortSignal): Promise<string | null> {
+  if (!at.deep.includes(at.version)) return null // not on this box: nothing is asked for, so no 404
   const base = `/sky/deep/${at.version}/`
   const r = await fetch(`${base}manifest.json`, { signal })
   if (!r.ok) return null

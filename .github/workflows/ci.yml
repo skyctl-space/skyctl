@@ -495,6 +495,10 @@ jobs:
           # the vendor libraries are the packages skyctl-driver-<vendor>, not part of the app's; the colour picture is skyctl-sky-colour (ADR 0089)
           if grep -q "opt/skyctl/lib/" contents.txt; then echo "the app's package holds vendor libraries"; exit 1; fi
           if grep -q "opt/skyctl/sky/colour" contents.txt; then echo "the app's package holds colour pictures"; exit 1; fi
+          # the page is compressed when the package is built (the box compresses nothing): the script and the style are there as .br and .gz, and the copies add under 4 MB
+          for ext in js css; do for enc in br gz; do grep -q "opt/skyctl/web/assets/.*\.$ext\.$enc$" contents.txt || { echo "no .$ext.$enc in the package"; exit 1; }; done; done
+          awk '$NF ~ /\.(br|gz)$/ { s += $3 } END { printf "compressed copies: %d KiB\n", s / 1024; exit !(s > 0 && s < 4 * 1024 * 1024) }' contents.txt
+          ls -l dist/skyctl_*_arm64.deb
           DEPENDS=$(dpkg-deb -f dist/skyctl_*_arm64.deb Depends)
           python3 -I scripts/build-driver-debs.py --print packages | while IFS="$(printf '\t')" read -r slug name ver tag min; do
             echo "$DEPENDS" | grep -q "$name (>= $min)" || { echo "the app does not depend on $name (>= $min)"; exit 1; }

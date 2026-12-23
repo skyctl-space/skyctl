@@ -6,6 +6,7 @@ import { builtPanels, panelById, runBarSlot } from './registry'
 import { Workspace } from './Workspace'
 import { PanelHelp, startTopic } from './PanelHelp'
 import { trackHelpTopic } from './helpTopics'
+import { useMapLinks } from './mapLink'
 import { Icon } from './icons'
 import { NightClock } from './NightClock'
 import { GearIcon } from '../boxsettings/icons'
@@ -48,6 +49,8 @@ export function Shell(p: ShellProps) {
   const phone = ctx.size === 'phone'
   const portrait = phone && ctx.orientation === 'portrait'
   const [dest, setDest] = useState<Destination>('glance')
+  const mapLinks = useMapLinks()
+  useEffect(() => { if (mapLinks > 0) setDest('glance') }, [mapLinks])
   // the "?": help for the panel the person was working in (a sheet), never a jump away from the work
   const [helpAt, setHelpAt] = useState<{ topic: string | null } | null>(null)
   useEffect(() => { trackHelpTopic() }, [])

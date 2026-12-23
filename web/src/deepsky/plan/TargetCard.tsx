@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { t } from '../../i18n'
 import { TargetDisc } from '../TargetDisc'
 import { serverTime } from '../../timeofday'
@@ -13,10 +13,22 @@ import { PlanActions } from './PlanActions'
 import { Conflict, Issues } from './PlanTargets'
 import './plan.css'
 
-const W = 300, H = 96, PADL = 22, PADB = 14
+const H = 96, PADL = 22, PADB = 14
 
 /** Tonight's altitude through the night (`visibility.curve`: 25 points from sunset to sunrise) with the dark hours shaded, the lowest altitude the plan accepts as a dashed line, the time the plan images it as a band, its start as a mark and now as a mark. Numbers only: the words are the caption's. */
 export function Curve({ v, minAlt, band, startAt, nowS, tz }: { v: Visibility; minAlt: number; band: [number, number] | null; startAt: number | null; nowS: number | null; tz?: string }) {
+  // the drawing is as wide as the card, one unit a pixel: a fixed width stretched to fit drew the numbers wide in a broad sheet
+  const [W, setW] = useState(300)
+  const box = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!el) return
+    const measure = () => { const w = Math.round(el.getBoundingClientRect().width); if (w > PADL + 40) setW(w) }
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
   const pts = v.curve ?? []
   if (pts.length < 2) return null
   const t0 = pts[0][0], t1 = pts[pts.length - 1][0]
@@ -25,7 +37,7 @@ export function Curve({ v, minAlt, band, startAt, nowS, tz }: { v: Visibility; m
   const line = pts.map(([s, a]) => `${x(s).toFixed(1)},${y(a).toFixed(1)}`).join(' ')
   const mark = (s: number | null, cls: string, id: string) => s != null && s >= t0 && s <= t1 ? <line key={id} className={cls} x1={x(s)} x2={x(s)} y1={2} y2={H - PADB} data-testid={`plan-curve-${id}`} /> : null
   return (
-    <figure className="plan-curve" data-testid="plan-curve">
+    <figure className="plan-curve" data-testid="plan-curve" ref={box}>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={t('plan.card.curve')} preserveAspectRatio="none">
         {(v.dark_windows ?? []).map((w, i) => <rect key={i} className="pc-dark" x={x(w.start)} width={Math.max(0, x(w.end) - x(w.start))} y={2} height={H - PADB - 4} />)}
         {band && <rect className="pc-band" data-testid="plan-curve-band" x={x(band[0])} width={Math.max(0, x(band[1]) - x(band[0]))} y={2} height={H - PADB - 4} />}

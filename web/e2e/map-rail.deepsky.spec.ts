@@ -25,12 +25,9 @@ test.afterEach(async ({ page }) => {
 })
 
 async function open(page: Page, info: { project: { name: string } }, ws = 'plan') {
+  test.skip(info.project.name.includes('phone'), 'no sky map on a phone')
   await page.goto(`/#/${ws}`)
   await expect(page.getByTestId('deepsky')).toBeVisible()
-  if (info.project.name.includes('phone')) {
-    await page.getByTestId('ds-nav-more').click()
-    await page.getByTestId('phone-more').getByRole('button', { name: 'Sky map and framing' }).first().click()
-  }
   await expect(page.getByTestId('ds-panelbox')).toBeVisible()
 }
 const pick = async (page: Page) => { await page.getByTestId('ds-search-input').fill('m31'); await page.getByTestId('ds-search-result').click() }
@@ -83,13 +80,6 @@ for (const ws of ['plan', 'frame'] as const) {
     await expect(card.getByRole('button', { name: 'Add to list' })).toBeVisible()
   })
 }
-
-test('a phone gets the sheet, read only', async ({ page }, info) => {
-  test.skip(!info.project.name.includes('phone'), 'a phone only')
-  await open(page, info)
-  await expect(page.getByTestId('ds-panelbox')).toHaveAttribute('data-rail', 'sheet')
-  await expect(page.getByTestId('plan-add-to-plan')).toHaveCount(0)
-})
 
 test('the column starts hidden behind Column where the rail would not dock, and the button shows and hides it (a width rule)', async ({ page }, info) => {
   test.skip(info.project.name.includes('phone'), 'a phone has no column')

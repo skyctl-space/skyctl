@@ -388,26 +388,6 @@ test('a recording does not stop plan edits; the check says its sky part waits', 
   await expect((await inspect(page, 0)).getByTestId('plan-card-note')).toBeEnabled()
 })
 
-test('a phone reads the plan: the list is in More, with its reason, and nothing can be changed', async ({ page }, info) => {
-  test.skip(!info.project.name.includes('phone'), 'a phone only')
-  await planWithTargets(page, ['Alpha Field', 'Beta Field'])
-  await page.goto('/')
-  await page.getByTestId('ds-nav-more').click()
-  await page.getByTestId('phone-more').getByRole('button', { name: 'Sky map and framing' }).first().click()
-  await expect(rows(page)).toHaveCount(2)
-  await expect(page.getByTestId('plan-phone-note')).toContainText('Plans are edited on a tablet or a computer.')
-  await expect(page.getByTestId('plan-list-why')).toContainText('A phone only reads the plan.')
-  await expect(page.getByTestId('plan-row-menu')).toHaveCount(0)
-  await expect(rows(page).first().locator('input, select')).toHaveCount(0)
-  // the Inspector tab is there, and everything in it is greyed with the reason
-  await tab(page, 'plan')
-  await rows(page).first().getByTestId('plan-pick').click()
-  await tab(page, 'inspector')
-  await expect(page.getByTestId('seq-inspector').getByTestId('plan-remove')).toBeDisabled()
-  await expect(page.getByTestId('insp-lock')).toContainText('A phone only reads the plan.')
-  await expect(page.getByTestId('plan-add-search')).toHaveCount(0)
-})
-
 test.describe('with the sky drawn', () => {
   test.setTimeout(120_000)
   test.beforeEach(async ({ page }, info) => { test.skip(info.project.name.includes('phone'), 'a phone shows the map under More'); needArtifact(); await serveArtifact(page) })

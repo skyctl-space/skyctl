@@ -1,11 +1,11 @@
 // Start from a plan and the run's state (U5 of docs/project/deep-sky/plan-workspace.md): `POST /api/run` (tag `moves`: it asks first), `status.plan_run`, and the reasons Start is greyed.
 // U6 adds the Start choice (`preauth`: *Wait for me* / *Go back to the plan*) and the recovery (`recovery.ts`). The edits of a running plan with Undo are U7 (`api.ts`, `editLive`).
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { api, type PlanRunStatus, type Status } from '../../api'
 import { t, tr } from '../../i18n'
 import { formatTime } from '../../timeofday'
 import { activeBlocks } from '../capture/model'
-import { refreshPlans, setRunInfo, type CheckDoc, type PlanDoc } from './api'
+import { readPlans, refreshPlans, setRunInfo, type CheckDoc, type PlanDoc } from './api'
 
 const ENDED = ['done', 'ended', 'stopped', 'failed']
 
@@ -25,7 +25,11 @@ export function endedRun(status: Status | null): PlanRunStatus | null {
 export function useRunSync(status: Status | null): void {
   const active = activeRun(status)
   const id = active ? (active.run_id ?? active.plan_id) : null
-  useEffect(() => { void refreshPlans() }, [id])
+  const first = useRef(true)
+  useEffect(() => {
+    void (first.current ? readPlans() : refreshPlans()) // drawn: the shared read; a run that starts or ends: a fresh one
+    first.current = false
+  }, [id])
   const cur = active?.target_id ?? null, n = active?.target_index ?? 0
   const pr = active
   const locked = pr?.locked_targets, lockedKey = locked ? locked.join('|') : null

@@ -212,14 +212,7 @@ pub async fn plan_check(State(st): State<AppState>, Path(id): Path<String>, Quer
                 .sky
                 .run(key, std::time::Duration::from_secs(30), rec, move |_| {
                     let z = chrono::Local;
-                    let n = crate::plannight::night_of(site, night2.as_deref(), now, &z);
-                    let run_start = if n.t0 <= now && now < n.t1() {
-                        now
-                    } else {
-                        skyctl_sky::twilight::sun_limit(site, n.t0, skyctl_sky::twilight::SUNRISE_DEG).down.unwrap_or(n.t0)
-                    };
-                    let facts = crate::plannight::Facts { form: &form, site, night: n, run_start, zone: &z, solver_ready, focal_mm: focal };
-                    let dry = crate::plannight::dry_run(&facts);
+                    let (n, dry) = crate::plannight::judge(&form, site, night2.as_deref(), now, &z, solver_ready, focal);
                     let mut v = crate::plannight::to_json(&dry, &z);
                     v["issues"] = serde_json::to_value(&dry.issues).unwrap_or(Value::Null);
                     v["night"] = json!(crate::plannight::date_text(n.evening));
