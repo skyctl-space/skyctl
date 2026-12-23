@@ -292,6 +292,31 @@ pub async fn get(State(st): State<AppState>) -> Json<serde_json::Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A frame of an 8-bit camera is saved as BITPIX 8: the measure reads it (it failed with "unsupported FITS data (BITPIX 8)").
+    #[test]
+    fn the_star_measure_reads_an_8_bit_frame() {
+        let (w, h) = (400u32, 300u32);
+        let mut px = vec![12u8; (w * h) as usize];
+        for (i, (cx, cy)) in [(80.0, 80.0), (200.0, 90.0), (320.0, 100.0), (90.0, 210.0), (210.0, 220.0), (310.0, 200.0)].into_iter().enumerate() {
+            for y in 0..h {
+                for x in 0..w {
+                    let d2 = (f64::from(x) - cx).powi(2) + (f64::from(y) - cy).powi(2);
+                    let v = &mut px[(y * w + x) as usize];
+                    *v = v.saturating_add(((150.0 + i as f64 * 10.0) * (-d2 / 18.0).exp()) as u8);
+                }
+            }
+        }
+        let frame = skyctl_core::Frame::new(w, h, skyctl_core::PixelFormat::Mono8, px);
+        let path = std::env::temp_dir().join(format!("skyctl-focus8-{}.fits", std::process::id()));
+        std::fs::write(&path, skyctl_capture::fits::encode(&frame, &Default::default())).unwrap();
+        let read = skyctl_stack::fits::read(&path);
+        let _ = std::fs::remove_file(&path);
+        let (rw, rh, data) = read.unwrap();
+        let found = crate::starhfr::hfr(&data, rw, rh, None).expect("stars");
+        assert_eq!(found.stars, 6);
+        assert!((found.hfr_px - 3.76).abs() < 0.6, "{}", found.hfr_px);
+    }
     use std::sync::Mutex;
 
     struct Fake {
