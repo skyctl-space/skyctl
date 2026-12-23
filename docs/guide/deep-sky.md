@@ -24,13 +24,20 @@ An old `#sky` or `#/plan` link opens Targets and `#/sequence` opens Night; on a 
 
 ### Mosaics
 
-A target can be a mosaic: a grid of up to 5 by 5 frames about one centre, with an overlap. The screens for it ([approved mockups](../project/deep-sky/mosaic/README.md)) are not built yet; a plan saved with `framing.mosaic` through the API (see the [API reference](../reference/api.md)) already runs.
+A target can be a mosaic: a grid of up to 5 by 5 frames about one centre, with an overlap. It is a way of framing the target, not a second target.
 
-* The box takes all the exposures of one panel, then goes to the next, westernmost first. Or, if the target asks for it (`visit: round_each`), one round on each panel in turn, so all panels grow evenly; this costs a Go to and a centring per visit. It goes to each panel, solves and centres it, and checks the Sun guard, the altitude and the Moon for each.
+**Frame it.** In **Frame**, choose **Mosaic** instead of **One frame**, then set **Columns**, **Rows**, **Overlap %** and the **Order** (from the west, from the east or column by column). The panels are drawn on the sky, numbered P1, P2, ... with the order as a dashed path; drag the mosaic to move it, turn it by its knob. Tap a panel to **leave it out** (only stars there), and tap it again to take it back. One sentence says what it covers and whether every panel fits tonight. Nothing is written until **Use this framing**; **Go there now** asks first and goes to the chosen panel, else to the first one. Without a rotator, a chip says when the camera sits at another angle than the mosaic.
+
+**On Night** the mosaic is one row, and its bar in the strip is cut into the panels. The Inspector's **Panels** show when each one falls, **Visit** (panel after panel, or a round on each panel) and the **goal per panel**; its ⋯ leaves a panel out. Exposures are set once and taken on every panel; columns, rows, overlap and angle are changed in Frame only.
+
+**While it runs** the run bar and the Monitor say the panel (*P4 of 6*), the Monitor's *Tonight* shows how far each panel is, and **Skip panel** (in the run bar, asks first) gives up only the panel in hand; **Skip target** is under More. A phone shows the same grid, to read only, and has Skip panel beside Pause.
+
+**Review** draws each panel's best frame where it sits (not a stitched picture), with the light kept per panel; tap a panel to see all its frames.
+
+* The box takes all the exposures of one panel, then goes to the next (or, with *a round on each panel*, one round on each in turn: all panels grow evenly, at the cost of a Go to and a centring per visit). It goes to each panel, solves and centres it, and checks the Sun guard, the altitude and the Moon for each.
 * The camera keeps one angle for the whole mosaic. A rotator turns once. Away from the equator the panels fan a little; the plan check says when too little overlap is left.
 * Frames are named `<object> P1`, `<object> P2`, ... in the FITS `OBJECT`, with the cards `MOSAIC`, `PANEL`, `MOSGRID`, `PANELRA` and `PANELDEC`. Stack each panel by itself; the box does not stitch.
 * A goal in hours counts per panel. A panel that has it is not taken again on a later night.
-* Skipping in a running mosaic skips the whole target, or only the panel in hand.
 
 ## The top bar
 
