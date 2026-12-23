@@ -887,7 +887,7 @@ pub async fn import(State(st): State<AppState>, Query(q): Query<HashMap<String, 
     };
     let asked_name = q.get("name").map(|n| clean_text(n, TextLimit::NAME)).filter(|n| !n.is_empty());
     // the sky maths and the catalogue are the pool's, and not while a recording runs
-    if st.engine.status.borrow().capture.state != "idle" {
+    if crate::skyapi::recording(&st) {
         let mut r = keyed(StatusCode::SERVICE_UNAVAILABLE, "error.sky.waits_for_recording", &[]);
         r.headers_mut().insert(header::RETRY_AFTER, HeaderValue::from_static("10"));
         return r;
@@ -981,7 +981,7 @@ pub async fn export(State(st): State<AppState>, Path(uuid): Path<String>, Query(
         Some(_) => return keyed(StatusCode::BAD_REQUEST, "error.sky.export_bad_format", &[]),
     };
     let Some(list) = st.opts.sky.store.list(&uuid) else { return keyed(StatusCode::NOT_FOUND, "error.sky.no_such_item", &[]) };
-    let recording = st.engine.status.borrow().capture.state != "idle";
+    let recording = crate::skyapi::recording(&st);
     let sky = st.opts.sky.clone();
     let (body, ctype, ext) = if csv {
         let l = list.clone();

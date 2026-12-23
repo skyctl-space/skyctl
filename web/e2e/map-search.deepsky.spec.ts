@@ -224,3 +224,20 @@ test('an old #sky/<id> link lands in Plan with the object selected, with no Sky 
   await expect(page.getByTestId('sky-sheet')).toHaveCount(0)
   await expect(page.getByTestId('sky-card')).toBeVisible()
 })
+
+test('the field says new searches wait for a video recording, not for a long exposure', async ({ page }, info) => {
+  const put = (path: string, data: unknown) => page.request.put(`/api${path}`, { data })
+  const post = async (path: string, data?: unknown) => expect((await page.request.post(`/api${path}`, { data })).ok()).toBe(true)
+  const capture = async () => (await (await page.request.get('/api/status')).json()).capture.state as string
+  await open(page, 'plan', info)
+  await post('/camera/open', { driver: 'simulator', id: 'sim0' })
+  for (const still of [false, true]) { // video first: a recording starts only with a picture there, and Still mode has none until Expose
+    await put('/camera/manual-exposure', { enabled: still })
+    await put('/camera/control', { id: 'exposure_us', value: still ? 2_000_000 : 5_000 })
+    await expect.poll(async () => (await page.request.post('/api/capture/sequence', { data: { frames: 400, format: 'ser' } })).text(), { timeout: 20_000 }).toContain('buffer_frames')
+    await expect.poll(capture).toBe('sequence')
+    await expect(page.getByTestId('ds-search-waits')).toHaveCount(still ? 0 : 1)
+    await post('/capture/stop')
+    await expect.poll(capture, { timeout: 30_000 }).toBe('idle')
+  }
+})

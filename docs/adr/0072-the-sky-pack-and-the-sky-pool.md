@@ -67,3 +67,14 @@ each in its own file with its licence text.
 - To watch: the pool's size and the refusal rate on a real Pi 5 (the numbers here are from a laptop, simulators only); the cache-only rule if a person wants to
   search during a recording; the pack's licences shown in About (milestone I5).
 - Not measured: anything on real hardware. The 50-client test runs the simulated camera and the recorder on a laptop.
+
+## Addendum, 2026-12-22: only a high-rate video recording holds the sky
+
+Decision 6 refused new sky work during any capture, so two-minute darks and light frames stopped the search. The owner: "Disabling searching on
+deepsky to protect the recordings doesn't make sense, those are long exposures, not high fps videos." The rule now applies only to a **high-rate
+video recording**: `capture.state` is `sequence` or `bursts`, no plan run is going, the camera is not in Still mode (`manual_exposure` false) and
+its exposure is under 1 s. Not held: a single frame, darks and flats, a plan run, a Still-mode recording, exposures of 1 s or more. The profile
+plays no part. A camera that dropped during a recording leaves it held (its exposure is not known). The server decides in `skyapi::recording`;
+the page repeats the rule in `web/src/sky/held.ts` for its chip and note. It covers everything that runs in the sky's pool (search, card,
+tonight, nights, plan check, list rows, import, export). "While a recording runs" above and in the route texts reads as this rule.
+

@@ -364,9 +364,21 @@ pub(crate) fn now_unix() -> f64 {
     chrono::Utc::now().timestamp_millis() as f64 / 1000.0
 }
 
-/// A recording is running: the sky answers from its cache only.
+/// Exposures from here up are long ones: a frame a second or slower is no frame rate for the sky's small pool to disturb.
+const LONG_EXPOSURE_US: f64 = 1_000_000.0;
+
+/// A high-rate video recording is running: the sky answers from its cache only (ADR 0072, addendum). Not held: a single frame, darks and flats,
+/// a plan run (its frames are stills), any recording in Still mode, and a Video recording with exposures of a second or more. A camera that is not
+/// there (dropped during a recording) leaves the recording held.
 pub(crate) fn recording(st: &AppState) -> bool {
-    st.engine.status.borrow().capture.state != "idle"
+    let plan_running = st.opts.night.plan_status().is_some_and(|p| p.phase == "running");
+    !plan_running && video_recording(&st.engine.status.borrow())
+}
+
+/// The part of `recording` that the status says (the page's `web/src/sky/held.ts` is the same rule).
+fn video_recording(s: &crate::status::Status) -> bool {
+    matches!(s.capture.state, "sequence" | "bursts")
+        && !s.camera.as_ref().is_some_and(|c| c.manual_exposure || c.controls.iter().any(|k| k.id == skyctl_core::camera::CTRL_EXPOSURE_US && k.value >= LONG_EXPOSURE_US))
 }
 
 /// What a request carries, checked. `Err` is the answer to give.
@@ -676,12 +688,13 @@ fn angle_of(s: &crate::status::Status) -> AngleSource {
 /// `GET /api/sky/setup`: the place, the time, the field the optics give and what is imaged. Reads the status only (no sky maths, no pool, no cache).
 pub async fn setup(State(st): State<AppState>) -> Response {
     let now = now_unix();
-    let (site, profile, optics, angle, rec) = {
+    let rec = recording(&st);
+    let (site, profile, optics, angle) = {
         let s = st.engine.status.borrow();
         let site = s.site.as_ref().filter(|x| x.latitude.is_finite() && x.longitude.is_finite()).map(|x| Site::new(x.latitude, x.longitude));
         let angle = angle_of(&s);
         let (o, m) = optics_of(&s);
-        (site, s.profile, (o, m, s.optics.binning), angle, s.capture.state != "idle")
+        (site, s.profile, (o, m, s.optics.binning), angle)
     };
     let (o, missing, _) = optics;
     let field = o.and_then(|o| fov(&o).map(|f| (o, f)));
@@ -1234,6 +1247,39 @@ mod tests {
 
     fn bursts() -> crate::engine::Command {
         crate::engine::Command::CaptureBursts { name: Some("sky".into()), frames: Some(1_000_000), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: None, home_when_done: false, filter: None }
+    }
+
+    /// Long exposures do not hold the sky: a recording in Still mode (short or long), a Video recording with exposures of a second or more, and a
+    /// run of darks all answer new questions (the other way round: `during_a_recording_only_what_was_worked_out_before_is_answered`).
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn long_exposures_do_not_hold_the_sky() {
+        use crate::engine::Command;
+        let _turn = crate::engine::real_time_turn().await;
+        let r = rig("long_exposures");
+        r.h.call(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await.unwrap();
+        until_status(&r.h, "a frame", |s| s.camera.as_ref().is_some_and(|c| c.width > 0)).await;
+        let cases: [(&str, bool, f64, Command); 4] = [
+            ("Still, long", true, 2_000_000.0, bursts()),
+            ("Still, short", true, 5_000.0, bursts()),
+            ("Video, long", false, 2_000_000.0, bursts()),
+            ("darks", false, 100_000.0, Command::CaptureDarks { name: None, frames: 500 }),
+        ];
+        for (i, (what, still, us, start)) in cases.into_iter().enumerate() {
+            r.h.call(Command::SetManualExposure { enabled: still }).await.unwrap();
+            r.h.call(Command::SetControl { id: skyctl_core::camera::CTRL_EXPOSURE_US.into(), value: us }).await.unwrap();
+            until_status(&r.h, what, |s| s.camera.as_ref().is_some_and(|c| c.manual_exposure == still && c.controls.iter().any(|k| k.id == skyctl_core::camera::CTRL_EXPOSURE_US && k.value == us))).await;
+            r.h.call(start).await.unwrap();
+            until_status(&r.h, what, |s| s.capture.state != "idle").await;
+            let (s, _, v) = get(&r.app, &format!("/api/sky/visibility?ra_hours={i}&dec_deg=7&{SITE}&{T}")).await;
+            assert_eq!(s, StatusCode::OK, "{what}: {v}");
+            let (s, _, v) = get(&r.app, &format!("/api/sky/objects?q=m3{}", i + 1)).await;
+            assert_eq!(s, StatusCode::OK, "{what}: {v}");
+            assert_eq!(get(&r.app, "/api/sky/setup").await.2["recording"], false, "{what}");
+            assert!(r.h.status.borrow().capture.state != "idle", "{what}: still running when asked");
+            r.h.call(Command::CaptureStop).await.unwrap();
+            until_status(&r.h, "idle", |s| s.capture.state == "idle" && s.capture.stopping.is_none()).await;
+        }
+        let _ = std::fs::remove_dir_all(&r.dir);
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
