@@ -1,0 +1,63 @@
+{
+  "schema": "skyctl.drawing/1",
+  "name": "Refractor",
+  "type": "refractor",
+  "optical_tube": [
+    {
+      "part": "dew_shield",
+      "length_mm": 112,
+      "diameter_mm": 114
+    },
+    {
+      "part": "lens_cell",
+      "length_mm": 18,
+      "diameter_mm": 108
+    },
+    {
+      "part": "tube",
+      "length_mm": 302,
+      "diameter_mm": 100
+    },
+    {
+      "part": "focuser_body",
+      "length_mm": 60,
+      "diameter_mm": 82
+    },
+    {
+      "part": "drawtube",
+      "length_mm": 20,
+      "diameter_mm": 62
+    }
+  ],
+  "focus_motor": {
+    "at_mm": 462,
+    "side": "below",
+    "drive": "knob"
+  },
+  "mounting": {
+    "rings_at_mm": [
+      203,
+      343
+    ],
+    "ring_width_mm": 22,
+    "handle": true,
+    "dovetail": {
+      "from_mm": 160,
+      "to_mm": 382,
+      "kind": "vixen"
+    }
+  },
+  "guiding": {
+    "kind": "guide_scope",
+    "guide_scope": {
+      "aperture_mm": 32,
+      "length_mm": 170,
+      "on": "handle"
+    }
+  },
+  "train": [
+    "rotator",
+    "filter_wheel",
+    "camera"
+  ]
+}

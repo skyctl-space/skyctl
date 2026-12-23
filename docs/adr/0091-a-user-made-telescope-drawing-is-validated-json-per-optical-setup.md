@@ -1,6 +1,6 @@
 # 0091. A user-made telescope drawing is validated JSON, kept per optical setup
 
-- Status: Accepted (designed and approved 2026-12-22; not built)
+- Status: Accepted (designed and approved 2026-12-22; built 2026-12-22: the renderer, the built-ins, the Drawing field, the server's validator and routes (slices E1 and D7); not yet: Equipment's picture, the Guiding question, the assistant's prompt and Check (E2 to E4))
 - Date: 2026-12-22
 
 ## Context

@@ -1,0 +1,60 @@
+{
+  "schema": "skyctl.drawing/1",
+  "name": "Maksutov",
+  "type": "maksutov",
+  "optical_tube": [
+    {
+      "part": "corrector_cell",
+      "length_mm": 18,
+      "diameter_mm": 188
+    },
+    {
+      "part": "tube",
+      "length_mm": 342,
+      "diameter_mm": 180
+    },
+    {
+      "part": "rear_cell",
+      "length_mm": 32,
+      "diameter_mm": 180,
+      "diameter_back_mm": 140
+    },
+    {
+      "part": "visual_back",
+      "length_mm": 32,
+      "diameter_mm": 60
+    },
+    {
+      "part": "focuser_body",
+      "length_mm": 54,
+      "diameter_mm": 80
+    }
+  ],
+  "focus_motor": {
+    "at_mm": 451,
+    "side": "below",
+    "drive": "knob"
+  },
+  "mounting": {
+    "rings_at_mm": [],
+    "handle": false,
+    "dovetail": {
+      "from_mm": 80,
+      "to_mm": 320,
+      "kind": "vixen"
+    }
+  },
+  "guiding": {
+    "kind": "guide_scope",
+    "guide_scope": {
+      "aperture_mm": 32,
+      "length_mm": 170,
+      "on": "shoe"
+    }
+  },
+  "train": [
+    "rotator",
+    "filter_wheel",
+    "camera"
+  ]
+}

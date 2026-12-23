@@ -15124,6 +15124,101 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/optics/setups/{name}/drawing": {
+      "delete": {
+        "description": "Removes the setup's own drawing, so the built-in one is drawn again. 404 for an unknown setup.",
+        "operationId": "delete_api_optics_setups_name_drawing",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Goes back to the built-in telescope drawing.",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      },
+      "put": {
+        "description": "Keeps the person's own telescope drawing for an optical setup (ADR 0091). The body is a skyctl.drawing/1 or /2 JSON object (text around it is ignored), at most 8 KB; it is data only: parts, looks and colour names from fixed lists, millimetres within ranges, never CSS, SVG, HTML or a colour code. Answers {name, drawing, ignored}; 400 with {error, problems: [{key, params, text}], ignored} when it is refused (nothing is stored), 404 for an unknown setup.",
+        "operationId": "put_api_optics_setups_name_drawing",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Keeps the person's own telescope drawing for an optical setup.",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
     "/api/plans": {
       "get": {
         "description": "`{plans: [{id, name, rev, night, targets, created_utc, changed_utc}], active, limits, damaged}`. Memory only; no side effect. At most 200 plans. A plan saved by a newer SkyCtl is listed with `read_only: true`.",

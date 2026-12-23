@@ -271,6 +271,9 @@ pub enum Command {
     /// Saves a setup under `name` from `body` (missing fields come from what is in use now).
     SaveSetup { name: String, body: Value },
     DeleteSetup { name: String },
+    /// Keeps the person's own telescope drawing for a setup (the validator of `drawing.rs`); `ResetDrawing` goes back to the built-in one.
+    SaveDrawing { name: String, text: String },
+    ResetDrawing { name: String },
     /// Makes a setup the current optics and profile and re-selects its flat and dark. Moves and starts nothing.
     ApplySetup { name: String },
 }

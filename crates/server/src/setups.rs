@@ -4,12 +4,23 @@
 //! as `PUT /api/optics` and `PUT /api/profile`.
 
 use crate::engine::OpticsSettings;
+use crate::msg::Msg;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::Path;
 
 /// Prefix of the error for an unknown name: the API turns it into a 404.
 pub const NOT_FOUND: &str = "no optical setup named";
+
+/// The built-in drawings (ADR 0091).
+pub const DRAWING_TYPES: [&str; 4] = ["refractor", "sct", "maksutov", "newtonian"];
+
+/// The tube of the drawing when the aperture and focal length make it look wrong.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct DrawingSize {
+    pub length_mm: Option<f64>,
+    pub diameter_mm: Option<f64>,
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct OpticalSetup {
@@ -46,6 +57,14 @@ pub struct OpticalSetup {
     /// Positions this train must not reach (issue #430): a lowest altitude and an allowed hour angle. A Go to that ends or passes there is refused.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limits: Option<crate::mountlimits::MountLimits>,
+    /// The built-in drawing of this train (one of `DRAWING_TYPES`); none means the page guesses it from the name and the focal ratio.
+    #[serde(default)]
+    pub drawing_type: Option<String>,
+    #[serde(default)]
+    pub drawing_size: Option<DrawingSize>,
+    /// The person's own drawing (`skyctl.drawing`, ADR 0091), as the validator cleaned it. Only `PUT .../drawing` writes it.
+    #[serde(default)]
+    pub drawing: Option<Value>,
 }
 fn one() -> u32 { 1 }
 fn one_f() -> f64 { 1.0 }
@@ -120,6 +139,18 @@ impl OpticalSetup {
         self.flat = blank_to_none(self.flat);
         self.dark = blank_to_none(self.dark);
         if let Some(l) = self.limits { self.limits = l.validate()?; }
+        self.drawing_type = blank_to_none(self.drawing_type);
+        if self.drawing_type.as_ref().is_some_and(|t| !DRAWING_TYPES.contains(&t.as_str())) {
+            return Err(format!("unknown drawing type (use {})", DRAWING_TYPES.join(", ")));
+        }
+        if let Some(z) = self.drawing_size {
+            if z.length_mm.is_some_and(|l| !(60.0..=3000.0).contains(&l)) || z.diameter_mm.is_some_and(|d| !(10.0..=600.0).contains(&d)) {
+                return Err("drawing size: the tube is 60 to 3000 mm long and 10 to 600 mm wide".into());
+            }
+            if z.length_mm.is_none() && z.diameter_mm.is_none() {
+                self.drawing_size = None;
+            }
+        }
         Ok(self)
     }
 
@@ -138,6 +169,20 @@ impl OpticalSetup {
     }
 }
 
+/// A settings file is not trusted either: its drawing goes through the validator again, and one that no longer passes is dropped (the setup stays).
+fn reread_drawing(mut s: OpticalSetup) -> OpticalSetup {
+    s.drawing = s.drawing.and_then(|d| crate::drawing::validate(&d.to_string()).ok()).map(|a| a.drawing);
+    s.drawing_type = s.drawing_type.filter(|t| DRAWING_TYPES.contains(&t.as_str()));
+    s
+}
+
+/// Why a drawing was not kept.
+#[derive(Debug)]
+pub enum DrawingError {
+    Setup(String),
+    Refused(crate::drawing::Refused),
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Setups {
     pub list: Vec<OpticalSetup>,
@@ -150,7 +195,7 @@ impl Setups {
         let list: Vec<OpticalSetup> = cfg
             .get("optical_setups")
             .and_then(|v| v.as_array())
-            .map(|a| a.iter().filter_map(|v| serde_json::from_value::<OpticalSetup>(v.clone()).ok()).filter_map(|s| s.validate().ok()).collect())
+            .map(|a| a.iter().filter_map(|v| serde_json::from_value::<OpticalSetup>(v.clone()).ok()).map(reread_drawing).filter_map(|s| s.validate().ok()).collect())
             .unwrap_or_default();
         let active = cfg.get("optical_setup").and_then(|v| v.as_str()).filter(|n| list.iter().any(|s| s.name == *n)).map(String::from);
         Setups { list, active }
@@ -197,6 +242,8 @@ impl Setups {
             }
             None => None,
         };
+        // what the setup had before this save (under its old name when it is renamed): kept unless the body says otherwise
+        let kept = self.list.iter().find(|x| x.name == name).cloned();
         let name = rename_to.clone().unwrap_or(name);
         let mut m = serde_json::Map::new();
         m.insert("name".into(), json!(name));
@@ -207,13 +254,16 @@ impl Setups {
         m.insert("binning".into(), json!(cur.optics.binning));
         m.insert("flat".into(), json!(cur.flat));
         // updating a setup keeps the focus position it had
-        m.insert("focuser_position".into(), json!(self.list.iter().find(|x| x.name == name).and_then(|x| x.focuser_position)));
-        m.insert("limits".into(), json!(self.list.iter().find(|x| x.name == name).and_then(|x| x.limits)));
+        m.insert("focuser_position".into(), json!(kept.as_ref().and_then(|x| x.focuser_position)));
+        m.insert("limits".into(), json!(kept.as_ref().and_then(|x| x.limits)));
+        m.insert("drawing_type".into(), json!(kept.as_ref().and_then(|x| x.drawing_type.clone())));
+        m.insert("drawing_size".into(), json!(kept.as_ref().and_then(|x| x.drawing_size)));
+        m.insert("drawing".into(), json!(kept.as_ref().and_then(|x| x.drawing.clone())));
         m.insert("dark".into(), json!(cur.dark));
         m.insert("dark_exposure_us".into(), json!(cur.dark_exposure_us));
         m.insert("dark_gain".into(), json!(cur.dark_gain));
         for (k, v) in &obj {
-            if matches!(k.as_str(), "profile" | "focal_length_mm" | "focal_multiplier" | "pixel_size_um" | "binning" | "aperture_mm" | "notes" | "flat" | "dark" | "dark_exposure_us" | "dark_gain" | "focuser_position" | "limits") {
+            if matches!(k.as_str(), "profile" | "focal_length_mm" | "focal_multiplier" | "pixel_size_um" | "binning" | "aperture_mm" | "notes" | "flat" | "dark" | "dark_exposure_us" | "dark_gain" | "focuser_position" | "limits" | "drawing_type" | "drawing_size") {
                 m.insert(k.clone(), v.clone());
             }
         }
@@ -243,6 +293,23 @@ impl Setups {
     pub fn set_focuser_position(&mut self, name: &str, position: u32) -> Result<(), String> {
         let s = self.list.iter_mut().find(|s| s.name == name).ok_or_else(|| format!("{NOT_FOUND} {name}"))?;
         s.focuser_position = Some(position);
+        Ok(())
+    }
+
+    /// Keeps the person's own drawing for the setup `name`, checked here (ADR 0091). Returns what was ignored in it.
+    pub fn set_drawing(&mut self, name: &str, text: &str) -> Result<(Value, Vec<Msg>), DrawingError> {
+        let n = name.trim();
+        let s = self.list.iter_mut().find(|s| s.name == n).ok_or_else(|| DrawingError::Setup(format!("{NOT_FOUND} {n}")))?;
+        let a = crate::drawing::validate(text).map_err(DrawingError::Refused)?;
+        s.drawing = Some(a.drawing.clone());
+        Ok((a.drawing, a.ignored))
+    }
+
+    /// Back to the built-in drawing.
+    pub fn reset_drawing(&mut self, name: &str) -> Result<(), String> {
+        let n = name.trim();
+        let s = self.list.iter_mut().find(|s| s.name == n).ok_or_else(|| format!("{NOT_FOUND} {n}"))?;
+        s.drawing = None;
         Ok(())
     }
 
@@ -397,6 +464,38 @@ mod tests {
         s.save("A", &json!({"focal_length_mm": 900}), &cur()).unwrap();
         assert_eq!(s.active.as_deref(), Some("A"));
         assert!(s.modified(&cur()));
+    }
+
+    #[test]
+    fn the_drawing_belongs_to_the_setup_and_only_its_route_writes_it() {
+        let f = tmp("drawing");
+        let mut s = Setups::default();
+        s.save("A", &json!({ "drawing_type": "sct", "drawing_size": { "length_mm": 610 }, "limits": { "min_altitude_deg": 20.0 } }), &cur()).unwrap();
+        let ok = r#"{"schema":"skyctl.drawing/1","type":"sct","optical_tube":[{"part":"tube","length_mm":500,"diameter_mm":300}]}"#;
+        s.set_drawing("A", ok).unwrap();
+        let d = s.list[0].drawing.clone().unwrap();
+        // an ordinary save cannot write or remove it, whatever its body says; renaming keeps it, and the limits
+        s.save("A", &json!({ "drawing": { "evil": "<script>" }, "notes": "x" }), &cur()).unwrap();
+        assert_eq!(s.list[0].drawing.as_ref(), Some(&d));
+        s.save("A", &json!({ "rename_to": "B" }), &cur()).unwrap();
+        assert_eq!(s.list[0].drawing.as_ref(), Some(&d));
+        assert_eq!(s.list[0].drawing_type.as_deref(), Some("sct"));
+        assert_eq!(s.list[0].limits.and_then(|l| l.min_altitude_deg), Some(20.0));
+        // a refused drawing keeps the old one
+        assert!(matches!(s.set_drawing("B", "{}"), Err(DrawingError::Refused(_))));
+        assert!(matches!(s.set_drawing("nope", ok), Err(DrawingError::Setup(_))));
+        assert_eq!(s.list[0].drawing.as_ref(), Some(&d));
+        assert!(s.save("B", &json!({ "drawing_type": "<svg>" }), &cur()).is_err());
+        assert!(s.save("B", &json!({ "drawing_size": { "diameter_mm": 5 } }), &cur()).is_err());
+        // the settings file: kept over a restart, and a drawing somebody damaged is dropped while the setup stays
+        s.persist(&f).unwrap();
+        assert_eq!(Setups::load(&f).list, s.list);
+        crate::config::set(&f, "optical_setups", json!([{ "name": "B", "focal_length_mm": 500.0, "drawing_type": "cube", "drawing": { "schema": "x" } }])).unwrap();
+        let r = Setups::load(&f);
+        assert_eq!((r.list.len(), r.list[0].drawing.clone(), r.list[0].drawing_type.clone()), (1, None, None));
+        s.reset_drawing("B").unwrap();
+        assert_eq!(s.list[0].drawing, None);
+        std::fs::remove_file(&f).ok();
     }
 
     #[test]

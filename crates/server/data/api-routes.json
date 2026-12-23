@@ -1423,6 +1423,20 @@
   "description": "Deletes a saved optical setup."
  },
  {
+  "method": "PUT",
+  "path": "/api/optics/setups/:name/drawing",
+  "tag": "settings",
+  "summary": "Keeps the person's own telescope drawing for an optical setup.",
+  "description": "Keeps the person's own telescope drawing for an optical setup (ADR 0091). The body is a skyctl.drawing/1 or /2 JSON object (text around it is ignored), at most 8 KB; it is data only: parts, looks and colour names from fixed lists, millimetres within ranges, never CSS, SVG, HTML or a colour code. Answers {name, drawing, ignored}; 400 with {error, problems: [{key, params, text}], ignored} when it is refused (nothing is stored), 404 for an unknown setup."
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/optics/setups/:name/drawing",
+  "tag": "settings",
+  "summary": "Goes back to the built-in telescope drawing.",
+  "description": "Removes the setup's own drawing, so the built-in one is drawn again. 404 for an unknown setup."
+ },
+ {
   "method": "POST",
   "path": "/api/optics/setups/:name/apply",
   "tag": "settings",

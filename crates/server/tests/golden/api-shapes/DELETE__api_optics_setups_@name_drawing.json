@@ -1,0 +1,9 @@
+{
+  "content_type": "application/json",
+  "request": "DELETE /api/optics/setups/probe/drawing",
+  "route": "DELETE /api/optics/setups/:name/drawing",
+  "shape": {
+    "error": "string"
+  },
+  "status": 404
+}
