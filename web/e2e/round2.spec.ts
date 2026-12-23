@@ -302,9 +302,11 @@ test.describe('the Start strip says what the stacker will do (P2d)', () => {
     // issue #130: a stack mode with the stacker switched off in its settings says so where the mode is chosen
     await put(page, '/stack/config', { enabled: false })
     await put(page, '/capture/after-burst', { mode: 'video_stack' })
-    await expect(page.getByRole('note').filter({ hasText: 'Stacking is switched off' })).toBeVisible()
+    // the page reads the stacker's settings every 5 s, so what it shows may be that old: the deadline is longer than the read's period
+    const offNote = page.getByRole('note').filter({ hasText: 'Stacking is switched off' })
+    await expect(offNote).toBeVisible({ timeout: 15_000 })
     await put(page, '/stack/config', { enabled: true })
-    await expect(page.getByRole('note').filter({ hasText: 'Stacking is switched off' })).toHaveCount(0)
+    await expect(offNote).toHaveCount(0, { timeout: 15_000 })
     await put(page, '/stack/config', { enabled: false })
     await put(page, '/capture/after-burst', { mode: 'video' })
   })
