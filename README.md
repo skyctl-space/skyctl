@@ -10,7 +10,7 @@
 <p align="center">
   <a href="https://github.com/skyctl-space/skyctl/actions/workflows/ci.yml"><img src="https://github.com/skyctl-space/skyctl/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="https://github.com/skyctl-space/skyctl/releases/latest"><img src="https://img.shields.io/github/v/release/skyctl-space/skyctl" alt="Latest release"></a>
-  <a href="https://skyctl-space.github.io/skyctl/manual/"><img src="https://img.shields.io/badge/docs-user%20manual-blue" alt="User manual"></a>
+  <a href="https://skyctl.app/skyctl/manual/"><img src="https://img.shields.io/badge/docs-user%20manual-blue" alt="User manual"></a>
   <a href="https://github.com/sponsors/skyctl-space"><img src="https://img.shields.io/badge/sponsor-%E2%9D%A4-ea4aaa?logo=githubsponsors&logoColor=white" alt="Sponsor"></a>
 </p>
 
@@ -137,7 +137,7 @@ A package for the **Raspberry Pi** (arm64) and for an **x86-64 Linux computer** 
 
 - **From a blank card to the screen on your phone:** the [Installation guide](docs/guide/install.md), with a path for a Raspberry Pi and one for a mini PC, laptop or virtual machine.
 - **Connect from a phone** (the Home Screen app, a password): [Phone setup](docs/guide/phone-setup.md).
-- **The user guide:** [docs/index.md](docs/index.md), published at <https://skyctl-space.github.io/skyctl/manual/>.
+- **The user guide:** [docs/index.md](docs/index.md), published at <https://skyctl.app/skyctl/manual/>.
 
 ## Status
 

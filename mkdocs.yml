@@ -111,6 +111,7 @@ nav:
       - Aim tab critique 2026-12-14: project/aim-tab-critique-2026-12-14.md
       - UI review: project/ui-review.md
       - Apt repository setup: project/apt-repository.md
+      - Cutover to skyctl.app: project/skyctl-app-cutover.md
       - Brand: project/brand.md
 theme:
   name: readthedocs

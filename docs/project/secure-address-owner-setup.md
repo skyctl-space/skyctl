@@ -1,6 +1,6 @@
 # Secure address: setup for the owner (runbook, 2026-12-21)
 
-For [ADR 0085](../adr/0085-a-secure-address-a-trusted-https-name-for-the-box-through-a-project-run-dns-relay.md) (see its addendum of 2026-12-21) and [secure-address.md](secure-address.md). Decided 2026-12-21: the box names live in their own registered domain, `skyctl.link`, registered at Cloudflare and used as its own zone (Cloudflare's free plan refuses a subdomain zone, so there is no delegation and no NS record anywhere). Box names are `<id>.skyctl.link`; the relay Worker is served at `relay.skyctl.link`. `skyctl.space` (the site, the apt repository) is not involved. Placeholders only where you must supply a secret or an id. No secret goes in this file or in the repository.
+For [ADR 0085](../adr/0085-a-secure-address-a-trusted-https-name-for-the-box-through-a-project-run-dns-relay.md) (see its addendum of 2026-12-21) and [secure-address.md](secure-address.md). Decided 2026-12-21: the box names live in their own registered domain, `skyctl.link`, registered at Cloudflare and used as its own zone (Cloudflare's free plan refuses a subdomain zone, so there is no delegation and no NS record anywhere). Box names are `<id>.skyctl.link`; the relay Worker is served at `relay.skyctl.link`. `skyctl.app` (the site, the apt repository) is not involved. Placeholders only where you must supply a secret or an id. No secret goes in this file or in the repository.
 
 ## What is unverified (check each, write the result here)
 
