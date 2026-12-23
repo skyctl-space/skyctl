@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { api } from '../../api'
+import { api, type Status } from '../../api'
 import { useExposureProgress } from '../../components/LongExposure'
 import { ErrorLine, useAction } from '../../components/ui'
 import { t } from '../../i18n'
@@ -13,20 +13,30 @@ import { focuserWhy } from './data'
 
 const STEPS = [-100, -10, 10, 100]
 
+/** The four nudges of the approved drawings (the Monitor's card and Equipment's Focuser Inspector), greyed with their reason. */
+export function FocuserNudges({ status, act }: { status: Status | null; act: ReturnType<typeof useAction> }) {
+  const f = status?.focuser
+  const why = focuserWhy(status)
+  return (
+    <>
+      <div className="mon-steps">
+        {STEPS.map((n) => <button key={n} type="button" data-testid={`mon-step-${n}`} disabled={!!why || !f || act.busy || (n < 0 ? f.position <= 0 : f.position >= f.max_step)} aria-describedby={why ? 'mon-focuser-why' : undefined} onClick={() => void act.run(() => api('POST', '/focuser/move', { by: n }))}>{n > 0 ? `+${n}` : `−${-n}`}</button>)}
+      </div>
+      {why && <p className="hint-text" id="mon-focuser-why" data-why="">{why}</p>}
+    </>
+  )
+}
+
 /** The Monitor's Focuser card (visual/08-monitor-focus): the position, four steps, Autofocus. The full pad and the curve stay in Equipment. */
 export function FocuserCard({ c }: { c: PanelCtx }) {
   const status = c.status
   const f = status?.focuser
   const act = useAction()
-  const why = focuserWhy(status)
   const filter = status?.filter_wheel?.filter
   return (
     <div className="mon-focuser" data-testid="mon-focuser">
       {f && <p className="mon-big"><b data-testid="mon-focuser-at">{f.position}</b><span>{f.temperature_c != null ? t('deepsky.mon.steps_temp', { temp: f.temperature_c.toFixed(1) }) : t('deepsky.mon.steps')}</span></p>}
-      <div className="mon-steps">
-        {STEPS.map((n) => <button key={n} type="button" data-testid={`mon-step-${n}`} disabled={!!why || !f || act.busy || (n < 0 ? f.position <= 0 : f.position >= f.max_step)} aria-describedby={why ? 'mon-focuser-why' : undefined} onClick={() => void act.run(() => api('POST', '/focuser/move', { by: n }))}>{n > 0 ? `+${n}` : `−${-n}`}</button>)}
-      </div>
-      {why && <p className="hint-text" id="mon-focuser-why" data-why="">{why}</p>}
+      <FocuserNudges status={status} act={act} />
       <AutofocusControl status={status} />
       {!!f && filter && <p className="hint-text">{t('deepsky.mon.autofocus_filter', { filter })}</p>}
       <ErrorLine error={act.err} />
