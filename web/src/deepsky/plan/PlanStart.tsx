@@ -8,10 +8,10 @@ import { issueText } from './PlanTargets'
 import { t } from '../../i18n'
 import type { PanelCtx } from '../../shell/types'
 import { useCheck, usePlans, type CheckDoc, type PlanDoc } from './api'
-import { planSize, startPlanRun, startWhy, type Preauth } from './run'
+import { coolTarget, planSize, startPlanRun, startWhy, type Preauth } from './run'
 
 /** What the run will do, in rows: the plan, what is expected, the room on the drive, what moves; and the first warning. */
-function Plain({ status, doc, check }: { status: Status | null; doc: PlanDoc; check: CheckDoc | null }) {
+function Plain({ status, doc, check, cooling }: { status: Status | null; doc: PlanDoc; check: CheckDoc | null; cooling: boolean }) {
   const { data: storage } = useStorage()
   const size = planSize(doc)
   const placed = (check?.targets ?? []).filter((x) => x.start && x.end)
@@ -19,7 +19,10 @@ function Plain({ status, doc, check }: { status: Status | null; doc: PlanDoc; ch
   const to = placed.length ? placed.reduce((a, x) => (x.end!.t > a.t ? x.end! : a), placed[0].end!) : null
   const cam = status?.camera, cur = storage?.current
   const room = cam && cur?.free != null && cam.width * cam.height > 0 ? Math.floor(Math.max(0, cur.free - (cur.reserve_bytes ?? 0)) / (cam.width * cam.height * (cam.bits > 8 ? 2 : 1))) : null
-  const cool = doc.form.start?.cool?.target_c
+  const cool = cooling ? coolTarget(doc, status) : null
+  const cooler = status?.camera?.cooler
+  const temp = cooler?.temp_c ?? status?.camera?.temperature_c
+  const warm = !!cooler?.available && cool == null && !cooler.on && temp != null
   const then = doc.form.end?.then ?? 'none'
   const on = doc.form.targets.filter((x) => x.enabled !== false)
   const angles = [...new Set(on.map((x) => x.framing?.angle_deg).filter((x): x is number => x != null))]
@@ -39,7 +42,8 @@ function Plain({ status, doc, check }: { status: Status | null; doc: PlanDoc; ch
         <dt>{t('plan.run.ask.row_room')}</dt><dd data-testid="plan-start-room">{room == null ? t('plan.run.ask.room_unknown') : t('plan.run.ask.room', { count: room })}</dd>
         <dt>{t('plan.run.ask.row_moves')}</dt><dd>{moves}</dd>
       </dl>
-      <p className="hint-text">{typeof cool === 'number' ? t('plan.run.ask.cools', { target_c: cool }) : t('plan.run.ask.no_cooler')}{doc.form.end?.cooler_off !== false && typeof cool === 'number' ? ` ${t('plan.run.ask.end_cooler_off')}` : ''}</p>
+      <p className="hint-text">{cool != null ? t('plan.run.ask.cools', { target_c: cool }) : t('plan.run.ask.no_cooling')}{doc.form.end?.cooler_off !== false && (cool != null || cooler?.on) ? ` ${t('plan.run.ask.end_cooler_off')}` : ''}</p>
+      {warm && <p className="plan-run-warn" data-testid="plan-start-warm"><ToneIcon tone="warn" size={14} /> {t('plan.run.ask.warm', { temp: String(Math.round(temp)) })}</p>}
       {warn.length > 0 && <p className="plan-run-warn" data-testid="plan-start-warn"><ToneIcon tone="warn" size={14} /> {t('seq.night.warnings', { count: warn.length })}: {issueText(warn[0])}</p>}
     </>
   )
@@ -77,15 +81,18 @@ export function PlanStart({ c, bar = false }: { c: PanelCtx; bar?: boolean }) {
   const [preauth, setPreauth] = useState<Preauth>('wait_for_me')
   const [err, setErr] = useState<string | null>(null)
   const [unpark, setUnpark] = useState(true)
+  const [cooling, setCooling] = useState(true)
   if (c.phone) return null
   const parked = status?.mount?.park === 'parked'
   const why = startWhy(status, p.doc, p.running, check)
   const doc = p.doc
-  const open = () => { setPreauth('wait_for_me'); setUnpark(true); setAsking(true) }
+  const open = () => { setPreauth('wait_for_me'); setUnpark(true); setCooling(true); setAsking(true) }
+  const coolTo = doc && status?.camera?.cooler?.available ? coolTarget(doc, status) : null
   const sheet = asking && doc ? (
       <div className={bar ? 'tform-needs runbar-sheet plan-start-sheet' : 'tform-needs plan-start-sheet'} role="alertdialog" aria-label={t('plan.run.ask.title')} data-testid="plan-start-ask">
         <p><b>{t('plan.run.ask.title')}</b></p>
-        <Plain status={status} doc={doc} check={check} />
+        <Plain status={status} doc={doc} check={check} cooling={cooling} />
+        {coolTo != null && <Switch label={t('plan.run.ask.cool_switch', { target_c: coolTo })} checked={cooling} onChange={setCooling} />}
         {parked && <Switch label={t('plan.run.ask.unpark')} checked={unpark} onChange={setUnpark} />}
         <Choice value={preauth} onChange={setPreauth} />
         {parked && !unpark && <p className="hint-text" data-why="" id="plan-start-parked">{t('plan.run.why.parked')}</p>}
@@ -93,7 +100,7 @@ export function PlanStart({ c, bar = false }: { c: PanelCtx; bar?: boolean }) {
           <button type="button" autoFocus data-testid="plan-start-cancel" onClick={() => { setAsking(false); setErr(null); setPreauth('wait_for_me') }}>{t('plan.run.ask.cancel')}</button>
           <button type="button" className="primary" data-testid="plan-start-yes" disabled={busy || (parked && !unpark)} aria-describedby={parked && !unpark ? 'plan-start-parked' : undefined} onClick={() => {
             setBusy(true); setErr(null)
-            startPlanRun(doc.id, preauth, parked && unpark).then(() => { setAsking(false); setPreauth('wait_for_me') }, (e: Error) => setErr(e.message)).finally(() => setBusy(false))
+            startPlanRun(doc.id, preauth, parked && unpark, cooling).then(() => { setAsking(false); setPreauth('wait_for_me') }, (e: Error) => setErr(e.message)).finally(() => setBusy(false))
           }}>{t('plan.run.ask.yes')}</button>
         </div>
         <ErrorLine error={err} />

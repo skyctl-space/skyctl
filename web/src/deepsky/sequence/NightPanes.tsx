@@ -2,6 +2,7 @@ import type { Status } from '../../api'
 import { Term } from '../../components/Term'
 import { t } from '../../i18n'
 import { serverTime } from '../../timeofday'
+import { coolTarget } from '../plan/run'
 import type { CheckDoc, PlanDoc, PlanForm, PlanRules } from '../plan/api'
 import { Num, Sel, TimeIn, Toggle } from './fields'
 import { afFramesOf, ditherOf, errThen, thenOption } from './words'
@@ -14,7 +15,8 @@ const equipment = () => ({ href: '#/equipment', label: t('shell.ws_equipment') }
 /** Start of the night: when it begins, what counts as dark, the cooler and the cover. */
 export function StartPane({ status, doc, check, off, edit }: Pane) {
   const s = doc.form.start ?? {}
-  const cool = s.cool?.target_c ?? null
+  const cooled = !!status?.camera?.cooler?.available
+  const cool = coolTarget(doc, status)
   const startRec = (f: PlanForm) => rec<NonNullable<PlanForm['start']>>(f, 'start')
   const dark = check?.dark ? serverTime(check.dark.start.t_local) : null
   return (
@@ -26,7 +28,7 @@ export function StartPane({ status, doc, check, off, edit }: Pane) {
         {s.at_local != null && <TimeIn id="begin_at" label={t('seq.insp.at')} value={s.at_local} disabled={off} onSet={(v) => edit((f) => { const x = startRec(f); if (v) x.at_local = v; else delete x.at_local })} />}
         <Num id="sun_below" label={dark ? t('seq.insp.sun_below_at', { time: dark }) : t('seq.insp.sun_below')} min={0} max={30} value={Math.abs(s.when_sun_below_deg ?? 12)} disabled={off} onSet={(v) => edit((f) => { startRec(f).when_sun_below_deg = -Math.abs(v ?? 12) })} />
       </div>
-      <Toggle id="cool_on" label={t('seq.insp.cool_on')} checked={cool != null} disabled={off} why={status?.camera && !status.camera.cooler?.available ? t('seq.why.no_cooler') : null} onChange={(v) => edit((f) => { startRec(f).cool = { target_c: v ? -10 : null } })} />
+      <Toggle id="cool_on" label={t('seq.insp.cool_on')} checked={cool != null} disabled={off} why={status?.camera && !status.camera.cooler?.available ? t('seq.why.no_cooler') : null} onChange={(v) => edit((f) => { startRec(f).cool = v ? { target_c: cooled ? cool ?? status?.camera?.cooler?.target_c ?? -10 : -10 } : { target_c: null, off: true } })} />
       {cool != null && <Num id="cool" label={t('seq.insp.cool_to')} min={-60} max={40} value={cool} disabled={off} onSet={(v) => edit((f) => { startRec(f).cool = { target_c: v ?? -10 } })} />}
       <Toggle id="cover_open" label={t('seq.insp.cover_open')} checked={!!doc.form.rules?.cover_open} disabled={off} why={status?.flat_cover ? null : t('seq.why.no_cover')} link={equipment()} onChange={(v) => edit((f) => { rules(f).cover_open = v })} />
       <p className="hint-text">{t('seq.insp.start_note')}</p>

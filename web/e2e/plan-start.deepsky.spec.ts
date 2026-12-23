@@ -122,7 +122,7 @@ test('Start asks first and says what it will do; cancel sends nothing, confirm s
   await expect(ask).toContainText('40 frames')
   await expect(ask).toContainText('The mount goes to each target')
   // the plan has no cooler target: it says so, it does not stay silent
-  await expect(ask).toContainText('It does not touch the cooler')
+  await expect(ask).toContainText('The camera is not cooled')
   await expect(ask.getByTestId('plan-start-choice')).toContainText('If the night is interrupted and nobody answers')
   // the box moves nothing by itself unless the person chose it: Wait for me is selected every time
   await expect(ask.getByTestId('plan-start-choice-wait_for_me')).toBeChecked()

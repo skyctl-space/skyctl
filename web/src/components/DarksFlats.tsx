@@ -7,6 +7,7 @@ import { baseName, darkDeltaText, Choice, choices, durationText, Kind, listText,
 import { useCalLine } from '../useCalLine'
 import { useSetting } from '../settings'
 import { ExposureSelect } from '../deepsky/capture/Exposure'
+import { usePlans } from '../deepsky/plan/api'
 import { GainCheck } from './GainCheck'
 import { noun, ProfileId } from '../profile'
 import { fmtNumber, t } from '../i18n'
@@ -92,6 +93,14 @@ function WhatToDo({ s, profile, flat, lib }: { s: Step; profile: ProfileId; flat
   return k && k.exposure_us != null ? <p className="hint-text">{t('calline.what_dark', { exposure: ms(k.exposure_us), gain: k.gain != null ? fmtNumber(Math.round(k.gain)) : '?' })}</p> : null
 }
 
+/** The exposures of the active plan's frames (seconds), the longest first; none when `on` is false. */
+function usePlanExposures(on: boolean): number[] {
+  const { doc } = usePlans()
+  if (!on || !doc) return []
+  const all = doc.form.targets.filter((x) => x.enabled !== false).flatMap((x) => (x.blocks ?? []).filter((b) => b.enabled !== false).map((b) => b.exposure_s))
+  return [...new Set(all)].sort((a, b) => b - a)
+}
+
 /** Taking it: what to do with your hands, the gauge (flats), how many frames and how long, then Start. */
 function Take({ s, status, profile, flat, onClose }: { s: Step; status: Status | null; profile: ProfileId; flat: LibraryFile | null; onClose: () => void }) {
   const [flatFrames, setFlatFrames] = useSetting('capture.flat_frames', '50')
@@ -103,7 +112,11 @@ function Take({ s, status, profile, flat, onClose }: { s: Step; status: Status |
   const framesText = kind === 'flat' ? flatFrames : kind === 'flat_dark' ? fdFrames : darkFrames
   const setFrames = kind === 'flat' ? setFlatFrames : kind === 'flat_dark' ? setFdFrames : setDarkFrames
   const count = Math.max(1, parseInt(framesText, 10) || (kind === 'flat' ? 50 : kind === 'flat_dark' ? 20 : 30))
-  const exp = kind === 'flat_dark' ? flat?.flat_exposure_us ?? null : (ctl(status, 'exposure_us') as number | undefined) ?? null
+  // deep sky darks are taken at the plan's exposure (the frames they calibrate), not at whatever the camera was left at; another length can be chosen
+  const planned = usePlanExposures(kind === 'dark' && profile === 'deep_sky')
+  const [pick, setPick] = useState<number | 'camera' | null>(null)
+  const planS = pick === 'camera' ? null : pick ?? planned[0] ?? null
+  const exp = kind === 'flat_dark' ? flat?.flat_exposure_us ?? null : planS != null ? planS * 1e6 : (ctl(status, 'exposure_us') as number | undefined) ?? null
   const mean = status?.camera?.mean ?? 0
   const target = Math.min(90, Math.max(10, parseFloat(level) || 50))
   const sun = profile === 'sun_white' || profile === 'sun_ha'
@@ -113,7 +126,10 @@ function Take({ s, status, profile, flat, onClose }: { s: Step; status: Status |
   const start = () => run(async () => {
     if (kind === 'flat') await api('POST', '/capture/flats', { frames: count, level: target / 100 })
     else if (kind === 'flat_dark') await api('POST', '/capture/flat-darks', { frames: count })
-    else await api('POST', '/capture/darks', { frames: count })
+    else {
+      if (planS != null) await api('PUT', '/camera/control', { id: 'exposure_us', value: Math.round(planS * 1e6) })
+      await api('POST', '/capture/darks', { frames: count })
+    }
     onClose()
   })
   return (
@@ -134,7 +150,15 @@ function Take({ s, status, profile, flat, onClose }: { s: Step; status: Status |
       </ol>
       {kind === 'dark' && (
         <div className="cb-dark-settings" data-testid="dark-settings">
-          {choose && <Field label={t('calline.dark_exposure')}>{(id) => <ExposureSelect status={status} id={id} label={t('calline.dark_exposure')} disabled={busy} run={run} />}</Field>}
+          {planned.length > 0 && (
+            <Field label={t('calline.dark_for_plan')}>{(id) => (
+              <select id={id} data-testid="dark-plan-exposure" value={planS ?? 'camera'} disabled={busy} onChange={(e) => setPick(e.target.value === 'camera' ? 'camera' : Number(e.target.value))}>
+                {planned.map((v) => <option key={v} value={v}>{t('calline.dark_plan_seconds', { seconds: fmtNumber(v) })}</option>)}
+                <option value="camera">{t('calline.dark_other_length')}</option>
+              </select>
+            )}</Field>
+          )}
+          {choose && planS == null && <Field label={t('calline.dark_exposure')}>{(id) => <ExposureSelect status={status} id={id} label={t('calline.dark_exposure')} disabled={busy} run={run} />}</Field>}
           {gain != null && !status?.camera?.gain_unchecked && <p className="hint-text" data-testid="dark-gain">{offset != null ? t('calline.dark_gain_offset', { gain: fmtNumber(Math.round(gain)), offset: fmtNumber(Math.round(offset)) }) : t('calline.dark_gain_only', { gain: fmtNumber(Math.round(gain)) })}</p>}
           <GainCheck status={status} />
         </div>

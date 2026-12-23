@@ -254,6 +254,8 @@ pub struct Night {
     /// What the run remembers between frames (`runtriggers.rs`), and whether the guider runs because the run started it.
     pub(crate) memory: Mutex<crate::runtriggers::Memory>,
     pub(crate) guided_by_run: AtomicBool,
+    /// The run wanted guiding and the guider is not guiding: it could not start, or stopped by itself (`runsignals`: the run bar says unguided).
+    pub(crate) guide_down: AtomicBool,
     /// Seconds the plan run's clock is ahead of the box's: always 0 outside tests, which move it instead of sleeping.
     pub(crate) clock_ahead_s: Mutex<f64>,
     /// A pause of a recording waits for the frame being exposed (`POST /api/capture/pause`).
@@ -361,6 +363,8 @@ impl Night {
         drop_unless(&self.focus, |f| f.phase == "running");
         drop_unless(&self.recentre, |r| r.phase == "running");
         drop_unless(&self.plan, |p| p.phase == "running");
+        // a plan run that is over (the run bar would still say Ended to the next browser test)
+        drop_unless(&self.exec, |e| !matches!(e.state, "done" | "ended" | "stopped" | "failed"));
     }
 }
 
@@ -413,6 +417,7 @@ pub fn stamp(s: &mut crate::status::Status, n: &Night) {
             paused_reason: s.capture.paused_reason.as_deref(),
             guide_state: s.guide.as_ref().map(|g| g.state),
             guide_unguided: s.guide.as_ref().is_some_and(|g| g.unguided),
+            guide_down: n.guide_down.load(Ordering::Relaxed),
             engine_stalled_s: s.engine_stalled_s,
             mount_fault: n.mount_fault.lock().unwrap_or_else(|e| e.into_inner()).is_some(),
             camera_stalled_s: *n.camera_wait.lock().unwrap_or_else(|e| e.into_inner()),
@@ -768,6 +773,9 @@ async fn take_inner(engine: &Handle, night: &Night, req: &PlanRequest, flat: &Fl
     let began = Instant::now();
     let mut saw_active = false;
     let mut done_here = 0u32;
+    // the counts move with every saved frame, not only when the step ends
+    let before = night.plan_status().map_or(0, |p| p.frames_done);
+    let mut counted = Instant::now();
     // set when a skip, an end or a pause is asked: the frames done then, and until when the one in progress is waited for
     let mut cutting: Option<(u32, Instant)> = None;
     // set when the run has been unguided too long: the frame in progress is finished, then it stops
@@ -828,6 +836,16 @@ async fn take_inner(engine: &Handle, night: &Night, req: &PlanRequest, flat: &Fl
             crate::nightrun::seen(night, node, &c.file);
             saw_active = true;
             done_here = c.done.min(frames);
+            night.set(|p| p.frames_done = before + done_here);
+            if counted.elapsed() >= Duration::from_secs(1) {
+                counted = Instant::now();
+                crate::nightrun::guide_rms(night, guide_rms_now(&st));
+                crate::nightrun::frames_arrived(night, node, step.filter.as_deref());
+            }
+            // a guider that gave up in the middle of a step is said (the run goes on)
+            if req.run.guide && night.guided_by_run.load(Ordering::Relaxed) && st.guide.as_ref().is_some_and(|g| g.state == "idle") {
+                night.guide_down.store(true, Ordering::Relaxed);
+            }
             continue;
         }
         // idle: it ended, or it has not started yet (a one-frame step can end between two looks)

@@ -39,7 +39,7 @@ export interface PlanRules {
 /** The plan's own settings, shared by all targets (plan-workspace.md, the form). */
 export interface PlanSettings {
   defaults?: { format?: string; on_error?: OnError; dither?: PlanTargetDoc['dither']; [k: string]: unknown }
-  start?: { when_sun_below_deg?: number; at_local?: string | null; cool?: { target_c?: number | null }; [k: string]: unknown }
+  start?: { when_sun_below_deg?: number; at_local?: string | null; cool?: { target_c?: number | null; off?: boolean }; [k: string]: unknown }
   end?: { when_sun_above_deg?: number; at_local?: string | null; then?: string; cooler_off?: boolean; panel_flats?: boolean; sky_flats?: boolean; flats_frames?: number | null; sky_flats_wait_min?: number | null; power_off?: boolean; [k: string]: unknown }
   flip?: { after_min?: number; recentre?: boolean; settle_s?: number; [k: string]: unknown }
   rules?: PlanRules

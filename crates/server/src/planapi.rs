@@ -189,6 +189,16 @@ pub async fn plan_check(State(st): State<AppState>, Path(id): Path<String>, Quer
     if let Some((gain, offset)) = unchecked {
         structural.extend(plandoc::check_camera_gain(&d.form, &gain, &offset));
     }
+    // an exposure the camera cannot take is refused, never shortened
+    if let Some(c) = st.engine.status.borrow().camera.as_ref() {
+        structural.extend(plandoc::check_exposure(&d.form, c));
+        // cooling switched off on a warm cooled camera: said, never changed
+        if d.form.start.cool.off && c.cooler.available && !c.cooler.on {
+            if let Some(temp) = c.cooler.temp_c.or(c.temperature_c) {
+                structural.push(plandoc::issue(false, None, "plan.check.cooling_off", &[("temp", format!("{temp:.0}"))]));
+            }
+        }
+    }
     let enabled = d.form.targets.iter().filter(|t| t.enabled).count();
     // what the run would take: without the mosaic panels that have their goal (ADR 0092)
     let panels_done = crate::progress::reached_panels(&st, &d.form).await;

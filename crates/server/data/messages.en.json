@@ -1250,5 +1250,13 @@
   "plan.check.short_window.moon_bright": "{target} gets {minutes} minutes before the bright Moon rises: {frames} of {total} frames.",
   "plan.check.short_window.moon_up": "{target} gets {minutes} minutes before the Moon rises: {frames} of {total} frames.",
   "plan.check.short_window.high": "{target} gets {minutes} minutes before it is too high: {frames} of {total} frames.",
-  "plan.check.short_window.horizon": "{target} gets {minutes} minutes before it goes behind the horizon: {frames} of {total} frames."
+  "plan.check.short_window.horizon": "{target} gets {minutes} minutes before it goes behind the horizon: {frames} of {total} frames.",
+  "plan.check.exposure_too_long": "{target} asks for {exposure} s frames, and this camera takes {limit} s at most.",
+  "plan.check.exposure_too_short": "{target} asks for {exposure} s frames, and this camera takes {limit} s at least.",
+  "plan.check.cooling_off": "The camera is at {temp} °C and this plan does not cool it: the frames will be noisier.",
+  "run.done_skipped_low": "The run is done: {done} of {targets} targets have frames. {target} was skipped with no frames: it did not get above its lowest altitude.",
+  "run.done_skipped_moon": "The run is done: {done} of {targets} targets have frames. {target} was skipped with no frames: the Moon was too close.",
+  "run.done_skipped_window": "The run is done: {done} of {targets} targets have frames. {target} was skipped with no frames: its time was over.",
+  "run.done_skipped_other": "The run is done: {done} of {targets} targets have frames. {target} was skipped with no frames: Logs says why.",
+  "run.done_skipped_many": "The run is done: {done} of {targets} targets have frames. No frames of: {names}. Logs says why."
 }

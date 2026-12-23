@@ -106,7 +106,7 @@ export function Night({ c }: { c: PanelCtx }) {
         ? <SequenceTree c={c} bare />
         : (
           <>
-            {step('start', t('seq.tree.start'), startLine(planDoc, check))}
+            {step('start', t('seq.tree.start'), startLine(planDoc, check, c.status))}
             {targets.length === 0 && <p className="hint-text" data-testid="seq-empty-targets">{t('seq.tree.no_targets')}</p>}
             <div className="night-targets" ref={list}>
               {/* from the form: the box's tree leaves out what is switched off, and it must stay here to be switched on again */}

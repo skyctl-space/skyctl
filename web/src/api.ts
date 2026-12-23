@@ -70,7 +70,7 @@ export interface PlanRunStatus {
   /** the box saw something go wrong: its code and how long it has lasted (absent when nothing is wrong) */
   unsafe?: { reason: 'engine_stalled' | 'mount_fault' | 'camera_stalled'; seconds?: number }
   /** the frames are taken with no guiding: the guide stars are lost or the guide camera dropped, since when (the box's clock) */
-  unguided?: { reason: 'lost' | 'waiting_camera'; since_unix: number; seconds: number }
+  unguided?: { reason: 'lost' | 'waiting_camera' | 'off'; since_unix: number; seconds: number }
   /** the last frames of a step show (almost) no stars (cloud, dew, a cap on, a lost target): said, never acted on; absent when the stars are back. `message` is the box's sentence in its key */
   hfr_rise?: { frames: number; hfr_px: number; best_px: number; rise_pct: number; message: string; message_key: string; message_params: Record<string, string> }
   no_stars?: { frames: number; earlier_stars: number; message: string; message_key: string; message_params: Record<string, string> }

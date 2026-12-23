@@ -485,9 +485,11 @@ pub fn dry_run(f: &Facts) -> Dry {
                 None => d.issues.push(issue(true, Some(tid), "plan.check.no_solver_no_focal", &[("target", name.clone())])),
             }
         }
-        let up = object_windows(tgt, site, &[Interval { start: dark_start, end: plan_end }], min_alt);
+        // "when above N degrees" starts no lower than N (the run does the same)
+        let start_alt = t.start_altitude_deg().unwrap_or(0.0).max(min_alt);
+        let up = object_windows(tgt, site, &[Interval { start: dark_start, end: plan_end }], start_alt);
         if up.is_empty() {
-            d.issues.push(issue(true, Some(tid), "plan.check.never_up", &[("target", name.clone()), ("alt", fmt_num(min_alt)), ("date", date_text(f.night.evening))]));
+            d.issues.push(issue(true, Some(tid), "plan.check.never_up", &[("target", name.clone()), ("alt", fmt_num(start_alt)), ("date", date_text(f.night.evening))]));
         }
         let rules = Rules { moon_min_sep_deg: t.constraints.moon_min_sep_deg, moon_max_illumination_pct: t.constraints.moon_max_illumination_pct, moon_down_only: t.constraints.moon_down_only == Some(true), max_alt_deg: t.constraints.max_alt_deg };
         if !up.is_empty() && crate::limits::clear_windows(f.horizon, rules.max_alt_deg, tgt, site, up).is_empty() {
@@ -550,7 +552,7 @@ pub fn dry_run(f: &Facts) -> Dry {
             v
         };
         let place_why = |x: f64| crate::limits::place_closed(&rules, f.horizon, tgt, site, x);
-        let alt_ok = |x: f64| alt(x) >= min_alt;
+        let alt_ok = |x: f64| alt(x) >= start_alt;
         let find = |from: f64| -> Result<f64, (&'static str, f64)> {
             if wend <= from {
                 return Err(("window", from));
@@ -606,15 +608,15 @@ pub fn dry_run(f: &Facts) -> Dry {
                     "horizon" => "plan.dry.skipped_horizon",
                     _ => "plan.dry.skipped_window",
                 };
-                line(&mut d, cand.min(plan_end), "skipped", Some(tid), key, &[("n", number.to_string()), ("target", name.clone()), ("alt", fmt_num(min_alt))], false);
+                line(&mut d, cand.min(plan_end), "skipped", Some(tid), key, &[("n", number.to_string()), ("target", name.clone()), ("alt", fmt_num(start_alt))], false);
                 d.targets.push(TargetRun { id: t.id.clone(), number, status: "skipped", start: None, end: None, reason: Some(why), frames_done: 0, frames_total: total });
                 totals.skipped += 1;
                 continue;
             }
         };
-        if not_before.is_some() || alt(cand) < min_alt {
-            if s > cand + GRID_S && not_before.map_or(true, |nb| s > nb + GRID_S) && alt(cand.max(not_before.unwrap_or(cand))) < min_alt {
-                d.issues.push(issue(false, Some(tid), "plan.check.waits_for_rise", &[("target", name.clone()), ("time", hm(s)), ("alt", fmt_num(min_alt))]));
+        if not_before.is_some() || alt(cand) < start_alt {
+            if s > cand + GRID_S && not_before.map_or(true, |nb| s > nb + GRID_S) && alt(cand.max(not_before.unwrap_or(cand))) < start_alt {
+                d.issues.push(issue(false, Some(tid), "plan.check.waits_for_rise", &[("target", name.clone()), ("time", hm(s)), ("alt", fmt_num(start_alt))]));
             }
         }
         let asked = cand.max(not_before.unwrap_or(cand));

@@ -2,6 +2,7 @@
 import { registerPanel, registerRunBar, registerToolbarSlot } from '../shell/registry'
 import { registerHelp } from '../shell/helpTopics'
 import type { PanelSpec, Placement } from '../shell/types'
+import { alerts } from './alerts'
 import { liveStack, liveView, runState } from './real'
 import { calibration, cameraExtras, cover, devices, optics } from './devices'
 import { EquipmentHeader, EquipmentInspector, InspectorBadge, inspectorActions, InspectorTitle } from './devices/Equipment'
@@ -130,7 +131,7 @@ export function registerDeepSkyPanels() {
   panel('saved_targets', 'plan', [{ workspace: 'plan', order: 60, defaultDock: { '*': 'hidden' } }], { kind: 'none', why: 'deepsky.phone_none' })
   panel('decision_log', 'logs', [{ workspace: 'sequence', order: 70, defaultDock: { '*': { region: 'right', collapsed: true }, tablet: 'hidden' } }], { kind: 'none', why: 'deepsky.phone_none' })
   panel('fleet', 'scopes', [{ workspace: 'fleet', order: 10, defaultDock: { '*': { region: 'main' } } }], { kind: 'screen', destination: 'scopes', readOnly: true })
-  panel('alerts', 'alerts', [{ workspace: 'fleet', order: 20, defaultDock: { '*': { region: 'right' } } }, { workspace: 'monitor', order: 85, defaultDock: { '*': 'hidden' } }], { kind: 'screen', destination: 'alerts', readOnly: true })
+  panel('alerts', 'alerts', [{ workspace: 'fleet', order: 20, defaultDock: { '*': { region: 'right' } } }, { workspace: 'monitor', order: 85, defaultDock: { '*': 'hidden' } }], { kind: 'screen', destination: 'alerts', readOnly: true }, alerts)
   // the run bar and the Check are not panels; the "?" finds them by where the person touched
   registerHelp({ id: 'runbar', title: 'help.title.runbar', key: 'help.panel.runbar', manual: SEQ, match: '[data-testid="runbar"]' })
   registerHelp({ id: 'check', title: 'help.title.check', key: 'help.panel.check', manual: SEQ, match: '.dry-chip, [data-testid="dry-run"]' })

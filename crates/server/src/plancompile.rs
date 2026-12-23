@@ -34,10 +34,13 @@ fn block_nodes(tid: &str, b: &Block, rounds: Option<u32>) -> Vec<Node> {
 fn target_node(t: &Target, flip_after_min: f64, on_error: &str, rules: &crate::plandoc::Rules) -> Node {
     let _ = flip_after_min;
     let mut kids = Vec::new();
-    match t.start.rule.as_str() {
-        "at_time" => kids.push(node(format!("{}.wait", t.id), "wait_until", json!({ "rule": "at_time", "at_local": t.start.at_local }))),
-        "when_up" => kids.push(node(format!("{}.wait", t.id), "wait_until", json!({ "rule": "when_up", "min_alt_deg": t.start.above_deg.or(t.constraints.min_alt_deg) }))),
-        _ => {}
+    // every target waits until it is above its lowest altitude, whatever its start rule (the dry run and the run do the same)
+    if t.start.rule == "at_time" {
+        kids.push(node(format!("{}.wait", t.id), "wait_until", json!({ "rule": "at_time", "at_local": t.start.at_local })));
+    }
+    if let Some(min) = t.start_altitude_deg() {
+        let id = if t.start.rule == "at_time" { "rise" } else { "wait" };
+        kids.push(node(format!("{}.{id}", t.id), "wait_until", json!({ "rule": "when_up", "min_alt_deg": min })));
     }
     let mut acquire = json!({ "object_id": t.object.id });
     for (k, v) in [("offset_east_arcmin", t.framing.offset_east_arcmin), ("offset_north_arcmin", t.framing.offset_north_arcmin)] {
@@ -292,7 +295,9 @@ pub(crate) mod tests {
         let fields = &compile(&off, "Tonight", 4).find(&format!("{}.acquire", off.targets[0].id)).unwrap().fields.clone();
         assert_eq!((fields["offset_east_arcmin"].as_f64(), fields.get("offset_north_arcmin")), (Some(12.5), None));
         assert_eq!(d.find(&format!("{}.wait", t1.id)).unwrap().fields["at_local"], "23:30");
-        assert!(d.find(&format!("{}.wait", t0.id)).is_none(), "asap has no wait");
+        let rise = d.find(&format!("{}.wait", t0.id)).expect("asap waits for the lowest altitude");
+        assert_eq!((rise.fields["rule"].as_str(), rise.fields["min_alt_deg"].as_f64()), (Some("when_up"), Some(30.0)));
+        assert_eq!(d.find(&format!("{}.rise", t1.id)).unwrap().fields["min_alt_deg"], 30.0, "a start time waits for both");
         assert_eq!(d.find(&t0.id).unwrap().fields["triggers"][0]["kind"], "dither");
         assert_eq!((d.revision, d.name.as_deref()), (4, Some("Tonight")));
         assert_eq!((d.triggers[0].kind.as_str(), d.start[0].id.as_str(), d.end.last().unwrap().kind.as_str()), ("meridian_flip", "start.unpark", "notify"));

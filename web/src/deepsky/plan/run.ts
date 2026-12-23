@@ -42,8 +42,18 @@ export function useRunSync(status: Status | null): void {
 export type Preauth = 'wait_for_me' | 'go_back_to_the_plan'
 
 /** Starts the run of a plan (the caller has asked the person, with the choice shown). The box's refusal comes back as an Error with its own text. */
-export function startPlanRun(planId: string, preauth: Preauth = 'wait_for_me', unpark = false): Promise<unknown> {
-  return api('POST', '/run', { plan_id: planId, preauth, ...(unpark ? { unpark: true } : {}) })
+export function startPlanRun(planId: string, preauth: Preauth = 'wait_for_me', unpark = false, cool = true): Promise<unknown> {
+  return api('POST', '/run', { plan_id: planId, preauth, ...(unpark ? { unpark: true } : {}), ...(cool ? {} : { cool: false }) })
+}
+
+/** What Start cools the camera to (the server's `cool_target`): the plan's temperature, else the camera's last target, else -10 °C; null when the plan says not to. */
+export function coolTarget(doc: PlanDoc, status: Status | null): number | null {
+  const plan = doc.form.start?.cool
+  if (plan?.off) return null
+  const cam = status?.camera?.cooler
+  if (!cam?.available) return plan?.target_c ?? null
+  const v = plan?.target_c ?? cam.target_c ?? -10
+  return Math.min(Math.max(v, cam.target_min_c ?? v), cam.target_max_c ?? v)
 }
 
 /** Stops the run wherever it is: the same stop as the night's. It never asks, it is never greyed. */
