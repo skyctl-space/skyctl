@@ -29,6 +29,8 @@ import { layerSettingKey } from '../sky/views'
 import { registerDeepSkyPanels } from './panels'
 import { startPlans } from './plan/api'
 import { useSingleExposures } from './singleExposures'
+import { activeRun } from './plan/run'
+import { runBarState } from './runbar/state'
 import { GLOVES_KEY, registerDeepSkySettings } from './settings'
 import './deepsky.css'
 
@@ -82,8 +84,11 @@ export function DeepSkyApp() {
     role: 'controller', link: { state: connected ? 'live' : 'lost' },
   }
   const openFiles = () => { closeSettings(); setFilesOpen(true) }
+  const fp = status?.filter_plan?.phase === 'running' && activeRun(status) ? status.filter_plan : null
+  const runLine = fp ? t('shell.run_frames', { state: t(`runbar.state_${runBarState(status, null)}`).toLocaleUpperCase(), done: String(fp.frames_done), total: String(fp.frames_total) }) : null
   return (
     <Shell
+      runLine={runLine}
       status={status} connected={connected} ctx={ctx} layout={layout} route={at} ws={ws}
       logo={theme === 'red' ? '/logo-mark-red.svg' : '/logo-mark.svg'}
       themeLabel={theme === 'day' ? t('app.switch_to_the_night_theme') : theme === 'night' ? t('app.switch_to_the_red_theme') : t('app.switch_to_the_daylight_theme')}

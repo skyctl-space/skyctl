@@ -7,6 +7,7 @@ import { Workspace } from './Workspace'
 import { PanelHelp, startTopic } from './PanelHelp'
 import { trackHelpTopic } from './helpTopics'
 import { Icon } from './icons'
+import { NightClock } from './NightClock'
 import { GearIcon } from '../boxsettings/icons'
 import { PHONE_DESTINATIONS, WORKSPACES, goTo, type Route } from './route'
 import type { LayoutApi } from './layout'
@@ -27,6 +28,8 @@ export interface ShellProps {
   statusBar: ReactNode
   overlays: ReactNode
   kit: ReactNode
+  /** The phone's second line under the rig name while a run is on ("Running · 85 of 120"); else camera · mount. */
+  runLine?: string | null
 }
 
 function Popover({ label, button, children, className = '' }: { label: string; button: ReactNode; children: ReactNode; className?: string }) {
@@ -49,27 +52,35 @@ export function Shell(p: ShellProps) {
   const [helpAt, setHelpAt] = useState<{ topic: string | null } | null>(null)
   useEffect(() => { trackHelpTopic() }, [])
   const place = route.at === 'fleet' ? 'fleet' : ws
-  const name = status?.box?.name || t('shell.this_box')
-  const locked = status?.access?.mode === 'password'
-  const role = locked ? t(`shell.role_${ctx.role}`) : null
   const theme = <button type="button" className="tb-btn" onClick={p.onTheme} aria-label={p.themeLabel}><Icon name="theme" /></button>
   const help = <button type="button" className="tb-btn" data-testid="panel-help-open" aria-haspopup="dialog" aria-expanded={!!helpAt} onClick={() => setHelpAt(helpAt ? null : { topic: startTopic(place, phone) })} aria-label={t('shell.help')}><Icon name="help" /></button>
 
+  // the rig is what is at the end of the cable: the optical setup in use, with the camera and the mount under it (status.rig)
+  const rig = status?.rig
+  const rigName = rig ? rig.setup || t('shell.rig_no_setup') : ''
+  const devices = rig ? [rig.camera, rig.mount].filter(Boolean).join(' · ') || t('shell.rig_no_devices') : ''
+  const under = phone && p.runLine ? p.runLine : devices
+  // a chip only when something is not normal: the link is down, or somebody else is looking
+  const watching = status?.access?.watching ?? 0
+  const chip = !connected
+    ? <span className="tb-chip bad" role="status" data-testid="ds-link"><Icon name="wifi" size={16} /><span>{t('shell.link_lost')}</span></span>
+    : !phone && watching > 0 ? <span className="tb-chip" data-testid="ds-watching"><Icon name="eye" size={16} /><span>{t('shell.watching', { count: watching })}</span></span> : null
+
   const topbar = (
     <header className="tb" data-slot="topbar">
-      <img className="mark" src={p.logo} alt={t('app.mark')} width="26" height="26" />
-      {!phone && <h1>Sky<span>Ctl</span></h1>}
-      {/* one scope: nothing is drawn that is not built (no All scopes page, no journal bell until they do something); the list keeps Add a scope */}
-      <Popover className="switcher" label={t('shell.scope', { name })} button={<span><b>{name}</b><small>{phone && role ? role : t('shell.kind_deepsky')}</small></span>}>
-        <button type="button" onClick={() => p.onSettings('boxes')}>{t('shell.add_scope')}</button>
-      </Popover>
-      <span className="tb-space" />
-      <span className={`tb-link ${connected ? 'ok' : 'bad'}`} data-testid="ds-link"><i aria-hidden="true" />{connected ? t('app.online') : t('app.reconnecting')}</span>
-      {!phone && role && <span className="tb-role">{role}</span>}
-      {!phone && theme}
-      {!phone && help}
-      <button type="button" className="tb-btn gearbtn" data-testid="settings-gear" onClick={() => p.onSettings()} aria-label={t('app.settings')} aria-haspopup="dialog"><GearIcon /></button>
-      {phone && <Popover label={t('shell.more_menu')} button={<span aria-hidden="true">⋯</span>}>{theme}{help}</Popover>}
+      <div className="tb-left">
+        <img className="mark" src={p.logo} alt={t('app.mark')} width="26" height="26" />
+        {!phone && <h1>Sky<span>Ctl</span></h1>}
+        <div className="tb-rig" data-testid="rig" data-tour="rig"><b title={rigName}>{rigName}</b><small title={under}>{under}</small></div>
+      </div>
+      <NightClock serverMs={status?.server_time_unix_ms} connected={connected} band={!phone} />
+      <div className="tb-right" data-chip={chip ? (connected ? 'quiet' : 'lost') : undefined}>
+        {chip}
+        {!phone && help}
+        {!phone && theme}
+        {phone && <Popover label={t('shell.more_menu')} button={<span aria-hidden="true">⋯</span>}>{theme}{help}</Popover>}
+        <button type="button" className="tb-btn gearbtn" data-testid="settings-gear" data-tour="settings-gear" onClick={() => p.onSettings()} aria-label={t('app.settings')} aria-haspopup="dialog"><GearIcon /></button>
+      </div>
     </header>
   )
 

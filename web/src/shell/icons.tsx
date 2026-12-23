@@ -5,6 +5,7 @@ const PATHS: Record<string, string> = {
   equipment: 'M9 3v5M15 3v5M6 8h12v4a6 6 0 0 1-12 0zM12 18v3', logs: 'M6 3h9l4 4v14H6zM9 11h7M9 15h7',
   glance: 'M3 3h8v8H3zM13 3h8v8h-8zM3 13h18v8H3z', live: 'M3 5h18v14H3zM12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6', run: 'M7 5l12 7-12 7z',
   alerts: 'M12 4l10 16H2zM12 10v4M12 17h.01', scopes: 'M3 3h8v8H3zM13 13h8v8h-8z', more: 'M4 7h16M4 12h16M4 17h16',
+  eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6', wifi: 'M3 9a14 14 0 0 1 18 0M6 12.5a9 9 0 0 1 12 0M9 16a4.5 4.5 0 0 1 6 0M12 19h.01',
   bell: 'M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4', theme: 'M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16M12 4v16', help: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17h.01',
 }
 export const Icon = ({ name, size = 22 }: { name: string; size?: number }) => (
