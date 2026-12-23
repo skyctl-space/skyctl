@@ -85,6 +85,8 @@ pub enum Command {
     SolverDownload { action: String },
     /// Arm or disarm powering the Pi off when a recording finishes by itself (never when it is stopped, and never with the cooler on).
     SetPowerOff { enabled: bool },
+    /// The end of a plan run that says so: power the box off after the countdown (the mount is already parked). Never with the cooler on.
+    PowerOffAfterRun,
     /// Arm or disarm switching the camera's cooler off when a recording finishes by itself.
     SetCoolerOffWhenDone { enabled: bool },
     /// Rehearse an eclipse on the simulated camera: `start` (mode `total` with a totality of `totality_s`, or `partial` with a maximum cover of

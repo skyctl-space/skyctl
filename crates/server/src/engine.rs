@@ -517,6 +517,7 @@ impl Engine {
             Command::SetEclipse { mode, trace } => self.cmd_set_eclipse(mode, trace),
             Command::EclipseRehearsal { action, mode, totality_s, depth_pct, speed } => self.cmd_eclipse_rehearsal(action, mode, totality_s, depth_pct, speed),
             Command::SetPowerOff { enabled } => self.cmd_set_power_off(enabled),
+            Command::PowerOffAfterRun => self.cmd_power_off_after_run(),
             Command::SetCoolerOffWhenDone { enabled } => self.cmd_set_cooler_off_when_done(enabled),
             Command::EclipseNext { days } => self.cmd_eclipse_next(days),
             Command::AutofocusStop => self.cmd_autofocus_stop(),

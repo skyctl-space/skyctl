@@ -550,6 +550,21 @@ impl Engine {
         self.save_startup();
         Ok(json!({}))
     }
+    pub(super) fn cmd_power_off_after_run(&mut self) -> Reply {
+        if !power_off_available() {
+            return Err(crate::msg::keyed("error.powering_the_pi_off_needs_the", &[]));
+        }
+        if self.out.status.camera.as_ref().is_some_and(|c| c.cooler.available && c.cooler.on) {
+            return Err(crate::msg::keyed("error.power_off_cooler_on", &[]));
+        }
+        let now = self.now();
+        // the mount is where the run left it: only the stacking and the files are waited for, then the countdown (cancel: the power button)
+        self.power.off = Some(PowerOff { armed_at: now, phase: PowerOffPhase::WaitingStacker, since: now, countdown_until: None });
+        self.event("power_off_armed", json!({ "by": "plan" }));
+        self.step_power_off();
+        self.publish();
+        Ok(json!({}))
+    }
     pub(super) fn cmd_set_power_off(&mut self, enabled: bool) -> Reply {
         if enabled {
             if !power_off_available() {
