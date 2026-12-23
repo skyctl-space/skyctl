@@ -31,6 +31,8 @@ test.beforeEach(async ({ page }) => {
   await resetSimulators(page)
   await page.request.put('/api/box', { data: { mode: 'deepsky' } })
   overlay.on = false; overlay.nocam = false; overlay.state = undefined
+  // the page above loaded the solar screen and switches by itself some time later: each test loads its own, with its routes already in place
+  await page.goto('about:blank')
 })
 test.afterEach(async ({ page }) => { overlay.on = false; await page.request.put('/api/box', { data: { mode: 'solar' } }) })
 

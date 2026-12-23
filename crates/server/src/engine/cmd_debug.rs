@@ -65,6 +65,15 @@ impl Engine {
         crate::platesolve::set_sim_scale(scale);
         Ok(json!({}))
     }
+    pub(super) fn cmd_sim_reset(&mut self) -> Reply {
+        if !self.simulated_camera() && self.cam.camera.is_open() { return Err(crate::msg::keyed("error.this_hook_is_for_the_simulated", &[])); }
+        self.forget_solve();
+        crate::platesolve::set_sim_delay_ms(0);
+        crate::platesolve::set_sim_scale(None);
+        skyctl_mount::simulator::set_sim_polar(None);
+        self.publish();
+        Ok(json!({}))
+    }
     pub(super) fn cmd_ack_notices(&mut self, id: Option<u64>) -> Reply {
         for n in self.out.status.notices.iter_mut().filter(|n| id.map_or(true, |i| i == n.id)) {
             n.acked = true;

@@ -1,4 +1,5 @@
 import { expect, Page, Route, test } from '@playwright/test'
+import { openTab } from './map-tab'
 import { resetSimulators, stopCapture } from './reset'
 import { activePlan, cardFor, clearPlans, makeObject, planWithTargets } from './plan-target'
 
@@ -12,16 +13,14 @@ const rows = (page: Page) => panel(page, 'framing').getByTestId('plan-row')
 const NOW = 1_800_000_000
 /** Rows only select; the Inspector tab edits. Selects row `i` of the Plan tab and opens the Inspector on it. */
 async function inspect(page: Page, i: number) {
-  const sheet = page.getByTestId('ds-sheet')
-  if ((await sheet.count()) && (await sheet.getAttribute('data-h')) === 'peek') await page.getByTestId('ds-sheet-handle').click()
-  await page.getByTestId('ds-tab-plan').click()
+  await openTab(page, 'plan')
   await rows(page).nth(i).getByTestId('plan-pick').click()
-  await page.getByTestId('ds-tab-inspector').click()
+  await openTab(page, 'inspector')
   const insp = panel(page, 'framing').getByTestId('seq-inspector')
   await expect(insp).toBeVisible()
   return insp
 }
-const planTab = (page: Page) => page.getByTestId('ds-tab-plan').click()
+const planTab = (page: Page) => openTab(page, 'plan')
 /** Sets the target's not-before time in the Inspector (the rule At a time, then the time). */
 async function setStart(insp: ReturnType<Page['getByTestId']>, hhmm: string) {
   const rule = insp.getByTestId('ds-start-rule')
@@ -94,6 +93,8 @@ test.beforeEach(async ({ page }) => {
   await clearPlans(page)
   await page.request.put('/api/site', { data: { latitude: 40, longitude: -105 } })
   await page.request.put('/api/box', { data: { mode: 'deepsky' } })
+  // the page above loaded the solar screen and switches by itself some time later: each test loads its own, with its routes already in place
+  await page.goto('about:blank')
 })
 test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: 'ignoreErrors' })
@@ -188,7 +189,10 @@ test('a target card adds a target through the run (Add to plan)', async ({ page 
   await page.goto('/#/plan')
   await page.evaluate((id) => { location.hash = `#sky/${encodeURIComponent(id)}` }, extra)
   await expect(page.getByTestId('plan-add-to-plan')).toBeVisible()
+  // the stubbed box is still writing the plan when the call is recorded: the test ends only after its answer
+  const answered = page.waitForResponse(/\/api\/run\/run-1\/edit$/)
   await page.getByTestId('plan-add-to-plan').click()
+  await answered
   await expect.poll(() => calls.edits.length).toBe(1)
   const v = calls.edits[0].ops[0].value
   expect(v.slice(0, 3).map((x) => x.id)).toEqual(ids)

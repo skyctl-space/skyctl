@@ -9,6 +9,9 @@ import { openSettings } from './reset'
 const json = (route: Route, body: unknown, status = 200, headers: Record<string, string> = {}) =>
   route.fulfill({ status, headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) })
 
+// the theme is kept on the box, which the specs before this one share: these tests expect the night theme a new box has
+test.beforeEach(async ({ page }) => { expect((await page.request.put('/api/ui', { data: { key: 'ui.theme', value: 'night' } })).ok()).toBe(true) })
+
 interface Box { auth: 'open' | 'password'; me: null | { role: 'admin' | 'device'; kind: string; label: string } }
 async function fakeBox(page: Page, box: Box) {
   await page.route('**/api/hello', (r) => json(r, { box_id: 'b7k2x9', name: 'Garden scope', version: '0.0.0', api: 1, auth: box.auth }))

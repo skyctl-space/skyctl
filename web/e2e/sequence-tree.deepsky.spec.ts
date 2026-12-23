@@ -1,6 +1,6 @@
 import { expect, Page, test } from '@playwright/test'
 import { resetSimulators, stopCapture } from './reset'
-import { activePlan, clearPlans, planWithTargets } from './plan-target'
+import { again, activePlan, clearPlans, planWithTargets } from './plan-target'
 
 // The Sequence tree (ds.sequence_tree, docs/project/deep-sky/sequencer.md): the tree the box compiled from the plan, read only, in the side panel's stack. The run is
 // stubbed the way plan-run-edit does it (the status says which target is in hand); the page reads, it sends nothing.
@@ -48,7 +48,7 @@ async function setup(page: Page) {
     x.blocks = [{ enabled: true, filter: 'L', exposure_s: 120, count: 20, gain: null }, { enabled: true, filter: 'Ha', exposure_s: 300, count: 10, gain: 100 }]
     if (i === 0) x.dither = { every_frames: 3, arcsec: 5, settle_s: 5 }
   })
-  const r = await page.request.put(`/api/plans/${plan}`, { data: { name: cur.name, form: cur.form }, headers: { 'If-Match': `"${cur.rev}"` } })
+  const r = await again(() => page.request.put(`/api/plans/${plan}`, { data: { name: cur.name, form: cur.form }, headers: { 'If-Match': `"${cur.rev}"` } }))
   expect(r.status()).toBe(200)
   const ids = (await activePlan(page)).form.targets.map((x: { id: string }) => x.id) as string[]
   return { plan, ids }

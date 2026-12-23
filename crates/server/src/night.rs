@@ -310,6 +310,16 @@ impl Night {
     fn running(&self) -> bool {
         self.plan_status().is_some_and(|p| p.phase == "running")
     }
+    /// Test hook (`/api/debug/sim-reset`): forgets what finished runs left in the status (the browser tests share one server). What still runs stays.
+    pub(crate) fn forget_results(&self) {
+        fn drop_unless<T>(m: &Mutex<Option<T>>, running: impl Fn(&T) -> bool) {
+            let mut g = m.lock().unwrap_or_else(|e| e.into_inner());
+            if !g.as_ref().is_some_and(running) { *g = None; }
+        }
+        drop_unless(&self.focus, |f| f.phase == "running");
+        drop_unless(&self.recentre, |r| r.phase == "running");
+        drop_unless(&self.plan, |p| p.phase == "running");
+    }
 }
 
 /// Puts what the runners say into a status (the HTTP side's, like the access state).

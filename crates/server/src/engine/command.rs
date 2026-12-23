@@ -75,6 +75,8 @@ pub enum Command {
     SimSolveScale { scale: Option<f64> },
     /// For tests: how many seconds the simulated solve takes (so Cancel can be pressed while it runs); 0 answers at once.
     SimSolveDelay { seconds: f64 },
+    /// Test hook: forgets the last plate solve and puts the simulated solver back (the browser tests share one server).
+    SimReset,
     /// After a solve: tell the mount where the picture points (and with `goto`, then Go to that target: `moon`, `sun`, a planet).
     SolveSync { goto: Option<String>, allow_unsynced_clock: bool },
     /// The longest focal length and the storage limit for plate solving's index files.

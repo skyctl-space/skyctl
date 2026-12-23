@@ -842,6 +842,8 @@ impl Engine {
         let Some(site) = self.polar_site() else { return };
         let Some(run) = self.polar.run.as_mut() else { return };
         run.sub = Sub::LiveWait(now + Duration::from_millis(200));
+        // a picture that was on its way when the person pressed Pause does not move the number they paused to read
+        if run.updates == Updates::Paused { return }
         let (Some(m), Some(live)) = (run.measurement.as_ref(), run.live.as_mut()) else { return };
         let Some((ra, dec, _)) = fix else { live.skipped += 1; return };
         let at = crate::polar::mid_exposure_unix(start_unix, exposure_s);

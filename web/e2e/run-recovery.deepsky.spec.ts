@@ -57,6 +57,8 @@ test.beforeEach(async ({ page }) => {
   await clearPlans(page)
   await page.request.put('/api/site', { data: { latitude: 40, longitude: -105 } })
   await page.request.put('/api/box', { data: { mode: 'deepsky' } })
+  // the page above loaded the solar screen and switches by itself some time later: each test loads its own, with its routes already in place
+  await page.goto('about:blank')
 })
 test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: 'ignoreErrors' })

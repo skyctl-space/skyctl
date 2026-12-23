@@ -4,7 +4,7 @@ import { expect, Page } from '@playwright/test'
 // The simulators have no sky pack, so an object here is one of the person's own (`user:`), which the server resolves like a catalogue one.
 
 /** The box keeps 10 plan and object writes a second: a setup that writes fast asks again after a second, as the page does. */
-async function again<T extends { status(): number }>(f: () => Promise<T>): Promise<T> {
+export async function again<T extends { status(): number }>(f: () => Promise<T>): Promise<T> {
   let r = await f()
   for (let i = 0; i < 3 && r.status() === 429; i++) { await new Promise((ok) => setTimeout(ok, 1100)); r = await f() }
   return r
@@ -13,6 +13,7 @@ async function again<T extends { status(): number }>(f: () => Promise<T>): Promi
 /** Every plan of the box removed, and none active: the starting state of a test. */
 export async function clearPlans(page: Page) {
   const list = await (await page.request.get('/api/plans')).json()
+  if (!(list.plans ?? []).length && !list.active) return // no write: the box keeps only 10 a second, and the test's own setup needs them
   for (const p of list.plans ?? []) {
     const cur = await page.request.get(`/api/plans/${p.id}`)
     const rev = (await cur.json()).rev

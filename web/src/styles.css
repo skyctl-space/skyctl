@@ -135,7 +135,8 @@ h3, .subhead { font-size: .8rem; text-transform: uppercase; letter-spacing: .06e
 .sec-head h2, .sec > h2 { font-size: 1.15rem; margin: 0 0 .75rem; }
 
 /* switch */
-.switch { display: flex; align-items: center; gap: .75rem; min-height: var(--tap); padding: .35rem 0; cursor: pointer; }
+/* relative: the invisible input stays on its own row, else focusing it scrolls some outer box to where it was left (the deep-sky column went blank) */
+.switch { position: relative; display: flex; align-items: center; gap: .75rem; min-height: var(--tap); padding: .35rem 0; cursor: pointer; }
 .switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .sw-text { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .sw-label { font-weight: 650; }

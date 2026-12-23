@@ -1,5 +1,5 @@
 import { expect, Page, test } from '@playwright/test'
-import { activePlan, clearPlans, planWithTarget } from './plan-target'
+import { again, activePlan, clearPlans, planWithTarget } from './plan-target'
 import { stillOnMonitor } from './still'
 import { resetSimulators, stopCapture } from './reset'
 
@@ -50,7 +50,7 @@ async function oneBlock(page: Page) {
   await planWithTarget(page, 'M 31') // the plan's target, chosen with Use as target: what was looked at last is not read
   const cur = await activePlan(page)
   cur.form.targets[0].blocks = [{ enabled: true, filter: null, exposure_s: 1, count: 1, gain: null }]
-  expect((await page.request.put(`/api/plans/${cur.id}`, { data: { name: cur.name, form: cur.form }, headers: { 'If-Match': `"${cur.rev}"` } })).status()).toBe(200)
+  expect((await again(() => page.request.put(`/api/plans/${cur.id}`, { data: { name: cur.name, form: cur.form }, headers: { 'If-Match': `"${cur.rev}"` } }))).status()).toBe(200)
   await page.goto('/')
 }
 /** The small i beside a glossary word opens its one sentence. */
@@ -108,6 +108,8 @@ test('the dither says what it needs, the flip is explained, and the plan keeps t
   await expect(form.getByText('Only on the deep-sky profile')).toBeVisible()
   await page.request.put('/api/profile', { data: { id: 'other' } })
   await expect(dither).toBeEnabled({ timeout: 30_000 })
+  // the switch's invisible input lies on its own row: left outside it, a click or the focus lands somewhere else and the column scrolls away
+  expect(await dither.evaluate((e: HTMLInputElement) => e.offsetParent === e.closest('label'))).toBe(true)
   await dither.click()
   await expect.poll(async () => (await activePlan(page)).form.targets[0].dither).toEqual({ every_frames: 1, arcsec: 10, settle_s: 5 })
   // the flip is a step of All night

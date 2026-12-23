@@ -135,19 +135,21 @@ test('nights that are over are not offered, and a night of a plan that a run hol
 })
 
 test('no place and a failed read are said, and Read again asks once more', async ({ page }) => {
-  let n = 0
+  // what the box answers is the test's to say, not the count of reads (the page may read once more at any time)
+  let answer: 'no_site' | 'refused' | 'real' = 'no_site'
   await page.route(/\/api\/sky\/month/, async (route) => {
-    n++
-    if (n === 1) return json(route, 200, { site: null, reason_key: 'error.sky.no_site', nights: [], targets: [] })
-    if (n === 2) return json(route, 503, { error: 'a recording is running: this is worked out when it ends', key: 'error.sky.waits_for_recording', params: {} })
+    if (answer === 'no_site') return json(route, 200, { site: null, reason_key: 'error.sky.no_site', nights: [], targets: [] })
+    if (answer === 'refused') return json(route, 503, { error: 'a recording is running: this is worked out when it ends', key: 'error.sky.waits_for_recording', params: {} })
     return route.continue()
   })
   await open(page)
   await expect(pop(page).getByTestId('mo-no-site')).toContainText('Set the box\'s place')
   await expect(pop(page).getByTestId('mo-next')).toBeDisabled()
   await page.keyboard.press('Escape')
+  answer = 'refused'
   await page.getByTestId('plan-night').click()
   await expect(pop(page).getByTestId('mo-failed')).toContainText('a recording is running')
+  answer = 'real'
   await pop(page).getByTestId('mo-again').click()
   await expect(days(page).first()).toBeVisible({ timeout: READ })
 })

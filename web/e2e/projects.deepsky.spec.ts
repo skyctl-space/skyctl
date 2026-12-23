@@ -1,6 +1,6 @@
 import { expect, Page, test } from '@playwright/test'
 import { resetSimulators, stopCapture } from './reset'
-import { activePlan, clearPlans, planWithTargets } from './plan-target'
+import { again, activePlan, clearPlans, planWithTargets } from './plan-target'
 
 // Projects (ds.projects, L8a): the plan's targets over the coming nights: the goal of each, its three best nights among the next thirty, and one suggested night for
 // the whole plan that *Use this night* writes as the plan's night. The box's own `GET /api/sky/month` answers it, so it runs for real on the simulators with a
@@ -55,7 +55,7 @@ test('each target has its goal and its best nights, one night is suggested for t
   for (const x of body.form.targets) x.blocks = [{ id: '', enabled: true, filter: 'L', exposure_s: 120, count: 20 }]
   // a night that is none of the next thirty, so the suggestion is not the plan's night already
   body.night = '2099-01-01'
-  expect((await page.request.put(`/api/plans/${plan}`, { data: body, headers: { 'If-Match': `"${rev}"` } })).status()).toBe(200)
+  expect((await again(() => page.request.put(`/api/plans/${plan}`, { data: body, headers: { 'If-Match': `"${rev}"` } }))).status()).toBe(200)
   const p = await open(page)
   await expect(p.getByTestId('pj-target')).toHaveCount(2, { timeout: READ })
   await expect(p.getByTestId('pj-goal').first()).toHaveText('0 h 40 min planned')
@@ -84,21 +84,22 @@ test('a plan with no target that is on says so; a read that fails says so and Re
   const doc = await (await page.request.get(`/api/plans/${plan}`)).json()
   const { rev, ...body } = doc
   body.form.targets[0].enabled = false
-  expect((await page.request.put(`/api/plans/${plan}`, { data: body, headers: { 'If-Match': `"${rev}"` } })).status()).toBe(200)
+  expect((await again(() => page.request.put(`/api/plans/${plan}`, { data: body, headers: { 'If-Match': `"${rev}"` } }))).status()).toBe(200)
   const p = await open(page)
   await expect(p.getByTestId('pj-no-targets')).toBeVisible()
   body.form.targets[0].enabled = true
   const now = await (await page.request.get(`/api/plans/${plan}`)).json()
-  expect((await page.request.put(`/api/plans/${plan}`, { data: { ...body, rev: undefined }, headers: { 'If-Match': `"${now.rev}"` } })).status()).toBe(200)
-  let n = 0
+  expect((await again(() => page.request.put(`/api/plans/${plan}`, { data: { ...body, rev: undefined }, headers: { 'If-Match': `"${now.rev}"` } }))).status()).toBe(200)
+  // refused until the test says so: the page from before the reload reads too, and a count of reads would be its to use up
+  let refuse = true
   await page.route(/\/api\/sky\/month/, async (route) => {
-    n++
-    if (n === 1) return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'a recording is running: this is worked out when it ends', key: 'error.sky.waits_for_recording', params: {} }) })
+    if (refuse) return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'a recording is running: this is worked out when it ends', key: 'error.sky.waits_for_recording', params: {} }) })
     return route.continue()
   })
   await page.reload()
   await openProjects(page)
   await expect(panel(page).getByTestId('pj-failed')).toContainText('a recording is running', { timeout: READ })
+  refuse = false
   await panel(page).getByTestId('pj-again').click()
   await expect(panel(page).getByTestId('pj-target')).toHaveCount(1, { timeout: READ })
 })

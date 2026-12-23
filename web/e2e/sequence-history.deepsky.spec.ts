@@ -1,6 +1,6 @@
 import { expect, Page, test } from '@playwright/test'
 import { resetSimulators, stopCapture } from './reset'
-import { activePlan, clearPlans, planWithTargets } from './plan-target'
+import { again, activePlan, clearPlans, planWithTargets } from './plan-target'
 
 // The Sequence toolbar (docs/project/deep-sky/shell.md): Save says the plan is already saved, Undo and Redo put back the changes made from this page, each greyed with its reason.
 const panel = (page: Page, id: string) => page.locator(`[data-panel="ds.${id}"]`)
@@ -11,7 +11,7 @@ async function onePlan(page: Page) {
   const { plan } = await planWithTargets(page, ['Alpha Field'])
   const cur = await activePlan(page)
   cur.form.targets[0].blocks = [{ enabled: true, filter: 'L', exposure_s: 120, count: 20, gain: null }]
-  const r = await page.request.put(`/api/plans/${plan}`, { data: { name: cur.name, form: cur.form }, headers: { 'If-Match': `"${cur.rev}"` } })
+  const r = await again(() => page.request.put(`/api/plans/${plan}`, { data: { name: cur.name, form: cur.form }, headers: { 'If-Match': `"${cur.rev}"` } }))
   expect(r.status()).toBe(200)
 }
 
@@ -73,7 +73,7 @@ test('Save says the plan is saved; Undo puts back the page\'s change with the re
   // another device changes the plan: the page's history no longer applies, and the button says why
   const cur = await activePlan(page)
   cur.form.targets[0].note = 'from elsewhere'
-  const r = await page.request.put(`/api/plans/${cur.id}`, { data: { name: cur.name, form: cur.form }, headers: { 'If-Match': `"${cur.rev}"` } })
+  const r = await again(() => page.request.put(`/api/plans/${cur.id}`, { data: { name: cur.name, form: cur.form }, headers: { 'If-Match': `"${cur.rev}"` } }))
   expect(r.status()).toBe(200)
   await page.reload()
   await expect(bar(page).getByTestId('seq-undo')).toBeDisabled()
@@ -91,7 +91,7 @@ test('a change that was not the page\'s own (read again from the box) is never u
   // the box's plan moves on behind the page's back; the page reads it again (Plan's tab sets showPlans)
   const cur = await activePlan(page)
   cur.form.targets[0].note = 'elsewhere'
-  expect((await page.request.put(`/api/plans/${cur.id}`, { data: { name: cur.name, form: cur.form }, headers: { 'If-Match': `"${cur.rev}"` } })).status()).toBe(200)
+  expect((await again(() => page.request.put(`/api/plans/${cur.id}`, { data: { name: cur.name, form: cur.form }, headers: { 'If-Match': `"${cur.rev}"` } }))).status()).toBe(200)
   await page.goto('/#/plan')
   await page.goto('/#/sequence')
   await expect(bar(page).getByTestId('seq-undo')).toBeDisabled()

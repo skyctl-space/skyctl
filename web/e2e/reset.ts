@@ -1,4 +1,5 @@
 import { expect, Locator, Page } from '@playwright/test'
+import { clearPlans } from './plan-target'
 
 /**
  * One known starting state for every browser test. The tests share one server and one data folder, so a test that fails halfway must not
@@ -16,7 +17,11 @@ export async function resetSimulators(page: Page) {
   // a pad button still held when the last test's page closed has a lease that runs out a second later and says so in the status bar ("the page stopped
   // answering"): stopping the mount cancels the lease, so that notice cannot arrive in the middle of this test
   await post('/mount/stop')
+  for (const run of ['plan', 'autofocus', 'recentre']) await post(`/night/${run}/stop`) // a 409 says nothing was running
   await stopCapture(page)
+  // the box's mode and its plans (a plan holds the dither) as a new box has them: a deep-sky spec sets its mode after this
+  await put('/box', { mode: 'solar' })
+  await clearPlans(page)
   // a calibration, guiding or a tracker left running by an earlier (possibly failed) test disturbs every test after it
   await post('/guiding/stop'); await post('/tracking/stop')
   await post('/notices/ack') // a notice an earlier test left (a pad lease that expired after it ended) would take the status bar from every test after it
@@ -25,6 +30,8 @@ export async function resetSimulators(page: Page) {
   await post('/rotator/close') // the rail button of a rotator left connected by an earlier test would change the rail for every test after it
   await post('/camera/close'); await post('/mount/disconnect')
   await post('/camera/open', { driver: 'simulator', id: 'sim0' })
+  // the last plate solve and the finished autofocus, centring and filter plan stay on the box: an earlier spec's would be on this test's screen
+  expect((await post('/debug/sim-reset')).ok()).toBe(true)
   await post('/mount/connect', { driver: 'simulator' })
   await put('/profile', { id: 'sun_ha' })
   await put('/coronagraph', { enabled: false, scale: 1.03 }) // left on, the next test's first tap on Prominence switches it OFF
@@ -35,6 +42,7 @@ export async function resetSimulators(page: Page) {
   // be this test's starting state: the status-bar tests look for their own message and for "Ready"
   await put('/capture/after-burst', { mode: 'video' })
   // what the Darks and flats line remembers (what fitted before) would show a "no longer fits" message after the next test changes a setting
+  await put('/ui', { key: 'ui.theme', value: 'night' }) // kept on the box: a day theme left behind changes what a page shows (a QR code at once, not behind a button)
   await put('/ui', { key: 'calibration.ready', value: {} })
   // and the plan a test made with Choose or Skip (kept per camera and profile on the box): back to the profile's default
   for (const kind of ['dark', 'flat', 'flat_dark']) await put('/calibration/plan', { kind, choice: 'default' })

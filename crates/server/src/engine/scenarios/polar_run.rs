@@ -30,6 +30,7 @@ fn live_total(s: &Scn) -> f64 { polar(s).and_then(|p| p["live"]["error"]["total_
 async fn ready(name: &'static str, ha_deg: f64, dec: f64, alt: f64, az: f64, noise: f64) -> (Scn, std::sync::MutexGuard<'static, ()>, f64) {
     let g = crate::eclipse_tests::SOLVE_TESTS.lock().unwrap_or_else(|e| e.into_inner());
     crate::polar::set_sim_fail_solves(0);
+    crate::platesolve::set_sim_delay_ms(0); // a test that failed may have left its delay
     let s = Scn::start(name).await;
     let lon = lon_for(23.0);
     s.ok(Command::SetSite { latitude: LAT, longitude: lon }).await;
@@ -105,14 +106,21 @@ async fn a_whole_run_finds_the_injected_error_and_the_live_loop_follows_the_scre
     let t1 = live_n(&s);
     s.ok(Command::PolarUpdates { on: true }).await;
     s.until(30.0, "updates again", |st| st.polar.as_ref().is_some_and(|p| p["live"]["updates"] == "on" && p["live"]["at_unix"].as_f64().unwrap() > t1)).await;
+    // pressed while a picture is being solved (made to take a second), which is how a loaded machine meets it
+    s.ok(Command::SimSolveDelay { seconds: 1.0 }).await;
+    let solving = |st: &Status| st.solve.as_ref().is_some_and(|v| v.phase == "solving");
+    // one solve may already be running at its old speed: let it end, the next one is slow
+    s.until(30.0, "a solve ends", |st| !solving(st)).await;
+    s.until(30.0, "a slow solve runs", |st| solving(st)).await;
     s.ok(Command::PolarUpdates { on: false }).await;
     assert_eq!(polar(&s).unwrap()["live"]["updates"], "paused");
     assert!(polar(&s).unwrap()["overlay"]["paused"]["key"] == "polar.overlay.paused");
-    // paused: no new picture is asked for
+    // paused: the picture on its way does not move the number, and no new one is asked for
     let (n0, t2) = (events(&s, a, "plate_solve").len(), live_n(&s));
+    s.until(30.0, "the solve on its way ends", |st| !solving(st)).await;
     tokio::time::sleep(std::time::Duration::from_millis(800)).await;
-    s.until(5.0, "the solves are quiet", |_| true).await;
     assert_eq!(live_n(&s), t2);
+    s.ok(Command::SimSolveDelay { seconds: 0.0 }).await;
     assert!(events(&s, a, "plate_solve").len() <= n0 + 1);
     s.ok(Command::PolarUpdates { on: true }).await;
     // three new pictures, back along the arc the other way (ground just covered, so the rule about the meridian is not asked again)
