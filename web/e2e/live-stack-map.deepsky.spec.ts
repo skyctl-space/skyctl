@@ -81,7 +81,7 @@ for (const [label, w, h] of [['desktop', 1280, 800], ['iPad', 1024, 768]] as con
   // the Live view: the stack with the target and the frame length as chips
   await card(page).getByTestId('ds-ls-map-open').click()
   await expect(page.getByTestId('ds-stack-picture')).toBeVisible({ timeout: 60_000 })
-  await showPanel(page, 'live_stack', 'run_state') // the Live stack card is not in the default Monitor column (K3); the menu brings it
+  await showPanel(page, 'live_stack', 'guiding') // the Live stack card is not in the default Monitor column (K3); the menu brings it
   const chips = page.getByTestId('ds-stack-chips')
   await expect(chips.locator('[data-chip=target]')).toHaveText('Test Field')
   await expect(chips.locator('[data-chip=frame]')).toContainText('2 s')
