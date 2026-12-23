@@ -703,19 +703,19 @@ def p13():
 # ---- 01 the settings map (board)
 MAP = [
   ('Every night (the simple view)', [
-    ('Targets of the night, their order', 'Plan &gt; Plan tab (rows, drag, menu); add with <i>Add to the night</i> on the Target tab', 'l1', 'built'),
+    ('Targets of the night, their order', 'Night (drag or the row menu); add with <i>Add to the night</i> on Targets', 'l1', 'built'),
     ('Filters of a target (preset)', 'Inspector &gt; target &gt; Preset', 'l1', 'built (buttons; becomes a select)'),
     ('Seconds, Frames, Gain per filter', 'Inspector &gt; target &gt; the selected filter&#39;s box', 'l1', 'built (table)'),
     ('Goal across nights (h) per filter', 'Inspector &gt; target &gt; the selected filter&#39;s box', 'l1', 'held branch (fold): move'),
     ('Start of a target: as soon as possible, at a time, or when above N&deg;', 'Inspector &gt; target', 'l1', 'to build'),
     ('End of a target (when done, next start, time, altitude)', 'Inspector &gt; target', 'l1', 'built'),
-    ('Plan picker, night picker', 'Plan and Sequence toolbars', 'l1', 'built')]),
+    ('Plan picker, night picker', 'Targets and Night toolbars', 'l1', 'built')]),
   ('Sometimes (Advanced of the target)', [
     ('Lowest altitude', 'Inspector &gt; target &gt; Advanced', 'l2', 'built'),
     ('Moon at least (&deg;)', 'Inspector &gt; target &gt; Advanced', 'l2', 'built; enforced while running: to build'),
     ('Moon at most lit (%)', 'Inspector &gt; target &gt; Advanced', 'l2', 'to build'),
     ('Centre on the target after the Go to', 'Inspector &gt; target &gt; Advanced', 'l2', 'built'),
-    ('Sky angle (rotator)', 'Inspector &gt; target &gt; Advanced', 'l2', 'built (the Frame tab&#39;s framing writes this same field; the copy on Plan&#39;s Target card goes)'),
+    ('Sky angle (rotator)', 'Inspector &gt; target &gt; Advanced', 'l2', 'built (Frame writes this same field)'),
     ('Autofocus at the start of this target', 'Inspector &gt; target &gt; Advanced', 'l2', 'built'),
     ('Filters in turn or one after another; Rounds', 'Inspector &gt; target &gt; Advanced', 'l2', 'built (simple view today: move)'),
     ('Offset, Bin of a filter', 'Inspector &gt; target &gt; Advanced (of the selected filter)', 'l2', 'stored, not applied: to build'),

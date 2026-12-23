@@ -122,12 +122,12 @@ F1 S, F2 M · M1 S, M2 S, M3 M, M4 M, M5 M, M6 M · T1 M · L1 M, L2 M, L3 S · 
 
 ## The sequencer screens (2026-12-23)
 
-Approved by the owner on 2026-12-23 ("Approved, build it"): [../sequencer/](../sequencer/index.html), with the settings-to-place map and the owner's answers in its [README](../sequencer/README.md). The engine and server work comes first, in its own pull request; then **one** web pull request builds every screen:
+Approved by the owner on 2026-12-23 ("Approved, build it"): [../sequencer/](../sequencer/index.html), with the settings-to-place map and the owner's answers in its [README](../sequencer/README.md). The engine and server work comes first, in its own pull request; then **one** web pull request builds every screen, together with the three planning screens of [../planning/](../planning/README.md) (Targets / Frame / Night, approved the same day):
 
 | Part | Pages | Size |
 |---|---|---|
-| Plan Inspector: filter rows and one editor box, goal hours, the target's Start choice | `02` | M |
-| Plan order | `03` | S |
+| Targets (list and sky, object card) and Frame (sensor rectangle, centre offset) | `planning/02` to `05` | L |
+| Night's target Inspector: filter rows and one editor box, goal hours, the target's Start choice; order by drag (pages `02` and `03` are superseded: nothing of them lives in a map's rail) | `planning/06`, `04` | M |
 | Night document, target Advanced, All night step | `04`, `05`, `06` | M |
 | Start (Begin) and End with panel flats, sky flats at the zenith and switching the box off; waits on the night strip | `07` | M |
 | Focus offsets in Equipment > Focuser | `08` | M |
