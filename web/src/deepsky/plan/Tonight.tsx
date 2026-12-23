@@ -111,7 +111,7 @@ function Axis({ n, check, doc, a, b, now }: { n: Night; check: CheckDoc | null; 
  * dotted amber mark, the Moon as a thin line, a white line for now, the autofocus runs as ticks, and the hours at the ends and at midnight. Used by the Monitor's
  * Tonight card, the Plan tab and the Night.
  */
-export function NightStrip({ n, check, doc, now }: { n: Night; check: CheckDoc | null; doc: PlanDoc | null; now: number }) {
+export function NightStrip({ n, check, doc, now, names }: { n: Night; check: CheckDoc | null; doc: PlanDoc | null; now: number; /** the bars name their target (the Monitor's card); the Plan's short strip has the numbers only */ names?: boolean }) {
   const [sel] = useSelection('plan')
   const [a, b] = axisOf(n)
   const x = (s: number) => pct(s, a, b)
@@ -131,7 +131,7 @@ export function NightStrip({ n, check, doc, now }: { n: Night; check: CheckDoc |
         {placed.map((c) => (
           <button key={c.id} type="button" className="tn-bar" data-colour={targetColour(c.number)} data-target={c.id} aria-current={sel !== null && object(c.id)?.id === sel ? 'true' : undefined}
             aria-label={t('plan.tonight.bar', { n: String(c.number), target: object(c.id)?.name ?? '', start: serverTime(c.start!.t_local), end: serverTime(c.end!.t_local) })}
-            style={{ left: x(c.start!.t), width: width(c.start!.t, c.end!.t) }} onClick={() => pick(c.id)}>{c.number} {object(c.id)?.name ?? ''}</button>
+            style={{ left: x(c.start!.t), width: width(c.start!.t, c.end!.t) }} onClick={() => pick(c.id)}>{names ? `${c.number} ${object(c.id)?.name ?? ''}` : c.number}</button>
         ))}
       </div>
       {lines.filter((l) => l.kind === 'autofocus').map((l, i) => <span key={i} className="tn-af" data-testid="tn-af" style={{ left: x(l.t) }} />)}

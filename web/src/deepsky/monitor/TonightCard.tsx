@@ -31,7 +31,7 @@ function Body({ c }: { c: PanelCtx }) {
   const dark = n.dark[0]
   return (
     <div className="mon-tonight" data-testid="mon-tonight">
-      <NightStrip n={n} check={check} doc={doc} now={now} />
+      <NightStrip n={n} check={check} doc={doc} now={now} names />
       <dl className="mon-kv">
         {run
           ? soon.length > 0 && <><dt>{t('deepsky.mon.next')}</dt><dd data-testid="mon-next">{soon.join(' · ')}</dd></>
