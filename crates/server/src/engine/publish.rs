@@ -111,6 +111,7 @@ impl Engine {
         self.out.status.guiding.held = self.guide.hold.is_some();
         self.out.status.guiding.dead_reckoning = self.guide.dead.is_some();
         self.out.status.guiding.calibration_from = if self.guide.calibration.is_some() { self.guide.cal_restored_from.clone() } else { None };
+        self.out.status.guiding.calibration_unchecked = self.guide.calibration.is_some() && self.guide.cal_check.is_some();
         self.out.status.guiding.calibration_refused = if self.guide.calibration.is_none() { self.guide.cal_refused_from.clone() } else { None };
         self.out.status.guiding.state = match self.guide.state {
             GuideState::Off => "off",

@@ -33,7 +33,13 @@ struct Pending {
     quality: Value,
     /// Another correction started after the picture had begun to settle from this one.
     overlapped: bool,
+    /// What the picture did on its own (px/s) in the quiet before this correction.
+    drift: Option<Vec2>,
 }
+
+/// The drift is read over at most this long before a correction, and only when at least `DRIFT_SPAN_MIN` of it was free of pulses.
+const DRIFT_LOOK_BACK: Duration = Duration::from_secs(20);
+const DRIFT_SPAN_MIN: Duration = Duration::from_secs(5);
 
 #[derive(Default)]
 pub struct Diag {
@@ -47,6 +53,8 @@ pub struct Diag {
     hist: VecDeque<(Instant, Vec2)>,
     pending: Option<Pending>,
     recent: VecDeque<Value>,
+    /// When the last pulse ends.
+    pulse_end: Option<Instant>,
     cal_t0: Option<Instant>,
     cal: Vec<[f64; 3]>,
 }
@@ -68,6 +76,20 @@ impl Diag {
         self.hist.iter().filter(|(t, _)| *t >= from && *t <= to).map(|(_, p)| *p).collect()
     }
 
+    /// The straight-line rate of the positions since the last pulse settled: what the picture does with no pulse.
+    fn quiet_drift(&self, now: Instant) -> Option<Vec2> {
+        let settled = self.pulse_end.map(|e| e + SETTLE_FROM);
+        let from = now.checked_sub(DRIFT_LOOK_BACK).unwrap_or(now).max(settled.unwrap_or_else(|| now.checked_sub(DRIFT_LOOK_BACK).unwrap_or(now)));
+        let pts: Vec<(f64, Vec2)> = self.hist.iter().filter(|(t, _)| *t >= from && *t <= now).map(|(t, p)| (t.duration_since(from).as_secs_f64(), *p)).collect();
+        let (first, last) = (pts.first()?, pts.last()?);
+        if pts.len() < 6 || last.0 - first.0 < DRIFT_SPAN_MIN.as_secs_f64() { return None; }
+        let n = pts.len() as f64;
+        let mt = pts.iter().map(|p| p.0).sum::<f64>() / n;
+        let var = pts.iter().map(|p| (p.0 - mt) * (p.0 - mt)).sum::<f64>();
+        let slope = |v: fn(&Vec2) -> f64| pts.iter().map(|p| (p.0 - mt) * v(&p.1)).sum::<f64>() / var;
+        (var > 0.0).then(|| Vec2::new(slope(|p| p.x), slope(|p| p.y)))
+    }
+
     /// A pulse was started: what it is expected to do to the picture, from the calibration. Returns the body of the `guide_correction` event.
     pub fn correction(&mut self, now: Instant, primary: f64, secondary: f64, dur: Duration, expected: Vec2, offset: Option<Vec2>, target: Vec2, quality: Value) -> Value {
         let pulse = json!({ "primary": primary, "secondary": secondary, "secs": dur.as_secs_f64(), "expected_px": [expected.x, expected.y] });
@@ -80,13 +102,15 @@ impl Diag {
                 self.early = Some(self.finish(p, to));
             }
         }
+        let drift = self.quiet_drift(now);
+        self.pulse_end = Some(now + dur);
         match self.pending.as_mut() {
             Some(p) if now.duration_since(p.end) < MERGE => {
                 p.end = now + dur;
                 p.expected = p.expected + expected;
                 p.pulses.push(pulse.clone());
             }
-            _ => self.pending = Some(Pending { start: now, end: now + dur, expected, pulses: vec![pulse.clone()], offset, target, quality: quality.clone(), overlapped: false }),
+            _ => self.pending = Some(Pending { start: now, end: now + dur, expected, pulses: vec![pulse.clone()], offset, target, quality: quality.clone(), overlapped: false, drift }),
         }
         json!({ "pulse": pulse, "offset_px": offset.map(|o| [o.x, o.y]), "target": [target.x, target.y], "quality": quality })
     }
@@ -131,7 +155,10 @@ impl Diag {
                 let (ml, el) = (m.len(), e.len());
                 let along = if el > 1e-9 { (m.x * e.x + m.y * e.y) / (el * el) } else { f64::NAN };
                 let angle = if el > 1e-9 && ml > 1e-9 { (m.x * e.y - m.y * e.x).atan2(m.x * e.x + m.y * e.y).to_degrees() } else { f64::NAN };
-                json!({ "measured_px": [m.x, m.y], "expected_px": [e.x, e.y], "gain_along": along, "angle_off_deg": angle,
+                // the middle of each window: the drift acted for the time between them
+                let mid = |from: Instant, to: Instant| { let t: Vec<f64> = self.hist.iter().filter(|(t, _)| *t >= from && *t <= to).map(|(t, _)| t.duration_since(b_from).as_secs_f64()).collect(); t.iter().sum::<f64>() / t.len().max(1) as f64 };
+                let less = p.drift.map(|d| m - d * (mid(p.end + SETTLE_FROM, after_to) - mid(b_from, p.start)));
+                json!({ "drift_px_s": p.drift.map(|d| [d.x, d.y]), "moved_less_drift_px": less.map(|l| [l.x, l.y]), "measured_px": [m.x, m.y], "expected_px": [e.x, e.y], "gain_along": along, "angle_off_deg": angle,
                     "before": [b.x, b.y], "after": [a.x, a.y], "n_before": before.len(), "n_after": after.len(), "pulses": p.pulses,
                     "offset_px": p.offset.map(|o| [o.x, o.y]), "target": [p.target.x, p.target.y], "quality": p.quality })
             }

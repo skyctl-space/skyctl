@@ -531,5 +531,6 @@ impl Engine {
         self.mnt.state = MountState::default();
         self.guide.calibration = None;
         self.guide.cal_side = None;
+        self.guide.cal_check = None;
     }
 }

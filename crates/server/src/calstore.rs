@@ -105,10 +105,37 @@ pub fn plan_restore(saved: Option<Side>, now: Option<Side>, flipped_since: bool)
     }
 }
 
-pub struct Saved { pub cal: Calibration, pub at: i64, pub side: Option<Side> }
+/// What was known about the set-up when the calibration was made or last checked (`calcheck`). All unknown in a file from an older version.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Stamp {
+    /// The boot of the computer (empty where there is none is not kept).
+    #[serde(default)]
+    pub boot: Option<String>,
+    /// The rotator's own angle, when one was open.
+    #[serde(default)]
+    pub rotator_deg: Option<f64>,
+    /// When the calibration was made or last found to agree with the picture (a meridian flip's turn-over keeps it).
+    #[serde(default)]
+    pub checked: Option<i64>,
+}
+
+/// Replaces the stamp of the saved calibration (a new calibration, or one the picture agreed with).
+pub fn stamp(file: &Path, stamp: &Stamp) -> Result<(), String> {
+    let Some(mut v) = crate::config::read(file).remove(KEY) else { return Ok(()) };
+    if let Some(o) = v.as_object_mut() { o.insert("stamp".into(), json!(stamp)); }
+    crate::config::set(file, KEY, v)
+}
+
+/// Removes the saved calibration (the picture showed that it no longer fits).
+pub fn forget(file: &Path) -> Result<(), String> {
+    crate::config::update(file, |m| { m.remove(KEY); })
+}
+
+pub struct Saved { pub cal: Calibration, pub at: i64, pub side: Option<Side>, pub stamp: Stamp }
 
 pub fn save(file: &Path, ctx: &Context, cal: &Calibration, now_unix: i64, side: Option<Side>) -> Result<(), String> {
-    crate::config::set(file, KEY, json!({ "context": ctx, "calibration": cal, "at": now_unix, "side": side }))
+    let stamp = crate::config::read(file).remove(KEY).and_then(|v| v.get("stamp").cloned());
+    crate::config::set(file, KEY, json!({ "context": ctx, "calibration": cal, "at": now_unix, "side": side, "stamp": stamp }))
 }
 
 /// The saved calibration when it was made for this camera, optics and mount and is not too old.
@@ -118,11 +145,12 @@ pub fn load(file: &Path, ctx: &Context, now_unix: i64) -> Option<Saved> {
     let cal: Calibration = serde_json::from_value(v.get("calibration")?.clone()).ok()?;
     let at = v.get("at").and_then(Value::as_i64)?;
     let side = v.get("side").and_then(|s| serde_json::from_value(s.clone()).ok());
-    (saved == *ctx && (0..=MAX_AGE_S).contains(&(now_unix - at))).then_some(Saved { cal, at, side })
+    let stamp = v.get("stamp").and_then(|s| serde_json::from_value(s.clone()).ok()).unwrap_or_default();
+    (saved == *ctx && (0..=MAX_AGE_S).contains(&(now_unix - at))).then_some(Saved { cal, at, side, stamp })
 }
 
 /// The result of looking for a calibration to bring back: the calibration to use (None when it is refused), when it was saved, and why or how.
-pub struct Restored { pub cal: Option<Calibration>, pub at: i64, pub plan: Restore }
+pub struct Restored { pub cal: Option<Calibration>, pub at: i64, pub plan: Restore, pub stamp: Stamp }
 
 /// Looks the saved calibration up and decides what to do with it (`plan_restore`). A turned-over calibration is saved again at once with the
 /// side it now holds for, so the next start finds it as it is. `flip_turned_unix`: when the last meridian flip that turned the mount over finished.
@@ -135,7 +163,7 @@ pub fn restore(file: &Path, ctx: &Context, now_unix: i64, side_now: Option<Side>
         Restore::TurnedOver => skyctl_tracking::flip::flipped_calibration(&s.cal, dec_follows_pier).inspect(|c| { let _ = save(file, ctx, c, s.at, side_now); }),
         Restore::Refuse(_) => None,
     };
-    Some(Restored { cal, at: s.at, plan })
+    Some(Restored { cal, at: s.at, plan, stamp: s.stamp })
 }
 
 /// A saved dark or flat master whose file (and its float `_master.fits`) is not under the capture folder: the drive or folder it was on is

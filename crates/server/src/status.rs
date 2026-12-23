@@ -291,6 +291,10 @@ pub struct GuidingStatus {
     /// When the saved calibration found at a new session was refused (it may be for the other side of the pier): calibrate before guiding. Absent when none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub calibration_refused: Option<String>,
+    /// The calibration in use was restored and something may have moved since (a restart of the computer, hours, the camera away, the rotator):
+    /// the next guiding corrections are compared with it. Absent when there is no doubt.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub calibration_unchecked: bool,
     pub target: Option<(f64, f64)>,
     pub error_px: Option<f64>,
     /// The target was lost while guiding: pulses are paused and guiding resumes by itself when the limb is found again.
@@ -1394,7 +1398,7 @@ impl Default for Status {
             occluder: None,
             eclipse: None,
             tracking: None,
-            guiding: GuidingStatus { state: "off", calibration: None, calibration_from: None, calibration_refused: None, target: None, error_px: None, held: false, dead_reckoning: false, pulses_capturing: 0, pulses_between: 0, pulses_held: 0, pulses_forced: 0, correction_held: false, last_forced: None },
+            guiding: GuidingStatus { state: "off", calibration: None, calibration_from: None, calibration_refused: None, calibration_unchecked: false, target: None, error_px: None, held: false, dead_reckoning: false, pulses_capturing: 0, pulses_between: 0, pulses_held: 0, pulses_forced: 0, correction_held: false, last_forced: None },
             capture: CaptureStatus { state: "idle", phase: String::new(), done: 0, total: None, file: None, last_file: None, burst: None, bursts_total: None, next_in_s: None, dropped: 0, buffer_queued: 0, buffer_capacity: 0, buffer_mb: 1024, drive_mb_s: None, drive_link_mbps: None, ram_available_mb: None, disk_mb_s: 0.0, paused: false, paused_reason: None, stopped_early: None, frames_lost: None, eta_s: None, home_when_done: false, direct_io: DirectIoStatus::default(), stopping: None, plan: None, resumes: 0, last_resume: None, resume_pending: None, auto_resume: AutoResumeStatus::default(), calibration: None },
             after_burst: AfterBurstStatus::default(),
             memory: Default::default(),
