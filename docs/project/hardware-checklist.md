@@ -557,3 +557,18 @@ No real camera, mount, guide camera, focuser or iPad has run these screens. Run 
 - [ ] **Guide camera Inspector** ([#1089](https://github.com/skyctl-space/skyctl/pull/1089)): the picture shows real stars with the followed ones ringed; with a guide scope and with an off-axis guider the focal length and scale are right; the graph and RMS move while guiding; the Advanced settings apply to the real camera.
 - [ ] **Logs** ([#1082](https://github.com/skyctl-space/skyctl/pull/1082)): after a real night the timeline's seven lanes and the story tell what happened, in order and at the right local times; nothing important is missing; an event opened shows its frames; scrolling a long night stays smooth on the iPad.
 - [ ] **Review** ([#1081](https://github.com/skyctl-space/skyctl/pull/1081)): per target, the kept and left-out light match the files on the drive; *Put back* works; *Download the night* gives every frame from a real drive while the box is otherwise idle; the page opens quickly with several hundred frames.
+
+## The sequencer's rules (2026-12-23; simulators only)
+
+- [ ] Guiding in a plan run on a real guide camera: calibrates after the first centre, stops before the flip, recalibrates and starts after it, stops with the run.
+- [ ] Plate solve drift check: the threshold of 1 arcminute does not re-centre on a good night (dither included) and does when the target is pushed off.
+- [ ] Hold without stars under real cloud: no false hold in a sparse field, the run resumes by itself, the phone alert arrives, the mount is not touched.
+- [ ] A long wait (plan start, target rising): tracking off, the following Go to turns it on again.
+- [ ] Start with unpark on the AM3 (the mount's own park): unpark moves nothing, the first Go to is right.
+- [ ] Autofocus on a filter change and on temperature with the real focuser; learned offsets agree with a manual focus run.
+- [ ] Panel flats on a real flat panel: exposure found for every filter of the night, the cover closes first.
+- [ ] Sky flats at the zenith in twilight: the Go to is right, exposure found, frames usable; a morning too bright is skipped with its reason.
+- [ ] Switch off after park: the park is finished before the countdown.
+- [ ] Camera drop during a plan run is brought back with its binning and offset.
+- [ ] Pause of a long hand recording keeps the frame being exposed.
+

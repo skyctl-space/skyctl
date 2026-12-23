@@ -11704,6 +11704,125 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/focus-offsets": {
+      "get": {
+        "description": "`{setup, wheel, offsets: {filter: {steps, at_unix, temp_c}}}`. Steps are relative to the first filter learned. Learned by plan runs from autofocus sweeps through different filters within an hour and 1 degree C.",
+        "operationId": "get_api_focus_offsets",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "The focus offsets per filter learned for the optical setup and filter wheel in use.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      },
+      "put": {
+        "description": "Body `{enabled}`. When on, plan runs learn offsets from autofocus sweeps through different filters and move the focuser by them at a filter change. Moves nothing by itself.",
+        "operationId": "put_api_focus_offsets",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Switch focus offsets on or off for the optical setup and filter wheel in use.",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/focus-offsets/forget": {
+      "post": {
+        "description": "Body `{filter?}`; no `filter` forgets every filter of this setup and wheel. Moves nothing.",
+        "operationId": "post_api_focus_offsets_forget",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Forget learned focus offsets, of one filter or all.",
+        "tags": [
+          "destructive"
+        ],
+        "x-safety": "destructive",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
     "/api/focus/star-size": {
       "get": {
         "description": "Measures the engine's latest picture (a still's in Still mode, the live view's otherwise) off the engine's thread; moves and changes nothing, whatever the profile (the screen greys it where there are no stars). Answers `{measured: true, stars, clipped, hfr_px, fwhm_px, hfr_arcsec?, fwhm_arcsec?, picture_seq}` (the arcsecond values only when the optics give a scale), or `{measured: false, reason: no_stars|all_clipped, message, message_key}` with NO number when no trustworthy star is found (hot pixels, saturated stars and blends do not count; fewer than four isolated stars is none). A colour mosaic is binned 2x2 first. `400` before there is a picture.",
