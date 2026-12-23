@@ -3373,6 +3373,8 @@
   "profile.noun.sun": "Sun",
   "profile.offer_deep_sky": "This box is set up for deep sky but its profile still assumes the Sun (solar tracking, Sun flats, short exposures).",
   "profile.offer_switch": "Switch to Deep sky",
+  "profile.offer_deep_sky_screen": "This box still shows the solar and planetary screen.",
+  "profile.offer_deep_sky_screen_switch": "Switch to the deep-sky screen",
   "profile.optical_setup_in_use_status": "Optical setup, in use: {status}",
   "profile.other.blurb": "Anything else: nothing is assumed about the target.",
   "profile.other.label": "Other",
