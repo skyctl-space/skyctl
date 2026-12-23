@@ -132,3 +132,39 @@ test('a box with real gear offers no simulated camera', async ({ page }, info) =
   await expect(p.getByRole('button', { name: /ASI2600MM/ })).toBeVisible()
   await expect(p.getByRole('button', { name: /Simulated/ })).toHaveCount(0)
 })
+
+/** A stand-in for the sky map's component: the element the page drives, drawing nothing (the real one is not in the repository). */
+const STAND_IN = `export class SkyViewElement extends HTMLElement {
+  static observedAttributes = ['pack-base']
+  ready = Promise.resolve()
+  layers = {}
+  layerDefs = []
+  attributeChangedCallback() { setTimeout(() => this.dispatchEvent(new CustomEvent('sky-pack')), 0) }
+  getView() { return { ra_deg: 0, dec_deg: 0, fov_deg: 30 } }
+  hostPosition() { return null }
+  selectHostId() {}
+}
+customElements.define('sky-view', SkyViewElement)`
+
+test('on the drawn map: a tap the box has no card for selects nothing, the greyed Frame button says why, and no deep pack is asked for', async ({ page }, info) => {
+  test.skip(isPhone(info.project.name), 'no map on a phone')
+  await page.request.post('/api/camera/close')
+  await page.route('**/api/sky/setup', (r) => json(r, 200, { pack: { state: 'ready', version: '2026.12.1' }, deep: { state: 'missing' } }))
+  await page.route('**/sky/skyview/*/sky-view.js', (r) => r.fulfill({ contentType: 'text/javascript', body: STAND_IN }))
+  await page.route(/\/api\/sky\/objects\/star%3A999/, (r) => json(r, 404, { error: 'no such object', key: 'error.sky.no_such_object' }))
+  const asked: string[] = []
+  page.on('request', (r) => { if (r.url().includes('/sky/deep/')) asked.push(r.url()) })
+  await plan(page)
+  await expect(page.getByTestId('sky-frame-why')).toHaveText('Frame needs a camera and the optics')
+  await expect(page.getByTestId('sky-frame')).toBeDisabled()
+  const tap = (id: string) => page.locator('sky-view').evaluate((e, host_id) => e.dispatchEvent(new CustomEvent('sky-tap', { detail: { host_id } })), id)
+  const refused = page.waitForResponse((r) => r.url().includes('star%3A999'))
+  await tap('star:999')
+  await refused
+  await expect(page.getByTestId('sky-notfound')).toHaveCount(0)
+  await expect(page.getByTestId('sky-card')).toHaveCount(0)
+  await tap(star.id)
+  await openTab(page, 'target')
+  await expect(page.getByTestId('ds-panelbox').getByTestId('sky-card')).toContainText('Rigil Kentaurus')
+  expect(asked).toEqual([])
+})
