@@ -42,6 +42,8 @@ pub(super) struct MountUnit {
     pub(super) rate_persisted: Option<TrackingRate>,
     /// The rate and the time of the app's own record it was restored from after a connect, while it still stands.
     pub(super) rate_record: Option<(TrackingRate, i64)>,
+    /// A rate was set by the app or the person since this mount was connected (the deep-sky default stands down).
+    pub(super) rate_chosen: bool,
     /// What the mount itself last reported (it can be changed from outside: its buttons, another app).
     pub(super) state: MountState,
     pub(super) last_poll: Instant,
