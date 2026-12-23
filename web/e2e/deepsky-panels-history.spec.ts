@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { resetSimulators } from './reset'
 import { overflowing } from './overflow'
+import { showPanel } from './panel-menu'
 
 // The Image history panel of the Deep sky screen on the simulators: the route answers 404 for a run that is not there, and with no run the panel says so.
 test.beforeEach(async ({ page }) => {
@@ -19,6 +20,7 @@ test('the frames route has no such run for an unknown id, and the panel says so 
   expect((await page.request.get('/api/run/run_nothing/frames')).status()).toBe(404)
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/#/review')
+  await showPanel(page, 'image_history', 'review_tonight')
   const p = page.locator('[data-panel="ds.image_history"]')
   await expect(p).toBeVisible()
   const toggle = page.getByTestId('pc-ds.image_history')
@@ -50,9 +52,8 @@ test('a hand run is listed: the frames route answers for it and the panel shows 
   await page.goto('/#/monitor')
   await expect(page.locator('[data-panel="ds.sky_focus"]').getByTestId('ds-history-graph')).toBeVisible()
   await expect(page.getByTestId('ds-history-table')).toHaveCount(0)
+  // the table is one menu item away in Review (its default page is what the night made)
   await page.goto('/#/review')
-  const toggle = page.getByTestId('pc-ds.image_history')
-  await expect(page.locator('[data-panel="ds.image_history"]')).toBeVisible()
-  if ((await toggle.count()) && (await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click()
+  await showPanel(page, 'image_history', 'review_tonight')
   await expect(page.getByTestId('ds-history-table').locator('tbody tr')).toHaveCount(2)
 })

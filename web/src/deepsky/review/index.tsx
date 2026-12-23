@@ -1,152 +1,364 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+// Review: what the night made (mockup deep-sky/visual/09-review). One page per target (light kept per filter against the plan and the goal, every
+// frame as one bar, left-out frames with *Put back*), tonight's targets and darks, and where the files are. It is not a file manager: that is in
+// Settings > Storage.
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { api } from '../../api'
-import { FileManagerScreen } from '../../components/FileManager'
-import { gb, StorageSettings, useStorage } from '../../components/Storage'
+import { openSettings } from '../../boxsettings/route'
+import { gb, useStorage } from '../../components/Storage'
+import { Modal } from '../../components/Modal'
 import { ErrorLine } from '../../components/ui'
+import type { Library } from '../../components/CalibrationModal'
 import { t } from '../../i18n'
+import { goTo } from '../../shell/route'
 import type { PanelCtx, PanelSpec } from '../../shell/types'
 import { formatTime } from '../../timeofday'
-import { openSettings } from '../../boxsettings/route'
+import { showPlans, useCheck, usePlans, type PlanTargetDoc } from '../plan/api'
+import { TargetDisc, targetColour } from '../TargetDisc'
+import { activeBlocks } from '../capture/model'
+import { FilterMark } from '../monitor/Chips'
+import { filterTone } from '../monitor/data'
+import {
+  bestOf, foldersOf, forget, keptLight, keyOf, nightOf, plannedLight, runsOf, stripOf, targetState, thumbUrl, totalOf, useNightFrames, useProgress,
+  type Light, type NightFrame, type TargetProgress,
+} from './data'
+import './review.css'
 
-/** Library, Viewer and Storage on the routes the box already has: nothing here changes a file except through the solar screen's file manager. */
-interface Entry { name: string; path: string; dir: boolean; type: string; size: number; files: number; modified: number | null }
-interface Stats { width: number; height: number; depth: number; frames: number; frames_present: number; complete: boolean; fps: number | null; duration_s: number | null; mean_avg: number }
+/** The frames that belong to no target of the plan (*Save N frames*, another plan): their own row in Tonight. */
+const OTHER = 'other'
 
-// the frame picked in the Library is what the Viewer shows (a store, so the two panels never import each other's state)
-let picked: Entry | null = null
+// what the person looks at, shared by the three cards (a store, so they never read each other's state)
+interface Choice { night: string | null; target: string | null; frame: string | null }
+let choice: Choice = { night: null, target: null, frame: null }
 const listeners = new Set<() => void>()
-const pick = (e: Entry) => { picked = e; listeners.forEach((f) => f()) }
-const usePicked = () => useSyncExternalStore((f) => { listeners.add(f); return () => { listeners.delete(f) } }, () => picked)
+const choose = (p: Partial<Choice>) => { choice = { ...choice, ...p }; listeners.forEach((f) => f()) }
+const useChoice = () => useSyncExternalStore((f) => { listeners.add(f); return () => { listeners.delete(f) } }, () => choice)
+// a Put back in one card is news for all of them
+let puts = 0
+const putListeners = new Set<() => void>()
+const usePuts = () => useSyncExternalStore((f) => { putListeners.add(f); return () => { putListeners.delete(f) } }, () => puts)
+const putDone = () => { puts++; putListeners.forEach((f) => f()) }
 
-const size = (b: number) => (b >= 1e9 ? gb(b) : b >= 1e6 ? t('deepsky.review.mb', { value: (b / 1e6).toFixed(1) }) : t('deepsky.review.kb', { value: Math.max(b > 0 ? 1 : 0, Math.round(b / 1e3)) }))
-const parent = (p: string) => p.split('/').slice(0, -1).join('/')
+const span = (s: number) => (s >= 3600 ? t('deepsky.review.hm', { h: Math.floor(s / 3600), m: Math.floor((s % 3600) / 60) }) : s >= 60 ? t('deepsky.review.m', { m: Math.round(s / 60) }) : t('deepsky.review.seconds', { value: Math.round(s) }))
+const size = (b: number) => (b >= 1e9 ? gb(b) : t('deepsky.review.mb', { value: (b / 1e6).toFixed(1) }))
+const filterName = (f: string) => f || t('deepsky.review.no_filter')
+const dayLabel = (night: string) => formatTime(new Date(`${night}T12:00:00`), { day: 'numeric', month: 'short' })
+const clock = (iso: string | null) => {
+  if (!iso) return ''
+  const ms = Date.parse(iso.endsWith('Z') ? iso : `${iso}Z`)
+  return Number.isFinite(ms) ? formatTime(new Date(ms), { hour: '2-digit', minute: '2-digit' }) : iso
+}
+function reason(f: NightFrame): string {
+  if (f.left_out?.reason === 'no_stars') return t('deepsky.review.why_no_stars')
+  const p = { hfr: f.hfr_px != null ? f.hfr_px.toFixed(1) : '–', stars: f.stars }
+  return f.left_out?.reason === 'large_stars' ? t('deepsky.review.why_large_stars', p) : t('deepsky.review.why_few_stars', p)
+}
 
-/** The drive line (cohesion design 10-review): where the recordings go and what is free, with a link to Settings > Storage. Storage's own card is out of the default Review (a strip needs a live summary). */
-function DriveLine({ phone }: { phone: boolean }) {
-  const { data } = useStorage()
-  const cur = data?.current
+/** Everything the three cards read. The box is asked once for each answer (`data.ts`). */
+function useReview(c: PanelCtx) {
+  const plans = usePlans()
+  useEffect(() => { showPlans() }, [])
+  const pick = useChoice()
+  const putCount = usePuts()
+  const s = c.status
+  const live = `${s?.filter_plan?.frames_done ?? 0}|${s?.plan_run?.state ?? ''}|${s?.plan_run?.target_id ?? ''}|${s?.hand_run?.run_id ?? ''}${s?.hand_run?.state ?? ''}|${putCount}`
+  const [measured, setMeasured] = useState(0)
+  const progress = useProgress(plans.doc?.id ?? null, `${live}|${plans.doc?.rev ?? ''}|${measured}`)
+  const runs = runsOf(progress, s)
+  const nights = [...new Set(runs.map((r) => r.night))]
+  const tonight = nightOf(s?.server_time_unix_ms ?? Date.now())
+  const night = pick.night && nights.includes(pick.night) ? pick.night : nights[nights.length - 1] ?? null
+  const runIds = runs.filter((r) => r.night === night).map((r) => r.id)
+  const { frames, pending, reload } = useNightFrames(runIds, live)
+  // once everything is measured the sums across nights are read again (a frame nobody had measured counted as kept)
+  useEffect(() => { if (pending === 0) setMeasured(frames.length) }, [pending, frames.length])
+  const targets = plans.doc?.form.targets ?? []
+  const planObjects = new Set(targets.map((x) => x.object.id))
+  const framesOf = (id: string) => (id === OTHER ? frames.filter((f) => !f.objectId || !planObjects.has(f.objectId)) : frames.filter((f) => f.objectId === targets.find((x) => x.id === id)?.object.id))
+  const hasOther = framesOf(OTHER).length > 0
+  const running = s?.plan_run?.target_id
+  const ids = [...targets.map((x) => x.id), ...(hasOther ? [OTHER] : [])]
+  const target = pick.target && ids.includes(pick.target) ? pick.target
+    : (running && ids.includes(running) ? running : ids.find((id) => framesOf(id).length > 0) ?? ids[0] ?? null)
+  const doc = targets.find((x) => x.id === target)
+  return { plans, pick, progress, nights, night, tonight, runIds, frames, pending, reload, targets, framesOf, hasOther, target, doc }
+}
+type Review = ReturnType<typeof useReview>
+
+async function download(frames: NightFrame[]): Promise<void> {
+  const r = await api<{ token: string }>('POST', '/files/archive', { folders: foldersOf(frames) })
+  const a = document.createElement('a')
+  a.href = `/api/files/archive?token=${encodeURIComponent(r.token)}`
+  a.download = ''
+  document.body.appendChild(a); a.click(); a.remove()
+}
+
+/** A frame's small picture; the box makes it when asked, and may say "later" (a high-rate recording). */
+function Thumb({ f, large, alt }: { f: NightFrame; large?: boolean; alt: string }) {
+  const [bad, setBad] = useState(false)
+  const url = thumbUrl(f, large)
+  useEffect(() => { setBad(false) }, [url])
+  return bad ? <span className="rv-nothumb">{t('deepsky.review.no_picture')}</span> : <img src={url} alt={alt} loading="lazy" onError={() => setBad(true)} />
+}
+
+function Bar({ filter, kept, earlier, whole, label, plan }: { filter: string; kept: number; earlier: number; whole: number; label: string; plan?: boolean }) {
+  const pct = (v: number) => `${whole > 0 ? Math.min(100, (v / whole) * 100) : 0}%`
   return (
-    <p className="hint-text" data-testid="ds-drive-line">
-      {cur ? (cur.available ? t('deepsky.review.free_on', { label: cur.label, free: gb(cur.free) }) : t('deepsky.review.unavailable', { label: cur.label })) : null}
-      {!phone && <>{cur ? ' ' : ''}<button type="button" className="linklike" data-testid="ds-drive-settings" onClick={() => openSettings('storage')}>{t('deepsky.review.storage_settings')}</button></>}
-    </p>
+    <div className="rv-bar" data-testid={plan ? 'ds-review-bar' : 'ds-review-goal'}>
+      <span className="rv-filter">{filter ? <FilterMark name={filter} /> : filterName(filter)}</span>
+      <span className="rv-track" data-filter={filterTone(filter) ?? undefined} aria-hidden="true">
+        {plan && <i className="rv-plan" />}
+        {earlier > 0 && <i className="rv-earlier" style={{ width: pct(earlier) }} />}
+        <i style={{ left: pct(earlier), width: pct(Math.min(kept, Math.max(0, whole - earlier))) }} />
+      </span>
+      <span className="rv-n">{label}</span>
+    </div>
   )
 }
 
-function Library({ c }: { c: PanelCtx }) {
-  const [cwd, setCwd] = useState('')
-  const [q, setQ] = useState('')
-  const [found, setFound] = useState<Entry[] | null>(null)
-  const [entries, setEntries] = useState<Entry[] | null>(null)
-  const [err, setErr] = useState<string | null>(null)
-  const [manage, setManage] = useState(false)
-  const sel = usePicked()
-  // read again when a recording ends or the file manager closes
-  const changed = `${c.status?.capture.last_file}|${c.status?.capture.state}|${manage}`
-  useEffect(() => {
-    let alive = true
-    api<{ entries: Entry[] }>('GET', `/files/list?path=${encodeURIComponent(cwd)}`)
-      .then((d) => { if (alive) { setEntries(d.entries); setErr(null) } })
-      .catch((e: Error) => { if (alive) { setEntries([]); setErr(e.message) } })
-    return () => { alive = false }
-  }, [cwd, changed])
-  const search = () => api<{ entries: Entry[] }>('GET', `/files/search?q=${encodeURIComponent(q.trim())}`).then((d) => { setFound(d.entries); setErr(null) }).catch((e: Error) => setErr(e.message))
-  const shown = found ?? [...(entries ?? [])].sort((a, b) => Number(b.dir) - Number(a.dir) || (b.modified ?? 0) - (a.modified ?? 0))
-  const go = (p: string) => { setFound(null); setQ(''); setCwd(p) }
+/** Tonight's light per filter against the plan (hatched: still to come), and the light of every night against the goal. */
+function Integration({ r, frames, progress }: { r: Review; frames: NightFrame[]; progress: TargetProgress | undefined }) {
+  const check = useCheck(false)
+  const isTonight = r.night === r.tonight
+  const kept = keptLight(frames)
+  const planned = isTonight ? plannedLight(r.doc) : {}
+  const filters = [...new Set([...Object.keys(planned), ...Object.keys(kept)])]
+  const ends = check?.targets.find((x) => x.id === r.doc?.id)?.end?.t
+  const byNight = new Map<string, Light>()
+  const all: Light = {}, chosen: Light = {}
+  for (const n of progress?.nights ?? []) {
+    const night = nightOf(Date.parse(n.started))
+    const into = byNight.get(night) ?? {}
+    for (const [f, v] of Object.entries(n.kept_s)) {
+      into[f] = (into[f] ?? 0) + v
+      all[f] = (all[f] ?? 0) + v
+      if (night === r.night) chosen[f] = (chosen[f] ?? 0) + v
+    }
+    byNight.set(night, into)
+  }
+  const goals = progress?.goal_h ?? {}
+  const goalFilters = [...new Set([...Object.keys(goals), ...Object.keys(all)])]
+  const hasGoal = Object.keys(goals).length > 0
   return (
-    <>
-      <form className="ds-row" onSubmit={(e) => { e.preventDefault(); if (q.trim()) void search(); else setFound(null) }}>
-        <input type="search" aria-label={t('deepsky.review.search')} placeholder={t('deepsky.review.search')} value={q} onChange={(e) => { setQ(e.target.value); if (!e.target.value) setFound(null) }} />
-        <button type="submit">{t('deepsky.review.find')}</button>
-      </form>
-      <div className="ds-row">
-        <button type="button" disabled={!cwd && !found} onClick={() => go(found ? cwd : parent(cwd))}>{t('deepsky.review.up')}</button>
-        <span className="ds-path">{found ? t('deepsky.review.results') : cwd || t('deepsky.review.top')}</span>
-        {!c.phone && <button type="button" onClick={() => setManage(true)}>{t('deepsky.review.manage')}</button>}
-      </div>
-      <ErrorLine error={err} />
-      {entries && shown.length === 0 && <p className="hint-text">{t('deepsky.review.nothing')}</p>}
-      <ul className="ds-files">
-        {shown.slice(0, 200).map((e) => (
-          <li key={e.path}>
-            <button type="button" aria-current={sel?.path === e.path ? 'true' : undefined} onClick={() => (e.dir ? go(e.path) : pick(e))}>
-              <b>{e.dir ? `${e.name}/` : e.name}</b>
-              <span>{e.dir ? t('deepsky.review.files', { count: e.files }) : found ? parent(e.path) || t('deepsky.review.top') : e.modified ? formatTime(new Date(e.modified * 1000), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''} · {size(e.size)}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-      {shown.length > 200 && <p className="hint-text">{t('deepsky.review.more', { count: shown.length - 200 })}</p>}
-      <DriveLine phone={!!c.phone} />
-      {manage && <FileManagerScreen status={c.status} onClose={() => setManage(false)} />}
-    </>
-  )
-}
-
-function Viewer() {
-  const f = usePicked()
-  const [stats, setStats] = useState<Stats | null>(null)
-  const [err, setErr] = useState<string | null>(null)
-  const recording = f?.type === 'recording'
-  useEffect(() => {
-    setStats(null); setErr(null)
-    if (!f || !recording) return
-    let alive = true
-    api<Stats>('GET', `/files/stats?path=${encodeURIComponent(f.path)}`).then((s) => { if (alive) setStats(s) }).catch((e: Error) => { if (alive) setErr(e.message) })
-    return () => { alive = false }
-  }, [f?.path]) // eslint-disable-line react-hooks/exhaustive-deps
-  if (!f) return <p data-why="">{t('deepsky.review.pick')}</p>
-  const picture = f.type === 'stack' ? `/api/stack/thumb/${f.path.replace(/^stacks\//, '')}` : f.type === 'image' ? `/files/${f.path}` : null
-  return (
-    <>
-      <div className="lv-chips" data-testid="ds-viewer-chips">
-        <span className="lv-chip"><b>{f.name}</b></span>
-        <span className="lv-chip">{size(f.size)}</span>
-        {stats && <span className="lv-chip">{t('deepsky.review.frame_size', { width: stats.width, height: stats.height, depth: stats.depth })}</span>}
-        <a className="btn lv-chip" href={`/files/${f.path}`} download>{t('deepsky.review.download')}</a>
-      </div>
-      {picture && <img className="ds-stored" src={picture} alt={f.name} />}
-      {stats && (
-        <dl className="ds-facts">
-          <dt>{t('deepsky.review.frame')}</dt><dd>{t('deepsky.review.frame_size', { width: stats.width, height: stats.height, depth: stats.depth })}</dd>
-          <dt>{t('deepsky.review.frames')}</dt><dd>{stats.complete ? stats.frames_present : t('deepsky.review.incomplete', { present: stats.frames_present, frames: stats.frames })}</dd>
-          {stats.duration_s != null && <><dt>{t('deepsky.review.duration')}</dt><dd>{t('deepsky.review.seconds', { value: stats.duration_s.toFixed(1) })}</dd></>}
-          <dt>{t('deepsky.review.brightness')}</dt><dd>{`${Math.round(stats.mean_avg * 100)} %`}</dd>
-        </dl>
+    <div className="rv-light">
+      <p className="rv-big" data-testid="ds-review-kept"><b>{span(totalOf(kept))}</b> <span>{isTonight ? t('deepsky.review.kept_tonight') : t('deepsky.review.kept_that_night')}</span></p>
+      {filters.map((f) => {
+        const k = kept[f] ?? 0, p = planned[f] ?? 0
+        return <Bar key={f} plan={p > 0} filter={f} kept={k} earlier={0} whole={p > 0 ? p : totalOf(kept)} label={p > 0 ? t('deepsky.review.of', { kept: span(k), total: span(p) }) : span(k)} />
+      })}
+      {totalOf(planned) > 0 && <p className="rv-why">{ends ? t('deepsky.review.hatched_until', { time: formatTime(new Date(ends * 1000), { hour: '2-digit', minute: '2-digit' }) }) : t('deepsky.review.hatched')}</p>}
+      {progress && (
+        <div className="rv-all" data-testid="ds-review-all">
+          <p><b>{t('deepsky.review.all_nights')}</b> <span className="rv-why">{hasGoal ? t('deepsky.review.goal', { goal: Object.entries(goals).map(([f, h]) => t('deepsky.review.goal_one', { time: span(h * 3600), filter: filterName(f) })).join(', ') }) : t('deepsky.review.no_goal')}</span></p>
+          {goalFilters.map((f) => {
+            const total = all[f] ?? 0, goal = (goals[f] ?? 0) * 3600
+            return <Bar key={f} filter={f} kept={chosen[f] ?? 0} earlier={total - (chosen[f] ?? 0)} whole={goal > 0 ? goal : Math.max(1, ...Object.values(all))} label={goal > 0 ? t('deepsky.review.of', { kept: span(total), total: span(goal) }) : span(total)} />
+          })}
+          {byNight.size > 0 && <p className="rv-why">{[...byNight].slice(-3).map(([night, l]) => t('deepsky.review.night_light', { night: night === r.tonight ? t('deepsky.review.tonight_word') : dayLabel(night), time: span(totalOf(l)) })).join(' · ')}</p>}
+        </div>
       )}
-      <ErrorLine error={err} />
-    </>
+    </div>
   )
 }
 
-function Storage({ c }: { c: PanelCtx }) {
+/** Every frame as one bar, as tall as the stars found: a cloud shows as a dip, a left-out frame is marked. Tap one, or step with the arrows. */
+function Plot({ frames, selected }: { frames: NightFrame[]; selected: NightFrame | null }) {
+  const max = Math.max(1, ...frames.map((f) => f.stars))
+  const w = 100 / Math.max(1, frames.length)
+  const at = selected ? frames.findIndex((f) => keyOf(f) === keyOf(selected)) : -1
+  const go = (i: number) => { const f = frames[Math.max(0, Math.min(frames.length - 1, i))]; if (f) choose({ frame: keyOf(f) }) }
+  return (
+    <svg className="rv-plot" data-testid="ds-review-plot" viewBox="0 0 100 100" preserveAspectRatio="none" role="slider" tabIndex={0} aria-label={t('deepsky.review.plot')}
+      aria-valuemin={1} aria-valuemax={frames.length} aria-valuenow={at + 1} aria-valuetext={selected ? t('deepsky.review.frame_at', { n: at + 1, stars: selected.stars }) : undefined}
+      onKeyDown={(e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); go(at + (e.key === 'ArrowRight' ? 1 : -1)) } }}
+      onClick={(e) => { const box = e.currentTarget.getBoundingClientRect(); go(Math.floor(((e.clientX - box.left) / box.width) * frames.length)) }}>
+      {frames.map((f, i) => {
+        const h = Math.max(4, (f.stars / max) * 96)
+        return <rect key={keyOf(f)} className={`${f.left_out ? 'out' : ''}${i === at ? ' on' : ''}`} x={i * w + w * 0.12} width={w * 0.76} y={100 - h} height={h} />
+      })}
+    </svg>
+  )
+}
+
+function NightReview({ c }: { c: PanelCtx }) {
+  const r = useReview(c)
+  const [show, setShow] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const [undo, setUndo] = useState<NightFrame | null>(null)
+  const all = r.target ? r.framesOf(r.target) : []
+  const best = bestOf(all)
+  const selected = all.find((f) => keyOf(f) === r.pick.frame) ?? null
+  const shown = selected ?? best ?? all[all.length - 1] ?? null
+  const n = (f: NightFrame) => all.findIndex((x) => keyOf(x) === keyOf(f)) + 1
+  const number = r.targets.findIndex((x) => x.id === r.target) + 1
+  const progress = r.progress.find((p) => p.id === r.target)
+  const out = all.filter((f) => f.left_out)
+  const listed = [...out.slice(0, 4), ...(selected?.left_out && !out.slice(0, 4).includes(selected) ? [selected] : [])]
+  const strip = stripOf(all)
+  const busy = !!c.status && c.status.capture.state !== 'idle'
+  const keep = (f: NightFrame, on: boolean) => api('POST', `/run/${encodeURIComponent(f.runId)}/frames/keep`, { file: f.file, keep: on })
+    .then(() => { setErr(null); setUndo(on ? f : null); forget(); putDone(); r.reload() }).catch((e: Error) => setErr(e.message))
+  if (!r.night) {
+    return (
+      <div className="rv-empty" data-testid="ds-review-empty">
+        <p data-why="">{t('deepsky.review.empty')}</p>
+        {!c.phone && <button type="button" onClick={() => goTo('#/sequence')}>{t('deepsky.review.open_sequence')}</button>}
+      </div>
+    )
+  }
+  return (
+    <div className="rv" data-testid="ds-review" data-colour={number > 0 ? targetColour(number) : undefined}>
+      <div className="rv-head">
+        {number > 0 && <TargetDisc n={number} />}
+        <h3>{r.doc?.object.name ?? (r.target === OTHER ? t('deepsky.review.other') : t('deepsky.review.no_target'))}</h3>
+        <span className="rv-why">{r.night === r.tonight ? t('deepsky.review.tonight_so_far') : t('deepsky.review.on_night', { night: dayLabel(r.night) })}</span>
+      </div>
+      <div className="rv-top">
+        <figure className="rv-pic" data-testid="ds-review-picture">
+          {shown ? <Thumb f={shown} large alt={t('deepsky.review.picture_of', { n: n(shown) })} /> : <span className="rv-nothumb">{t('deepsky.review.no_frames')}</span>}
+          {shown && <figcaption className="lv-chip">{shown === best ? t('deepsky.review.best', { n: n(shown), hfr: shown.hfr_px!.toFixed(1) }) : shown.hfr_px != null ? t('deepsky.review.chosen', { n: n(shown), hfr: shown.hfr_px.toFixed(1) }) : t('deepsky.review.chosen_no_stars', { n: n(shown) })}</figcaption>}
+        </figure>
+        <div className="rv-right">
+          <Integration r={r} frames={all} progress={progress} />
+          <div className="rv-actions">
+            <button type="button" disabled={!shown} onClick={() => setShow(true)}>{t('deepsky.review.show_frame')}</button>
+            <button type="button" data-testid="ds-review-download" disabled={busy || r.frames.length === 0} aria-describedby={busy ? 'rv-download-why' : undefined}
+              onClick={() => { setErr(null); download(r.frames).catch((e: Error) => setErr(e.message)) }}>{t('deepsky.review.download_night')}</button>
+          </div>
+          {busy && <p className="rv-why" id="rv-download-why" data-why="">{t('deepsky.review.download_busy')}</p>}
+        </div>
+      </div>
+      <ErrorLine error={err} />
+      {r.pending > 0 && <p className="rv-why" role="status">{t('deepsky.history.measuring', { count: r.pending })}</p>}
+      {all.length > 0 && (
+        <>
+          <div className="rv-line"><b>{t('deepsky.review.every_frame')}</b><span className="rv-why" data-testid="ds-review-counts">{t('deepsky.review.counts', { kept: all.length - out.length, out: out.length })}</span></div>
+          <Plot frames={all} selected={shown} />
+          {undo && <p className="rv-why" role="status">{t('deepsky.review.put_back_done', { n: n(undo) })} <button type="button" className="linklike" onClick={() => void keep(undo, false)}>{t('deepsky.review.undo')}</button></p>}
+          {listed.length > 0 && (
+            <div className="rv-out">
+              {listed.map((f) => (
+                <div className="rv-row" key={keyOf(f)} data-testid="ds-review-leftout">
+                  <button type="button" className="rv-row-name" onClick={() => choose({ frame: keyOf(f) })}><b>{t('deepsky.review.frame_time', { n: n(f), time: clock(f.t) })}</b><span>{reason(f)}</span></button>
+                  {!c.phone && <button type="button" onClick={() => void keep(f, true)}>{t('deepsky.review.put_back')}</button>}
+                </div>
+              ))}
+            </div>
+          )}
+          {out.length > 4 && <p className="rv-why">{t('deepsky.review.more_left_out', { count: out.length - 4 })}</p>}
+          <div className="rv-film" data-testid="ds-review-strip" data-scrolls="">
+            {strip.map((f) => (
+              <button type="button" key={keyOf(f)} className={f.left_out ? 'out' : ''} aria-pressed={!!shown && keyOf(shown) === keyOf(f)} onClick={() => choose({ frame: keyOf(f) })}>
+                <span className="rv-th"><Thumb f={f} alt="" /></span><i />
+                <span>{f.left_out ? t('deepsky.review.strip_out', { n: n(f) }) : f === best ? t('deepsky.review.strip_best', { n: n(f) }) : n(f) === 1 ? t('deepsky.review.strip_first', { n: 1 }) : n(f) === all.length ? t('deepsky.review.strip_latest', { n: n(f) }) : n(f)}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {/* a tablet held upright has no column beside the main area: the two side cards follow the page */}
+      {c.size === 'tablet' && c.orientation === 'portrait' && (
+        <div className="rv-beside" data-testid="ds-review-beside">
+          <section aria-label={t('deepsky.p_review_tonight')}><h4>{t('deepsky.p_review_tonight')}</h4><TonightCard c={c} /></section>
+          <section aria-label={t('deepsky.p_review_files')}><h4>{t('deepsky.p_review_files')}</h4><FilesCard c={c} /></section>
+        </div>
+      )}
+      {show && shown && (
+        <Modal title={t('deepsky.review.frame_time', { n: n(shown), time: clock(shown.t) })} onClose={() => setShow(false)} className="rv-modal">
+          <div className="modal-view"><div className="modal-body">
+            <Thumb f={shown} large alt={t('deepsky.review.picture_of', { n: n(shown) })} />
+            <p className="rv-why">{[filterName(shown.filter), shown.exposure_s != null ? t('deepsky.review.seconds', { value: shown.exposure_s }) : '', shown.hfr_px != null ? t('deepsky.review.hfr', { hfr: shown.hfr_px.toFixed(2) }) : '', t('deepsky.review.stars', { count: shown.stars })].filter(Boolean).join(' · ')}</p>
+            <p className="rv-why">{t('deepsky.review.picture_note')}</p>
+          </div></div>
+        </Modal>
+      )}
+    </div>
+  )
+}
+
+/** The darks of the plan's exposures in the open camera's library: a badge, not a manager. */
+function Darks({ c, targets }: { c: PanelCtx; targets: PlanTargetDoc[] }) {
+  const camera = c.status?.camera?.name
+  const [lib, setLib] = useState<Library | null>(null)
+  useEffect(() => {
+    if (!camera) { setLib(null); return }
+    let alive = true
+    api<Library>('GET', '/calibration').then((l) => { if (alive) setLib(l) }).catch(() => {})
+    return () => { alive = false }
+  }, [camera, c.status?.capture.state])
+  const wanted = [...new Set(targets.filter((x) => x.enabled !== false).flatMap((x) => activeBlocks(x).map((b) => b.exposure_s)))].sort((a, b) => a - b)
+  if (!lib || !lib.camera || wanted.length === 0) return null
+  const have = (s: number) => lib.files.some((f) => f.kind === 'dark' && !f.flat_for && f.settings.exposure_us != null && Math.abs(f.settings.exposure_us / 1e6 - s) <= s * 0.01)
+  const missing = wanted.filter((s) => !have(s)).length
+  return (
+    <div className="rv-target" data-testid="ds-review-darks">
+      <span className="rv-target-text"><b>{t('deepsky.review.darks')}</b><span>{wanted.map((s) => t('deepsky.review.seconds', { value: s })).join(', ')}</span></span>
+      <span className={`badge ${missing ? 'warn' : 'ok'}`}>{missing ? t('deepsky.review.missing', { count: missing }) : t('deepsky.review.state_done')}</span>
+    </div>
+  )
+}
+
+function TonightCard({ c }: { c: PanelCtx }) {
+  const r = useReview(c)
+  const rows = [...r.targets.map((x, i) => ({ id: x.id, number: i + 1, doc: x as PlanTargetDoc | undefined })), ...(r.hasOther ? [{ id: OTHER, number: 0, doc: undefined }] : [])]
+  return (
+    <div className="rv-tonight">
+      {r.nights.length > 1 && (
+        <div className="rv-nights" role="group" aria-label={t('deepsky.review.night')}>
+          {r.nights.slice(-3).map((night) => <button type="button" key={night} aria-pressed={night === r.night} onClick={() => choose({ night, frame: null })}>{dayLabel(night)}</button>)}
+        </div>
+      )}
+      {rows.length === 0 && <p className="hint-text">{t('deepsky.review.no_target')}</p>}
+      {rows.map((row) => {
+        const frames = r.framesOf(row.id)
+        const kept = frames.filter((f) => !f.left_out)
+        const planned = row.doc ? activeBlocks(row.doc).reduce((a, b) => a + b.count, 0) * (row.doc.rounds ?? 1) : 0
+        const state = row.doc && r.plans.doc && r.night === r.tonight ? targetState(r.plans.doc, row.doc, c.status, kept.length, planned) : null
+        const filters = [...new Set((frames.length ? frames.map((f) => f.filter) : row.doc ? activeBlocks(row.doc).map((b) => b.filter ?? '') : []).filter(Boolean))].join(', ')
+        return (
+          <button type="button" className="rv-target" key={row.id} data-testid="ds-review-target" aria-pressed={row.id === r.target} onClick={() => choose({ target: row.id, frame: null })}>
+            {row.number > 0 && <TargetDisc n={row.number} />}
+            <span className="rv-target-text">
+              <b>{row.doc?.object.name ?? t('deepsky.review.other')}</b>
+              <span>{[filters, t('deepsky.review.kept_count', { count: kept.length }), kept.length ? span(totalOf(keptLight(frames))) : ''].filter(Boolean).join(' · ')}</span>
+            </span>
+            {state && <span className={`badge ${state === 'done' ? 'ok' : state === 'running' ? 'info' : ''}`}>{t(`deepsky.review.state_${state}`)}</span>}
+          </button>
+        )
+      })}
+      <Darks c={c} targets={r.targets} />
+    </div>
+  )
+}
+
+function FilesCard({ c }: { c: PanelCtx }) {
+  const r = useReview(c)
   const { data } = useStorage()
-  if (!c.phone) return <><p><button type="button" className="linklike" data-testid="ds-storage-settings" onClick={() => openSettings('storage')}>{t('deepsky.review.storage_settings')}</button></p><StorageSettings status={c.status} deepSky /></>
   const cur = data?.current
-  return cur ? <p>{cur.available ? t('deepsky.review.free_on', { label: cur.label, free: gb(cur.free) }) : t('deepsky.review.unavailable', { label: cur.label })}</p> : null
+  const bytes = useMemo(() => r.frames.reduce((a, f) => a + (f.size ?? 0), 0), [r.frames])
+  return (
+    <div className="rv-files" data-testid="ds-review-files">
+      {cur && (cur.available ? (
+        <>
+          <p><b>{cur.label}</b>{cur.sd_card && <span className="rv-why"> {t('deepsky.review.no_drive')}</span>}</p>
+          {cur.total && cur.free != null && <progress max={1} value={1 - cur.free / cur.total} aria-label={t('storage.used')} />}
+          <p className="rv-why">{t('deepsky.review.files_line', { count: r.frames.length, size: size(bytes), free: gb(cur.free) })}</p>
+        </>
+      ) : <p className="err">{t('deepsky.review.unavailable', { label: cur.label })}</p>)}
+      <p className="rv-why">{t('deepsky.review.files_note')}</p>
+      {!c.phone && <button type="button" data-testid="ds-review-storage" onClick={() => openSettings('storage')}>{t('deepsky.review.storage_settings')}</button>}
+    </div>
+  )
 }
 
-export const library: Partial<PanelSpec> = {
-  data: { status: ['capture.state', 'capture.last_file'] },
+const READS = { status: ['plan_run', 'hand_run', 'filter_plan', 'capture.state', 'camera.*'] }
+
+export const nightReview: Partial<PanelSpec> = {
+  data: READS,
   actions: [
-    { id: 'list', route: 'GET /api/files/list', tag: 'read', confirm: 'none' },
-    { id: 'search', route: 'GET /api/files/search', tag: 'read', confirm: 'none' },
-    { id: 'delete', route: 'POST /api/files/delete', tag: 'destructive', confirm: 'inline' },
+    { id: 'keep', route: 'POST /api/run/{id}/frames/keep', tag: 'session', confirm: 'none' },
+    { id: 'download', route: 'POST /api/files/archive', tag: 'read', confirm: 'none' },
   ],
-  render: (c) => <Library c={c} />,
+  render: (c) => <NightReview c={c} />,
 }
-
-export const viewer: Partial<PanelSpec> = {
-  actions: [{ id: 'stats', route: 'GET /api/files/stats', tag: 'read', confirm: 'none' }],
-  render: () => <Viewer />,
-}
-
-export const storage: Partial<PanelSpec> = {
-  data: { status: ['capture.state', 'camera.*'] },
-  actions: [
-    { id: 'set', route: 'PUT /api/storage', tag: 'session', confirm: 'none' },
-    { id: 'eject', route: 'POST /api/storage/eject', tag: 'session', confirm: 'none' },
-    { id: 'reserve', route: 'PUT /api/storage/reserve', tag: 'settings', confirm: 'none' },
-  ],
-  render: (c) => <Storage c={c} />,
-}
+export const reviewTonight: Partial<PanelSpec> = { data: READS, actions: [], render: (c) => <TonightCard c={c} /> }
+export const reviewFiles: Partial<PanelSpec> = { data: READS, actions: [], render: (c) => <FilesCard c={c} /> }

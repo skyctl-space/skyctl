@@ -13,7 +13,7 @@
 
 use crate::api::{error_body, AppState};
 use crate::runstore::{read_journal_on, RunStore};
-use axum::extract::{Path as AxPath, State};
+use axum::extract::{Path as AxPath, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
@@ -223,12 +223,32 @@ fn find_run(st: &AppState, id: String) -> Result<Found, Response> {
     Ok((id, store, dirs.data_dir.clone(), read.entries))
 }
 
+/// The records as the route answers them, each with `size`: the file's bytes as the journal counted them.
+fn with_sizes(frames: &[Record], entries: &[crate::runstore::Entry]) -> Vec<serde_json::Value> {
+    let sizes: std::collections::HashMap<&str, u64> = entries.iter().filter(|e| e.k == "frame_accepted").filter_map(|e| Some((e.text("file")?, e.fields.get("size")?.as_u64()?))).collect();
+    frames.iter().filter_map(|r| {
+        let mut v = serde_json::to_value(r).ok()?;
+        v["size"] = json!(sizes.get(r.file.as_str()));
+        Some(v)
+    }).collect()
+}
+
+/// The run's targets: which object each target node points at (a record's `node` begins with the target node's id).
+fn targets_of(doc: Option<crate::rundoc::Document>) -> Vec<serde_json::Value> {
+    let Some(doc) = doc else { return vec![] };
+    doc.targets.iter().map(|t| {
+        let object = t.fields.get("object");
+        json!({ "id": t.id, "object_id": object.and_then(|o| o.get("id")), "name": object.and_then(|o| o.get("name")) })
+    }).collect()
+}
+
 /// `GET /api/run/:id/frames` (tag `read`): one record per frame of the run. Reads the frames' files; moves nothing.
 pub async fn get(State(st): State<AppState>, AxPath(id): AxPath<String>) -> Response {
     let (id, store, data, entries) = match find_run(&st, id) { Ok(f) => f, Err(r) => return r };
     let run_dir = store.run_dir(&id);
-    match tokio::task::spawn_blocking(move || history(&run_dir, &data, &entries, PER_REQUEST)).await {
-        Ok((frames, pending)) => Json(json!({ "run_id": id, "frames": frames, "pending": pending })).into_response(),
+    let targets = targets_of(store.document(&id));
+    match tokio::task::spawn_blocking(move || { let (frames, pending) = history(&run_dir, &data, &entries, PER_REQUEST); (with_sizes(&frames, &entries), pending) }).await {
+        Ok((frames, pending)) => Json(json!({ "run_id": id, "targets": targets, "frames": frames, "pending": pending })).into_response(),
         Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(error_body(&e.to_string()))).into_response(),
     }
 }
@@ -242,6 +262,12 @@ pub struct Keep {
 
 fn yes() -> bool { true }
 
+#[derive(Deserialize)]
+pub struct Size {
+    #[serde(default)]
+    size: String,
+}
+
 /// How long a request waits for its picture before it says "later".
 const THUMB_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
 
@@ -251,15 +277,16 @@ fn later() -> Response {
 
 /// `GET /api/run/:id/frames/:n/thumb.jpg` (tag `read`): the small picture of the run's `n`th frame, made now if there is none (never during a
 /// high-rate recording). Reads the frame; writes only the picture beside it.
-pub async fn thumb(State(st): State<AppState>, AxPath((id, n)): AxPath<(String, u32)>) -> Response {
+pub async fn thumb(State(st): State<AppState>, AxPath((id, n)): AxPath<(String, u32)>, Query(q): Query<Size>) -> Response {
+    let width = if q.size == "large" { crate::thumbs::LARGE } else { crate::thumbs::WIDTH };
     let (_, _, data, entries) = match find_run(&st, id) { Ok(f) => f, Err(r) => return r };
     let none = || (StatusCode::NOT_FOUND, Json(error_body("the run has no picture for that frame"))).into_response();
     let Some(frame) = (n as usize).checked_sub(1).and_then(|i| counted(&entries).into_iter().nth(i)).and_then(|f| crate::thumbs::frame_path(&data, &f.0)) else { return none() };
-    let out = crate::thumbs::path_of(&frame);
+    let out = crate::thumbs::path_at(&frame, width);
     if !out.is_file() {
         if !frame.is_file() { return none() }
         if crate::thumbs::high_rate(&st.engine.status.borrow()) { return later() }
-        let Some(rx) = crate::thumbs::request(frame) else { return later() };
+        let Some(rx) = crate::thumbs::request(frame, width) else { return later() };
         match tokio::time::timeout(THUMB_WAIT, rx).await {
             Ok(Ok(Ok(()))) => {}
             Ok(Ok(Err(_))) => return none(),
@@ -441,7 +468,7 @@ mod tests {
         let (engine, _t) = crate::engine::spawn(storage.clone(), Default::default(), Default::default());
         let st = AppState { engine, storage, stretch: Default::default(), demand: Default::default(), access: crate::access_http::Access::temp(), opts: Default::default() };
         st.opts.night.set_runs(state_dir, data.clone());
-        let ask = |n: u32| thumb(State(st.clone()), AxPath(("run_thumb".to_string(), n)));
+        let ask = |n: u32| thumb(State(st.clone()), AxPath(("run_thumb".to_string(), n)), Query(Size { size: String::new() }));
         let ok = ask(1).await;
         assert_eq!((ok.status(), ok.headers()["content-type"].to_str().unwrap()), (StatusCode::OK, "image/jpeg"));
         assert!(data.join("t/.thumbs/a.jpg").is_file());

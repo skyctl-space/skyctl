@@ -25,7 +25,7 @@ const PRESET_SHOWS: Partial<Record<PresetId, Partial<Record<PlaceId, string[]>>>
   night: { monitor: ['ds.live_view', 'ds.monitor_tonight', 'ds.alerts'] },
   focus: { monitor: ['ds.live_view', 'ds.focus', 'ds.take_frames', 'ds.monitor_tonight'] },
   guiding: { monitor: ['ds.live_view', 'ds.guiding', 'ds.monitor_tonight'] },
-  review: { review: ['ds.library', 'ds.viewer', 'ds.session_report', 'ds.image_history'] },
+  review: { review: ['ds.night_review', 'ds.review_tonight', 'ds.review_files'] },
 }
 /** The open panels at once (B.2); the rest of a workspace starts as strips. */
 const CAP: Record<ClassKey, number> = { 'tablet-landscape': 5, 'tablet-portrait': 3, laptop: 6, desktop: 8 }

@@ -17,7 +17,7 @@ What the approved deep-sky language ([docs/project/design/deepsky.md](design/dee
 | 13 | Map rail tabs | underlined tabs Target, Plan, Frame (map M8) | boxed buttons, and a fourth tab (Inspector) | S |
 | 14 | Plan toolbar | plan name, night, "▲ 1 warning" (the Check pop-over), Column (`03-plan`) | "No plan yet ▾", "Dry run", Column; "Add from search" (rule 1: "Add to the night") | S |
 | 15 | Logs | timeline in seven lanes, the story in sentences, one event opened (`visual/10-logs`, slices L1 to L3; replaces `13-logs`) | filter segment draws its selected item white, not ember; right column is Mount commands, not an Inspector | S |
-| 16 | Review | what the night made, per target; the folder browser moves to Settings > Storage (`visual/09-review`, slices R1, R2; replaces `10-review`) | a viewer and a folder library (no frames on the simulator) | M |
+| 16 | Review | what the night made, per target; the folder browser moves to Settings > Storage (`visual/09-review`, slices R1, R2; replaces `10-review`) | built (R1, R2). Left: no autofocus marks on the plot, the picture is grey (made from the frame as saved), no field to set a goal | S |
 | 17 | EAA guest page `#show` | big type, facts, one vs all, QR (EAA E2) | not built | L |
 | 18 | Telescope / optics drawing | the drawing on Equipment with callouts (`visual/03`, `06`, `11` to `16`; [ADR 0091](../adr/0091-a-user-made-telescope-drawing-is-validated-json-per-optical-setup.md); slice E2) | built: the renderer, the four built-ins, the Drawing field and preview of the optical setup form, the Guiding question and the off-axis guider's focal length, *Make a drawing of my telescope*, the server's field, routes and validator | M |
 | 19 | Red night on deep sky | target colours collapse to red with the number; the night strip's gradient becomes the ground (`01-monitor-red`) | depends on 2 and 3 | S |
@@ -55,7 +55,7 @@ New elements of `deep-sky/visual/` that no earlier mockup drew. Slices and the s
 | V6 | Night clock in the top bar | (`visual/02-topbar`) | none | T1 | in item 10 |
 >>>>>>> 989e2b93 (Docs: the Monitor as built; gap list, panels and guide)
 | V7 | The box as a device, Before the night, Matches darks | (`visual/03-equipment`) | Tasks rows; no darks match | E2, needs D4 | in item 11 |
-| V9 | Review goals across nights and Put back | (`visual/09-review`) | none | R2, needs D2, D8 | S |
+| V9 | Review goals across nights and Put back | (`visual/09-review`) | built; a goal is set only through the API | R2 (done) | S |
 
 ## 4. Built without a drawing (for the owner to approve or redraw)
 

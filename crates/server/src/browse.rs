@@ -640,6 +640,13 @@ async fn plan_archive(st: &AppState, path: &str, names: Option<Vec<String>>) -> 
         Some(v) if v.iter().all(|n| !n.is_empty() && !n.contains('/')) => v.into_iter().map(|n| if folder.is_empty() { n } else { format!("{folder}/{n}") }).collect(),
         Some(_) => return Err(bad(StatusCode::BAD_REQUEST, "names are file or folder names inside the folder, without a path")),
     };
+    plan_rels(st, rels, false).await
+}
+
+/// The plan of the items `rels` (below the capture folder). `keep_paths`: each keeps its whole path inside the tar (two nights' folders of one
+/// name stay apart); without it an item is called by its own name.
+async fn plan_rels(st: &AppState, rels: Vec<String>, keep_paths: bool) -> Result<Plan, Failure> {
+    let bad = |c: StatusCode, e: &str| -> Failure { (c, e.to_string()) };
     if rels.is_empty() || rels.iter().any(|r| r.is_empty() || !rel_ok(r)) {
         return Err(bad(StatusCode::BAD_REQUEST, "choose a folder to download"));
     }
@@ -655,7 +662,7 @@ async fn plan_archive(st: &AppState, path: &str, names: Option<Vec<String>>) -> 
         if std::fs::symlink_metadata(&p).is_ok_and(|m| m.file_type().is_symlink()) {
             return Err(bad(StatusCode::BAD_REQUEST, "invalid path"));
         }
-        tops.push((p, r.rsplit('/').next().unwrap_or(r).to_string()));
+        tops.push((p, if keep_paths { r.clone() } else { r.rsplit('/').next().unwrap_or(r).to_string() }));
     }
     let _ = &root;
     let top = if tops.len() == 1 { tops[0].1.clone() } else { "selection".to_string() };
@@ -711,16 +718,20 @@ pub struct ArchiveBody {
     path: String,
     #[serde(default)]
     names: Vec<String>,
+    /// Folders anywhere below the capture folder (a night's frames); with them `path` and `names` are not read.
+    #[serde(default)]
+    folders: Vec<String>,
 }
 
 /// `POST /api/files/archive {path, names}`: checks everything the download checks, keeps the plan for ten minutes and answers
 /// `{token, size, files}`; then `GET /api/files/archive?token=...` streams it. Errors are JSON here, in the page, not in a saved file.
 pub async fn files_archive_prepare(State(st): State<AppState>, Json(b): Json<ArchiveBody>) -> Response {
-    if b.names.len() > NAMES_MAX {
+    if b.names.len() > NAMES_MAX || b.folders.len() > NAMES_MAX {
         return (StatusCode::BAD_REQUEST, Json(json!({ "error": format!("too many items selected (at most {NAMES_MAX}): download the folder instead") }))).into_response();
     }
     let names = if b.names.is_empty() { None } else { Some(b.names) };
-    match plan_archive(&st, &b.path, names).await {
+    let planned = if b.folders.is_empty() { plan_archive(&st, &b.path, names).await } else { plan_rels(&st, b.folders, true).await };
+    match planned {
         Ok(plan) => {
             let (size, files) = (plan.length(), plan.items.iter().filter(|i| !i.dir).count());
             let token = store_plan(plan, PLAN_TTL);

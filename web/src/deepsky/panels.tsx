@@ -16,7 +16,7 @@ import { LastSolve } from './capture/LastSolve'
 import { Projects } from './plan/Projects'
 import { polar } from './polar'
 import { RunBar } from './runbar/RunBar'
-import { library, storage, viewer } from './review'
+import { nightReview, reviewFiles, reviewTonight } from './review'
 import { Inspector } from './sequence/Inspector'
 import { SequenceBar } from './sequence/SequenceBar'
 import { Night } from './sequence/Night'
@@ -36,13 +36,13 @@ function panel(id: string, icon: string, workspaces: Placement[], phone: PanelSp
 }
 
 /** The manual page (under docs/guide) of each built panel; the ones not named are in deep-sky.md. */
-const SKY = 'deep-sky#the-sky-map-in-plan-and-frame', SEQ = 'deep-sky#the-sequence-workspace', MON = 'deep-sky#the-monitor-and-focus-assist', EQ = 'deep-sky#cooler-filter-names-and-focuser-in-equipment', LOGS = 'deep-sky#logs-and-storage-in-words'
+const SKY = 'deep-sky#the-sky-map-in-plan-and-frame', SEQ = 'deep-sky#the-sequence-workspace', MON = 'deep-sky#the-monitor-and-focus-assist', EQ = 'deep-sky#cooler-filter-names-and-focuser-in-equipment', LOGS = 'deep-sky#logs-and-storage-in-words', REV = 'deep-sky#review-what-the-night-made'
 const MANUAL: Record<string, string> = {
   live_view: MON, run_state: MON, focus: MON, monitor_tonight: MON, sky_focus: MON, take_frames: MON, guiding: 'deep-sky#the-guide-camera', image_history: 'deep-sky#image-history',
   framing: SKY, tonight: SKY, last_solve: SKY, mount: SKY, rotator: SKY, projects: SKY,
   sequence_tree: SEQ, inspector: SEQ,
   devices: EQ, device_inspector: EQ, optics: EQ, polar: EQ, camera_extras: EQ, calibration: 'deep-sky#darks-and-flats-in-equipment', cover: 'deep-sky#darks-and-flats-in-equipment',
-  journal: LOGS, mount_log: LOGS, audit: LOGS, diagnostics: LOGS, storage: LOGS, library: LOGS, viewer: LOGS,
+  journal: LOGS, mount_log: LOGS, audit: LOGS, diagnostics: LOGS, night_review: REV, review_tonight: REV, review_files: REV,
 }
 
 
@@ -62,7 +62,7 @@ export function registerDeepSkyPanels() {
   panel('sky_focus', 'review', [{ workspace: 'monitor', order: 50, defaultDock: { '*': { region: 'right' } } }], { kind: 'none', why: 'deepsky.phone_none' }, { ...skyFocus, absent: (c) => c.place === 'monitor' && pictureFocus() })
   panel('guiding', 'monitor', [{ workspace: 'monitor', order: 30, defaultDock: { '*': { region: 'right' } } }, { workspace: 'equipment', order: 60, defaultDock: { '*': 'hidden' } }], { kind: 'glance', order: 3 }, { ...guiding, absent: (c) => c.place === 'monitor' && pictureFocus() })
   panel('flip', 'sequence', [{ workspace: 'monitor', order: 40, defaultDock: { '*': { region: 'right', collapsed: true }, tablet: { region: 'right' }, desktop: { region: 'right' } } }, { workspace: 'sequence', order: 60, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'glance', order: 2 })
-  panel('image_history', 'review', [{ workspace: 'review', order: 50, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'screen', destination: 'more', readOnly: true }, imageHistory)
+  panel('image_history', 'review', [{ workspace: 'review', order: 50, defaultDock: { '*': 'hidden' } }], { kind: 'screen', destination: 'more', readOnly: true }, imageHistory)
   panel('focus', 'frame', [{ workspace: 'monitor', order: 12, defaultDock: { '*': { region: 'right' } } }], { kind: 'none', why: 'deepsky.phone_none' }, { ...focus, absent: (c) => c.place === 'monitor' && !pictureFocus() })
   panel('safety', 'alerts', [{ workspace: 'monitor', order: 70, defaultDock: { '*': 'hidden', desktop: { region: 'right', collapsed: true } } }, { workspace: 'equipment', order: 70, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'none', why: 'deepsky.phone_none' })
   panel('journal', 'logs', [{ workspace: 'logs', order: 10, defaultDock: { '*': { region: 'main' } } }, { workspace: 'monitor', order: 80, defaultDock: { '*': 'hidden', desktop: { region: 'right', collapsed: true } } }], { kind: 'screen', destination: 'more', readOnly: true }, journal)
@@ -95,10 +95,10 @@ export function registerDeepSkyPanels() {
     ],
     render: (c) => <Inspector c={c} />,
   })
-  panel('library', 'review', [{ workspace: 'review', order: 20, defaultDock: { '*': { region: 'right' } } }], { kind: 'screen', destination: 'more', readOnly: true }, library)
-  panel('viewer', 'live', [{ workspace: 'review', order: 10, defaultDock: { '*': { region: 'main' } } }], { kind: 'screen', destination: 'more', readOnly: true }, viewer)
-  panel('session_report', 'logs', [{ workspace: 'review', order: 30, defaultDock: { '*': { region: 'main' } } }], { kind: 'screen', destination: 'more', readOnly: true })
-  panel('storage', 'equipment', [{ workspace: 'review', order: 40, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'screen', destination: 'more', readOnly: true }, storage)
+  // Review (mockup 09-review): what the night made in the main area; tonight's targets and where the files are beside it. No file manager here: Settings > Storage.
+  panel('night_review', 'review', [{ workspace: 'review', order: 10, defaultDock: { '*': { region: 'main' } } }], { kind: 'screen', destination: 'more', readOnly: true }, { canHide: false, ...nightReview })
+  panel('review_tonight', 'sequence', [{ workspace: 'review', order: 20, defaultDock: { '*': { region: 'right' } } }], { kind: 'screen', destination: 'more', readOnly: true }, reviewTonight)
+  panel('review_files', 'review', [{ workspace: 'review', order: 30, defaultDock: { '*': { region: 'right' } } }], { kind: 'screen', destination: 'more', readOnly: true }, reviewFiles)
   panel('ready', 'glance', [{ workspace: 'equipment', order: 5, defaultDock: { '*': { region: 'right', collapsed: true } } }, { workspace: 'sequence', order: 70, defaultDock: { '*': 'hidden' } }], { kind: 'none', why: 'deepsky.phone_none' })
   panel('devices', 'equipment', [{ workspace: 'equipment', order: 10, defaultDock: { '*': { region: 'main' } } }, { workspace: 'monitor', order: 90, defaultDock: { '*': 'hidden' } }], { kind: 'screen', destination: 'more', readOnly: true }, { canHide: false, phoneIn: ['equipment'], ...devices })
   // the Inspector of the list: the chosen row's controls (K7); the panels below are its bodies, with no frame of their own
