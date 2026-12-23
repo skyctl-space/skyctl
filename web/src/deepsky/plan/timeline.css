@@ -10,8 +10,10 @@
 .tn-dark { background: var(--bg); box-shadow: inset 0 0 0 1px var(--line-soft); }
 .tn-moon-up { background: var(--faint); }
 .tn-lane { height: max(var(--hit), 36px); overflow: visible; background: transparent; }
-.tn-bar { position: absolute; top: 0; height: 100%; min-width: var(--hit); padding: 0 4px; display: grid; place-items: center; border: 1.5px solid var(--accent); border-radius: 4px; background: var(--raised); font-weight: 700; font-size: var(--font-small); }
-.tn-bar[aria-current='true'] { background: var(--accent); color: var(--accent-ink); }
+/* three classes: the shell's `.ds .pf button { position: relative }` would otherwise stack the bars one under another */
+.tn .tn-lane > .tn-bar { position: absolute; }
+.tn-bar { position: absolute; top: 0; height: 100%; min-width: var(--hit); padding: 0 4px; display: grid; place-items: center; border: 1px solid var(--surface); border-radius: 4px; background: var(--tc); color: var(--target-ink); font-weight: 700; font-size: var(--font-small); }
+.tn-bar[aria-current='true'] { outline: 2px solid var(--fg); outline-offset: 1px; }
 .tn-flip { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px dashed var(--warn); pointer-events: none; text-decoration: none; }
 .tn-now { position: absolute; top: 0; bottom: 1.5rem; width: 0; border-left: 2px solid var(--info); pointer-events: none; text-decoration: none; }
 .tn-ticks { position: absolute; left: 0; right: 0; bottom: 0; height: 1.2rem; color: var(--muted); font-size: var(--font-small); }

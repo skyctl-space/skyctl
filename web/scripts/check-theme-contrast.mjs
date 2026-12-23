@@ -50,8 +50,44 @@ export const PAIRS = [
   ['--accent', '--bg', TEXT_MIN, 'accent on the page'], ['--accent-ink', '--accent', TEXT_MIN, 'text on the accent (STOP is the one filled control)'],
   ['--ok', '--bg', TEXT_MIN, 'ok text'], ['--bad', '--bg', TEXT_MIN, 'bad text'], ['--warn', '--bg', TEXT_MIN, 'warn text'], ['--info', '--bg', TEXT_MIN, 'info text'],
   ['--series-ra', '--plot-bg', 3, 'RA series'], ['--series-dec', '--plot-bg', 3, 'Dec series'],
+  ...[1, 2, 3, 4, 5].flatMap((n) => [['--target-ink', `--target-${n}`, TEXT_MIN, 'the number on a target disc'], [`--target-${n}`, '--bg', TEXT_MIN, 'a target disc on the page']]),
   ['--hist-m', '--plot-bg', 3, 'histogram'], ['--hist-r', '--plot-bg', 3, 'histogram'], ['--hist-g', '--plot-bg', 3, 'histogram'], ['--hist-b', '--plot-bg', 3, 'histogram'],
 ]
+
+/** The five target colours (DESIGN.md): the dark ink on each disc, and each disc on the night ground. */
+export const TARGET_TOKENS = [1, 2, 3, 4, 5].map((n) => `--target-${n}`)
+
+/** CIE76 distance of two colours: enough to say that two are not one colour. */
+const lab = (hex) => {
+  const [r, g, b] = rgb(hex).map(lin)
+  const f = (v) => (v > 0.008856 ? Math.cbrt(v) : 7.787 * v + 16 / 116)
+  const x = f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047), y = f(0.2126 * r + 0.7152 * g + 0.0722 * b), z = f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883)
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)]
+}
+export const apart = (a, b) => Math.hypot(...lab(a).map((v, i) => v - lab(b)[i]))
+/** The 4th (green) and 5th (yellow) target colours must not read as the state colours ok and warn. */
+export const APART_MIN = 25
+
+export function nightTokens(css = fs.readFileSync(CSS, 'utf8')) {
+  const out = {}
+  const m = css.match(/^:root\s*\{([^}]*)\}/m)
+  for (const d of (m?.[1] ?? '').matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/g)) out[d[1]] = d[2].trim()
+  return out
+}
+
+/** Problems of the target colours in the night theme. */
+export function checkTargets(tok = nightTokens()) {
+  const bad = []
+  for (const k of TARGET_TOKENS) {
+    if (!tok[k] || !tok['--target-ink']) { bad.push(`${k} or --target-ink is missing in :root`); continue }
+    if (ratio(tok['--target-ink'], tok[k]) < 4.5) bad.push(`target number: --target-ink on ${k} is below 4.5:1`)
+    if (ratio(tok[k], tok['--bg']) < 3) bad.push(`target disc: ${k} on --bg is below 3:1`)
+  }
+  for (const [t, s] of [['--target-4', '--ok'], ['--target-5', '--warn']]) {
+    if (tok[t] && tok[s] && apart(tok[t], tok[s]) < APART_MIN) bad.push(`${t} is too close to ${s} (${apart(tok[t], tok[s]).toFixed(0)}, needs ${APART_MIN})`)
+  }
+  return bad
+}
 
 /** Problems of the palette; an empty list means it holds. */
 export function check(tok = redTokens()) {
@@ -71,7 +107,7 @@ export function check(tok = redTokens()) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const bad = check()
+  const bad = [...check(), ...checkTargets()]
   if (bad.length) { console.error(bad.join('\n')); process.exit(1) }
-  console.log(`red theme palette ok (${PAIRS.length} contrast pairs, hue rule (G = B = 0) on ${Object.keys(redTokens()).length} tokens)`)
+  console.log(`theme palette ok (target colours; red: ${PAIRS.length} contrast pairs, hue rule (G = B = 0) on ${Object.keys(redTokens()).length} tokens)`)
 }

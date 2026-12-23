@@ -8,6 +8,8 @@
   --accent: #F2652A; --accent-ink: #0E0C0B; --accent-hover: #ff7d49;
   --ok: #62e38f; --bad: #ff7466; --warn: #ffd04d; --info: #5fd8ee;
   --danger: #c5221f;
+  /* target colours (deep sky, DESIGN.md): by plan number, the sixth is the first again; the number always shows */
+  --target-1: #e8894f; --target-2: #5fd8ee; --target-3: #b48cff; --target-4: #5c9a32; --target-5: #f2f59b; --target-ink: #0E0C0B;
   --radius: 10px; --tap: 48px;
   --focus: 0 0 0 3px var(--bg), 0 0 0 5px #fff;
 }
@@ -1684,6 +1686,7 @@ fieldset.locked:disabled { opacity: .55; }
   --control-line: #c00000; --track: #c00000; --disabled-fg: #c00000; --link: #ff0000; /* links are underlined */
   --ok: #ff0000; --warn: #ff0000; --bad: #ff0000; --info: #ff0000; --danger: #ff0000;
   --series-ra: #ff0000; --series-dec: #e00000; /* Dec is DASHED: shape, not hue */
+  --target-1: #ff0000; --target-2: #ff0000; --target-3: #ff0000; --target-4: #ff0000; --target-5: #ff0000; --target-ink: #060000; /* the number carries the target */
   --plot-bg: #040000; --hist-m: #ff0000; --hist-r: #ff0000; --hist-g: #e00000; --hist-b: #c00000; --mark-ink: #060000; --chip-bad-ink: #060000;
   --focus: 0 0 0 3px var(--bg), 0 0 0 5px var(--fg);       /* a themed focus ring, not white */
   --scrim: rgba(0, 0, 0, .72);                              /* overlays dim to black, never to grey */

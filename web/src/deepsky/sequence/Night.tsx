@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ErrorLine } from '../../components/ui'
 import { t } from '../../i18n'
+import { TargetDisc } from '../TargetDisc'
 import { setSelection } from '../../shell/selection'
 import type { PanelCtx } from '../../shell/types'
 import { checkIssues, checkTarget, selectTarget, startPlans, useCheck, useObject, usePlans, type PlanDoc, type Problem } from '../plan/api'
@@ -79,7 +80,7 @@ export function Night({ c }: { c: PanelCtx }) {
           <>
             <Lines area="start" nodes={doc.start} planDoc={planDoc} selected={view.selected} />
             {doc.targets.length === 0 && <p className="hint-text" data-testid="seq-empty-targets">{t('seq.tree.no_targets')}</p>}
-            {doc.targets.map((n) => {
+            {doc.targets.map((n, i) => {
               const mark = marks.get(n.id)
               const rows = filterRows(n)
               const tot = targetTotals(n)
@@ -90,6 +91,7 @@ export function Night({ c }: { c: PanelCtx }) {
               return (
                 <section key={n.id} className="night-card night-target" data-testid="night-target" data-target={n.id} data-mark={mark} data-selected={sel ? '' : undefined} data-off={off ? '' : undefined} aria-label={nodeLine(n)}>
                   <div className="night-target-head">
+                    <TargetDisc n={i + 1} />
                     <button type="button" className="night-line night-name" data-testid="night-target-pick" onClick={() => pickNode(planDoc, n.id)}>{nodeLine(n)}</button>
                     {tot.frames > 0 && <span className="seq-chip" data-testid="seq-totals">{t('seq.tree.totals', { count: tot.frames, ...hm(tot.seconds) })}</span>}
                     {mark && <span className="seq-mark" data-testid="seq-mark" data-mark={mark}>{t(`seq.mark.${mark}`)}</span>}

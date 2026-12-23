@@ -65,7 +65,7 @@ test('the list is the plan in order, numbered; a row only selects, the Inspector
   await page.goto('/#/plan')
   await expect(rows(page)).toHaveCount(3)
   expect(await names(page)).toEqual(['Alpha Field', 'Beta Field', 'Gamma Field'])
-  await expect(rows(page).first().locator('.plan-num')).toHaveText('1')
+  await expect(rows(page).first().getByTestId('target-disc')).toHaveText('1')
   await expect(rows(page).nth(1).getByTestId('plan-window')).toHaveText('09:00 PM to 09:40 PM')
   const rev = (await activePlan(page)).rev
 

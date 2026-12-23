@@ -1,7 +1,7 @@
 import { expect, Page, test } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
-import { check } from '../scripts/check-theme-contrast.mjs'
+import { check, checkTargets } from '../scripts/check-theme-contrast.mjs'
 import { openSettings, resetSimulators } from './reset'
 
 /**
@@ -16,6 +16,7 @@ const put = (page: Page, path: string, body: unknown) => page.request.put(`/api$
 
 test('the palette keeps the contract contrast ratios and the hue rule', () => {
   expect(check()).toEqual([])
+  expect(checkTargets()).toEqual([])
 })
 
 test.beforeEach(async ({ page }) => {
@@ -260,6 +261,8 @@ test('strict red in the Sky sheet\'s Go to confirmation: the question, the near-
   })
   await put(page, '/ui', { key: 'ui.theme', value: 'red' })
   await put(page, '/ui', { key: 'ui.tour_seen', value: true })
+  // Go to is greyed without a place: set one here, so the test does not depend on an earlier spec having set it
+  await put(page, '/site', { latitude: 40, longitude: -105 })
   await page.goto('/#sky/dso%3AM%2033')
   await page.getByTestId('sky-goto').click()
   await expect(page.getByTestId('sky-ask-confirm')).toHaveAttribute('data-armed', '1')
