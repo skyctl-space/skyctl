@@ -26,7 +26,7 @@ rail layout (tablet, laptop, desktop, phone landscape)      phone portrait
 
 | Slot | Holds | Never |
 |---|---|---|
-| Top bar **[v1]** | mark, scope switcher (name, box beneath), link chip, journal bell, role badge, theme, help, Settings gear | a panel's controls, a tab bar. Switcher, link, bell and gear never go into an overflow |
+| Top bar **[v1]** | mark, rig name over camera · mount, night clock, a chip only when not normal (link lost, N watching), help, theme, Settings gear (2026-12-22, `visual/02-topbar`; no bell; the box switcher waits for a second box) | a panel's controls, a tab bar. Rig, chip and gear never go into an overflow |
 | Rail **[v1]** | Plan, Frame, Sequence, Monitor, Review, Equipment, Logs: icon and one word, fixed order, badge dot | tools, toggles, the fleet |
 | Bottom bar (phone portrait) | Glance, Live, Run, Alerts, More (Scopes only with more than one scope, K9) (More: Plan, Frame, Review read-only, Equipment, Logs) | more than six |
 | Workspace | a toolbar (Plan: Tonight, Month, Projects, with no Search since ADR 0084, the search is on the map; Sequence: Start, Save, Undo, Redo), then the docked panels | anything outside a panel frame |

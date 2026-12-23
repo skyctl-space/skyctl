@@ -15,7 +15,6 @@ What the approved deep-sky language ([docs/project/design/deepsky.md](design/dee
 | 7 | Monitor's report card | the 2026-12-22 picture answers it: no Run card, a **Tonight** card (V1, slice M2) | the "Run state" card was retired (PR #1053); target, frames and end time are chips on the picture, the rest is behind the run bar's Details | S |
 | 8 | Status bar | run sentence · guiding · Moon · free space · clock · box · version (`01-monitor`) | "No camera open" and the version | S |
 | 9 | Picture modes, rest | mockup `01-monitor`: the test bar reads "Test 5 s · Take one · Loop · Not saved"; the switch and the target chip on one row | switch, test bar, run chips and the round stretch button are built; no **Loop**, a "Take N frames" field in the bar, the target chip without number disc, colour or common name, chips at the right | S |
-| 10 | Top bar | rig name over camera · mount, night clock, a chip only when Online / In control / the mode are not normal, help, theme, gear (`visual/02-topbar`; replaces the scope chip and link of `00-language`). No bell (owner, 2026-12-22) | box name over the mode, Online, In control, no bell (slice T1) | M |
 | 11 | Equipment rows | the drawing with callouts, The box, Before the night, Inspector picture first (`visual/03-equipment`, slices E1 to E3); behind Picture / List the rows keep: badge per row (CONNECTED, IN USE, TO DO, 1 MISSING), one detail line, no driver names (`08-equipment`) | "○ Not connected" text instead of a badge; the Inspector's buttons are driver names ("Connect Simulated solar camera [simulator]") and a solar profile picker shows | M |
 | 12 | One row component | 44 px row: number/icon, name, one detail line, badge or action, menu (`00-language`) | separate row styles per page (`.eq-row`, `.tn-targets`, `.ds-log-row`); four badge classes (`.badge`, `.runbar-badge`, `.eq-badge`, `.run-badge`) | M |
 | 13 | Map rail tabs | underlined tabs Target, Plan, Frame (map M8) | boxed buttons, and a fourth tab (Inspector) | S |
@@ -38,7 +37,7 @@ The owner's decision of 2026-12-22: one palette, separate UI guidelines. These a
 | D4 | Status bar idle text | "Ready to record" | the run sentence | Keep separate; check `messages.ts` never sends a solar phrase in Deep sky mode (it still does: built Equipment shows a solar profile line) | S |
 | D5 | Confirming a move | inline `.confirm` block with red border | Go there now asks in the map card; run actions ask in the run bar menu | **Q:** use one confirmation component on both sides? Recommend yes (`.confirm`), drawn per guide | M |
 | D6 | Cards | floating `PictureCard` with a left strip | docked `.pf` cards with a 36 px header | Keep separate (phone vs tablet); do not mix inside one product | none |
-| D7 | Header | name, Online, camera; ? Files theme gear Hide controls | scope chip, link dot, bell, theme, ? gear | **Q:** should the solar header get the bell (Alerts) too? Recommend later, after deep sky's bell is built | S |
+| D7 | Header | name, Online, camera; ? Files theme gear Hide controls | rig name, night clock, a chip only when not normal, ? theme gear (no bell) | none: the two headers differ on purpose | S |
 | D8 | Segmented "selected" | ember fill | ember fill in `.seg`; Logs filter white | Fix Logs to ember (gap 15) | S |
 | D9 | Settings modal | shared | shared, but Box row may say "Solar and planetary" in Deep sky mode (cohesion page 14) | Settings reads the box mode for its words | S |
 | D10 | Sky map | Sky sheet (`#sky`) | the map component (ADR 0084) | Keep separate (decided 2026-12-21); share the skyview component's colours | none |
@@ -54,7 +53,6 @@ New elements of `deep-sky/visual/` that no earlier mockup drew. Slices and the s
 | V3 | Sky and focus card | HFR line over star bars, autofocus marks, cloud, frames left out (`visual/07-monitor`) | Image history line (item 4) | M4, needs D2 | M |
 | V4 | Filmstrip | last frames with quality bars (`visual/07-monitor`) | none | M5, needs D3 | M |
 | V5 | Focus assist as drawn | star profile, focus score, Focuser, Take frames, Tonight (`visual/08-monitor-focus`) | a column under the switch (PR #1053, difference 6) | M6 | M |
-| V6 | Night clock in the top bar | (`visual/02-topbar`) | none | T1 | in item 10 |
 | V7 | The box as a device, Before the night, Matches darks | (`visual/03-equipment`) | Tasks rows; no darks match | E2, needs D4 | in item 11 |
 | V8 | Make a drawing of my telescope | prompt, paste, Check, preview, Save, Reset; Picture / Line (`visual/13` to `16`) | none | E4, needs D7 | M |
 | V9 | Review goals across nights and Put back | (`visual/09-review`) | none | R2, needs D2, D8 | S |

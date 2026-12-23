@@ -217,7 +217,7 @@ export interface Status {
   memory?: { total_mb: number | null; available_mb: number | null; shmem_mb: number | null; app_rss_mb: number | null; app_pss_mb: number | null; stacker_rss_mb: number | null; stacker_peak_mb: number | null; stacker_private_mb?: number | null; stacker_private_peak_mb?: number | null; ring_mb: number | null; ring_frames: number | null; psi_some_avg10: number | null; /** the most a recording started now may take for its frame buffer (MB): 70 percent of the free memory less the stacker's headroom */ buffer_ceiling_mb?: number | null }
   notices?: Notice[]
   /** Whether the box has a password (`open`: none, everyone is an Admin); `reminder` drives the chip and the gear's dot (ADR 0064). */
-  access?: { mode: 'open' | 'password'; reminder: boolean; /** the box's password file could not be read: it refuses every sign-in and only a reset code recovers it */ locked?: boolean; /** many wrong tries from many addresses: sign-in is paced for everyone who is not signed in yet */ throttled?: boolean; /** the old SKYCTL_PASSWORD line is still in /etc/default/skyctl */ env_password_left?: boolean }
+  access?: { mode: 'open' | 'password'; reminder: boolean; /** how many OTHER screens have the status open */ watching?: number; /** the box's password file could not be read: it refuses every sign-in and only a reset code recovers it */ locked?: boolean; /** many wrong tries from many addresses: sign-in is paced for everyone who is not signed in yet */ throttled?: boolean; /** the old SKYCTL_PASSWORD line is still in /etc/default/skyctl */ env_password_left?: boolean }
   /** The box's Wi-Fi as the helper's state files say it (absent where Wi-Fi cannot be managed from here): what the status bar and the Settings list need every second (ADR 0081). */
   /** The Secure address (ADR 0085): absent while it is off and was never turned on. No key, no token, no address. */
   secure_address?: { enabled: boolean; state: 'off' | 'registering' | 'waiting_for_clock' | 'ordering' | 'issued' | 'renewing' | 'error' | 'rate_limited'; name: string | null; expires: string | null; production: boolean; last_error: { key: string; text: string } | null; https_port: number | null; retry_at?: string | null } | null
@@ -254,6 +254,8 @@ export interface Status {
   server_tz?: { name: string; utc_offset_s: number } | null
   /** The box's id, name and mode (ADR 0060, 0061); set from the settings by the HTTP side. */
   box?: { id: string; name: string; mode: string; unavailable_mode?: string } | null
+  /** The optical setup in use, the camera and the mount, for the deep-sky top bar. */
+  rig?: { setup: string | null; camera: string | null; mount: string | null } | null
   /** Where the first-run setup stands: the next step to show (`name`, `mode`, `location`, `done`). */
   setup?: { step: string } | null
   /** The camera opened but gave no picture several times in a row, so the app stopped reconnecting it; absent until then, cleared by opening the camera again by hand. */

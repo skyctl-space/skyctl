@@ -135,19 +135,21 @@ test('while the check waits (no place, a recording) the sky\'s part stays and th
 })
 
 test('no place: the panel says where to set it; a failed read says so and Read again tries once more', async ({ page }) => {
-  let n = 0
+  // by state, not by count: the top bar's night clock reads the same route
+  let step: 'nosite' | 'refused' | 'real' = 'nosite'
   await page.route(/\/api\/sky\/night/, async (route) => {
-    n++
-    if (n === 1) return json(route, 200, { site: null, reason_key: 'error.sky.no_site', dark: [] })
-    if (n === 2) return json(route, 503, { error: 'a recording is running: this is worked out when it ends', key: 'error.sky.waits_for_recording', params: {} })
+    if (step === 'nosite') return json(route, 200, { site: null, reason_key: 'error.sky.no_site', dark: [] })
+    if (step === 'refused') return json(route, 503, { error: 'a recording is running: this is worked out when it ends', key: 'error.sky.waits_for_recording', params: {} })
     return route.continue()
   })
   const p = await open(page)
   await expect(p.getByTestId('tn-no-site')).toContainText('Set the box\'s place')
   // a second read (a recording starts) is refused with the box's words, and the button asks again
+  step = 'refused'
   await page.goto('/#kit/panel/ds.tonight')
   await page.reload()
   await expect(p.getByTestId('tn-failed')).toContainText('a recording is running')
+  step = 'real'
   await p.getByTestId('tn-again').click()
   await expect(p.getByTestId('tn-axis')).toBeVisible()
 })
