@@ -27,6 +27,7 @@
 //! `resolved: false`, never guessed), `user:` through the store's memory by a parsed UUID, and its stored position is the only position used.
 
 use crate::api::AppState;
+use crate::limits::Horizon;
 use crate::skyapi::{bad, body_target, now_unix, r3, recording, respond, secs, Params, Sky, SkyError};
 use axum::extract::{Query, State};
 use axum::response::{IntoResponse, Response};
@@ -216,12 +217,13 @@ fn fixed_windows(events: &Events, dark: &[Interval]) -> Vec<Interval> {
 }
 
 /// The windows of the night where the target is above `min_alt` in the dark, and where it is highest in them.
-fn core(target: Target, site: Site, t0: f64, dark: &[Interval], min_alt: f64, event_limit: f64) -> Core {
+fn core(target: Target, site: Site, t0: f64, dark: &[Interval], min_alt: f64, event_limit: f64, horizon: &Horizon) -> Core {
     let events = rise_transit_set(target, site, t0, event_limit);
     let windows = match target {
         Target::Fixed { .. } if event_limit == min_alt => fixed_windows(&events, dark),
         _ => object_windows(target, site, dark, min_alt),
     };
+    let windows = crate::limits::clear_windows(horizon, None, target, site, windows);
     // (the sum of nothing is -0.0)
     let hours = windows.iter().map(|i| i.seconds()).sum::<f64>() / 3600.0 + 0.0;
     let best = match (windows.first(), windows.last()) {
@@ -285,7 +287,7 @@ fn sun_limit_json(l: &SunLimit) -> Value {
 }
 
 /// What is the same for every row: the night, its twilights, the Moon's phase and the Sun, the Moon and the planets.
-fn night_json(site: Site, t0: f64, dark: &[Interval], min_alt: f64, min_hours: f64) -> Value {
+fn night_json(site: Site, t0: f64, dark: &[Interval], min_alt: f64, min_hours: f64, horizon: &Horizon) -> Value {
     let mut twi = serde_json::Map::new();
     for (w, l) in twilights(site, t0) {
         let name = match w {
@@ -307,7 +309,7 @@ fn night_json(site: Site, t0: f64, dark: &[Interval], min_alt: f64, min_hours: f
         let c = if is_sun {
             Core { events: rise_transit_set(target, site, t0, limit), windows: Vec::new(), hours: 0.0, best: None }
         } else {
-            core(target, site, t0, dark, min_alt, limit)
+            core(target, site, t0, dark, min_alt, limit, horizon)
         };
         let kind = if is_sun { "sun" } else if name == "Moon" { "moon" } else { "planet" };
         let mut r = row_json(&format!("body:{name}"), name, kind, None, target, site, t0, &c, min_hours, !is_sun && name != "Moon");
@@ -350,7 +352,7 @@ fn pack_json(cat: Option<&Catalogue>) -> Value {
 
 // ------------------------------------------------------------------ the general list
 
-fn tonight_answer(sky: &Sky, site: Site, t0: f64, a: &Ask) -> Result<Value, SkyError> {
+fn tonight_answer(sky: &Sky, site: Site, t0: f64, a: &Ask, horizon: &Horizon) -> Result<Value, SkyError> {
     let cat = sky.catalogue()?;
     let users = crate::skystoreapi::as_sky_objects(&sky.store.objects().1);
     let dark = sun_dark_intervals(site, t0, t0 + 86400.0, ASTRONOMICAL_DEG);
@@ -368,7 +370,7 @@ fn tonight_answer(sky: &Sky, site: Site, t0: f64, a: &Ask) -> Result<Value, SkyE
         if !reach(dec) {
             continue;
         }
-        let c = core(target, site, t0, &dark, a.min_alt, a.min_alt);
+        let c = core(target, site, t0, &dark, a.min_alt, a.min_alt, horizon);
         if c.hours > 0.0 && c.hours >= a.min_hours {
             found.push((c, o, target));
         }
@@ -405,7 +407,7 @@ fn tonight_answer(sky: &Sky, site: Site, t0: f64, a: &Ask) -> Result<Value, SkyE
             r
         })
         .collect();
-    let mut out = night_json(site, t0, &dark, a.min_alt, a.min_hours);
+    let mut out = night_json(site, t0, &dark, a.min_alt, a.min_hours, horizon);
     out["site"] = json!({ "lat_deg": site.lat_deg, "lon_deg": site.lon_east_deg });
     out["params"] = params_json(a);
     out["total"] = json!(total);
@@ -451,18 +453,19 @@ pub async fn tonight(State(st): State<AppState>, Query(q): Query<HashMap<String,
         _ => "-".to_string(),
     };
     let night = (t0 / 60.0).round() as i64;
+    let horizon = st.opts.night.horizon();
     let rec = recording(&st);
     let r = match list {
         None => {
-            let key = format!("tonight|{}|{night}|{}|{}|{}|{}|{}|{}|{}|{pack_version}|u{}", site_key(Some(site)), a.min_alt, a.min_hours, a.types.join(","), mag_key(a.max_mag), a.limit, a.offset, "-", sky.store.objects_rev());
+            let key = format!("tonight|{}|{night}|{}|{}|{}|{}|{}|{}|{}|{pack_version}|u{}|{}", site_key(Some(site)), a.min_alt, a.min_hours, a.types.join(","), mag_key(a.max_mag), a.limit, a.offset, "-", sky.store.objects_rev(), horizon.key());
             let a2 = a.clone();
-            sky.run(key, FOREVER, rec, move |sky| tonight_answer(sky, site, t0, &a2)).await
+            sky.run(key, FOREVER, rec, move |sky| tonight_answer(sky, site, t0, &a2, &horizon)).await
         }
         Some(uuid) => {
             let Some(rev) = sky.store.list_rev(&uuid) else { return respond(Err(SkyError::NotFound), pack) };
-            let key = format!("tonight|{}|{night}|{}|{}|{}|{}|{}|{}|{uuid}.{rev}|{pack_version}|u{}", site_key(Some(site)), a.min_alt, a.min_hours, "-", "-", a.limit, a.offset, sky.store.objects_rev());
+            let key = format!("tonight|{}|{night}|{}|{}|{}|{}|{}|{}|{uuid}.{rev}|{pack_version}|u{}|{}", site_key(Some(site)), a.min_alt, a.min_hours, "-", "-", a.limit, a.offset, sky.store.objects_rev(), horizon.key());
             let a2 = a.clone();
-            sky.run(key, FOREVER, rec, move |sky| list_answer(sky, site, t0, &a2, &uuid)).await
+            sky.run(key, FOREVER, rec, move |sky| list_answer(sky, site, t0, &a2, &uuid, &horizon)).await
         }
     };
     respond(r, pack)
@@ -471,7 +474,7 @@ pub async fn tonight(State(st): State<AppState>, Query(q): Query<HashMap<String,
 // ------------------------------------------------------------------ a list's items
 
 /// The row data of the items of a list, from `a.offset` for at most `a.limit`, in the list's order, and the night they are for.
-fn list_rows(sky: &Sky, site: Site, t0: f64, a: &Ask, uuid: &str) -> Result<(crate::skystore::List, Vec<Value>, Value, Option<Arc<Catalogue>>), SkyError> {
+fn list_rows(sky: &Sky, site: Site, t0: f64, a: &Ask, uuid: &str, horizon: &Horizon) -> Result<(crate::skystore::List, Vec<Value>, Value, Option<Arc<Catalogue>>), SkyError> {
     let list = sky.store.list(uuid).ok_or(SkyError::NotFound)?;
     let dark = sun_dark_intervals(site, t0, t0 + 86400.0, ASTRONOMICAL_DEG);
     // the catalogue is needed only for a reference that is in it; a box without the pack still answers the rest
@@ -508,7 +511,7 @@ fn list_rows(sky: &Sky, site: Site, t0: f64, a: &Ask, uuid: &str) -> Result<(cra
                     let c = if name == "Sun" && body {
                         Core { events: rise_transit_set(target, site, t0, limit), windows: Vec::new(), hours: 0.0, best: None }
                     } else {
-                        core(target, site, t0, &dark, a.min_alt, limit)
+                        core(target, site, t0, &dark, a.min_alt, limit, horizon)
                     };
                     let mut row = row_json(&id, &name, kind, mag, target, site, t0, &c, a.min_hours, !(body && (name == "Sun" || name == "Moon")));
                     row["ref"] = json!(r);
@@ -520,15 +523,15 @@ fn list_rows(sky: &Sky, site: Site, t0: f64, a: &Ask, uuid: &str) -> Result<(cra
             }
         })
         .collect();
-    let mut night = night_json(site, t0, &dark, a.min_alt, a.min_hours);
+    let mut night = night_json(site, t0, &dark, a.min_alt, a.min_hours, horizon);
     night["site"] = json!({ "lat_deg": site.lat_deg, "lon_deg": site.lon_east_deg });
     night["params"] = params_json(a);
     Ok((list, rows, night, cat))
 }
 
 /// `GET /api/sky/tonight?list=<uuid>`: the items of a list, each with its row.
-fn list_answer(sky: &Sky, site: Site, t0: f64, a: &Ask, uuid: &str) -> Result<Value, SkyError> {
-    let (list, rows, mut night, cat) = list_rows(sky, site, t0, a, uuid)?;
+fn list_answer(sky: &Sky, site: Site, t0: f64, a: &Ask, uuid: &str, horizon: &Horizon) -> Result<Value, SkyError> {
+    let (list, rows, mut night, cat) = list_rows(sky, site, t0, a, uuid, horizon)?;
     night["list"] = json!({ "id": list.id, "name": list.name, "rev": list.rev, "count": list.items.len(), "next": list.next });
     night["total"] = json!(list.items.len());
     night["items"] = json!(rows);
@@ -566,11 +569,12 @@ pub async fn list_with_tonight(st: &AppState, uuid: String, q: HashMap<String, S
         v if v["state"] == "ready" => v["version"].as_str().unwrap_or("").to_string(),
         _ => "-".to_string(),
     };
-    let key = format!("listrows|{}|{}|{}|{}|{}|{}|{uuid}.{}|{pack_version}|u{}", site_key(Some(site)), (t0 / 60.0).round() as i64, a.min_alt, a.min_hours, a.limit.min(crate::skystore::MAX_ITEMS), a.offset, list.rev, sky.store.objects_rev());
+    let horizon = st.opts.night.horizon();
+    let key = format!("listrows|{}|{}|{}|{}|{}|{}|{uuid}.{}|{pack_version}|u{}|{}", site_key(Some(site)), (t0 / 60.0).round() as i64, a.min_alt, a.min_hours, a.limit.min(crate::skystore::MAX_ITEMS), a.offset, list.rev, sky.store.objects_rev(), horizon.key());
     let u = uuid.clone();
     let r = sky
         .run(key, FOREVER, recording(st), move |sky| {
-            let (l, rows, night, cat) = list_rows(sky, site, t0, &a, &u)?;
+            let (l, rows, night, cat) = list_rows(sky, site, t0, &a, &u, &horizon)?;
             let mut doc = serde_json::to_value(&l).map_err(|_| SkyError::Failed)?;
             // each item keeps its place and gets its row; an item the window left out has none
             if let Some(items) = doc["items"].as_array_mut() {

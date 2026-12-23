@@ -108,6 +108,11 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
     const ns = status.plan_run.no_stars
     out.push({ id: 'planrun.no_stars', sig: 'no_stars', severity: 'warn', text: tx('messages.no_stars_short', { frames: ns.frames }), detail: tr(ns.message_key, ns.message_params, ns.message) })
   }
+  // the stars of a run grew over its step's best frames (the plan asks for it): said once, never acted on
+  if (status.plan_run?.hfr_rise && !['done', 'ended', 'stopped', 'failed'].includes(status.plan_run.state)) {
+    const h = status.plan_run.hfr_rise
+    out.push({ id: 'planrun.hfr', sig: 'hfr_rise', severity: 'warn', text: tx('messages.hfr_short', { frames: h.frames }), detail: tr(h.message_key, h.message_params, h.message) })
+  }
   // a run from a plan goes: said on every screen while it does (the headline is the box's own text, in its key)
   const pr = status.plan_run
   if (pr && !['done', 'ended', 'stopped'].includes(pr.state)) {

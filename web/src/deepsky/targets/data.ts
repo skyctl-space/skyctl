@@ -51,7 +51,10 @@ export function useRanked(): [Ranked, () => void] {
 
 export interface Span { a: number; b: number }
 /** Where the altitude curve is at or above `min`, as spans (the crossings by straight line between the box's points). */
-export function spansAbove(curve: [number, number][] | undefined, min: number): Span[] {
+export function spansAbove(points: [number, number, number?][] | undefined, floor: number, max = 90): Span[] {
+  // judged on the margin: over the lowest altitude and the custom horizon (the point's third number), under the maximum
+  const curve: [number, number][] | undefined = points?.map(([t, a, h]) => [t, Math.min(a - Math.max(floor, h ?? floor), max - a)])
+  const min = 0
   const out: Span[] = []
   if (!curve || curve.length < 2) return out
   let from: number | null = curve[0][1] >= min ? curve[0][0] : null

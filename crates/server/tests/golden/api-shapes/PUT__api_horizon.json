@@ -1,0 +1,13 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/horizon with a body of keys []",
+  "route": "PUT /api/horizon",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "params": {
+      "max": "string"
+    }
+  },
+  "status": 400
+}

@@ -106,6 +106,12 @@ impl Sampler {
         horizon::altitude(ra, dec, unix, self.site)
     }
 
+    /// Altitude and azimuth, degrees.
+    pub fn alt_az(&self, unix: f64) -> (f64, f64) {
+        let (ra, dec) = self.radec(unix);
+        horizon::alt_az(ra, dec, unix, self.site)
+    }
+
     pub fn hour_angle(&self, unix: f64) -> f64 {
         horizon::hour_angle_deg(self.radec(unix).0, unix, self.site)
     }

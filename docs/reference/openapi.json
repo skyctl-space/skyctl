@@ -1582,6 +1582,17 @@
             },
             "type": "array"
           },
+          "hfr_rise": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunHfrRise"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The stars grew over the step's best frames (`runsignals::hfr_rise`, when the plan asks): said, never acted on."
+          },
           "locked_targets": {
             "default": [],
             "description": "The targets an edit may not touch: the one in hand and every one with a node or a frame in the journal (ids, sorted). The page shows them locked from the status, not from a `409`.",
@@ -5020,6 +5031,54 @@
           "offset_deg",
           "sky_pa_deg",
           "stuck"
+        ],
+        "type": "object"
+      },
+      "RunHfrRise": {
+        "description": "The stars grew over the step's own best frames, several frames in a row: the focus may have drifted. The run goes on; the person decides.",
+        "properties": {
+          "best_px": {
+            "format": "double",
+            "type": "number"
+          },
+          "frames": {
+            "description": "Judged frames in a row over the threshold.",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "hfr_px": {
+            "description": "The half-flux radius of the newest of them and of the step's best frames, pixels.",
+            "format": "double",
+            "type": "number"
+          },
+          "message": {
+            "type": "string"
+          },
+          "message_key": {
+            "type": "string"
+          },
+          "message_params": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "rise_pct": {
+            "description": "How far over the best it is, percent.",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "best_px",
+          "frames",
+          "hfr_px",
+          "message",
+          "message_key",
+          "message_params",
+          "rise_pct"
         ],
         "type": "object"
       },
@@ -13032,6 +13091,81 @@
           "session"
         ],
         "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/horizon": {
+      "get": {
+        "description": "`{points: [{az_deg, alt_deg}], max_points}`; an empty list when none is set. Used by planning, the sky's visibility, a plan's check and a plan run.",
+        "operationId": "get_api_horizon",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "The box's custom horizon (lowest altitude per azimuth).",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      },
+      "put": {
+        "description": "Body `{points: [{az_deg, alt_deg}]}`: azimuth 0 to below 360 (north 0, east 90), altitude 0 to 89, at most 72 points, no azimuth twice; straight lines between neighbours, through north. An empty list removes it. 400 `error.horizon.invalid`. Saved in the settings file; a run in progress uses it at once. Moves nothing.",
+        "operationId": "put_api_horizon",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Sets or removes the custom horizon.",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings",
         "x-skyctl-public": false,
         "x-skyctl-role": "device"
       }

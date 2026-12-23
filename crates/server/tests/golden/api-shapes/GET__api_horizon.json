@@ -1,0 +1,10 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/horizon",
+  "route": "GET /api/horizon",
+  "shape": {
+    "max_points": "int",
+    "points": []
+  },
+  "status": 200
+}

@@ -118,6 +118,9 @@ pub struct MonthTarget {
     pub dec_deg: f64,
     pub min_alt_deg: f64,
     pub moon_min_sep_deg: Option<f64>,
+    pub max_alt_deg: Option<f64>,
+    pub moon_max_illumination_pct: Option<f64>,
+    pub moon_down_only: bool,
 }
 
 /// The civil dates `(y, m, d)` of the evenings of a month.
@@ -132,7 +135,7 @@ fn evenings(y: i64, m: i64) -> Vec<(i64, i64, i64)> {
 /// each is above its minimum altitude (`hours`) and the part of it the plan's own Moon rule allows (`usable`: the Moon farther than the target's
 /// `moon_min_sep_deg`, judged in ten minute buckets as the dry run does; with no such rule it is `hours`). `best` is the three evenings with the most usable
 /// time of each target, the less lit Moon first on a tie, then the earlier evening.
-pub fn month_facts(site: Site, y: i64, m: i64, targets: &[MonthTarget]) -> Value {
+pub fn month_facts(site: Site, y: i64, m: i64, targets: &[MonthTarget], horizon: &crate::limits::Horizon) -> Value {
     let moon = Target::Body(Body::Moon);
     let mut nights = Vec::new();
     // per target, per evening: (hours, usable hours)
@@ -151,11 +154,12 @@ pub fn month_facts(site: Site, y: i64, m: i64, targets: &[MonthTarget]) -> Value
         let mut moon_at: std::collections::HashMap<i64, (f64, f64)> = std::collections::HashMap::new();
         for (k, tg) in targets.iter().enumerate() {
             let target = Target::fixed(tg.ra_deg / 15.0, tg.dec_deg);
-            let windows = object_windows(target, site, &dark, tg.min_alt_deg);
+            let windows = crate::limits::clear_windows(horizon, tg.max_alt_deg, target, site, object_windows(target, site, &dark, tg.min_alt_deg));
             let hours: f64 = windows.iter().map(Interval::seconds).sum::<f64>() / 3600.0;
+            let rules = crate::limits::Rules { moon_min_sep_deg: None, moon_max_illumination_pct: tg.moon_max_illumination_pct, moon_down_only: tg.moon_down_only, max_alt_deg: None };
             let usable = match tg.moon_min_sep_deg {
-                None => hours,
-                Some(min) => {
+                None if tg.moon_max_illumination_pct.is_none() && !tg.moon_down_only => hours,
+                min => {
                     let s = target.sampler(site, t0 + 43200.0);
                     let mut ok = 0.0;
                     for w in &windows {
@@ -165,7 +169,7 @@ pub fn month_facts(site: Site, y: i64, m: i64, targets: &[MonthTarget]) -> Value
                             let bucket = (a / MOON_BUCKET_S).floor() as i64;
                             let (mra, mdec) = *moon_at.entry(bucket).or_insert_with(|| moon.apparent(site, bucket as f64 * MOON_BUCKET_S));
                             let (ra, dec) = s.radec(a);
-                            if separation_deg(ra, dec, mra, mdec) >= min {
+                            if min.is_none_or(|min| separation_deg(ra, dec, mra, mdec) >= min) && crate::limits::moon_closed(&rules, target, site, bucket as f64 * MOON_BUCKET_S).is_none() {
                                 ok += b - a;
                             }
                         }
@@ -240,14 +244,15 @@ pub async fn month(State(st): State<AppState>, Query(q): Query<HashMap<String, S
                 .iter()
                 .enumerate()
                 .filter(|(_, t)| t.enabled)
-                .map(|(i, t)| MonthTarget { id: t.id.clone(), name: t.object.name.clone(), number: i + 1, ra_deg: t.object.ra_deg, dec_deg: t.object.dec_deg, min_alt_deg: t.constraints.min_alt_deg.unwrap_or(0.0), moon_min_sep_deg: t.constraints.moon_min_sep_deg })
+                .map(|(i, t)| MonthTarget { id: t.id.clone(), name: t.object.name.clone(), number: i + 1, ra_deg: t.object.ra_deg, dec_deg: t.object.dec_deg, min_alt_deg: t.constraints.min_alt_deg.unwrap_or(0.0), moon_min_sep_deg: t.constraints.moon_min_sep_deg, max_alt_deg: t.constraints.max_alt_deg, moon_max_illumination_pct: t.constraints.moon_max_illumination_pct, moon_down_only: t.constraints.moon_down_only == Some(true) })
                 .collect()
         })
         .unwrap_or_default();
     // the plan's id and revision are in the key: the same plan edited is a new answer
-    let key = format!("month|{}|{y:04}-{m:02}|{}", site_key(Some(site)), plan.as_ref().map_or("-".to_string(), |d| format!("{}.{}", d.id, d.rev)));
+    let horizon = st.opts.night.horizon();
+    let key = format!("month|{}|{y:04}-{m:02}|{}|{}", site_key(Some(site)), plan.as_ref().map_or("-".to_string(), |d| format!("{}.{}", d.id, d.rev)), horizon.key());
     let rec = crate::skyapi::recording(&st);
-    let r = Sky::run(&sky, key, FOREVER, rec, move |_| Ok(month_facts(site, y, m, &targets))).await;
+    let r = Sky::run(&sky, key, FOREVER, rec, move |_| Ok(month_facts(site, y, m, &targets, &horizon))).await;
     // the one thing that is not the month's: which evening is tonight (read now, never cached)
     let tonight = {
         let (ty, tm, td, ..) = civil_from_unix(night_t0(site, None, now) + site.lon_east_deg / 15.0 * 3600.0);
@@ -328,12 +333,12 @@ mod tests {
         assert!(winter["twilight"]["sunset"]["dusk"].is_null(), "no sunset in the polar night: {winter}");
     }
     fn target(id: &str, ra_deg: f64, dec_deg: f64, min_alt: f64, moon: Option<f64>) -> MonthTarget {
-        MonthTarget { id: id.into(), name: id.into(), number: 1, ra_deg, dec_deg, min_alt_deg: min_alt, moon_min_sep_deg: moon }
+        MonthTarget { id: id.into(), name: id.into(), number: 1, ra_deg, dec_deg, min_alt_deg: min_alt, moon_min_sep_deg: moon, max_alt_deg: None, moon_max_illumination_pct: None, moon_down_only: false }
     }
 
     #[test]
     fn a_month_has_a_night_a_day_and_the_moon_goes_through_its_phases() {
-        let v = month_facts(SITE, 2026, 12, &[]);
+        let v = month_facts(SITE, 2026, 12, &[], &Default::default());
         let nights = v["nights"].as_array().unwrap();
         assert_eq!(nights.len(), 31, "{v}");
         assert_eq!(nights[0]["date"], json!("2026-12-01"));
@@ -347,13 +352,13 @@ mod tests {
             assert!((8.0..=12.0).contains(&h), "{n}");
         }
         // February in a leap year
-        assert_eq!(month_facts(SITE, 2028, 2, &[])["nights"].as_array().unwrap().len(), 29);
-        assert_eq!(month_facts(SITE, 2027, 2, &[])["nights"].as_array().unwrap().len(), 28);
+        assert_eq!(month_facts(SITE, 2028, 2, &[], &Default::default())["nights"].as_array().unwrap().len(), 29);
+        assert_eq!(month_facts(SITE, 2027, 2, &[], &Default::default())["nights"].as_array().unwrap().len(), 28);
     }
 
     #[test]
     fn a_nights_numbers_are_the_same_as_the_single_night() {
-        let v = month_facts(SITE, 2026, 12, &[]);
+        let v = month_facts(SITE, 2026, 12, &[], &Default::default());
         let one = night_of(2026, 12, 21);
         let n = &v["nights"][20];
         assert_eq!(n["date"], json!("2026-12-21"));
@@ -367,7 +372,7 @@ mod tests {
         // M 42 (RA 83.8, Dec -5.4) in December at latitude 47: up the most of the night at its opposition in December, less in June
         let free = target("orion", 83.8, -5.4, 20.0, None);
         let strict = target("orion_moon", 83.8, -5.4, 20.0, Some(60.0));
-        let v = month_facts(SITE, 2026, 12, &[free, strict]);
+        let v = month_facts(SITE, 2026, 12, &[free, strict], &Default::default());
         let (a, b) = (&v["targets"][0], &v["targets"][1]);
         let hours = |x: &Value, k: &str| x[k].as_array().unwrap().iter().map(|h| h.as_f64().unwrap()).collect::<Vec<_>>();
         assert!(hours(a, "hours").iter().all(|h| *h > 4.0), "{a}");
@@ -383,12 +388,12 @@ mod tests {
         let top = best.iter().map(|d| u[at(d)]).fold(0.0, f64::max);
         assert!(u.iter().all(|x| *x <= top + 1e-9), "{best:?} {u:?}");
         // the same inputs give the same answer
-        assert_eq!(month_facts(SITE, 2026, 12, &[target("orion", 83.8, -5.4, 20.0, None), target("orion_moon", 83.8, -5.4, 20.0, Some(60.0))]), v);
+        assert_eq!(month_facts(SITE, 2026, 12, &[target("orion", 83.8, -5.4, 20.0, None), target("orion_moon", 83.8, -5.4, 20.0, Some(60.0))], &Default::default()), v);
     }
 
     #[test]
     fn a_target_that_never_rises_has_no_hours_and_no_best_night() {
-        let v = month_facts(SITE, 2026, 12, &[target("south", 0.0, -80.0, 10.0, None)]);
+        let v = month_facts(SITE, 2026, 12, &[target("south", 0.0, -80.0, 10.0, None)], &Default::default());
         let x = &v["targets"][0];
         assert!(x["hours"].as_array().unwrap().iter().all(|h| h.as_f64() == Some(0.0)), "{x}");
         assert_eq!(x["best"], json!([]));

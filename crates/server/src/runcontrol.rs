@@ -127,7 +127,7 @@ pub(crate) async fn hold_step(night: &Night, reach: Option<&AppState>, engine: &
         }
         let st = engine.status_now();
         let (sun, alt) = crate::night::sky_now(&st);
-        if let Some(why) = crate::night::must_end(req, sun, alt, crate::night::unix_now()).or_else(|| crate::runtriggers::moon_end(req, &st)) {
+        if let Some(why) = crate::night::must_end(req, sun, alt, crate::night::unix_now()).or_else(|| crate::runtriggers::limits_end(night, req, &st)) {
             break Held::Over(why);
         }
         if cut(night) != Some(Cut::Pause) {
