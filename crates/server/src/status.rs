@@ -1261,6 +1261,9 @@ pub struct Status {
     pub access: Option<crate::access_http::AccessStatus>,
     /// The newest pairing grant an admin made, while it waits or just ended (`waiting`, `used`, `expired`, `burned`): the page shows "Phone connected". Never the code or the secret. Set by the HTTP side.
     pub pairing: Option<crate::access_http::PairingStatus>,
+    /// The optical setup in use, the camera and the mount, for the top bar (`rig.rs`). Set by the HTTP side.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rig: Option<crate::rig::RigStatus>,
     /// The filter plan of the night (`POST /api/night/plan`): the step it is in and how far it is. Set by the HTTP side.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub filter_plan: Option<crate::night::PlanStatus>,
@@ -1383,6 +1386,7 @@ impl Default for Status {
             setup: None,
             access: None,
             pairing: None,
+            rig: None,
             filter_plan: None,
             run_recovery: None,
             run_carried_on: None,

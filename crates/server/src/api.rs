@@ -65,6 +65,8 @@ pub struct Options {
     pub secure: crate::securename::SecureName,
     /// Alerts to the owner's phone when a run needs them (`notify.rs`). The default is in memory and off.
     pub notify: std::sync::Arc<crate::notify::Notify>,
+    /// The open status sockets (`rig.rs`, `status.access.watching`).
+    pub screens: std::sync::Arc<crate::rig::Screens>,
     /// The cooler's history, filled from the status by a task (`coolerhistory.rs`). The default is empty.
     pub cooler_history: std::sync::Arc<crate::coolerhistory::CoolerHistory>,
 }
@@ -77,7 +79,7 @@ impl std::fmt::Debug for Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Options { ws_ping_interval: WS_PING_INTERVAL, ws_missed_pings: WS_MISSED_PINGS, test_routes: false, sky: Default::default(), skyview_dirs: Vec::new(), colour_dirs: Vec::new(), deep_dirs: Vec::new(), night: Default::default(), downloads: Default::default(), wifi: Default::default(), plans: Default::default(), secure: Default::default(), notify: Default::default(), cooler_history: Default::default() }
+        Options { ws_ping_interval: WS_PING_INTERVAL, ws_missed_pings: WS_MISSED_PINGS, test_routes: false, sky: Default::default(), skyview_dirs: Vec::new(), colour_dirs: Vec::new(), deep_dirs: Vec::new(), night: Default::default(), downloads: Default::default(), wifi: Default::default(), plans: Default::default(), secure: Default::default(), notify: Default::default(), screens: Default::default(), cooler_history: Default::default() }
     }
 }
 
@@ -466,6 +468,7 @@ async fn status(State(st): State<AppState>) -> Json<Value> {
     crate::downloads::stamp(&mut s, &st.opts.downloads);
     crate::wifi::stamp(&mut s, &st.opts.wifi);
     crate::securename::stamp(&mut s, &st.opts.secure);
+    crate::rig::stamp(&mut s, st.storage.config_file());
     Json(serde_json::to_value(s).unwrap_or_default())
 }
 
@@ -482,7 +485,8 @@ async fn ws(State(st): State<AppState>, axum::Extension(who): axum::Extension<cr
     let downloads = st.opts.downloads.clone();
     let wifi = st.opts.wifi.clone();
     let secure = st.opts.secure.clone();
-    up.on_upgrade(move |sock| ws_loop(sock, st.engine.clone(), st.storage.config_file().to_path_buf(), access, night, downloads, wifi, secure, who, every, missed))
+    let screens = st.opts.screens.clone();
+    up.on_upgrade(move |sock| ws_loop(sock, st.engine.clone(), st.storage.config_file().to_path_buf(), access, night, downloads, wifi, secure, screens, who, every, missed))
 }
 
 /// `GET /api/events?since=<seq>&limit=<n>&epoch=<id>`: the journal (ADR 0054). Events after `since`, oldest first; `gap` when the ring no
@@ -498,7 +502,7 @@ async fn journal_events(State(st): State<AppState>, axum::extract::Query(q): axu
     Json(json!({ "box_id": j.box_id(), "epoch": j.epoch(), "head": page.head, "more": page.more, "events": page.events, "gap": gap }))
 }
 
-async fn ws_loop(mut sock: WebSocket, engine: crate::engine::Handle, config_file: PathBuf, access: std::sync::Arc<crate::access_http::Access>, night: std::sync::Arc<crate::night::Night>, downloads: std::sync::Arc<crate::downloads::DownloadGovernor>, wifi: std::sync::Arc<crate::wifi::Wifi>, secure: crate::securename::SecureName, who: crate::access_http::Principal, ping_every: Duration, missed_pings: u32) {
+async fn ws_loop(mut sock: WebSocket, engine: crate::engine::Handle, config_file: PathBuf, access: std::sync::Arc<crate::access_http::Access>, night: std::sync::Arc<crate::night::Night>, downloads: std::sync::Arc<crate::downloads::DownloadGovernor>, wifi: std::sync::Arc<crate::wifi::Wifi>, secure: crate::securename::SecureName, screens: std::sync::Arc<crate::rig::Screens>, who: crate::access_http::Principal, ping_every: Duration, missed_pings: u32) {
     // keep-alive: a ping every `ping_every`; a client that has said nothing for `missed_pings` intervals is gone (a dead link that never closed)
     let mut ping = tokio::time::interval_at(tokio::time::Instant::now() + ping_every, ping_every);
     ping.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -508,6 +512,7 @@ async fn ws_loop(mut sock: WebSocket, engine: crate::engine::Handle, config_file
     let mut was_stalled: bool;
     let mut feed = JournalFeed::default();
     let mut skip_status = false;
+    let screen = screens.connect();
     loop {
         // signed out, token revoked, password changed: what the credential opened is closed with it (it wakes at least once a second)
         if !access.principal_alive(&who) {
@@ -523,6 +528,8 @@ async fn ws_loop(mut sock: WebSocket, engine: crate::engine::Handle, config_file
             crate::downloads::stamp(&mut now, &downloads);
             crate::wifi::stamp(&mut now, &wifi);
             crate::securename::stamp(&mut now, &secure);
+            crate::rig::stamp(&mut now, &config_file);
+            if let Some(a) = now.access.as_mut() { a.watching = Some(screen.others()); }
             was_stalled = now.engine_stalled_s.is_some();
             let txt = serde_json::to_string(&now).unwrap_or_default();
             if sock.send(Message::Text(txt)).await.is_err() {
@@ -2251,6 +2258,18 @@ mod journal_ws_tests {
         // what the server sent before it gave up is still readable; then the stream ends (answers sent while reading come too late to count)
         let end = tokio::time::timeout(Duration::from_secs(5), async { while let Some(Ok(_)) = ws.next().await {} }).await;
         assert!(end.is_ok(), "the server closed the silent client");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn a_status_socket_is_told_the_rig_and_how_many_others_are_open() {
+        let (dir, h) = setup("ws-watching");
+        let a = serve(h.clone(), &dir).await;
+        let (mut first, _) = tokio_tungstenite::connect_async(format!("ws://{a}/api/ws")).await.unwrap();
+        let v = next_json(&mut first).await;
+        assert_eq!((v["access"]["watching"].as_u64(), v["rig"].is_object()), (Some(0), true), "{v}");
+        let (mut second, _) = tokio_tungstenite::connect_async(format!("ws://{a}/api/ws")).await.unwrap();
+        assert_eq!(next_json(&mut second).await["access"]["watching"].as_u64(), Some(1));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
