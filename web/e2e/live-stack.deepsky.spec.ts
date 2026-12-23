@@ -62,6 +62,11 @@ test('Start stacks the frames, the Live view shows the stack, and the display ch
   await expect(page.getByTestId('ds-stack-picture')).toHaveCount(0)
   await card(page).getByTestId('ds-ls-view-stack').click()
   await expect(page.getByTestId('ds-stack-picture')).toBeVisible()
+  // Focus assist measures and marks the last frame, so the stack is not laid over it
+  await page.getByTestId('ds-fa-toggle').click()
+  await expect(page.getByTestId('ds-stack-picture')).toHaveCount(0)
+  await page.getByTestId('ds-view-follow').click()
+  await expect(page.getByTestId('ds-stack-picture')).toBeVisible()
   // Snapshot says where it saved
   await card(page).getByTestId('ds-ls-snapshot').click()
   await expect(card(page).getByTestId('ds-ls-saved')).toContainText(/Saved: stacks\/.*\.png/, { timeout: 30_000 })
