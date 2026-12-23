@@ -29,6 +29,9 @@ const PER_REQUEST: usize = 6;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Record {
+    /// The frame's place in the run, from 1 (the order the journal counted them): what `frames/:n/thumb.jpg` takes. Not stored.
+    #[serde(default, skip_deserializing)]
+    pub n: u32,
     /// The frame's file, relative to the capture folder (what the journal says).
     pub file: String,
     pub node: String,
@@ -125,6 +128,7 @@ pub fn measure_file(path: &Path, rel: &str, node: &str, filter: &str) -> Result<
     let r2 = |v: f64| (v * 100.0).round() / 100.0;
     let (hfr, _clipped) = crate::starhfr::survey(&px, w, h, None);
     Ok(Record {
+        n: 0,
         file: rel.to_string(),
         node: node.to_string(),
         filter: filter.to_string(),
@@ -180,6 +184,7 @@ pub fn history(run_dir: &Path, data_dir: &Path, entries: &[crate::runstore::Entr
     all.retain(|r| once.insert(r.file.clone()));
     let order: Vec<String> = counted(entries).into_iter().map(|f| f.0).collect();
     all.sort_by_key(|r| order.iter().position(|o| *o == r.file).unwrap_or(usize::MAX));
+    for r in &mut all { r.n = order.iter().position(|o| *o == r.file).map_or(0, |p| p as u32 + 1) }
     judge(&mut all, &read_kept(run_dir));
     (all, pending)
 }
@@ -225,6 +230,36 @@ pub struct Keep {
 }
 
 fn yes() -> bool { true }
+
+/// How long a request waits for its picture before it says "later".
+const THUMB_WAIT: std::time::Duration = std::time::Duration::from_secs(20);
+
+fn later() -> Response {
+    (StatusCode::SERVICE_UNAVAILABLE, [(axum::http::header::RETRY_AFTER, "10")], Json(error_body("the picture is not made yet: try again later"))).into_response()
+}
+
+/// `GET /api/run/:id/frames/:n/thumb.jpg` (tag `read`): the small picture of the run's `n`th frame, made now if there is none (never during a
+/// high-rate recording). Reads the frame; writes only the picture beside it.
+pub async fn thumb(State(st): State<AppState>, AxPath((id, n)): AxPath<(String, u32)>) -> Response {
+    let (_, _, data, entries) = match find_run(&st, id) { Ok(f) => f, Err(r) => return r };
+    let none = || (StatusCode::NOT_FOUND, Json(error_body("the run has no picture for that frame"))).into_response();
+    let Some(frame) = (n as usize).checked_sub(1).and_then(|i| counted(&entries).into_iter().nth(i)).and_then(|f| crate::thumbs::frame_path(&data, &f.0)) else { return none() };
+    let out = crate::thumbs::path_of(&frame);
+    if !out.is_file() {
+        if !frame.is_file() { return none() }
+        if crate::thumbs::high_rate(&st.engine.status.borrow()) { return later() }
+        let Some(rx) = crate::thumbs::request(frame) else { return later() };
+        match tokio::time::timeout(THUMB_WAIT, rx).await {
+            Ok(Ok(Ok(()))) => {}
+            Ok(Ok(Err(_))) => return none(),
+            _ => return later(),
+        }
+    }
+    match tokio::fs::read(&out).await {
+        Ok(jpg) => ([(axum::http::header::CONTENT_TYPE, "image/jpeg"), (axum::http::header::CACHE_CONTROL, "private, max-age=3600")], jpg).into_response(),
+        Err(_) => none(),
+    }
+}
 
 /// `POST /api/run/:id/frames/keep` (tag `session`): put a left-out frame back. Only a frame the run's journal counted; no file is touched.
 pub async fn keep(State(st): State<AppState>, AxPath(id): AxPath<String>, Json(b): Json<Keep>) -> Response {
@@ -339,7 +374,7 @@ mod tests {
     }
 
     fn rec(file: &str, stars: u32, hfr: Option<f64>) -> Record {
-        Record { file: file.into(), node: "n".into(), filter: "Ha".into(), t: None, exposure_s: Some(120.0), temp_c: None, hfr_px: hfr, fwhm_px: None, stars, guide_rms_arcsec: None, left_out: None, put_back: false }
+        Record { n: 0, file: file.into(), node: "n".into(), filter: "Ha".into(), t: None, exposure_s: Some(120.0), temp_c: None, hfr_px: hfr, fwhm_px: None, stars, guide_rms_arcsec: None, left_out: None, put_back: false }
     }
 
     fn marks(r: &[Record]) -> Vec<Option<&str>> { r.iter().map(|r| r.left_out.as_ref().map(|l| l.reason)).collect() }
@@ -377,5 +412,31 @@ mod tests {
         set_kept(&d, "4.fits", false).unwrap();
         assert!(history(&d, &d, &entries, 10).0[3].left_out.is_some());
         assert_eq!(std::fs::read(d.join("4.fits")).unwrap(), before);
+    }
+
+    #[tokio::test]
+    async fn the_thumbnail_route_serves_the_nth_counted_frame_and_nothing_else() {
+        let d = dir("route");
+        let (state_dir, data) = (d.join("state"), d.join("data"));
+        std::fs::create_dir_all(data.join("t")).unwrap();
+        write_frame(&data.join("t/a.fits"), 0.0, -10.0);
+        let doc = crate::rundoc::Document::parse(br#"{"schema_version":1,"revision":1,"targets":[{"id":"t1","kind":"target","children":[{"id":"e1","kind":"expose"}]}]}"#).unwrap();
+        let mut j = RunStore::in_state_dir(&state_dir).start("run_thumb", &doc, "2026-12-20T22:00:00Z", Default::default()).unwrap();
+        for f in ["t/a.fits", "t/gone.fits"] {
+            j.append("2026-12-20T22:00:00Z", "frame_accepted", line(1, f).fields, crate::runstore::Sync::Now).unwrap();
+        }
+        drop(j);
+        let storage = std::sync::Arc::new(crate::storage::Storage::load(d.join("cfg.json"), data.clone()));
+        let (engine, _t) = crate::engine::spawn(storage.clone(), Default::default(), Default::default());
+        let st = AppState { engine, storage, stretch: Default::default(), demand: Default::default(), access: crate::access_http::Access::temp(), opts: Default::default() };
+        st.opts.night.set_runs(state_dir, data.clone());
+        let ask = |n: u32| thumb(State(st.clone()), AxPath(("run_thumb".to_string(), n)));
+        let ok = ask(1).await;
+        assert_eq!((ok.status(), ok.headers()["content-type"].to_str().unwrap()), (StatusCode::OK, "image/jpeg"));
+        assert!(data.join("t/.thumbs/a.jpg").is_file());
+        for n in [0, 2, 3] {
+            assert_eq!(ask(n).await.status(), StatusCode::NOT_FOUND, "{n}");
+        }
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

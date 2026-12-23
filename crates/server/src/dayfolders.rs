@@ -132,7 +132,12 @@ pub fn summarize(root: &Path, day: &str) -> Summary {
                 continue;
             }
             let r = format!("{rel}/{name}");
-            if md.is_dir() {
+            if md.is_dir() && name == ".thumbs" {
+                // the small pictures of the frames: not the person's files, but a link in there still counts
+                let mut inside = Summary::default();
+                go(&e.path(), &r, stacked, &mut inside);
+                s.links += inside.links;
+            } else if md.is_dir() {
                 go(&e.path(), &r, stacked, s);
             } else if !(name.ends_with(".ready") || name.ends_with(".tmp") || name.starts_with('.')) {
                 s.files += 1;
@@ -422,6 +427,10 @@ mod tests {
         put(&root.join("calibration/cam/darks/dark_1.ser"), 9);
         let (n, bytes) = delete_day(&root, "2026-12-10").unwrap();
         assert_eq!((n, bytes), (4, 158));
+        put(&root.join("2026-12-12/a.fits"), 7);
+        put(&root.join("2026-12-12/.thumbs/a.jpg"), 3);
+        let s = summarize(&root, "2026-12-12");
+        assert_eq!((s.files, s.bytes), (1, 7), "the small pictures are not counted as the person's files");
         assert!(!root.join("2026-12-10").exists());
         for keep in ["2026-12-11/keep.ser", "stacks/2026-12-10/stack_a.fits", "stacks/manifest.json", "calibration/cam/darks/dark_1.ser"] {
             assert!(root.join(keep).is_file(), "{keep}");

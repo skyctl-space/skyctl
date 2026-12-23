@@ -1,0 +1,7 @@
+{
+  "content_type": "text/plain",
+  "request": "GET /api/run/:id/frames/:n/thumb.jpg",
+  "route": "GET /api/run/:id/frames/:n/thumb.jpg",
+  "shape": "string",
+  "status": 400
+}

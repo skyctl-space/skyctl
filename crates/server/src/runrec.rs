@@ -438,6 +438,7 @@ impl RunLog {
                             l["guide_rms_arcsec"] = json!(r);
                         }
                         if self.put("frame_accepted", fields(l), Sync::Later) {
+                            crate::thumbs::offer(&self.data_dir, &rel);
                             counted += 1;
                             wrote = true;
                         }
