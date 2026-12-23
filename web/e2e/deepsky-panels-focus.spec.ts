@@ -78,6 +78,6 @@ test('the focus loop is greyed while a sequence exposes and on when it is idle',
   await stopCapture(page)
   await expect(loop).toBeEnabled()
   await loop.click()
-  await focuser(page).getByRole('button', { name: 'Autofocus on stars' }).click()
+  await focuser(page).getByRole('button', { name: 'Autofocus' }).click()
   await expect.poll(async () => (await status(page)).star_focus?.phase, { timeout: 60_000 }).toBeTruthy()
 })
