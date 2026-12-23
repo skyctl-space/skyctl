@@ -61,10 +61,11 @@ test('six targets wear the five colours with their numbers, then red in the red 
     const rows = '[data-testid=plan-rows]'
     await expect(page.locator(`${rows} [data-testid=target-disc]`)).toHaveText(['1', '2', '3', '4', '5', '6'])
     await expect.poll(() => fills(page, rows)).toEqual(want)
-    // the night strip's bars wear the same colour as the rows
+    // the night strip's bars wear the same colour as the rows. Only targets the night has a place for get a bar, and which those are depends on the day and
+    // the hour the test runs at, so the first bar is checked against its own number, not taken to be target 1
     const bar = page.getByTestId('plan-night-strip').locator('button.tn-bar').first()
-    await expect(bar).toHaveText('1')
-    await expect(bar).toHaveCSS('background-color', want[0])
+    await expect(bar).toHaveText(/^[1-6]$/)
+    await expect(bar).toHaveCSS('background-color', want[Number(await bar.textContent()) - 1])
     // one lane: every bar starts at the same height (they once stacked one under another)
     await expect.poll(() => page.getByTestId('tn-lane-one').locator('button.tn-bar').evaluateAll((b) => new Set(b.map((e) => Math.round(e.getBoundingClientRect().top))).size)).toBe(1)
     await shot(page, `plan-${theme}`)

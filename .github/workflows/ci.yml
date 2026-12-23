@@ -39,7 +39,8 @@ concurrency:
 #
 # The owner's decision of 2026-12-18 (CI waits too long): a pull request does NOT run the package builds (arm64, amd64), the install tests in the Debian and
 # Ubuntu containers, the licence check, or half of the browser tests (shards 3 and 4 of 4; the specs that the pull request changes run in full, job
-# "Browser tests of the specs this pull request changes"). They run on a push to main, on a tag and nightly (schedule); the quarantined tests run on a push to
+# "Browser tests of the specs this pull request changes"). Since 2026-12-23 a pull request that touches deep-sky or shell files (scripts/ci-scope.sh,
+# `deepsky`) runs the deep-sky browser projects INSTEAD OF shard 2: same number of runners. They run on a push to main, on a tag and nightly (schedule); the quarantined tests run on a push to
 # main and nightly. A break there is fixed forward; the nightly run opens an issue when it fails (job "nightly-report"). The merge queue behaves like a pull request.
 jobs:
   changes:
@@ -96,12 +97,21 @@ jobs:
           scope="$(echo "$files" | scripts/ci-scope.sh)"
           echo "$scope"
           get() { echo "$scope" | sed -n "s/^$1=//p"; }
-          app="$(get app)"; rust="$(get rust)"; packaging="$(get packaging)"; licences="$(get licences)"
+          app="$(get app)"; rust="$(get rust)"; packaging="$(get packaging)"; licences="$(get licences)"; deepsky="$(get deepsky)"
           # a pull request (and a merge group) builds no package, installs none, runs no licence check and runs two of the four browser shards: main, a tag
           # and the nightly run do (owner's decision 2026-12-18). The spec files it changes run in full in their own job.
+          # A change to deep-sky or shell files runs the deep-sky projects in place of shard 2 (owner's decision 2026-12-23); they are selected by
+          # project, not by shard number, so tests moving between shards changes nothing.
+          shards='[1,2]'
+          if [ "$deepsky" = true ]; then shards='[1,"deepsky"]'; fi
           specs=""
-          for f in $(echo "$files" | grep -E '^web/e2e/[^/]+\.spec\.ts$' || true); do [ -f "$f" ] && specs="$specs ${f#web/}"; done
-          emit "$app" "$rust" false false false false '[1,2]' "${specs# }"
+          for f in $(echo "$files" | grep -E '^web/e2e/[^/]+\.spec\.ts$' || true); do
+            [ -f "$f" ] || continue
+            # the deep-sky lane already runs every deep-sky spec: not twice
+            if [ "$deepsky" = true ] && printf '%s\n' "$f" | grep -Eq 'deepsky(-panels-[a-z]+)?\.spec'; then continue; fi
+            specs="$specs ${f#web/}"
+          done
+          emit "$app" "$rust" false false false false "$shards" "${specs# }"
 
   # the checks that need no build and take seconds: they always run, so a pull request of documents only still has them
   docs:
@@ -289,13 +299,14 @@ jobs:
           grep -q "capture=idle/saved" smoke.log
 
   browser:
-    name: Browser tests, part ${{ matrix.shard }} of 4
+    name: Browser tests, ${{ matrix.shard == 'deepsky' && 'deep sky' || format('part {0} of 4', matrix.shard) }}
     needs: [changes, build]
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        # a pull request runs parts 1 and 2 (the first half of the spec files, in the order Playwright splits them); main, a tag and the nightly run all four
+        # a pull request runs parts 1 and 2 (the first half of the spec files, in the order Playwright splits them), or part 1 and "deepsky" (the deep-sky
+        # projects) when it touches deep-sky or shell files; main, a tag and the nightly run all four parts
         shard: ${{ fromJSON(needs.changes.outputs.shards) }}
     steps:
       - uses: actions/checkout@v4
@@ -308,16 +319,19 @@ jobs:
         with:
           name: app
       - name: Browser tests (Playwright, simulators)
+        env:
+          PART: ${{ matrix.shard }}
         run: |
           chmod +x target/release/skyctl-server target/release/skyctl-stack
           cd web
           npm ci
           npx playwright install --with-deps chromium
-          npx playwright test --shard=${{ matrix.shard }}/4 --grep-invert @quarantine
+          if [ "$PART" = deepsky ]; then select="--project=deepsky-phone --project=deepsky-desktop"; else select="--shard=$PART/4"; fi
+          npx playwright test $select --grep-invert @quarantine
       # the tests that failed and passed on the retry: in the job summary of this shard, so that a flake is seen and fixed, not ignored
       - name: Browser tests that needed a retry
         if: always()
-        run: cd web && node scripts/flaky-summary.mjs test-results/report.json "part ${{ matrix.shard }} of 4"
+        run: cd web && node scripts/flaky-summary.mjs test-results/report.json "${{ matrix.shard == 'deepsky' && 'deep sky' || format('part {0} of 4', matrix.shard) }}"
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
