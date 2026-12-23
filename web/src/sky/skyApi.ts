@@ -115,9 +115,11 @@ export async function postGoto<T>(body: Record<string, unknown>): Promise<GotoCa
   return { ok: false, message: tr(j.key, j.params, j.error ?? r.statusText), notFound: r.status === 404 || j.key === 'error.sky.no_such_object', ticketInvalid: j.key === 'error.goto.ticket_invalid' }
 }
 
-export const checkGoto = (objectId: string) => postGoto<GotoCheck>({ object_id: objectId, check_only: true })
-export const startGoto = (objectId: string, ticket?: string) =>
-  postGoto<unknown>({ object_id: objectId, confirm: true, ...(ticket ? { allow_near_sun: true, near_sun_ticket: ticket } : {}) })
+/** The framed centre of a plan's target, moved off the object's own (arcminutes, east and north); the server applies it to the id it resolves (ADR 0070). */
+export interface GotoOffset { offset_east_arcmin?: number; offset_north_arcmin?: number }
+export const checkGoto = (objectId: string, off?: GotoOffset) => postGoto<GotoCheck>({ object_id: objectId, ...off, check_only: true })
+export const startGoto = (objectId: string, ticket?: string, off?: GotoOffset) =>
+  postGoto<unknown>({ object_id: objectId, ...off, confirm: true, ...(ticket ? { allow_near_sun: true, near_sun_ticket: ticket } : {}) })
 
 /**
  * What the active optics give for an object (`GET /api/sky/framing`, ADR 0071). The page sends the position and size it already has from the card: that works

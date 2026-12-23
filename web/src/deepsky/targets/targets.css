@@ -1,0 +1,51 @@
+/* Targets (planning screens, 2026-12-23): the night on one axis, the object beside it. Tokens are styles.css's; the panel scrolls inside itself (ADR 0022). */
+.tg-list { display: flex; flex-direction: column; gap: 8px; height: 100%; min-height: 0; }
+.tg-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.tg-ranking { margin-left: auto; color: var(--faint); font-size: 12px; }
+.tg-switch { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; flex: none; }
+.ds .tg-switch button { border: 0; border-radius: 0; min-height: var(--ctl, 36px); padding: 0 14px; background: transparent; }
+.ds .tg-switch button[aria-pressed='true'] { background: var(--raised); box-shadow: inset 0 0 0 2px var(--accent); }
+.tg-onmap { position: absolute; top: 8px; right: 148px; z-index: 6; background: var(--surface); border-radius: 9px; }
+.tg-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.tg-bar input { width: 210px; min-height: var(--ctl, 36px); }
+.tg-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.tg-body { position: relative; flex: 1; min-height: 0; overflow: auto; }
+.tl { display: flex; flex-direction: column; }
+.tl-row { display: grid; grid-template-columns: minmax(150px, 220px) 1fr 92px; gap: 10px; align-items: center; min-height: 44px; border-bottom: 1px solid var(--line-soft, var(--line)); text-align: left; }
+.tl-head { min-height: 18px; border-bottom: 0; }
+.tl-list { list-style: none; margin: 0; padding: 0; }
+.ds .tl-pick { width: 100%; background: transparent; border: 1px solid transparent; border-bottom-color: var(--line-soft, var(--line)); border-radius: 8px; padding: 2px 6px; font: inherit; color: inherit; }
+.ds .tl-pick[aria-pressed='true'] { border-color: var(--accent); }
+.tl > .tl-row { padding: 2px 7px; }
+.tl-name { display: flex; flex-direction: column; min-width: 0; }
+.tl-name b { display: flex; gap: 6px; align-items: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
+.tl-name small { color: var(--faint); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tl-ticks { position: relative; height: 16px; font-size: 11px; color: var(--faint); }
+.tl-ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.tl-track { position: relative; display: block; height: 22px; border-radius: 5px; background: var(--raised); overflow: hidden; }
+.tl-dark { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--bg) 82%, transparent); }
+.tl-now { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--fg); z-index: 3; }
+.tl-bar { position: absolute; top: 4px; bottom: 4px; border-radius: 4px; }
+.tl-up { background: var(--muted); opacity: .3; }
+.tl-usable { background: var(--muted); opacity: .9; }
+.tl-washed { background: repeating-linear-gradient(135deg, transparent 0 3px, var(--warn) 3px 6px); }
+.tl-moon { top: 9px; bottom: 9px; background: var(--faint); }
+.tl-target { background: var(--tc); z-index: 2; top: 3px; bottom: 3px; padding-left: 5px; color: #0e0c0b; font-size: 11px; line-height: 16px; white-space: nowrap; overflow: hidden; }
+.tl-free { top: 3px; bottom: 3px; border: 1px dashed var(--muted); color: var(--muted); font-size: 10.5px; text-align: center; white-space: nowrap; overflow: hidden; }
+.tl-score { font-size: 12px; color: var(--muted); text-align: right; white-space: nowrap; }
+.tl-score.ok { color: var(--ok); }
+.tl-score.warn { color: var(--warn); }
+.ob { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.ob-name { margin: 0; font-size: 15px; }
+.ob-name small { color: var(--faint); font-weight: 400; font-size: 12px; }
+.ob-thumb { margin: 0; position: relative; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #000; }
+.ob-thumb svg { display: block; width: 100%; height: 150px; }
+.ob-thumb figcaption { position: absolute; left: 6px; bottom: 5px; right: 6px; font-size: 11px; color: var(--muted); }
+.ob-thumb-obj { fill: color-mix(in srgb, var(--muted) 35%, transparent); stroke: none; }
+.ob-thumb-field { fill: color-mix(in srgb, var(--accent) 8%, transparent); stroke: var(--accent); stroke-width: 1.6; }
+.ob-facts { display: grid; grid-template-columns: 64px 1fr; gap: 3px 8px; margin: 0; font-size: 13px; }
+.ob-facts dt { color: var(--faint); font-size: 12px; }
+.ob-facts dd { margin: 0; }
+.ob-in { display: flex; gap: 8px; align-items: center; margin: 0; font-size: 13px; }
+.ob-actions { flex-wrap: wrap; align-items: flex-start; }
+.ob-more summary { cursor: pointer; min-height: var(--ctl, 36px); display: flex; align-items: center; color: var(--muted); }

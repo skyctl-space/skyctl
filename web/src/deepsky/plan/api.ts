@@ -14,7 +14,7 @@ export interface PlanBlock { id: string; enabled: boolean; filter: string; expos
 export interface PlanTargetDoc {
   id: string; object: PlanObject; enabled?: boolean; note?: string
   start?: { rule: 'asap' | 'at_time' | 'when_up'; at_local: string | null }
-  framing?: { angle_deg: number | null; [k: string]: unknown }
+  framing?: { angle_deg: number | null; offset_east_arcmin?: number; offset_north_arcmin?: number; [k: string]: unknown }
   constraints?: { min_alt_deg?: number | null; [k: string]: unknown }
   end?: { when_done?: boolean; at_next_start?: boolean; at_local?: string | null; below_alt_deg?: number | null; [k: string]: unknown }
   centre_on_start?: boolean
@@ -407,6 +407,14 @@ export const edits = {
   start: (id: string, hhmm: string | null) => (f: PlanForm) => { const x = f.targets[find(f, id)]; if (x) x.start = hhmm ? { rule: 'at_time', at_local: hhmm } : { rule: 'asap', at_local: null } },
   note: (id: string, note: string) => (f: PlanForm) => { const x = f.targets[find(f, id)]; if (x) x.note = note },
   angle: (id: string, deg: number | null) => (f: PlanForm) => { const x = f.targets[find(f, id)]; if (x) x.framing = { ...(x.framing ?? {}), angle_deg: deg } },
+  /** The framing's sky angle and centre offset together (the Frame screen): an offset of zero is not kept. */
+  framing: (id: string, deg: number | null, east: number, north: number) => (f: PlanForm) => {
+    const x = f.targets[find(f, id)]
+    if (!x) return
+    const { offset_east_arcmin: _e, offset_north_arcmin: _n, ...rest } = x.framing ?? { angle_deg: null }
+    void _e; void _n
+    x.framing = { ...rest, angle_deg: deg, ...(east ? { offset_east_arcmin: east } : {}), ...(north ? { offset_north_arcmin: north } : {}) }
+  },
   /** The targets that have a time take the places of those that have one, in time order; the others stay where they are. */
   sortByStart: () => (f: PlanForm) => {
     const slots = f.targets.map((x, i) => (x.start?.rule === 'at_time' && x.start.at_local ? i : -1)).filter((i) => i >= 0)

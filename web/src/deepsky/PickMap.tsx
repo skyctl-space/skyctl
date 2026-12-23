@@ -8,7 +8,7 @@ import { NOTHING } from '../sky/mapLogic'
 import { skyHeld } from '../sky/held'
 import { layerSettingKey } from '../sky/views'
 import { MapSearch } from './MapSearch'
-import { useTheme } from './framing'
+import { useTheme } from './useTheme'
 
 /**
  * The picker (K6, ADR 0084, profile `pick`): the map and its search over the Night, opened from *Add target* or *Choose on the map*. A tap or a result only CHOOSES

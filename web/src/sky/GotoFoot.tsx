@@ -2,7 +2,7 @@ import { ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { Status } from '../api'
 import { t, tr } from '../i18n'
 import { useMoreBelow } from './moreBelow'
-import { checkGoto, GotoCheck, startGoto, Visibility } from './skyApi'
+import { checkGoto, GotoCheck, startGoto, type GotoOffset, Visibility } from './skyApi'
 
 /**
  * The foot of the object card: Go to, and the confirmation that replaces it (ADR 0070, milestone I3b of the sky plan). The page never moves the mount by itself:
@@ -44,7 +44,7 @@ function hintFor(key: string | undefined): { text: string; fix?: 'aim' | 'site' 
   }
 }
 
-export function GotoFoot({ id, name, why, status, vis, toAim, openSite }: { id: string; name: string; why: Why | null; status: Status | null; vis: Visibility | null | undefined; toAim: () => void; openSite: () => void }) {
+export function GotoFoot({ id, name, why, status, vis, toAim, openSite, offset }: { offset?: GotoOffset; id: string; name: string; why: Why | null; status: Status | null; vis: Visibility | null | undefined; toAim: () => void; openSite: () => void }) {
   const [phase, setPhase] = useState<Phase>({ s: 'idle' })
   const [ticket, setTicket] = useState<{ id: string; until: number } | null>(null) // memory only: never written anywhere
   const [asking, setAsking] = useState(false) // the tick asked the server for a ticket
@@ -62,14 +62,14 @@ export function GotoFoot({ id, name, why, status, vis, toAim, openSite }: { id: 
 
   const reset = useCallback(() => { setPhase({ s: 'idle' }); setTicket(null); setExpired(false); setArmed(false); setAsking(false) }, [])
   // another object, another card: nothing carries over
-  useEffect(() => { reset() }, [id, reset])
+  useEffect(() => { reset() }, [id, offset?.offset_east_arcmin, offset?.offset_north_arcmin, reset])
   // a Go to that began (by anyone) ends the question
   const moving = !!status?.goto
   useEffect(() => { if (moving && phase.s === 'ask') reset() }, [moving]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const open = async () => {
     setPhase({ s: 'asking' })
-    const r = await checkGoto(id)
+    const r = await checkGoto(id, offset)
     if (!r.ok) { setPhase({ s: 'failed', message: r.message, notFound: r.notFound }); return }
     touched.current = Date.now()
     setPhase({ s: 'ask', a: r.value })
@@ -120,7 +120,7 @@ export function GotoFoot({ id, name, why, status, vis, toAim, openSite }: { id: 
   const tickSun = async (on: boolean) => {
     if (!on) { setTicket(null); setExpired(false); return }
     setAsking(true); setExpired(false)
-    const r = await checkGoto(id) // a fresh answer, a fresh ticket valid from now
+    const r = await checkGoto(id, offset) // a fresh answer, a fresh ticket valid from now
     setAsking(false)
     if (!r.ok) { setPhase({ s: 'late', message: r.message }); return }
     if (r.value.near_sun) setTicket({ id: r.value.near_sun.ticket, until: Date.now() + r.value.near_sun.expires_s * 1000 })
@@ -132,7 +132,7 @@ export function GotoFoot({ id, name, why, status, vis, toAim, openSite }: { id: 
     const used = sunKind ? ticket?.id : undefined
     setTicket(null) // a ticket is spent by any try
     setPhase({ s: 'sending', a: ask })
-    const r = await startGoto(id, used)
+    const r = await startGoto(id, used, offset)
     if (r.ok) { reset(); return }
     if (r.ticketInvalid) { setExpired(true); setPhase({ s: 'ask', a: ask }); return }
     setPhase({ s: 'late', message: r.message })

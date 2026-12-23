@@ -70,7 +70,9 @@ const withField = (l: Record<string, boolean | number | null>, has: boolean) => 
 
 const safe = <T,>(f: () => T): T | undefined => { try { return f() } catch (e) { console.warn('sky map:', (e as Error)?.message ?? e); return undefined } }
 
-export function SkyMap({ status, theme, selectedId, covered, layers, timeOffset, apiRef, onSuggest, onState, onWidth, onFramed, start = 'selected', list, markers, onMarker, fieldAngle, slow = false }: {
+export function SkyMap({ status, theme, selectedId, covered, layers, timeOffset, apiRef, onSuggest, onState, onWidth, onFramed, start = 'selected', list, markers, onMarker, fieldAngle, slow = false, fixed }: {
+  /** a still picture of one place, north up (the Frame screen): the sky view at this centre and width, no horizon, no following of the selection */
+  fixed?: { ra_deg: number; dec_deg: number; fov_deg: number }
   status: Status | null
   /** the app's theme (`data-theme`) */
   theme: string
@@ -103,8 +105,8 @@ export function SkyMap({ status, theme, selectedId, covered, layers, timeOffset,
   const [state, setState] = useState<MapState>('loading')
   const [attempt, setAttempt] = useState(0)
   countRender('SkyMap')
-  const latest = useRef({ status, covered, selectedId, layers, timeOffset, onSuggest, onMarker, onWidth, onFramed, start, slow })
-  latest.current = { status, covered, selectedId, layers, timeOffset, onSuggest, onMarker, onWidth, onFramed, start, slow }
+  const latest = useRef({ status, covered, selectedId, layers, timeOffset, onSuggest, onMarker, onWidth, onFramed, start, slow, fixed })
+  latest.current = { status, covered, selectedId, layers, timeOffset, onSuggest, onMarker, onWidth, onFramed, start, slow, fixed }
   const deepBase = useRef<string | null>(null)
   const framed = useRef(false)
   const timed = useRef(false) // the component has a time of its own set (the slider is off the present)
@@ -271,7 +273,11 @@ export function SkyMap({ status, theme, selectedId, covered, layers, timeOffset,
       safe(() => {
         const at = now + latest.current.timeOffset * 1000 // the slider moves the map's time, never the mount's
         el.setEpochJd(julianDay(at))
-        if (site) {
+        if (latest.current.fixed) {
+          if (site) el.setSite(site.latitude, lstDeg(at, site.longitude))
+          if (el.viewMode !== 'sky') el.viewMode = 'sky'
+          if (!placed.current) { placed.current = true; const v = latest.current.fixed; el.setView(v.ra_deg, v.dec_deg, v.fov_deg) }
+        } else if (site) {
           el.setSite(site.latitude, lstDeg(at, site.longitude))
           if (el.viewMode !== 'horizon') el.viewMode = 'horizon'
           if (!placed.current) { placed.current = true; place() }
@@ -344,11 +350,16 @@ export function SkyMap({ status, theme, selectedId, covered, layers, timeOffset,
   // another object was picked: the field goes back to the mount (it was framed on the one before)
   useEffect(() => { const el = elRef.current; if (framed.current && el) { framed.current = false; safe(() => el.clearFrame()); latest.current.onFramed?.(false) } }, [selectedId])
 
+  useEffect(() => {
+    const el = elRef.current
+    if (state === 'ready' && el && fixed) safe(() => { el.viewMode = 'sky'; el.setView(fixed.ra_deg, fixed.dec_deg, fixed.fov_deg) })
+  }, [state, fixed?.ra_deg, fixed?.dec_deg, fixed?.fov_deg]) // eslint-disable-line react-hooks/exhaustive-deps
+
   // the selection: the same id the card shows
-  useEffect(() => { if (state === 'ready') centreOn(selectedId, selFov()) }, [state, selectedId, centreOn, selFov])
+  useEffect(() => { if (state === 'ready' && !latest.current.fixed) centreOn(selectedId, selFov()) }, [state, selectedId, centreOn, selFov])
 
   // the panel changed height (a card opened, the handle was used): the selected object goes to the middle of what still shows
-  useEffect(() => { if (state === 'ready' && latest.current.selectedId) centreOn(latest.current.selectedId) }, [state, covered.top, covered.bottom, covered.right, centreOn])
+  useEffect(() => { if (state === 'ready' && latest.current.selectedId && !latest.current.fixed) centreOn(latest.current.selectedId) }, [state, covered.top, covered.bottom, covered.right, centreOn])
 
   // the plan's own objects are told to the component (the markers name them by id); the numbers and states are the markers' (below), not the observation list's
   const listKey = list ? JSON.stringify([list.ids, list.path, list.next, list.own]) : ''
