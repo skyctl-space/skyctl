@@ -110,6 +110,11 @@ pub struct TargetRun {
     pub autofocus_at_start: bool,
     /// `skip_to_end` (default), `skip_target` or `wait`: what the run does when this target fails (`plandoc::OnError`).
     pub on_error: &'static str,
+    /// `continue`, `wait` or `skip_target` after the unguided minutes of `req.run`.
+    pub unguided_then: &'static str,
+    /// Tries of the target before `on_error` applies, and the seconds between them.
+    pub attempts: u32,
+    pub retry_delay_s: f64,
     pub req: PlanRequest,
     /// The journal's node id of each step of `req` once its rounds are taken out (`tgt.blk.expose`, `tgt.blk.expose#2` for the second round).
     pub node_ids: Vec<String>,
@@ -124,11 +129,12 @@ impl TargetRun {
 
 /// The request template of the run's own limits: dawn and the end time, nothing else.
 pub fn blank_request() -> PlanRequest {
-    PlanRequest { name: None, steps: vec![], rounds: None, format: None, on_full: None, home_when_done: false, end_when_sun_above_deg: None, end_when_below_deg: None, then: None, end_at_unix: None, cooler_off: false, object_id: None, flip_after_min: None, flip_recentre: None, flip_settle_s: None, allow_unsynced_clock: false, dither: None, loop_for_s: None, autofocus: None, reconnect_camera: None, start_nodes: vec![], end_nodes: vec![] }
+    PlanRequest { name: None, steps: vec![], rounds: None, format: None, on_full: None, home_when_done: false, end_when_sun_above_deg: None, end_when_below_deg: None, then: None, end_at_unix: None, cooler_off: false, object_id: None, flip_after_min: None, flip_recentre: None, flip_settle_s: None, allow_unsynced_clock: false, dither: None, loop_for_s: None, autofocus: None, reconnect_camera: None, start_nodes: vec![], end_nodes: vec![], run: Default::default() }
 }
 
-fn step_of(b: &Block, frames: u32) -> PlanStep {
-    PlanStep { filter: b.filter.clone(), frames, exposure_s: Some(b.exposure_s), gain: b.gain, disabled: false }
+/// `binned`: some block of the plan asks for more than 1x1, so every block says its binning (else the camera's own is left as it is).
+fn step_of(b: &Block, frames: u32, binned: bool) -> PlanStep {
+    PlanStep { filter: b.filter.clone(), frames, exposure_s: Some(b.exposure_s), gain: b.gain, offset: b.offset, bin: binned.then_some(b.bin), disabled: false }
 }
 
 /// The night plan request of one target, and the node id of each of its flat steps. `done` is what the run's journal counts per node id: a step
@@ -137,6 +143,7 @@ fn request_of(form: &Form, plan_name: &str, t: &Target, end_at_unix: Option<f64>
     let blocks: Vec<&Block> = t.blocks.iter().filter(|b| b.enabled).collect();
     let in_turn = t.order != "one_after_another";
     let rounds = t.rounds.max(1);
+    let binned = form.targets.iter().flat_map(|t| &t.blocks).any(|b| b.enabled && b.bin > 1);
     let mut r = blank_request();
     r.name = Some(if t.object.name.is_empty() { plan_name.to_string() } else { t.object.name.clone() });
     r.format = Some(form.defaults.format.clone());
@@ -148,7 +155,23 @@ fn request_of(form: &Form, plan_name: &str, t: &Target, end_at_unix: Option<f64>
     r.flip_recentre = Some(form.flip.recentre);
     r.flip_settle_s = Some(form.flip.settle_s);
     r.dither = t.dither.as_ref().map(|d| crate::night::DitherRequest { every_frames: Some(d.every_frames), arcsec: Some(d.arcsec), settle_s: Some(d.settle_s), seed: None });
-    r.autofocus = t.autofocus.every_frames.map(|n| crate::nightnodes::AutofocusTrigger { every_frames: n, span: None, points: None, exposure_s: None, then_finer: None });
+    let (a, w) = (&t.autofocus, &form.rules);
+    r.autofocus = (a.every_frames.is_some() || w.af_every_min.is_some() || w.af_on_filter_change || w.af_on_temp_c.is_some())
+        .then(|| crate::nightnodes::AutofocusTrigger { every_frames: a.every_frames.unwrap_or(0), every_min: w.af_every_min, on_filter_change: w.af_on_filter_change, on_temp_c: w.af_on_temp_c, span: None, points: None, exposure_s: None, then_finer: None });
+    // a camera that drops is brought back (error-handling.md, camera_dropped)
+    r.reconnect_camera = Some(crate::nightnodes::ReconnectRequest { attempts: None, wait_s: None });
+    let rules = &form.rules;
+    let has_target = !t.object.id.is_empty();
+    r.run = crate::runtriggers::RunRules {
+        guide: rules.guiding,
+        moon_min_sep_deg: t.constraints.moon_min_sep_deg,
+        target: has_target.then_some((t.object.ra_deg / 15.0, t.object.dec_deg)),
+        unguided_after_s: rules.unguided_after_min.filter(|_| matches!(unguided_then_of(form), "wait" | "skip_target")).map(|m| m * 60.0),
+        cloud_hold: rules.cloud_hold,
+        cloud_check_s: rules.cloud_check_s.unwrap_or(120.0),
+        af_after_flip: rules.af_after_flip != Some(false),
+        recentre: rules.recentre_every_min.filter(|_| t.centre_on_start).map(|m| (m * 60.0, rules.recentre_over_arcmin.unwrap_or(1.0))),
+    };
     let id_of = |b: &Block, round: u32| if round <= 1 { format!("{}.{}.expose", t.id, b.id) } else { format!("{}.{}.expose#{round}", t.id, b.id) };
     let mut ids = Vec::new();
     if in_turn {
@@ -159,7 +182,7 @@ fn request_of(form: &Form, plan_name: &str, t: &Target, end_at_unix: Option<f64>
             }
         }
         r.rounds = Some(rounds);
-        r.steps = blocks.iter().map(|b| step_of(b, b.count)).collect();
+        r.steps = blocks.iter().map(|b| step_of(b, b.count, binned)).collect();
         // a resumed run: the night runner repeats one list, so what is already taken is carried by a flat list (one step per round and block)
         if ids.iter().any(|i| done.get(i).is_some_and(|n| *n > 0)) {
             // flat: one step per (round, block), each with what is left
@@ -167,7 +190,7 @@ fn request_of(form: &Form, plan_name: &str, t: &Target, end_at_unix: Option<f64>
             for round in 1..=rounds {
                 for b in &blocks {
                     let taken = done.get(&id_of(b, round)).copied().unwrap_or(0);
-                    let mut s = step_of(b, b.count.saturating_sub(taken).max(1));
+                    let mut s = step_of(b, b.count.saturating_sub(taken).max(1), binned);
                     s.disabled = taken >= b.count;
                     steps.push(s);
                 }
@@ -184,13 +207,18 @@ fn request_of(form: &Form, plan_name: &str, t: &Target, end_at_unix: Option<f64>
             .map(|b| {
                 let all = b.count.saturating_mul(rounds);
                 let taken = done.get(&id_of(b, 1)).copied().unwrap_or(0);
-                let mut s = step_of(b, all.saturating_sub(taken).max(1));
+                let mut s = step_of(b, all.saturating_sub(taken).max(1), binned);
                 s.disabled = taken >= all;
                 s
             })
             .collect();
     }
     (r, ids)
+}
+
+fn unguided_then_of(form: &Form) -> &'static str {
+    let v = form.rules.unguided_then.clone();
+    plandoc::UNGUIDED_THEN.iter().copied().find(|x| Some(*x) == v.as_deref()).unwrap_or("continue")
 }
 
 /// The targets of a plan in order, for a night that began on the evening of `evening`. `zone` turns a local `HH:MM` into a moment. A target's end time
@@ -200,7 +228,7 @@ pub fn target_runs(form: &Form, plan_name: &str, evening: (i64, i64, i64), zone:
     let at = |hhmm: &Option<String>| hhmm.as_deref().and_then(|h| crate::plannight::on_night(zone, evening, h)).map(|(u, _)| u);
     let start_of = |t: &Target| match t.start.rule.as_str() {
         "at_time" => at(&t.start.at_local).map_or(StartRule::Asap, StartRule::At),
-        "when_up" => StartRule::WhenUp(t.constraints.min_alt_deg.unwrap_or(0.0)),
+        "when_up" => StartRule::WhenUp(t.start.above_deg.or(t.constraints.min_alt_deg).unwrap_or(0.0)),
         _ => StartRule::Asap,
     };
     on.iter()
@@ -223,6 +251,9 @@ pub fn target_runs(form: &Form, plan_name: &str, evening: (i64, i64, i64), zone:
                 angle_deg: t.framing.angle_deg,
                 autofocus_at_start: t.autofocus.at_start,
                 on_error: form.on_error_of(t),
+                unguided_then: unguided_then_of(form),
+                attempts: form.on_error_field(t, |o| o.attempts).unwrap_or(1),
+                retry_delay_s: form.on_error_field(t, |o| o.retry_delay_s).unwrap_or(60.0),
                 req,
                 node_ids,
             }
@@ -259,6 +290,8 @@ pub struct ExecOpts {
     pub end_now: Option<bool>,
     /// A mount fault nobody answered: the End sends only stops.
     pub mount_fault: bool,
+    /// The person said in Start that a parked mount is to be unparked: it is, just before the first Go to (unpark moves nothing).
+    pub unpark: bool,
 }
 
 /// How a run ended.
@@ -281,11 +314,18 @@ struct X {
     /// The revision of the plan the targets were last read from.
     seen_rev: Mutex<u64>,
     opts: ExecOpts,
+    /// The mount has been unparked (once: a person who parks it again is not overruled).
+    unparked: std::sync::atomic::AtomicBool,
 }
 
 impl X {
     fn stopped(&self) -> bool {
         self.night.stop.load(Ordering::Relaxed)
+    }
+
+    /// The run's clock (a test puts it ahead instead of sleeping).
+    fn now(&self) -> f64 {
+        unix_now() + *self.night.clock_ahead_s.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     fn show(&self, state: &'static str, k: usize, t: Option<&TargetRun>, wait: Option<(&'static str, Option<f64>)>, m: Say) {
@@ -322,7 +362,7 @@ impl X {
     /// The run's own limits: dawn and the plan's end time. (A target's low altitude is the target's, not the run's.)
     fn over(&self) -> Option<Over> {
         let (sun, _) = crate::night::sky_now(&self.st.engine.status_now());
-        match crate::night::must_end(&self.limits, sun, None, unix_now()) {
+        match crate::night::must_end(&self.limits, sun, None, self.now()) {
             Some(crate::night::EndWhy::Dawn { sun_deg }) => Some(Over { phase: "ended", say: say("night.plan_dawn", &[("sun", format!("{sun_deg:.1}"))]), policy_wait: false }),
             Some(_) => Some(Over { phase: "ended", say: say("night.plan_time", &[]), policy_wait: false }),
             None => None,
@@ -348,11 +388,16 @@ impl X {
         self.show("waiting", k, t, Some((why, until)), m.clone());
         let mut off = false;
         let mut held = false;
+        // a long wait does not leave the mount tracking into the night: tracking goes off (a stop; the Go to that follows turns it on again)
+        if until.is_some_and(|u| u - self.now() > LONG_WAIT_S) && self.st.engine.status_now().mount.is_some_and(|m| m.tracking && m.park != Some(skyctl_core::ParkState::Parked)) {
+            let r = self.st.engine.call(Command::MountTracking { enabled: Some(false), rate: None }).await;
+            crate::nightrun::note(&self.night, "tracking_off_waiting", json!({"ok": r.is_ok()}));
+        }
         loop {
             if self.stopped() {
                 return Err(Over { phase: "stopped", say: say("night.plan_stopped", &[]), policy_wait: false });
             }
-            let now = unix_now();
+            let now = self.now();
             if let Some(o) = self.over() {
                 return Err(o);
             }
@@ -469,6 +514,7 @@ impl X {
         // 1. its start time
         match &t.start {
             StartRule::Asap => {}
+            StartRule::At(u) if *u <= self.now() => {}
             StartRule::At(u) => {
                 let u = *u;
                 let m = say("run.waiting_start_time", &[("target", t.name.clone())]);
@@ -477,22 +523,60 @@ impl X {
             StartRule::WhenUp(min) => {
                 if let Some(site) = self.site() {
                     let (min, ra, dec) = (*min, t.ra_h, t.dec_deg);
-                    let m = say("run.waiting_target_up", &[("target", t.name.clone()), ("alt", format!("{min:.0}"))]);
-                    self.wait(k, Some(t), "target_up", None, m, move |_, now| {
-                        let s = skyctl_sky::target::Target::fixed(ra, dec).sampler(site, now);
-                        s.altitude(now) >= min
-                    })
-                    .await?;
+                    let up = move |x: f64| skyctl_sky::target::Target::fixed(ra, dec).sampler(site, x).altitude(x) >= min;
+                    let now = self.now();
+                    if !up(now) {
+                        let dawn = self.limits.end_when_sun_above_deg.unwrap_or(-12.0);
+                        // a target that does not get there while it is dark, before its end, is given up: it must not hold the others back
+                        let to = t.req.end_at_unix.unwrap_or(f64::MAX);
+                        let dark = move |x: f64| skyctl_sky::twilight::sun_altitude(site, x) <= dawn;
+                        let was_dark = dark(now);
+                        let Some(eta) = next_time(now, to, |x| up(x) && (dark(x) || !was_dark)) else {
+                            crate::nightrun::note(&self.night, "target_skipped", json!({"target": t.id, "why": "never_up", "min_deg": min}));
+                            self.show("skipped", k, Some(t), None, say("run.target_skipped_low", &[("target", t.name.clone()), ("alt", format!("{min:.0}"))]));
+                            return Ok(());
+                        };
+                        let m = say("run.waiting_target_up", &[("target", t.name.clone()), ("alt", format!("{min:.0}")), ("time", crate::plannight::local_hhmm(&chrono::Local, eta))]);
+                        self.wait(k, Some(t), "target_up", Some(eta), m, move |_, now| up(now)).await?;
+                    }
                 }
             }
         }
         if stop() {
             return Err(stopped());
         }
+        // the Moon: wait for it, or give the target up when it never moves far enough off before the target's end
+        if let (Some(min), Some(site), false) = (t.req.run.moon_min_sep_deg, self.site(), t.all_done()) {
+            let now = self.now();
+            let rules = t.req.run.clone();
+            if crate::runtriggers::moon_closed(&rules, Some(site), now).is_some() {
+                let end = t.req.end_at_unix.unwrap_or(now + 16.0 * 3600.0);
+                let dawn = self.limits.end_when_sun_above_deg.unwrap_or(-12.0);
+                let opens = next_time(now + 300.0, end, |x| skyctl_sky::twilight::sun_altitude(site, x) <= dawn && crate::runtriggers::moon_closed(&rules, Some(site), x).is_none());
+                if opens.is_none() {
+                    crate::nightrun::note(&self.night, "target_skipped", json!({"target": t.id, "why": "moon", "min_deg": min}));
+                    self.show("skipped", k, Some(t), None, say("run.target_skipped_moon", &[("target", t.name.clone()), ("min", format!("{min:.0}"))]));
+                    return Ok(());
+                }
+                let m = say("run.waiting_moon", &[("target", t.name.clone()), ("min", format!("{min:.0}"))]);
+                self.wait(k, Some(t), "moon", opens, m, move |_, now| now >= end || crate::runtriggers::moon_closed(&rules, Some(site), now).is_none()).await?;
+                if stop() {
+                    return Err(stopped());
+                }
+            }
+        }
         // 2 to 4: a carry-on with nothing to move does not go to the target again
         if !self.opts.skip_acquire.contains(&t.id) {
             // 2. the Go to and the centre: the server's own, the Sun guard holds
             let has_mount = self.st.engine.status_now().mount.is_some();
+            let parked = self.st.engine.status_now().mount.is_some_and(|m| m.park == Some(skyctl_core::ParkState::Parked));
+            if parked && self.opts.unpark && !self.unparked.swap(true, Ordering::Relaxed) {
+                let r = self.st.engine.call(Command::MountUnpark).await;
+                crate::nightrun::note(&self.night, "unparked", json!({"ok": r.is_ok()}));
+                if let Err(e) = r {
+                    return Err(Over { phase: "failed", say: crate::night::plain(e), policy_wait: false });
+                }
+            }
             if has_mount {
                 let node = format!("{}.acquire", t.id);
                 crate::nightrun::node_begin(&self.night, &node);
@@ -526,6 +610,7 @@ impl X {
                         // the night goes on at the Go to's aim: a solve that failed must not cost the rest of it
                         crate::nightrun::note(&self.night, "centre_failed", json!({"target": t.id, "why": e}));
                     }
+                    crate::runtriggers::centred(&self.night);
                 }
                 crate::nightrun::node_ended(&self.night, &node, None, "done");
             } else {
@@ -549,7 +634,7 @@ impl X {
                 }
                 self.show("focusing", k, Some(t), None, say("run.focusing", &[("target", t.name.clone())]));
                 let mid = crate::nightrun::motion_intent(&self.night, "focuser");
-                let r = crate::nightnodes::autofocus(&self.st, &self.night, &crate::nightnodes::AutofocusTrigger { every_frames: 1, span: None, points: None, exposure_s: None, then_finer: None }).await;
+                let r = crate::nightnodes::autofocus(&self.st, &self.night, &crate::nightnodes::AutofocusTrigger { every_frames: 1, every_min: None, on_filter_change: false, on_temp_c: None, span: None, points: None, exposure_s: None, then_finer: None }).await;
                 crate::nightrun::motion_done(&self.night, mid, "focuser", match r { crate::nightnodes::Focused::Done => "done", crate::nightnodes::Focused::Stopped => "stopped", _ => "failed" });
                 // a sweep halted with no Stop of the run was halted by a person's request: the start of the target is done again
                 if matches!(r, crate::nightnodes::Focused::Stopped) && !self.stopped() && !stop() {
@@ -561,6 +646,18 @@ impl X {
             }
 
         }
+        // guiding, after the centre and the focus (also when a run carries on: guide pulses only)
+        if !t.all_done() && crate::runguide::wanted(&self.st.engine.status_now(), t.req.run.guide) {
+            if stop() {
+                return Err(stopped());
+            }
+            self.show("guiding", k, Some(t), None, say("run.guide_starting", &[]));
+            crate::runguide::start(&self.st.engine, &self.night, false, &stop).await;
+            if stop() {
+                return Err(stopped());
+            }
+        }
+        crate::runtriggers::guided_again(&self.night);
         // 5. the frames: the night runner's own
         if stop() {
             return Err(stopped());
@@ -591,12 +688,13 @@ impl X {
         match out {
             Some(("done", _)) => Ok(()),
             Some(("skipped", _)) => Err(cut_over(Cut::Skip)),
+            Some(("unguided", m)) => Err(Over { phase: "unguided", say: m, policy_wait: false }),
             Some(("person_end", _)) => Err(cut_over(Cut::End)),
             Some(("stopped", m)) => Err(Over { phase: "stopped", say: m, policy_wait: false }),
             Some(("failed", m)) => Err(Over { phase: "failed", say: m, policy_wait: false }),
             // the target's own limit: its altitude or its end time moves the run on; dawn and the plan's end time end it
             Some(("ended", m)) => {
-                if m.1.as_deref() == Some("night.plan_low") {
+                if matches!(m.1.as_deref(), Some("night.plan_low" | "night.plan_moon")) {
                     return Ok(());
                 }
                 match self.over() {
@@ -638,6 +736,16 @@ impl X {
         crate::nightrun::note(&self.night, "edit_applied", json!({"rev": p.rev, "targets": cur.len()}));
     }
 
+    /// A retry asks only for what the journal does not hold yet.
+    fn take_off_done(&self, t: &mut TargetRun) {
+        let Some(ev) = self.opts.evening else { return };
+        let done = self.night.log.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|l| crate::runresume::done_counts(&l.state));
+        let (Some(done), Some(p)) = (done, self.st.opts.plans.get(&self.plan.id)) else { return };
+        if let Some(fresh) = target_runs(&p.form, &p.name, ev, &chrono::Local, self.plan_end, &done).into_iter().find(|f| f.id == t.id) {
+            *t = fresh;
+        }
+    }
+
     fn skipped(&self, k: usize, t: &TargetRun) {
         crate::nightrun::note(&self.night, "target_skipped", json!({"target": t.id, "by": "person"}));
         self.show("skipped", k, Some(t), None, say("run.target_skipped_by_person", &[("target", t.name.clone())]));
@@ -646,24 +754,53 @@ impl X {
 
     async fn all(&self, mut targets: Vec<TargetRun>) -> Over {
         let form = &self.plan.form;
+        // the plan's start time: nothing is cooled or moved until a quarter of an hour before it
+        let start_at = self.opts.evening.zip(form.start.at_local.as_deref()).and_then(|(e, h)| crate::plannight::on_night(&chrono::Local, e, h)).map(|(u, _)| u);
+        const COOL_AHEAD_S: f64 = 900.0;
+        if let Some(at) = start_at.filter(|at| *at > self.now()) {
+            let m = say("run.waiting_plan_start", &[("time", crate::plannight::local_hhmm(&chrono::Local, at))]);
+            if at - self.now() > COOL_AHEAD_S && form.start.cool.target_c.is_some() && !self.opts.resumed {
+                let early = at - COOL_AHEAD_S;
+                if let Err(o) = self.wait(0, None, "plan_start", Some(at), m.clone(), move |_, now| now >= early).await {
+                    return o;
+                }
+            }
+        }
         // the plan's own cooler target, and nothing else: no target, no cooler command
         if let Some(c) = form.start.cool.target_c.filter(|_| !self.opts.resumed) {
             self.show("cooling", 0, None, None, say("run.cooling", &[("target_c", format!("{c:.0}"))]));
             let r = self.st.engine.call(Command::SetCooler { req: skyctl_core::CoolerRequest { on: Some(true), target_c: Some(c), fan: None, heater: None } }).await;
             crate::nightrun::note(&self.night, "cooler", json!({"target_c": c, "ok": r.is_ok()}));
         }
+        if let Some(at) = start_at.filter(|at| *at > self.now()) {
+            let m = say("run.waiting_plan_start", &[("time", crate::plannight::local_hhmm(&chrono::Local, at))]);
+            if let Err(o) = self.wait(0, None, "plan_start", Some(at), m, move |_, now| now >= at).await {
+                return o;
+            }
+        }
         // the dark: nothing moves while the Sun is up
         if let Some(site) = self.site() {
             let limit = form.start.when_sun_below_deg;
-            if skyctl_sky::twilight::sun_altitude(site, unix_now()) > limit {
+            if skyctl_sky::twilight::sun_altitude(site, self.now()) > limit {
                 let m = say("run.waiting_dark", &[("sun", format!("{limit:.0}"))]);
-                if let Err(o) = self.wait(0, None, "dark", None, m, move |_, now| skyctl_sky::twilight::sun_altitude(site, now) <= limit).await {
+                let dark = next_time(self.now(), f64::MAX, |x| skyctl_sky::twilight::sun_altitude(site, x) <= limit);
+                if let Err(o) = self.wait(0, None, "dark", dark, m, move |_, now| skyctl_sky::twilight::sun_altitude(site, now) <= limit).await {
                     return o;
                 }
             }
         }
-        let mut k = 0;
+        // the cover (with its light off) opens once it is dark, before the first target
+        if form.rules.cover_open && !self.opts.resumed {
+            let nodes = cover_nodes(&self.st.engine.status_now(), true);
+            if let Err(m) = crate::nightnodes::run_nodes(&self.st.engine, &self.night, &nodes, "start").await {
+                return Over { phase: if self.stopped() { "stopped" } else { "failed" }, say: m, policy_wait: false };
+            }
+        }
+        let (mut k, mut tries, mut tried_of) = (0, 0u32, usize::MAX);
         loop {
+            if tried_of != k {
+                (tried_of, tries) = (k, 0);
+            }
             if self.stopped() {
                 return Over { phase: "stopped", say: say("night.plan_stopped", &[]), policy_wait: false };
             }
@@ -710,9 +847,35 @@ impl X {
                         k += 1;
                         continue;
                     }
+                    // unguided for too long: the plan's choice (only `wait` and `skip_target` ever get here)
+                    if o.phase == "unguided" && !self.stopped() {
+                        crate::runguide::stop(&self.st.engine, &self.night, "unguided").await;
+                        crate::nightrun::note(&self.night, "unguided_limit", json!({"target": t.id, "then": t.unguided_then}));
+                        if t.unguided_then == "skip_target" {
+                            crate::nightrun::note(&self.night, "target_skipped", json!({"target": t.id, "why": "unguided"}));
+                            self.show("skipped", k + 1, Some(&t), None, say("run.target_skipped", &[("target", t.name.clone())]));
+                            k += 1;
+                            continue;
+                        }
+                        o.phase = "failed";
+                        o.policy_wait = true;
+                        *self.night.policy_wait.lock().unwrap_or_else(|e| e.into_inner()) = Some(t.name.clone());
+                        return o;
+                    }
                     // the plan's policy for a failed target (`on_error.then`): the default ends the night; `skip_target` gives this target up and
                     // goes on; `wait` stops and waits for a person. A mount fault and a Stop are never resolved away.
                     let faulted = self.night.mount_fault.lock().unwrap_or_else(|e| e.into_inner()).is_some();
+                    if o.phase == "failed" && !faulted && !self.stopped() && tries + 1 < t.attempts {
+                        tries += 1;
+                        crate::nightrun::note(&self.night, "retry_scheduled", json!({"target": t.id, "attempt": tries + 1, "of": t.attempts, "reason": o.say.0}));
+                        let due = self.now() + t.retry_delay_s;
+                        let m = say("run.waiting_retry", &[("target", t.name.clone()), ("attempt", (tries + 1).to_string()), ("attempts", t.attempts.to_string())]);
+                        if let Err(o) = self.wait(k + 1, Some(&t), "retry", Some(due), m, move |_, now| now >= due).await {
+                            return o;
+                        }
+                        self.take_off_done(&mut targets[k]);
+                        continue;
+                    }
                     if o.phase == "failed" && !faulted && !self.stopped() {
                         crate::nightrun::note(&self.night, "target_failed", json!({"target": t.id, "then": t.on_error, "reason": o.say.0}));
                         match t.on_error {
@@ -742,18 +905,27 @@ impl X {
     }
 }
 
+/// Waits longer than this switch tracking off.
+const LONG_WAIT_S: f64 = 300.0;
+
+/// The first moment at or after `from` (looked at every five minutes, up to 24 hours) that `ok` holds.
+fn next_time(from: f64, to: f64, ok: impl Fn(f64) -> bool) -> Option<f64> {
+    (0..=288).map(|k| from + f64::from(k) * 300.0).take_while(|x| *x <= to.min(from + 86400.0)).find(|x| ok(*x))
+}
+
 /// Runs a started plan to its end. Never panics the server; always leaves the plan's lock cleared and the journal finished.
 pub async fn execute(st: AppState, plan: PlanDoc, run_id: Option<String>, targets: Vec<TargetRun>, plan_end: Option<f64>, opts: ExecOpts) {
     let night = st.opts.night.clone();
     let mut limits = blank_request();
     limits.end_when_sun_above_deg = Some(plan.form.end.when_sun_above_deg);
     limits.end_at_unix = plan_end;
-    let x = X { st: st.clone(), night: night.clone(), plan: plan.clone(), plan_end, run_id: run_id.clone(), limits, started: unix_now(), targets_total: std::sync::atomic::AtomicU32::new(targets.len() as u32), seen_rev: Mutex::new(plan.rev), opts };
+    let x = X { st: st.clone(), night: night.clone(), plan: plan.clone(), plan_end, run_id: run_id.clone(), limits, started: unix_now(), targets_total: std::sync::atomic::AtomicU32::new(targets.len() as u32), seen_rev: Mutex::new(plan.rev), opts, unparked: Default::default() };
     let _ = crate::night::take_mount_fault(&night);
     crate::runedit::set_edit_info(&night, run_id.as_deref(), plan.rev);
     x.show("starting", 0, None, None, say("night.plan_starting", &[]));
     *night.camera_wait.lock().unwrap_or_else(|e| e.into_inner()) = None;
     *night.policy_wait.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    crate::runtriggers::reset(&night);
     let watch = crate::mountwatch::spawn(st.engine.clone(), night.clone());
     let stall_watch = crate::stallwatch::spawn(st.engine.clone(), night.clone());
     let over = match x.opts.end_now {
@@ -762,6 +934,10 @@ pub async fn execute(st: AppState, plan: PlanDoc, run_id: Option<String>, target
     };
     watch.abort();
     stall_watch.abort();
+    // the guider the run started ends with the run (a stop, never a move)
+    if night.guided_by_run.swap(false, Ordering::Relaxed) {
+        crate::runguide::stop(&st.engine, &night, "run_over").await;
+    }
     // the plan's own end: the cooler, the cover, then the mount. It runs when the run ended by itself and when an error ended it (question 7), with
     // only stops for the mount after a mount fault (question 3); never after a Stop by the person
     let mut over = over;
@@ -788,6 +964,10 @@ pub async fn execute(st: AppState, plan: PlanDoc, run_id: Option<String>, target
         let mut req = blank_request();
         req.cooler_off = plan.form.end.cooler_off;
         req.then = Some(plan.form.end.then.clone());
+        // the cover closes with the End, except after an interruption nobody answered (its arm is a move)
+        if plan.form.rules.cover_close && x.opts.end_now != Some(false) {
+            req.end_nodes = cover_nodes(&st.engine.status_now(), false);
+        }
         // ended after an interruption with nobody asked just now: nothing moves (ADR 0080), tracking goes off
         if x.opts.end_now == Some(false) && matches!(plan.form.end.then.as_str(), "home" | "park") {
             crate::nightrun::note(&night, "end_skipped", json!({"step": plan.form.end.then, "why": "after_interruption"}));
@@ -799,7 +979,15 @@ pub async fn execute(st: AppState, plan: PlanDoc, run_id: Option<String>, target
             ("failed", None) => crate::night::End::Failed,
             _ => crate::night::End::Normal,
         };
+        let normal = !matches!(why, crate::night::End::Failed);
+        if normal && x.opts.end_now != Some(false) {
+            let clock = || x.now();
+            crate::runend::flats(&st, &night, &plan.form, matches!(why, crate::night::End::Normal), &clock).await;
+        }
         crate::night::end_area(&st.engine, &night, &req, why).await;
+        if plan.form.end.power_off && matches!(why, crate::night::End::Normal) && x.opts.end_now != Some(false) && !night.stop.load(Ordering::Relaxed) {
+            crate::runend::power_off(&st, &night, &plan.form.end.then).await;
+        }
         if let crate::night::End::MountFault(w) = why {
             // a person must look: the message names the fault and says what was not done
             over.say = say("run.end_mount_fault", &[("why", w.to_string())]);
@@ -880,6 +1068,18 @@ pub async fn execute(st: AppState, plan: PlanDoc, run_id: Option<String>, target
     st.opts.plans.clear_running(&plan.id, &format!("pending:{}", plan.id));
 }
 
+/// The cover's steps: the panel light off, then the cover open (at the start) or closed (at the end). Nothing without a connected cover.
+pub(crate) fn cover_nodes(st: &crate::status::Status, open: bool) -> Vec<crate::nightnodes::NodeAction> {
+    use crate::nightnodes::NodeAction;
+    let Some(c) = st.flat_cover.as_ref() else { return vec![] };
+    let mut v = Vec::new();
+    if c.has_light {
+        v.push(NodeAction::PanelLight { on: false, brightness: None });
+    }
+    v.push(if open { NodeAction::CoverOpen } else { NodeAction::CoverClose });
+    v
+}
+
 /// How a target or the run ends when a person asked for it.
 fn cut_over(c: Cut) -> Over {
     Over { phase: c.phase(), say: c.say(), policy_wait: false }
@@ -896,6 +1096,10 @@ pub struct StartBody {
     /// What the box may do by itself if the night is interrupted and nobody answers: `wait_for_me` (the default: nothing that moves the mount, the
     /// rotator or a cover) or `go_back_to_the_plan` (the recovery chain of unattended-nights.md, inside its hard limits). Kept in the journal.
     pub preauth: Option<String>,
+    /// The person has read that the mount is parked and will be unparked (just before the first Go to; unparking moves nothing, the Go to does).
+    /// Left out or false: a parked mount refuses Start.
+    #[serde(default)]
+    pub unpark: bool,
 }
 
 fn refuse(status: StatusCode, key: &str, params: &[(&str, String)]) -> Response {
@@ -923,7 +1127,7 @@ pub async fn start(State(st): State<AppState>, Json(body): Json<StartBody>) -> R
     if status.camera.is_none() {
         return refuse(StatusCode::BAD_REQUEST, "error.run.needs_camera", &[]);
     }
-    if status.mount.as_ref().is_some_and(|m| m.park == Some(skyctl_core::ParkState::Parked)) {
+    if !body.unpark && status.mount.as_ref().is_some_and(|m| m.park == Some(skyctl_core::ParkState::Parked)) {
         return refuse(StatusCode::CONFLICT, "error.run.mount_parked", &[]);
     }
     let z = chrono::Local;
@@ -968,6 +1172,9 @@ pub async fn start(State(st): State<AppState>, Json(body): Json<StartBody>) -> R
     started.insert("flip_after_min".into(), json!(plan.form.flip.after_min));
     started.insert("evening".into(), json!([evening.0, evening.1, evening.2]));
     started.insert("preauth".into(), json!(preauth));
+    if body.unpark {
+        started.insert("unpark".into(), json!(true));
+    }
     let run_id = crate::nightrun::begin_run(&night, &doc, started);
     let lock_id = run_id.clone().unwrap_or_else(|| format!("pending:{}", plan.id));
     if let Err(e) = st.opts.plans.set_running(&plan.id, &lock_id) {
@@ -986,7 +1193,7 @@ pub async fn start(State(st): State<AppState>, Json(body): Json<StartBody>) -> R
     *night.carried_on.lock().unwrap_or_else(|e| e.into_inner()) = None;
     *night.plan.lock().unwrap_or_else(|e| e.into_inner()) = Some(PlanStatus { phase: "running", message, message_key, message_params, step: 0, steps_total: 0, round: 1, rounds: 1, filter: None, frames_done: 0, frames_total: frames, started_unix: now, ended_unix: None, ends_at_unix: plan_end, flip: None, dither: None, nodes: Default::default() });
     let out = json!({ "run_id": run_id, "plan_id": plan.id, "targets": targets.len(), "frames": frames });
-    crate::bgtasks::spawn(&st.opts.night, execute(st.clone(), plan, run_id, targets, plan_end, ExecOpts { evening: Some(evening), ..ExecOpts::default() }));
+    crate::bgtasks::spawn(&st.opts.night, execute(st.clone(), plan, run_id, targets, plan_end, ExecOpts { evening: Some(evening), unpark: body.unpark, ..ExecOpts::default() }));
     Json(out).into_response()
 }
 
@@ -1356,7 +1563,7 @@ pub(crate) mod tests {
         let mut form = plan_form(None);
         form.targets[0].object.id = "dso:No Such Object".into();
         if let Some(t) = then {
-            form.targets[0].on_error = Some(crate::plandoc::OnError { then: Some(t.into()), extra: Map::new() });
+            form.targets[0].on_error = Some(crate::plandoc::OnError { then: Some(t.into()), ..Default::default() });
         }
         let plan = make_plan(&r, form);
         let (s, v) = call(&r.app, "POST", "/api/run", json!({ "plan_id": plan.id })).await;
@@ -1374,7 +1581,12 @@ pub(crate) mod tests {
         (r, run_id, end)
     }
 
-    fn kinds_of(r: &Rig, run_id: &str) -> Vec<String> {
+    pub(crate) fn entries_of(r: &Rig, run_id: &str) -> Vec<(String, Map<String, Value>)> {
+        let store = RunStore::in_state_dir(&r.dir.join("state"));
+        read_journal(&store.journal_path(run_id)).unwrap().entries.iter().map(|e| (e.k.clone(), e.fields.clone().into_iter().collect())).collect()
+    }
+
+    pub(crate) fn kinds_of(r: &Rig, run_id: &str) -> Vec<String> {
         let store = RunStore::in_state_dir(&r.dir.join("state"));
         read_journal(&store.journal_path(run_id)).unwrap().entries.iter().map(|e| e.k.clone()).collect()
     }

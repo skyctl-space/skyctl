@@ -31,12 +31,12 @@ fn block_nodes(tid: &str, b: &Block, rounds: Option<u32>) -> Vec<Node> {
     out
 }
 
-fn target_node(t: &Target, flip_after_min: f64, on_error: &str) -> Node {
+fn target_node(t: &Target, flip_after_min: f64, on_error: &str, rules: &crate::plandoc::Rules) -> Node {
     let _ = flip_after_min;
     let mut kids = Vec::new();
     match t.start.rule.as_str() {
         "at_time" => kids.push(node(format!("{}.wait", t.id), "wait_until", json!({ "rule": "at_time", "at_local": t.start.at_local }))),
-        "when_up" => kids.push(node(format!("{}.wait", t.id), "wait_until", json!({ "rule": "when_up", "min_alt_deg": t.constraints.min_alt_deg }))),
+        "when_up" => kids.push(node(format!("{}.wait", t.id), "wait_until", json!({ "rule": "when_up", "min_alt_deg": t.start.above_deg.or(t.constraints.min_alt_deg) }))),
         _ => {}
     }
     kids.push(node(format!("{}.acquire", t.id), if t.centre_on_start { "slew_center" } else { "slew" }, json!({ "object_id": t.object.id })));
@@ -59,6 +59,15 @@ fn target_node(t: &Target, flip_after_min: f64, on_error: &str) -> Node {
     let mut triggers = Vec::new();
     if let Some(n) = t.autofocus.every_frames {
         triggers.push(json!({ "id": format!("{}.autofocus_every", t.id), "kind": "autofocus", "every_frames": n }));
+    }
+    if let Some(m) = rules.af_every_min {
+        triggers.push(json!({ "id": format!("{}.autofocus_time", t.id), "kind": "autofocus_time", "every_min": m }));
+    }
+    if rules.af_on_filter_change {
+        triggers.push(json!({ "id": format!("{}.autofocus_filter", t.id), "kind": "autofocus_filter" }));
+    }
+    if let Some(c) = rules.af_on_temp_c {
+        triggers.push(json!({ "id": format!("{}.autofocus_temp", t.id), "kind": "autofocus_temp", "on_temp_c": c }));
     }
     if let Some(d) = &t.dither {
         triggers.push(json!({ "id": format!("{}.dither", t.id), "kind": "dither", "every_frames": d.every_frames, "arcsec": d.arcsec, "settle_s": d.settle_s }));
@@ -91,8 +100,11 @@ pub fn compile(form: &Form, name: &str, revision: u64) -> Document {
     if let Some(c) = form.start.cool.target_c {
         d.start.push(node("start.cool", "cool_camera", json!({ "target_c": c })));
     }
+    if let Some(at) = &form.start.at_local {
+        d.start.push(node("start.at", "wait_until", json!({ "rule": "at_time", "at_local": at })));
+    }
     d.start.push(node("start.dark", "wait_until", json!({ "rule": "sun_below", "deg": form.start.when_sun_below_deg })));
-    d.targets = form.targets.iter().filter(|t| t.enabled).map(|t| target_node(t, form.flip.after_min, form.on_error_of(t))).collect();
+    d.targets = form.targets.iter().filter(|t| t.enabled).map(|t| target_node(t, form.flip.after_min, form.on_error_of(t), &form.rules)).collect();
     let mut end = Map::new();
     end.insert("when_sun_above_deg".into(), json!(form.end.when_sun_above_deg));
     end.insert("at_local".into(), json!(form.end.at_local));
@@ -158,7 +170,7 @@ pub(crate) mod tests {
             if r.chance(30) {
                 minute += 1 + r.below(120) as u32;
                 let m = (minute + 18 * 60) % 1440;
-                t.start = TargetStart { rule: "at_time".into(), at_local: Some(format!("{:02}:{:02}", m / 60, m % 60)), extra: Default::default() };
+                t.start = TargetStart { rule: "at_time".into(), at_local: Some(format!("{:02}:{:02}", m / 60, m % 60)), above_deg: None, extra: Default::default() };
             } else if r.chance(20) {
                 t.start.rule = "when_up".into();
             }
@@ -166,7 +178,7 @@ pub(crate) mod tests {
                 t.framing.angle_deg = Some(r.below(360) as f64);
             }
             if r.chance(30) {
-                t.autofocus = Autofocus { at_start: r.chance(50), every_frames: r.chance(50).then(|| 1 + r.below(50) as u32), extra: Default::default() };
+                t.autofocus = Autofocus { at_start: r.chance(50), every_frames: r.chance(50).then(|| 1 + r.below(50) as u32), ..Default::default() };
             }
             if r.chance(30) {
                 t.dither = Some(Dither::default());

@@ -71,6 +71,11 @@ mod planstore;
 mod planapi;
 mod planrun;
 mod runresume;
+mod runguide;
+mod runtriggers;
+mod runend;
+#[cfg(test)]
+mod seq_tests;
 mod runcontrol;
 mod imagehistory;
 mod runedit;
@@ -270,7 +275,7 @@ async fn run() -> std::io::Result<()> {
     opts.secure = securename::SecureName::open(&state_dir, std::sync::Arc::new(securename::SystemHost { wifi: opts.wifi.clone() }), Some(journal.clone()), securename::Config::from_env());
     let _secure_task = opts.secure.spawn();
     opts.notify = std::sync::Arc::new(notify::Notify::open(&state_dir));
-    notify::watch(opts.notify.clone(), handle.status.clone(), handle.journal.clone(), config_file.clone());
+    notify::watch(opts.notify.clone(), handle.status.clone(), handle.journal.clone(), config_file.clone(), opts.night.clone());
     // the persistent run (S3): what a power cut left of a night is read, its frames are counted once and it is decided whether it can go on; the
     // night plan's journal is kept from now on. Moves nothing.
     let recovered = runrec::recover_at_start(&state_dir, &storage.dir());

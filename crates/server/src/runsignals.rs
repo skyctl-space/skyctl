@@ -98,6 +98,8 @@ pub struct Inputs<'a> {
     pub mount_fault: bool,
     pub camera_stalled_s: Option<u32>,
     pub now_unix: f64,
+    /// When a pause with a time ends.
+    pub pause_until_unix: Option<f64>,
 }
 
 pub struct Signals {
@@ -141,8 +143,8 @@ pub fn signals(i: &Inputs, unguided_since: &mut Option<f64>) -> Signals {
         }
     };
     let paused_until = match (i.run_state, i.waiting_for) {
-        ("waiting", Some(w @ ("start_time" | "target_up" | "dark"))) => Some(RunPausedUntil { reason: w.to_string(), until_unix: i.waiting_until_unix }),
-        ("paused", _) => Some(RunPausedUntil { reason: "user".into(), until_unix: None }),
+        ("waiting", Some(w @ ("start_time" | "target_up" | "dark" | "moon" | "retry" | "plan_start"))) => Some(RunPausedUntil { reason: w.to_string(), until_unix: i.waiting_until_unix }),
+        ("paused", _) => Some(RunPausedUntil { reason: "user".into(), until_unix: i.pause_until_unix }),
         _ if i.recording_paused => Some(RunPausedUntil { reason: i.paused_reason.unwrap_or("user").to_string(), until_unix: None }),
         _ => None,
     };
@@ -166,7 +168,7 @@ mod tests {
     use super::*;
 
     fn quiet() -> Inputs<'static> {
-        Inputs { run_state: "imaging", waiting_for: None, waiting_until_unix: None, recording_paused: false, paused_reason: None, guide_state: Some("guiding"), guide_unguided: false, engine_stalled_s: None, mount_fault: false, camera_stalled_s: None, now_unix: 1000.0 }
+        Inputs { run_state: "imaging", waiting_for: None, waiting_until_unix: None, recording_paused: false, paused_reason: None, guide_state: Some("guiding"), guide_unguided: false, engine_stalled_s: None, mount_fault: false, camera_stalled_s: None, now_unix: 1000.0, pause_until_unix: None }
     }
 
     #[test]

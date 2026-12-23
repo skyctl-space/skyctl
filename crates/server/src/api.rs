@@ -201,6 +201,8 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/night/recentre/stop", post(crate::recentre::stop))
         .route("/api/night/autofocus", post(crate::starfocus::start).get(crate::starfocus::get))
         .route("/api/night/autofocus/stop", post(crate::starfocus::stop))
+        .route("/api/focus-offsets", get(crate::runtriggers::offsets_get).put(crate::runtriggers::offsets_put))
+        .route("/api/focus-offsets/forget", post(crate::runtriggers::offsets_forget))
         .route("/api/focus/star-size", get(crate::starsize::get))
         .route("/api/solve", post(plate_solve))
         .route("/api/solve/cancel", post(solve_cancel))
@@ -455,6 +457,33 @@ type Res = Response;
 async fn capture_pause(State(st): State<AppState>) -> Res {
     if st.opts.night.hold.load(std::sync::atomic::Ordering::Relaxed) {
         return (StatusCode::CONFLICT, Json(error_body(&crate::msg::keyed("error.run.use_run_pause", &[])))).into_response();
+    }
+    // Pause finishes the frame (owner, 2026-12-17): with a long exposure running the pause is made when that frame has landed
+    let status = st.engine.status_now();
+    let exposure_s = status.camera.as_ref().and_then(|c| c.controls.iter().find(|x| x.id == skyctl_core::camera::CTRL_EXPOSURE_US)).map_or(0.0, |x| x.value / 1e6);
+    if status.capture.state == "sequence" && !status.capture.paused && exposure_s >= 1.0 {
+        if st.opts.night.pause_after_frame.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            return Json(json!({ "pausing": true })).into_response();
+        }
+        let (engine, night, done) = (st.engine.clone(), st.opts.night.clone(), status.capture.done);
+        tokio::spawn(async move {
+            let t0 = std::time::Instant::now();
+            let limit = crate::runcontrol::frame_wait(Some(exposure_s));
+            loop {
+                let s = engine.status_now();
+                // the recording ended or was stopped: there is nothing to pause
+                if s.capture.state != "sequence" || !night.pause_after_frame.load(std::sync::atomic::Ordering::SeqCst) {
+                    break;
+                }
+                if s.capture.done > done || t0.elapsed() > limit {
+                    let _ = engine.call(Command::CapturePause).await;
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+            }
+            night.pause_after_frame.store(false, std::sync::atomic::Ordering::SeqCst);
+        });
+        return Json(json!({ "pausing": true })).into_response();
     }
     run(State(st), Command::CapturePause).await
 }
