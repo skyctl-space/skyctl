@@ -157,11 +157,14 @@ test('the Display and Layouts settings are on the deep-sky screen', async ({ pag
 
 test('the first-run setup offers Deep sky and the box keeps it, without leaving the wizard', async ({ page }) => {
   await page.request.post('/api/debug/sim-box-setup', { data: { step: 'mode', mode: 'solar' } })
+  await page.request.put('/api/profile', { data: { id: 'sun_ha' } })
   await page.goto('/')
   const wizard = page.getByRole('dialog', { name: 'Set up SkyCtl', exact: true })
   await wizard.getByRole('radio', { name: /Deep sky/ }).click()
   await wizard.getByRole('button', { name: 'Next', exact: true }).click()
   await expect.poll(() => boxMode(page)).toBe('deepsky')
+  // the person chose Deep sky in the wizard: the profile follows (a choice made in the setup, not a default the box keeps)
+  await expect.poll(async () => (await (await page.request.get('/api/status')).json()).profile).toBe('deep_sky')
   // still setting up: the screen changes only when the setup is over
   await expect(wizard).toBeVisible()
   await expect(page.getByTestId('deepsky')).toHaveCount(0)

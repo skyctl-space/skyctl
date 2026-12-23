@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { ErrorLine, Segmented, useAction } from '../../components/ui'
 import { t } from '../../i18n'
+import { api } from '../../api'
+import { isSun, profileOf } from '../../profile'
 import type { StepProps } from '../types'
 
 /** The project page that lists every release: where a person finds out that Deep sky has arrived (no account, nothing collected). */
@@ -48,7 +50,10 @@ export function Mode({ status, box, save, go, progress }: StepProps) {
         <div className="btnrow">
           <button type="button" onClick={() => go('name')}>{t('setup.back')}</button>
           <span className="grow" />
-          <button type="button" className="primary" data-tour="setup-next" disabled={busy} onClick={() => run(async () => { await save({ mode }, 'location'); go('location') })}>{t('setup.next')}</button>
+          <button type="button" className="primary" data-tour="setup-next" disabled={busy} onClick={() => run(async () => { await save({ mode }, 'location')
+            // the person chose Deep sky here: that is their own choice of what they image (ADR 0087), so a box still on a Sun profile takes the Deep sky profile; a Moon, Planet or Other profile they chose is left alone
+            if (mode === 'deepsky' && status.deepsky && isSun(profileOf(status))) await api('PUT', '/profile', { id: 'deep_sky' })
+            go('location') })}>{t('setup.next')}</button>
         </div>
       </div>
     </>
