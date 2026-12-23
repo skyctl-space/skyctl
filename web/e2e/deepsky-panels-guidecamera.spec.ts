@@ -1,6 +1,6 @@
 import { expect, Page, test } from '@playwright/test'
 import { resetSimulators } from './reset'
-import { listView } from './equipment-list'
+import { listView, openAdvanced } from './equipment-list'
 
 // The guide camera in Devices and its picture in Guiding (slice G4), on the simulators' "Simulated guide camera".
 const status = async (page: Page) => (await page.request.get('/api/status')).json()
@@ -46,6 +46,7 @@ test('the guide camera is listed, connected, set up with its optics and disconne
   await expect.poll(async () => (await status(page)).guide_camera?.connected).toBe(true)
   await expect(g).toContainText('Simulated guide camera')
   await expect(g.getByTestId('ds-guide-scale')).toContainText('Set the guide optics')
+  await openAdvanced(g)
   // the optics: one Apply sends exposure, gain, focal length and pixel size together
   let body: Record<string, number> | null = null
   page.on('request', (r) => { if (r.method() === 'PUT' && r.url().endsWith('/api/guide-camera/settings')) body = r.postDataJSON() })

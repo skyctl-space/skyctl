@@ -90,3 +90,29 @@
 .eq-ins-badge { text-transform: uppercase; }
 .eq-inspector .disc { align-self: stretch; }
 .ds .eq-inspector .disc > summary .disc-sum { flex: 1; white-space: nowrap; }
+/* the Focuser and Guide camera Inspectors, picture first (visual/04, /11) */
+.eq-inspector .eq-focuser, .eq-inspector .eq-guide { display: flex; flex-direction: column; align-items: stretch; gap: 8px; width: 100%; min-width: 0; border: 0; padding: 0; background: none; }
+.eq-who { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.eq-who > svg { flex: none; }
+.eq-who > div { display: flex; flex-direction: column; min-width: 0; }
+.eq-who b { overflow-wrap: anywhere; }
+.eq-who span { color: var(--faint); font-size: var(--font-small); }
+.eq-inspector .mon-big, .eq-inspector .eq-kv, .eq-inspector .mon-steps { margin: 0; }
+.eq-af { display: flex; flex-direction: column; gap: 4px; border-top: 1px solid var(--line-soft); padding-top: 8px; }
+.eq-af p { margin: 0; }
+.eq-af-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; }
+.eq-af-head span { color: var(--faint); font-size: var(--font-small); }
+.eq-af-empty { color: var(--faint); font-size: var(--font-small); }
+.eq-vcurve { display: block; width: 100%; height: auto; background: var(--bg); border: 1px solid var(--line-soft); border-radius: 8px; }
+.eq-vcurve circle { fill: var(--info); }
+.eq-vcurve .fit { fill: none; stroke: var(--faint); stroke-dasharray: 4 3; }
+.eq-vcurve line { stroke: var(--accent); }
+.eq-vcurve text { fill: var(--faint); font-size: 10px; }
+.eq-vcurve text.best { fill: var(--accent); font-size: 10.5px; }
+.eq-guide-frame { flex: none; }
+.eq-guide-frame .ds-guide-picture { max-height: 120px; }
+.eq-graph { position: relative; margin: 0; }
+.eq-graph figcaption { position: absolute; top: 3px; left: 8px; font-size: 10px; color: var(--faint); }
+.eq-actions { display: flex; flex-wrap: wrap; gap: var(--gap-ctl, 8px); }
+.eq-actions button { min-height: var(--tap); }
+.eq-focuser > .rescue { align-self: flex-start; }

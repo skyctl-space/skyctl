@@ -6,7 +6,7 @@ import { t } from '../../i18n'
 interface Found { driver: string; id: string; name: string; in_use_as: 'main' | 'guide' | null }
 
 /** The guide camera's found list: a camera that is open as the main camera is shown greyed with its reason, never hidden. */
-function Connect() {
+export function GuideConnect() {
   const { err, busy, run } = useAction()
   const [list, setList] = useState<Found[] | null>(null)
   const why = useId()
@@ -34,7 +34,7 @@ function Connect() {
 const num = (v: number | null | undefined) => (v == null ? '' : String(v))
 
 /** Exposure, gain, binning and the guide optics of the open guide camera, sent together with one Apply. Recording does not block them. */
-function Settings({ g, mainFocal }: { g: GuideCameraStatus; mainFocal: number | null }) {
+export function GuideSettings({ g, mainFocal }: { g: GuideCameraStatus; mainFocal: number | null }) {
   const { err, busy, run } = useAction()
   const [exp, setExp] = useState(num(g.exposure_s))
   const [gain, setGain] = useState(num(g.gain))
@@ -78,11 +78,7 @@ function Settings({ g, mainFocal }: { g: GuideCameraStatus; mainFocal: number | 
             {g.binning_modes.map((b) => <button key={b} type="button" role="radio" aria-checked={g.binning === b} disabled={busy} className={g.binning === b ? 'on' : ''} onClick={() => put({ binning: b })}>{t('deepsky.devices.guide_binning_n', { n: b })}</button>)}
           </div>
         )}
-        {g.focal_from_setup ? (
-          <p className="ds-guide-oag" data-testid="ds-guide-oag">
-            {g.focal_mm != null ? t('deepsky.devices.guide_oag_focal', { focal: Math.round(g.focal_mm) }) : t('deepsky.devices.guide_oag_no_focal')}
-          </p>
-        ) : (<>
+        {!g.focal_from_setup && (<>
         <label>{t('deepsky.devices.guide_focal')}
           <input type="number" inputMode="decimal" min={10} max={5000} step={1} value={focal} onChange={edit('focal_mm', setFocal)} />
         </label>
@@ -94,32 +90,20 @@ function Settings({ g, mainFocal }: { g: GuideCameraStatus; mainFocal: number | 
         </label>
         <button type="button" disabled={busy || !dirty} onClick={apply}>{t('deepsky.devices.guide_apply')}</button>
       </div>
-      <dl className="ds-facts" data-testid="ds-guide-scale">
-        <dt>{t('deepsky.devices.scale')}</dt>
-        <dd>{g.scale_arcsec_px != null ? t('deepsky.devices.guide_scale_value', { scale: g.scale_arcsec_px.toFixed(2) }) : t('deepsky.devices.guide_scale_unset')}</dd>
-      </dl>
       <ErrorLine error={err} />
     </div>
   )
 }
 
-/** The Guide camera row of Devices (ADR 0083, guiding-sources.md section 3): connect from its own list, settings and guide optics under it once connected. A phone only reads. */
-export function GuideCameraDevice({ status, readOnly, bare }: { status: Status; readOnly?: boolean; bare?: boolean }) {
-  const { err, run } = useAction()
+/** The Guide camera row of a phone's Devices: what is connected and its scale, nothing to press. The Inspector (GuideInspector) connects and sets it up (ADR 0083). */
+export function GuideCameraDevice({ status }: { status: Status }) {
   const g = status.guide_camera
   const label = t('deepsky.devices.guide_camera')
   return (
     <section className="ds-device" aria-label={label} data-device="guide_camera">
-      {!bare && <h3>{label}</h3>}
+      <h3>{label}</h3>
       <p className="ds-device-state"><ToneIcon tone={g ? 'ok' : 'off'} size={12} /> {g?.name ?? t('deepsky.devices.not_connected')}</p>
-      {g && readOnly && <p className="hint-text" data-testid="ds-guide-scale">{g.scale_arcsec_px != null ? t('deepsky.devices.guide_scale_line', { scale: g.scale_arcsec_px.toFixed(2) }) : t('deepsky.devices.guide_scale_unset')}</p>}
-      {!readOnly && (g ? (
-        <>
-          <button type="button" className="quiet" onClick={() => { void run(() => api('POST', '/guide-camera/disconnect')) }}>{t('deepsky.devices.disconnect')}</button>
-          <Settings g={g} mainFocal={status.optics?.effective_focal_mm ?? null} />
-        </>
-      ) : <Connect />)}
-      <ErrorLine error={err} />
+      {g && <p className="hint-text" data-testid="ds-guide-scale">{g.scale_arcsec_px != null ? t('deepsky.devices.guide_scale_line', { scale: g.scale_arcsec_px.toFixed(2) }) : t('deepsky.devices.guide_scale_unset')}</p>}
     </section>
   )
 }

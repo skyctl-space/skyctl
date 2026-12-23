@@ -12,7 +12,7 @@ const RUNNING: G['state'][] = ['selecting', 'guiding', 'lost', 'waiting_camera']
 const tone = (s: G['state']) => (s === 'guiding' ? 'ok' : s === 'lost' || s === 'waiting_camera' ? 'warn' : s === 'idle' ? 'off' : 'needs')
 
 /** Why Calibrate or Start cannot be used now, from what the status already says; the box stays the authority and answers a refusal in its own words. */
-function whyNot(status: Status, g: G | null | undefined, forStart: boolean): string | null {
+export function whyNot(status: Status, g: G | null | undefined, forStart: boolean): string | null {
   const cam = status.guide_camera
   if (!cam) return t('deepsky.guiding.no_camera')
   if (g && (g.state === 'calibrating' || RUNNING.includes(g.state))) return g.state === 'calibrating' ? t('deepsky.guiding.why_calibrating') : t('deepsky.guiding.why_running')

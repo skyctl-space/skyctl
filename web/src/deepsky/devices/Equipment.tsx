@@ -17,6 +17,9 @@ import { mount, rotator } from '../mount'
 import { polar } from '../polar'
 import { Device, KINDS, type Kind } from './Device'
 import { GuideCameraDevice } from './GuideCamera'
+import { FocuserInspector, focuserSettingsActions } from './FocuserInspector'
+import { GuideInspector } from './GuideInspector'
+import { guiding } from '../guiding'
 import { calibration, cameraExtras, cover, optics } from './index'
 import { liveView } from '../real'
 import { BeforeNight } from './BeforeNight'
@@ -112,7 +115,7 @@ function PhoneList({ c }: { c: PanelCtx }) {
       {Object.values(KINDS).map((k) => (
         <Fragment key={k.id}>
           <Device kind={k} status={s} readOnly />
-          {k.id === 'camera' && <GuideCameraDevice status={s} readOnly />}
+          {k.id === 'camera' && <GuideCameraDevice status={s} />}
         </Fragment>
       ))}
     </div>
@@ -225,16 +228,6 @@ function DeepSkyProfile({ s }: { s: Status }) {
   )
 }
 
-function Focuser({ c }: { c: PanelCtx }) {
-  const s = c.status!
-  return (
-    <>
-      <Device kind={KINDS.focuser} status={s} bare />
-      {s.focuser && <button type="button" data-testid="eq-open-autofocus" onClick={() => setSelection('equipment', 'autofocus')}>{t('deepsky.equipment.open_autofocus')}</button>}
-    </>
-  )
-}
-
 /** The camera: picture first (cooler, its history, the darks), the settings behind Advanced, Disconnect last. */
 function Camera({ c }: { c: PanelCtx }) {
   const s = c.status!
@@ -269,9 +262,9 @@ function body(id: RowId, c: PanelCtx): ReactNode {
     case 'optics': return optics.render!(c)
     case 'camera': return <Camera c={c} />
     case 'box': return <BoxBody c={c} />
-    case 'guide_camera': return <GuideCameraDevice status={s} bare />
+    case 'guide_camera': return <GuideInspector c={c} />
     case 'mount': return s.mount ? mount.render!(c) : <Device kind={KINDS.mount} status={s} bare />
-    case 'focuser': return <Focuser c={c} />
+    case 'focuser': return <FocuserInspector c={c} />
     case 'filter_wheel': return (
       <Device kind={KINDS.filter_wheel} status={s} bare>
         {s.filter_wheel && <div className="ds-device-extra" data-testid="ds-filter-names"><FilterWheelPanel status={s} inList /></div>}
@@ -343,5 +336,5 @@ function HeaderFacts({ status }: { status: Status }) {
 
 /** What the Inspector may send is what the panels it shows may send: their actions, listed under the Inspector's own ids. */
 export const inspectorActions = (): PanelSpec['actions'] => ([
-  ['optics', optics], ['camera_extras', cameraExtras], ['mount', mount], ['rotator', rotator], ['focus', focus], ['cover', cover], ['polar', polar], ['calibration', calibration],
-] as const).flatMap(([p, spec]) => (spec as Partial<PanelSpec>).actions!.map((a) => ({ ...a, id: `${p}_${a.id}` })))
+  ['optics', optics], ['camera_extras', cameraExtras], ['mount', mount], ['rotator', rotator], ['focus', focus], ['cover', cover], ['polar', polar], ['calibration', calibration], ['guiding', guiding],
+] as const).flatMap(([p, spec]) => (spec as Partial<PanelSpec>).actions!.map((a) => ({ ...a, id: `${p}_${a.id}` }))).concat(focuserSettingsActions)

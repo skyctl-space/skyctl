@@ -1,6 +1,6 @@
 import { expect, Page, test } from '@playwright/test'
 import { resetSimulators } from './reset'
-import { listView } from './equipment-list'
+import { listView, openAdvanced } from './equipment-list'
 
 // The first real night (2026-12-22): two switches for "deep sky", and a guide focal length lost when the card redrew.
 const status = async (page: Page) => (await page.request.get('/api/status')).json()
@@ -40,6 +40,7 @@ test('a guide focal length typed by hand survives an exposure preset', async ({ 
   await page.getByTestId('eq-row-guide_camera').click()
   const g = panel(page, 'device_inspector').locator('[data-device="guide_camera"]')
   await g.getByRole('button', { name: /^Connect Simulated guide camera/ }).click()
+  await openAdvanced(g)
   const focal = g.getByLabel('Focal length of the guide scope (mm)')
   await focal.fill('137')
   await g.getByRole('button', { name: '2 s' }).click()

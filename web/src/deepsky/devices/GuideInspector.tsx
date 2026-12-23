@@ -1,0 +1,81 @@
+// The Guide camera in the Inspector, picture first (visual/11-equipment-sct-oag): the guide picture, what it guides through, the scale, the graph of the last
+// 10 minutes with the RMS big, the settings behind Advanced. The same routes and gates as the Guiding card.
+import { useState } from 'react'
+import { api, type Status } from '../../api'
+import { Disclosure, ErrorLine, useAction } from '../../components/ui'
+import { t } from '../../i18n'
+import { Icon } from '../../shell/icons'
+import type { PanelCtx } from '../../shell/types'
+import { whyNot } from '../guiding'
+import { GuidePlot, useGuideSamples } from '../monitor/GuideGraph'
+import { GuideConnect, GuidePicture, GuideSettings } from './GuideCamera'
+
+const RUNNING = ['calibrating', 'selecting', 'guiding', 'lost', 'waiting_camera']
+
+function Connected({ status }: { status: Status }) {
+  const cam = status.guide_camera!
+  const g = status.guide
+  const act = useAction()
+  const samples = useGuideSamples(true)
+  const scale = cam.scale_arcsec_px
+  // optics that are not entered yet are the next thing to do, so the fold is open then; once the person is in it, it stays as they left it
+  const [chosen, setChosen] = useState<boolean | null>(null)
+  const advanced = chosen ?? scale == null
+  const running = RUNNING.includes(g?.state ?? 'idle')
+  const startWhy = running ? null : whyNot(status, g, true)
+  const oag = !!cam.focal_from_setup
+  const through = oag ? t('deepsky.insp.through_oag') : t('deepsky.insp.through_scope')
+  const arc = (px: number | null | undefined) => (px != null && scale != null ? (px * scale).toFixed(2) : '–')
+  const snr = [...samples].reverse().find((x) => x.snr != null)?.snr
+  const marks = g?.marks ?? []
+  const summary = [cam.gain != null ? t('deepsky.rig.gain', { n: Math.round(cam.gain) }) : null, t('deepsky.insp.binning', { n: cam.binning }), snr != null ? t('deepsky.insp.snr', { n: Math.round(snr) }) : null].filter(Boolean).join(', ')
+  return (
+    <>
+      <div className="eq-who"><Icon name="monitor" size={18} /><div><b>{cam.name}</b><span>{cam.pixel_um != null ? t('deepsky.insp.through_pixel', { through, pixel: cam.pixel_um }) : through}</span></div></div>
+      <div className="ds-guide-frame eq-guide-frame">
+        <GuidePicture g={cam} />
+        {cam.width != null && cam.height != null && marks.length > 0 && (
+          <svg className="ds-guide-marks" data-testid="ds-guide-marks" viewBox={`0 0 ${cam.width} ${cam.height}`} preserveAspectRatio="none" aria-hidden="true">
+            {marks.map(([x, y], i) => <circle key={i} cx={x} cy={y} r={Math.max(6, cam.width! / 60)} />)}
+          </svg>
+        )}
+      </div>
+      <dl className="ds-facts eq-kv">
+        <dt>{t('deepsky.insp.focal')}</dt>
+        <dd data-testid="eq-guide-focal">{cam.focal_mm != null ? t('deepsky.insp.mm', { focal: Math.round(cam.focal_mm) }) : t('deepsky.devices.unknown')}</dd>
+        <dt>{t('deepsky.devices.scale')}</dt>
+        <dd data-testid="ds-guide-scale">{scale != null ? t('deepsky.insp.scale_exposure', { scale: scale.toFixed(2), exposure: cam.exposure_s }) : t('deepsky.devices.guide_scale_unset')}</dd>
+        {oag && status.filter_wheel && <><dt>{t('deepsky.insp.prism')}</dt><dd>{t('deepsky.insp.prism_line')}</dd></>}
+      </dl>
+      <figure className="eq-graph">
+        <GuidePlot samples={samples} />
+        <figcaption>{t('deepsky.insp.graph_range')}</figcaption>
+      </figure>
+      <p className="mon-big" data-testid="eq-guide-rms">{g?.rms_arcsec != null
+        ? <><b>{t('deepsky.mon.arcsec', { value: g.rms_arcsec.toFixed(2) })}</b><span>{t('deepsky.insp.rms_line', { ra: arc(g.rms_ra_px), dec: arc(g.rms_dec_px) })}</span></>
+        : <span>{g?.rms_px != null ? t('deepsky.guiding.rms_px', { total: g.rms_px.toFixed(2) }) : t('deepsky.guiding.rms_none')}</span>}</p>
+      {oag && <p className="hint-text" data-testid="ds-guide-oag">{cam.focal_mm != null ? t('deepsky.devices.guide_oag_focal', { focal: Math.round(cam.focal_mm) }) : t('deepsky.devices.guide_oag_no_focal')}</p>}
+      <Disclosure title={t('deepsky.equipment.advanced')} summary={summary} open={advanced} onToggle={(o) => { if (o !== advanced) setChosen(o) }}>
+        <div onFocusCapture={() => setChosen(true)}><GuideSettings g={cam} mainFocal={status.optics?.effective_focal_mm ?? null} /></div>
+      </Disclosure>
+      <div className="eq-actions">
+        {running
+          ? <button type="button" className="rescue stop" data-testid="eq-guide-stop" disabled={act.busy} onClick={() => void act.run(() => api('POST', '/guide/stop'))}>{t('deepsky.guiding.stop')}</button>
+          : <button type="button" data-testid="eq-guide-start" disabled={!!startWhy || act.busy} aria-describedby={startWhy ? 'eq-guide-why' : undefined} onClick={() => void act.run(() => api('POST', '/guide/start', {}))}>{t('deepsky.guiding.start')}</button>}
+        <button type="button" className="quiet" onClick={() => { void act.run(() => api('POST', '/guide-camera/disconnect')) }}>{t('deepsky.devices.disconnect')}</button>
+      </div>
+      {startWhy && <p className="gate-why hint-text" id="eq-guide-why" data-why="">{startWhy}</p>}
+      <ErrorLine error={act.err} />
+    </>
+  )
+}
+
+export function GuideInspector({ c }: { c: PanelCtx }) {
+  const status = c.status!
+  const cam = status.guide_camera
+  return (
+    <section className="ds-device eq-guide" aria-label={t('deepsky.devices.guide_camera')} data-device="guide_camera">
+      {cam ? <Connected key={cam.id} status={status} /> : <><p className="ds-device-state">{t('deepsky.devices.not_connected')}</p><GuideConnect /></>}
+    </section>
+  )
+}
