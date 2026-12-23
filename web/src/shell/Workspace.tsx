@@ -1,5 +1,6 @@
 import { Icon } from './icons'
 import { setColumn, useColumnChoice } from './column'
+import { usePictureFocus } from './pictureMode'
 import { Term } from '../components/Term'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { t } from '../i18n'
@@ -24,7 +25,8 @@ function stacks(placed: Placed[]): Stack[] {
 
 /** The workspace area: the toolbar, the dock regions `main` and `right`, and the floating layer clipped to the area (B.4, B.5). */
 export function Workspace({ place, ctx, layout }: { place: PlaceId; ctx: Ctx; layout: LayoutApi }) {
-  const placed = resolve(place, ctx.size, layout.key, layout.layout).filter((p) => !p.spec.absent?.(ctx))
+  usePictureFocus() // a card may be absent by the picture's view
+  const placed = resolve(place, ctx.size, layout.key, layout.layout, (spec) => !spec.absent?.({ status: ctx.status, place }))
   const shown = placed.filter((p) => !p.hidden)
   const hidden = placed.filter((p) => p.hidden)
   const floating = shown.filter((p) => p.region === 'float')
@@ -106,7 +108,7 @@ export function Workspace({ place, ctx, layout }: { place: PlaceId; ctx: Ctx; la
               {s.panels.map((x) => <button key={x.spec.id} type="button" role="tab" aria-selected={x === p} onClick={() => layout.tab(place, s.id, x.spec.id)}>{t(x.spec.title)}</button>)}
             </div>
           ) : (
-            <><h2>{title}</h2><SummaryBadge spec={p.spec} ctx={c} /></>
+            <><h2>{title}</h2>{p.spec.header && !p.collapsed ? <div className="pf-head-tools">{p.spec.header(c)}</div> : <SummaryBadge spec={p.spec} ctx={c} />}</>
           )}
           {p.region !== 'float' && p.foldable && (
             <button type="button" className="pf-collapse" aria-expanded={!p.collapsed} data-testid={`pc-${p.spec.id}`}

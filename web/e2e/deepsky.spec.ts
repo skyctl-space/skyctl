@@ -55,7 +55,7 @@ test('each workspace has its panels, and a placeholder says what will be there',
   test.skip(info.project.name.includes('phone'), 'the phone has destinations, not workspaces')
   for (const [ws, ids] of Object.entries({
     plan: ['framing'], frame: ['framing', 'mount'], // the Rotator card is absent without a rotator (deepsky-panels-mount.spec.ts)
-    sequence: ['sequence_tree', 'inspector'], monitor: ['live_view', 'guiding', 'image_history'],
+    sequence: ['sequence_tree', 'inspector'], monitor: ['live_view', 'monitor_tonight', 'guiding', 'sky_focus'],
     review: ['library', 'viewer'], equipment: ['devices', 'device_inspector'], logs: ['journal', 'mount_log'],
   })) {
     await page.getByTestId(`ds-nav-${ws}`).click()
@@ -102,9 +102,9 @@ test('a panel is collapsed, floated, hidden and brought back from its menu, and 
   await expect(page.locator('.ws-float')).toHaveCount(0)
   await menu('guiding', 'hide')
   await expect(guiding).toHaveCount(0)
-  await menu('image_history', 'show-ds.guiding')
+  await menu('sky_focus', 'show-ds.guiding')
   await expect(guiding).toBeVisible()
-  await menu('image_history', 'reset')
+  await menu('sky_focus', 'reset')
   await expect(guiding).not.toHaveClass(/strip/)
 })
 

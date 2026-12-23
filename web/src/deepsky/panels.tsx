@@ -22,6 +22,10 @@ import { SequenceBar } from './sequence/SequenceBar'
 import { Night } from './sequence/Night'
 import { Soon } from './Soon'
 import { guiding } from './guiding'
+import { monitorTonight } from './monitor/TonightCard'
+import { skyFocus } from './monitor/SkyFocus'
+import { takeFrames } from './monitor/FocusCards'
+import { pictureFocus } from '../shell/pictureMode'
 import { PhoneStatus } from './phone/PhoneStatus'
 
 type Extra = Partial<Omit<PanelSpec, 'id' | 'title' | 'icon' | 'workspaces' | 'phone'>>
@@ -34,7 +38,7 @@ function panel(id: string, icon: string, workspaces: Placement[], phone: PanelSp
 /** The manual page (under docs/guide) of each built panel; the ones not named are in deep-sky.md. */
 const SKY = 'deep-sky#the-sky-map-in-plan-and-frame', SEQ = 'deep-sky#the-sequence-workspace', MON = 'deep-sky#the-monitor-and-focus-assist', EQ = 'deep-sky#cooler-filter-names-and-focuser-in-equipment', LOGS = 'deep-sky#logs-and-storage-in-words'
 const MANUAL: Record<string, string> = {
-  live_view: MON, run_state: MON, focus: MON, guiding: 'deep-sky#the-guide-camera', image_history: 'deep-sky#image-history',
+  live_view: MON, run_state: MON, focus: MON, monitor_tonight: MON, sky_focus: MON, take_frames: MON, guiding: 'deep-sky#the-guide-camera', image_history: 'deep-sky#image-history',
   framing: SKY, tonight: SKY, last_solve: SKY, mount: SKY, rotator: SKY, projects: SKY,
   sequence_tree: SEQ, inspector: SEQ,
   devices: EQ, device_inspector: EQ, optics: EQ, polar: EQ, camera_extras: EQ, calibration: 'deep-sky#darks-and-flats-in-equipment', cover: 'deep-sky#darks-and-flats-in-equipment',
@@ -52,10 +56,14 @@ export function registerDeepSkyPanels() {
   // the phone's rescue card only (no wide-screen placement: the run bar and the Monitor's numbers carry the run)
   panel('run_state', 'run', [], { kind: 'glance', order: 1 }, { canHide: false, ...runState })
   panel('live_stack', 'live', [{ workspace: 'monitor', order: 25, defaultDock: { '*': 'hidden' } }], { kind: 'glance', order: 2 }, liveStack)
-  panel('guiding', 'monitor', [{ workspace: 'monitor', order: 30, defaultDock: { '*': { region: 'right' } } }, { workspace: 'equipment', order: 60, defaultDock: { '*': 'hidden' } }], { kind: 'glance', order: 3 }, guiding)
+  // the Monitor's column follows the picture's view (approved visual design): Tonight, Guiding and Sky and focus while it follows the run; Focuser, Take frames and Tonight in Focus assist
+  panel('monitor_tonight', 'sequence', [{ workspace: 'monitor', order: 20, defaultDock: { '*': { region: 'right' } } }], { kind: 'none', why: 'deepsky.phone_none' }, monitorTonight)
+  panel('take_frames', 'live', [{ workspace: 'monitor', order: 15, defaultDock: { '*': { region: 'right' } } }], { kind: 'none', why: 'deepsky.phone_none' }, { ...takeFrames, absent: (c) => c.place === 'monitor' && !pictureFocus() })
+  panel('sky_focus', 'review', [{ workspace: 'monitor', order: 50, defaultDock: { '*': { region: 'right' } } }], { kind: 'none', why: 'deepsky.phone_none' }, { ...skyFocus, absent: (c) => c.place === 'monitor' && pictureFocus() })
+  panel('guiding', 'monitor', [{ workspace: 'monitor', order: 30, defaultDock: { '*': { region: 'right' } } }, { workspace: 'equipment', order: 60, defaultDock: { '*': 'hidden' } }], { kind: 'glance', order: 3 }, { ...guiding, absent: (c) => c.place === 'monitor' && pictureFocus() })
   panel('flip', 'sequence', [{ workspace: 'monitor', order: 40, defaultDock: { '*': { region: 'right', collapsed: true }, tablet: { region: 'right' }, desktop: { region: 'right' } } }, { workspace: 'sequence', order: 60, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'glance', order: 2 })
-  panel('image_history', 'review', [{ workspace: 'monitor', order: 50, defaultDock: { '*': { region: 'right' } } }, { workspace: 'review', order: 50, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'screen', destination: 'more', readOnly: true }, imageHistory)
-  panel('focus', 'frame', [{ workspace: 'monitor', order: 60, defaultDock: { '*': 'hidden', desktop: { region: 'right', collapsed: true } } }], { kind: 'none', why: 'deepsky.phone_none' }, focus)
+  panel('image_history', 'review', [{ workspace: 'review', order: 50, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'screen', destination: 'more', readOnly: true }, imageHistory)
+  panel('focus', 'frame', [{ workspace: 'monitor', order: 12, defaultDock: { '*': { region: 'right' } } }], { kind: 'none', why: 'deepsky.phone_none' }, { ...focus, absent: (c) => c.place === 'monitor' && !pictureFocus() })
   panel('safety', 'alerts', [{ workspace: 'monitor', order: 70, defaultDock: { '*': 'hidden', desktop: { region: 'right', collapsed: true } } }, { workspace: 'equipment', order: 70, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'none', why: 'deepsky.phone_none' })
   panel('journal', 'logs', [{ workspace: 'logs', order: 10, defaultDock: { '*': { region: 'main' } } }, { workspace: 'monitor', order: 80, defaultDock: { '*': 'hidden', desktop: { region: 'right', collapsed: true } } }], { kind: 'screen', destination: 'more', readOnly: true }, journal)
   panel('framing', 'frame', [{ workspace: 'frame', order: 10, defaultDock: { '*': { region: 'main' } } }, { workspace: 'plan', order: 10, defaultDock: { '*': { region: 'main' } } }], { kind: 'screen', destination: 'more', readOnly: true }, { canHide: false, phoneIn: ['plan'], minSize: { '*': { w: 560, h: 420 } }, ...framing })

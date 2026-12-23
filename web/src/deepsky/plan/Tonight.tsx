@@ -25,7 +25,7 @@ export interface Night {
 type Read = { kind: 'loading' } | { kind: 'night'; night: Night } | { kind: 'nosite' } | { kind: 'failed'; text: string }
 
 /** The night of `date` (`null`: tonight), read again when the date or `recording` changes (a recording lets only an answer the box already has through). */
-function useNight(date: string | null, recording: boolean): [Read, () => void] {
+export function useNight(date: string | null, recording: boolean): [Read, () => void] {
   const [read, setRead] = useState<Read>({ kind: 'loading' })
   const [again, setAgain] = useState(0)
   useEffect(() => {
@@ -57,18 +57,18 @@ export function axisOf(n: Night): [number, number] {
 }
 
 /** The hour marks, every three hours of the box's local clock, from the one pair (instant, local time) the server gave. */
-function ticks(n: Night, a: number, b: number): { t: number; text: string }[] {
+function ticks(n: Night, a: number, b: number): { t: number; text: string; midnight: boolean }[] {
   const ref = n.window.start
   const local = (x: number) => (((minutesOf(ref.t_local) + (x - ref.t) / 60) % 1440) + 1440) % 1440
-  const out: { t: number; text: string }[] = []
+  const out: { t: number; text: string; midnight: boolean }[] = []
   for (let x = Math.ceil(a / 600) * 600; x <= b; x += 600) {
     const m = Math.round(local(x))
-    if (m % 180 === 0) out.push({ t: x, text: serverTime(`${String(Math.floor(m / 60)).padStart(2, '0')}:00`) })
+    if (m % 180 === 0) out.push({ t: x, text: serverTime(`${String(Math.floor(m / 60)).padStart(2, '0')}:00`), midnight: m === 0 })
   }
   return out
 }
 
-function Axis({ n, check, doc, a, b, now, compact }: { n: Night; check: CheckDoc | null; doc: PlanDoc | null; a: number; b: number; now: number; compact?: boolean }) {
+function Axis({ n, check, doc, a, b, now }: { n: Night; check: CheckDoc | null; doc: PlanDoc | null; a: number; b: number; now: number }) {
   const [sel] = useSelection('plan')
   const x = (s: number) => pct(s, a, b)
   const levels = (['sunset', 'civil', 'nautical', 'astronomical'] as const).map((k) => [k, n.twilight[k]] as const)
@@ -90,18 +90,6 @@ function Axis({ n, check, doc, a, b, now, compact }: { n: Night; check: CheckDoc
       <div className="tn-row tn-moon" data-testid="tn-moon">
         {n.moon.up.map((m, i) => <span key={i} className="tn-moon-up" style={{ left: x(m.start.t), width: `calc(${x(m.end.t)} - ${x(m.start.t)})`, opacity: 0.35 + 0.65 * n.moon.illuminated }} />)}
       </div>
-      {compact
-        ? (
-          <div className="tn-row tn-lane tn-lane-one" data-testid="tn-lane-one">
-            {placed.map((c) => (
-              <button key={c.id} type="button" className="tn-bar" data-colour={targetColour(c.number)} data-target={c.id} aria-current={sel !== null && doc?.form.targets.find((x2) => x2.id === c.id)?.object.id === sel ? 'true' : undefined}
-                aria-label={t('plan.tonight.bar', { n: String(c.number), target: name(c.id), start: serverTime(c.start!.t_local), end: serverTime(c.end!.t_local) })}
-                style={{ left: x(c.start!.t), width: `calc(${x(c.end!.t)} - ${x(c.start!.t)})` }} onClick={() => pick(c.id)}>{c.number}</button>
-            ))}
-            {flips.map((l, i) => <span key={i} className="tn-flip" data-testid="tn-flip" style={{ left: x(l.t) }} />)}
-          </div>
-        )
-        : <>
       {placed.map((c) => (
         <div key={c.id} className="tn-row tn-lane" data-testid="tn-lane" data-target={c.id}>
           <button type="button" className="tn-bar" data-colour={targetColour(c.number)} aria-current={sel !== null && doc?.form.targets.find((x2) => x2.id === c.id)?.object.id === sel ? 'true' : undefined}
@@ -110,11 +98,49 @@ function Axis({ n, check, doc, a, b, now, compact }: { n: Night; check: CheckDoc
           {flips.filter((l) => l.target_id === c.id).map((l, i) => <span key={i} className="tn-flip" data-testid="tn-flip" style={{ left: x(l.t) }} />)}
         </div>
       ))}
-        </>}
       {now >= a && now <= b && <span className="tn-now" data-testid="tn-now" style={{ left: x(now) }} />}
       <div className="tn-ticks" aria-hidden="true">
         {ticks(n, a, b).map((k) => <span key={k.t} style={{ left: x(k.t) }}>{k.text}</span>)}
       </div>
+    </div>
+  )
+}
+
+/**
+ * The night strip (one component, approved visual design of 2026-12-22): dark to dawn as a gradient, the targets as numbered bars in their colours, the flip as a
+ * dotted amber mark, the Moon as a thin line, a white line for now, the autofocus runs as ticks, and the hours at the ends and at midnight. Used by the Monitor's
+ * Tonight card, the Plan tab and the Night.
+ */
+export function NightStrip({ n, check, doc, now, names }: { n: Night; check: CheckDoc | null; doc: PlanDoc | null; now: number; /** the bars name their target (the Monitor's card); the Plan's short strip has the numbers only */ names?: boolean }) {
+  const [sel] = useSelection('plan')
+  const [a, b] = axisOf(n)
+  const x = (s: number) => pct(s, a, b)
+  const width = (from: number, to: number) => `calc(${x(to)} - ${x(from)})`
+  const placed = (check?.targets ?? []).filter((c) => c.start && c.end)
+  const lines = check?.timeline ?? []
+  const object = (id: string) => doc?.form.targets.find((t2) => t2.id === id)?.object
+  const pick = (id: string) => { selectTarget(id); const o = object(id)?.id; if (o) setSelection('plan', o) }
+  // the hours as drawn: where the axis starts, midnight, where it ends (the box's clock, from the one pair of instant and local time it gave)
+  const hhmm = (at: number) => { const m = (((minutesOf(n.window.start.t_local) + Math.round((at - n.window.start.t) / 60)) % 1440) + 1440) % 1440; return serverTime(`${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`) }
+  const midnight = ticks(n, a, b).find((k) => k.midnight)
+  const hours = [{ t: a, text: hhmm(a) }, ...(midnight ? [midnight] : []), { t: b, text: hhmm(b) }]
+  return (
+    <div className="tn-axis tn-night" data-testid="tn-axis" role="img" aria-label={t('plan.tonight.axis')}>
+      {n.dark.map((d, i) => <span key={i} className="tn-night-dark" data-testid="tn-dark" style={{ left: x(d.start.t), width: width(d.start.t, d.end.t) }} />)}
+      <div className="tn-lane-one tn-night-bars" data-testid="tn-lane-one">
+        {placed.map((c) => (
+          <button key={c.id} type="button" className="tn-bar" data-colour={targetColour(c.number)} data-target={c.id} aria-current={sel !== null && object(c.id)?.id === sel ? 'true' : undefined}
+            aria-label={t('plan.tonight.bar', { n: String(c.number), target: object(c.id)?.name ?? '', start: serverTime(c.start!.t_local), end: serverTime(c.end!.t_local) })}
+            style={{ left: x(c.start!.t), width: width(c.start!.t, c.end!.t) }} onClick={() => pick(c.id)}>{names ? `${c.number} ${object(c.id)?.name ?? ''}` : c.number}</button>
+        ))}
+      </div>
+      {lines.filter((l) => l.kind === 'autofocus').map((l, i) => <span key={i} className="tn-af" data-testid="tn-af" style={{ left: x(l.t) }} />)}
+      {lines.filter((l) => l.kind === 'flip').map((l, i) => <span key={i} className="tn-flip" data-testid="tn-flip" style={{ left: x(l.t) }} />)}
+      <div className="tn-night-moon" data-testid="tn-moon">
+        {n.moon.up.map((m, i) => <span key={i} style={{ left: x(m.start.t), width: width(m.start.t, m.end.t), opacity: 0.35 + 0.65 * n.moon.illuminated }} />)}
+      </div>
+      {now >= a && now <= b && <span className="tn-night-now" data-testid="tn-now" style={{ left: x(now) }} />}
+      <div className="tn-night-hours" aria-hidden="true">{hours.map((k) => <span key={k.t} style={{ left: x(k.t) }}>{k.text}</span>)}</div>
     </div>
   )
 }
@@ -212,7 +238,9 @@ export function Tonight({ c, compact, fold }: { c: PanelCtx; compact?: boolean; 
   return (
     <div className="tn" data-testid="tn" data-night={n.date} data-compact={compact ? '' : undefined} data-fold={fold ? '' : undefined}>
       {!compact && !fold && <p className="dry-night" data-testid="tn-night">{t('plan.tonight.night', { night: n.date })}</p>}
-      <Axis n={n} check={check} doc={p.doc} a={a} b={b} now={now} compact={compact || fold} />
+      {compact || fold
+        ? <NightStrip n={n} check={check} doc={p.doc} now={now} />
+        : <Axis n={n} check={check} doc={p.doc} a={a} b={b} now={now} />}
       {!compact && !fold && <ul className="dry-lines tn-sky-rows" data-testid="tn-sky-rows"><SkyRows n={n} /></ul>}
       {fold && <details className="tn-fold" data-testid="tn-fold"><summary>{t('plan.tonight.times')}</summary><p className="dry-night" data-testid="tn-night">{t('plan.tonight.night', { night: n.date })}</p><ul className="dry-lines tn-sky-rows" data-testid="tn-sky-rows"><SkyRows n={n} /></ul></details>}
       <Notes n={n} />

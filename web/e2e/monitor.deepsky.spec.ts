@@ -3,10 +3,10 @@ import { resetSimulators } from './reset'
 import { overflowing } from './overflow'
 
 // Monitor as designed (cohesion review K8, mockup 01-monitor): while a run goes the picture carries chips (target, last frame, HFR, stars), the run bar has its
-// badge, the chips say when the run ends (there is no Run state card), and Image history is the HFR line with its caption (the table of every frame is Review's). The run is the test's own (a status
+// badge, the chips say when the run ends (there is no Run state card), and the Sky and focus card is the plot of the frames (the table of every frame is Review's). The run is the test's own (a status
 // overlay and a stubbed frames route): a real run needs a night.
 const NOW = 1_800_000_000
-const overlay: { on: boolean; nocam?: boolean } = { on: false }
+const overlay: { on: boolean; nocam?: boolean; state?: string } = { on: false }
 async function patchStatus(page: Page) {
   await page.routeWebSocket(/\/api\/ws/, (ws) => {
     const server = ws.connectToServer()
@@ -15,7 +15,7 @@ async function patchStatus(page: Page) {
         const s = JSON.parse(String(m))
         if (overlay.nocam) s.camera = null
         if (overlay.on) {
-          s.plan_run = { run_id: 'run-k8', plan_id: 'p', plan_name: 'Winter three', state: 'imaging', target_index: 2, targets_total: 3, target_id: 't2', target_name: 'M 42', message: 'Taking the frames of M 42', message_key: 'run.imaging', message_params: { target: 'M 42' }, started_unix: NOW - 600, ended_unix: null }
+          s.plan_run = { run_id: 'run-k8', plan_id: 'p', plan_name: 'Winter three', state: overlay.state ?? 'imaging', target_index: 2, targets_total: 3, target_id: 't2', target_name: 'M 42', message: 'Taking the frames of M 42', message_key: 'run.imaging', message_params: { target: 'M 42' }, started_unix: NOW - 600, ended_unix: null }
           s.filter_plan = { phase: 'running', message: '', step: 1, steps_total: 1, round: 1, rounds: 1, filter: 'L', frames_done: 2, frames_total: 40, started_unix: NOW - 600, ended_unix: null, ends_at_unix: NOW + 3600 }
         }
         ws.send(JSON.stringify(s))
@@ -30,11 +30,11 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/')
   await resetSimulators(page)
   await page.request.put('/api/box', { data: { mode: 'deepsky' } })
-  overlay.on = false; overlay.nocam = false
+  overlay.on = false; overlay.nocam = false; overlay.state = undefined
 })
 test.afterEach(async ({ page }) => { overlay.on = false; await page.request.put('/api/box', { data: { mode: 'solar' } }) })
 
-test('a run puts its target, last frame, stars and end on the Monitor, and Image history is the line', async ({ page }, info) => {
+test('a run puts its target, filter, stars and end on the Monitor, and Sky and focus plots the frames', async ({ page }, info) => {
   test.skip(info.project.name.includes('phone'), 'a phone shows the picture and the status only')
   await page.route(/\/api\/run\/run-k8\/frames/, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ run_id: 'run-k8', frames: [frame(1), frame(2)], pending: 0 }) }))
   await patchStatus(page)
@@ -42,21 +42,22 @@ test('a run puts its target, last frame, stars and end on the Monitor, and Image
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/#/monitor')
   const chips = page.getByTestId('ds-run-chips')
-  await expect(chips.locator('[data-chip=target]')).toHaveText('2 · M 42')
-  await expect(chips.locator('[data-chip=frame]')).toHaveText('Frame 2 · L · 60 s')
+  await expect(chips.locator('[data-chip=target]').getByTestId('target-disc')).toHaveText('2')
+  await expect(chips.locator('[data-chip=target]')).toContainText('M 42')
+  await expect(chips.locator('[data-chip=filter]')).toContainText('2 of 40')
+  await expect(chips.locator('[data-chip=filter] .fil')).toHaveText('L')
   await expect(chips.locator('[data-chip=hfr]')).toHaveText('HFR 2.3 px')
   await expect(chips.locator('[data-chip=stars]')).toHaveText('412 stars')
-  await expect(chips.locator('[data-chip=progress]')).toHaveText('frame 2 of 40')
-  await expect(chips.locator('[data-chip=ends]')).toContainText('Ends')
+  await expect(page.getByTestId('runbar-ends')).toContainText('Ends')
   await expect(page.getByTestId('runbar-badge')).toHaveText('Running')
   await page.getByTestId('runbar-details').click()
   await expect(page.getByTestId('run-details').getByTestId('plan-run-target')).toHaveText('Target 2 of 3: M 42')
   await page.getByTestId('run-details-close').click()
   await expect(page.getByTestId('run-details')).toHaveCount(0)
-  const h = page.locator('[data-panel="ds.image_history"]')
-  await expect(h.getByTestId('ds-history-caption')).toHaveText('HFR of the last 2 frames')
+  const h = page.locator('[data-panel="ds.sky_focus"]')
+  await expect(h.getByTestId('ds-history-caption')).toContainText('2 frames, none left out')
   await expect(h.getByTestId('ds-history-graph')).toBeVisible()
-  await expect(h.getByTestId('ds-history-table')).toHaveCount(0)
+  await expect(page.getByTestId('ds-history-table')).toHaveCount(0)
   expect((await overflowing(page)).filter((o) => !o.clippedBy)).toEqual([])
 })
 
@@ -68,24 +69,39 @@ test('nothing running: no chips, the run bar has its badge', async ({ page }, in
   await expect(page.getByTestId('ds-run-chips')).toHaveCount(0)
 })
 
-test('a plan run cannot be paused: the button says why, and More has Park, which asks first', async ({ page }, info) => {
+test('a plan run is paused and resumed from the bar (a resume that moves the mount is asked first); More skips a target, ends the night and parks, each asked first', async ({ page }, info) => {
   const phone = info.project.name.includes('phone')
-  const parks: string[] = []
-  await page.route(/\/api\/mount\/park$/, (route) => { parks.push(route.request().method()); return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }) })
+  const sent: { path: string; body: unknown }[] = []
+  await page.route(/\/api\/(run\/run-k8\/(pause|resume|skip|end)|mount\/park)$/, async (route) => {
+    const path = new URL(route.request().url()).pathname
+    const body = route.request().postData() ? route.request().postDataJSON() : null
+    sent.push({ path, body })
+    if (path.endsWith('/resume') && !body?.confirm) return route.fulfill({ status: 409, json: { error: 'confirm', key: 'error.run.confirm_needed', params: { moves: 'goto' }, will_move: ['mount_must_move'] } })
+    if (path.endsWith('/pause')) overlay.state = 'paused'
+    return route.fulfill({ status: 200, json: {} })
+  })
   await patchStatus(page)
   overlay.on = true
   await page.goto(phone ? '/#/glance' : '/#/monitor')
+  await page.reload()
   const bar = phone ? page.getByTestId('ds-run') : page.getByTestId('runbar')
-  await expect(bar.getByTestId('ds-pause')).toBeDisabled()
-  await expect(bar.getByTestId('ds-pause-why')).toHaveText('Not in a plan run')
-  await expect(bar.getByTestId('ds-pause')).toHaveAttribute('title', /cannot be paused/)
-  if (phone) return // the phone's Glance card has the rescue set only
-  await bar.getByTestId('runbar-more').click()
-  await bar.getByTestId('runbar-park').click()
-  await expect(bar.getByTestId('runbar-park-ask')).toBeVisible()
-  expect(parks).toEqual([])
-  await bar.getByTestId('runbar-park-confirm').click()
-  await expect.poll(() => parks).toEqual(['POST'])
+  await expect(bar.getByTestId('ds-pause')).toHaveText('Pause run')
+  await bar.getByTestId('ds-pause').click()
+  await expect(bar.getByTestId('ds-pause')).toHaveText('Resume run')
+  await bar.getByTestId('ds-pause').click()
+  await bar.getByTestId('run-resume-confirm').click()
+  await expect.poll(() => sent.map((x) => x.path)).toEqual(['/api/run/run-k8/pause', '/api/run/run-k8/resume', '/api/run/run-k8/resume'])
+  expect(sent[2].body).toEqual({ confirm: true })
+  if (phone) return // the phone's card has its design's set only
+  for (const [what, path, body] of [['skip', '/api/run/run-k8/skip', { confirm: true, target_id: 't2' }], ['end', '/api/run/run-k8/end', { confirm: true }], ['park', '/api/mount/park', null]] as const) {
+    sent.length = 0
+    await bar.getByTestId('runbar-more').click()
+    await bar.getByTestId(`runbar-${what}`).click()
+    await expect(bar.getByTestId(`runbar-${what}-ask`)).toBeVisible()
+    expect(sent).toEqual([])
+    await bar.getByTestId(`runbar-${what}-confirm`).click()
+    await expect.poll(() => sent).toEqual([{ path, body }])
+  }
 })
 
 test('with no camera the Live view says what to do and a button opens Equipment (no promise for later)', async ({ page }, info) => {
@@ -110,8 +126,8 @@ for (const size of [{ name: 'iPad landscape', width: 1180, height: 820 }, { name
     await page.goto('/#/monitor')
     const live = page.locator('[data-panel="ds.live_view"]')
     const stage = live.locator('.lv-stage')
-    await expect(stage.getByRole('radio', { name: 'Follows the run' })).toBeChecked()
-    await expect(stage.getByRole('radio', { name: 'Focus assist' })).toBeVisible()
+    await expect(live.getByRole('radio', { name: 'Follows the run' })).toBeChecked()
+    await expect(live.getByRole('radio', { name: 'Focus assist' })).toBeVisible()
     await expect(live.getByRole('radio', { name: /Video|Still/ })).toHaveCount(0)
     await expect(live).not.toContainText('2 ms')
     await expect(page.locator('[data-panel="ds.run_state"]')).toHaveCount(0)

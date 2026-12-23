@@ -10,6 +10,7 @@ import { recoveryFor, recoveryHeadline, recoveryOf } from '../plan/recovery'
 import { RunRecovery } from './RunRecovery'
 import { activeRun, endedRun, runHeadline, stopPlanRun, useRunSync } from '../plan/run'
 import { RunLines } from './RunLines'
+import { PlanPause } from '../runbar/PlanPause'
 import { exposureOf, span } from './store'
 import { motionNow } from '../motion'
 
@@ -34,7 +35,7 @@ export function runSentence(status: PanelCtx['status'], progress: ReturnType<typ
 
 /**
  * The phone's rescue card on Glance (K9; on a wider screen the run bar and the Monitor's numbers carry the run, so there is no card): what the box found after a
- * restart, the run's own lines, Stop motion, Pause and Abort, and Resume. Park, Skip and Refocus are not drawn until their engine exists.
+ * restart, the run's own lines, Stop motion, Pause and Abort, and Resume. Skip target and End the night are on the run bar of a wider screen; the phone's set is the design's (Stop motion, Pause, Abort).
  */
 export function RunState({ c }: { c: PanelCtx }) {
   const status = c.status
@@ -55,7 +56,7 @@ export function RunState({ c }: { c: PanelCtx }) {
   const pause = () => { setAsking(null); void act.run(() => api('POST', paused ? '/capture/resume' : '/capture/pause')) }
   // pausing cuts the exposure that is running off: it asks when that is worth asking about (contract A.4)
   const spoils = !paused && !!exp && exp.value >= 10e6
-  const pausable = !fp && (paused || (!!cap && cap.state === 'sequence' && !cap.stopping))
+  const pausable = paused || (!!cap && cap.state === 'sequence' && !cap.stopping)
 
   return (
     <div className="runstate" data-testid="ds-run">
@@ -75,7 +76,9 @@ export function RunState({ c }: { c: PanelCtx }) {
           <div className="rescue-grid">
             {/* never asks, never greyed */}
             <button type="button" className={motionNow(status) ? 'rescue stop' : 'rescue'} data-testid="ds-stop-motion" onClick={() => { void act.run(() => api('POST', '/mount/stop')) }}>{t('deepsky.stop_motion')}</button>
-            <button type="button" className={fp && !paused ? 'rescue why-in' : 'rescue'} data-testid="ds-pause" disabled={!pausable} title={fp && !paused ? t('deepsky.pause_plan_why') : undefined} onClick={() => (spoils ? setAsking('pause') : pause())}>{t(paused ? 'deepsky.resume_run' : 'deepsky.pause_run')}{fp && !paused && <small data-testid="ds-pause-why">{t('deepsky.pause_plan_short')}</small>}</button>
+            {planRun
+              ? <PlanPause status={status} />
+              : <button type="button" className="rescue" data-testid="ds-pause" disabled={!pausable} onClick={() => (spoils ? setAsking('pause') : pause())}>{t(paused ? 'deepsky.resume_run' : 'deepsky.pause_run')}</button>}
             {/* Park, Skip and Refocus are not drawn until their engine exists (owner's decision of 2026-12-21) */}
             <button type="button" className={running || paused ? 'rescue stop' : 'rescue why-in'} data-testid="ds-abort" disabled={!running && !paused} onClick={() => (status && stopAsks(status) && !paused ? setAsking('abort') : stop())}>{t('deepsky.abort')}{!running && !paused && <small>{t('deepsky.abort_idle')}</small>}</button>
           </div>

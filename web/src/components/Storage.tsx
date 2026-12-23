@@ -51,7 +51,7 @@ function recordingMinutes(cur: StorageInfo, status: Status | null) {
  * What is left in frames of the camera's current exposure (the deep-sky screen's way: a night is many long frames, not video at the live view's rate).
  * A frame is the sensor's full size as raw data; null with no camera or no exposure, so no line is better than a wrong one.
  */
-function framesLeft(cur: StorageInfo, status: Status | null) {
+export function framesLeft(cur: StorageInfo, status: Status | null) {
   const cam = status?.camera
   const us = cam?.controls.find((c) => c.id === 'exposure_us')?.value
   if (!cam || cur.free == null || !us || us <= 0 || !(cam.width * cam.height > 0)) return null

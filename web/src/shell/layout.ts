@@ -22,9 +22,9 @@ const EMPTY: ClassLayout = { preset: 'default', changes: {}, tabs: {} }
 
 /** What a preset keeps in view in a workspace it says something about; the other panels of that workspace start hidden. */
 const PRESET_SHOWS: Partial<Record<PresetId, Partial<Record<PlaceId, string[]>>>> = {
-  night: { monitor: ['ds.live_view', 'ds.image_history', 'ds.alerts'] },
-  focus: { monitor: ['ds.live_view', 'ds.focus'] },
-  guiding: { monitor: ['ds.live_view', 'ds.guiding'] },
+  night: { monitor: ['ds.live_view', 'ds.monitor_tonight', 'ds.alerts'] },
+  focus: { monitor: ['ds.live_view', 'ds.focus', 'ds.take_frames', 'ds.monitor_tonight'] },
+  guiding: { monitor: ['ds.live_view', 'ds.guiding', 'ds.monitor_tonight'] },
   review: { review: ['ds.library', 'ds.viewer', 'ds.session_report', 'ds.image_history'] },
 }
 /** The open panels at once (B.2); the rest of a workspace starts as strips. */
@@ -42,10 +42,11 @@ export function rightRange(workspace: PlaceId, size: SizeClass): WidthRange {
 
 const perClass = <T,>(v: Partial<Record<SizeClass | '*', T>>, size: SizeClass): T | undefined => v[size] ?? v['*']
 
-export function resolve(workspace: PlaceId, size: SizeClass, key: ClassKey, layout: ClassLayout): Placed[] {
+export function resolve(workspace: PlaceId, size: SizeClass, key: ClassKey, layout: ClassLayout, there: (spec: PanelSpec) => boolean = () => true): Placed[] {
   const shows = PRESET_SHOWS[layout.preset]?.[workspace]
   const open = new Set<string>()
-  return panelsIn(workspace).map((spec) => {
+  // a card that is absent now (the picture's view, a device that is not there) does not count as an open one
+  return panelsIn(workspace).filter(there).map((spec) => {
     const at = spec.workspaces.find((w) => w.workspace === workspace)!
     const dock: Dock | 'hidden' = perClass(at.defaultDock, size) ?? 'hidden'
     const base: Dock = dock === 'hidden' ? { region: 'right', collapsed: false } : dock

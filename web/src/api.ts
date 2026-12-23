@@ -55,7 +55,9 @@ export type StarSize =
 
 export interface PlanRunStatus {
   run_id: string | null; plan_id: string; plan_name: string
-  state: 'starting' | 'cooling' | 'waiting' | 'slewing' | 'centring' | 'rotating' | 'focusing' | 'imaging' | 'flipping' | 'finishing' | 'done' | 'ended' | 'stopped' | 'failed'
+  state: 'starting' | 'cooling' | 'waiting' | 'slewing' | 'centring' | 'rotating' | 'focusing' | 'imaging' | 'flipping' | 'paused' | 'skipped' | 'finishing' | 'done' | 'ended' | 'stopped' | 'failed'
+  /** what the person asked and the box has not done yet (after the frame in progress) */
+  pending?: 'pause' | 'skip' | 'end' | null
   target_index: number; targets_total: number; target_id: string | null; target_name: string | null
   waiting_for?: 'dark' | 'start_time' | 'target_up' | 'resume'; waiting_until_unix?: number
   /** the plan's revision now, and the `base_revision` of the next edit of the run */

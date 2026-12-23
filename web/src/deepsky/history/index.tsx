@@ -8,6 +8,11 @@ import { formatTime } from '../../timeofday'
 
 /** One frame of a run as `GET /api/run/{id}/frames` tells it. */
 export interface FrameRec {
+  /** the frame's place in the run, from 1 (its picture is `/frames/{n}/thumb.jpg`) */
+  n?: number
+  /** why the box left it out of the night's light (nothing is deleted), and whether the person put it back */
+  left_out?: { reason: 'no_stars' | 'few_stars' | 'large_stars' } | null
+  put_back?: boolean
   file: string; node: string; filter: string; t: string | null; exposure_s: number | null; temp_c: number | null
   hfr_px: number | null; fwhm_px: number | null; stars: number; guide_rms_arcsec: number | null
 }

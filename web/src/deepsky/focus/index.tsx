@@ -6,6 +6,7 @@ import { InfoTip, Term } from '../../components/Term'
 import { t, tr } from '../../i18n'
 import { FocuserPanel } from '../../components/FocuserPanel'
 import { StarSize } from '../../components/StarSize'
+import { FocuserCard } from '../monitor/FocusCards'
 import { StarCurve } from '../../components/StarCurve'
 import type { PanelCtx, PanelSpec } from '../../shell/types'
 import { notReadyWhy } from '../singleExposures'
@@ -80,6 +81,7 @@ export const focus: Partial<PanelSpec> = {
     { id: 'keep', route: 'POST /api/focuser/save-position', tag: 'settings', confirm: 'none' },
     { id: 'stop', route: 'POST /api/night/autofocus/stop', tag: 'session', confirm: 'none', rescue: true },
   ],
-  summary: (c) => ({ text: { key: c.status?.focuser ? (c.status.star_focus?.phase === 'running' ? 'deepsky.focus_summary_running' : 'deepsky.focus_summary') : 'deepsky.focus_no_focuser' }, tone: !c.status?.focuser ? 'off' : c.status.star_focus?.phase === 'running' ? 'info' : 'ok' }),
-  render: (c) => <FocusBody c={c} />,
+  summary: (c) => ({ text: { key: c.status?.focuser ? (c.status.star_focus?.phase === 'running' ? 'deepsky.focus_summary_running' : 'deepsky.mon.ready') : 'deepsky.focus_no_focuser' }, tone: !c.status?.focuser ? 'off' : c.status.star_focus?.phase === 'running' ? 'info' : 'ok' }),
+  // the Monitor's card is the compact one of the approved drawing; Equipment keeps the pad, the sweep and the curve
+  render: (c) => (c.workspace === 'monitor' ? <FocuserCard c={c} /> : <FocusBody c={c} />),
 }

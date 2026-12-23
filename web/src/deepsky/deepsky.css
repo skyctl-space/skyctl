@@ -14,7 +14,6 @@
 /* Guiding: the guide picture, the numbers, the graph. The places only; nothing is drawn in them yet. */
 .guide-places { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 3fr) auto minmax(0, 2fr); gap: var(--gap); }
 .guide-places span { display: flex; align-items: center; justify-content: center; min-height: 0; overflow: hidden; padding: 2px 6px; text-align: center; font-size: var(--font-small); color: var(--muted); border: 1px dashed var(--line); border-radius: var(--radius-shell); }
-.ws-right > .pf[data-panel='ds.guiding']:not(.strip) { flex-grow: 3; }
 .phone-screen .guide-places { flex: none; grid-template-rows: 8rem auto 5rem; }
 .seq-area { flex: none; border: 1px dashed var(--line); border-radius: var(--radius-shell); padding: 6px var(--pad); }
 .seq-area h3 { margin: 0 0 4px; font-size: var(--font-head); }
@@ -236,3 +235,95 @@
 .ds-ls { display: flex; flex-direction: column; gap: var(--gap); }
 .ds-ls-state { margin: 0; font-weight: 600; }
 .ds-ls-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap); }
+
+/* The Monitor as drawn (visual/07 and 08, approved 2026-12-22) */
+.lv-stage + .film { flex: none; }
+.lv-spring { flex: 1; }
+.lv-chips.lv-run { width: 100%; }
+.lv-top > .lv-mode { flex: 1 1 auto; }
+.lv-top > .lv-info { flex: 0 1 auto; }
+.lv-chip { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.lv-chip-target { border: 1px solid var(--accent); }
+.lv-chip.warn { color: var(--warn); }
+.lv-chips { align-items: center; }
+.lv-ring { flex: none; transform: rotate(-90deg); }
+.lv-ring circle { fill: none; stroke: var(--track); stroke-width: 3; }
+.lv-ring circle.on { stroke: var(--accent); }
+.fil { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 4px; font-size: 11px; font-weight: 800; line-height: 16px; text-align: center; background: var(--raised); color: var(--fg); }
+.fil[data-filter] { background: var(--fc); color: var(--target-ink); }
+.fil[data-filter='l'] { --fc: var(--filter-l); } .fil[data-filter='r'] { --fc: var(--filter-r); } .fil[data-filter='g'] { --fc: var(--filter-g); } .fil[data-filter='b'] { --fc: var(--filter-b); }
+.fil[data-filter='ha'] { --fc: var(--filter-ha); } .fil[data-filter='o'] { --fc: var(--filter-o); } .fil[data-filter='s'] { --fc: var(--filter-s); }
+.lv-over .lv-back { pointer-events: auto; border: 1px solid var(--accent); }
+/* the filmstrip under the picture */
+.film { display: flex; gap: 6px; align-items: stretch; padding: 6px 0 0; min-width: 0; }
+.film-lab { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 10.5px; color: var(--faint); text-align: center; }
+.film-row { display: flex; gap: 6px; overflow-x: auto; min-width: 0; }
+.film .fr { flex: none; display: flex; flex-direction: column; align-items: center; gap: 3px; width: 60px; min-height: 0; padding: 0; border: 0; background: none; color: var(--faint); font-size: 11px; font-variant-numeric: tabular-nums; }
+.film-th, .film-none { display: block; width: 58px; height: 40px; object-fit: cover; border: 1px solid var(--line-soft); border-radius: 4px; background: #000; }
+.film .fr .q { width: 100%; height: 3px; border-radius: 2px; background: var(--ok); }
+.film .fr.out .q { background: var(--warn); }
+.film .fr.out .film-th { border: 1px dashed var(--warn); }
+.film .fr[aria-pressed='true'] .film-th { border: 2px solid var(--accent); }
+/* the cards of the column */
+.mon-tonight, .mon-guide, .mon-sky, .mon-focuser, .mon-take { display: flex; flex-direction: column; gap: var(--gap-ctl); min-width: 0; }
+.mon-kv { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; margin: 0; align-items: center; }
+.mon-kv dt { color: var(--faint); } .mon-kv dd { margin: 0; }
+.mon-guide p, .mon-sky p, .mon-focuser p, .mon-take p { margin: 0; }
+.mon-plot { display: block; width: 100%; height: 86px; flex: none; background: var(--bg); border: 1px solid var(--line-soft); border-radius: 8px; }
+.mon-plot polyline, .mon-plot line { fill: none; stroke-width: 1.4; vector-effect: non-scaling-stroke; }
+.mon-plot .mon-zero { stroke: var(--line); }
+.mon-ra { stroke: var(--info); } .mon-dec { stroke: var(--warn); stroke-dasharray: 4 3; }
+.mon-hfr { stroke: var(--ok); }
+.mon-af { stroke: var(--info); stroke-dasharray: 2 3; }
+.mon-bar { fill: var(--line); } .mon-bar.out { fill: var(--warn); }
+.mon-cloud { fill: var(--warn); font-size: 10px; }
+.mon-meter { display: flex; gap: 10px; align-items: center; }
+.mon-bull { flex: none; }
+.mon-bull circle, .mon-bull path { fill: none; stroke: var(--line); }
+.mon-bull .dot { fill: var(--info); stroke: none; }
+.mon-big { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.mon-big b { font-size: 24px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.mon-big span { color: var(--muted); }
+.mon-legend { display: flex; gap: 12px; margin: 0; font-size: var(--font-small); color: var(--faint); }
+.mon-legend span::before { content: ''; display: inline-block; width: 14px; margin-right: 5px; vertical-align: middle; border-top: 2px solid; }
+.mon-legend .k-ra::before { border-color: var(--info); } .mon-legend .k-dec::before { border-color: var(--warn); border-top-style: dashed; }
+.mon-legend .k-hfr::before { border-color: var(--ok); } .mon-legend .k-stars::before { border-color: var(--line); border-top-width: 6px; } .mon-legend .k-af::before { border-color: var(--info); border-top-style: dashed; }
+.mon-two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-ctl); }
+.mon-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--gap-ctl); }
+.mon-focuser .mon-af { display: flex; flex-direction: column; gap: var(--gap-ctl); }
+.mon-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(88px, 1fr)); gap: var(--gap-ctl); align-items: end; }
+.mon-fields label, .mon-fields > div { display: flex; flex-direction: column; gap: 3px; color: var(--faint); font-size: var(--font-small); margin: 0; }
+.mon-fields .field { margin: 0; }
+.mon-fields select, .mon-fields input { width: 100%; }
+.mon-more > summary { cursor: pointer; min-height: var(--hit); display: flex; align-items: center; color: var(--muted); font-size: var(--font-small); }
+/* Focus assist: the chosen star, its profile, and the score */
+.fa-mark { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.fa-mark rect { fill: none; stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.fa-panel { width: 200px; display: flex; flex-direction: column; gap: 6px; padding: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; pointer-events: auto; }
+.fa-panel p { margin: 0; font-size: var(--font-small); }
+.fa-panel .fa-zoom { flex-direction: column; align-items: center; padding: 0; gap: 6px; background: none; }
+.fa-profile { width: 100%; height: 56px; }
+.fa-profile polyline { fill: none; stroke: var(--info); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.fa-profile line { stroke: var(--line); }
+.fa-score { align-self: stretch; flex-wrap: nowrap; }
+.fa-score .fa-trend { flex: 1; width: auto; min-width: 0; height: 26px; color: var(--ok); }
+.fa-score .fa-trend polyline { fill: none; stroke: currentColor; stroke-width: 1.6; vector-effect: non-scaling-stroke; }
+.fa-score .fa-wait { flex: 1; color: var(--muted); }
+/* the run bar's second line and progress */
+.runbar .runbar-what { flex: 1 1 12rem; min-width: 8rem; display: flex; flex-direction: column; justify-content: center; }
+.runbar .runbar-what .runbar-text { flex: none; }
+.runbar .runbar-what small { margin: 0; line-height: 1.2; }
+.runbar-progress { width: clamp(80px, 14vw, 220px); height: 6px; accent-color: var(--accent); }
+.phone-bar .runbar .runbar-what { flex: 1 1 calc(100% - 8rem); min-width: 0; }
+/* the red night: the picture and the thumbnails are red light only (a red layer multiplied over them, as the mockups draw it) */
+:root[data-theme='red'] .lv-stage::after { content: ''; position: absolute; inset: 0; background: #ff0000; mix-blend-mode: multiply; pointer-events: none; }
+:root[data-theme='red'] .lv-stage .lv-over { z-index: 1; }
+:root[data-theme='red'] .film .fr { position: relative; }
+:root[data-theme='red'] .film .fr::after { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 40px; background: #ff0000; mix-blend-mode: multiply; pointer-events: none; }
+:root[data-theme='red'] .fa-zoom { position: relative; }
+:root[data-theme='red'] .fa-zoom canvas { filter: grayscale(1) sepia(1) saturate(20) hue-rotate(-45deg) brightness(.8); }
+/* a short column (an iPad in landscape): the graphs give way first, the run bar's progress too, so that nothing is cut */
+.mon-guide .mon-plot { height: 68px; } .mon-guide .mon-bull { width: 60px; height: 60px; } .mon-sky .mon-plot { height: 74px; }
+.mon-guide, .mon-sky { gap: 6px; }
+.runbar .runbar-progress { flex: 0 1 220px; min-width: 0; }
+@media (max-width: 1000px) { .runbar .runbar-progress { display: none; } .runbar .runbar-what { min-width: 6rem; flex-basis: 6rem; } }
