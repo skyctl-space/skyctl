@@ -307,6 +307,7 @@ impl Mount for SimMount {
         if enabled { self.at_home = false; }
         self.tracking = enabled;
         self.sky.set_tracking(enabled);
+        self.publish_motion(); // the new drift rate: the solve extrapolates with it
         Ok(())
     }
 
@@ -438,6 +439,19 @@ mod tests {
         let before = m.pointing.0;
         m.advance_by(3600.0);
         assert!((m.pointing.0 - before - SIDEREAL_HOURS_PER_S * 3600.0).abs() < 1e-9);
+        set_sim_polar(None);
+    }
+
+    /// A solve made between a change of tracking and the next position read must not carry on with the old drift (15 arcseconds a second).
+    #[test]
+    fn a_change_of_tracking_changes_the_rate_the_solve_extrapolates_with_at_once() {
+        let _g = POLAR_TESTS.lock().unwrap_or_else(|e| e.into_inner());
+        set_sim_polar(Some(SimPolar::default()));
+        let mut m = SimMount::new(SimSky::default());
+        m.set_tracking(false).unwrap();
+        assert!((MOTION.lock().unwrap().unwrap().ra_rate_h_s - SIDEREAL_HOURS_PER_S).abs() < 1e-12);
+        m.set_tracking(true).unwrap();
+        assert_eq!(MOTION.lock().unwrap().unwrap().ra_rate_h_s, 0.0);
         set_sim_polar(None);
     }
 
