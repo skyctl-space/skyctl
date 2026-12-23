@@ -347,3 +347,9 @@ test('strict red in Still mode: the Save chip and the resting Save button (#675)
   await expect(page.getByRole('button', { name: /^Save/ })).toBeDisabled()
   await expectRed(page, 'the Save chip and the resting Save button')
 })
+
+// Screenshots are committed to a public repository: the servers the tests (and so the screenshots) run against never name this machine
+test('the test server calls its computer skybox', async ({ request }) => {
+  test.skip(!!process.env.E2E_URL, 'a real box has its own name')
+  expect((await (await request.get('/api/box')).json()).hostname).toBe('skybox')
+})

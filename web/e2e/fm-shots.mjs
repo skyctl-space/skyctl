@@ -1,6 +1,8 @@
 // Screenshots of the file manager for a design review: node e2e/fm-shots.mjs <base url> <out dir>
+import { requireNeutralHost } from './neutral-host.mjs'
 import { chromium, devices } from '@playwright/test'
 const base = process.argv[2], out = process.argv[3]
+await requireNeutralHost(base)
 const b = await chromium.launch()
 const shots = async (label, device, steps) => {
   const c = await b.newContext({ ...device, ignoreHTTPSErrors: true }); const p = await c.newPage()

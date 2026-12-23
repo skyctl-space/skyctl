@@ -1,6 +1,8 @@
 // Screenshots of the states that matter, for a design review: node e2e/ui-review-shots.mjs <out dir> (server on :18121)
+import { requireNeutralHost } from './neutral-host.mjs'
 import { chromium, devices } from '@playwright/test'
 const base = 'http://127.0.0.1:18121', out = process.argv[2] ?? '../.local/ui-review'
+await requireNeutralHost(base)
 const api = (m, p, b) => fetch(base + '/api' + p, { method: m, headers: { 'content-type': 'application/json' }, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json().catch(() => ({})))
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 await api('POST', '/camera/open', { driver: 'simulator', id: 'sim0' })

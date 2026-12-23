@@ -5,6 +5,8 @@ import { defineConfig, devices } from '@playwright/test'
 //   npm run build && cargo build --release -p skyctl-server && npx playwright test
 // Against a real Pi instead (read-only checks only):  E2E_URL=http://astropi.local:8080 npx playwright test --grep @pi
 const external = process.env.E2E_URL
+// screenshots are committed to a public repository: every server started here calls its computer `skybox`, never this machine's real name
+process.env.SKYCTL_HOSTNAME = 'skybox'
 // a free port when several test runs share a machine:  E2E_PORT=18123 npx playwright test
 const port = process.env.E2E_PORT ?? '18101'
 // the security tests set a password, which every later test would have to sign in to: they run on servers of their own (one per project, so the second

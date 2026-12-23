@@ -553,14 +553,14 @@ def topbar_board():
     viewer = topbar('22:14', 22.23, right_extra=f'<span class="trouble q">{ic("eye","s")}1 watching</span>')
     lost = topbar('22:14', 22.23, clock_note='', right_extra=f'<span class="trouble">{ic("link","s")}Connection lost · trying again</span>')
     multi = topbar('22:14', 22.23, rig_multi=True)
-    pop = f"""<div class="pop2" style="left:96px;top:46px;width:280px"><div class="row sel"><span class="dot"></span><div class="nm"><b>Askar V80</b><span>ASI2600MM · AM5 · box "astropi"</span></div></div>
-<div class="row"><span class="dot" style="background:var(--faint)"></span><div class="nm"><b>C11</b><span>ASI2600MC · CEM70 · box "skybox"</span></div></div></div>"""
+    pop = f"""<div class="pop2" style="left:96px;top:46px;width:280px"><div class="row sel"><span class="dot"></span><div class="nm"><b>Askar V80</b><span>ASI2600MM · AM5 · box "skybox"</span></div></div>
+<div class="row"><span class="dot" style="background:var(--faint)"></span><div class="nm"><b>C11</b><span>ASI2600MC · CEM70 · box "skybox-2"</span></div></div></div>"""
     phone = f"""<div style="width:390px;height:48px;display:flex;align-items:center;gap:8px;padding:0 10px;border-bottom:1px solid var(--line-soft)"><span class="logo"><i></i></span><span class="rig"><b>Askar V80</b><span>RUNNING · 85 of 120</span></span><span style="flex:1"></span><b>22:14</b><span class="ico">{ic('gear')}</span></div>"""
-    LB0 = '<b>Built today.</b> "astropi / Deep sky" is the computer&#39;s name and the box mode: neither is the thing at the end of the cable. "Online" and "In control" are always on, so they mean nothing (In control = this device holds the controller role; the other roles are Observer and Admin).'
+    LB0 = '<b>Built today.</b> "skybox / Deep sky" is the computer&#39;s name and the box mode: neither is the thing at the end of the cable. "Online" and "In control" are always on, so they mean nothing (In control = this device holds the controller role; the other roles are Observer and Admin).'
     LB1 = '<b>Two boxes.</b> The rig name gets a border and a chevron; it opens the switcher. The box&#39;s computer name appears only here, as the second line.'
     def demo(html, lab, extra=''):
         return f'<div class="tbdemo" style="{extra}">{html}<div class="lab">{lab}</div></div>'
-    built = '<div style="height:44px;display:flex;align-items:center;gap:10px;padding:0 10px;border-bottom:1px solid var(--line-soft)"><span class="logo"><i></i>SkyCtl</span><span class="scope"><b>astropi</b>Deep sky</span><span class="sp"></span><span><span class="dot"></span>Online</span><span class="chip" style="min-height:24px">In control</span><span class="ico">' + ic('theme') + '</span><span class="ico">' + ic('help') + '</span><span class="ico">' + ic('gear') + '</span></div>'
+    built = '<div style="height:44px;display:flex;align-items:center;gap:10px;padding:0 10px;border-bottom:1px solid var(--line-soft)"><span class="logo"><i></i>SkyCtl</span><span class="scope"><b>skybox</b>Deep sky</span><span class="sp"></span><span><span class="dot"></span>Online</span><span class="chip" style="min-height:24px">In control</span><span class="ico">' + ic('theme') + '</span><span class="ico">' + ic('help') + '</span><span class="ico">' + ic('gear') + '</span></div>'
     return f"""<div class="board">
 <h1>The top bar: the rig and the night, nothing that is fine</h1>
 <p class="sub">It answers "which telescope am I driving, and where are we in the night". Online, the role and the box mode are silent while they are normal, and speak (as one chip) only when they are not.</p>
@@ -573,7 +573,7 @@ def topbar_board():
 {demo(phone, '<b>Phone (status and rescue only).</b> Rig name, the run state in one line, the time, the gear.', 'width:392px')}
 </div>"""
 notes_tb = """<h2>What changes</h2><ul>
-<li><b>"astropi / Deep sky" → the rig name</b> ("Askar V80", from the optical setup in use; editable in Settings > Box as a nickname). The mode (Deep sky) is a box setting and is not repeated on every screen; the rail itself (Plan, Frame, Sequence...) says it is deep sky.</li>
+<li><b>"skybox / Deep sky" → the rig name</b> ("Askar V80", from the optical setup in use; editable in Settings > Box as a nickname). The mode (Deep sky) is a box setting and is not repeated on every screen; the rail itself (Plan, Frame, Sequence...) says it is deep sky.</li>
 <li><b>"In control" disappears</b> while this is the only device or it holds the controls. A role is shown only when it limits you (Watching + Take control), or quietly when others watch.</li>
 <li><b>"Online" disappears</b>; a lost connection is a red chip with "trying again".</li>
 <li><b>The night clock</b> is new: the time and a 150 px night band (twilight, dark, now) with "Dark 18:52 – 06:31 · Moon 97 %". The run state is not here (rule 3: the run bar says it).</li></ul>"""

@@ -1,8 +1,10 @@
 // States the layout critique looked at, as screenshots: node e2e/round3-states.mjs <out dir> [base url]
 // Env: WIDE=1 forces a wide font, THEME=day|night, SIZES=phone,small,... (sizes as in round3-shots.mjs)
+import { requireNeutralHost } from './neutral-host.mjs'
 import { chromium } from '@playwright/test'
 const out = process.argv[2] ?? '.'
 const base = process.argv[3] ?? 'http://127.0.0.1:18280'
+await requireNeutralHost(base)
 const api = (m, p, b) => fetch(base + '/api' + p, { method: m, headers: { 'content-type': 'application/json' }, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json().catch(() => ({})))
 await api('POST', '/camera/open', { driver: 'simulator', id: 'sim0' })
 await api('POST', '/mount/connect', { driver: 'simulator' })

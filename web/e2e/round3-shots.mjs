@@ -1,9 +1,11 @@
 // Layout numbers and screenshots per viewport, tab and theme: node e2e/round3-shots.mjs <out dir> [base url]
 // Env: SIZES=phone,land,small,big,tiny,desk  TABS=Camera,Aim,...  WIDE=1 (force Verdana)  THEME=day|night  NOCAM=1
 // Needs a simulator server (see AGENTS.md). Prints what the round 3 critique measured: picture, header against the tab bar, clipped tab labels, pad on screen.
+import { requireNeutralHost } from './neutral-host.mjs'
 import { chromium } from '@playwright/test'
 const out = process.argv[2] ?? '.'
 const base = process.argv[3] ?? 'http://127.0.0.1:18280'
+await requireNeutralHost(base)
 const api = (m, p, b) => fetch(base + '/api' + p, { method: m, headers: { 'content-type': 'application/json' }, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json().catch(() => ({})))
 if (!process.env.NOCAM) {
   await api('POST', '/camera/open', { driver: 'simulator', id: 'sim0' })

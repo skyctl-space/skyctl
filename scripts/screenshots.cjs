@@ -27,7 +27,15 @@ const GUARD = `
   while (w.nextNode()) { if (re.test(w.currentNode.textContent)) hit.push(w.currentNode.parentElement) }
   hit.forEach((e) => { if (e) e.style.filter = 'blur(6px)' }); hit.length`
 
+// the box's own name and host name (the top bar and the status bar show them, without ".local" too) are written as `skybox`
+const rename = (names) => {
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+  while (w.nextNode()) for (const x of names) if (w.currentNode.textContent.includes(x)) w.currentNode.textContent = w.currentNode.textContent.split(x).join('skybox')
+}
+
 async function guard(page, name) {
+  const box = await fetch(base + '/api/box').then((r) => r.json()).catch(() => ({}))
+  await page.evaluate(rename, [box.hostname, box.name].filter(Boolean))
   const n = await page.evaluate(GUARD)
   if (n) console.log(`  ${name}: blurred ${n} text item(s) that looked private: check the picture`)
 }

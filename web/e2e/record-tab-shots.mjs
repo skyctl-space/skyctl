@@ -2,10 +2,12 @@
 // Run from web/ with a server on the simulators serving web/dist:
 //   RF_URL=http://127.0.0.1:18172 PLAYWRIGHT_BROWSERS_PATH=<dir> node e2e/record-tab-shots.mjs <out-dir>
 // The recording states are mocked on the WebSocket (nothing records), so the numbers are invented.
+import { requireNeutralHost } from './neutral-host.mjs'
 import { chromium } from '@playwright/test'
 import fs from 'node:fs'
 
 const base = process.env.RF_URL ?? 'http://127.0.0.1:18172'
+await requireNeutralHost(base)
 const out = process.argv[2] ?? 'shots'
 fs.mkdirSync(out, { recursive: true })
 const sizes = { phone: { width: 390, height: 844 }, tablet: { width: 1180, height: 820 } }

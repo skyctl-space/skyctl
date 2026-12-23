@@ -241,6 +241,8 @@ It runs the Sun detector over every logged picture (at its thumbnail scale) and 
 
 The docs are MkDocs (`mkdocs.yml`, `docs/`), published to GitHub Pages at `/manual/` by `.github/workflows/apt-repo.yml`. The navigation has three parts: user guide (`docs/guide/`), reference (`docs/reference/`) and developer and project material (`docs/project/`, `docs/adr/`). Keep planning, status and process notes out of the first two. Build locally with `python3 -m mkdocs build --strict -d /tmp/site`.
 
+**No committed picture shows the machine it was made on.** The repository is public: start any server you take screenshots of with `SKYCTL_HOSTNAME=skybox` (the Playwright config does it for its own servers, and the shot scripts in `web/e2e` refuse a server that does not say `skybox`), keep the data folder where the drive's name does not show, and look at every picture before it goes into git.
+
 The screenshots in `docs/img/manual/` are produced from the simulator by `web/e2e/manual-shots.mjs` (`node e2e/manual-shots.mjs ../docs/img/manual`).
 
 The signed apt repository is set up by the maintainer once: see [Apt repository setup](apt-repository.md).

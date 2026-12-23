@@ -165,10 +165,19 @@ pub fn check_step(current: &str, target: &str) -> Result<(), Refusal> {
 
 // ---------------------------------------------------------------- the host name and the default name
 
-/// The system's host name (`raspberrypi`, `astropi-2`), `None` when it cannot be read.
+/// `SKYCTL_HOSTNAME` names the computer instead of the system's own name: the screenshot runs set it (`skybox`), so no committed picture shows
+/// the name of the machine it was made on.
+fn overridden(env: Option<&str>) -> Option<String> {
+    env.map(str::trim).filter(|h| !h.is_empty()).map(String::from)
+}
+
+/// The system's host name (`raspberrypi`, `skybox-2`), `None` when it cannot be read.
 pub fn hostname() -> Option<String> {
     static H: OnceLock<Option<String>> = OnceLock::new();
     H.get_or_init(|| {
+        if let Some(h) = overridden(std::env::var("SKYCTL_HOSTNAME").ok().as_deref()) {
+            return Some(h);
+        }
         let from_files = ["/proc/sys/kernel/hostname", "/etc/hostname"].iter().find_map(|p| std::fs::read_to_string(p).ok());
         let text = from_files.or_else(|| std::process::Command::new("hostname").output().ok().filter(|o| o.status.success()).and_then(|o| String::from_utf8(o.stdout).ok()));
         text.map(|t| t.trim().to_string()).filter(|t| !t.is_empty())
@@ -432,6 +441,13 @@ pub async fn sim_box_setup(State(st): State<AppState>, Json(b): Json<Value>) -> 
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_named_host_name_wins_and_an_empty_one_does_not() {
+        assert_eq!(super::overridden(Some(" skybox ")).as_deref(), Some("skybox"));
+        assert_eq!(super::overridden(Some("  ")), None);
+        assert_eq!(super::overridden(None), None);
+    }
+
     #[test]
     fn the_deep_sky_flag_is_off_and_absent_from_the_status_unless_it_is_1() {
         for v in [None, Some(""), Some("0"), Some("true")] {
