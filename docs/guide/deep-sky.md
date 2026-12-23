@@ -52,7 +52,9 @@ At the foot of every workspace is the **run bar** (48 px): a badge (Ready, Canno
 
 ### Not built yet in Night
 
-Adding and removing steps in the tree, the exposure helper, a limit on how much of the Moon is lit, a custom horizon and darks at the end of the night. In Frame: the mosaic.
+Adding and removing steps in the tree, the exposure helper, controls for the maximum altitude, the Moon's light, the custom horizon and the star-size alert (the box has them: see below) and darks at the end of the night. In Frame: the mosaic.
+
+**Limits and the star-size alert (no controls on the page yet; set through the [API](../reference/api.md#sky-limits-and-the-star-size-alert)).** A target can have a maximum altitude, a limit on how lit the Moon may be while it is up, or *only with the Moon down*; the box can have a custom horizon (trees, a roof). The dry run shows what they do, Targets' free time and hours respect the horizon, and a run waits, skips or ends the target as it does for the Moon's distance. With the star-size alert on, the box tells you (status bar and phone) when the stars stay larger than the step's best for several frames; it does not refocus by itself. All off unless set; tried on the simulators only.
 
 **Focus offsets per filter** are set once per rig in **Equipment > Focuser**: switch them on and the box learns them from autofocus runs through different filters during plan runs, then moves the focuser by them at a filter change. The table shows the steps of each filter and when it was learned; **Forget** one, or **Forget all**.
 

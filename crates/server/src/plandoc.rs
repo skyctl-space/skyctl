@@ -119,6 +119,15 @@ impl Default for Block {
 pub struct Constraints {
     pub min_alt_deg: Option<f64>,
     pub moon_min_sep_deg: Option<f64>,
+    /// Degrees (0 to 90): the target is not imaged higher than this.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_alt_deg: Option<f64>,
+    /// Percent (0 to 100): not imaged while the Moon is up and more lit than this.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub moon_max_illumination_pct: Option<f64>,
+    /// True: imaged only while the Moon is down.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub moon_down_only: Option<bool>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -209,6 +218,15 @@ pub struct Rules {
     /// `continue` (the default: keep exposing), `wait` or `skip_target`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unguided_then: Option<String>,
+    /// True: say it (status, run journal, phone alert) when the stars grow over the step's best frames. Nothing is stopped or moved.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub hfr_alert: bool,
+    /// How far over the best frames, percent (10 to 200; left out: 40).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hfr_rise_pct: Option<f64>,
+    /// Frames in a row over it (3 to 20; left out: 5).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hfr_rise_frames: Option<u32>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -247,7 +265,7 @@ impl Default for Defaults {
     fn default() -> Self {
         Defaults {
             blocks: vec![Block::default()],
-            constraints: Constraints { min_alt_deg: Some(30.0), moon_min_sep_deg: None, extra: Map::new() },
+            constraints: Constraints { min_alt_deg: Some(30.0), ..Constraints::default() },
             centre_on_start: true,
             autofocus: Autofocus::default(),
             dither: None,
@@ -668,7 +686,7 @@ pub fn clean_name(s: &str) -> Res<String> {
 }
 
 fn check_constraints(c: &Constraints, at: &str) -> Res<()> {
-    if !opt_within(c.min_alt_deg, 0.0, 90.0) || !opt_within(c.moon_min_sep_deg, 0.0, 180.0) {
+    if !opt_within(c.min_alt_deg, 0.0, 90.0) || !opt_within(c.moon_min_sep_deg, 0.0, 180.0) || !opt_within(c.max_alt_deg, 0.0, 90.0) || !opt_within(c.moon_max_illumination_pct, 0.0, 100.0) {
         return Err(PlanError::field(&format!("{at}.constraints")));
     }
     Ok(())
@@ -762,6 +780,9 @@ impl Form {
             return Err(PlanError::field("flip"));
         }
         let r = &self.rules;
+        if !opt_within(r.hfr_rise_pct, 10.0, 200.0) || r.hfr_rise_frames.is_some_and(|n| !(3..=20).contains(&n)) {
+            return Err(PlanError::field("rules"));
+        }
         if !opt_within(r.cloud_check_s, 10.0, 900.0) || !opt_within(r.recentre_every_min, 5.0, 240.0) || !opt_within(r.recentre_over_arcmin, 0.2, 60.0)
             || !opt_within(r.af_every_min, 5.0, 600.0) || !opt_within(r.af_on_temp_c, 0.5, 10.0) || !opt_within(r.unguided_after_min, 1.0, 600.0)
             || r.unguided_then.as_deref().is_some_and(|t| !UNGUIDED_THEN.contains(&t))

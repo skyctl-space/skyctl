@@ -116,6 +116,7 @@ mod night;
 mod mountwatch;
 mod trackguard;
 mod handrun;
+mod limits;
 mod livestack;
 mod livestack_api;
 mod stallwatch;
@@ -282,6 +283,7 @@ async fn run() -> std::io::Result<()> {
     // night plan's journal is kept from now on. Moves nothing.
     let recovered = runrec::recover_at_start(&state_dir, &storage.dir());
     opts.night.set_runs(state_dir.clone(), storage.dir());
+    opts.night.set_horizon(limits::read(&config_file));
     // S4: once the devices are up the box READS them, stops a move of its own that was left running, and says what has to move. Moves nothing.
     opts.skyview_dirs = skyview::default_dirs(&state_dir);
     opts.colour_dirs = skyview::colour_dirs(&state_dir);

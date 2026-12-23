@@ -242,6 +242,9 @@ pub async fn chain(st: AppState, run_id: String, limits: Limits) -> Result<(), R
         f.target_alt_deg = tg.sampler(site, now).altitude(now);
     }
     f.target_min_alt_deg = st.opts.plans.get(started.and_then(|e| e.text("plan_id")).unwrap_or("")).and_then(|p| p.form.targets.iter().find(|x| x.id == t.id).and_then(|x| x.constraints.min_alt_deg)).unwrap_or(0.0);
+    if let Some(floor) = site.and_then(|site| st.opts.night.horizon().alt_at(tg.alt_az(site, now).1)) {
+        f.target_min_alt_deg = f.target_min_alt_deg.max(floor);
+    }
     f.slew_deg = m.pointing.as_ref().map(|p| skyctl_sky::separation::separation_deg(p.ra_hours, p.dec_deg, ra_h, dec)).unwrap_or(180.0);
     if let Err(r) = check(&f, &limits) {
         return refuse(r);

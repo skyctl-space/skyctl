@@ -204,7 +204,8 @@ pub async fn plan_check(State(st): State<AppState>, Path(id): Path<String>, Quer
     match site {
         None => note = Some("plan.check.sky_no_site"),
         Some(site) => {
-            let key = format!("plancheck|{}|{}|{}|{:.2},{:.2}|{solver_ready}|{focal:?}|{}|{}", d.id, d.rev, night.as_deref().unwrap_or("tonight"), site.lat_deg, site.lon_east_deg, (now / 60.0).floor(), st.opts.sky.pack_info());
+            let horizon = st.opts.night.horizon();
+            let key = format!("plancheck|{}|{}|{}|{:.2},{:.2}|{solver_ready}|{focal:?}|{}|{}|{}", d.id, d.rev, night.as_deref().unwrap_or("tonight"), site.lat_deg, site.lon_east_deg, (now / 60.0).floor(), st.opts.sky.pack_info(), horizon.key());
             let form = d.form.clone();
             let night2 = night.clone();
             let r = st
@@ -212,7 +213,7 @@ pub async fn plan_check(State(st): State<AppState>, Path(id): Path<String>, Quer
                 .sky
                 .run(key, std::time::Duration::from_secs(30), rec, move |_| {
                     let z = chrono::Local;
-                    let (n, dry) = crate::plannight::judge(&form, site, night2.as_deref(), now, &z, solver_ready, focal);
+                    let (n, dry) = crate::plannight::judge(&form, site, night2.as_deref(), now, &z, solver_ready, focal, &horizon);
                     let mut v = crate::plannight::to_json(&dry, &z);
                     v["issues"] = serde_json::to_value(&dry.issues).unwrap_or(Value::Null);
                     v["night"] = json!(crate::plannight::date_text(n.evening));

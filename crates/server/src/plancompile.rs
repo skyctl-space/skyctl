@@ -88,6 +88,15 @@ fn target_node(t: &Target, flip_after_min: f64, on_error: &str, rules: &crate::p
             "triggers": triggers,
         }),
     );
+    // the newer limits are written only when set: a plan without them compiles to the tree it always did
+    if let Some(c) = n.fields.get_mut("constraints").and_then(Value::as_object_mut) {
+        let k = &t.constraints;
+        for (name, v) in [("max_alt_deg", k.max_alt_deg.map(|v| json!(v))), ("moon_max_illumination_pct", k.moon_max_illumination_pct.map(|v| json!(v))), ("moon_down_only", k.moon_down_only.filter(|v| *v).map(|v| json!(v)))] {
+            if let Some(v) = v {
+                c.insert(name.into(), v);
+            }
+        }
+    }
     // only a policy that is not the default is written: a plan that says nothing compiles to the tree it always did
     if on_error != "skip_to_end" {
         n.fields.insert("on_error".into(), json!({ "then": on_error }));

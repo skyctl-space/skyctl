@@ -58,7 +58,7 @@ export function ObjectBody({ c }: { c: PanelCtx }) {
   const info = x ? checkTarget(check, x.id) : null
   const limit = (x?.constraints?.min_alt_deg as number | undefined) ?? v?.limit_deg ?? 30
   const field = fieldRect(c.status)
-  const above = spansAbove(v?.curve, limit)
+  const above = spansAbove(v?.curve, limit, x?.constraints?.max_alt_deg as number | undefined)
   const up = longest(above)
   const n = night.kind === 'night' ? night.night : null
   const dark = n ? n.dark.map((d) => ({ a: d.start.t, b: d.end.t })) : []

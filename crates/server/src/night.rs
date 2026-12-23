@@ -247,6 +247,10 @@ pub struct Night {
     pub(crate) unguided_since: Mutex<Option<f64>>,
     /// The star count of every frame of the run's step folders, measured in the background (`star_watch`), for `status.plan_run.no_stars`.
     pub(crate) stars: std::sync::Arc<Mutex<StarWatch>>,
+    /// The box's custom horizon (`limits.rs`): loaded at the start and replaced by `PUT /api/horizon`.
+    horizon: Mutex<std::sync::Arc<crate::limits::Horizon>>,
+    /// The running target's star-size alert: (rise in percent, frames in a row). None: off.
+    pub(crate) hfr_rule: Mutex<Option<(f64, u32)>>,
     /// What the run remembers between frames (`runtriggers.rs`), and whether the guider runs because the run started it.
     pub(crate) memory: Mutex<crate::runtriggers::Memory>,
     pub(crate) guided_by_run: AtomicBool,
@@ -264,13 +268,14 @@ pub struct Night {
 pub(crate) struct StarWatch {
     run_id: String,
     /// Frame file -> (modified time in seconds, target, stars). A file that cannot be read yet is tried again at the next look.
-    measured: std::collections::BTreeMap<std::path::PathBuf, (u64, String, u32)>,
+    measured: std::collections::BTreeMap<std::path::PathBuf, (u64, String, u32, Option<f64>)>,
     /// Frames a hold has answered for.
     forgiven: std::collections::BTreeSet<std::path::PathBuf>,
     last_look: Option<std::time::Instant>,
     busy: bool,
     /// The alert is up: the journal says so once when it rises and once when it clears.
     up: bool,
+    hfr_up: bool,
 }
 
 /// How often the step folders are looked at, and the frames measured by one look (a star measure of a big frame takes a second or two).
@@ -289,19 +294,19 @@ fn frame_files(dir: &std::path::Path) -> Vec<(std::path::PathBuf, u64)> {
 }
 
 /// The oldest frames of the step folders not measured yet, measured (up to [`STAR_PER_LOOK`]).
-type Measured = Vec<(std::path::PathBuf, (u64, String, u32))>;
+type Measured = Vec<(std::path::PathBuf, (u64, String, u32, Option<f64>))>;
 fn look(folders: &[(String, std::path::PathBuf)], known: &std::collections::BTreeSet<std::path::PathBuf>) -> Measured {
     let mut todo: Vec<(u64, std::path::PathBuf, String)> = folders.iter().flat_map(|(step, dir)| frame_files(dir).into_iter().map(move |(p, m)| (m, p, step.clone()))).filter(|f| !known.contains(&f.1)).collect();
     todo.sort();
     todo.into_iter().take(STAR_PER_LOOK).filter_map(|(m, p, step)| {
         let r = crate::imagehistory::measure_file(&p, "", "", "").ok()?;
-        Some((p, (m, step, r.stars)))
+        Some((p, (m, step, r.stars, r.hfr_px)))
     }).collect()
 }
 
 /// The run's frames as `(step, stars)` in the order they were taken, and a look at the folders when one is due.
-fn star_watch(n: &Night, run_id: Option<&str>) -> Option<crate::runsignals::RunNoStars> {
-    let run_id = run_id?;
+fn star_watch(n: &Night, run_id: Option<&str>) -> (Option<crate::runsignals::RunNoStars>, Option<crate::runsignals::RunHfrRise>) {
+    let Some(run_id) = run_id else { return (None, None) };
     let folders = n.log.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|l| l.step_folders()).unwrap_or_default();
     let mut w = n.stars.lock().unwrap_or_else(|e| e.into_inner());
     if w.run_id != run_id { *w = StarWatch { run_id: run_id.to_string(), ..Default::default() } }
@@ -317,13 +322,24 @@ fn star_watch(n: &Night, run_id: Option<&str>) -> Option<crate::runsignals::RunN
             w.busy = false;
         });
     }
-    let mut all: Vec<(&u64, &std::path::PathBuf, &String, &u32)> = w.measured.iter().filter(|(p, _)| !w.forgiven.contains(*p)).map(|(p, (m, t, s))| (m, p, t, s)).collect();
-    all.sort();
-    let counts: Vec<(String, u32)> = all.into_iter().map(|(_, _, t, s)| (t.clone(), *s)).collect();
-    crate::runsignals::no_stars(&counts)
+    let mut all: Vec<(&u64, &std::path::PathBuf, &(u64, String, u32, Option<f64>))> = w.measured.iter().filter(|(p, _)| !w.forgiven.contains(*p)).map(|(p, v)| (&v.0, p, v)).collect();
+    all.sort_by_key(|v| (v.0, v.1));
+    let counts: Vec<(String, u32)> = all.iter().map(|v| (v.2 .1.clone(), v.2 .2)).collect();
+    let rule = *n.hfr_rule.lock().unwrap_or_else(|e| e.into_inner());
+    let rise = rule.and_then(|(pct, frames)| {
+        let sizes: Vec<(String, u32, Option<f64>)> = all.iter().map(|v| (v.2 .1.clone(), v.2 .2, v.2 .3)).collect();
+        crate::runsignals::hfr_rise(&sizes, pct, frames)
+    });
+    (crate::runsignals::no_stars(&counts), rise)
 }
 
 impl Night {
+    pub fn horizon(&self) -> std::sync::Arc<crate::limits::Horizon> {
+        self.horizon.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+    pub fn set_horizon(&self, h: crate::limits::Horizon) {
+        *self.horizon.lock().unwrap_or_else(|e| e.into_inner()) = std::sync::Arc::new(h);
+    }
     pub fn set_runs(&self, state_dir: std::path::PathBuf, data_dir: std::path::PathBuf) {
         *self.runs.lock().unwrap_or_else(|e| e.into_inner()) = Some(crate::nightrun::RunsDirs { state_dir, data_dir });
     }
@@ -361,7 +377,7 @@ pub(crate) fn forgive_no_stars(n: &Night, earlier: u32) {
 /// The stars lost in the step being taken now, when they are (and nothing else asks for the run's frames to be judged).
 fn stars_lost(n: &Night, node: &str) -> Option<u32> {
     let run_id = n.log.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|l| l.run_id.clone());
-    let a = star_watch(n, run_id.as_deref())?;
+    let a = star_watch(n, run_id.as_deref()).0?;
     let w = n.stars.lock().unwrap_or_else(|e| e.into_inner());
     let last = w.measured.iter().filter(|(p, _)| !w.forgiven.contains(*p)).max_by_key(|(p, v)| (v.0, (*p).clone()))?;
     (last.1 .1 == node).then_some(a.earlier_stars)
@@ -405,9 +421,18 @@ pub fn stamp(s: &mut crate::status::Status, n: &Night) {
         };
         let sig = crate::runsignals::signals(&i, &mut n.unguided_since.lock().unwrap_or_else(|e| e.into_inner()));
         (e.unsafe_, e.unguided, e.paused_until) = (sig.unsafe_, sig.unguided, sig.paused_until);
-        e.no_stars = if ended { None } else { star_watch(n, e.run_id.as_deref()) };
+        (e.no_stars, e.hfr_rise) = if ended { (None, None) } else { star_watch(n, e.run_id.as_deref()) };
         let up = e.no_stars.is_some();
         let mut w = n.stars.lock().unwrap_or_else(|e| e.into_inner());
+        if w.hfr_up != e.hfr_rise.is_some() {
+            w.hfr_up = e.hfr_rise.is_some();
+            if let Some(l) = n.log.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+                match &e.hfr_rise {
+                    Some(a) => l.note("hfr_rise", serde_json::json!({"hfr_px": a.hfr_px, "best_px": a.best_px, "rise_pct": a.rise_pct, "frames": a.frames})),
+                    None => l.note("hfr_normal", serde_json::json!({})),
+                }
+            }
+        }
         if w.up != up {
             w.up = up;
             // the run's journal says it once when it rises and once when it clears (an observation: nothing in it moves a device)
@@ -433,6 +458,10 @@ pub(crate) fn say(key: &str, params: &[(&str, String)]) -> (String, Option<Strin
 #[derive(Debug, PartialEq)]
 pub enum EndWhy {
     Moon { sep_deg: f64 },
+    MoonBright { pct: f64, max_pct: f64 },
+    MoonUp,
+    High { alt_deg: f64, max_deg: f64 },
+    Horizon { alt_deg: f64, az_deg: f64 },
     Dawn { sun_deg: f64 },
     Low { alt_deg: f64 },
     Time,
@@ -752,7 +781,7 @@ async fn take_inner(engine: &Handle, night: &Night, req: &PlanRequest, flat: &Fl
         }
         let st = engine.status_now();
         let (sun, alt) = sky_now(&st);
-        if let Some(why) = must_end(req, sun, alt, unix_now()).or_else(|| crate::runtriggers::moon_end(req, &st)) {
+        if let Some(why) = must_end(req, sun, alt, unix_now()).or_else(|| crate::runtriggers::limits_end(night, req, &st)) {
             let _ = engine.call(Command::CaptureStop).await;
             wait_idle(engine).await;
             return Took::Ended(why, done_here);
@@ -1059,7 +1088,7 @@ pub(crate) async fn run_plan(engine: Handle, night: Arc<Night>, req: PlanRequest
             continue;
         }
         let (sun, alt) = sky_now(&engine.status_now());
-        if let Some(why) = must_end(&req, sun, alt, unix_now()).or_else(|| crate::runtriggers::moon_end(&req, &engine.status_now())) { return early(&engine, &night, &req, before, why).await; }
+        if let Some(why) = must_end(&req, sun, alt, unix_now()).or_else(|| crate::runtriggers::limits_end(&night, &req, &engine.status_now())) { return early(&engine, &night, &req, before, why).await; }
         let round = (i / flat.per_round) as u32 + 1;
         night.set(|p| {
             p.step = i as u32 + 1;
@@ -1297,6 +1326,10 @@ async fn early(engine: &Handle, night: &Night, req: &PlanRequest, frames: u32, w
         EndWhy::Low { alt_deg } => say("night.plan_low", &[("alt", format!("{alt_deg:.1}"))]),
         EndWhy::Time => say("night.plan_time", &[]),
         EndWhy::Moon { sep_deg } => say("night.plan_moon", &[("sep", format!("{sep_deg:.0}"))]),
+        EndWhy::MoonBright { pct, max_pct } => say("night.plan_moon_bright", &[("pct", format!("{pct:.0}")), ("max", format!("{max_pct:.0}"))]),
+        EndWhy::MoonUp => say("night.plan_moon_up", &[]),
+        EndWhy::High { alt_deg, max_deg } => say("night.plan_high", &[("alt", format!("{alt_deg:.1}")), ("max", format!("{max_deg:.0}"))]),
+        EndWhy::Horizon { alt_deg, az_deg } => say("night.plan_horizon", &[("alt", format!("{alt_deg:.1}")), ("az", format!("{az_deg:.0}"))]),
     };
     end(night, "ended", frames, m);
     after(engine, night, req).await;
@@ -2253,13 +2286,13 @@ mod tests {
         let blank: Vec<f32> = vec![500.0; w * h];
         let mut known = std::collections::BTreeSet::new();
         let mut measured = std::collections::BTreeMap::new();
-        let put = |known: &mut std::collections::BTreeSet<std::path::PathBuf>, measured: &mut std::collections::BTreeMap<std::path::PathBuf, (u64, String, u32)>, i: usize, px: &[f32]| {
+        let put = |known: &mut std::collections::BTreeSet<std::path::PathBuf>, measured: &mut std::collections::BTreeMap<std::path::PathBuf, (u64, String, u32, Option<f64>)>, i: usize, px: &[f32]| {
             skyctl_stack::fits::write(&d.join(format!("f{i:02}.fits")), w, h, px, false, &[]).unwrap();
             let f = [("t1.b0.expose".to_string(), d.clone())];
             for (p, v) in look(&f, &known) { known.insert(p.clone()); measured.insert(p, v); }
         };
         // the seconds of modification are equal in a test: the names order them
-        let counts = |m: &std::collections::BTreeMap<std::path::PathBuf, (u64, String, u32)>| m.iter().map(|(_, v)| (v.1.clone(), v.2)).collect::<Vec<_>>();
+        let counts = |m: &std::collections::BTreeMap<std::path::PathBuf, (u64, String, u32, Option<f64>)>| m.iter().map(|(_, v)| (v.1.clone(), v.2)).collect::<Vec<_>>();
         for i in 0..4 { put(&mut known, &mut measured, i, &rich); }
         assert!(crate::runsignals::no_stars(&counts(&measured)).is_none());
         for i in 4..9 { put(&mut known, &mut measured, i, &blank); }

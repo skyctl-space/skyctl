@@ -84,6 +84,78 @@ pub fn no_stars(frames: &[(String, u32)]) -> Option<RunNoStars> {
     Some(RunNoStars { frames: streak as u32, earlier_stars: yardstick, message, message_key: "night.no_stars_run".into(), message_params })
 }
 
+/// The stars grew over the step's own best frames, several frames in a row: the focus may have drifted. The run goes on; the person decides.
+#[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+pub struct RunHfrRise {
+    /// Judged frames in a row over the threshold.
+    pub frames: u32,
+    /// The half-flux radius of the newest of them and of the step's best frames, pixels.
+    pub hfr_px: f64,
+    pub best_px: f64,
+    /// How far over the best it is, percent.
+    pub rise_pct: u32,
+    pub message: String,
+    pub message_key: String,
+    pub message_params: BTreeMap<String, String>,
+}
+
+/// The defaults of the star-size alert: conservative, to be tuned on a real night.
+pub const HFR_RISE_PCT: f64 = 40.0;
+pub const HFR_RISE_FRAMES: u32 = 5;
+/// Judged frames of the step before it has a "best" to compare with, and how many of the smallest make it.
+const HFR_BASELINE_MIN: usize = 3;
+const HFR_BEST_OF: usize = 5;
+/// A frame with fewer stars than this says nothing about their size.
+const HFR_MIN_STARS: u32 = 5;
+/// Frames in a row back under the threshold that clear a raised alert (one good frame must not make it flap).
+const HFR_CLEAR_FRAMES: u32 = 2;
+
+/// `frames` are `(step, stars, half-flux radius)` in the order taken. Judged over the trailing frames of the last target (a step is
+/// `target.block.expose`); each frame against the best of its own step. A frame with no stars, few stars or under half the stars the step shows (cloud)
+/// is not judged: it breaks a streak that is building and leaves a raised alert as it is.
+pub fn hfr_rise(frames: &[(String, u32, Option<f64>)], rise_pct: f64, need: u32) -> Option<RunHfrRise> {
+    let target = |s: &str| s.split('.').next().unwrap_or("").to_string();
+    let last = target(&frames.last()?.0);
+    let from = frames.iter().rposition(|f| target(&f.0) != last).map_or(0, |i| i + 1);
+    // per step: (the sizes of the judged frames, smallest first; the star counts)
+    let mut steps: BTreeMap<&str, (Vec<f64>, Vec<u32>)> = BTreeMap::new();
+    let (mut high, mut low, mut raised) = (0u32, 0u32, None::<(f64, f64, u32)>);
+    for (step, stars, hfr) in &frames[from..] {
+        let (sizes, counts) = steps.entry(step.as_str()).or_default();
+        let mut rich = counts.clone();
+        rich.sort_unstable_by(|a, b| b.cmp(a));
+        rich.truncate(NO_STARS_TOP);
+        let usual = rich.get(rich.len() / 2).copied().unwrap_or(0);
+        let Some(h) = hfr.filter(|h| h.is_finite() && *h > 0.0 && *stars >= HFR_MIN_STARS && u64::from(*stars) * 2 >= u64::from(usual)) else {
+            high = 0;
+            continue;
+        };
+        if sizes.len() >= HFR_BASELINE_MIN {
+            let k = sizes.len().min(HFR_BEST_OF);
+            let best = (sizes[(k - 1) / 2] + sizes[k / 2]) / 2.0;
+            if h > best * (1.0 + rise_pct / 100.0) {
+                (high, low) = (high + 1, 0);
+                if high >= need || raised.is_some() {
+                    raised = Some((h, best, raised.map_or(high, |r| r.2 + 1)));
+                }
+            } else {
+                (high, low) = (0, low + 1);
+                if low >= HFR_CLEAR_FRAMES {
+                    raised = None;
+                }
+            }
+        }
+        sizes.insert(sizes.partition_point(|x| *x < h), h);
+        counts.push(*stars);
+    }
+    let (hfr_px, best_px, n) = raised?;
+    let over = ((hfr_px / best_px - 1.0) * 100.0).round().max(0.0) as u32;
+    let params = [("frames", n.to_string()), ("hfr", format!("{hfr_px:.1}")), ("best", format!("{best_px:.1}")), ("pct", over.to_string())];
+    let message = crate::msg::keyed("night.hfr_rise_run", &params);
+    let message_params = params.iter().map(|(k, v)| (k.to_string(), v.clone())).collect();
+    Some(RunHfrRise { frames: n, hfr_px, best_px, rise_pct: over, message, message_key: "night.hfr_rise_run".into(), message_params })
+}
+
 /// What the status holds, read by [`signals`].
 pub struct Inputs<'a> {
     pub run_state: &'a str,
@@ -267,6 +339,47 @@ mod tests {
         let mut f = run("a", &[50, 50, 50, 50]);
         f.extend(run("b", &[0, 0, 0, 0, 0]));
         assert!(no_stars(&f).is_none(), "another target has its own yardstick, and it has none yet");
+    }
+
+    fn sizes(step: &str, hfr: &[f64]) -> Vec<(String, u32, Option<f64>)> { hfr.iter().map(|h| (step.to_string(), 40, Some(*h))).collect() }
+
+    #[test]
+    fn stars_that_grow_for_several_frames_are_said_and_one_frame_is_not() {
+        let mut f = sizes("t.a.expose", &[2.0, 2.1, 2.0, 3.5, 2.0, 3.5, 3.5, 3.5, 3.5]);
+        assert!(hfr_rise(&f, 40.0, 5).is_none(), "four in a row are not five");
+        f.extend(sizes("t.a.expose", &[3.0]));
+        let a = hfr_rise(&f, 40.0, 5).expect("five in a row");
+        assert_eq!((a.frames, a.best_px, a.hfr_px, a.rise_pct), (5, 2.0, 3.0, 50));
+        f.extend(sizes("t.a.expose", &[2.0]));
+        assert!(hfr_rise(&f, 40.0, 5).is_some(), "one good frame does not clear it");
+        f.extend(sizes("t.a.expose", &[2.0]));
+        assert!(hfr_rise(&f, 40.0, 5).is_none());
+        assert!(hfr_rise(&sizes("t.a.expose", &[2.0, 2.0, 2.0, 2.7, 2.7, 2.7, 2.7, 2.7]), 40.0, 5).is_none(), "35 % is under the threshold");
+    }
+
+    #[test]
+    fn cloud_and_no_stars_say_nothing() {
+        let mut f = sizes("t.a.expose", &[2.0, 2.0, 2.0, 2.0]);
+        for _ in 0..10 {
+            f.push(("t.a.expose".into(), 8, Some(6.0)));
+            f.push(("t.a.expose".into(), 0, None));
+        }
+        assert!(hfr_rise(&f, 40.0, 3).is_none());
+        // a field too sparse to measure
+        let few: Vec<_> = [2.0, 2.0, 2.0, 4.0, 4.0, 4.0, 4.0, 4.0].iter().map(|h| ("t.a.expose".to_string(), 3, Some(*h))).collect();
+        assert!(hfr_rise(&few, 40.0, 3).is_none());
+    }
+
+    #[test]
+    fn each_step_is_compared_with_its_own_best_and_a_new_target_starts_again() {
+        let mut f = sizes("t.l.expose", &[2.0, 2.0, 2.0]);
+        f.extend(sizes("t.ha.expose", &[4.0, 4.0, 4.0, 4.1, 4.0, 4.1]));
+        assert!(hfr_rise(&f, 40.0, 5).is_none(), "a filter with larger stars is not a rise");
+        f.extend(sizes("t.l.expose", &[3.2, 3.2, 3.2]));
+        f.extend(sizes("t.ha.expose", &[6.0, 6.0]));
+        assert_eq!(hfr_rise(&f, 40.0, 5).map(|a| a.frames), Some(5));
+        f.extend(sizes("u.l.expose", &[5.0]));
+        assert!(hfr_rise(&f, 40.0, 5).is_none());
     }
 
     #[test]

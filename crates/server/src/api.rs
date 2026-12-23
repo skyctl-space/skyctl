@@ -223,6 +223,7 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/mount/goto", post(crate::gotoapi::goto))
         .route("/api/mount/flip", post(mount_flip))
         .route("/api/site", put(site_put))
+        .route("/api/horizon", get(crate::limits::get).put(crate::limits::put))
         .route("/api/box/time", get(crate::boxtime::get_time))
         .route("/api/box/timezone", put(crate::boxtime::put_timezone))
         .route("/api/box/clock", put(crate::boxtime::put_clock))

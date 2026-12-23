@@ -33,8 +33,9 @@
 use crate::plandoc::{issue, parse_hhmm, shown, CheckIssue, Form, Target as PlanTarget};
 use serde_json::{json, Map, Value};
 use skyctl_sky::events::rise_transit_set;
+use crate::limits::{Closed, Horizon, Rules};
 use skyctl_sky::horizon::Site;
-use skyctl_sky::separation::{moon_separation_deg, sun_separation_deg};
+use skyctl_sky::separation::sun_separation_deg;
 use skyctl_sky::target::Target;
 use skyctl_sky::time::{civil_from_unix, local_noon, unix_from_civil};
 use skyctl_sky::twilight::{object_windows, sun_altitude, sun_dark_intervals, Interval};
@@ -183,10 +184,10 @@ pub fn night_of(site: Site, night: Option<&str>, now: f64, z: &dyn Zone) -> Nigh
 /// short (a target that "never rises" because it has already set, no dark, under an hour left, or no target that gets a frame), the COMING night is judged
 /// instead, when it does no worse. A night in progress that the plan can still use stays the one judged.
 #[allow(clippy::too_many_arguments)]
-pub fn judge(form: &Form, site: Site, named: Option<&str>, now: f64, z: &dyn Zone, solver_ready: bool, focal_mm: Option<f64>) -> (Night, Dry) {
+pub fn judge(form: &Form, site: Site, named: Option<&str>, now: f64, z: &dyn Zone, solver_ready: bool, focal_mm: Option<f64>, horizon: &Horizon) -> (Night, Dry) {
     let run = |n: Night| {
         let run_start = if n.t0 <= now && now < n.t1() { now } else { skyctl_sky::twilight::sun_limit(site, n.t0, skyctl_sky::twilight::SUNRISE_DEG).down.unwrap_or(n.t0) };
-        let dry = dry_run(&Facts { form, site, night: n, run_start, zone: z, solver_ready, focal_mm });
+        let dry = dry_run(&Facts { form, site, night: n, run_start, zone: z, solver_ready, focal_mm, horizon });
         (n, dry)
     };
     let night = night_of(site, named, now, z);
@@ -195,7 +196,7 @@ pub fn judge(form: &Form, site: Site, named: Option<&str>, now: f64, z: &dyn Zon
     if named.is_some() || now - night.t0 < 43200.0 || now >= night.t1() {
         return (night, dry);
     }
-    let lost = |d: &Dry| d.issues.iter().filter(|i| i.blocking && (i.key == "plan.check.never_up" || i.key == "plan.check.no_dark")).count();
+    let lost = |d: &Dry| d.issues.iter().filter(|i| i.blocking && (i.key == "plan.check.never_up" || i.key == "plan.check.never_clear" || i.key == "plan.check.no_dark")).count();
     let takes = |d: &Dry| d.targets.iter().any(|t| t.frames_done > 0);
     let enabled = form.targets.iter().any(|t| t.enabled);
     let nearly_over = dry.dark.is_none_or(|(from, to)| to - from < 3600.0);
@@ -221,6 +222,8 @@ pub struct Facts<'a> {
     /// A plate solver is ready for the optics (a target that centres at its start needs one).
     pub solver_ready: bool,
     pub focal_mm: Option<f64>,
+    /// The box's custom horizon.
+    pub horizon: &'a Horizon,
 }
 
 /// One line of the model night: a moment, what happens and why, as a key with its parameters.
@@ -246,7 +249,7 @@ pub struct TargetRun {
     pub status: &'static str,
     pub start: Option<f64>,
     pub end: Option<f64>,
-    /// `done`, `next_start`, `dawn`, `clock`, `low`; for a skipped target `low`, `moon` or `window`.
+    /// `done`, `next_start`, `dawn`, `clock`, `low`, `high`, `horizon`, `moon`, `moon_bright`, `moon_up`; for a skipped target one of the last six or `window`.
     pub reason: Option<&'static str>,
     pub frames_done: u64,
     pub frames_total: u64,
@@ -389,7 +392,7 @@ struct Prev {
 pub fn dry_run(f: &Facts) -> Dry {
     // a plan with its own start time does nothing before it
     let at = f.form.start.at_local.as_deref().and_then(|h| on_night(f.zone, f.night.evening, h)).map(|(u, _)| u);
-    let f = &Facts { form: f.form, site: f.site, night: f.night, run_start: at.map_or(f.run_start, |a| a.max(f.run_start)), zone: f.zone, solver_ready: f.solver_ready, focal_mm: f.focal_mm };
+    let f = &Facts { form: f.form, site: f.site, night: f.night, run_start: at.map_or(f.run_start, |a| a.max(f.run_start)), zone: f.zone, solver_ready: f.solver_ready, focal_mm: f.focal_mm, horizon: f.horizon };
     let z = f.zone;
     let form = f.form;
     let site = f.site;
@@ -483,6 +486,10 @@ pub fn dry_run(f: &Facts) -> Dry {
         if up.is_empty() {
             d.issues.push(issue(true, Some(tid), "plan.check.never_up", &[("target", name.clone()), ("alt", fmt_num(min_alt)), ("date", date_text(f.night.evening))]));
         }
+        let rules = Rules { moon_min_sep_deg: t.constraints.moon_min_sep_deg, moon_max_illumination_pct: t.constraints.moon_max_illumination_pct, moon_down_only: t.constraints.moon_down_only == Some(true), max_alt_deg: t.constraints.max_alt_deg };
+        if !up.is_empty() && crate::limits::clear_windows(f.horizon, rules.max_alt_deg, tgt, site, up).is_empty() {
+            d.issues.push(issue(true, Some(tid), "plan.check.never_clear", &[("target", name.clone()), ("date", date_text(f.night.evening))]));
+        }
         if let Some((_, Moved::Gap)) = resolved[k] {
             d.issues.push(issue(false, Some(tid), "plan.check.time_moved", &[("target", name.clone()), ("time", t.start.at_local.clone().unwrap_or_default())]));
         }
@@ -523,30 +530,32 @@ pub fn dry_run(f: &Facts) -> Dry {
         }
 
         // ---- the first moment its constraints hold
-        let moon_min = t.constraints.moon_min_sep_deg;
-        let moon_cache = std::cell::Cell::new((i64::MIN, true));
-        let moon_ok = |x: f64| -> bool {
-            let Some(min) = moon_min else { return true };
+        let moon_cache = std::cell::Cell::new((i64::MIN, None::<Closed>));
+        let moon_why = |x: f64| -> Option<Closed> {
+            if rules.moon_min_sep_deg.is_none() && rules.moon_max_illumination_pct.is_none() && !rules.moon_down_only {
+                return None;
+            }
             let b = (x / MOON_BUCKET_S).floor() as i64;
             let (cb, cv) = moon_cache.get();
             if cb == b {
                 return cv;
             }
-            let v = moon_separation_deg(tgt, site, b as f64 * MOON_BUCKET_S) >= min;
+            let v = crate::limits::moon_closed(&rules, tgt, site, b as f64 * MOON_BUCKET_S);
             moon_cache.set((b, v));
             v
         };
+        let place_why = |x: f64| crate::limits::place_closed(&rules, f.horizon, tgt, site, x);
         let alt_ok = |x: f64| alt(x) >= min_alt;
-        let find = |from: f64| -> Result<f64, &'static str> {
+        let find = |from: f64| -> Result<f64, (&'static str, f64)> {
             if wend <= from {
-                return Err("window");
+                return Err(("window", from));
             }
             // a target starts only while the Sun is below the plan's start limit (its imaging may go on to the plan's end)
             let bound = wend.min(iv.end);
-            match first_ok(from, bound, alt_ok) {
-                None => Err("low"),
-                Some(ta) => first_ok(ta, bound, |x| alt_ok(x) && moon_ok(x)).ok_or("moon"),
-            }
+            let Some(ta) = first_ok(from, bound, alt_ok) else { return Err(("low", from)) };
+            let clear = |x: f64| alt_ok(x) && place_why(x).is_none();
+            let Some(tc) = first_ok(ta, bound, clear) else { return Err((place_why(ta).map_or("low", |c| c.word()), ta)) };
+            first_ok(tc, bound, |x| clear(x) && moon_why(x).is_none()).ok_or_else(|| (moon_why(tc).map_or("moon", |c| c.word()), tc))
         };
         // the flip point of this target around its start: the first transit that is not yet a flip behind
         let after_s = form.flip.after_min * 60.0;
@@ -559,18 +568,37 @@ pub fn dry_run(f: &Facts) -> Dry {
                 }
             }
         }
+        // what is in the way of a start, as a warning of the check
+        let warn = |d: &mut Dry, c: Closed, at: f64| {
+            let (target, time) = (("target", name.clone()), ("time", hm(at)));
+            let tenth = |v: f64| fmt_num((v * 10.0).round() / 10.0);
+            let (key, params) = match c {
+                Closed::MoonNear { sep_deg } => ("plan.check.moon_near", vec![("sep", tenth(sep_deg)), target, time, ("min", fmt_num(rules.moon_min_sep_deg.unwrap_or(0.0)))]),
+                Closed::MoonBright { pct, max_pct } => ("plan.check.moon_bright", vec![("pct", fmt_num(pct.round())), ("max", fmt_num(max_pct)), target, time]),
+                Closed::MoonUp => ("plan.check.moon_up", vec![target, time]),
+                Closed::High { alt_deg, max_deg } => ("plan.check.too_high", vec![target, ("alt", tenth(alt_deg)), ("max", fmt_num(max_deg)), time]),
+                Closed::Horizon { alt_deg, .. } => ("plan.check.behind_horizon", vec![target, ("alt", tenth(alt_deg)), time]),
+            };
+            d.issues.push(issue(false, Some(tid), key, &params));
+        };
         let s = match s_try {
             Ok(s) => s,
-            Err(why) => {
-                if why == "moon" {
-                    if let Some(min) = moon_min {
-                        let sep = moon_separation_deg(tgt, site, cand);
-                        d.issues.push(issue(false, Some(tid), "plan.check.moon_near", &[("sep", fmt_num((sep * 10.0).round() / 10.0)), ("target", name.clone()), ("time", hm(cand)), ("min", fmt_num(min))]));
+            Err((why, at)) => {
+                if matches!(why, "moon" | "moon_bright" | "moon_up" | "high" | "horizon") {
+                    // (for the Moon's distance the check names the moment asked about, as it always did)
+                    let at = if why == "moon" { cand } else { at };
+                    let c = if why.starts_with("moon") { crate::limits::moon_closed(&rules, tgt, site, at) } else { place_why(at) };
+                    if let Some(c) = c {
+                        warn(&mut d, c, at);
                     }
                 }
                 let key = match why {
                     "low" => "plan.dry.skipped_low",
                     "moon" => "plan.dry.skipped_moon",
+                    "moon_bright" => "plan.dry.skipped_moon_bright",
+                    "moon_up" => "plan.dry.skipped_moon_up",
+                    "high" => "plan.dry.skipped_high",
+                    "horizon" => "plan.dry.skipped_horizon",
                     _ => "plan.dry.skipped_window",
                 };
                 line(&mut d, cand.min(plan_end), "skipped", Some(tid), key, &[("n", number.to_string()), ("target", name.clone()), ("alt", fmt_num(min_alt))], false);
@@ -584,9 +612,16 @@ pub fn dry_run(f: &Facts) -> Dry {
                 d.issues.push(issue(false, Some(tid), "plan.check.waits_for_rise", &[("target", name.clone()), ("time", hm(s)), ("alt", fmt_num(min_alt))]));
             }
         }
-        if moon_min.is_some() && !moon_ok(cand.max(not_before.unwrap_or(cand))) {
-            let sep = moon_separation_deg(tgt, site, cand);
-            d.issues.push(issue(false, Some(tid), "plan.check.moon_near", &[("sep", fmt_num((sep * 10.0).round() / 10.0)), ("target", name.clone()), ("time", hm(cand)), ("min", fmt_num(moon_min.unwrap_or(0.0)))]));
+        let asked = cand.max(not_before.unwrap_or(cand));
+        if moon_why(asked).is_some() {
+            if let Some(c) = crate::limits::moon_closed(&rules, tgt, site, cand) {
+                warn(&mut d, c, cand);
+            }
+        }
+        if alt_ok(asked) && asked < s {
+            if let Some(c) = place_why(asked) {
+                warn(&mut d, c, asked);
+            }
         }
 
         // ---- the Sun guard at its start
@@ -631,14 +666,14 @@ pub fn dry_run(f: &Facts) -> Dry {
                 reason = "low";
             }
         }
-        // a Moon that comes too close ends the target (as the run does)
-        if moon_min.is_some() {
-            if let Some(near) = first_ok(s, limit, |x| !moon_ok(x)) {
-                if near < limit {
-                    limit = near;
-                    reason = "moon";
-                }
-            }
+        // the horizon, the maximum altitude and the Moon end the target (as the run does)
+        if let Some(near) = first_ok(s, limit, |x| place_why(x).is_some()) {
+            limit = near;
+            reason = place_why(near).map_or("low", |c| c.word());
+        }
+        if let Some(near) = first_ok(s, limit, |x| moon_why(x).is_some()) {
+            limit = near;
+            reason = moon_why(near).map_or("moon", |c| c.word());
         }
         let img = take_frames(t, at, limit, flip_due);
         let all_done = img.frames >= total && t.end.when_done;
@@ -655,6 +690,10 @@ pub fn dry_run(f: &Facts) -> Dry {
             "clock" => "plan.dry.ends_clock",
             "low" => "plan.dry.ends_low",
             "moon" => "plan.dry.ends_moon",
+            "moon_bright" => "plan.dry.ends_moon_bright",
+            "moon_up" => "plan.dry.ends_moon_up",
+            "high" => "plan.dry.ends_high",
+            "horizon" => "plan.dry.ends_horizon",
             _ => "plan.dry.ends_dawn",
         };
         line(&mut d, end, "end", Some(tid), key, &[("n", number.to_string()), ("target", name.clone()), ("next", next_name), ("done", img.frames.to_string()), ("total", total.to_string()), ("frames", total.to_string())], img.flip_at.is_some() || t.autofocus.at_start);
@@ -665,6 +704,10 @@ pub fn dry_run(f: &Facts) -> Dry {
                 "clock" => "plan.check.short_window.clock",
                 "low" => "plan.check.short_window.low",
                 "moon" => "plan.check.short_window.moon",
+                "moon_bright" => "plan.check.short_window.moon_bright",
+                "moon_up" => "plan.check.short_window.moon_up",
+                "high" => "plan.check.short_window.high",
+                "horizon" => "plan.check.short_window.horizon",
                 _ => "plan.check.short_window.dawn",
             };
             d.issues.push(issue(false, Some(tid), rkey, &[("target", name.clone()), ("minutes", minutes((end - s).max(0.0))), ("frames", img.frames.to_string()), ("total", total.to_string())]));
@@ -772,12 +815,17 @@ mod tests {
     // a fictitious site and a fixed zone: nothing here is anybody's place
     const SITE: Site = Site { lat_deg: 47.0, lon_east_deg: 8.0 };
 
+    fn none() -> &'static Horizon {
+        static H: std::sync::OnceLock<Horizon> = std::sync::OnceLock::new();
+        H.get_or_init(Horizon::default)
+    }
+
     fn night_dec21() -> Night {
         night_of(SITE, Some("2026-12-21"), 0.0, &FixedZone(3600))
     }
 
     fn facts<'a>(form: &'a Form, z: &'a dyn Zone, run_start: f64) -> Facts<'a> {
-        Facts { form, site: SITE, night: night_of(SITE, Some("2026-12-21"), 0.0, z), run_start, zone: z, solver_ready: true, focal_mm: Some(1000.0) }
+        Facts { form, site: SITE, night: night_of(SITE, Some("2026-12-21"), 0.0, z), run_start, zone: z, solver_ready: true, focal_mm: Some(1000.0), horizon: none() }
     }
 
     /// A target at a given right ascension (hours) and declination: M-numbers of the test objects are not used for the sky.
@@ -887,7 +935,7 @@ mod tests {
         let mut f = Form::default();
         at(&mut f, 5.59, -5.4, 20); // M 42: up in the evening, set before the dawn of 2026-12-22
         let never = |d: &Dry| d.issues.iter().any(|i| i.key == "plan.check.never_up");
-        let ask = |day: i64, h: i64, named: Option<&str>| judge(&f, SITE, named, unix_from_civil(2026, 12, day, h, 0, 0.0) - 3600.0, &z, true, Some(1000.0));
+        let ask = |day: i64, h: i64, named: Option<&str>| judge(&f, SITE, named, unix_from_civil(2026, 12, day, h, 0, 0.0) - 3600.0, &z, true, Some(1000.0), &Horizon::default());
         // 06:00 local: still dark, M 42 is down. The coming night is judged, and it rises in it
         let (n, d) = ask(22, 6, None);
         assert_eq!(n.evening, (2026, 12, 22), "{:?}", d.issues);
@@ -1076,5 +1124,61 @@ mod tests {
         f.targets[0].enabled = false;
         let d = run(&f);
         assert_eq!(d.targets.iter().map(|t| (t.number, t.status)).collect::<Vec<_>>(), vec![(1, "off"), (2, "imaged")]);
+    }
+
+    #[test]
+    fn the_moon_the_maximum_altitude_and_the_horizon_hold_and_end_targets_in_the_dry_run() {
+        // 21 December 2026: the Moon is nearly full and up for most of the night
+        let z = FixedZone(3600);
+        let start = night_dec21().t0 + 6.0 * 3600.0;
+        let mut base = Form::default();
+        base.defaults.blocks = vec![Block { count: 500, exposure_s: 120.0, ..Block::default() }];
+        at(&mut base, 6.0, 30.0, 1);
+        base.targets[0].start = TargetStart { rule: "asap".into(), ..Default::default() };
+        base.targets[0].constraints = Default::default();
+        base.targets[0].constraints.min_alt_deg = Some(10.0);
+        base.targets[0].end.at_local = None;
+        base.targets[0].end.below_alt_deg = None;
+        base.start.at_local = None;
+        base.end.at_local = None;
+        let run = |f: &Form, h: &Horizon| dry_run(&Facts { horizon: h, ..facts(f, &z, start) });
+        let none_h = Horizon::default();
+        let plain = run(&base, &none_h);
+        let plain_start = plain.targets[0].start.expect("imaged with no limits");
+        let has = |d: &Dry, k: &str| d.issues.iter().any(|i| i.key == k);
+
+        let mut f = base.clone();
+        f.targets[0].constraints.moon_max_illumination_pct = Some(100.0);
+        assert_eq!(run(&f, &none_h), plain, "a limit that never applies changes nothing");
+
+        f.targets[0].constraints.moon_max_illumination_pct = Some(10.0);
+        let d = run(&f, &none_h);
+        assert!(d.targets[0].frames_done < plain.targets[0].frames_done, "{:?}", d.targets);
+        assert!(has(&d, "plan.check.moon_bright") || has(&d, "plan.check.short_window.moon_bright"), "{:?}", d.issues);
+
+        let mut f = base.clone();
+        f.targets[0].constraints.moon_down_only = Some(true);
+        let d = run(&f, &none_h);
+        assert!(d.targets[0].frames_done < plain.targets[0].frames_done, "{:?}", d.targets);
+        assert!(has(&d, "plan.check.moon_up") || has(&d, "plan.check.short_window.moon_up"), "{:?}", d.issues);
+        if let Some(s) = d.targets[0].start {
+            assert!(!crate::limits::moon_up(SITE, s + 600.0), "it starts with the Moon down");
+        }
+
+        // high in the south around the middle of the night: a ceiling ends it, or delays it
+        let mut f = base.clone();
+        f.targets[0].constraints.max_alt_deg = Some(50.0);
+        let d = run(&f, &none_h);
+        assert_eq!(d.targets[0].reason, Some("high"), "{:?}", d.targets);
+        assert!(d.targets[0].frames_done < plain.targets[0].frames_done);
+
+        // a horizon of 30 degrees delays the start past the one with none; a wall all round blocks it
+        let h = |alt: f64| Horizon::new(vec![crate::limits::Point { az_deg: 0.0, alt_deg: alt }]).unwrap();
+        let d = run(&base, &h(30.0));
+        assert!(d.targets[0].start.unwrap() > plain_start, "{:?} {plain_start}", d.targets);
+        assert!(has(&d, "plan.check.behind_horizon"), "{:?}", d.issues);
+        let d = run(&base, &h(89.0));
+        assert_eq!((d.targets[0].status, d.targets[0].reason), ("skipped", Some("horizon")));
+        assert!(d.issues.iter().any(|i| i.blocking && i.key == "plan.check.never_clear"), "{:?}", d.issues);
     }
 }

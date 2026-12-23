@@ -513,6 +513,9 @@ pub fn conditions(s: &crate::status::Status) -> Vec<Cond> {
         if p.state == "holding" {
             v.push(Cond { key: format!("run_no_stars:{id}"), text_key: "alert.run_no_stars", params: vec![], after_s: 0.0 });
         }
+        if p.hfr_rise.is_some() && !matches!(p.state, "done" | "ended" | "stopped" | "failed") {
+            v.push(Cond { key: format!("run_hfr:{id}"), text_key: "alert.run_hfr", params: vec![], after_s: 0.0 });
+        }
         if p.state == "failed" {
             v.push(Cond { key: format!("run_failed:{id}"), text_key: "alert.run_failed", params: vec![], after_s: 0.0 });
         } else if !matches!(p.state, "done" | "ended" | "stopped") && s.mount.as_ref().is_some_and(|m| !m.link_up) {

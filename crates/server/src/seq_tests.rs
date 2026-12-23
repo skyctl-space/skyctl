@@ -487,3 +487,81 @@ async fn a_new_plan_made_by_todays_page_has_none_of_the_night_rules_on() {
     assert_eq!(s, StatusCode::CREATED, "{v}");
     assert!(v["form"].get("rules").is_none(), "{v}");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_maximum_altitude_and_the_custom_horizon_hold_targets_back_and_end_them() {
+    let _turn = crate::engine::real_time_turn().await;
+    let r = rig("seq-horizon").await;
+    // a maximum altitude the target never gets under: it is given up, the next one goes on
+    let mut f = plan_form(None);
+    f.targets[0].constraints.max_alt_deg = Some(0.0);
+    let id = start(&r, f, json!({})).await;
+    assert_eq!(finish(&r, 200).await["state"], "done");
+    let why = |id: &str| entries_of(&r, id).into_iter().filter(|e| e.0 == "target_skipped").map(|e| e.1.get("why").cloned()).collect::<Vec<_>>();
+    assert_eq!(why(&id), vec![Some(json!("high"))]);
+    // a horizon set while the run images ends the target; the next one does not clear it
+    let mut f = plan_form(None);
+    f.targets[0].blocks[0].count = 200;
+    f.targets[0].blocks[0].exposure_s = 1.0;
+    let id = start(&r, f, json!({})).await;
+    until_state(&r, &["imaging"], 120).await;
+    let wall = json!({ "points": [{ "az_deg": 0, "alt_deg": 89 }] });
+    let (s, v) = call(&r.app, "PUT", "/api/horizon", wall.clone()).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    let v = finish(&r, 300).await;
+    assert_eq!(v["state"], "done", "{v} {:?}", entries_of(&r, &id));
+    assert_eq!(why(&id), vec![Some(json!("horizon"))], "{:?}", entries_of(&r, &id));
+    assert!(count(&r, &id, "frame_accepted") < 200);
+    let (_, v) = call(&r.app, "GET", "/api/horizon", json!({})).await;
+    assert_eq!(v["points"], json!([{ "az_deg": 0.0, "alt_deg": 89.0 }]));
+    assert_eq!(crate::limits::read(r.st.storage.config_file()).points().len(), 1, "kept for the next start");
+    let (s, v) = call(&r.app, "PUT", "/api/horizon", json!({ "points": [{ "az_deg": 0, "alt_deg": 95 }] })).await;
+    assert_eq!((s, v["key"].as_str()), (StatusCode::BAD_REQUEST, Some("error.horizon.invalid")), "{v}");
+    let (s, v) = call(&r.app, "PUT", "/api/horizon", json!({ "points": [] })).await;
+    assert_eq!((s, v["points"].as_array().map(Vec::len)), (StatusCode::OK, Some(0)), "{v}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn stars_that_grow_during_a_run_are_said_and_clear_when_they_are_small_again() {
+    let _turn = crate::engine::real_time_turn().await;
+    let _focus = FOCUS_TURN.lock().await;
+    let r = rig("seq-hfr").await;
+    r.h.call(Command::SetManualExposure { enabled: true }).await.unwrap();
+    r.h.call(Command::SetControl { id: "sim_scene".into(), value: 4.0 }).await.unwrap();
+    let mut f = one_target();
+    f.rules.hfr_alert = true;
+    f.rules.hfr_rise_frames = Some(3);
+    f.targets[0].blocks[0].count = 60;
+    f.targets[0].blocks[0].exposure_s = 1.5;
+    let id = start(&r, f, json!({})).await;
+    until_state(&r, &["imaging"], 120).await;
+    until(&r.h, 200, "six frames", |s| s.capture.done >= 6).await;
+    let status = || {
+        let mut s = r.h.status_now();
+        crate::night::stamp(&mut s, &r.st.opts.night);
+        s
+    };
+    let rise = |s: &crate::status::Status| s.plan_run.as_ref().and_then(|p| p.hfr_rise.clone());
+    assert!(rise(&status()).is_none());
+    r.h.call(Command::SetControl { id: "sim_defocus".into(), value: 4.0 }).await.unwrap();
+    let t0 = Instant::now();
+    let a = loop {
+        if let Some(a) = rise(&status()) {
+            break a;
+        }
+        assert!(t0.elapsed().as_secs() < 200, "never said: {:?}", entries_of(&r, &id));
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    };
+    assert!(a.hfr_px > a.best_px * 1.4, "{a:?}");
+    assert!(crate::notify::conditions(&status()).iter().any(|c| c.text_key == "alert.run_hfr"), "the phone is told");
+    r.h.call(Command::SetControl { id: "sim_defocus".into(), value: 0.0 }).await.unwrap();
+    let t0 = Instant::now();
+    while rise(&status()).is_some() {
+        assert!(t0.elapsed().as_secs() < 200, "never cleared: {:?}", entries_of(&r, &id));
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    assert_eq!((count(&r, &id, "hfr_rise"), count(&r, &id, "hfr_normal")), (1, 1), "{:?}", entries_of(&r, &id));
+    let (s, v) = call(&r.app, "POST", "/api/night/plan/stop", json!({})).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    finish(&r, 200).await;
+}

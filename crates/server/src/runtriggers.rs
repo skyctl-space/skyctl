@@ -18,6 +18,11 @@ pub struct RunRules {
     pub guide: bool,
     /// Degrees; the target's position is `target`.
     pub moon_min_sep_deg: Option<f64>,
+    pub moon_max_illumination_pct: Option<f64>,
+    pub moon_down_only: bool,
+    pub max_alt_deg: Option<f64>,
+    /// The star-size alert: (rise in percent over the step's best frames, frames in a row). None: off.
+    pub hfr: Option<(f64, u32)>,
     /// The frame's centre from the object: every Go to of the run uses it (`night::PlanRequest::aim`).
     pub offset: crate::aim::Offset,
     /// Right ascension (hours) and declination (degrees) of the frame's centre (the object plus `offset`).
@@ -95,19 +100,31 @@ fn temp_now(st: &Status) -> Option<f64> {
 
 // ------------------------------------------------------------------ the Moon
 
-/// The Moon is closer to the target than the plan allows: the separation in degrees.
-pub fn moon_closed(rules: &RunRules, site: Option<skyctl_sky::horizon::Site>, unix: f64) -> Option<f64> {
-    let (min, (ra, dec), site) = (rules.moon_min_sep_deg?, rules.target?, site?);
-    let sep = skyctl_sky::separation::moon_separation_deg(skyctl_sky::target::Target::fixed(ra, dec), site, unix);
-    (sep < min).then_some(sep)
+/// The first of the target's limits that closes it at a moment (`limits.rs`): the maximum altitude, the horizon, the Moon.
+pub fn closed_now(rules: &RunRules, horizon: &crate::limits::Horizon, site: Option<skyctl_sky::horizon::Site>, unix: f64) -> Option<crate::limits::Closed> {
+    let ((ra, dec), site) = (rules.target?, site?);
+    crate::limits::closed(&rules.sky(), horizon, skyctl_sky::target::Target::fixed(ra, dec), site, unix)
+}
+
+impl RunRules {
+    pub fn sky(&self) -> crate::limits::Rules {
+        crate::limits::Rules { moon_min_sep_deg: self.moon_min_sep_deg, moon_max_illumination_pct: self.moon_max_illumination_pct, moon_down_only: self.moon_down_only, max_alt_deg: self.max_alt_deg }
+    }
 }
 
 pub fn site_of(st: &Status) -> Option<skyctl_sky::horizon::Site> {
     st.site.as_ref().filter(|x| x.latitude.is_finite() && x.longitude.is_finite()).map(|x| skyctl_sky::horizon::Site::new(x.latitude, x.longitude))
 }
 
-pub fn moon_end(req: &PlanRequest, st: &Status) -> Option<EndWhy> {
-    moon_closed(&req.run, site_of(st), unix_now()).map(|sep_deg| EndWhy::Moon { sep_deg })
+pub fn limits_end(night: &Night, req: &PlanRequest, st: &Status) -> Option<EndWhy> {
+    use crate::limits::Closed;
+    closed_now(&req.run, &night.horizon(), site_of(st), unix_now()).map(|c| match c {
+        Closed::MoonNear { sep_deg } => EndWhy::Moon { sep_deg },
+        Closed::MoonBright { pct, max_pct } => EndWhy::MoonBright { pct, max_pct },
+        Closed::MoonUp => EndWhy::MoonUp,
+        Closed::High { alt_deg, max_deg } => EndWhy::High { alt_deg, max_deg },
+        Closed::Horizon { alt_deg, az_deg } => EndWhy::Horizon { alt_deg, az_deg },
+    })
 }
 
 // ------------------------------------------------------------------ guiding
@@ -415,7 +432,7 @@ pub async fn hold_for_stars(engine: &Handle, night: &Night, st: Option<&AppState
         }
         let s = engine.status_now();
         let (sun, alt) = crate::night::sky_now(&s);
-        if let Some(why) = crate::night::must_end(req, sun, alt, unix_now()).or_else(|| moon_end(req, &s)) {
+        if let Some(why) = crate::night::must_end(req, sun, alt, unix_now()).or_else(|| limits_end(night, req, &s)) {
             break Cloud::Over(why);
         }
         if !off && req.flip_after_min.is_some_and(|l| crate::trackguard::past_the_limit(&s, l)) {

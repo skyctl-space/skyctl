@@ -78,6 +78,9 @@ pub struct ExecStatus {
     /// The last frames show no stars (`runsignals::no_stars`): said, never acted on; clears when the stars return.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub no_stars: Option<crate::runsignals::RunNoStars>,
+    /// The stars grew over the step's best frames (`runsignals::hfr_rise`, when the plan asks): said, never acted on.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub hfr_rise: Option<crate::runsignals::RunHfrRise>,
     /// The frames the journal holds per step and filter (the Night's per-filter progress: match `node` to the step's id).
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
     pub frames: Vec<crate::runsignals::StepFrames>,
@@ -173,6 +176,10 @@ fn request_of(form: &Form, plan_name: &str, t: &Target, end_at_unix: Option<f64>
     r.run = crate::runtriggers::RunRules {
         guide: rules.guiding,
         moon_min_sep_deg: t.constraints.moon_min_sep_deg,
+        moon_max_illumination_pct: t.constraints.moon_max_illumination_pct,
+        moon_down_only: t.constraints.moon_down_only == Some(true),
+        max_alt_deg: t.constraints.max_alt_deg,
+        hfr: rules.hfr_alert.then(|| (rules.hfr_rise_pct.unwrap_or(crate::runsignals::HFR_RISE_PCT), rules.hfr_rise_frames.unwrap_or(crate::runsignals::HFR_RISE_FRAMES))),
         offset: t.framing.offset(),
         target: has_target.then(|| t.framing.offset().apply(t.object.ra_deg / 15.0, t.object.dec_deg)),
         unguided_after_s: rules.unguided_after_min.filter(|_| matches!(unguided_then_of(form), "wait" | "skip_target")).map(|m| m * 60.0),
@@ -366,6 +373,7 @@ impl X {
             unguided: None,
             paused_until: None,
             no_stars: None,
+            hfr_rise: None,
             frames: vec![],
         });
         self.night.set(|p| (p.message, p.message_key, p.message_params) = (message, message_key, message_params));
@@ -557,21 +565,46 @@ impl X {
         if stop() {
             return Err(stopped());
         }
-        // the Moon: wait for it, or give the target up when it never moves far enough off before the target's end
-        if let (Some(min), Some(site), false) = (t.req.run.moon_min_sep_deg, self.site(), t.all_done()) {
+        // the Moon, the maximum altitude and the horizon: wait for them, or give the target up when they never open before the target's end
+        if let (Some(site), false) = (self.site(), t.all_done()) {
             let now = self.now();
             let rules = t.req.run.clone();
-            if crate::runtriggers::moon_closed(&rules, Some(site), now).is_some() {
+            let horizon = self.night.horizon();
+            if let Some(why) = crate::runtriggers::closed_now(&rules, &horizon, Some(site), now) {
                 let end = t.req.end_at_unix.unwrap_or(now + 16.0 * 3600.0);
                 let dawn = self.limits.end_when_sun_above_deg.unwrap_or(-12.0);
-                let opens = next_time(now + 300.0, end, |x| skyctl_sky::twilight::sun_altitude(site, x) <= dawn && crate::runtriggers::moon_closed(&rules, Some(site), x).is_none());
+                // with a limit beyond the Moon's distance, the wait also holds until the target is over its lowest altitude
+                let more = rules.moon_max_illumination_pct.is_some() || rules.moon_down_only || rules.max_alt_deg.is_some() || !horizon.is_empty();
+                let min_alt = t.req.end_when_below_deg.filter(|_| more);
+                let (ra, dec) = (t.ra_h, t.dec_deg);
+                let open = move |x: f64| {
+                    crate::runtriggers::closed_now(&rules, &horizon, Some(site), x).is_none() && min_alt.is_none_or(|m| skyctl_sky::target::Target::fixed(ra, dec).sampler(site, x).altitude(x) >= m)
+                };
+                let opens = next_time(now + 300.0, end, |x| skyctl_sky::twilight::sun_altitude(site, x) <= dawn && open(x));
+                let num = |v: f64| format!("{v:.0}");
+                let (name, moon_min) = (("target", t.name.clone()), ("min", num(t.req.run.moon_min_sep_deg.unwrap_or(0.0))));
+                let max_pct = ("max", num(t.req.run.moon_max_illumination_pct.unwrap_or(0.0)));
+                let max_alt = ("max", num(t.req.run.max_alt_deg.unwrap_or(0.0)));
                 if opens.is_none() {
-                    crate::nightrun::note(&self.night, "target_skipped", json!({"target": t.id, "why": "moon", "min_deg": min}));
-                    self.show("skipped", k, Some(t), None, say("run.target_skipped_moon", &[("target", t.name.clone()), ("min", format!("{min:.0}"))]));
+                    crate::nightrun::note(&self.night, "target_skipped", json!({"target": t.id, "why": why.word()}));
+                    let m = match why {
+                        crate::limits::Closed::MoonNear { .. } => say("run.target_skipped_moon", &[name, moon_min]),
+                        crate::limits::Closed::MoonBright { .. } => say("run.target_skipped_moon_bright", &[name, max_pct]),
+                        crate::limits::Closed::MoonUp => say("run.target_skipped_moon_up", &[name]),
+                        crate::limits::Closed::High { .. } => say("run.target_skipped_high", &[name, max_alt]),
+                        crate::limits::Closed::Horizon { .. } => say("run.target_skipped_horizon", &[name]),
+                    };
+                    self.show("skipped", k, Some(t), None, m);
                     return Ok(());
                 }
-                let m = say("run.waiting_moon", &[("target", t.name.clone()), ("min", format!("{min:.0}"))]);
-                self.wait(k, Some(t), "moon", opens, m, move |_, now| now >= end || crate::runtriggers::moon_closed(&rules, Some(site), now).is_none()).await?;
+                let (waiting_for, m) = match why {
+                    crate::limits::Closed::MoonNear { .. } => ("moon", say("run.waiting_moon", &[name, moon_min])),
+                    crate::limits::Closed::MoonBright { .. } => ("moon", say("run.waiting_moon_bright", &[name, max_pct])),
+                    crate::limits::Closed::MoonUp => ("moon", say("run.waiting_moon_down", &[name])),
+                    crate::limits::Closed::High { .. } => ("target_up", say("run.waiting_high", &[name, max_alt])),
+                    crate::limits::Closed::Horizon { .. } => ("target_up", say("run.waiting_horizon", &[name])),
+                };
+                self.wait(k, Some(t), waiting_for, opens, m, move |_, now| now >= end || open(now)).await?;
                 if stop() {
                     return Err(stopped());
                 }
@@ -677,6 +710,7 @@ impl X {
         if t.all_done() {
             return Ok(());
         }
+        *self.night.hfr_rule.lock().unwrap_or_else(|e| e.into_inner()) = t.req.run.hfr;
         self.show("imaging", k, Some(t), None, say("run.imaging", &[("target", t.name.clone())]));
         let flat = match crate::night::check(&t.req) {
             Ok(f) => f,
@@ -706,7 +740,7 @@ impl X {
             Some(("failed", m)) => Err(Over { phase: "failed", say: m, policy_wait: false }),
             // the target's own limit: its altitude or its end time moves the run on; dawn and the plan's end time end it
             Some(("ended", m)) => {
-                if matches!(m.1.as_deref(), Some("night.plan_low" | "night.plan_moon")) {
+                if matches!(m.1.as_deref(), Some("night.plan_low" | "night.plan_moon" | "night.plan_moon_bright" | "night.plan_moon_up" | "night.plan_high" | "night.plan_horizon")) {
                     return Ok(());
                 }
                 match self.over() {
@@ -938,6 +972,7 @@ pub async fn execute(st: AppState, plan: PlanDoc, run_id: Option<String>, target
     *night.camera_wait.lock().unwrap_or_else(|e| e.into_inner()) = None;
     *night.policy_wait.lock().unwrap_or_else(|e| e.into_inner()) = None;
     crate::runtriggers::reset(&night);
+    *night.hfr_rule.lock().unwrap_or_else(|e| e.into_inner()) = None;
     let watch = crate::mountwatch::spawn(st.engine.clone(), night.clone());
     let stall_watch = crate::stallwatch::spawn(st.engine.clone(), night.clone());
     let over = match x.opts.end_now {

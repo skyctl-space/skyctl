@@ -491,6 +491,20 @@
   "description": "Site: set. Body: `{\"latitude\",\"longitude\"}` degrees, east-positive longitude; saved in the settings file"
  },
  {
+  "method": "GET",
+  "path": "/api/horizon",
+  "tag": "read",
+  "summary": "The box's custom horizon (lowest altitude per azimuth).",
+  "description": "`{points: [{az_deg, alt_deg}], max_points}`; an empty list when none is set. Used by planning, the sky's visibility, a plan's check and a plan run."
+ },
+ {
+  "method": "PUT",
+  "path": "/api/horizon",
+  "tag": "settings",
+  "summary": "Sets or removes the custom horizon.",
+  "description": "Body `{points: [{az_deg, alt_deg}]}`: azimuth 0 to below 360 (north 0, east 90), altitude 0 to 89, at most 72 points, no azimuth twice; straight lines between neighbours, through north. An empty list removes it. 400 `error.horizon.invalid`. Saved in the settings file; a run in progress uses it at once. Moves nothing."
+ },
+ {
   "method": "PUT",
   "path": "/api/mount/auto-site-time",
   "tag": "settings",

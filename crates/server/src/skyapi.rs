@@ -50,6 +50,7 @@ pub const DEFAULT_SEARCH_LIMIT: usize = 20;
 const RETRY_PACK: Duration = Duration::from_secs(10);
 /// The points of the altitude curve in an answer.
 const CURVE_POINTS: usize = 25;
+const HORIZON_CURVE_POINTS: usize = 97;
 
 type Job = Box<dyn FnOnce() + Send + 'static>;
 
@@ -449,13 +450,17 @@ pub(crate) fn body_target(name: &str) -> Option<Target> {
 }
 
 /// The visibility block of a target for a site at a time.
-fn visibility_json(target: Target, site: Site, t: f64, limit: f64) -> Value {
-    let r = report(target, site, t, limit, CURVE_POINTS);
-    let dark_s: f64 = r.dark.iter().map(|i| i.seconds()).sum();
+fn visibility_json(target: Target, site: Site, t: f64, limit: f64, horizon: &crate::limits::Horizon) -> Value {
+    // with a horizon the curve is finer (the target's azimuth moves along it) and each point says the floor there
+    let r = report(target, site, t, limit, if horizon.is_empty() { CURVE_POINTS } else { HORIZON_CURVE_POINTS });
+    let dark = crate::limits::clear_windows(horizon, None, target, site, r.dark);
+    let dark_s: f64 = dark.iter().map(|i| i.seconds()).sum();
+    let sampler = target.sampler(site, t);
+    let floor = |t: f64| horizon.alt_at(sampler.alt_az(t).1);
     json!({
         "site": { "lat_deg": site.lat_deg, "lon_deg": site.lon_east_deg },
         "t": secs(t), "limit_deg": limit,
-        "now": { "alt_deg": r3(r.alt_deg), "az_deg": r3(r.az_deg), "above_limit": r.alt_deg >= limit },
+        "now": { "alt_deg": r3(r.alt_deg), "az_deg": r3(r.az_deg), "above_limit": r.alt_deg >= horizon.alt_at(r.az_deg).map_or(limit, |f| f.max(limit)) },
         "state": state_word(r.events.visibility),
         "rise": r.events.rise.map(secs), "transit": r.events.transit.map(secs), "set": r.events.set.map(secs),
         "transit_alt_deg": r.events.transit_altitude_deg.map(r3),
@@ -465,10 +470,13 @@ fn visibility_json(target: Target, site: Site, t: f64, limit: f64) -> Value {
             "sunset": r.sun.down.map(secs), "sunrise": r.sun.up.map(secs),
         },
         "astronomical_night": { "state": state_word(r.astronomical.visibility), "start": r.astronomical.down.map(secs), "end": r.astronomical.up.map(secs) },
-        "dark_windows": r.dark.iter().map(|i| json!({ "start": secs(i.start), "end": secs(i.end) })).collect::<Vec<_>>(),
+        "dark_windows": dark.iter().map(|i| json!({ "start": secs(i.start), "end": secs(i.end) })).collect::<Vec<_>>(),
         "dark_seconds": secs(dark_s),
         "moon": { "separation_deg": r3(r.moon_separation_deg) },
-        "curve": r.curve.iter().map(|(t, a)| json!([secs(*t), r3(*a)])).collect::<Vec<_>>(),
+        "curve": r.curve.iter().map(|(t, a)| match floor(*t) {
+            Some(f) => json!([secs(*t), r3(*a), r3(f)]),
+            None => json!([secs(*t), r3(*a)]),
+        }).collect::<Vec<_>>(),
     })
 }
 
@@ -568,7 +576,8 @@ pub async fn object(State(st): State<AppState>, Path(id): Path<String>, Query(q)
     let tt = t.unwrap_or(now);
     let site_key = site.map_or("-".to_string(), |s| format!("{:.2},{:.2}", s.lat_deg, s.lon_east_deg));
     let night = site.map_or(0, |s| night_index(s, tt));
-    let key = format!("one|{id}|{site_key}|{limit}|{}|{night}|u{}", t.map_or("now".to_string(), |t| format!("{}", (t / 60.0).floor())), if id.starts_with("user:") { sky.store.objects_rev() } else { 0 });
+    let horizon = st.opts.night.horizon();
+    let key = format!("one|{id}|{site_key}|{limit}|{}|{night}|u{}|{}", t.map_or("now".to_string(), |t| format!("{}", (t / 60.0).floor())), if id.starts_with("user:") { sky.store.objects_rev() } else { 0 }, horizon.key());
     let ttl = if t.is_some() { Duration::from_secs(u64::MAX / 4) } else { TTL_NOW };
     let rec = recording(&st);
     let r = sky
@@ -601,7 +610,7 @@ pub async fn object(State(st): State<AppState>, Path(id): Path<String>, Query(q)
             }
             match (target, site) {
                 (Some(target), Some(site)) => {
-                    out["visibility"] = visibility_json(target, site, tt, limit);
+                    out["visibility"] = visibility_json(target, site, tt, limit, &horizon);
                     // a body's coordinates are those of date, at this time and place
                     if obj.ra_hours.is_none() {
                         let (ra, dec) = target.apparent(site, tt);
@@ -643,14 +652,15 @@ pub async fn visibility(State(st): State<AppState>, Query(q): Query<HashMap<Stri
         Err(e) => return respond(Err(e), pack),
     };
     let tt = t.unwrap_or(now);
-    let key = format!("vis|{ra:.4}|{dec:.3}|{:.2},{:.2}|{limit}|{}|{}", site.lat_deg, site.lon_east_deg, t.map_or("now".to_string(), |t| format!("{}", (t / 60.0).floor())), night_index(site, tt));
+    let horizon = st.opts.night.horizon();
+    let key = format!("vis|{ra:.4}|{dec:.3}|{:.2},{:.2}|{limit}|{}|{}|{}", site.lat_deg, site.lon_east_deg, t.map_or("now".to_string(), |t| format!("{}", (t / 60.0).floor())), night_index(site, tt), horizon.key());
     let ttl = if t.is_some() { Duration::from_secs(u64::MAX / 4) } else { TTL_NOW };
     let rec = recording(&st);
     let r = sky
         .run(key, ttl, rec, move |_| {
             Ok(json!({
                 "point": { "ra_hours": ra, "dec_deg": dec, "epoch": "j2000" },
-                "visibility": visibility_json(Target::fixed(ra, dec), site, tt, limit),
+                "visibility": visibility_json(Target::fixed(ra, dec), site, tt, limit, &horizon),
             }))
         })
         .await;

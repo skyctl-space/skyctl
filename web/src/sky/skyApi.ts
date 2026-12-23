@@ -34,8 +34,8 @@ export interface Visibility {
   transit_alt_deg: number | null
   sun: { alt_deg: number; separation_deg: number; sunset?: number | null; sunrise?: number | null }
   moon: { separation_deg: number }
-  /** the altitude through the night, 25 points from sunset to sunrise: `[unix seconds, altitude in degrees]` */
-  curve?: [number, number][]
+  /** the altitude through the night from sunset to sunrise: `[unix seconds, altitude in degrees]`, with a custom horizon set also the horizon there */
+  curve?: [number, number, number?][]
   /** where the Sun is below the astronomical limit: `[{start, end}]` in Unix seconds */
   dark_windows?: { start: number; end: number }[]
 }
