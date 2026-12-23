@@ -238,7 +238,11 @@ fn targets_of(doc: Option<crate::rundoc::Document>) -> Vec<serde_json::Value> {
     let Some(doc) = doc else { return vec![] };
     doc.targets.iter().map(|t| {
         let object = t.fields.get("object");
-        json!({ "id": t.id, "object_id": object.and_then(|o| o.get("id")), "name": object.and_then(|o| o.get("name")) })
+        let mut v = json!({ "id": t.id, "object_id": object.and_then(|o| o.get("id")), "name": object.and_then(|o| o.get("name")) });
+        if let Some(p) = t.fields.get("panel") {
+            v["panel"] = p.clone();
+        }
+        v
     }).collect()
 }
 
@@ -248,7 +252,16 @@ pub async fn get(State(st): State<AppState>, AxPath(id): AxPath<String>) -> Resp
     let run_dir = store.run_dir(&id);
     let targets = targets_of(store.document(&id));
     match tokio::task::spawn_blocking(move || { let (frames, pending) = history(&run_dir, &data, &entries, PER_REQUEST); (with_sizes(&frames, &entries), pending) }).await {
-        Ok((frames, pending)) => Json(json!({ "run_id": id, "targets": targets, "frames": frames, "pending": pending })).into_response(),
+        Ok((mut frames, pending)) => {
+            // a frame of a mosaic panel says which one
+            for f in &mut frames {
+                let of = f["node"].as_str().and_then(|n| n.split('.').next()).map(str::to_string);
+                if let Some(p) = of.and_then(|id| targets.iter().find(|t| t["id"] == json!(id))).and_then(|t| t.get("panel")) {
+                    (f["panel_id"], f["panel"]) = (p["id"].clone(), p["label"].clone());
+                }
+            }
+            Json(json!({ "run_id": id, "targets": targets, "frames": frames, "pending": pending })).into_response()
+        }
         Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(error_body(&e.to_string()))).into_response(),
     }
 }

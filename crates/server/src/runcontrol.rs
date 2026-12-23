@@ -18,6 +18,8 @@ use std::time::Duration;
 pub struct Control {
     /// The id of the target to give up (an id, so that a late press never skips the next one).
     pub skip: Option<String>,
+    /// The skip is of the mosaic panel in hand only, not of its whole target.
+    pub skip_panel: bool,
     pub end: bool,
     pub pause: bool,
     /// The pause ends by itself at this time (Unix seconds): *Pause until a time*.
@@ -187,6 +189,8 @@ pub struct SkipBody {
     pub confirm: bool,
     /// The target meant (`status.plan_run.target_id`): a press that arrives after the run moved on is refused. Left out: the one in hand.
     pub target_id: Option<String>,
+    /// In a mosaic: `next_panel` gives up the panel in hand only; `next_target` (default) the target with all its panels.
+    pub to: Option<String>,
 }
 
 #[derive(serde::Deserialize, Default, schemars::JsonSchema)]
@@ -245,9 +249,16 @@ pub async fn skip(State(st): State<AppState>, Path(id): Path<String>, body: Opti
     if body.target_id.as_ref().is_some_and(|t| *t != target) {
         return refuse(StatusCode::CONFLICT, "error.run.not_this_target", &[("target", run.target_name.unwrap_or_default())]);
     }
+    let panel_only = match body.to.as_deref() {
+        None | Some("next_target") => false,
+        Some("next_panel") if crate::mosaic::base_id(&target) != target => true,
+        Some("next_panel") => return refuse(StatusCode::CONFLICT, "error.run.not_a_panel", &[]),
+        Some(_) => return refuse(StatusCode::BAD_REQUEST, "error.run.bad_skip", &[]),
+    };
     if !body.confirm {
         return ask(&["mount_must_move".to_string()]);
     }
+    lock(&night.control).skip_panel = panel_only;
     crate::nightrun::note(&night, "skip_requested", json!({"target": target, "by": "person"}));
     lock(&night.control).skip = Some(target.clone());
     // a centre or a focus at the start of the target ends now; a sweep between frames is left to finish

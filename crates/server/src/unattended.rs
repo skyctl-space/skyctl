@@ -142,6 +142,9 @@ fn next_target(st: &AppState, entries: &[crate::runstore::Entry], state: &crate:
     let evening = started.fields.get("evening").and_then(Value::as_array).and_then(|a| Some((a.first()?.as_i64()?, a.get(1)?.as_i64()?, a.get(2)?.as_i64()?)))?;
     let done = crate::runresume::done_counts(state);
     let skipped = crate::runcontrol::skipped_targets(entries);
+    let mut plan = plan;
+    let panels_done = entries.iter().find(|e| e.k == "run_started").and_then(|e| e.fields.get("panels_done")).and_then(serde_json::Value::as_array).into_iter().flatten().filter_map(|v| v.as_str().map(str::to_string)).collect();
+    crate::mosaic::without(&mut plan.form, &panels_done);
     let t = crate::planrun::target_runs(&plan.form, &plan.name, evening, &z, None, &done).into_iter().find(|t| !t.all_done() && !skipped.contains(&t.id))?;
     let (ra, dec) = (t.ra_h, t.dec_deg);
     Some((t, ra, dec))
@@ -241,7 +244,7 @@ pub async fn chain(st: AppState, run_id: String, limits: Limits) -> Result<(), R
         f.target_sun_sep_deg = skyctl_sky::separation::sun_separation_deg(tg, site, now);
         f.target_alt_deg = tg.sampler(site, now).altitude(now);
     }
-    f.target_min_alt_deg = st.opts.plans.get(started.and_then(|e| e.text("plan_id")).unwrap_or("")).and_then(|p| p.form.targets.iter().find(|x| x.id == t.id).and_then(|x| x.constraints.min_alt_deg)).unwrap_or(0.0);
+    f.target_min_alt_deg = st.opts.plans.get(started.and_then(|e| e.text("plan_id")).unwrap_or("")).and_then(|p| p.form.targets.iter().find(|x| x.id == crate::mosaic::base_id(&t.id)).and_then(|x| x.constraints.min_alt_deg)).unwrap_or(0.0);
     if let Some(floor) = site.and_then(|site| st.opts.night.horizon().alt_at(tg.alt_az(site, now).1)) {
         f.target_min_alt_deg = f.target_min_alt_deg.max(floor);
     }

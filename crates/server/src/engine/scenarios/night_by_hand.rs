@@ -40,7 +40,7 @@ async fn a_night_by_hand_names_the_folder_and_the_cards_for_the_target() {
     s.connect_sim_mount().await;
     // the server resolves `dso:M 31` to this point and passes its name (the route is tested in gotoapi.rs); below the horizon is allowed so that the test does not depend on the hour
     let what = GotoWhat::Point { ra_hours: 0.712, dec_deg: 41.27, name: Some("M 31".into()), user: false };
-    s.ok(Command::MountGotoSky(Box::new(GotoReq { what, check_only: false, allow_unsynced_clock: true, allow_below_horizon: true, allow_near_sun: false, ticket: None }))).await;
+    s.ok(Command::MountGotoSky(Box::new(GotoReq { what, check_only: false, allow_unsynced_clock: true, allow_below_horizon: true, allow_near_sun: false, ticket: None, cards: vec![] }))).await;
     s.until(60.0, "the Go to is done", |st| st.goto.is_none()).await;
     s.until(30.0, "the mount's position is known", |st| st.mount.as_ref().is_some_and(|m| m.pointing.is_some())).await;
     s.ok(Command::CaptureBursts { name: None, frames: Some(3), seconds: None, interval_s: None, bursts: None, format: Some("fits".into()), on_full: None, home_when_done: false, filter: None }).await;

@@ -269,6 +269,7 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
         goto: GotoUnit {
             state: None,
             last_point: None,
+            last_cards: vec![],
             planet_target: crate::config::read(storage.config_file()).get("planet_target").and_then(|v| v.as_str()).and_then(skyctl_tracking::bodies::Body::from_id),
             guard_deg: goto_point::default_guard(),
             tickets: Vec::new(),

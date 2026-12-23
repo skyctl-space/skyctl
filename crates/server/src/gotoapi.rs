@@ -31,6 +31,9 @@ pub struct GotoBody {
     /// centre). Applied to the server's own position before the Sun guard and the limits.
     pub offset_east_arcmin: Option<f64>,
     pub offset_north_arcmin: Option<f64>,
+    /// A mosaic panel of the run's own (ADR 0092): never read from a request.
+    #[serde(skip)]
+    pub panel: Option<crate::mosaic::PanelPoint>,
     /// A point, J2000: only for "Go to this point".
     pub coords: Option<Coords>,
     /// The same point as flat fields (J2000).
@@ -137,7 +140,7 @@ pub async fn goto(State(st): State<AppState>, body: Option<Json<GotoBody>>) -> R
     if point.is_some_and(|(ra, dec)| !valid_point(ra, dec)) {
         return refuse(StatusCode::BAD_REQUEST, "error.goto.bad_coords", &[]);
     }
-    let offset = crate::aim::Offset::new(b.offset_east_arcmin, b.offset_north_arcmin);
+    let offset = crate::aim::Offset { panel: b.panel, ..crate::aim::Offset::new(b.offset_east_arcmin, b.offset_north_arcmin) };
     if !offset.is_valid() {
         return refuse(StatusCode::BAD_REQUEST, "error.goto.bad_offset", &[]);
     }
@@ -145,6 +148,7 @@ pub async fn goto(State(st): State<AppState>, body: Option<Json<GotoBody>>) -> R
         return refuse(StatusCode::BAD_REQUEST, "error.goto.offset_needs_object", &[]);
     }
     let mut own_object: Option<String> = None;
+    let mut cards = Vec::new();
     let what = match (&b.target, &b.object_id, point) {
         (t, None, None) => GotoWhat::Body(t.clone().unwrap_or_else(|| "sun".into())),
         (None, Some(id), p) => match resolve_id(&st, id).await {
@@ -158,6 +162,14 @@ pub async fn goto(State(st): State<AppState>, body: Option<Json<GotoBody>>) -> R
                 }
                 // the framed centre: what the guard and the limits of the engine judge
                 let (ra, dec) = offset.apply(ra, dec);
+                // a panel says which it is, so the frames' OBJECT does too, and the FITS says more (ADR 0092)
+                let name = match offset.panel {
+                    Some(p) => {
+                        cards = p.cards(&name, ra, dec);
+                        format!("{name} {}", p.label())
+                    }
+                    None => name.clone(),
+                };
                 GotoWhat::Point { ra_hours: ra, dec_deg: dec, name: clean_name(&name), user: own }
             }
             // a body moves and is followed by name: it has no framed centre
@@ -168,7 +180,7 @@ pub async fn goto(State(st): State<AppState>, body: Option<Json<GotoBody>>) -> R
         (None, None, Some((ra, dec))) => GotoWhat::Point { ra_hours: ra, dec_deg: dec, name: b.name.as_deref().and_then(clean_name), user: true },
         _ => return refuse(StatusCode::BAD_REQUEST, "error.goto.one_target", &[]),
     };
-    let req = GotoReq { what, check_only: b.check_only, allow_unsynced_clock: b.allow_unsynced_clock, allow_below_horizon: b.allow_below_horizon, allow_near_sun: b.allow_near_sun, ticket: b.near_sun_ticket };
+    let req = GotoReq { what, check_only: b.check_only, allow_unsynced_clock: b.allow_unsynced_clock, allow_below_horizon: b.allow_below_horizon, allow_near_sun: b.allow_near_sun, ticket: b.near_sun_ticket, cards };
     match st.engine.call(Command::MountGotoSky(Box::new(req))).await {
         Ok(mut v) => {
             // R6: the confirmation says it is the person's own object, and whether the name is a catalogue's too (the catalogue's outranks it in the search)

@@ -22,6 +22,16 @@ The plan picker at the left of the toolbar switches between plans and makes a ne
 
 An old `#sky` or `#/plan` link opens Targets and `#/sequence` opens Night; on a phone a sky link opens the status page, which says the map is on a tablet or a laptop.
 
+### Mosaics
+
+A target can be a mosaic: a grid of up to 5 by 5 frames about one centre, with an overlap. The screens for it ([approved mockups](../project/deep-sky/mosaic/README.md)) are not built yet; a plan saved with `framing.mosaic` through the API (see the [API reference](../reference/api.md)) already runs.
+
+* The box takes all the exposures of one panel, then goes to the next, westernmost first. Or, if the target asks for it (`visit: round_each`), one round on each panel in turn, so all panels grow evenly; this costs a Go to and a centring per visit. It goes to each panel, solves and centres it, and checks the Sun guard, the altitude and the Moon for each.
+* The camera keeps one angle for the whole mosaic. A rotator turns once. Away from the equator the panels fan a little; the plan check says when too little overlap is left.
+* Frames are named `<object> P1`, `<object> P2`, ... in the FITS `OBJECT`, with the cards `MOSAIC`, `PANEL`, `MOSGRID`, `PANELRA` and `PANELDEC`. Stack each panel by itself; the box does not stitch.
+* A goal in hours counts per panel. A panel that has it is not taken again on a later night.
+* Skipping in a running mosaic skips the whole target, or only the panel in hand.
+
 ## The top bar
 
 The bar at the top says which telescope you are driving and where you are in the night. The **rig name** is the optical setup in use (*No optical setup* when none is), with the camera and the mount under it. In the middle are the box's **time**, a band for the night from 16:00 to 07:00 (the dark part shaded, a white mark for now) and *Dark 18:52 – 06:31 · Moon 97 %*; without a saved site there is only the time. At the right are **?**, the theme button and the gear. Being online is not said: a chip appears only when something is not normal, **Connection lost · trying again** when the page cannot reach the box, or **1 watching** when another screen has the page open. There is no notification bell. A phone shows the rig name, the time, the menu and the gear, and while a run is on the line under the rig name says *RUNNING · 85 of 120*.

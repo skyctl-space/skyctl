@@ -44,7 +44,7 @@ pub fn corners(ra_hours: f64, dec_deg: f64, width_deg: f64, height_deg: f64, ang
 }
 
 /// Tangent-plane offsets `xi` (east) and `eta` (north) (tangents of the angles) back to the sky.
-fn inverse_gnomonic(ra_hours: f64, dec_deg: f64, xi: f64, eta: f64) -> Corner {
+pub(crate) fn inverse_gnomonic(ra_hours: f64, dec_deg: f64, xi: f64, eta: f64) -> Corner {
     let (ra0, d0) = ((ra_hours * 15.0).to_radians(), dec_deg.to_radians());
     let den = d0.cos() - eta * d0.sin();
     let ra = ra0 + xi.atan2(den);

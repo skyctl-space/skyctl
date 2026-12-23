@@ -112,7 +112,7 @@ The coordinates are illustrative example values of a catalogue object, not a sit
 | `end` | the target ends at the **first** of: all its blocks done (`when_done`), the next target's start time (`at_next_start`), a clock time (`at_local`), below an altitude (`below_alt_deg`); dawn and the plan's end always apply | `when_done` and `at_next_start` true | `must_end`, per plan |
 | `constraints` | `min_alt_deg` (and the custom horizon when it exists), `moon_min_sep_deg`; later the Moon's illumination and *Moon down* | the plan's defaults | `end_when_below_deg` |
 | `framing.angle_deg` | the sky angle wanted (ADR 0071's convention); used by the rotator, and by the manual rotation helper without one; `null` = as the camera is | null | none |
-| `framing.mosaic` | **later**: tiles; a target with a mosaic compiles to one target node per tile (`tgt_...#t3`) | null | none |
+| `framing.mosaic` | a grid of panels ([ADR 0092](../../adr/0092-a-mosaic-is-one-target-with-panels.md)): one target node per panel (`tgt_...-pnl_...`) | null | none |
 | `centre_on_start` | the target's acquire is `slew_center` (Go to, solve, sync, Go to again: `recentre.rs`) instead of a plain `slew` | **true** (owner item 4) | separate press |
 | `autofocus.at_start`, `autofocus.every_frames` | autofocus on stars before the first frame, and after every N frames | **off** (owner item 5) | `AutofocusTrigger` |
 | `dither` | `{every_frames, arcsec, settle_s}` | **off** | `DitherRequest` |

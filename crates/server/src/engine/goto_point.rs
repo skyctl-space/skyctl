@@ -63,6 +63,8 @@ pub struct GotoReq {
     pub allow_below_horizon: bool,
     pub allow_near_sun: bool,
     pub ticket: Option<String>,
+    /// More FITS cards for the frames taken there (a mosaic panel, ADR 0092).
+    pub cards: Vec<(String, String)>,
 }
 
 pub(super) struct Ticket {
@@ -235,6 +237,7 @@ impl Engine {
         if let Err(e) = m.goto_equatorial(ra, dec) { self.mnt.intent.end(); return Err(e.to_string()); }
         self.mnt.tracking = false; // the mount stops for the slew; tracking is switched on at arrival
         self.goto.last_point = name.clone().map(|n| (n, ra, dec));
+        self.goto.last_cards = req.cards.clone();
         self.goto.state = Some(GotoState { started: self.now(), moved: false, last_check: self.now(), target: "point", rate: j.rate, body: None, attempt: 0, from, to: (ra, dec), name: name.clone() });
         self.mnt.sync_ha_ref = Some(hour_angle_wrapped(skyctl_tracking::solar::local_sidereal_hours(j.now, site.longitude), ra));
         self.event("goto", json!({ "target": "point", "name": name, "ra_hours": ra, "dec_deg": dec, "altitude_deg": j.alt, "separation_sun_deg": j.sun_sep, "pointing_offset": pointing_used, "near_sun_ticket_used": near_sun_ok }));
