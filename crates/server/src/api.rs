@@ -351,6 +351,7 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/plans/import", post(crate::planapi::plan_import).layer(axum::extract::DefaultBodyLimit::max(crate::plandoc::MAX_FILE_BYTES)))
         .route("/api/plans/:id/targets", post(crate::planapi::targets_post).layer(axum::extract::DefaultBodyLimit::max(crate::skystore::MAX_BODY_BYTES)))
         .route("/api/plans/:id/check", get(crate::planapi::plan_check))
+        .route("/api/plans/:id/progress", get(crate::progress::get))
         .route("/api/plans/:id/export", get(crate::planapi::plan_export))
         .route("/api/plans/:id", get(crate::planapi::plan_get).put(crate::planapi::plan_put).delete(crate::planapi::plan_delete).layer(axum::extract::DefaultBodyLimit::max(crate::plandoc::MAX_FILE_BYTES)))
         .route("/api/sky/user-objects", get(crate::skystoreapi::objects_get).post(crate::skystoreapi::object_post).layer(axum::extract::DefaultBodyLimit::max(crate::skystore::MAX_BODY_BYTES)))

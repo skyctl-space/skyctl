@@ -1916,6 +1916,13 @@
  },
  {
   "method": "GET",
+  "path": "/api/plans/:id/progress",
+  "tag": "read",
+  "summary": "The kept light of each of a plan's targets across nights, beside its goal.",
+  "description": "`{plan_id, targets [{id, object_id, name, goal_h {filter: hours}, kept_s {filter: seconds}, left_out, unjudged, nights [{run_id, started, kept_s}]}]}`. Sums the frames of every run kept on the box whose target points at the same object (whatever plan it was), the run in progress included; frames without a filter are under `\"\"`. A frame the image history marks left out is counted in `left_out`, not in the seconds; a frame nobody has measured yet (`GET /api/run/:id/frames` measures them) counts as kept and is in `unjudged`. The box keeps a limited number of runs, so older nights drop out. Reads the runs' files; measures and moves nothing."
+ },
+ {
+  "method": "GET",
   "path": "/api/plans/:id/export",
   "tag": "read",
   "summary": "Export a plan as JSON, or its targets as a list (CSV or JSON).",

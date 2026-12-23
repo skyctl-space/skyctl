@@ -19,7 +19,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use skyctl_core::text::{clean_text, TextLimit};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 /// The schema of a plan file this build writes and reads.
 pub const SCHEMA_VERSION: u32 = 1;
@@ -345,6 +345,9 @@ pub struct Target {
     #[serde(default = "one")]
     pub rounds: u32,
     pub blocks: Vec<Block>,
+    /// The goal across nights: hours of light wanted per filter (the key is the block's filter name; `""` for frames without a filter).
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub goal_h: BTreeMap<String, f64>,
     /// What happens when this target fails (none: the plan's `defaults.on_error`, then `skip_to_end`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub on_error: Option<OnError>,
@@ -369,6 +372,7 @@ impl Default for Target {
             order: "in_turn".into(),
             rounds: 1,
             blocks: vec![],
+            goal_h: BTreeMap::new(),
             on_error: None,
             extra: Map::new(),
         }
@@ -520,6 +524,9 @@ fn id_ok(id: &str, prefix: &str) -> bool {
 }
 
 // ------------------------------------------------------------------ small checks
+
+/// The most hours a goal asks for in one filter.
+pub const MAX_GOAL_H: f64 = 1000.0;
 
 /// `HH:MM` (two digits each, 00:00 to 23:59) as minutes after midnight.
 pub fn parse_hhmm(s: &str) -> Option<u32> {
@@ -676,6 +683,10 @@ impl Form {
                 taken.insert(t.id.clone());
             }
             normalize_object(&mut t.object)?;
+            if t.goal_h.len() > MAX_BLOCKS || t.goal_h.values().any(|h| !within(*h, 0.0, MAX_GOAL_H) || *h == 0.0) {
+                return Err(PlanError::field(&format!("{at}.goal_h")));
+            }
+            t.goal_h = std::mem::take(&mut t.goal_h).into_iter().map(|(f, h)| (clean_text(&f, TextLimit::LABEL), h)).collect();
             t.note = clean_text(&t.note, TextLimit::NOTE);
             match (t.start.rule.as_str(), &t.start.at_local) {
                 ("asap", _) | ("when_up", _) => {}
