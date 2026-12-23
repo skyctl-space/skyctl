@@ -31,6 +31,7 @@ import { registerDeepSkyPanels } from './panels'
 import { startPlans } from './plan/api'
 import { useSingleExposures } from './singleExposures'
 import { activeRun } from './plan/run'
+import { useNightStatus } from './NightStatus'
 import { runBarState } from './runbar/state'
 import { GLOVES_KEY, registerDeepSkySettings } from './settings'
 import './deepsky.css'
@@ -50,6 +51,7 @@ export function DeepSkyApp() {
   const { status, connected } = useStatus()
   const { data: storage } = useStorage()
   useSingleExposures(status)
+  const night = useNightStatus(status, storage?.current ?? null)
   const [saved] = useSaved(status)
   const [filesOpen, setFilesOpen] = useState(false)
   const [calOpen, setCalOpen] = useState(false)
@@ -99,7 +101,7 @@ export function DeepSkyApp() {
       onTheme={() => setTheme(nextTheme(theme))}
       onSettings={(id) => openSettings(id)}
       kit={<Kit ctx={ctx} panel={at.at === 'kit' ? at.panel : null} />}
-      statusBar={<StatusBar status={status} connected={connected} storage={storage?.current ?? null} saved={saved} onRecordTab={false} deepsky
+      statusBar={<StatusBar status={status} connected={connected} storage={storage?.current ?? null} saved={saved} onRecordTab={false} deepsky night={night}
         onAction={(a) => { if (a.go === 'files') openFiles(); else if (a.go === 'calibration') setCalOpen(true); else if (a.go === 'security' || a.go === 'storage') openSettings(a.go); else if (a.go === 'secure') openSettings('secure-address'); else openSettings('box') }} />}
       overlays={<>
         <AccessLayer status={status} />

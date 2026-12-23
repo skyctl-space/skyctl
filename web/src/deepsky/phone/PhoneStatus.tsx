@@ -10,6 +10,7 @@ import { recoveryFor } from '../plan/recovery'
 import { activeRun, endedRun, runChipText, waitingLine } from '../plan/run'
 import { runBarState } from '../runbar/state'
 import { formatTime } from '../../timeofday'
+import { PhoneNight } from './PhoneNight'
 
 type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'off'
 interface Chip { id: string; label: string; text: string; tone: Tone }
@@ -83,6 +84,7 @@ export function PhoneStatus({ c }: { c: PanelCtx }) {
       {mapLink > 0 && <p className="hint-text" role="status" data-testid="ps-map-elsewhere">{t('deepsky.phone.map_elsewhere')}</p>}
       {next && now !== next && <p className="hint-text" data-testid="ps-next"><b>{t('deepsky.phone.next')}</b> {next}</p>}
       {!next && ended && <p className="hint-text" data-testid="ps-ended">{t('deepsky.phone.last_night', { plan: ended.plan_name })}</p>}
+      <PhoneNight c={c} />
       <ul className="ps-chips" aria-label={t('deepsky.phone.health')} data-testid="ps-chips">
         {healthChips(status ?? null).map((k) => (
           <li key={k.id} data-chip={k.id} data-tone={k.tone} className={`ps-chip ${k.tone}`}>

@@ -1,0 +1,14 @@
+/* the deep-sky status bar's facts (design/deepsky.md): 12 px, muted, one line; the narrower the screen the fewer of them, the sentence last to go */
+.ds .sbar-btn > .sb-fact { flex: none; font-size: var(--font-small); font-weight: 400; color: var(--muted); }
+/* beside an info message (the run sentence of a night) the sentence takes what it needs, not the whole line */
+.ds .sbar.info .sbar-btn:has(> .sb-fact) > span:not(.sb-fact) { flex: 0 1 auto; }
+.ds .sbar.info .sbar-btn:has(> .sb-fact) > .sbar-chev { margin-left: auto; }
+.ds .sbar.warn .sbar-btn > .sb-fact, .ds .sbar.bad .sbar-btn > .sb-fact, .ds .sbar.info .sbar-btn > .sb-fact { color: inherit; }
+.ds .sbar-idle { flex: 0 1 auto; }
+.ds .sbar-btn { gap: 16px; font-size: var(--font-small); }
+.sb-end { flex: none; display: flex; align-items: center; gap: 16px; font-size: var(--font-small); color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sbar.warn .sb-end, .sbar.bad .sb-end { color: inherit; }
+.sbar.info .sb-end { color: var(--fg); }
+.sb-box { max-width: 12rem; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1023px) { .sb-box, .ds .sbar-btn > .sb-fact[data-fact='moon'] { display: none; } }
+:root[data-size-class='phone'] .sb-end, :root[data-size-class='phone'] .ds .sbar-btn > .sb-fact { display: none; }

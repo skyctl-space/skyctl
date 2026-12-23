@@ -22,7 +22,7 @@ import { GuideInspector } from './GuideInspector'
 import { guiding } from '../guiding'
 import { calibration, cameraExtras, cover, optics } from './index'
 import { liveView } from '../real'
-import { BeforeNight } from './BeforeNight'
+import { BeforeNight, useTaskBadges } from './BeforeNight'
 import { useBox } from './box'
 import { DarksMatch } from './CameraInspector'
 import { deviceCount, drawingName, Rig } from './Rig'
@@ -122,7 +122,7 @@ function PhoneList({ c }: { c: PanelCtx }) {
   )
 }
 
-function Row({ r, c, on, pick }: { r: RowDef; c: PanelCtx; on: boolean; pick: () => void }) {
+function Row({ r, c, on, pick, task }: { r: RowDef; c: PanelCtx; on: boolean; pick: () => void; task?: { tone: Tone; text: string } }) {
   const s = c.status
   const line = r.line(s)
   const name = r.group === 'devices' && r.id !== 'box' ? (s && r.id !== 'guide_camera' ? KINDS[r.id as Kind['id']].name(s) : s?.guide_camera?.name ?? null) : null
@@ -132,10 +132,11 @@ function Row({ r, c, on, pick }: { r: RowDef; c: PanelCtx; on: boolean; pick: ()
     <li>
       <button type="button" className={`eq-row${on ? ' on' : ''}`} data-testid={`eq-row-${r.id}`} data-device={r.group === 'devices' ? r.id : undefined} aria-pressed={on} onClick={pick}>
         <span className="eq-name">{t(r.title)}</span>
+        {r.group === 'optics' && s?.rig?.setup && <span className="badge eq-badge" data-testid="eq-state-optics">{t('deepsky.rig.in_use')}</span>}
         {r.group === 'devices' && (
-          <span className="eq-badge"><ToneIcon tone={up ? 'ok' : 'off'} size={12} /> {up ? t('deepsky.equipment.connected') : t('deepsky.devices.not_connected')}</span>
+          <span className={`badge eq-badge${up ? ' ok' : ''}`}><ToneIcon tone={up ? 'ok' : 'off'} size={10} /> {up ? t('deepsky.equipment.connected') : t('deepsky.devices.not_connected')}</span>
         )}
-        {r.group === 'tasks' && st && <span className="eq-badge" data-testid={`eq-state-${r.id}`} data-state={st.key.split('state_')[1]}><ToneIcon tone={st.tone} size={12} /> {t(st.key, st.params)}</span>}
+        {r.group === 'tasks' && st && task && <span className={`badge eq-badge ${task.tone}`} data-testid={`eq-state-${r.id}`} data-state={st.key.split('state_')[1]}><ToneIcon tone={task.tone} size={10} /> {task.text}</span>}
         {(name || line) && <span className="eq-line">{[name, line].filter(Boolean).join(' · ')}</span>}
       </button>
     </li>
@@ -150,6 +151,8 @@ export function EquipmentList({ c }: { c: PanelCtx }) {
   const [sheet, setSheet] = useState(false)
   const task = useTaskOpen() && TASK_ROWS.includes(sel)
   const shown = useView(c)
+  // only the list draws these: the drawing's tiles read their own
+  const tasks = useTaskBadges(shown === 'list' && !task && !c.phone ? c.status ?? null : null)
   if (!c.status) return null
   if (c.phone) return <PhoneList c={c} />
   if (task && !upright) return <div className="eq-live" data-testid="eq-live">{liveView.render!(c)}</div>
@@ -173,7 +176,7 @@ export function EquipmentList({ c }: { c: PanelCtx }) {
       {GROUPS.map((g) => (
         <section key={g} aria-label={t(`deepsky.equipment.group_${g}`)}>
           <h3>{t(`deepsky.equipment.group_${g}`)}</h3>
-          <ul>{ROWS.filter((r) => r.group === g).map((r) => <Row key={r.id} r={r} c={c} on={r.id === sel} pick={() => { pick(r.id); setSheet(true) }} />)}</ul>
+          <ul>{ROWS.filter((r) => r.group === g).map((r) => <Row key={r.id} r={r} c={c} task={tasks[r.id]} on={r.id === sel} pick={() => { pick(r.id); setSheet(true) }} />)}</ul>
         </section>
       ))}
       <p className="hint-text"><button type="button" className="quiet" data-testid="eq-storage" onClick={() => openSettings('storage')}>{t('deepsky.equipment.storage_link')}</button></p>
