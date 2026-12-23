@@ -8,13 +8,10 @@ What the approved deep-sky language ([docs/project/design/deepsky.md](design/dee
 |---|---|---|---|---|
 | 1 | Body type size | 13 px body, 13.5 px card titles, 12 px detail (`00-language`) | the shell sets 13 px on `.ds`, but buttons, Equipment rows and Inspector text compute to 15.2 px (a solar rule of `styles.css` wins) and the run bar's buttons are 44 px tall: about 17 % larger than drawn, so fewer things fit and the cards look heavier | S |
 | 2 | Target number and colour | every target has its number and its colour in the map marker, night strip, card, row and chip (`00-language`, `03-plan`) | the disc and the five colours are built in Plan and Sequence (F1); missing: map markers (the map component takes no colour), the Monitor target chip and the run bar | S |
-| 3 | Night strip as one component | gradient dark to dawn, coloured numbered bars, flip mark, now line, Moon line; in Plan, Sequence, Monitor's Run card and the phone (`00-language`, `01-monitor`) | built in Plan only (`.tn-*`), ember-outlined bars, no gradient; absent from Monitor, Sequence and phone | M |
-| 4 | Graph with one big number | Guiding: graph + 24 px "0.62″ RMS" + detail + two buttons; Image history: HFR line with autofocus mark; cooler last hour (`12-guiding`, `01-monitor`, `08-equipment`) | Guiding is a facts list with no graph; Image history has the line but no number; no cooler graph | M |
-| 5 | Guiding card states | four states, same size, one badge, one sentence, at most two buttons (Locked, Learning, Star lost, Off) (`12-guiding`) | one layout with greyed Start guiding and Calibrate; badge words differ | S |
+| 3 | Night strip everywhere | the one strip in Plan, Sequence, Monitor and the phone (`00-language`) | built in Monitor (Tonight card), Plan and the Night; not on the phone's Glance and Run | S |
+| 9 | Monitor, left over | *Pause guiding*; the Focuser's READY badge and title; space chip naming the SD card | no pause route (*Stop guiding*); title "Focus"; the Live stack keeps its own chips | S |
 | 6 | Run bar content | badge, two-line sentence (now, next), progress bar, Pause, Skip target, menu, Stop motion (`11-run`) | badge, one sentence, Start the night, Stop motion; no progress, no second line | S |
-| 7 | Monitor's report card | the 2026-12-22 picture answers it: no Run card, a **Tonight** card (V1, slice M2) | the "Run state" card was retired (PR #1053); target, frames and end time are chips on the picture, the rest is behind the run bar's Details | S |
 | 8 | Status bar | run sentence · guiding · Moon · free space · clock · box · version (`01-monitor`) | "No camera open" and the version | S |
-| 9 | Picture modes, rest | mockup `01-monitor`: the test bar reads "Test 5 s · Take one · Loop · Not saved"; the switch and the target chip on one row | switch, test bar, run chips and the round stretch button are built; no **Loop**, a "Take N frames" field in the bar, the target chip without number disc, colour or common name, chips at the right | S |
 | 11 | Equipment rows | the drawing with callouts, The box, Before the night, Inspector picture first (`visual/03-equipment`, slices E1 to E3); behind Picture / List the rows keep: badge per row (CONNECTED, IN USE, TO DO, 1 MISSING), one detail line, no driver names (`08-equipment`) | "○ Not connected" text instead of a badge; the Inspector's buttons are driver names ("Connect Simulated solar camera [simulator]") and a solar profile picker shows | M |
 | 12 | One row component | 44 px row: number/icon, name, one detail line, badge or action, menu (`00-language`) | separate row styles per page (`.eq-row`, `.tn-targets`, `.ds-log-row`); four badge classes (`.badge`, `.runbar-badge`, `.eq-badge`, `.run-badge`) | M |
 | 13 | Map rail tabs | underlined tabs Target, Plan, Frame (map M8) | boxed buttons, and a fourth tab (Inspector) | S |
@@ -48,11 +45,15 @@ New elements of `deep-sky/visual/` that no earlier mockup drew. Slices and the s
 
 | # | Element | Approved (picture) | Built today | Slice | Size |
 |---|---|---|---|---|---|
+<<<<<<< HEAD
 | V1 | Monitor's Tonight card | night strip, *Next*, *Then* (`visual/07-monitor`); answers item 7: no report card, this card | none (the Run state card is retired by PR #1053) | M2 | S |
 | V2 | Guiding card as a graph | RA / Dec over 10 min, bullseye, RMS big, *Pause guiding*, *Dither now* (`visual/07-monitor`) | facts list (item 4) | M3, needs data D1 | M |
 | V3 | Sky and focus card | HFR line over star bars, autofocus marks, cloud, frames left out (`visual/07-monitor`) | Image history line (item 4) | M4, needs D2 | M |
 | V4 | Filmstrip | last frames with quality bars (`visual/07-monitor`) | none | M5, needs D3 | M |
 | V5 | Focus assist as drawn | star profile, focus score, Focuser, Take frames, Tonight (`visual/08-monitor-focus`) | a column under the switch (PR #1053, difference 6) | M6 | M |
+=======
+| V6 | Night clock in the top bar | (`visual/02-topbar`) | none | T1 | in item 10 |
+>>>>>>> 989e2b93 (Docs: the Monitor as built; gap list, panels and guide)
 | V7 | The box as a device, Before the night, Matches darks | (`visual/03-equipment`) | Tasks rows; no darks match | E2, needs D4 | in item 11 |
 | V8 | Make a drawing of my telescope | prompt, paste, Check, preview, Save, Reset; Picture / Line (`visual/13` to `16`) | none | E4, needs D7 | M |
 | V9 | Review goals across nights and Put back | (`visual/09-review`) | none | R2, needs D2, D8 | S |
