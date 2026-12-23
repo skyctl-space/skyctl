@@ -412,6 +412,16 @@ impl RunStore {
         self.fs.clone()
     }
 
+    /// The ids of the runs kept on the box (the oldest are pruned).
+    pub fn run_ids(&self) -> Vec<String> {
+        self.fs.list(&self.root).map(|l| l.into_iter().filter(|e| e.is_dir && valid_run_id(&e.name)).map(|e| e.name).collect()).unwrap_or_default()
+    }
+
+    /// A run's document; None when it cannot be read.
+    pub fn document(&self, run_id: &str) -> Option<Document> {
+        Document::parse(&self.fs.read(&self.run_dir(run_id).join(DOCUMENT)).ok()?).ok()
+    }
+
     pub fn run_dir(&self, run_id: &str) -> PathBuf {
         self.root.join(run_id)
     }

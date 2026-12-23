@@ -145,7 +145,7 @@ fn read_cache(path: &Path) -> Vec<Record> {
 }
 
 /// What the run's journal counted, in order: `(file, node, filter, guide rms)`.
-fn counted(entries: &[crate::runstore::Entry]) -> Vec<(String, String, String, Option<f64>)> {
+pub(crate) fn counted(entries: &[crate::runstore::Entry]) -> Vec<(String, String, String, Option<f64>)> {
     let mut seen = BTreeSet::new();
     entries
         .iter()
@@ -182,6 +182,17 @@ pub fn history(run_dir: &Path, data_dir: &Path, entries: &[crate::runstore::Entr
     all.sort_by_key(|r| order.iter().position(|o| *o == r.file).unwrap_or(usize::MAX));
     judge(&mut all, &read_kept(run_dir));
     (all, pending)
+}
+
+/// The records already measured of a run, judged as `history` judges them. Measures nothing.
+pub(crate) fn judged_cache(run_dir: &Path, entries: &[crate::runstore::Entry]) -> Vec<Record> {
+    let mut all = read_cache(&run_dir.join(CACHE));
+    let mut once = BTreeSet::new();
+    all.retain(|r| once.insert(r.file.clone()));
+    let order: Vec<String> = counted(entries).into_iter().map(|f| f.0).collect();
+    all.sort_by_key(|r| order.iter().position(|o| *o == r.file).unwrap_or(usize::MAX));
+    judge(&mut all, &read_kept(run_dir));
+    all
 }
 
 /// The run `active` means: the plan run on the status, else the last hand run.
