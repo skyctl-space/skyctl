@@ -584,3 +584,13 @@ No real camera, mount, guide camera, focuser or iPad has run these screens. Run 
 ## Mosaic runs (ADR 0092, 2026-12-23; simulators only)
 
 - [ ] A 2 x 1 mosaic on the real rig: each panel's Go to and centring land where planned, the two stacks overlap by about what was asked, the rotator turns once and not between panels or after the flip.
+
+## Release 0.32.0: built and tested on simulators only
+
+Rows for what 0.32.0 changed that the sections above do not cover.
+
+- [ ] **Connecting a real mount over Bluetooth** ([#1105](https://github.com/skyctl-space/skyctl/pull/1105)): with the page open and a picture streaming, press Connect with the mount asleep or out of range, then with it awake: the picture and the buttons stay live and there is no `engine_stalled` event.
+- [ ] **A stop or upgrade with pages open** ([#1073](https://github.com/skyctl-space/skyctl/pull/1073)): with a browser on the status page and a preview, upgrade or restart the service: it stops in seconds, `cooler_stop_recorded` is logged while a cooler is kept, and the cooler comes back.
+- [ ] **The session log and the cooler notice across a reboot** ([#1061](https://github.com/skyctl-space/skyctl/pull/1061)): with the log on and a cooler on, reboot: a new log opens once the drive is there, the status bar says once that the cooler is off, and nothing switches it on because of that message.
+- [ ] **Start cools a cooled camera** ([#1127](https://github.com/skyctl-space/skyctl/pull/1127)): Start a plan with the cooler off: the Start sheet's switch is on, the camera cools to the plan's temperature; switched off, the warm warning shows and no cooler command is sent.
+- [ ] **A plan's limits and the star-size alert** ([#1117](https://github.com/skyctl-space/skyctl/pull/1117), API only): set a custom horizon, a maximum altitude and `hfr_alert`: the run waits for or ends targets as the dry run said, and the alert rises when the focus is turned off on purpose, with nothing moved.
