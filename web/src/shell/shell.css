@@ -13,6 +13,9 @@
 :root[data-size-class='phone'] .ds { --rail-w: 56px; }
 .ds { height: 100vh; height: 100dvh; display: grid; grid-template-columns: var(--rail-w) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: 'top top' 'rail area' 'sbar sbar'; overflow: clip; font-size: var(--font); }
 .ds button { min-height: var(--ctl); min-width: var(--ctl); }
+/* the solar sheet's 0.95rem button text (styles.css) must not win here: 13 px as drawn (DESIGN.md, density B). The first rule weighs as little as that one, so a class of ours still wins. */
+:where(.ds) button { font-size: var(--font); }
+.ds button.small, .ds .seg button { font-size: var(--font); }
 .ds { --hit: calc(var(--ctl) + 2 * var(--pad-hit)); }
 .ds .tb button, .ds .pf button, .ds .ws-tools button { position: relative; }
 .ds .tb button::after, .ds .pf button::after, .ds .ws-tools button::after { content: ''; position: absolute; inset: calc(-1 * var(--pad-hit)); }
@@ -76,7 +79,7 @@
 .pf.strip { min-height: 0; }
 .pf-head { flex: none; display: flex; align-items: center; gap: 8px; min-height: var(--head-h); padding-left: var(--pad); border-bottom: 1px solid var(--line-soft); }
 .pf.strip .pf-head { border-bottom: 0; }
-.pf-head h2 { margin: 0; font-size: var(--font-head); white-space: nowrap; }
+.pf-head h2 { margin: 0; font-size: calc(var(--font-head) + .5px); white-space: nowrap; }
 .pf-sum { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-small); color: var(--muted); }
 /* the one state badge of every card header (K3): a pill, a shape when it has a tone, the text never colour alone */
 .badge { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 1px 9px; border: 1px solid var(--control-line); border-radius: 999px; color: var(--muted); font-size: var(--font-small); vertical-align: middle; }

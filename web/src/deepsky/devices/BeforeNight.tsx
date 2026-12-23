@@ -4,6 +4,7 @@ import { api, type PolarSaved, type Status } from '../../api'
 import { ToneIcon, type Tone } from '../../components/ui'
 import { t } from '../../i18n'
 import { formatTime } from '../../timeofday'
+import { activeRun } from '../plan/run'
 import { autofocusState, calibrationState, polarState, type RowId, type TaskState } from './Equipment'
 
 const hm = (unix: number) => formatTime(new Date(unix * 1000))
@@ -22,29 +23,53 @@ const PICTURES: Partial<Record<RowId, ReactNode>> = {
   autofocus: <svg viewBox="0 0 62 50" width="40" height="34"><path d="M4 6C18 44 44 44 58 6" strokeDasharray="3 3" /><path d="M4 46H58" /></svg>,
 }
 
-export function BeforeNight({ status, open }: { status: Status; open: (id: RowId) => void }) {
+function usePolarSaved(status: Status | null, again: unknown = status?.polar?.state): PolarSaved | null {
   const [saved, setSaved] = useState<PolarSaved | null>(null)
-  useEffect(() => { api<PolarSaved>('GET', '/polar/saved').then(setSaved).catch(() => {}) }, [status.polar?.state])
+  const asked = !!status // no status: nothing is shown, nothing is read
+  useEffect(() => { if (asked) api<PolarSaved>('GET', '/polar/saved').then(setSaved).catch(() => {}) }, [asked, again])
+  return saved
+}
+const calibrationDone = (s: Status) => calibrationState(s).key.endsWith('state_ready')
+const polarDone = (s: Status, saved: PolarSaved | null) => s.polar?.measurement?.error.total_arcmin != null || !!saved?.last
+const autofocusDone = (s: Status) => autofocusState(s).key.endsWith('state_done_today')
+
+/** The badge of each task, the same word on the tiles and on the list's rows. */
+export function useTaskBadges(status: Status | null): Partial<Record<RowId, { tone: Tone; text: string }>> {
+  // read once for the list: a run's own result is in the status
+  const saved = usePolarSaved(status, null)
+  if (!status) return {}
+  const cal = calibrationState(status)
+  return {
+    // a list row has room to say how many are missing; a tile says To do
+    calibration: cal.key.endsWith('state_missing') ? { tone: 'warn', text: t(cal.key, cal.params) } : badge(cal, calibrationDone(status)),
+    polar: badge(polarState(status), polarDone(status, saved)),
+    autofocus: badge(autofocusState(status), autofocusDone(status)),
+  }
+}
+
+export function BeforeNight({ status, open }: { status: Status; open: (id: RowId) => void }) {
+  const saved = usePolarSaved(status)
+  const running = !!activeRun(status)
   const d = status.darks, f = status.flats, sf = status.star_focus
   const measured = status.polar?.measurement?.error.total_arcmin
   const last = saved?.last
   const tiles: { id: RowId; title: string; lines: [string, string]; state: TaskState; done: boolean }[] = [
     {
-      id: 'calibration', title: t('deepsky.equipment.darks_flats'), state: calibrationState(status), done: calibrationState(status).key.endsWith('state_ready'),
+      id: 'calibration', title: t('deepsky.equipment.darks_flats'), state: calibrationState(status), done: calibrationDone(status),
       lines: [
         d?.available && d.exposure_us != null ? (d.temp_c != null ? t('deepsky.rig.dark_at', { seconds: Number((d.exposure_us / 1e6).toFixed(1)), temp: Math.round(d.temp_c) }) : t('deepsky.rig.dark', { seconds: Number((d.exposure_us / 1e6).toFixed(1)) })) : t('deepsky.rig.no_dark'),
         f?.available ? t('deepsky.rig.flats_there') : t('deepsky.rig.flats_none'),
       ],
     },
     {
-      id: 'polar', title: t('deepsky.p_polar'), state: polarState(status), done: measured != null || !!last,
+      id: 'polar', title: t('deepsky.p_polar'), state: polarState(status), done: polarDone(status, saved),
       lines: [
         measured != null ? t('deepsky.rig.polar_now', { error: measured.toFixed(1) }) : last ? t('deepsky.rig.polar_at', { error: last.total_arcmin.toFixed(1), time: hm(last.at_unix) }) : t('deepsky.rig.polar_none'),
         status.mount && status.camera && status.solver?.ready ? t('deepsky.rig.polar_stars') : t('deepsky.rig.polar_needs'),
       ],
     },
     {
-      id: 'autofocus', title: t('deepsky.equipment.autofocus'), state: autofocusState(status), done: autofocusState(status).key.endsWith('state_done_today'),
+      id: 'autofocus', title: t('deepsky.equipment.autofocus'), state: autofocusState(status), done: autofocusDone(status),
       lines: [
         sf?.phase === 'done' && sf.ended_unix != null && sf.best_hfr_px != null ? t('deepsky.rig.af_at', { time: hm(sf.ended_unix), hfr: sf.best_hfr_px.toFixed(1) }) : t('deepsky.rig.af_not_tonight'),
         status.focuser?.temperature_c != null ? t('deepsky.rig.focuser_temp', { temp: status.focuser.temperature_c.toFixed(1) }) : status.focuser ? '' : t('deepsky.focus_no_focuser'),
@@ -53,7 +78,7 @@ export function BeforeNight({ status, open }: { status: Status; open: (id: RowId
   ]
   return (
     <section className="rig-before" aria-label={t('deepsky.rig.before')} data-testid="eq-before">
-      <div className="rig-before-head"><h3>{t('deepsky.rig.before')}</h3><span>{t('deepsky.rig.before_hint')}</span></div>
+      <div className="rig-before-head"><h3>{t('deepsky.rig.before')}</h3><span id="rig-before-hint" className={running ? 'gate-why' : undefined}>{t(running ? 'deepsky.rig.before_running' : 'deepsky.rig.before_hint')}</span></div>
       <div className="rig-tiles">
         {tiles.map((x) => {
           const b = badge(x.state, x.done)
@@ -65,7 +90,7 @@ export function BeforeNight({ status, open }: { status: Status; open: (id: RowId
                 <span>{x.lines[0]}</span>
                 <span>{x.lines[1] || '\u00a0'}</span>
                 <div className="rig-act">
-                  <button type="button" data-testid={`eq-open-${x.id}`} aria-label={t('deepsky.rig.open_task', { task: x.title })} onClick={() => open(x.id)}>{t('deepsky.rig.open')}</button>
+                  <button type="button" data-testid={`eq-open-${x.id}`} disabled={running} aria-describedby={running ? 'rig-before-hint' : undefined} aria-label={t(x.done ? 'deepsky.rig.open_task' : 'deepsky.rig.start_task', { task: x.title })} onClick={() => open(x.id)}>{t(x.done ? 'deepsky.rig.open' : 'deepsky.rig.start')}</button>
                   <span className={`badge ${b.tone}`} data-testid={`eq-tile-state-${x.id}`}><ToneIcon tone={b.tone} size={10} /> {b.text}</span>
                 </div>
               </div>

@@ -206,8 +206,9 @@
 .eq-row { padding-block: 6px; min-height: max(var(--tap), 52px); display: grid; grid-template-columns: 1fr auto; gap: 2px var(--gap); width: 100%; min-height: var(--tap); text-align: left; align-items: center; }
 .eq-row.on { border-color: var(--accent, currentColor); }
 .eq-name { font-weight: 600; }
-.eq-badge { display: inline-flex; gap: 4px; align-items: center; color: var(--muted); }
-.eq-line { grid-column: 1 / -1; color: var(--muted); overflow-wrap: anywhere; }
+.eq-badge { justify-self: end; gap: 4px; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+/* one detail line, cut with an ellipsis (the row says it all in the Inspector) */
+.eq-line { grid-column: 1 / -1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--font-small); }
 .eq-sheet { display: flex; flex-direction: column; gap: var(--gap); }
 .eq-sheet > .eq-sheet-close { align-self: flex-end; min-height: 44px; min-width: 44px; }
 .eq-live { display: flex; flex-direction: column; min-height: 0; flex: 1; }

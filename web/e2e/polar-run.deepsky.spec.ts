@@ -212,7 +212,8 @@ test('Return and Measure again ask first; a hand run waits for "I turned it"', a
   test.skip(info.project.name.includes('phone'), 'the polar screen is not on a phone')
   await rewrite(page, (s) => { s.polar = run() })
   const posts: string[] = []
-  await page.route('**/api/polar/**', (r) => { posts.push(`${r.request().url().split('/api')[1]} ${r.request().postData() ?? ''}`); return r.fulfill({ status: 200, json: {} }) })
+  await page.route('**/api/polar/**', (r) => { if (r.request().method() === 'GET') return r.fallback() // the list's badge reads the saved results; only what is sent counts
+    posts.push(`${r.request().url().split('/api')[1]} ${r.request().postData() ?? ''}`); return r.fulfill({ status: 200, json: {} }) })
   await page.goto('/')
   await open(page)
   await page.getByTestId('polar-return').click()

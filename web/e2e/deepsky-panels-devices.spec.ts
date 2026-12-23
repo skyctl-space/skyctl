@@ -28,7 +28,7 @@ test('a device is connected and disconnected from the list', async ({ page }, in
   await equipment(page)
   await page.getByTestId('eq-row-focuser').click()
   const row = panel(page, 'device_inspector').locator('[data-device="focuser"]')
-  await row.getByRole('button', { name: /^Connect .*\[simulator\]/ }).click()
+  await row.getByRole('button', { name: /^Connect Simulated / }).click()
   await expect.poll(async () => !!(await status(page)).focuser).toBe(true)
   await row.getByRole('button', { name: 'Disconnect' }).click()
   await expect(page.getByTestId('eq-row-focuser')).toContainText('Not connected')
@@ -41,7 +41,7 @@ test('the optics row shows the setups and the cover cap moves only after the que
   await expect(panel(page, 'device_inspector').getByLabel('Optical setup')).toBeVisible()
   await page.getByTestId('eq-row-flat_cover').click()
   const p = panel(page, 'device_inspector')
-  await p.getByRole('button', { name: /^Connect .*\[simulator\]/ }).click()
+  await p.getByRole('button', { name: /^Connect Simulated / }).click()
   await expect.poll(async () => !!(await status(page)).flat_cover).toBe(true)
   const before = (await status(page)).flat_cover.cap as string
   await p.getByRole('button', { name: before === 'open' ? 'Close cap' : 'Open cap' }).click()

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { api, Status, StorageInfo, reportError, useUiError } from '../api'
 import { Message, messagesFor, Severity, useCalProblem, useDismissed, usePlanProblem } from '../messages'
 import { Saved } from '../saved'
@@ -26,7 +26,7 @@ const RANK: Record<Severity, number> = { bad: 0, warn: 1, info: 2 }
  * moves the controls. Tap it to read all of them (it opens upwards over the page, it does not push anything). The worst message leads; each can be
  * dismissed, and stays dismissed until its condition ends or changes (see messages.ts).
  */
-export function StatusBar({ status, connected, storage, saved, onRecordTab, onAction, deepsky }: { status: Status | null; connected: boolean; storage: StorageInfo | null; saved: Saved | null; onRecordTab: boolean; onAction: (a: NonNullable<Message['action']>) => void; deepsky?: boolean }) {
+export function StatusBar({ status, connected, storage, saved, onRecordTab, onAction, deepsky, night }: { status: Status | null; connected: boolean; storage: StorageInfo | null; saved: Saved | null; onRecordTab: boolean; onAction: (a: NonNullable<Message['action']>) => void; deepsky?: boolean; /** what the deep-sky bar says besides a message (deepsky/NightStatus.tsx) */ night?: { sentence: string | null; idle: ReactNode; end: ReactNode } }) {
   const [open, setOpen] = useState(false)
   const [uiError, clearUiError] = useUiError()
   const messages = messagesFor(status, storage, saved, usePlanProblem(), useCalProblem())
@@ -66,10 +66,12 @@ export function StatusBar({ status, connected, storage, saved, onRecordTab, onAc
       {text ? (
         <button type="button" className="sbar-btn" aria-expanded={open} data-open={open} aria-label={`${text}. ${count > 1 ? t('statusbar.count_messages', { count }) : ''}Tap to read all of it.`} onClick={() => setOpen(!open)}>
           <i aria-hidden="true" /><span aria-hidden="true">{text}</span>
+          {shownTone === 'info' && night?.idle}
           {count > 1 && <b className="sbar-count" aria-hidden="true">{count}</b>}
           <svg className="sbar-chev" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false"><path d="M3 10.5l5-5 5 5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
         </button>
-      ) : <span className="sbar-btn"><span className="sbar-idle">{sessionText(status, deepsky)}</span></span>}
+      ) : <span className="sbar-btn"><span className="sbar-idle">{night?.sentence ?? sessionText(status, deepsky)}</span>{night?.idle}</span>}
+      {night?.end}
       {status?.version && <span className="sbar-ver" title={t('statusbar.skyctl_version')}>v{status.version}</span>}
       {first?.action && <button type="button" className="sbar-dismiss sbar-action" onClick={act(first.action)}>{first.action.label}</button>}
       {first?.dismiss && <button type="button" className="sbar-dismiss" title={t('statusbar.hide_this_message_it_comes')} onClick={done(first.dismiss)}>{t('statusbar.dismiss')}</button>}
