@@ -2311,11 +2311,11 @@ mod tests {
         at_the_meridian(&app, &h, -40.0).await;
         // M 31 as the box knows it (J2000), and a solve that says the camera looks half a degree away from where the mount thinks
         let pointing = h.status_now().mount.unwrap().pointing.unwrap();
-        let mut r = req(vec![PlanStep { filter: None, frames: 6, exposure_s: Some(1.0), gain: None, offset: None, bin: None, disabled: false }]);
+        let mut r = req(vec![PlanStep { filter: None, frames: 2, exposure_s: Some(1.0), gain: None, offset: None, bin: None, disabled: false }]);
         r.object_id = Some("dso:M 31".into());
         r.allow_unsynced_clock = true;
         r.then = Some("none".into());
-        r.run = crate::runtriggers::RunRules { target: Some((0.7123, 41.27)), recentre: Some((1.0, 5.0)), ..Default::default() };
+        r.run = crate::runtriggers::RunRules { target: Some((0.7123, 41.27)), recentre: Some((0.5, 5.0)), ..Default::default() };
         let go = |r: PlanRequest| {
             let (h, app_dir) = (h.clone(), dir.clone());
             async move {
