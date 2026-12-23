@@ -512,6 +512,11 @@ impl Engine {
         self.stop_guiding_quietly();
         self.park.op = None;
         self.mnt.mount.detach();
+        // where the mount that goes pointed says nothing about the next one: kept, it was shown as the new mount's position until its first read
+        self.mnt.pointing = None;
+        self.mnt.last_pointing_read = None;
+        self.mnt.pointing_read_ms = None;
+        self.mnt.pointing_read_moving = false;
         self.mnt.tracking = false;
         self.mnt.state = MountState::default();
         self.guide.calibration = None;

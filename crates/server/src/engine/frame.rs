@@ -280,7 +280,9 @@ impl Engine {
         if let Some(c) = self.out.status.camera.as_mut() {
             c.fps = self.cam.fps_ema;
         }
-        if self.cam.last_preview.elapsed() >= Duration::from_millis(66) && self.out.demand.wanted() {
+        // A single exposure is shown whether or not anybody watches now: there is no next frame, and whoever looks later (the picture, /snapshot.jpg,
+        // the star zoom) would otherwise see the picture before it
+        if self.cam.manual_exposure || (self.cam.last_preview.elapsed() >= Duration::from_millis(66) && self.out.demand.wanted()) {
             self.cam.last_preview = now;
             let _ = self.out.preview_tx.try_send(frame.clone());
         }

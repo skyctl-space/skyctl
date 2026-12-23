@@ -82,3 +82,37 @@ async fn switching_mode_abandons_the_running_work_and_raises_no_notice() {
     assert!(h.status.borrow().camera.as_ref().unwrap().manual_exposure);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A single exposure with nobody watching must still become the picture: there is no next frame to bring it, so whoever looks later (the live view,
+/// `/snapshot.jpg`, the star zoom) would see the picture from before it.
+#[tokio::test]
+async fn a_single_exposure_becomes_the_picture_with_nobody_watching() {
+    let (mut h, dir) = still_camera("unwatched").await;
+    h.call(Command::SetControl { id: CTRL_EXPOSURE_US.into(), value: 100_000.0 }).await.unwrap();
+    h.preview.borrow_and_update();
+    h.call(Command::SetControl { id: "sim_scene".into(), value: 4.0 }).await.unwrap();
+    h.call(Command::Expose).await.unwrap();
+    tokio::time::timeout(Duration::from_secs_f64(15.0 * test_slack()), h.preview.changed()).await.expect("no picture of the exposure").unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A mount connected again is not shown where the one before it pointed (the live stack took that for its reference and started again by itself
+/// at the first real read).
+#[tokio::test]
+async fn a_reconnected_mount_does_not_show_the_old_position() {
+    let dir = std::env::temp_dir().join(format!("skyctl-still-repoint-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let storage = Arc::new(Storage::load(dir.join("cfg.json"), dir.join("data")));
+    let sky = skyctl_core::sim::SimSky::new();
+    let (h, _jh) = spawn_with_sky(storage, Arc::new(std::sync::atomic::AtomicBool::new(false)), Arc::new(preview::Demand::default()), sky.clone());
+    let ra = |s: &Status| s.mount.as_ref().and_then(|m| m.pointing.as_ref()).map(|p| p.ra_hours);
+    h.call(Command::ConnectMount { driver: "simulator".into(), device: None }).await.unwrap();
+    skyctl_mount::simulator::set_sim_pointing(&sky, 10.0, 10.0);
+    until(&h, 30.0, "the moved position", |s| ra(s) == Some(10.0)).await;
+    h.call(Command::DisconnectMount).await.unwrap();
+    h.call(Command::ConnectMount { driver: "simulator".into(), device: None }).await.unwrap();
+    assert_ne!(ra(&h.status.borrow()), Some(10.0), "the old mount's position is shown for the new one");
+    until(&h, 30.0, "the new mount's position", |s| ra(s) == Some(15.8)).await;
+    let _ = std::fs::remove_dir_all(&dir);
+}

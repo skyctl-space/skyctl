@@ -32,9 +32,9 @@ function showingStack(status: PanelCtx['status'], view: StackView) {
   return view === 'stack' && !!s && s.frames_added > 0 ? s : null
 }
 
-function Picture({ status }: { status: PanelCtx['status'] }) {
+function Picture({ status, focusing }: { status: PanelCtx['status']; /** Focus assist measures and marks the last frame: never a stack over it */ focusing?: boolean }) {
   const [view] = useStackView()
-  const s = showingStack(status, view)
+  const s = focusing ? null : showingStack(status, view)
   if (s) return <img className="ds-picture" data-testid="ds-stack-picture" src={`/api/live-stack/picture?v=${s.picture_seq}`} alt={t('deepsky.ls.picture_alt')} draggable={false} />
   return <img className="ds-picture" src="/stream.mjpg?fps=4" alt={t('deepsky.p_live_view')} draggable={false} />
 }
@@ -146,7 +146,7 @@ function Tools({ c }: { c: PanelCtx }) {
   return (
     <>
       <div className="lv-stage">
-        {shown !== null && runId ? <Thumb runId={runId} n={shown} big /> : <Picture status={status} />}
+        {shown !== null && runId ? <Thumb runId={runId} n={shown} big /> : <Picture status={status} focusing={focusing} />}
         <Crosshair status={status} />
         {focusing && star && shown === null && (
           <svg className="fa-mark" viewBox={`0 0 ${star.w} ${star.h}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true">
@@ -171,7 +171,7 @@ function Tools({ c }: { c: PanelCtx }) {
             <div className="lv-info">
               {cam?.manual_exposure && !running && !cam.picture_ready && !progress && shown === null && <span className="lv-chip">{t('deepsky.no_picture_yet')}</span>}
               {shown !== null && <button type="button" className="lv-chip lv-back" data-testid="ds-film-back" onClick={() => setShown(null)}>{t('deepsky.mon.film_back', { n: shown })}</button>}
-              <StackChips status={status} />
+              {!focusing && <StackChips status={status} />}
               <CrosshairChip status={status} />
               {status?.polar && <div className="lv-chip"><PolarLine status={status} /></div>}
               {focusing && (
