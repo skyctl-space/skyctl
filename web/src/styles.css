@@ -325,6 +325,8 @@ button, .live, .live *, .pad, .tabs { -webkit-user-select: none; user-select: no
 .hud-file { max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .78rem; color: #d6cfca; }
 .hud-lost { color: #ff9a8f; font-size: 1.1rem; }
 .warn-text { color: var(--warn); font-weight: 700; }
+.gain-check { display: flex; gap: 6px; align-items: flex-start; }
+.gain-check > svg { flex: none; margin-top: 3px; }
 .spark { width: 9rem; max-width: 100%; height: 1.75rem; display: block; }
 .spark-empty { color: #d6cfca; font-size: .78rem; }
 .hud-hist { width: 8rem; height: 2.6rem; display: block; background: rgba(0, 0, 0, .4); }

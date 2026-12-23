@@ -532,6 +532,10 @@
             "minimum": 0.0,
             "type": "integer"
           },
+          "gain_unchecked": {
+            "description": "The profile is Deep sky and this camera's gain or offset was last set under another profile: check them. Absent otherwise.",
+            "type": "boolean"
+          },
           "height": {
             "format": "uint32",
             "minimum": 0.0,
@@ -646,6 +650,7 @@
           "exposing",
           "fps",
           "frames",
+          "gain_unchecked",
           "height",
           "histogram",
           "id",

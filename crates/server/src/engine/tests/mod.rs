@@ -33,6 +33,7 @@ mod cooler_restore_tests;
 #[cfg(test)]
 mod awb_restart_tests;
 mod controls_saved_tests;
+mod deep_sky_camera_tests;
 /// A mount that takes its position at power-on (Sky-Watcher) after its link was lost: Home and Go to wait for a sync or the owner's word (issue #600).
 #[cfg(test)]
 mod power_on_doubt_tests;
