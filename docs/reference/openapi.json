@@ -14921,6 +14921,50 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/optics/drawing/check": {
+      "post": {
+        "description": "Body `{\"text\": \"...\"}`: a pasted answer (the JSON object of a skyctl.drawing/1 or /2, text around it is ignored, at most 8 KB), checked as `PUT /api/optics/setups/:name/drawing` checks it. Answers 200 `{drawing, problems: [{key, params, text}], ignored}`: the cleaned drawing, or null with the problems. Stores and changes nothing.",
+        "operationId": "post_api_optics_drawing_check",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Checks a telescope drawing and stores nothing.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
     "/api/optics/sampling": {
       "get": {
         "description": "The sampling report of the optical setup in use: under-sampled, about right or over-sampled for what the profile images and the seeing (?seeing=good|average|poor, default average), the image scale, the field of view and whether the target fits, and suggestions (a Barlow or reducer, binning, another camera from the catalogue) that would change the verdict. Needs the focal length and a pixel size; the telescope's own limit needs the aperture of the active optical setup.",

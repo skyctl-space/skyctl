@@ -55,6 +55,7 @@ const edit = async (page: Page, name: string) => {
 }
 const shot = async (page: Page, name: string) => {
   const dir = process.env.SKYCTL_DRAWING_SHOTS
+  if (dir) await page.evaluate(() => document.querySelectorAll('.modal-body').forEach((e) => { e.scrollTop = 0 }))
   if (dir) await page.screenshot({ path: path.join(dir, `${name}.png`) })
 }
 
@@ -73,8 +74,8 @@ test('the drawing is guessed from the name and focal ratio, a tap chooses anothe
   await expect.poll(async () => (await setups(page)).find((s) => s.name === 'C11 + 0.7x reducer')?.drawing_type).toBe('newtonian')
   d = await edit(page, 'C11 + 0.7x reducer')
   await expect(d.getByRole('button', { name: /^Newtonian/ })).toHaveAttribute('aria-pressed', 'true')
-  // no own drawing: no tile for it (nothing "coming soon" is drawn)
-  await expect(d.getByRole('button', { name: /My telescope/ })).toHaveCount(0)
+  // no drawing of one's own yet: the tile offers to make one with an assistant
+  await expect(d.getByRole('button', { name: /My telescope.*with an assistant/ })).toBeEnabled()
 })
 
 test('each built-in draws', async ({ page }) => {
@@ -177,6 +178,91 @@ test('the Guiding answer is drawn, saved, and an off-axis guider guides at the s
   await expect(page.getByTestId('ds-guide-oag')).toBeVisible()
   await shot(page, 'red-oag-inspector')
   await post(page, '/guide-camera/disconnect')
+})
+
+const BROKEN = `Sure! Here is the drawing for your RedCat 71:
+\`\`\`json
+{ "schema": "skyctl.drawing/2", "name": "RedCat 71 <b>WIFD</b>", "type": "refractor", "colour": "red",
+  "optical_tube": [
+    {"part": "dew_shield", "length_mm": 110, "diameter_mm": 98, "colour": "#ff2200"},
+    {"part": "lens hood", "length_mm": 20, "diameter_mm": 96},
+    {"part": "tube", "length_mm": 170, "diameter_mm": 1200},
+    {"part": "helical_focuser", "length_mm": 55, "diameter_mm": 94}
+  ],
+  "focus_motor": {"at_mm": 330, "side": "below", "drive": "gear"},
+  "guiding": {"kind": "oag"}, "train": ["filter_wheel", "camera"] }
+\`\`\``
+const PICTURE = 'https://pictures.example.invalid/redcat71.jpg'
+
+test('make a drawing of my telescope: the prompt, the problems, the preview, save and reset', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  const outside: string[] = []
+  page.on('request', (r) => { if (!r.url().startsWith('http://127.0.0.1') && !r.url().startsWith('http://localhost') && !/^(data|blob):/.test(r.url())) outside.push(r.url()) })
+  expect((await save(page, 'RedCat 71', 71, 348)).ok()).toBe(true)
+  const stored = async () => (await setups(page)).find((s) => s.name === 'RedCat 71')?.drawing
+
+  const open = async () => {
+    const d = await edit(page, 'RedCat 71')
+    await d.getByRole('button', { name: /My telescope|Make a drawing/ }).last().click()
+    const make = page.getByRole('dialog', { name: 'Make a drawing of my telescope · RedCat 71 setup' })
+    await expect(make.getByTestId('make-drawing')).toBeVisible()
+    return make
+  }
+  let make = await open()
+  await make.getByLabel('Telescope', { exact: true }).fill('William Optics RedCat 71, first generation')
+  await make.getByLabel('Accessories').fill('ZWO EAF on a bracket with a belt; 32/120 guide scope on the handle; EFW; ASI2600MM')
+  await make.getByLabel('Picture of your telescope (link, optional)').fill(PICTURE)
+  const prompt = make.getByLabel('The prompt', { exact: true })
+  await expect(prompt).toHaveValue(new RegExp(`My telescope: William Optics RedCat 71[\\s\\S]*A picture of my telescope \\(optional\\): ${PICTURE}[\\s\\S]*skyctl\\.drawing/2`))
+  await make.getByRole('button', { name: 'Copy the prompt' }).click()
+  await expect(make).toContainText('Copied.')
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(await prompt.inputValue())
+
+  // a broken answer: the box's problems in words, nothing to save
+  const answer = make.getByLabel('The assistant’s answer')
+  const saveButton = make.getByRole('button', { name: 'Save the drawing' })
+  await answer.fill(BROKEN)
+  const problems = make.getByTestId('drawing-problems')
+  await expect(problems.locator('li')).toHaveCount(5)
+  await expect(problems).toContainText('"#ff2200" is not in the palette')
+  await expect(problems).toContainText('1200 mm is outside 10 to 600 mm')
+  await expect(saveButton).toBeDisabled()
+  await expect(make).toContainText('Save waits: 5 problems to fix.')
+  await make.getByRole('button', { name: 'Copy the problems' }).click()
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('lens hood')
+  await shot(page, 'night-make-problems')
+  // back to the form and in again: nothing typed is lost
+  await make.getByRole('button', { name: 'Cancel', exact: true }).click()
+  const form = page.getByRole('dialog', { name: 'Optical setups' })
+  await form.getByRole('button', { name: /My telescope/ }).click()
+  make = page.getByRole('dialog', { name: /^Make a drawing/ })
+  await expect(make.getByLabel('The assistant’s answer')).toHaveValue(BROKEN)
+
+  await make.getByLabel('The assistant’s answer').fill(`Here it is.\n\`\`\`json\n${redcat}\n\`\`\``)
+  await expect(make).toContainText('No problems')
+  await expect(make.locator('.dwg-parts tbody tr')).toHaveCount(6)
+  await expect(make).toContainText('Focuser motor: belt drive, below the tube.')
+  await expect(make.getByTestId('make-drawing-preview').locator('.dwg-c-red').first()).toBeAttached()
+  await expect(make.getByRole('button', { name: 'Reset to the built-in drawing' })).toBeDisabled()
+  await shot(page, 'night-make-preview')
+  expect(await stored()).toBeNull()
+  await make.getByRole('button', { name: 'Save the drawing' }).click()
+  await expect.poll(async () => (await stored() as { name: string } | null)?.name ?? null).toContain('RedCat 71')
+  await expect(form.getByRole('button', { name: /My telescope/ })).toHaveAttribute('aria-pressed', 'true')
+
+  // red theme, then back to the built-in drawing
+  await put(page, '/ui', { key: 'ui.theme', value: 'red' })
+  await page.reload()
+  make = await open()
+  await make.getByLabel('The assistant’s answer').fill(BROKEN)
+  await expect(make.getByTestId('drawing-problems')).toBeVisible()
+  await shot(page, 'red-make-problems')
+  await make.getByLabel('The assistant’s answer').fill(redcat)
+  await expect(make).toContainText('No problems')
+  await shot(page, 'red-make-preview')
+  await make.getByRole('button', { name: 'Reset to the built-in drawing' }).click()
+  await expect.poll(stored).toBeNull()
+  expect(outside, 'the app fetches nothing').toEqual([])
 })
 
 test('the solar screen\'s form has no drawing', async ({ page }) => {

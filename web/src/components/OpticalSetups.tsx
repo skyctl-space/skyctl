@@ -5,6 +5,7 @@ import { ErrorLine, ToneIcon, useAction } from './ui'
 import { Modal } from './Modal'
 import { t } from '../i18n'
 import { guessType, isBuiltin, isGuiding } from '../drawing/builtins'
+import { MakeDrawing } from '../drawing/MakeDrawing'
 import { DrawingChoice, DrawingPreview, DrawingTiles, GuidingChoice, sizeError } from '../drawing/DrawingField'
 import type { Spec } from '../drawing/schema'
 import '../drawing/drawing.css'
@@ -177,7 +178,7 @@ const baseName = (p: string | null | undefined) => (p ? p.split('/').pop() ?? p 
 const BINNING = [1, 2, 3, 4]
 
 /** The one form, for New and Edit. */
-function SetupForm({ status, list, editing, onDone, onCancel, dirtyRef, held, withDrawing }: { /** the deep-sky screen: the Drawing field and its preview */ withDrawing: boolean; /** set to whether the form holds typing that Save has not kept */ dirtyRef: { current: boolean }; /** Escape was pressed while it did */ held: boolean; status: Status | null; list: OpticalSetup[]; editing: OpticalSetup | null; onDone: (message: string) => void; onCancel: () => void }) {
+function SetupForm({ status, list, editing, onDone, onCancel, dirtyRef, held, withDrawing, making, onMake, onMade }: { /** the "Make a drawing of my telescope" view is in front of the form */ making: boolean; onMake: (open: boolean) => void; /** the box's list changed under the form: read it again */ onMade: () => Promise<unknown>; /** the deep-sky screen: the Drawing field and its preview */ withDrawing: boolean; /** set to whether the form holds typing that Save has not kept */ dirtyRef: { current: boolean }; /** Escape was pressed while it did */ held: boolean; status: Status | null; list: OpticalSetup[]; editing: OpticalSetup | null; onDone: (message: string) => void; onCancel: () => void }) {
   const o = status?.optics
   const active = o?.setup?.active ?? null
   const recording = !!status && status.capture.state !== 'idle'
@@ -201,7 +202,7 @@ function SetupForm({ status, list, editing, onDone, onCancel, dirtyRef, held, wi
     length: editing?.drawing_size?.length_mm?.toString() ?? '', diameter: editing?.drawing_size?.diameter_mm?.toString() ?? '', mode: 'picture',
     guiding: isGuiding(editing?.guiding) ? editing!.guiding as DrawingChoice['guiding'] : isGuiding(own?.guiding?.kind) ? own!.guiding!.kind as DrawingChoice['guiding'] : 'guide_scope',
   }))
-  const mark = JSON.stringify([name, focal, mult, pixel, bin, aperture, profile, notes, useCurrent, drawing.chosen && drawing.type, drawing.length, drawing.diameter, drawing.guiding])
+  const mark = JSON.stringify([name, focal, mult, pixel, bin, aperture, profile, notes, useCurrent, drawing.chosen && drawing.type !== 'own' && drawing.type, drawing.length, drawing.diameter, drawing.guiding])
   const first = useRef(mark)
   dirtyRef.current = mark !== first.current
   useEffect(() => () => { dirtyRef.current = false }, [dirtyRef])
@@ -286,8 +287,20 @@ function SetupForm({ status, list, editing, onDone, onCancel, dirtyRef, held, wi
     <Row k="aperture" label={t('opticalsetups.aperture_mm')} error={shown('aperture')} hint={fratio ? <span className="fratio">f/{r1(fratio)}</span> : t('opticalsetups.optional_for_the_f_ratio')}>{(id, d, bad) => <input id={id} aria-describedby={d} aria-invalid={bad} inputMode="decimal" value={aperture} onChange={(e) => setAperture(e.target.value)} placeholder="mm" />}</Row>
   )
 
+  // the assistant's view stays mounted once opened, so its typing survives going back to the form
+  const [opened, setOpened] = useState(false)
+  useEffect(() => { if (making) setOpened(true) }, [making])
+
   return (
-    <form className="modal-view" noValidate onSubmit={(e) => { e.preventDefault(); submit(false) }}>
+    <>
+    {editing && (making || opened) && (
+      <div className={making ? 'dwg-make-host' : 'dwg-off'}>
+        <MakeDrawing name={editing.name} hasOwn={!!own} guiding={drawing.guiding} devices={devices} onCancel={() => onMake(false)}
+          onSaved={async () => { await onMade(); setDrawing((d) => ({ ...d, type: 'own', chosen: true })); onMake(false) }}
+          onReset={async () => { await onMade(); setDrawing((d) => ({ ...d, type: isBuiltin(editing.drawing_type) ? editing.drawing_type as DrawingChoice['type'] : guess, chosen: isBuiltin(editing.drawing_type) })); onMake(false) }} />
+      </div>
+    )}
+    <form className={making ? 'modal-view dwg-off' : 'modal-view'} noValidate onSubmit={(e) => { e.preventDefault(); submit(false) }}>
       <div className="modal-body">
         <div className={withDrawing ? 'setup-cols' : undefined}>
         <div>
@@ -311,7 +324,7 @@ function SetupForm({ status, list, editing, onDone, onCancel, dirtyRef, held, wi
         </div>
         {!withDrawing && apertureRow}
         {withDrawing && <GuidingChoice value={choice} onChange={setDrawing} />}
-        {withDrawing && <DrawingTiles value={choice} onChange={setDrawing} own={own} guess={guess} aperture={apx} focal={fx} />}
+        {withDrawing && <DrawingTiles value={choice} onChange={setDrawing} own={own} guess={guess} aperture={apx} focal={fx} onMake={editing ? () => onMake(true) : null} />}
         <Row label={t('opticalsetups.profile_for_this_setup')} hint={t('opticalsetups.using_the_setup_switches_to')}>
           {(id) => (
             <select id={id} value={profile} onChange={(e) => setProfile(e.target.value)}>
@@ -350,6 +363,7 @@ function SetupForm({ status, list, editing, onDone, onCancel, dirtyRef, held, wi
         {recording && isActive && <p className="hint-text">{t('opticalsetups.a_recording_runs_save_keeps')}</p>}
       </div>
     </form>
+    </>
   )
 }
 
@@ -365,7 +379,8 @@ export function OpticalSetupsModal({ status, onClose, drawing = false }: { statu
   const [focusId, setFocusId] = useState<string | null>(null)
   const dirty = useRef(false)
   const [held, setHeld] = useState(false)
-  useEffect(() => { setHeld(false) }, [view])
+  const [making, setMaking] = useState(false)
+  useEffect(() => { setHeld(false); setMaking(false) }, [view])
   const { err, busy, run } = useAction()
   useEffect(() => { if (focusId) { document.getElementById(focusId)?.focus(); setFocusId(null) } }, [focusId, view, ask])
 
@@ -387,10 +402,12 @@ export function OpticalSetupsModal({ status, onClose, drawing = false }: { statu
   const editing = view?.editing ? list.find((s) => s.name === view.editing) ?? null : null
 
   return (
-    <Modal title={t('opticalsetups.optical_setups')} className={drawing && view ? 'optics-drawing' : ''} onClose={onClose} canEscape={() => { if (dirty.current) { setHeld(true); return false } return true }}>
+    <Modal title={making && editing ? t('drawingai.title', { name: editing.name }) : t('opticalsetups.optical_setups')} className={drawing && view ? 'optics-drawing' : ''}
+      onClose={making ? () => setMaking(false) : onClose} canEscape={() => { if (!making && dirty.current) { setHeld(true); return false } return true }}>
       {view && (view.editing == null || editing) ? (
         <SetupForm
           key={view.editing ?? '*new'} withDrawing={drawing} dirtyRef={dirty} held={held} status={status} list={list} editing={editing}
+          making={making} onMake={setMaking} onMade={reload}
           onCancel={() => { setView(null); setFocusId(view.editing ? `setup-edit-${view.editing}` : 'setup-new') }}
           onDone={async (m) => { await reload(); setView(null); setNote(m); setFocusId('setup-new') }}
         />

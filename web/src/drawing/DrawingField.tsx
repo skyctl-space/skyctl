@@ -39,7 +39,7 @@ export function GuidingChoice({ value, onChange }: { value: DrawingChoice; onCha
 }
 
 /** The tiles and the size fold. */
-export function DrawingTiles({ value, onChange, own, guess, aperture, focal }: { value: DrawingChoice; onChange: (v: DrawingChoice) => void; own: Spec | null; guess: BuiltinType; aperture: number | null; focal: number | null }) {
+export function DrawingTiles({ value, onChange, own, guess, aperture, focal, onMake }: { value: DrawingChoice; onChange: (v: DrawingChoice) => void; own: Spec | null; guess: BuiltinType; aperture: number | null; focal: number | null; /** null: the setup is not saved yet */ onMake: (() => void) | null }) {
   const type = value.type === 'own' ? guess : value.type
   const size = tubeSize(type, aperture, focal, { length_mm: number(value.length), diameter_mm: number(value.diameter) })
   const typed = value.length.trim() !== '' || value.diameter.trim() !== ''
@@ -56,7 +56,16 @@ export function DrawingTiles({ value, onChange, own, guess, aperture, focal }: {
       <div className="dwg-tiles">
         {BUILTIN_TYPES.map((k) => tile(k, builtin(k, tubeSize(k, k === type ? aperture : null, k === type ? focal : null)), label(k), hint(k)))}
         {own && tile('own', own, t('drawingform.own'), own.name ?? '')}
+        {!own && (
+          <button type="button" className="dwg-tile dwg-tile-make" disabled={!onMake} aria-describedby={onMake ? undefined : 'setup-make-why'} onClick={() => onMake?.()}>
+            <span aria-hidden="true">+</span>
+            <b>{t('drawingform.own')}</b>
+            <small>{t('drawingai.with_assistant')}</small>
+          </button>
+        )}
       </div>
+      {!own && !onMake && <p className="gate-why hint-text" id="setup-make-why" role="note">{t('drawingai.save_first')}</p>}
+      {own && onMake && <button type="button" className="quiet" onClick={onMake}>{t('drawingai.make_again')}</button>}
       <div className="hint-text">{value.type === 'own' ? t('drawingform.own_why') : value.chosen ? t('drawingform.chosen_why') : t('drawingform.guessed_why')}</div>
       {value.type !== 'own' && (
         <details className="dwg-size">

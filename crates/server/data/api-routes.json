@@ -1423,6 +1423,13 @@
   "description": "Deletes a saved optical setup."
  },
  {
+  "method": "POST",
+  "path": "/api/optics/drawing/check",
+  "tag": "read",
+  "summary": "Checks a telescope drawing and stores nothing.",
+  "description": "Body `{\"text\": \"...\"}`: a pasted answer (the JSON object of a skyctl.drawing/1 or /2, text around it is ignored, at most 8 KB), checked as `PUT /api/optics/setups/:name/drawing` checks it. Answers 200 `{drawing, problems: [{key, params, text}], ignored}`: the cleaned drawing, or null with the problems. Stores and changes nothing."
+ },
+ {
   "method": "PUT",
   "path": "/api/optics/setups/:name/drawing",
   "tag": "settings",

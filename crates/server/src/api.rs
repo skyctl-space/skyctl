@@ -366,6 +366,7 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/sky/lists/:uuid/export", get(crate::skyimport::export))
         .route("/api/sky/lists/:uuid", get(crate::skystoreapi::list_get).put(crate::skystoreapi::list_put).delete(crate::skystoreapi::list_delete).layer(axum::extract::DefaultBodyLimit::max(crate::skystore::MAX_BODY_BYTES)))
         .route("/api/power", put(power_put))
+        .route("/api/optics/drawing/check", post(drawing_check))
         .route("/api/optics/setups/:name", put(setup_put).delete(setup_delete))
         .route("/api/optics/setups/:name/apply", post(setup_apply))
         .route("/api/optics/setups/:name/drawing", put(drawing_put).delete(drawing_delete))
@@ -1795,6 +1796,15 @@ async fn drawing_put(st: State<AppState>, axum::extract::Path(name): axum::extra
         Err(e) => (if e.starts_with(crate::setups::NOT_FOUND) { StatusCode::NOT_FOUND } else { StatusCode::BAD_REQUEST }, Json(json!({ "error": e }))).into_response(),
     }
 }
+/// Checks a pasted drawing and stores nothing: the same validator as the save, so the page shows exactly what a save would refuse.
+async fn drawing_check(Json(b): Json<DrawingText>) -> Json<Value> {
+    Json(match crate::drawing::validate(&b.text) {
+        Ok(a) => json!({ "drawing": a.drawing, "problems": [], "ignored": a.ignored }),
+        Err(r) => json!({ "drawing": null, "problems": r.problems, "ignored": r.ignored }),
+    })
+}
+#[derive(Deserialize)]
+struct DrawingText { text: String }
 async fn drawing_delete(s: State<AppState>, axum::extract::Path(name): axum::extract::Path<String>) -> Response { run_setup(s, Command::ResetDrawing { name }).await.into_response() }
 /// Makes a setup the current optics and profile and re-selects its flat and dark. Moves nothing, starts nothing.
 async fn setup_apply(s: State<AppState>, axum::extract::Path(name): axum::extract::Path<String>) -> Res { run_setup(s, Command::ApplySetup { name }).await }
