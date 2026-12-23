@@ -68,7 +68,7 @@
 /* the story */
 .ds-log.lg-story { gap: 0; }
 .lg-chapter { padding: 8px 4px 2px; color: var(--faint); font-size: var(--font-small); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
-.ds .lg-story button.lg-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--hit); padding: 4px 6px; text-align: left; background: none; border: 1px solid transparent; border-radius: var(--radius-shell); }
+.ds .lg-story button.lg-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: var(--hit); padding: 4px 6px; text-align: left; font-weight: 400; background: none; border: 1px solid transparent; border-radius: var(--radius-shell); }
 .ds .lg-story button.lg-row[aria-current='true'] { border-color: var(--accent); }
 .lg-time { flex: none; min-width: 3.2rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .lg-lane-icon { flex: none; display: flex; color: var(--muted); }
