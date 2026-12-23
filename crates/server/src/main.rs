@@ -71,6 +71,7 @@ mod planstore;
 mod planapi;
 mod planrun;
 mod runresume;
+mod runcontrol;
 mod imagehistory;
 mod runedit;
 mod runsignals;

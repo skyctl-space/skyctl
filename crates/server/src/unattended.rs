@@ -141,7 +141,8 @@ fn next_target(st: &AppState, entries: &[crate::runstore::Entry], state: &crate:
     let z = chrono::Local;
     let evening = started.fields.get("evening").and_then(Value::as_array).and_then(|a| Some((a.first()?.as_i64()?, a.get(1)?.as_i64()?, a.get(2)?.as_i64()?)))?;
     let done = crate::runresume::done_counts(state);
-    let t = crate::planrun::target_runs(&plan.form, &plan.name, evening, &z, None, &done).into_iter().find(|t| !t.all_done())?;
+    let skipped = crate::runcontrol::skipped_targets(entries);
+    let t = crate::planrun::target_runs(&plan.form, &plan.name, evening, &z, None, &done).into_iter().find(|t| !t.all_done() && !skipped.contains(&t.id))?;
     let (ra, dec) = (t.ra_h, t.dec_deg);
     Some((t, ra, dec))
 }
@@ -152,11 +153,13 @@ pub fn wait_route_effect(store: &RunStore, run_id: &str) -> bool {
     if f.run_id != run_id || f.state.status != "waiting_for_resume" {
         return false;
     }
+    let _one = crate::runstore::ONE_LINE.lock().unwrap_or_else(|e| e.into_inner());
     let Ok(mut j) = crate::runstore::Journal::open_on(store.fs(), &store.journal_path(run_id)) else { return false };
     j.append(&crate::runrec::now_utc(), "preauth_cancelled", json!({"by": "person"}).as_object().cloned().unwrap_or_default(), crate::runstore::Sync::Now).is_ok()
 }
 
 fn put(store: &RunStore, run_id: &str, k: &str, v: Value) {
+    let _one = crate::runstore::ONE_LINE.lock().unwrap_or_else(|e| e.into_inner());
     if let Ok(mut j) = crate::runstore::Journal::open_on(store.fs(), &store.journal_path(run_id)) {
         let _ = j.append(&crate::runrec::now_utc(), k, v.as_object().cloned().unwrap_or_default(), crate::runstore::Sync::Now);
     }
@@ -178,7 +181,8 @@ pub async fn chain(st: AppState, run_id: String, limits: Limits) -> Result<(), R
     let read = || read_journal_on(store.fs().as_ref(), &store.journal_path(&run_id)).ok().map(|r| r.entries);
     let Some(entries) = read() else { return Err(Refusal::MountNotAnswering) };
     let started = entries.iter().find(|e| e.k == "run_started");
-    if started.and_then(|e| e.text("preauth")) != Some("go_back_to_the_plan") {
+    // a night a person had ended is never gone back to
+    if started.and_then(|e| e.text("preauth")) != Some("go_back_to_the_plan") || crate::runcontrol::end_requested(&entries) {
         return Ok(());
     }
     // 1. the grace: announced, with the time, and a Wait stops it

@@ -105,6 +105,31 @@ pub fn skip_acquire(state: &RunState, targets: &[TargetRun]) -> BTreeSet<String>
 
 /// Takes the active run up again. `Ok` answers at once; the executor goes on in the background.
 pub async fn resume(st: AppState, run_id: &str, how: How) -> Result<Value, Refused> {
+    take_up(st, run_id, how, false).await
+}
+
+/// The waiting (or paused) plan run that is the active one, under this id or `active`: `(run_id, plan_id)`.
+pub(crate) fn waiting_plan_run(night: &crate::night::Night, id: &str) -> Option<(String, String)> {
+    if night.plan_status().is_some_and(|p| p.phase == "running") {
+        return None;
+    }
+    let dirs = night.runs.lock().unwrap_or_else(|e| e.into_inner()).clone()?;
+    let store = RunStore::in_state_dir(&dirs.state_dir);
+    let Loaded::Run(f) = store.load_active() else { return None };
+    if (id != "active" && id != f.run_id) || !matches!(f.state.status.as_str(), "waiting_for_resume" | "paused") {
+        return None;
+    }
+    let read = read_journal_on(store.fs().as_ref(), &store.journal_path(&f.run_id)).ok()?;
+    let plan = read.entries.iter().find(|e| e.k == "run_started" && e.text("kind") == Some("plan_run"))?.text("plan_id")?.to_string();
+    Some((f.run_id.clone(), plan))
+}
+
+/// A person ends a run that waits: it is taken up only to run the plan's End.
+pub(crate) async fn end_waiting(st: AppState, run_id: &str) -> Result<Value, Refused> {
+    take_up(st, run_id, How::Person, true).await
+}
+
+async fn take_up(st: AppState, run_id: &str, how: How, end: bool) -> Result<Value, Refused> {
     let night = st.opts.night.clone();
     let dirs = night.runs.lock().unwrap_or_else(|e| e.into_inner()).clone().ok_or(Refused::NoSuchRun)?;
     let store = RunStore::in_state_dir(&dirs.state_dir);
@@ -112,7 +137,7 @@ pub async fn resume(st: AppState, run_id: &str, how: How) -> Result<Value, Refus
         Loaded::Run(f) if f.run_id == run_id => f,
         _ => return Err(Refused::NoSuchRun),
     };
-    if found.state.status != "waiting_for_resume" {
+    if !matches!(found.state.status.as_str(), "waiting_for_resume" | "paused") {
         return Err(Refused::NotWaiting);
     }
     let read = read_journal_on(store.fs().as_ref(), &store.journal_path(run_id)).map_err(|_| Refused::NoSuchRun)?;
@@ -122,10 +147,12 @@ pub async fn resume(st: AppState, run_id: &str, how: How) -> Result<Value, Refus
     }
     let plan_id = started.text("plan_id").ok_or(Refused::NotAPlanRun)?.to_string();
     let plan = st.opts.plans.get(&plan_id).ok_or(Refused::PlanGone)?;
-    if !crate::runedit::plan_rev_ok(&read.entries, plan.rev) {
+    // the night was ended by a person, now or before an interruption: only the End is left
+    let end = end || crate::runcontrol::end_requested(&read.entries);
+    if !end && !crate::runedit::plan_rev_ok(&read.entries, plan.rev) {
         return Err(Refused::PlanChanged);
     }
-    if st.engine.status_now().camera.is_none() {
+    if !end && st.engine.status_now().camera.is_none() {
         return Err(Refused::NeedsCamera);
     }
     let z = chrono::Local;
@@ -137,8 +164,15 @@ pub async fn resume(st: AppState, run_id: &str, how: How) -> Result<Value, Refus
         .unwrap_or_else(|| planrun::evening_of(started.fields.get("started_unix").and_then(Value::as_f64).unwrap_or_else(unix_now), &z));
     let plan_end = plan.form.end.at_local.as_deref().and_then(|h| crate::plannight::on_night(&z, evening, h)).map(|(u, _)| u);
     let done = done_counts(&found.state);
-    let targets = planrun::target_runs(&plan.form, &plan.name, evening, &z, plan_end, &done);
-    let begun = crate::runedit::begun_ids(&found.state);
+    let mut targets = planrun::target_runs(&plan.form, &plan.name, evening, &z, plan_end, &done);
+    let mut begun = crate::runedit::begun_ids(&found.state);
+    // a target the person skipped is not taken again
+    let skipped = crate::runcontrol::skipped_targets(&read.entries);
+    for t in targets.iter_mut().filter(|t| skipped.contains(&t.id)) {
+        t.req.steps.iter_mut().for_each(|s| s.disabled = true);
+    }
+    begun.extend(skipped);
+    let mount_fault = end && crate::runrec::unresolved_mount_fault(&read.entries).is_some();
     let skip = if how == How::CarryOn { skip_acquire(&found.state, &targets) } else { BTreeSet::new() };
 
     // from here to the spawn nothing waits: a second Resume cannot also pass
@@ -158,12 +192,13 @@ pub async fn resume(st: AppState, run_id: &str, how: How) -> Result<Value, Refus
     let frames_left: u32 = targets.iter().flat_map(|t| t.req.steps.iter().filter(|s| !s.disabled).map(|s| s.frames)).sum();
     let (message, message_key, message_params) = say("run.resumed", &[("how", how.word().to_string())]);
     night.stop.store(false, Ordering::Relaxed);
+    crate::runcontrol::clear(&night);
     night.hold.store(true, Ordering::Relaxed);
     *night.outcome.lock().unwrap_or_else(|e| e.into_inner()) = None;
     *night.recovery.lock().unwrap_or_else(|e| e.into_inner()) = None;
     *night.plan.lock().unwrap_or_else(|e| e.into_inner()) = Some(PlanStatus { phase: "running", message, message_key, message_params, step: 0, steps_total: 0, round: 1, rounds: 1, filter: None, frames_done: 0, frames_total: frames_left, started_unix: unix_now(), ended_unix: None, ends_at_unix: plan_end, flip: None, dither: None, nodes: Default::default() });
     let out = json!({ "run_id": run_id, "plan_id": plan.id, "how": how.word(), "targets": targets.len(), "frames_left": frames_left });
-    crate::bgtasks::spawn(&st.opts.night, planrun::execute(st.clone(), plan, Some(run_id.to_string()), targets, plan_end, ExecOpts { resumed: true, skip_acquire: skip, evening: Some(evening), begun }));
+    crate::bgtasks::spawn(&st.opts.night, planrun::execute(st.clone(), plan, Some(run_id.to_string()), targets, plan_end, ExecOpts { resumed: true, skip_acquire: skip, evening: Some(evening), begun, end_now: end.then_some(how == How::Person), mount_fault }));
     Ok(out)
 }
 
@@ -191,12 +226,22 @@ pub(crate) fn refuse(status: StatusCode, key: &str, params: &[(&str, String)]) -
 /// server's Go to. It never moves anything else.
 pub async fn route(State(st): State<AppState>, Path(id): Path<String>, body: Option<Json<ResumeBody>>) -> Response {
     let confirm = body.map(|b| b.0.confirm).unwrap_or(false);
+    if let Some(r) = crate::runcontrol::unpause(&st, &id, confirm) {
+        return r;
+    }
     let mut will_move: Vec<String> = st.opts.night.recovery.lock().unwrap_or_else(|e| e.into_inner()).as_ref().filter(|r| r.run_id == id).map(|r| r.will_move.clone()).unwrap_or_default();
     if will_move.is_empty() {
         // a mount fault that no Resume has answered (also after a restart, when the page has no view of it): the mount must move again, so the person confirms
         let dirs = st.opts.night.runs.lock().unwrap_or_else(|e| e.into_inner()).clone();
         let faulty = dirs.and_then(|d| read_journal(&RunStore::in_state_dir(&d.state_dir).journal_path(&id)).ok()).is_some_and(|j| crate::runrec::unresolved_mount_fault(&j.entries).is_some());
         if faulty {
+            will_move.push("mount_must_move".to_string());
+        }
+    }
+    // a run that stayed paused over a restart goes to its target again, whether or not the devices have been read yet
+    if will_move.is_empty() {
+        let dirs = st.opts.night.runs.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        if dirs.is_some_and(|d| matches!(RunStore::in_state_dir(&d.state_dir).load_active(), Loaded::Run(f) if f.run_id == id && f.state.status == "paused")) {
             will_move.push("mount_must_move".to_string());
         }
     }
@@ -589,4 +634,64 @@ mod tests {
         }
         assert!(cases > 30);
     }
+
+    /// A run that was paused when the box stopped stays paused: nothing carries it on, the status says so, and Resume asks before it goes
+    /// to the target again.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_paused_run_stays_paused_over_a_restart_and_resume_asks_first() {
+        let _turn = crate::engine::real_time_turn().await;
+        let r = rig("paused-restart").await;
+        let plan = make_plan(&r, plan_form(None));
+        let (store, run_id) = cut_with(&r, &plan, 1, 0, &[("paused", json!({"by": "person"}))]);
+        let rec = recover(&store, &r.dir.join("data"), &boot("boot-c")).expect("the run is found");
+        assert_eq!(rec.decision, Decision::StayPaused);
+        let pending = rec.pending.expect("the devices are still to be read");
+        let rig_ = crate::runcheck::EngineRig { engine: r.h.clone(), night: r.st.opts.night.clone(), app: Some(r.st.clone()) };
+        crate::runcheck::prologue(&rig_, &store, &pending, &crate::runcheck::Config { device_wait_s: 20.0, poll_s: 1.0, watch: false }).await.unwrap();
+        let v = call(&r.app, "GET", "/api/status", json!({})).await.1["run_recovery"].clone();
+        assert_eq!((v["headline_key"].as_str(), v["phase"].as_str()), (Some("run.recovery.paused"), Some("waiting_for_resume")), "{v}");
+        let (s, v) = call(&r.app, "POST", &format!("/api/run/{run_id}/resume"), json!({})).await;
+        assert_eq!(s, axum::http::StatusCode::CONFLICT, "{v}");
+        assert!(!kinds(&store, &run_id).contains(&"resumed".to_string()));
+        let (s, v) = call(&r.app, "POST", &format!("/api/run/{run_id}/resume"), json!({ "confirm": true })).await;
+        assert_eq!(s, axum::http::StatusCode::OK, "{v}");
+        let last = until_state(&r, &["done", "failed", "ended", "stopped"], 240).await;
+        assert_eq!(last["state"], "done", "{last}");
+        crate::planrun::tests::until_unlocked(&r, &plan.id).await;
+        let _ = std::fs::remove_dir_all(&r.dir);
+    }
+
+    /// The power goes between "End the night now" and the End: the box never images on and never moves by itself; a skipped target is not
+    /// taken again.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn an_end_or_a_skip_asked_before_a_power_cut_is_kept_and_nothing_moves_by_itself() {
+        let _turn = crate::engine::real_time_turn().await;
+        let r = rig("end-restart").await;
+        let mut form = plan_form(None);
+        form.end.then = "park".into();
+        let plan = make_plan(&r, form);
+        let skip = json!({"target": plan.form.targets[0].id, "by": "person"});
+        let (store, run_id) = cut_with(&r, &plan, 1, 0, &[("skip_requested", skip), ("end_requested", json!({"by": "person"}))]);
+        resume(r.st.clone(), &run_id, How::CarryOn).await.unwrap();
+        let last = until_state(&r, &["done", "failed", "ended", "stopped"], 120).await;
+        assert_eq!(last["state"], "ended", "{last}");
+        crate::planrun::tests::until_unlocked(&r, &plan.id).await;
+        let j = read_journal(&store.journal_path(&run_id)).unwrap();
+        assert!(!j.entries.iter().any(|e| e.k == "motion_intent"), "nothing moved by itself");
+        assert!(j.entries.iter().any(|e| e.k == "end_skipped" && e.text("why") == Some("after_interruption")));
+        let from = j.entries.iter().position(|e| e.k == "resumed").unwrap();
+        assert!(!j.entries[from..].iter().any(|e| e.k == "node_started"), "no frame is taken");
+        let _ = std::fs::remove_dir_all(&r.dir);
+    }
+
+    /// `cut` (below) with more lines of the run that was cut.
+    fn cut_with(r: &Rig, plan: &PlanDoc, t1: u32, t2: u32, more: &[(&str, Value)]) -> (RunStore, String) {
+        let (store, run_id, _) = cut(r, plan, t1, t2, "wait_for_me", None);
+        let mut j = crate::runstore::Journal::open_on(store.fs(), &store.journal_path(&run_id)).unwrap();
+        for (k, v) in more {
+            j.append(&t(), k, fields(v.clone()), Sync::Now).unwrap();
+        }
+        (store, run_id)
+    }
+
 }

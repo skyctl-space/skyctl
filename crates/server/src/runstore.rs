@@ -139,6 +139,11 @@ pub fn read_journal(path: &Path) -> Result<Read_, JournalError> {
     read_journal_on(&RealFs, path)
 }
 
+/// Held by everything that appends ONE line to a run's journal with a journal opened for it (the prologue, the pre-authorised chain, its Wait
+/// button): two of them at once would number their lines alike and the journal would read as damaged. A live run writes through its own
+/// `RunLog` and needs none.
+pub(crate) static ONE_LINE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 pub fn read_journal_on(fs: &dyn RunFs, path: &Path) -> Result<Read_, JournalError> {
     match fs.read(path) {
         Ok(b) => read_bytes(&b),
@@ -285,7 +290,7 @@ impl RunState {
             "frame_not_counted" => self.frames_not_counted += 1,
             "paused" => self.status = "paused".into(),
             "recovery_wait" => self.status = "waiting_for_resume".into(),
-            "resumed" => self.status = "running".into(),
+            "resumed" | "unpaused" => self.status = "running".into(),
             "stopped_by_user" => self.status = "stopped".into(),
             "ended" => self.status = "ended".into(),
             "edit" => {

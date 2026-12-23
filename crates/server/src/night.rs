@@ -230,6 +230,8 @@ pub struct Night {
     pub(crate) unguided_since: Mutex<Option<f64>>,
     /// The star count of every frame of the run's step folders, measured in the background (`star_watch`), for `status.plan_run.no_stars`.
     pub(crate) stars: std::sync::Arc<Mutex<StarWatch>>,
+    /// What a person asked of the live plan run: skip, end, pause (`runcontrol.rs`).
+    pub(crate) control: Mutex<crate::runcontrol::Control>,
 }
 
 /// The star counts of the run's frames, one frame at a time on a thread of its own, never in the engine. The journal counts a step's frames only when the step
@@ -328,6 +330,7 @@ pub fn stamp(s: &mut crate::status::Status, n: &Night) {
             ids.extend(e.target_id.clone());
             e.locked_targets = ids.into_iter().collect();
         }
+        e.pending = crate::runcontrol::pending(n, e.state, e.target_id.as_deref());
         let ended = matches!(e.state, "done" | "ended" | "stopped" | "failed");
         if !ended {
             e.frames = n.log.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|l| crate::runsignals::step_frames(&l.state.frames)).unwrap_or_default();
@@ -629,6 +632,8 @@ enum Took {
     Flip(u32),
     Ended(EndWhy, u32),
     Stopped(u32),
+    /// A person asked for a skip, an end or a pause: the frame in progress was finished and the recording stopped.
+    Cut(u32),
     Failed(u32, Say),
 }
 
@@ -671,6 +676,8 @@ async fn take_inner(engine: &Handle, night: &Night, req: &PlanRequest, flat: &Fl
     let began = Instant::now();
     let mut saw_active = false;
     let mut done_here = 0u32;
+    // set when a skip, an end or a pause is asked: the frames done then, and until when the one in progress is waited for
+    let mut cutting: Option<(u32, Instant)> = None;
     loop {
         if wait(&night.stop, POLL).await {
             let _ = engine.call(Command::CaptureStop).await;
@@ -684,6 +691,17 @@ async fn take_inner(engine: &Handle, night: &Night, req: &PlanRequest, flat: &Fl
             let _ = engine.call(Command::CaptureStop).await;
             wait_idle(engine).await;
             return Took::Ended(why, done_here);
+        }
+        if crate::runcontrol::cut(night).is_none() {
+            cutting = None;
+        } else {
+            let (from, until) = *cutting.get_or_insert_with(|| (done_here, Instant::now() + crate::runcontrol::frame_wait(step.exposure_s)));
+            // the frame in progress is kept: stop once it is counted (or the camera does not answer any more)
+            if saw_active && (done_here > from || Instant::now() > until) {
+                let _ = engine.call(Command::CaptureStop).await;
+                wait_idle(engine).await;
+                return Took::Cut(done_here.max(engine.status_now().capture.done).min(frames));
+            }
         }
         if flip_due(flip_armed, req.flip_after_min, minutes_to_meridian(&st)) {
             let _ = engine.call(Command::CaptureStop).await;
@@ -981,13 +999,28 @@ pub(crate) async fn run_plan(engine: Handle, night: Arc<Night>, req: PlanRequest
         let mut left = step.frames;
         let mut since_nudge = 0u32;
         while left > 0 {
+            // what a person asked for, between frames
+            match crate::runcontrol::cut(&night) {
+                Some(crate::runcontrol::Cut::Pause) => {
+                    match crate::runcontrol::hold_step(&night, reach.as_ref().map(|r| &r.st), &engine, &req).await {
+                        crate::runcontrol::Held::Go => {}
+                        crate::runcontrol::Held::Stopped => return end(&night, "stopped", before, say("night.plan_stopped", &[])),
+                        crate::runcontrol::Held::Over(why) => return early(&engine, &night, &req, before, why).await,
+                        crate::runcontrol::Held::Failed(m) => return end(&night, "failed", before, m),
+                    }
+                    if let Err(e) = apply_controls().await { return end(&night, "failed", before, plain(e)); }
+                    if crate::runcontrol::cut(&night).is_some() { continue; }
+                }
+                Some(c) => return end(&night, c.phase(), before, c.say()),
+                None => {}
+            }
             // a flip that is already due is done before a frame is started that it would cut in two
             if flip_due(flip_armed, req.flip_after_min, minutes_to_meridian(&engine.status_now())) {
                 let mid = crate::nightrun::motion_intent(&night, "flip");
                 let flipped = night_flip(&cx).await;
                 crate::nightrun::motion_done(&night, mid, "flip", match &flipped { Ok(()) => "done", Err(_) if night.stop.load(Ordering::Relaxed) => "stopped", Err(_) => "failed" });
                 match flipped {
-                    Ok(()) => { flip_armed = false; if let Some(d) = dither.as_mut() { d.reset() } }
+                    Ok(()) => { flip_armed = false; if let Some(d) = dither.as_mut() { d.reset() } if crate::runcontrol::cut(&night).is_some() { continue; } }
                     Err(m) if night.stop.load(Ordering::Relaxed) => return end(&night, "stopped", before, m),
                     Err(m) => { flip_phase(&night, "failed"); raise_mount_fault(&night, "flip_failed"); return end(&night, "failed", before, m); }
                 }
@@ -1010,6 +1043,8 @@ pub(crate) async fn run_plan(engine: Handle, night: Arc<Night>, req: PlanRequest
                         // the sweep's own exposure must not leak into the frames
                         if let Some(us) = exposure_before { let _ = engine.call(Command::SetControl { id: skyctl_core::camera::CTRL_EXPOSURE_US.into(), value: us }).await; }
                     }
+                    // a sweep a person's request halted is not a Stop of the run
+                    if matches!(r, crate::nightnodes::Focused::Stopped) && !night.stop.load(Ordering::Relaxed) && crate::runcontrol::cut(&night).is_some() { continue; }
                     if matches!(r, crate::nightnodes::Focused::Stopped) || night.stop.load(Ordering::Relaxed) {
                         return end(&night, "stopped", before, say("night.plan_stopped", &[]));
                     }
@@ -1031,7 +1066,7 @@ pub(crate) async fn run_plan(engine: Handle, night: Arc<Night>, req: PlanRequest
                     if let Some(d) = dither.as_mut() {
                         if since_nudge >= every || left == 0 {
                             since_nudge = 0;
-                            if i0 != last_enabled || left > 0 || req.loop_for_s.is_some() { dither_once(&cx, d, &mut skipped, &mut nudges).await; }
+                            if crate::runcontrol::cut(&night).is_none() && (i0 != last_enabled || left > 0 || req.loop_for_s.is_some()) { dither_once(&cx, d, &mut skipped, &mut nudges).await; }
                         }
                     }
                 }
@@ -1042,6 +1077,13 @@ pub(crate) async fn run_plan(engine: Handle, night: Arc<Night>, req: PlanRequest
                     since_nudge = 0;
                     night.set(|p| p.frames_done = before);
                     // the loop's top does the flip (it is due), and the rest of the step goes on after it
+                }
+                Took::Cut(n) => {
+                    // the loop's top does what was asked; a paused step goes on from here
+                    left -= n.min(left);
+                    before += n;
+                    since_focus += n;
+                    night.set(|p| p.frames_done = before);
                 }
                 Took::Ended(why, n) => return early(&engine, &night, &req, before + n, why).await,
                 Took::Stopped(n) => return end(&night, "stopped", before + n, say("night.plan_stopped", &[])),
