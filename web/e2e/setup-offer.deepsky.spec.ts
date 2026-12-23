@@ -1,5 +1,6 @@
 import { expect, Page, test } from '@playwright/test'
 import { resetSimulators } from './reset'
+import { listView } from './equipment-list'
 
 // The first real night (2026-12-22): two switches for "deep sky", and a guide focal length lost when the card redrew.
 const status = async (page: Page) => (await page.request.get('/api/status')).json()
@@ -7,6 +8,7 @@ const put = (page: Page, path: string, data: unknown) => page.request.put(`/api$
 const panel = (page: Page, id: string) => page.locator(`[data-panel="ds.${id}"]`)
 
 test.beforeEach(async ({ page }) => {
+  await listView(page)
   await page.goto('/')
   await resetSimulators(page)
 })

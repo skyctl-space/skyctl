@@ -1,5 +1,6 @@
 import { expect, Page, test } from '@playwright/test'
 import { resetSimulators, stopCapture } from './reset'
+import { listView } from './equipment-list'
 
 // The first real night (2026-12-22): the camera was left at solar settings with nothing said, and a dark took whatever exposure another screen had set.
 const status = async (page: Page) => (await page.request.get('/api/status')).json()
@@ -9,6 +10,7 @@ const panel = (page: Page, id: string) => page.locator(`[data-panel="ds.${id}"]`
 
 let was: Record<string, number> = {}
 test.beforeEach(async ({ page }) => {
+  await listView(page)
   await page.goto('/')
   await resetSimulators(page)
   was = { gain: await control(page, 'gain'), offset: await control(page, 'offset') }

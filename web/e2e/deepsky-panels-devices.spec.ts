@@ -1,8 +1,10 @@
 import { expect, Page, test } from '@playwright/test'
 import { resetSimulators } from './reset'
+import { listView } from './equipment-list'
 
 // The Devices, Optics and Cover panels of the Deep sky screen, on the simulators.
 test.beforeEach(async ({ page }) => {
+  await listView(page)
   await page.goto('/')
   await resetSimulators(page)
   await page.request.put('/api/box', { data: { mode: 'deepsky' } })

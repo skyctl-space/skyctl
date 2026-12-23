@@ -2,6 +2,7 @@ import { expect, Page, test } from '@playwright/test'
 import { again, activePlan, clearPlans, planWithTarget } from './plan-target'
 import { stillOnMonitor } from './still'
 import { resetSimulators, stopCapture } from './reset'
+import { listView } from './equipment-list'
 
 // The Deep sky controls of the night's plan (a filter plan with Rounds, Centre on an object, a night that ends by itself, autofocus on stars) and the
 // help a first-time user finds beside them: a glossary term with a small i. The guided tour belongs to the solar screen, so the help here is the glossary.
@@ -11,6 +12,7 @@ const panel = (page: Page, id: string) => page.locator(`[data-panel="ds.${id}"]`
 
 test.beforeEach(async ({ page }, info) => {
   test.skip(info.project.name.includes('phone'), 'the sequence and its panels are not on a phone')
+  await listView(page)
   await page.goto('/')
   await resetSimulators(page)
   await clearPlans(page)

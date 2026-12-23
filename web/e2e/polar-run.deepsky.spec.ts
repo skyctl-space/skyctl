@@ -1,5 +1,6 @@
 import { expect, Page, test } from '@playwright/test'
 import { resetSimulators, stopCapture } from './reset'
+import { listView } from './equipment-list'
 
 // The polar alignment screen (PA-4): the check list with its reasons, Start with its confirmation and Stop motion, the run's states, the live numbers and
 // the cross-hair on the picture, the failure sentences, and a whole run on the simulators (desktop only: it takes the real time of two slow turns).
@@ -29,6 +30,7 @@ const run = (over: Record<string, any> = {}) => ({
 })
 
 test.beforeEach(async ({ page }) => {
+  await listView(page)
   await page.goto('/')
   await resetSimulators(page)
   await post(page, '/polar/finish'); await post(page, '/polar/finish')

@@ -46,7 +46,7 @@ function Connect({ kind }: { kind: Kind }) {
 }
 
 /** A row of the Devices list: the state in words and a shape, and (not on a phone) connect or disconnect. */
-export function Device({ kind, status, readOnly, bare, children }: { kind: Kind; status: Status; readOnly?: boolean; bare?: boolean; children?: ReactNode }) {
+export function Device({ kind, status, readOnly, bare, noState, children }: { kind: Kind; status: Status; readOnly?: boolean; bare?: boolean; /** the Inspector already says what is connected */ noState?: boolean; children?: ReactNode }) {
   const { err, run } = useAction()
   const name = kind.name(status)
   const why = name && busy(kind, status) ? t('deepsky.devices.in_use') : null
@@ -54,7 +54,7 @@ export function Device({ kind, status, readOnly, bare, children }: { kind: Kind;
   return (
     <section className="ds-device" aria-label={label} data-device={kind.id}>
       {!bare && <h3>{label}</h3>}
-      <p className="ds-device-state"><ToneIcon tone={name ? 'ok' : 'off'} size={12} /> {name ?? t('deepsky.devices.not_connected')}</p>
+      {!noState && <p className="ds-device-state"><ToneIcon tone={name ? 'ok' : 'off'} size={12} /> {name ?? t('deepsky.devices.not_connected')}</p>}
       {!readOnly && (name ? (
         <>
           <button type="button" className="quiet" disabled={!!why} aria-describedby={why ? `ds-why-${kind.id}` : undefined} onClick={() => { void run(() => api('POST', kind.close)) }}>{t('deepsky.devices.disconnect')}</button>

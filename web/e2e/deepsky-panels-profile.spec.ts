@@ -1,5 +1,6 @@
 import { expect, Page, test } from '@playwright/test'
 import { resetSimulators } from './reset'
+import { listView } from './equipment-list'
 
 // ADR 0087: the Deep sky profile is chosen in Equipment (the Camera row); entering the deep-sky workspace OFFERS it and never switches the profile by itself.
 const status = async (page: Page) => (await page.request.get('/api/status')).json()
@@ -7,6 +8,7 @@ const put = (page: Page, path: string, data: unknown) => page.request.put(`/api$
 
 test.beforeEach(async ({ page }, info) => {
   test.skip(info.project.name.includes('phone'), 'a phone only reads')
+  await listView(page)
   await page.goto('/')
   await resetSimulators(page)
   await put(page, '/profile', { id: 'sun_ha' })
@@ -30,7 +32,8 @@ test('entering the deep-sky workspace changes no profile; Equipment offers Deep 
   await page.getByTestId('eq-profile-switch').click()
   await expect.poll(async () => (await status(page)).profile).toBe('deep_sky')
   await expect(offer).toHaveCount(0)
-  // the picker shows the choice, and a Sun profile can be chosen again: nothing is locked
+  // the picker (in the camera's Advanced fold) shows the choice, and a Sun profile can be chosen again: nothing is locked
+  await page.getByTestId('eq-camera-advanced').locator('summary').click()
   await expect(page.getByTestId('eq-profile').getByRole('combobox')).toHaveValue('deep_sky')
   expect((await put(page, '/profile', { id: 'sun_ha' })).ok()).toBe(true)
 })

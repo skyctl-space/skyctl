@@ -71,6 +71,8 @@ export interface PanelExtensions {
   absent?: (c: { status: Status | null; place?: PlaceId }) => boolean
   /** what stands in the card's header beside its title (a two-way switch of the view); the card with one has no state badge */
   header?: (c: PanelCtx) => ReactNode
+  /** the card's name by what it shows (the rig's name, the chosen device); the title names the panel everywhere else */
+  heading?: (c: PanelCtx) => ReactNode
   canUndock?: boolean
   /** registered but not built: it is in `#kit` and in panels.md, and never drawn (no placement, no phone card, no More entry) until it has behaviour */
   unbuilt?: boolean
