@@ -39,7 +39,7 @@ function Thumb({ o, field }: { o: SkyObject; field: { w: number; h: number } | n
   )
 }
 
-function ObjectBody({ c }: { c: PanelCtx }) {
+export function ObjectBody({ c }: { c: PanelCtx }) {
   const [selected, select] = useSelection('plan')
   const card = useCard(selected)
   const p = usePlans()
@@ -90,12 +90,12 @@ function ObjectBody({ c }: { c: PanelCtx }) {
         <button type="button" data-testid="ds-to-frame" disabled={c.phone} onClick={() => { setSelection('frame', o.id); goTo('#/frame') }}>{t('targets.frame_it')}</button>
       </div>
       {!x && <p className="hint-text" data-testid="object-add-note">{t('targets.add_note')}</p>}
+      <LiveStackFromMap o={o} status={c.status} phone={c.phone} />
       {!c.phone && (
         <details className="ob-more" data-testid="object-more">
           <summary>{t('targets.more')}</summary>
           <AddToList id={o.id} name={o.name} />
-          <LiveStackFromMap o={o} status={c.status} phone={c.phone} />
-          <GotoFoot id={o.id} name={o.name} why={goReason(c.status, v, o.name, tz)} status={c.status} vis={v} toAim={() => goTo('#/equipment')} openSite={() => openSettings('site')} />
+          <GotoFoot plain id={o.id} name={o.name} why={goReason(c.status, v, o.name, tz)} status={c.status} vis={v} toAim={() => goTo('#/equipment')} openSite={() => openSettings('site')} />
         </details>
       )}
     </div>

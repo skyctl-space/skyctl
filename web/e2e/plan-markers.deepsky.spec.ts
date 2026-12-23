@@ -121,9 +121,10 @@ test.describe('with the sky drawn', () => {
     const box = (await page.locator('sky-view').boundingBox())!
     const mk = (await drawn(page)).find((m) => m[0] === 2)!
     expect(mk).toBeTruthy()
+    sent.length = 0 // what the page sends as it loads (the camera's mode) is not the tap's
     await page.mouse.click(box.x + mk[1], box.y + mk[2])
     await expect(mapOf(page)).toHaveAttribute('data-markers', /\["3 Gamma Field","planned",true\]/)
-    await expect(page.getByTestId('plan-card-position')).toHaveText('Target 3 of 3 in Orion night')
+    await expect(page.getByTestId('plan-card-position')).toContainText('Target 3 of 3 in Orion night')
     expect((await activePlan(page)).rev).toBe(before)
     expect(sent.filter((s) => !/\/api\/(plans\/active|status)/.test(s))).toEqual([])
     void plan

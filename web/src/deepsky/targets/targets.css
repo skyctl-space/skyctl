@@ -1,5 +1,10 @@
 /* Targets (planning screens, 2026-12-23): the night on one axis, the object beside it. Tokens are styles.css's; the panel scrolls inside itself (ADR 0022). */
 .tg-list { display: flex; flex-direction: column; gap: 8px; height: 100%; min-height: 0; }
+/* an iPad held upright: the choice on top, the object under it, each scrolls by itself (ADR 0022) */
+.tg-portrait { display: flex; flex-direction: column; gap: 8px; height: 100%; min-height: 0; }
+.tg-portrait > :first-child { flex: 1 1 55%; min-height: 0; }
+.tg-portrait > .ds-panelbox { margin: 0; }
+.tg-under { flex: 1 1 45%; min-height: 0; overflow: auto; border-top: 1px solid var(--line); padding-top: 8px; }
 .tg-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .tg-ranking { margin-left: auto; color: var(--faint); font-size: 12px; }
 .tg-switch { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; flex: none; }

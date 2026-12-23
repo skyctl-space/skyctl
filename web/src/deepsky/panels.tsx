@@ -86,7 +86,7 @@ export function registerDeepSkyPanels() {
     ],
     render: (c) => <LastSolve c={c} />,
   })
-  panel('mount', 'scopes', [{ workspace: 'frame', order: 40, defaultDock: { '*': 'hidden' } }, { workspace: 'monitor', order: 95, defaultDock: { '*': 'hidden' } }], { kind: 'none', why: 'deepsky.phone_none' }, mount)
+  panel('mount', 'scopes', [{ workspace: 'frame', order: 40, defaultDock: { '*': { region: 'right', collapsed: true } } }, { workspace: 'monitor', order: 95, defaultDock: { '*': 'hidden' } }], { kind: 'none', why: 'deepsky.phone_none' }, mount)
   panel('rotator', 'theme', [{ workspace: 'frame', order: 50, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'none', why: 'deepsky.phone_none' }, { ...rotator, absent: (c) => !c.status?.rotator })
   panel('sequence_tree', 'sequence', [{ workspace: 'sequence', order: 10, defaultDock: { '*': { region: 'main' } } }], { kind: 'screen', destination: 'run', readOnly: true }, {
     canHide: false,
@@ -126,7 +126,7 @@ export function registerDeepSkyPanels() {
   panel('camera_extras', 'equipment', [], { kind: 'none', why: 'deepsky.phone_none' }, cameraExtras)
   panel('connect', 'equipment', [{ workspace: 'equipment', order: 95, defaultDock: { '*': { region: 'main', collapsed: true } } }], { kind: 'none', why: 'deepsky.phone_none' })
   panel('uploads', 'equipment', [{ workspace: 'review', order: 60, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'none', why: 'deepsky.phone_none' })
-  panel('projects', 'plan', [{ workspace: 'plan', order: 50, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'none', why: 'deepsky.phone_none' }, { data: { status: ['capture.state'] }, actions: [{ id: 'night', route: 'PUT /api/plans/{id}', tag: 'settings', confirm: 'none' }], render: (c) => <Projects c={c} /> })
+  panel('projects', 'plan', [{ workspace: 'plan', order: 50, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'none', why: 'deepsky.phone_none' }, { summary: () => ({ text: { key: 'deepsky.projects_strip' } }), data: { status: ['capture.state'] }, actions: [{ id: 'night', route: 'PUT /api/plans/{id}', tag: 'settings', confirm: 'none' }], render: (c) => <Projects c={c} /> })
   panel('saved_targets', 'plan', [{ workspace: 'plan', order: 60, defaultDock: { '*': 'hidden' } }], { kind: 'none', why: 'deepsky.phone_none' })
   panel('decision_log', 'logs', [{ workspace: 'sequence', order: 70, defaultDock: { '*': { region: 'right', collapsed: true }, tablet: 'hidden' } }], { kind: 'none', why: 'deepsky.phone_none' })
   panel('fleet', 'scopes', [{ workspace: 'fleet', order: 10, defaultDock: { '*': { region: 'main' } } }], { kind: 'screen', destination: 'scopes', readOnly: true })

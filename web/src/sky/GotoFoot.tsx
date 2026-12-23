@@ -44,7 +44,7 @@ function hintFor(key: string | undefined): { text: string; fix?: 'aim' | 'site' 
   }
 }
 
-export function GotoFoot({ id, name, why, status, vis, toAim, openSite, offset }: { offset?: GotoOffset; id: string; name: string; why: Why | null; status: Status | null; vis: Visibility | null | undefined; toAim: () => void; openSite: () => void }) {
+export function GotoFoot({ id, name, why, status, vis, toAim, openSite, offset, plain }: { offset?: GotoOffset; /** an outlined button: the screen's one filled one is elsewhere (the run bar) */ plain?: boolean; id: string; name: string; why: Why | null; status: Status | null; vis: Visibility | null | undefined; toAim: () => void; openSite: () => void }) {
   const [phase, setPhase] = useState<Phase>({ s: 'idle' })
   const [ticket, setTicket] = useState<{ id: string; until: number } | null>(null) // memory only: never written anywhere
   const [asking, setAsking] = useState(false) // the tick asked the server for a ticket
@@ -143,7 +143,7 @@ export function GotoFoot({ id, name, why, status, vis, toAim, openSite, offset }
 
   const nm = name
   const idleBtn = (
-    <button type="button" className="primary wide sky-go" data-tour="sky-card" data-testid="sky-goto" aria-disabled={why || phase.s === 'asking' ? 'true' : undefined} aria-describedby={why ? `sky-why-${why.key}` : undefined}
+    <button type="button" className={plain ? 'wide sky-go' : 'primary wide sky-go'} data-tour="sky-card" data-testid="sky-goto" aria-disabled={why || phase.s === 'asking' ? 'true' : undefined} aria-describedby={why ? `sky-why-${why.key}` : undefined}
       onClick={() => { if (!why && phase.s !== 'asking') void open() }}>{phase.s === 'asking' ? t('sky.ask.asking') : t('sky.goto.button')}</button>
   )
 

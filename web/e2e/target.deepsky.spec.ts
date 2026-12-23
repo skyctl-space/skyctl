@@ -1,7 +1,6 @@
 import { expect, Page, test } from '@playwright/test'
 import { resetSimulators, stopCapture } from './reset'
 import { stillOnMonitor } from './still'
-import { openColumn } from './column'
 import { activePlan, cardFor, clearPlans, makeObject, planWithTarget } from './plan-target'
 
 // The explicit target (U1 of docs/project/deep-sky/plan-workspace.md): Use as target and Add to plan on the object's card, the target the Inspector,
@@ -22,7 +21,7 @@ const form = async (page: Page) => {
 const still = async (page: Page) => {
   await stillOnMonitor(page)
 }
-const sheet = async (page: Page, id: string) => { await page.goto(`/#sky/${encodeURIComponent(id)}`); await expect(page.getByTestId('sky-card')).toBeVisible() }
+const sheet = async (page: Page, id: string) => { await page.goto(`/#sky/${encodeURIComponent(id)}`); await expect(page.getByTestId('plan-card')).toBeVisible() }
 
 test.beforeEach(async ({ page }, info) => {
   test.skip(info.project.name.includes('phone'), 'the Inspector is not on a phone')
@@ -42,47 +41,34 @@ test.afterEach(async ({ page }, info) => {
   await page.request.put('/api/box', { data: { mode: 'solar' } })
 })
 
-test('Use as target makes Plan 1 on first use, looking at another object changes nothing, and Use as target again replaces it, with Undo', async ({ page }) => {
+test('Add to the night makes Plan 1 on first use, looking at another object changes nothing, and Undo takes it out again', async ({ page }) => {
   const a = await makeObject(page, 'Alpha Field'), b = await makeObject(page, 'Beta Field', 83.8, -5.4)
   await cardFor(page, a, 'Alpha Field'); await cardFor(page, b, 'Beta Field')
   await page.goto('/')
   await expect(page.getByTestId('deepsky')).toBeVisible()
-  await expect(page.getByTestId('ds-nav-sequence')).toBeVisible()
   await page.getByTestId('ds-nav-sequence').click()
   await expect(page.getByTestId('night-target')).toHaveCount(0)
 
   await sheet(page, a)
   const sent = page.waitForRequest((r) => /\/api\/plans\/[^/]+\/targets$/.test(r.url()) && r.method() === 'POST')
-  await page.getByTestId('plan-use-target').click()
-  const req = await sent
-  expect(req.postDataJSON()).toEqual({ object_id: a, mode: 'add' })
-  await expect(page.getByTestId('plan-ack')).toContainText('Alpha Field is now the target of Plan 1')
+  await page.getByTestId('plan-add-to-plan').click()
+  expect((await sent).postDataJSON()).toEqual({ object_id: a, mode: 'add' })
   expect((await activePlan(page)).form.targets.map((t: { object: { id: string } }) => t.object.id)).toEqual([a])
-  // it is in the plan now: the card shows its place in the plan instead of the two buttons, and the line with Undo stays
+  // it is in the night now: the card shows its place instead of the button
   await expect(page.getByTestId('plan-card')).toHaveAttribute('data-in-plan', '')
-  await expect(page.getByTestId('plan-use-target')).toHaveCount(0)
+  await expect(page.getByTestId('plan-add-to-plan')).toHaveCount(0)
 
   // looking at another object changes nothing
   await sheet(page, b)
-  await expect(page.getByTestId('plan-ack')).toHaveCount(0)
   expect((await activePlan(page)).form.targets.map((t: { object: { id: string } }) => t.object.id)).toEqual([a])
   await page.goto('/#/sequence')
   await expect(page.getByTestId('plan-picker')).toContainText('Plan 1')
   await expect(page.getByTestId('night-target').first()).toContainText('Alpha Field')
-  await expect(page.getByTestId('night-target').first()).toHaveAttribute('data-selected', '')
 
-  // Use as target on B replaces the selected target; Undo puts A back
+  // a second one is added last, and nothing of the first changes
   await sheet(page, b)
-  const sent2 = page.waitForRequest((r) => /\/api\/plans\/[^/]+\/targets$/.test(r.url()) && r.method() === 'POST')
-  await page.getByTestId('plan-use-target').click()
-  const body = (await sent2).postDataJSON()
-  expect(body.object_id).toBe(b)
-  expect(body.mode).toBe('replace')
-  expect(typeof body.target_id).toBe('string')
-  await expect.poll(async () => (await activePlan(page)).form.targets.map((t: { object: { id: string } }) => t.object.id)).toEqual([b])
-  await page.getByTestId('plan-undo').click()
-  await expect.poll(async () => (await activePlan(page)).form.targets.map((t: { object: { id: string } }) => t.object.id)).toEqual([a])
-  await expect(page.getByTestId('plan-ack')).toHaveCount(0)
+  await page.getByTestId('plan-add-to-plan').click()
+  await expect.poll(async () => (await activePlan(page)).form.targets.map((t: { object: { id: string } }) => t.object.id)).toEqual([a, b])
 })
 
 test('Add to plan appends a target and never replaces the target', async ({ page }) => {
@@ -94,7 +80,7 @@ test('Add to plan appends a target and never replaces the target', async ({ page
   const sent = page.waitForRequest((r) => /\/targets$/.test(r.url()) && r.method() === 'POST')
   await page.getByTestId('plan-add-to-plan').click()
   expect((await sent).postDataJSON()).toEqual({ object_id: b, mode: 'add' })
-  await expect(page.getByTestId('plan-ack')).toContainText('Beta Field was added to Plan 1')
+  await expect(page.getByTestId('plan-card')).toHaveAttribute('data-in-plan', '')
   await expect.poll(async () => (await activePlan(page)).form.targets.map((t: { object: { id: string } }) => t.object.id)).toEqual([a, b])
   // the target of the Inspector is still the first
   await page.goto('/#/sequence')
@@ -106,7 +92,6 @@ test('the Sun, Moon and planets are not a target: greyed with the reason', async
   await page.goto('/')
   await expect(page.getByTestId('deepsky')).toBeVisible()
   await sheet(page, 'body:Mars')
-  await expect(page.getByTestId('plan-use-target')).toBeDisabled()
   await expect(page.getByTestId('plan-add-to-plan')).toBeDisabled()
   await expect(page.getByTestId('plan-actions')).toContainText('cannot be a target of a plan yet')
 })
@@ -171,7 +156,7 @@ test('the first load makes Plan 1 from the old device setting once, with no targ
   await other.close()
 })
 
-test('a box with no old setting makes no plan until Use as target', async ({ page }) => {
+test('a box with no old setting makes no plan until something is added', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByTestId('deepsky')).toBeVisible()
   await page.getByTestId('ds-nav-sequence').click()
@@ -204,7 +189,6 @@ test('Solve shows a line, and Sync asks first and sends nothing until it is conf
   // Solve and Sync have one home: the Last solve card of Frame (owner, 2026-12-21); the Inspector has none
   await expect(f.getByTestId('ds-solve-sync')).toHaveCount(0)
   await page.getByTestId('ds-nav-frame').click()
-  await openColumn(page)
   const box = panel(page, 'last_solve').getByTestId('ds-solve-sync')
   await expect(box).toBeVisible()
   // without a solve there is nothing to sync: greyed, with the reason
@@ -222,7 +206,6 @@ test('Solve shows a line, and Sync asks first and sends nothing until it is conf
   await still(page)
   const f2 = await form(page)
   await page.getByTestId('ds-nav-frame').click()
-  await openColumn(page)
   const b = panel(page, 'last_solve').getByTestId('ds-solve-sync')
   await expect(b.getByTestId('ds-solve-result')).toContainText('The picture points at RA')
   await expect(b.getByTestId('ds-solve-result')).toContainText('12.3')

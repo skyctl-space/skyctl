@@ -33,3 +33,6 @@
 .frm-count { margin-left: auto; color: var(--faint); font-size: 12px; white-space: nowrap; }
 .ws-right > .pf[data-panel='ds.framing_card']:not(.strip) { flex: 2.4 1 0; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.frm-portrait { display: flex; flex-direction: column; gap: 8px; height: 100%; min-height: 0; }
+.frm-portrait > .frm-wrap { flex: 1 1 55%; }
+.frm-under { flex: 1 1 45%; min-height: 0; overflow: auto; border-top: 1px solid var(--line); padding-top: 8px; }

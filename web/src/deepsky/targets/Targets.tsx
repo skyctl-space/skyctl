@@ -23,6 +23,7 @@ import { activeRun, endedRun, useRunSync } from '../plan/run'
 import { useNight } from '../plan/Tonight'
 import { selectNode } from '../sequence/model'
 import { Lanes, type Candidate } from './Lanes'
+import { ObjectBody } from './ObjectPane'
 import { freeOf, longest, overlap, spansAbove, useCards, useRanked } from './data'
 import '../target.css'
 import './targets.css'
@@ -157,11 +158,13 @@ function Sky({ c, view, onView }: { c: PanelCtx; view: View; onView: (v: View) =
   const markerTap = (id: string) => { const x = targets?.find((y) => y.id === id); if (x) { selectTarget(x.id); selectNode(x.id); select(x.object.id) } }
   const covered: Covered = NOTHING
   return (
+    <div className="ds-panelbox">
     <div className="ds-map" data-view="plan" data-search="" data-testid="ds-map-plan">
       <SkyMapView view="plan" status={c.status} theme={theme} selectedId={selected} onSelect={select} covered={covered} layerStore={layerStore}
         layersOpen={layersOpen} onLayersOpen={setLayersOpen} phone={c.phone} recording={skyHeld(c.status)} list={list} markers={markers} onMarker={markerTap} />
       <MapSearch status={c.status} phone={c.phone} select={select} />
       <div className="tg-onmap"><Switch view={view} onView={onView} /></div>
+    </div>
     </div>
   )
 }
@@ -170,7 +173,9 @@ function TargetsBody({ c }: { c: PanelCtx }) {
   const [view, setView] = useDeviceSetting<View>('targets.view', 'list')
   useEffect(() => { showPlans() }, [])
   useRunSync(c.status)
-  return view === 'sky' ? <Sky c={c} view="sky" onView={setView} /> : <List c={c} view="list" onView={setView} />
+  const body = view === 'sky' ? <Sky c={c} view="sky" onView={setView} /> : <List c={c} view="list" onView={setView} />
+  // an iPad held upright has no column: the object's card sits under the list or the sky
+  return c.size === 'tablet' && c.orientation === 'portrait' ? <div className="tg-portrait">{body}<div className="tg-under"><ObjectBody c={c} /></div></div> : body
 }
 
 /** The card's title: which night is listed. */

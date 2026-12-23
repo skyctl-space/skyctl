@@ -30,7 +30,7 @@ function Field({ label, value, testid, disabled, onSet }: { label: string; value
   )
 }
 
-function Body({ c }: { c: PanelCtx }) {
+export function FramingBody({ c }: { c: PanelCtx }) {
   const id = useFrameObject()
   const card = useCard(id)
   const p = usePlans()
@@ -96,7 +96,7 @@ function Body({ c }: { c: PanelCtx }) {
       {done && <p className="hint-text" role="status" data-testid="frame-used">{t('deepsky.frame.used', { n: done.n })}{' '}<button type="button" data-testid="frame-undo" disabled={busy} onClick={() => void undo()}>{t('plan.undo')}</button></p>}
       <ErrorLine error={err && err.kind !== 'stale' ? err.text : null} />
       {!fieldRect(c.status) && <div className="btnrow"><button type="button" data-testid="frame-equipment" onClick={() => goTo('#/equipment')}>{t('frame.open_equipment')}</button></div>}
-      {!c.phone && <GotoFoot id={o.id} name={o.name} offset={offset} why={goReason(c.status, v, o.name, c.status?.server_tz?.name)} status={c.status} vis={v} toAim={() => goTo('#/equipment')} openSite={() => openSettings('site')} />}
+      {!c.phone && <GotoFoot plain id={o.id} name={o.name} offset={offset} why={goReason(c.status, v, o.name, c.status?.server_tz?.name)} status={c.status} vis={v} toAim={() => goTo('#/equipment')} openSite={() => openSettings('site')} />}
     </div>
   )
 }
@@ -107,5 +107,5 @@ export const framingCard: Partial<PanelSpec> = {
     { id: 'edit', route: 'PUT /api/plans/{id}', tag: 'settings', confirm: 'none' },
     { id: 'goto', route: 'POST /api/mount/goto', tag: 'moves', confirm: 'inline' },
   ],
-  render: (c) => <Body c={c} />,
+  render: (c) => <FramingBody c={c} />,
 }

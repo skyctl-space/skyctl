@@ -125,8 +125,8 @@ test('the sky draws the real map with the night\'s targets as numbered markers',
   await page.getByTestId('targets-view-sky').click()
   const map = page.getByTestId('ds-map-plan').getByTestId('sky-map')
   await expect(map).toHaveAttribute('data-state', 'ready', { timeout: 20_000 })
-  await expect(map).toHaveAttribute('data-markers', /"label":"1 First"/)
-  await expect(map).toHaveAttribute('data-markers', /"label":"2 Second"/)
+  await expect(map).toHaveAttribute('data-markers', /"1 First"/)
+  await expect(map).toHaveAttribute('data-markers', /"2 Second"/)
 })
 
 test('a phone has no planning screens: the status page stays', async ({ page }, info) => {

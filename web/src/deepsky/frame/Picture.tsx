@@ -9,6 +9,7 @@ import { showPlans, usePlans } from '../plan/api'
 import { useTheme } from '../useTheme'
 import { normAngle, plannedOf, round1, setDraft, useDraft, type Framed } from './draft'
 import '../target.css'
+import { FramingBody } from './Card'
 import './frame.css'
 
 /**
@@ -140,5 +141,6 @@ export const framePicture: Partial<PanelSpec> = {
   header: (c) => <Tools c={c} />,
   data: { status: ['camera.*', 'optics.*', 'rotator', 'solve', 'mount.*', 'site', 'plan_run'] },
   actions: [],
-  render: (c) => <Picture c={c} />,
+  // an iPad held upright has no column: the framing's fields sit under the picture
+  render: (c) => (c.size === 'tablet' && c.orientation === 'portrait' ? <div className="frm-portrait"><Picture c={c} /><div className="frm-under"><FramingBody c={c} /></div></div> : <Picture c={c} />),
 }

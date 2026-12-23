@@ -7298,5 +7298,6 @@
   "frame.open_equipment": "Configurar la óptica",
   "targets.sep": "a {sep}°",
   "targets.chip_free": "Cabe en el tiempo libre",
-  "targets.moon_away": "a {sep}°, iluminada al {pct} %"
+  "targets.moon_away": "a {sep}°, iluminada al {pct} %",
+  "deepsky.projects_strip": "metas y mejores noches"
 }

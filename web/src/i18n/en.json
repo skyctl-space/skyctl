@@ -7205,5 +7205,6 @@
   "frame.open_equipment": "Set up the optics",
   "targets.sep": "{sep}° away",
   "targets.chip_free": "Fits the free time",
-  "targets.moon_away": "{sep}° away, {pct} % lit"
+  "targets.moon_away": "{sep}° away, {pct} % lit",
+  "deepsky.projects_strip": "goals and best nights"
 }
