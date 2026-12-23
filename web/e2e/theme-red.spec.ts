@@ -261,6 +261,8 @@ test('strict red in the Sky sheet\'s Go to confirmation: the question, the near-
   })
   await put(page, '/ui', { key: 'ui.theme', value: 'red' })
   await put(page, '/ui', { key: 'ui.tour_seen', value: true })
+  // Go to is greyed without a place: set one here, so the test does not depend on an earlier spec having set it
+  await put(page, '/site', { latitude: 40, longitude: -105 })
   await page.goto('/#sky/dso%3AM%2033')
   await page.getByTestId('sky-goto').click()
   await expect(page.getByTestId('sky-ask-confirm')).toHaveAttribute('data-armed', '1')
