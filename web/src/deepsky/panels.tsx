@@ -40,7 +40,7 @@ function panel(id: string, icon: string, workspaces: Placement[], phone: PanelSp
 }
 
 /** The manual page (under docs/guide) of each built panel; the ones not named are in deep-sky.md. */
-const SKY = 'deep-sky#targets-and-frame', SEQ = 'deep-sky#the-sequence-workspace', MON = 'deep-sky#the-monitor-and-focus-assist', EQ = 'deep-sky#cooler-filter-names-and-focuser-in-equipment', LOGS = 'deep-sky#logs-and-storage-in-words', REV = 'deep-sky#review-what-the-night-made'
+const SKY = 'deep-sky#targets-and-frame', SEQ = 'deep-sky#the-night-screen', MON = 'deep-sky#the-monitor-and-focus-assist', EQ = 'deep-sky#cooler-filter-names-and-focuser-in-equipment', LOGS = 'deep-sky#logs-and-storage-in-words', REV = 'deep-sky#review-what-the-night-made'
 const MANUAL: Record<string, string> = {
   live_view: MON, run_state: MON, focus: MON, monitor_tonight: MON, sky_focus: MON, take_frames: MON, guiding: 'deep-sky#the-guide-camera', image_history: 'deep-sky#image-history',
   targets: SKY, object: SKY, framing: SKY, framing_card: SKY, tonight: SKY, last_solve: SKY, mount: SKY, rotator: SKY, projects: SKY,

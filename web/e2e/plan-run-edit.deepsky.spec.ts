@@ -1,32 +1,33 @@
 import { expect, Page, Route, test } from '@playwright/test'
-import { openTab } from './map-tab'
 import { resetSimulators, stopCapture } from './reset'
 import { activePlan, cardFor, clearPlans, makeObject, planWithTargets } from './plan-target'
 
-// U7 of docs/project/deep-sky/plan-workspace.md: while a run holds the plan, Plan's list and the target card edit THROUGH THE RUN (`POST /api/run/{id}/edit` with
+// U7 of docs/project/deep-sky/plan-workspace.md: while a run holds the plan, the Night edits THROUGH THE RUN (`POST /api/run/{id}/edit` with
 // `base_revision`, never the plan's PUT), the newest edit has a visible Undo (`POST /api/run/{id}/undo`), the target in hand and the ones before it are locked with the
 // box's reason, a stale revision offers the reload, and a phone only reads. The box's run is stubbed (a real run needs a night): the status says which target is in hand, the
 // plan list says a run holds the plan, and the two run routes are answered by the test, which applies the change to the real plan so the page sees what the box would have.
 const json = (route: Route, status: number, body: unknown) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
 const panel = (page: Page, id: string) => page.locator(`[data-panel="ds.${id}"]`)
-const rows = (page: Page) => panel(page, 'framing').getByTestId('plan-row')
+const rows = (page: Page) => page.getByTestId('night-target')
 const NOW = 1_800_000_000
-/** Rows only select; the Inspector tab edits. Selects row `i` of the Plan tab and opens the Inspector on it. */
+/** Cards only select; the Inspector edits. Selects target `i` of the Night. */
 async function inspect(page: Page, i: number) {
-  await openTab(page, 'plan')
-  await rows(page).nth(i).getByTestId('plan-pick').click()
-  await openTab(page, 'inspector')
-  const insp = panel(page, 'framing').getByTestId('seq-inspector')
-  await expect(insp).toBeVisible()
+  await page.getByTestId('night-target-pick').nth(i).click()
+  const insp = panel(page, 'inspector').getByTestId('seq-inspector')
+  await expect(insp.getByTestId('insp-title')).toBeVisible()
   return insp
 }
-const planTab = (page: Page) => openTab(page, 'plan')
+/** The order and Remove of target `i` are in its row menu (closed again with Escape). */
+async function menu(page: Page, i: number) {
+  await page.getByTestId('night-target-menu').nth(i).click()
+  return page.getByTestId('night-target-menu-pop')
+}
 /** Sets the target's not-before time in the Inspector (the rule At a time, then the time). */
 async function setStart(insp: ReturnType<Page['getByTestId']>, hhmm: string) {
-  const rule = insp.getByTestId('ds-start-rule')
+  const rule = insp.getByTestId('insp-start')
   if ((await rule.inputValue()) !== 'at_time') await rule.selectOption('at_time')
-  await insp.getByTestId('ds-start-time').fill(hhmm)
-  await insp.getByTestId('ds-start-time').press('Enter')
+  await insp.getByTestId('insp-start_time').fill(hhmm)
+  await insp.getByTestId('insp-start_time').press('Enter')
 }
 
 interface Overlay { plan_run?: unknown; run_recovery?: unknown; run_carried_on?: unknown }
@@ -120,27 +121,24 @@ test('an edit of a future target goes through the run with the revision, never t
   const { plan, ids } = await setup(page)
   const calls = await liveRun(page, plan)
   await page.goto('/')
-  await page.goto('/#/plan')
+  await page.goto('/#/sequence')
   await expect(rows(page)).toHaveCount(3)
-  const [a, b, c] = [rows(page).nth(0), rows(page).nth(1), rows(page).nth(2)]
-  await expect(b.getByTestId('plan-imaging')).toHaveText('Imaging')
-  await expect(a.getByTestId('plan-imaging')).toHaveCount(0)
-  for (const x of [a, b]) {
-    await expect(x).toHaveAttribute('data-locked', '')
-    await expect(x.getByTestId('plan-row-why')).toContainText('is running or was begun: it cannot be changed, moved or removed')
+  await expect(rows(page).nth(1).getByTestId('night-badge')).toHaveText('Now')
+  await expect(rows(page).nth(0).getByTestId('night-badge')).toHaveText('Done')
+  // the target in hand and the one before it cannot be edited, with the reason under the control; the future one can
+  for (const [i, name] of [[0, 'Alpha Field'], [1, 'Beta Field']] as const) {
+    const m = await menu(page, i)
+    await expect(m.getByTestId('plan-remove')).toBeDisabled()
+    await expect(m).toContainText(`${name} is running or was begun: it cannot be changed, moved or removed`)
+    await page.keyboard.press('Escape')
+    await expect((await inspect(page, i)).getByTestId('insp-lock')).toContainText('is running or was begun')
   }
-  await expect(a.getByTestId('plan-row-why')).toContainText('Alpha Field')
-  await expect(c).not.toHaveAttribute('data-locked', '')
-  // the locked targets cannot be edited in the Inspector, with the reason under it; the future one can
-  for (const i of [0, 1]) {
-    const insp = await inspect(page, i)
-    await expect(insp.getByTestId('plan-remove')).toBeDisabled()
-    await expect(insp.getByTestId('insp-lock')).toContainText('is running or was begun')
-  }
-  let insp = await inspect(page, 2)
+  const insp = await inspect(page, 2)
   // the future target cannot go above the protected ones
-  await expect(insp.getByTestId('plan-up')).toBeDisabled()
-  await expect(insp.getByTestId('plan-remove')).toBeEnabled()
+  const m = await menu(page, 2)
+  await expect(m.getByTestId('plan-up')).toBeDisabled()
+  await expect(m.getByTestId('plan-remove')).toBeEnabled()
+  await page.keyboard.press('Escape')
   const rev = (await activePlan(page)).rev
   await setStart(insp, '23:30')
   await expect.poll(() => calls.edits.length).toBe(1)
@@ -151,15 +149,14 @@ test('an edit of a future target goes through the run with the revision, never t
   expect(calls.edits[0].ops[0].value.map((x) => x.id)).toEqual(ids)
   expect(calls.edits[0].ops[0].value[2].start).toEqual({ rule: 'at_time', at_local: '23:30' })
   // the page read the plan the run wrote, and says there is a change to take back
-  await expect(insp.getByTestId('ds-start-time')).toHaveValue('23:30')
+  await expect(insp.getByTestId('insp-start_time')).toHaveValue('23:30')
   expect(calls.puts).toBe(0) // the page never sends the plan's PUT (the test's own writes are not the page's)
   await expect(insp.getByTestId('insp-run-edited')).toContainText('The run has your change.')
   await insp.getByTestId('insp-run-undo').click()
   await expect.poll(() => calls.undos.length).toBe(1)
   expect(calls.undos[0].revision).toBe(rev + 1)
   await expect(insp.getByTestId('insp-run-edited')).toHaveCount(0)
-  await planTab(page)
-  await expect(rows(page).nth(2).getByTestId('plan-start-text')).toHaveText('Starts at once')
+  await expect(insp.getByTestId('insp-start')).toHaveValue('asap')
 })
 
 test('removing a future target is an edit of the run, and Undo is the run\'s Undo', async ({ page }, info) => {
@@ -167,15 +164,13 @@ test('removing a future target is an edit of the run, and Undo is the run\'s Und
   const { plan, ids } = await setup(page)
   const calls = await liveRun(page, plan)
   await page.goto('/')
-  await page.goto('/#/plan')
+  await page.goto('/#/sequence')
   await expect(rows(page)).toHaveCount(3)
-  const insp = await inspect(page, 2)
-  await insp.getByTestId('plan-remove').click()
+  await (await menu(page, 2)).getByTestId('plan-remove').click()
   await expect.poll(() => calls.edits.length).toBe(1)
   expect(calls.edits[0].ops[0].value.map((x) => x.id)).toEqual([ids[0], ids[1]])
-  await planTab(page)
   await expect(rows(page)).toHaveCount(2)
-  await panel(page, 'framing').getByTestId('plan-run-undo').click()
+  await panel(page, 'inspector').getByTestId('insp-run-undo').click()
   await expect(rows(page)).toHaveCount(3)
   expect(calls.undos).toHaveLength(1)
 })
@@ -200,21 +195,17 @@ test('a target card adds a target through the run (Add to plan)', async ({ page 
   expect(calls.puts).toBe(0)
 })
 
-test('a refusal of the box (the target has frames) locks the row with the box\'s words', async ({ page }, info) => {
+test('a refusal of the box (the target has frames) locks the target with the box\'s words', async ({ page }, info) => {
   test.skip(info.project.name.includes('phone'), 'a phone only reads')
   const { plan } = await setup(page)
   await liveRun(page, plan, { editAnswer: () => ({ status: 409, body: { error: 'Gamma Field is running or was begun: it cannot be changed, moved or removed', key: 'error.run.edit_running_step', params: { target: 'Gamma Field' } } }) })
   await page.goto('/')
-  await page.goto('/#/plan')
-  const c = rows(page).nth(2)
+  await page.goto('/#/sequence')
   const insp = await inspect(page, 2)
-  await expect(insp.getByTestId('plan-remove')).toBeEnabled()
   await setStart(insp, '23:30')
-  // the box has frames of it: the row is locked with the box's reason
-  await planTab(page)
-  await expect(c).toHaveAttribute('data-locked', '')
-  await expect(c.getByTestId('plan-row-why')).toContainText('Gamma Field is running or was begun')
-  await expect((await inspect(page, 2)).getByTestId('plan-remove')).toBeDisabled()
+  // the box has frames of it: the target is locked with the box's reason
+  await expect(insp.getByTestId('insp-lock')).toContainText('Gamma Field is running or was begun')
+  await expect((await menu(page, 2)).getByTestId('plan-remove')).toBeDisabled()
 })
 
 test('a stale revision stops the edit and offers to read the plan again', async ({ page }, info) => {
@@ -222,15 +213,15 @@ test('a stale revision stops the edit and offers to read the plan again', async 
   const { plan } = await setup(page)
   await liveRun(page, plan, { editAnswer: () => ({ status: 409, body: { error: 'the plan was changed since you opened it: read it again', revision: 99 } }) })
   await page.goto('/')
-  await page.goto('/#/plan')
+  await page.goto('/#/sequence')
   const insp = await inspect(page, 2)
   await setStart(insp, '23:30')
-  const conflict = panel(page, 'framing').getByTestId('plan-conflict')
+  const conflict = insp.getByTestId('plan-conflict')
   await expect(conflict).toContainText('changed on another device')
-  await expect(insp.getByTestId('plan-remove')).toBeDisabled()
+  await expect(insp.getByTestId('insp-frames')).toBeDisabled()
   await conflict.getByTestId('plan-reload').click()
   await expect(conflict).toHaveCount(0)
-  await expect((await inspect(page, 2)).getByTestId('plan-remove')).toBeEnabled()
+  await expect(insp.getByTestId('insp-frames')).toBeEnabled()
 })
 
 test('the locks and Undo come from the box\'s status and survive a reload; the edit\'s base revision is the status\'s', async ({ page }, info) => {
@@ -240,21 +231,19 @@ test('the locks and Undo come from the box\'s status and survive a reload; the e
   overlay.plan_run = { ...(overlay.plan_run as object), revision: 4243, locked_targets: [ids[0], ids[1]], undo_revision: 4243 }
   const calls = await liveRun(page, plan)
   await page.goto('/')
-  await page.goto('/#/plan')
+  await page.goto('/#/sequence')
   await expect(rows(page)).toHaveCount(3)
-  await expect(rows(page).nth(0)).toHaveAttribute('data-locked', '')
-  await expect(rows(page).nth(1)).toHaveAttribute('data-locked', '')
-  await expect(rows(page).nth(2)).not.toHaveAttribute('data-locked', '')
-  await expect(page.getByTestId('plan-run-undo')).toBeVisible()
+  await expect((await inspect(page, 0)).getByTestId('insp-lock')).toContainText('is running or was begun')
+  await expect((await inspect(page, 2)).getByTestId('insp-lock')).toHaveCount(0)
+  await expect(page.getByTestId('insp-run-undo')).toBeVisible()
   await page.reload()
   await expect(rows(page)).toHaveCount(3)
-  await expect(page.getByTestId('plan-run-undo')).toBeVisible()
+  await expect(page.getByTestId('insp-run-undo')).toBeVisible()
   // an edit names the status's revision, not the page's copy of the plan
   await setStart(await inspect(page, 2), '23:30')
   await expect.poll(() => calls.edits.length).toBe(1)
   expect(calls.edits[0].base_revision).toBe(4243)
   // Undo answers to the status's undo revision
-  await page.getByTestId('ds-tab-inspector').click()
   await page.getByTestId('insp-run-undo').click()
   await expect.poll(() => calls.undos.length).toBe(1)
   expect(calls.undos[0].revision).toBe(4243)
@@ -262,7 +251,7 @@ test('the locks and Undo come from the box\'s status and survive a reload; the e
   await expect.poll(async () => (await activePlan(page)).form.targets[2].start?.rule ?? 'asap').toBe('asap')
 })
 
-test('a run that waits for Resume is said in the Plan tab, and the run bar has Resume: it asks first and lists what will move; the carried-on line shows until another run starts', async ({ page }, info) => {
+test('a run that waits for Resume is said on the Night, and the run bar has Resume: it asks first and lists what will move; the carried-on line shows until another run starts', async ({ page }, info) => {
   test.skip(info.project.name.includes('phone'), 'a phone only reads')
   const { plan } = await setup(page)
   overlay.plan_run = { ...(overlay.plan_run as object), state: 'waiting', waiting_for: 'resume', message: 'Waiting for you to resume', message_key: 'run.waiting_resume', message_params: {} }
@@ -277,7 +266,7 @@ test('a run that waits for Resume is said in the Plan tab, and the run bar has R
   })
   await liveRun(page, plan)
   await page.goto('/')
-  await page.goto('/#/plan')
+  await page.goto('/#/sequence')
   await expect(page.getByTestId('plan-carried-on')).toContainText('carried on by itself')
   await expect(page.getByTestId('run-recovery-headline')).toContainText('the mount must move')
   await page.getByTestId('run-recovery-resume').click()

@@ -116,3 +116,10 @@
 .eq-actions { display: flex; flex-wrap: wrap; gap: var(--gap-ctl, 8px); }
 .eq-actions button { min-height: var(--tap); }
 .eq-focuser > .rescue { align-self: flex-start; }
+
+.eq-offsets { display: flex; flex-direction: column; gap: var(--gap-ctl); }
+.eq-offsets h4 { margin: 0; }
+.eq-offsets-table { width: 100%; border-collapse: collapse; font-size: var(--font-small); }
+.eq-offsets-table th { text-align: left; color: var(--muted); font-weight: 600; }
+.eq-offsets-table td, .eq-offsets-table th { padding: 3px 4px; border-bottom: 1px solid var(--line-soft); }
+.eq-offsets .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

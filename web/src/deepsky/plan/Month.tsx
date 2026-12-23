@@ -137,8 +137,8 @@ export function NightPicker({ phone }: { phone: boolean }) {
   return (
     <div className="mo-picker" data-testid="night-picker">
       <Menu label={t('plan.month.open')} testid="plan-night" className="mo-open plan-night" text={<>{label}<span aria-hidden="true"> {'\u25be'}</span></>}>{(close) => <MonthBody close={close} />}</Menu>
-      <button type="button" className="mo-tonight" data-testid="tool-tonight" aria-pressed={tonight} disabled={!p.doc || locked || tonight} title={tonight ? undefined : why}
-        onClick={() => void editPlan(() => undefined, { night: null })}>{t('deepsky.tool_tonight')}</button>
+      <button type="button" className="mo-tonight" data-testid="tool-tonight" aria-pressed={tonight} disabled={!p.doc || locked} title={why}
+        onClick={() => { if (!tonight) void editPlan(() => undefined, { night: null }) }}>{t('deepsky.tool_tonight')}</button>
     </div>
   )
 }

@@ -91,7 +91,7 @@
 .plan-run-choice { border: 0; margin: 4px 0 8px; padding: 0; }
 .plan-run-choice legend { padding: 0; margin-bottom: 4px; font-weight: 600; }
 .plan-run-choice-opt { display: flex; gap: 8px; align-items: flex-start; min-height: 44px; padding: 4px 0; cursor: pointer; }
-.plan-run-choice-opt input { margin-top: 4px; width: 20px; height: 20px; flex: none; }
+.plan-run-choice .plan-run-choice-opt input[type='radio'] { margin-top: 4px; width: 20px; height: 20px; min-height: 20px; padding: 0; flex: none; }
 .run-recovery-checks { margin: 4px 0; padding-left: 1.2em; }
 .run-recovery-checks li[data-state='failed'] { color: var(--warn, inherit); }
 .run-recovery-grace { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 4px 0; }
@@ -104,3 +104,4 @@
 /* the legend of the altitude curve is behind an (i), not a paragraph under every curve */
 .plan-curve-legend summary { cursor: pointer; min-height: var(--hit); display: inline-flex; align-items: center; }
 .plan-curve-legend p { margin: 0; }
+.plan-run-warn { display: flex; align-items: flex-start; gap: 6px; }

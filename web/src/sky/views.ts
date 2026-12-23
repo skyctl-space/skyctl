@@ -1,9 +1,9 @@
 import type { LayerDef } from './mapLogic'
 
 /**
- * The map's view profiles (docs/project/deep-sky/sky-map.md): one pure table, read by `SkyMapView`; nothing else branches on the view. `sheet` (the solar Sky sheet), `plan`, `frame` and `pick` (K6: the picker Sequence opens); the Monitor locator comes later.
+ * The map's view profiles (docs/project/deep-sky/sky-map.md): one pure table, read by `SkyMapView`; nothing else branches on the view. `sheet` (the solar Sky sheet), `plan`, `frame`; the Monitor locator comes later.
  */
-export type ViewId = 'sheet' | 'plan' | 'frame' | 'pick'
+export type ViewId = 'sheet' | 'plan' | 'frame'
 
 export interface ViewProfile {
   /** what the profile changes from the component's own layer defaults (the person's changes are kept on top of this) */
@@ -30,8 +30,6 @@ export const VIEWS: Record<ViewId, ViewProfile> = {
   sheet: { layers: {}, timeBar: true, frameButton: true, framePressed: false, start: 'selected', moveFrame: 'never', tapSelects: true, waitsChip: false, readOnlyOnPhone: false, planList: false },
   plan: { layers: { observation_list: false }, timeBar: true, frameButton: true, framePressed: false, start: 'selected', moveFrame: 'never', tapSelects: true, waitsChip: true, readOnlyOnPhone: true, planList: true },
   frame: { layers: { fov_compass: true, constellation_lines: false, constellation_names: false }, timeBar: true, frameButton: true, framePressed: true, start: 'framing', moveFrame: 'with_numbers', tapSelects: true, waitsChip: true, readOnlyOnPhone: true, planList: false },
-  // the picker (K6): the map and its search over the Night; a tap or a result only chooses, nothing is added until the person says so; no Frame button, no drag, nothing of the plan drawn
-  pick: { layers: { observation_list: false }, timeBar: true, frameButton: false, framePressed: false, start: 'selected', moveFrame: 'never', tapSelects: true, waitsChip: true, readOnlyOnPhone: false, planList: false },
 }
 
 /**

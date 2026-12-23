@@ -67,7 +67,7 @@ test('Use as target makes Plan 1 on first use, looking at another object changes
   await expect(page.getByTestId('plan-ack')).toHaveCount(0)
   expect((await activePlan(page)).form.targets.map((t: { object: { id: string } }) => t.object.id)).toEqual([a])
   await page.goto('/#/sequence')
-  await expect(page.getByTestId('seq-plan-name')).toContainText('Plan 1')
+  await expect(page.getByTestId('plan-picker')).toContainText('Plan 1')
   await expect(page.getByTestId('night-target').first()).toContainText('Alpha Field')
   await expect(page.getByTestId('night-target').first()).toHaveAttribute('data-selected', '')
 

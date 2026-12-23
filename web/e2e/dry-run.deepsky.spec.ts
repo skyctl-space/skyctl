@@ -132,12 +132,12 @@ test('Work out again asks for the check, and so does an edit of the plan, with n
   // an edit through the Inspector is one PUT, and the plan's check is read again for the new revision
   await page.getByTestId('night-target-pick').first().click()
   const f = panel(page, 'inspector')
-  await expect(f.getByLabel('Frames 1')).toHaveValue('20')
+  await expect(f.getByLabel('Frames', { exact: true })).toHaveValue('20')
   const put = planPut(page)
   const edited = reads.length
   const read = checkGet(page)
-  await f.getByLabel('Frames 1').fill('9')
-  await f.getByLabel('Frames 1').press('Enter')
+  await f.getByLabel('Frames', { exact: true }).fill('9')
+  await f.getByLabel('Frames', { exact: true }).press('Enter')
   await put
   await read
   await page.getByTestId('dry-chip').click()

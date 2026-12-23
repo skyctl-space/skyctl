@@ -53,4 +53,5 @@
 .tn-night-hours > span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
 .tn-night-hours > span:first-child { transform: none; }
 .tn-night-hours > span:last-child { transform: translateX(-100%); }
+.tn-gap { position: absolute; top: 8px; height: 24px; box-sizing: border-box; border: 1px dashed var(--control-line); border-radius: 4px; padding: 0 4px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 11px; line-height: 22px; color: var(--muted); pointer-events: none; }
 :root[data-theme='red'] .tn-night { background: var(--bg); }

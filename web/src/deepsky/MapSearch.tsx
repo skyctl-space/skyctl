@@ -23,7 +23,7 @@ const ACK_MS = 10_000
  * the object (the workspace's shared selection, which the map and the cards read); looking never changes the plan or moves the mount. The quick + is
  * *Add to plan*, the same request as the card's button, with the same Undo for 10 seconds; it is not drawn on a phone (read only).
  */
-export function MapSearch({ status, phone, select, picker }: { status: Status | null; phone: boolean; select: (id: string) => void; picker?: boolean }) {
+export function MapSearch({ status, phone, select }: { status: Status | null; phone: boolean; select: (id: string) => void }) {
   const [query, setQuery] = useState('')
   const [chip, setChip] = useState<Chip | null>(null)
   const [recents, setRecents] = useState(readRecents)
@@ -39,7 +39,7 @@ export function MapSearch({ status, phone, select, picker }: { status: Status | 
   const close = useCallback(() => { setQuery(''); setChip(null) }, [])
   const pick = useCallback((id: string) => { close(); select(id); input.current?.blur() }, [close, select])
   useEffect(() => registerSearchFocus(() => { input.current?.focus({ preventScroll: true }); input.current?.select() }), [])
-  useEffect(() => { if (!phone && !picker) startPlans() }, [phone, picker])
+  useEffect(() => { if (!phone) startPlans() }, [phone])
   useEffect(() => { if (chip === 'recent') setRecents(readRecents()) }, [chip])
 
   // `/` focuses the field when no text field has focus; Escape closes the list (not while Settings or the tour is in front)
@@ -91,7 +91,7 @@ export function MapSearch({ status, phone, select, picker }: { status: Status | 
       {open && (
         <div className="ds-search-pop" data-testid="ds-search-pop">
           <PickContextProvider value={pickCtx}>
-            {typing ? <SearchResults search={search} onPick={pick} onAdd={phone || picker ? undefined : (o) => { if (!busy) void add(o) }} testid="ds-search" />
+            {typing ? <SearchResults search={search} onPick={pick} onAdd={phone ? undefined : (o) => { if (!busy) void add(o) }} testid="ds-search" />
               : chip === 'tonight' ? <TonightList tz={status?.server_tz?.name} />
                 : chip === 'solar' ? <SolarList status={status} />
                 : chip === 'lists' ? <ListsPane />

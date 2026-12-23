@@ -109,8 +109,9 @@ export function Projects({ c }: { c: PanelCtx }) {
         <div className="pj-suggest" data-testid="pj-suggest" data-date={sug.date}>
           <p>{t('plan.projects.suggest', { date: short(sug.date), hours: fmtNumber(Math.round(sug.total * 10) / 10, { maximumFractionDigits: 1 }), percent: String(Math.round(sug.lit * 100)), days: String(WINDOW) })}</p>
           <div className="btnrow">
-            <button type="button" data-testid="pj-use" disabled={locked || chosen === sug.date} title={locked ? t('plan.why.running') : chosen === sug.date ? t('plan.projects.already') : undefined} onClick={() => void use(sug.date)}>{t('plan.projects.use')}</button>
+            <button type="button" data-testid="pj-use" disabled={locked || chosen === sug.date} aria-describedby={locked || chosen === sug.date ? 'pj-use-why' : undefined} onClick={() => void use(sug.date)}>{t('plan.projects.use')}</button>
           </div>
+          {(locked || chosen === sug.date) && <p className="hint-text" id="pj-use-why" data-why="" data-testid="pj-use-why">{locked ? t('plan.why.running') : t('plan.projects.already')}</p>}
         </div>
       ) : (
         <p className="hint-text" data-testid="pj-none-up">{t('plan.projects.none_up', { days: String(WINDOW) })}</p>

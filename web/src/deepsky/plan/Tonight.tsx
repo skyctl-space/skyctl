@@ -22,6 +22,7 @@ export interface Night {
   dark: Span[]
   moon: { illuminated: number; phase: string; waxing: boolean; up: Span[] }
 }
+export interface Gap { from: number; to: number; label: string }
 type Read = { kind: 'loading' } | { kind: 'night'; night: Night } | { kind: 'nosite' } | { kind: 'failed'; text: string }
 
 /** The night of `date` (`null`: tonight), read again when the date or `recording` changes (a recording lets only an answer the box already has through). */
@@ -111,7 +112,7 @@ function Axis({ n, check, doc, a, b, now }: { n: Night; check: CheckDoc | null; 
  * dotted amber mark, the Moon as a thin line, a white line for now, the autofocus runs as ticks, and the hours at the ends and at midnight. Used by the Monitor's
  * Tonight card, the Plan tab and the Night.
  */
-export function NightStrip({ n, check, doc, now, names, still }: { n: Night; check: CheckDoc | null; doc: PlanDoc | null; now: number; /** the bars name their target (the Monitor's card); the Plan's short strip has the numbers only */ names?: boolean; /** nothing on it can be pressed (the phone, which only reads) */ still?: boolean }) {
+export function NightStrip({ n, check, doc, now, names, still, gaps }: { n: Night; check: CheckDoc | null; doc: PlanDoc | null; now: number; /** the bars name their target (the Monitor's card); the Plan's short strip has the numbers only */ names?: boolean; /** nothing on it can be pressed (the phone, which only reads) */ still?: boolean; /** the Night's waits, drawn as dashed gaps with their reason */ gaps?: Gap[] }) {
   const Bar = still ? 'span' : 'button'
   const [sel] = useSelection('plan')
   const [a, b] = axisOf(n)
@@ -124,10 +125,13 @@ export function NightStrip({ n, check, doc, now, names, still }: { n: Night; che
   // the hours as drawn: where the axis starts, midnight, where it ends (the box's clock, from the one pair of instant and local time it gave)
   const hhmm = (at: number) => { const m = (((minutesOf(n.window.start.t_local) + Math.round((at - n.window.start.t) / 60)) % 1440) + 1440) % 1440; return serverTime(`${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`) }
   const midnight = ticks(n, a, b).find((k) => k.midnight)
-  const hours = [{ t: a, text: hhmm(a) }, ...(midnight ? [midnight] : []), { t: b, text: hhmm(b) }]
+  // midnight is left out where it would run into an end's label
+  const inner = midnight && (midnight.t - a) / (b - a) > 0.12 && (b - midnight.t) / (b - a) > 0.12 ? midnight : null
+  const hours = [{ t: a, text: hhmm(a) }, ...(inner ? [inner] : []), { t: b, text: hhmm(b) }]
   return (
     <div className="tn-axis tn-night" data-testid="tn-axis" role="img" aria-label={t('plan.tonight.axis')}>
       {n.dark.map((d, i) => <span key={i} className="tn-night-dark" data-testid="tn-dark" style={{ left: x(d.start.t), width: width(d.start.t, d.end.t) }} />)}
+      {gaps?.map((g) => <span key={g.from} className="tn-gap" data-testid="tn-gap" title={g.label} style={{ left: x(g.from), width: width(g.from, g.to) }}>{g.label}</span>)}
       <div className="tn-lane-one tn-night-bars" data-testid="tn-lane-one">
         {placed.map((c) => (
           <Bar key={c.id} type={still ? undefined : 'button'} className="tn-bar" data-colour={targetColour(c.number)} data-target={c.id} aria-current={!still && sel !== null && object(c.id)?.id === sel ? 'true' : undefined}

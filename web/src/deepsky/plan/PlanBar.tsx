@@ -6,6 +6,8 @@ import { DryRunChip } from './DryRun'
 import { NightPicker } from './Month'
 import { Menu } from './Menu'
 import { RunChip } from './RunChip'
+import { setAdding, useAdding } from '../sequence/back'
+import { goTo } from '../../shell/route'
 import './plan.css'
 
 type Mode = 'menu' | 'new' | 'rename' | 'delete'
@@ -94,12 +96,14 @@ function Plans({ close }: { close: () => void }) {
 export function PlanBar({ plain }: { plain?: boolean }) {
   const p = usePlans()
   useEffect(() => { showPlans() }, [])
+  const adding = useAdding()
   const label = p.doc ? t('plan.bar.picker', { name: p.doc.name }) : t('plan.bar.no_plan')
   return (
     <>
       <Menu label={t('plan.bar.menu')} text={<>{label}<span aria-hidden="true"> {'\u25be'}</span></>} testid="plan-picker" className="plan-picker">{(close) => <Plans close={close} />}</Menu>
       {!plain && <NightPicker phone={false} />}
       {!plain && <DryRunChip />}
+      {!plain && adding && <button type="button" className="ds-chip on" data-testid="back-to-night" onClick={() => { setAdding(false); goTo('#/sequence') }}>{t('seq.night.back')}</button>}
       <RunChip />
     </>
   )

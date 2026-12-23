@@ -42,8 +42,8 @@ export function useRunSync(status: Status | null): void {
 export type Preauth = 'wait_for_me' | 'go_back_to_the_plan'
 
 /** Starts the run of a plan (the caller has asked the person, with the choice shown). The box's refusal comes back as an Error with its own text. */
-export function startPlanRun(planId: string, preauth: Preauth = 'wait_for_me'): Promise<unknown> {
-  return api('POST', '/run', { plan_id: planId, preauth })
+export function startPlanRun(planId: string, preauth: Preauth = 'wait_for_me', unpark = false): Promise<unknown> {
+  return api('POST', '/run', { plan_id: planId, preauth, ...(unpark ? { unpark: true } : {}) })
 }
 
 /** Stops the run wherever it is: the same stop as the night's. It never asks, it is never greyed. */
@@ -58,7 +58,6 @@ export function startWhy(status: Status | null, doc: PlanDoc | null, lockedBy: s
   if (lockedBy) return t('plan.run.why.locked')
   if (status && status.capture.state !== 'idle') return t('plan.run.why.recording')
   if (!status?.camera) return t('plan.run.why.no_camera')
-  if (status.mount?.park === 'parked') return t('plan.run.why.parked')
   if (!doc.form.targets.some((x) => x.enabled !== false && activeBlocks(x).length > 0)) return t('plan.run.why.no_target')
   if (!check) return t('plan.run.why.checking')
   if (check.blocking.length > 0) return t('plan.run.why.blocking', { count: check.blocking.length })
