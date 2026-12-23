@@ -24,6 +24,14 @@ pub(super) fn boot_id() -> String {
     std::fs::read_to_string("/proc/sys/kernel/random/boot_id").map(|s| s.trim().to_string()).unwrap_or_default()
 }
 
+/// Writes the clean-stop record (the time and this boot) and returns the time. Called by `main` as soon as the stop signal comes, before anything
+/// that can block, and again by the engine's own `shutdown()`: a stop that hangs later and is killed still counts as a restart of the service.
+pub fn record_service_stop(config_file: &std::path::Path) -> u64 {
+    let at = unix_now();
+    let _ = crate::config::set(config_file, STOPPED, json!({ "at": at, "boot": boot_id() }));
+    at
+}
+
 /// Whether the stop record says "the service stopped a moment ago on this boot".
 pub(super) fn is_service_restart(stopped: Option<&Value>, now_unix: u64, boot: &str) -> bool {
     not_a_restart(stopped, now_unix, boot).is_none()
@@ -55,8 +63,7 @@ impl Engine {
 
     /// The engine is shutting down: says when and on which boot, for the next start.
     pub(super) fn mark_service_stopped(&mut self) {
-        let at = unix_now();
-        let _ = crate::config::set(self.storage.config_file(), STOPPED, json!({ "at": at, "boot": boot_id() }));
+        let at = record_service_stop(self.storage.config_file());
         // said only when a cooler is kept: the next start's event can then be read against it (a stop with no such line was not a clean one)
         let saved: Vec<String> = crate::config::read(self.storage.config_file()).get(SAVED).and_then(|v| v.as_object()).map(|m| m.keys().cloned().collect()).unwrap_or_default();
         if !saved.is_empty() {

@@ -41,6 +41,7 @@ use state::*;
 use camera_port::CameraPort;
 use inbox::Input;
 mod cooler_restore;
+pub use cooler_restore::record_service_stop;
 mod after_restart;
 mod afterburst;
 mod events;
@@ -242,19 +243,24 @@ impl Engine {
     }
 
     fn shutdown(&mut self) {
-        self.settle_sync_readback();
-        self.mark_service_stopped(); // the cooler comes back after a restart of the service, not after a power cycle (cooler_restore.rs)
-        self.touch_plan(true); // the plan stays on file: the next start may carry on from it
-        self.abort_job("shutting down");
+        use crate::shutdown::step;
+        // each step is logged with its duration (a stop that hangs says where); the clean-stop record first, before anything that can block
+        step("the clean-stop record", || self.mark_service_stopped()); // the cooler comes back after a restart of the service, not after a power cycle (cooler_restore.rs)
+        step("the mount's read-back after a sync", || self.settle_sync_readback());
+        step("the plan's record", || self.touch_plan(true)); // the plan stays on file: the next start may carry on from it
+        step("ending the running job", || self.abort_job("shutting down"));
         // a setting changed in the last 1.5 s has not been written yet (`flush_controls`): a restart right after a change must not lose it
         if self.cam.controls_dirty.take().is_some() {
             let _ = crate::config::set(self.storage.config_file(), "camera_controls", Value::Object(self.cam.controls.clone()));
         }
-        self.stop_guiding_quietly();
-        self.capture.draining = None; // joins the writer: buffered frames are flushed before exit
-        self.mnt.mount.detach(); // drivers stop motion on drop
-        self.mnt.intent.end(); // nothing of ours moves the mount any more: the record goes, and the writer is given time to remove the file
-        self.mnt.intent.flush();
+        step("stopping guiding", || self.stop_guiding_quietly());
+        step(crate::shutdown::FLUSH_STEP, || self.capture.draining = None); // joins the writer: buffered frames are flushed before exit
+        step("detaching the mount", || self.mnt.mount.detach()); // drivers stop motion on drop
+        step("the mount's motion record", || {
+            self.mnt.intent.end(); // nothing of ours moves the mount any more: the record goes, and the writer is given time to remove the file
+            self.mnt.intent.flush();
+        });
+        crate::shutdown::step_name("closing the cameras and the other devices"); // the engine is dropped next: the log line "the engine thread ended" closes it
     }
 
     fn dispatch(&mut self, r: Request) {

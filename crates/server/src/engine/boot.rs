@@ -60,6 +60,7 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
     let (tx, rx) = mpsc::channel::<Input>();
     log::info!("{}", camera_path(camera_thread));
     let alive = Arc::new(());
+    let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let guide_params = load_guide_params(&storage);
     let sampler = if cfg!(test) { (Arc::new(Mutex::new(crate::power::Snapshot::default())), Arc::new(Mutex::new(None))) } else { crate::power::spawn() };
     let mut first_status = Status::default();
@@ -401,6 +402,7 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
             drive_link: None,
             usb_events: Vec::new(),
             last_publish: Instant::now(),
+            stop: stop.clone(),
         },
         capture: CaptureUnit {
             job: Job::Idle,
@@ -448,8 +450,8 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
             no_library_noted: false,
         },
     };
-    let jh = std::thread::Builder::new().name("engine".into()).spawn(move || { skyctl_core::clock::set_thread_offset_s(clock_offset_s); crate::threadprio::raise_guiding_thread(crate::threadprio::Which::Engine); engine.run(rx) }).expect("spawn engine");
-    (Handle { tx, _alive: alive, status: status_rx, preview: jpeg_rx, guide_preview: guide_jpeg_rx, heartbeat, journal, guide_samples }, jh)
+    let jh = std::thread::Builder::new().name("engine".into()).spawn(move || { skyctl_core::clock::set_thread_offset_s(clock_offset_s); crate::threadprio::raise_guiding_thread(crate::threadprio::Which::Engine); engine.run(rx); log::info!("shutdown: the engine thread ended") }).expect("spawn engine");
+    (Handle { tx, _alive: alive, stop, status: status_rx, preview: jpeg_rx, guide_preview: guide_jpeg_rx, heartbeat, journal, guide_samples }, jh)
 }
 
 pub(super) fn skyctl_config_optics(storage: &Storage) -> OpticsSettings {
