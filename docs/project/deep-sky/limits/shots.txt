@@ -1,0 +1,6 @@
+01-horizon 3
+02-horizon-effect 3
+02-horizon-effect#board 0
+03-moon-altitude 2
+04-star-size 2
+04-star-size#phones 0
