@@ -9,6 +9,8 @@ import type { PanelCtx } from '../../shell/types'
 import { runSentence } from '../capture/RunState'
 import { ResumeControl } from '../capture/RunRecovery'
 import { barRecovery, hasDetails, RunDetails } from './RunDetails'
+import { TargetDisc } from '../TargetDisc'
+import '../target.css'
 import { exposureOf } from '../capture/store'
 import { motionNow } from '../motion'
 import { noteWheel, useCheck, usePlans } from '../plan/api'
@@ -100,7 +102,14 @@ export function RunBar({ c }: { c: PanelCtx }) {
               {!c.phone && <PlanStart c={c} bar />}
             </>
           ) : (
-            <p className="runbar-text" role="status" data-testid={grace ? 'run-recovery-grace' : 'ds-foot-text'}>{grace ?? (rec ? recoveryHeadline(rec) : sentence)}</p>
+            <>
+              {planRun && !c.phone && planRun.target_index > 0 && <TargetDisc n={planRun.target_index} />}
+              <div className="runbar-what">
+                <p className="runbar-text" role="status" data-testid={grace ? 'run-recovery-grace' : 'ds-foot-text'}>{grace ?? (rec ? recoveryHeadline(rec) : sentence)}</p>
+                {!c.phone && !grace && fp?.ends_at_unix != null && <small className="hint-text" data-testid="runbar-ends">{t('deepsky.chip_ends', { time: formatTime(new Date(fp.ends_at_unix * 1000)) })}</small>}
+              </div>
+              {!c.phone && fp && fp.frames_total > 0 && <progress className="runbar-progress" max={fp.frames_total} value={fp.frames_done} aria-label={t('deepsky.run_frames', { done: fp.frames_done, total: fp.frames_total })} />}
+            </>
           )}
           {more && <button type="button" className="rescue" aria-haspopup="dialog" aria-expanded={details} aria-label={t('runbar.details_label')} data-testid="runbar-details" onClick={() => { setMenu(false); setDetails(!details) }}>{t('runbar.details')}</button>}
           {grace && found && <button type="button" className="rescue" data-testid="run-recovery-wait" disabled={act.busy} onClick={() => void act.run(() => sayWait(found.run_id))}>{t('deepsky.recovery.wait')}</button>}

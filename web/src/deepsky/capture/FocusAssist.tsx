@@ -34,27 +34,18 @@ export function useFocusAssist(status: Status | null, on: boolean) {
   return { off, last, trend }
 }
 
-function Trend({ values }: { values: number[] }) {
-  const lo = Math.min(...values), hi = Math.max(...values), span = hi - lo || 1
-  const x = (i: number) => (values.length < 2 ? 50 : (100 * i) / (values.length - 1))
-  const y = (v: number) => 22 - (20 * (v - lo)) / span
-  const label = t('deepsky.fa_trend', { count: values.length, first: values[0].toFixed(2), last: values[values.length - 1].toFixed(2) })
-  return (
-    <svg className="fa-trend" viewBox="0 0 100 24" preserveAspectRatio="none" role="img" aria-label={label} data-testid="ds-fa-trend">
-      <polyline points={values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ')} fill="none" stroke="currentColor" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
-    </svg>
-  )
-}
-
-/** What lies on the picture while Focus assist is on: the HFR and the star count of the last finished frame and the short trend. The server sends one number for the picture, not the stars' places, so no boxes are drawn (panels.md, open question). */
-export function FocusOverlay({ assist }: { assist: ReturnType<typeof useFocusAssist> }) {
+/** The focus score along the foot of the picture: the HFR of the last pictures (lower is better), so turning the knob shows at once whether it is better. */
+export function FocusScore({ assist }: { assist: ReturnType<typeof useFocusAssist> }) {
   const { last, trend } = assist
+  const lo = Math.min(...trend), hi = Math.max(...trend), span = hi - lo || 1
+  const points = trend.map((v, i) => `${(trend.length < 2 ? 260 : (520 * i) / (trend.length - 1)).toFixed(1)},${(23 - (20 * (v - lo)) / span).toFixed(1)}`).join(' ')
   return (
-    <div className="lv-chip fa-chip" role="status" aria-live="polite" data-testid="ds-fa">
-      {!last ? <span>{t('deepsky.fa_measuring')}</span>
-        : last.measured ? <span data-testid="ds-fa-hfr">{t('deepsky.fa_hfr', { value: last.hfr_px.toFixed(2), count: last.stars })}</span>
-        : <span data-testid="ds-fa-none">{t('deepsky.fa_none')}</span>}
-      {trend.length > 1 && <Trend values={trend} />}
+    <div className="lv-card fa-score" role="status" aria-live="polite" data-testid="ds-fa">
+      <span>{t('deepsky.mon.score')}</span>
+      {trend.length > 1
+        ? <svg className="fa-trend" viewBox="0 0 520 26" preserveAspectRatio="none" role="img" aria-label={t('deepsky.fa_trend', { count: trend.length, first: trend[0].toFixed(2), last: trend[trend.length - 1].toFixed(2) })} data-testid="ds-fa-trend"><polyline points={points} /></svg>
+        : <span className="fa-wait">{!last ? t('deepsky.fa_measuring') : last.measured ? '' : t('deepsky.fa_none')}</span>}
+      {trend.length > 0 && <b data-testid="ds-fa-best">{t('deepsky.mon.best', { value: lo.toFixed(2) })}</b>}
     </div>
   )
 }
@@ -70,7 +61,7 @@ export function AutofocusControl({ status }: { status: Status | null }) {
   const still = !!status?.camera?.manual_exposure
   const why = exposing ? t('deepsky.fa_loop_why_sequence') : !f ? t('deepsky.focus_no_focuser') : !still ? notReadyWhy(status) : null
   return (
-    <div className="lv-card">
+    <div className="mon-af">
       {running ? (
         <button type="button" className="rescue stop" data-testid="ds-fa-stop" onClick={() => void act.run(() => api('POST', '/night/autofocus/stop'))}>{t('deepsky.focus_stop')}</button>
       ) : ask ? (
@@ -111,9 +102,12 @@ export function brightestStar(data: Uint8ClampedArray, w: number, h: number): { 
 }
 
 /** A magnified crop of the preview around its brightest star: the latest preview frame (`/snapshot.jpg`, already on the box, nothing is exposed) read every 2 s, cropped here. Read only: no camera or mount command. */
-export function StarZoom({ zoom }: { zoom: Zoom }) {
+export function StarZoom({ zoom, onStar }: { zoom: Zoom; /** where the star is in the picture, with the picture's size (for the mark on it) */ onStar?: (s: { x: number; y: number; w: number; h: number } | null) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const [state, setState] = useState<'wait' | 'none' | 'found'>('wait')
+  const [cut, setCut] = useState<{ values: number[]; peak: number } | null>(null)
+  const tell = useRef(onStar)
+  tell.current = onStar
   useEffect(() => {
     let live = true
     let timer: ReturnType<typeof setTimeout>
@@ -127,7 +121,16 @@ export function StarZoom({ zoom }: { zoom: Zoom }) {
         full.width = bmp.width; full.height = bmp.height
         const fx = full.getContext('2d', { willReadFrequently: true })!
         fx.drawImage(bmp, 0, 0)
-        const star = brightestStar(fx.getImageData(0, 0, bmp.width, bmp.height).data, bmp.width, bmp.height)
+        const pixels = fx.getImageData(0, 0, bmp.width, bmp.height).data
+        const star = brightestStar(pixels, bmp.width, bmp.height)
+        tell.current?.(star ? { x: star.x, y: star.y, w: bmp.width, h: bmp.height } : null)
+        if (star) {
+          // the light across the star's row: its profile and its peak (of the screen's picture, not the raw frame)
+          const row = Math.round(Math.min(bmp.height - 1, Math.max(0, star.y)))
+          const values: number[] = []
+          for (let i = -20; i <= 20; i++) values.push(pixels[(row * bmp.width + Math.round(Math.min(bmp.width - 1, Math.max(0, star.x + i)))) * 4 + 1])
+          setCut({ values, peak: Math.round((Math.max(...values) / 255) * 100) })
+        } else setCut(null)
         const cv = canvas.current
         if (star && cv) {
           const side = SIDE / zoom
@@ -146,10 +149,16 @@ export function StarZoom({ zoom }: { zoom: Zoom }) {
     return () => { live = false; clearTimeout(timer) }
   }, [zoom])
   return (
-    <div className="lv-chip fa-zoom" data-testid="ds-fa-zoom" data-level={zoom} data-state={state} role="group" aria-label={t('deepsky.fa_zoom_label', { level: zoom })}>
+    <div className="fa-zoom" data-testid="ds-fa-zoom" data-level={zoom} data-state={state} role="group" aria-label={t('deepsky.fa_zoom_label', { level: zoom })}>
       <canvas ref={canvas} width={SIDE} height={SIDE} hidden={state !== 'found'} aria-hidden="true" />
       {state === 'wait' && <span>{t('deepsky.fa_zoom_wait')}</span>}
       {state === 'none' && <span>{t('deepsky.fa_zoom_none')}</span>}
+      {state === 'found' && cut && (
+        <svg className="fa-profile" viewBox="0 0 136 60" preserveAspectRatio="none" role="img" aria-label={t('deepsky.mon.profile', { peak: cut.peak })} data-testid="ds-fa-profile" data-peak={cut.peak}>
+          <polyline points={cut.values.map((v, i) => `${4 + i * 3.2},${(56 - (v / 255) * 50).toFixed(1)}`).join(' ')} />
+          <line x1="4" x2="132" y1="56" y2="56" />
+        </svg>
+      )}
     </div>
   )
 }

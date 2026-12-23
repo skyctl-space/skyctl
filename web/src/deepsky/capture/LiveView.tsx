@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api } from '../../api'
 import { Histogram } from '../../components/Histogram'
 import { ExposureBar, useExposureProgress } from '../../components/LongExposure'
@@ -13,13 +13,16 @@ import type { PanelCtx } from '../../shell/types'
 import { usePlans } from '../plan/api'
 import { ExposureSelect } from './Exposure'
 import { NumberField } from './NumberField'
-import { AutofocusControl, FocusOverlay, StarZoom, useFocusAssist, ZoomLevels, type Zoom } from './FocusAssist'
+import { FocusScore, StarZoom, useFocusAssist, ZoomLevels, type Zoom } from './FocusAssist'
+import { starSizeOff } from '../../components/StarSize'
+import { setPictureFocus, usePictureFocus } from '../../shell/pictureMode'
+import { FilterMark, FootChips, TopChips } from '../monitor/Chips'
+import { Filmstrip, Thumb } from '../monitor/Filmstrip'
+import { runningNow } from '../monitor/data'
 import { exposureOf, span } from './store'
 import { useStackView, type StackView } from './liveStackView'
 import { restartedLine } from './LiveStack'
-import { activeRun } from '../plan/run'
 import { useRunFrames } from '../history'
-import { formatTime } from '../../timeofday'
 
 const STRETCH: StretchMode[] = ['off', 'auto', 'faint']
 
@@ -54,68 +57,6 @@ function StackChips({ status }: { status: PanelCtx['status'] }) {
   )
 }
 
-
-/** The sequence's own clock: seconds into the exposure of the frame being taken (it starts again when a frame is finished), null when no sequence runs. */
-function useFollow(status: PanelCtx['status']): { frame: number; total: number | null; into: number; each: number; paused: boolean } | null {
-  const cap = status?.capture
-  const exp = exposureOf(status)
-  const running = !!cap && cap.state === 'sequence'
-  const done = cap?.done ?? 0
-  const since = useRef(Date.now())
-  const at = useRef(-1)
-  const [, tick] = useState(0)
-  if (running && at.current !== done) { at.current = done; since.current = Date.now() }
-  if (!running) at.current = -1
-  const paused = !!cap?.paused
-  useEffect(() => { if (!running || paused) return; const i = setInterval(() => tick((n) => n + 1), 250); return () => clearInterval(i) }, [running, paused])
-  if (!running || !exp) return null
-  const each = exp.value / 1e6
-  return { frame: done + 1, total: cap.total, into: Math.min(each, (Date.now() - since.current) / 1000), each, paused }
-}
-
-/** The one view follows the sequence: the frame being exposed (or the last finished one, which the stream keeps showing), and the bar to the next frame. */
-function FollowBar({ status }: { status: PanelCtx['status'] }) {
-  const f = useFollow(status)
-  if (!f) return null
-  const sentence = f.paused ? t('deepsky.follow_paused', { done: f.frame - 1 })
-    : f.into >= f.each ? t('deepsky.follow_waiting', { frame: f.frame })
-    : f.total ? t('deepsky.follow_exposing', { frame: f.frame, total: f.total, into: Math.round(f.into), each: span(f.each) })
-    : t('deepsky.follow_exposing_open', { frame: f.frame, into: Math.round(f.into), each: span(f.each) })
-  return (
-    <div className="exp-progress-body" role="progressbar" aria-label={t('deepsky.follow_label')} aria-valuemin={0} aria-valuemax={Math.round(f.each * 10) / 10} aria-valuenow={Math.round(f.into * 10) / 10} data-testid="ds-follow">
-      <div className="exp-bar"><div style={{ width: `${(100 * f.into) / f.each}%` }} /></div>
-      <span>{sentence}</span>
-    </div>
-  )
-}
-
-/**
- * What the picture is, as chips on it while a run goes (cohesion mockup 01-monitor): the target, the last finished frame (number, filter, exposure), the size and
- * count of its stars and the sensor's temperature. Only what the box has measured: no chip for a number it does not have.
- */
-function RunChips({ c }: { c: PanelCtx }) {
-  const { data } = useRunFrames(c)
-  const run = activeRun(c.status)
-  const running = !!run || (!!c.status && c.status.capture.state !== 'idle') || c.status?.filter_plan?.phase === 'running'
-  if (!running) return null
-  const frames = data?.frames ?? []
-  const last = frames[frames.length - 1]
-  const temp = c.status?.camera?.temperature_c
-  const chips: { key: string; text: string }[] = []
-  if (run?.target_name) chips.push({ key: 'target', text: t('deepsky.chip_target', { n: run.target_index, name: run.target_name }) })
-  if (last) {
-    const secs = last.exposure_s != null ? String(Math.round(last.exposure_s * 100) / 100) : null
-    if (secs) chips.push({ key: 'frame', text: last.filter ? t('deepsky.chip_frame', { n: frames.length, filter: last.filter, seconds: secs }) : t('deepsky.chip_frame_no_filter', { n: frames.length, seconds: secs }) })
-    if (last.hfr_px != null) chips.push({ key: 'hfr', text: t('deepsky.chip_hfr', { hfr: last.hfr_px.toFixed(1) }) })
-    if (last.stars > 0) chips.push({ key: 'stars', text: t('deepsky.chip_stars', { count: last.stars }) })
-  }
-  if (temp != null) chips.push({ key: 'temp', text: t('deepsky.chip_temp', { temp: temp.toFixed(1) }) })
-  const fp = c.status?.filter_plan?.phase === 'running' ? c.status.filter_plan : null
-  if (run && fp) chips.push({ key: 'progress', text: t('deepsky.run_frames', { done: fp.frames_done, total: fp.frames_total }) })
-  if (run && fp?.ends_at_unix != null) chips.push({ key: 'ends', text: t('deepsky.chip_ends', { time: formatTime(new Date(fp.ends_at_unix * 1000)) }) })
-  if (chips.length === 0) return null
-  return <div className="lv-chips" data-testid="ds-run-chips">{chips.map((x) => <span key={x.key} className="lv-chip" data-chip={x.key}>{x.text}</span>)}</div>
-}
 
 /** The screen's stretch (display only; the files stay raw) and the histogram of the raw frame, behind one round button on the picture. */
 function ViewTools({ histogram, setHistogram }: { histogram: boolean; setHistogram: (v: boolean) => void }) {
@@ -164,60 +105,100 @@ function TestBar({ status }: { status: PanelCtx['status'] }) {
   )
 }
 
+/** The Monitor's switch of the picture's view, in the card's header (approved visual design): *Follows the run* or *Focus assist*. */
+export function ViewSwitch({ c }: { c: PanelCtx }) {
+  const off = starSizeOff(c.status)
+  const focusing = usePictureFocus() && !off
+  return (
+    <>
+      <div className="seg" role="radiogroup" aria-label={t('deepsky.view_mode')}>
+        <button type="button" role="radio" aria-checked={!focusing} className={focusing ? '' : 'on'} data-testid="ds-view-follow" onClick={() => setPictureFocus(false)}>{t('deepsky.view_follow')}</button>
+        <button type="button" role="radio" aria-checked={focusing} className={focusing ? 'on' : ''} data-testid="ds-fa-toggle" disabled={!!off} title={off ?? undefined} aria-describedby={off ? 'ds-fa-why' : undefined} onClick={() => setPictureFocus(true)}>{t('deepsky.fa_toggle')}</button>
+      </div>
+      <Term id="focus-assist"><></></Term>
+    </>
+  )
+}
+
 /**
- * Monitor C (decided 2026-12-19): one picture that follows the run, a switch for the Focus assist view, the run's numbers as chips, and one test bar on the
- * picture while nothing runs. Nothing under the picture, and no live video anywhere in deep sky.
+ * The Monitor's picture (approved visual design, visual/07 and 08): the run's numbers as chips on it, the last frames under it; in Focus assist the chosen star
+ * enlarged with its profile and the focus score along the foot. One test bar while nothing runs. No live video anywhere in deep sky.
  */
 function Tools({ c }: { c: PanelCtx }) {
   const status = c.status
   const cam = status?.camera
   const [histogram, setHistogram] = useState(false)
-  const [assistOn, setAssistOn] = useState(false)
+  const wanted = usePictureFocus()
   const [zoom, setZoom] = useState<Zoom>(4)
-  const assist = useFocusAssist(status, assistOn)
+  const [star, setStar] = useState<{ x: number; y: number; w: number; h: number } | null>(null)
+  const [shown, setShown] = useState<number | null>(null)
+  const off = starSizeOff(status)
+  const focusing = wanted && !off
+  const assist = useFocusAssist(status, focusing)
   const progress = useExposureProgress(status)
-  const idle = !status || (status.capture.state === 'idle' && status.filter_plan?.phase !== 'running' && !activeRun(status))
-  const focusing = assistOn && !assist.off
+  const running = runningNow(status)
+  const paused = !!status?.capture.paused
+  const { runId, data } = useRunFrames(c)
+  const last = assist.last?.measured ? assist.last : null
+  useEffect(() => { setShown(null) }, [runId])
+  const filter = status?.filter_wheel?.filter
+  const exp = exposureOf(status)
   return (
-    <div className="lv-stage">
-      <Picture status={status} />
-      <Crosshair status={status} />
-      {/* one column over the picture, so that what lies on it never covers each other (top: what the view is and what the camera does; bottom: what one can do) */}
-      <div className="lv-over">
-        <div className="lv-top">
-          <div className="lv-mode">
-            <div className="lv-card seg" role="radiogroup" aria-label={t('deepsky.view_mode')}>
-              <button type="button" role="radio" aria-checked={!focusing} className={focusing ? '' : 'on'} data-testid="ds-view-follow" onClick={() => setAssistOn(false)}>{t('deepsky.view_follow')}</button>
-              <button type="button" role="radio" aria-checked={focusing} className={focusing ? 'on' : ''} data-testid="ds-fa-toggle" disabled={!!assist.off} aria-describedby={assist.off ? 'ds-fa-why' : undefined} onClick={() => setAssistOn(true)}>{t('deepsky.fa_toggle')}</button>
-              <Term id="focus-assist"><></></Term>
+    <>
+      <div className="lv-stage">
+        {shown !== null && runId ? <Thumb runId={runId} n={shown} big /> : <Picture status={status} />}
+        <Crosshair status={status} />
+        {focusing && star && shown === null && (
+          <svg className="fa-mark" viewBox={`0 0 ${star.w} ${star.h}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+            <rect x={star.x - star.w / 56} y={star.y - star.w / 56} width={star.w / 28} height={star.w / 28} />
+          </svg>
+        )}
+        {/* one column over the picture, so that what lies on it never covers each other (top: what the picture is; bottom: what the night is at and what one can do) */}
+        <div className="lv-over">
+          <div className="lv-top">
+            <div className="lv-mode">
+              {off && <p className="lv-chip hint-text" id="ds-fa-why" data-why="">{off}</p>}
+              {focusing && (
+                <div className="lv-chips" data-testid="ds-fa-chips">
+                  <span className="lv-chip" data-chip="setup">{filter && <FilterMark name={filter} />}<span>{exp ? t('deepsky.mon.exposure_bin', { seconds: String(Math.round(exp.value / 1e4) / 100), bin: cam?.binning ?? 1 }) : ''}</span></span>
+                  {last && <span className="lv-chip" data-chip="stars">{t('deepsky.chip_stars', { count: last.stars })}</span>}
+                  {last && <span className="lv-chip" data-chip="hfr" data-testid="ds-fa-hfr">{t('deepsky.chip_hfr', { hfr: last.hfr_px.toFixed(2) })}</span>}
+                  {assist.last && !assist.last.measured && <span className="lv-chip" data-testid="ds-fa-none">{t('deepsky.fa_none')}</span>}
+                </div>
+              )}
+              {!focusing && <TopChips c={c} />}
             </div>
-            {assist.off && <p className="lv-chip hint-text" id="ds-fa-why" data-why="">{assist.off}</p>}
-            {focusing && <FocusOverlay assist={assist} />}
-            {focusing && <StarZoom zoom={zoom} />}
-            {focusing && <div className="lv-card"><ZoomLevels zoom={zoom} setZoom={setZoom} /></div>}
-            {(focusing || status?.star_focus?.phase === 'running') && <AutofocusControl status={status} />}
-          </div>
-          <div className="lv-info">
-            {cam?.manual_exposure && idle && !cam.picture_ready && !progress && <span className="lv-chip">{t('deepsky.no_picture_yet')}</span>}
-            <StackChips status={status} />
-            <RunChips c={c} />
-            <CrosshairChip status={status} />
-            {status?.polar && <div className="lv-chip"><PolarLine status={status} /></div>}
-          </div>
-        </div>
-        <div className="lv-bottom">
-          {cam && histogram && cam.histogram.length > 0 && <div className="lv-hist" data-testid="ds-histogram"><Histogram bins={cam.histogram} saturated={cam.saturated} rgb={cam.histogram_rgb} saturatedRgb={cam.saturated_rgb} /></div>}
-          <div className="lv-foot">
-            <div className="lv-main">
-              {progress && <ExposureBar p={progress} />}
-              {!progress && <FollowBar status={status} />}
-              {idle && <TestBar status={status} />}
+            <div className="lv-info">
+              {cam?.manual_exposure && !running && !cam.picture_ready && !progress && shown === null && <span className="lv-chip">{t('deepsky.no_picture_yet')}</span>}
+              {shown !== null && <button type="button" className="lv-chip lv-back" data-testid="ds-film-back" onClick={() => setShown(null)}>{t('deepsky.mon.film_back', { n: shown })}</button>}
+              <StackChips status={status} />
+              <CrosshairChip status={status} />
+              {status?.polar && <div className="lv-chip"><PolarLine status={status} /></div>}
+              {focusing && (
+                <div className="fa-panel" data-testid="ds-fa-panel">
+                  <StarZoom zoom={zoom} onStar={setStar} />
+                  {last && <p>{last.fwhm_arcsec != null ? t('deepsky.mon.star_numbers', { hfr: last.hfr_px.toFixed(1), fwhm: last.fwhm_arcsec.toFixed(1) }) : t('deepsky.mon.star_numbers_px', { hfr: last.hfr_px.toFixed(1), fwhm: last.fwhm_px.toFixed(1) })}</p>}
+                  <ZoomLevels zoom={zoom} setZoom={setZoom} />
+                </div>
+              )}
             </div>
-            <ViewTools histogram={histogram} setHistogram={setHistogram} />
+          </div>
+          <div className="lv-bottom">
+            {cam && histogram && cam.histogram.length > 0 && <div className="lv-hist" data-testid="ds-histogram"><Histogram bins={cam.histogram} saturated={cam.saturated} rgb={cam.histogram_rgb} saturatedRgb={cam.saturated_rgb} /></div>}
+            <div className="lv-foot">
+              <div className="lv-main">
+                {progress && <ExposureBar p={progress} />}
+                {paused && <span className="lv-chip" data-testid="ds-paused">{t('deepsky.follow_paused', { done: status!.capture.done })}</span>}
+                {focusing ? <FocusScore assist={assist} /> : <FootChips c={c} />}
+                {!focusing && !running && <TestBar status={status} />}
+              </div>
+              <ViewTools histogram={histogram} setHistogram={setHistogram} />
+            </div>
           </div>
         </div>
       </div>
-    </div>
+      {!focusing && runId && <Filmstrip runId={runId} frames={data?.frames ?? []} shown={shown} pick={setShown} />}
+    </>
   )
 }
 
