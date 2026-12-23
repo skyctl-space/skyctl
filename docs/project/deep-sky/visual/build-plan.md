@@ -119,3 +119,18 @@ E1 and E2 touch different files and can run side by side once E1's renderer inte
 ## Slice list (one line each)
 
 F1 S, F2 M · M1 S, M2 S, M3 M, M4 M, M5 M, M6 M · T1 M · L1 M, L2 M, L3 S · E1 L, E2 L, E3 S, E4 M · R1 M, R2 S · data D1 S, D2 M, D3 M, D4 S, D5 M, D6 S, D7 M, D8 S.
+
+## The sequencer screens (2026-12-23)
+
+Approved by the owner on 2026-12-23 ("Approved, build it"): [../sequencer/](../sequencer/index.html), with the settings-to-place map and the owner's answers in its [README](../sequencer/README.md). The engine and server work comes first, in its own pull request; then **one** web pull request builds every screen:
+
+| Part | Pages | Size |
+|---|---|---|
+| Plan Inspector: filter rows and one editor box, goal hours, the target's Start choice | `02` | M |
+| Plan order | `03` | S |
+| Night document, target Advanced, All night step | `04`, `05`, `06` | M |
+| Start (Begin) and End with panel flats, sky flats at the zenith and switching the box off; waits on the night strip | `07` | M |
+| Focus offsets in Equipment > Focuser | `08` | M |
+| Start the night sheet and Check | `09` | M |
+| Running edit and run states, the waiting states | `10`, `11` | M |
+| iPad portrait and phone | `12`, `13` | S |

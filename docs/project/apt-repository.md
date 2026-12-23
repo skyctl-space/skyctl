@@ -34,6 +34,14 @@ sudo apt update && sudo apt install skyctl
 
 Afterwards `sudo apt update && sudo apt upgrade` updates SkyCtl along with the system.
 
+**A computer that still uses `https://skyctl-space.github.io/skyctl` must change its line: `apt update` fails on that address** (GitHub redirects it to plain `http`, which apt refuses; [cutover](skyctl-app-cutover.md#b4-results-2026-12-22-release-0310-clean-containers)). Run once:
+
+```sh
+sudo sed -i 's#https://skyctl-space.github.io/skyctl#https://apt.skyctl.app#' /etc/apt/sources.list.d/skyctl.list && sudo apt update
+```
+
+If your file is `skyctl.sources` (the deb822 format), put that name in the command. The key file and the `signed-by` line stay as they are. The other old address, `https://skyctl.space/skyctl`, keeps working.
+
 **One pool and one `Packages` file per architecture** (`pool/main/arm64`, `pool/main/amd64`, `dists/stable/main/binary-arm64` and `binary-amd64`), and `Architectures: arm64 amd64` in the signed `Release`. Releases before 0.14.0 have no amd64 package, so the amd64 list starts at 0.14.0. After the first release with both, check that `https://apt.skyctl.app/dists/stable/main/binary-amd64/Packages` lists it. As before, an update restarts the service, so do not upgrade in the middle of an observation.
 
 ## The rename to SkyCtl: what is no longer published

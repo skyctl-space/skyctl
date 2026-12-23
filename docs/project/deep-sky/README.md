@@ -11,6 +11,7 @@ Read this before touching the deep-sky UI (`web/src/deepsky/`, `web/src/shell/`,
 | [shell.md](shell.md) | The screen: slots, rail, panels, overlays, safety, night use, data, layouts. [v1] and later |
 | [sizes.md](sizes.md) | Densities, size classes, target devices |
 | [sequencer.md](sequencer.md) | The sequence model, the run rules, every NINA piece and where it lives |
+| [sequencer/](sequencer/README.md) | The approved mockups (2026-12-23) of every sequencer setting and of the Plan, with the settings-to-place map |
 | [polar-alignment.md](polar-alignment.md) | Three-point polar alignment: the sheet, the method, the engine operation, API, tests (screens approved, not built) |
 | [sky-map.md](sky-map.md) | The sky map: one component and one panel (`ds.framing`) in Plan, Frame and Sequence, a view profile per placement, Sequence layout A, the Sky sheet on the same component on the solar screens; its open questions |
 | [map-component.md](map-component.md) | The map component (ADR 0084, designed, not built): search on the map, a rail of Target, Plan and Frame tabs docked at 880 px or a sheet inside the panel, view profiles, slices S1 to S7 |

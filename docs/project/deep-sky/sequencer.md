@@ -2,6 +2,8 @@
 
 Our own design, authoritative over NINA (NINA is where the requirements came from). Frames: `SQ-*`, `SP-*`. Nothing here is built.
 
+**The screens for the settings and the plan** are the mockups of [sequencer/](sequencer/index.html), approved by the owner on 2026-12-23.
+
 ## On screen: layout A (owner, 2026-12-19)
 
 The Sequence workspace's main area is the **sky map** (`ds.framing`, view `sequence`: the plan's targets in order with their path, the Moon, the meridian, the running target marked). The plan is a **tabbed side panel** on the right: Target form (later the tree, [sky-map.md](sky-map.md) Q10), Inspector, Dry run, Tonight; **Run state** sits under the tabs, never a tab, with Start; *Map only* hides the side panel. The map never moves the mount and never changes the run: a tap on a target selects its row, and no Go to is offered here. Exact docks, widths and the collapse: [sky-map.md](sky-map.md#sequence-layout-a). The `SQ-*` frames still say what each panel holds; where they draw the tree as the main area, this replaces them.

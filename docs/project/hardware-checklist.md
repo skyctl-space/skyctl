@@ -16,6 +16,10 @@ Everything below was built and tested on the simulators; each item needs the rea
 - [ ] Video to Still and back on the real camera (ASI533MC) while the stream runs or a long exposure is in flight: no error notice, the camera idle between, the new mode running; with the tracker or guiding on, pressing Still asks first ("Switch to Still" stops them, "Keep Video" changes nothing) (tested on simulators only).
 - [ ] The Still presets of 2, 3, 5 and 10 minutes: the camera takes them (an ASI to 2000 s; say which other makes refuse), the progress bar and Expose behave over minutes, and a sequence from Still mode runs.
 
+## Deep-sky Guiding card: the fix under the reason
+
+- [ ] Real guide camera and mount: with no guide optics, type them on the Monitor's Guiding card and Calibrate; with tracking off, **Turn tracking on** on the card asks first and then tracks; cap the guide scope, Calibrate, and after about 30 s the card offers a longer exposure (tested on simulators only).
+
 ## Binning
 
 - [ ] Player One Apollo-M MINI and ZWO ASI533MC: *Camera, Frame size, Binning* 2×2 (and the others the camera lists): the picture halves, the scale in the optical setup doubles, a region still means sensor pixels, a ZWO colour camera keeps its colour and shows no pattern at any binning (2×2, 3×3, 4×4), a Player One colour camera: say which it does, back to *None* restores everything

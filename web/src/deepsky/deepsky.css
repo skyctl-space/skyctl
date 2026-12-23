@@ -186,6 +186,10 @@
 
 /* Guiding (the Monitor's card): one badge, the picture with its marks, the readouts, the buttons. */
 .ds-guiding { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+/* the fix under a reason: the missing fields, or the one tap */
+.ds-guide-fix { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.ds-guide-fix label { display: flex; flex-direction: column; gap: 2px; }
+.ds-guide-fix input, .ds-guide-fix button, .ds-guiding [data-testid^="ds-guide-fix-"] { min-height: var(--tap); }
 .ds-guide-state { margin: 0; display: flex; align-items: center; gap: 8px; }
 .ds-guide-frame { position: relative; display: block; width: fit-content; max-width: 100%; margin: 0 auto; }
 .ds-guide-marks { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }

@@ -84,7 +84,15 @@ sudo apt update && sudo apt install skyctl
 
 After that, `sudo apt update && sudo apt upgrade` updates SkyCtl along with the system.
 
-**The address moved to skyctl.app (2026-12).** The repository is now at `https://apt.skyctl.app`. A box set up earlier with `https://skyctl-space.github.io/skyctl` or `https://skyctl.space/skyctl` keeps working with no action: both addresses are sent on to the new one, and the signature check does not depend on the address. To use the new address, replace the `deb` line in `/etc/apt/sources.list.d/skyctl.list` with the one above (the key file stays as it is).
+**The address moved to skyctl.app (2026-12).** The repository is now at `https://apt.skyctl.app`. A box set up earlier with `https://skyctl.space/skyctl` keeps working with no action: the address is sent on to the new one, and the signature check does not depend on the address. To use the new address, replace the `deb` line in `/etc/apt/sources.list.d/skyctl.list` with the one above (the key file stays as it is).
+
+**If your box still uses `https://skyctl-space.github.io/skyctl`, change it: `apt update` fails on that address** (GitHub redirects it to plain `http`, which apt refuses). Run once:
+
+```sh
+sudo sed -i 's#https://skyctl-space.github.io/skyctl#https://apt.skyctl.app#' /etc/apt/sources.list.d/skyctl.list && sudo apt update
+```
+
+If your file is `skyctl.sources` (the deb822 format), put that name in the command. The key file and the `signed-by` line stay as they are.
 
 ## Updating from a script
 
