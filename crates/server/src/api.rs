@@ -506,6 +506,7 @@ async fn ws(State(st): State<AppState>, axum::Extension(who): axum::Extension<cr
 
 /// `GET /api/events?since=<seq>&limit=<n>&epoch=<id>`: the journal (ADR 0054). Events after `since`, oldest first; `gap` when the ring no
 /// longer holds the first one wanted, or (`epoch_changed`) when `epoch` is given and is not this run of the server (the seqs started again).
+/// An event worth telling also carries `story` (`story.rs`).
 async fn journal_events(State(st): State<AppState>, axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>) -> Json<Value> {
     let j = &st.engine.journal;
     let since: u64 = q.get("since").and_then(|v| v.parse().ok()).unwrap_or(0);
@@ -514,7 +515,10 @@ async fn journal_events(State(st): State<AppState>, axum::extract::Query(q): axu
     let changed = q.get("epoch").is_some_and(|e| e != j.epoch());
     let page = j.since(if changed { 0 } else { since }, limit);
     let gap = if changed { Some(crate::journal::gap_json(j.epoch(), 1, page.head, "epoch_changed")) } else { page.gap.map(|(a, b)| crate::journal::gap_json(j.epoch(), a, b, "aged_out")) };
-    Json(json!({ "box_id": j.box_id(), "epoch": j.epoch(), "head": page.head, "more": page.more, "events": page.events, "gap": gap }))
+    let site = st.engine.status.borrow().site.as_ref().filter(|s| s.latitude.is_finite() && s.longitude.is_finite()).map(|s| (s.latitude, s.longitude));
+    let mut events = page.events;
+    events.iter_mut().for_each(|e| crate::story::tell(e, site));
+    Json(json!({ "box_id": j.box_id(), "epoch": j.epoch(), "head": page.head, "more": page.more, "events": events, "gap": gap }))
 }
 
 async fn ws_loop(mut sock: WebSocket, engine: crate::engine::Handle, config_file: PathBuf, access: std::sync::Arc<crate::access_http::Access>, night: std::sync::Arc<crate::night::Night>, downloads: std::sync::Arc<crate::downloads::DownloadGovernor>, wifi: std::sync::Arc<crate::wifi::Wifi>, secure: crate::securename::SecureName, screens: std::sync::Arc<crate::rig::Screens>, who: crate::access_http::Principal, ping_every: Duration, missed_pings: u32) {
