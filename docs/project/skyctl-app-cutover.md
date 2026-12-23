@@ -1,6 +1,6 @@
 # Cutover to skyctl.app and apt.skyctl.app
 
-State of 2026-12-22 ([ADR 0088](../adr/0088-the-site-and-the-apt-repository-live-at-skyctl-app.md)). The apt repository, the redirects and the website's move are **done and live**; what is left is the checks of step B4, the merges of C1, and the soak (the 302s become 301s after 48 hours, then `APT_PUBLISH=repo`). A step marked Owner changes Cloudflare, Namecheap or a GitHub setting and is done only on the owner's go; steps marked Agent are pull requests and checks. The repository is public: this page describes each Cloudflare rule by what it matches and holds no rule identifier or account detail.
+State of 2026-12-22 ([ADR 0088](../adr/0088-the-site-and-the-apt-repository-live-at-skyctl-app.md)). The apt repository, the redirects and the website's move are **done and live**; what is left is to fix **the old `github.io` apt line, which fails** (step B4 below), the rest of B4, one pull request of C1, and the soak (the 302s become 301s after 48 hours, then `APT_PUBLISH=repo`). A step marked Owner changes Cloudflare, Namecheap or a GitHub setting and is done only on the owner's go; steps marked Agent are pull requests and checks. The repository is public: this page describes each Cloudflare rule by what it matches and holds no rule identifier or account detail.
 
 ## What is in place (2026-12-22)
 
@@ -48,12 +48,31 @@ Both zones use SSL/TLS mode **Full (not strict)**. Visitors and apt get Cloudfla
 
 | # | Who | Step | Check |
 |---|---|---|---|
-| B4 | Agent | **T3**: the matrix below (it includes what A5 would have checked, every old line ending in the release asset); `scripts/test-apt-redirect.sh` against `https://skyctl.space/skyctl`, `https://skyctl-space.github.io/skyctl`, `https://skyctl.app/skyctl` and `https://apt.skyctl.app`; every page of the site in Chrome and Safari on a phone and a desktop width; the Install page's commands; the manual; the skyview demo (its pack and wasm load); the Place step's location hop from a phone. The owner tells what `cat /etc/apt/sources.list.d/skyctl.list` says on the Pi | all green |
-| C1 | Agent | Merge, in this order, on the owner's go: this pull request (docs and checklist), skyview 81 (three doc lines), landing source 1034 (`site.config.json`: the next rebuild must not bring the old address back). **Do not merge 1034 or 81 before B4 is green.** Then run the *Site* workflow so the manual and the index page carry the new addresses | the Site workflow is green |
-| C2 | Owner | Organisation profile: `blog` to `https://skyctl.app`. Search Console: add `skyctl.app` | |
-| C3 | Owner | **48 hours after the rules went live**: change the 302s to **301** (both zones: the `skyctl.space` rules, the old github.io apt line rule and the three package rules on `apt.skyctl.app`; the `www.skyctl.app` rule is a 301 already); then Search Console, Change of address from the `skyctl.space` property | `curl -sI` shows 301 |
-| C4 | Agent | After the soak and the 301s: `APT_PUBLISH=repo` (the project site stops serving the packages and the index: about 410 MB leave the project site; never before the redirects have soaked, because until then a request that misses them would find nothing), run the *Site* workflow, run T3 again | T3 green |
-| C5 | Both | Keep the `skyctl.space` redirect at least 12 months, the domain registered at least two years. A later release may rewrite an exact old line on the boxes (not part of this change) | |
+| B4 | Agent | **Not done: one check fails and some were not run** (see *B4 results*). **T3**: the matrix below (it includes what A5 would have checked, every old line ending in the release asset); `scripts/test-apt-redirect.sh` against `https://skyctl.space/skyctl`, `https://skyctl-space.github.io/skyctl`, `https://skyctl.app/skyctl` and `https://apt.skyctl.app`; every page of the site in Chrome and Safari on a phone and a desktop width; the Install page's commands; the manual; the skyview demo (its pack and wasm load); the Place step's location hop from a phone. The owner tells what `cat /etc/apt/sources.list.d/skyctl.list` says on the Pi | all green |
+| C1 | Agent | **Partly done.** Pull request 1000 (docs and checklist) and landing source 1034 (`site.config.json`) are merged, 1034 before B4 was green although the order here said to wait; skyview 81 (three doc lines) is **still open**. The *Site* workflow ran green on main after 1000 merged | skyview 81 merged |
+| C2 | Owner | **Not done**: the organisation profile's `blog` is still `https://skyctl.space` (change it to `https://skyctl.app`). Search Console (add `skyctl.app`): not checked | |
+| C3 | Owner | **Not done, not due yet**: **48 hours after the rules went live** (they went live on 2026-12-22): change the 302s to **301** (both zones: the `skyctl.space` rules, the old github.io apt line rule and the three package rules on `apt.skyctl.app`; the `www.skyctl.app` rule is a 301 already); then Search Console, Change of address from the `skyctl.space` property | `curl -sI` shows 301 |
+| C4 | Agent | **Not done** (`APT_PUBLISH` is `both`). After the soak and the 301s: `APT_PUBLISH=repo` (the project site stops serving the packages and the index: about 410 MB leave the project site; never before the redirects have soaked, because until then a request that misses them would find nothing), run the *Site* workflow, run T3 again | T3 green |
+| C5 | Both | **Ongoing**: the `skyctl.space` redirect is in place. Keep it at least 12 months, the domain registered at least two years. A later release may rewrite an exact old line on the boxes (not part of this change) | |
+
+### B4 results (2026-12-22, release 0.31.0, clean containers)
+
+Each cell is Debian 12, Ubuntu 22.04 and Ubuntu 24.04.
+
+| Check | arm64 | amd64 |
+|---|---|---|
+| `test-apt-redirect.sh https://apt.skyctl.app` | pass | pass |
+| `test-apt-redirect.sh https://skyctl.app/skyctl` | pass | pass |
+| `test-apt-redirect.sh https://skyctl.space/skyctl` | pass | pass |
+| `test-apt-redirect.sh https://skyctl-space.github.io/skyctl` | **fail** | **fail** |
+| Full `apt-get install skyctl` from `apt.skyctl.app` | pass | pass |
+| Upgrade 0.30.0 to 0.31.0 with apt (Debian 12) | pass | not run |
+
+The full install brought in 0.31.0, the four `skyctl-driver-*` packages and `skyctl-sky-colour`; `ldd` on the installed programs and libraries under `/opt/skyctl` found nothing missing and `skyctl-server --help` ran. In the upgrade, plain `apt-get upgrade` kept `skyctl` back (as `docs/guide/updating.md` says) and `apt upgrade` took it. The curl matrix below answered as listed, except that the `github.io` addresses redirect to `http://skyctl.app/...` first and reach `https` in one more hop.
+
+**The failure.** The organisation site does not enforce HTTPS, so GitHub answers the old `https://skyctl-space.github.io/skyctl/...` addresses with a 301 to `http://skyctl.app/...`. apt refuses a redirect from https to http, so a computer that still has the `github.io` line cannot install or update from it. Browsers and `curl -L` follow it, which is why the curl matrix does not show it. The other three lines work. Two ways out: the owner turns on **Enforce HTTPS** for the organisation site's Pages (GitHub must first issue its own certificate for `skyctl.app`, which may need the record grey while it does, as in *GitHub's certificate renewal* below), then run `scripts/test-apt-redirect.sh https://skyctl-space.github.io/skyctl` again; or such a computer changes its line to `https://apt.skyctl.app`. The chained-redirect test before the flip did not catch this: its servers stand for the redirects, not for the `http` in GitHub's `Location`.
+
+**Not run**: the site's pages in Chrome and Safari on a phone and a desktop width, the manual in a browser, the skyview demo's pack and wasm, the Place step's location hop from a phone, and the source line on the Pi (the owner's to tell).
 
 ### The curl matrix after B3
 
