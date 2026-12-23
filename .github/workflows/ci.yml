@@ -618,6 +618,23 @@ jobs:
           for f in dist/skyctl-sky-colour_*_all.deb dist/skyctl-driver-*_amd64.deb; do [ -e "$f" ] && { if dpkg-deb -c "$f" | awk '{print $NF}' | grep -i rustflare; then echo "a path of the old name is in $f"; exit 1; fi; }; done # rustflare-legacy: the check for the old name
           if dpkg-deb -c dist/skyctl_*_amd64.deb | grep -q "opt/skyctl/sky/colour"; then echo "the app's package holds colour pictures"; exit 1; fi
           if dpkg-deb -c dist/skyctl_*_amd64.deb | grep -q "opt/skyctl/lib/"; then echo "the app's package holds vendor libraries"; exit 1; fi
+      - name: The driver packages take the libraries over from a local build made before the split (version 0.31.0+dev, above 0.31.0-1)
+        run: |
+          # a stand-in for such a build: an app that owns every library, at a version no bound of `Breaks` can name without breaking the released 0.31.0
+          W=$(mktemp -d); mkdir -p "$W/DEBIAN" "$W/opt/skyctl/lib/qhy-firmware"
+          for f in libASICamera2.so libEFWFilter.so libEAFFocuser.so libCAA.so libPlayerOnePW.so libtoupcam.so libqhyccd.so; do echo stand-in > "$W/opt/skyctl/lib/$f"; done
+          echo stand-in > "$W/opt/skyctl/lib/qhy-firmware/QHY5III585.img"
+          echo stand-in > "$W/opt/skyctl/stand-in-app"   # a file of its own, as the app has: dpkg drops a package whose every file was taken over
+          printf 'Package: skyctl\nVersion: 0.31.0+dev202612221404.57aab9a\nArchitecture: amd64\nMaintainer: ci <ci@example.org>\nDescription: stand-in for a local build from before the split\n' > "$W/DEBIAN/control"
+          dpkg-deb -Zgzip -b "$W" /tmp/skyctl-dev-stand-in.deb >/dev/null
+          dpkg -i /tmp/skyctl-dev-stand-in.deb >/dev/null
+          # unpack only, so that apt's order (the app first would free the files and hide a missing `Replaces`) and the drivers' own dependencies play no part
+          dpkg --unpack ./dist/skyctl-driver-*_amd64.deb
+          if [ -e ./dist/skyctl-driver-zwo_*_amd64.deb ] && [ ! -e /opt/skyctl/lib/PARTIAL-BUNDLE.txt ]; then
+            dpkg -S /opt/skyctl/lib/libASICamera2.so | grep -q "skyctl-driver-zwo"
+          fi
+          # back to a clean box for the next step
+          dpkg --purge skyctl-driver-zwo skyctl-driver-toupcam skyctl-driver-qhy skyctl-driver-playerone skyctl >/dev/null
       - name: The split packages take the files over from the 0.30.0 layout (a file moves from one package to another on an upgrade)
         run: |
           # a stand-in for the 0.30.0 package: it owns files where the pictures and the vendor libraries were, as that release's package did

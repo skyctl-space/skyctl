@@ -35,6 +35,7 @@ mod guidediag;
 mod catalog;
 mod asynclog;
 mod config;
+mod coolerhistory;
 mod engine;
 mod heartbeat;
 mod idempotency;
@@ -268,6 +269,8 @@ async fn run() -> std::io::Result<()> {
     opts.colour_dirs = skyview::colour_dirs(&state_dir);
     opts.deep_dirs = skyview::deep_dirs(&state_dir);
     let state_night = opts.night.clone();
+    // the cooler's history (deep sky): read from the status; like the other watchers it holds a handle, so it is ended before the engine is joined
+    let cooler_watch = coolerhistory::spawn(handle.clone(), opts.cooler_history.clone());
     let state = api::AppState { engine: handle, storage, stretch, demand, opts, access };
     let mut prologue_task = None;
     if let Some(p) = recovered.and_then(|r| r.pending) {
@@ -374,6 +377,8 @@ async fn run() -> std::io::Result<()> {
         log::warn!("{ended} running task(s) of a plan were ended by the shutdown: the run is read as an interruption at the next start");
     }
     if let Some(w) = prologue_task { w.abort(); let _ = w.await; }
+    cooler_watch.abort();
+    let _ = cooler_watch.await;
     let _ = tokio::task::spawn_blocking(move || engine_thread.join()).await;
     Ok(())
 }

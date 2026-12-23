@@ -69,6 +69,7 @@ impl Engine {
         if let Some(c) = self.out.status.camera.as_mut() { c.temperature_c = temp.or(c.temperature_c); }
         self.refresh_cooler();
         self.remember_cooler();
+        if let Some(on) = self.out.status.camera.as_ref().map(|c| c.cooler.on) { self.remember_cooler_on(on); }
         Ok(json!({}))
     }
     pub(super) fn cmd_set_roi(&mut self, fraction: Option<f64>, region: Option<skyctl_core::Roi>) -> Reply {

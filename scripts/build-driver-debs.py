@@ -24,6 +24,10 @@ import argparse, importlib.util, io, json, os, re, sys, tarfile
 
 REPO = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 ROOT = "opt/skyctl/lib"
+# `Replaces` reaches further than `Breaks` (ADR 0090): a local build made before the split owns these files under a version up to 0.31.0+dev<stamp>.<commit>, which dpkg
+# sorts ABOVE 0.31.0-1, so no bound of `Breaks` can name it without also breaking the released 0.31.0 app. `Replaces` only lets a file be taken over and changes
+# nothing for an app that owns none, so it may cover the released app too.
+REPLACES_FILES_BELOW = "0.31.1"
 
 
 def load_colour_helpers():
@@ -91,7 +95,7 @@ Depends: {pk['depends']}
 Section: science
 Priority: optional
 Homepage: https://skyctl.app
-Replaces: skyctl (<< {below})
+Replaces: skyctl (<< {REPLACES_FILES_BELOW})
 Breaks: skyctl (<< {below})
 Description: SkyCtl driver: {pk['summary']}
  {pk['vendor']}'s SDK library for SkyCtl (SDK version {primary_version(m, pk)}), in a package of its own so that it can be

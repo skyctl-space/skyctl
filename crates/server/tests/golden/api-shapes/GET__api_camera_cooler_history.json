@@ -1,0 +1,11 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/camera/cooler/history",
+  "route": "GET /api/camera/cooler/history",
+  "shape": {
+    "on": "bool",
+    "on_since_unix_ms": "null",
+    "samples": []
+  },
+  "status": 200
+}
