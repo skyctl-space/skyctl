@@ -6,6 +6,8 @@ import { Library, LibraryFile, LibraryView, PlanChoice, useLibrary } from './Cal
 import { baseName, darkDeltaText, Choice, choices, durationText, Kind, listText, planOf, StateId, Step, summary, wordText } from '../calline'
 import { useCalLine } from '../useCalLine'
 import { useSetting } from '../settings'
+import { ExposureSelect } from '../deepsky/capture/Exposure'
+import { GainCheck } from './GainCheck'
 import { noun, ProfileId } from '../profile'
 import { fmtNumber, t } from '../i18n'
 
@@ -105,6 +107,9 @@ function Take({ s, status, profile, flat, onClose }: { s: Step; status: Status |
   const mean = status?.camera?.mean ?? 0
   const target = Math.min(90, Math.max(10, parseFloat(level) || 50))
   const sun = profile === 'sun_white' || profile === 'sun_ha'
+  // long darks: the exposure is chosen here, not on another screen (it sets the camera's exposure, as the live view's control does)
+  const choose = kind === 'dark' && (profile === 'deep_sky' || profile === 'other')
+  const gain = ctl(status, 'gain'), offset = ctl(status, 'offset')
   const start = () => run(async () => {
     if (kind === 'flat') await api('POST', '/capture/flats', { frames: count, level: target / 100 })
     else if (kind === 'flat_dark') await api('POST', '/capture/flat-darks', { frames: count })
@@ -123,10 +128,17 @@ function Take({ s, status, profile, flat, onClose }: { s: Step; status: Status |
         ) : (
           <>
             <li>{t('calline.dark_steps_1')}</li>
-            <li>{kind === 'flat_dark' ? t('calline.flat_dark_steps_2', { exposure: exp != null ? ms(exp) : '?' }) : t('calline.dark_steps_2')}</li>
+            <li>{kind === 'flat_dark' ? t('calline.flat_dark_steps_2', { exposure: exp != null ? ms(exp) : '?' }) : t(choose ? 'calline.dark_steps_2_choose' : 'calline.dark_steps_2')}</li>
           </>
         )}
       </ol>
+      {kind === 'dark' && (
+        <div className="cb-dark-settings" data-testid="dark-settings">
+          {choose && <Field label={t('calline.dark_exposure')}>{(id) => <ExposureSelect status={status} id={id} label={t('calline.dark_exposure')} disabled={busy} run={run} />}</Field>}
+          {gain != null && !status?.camera?.gain_unchecked && <p className="hint-text" data-testid="dark-gain">{offset != null ? t('calline.dark_gain_offset', { gain: fmtNumber(Math.round(gain)), offset: fmtNumber(Math.round(offset)) }) : t('calline.dark_gain_only', { gain: fmtNumber(Math.round(gain)) })}</p>}
+          <GainCheck status={status} />
+        </div>
+      )}
       {kind === 'flat' && (
         <div className="cb-gauge">
           <progress max={100} value={Math.round(mean * 100)} aria-label={t('calline.flat_level', { mean: Math.round(mean * 100), level: Math.round(target) })} />

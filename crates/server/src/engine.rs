@@ -32,6 +32,7 @@ mod scenarios;
 #[cfg(test)]
 mod tests;
 mod cover;
+mod deep_sky_camera;
 mod command;
 mod types;
 mod boot;
@@ -836,6 +837,7 @@ impl Engine {
         self.refresh_roi();
         self.refresh_cooler();
         self.restore_cooler_after_restart();
+        self.apply_deep_sky_camera();
         Ok(())
     }
 

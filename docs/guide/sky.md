@@ -10,7 +10,7 @@ On the **Aim** tab, under the Go to button, tap **Search the sky**. The same row
 
 Type in the search box: a catalogue number (**M 31**, **NGC 224**, **Caldwell 14** or **C 14**, **LDN 1622** for Lynds' dark nebulae, **RCW 38** for the southern emission regions), a name (**Andromeda**, **Vega**) or a body (**Jupiter**, **Moon**). The box waits for a pause in your typing, then asks. Tap a result to open its card. The last eight objects you opened are listed when the box is empty.
 
-Nothing found says so and what to try. When the box is working on other questions it says **The sky is busy** and asks again by itself. While a **recording** runs, new searches wait so the frames are not slowed (objects you looked at before still open). A box without the sky data says **No sky data yet** and what to install.
+Nothing found says so and what to try. When the box is working on other questions it says **The sky is busy** and asks again by itself. While a **high-rate video recording** runs, new searches wait so no frames are lost (objects you looked at before still open). Long exposures never make them wait: a plan run, darks, flats, a recording in Still mode, or exposures of a second or more. A box without the sky data says **No sky data yet** and what to install.
 
 ## The object card
 
@@ -40,7 +40,7 @@ It is one map with the same drawing everywhere; only the surroundings differ.
 * **Deep-sky screen, tablet and laptop:** **Plan**, **Frame** and **Sequence** each have the map in their main area, with the object's card or the plan beside it. A tap selects, in that workspace's own selection, and moves nothing; moving the mount is always the card's **Go there now**, after its question. **Layers** are kept for each view, so a change in Plan does not change Frame or the Sky sheet. See [Deep sky](deep-sky.md).
 * **Deep-sky screen, phone:** the map is shown read only under **More** (Plan and Frame): you can select, zoom and use Layers, and nothing else. The Sequence workspace with its map is not shown on a phone.
 * While the Sky sheet is open it takes the one map; the workspace's own map gives it up until you close the sheet.
-* While a recording runs, the map does not change size or move by itself, and a chip says new searches wait.
+* While a recording runs, the map does not change size or move by itself. During a high-rate video recording a chip also says new searches wait.
 
 ## The map
 

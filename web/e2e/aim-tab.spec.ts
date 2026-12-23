@@ -74,6 +74,10 @@ test.describe('Aim tab', () => {
   })
 
   test('the Go to Sun confirmation always says to check the solar filter, and nothing is ticked for you', async ({ page }) => {
+    // the button needs the Sun up, at whatever hour this runs: a site on the equator where it is noon now
+    const now = new Date()
+    const noonAt = (12 - now.getUTCHours() - now.getUTCMinutes() / 60) * 15
+    await put(page, '/site', { latitude: 0, longitude: noonAt < -180 ? noonAt + 360 : noonAt })
     await page.goto('/')
     await tab(page, 'Aim')
     await page.getByTestId('goto-launch-btn').click()

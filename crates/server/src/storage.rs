@@ -469,13 +469,14 @@ impl Storage {
 
     /// Marks `i` as the Pi's own disk and gives it its reserve (the label says what it is, whatever the folder is called).
     fn mark_internal(&self, i: &mut Info, dir: &Path, mounts: &[Mount]) {
-        if i.mount_point.is_none() {
+        // (the folder of a drive that was pulled out is on no filesystem either: it is a missing drive, not the computer's own disk)
+        if i.mount_point.is_none() && (dir.exists() || removable_root(dir).is_none()) {
             // any folder on the system's own filesystem keeps the reserve, the default one or a folder the user chose
             i.internal = true;
             i.sd_card = root_is_sd_card(mounts);
             // never more than a quarter of the disk: a small filesystem (a 4 GB tmpfs, a 16 GB card) would otherwise refuse every recording
             i.reserve_bytes = i.total.map_or(self.reserve_bytes(), |t| self.reserve_bytes().min(t / 4));
-            i.label = if dir == self.internal_dir { internal_label(mounts).into() } else { format!("Folder {}", dir.display()) };
+            i.label = if canon_loose(dir) == canon_loose(&self.internal_dir) { internal_label(mounts).into() } else { format!("Folder {}", dir.display()) };
         }
     }
 
@@ -536,6 +537,8 @@ impl Storage {
         let mounts = read_mounts();
         let mut internal = describe(&self.internal_dir, None, &mounts);
         self.mark_internal(&mut internal, &self.internal_dir, &mounts);
+        // a relative --data-dir (a development run): the page chooses it by its path, which `select` wants absolute
+        if let Ok(p) = std::path::absolute(&self.internal_dir) { internal.path = p.display().to_string(); }
         let mut out = vec![internal];
         out.extend(mounts.iter().filter(|m| is_removable_mount(&m.point)).map(|m| {
             // judged on the drive itself: the `skyctl` folder is created when selected

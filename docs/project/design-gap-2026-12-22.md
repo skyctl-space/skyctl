@@ -58,3 +58,10 @@ New elements of `deep-sky/visual/` that no earlier mockup drew. Slices and the s
 | V7 | The box as a device, Before the night, Matches darks | (`visual/03-equipment`) | Tasks rows; no darks match | E2, needs D4 | in item 11 |
 | V8 | Make a drawing of my telescope | prompt, paste, Check, preview, Save, Reset; Picture / Line (`visual/13` to `16`) | none | E4, needs D7 | M |
 | V9 | Review goals across nights and Put back | (`visual/09-review`) | none | R2, needs D2, D8 | S |
+
+## 4. Built without a drawing (for the owner to approve or redraw)
+
+From the first real night's findings (2026-12-22), in the shell's existing tokens and classes:
+
+- Camera Inspector and the dark's step: an amber line with a triangle, *Gain and offset were not set under Deep sky*, with the link button *Keep for Deep sky*.
+- Darks and flats, taking a dark: a **Dark exposure** list and a line with the gain and offset the dark is taken with.

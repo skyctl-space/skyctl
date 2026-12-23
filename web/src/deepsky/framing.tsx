@@ -5,6 +5,7 @@ import { useDeviceSetting } from '../shell/device'
 import { useSelection } from '../shell/selection'
 import { SkyMapView, type LayerStore } from '../sky/SkyMapView'
 import { useCard } from '../sky/skyCard'
+import { skyHeld } from '../sky/held'
 import { TargetCard } from './plan/TargetCard'
 import { PlanTargets } from './plan/PlanTargets'
 import { FrameTab } from './plan/FrameTab'
@@ -137,7 +138,7 @@ function MapBody({ view, c }: { view: ViewId; c: Parameters<NonNullable<PanelSpe
     <div className="ds-panelbox" ref={outer} data-rail={rail ?? 'none'} data-testid="ds-panelbox">
     <div className="ds-map" ref={wrap} data-view={view} data-search="" data-testid={`ds-map-${view}`} style={{ ['--sky-cov-t' as string]: '0px', ['--sky-cov-b' as string]: `${covered.bottom}px`, ['--sky-cov-r' as string]: '0px' }}>
       <SkyMapView view={view} status={c.status} theme={theme} selectedId={selected} onSelect={select} covered={covered} layerStore={layerStore}
-        layersOpen={layersOpen} onLayersOpen={setLayersOpen} phone={c.phone} recording={recording} list={list} markers={markers} onMarker={markerTap} fieldAngle={tab === 'frame' && rail ? (draft ?? plannedAngle) : null} />
+        layersOpen={layersOpen} onLayersOpen={setLayersOpen} phone={c.phone} recording={skyHeld(c.status)} list={list} markers={markers} onMarker={markerTap} fieldAngle={tab === 'frame' && rail ? (draft ?? plannedAngle) : null} />
       <MapSearch status={c.status} phone={c.phone} select={select} />
       {rail === 'sheet' && (
         <div className="ds-sheet" ref={sheetBox} data-h={level} data-testid="ds-sheet">
