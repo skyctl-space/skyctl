@@ -64,6 +64,8 @@ jobs:
       - name: Build the user manual (the release) and its development copy (main)
         run: |
           pip install mkdocs
+          # a tag is never edited: what it says wrong about installing is corrected in this checkout (see the script)
+          scripts/site-manual-patch.sh manual-src/docs
           (cd manual-src && mkdocs build -d ../site/manual)
           # the copy from main: the same pages with the site name and a bar on every page that say it is the development version
           cat > docs/dev-banner.css <<'CSS'

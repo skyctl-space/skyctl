@@ -57,7 +57,7 @@ The *Site* workflow publishes two copies of the user manual (owner's decision of
 - `/manual/` is built from the **latest stable release tag** (`vX.Y.Z`). A run started by a *Release* run builds that run's own tag; a push to `main` or a manual run takes the newest stable tag of `gh release list` (a beta, a `sky-colour-*` release or any other name is skipped); with no stable release yet it falls back to `main`. `scripts/site-manual-ref.sh` decides, `scripts/test-site-manual-ref.sh` holds the cases (run by CI).
 - `/manual/next/` is built from `main` and is titled "SkyCtl (development version)", with a bar at the foot of every page saying so, so the pages about unreleased features stay readable. A push to `main` that touches `docs/**` or `mkdocs.yml` rebuilds it (the paths filter of the workflow is unchanged).
 
-The apt files, the landing page and the `APT_PUBLISH` switch are built from `main` as before. A change to a guide page therefore shows in `/manual/next/` at once and in `/manual/` with the next release. A page that must be fixed in the released manual before the next release needs a release.
+The apt files, the landing page and the `APT_PUBLISH` switch are built from `main` as before. A change to a guide page therefore shows in `/manual/next/` at once and in `/manual/` with the next release. A page that must be fixed in the released manual before the next release needs a release, with one exception: `scripts/site-manual-patch.sh` rewrites the broken apt address of the v0.31.0 install commands to `https://apt.skyctl.app` in the workflow's checkout of the tag (cases in `scripts/test-site-manual-patch.sh`; it changes nothing in a newer release).
 
 ## Rotating the key
 
