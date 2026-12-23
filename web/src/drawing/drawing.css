@@ -53,6 +53,28 @@ button.dwg-tile { display: flex; flex-direction: column; align-items: center; ga
 .dwg-tile b { font-size: .8rem; }
 .dwg-tile small { font-size: .75rem; color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .modal-panel button.dwg-tile[aria-pressed='true'] { border: 2px solid var(--accent); background: var(--raised); color: var(--fg); }
+.dwg-tile-make { border-style: dashed; }
+.dwg-tile-make > span { display: flex; align-items: center; justify-content: center; font-size: 1.6rem; }
+
+/* "Make a drawing of my telescope" */
+.dwg-off { display: none !important; }
+.dwg-make-host { display: contents; }
+.dwg-make-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.dwg-make-cols .field { margin: .4rem 0; }
+.dwg-make-cols textarea { width: 100%; box-sizing: border-box; resize: none; padding: .4rem .6rem; color: var(--fg); background: var(--bg); border: 1.5px solid var(--control-line); border-radius: var(--radius); font-family: inherit; }
+.dwg-make-cols .modal-sub { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .25rem 0 .4rem; }
+.dwg-make-cols .modal-sub .tag { display: inline-flex; align-items: center; gap: .3rem; }
+.dwg-make-cols p { margin: .25rem 0; }
+.dwg-make-cols textarea.dwg-code { font-family: ui-monospace, Menlo, monospace; font-size: .75rem; line-height: 1.35; }
+.dwg-copy { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .5rem 0; }
+.dwg-problems { list-style: none; padding: 0; margin: .4rem 0; color: var(--warn); font-size: .85rem; }
+.dwg-problems li { display: flex; gap: .4rem; align-items: baseline; margin: .25rem 0; overflow-wrap: anywhere; }
+.dwg-problems li svg { flex: none; }
+.dwg-make-plot { display: flex; align-items: center; justify-content: center; }
+.dwg-result { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; margin-top: .6rem; }
+.dwg-parts { border-collapse: collapse; font-size: .8rem; align-self: start; width: 100%; }
+.dwg-parts th, .dwg-parts td { border-bottom: 1px solid var(--line-soft); padding: 3px 4px; text-align: left; }
+.dwg-make-foot { justify-content: flex-end; }
 .dwg-size summary { cursor: pointer; min-height: 44px; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; font-weight: 650; }
 .dwg-preview-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; min-height: 32px; margin-bottom: .4rem; }
 .dwg-plot { height: 250px; padding: 8px; border: 1px solid var(--line-soft); border-radius: var(--radius); background: var(--bg); }
@@ -64,4 +86,6 @@ button.dwg-tile { display: flex; flex-direction: column; align-items: center; ga
   .setup-cols { grid-template-columns: minmax(0, 1fr) 26rem; align-items: start; }
   .setup-cols .grid2 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .dwg-preview { position: sticky; top: 0; }
+  .dwg-make-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+  .dwg-result { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
 }

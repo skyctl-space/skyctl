@@ -1,0 +1,21 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/optics/drawing/check with a body of keys [\"text\"]",
+  "route": "POST /api/optics/drawing/check",
+  "shape": {
+    "drawing": "null",
+    "ignored": [],
+    "problems": [
+      {
+        "key": "string",
+        "params": {
+          "at?": "string",
+          "list?": "string",
+          "value?": "string"
+        },
+        "text": "string"
+      }
+    ]
+  },
+  "status": 200
+}

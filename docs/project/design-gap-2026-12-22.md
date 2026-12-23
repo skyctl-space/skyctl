@@ -23,7 +23,7 @@ What the approved deep-sky language ([docs/project/design/deepsky.md](design/dee
 | 15 | Logs | timeline in seven lanes, the story in sentences, one event opened (`visual/10-logs`, slices L1 to L3; replaces `13-logs`) | filter segment draws its selected item white, not ember; right column is Mount commands, not an Inspector | S |
 | 16 | Review | what the night made, per target; the folder browser moves to Settings > Storage (`visual/09-review`, slices R1, R2; replaces `10-review`) | a viewer and a folder library (no frames on the simulator) | M |
 | 17 | EAA guest page `#show` | big type, facts, one vs all, QR (EAA E2) | not built | L |
-| 18 | Telescope / optics drawing | the drawing on Equipment with callouts, and *Make a drawing of my telescope* (`visual/03`, `06`, `11` to `16`; [ADR 0091](../adr/0091-a-user-made-telescope-drawing-is-validated-json-per-optical-setup.md); slices E2, E3, E4) | built: the renderer, the four built-ins, the Drawing field and preview of the optical setup form, the Guiding question and the off-axis guider's focal length, the server's field, routes and validator | M |
+| 18 | Telescope / optics drawing | the drawing on Equipment with callouts (`visual/03`, `06`, `11` to `16`; [ADR 0091](../adr/0091-a-user-made-telescope-drawing-is-validated-json-per-optical-setup.md); slice E2) | built: the renderer, the four built-ins, the Drawing field and preview of the optical setup form, the Guiding question and the off-axis guider's focal length, *Make a drawing of my telescope*, the server's field, routes and validator | M |
 | 19 | Red night on deep sky | target colours collapse to red with the number; the night strip's gradient becomes the ground (`01-monitor-red`) | depends on 2 and 3 | S |
 
 ## 2. Where the two products drift (questions for the owner)
@@ -56,7 +56,6 @@ New elements of `deep-sky/visual/` that no earlier mockup drew. Slices and the s
 | V5 | Focus assist as drawn | star profile, focus score, Focuser, Take frames, Tonight (`visual/08-monitor-focus`) | a column under the switch (PR #1053, difference 6) | M6 | M |
 | V6 | Night clock in the top bar | (`visual/02-topbar`) | none | T1 | in item 10 |
 | V7 | The box as a device, Before the night, Matches darks | (`visual/03-equipment`) | Tasks rows; no darks match | E2, needs D4 | in item 11 |
-| V8 | Make a drawing of my telescope | prompt, paste, Check, preview, Save, Reset; Picture / Line (`visual/13` to `16`) | none | E4, needs D7 | M |
 | V9 | Review goals across nights and Put back | (`visual/09-review`) | none | R2, needs D2, D8 | S |
 
 ## 4. Built without a drawing (for the owner to approve or redraw)
