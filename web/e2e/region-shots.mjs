@@ -1,6 +1,8 @@
 // Screenshots of the region selection for a visual check: node e2e/region-shots.mjs <outdir> (a simulator server on E2E_URL, default 127.0.0.1:18295)
+import { requireNeutralHost } from './neutral-host.mjs'
 import { chromium } from '@playwright/test'
 const base = process.env.E2E_URL ?? 'http://127.0.0.1:18295'
+await requireNeutralHost(base)
 const out = process.argv[2] ?? '.'
 const WIDE = '* { font-family: Verdana, "DejaVu Sans", sans-serif !important; letter-spacing: .02em !important }'
 const api = (m, p, b) => fetch(base + '/api' + p, { method: m, headers: { 'content-type': 'application/json' }, body: b ? JSON.stringify(b) : undefined })

@@ -9,11 +9,13 @@
 // CAPTURE_BASE names another server address. It needs the simulator's eclipse view (sim_eclipse): that is what draws prominences.
 // Copy the PNGs to src/img-src/ (app-track-phone.png, app-record-phone.png, app-track-desktop.png) and run ./build.sh --images.
 // WebKit sometimes hangs in newPage: stop it and run again.
+import { requireNeutralHost } from '../../../web/e2e/neutral-host.mjs'
 import { createRequire } from 'node:module'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(path.join(process.env.SKYCTL_WEB_DIR || path.join(here, '..', '..', '..', 'web'), 'package.json'));
 const { webkit } = require('@playwright/test');
 const base = process.env.CAPTURE_BASE || 'http://127.0.0.1:18277', out = process.argv[2];
+await requireNeutralHost(base)
 const api = (m, p, b) => fetch(base + '/api' + p, { method: m, headers: { 'content-type': 'application/json' }, body: b ? JSON.stringify(b) : undefined }).then((r) => r.text());
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const st = async () => JSON.parse(await api('GET', '/status'));

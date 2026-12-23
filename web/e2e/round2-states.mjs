@@ -1,7 +1,9 @@
 // Screenshots of particular states for a visual check: node e2e/round2-states.mjs <out dir> [base url]
+import { requireNeutralHost } from './neutral-host.mjs'
 import { chromium } from '@playwright/test'
 const out = process.argv[2] ?? '.'
 const base = process.argv[3] ?? 'http://127.0.0.1:18250'
+await requireNeutralHost(base)
 const api = (m, p, b) => fetch(base + '/api' + p, { method: m, headers: { 'content-type': 'application/json' }, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json().catch(() => ({})))
 await api('POST', '/camera/open', { driver: 'simulator', id: 'sim_osc' })
 await api('POST', '/mount/connect', { driver: 'simulator' })

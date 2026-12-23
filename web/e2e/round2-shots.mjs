@@ -1,8 +1,10 @@
 // Screenshots and layout numbers per viewport and tab: node e2e/round2-shots.mjs <out dir> [base url] [nocam]
 // Needs a simulator server (see AGENTS.md). Prints panel/picture heights; used to compare before and after a layout change.
+import { requireNeutralHost } from './neutral-host.mjs'
 import { chromium, devices } from '@playwright/test'
 const out = process.argv[2] ?? '.'
 const base = process.argv[3] ?? 'http://127.0.0.1:18250'
+await requireNeutralHost(base)
 const nocam = process.argv[4] === 'nocam'
 const api = (m, p, b) => fetch(base + '/api' + p, { method: m, headers: { 'content-type': 'application/json' }, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json().catch(() => ({})))
 if (!nocam) {

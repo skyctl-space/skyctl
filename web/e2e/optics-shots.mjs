@@ -1,8 +1,10 @@
 // Screenshots of the optical setup page and dialog: node e2e/optics-shots.mjs <out dir> [base url]
 // Env: SIZES=phone,se,small,desk  WIDE=1 (force Verdana)  THEME=day|night. Needs a simulator server (see AGENTS.md).
+import { requireNeutralHost } from './neutral-host.mjs'
 import { chromium } from '@playwright/test'
 const out = process.argv[2] ?? '.'
 const base = process.argv[3] ?? 'http://127.0.0.1:18290'
+await requireNeutralHost(base)
 const api = (m, p, b) => fetch(base + '/api' + p, { method: m, headers: { 'content-type': 'application/json' }, body: b ? JSON.stringify(b) : undefined }).then((r) => r.json().catch(() => ({})))
 await api('POST', '/camera/open', { driver: 'simulator', id: 'sim0' })
 await api('PUT', '/optics', { focal_length_mm: 400, focal_multiplier: 2, pixel_size_um: null, binning: 1 })
