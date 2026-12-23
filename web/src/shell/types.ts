@@ -78,6 +78,8 @@ export interface PanelExtensions {
   unbuilt?: boolean
   /** the width (px) this panel needs in the main area for what it docks (the map panel's rail: 880); where the column beside it would leave less, the column starts hidden behind the toolbar's *Column* button (ADR 0084, a width rule and not a device rule) */
   needsWidth?: (workspace: PlaceId) => number
+  /** the panel's own entries of its header menu, above the layout ones */
+  menu?: (c: PanelCtx) => { id: string; label: string; go: () => void }[]
   /** the workspaces under which More lists the panel on a phone (default: the first of its placements) */
   phoneIn?: WorkspaceId[]
   summary?: (c: { status: Status | null }) => { text: Msg; tone?: 'ok' | 'warn' | 'bad' | 'info' | 'off' }

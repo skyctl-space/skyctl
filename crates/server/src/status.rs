@@ -580,6 +580,16 @@ pub struct GuideCameraStatus {
     pub stalled_s: Option<f64>,
 }
 
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct GuideAssistantStatus {
+    /// `measuring` (nothing moves) or `backlash` (Dec guide pulses).
+    pub phase: &'static str,
+    pub elapsed_s: f64,
+    pub seconds: f64,
+    /// The backlash test follows the measurement.
+    pub backlash: bool,
+}
+
 /// The star guider (ADR 0083, slice G5): present only while it runs or waits for its camera.
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 pub struct StarGuideStatus {
@@ -616,6 +626,9 @@ pub struct StarGuideStatus {
     pub dither: Option<StarDitherStatus>,
     /// Dec guide mode and backlash compensation.
     pub dec: StarDecStatus,
+    /// The Guiding Assistant while it runs: corrections are off.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub assistant: Option<GuideAssistantStatus>,
 }
 
 /// The star guider's Dec corrections and what is in use (`/api/guide/settings` has all the settings).

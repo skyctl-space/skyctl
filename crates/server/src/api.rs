@@ -148,6 +148,8 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/guide/start", post(star_guide_start))
         .route("/api/guide/stop", post(|s| run(s, Command::StarGuideStop)))
         .route("/api/guide/calibrate", post(|s| run(s, Command::StarGuideCalibrate)))
+        .route("/api/guide/assistant", get(|s| run(s, Command::GuideAssistant)).post(guide_assistant_start))
+        .route("/api/guide/assistant/stop", post(|s| run(s, Command::GuideAssistantStop)))
         .route("/api/guide/settings", get(star_guide_settings_get).put(star_guide_settings_put))
         .route("/api/guide/dither", post(star_guide_dither))
         .route("/api/guide/samples", get(crate::guidesamples::get))
@@ -719,6 +721,22 @@ async fn star_guide_settings_get(s: State<AppState>) -> Res {
 }
 async fn star_guide_settings_put(s: State<AppState>, Json(b): Json<crate::starsettings::Patch>) -> Res {
     run(s, Command::StarGuideSettings(b)).await
+}
+
+#[derive(Deserialize)]
+struct GuideAssistantBody { seconds: Option<f64>, #[serde(default)] backlash: bool }
+
+async fn guide_assistant_start(State(st): State<AppState>, body: Option<Json<GuideAssistantBody>>) -> Res {
+    let b = body.map(|b| b.0).unwrap_or(GuideAssistantBody { seconds: None, backlash: false });
+    // a plan run that is going is paused first (the page does that): its frames would be taken unguided, and the mount would move under them
+    let status = st.engine.status_now();
+    let going = status.plan_run.as_ref().is_some_and(|r| !matches!(r.state, "paused" | "done" | "ended" | "stopped" | "failed"));
+    // a filter plan is between frames too: only the pause of its plan run holds it
+    let filters = status.plan_run.as_ref().is_none_or(|r| r.state != "paused") && status.filter_plan.as_ref().is_some_and(|p| p.phase == "running");
+    if going || filters {
+        return (StatusCode::CONFLICT, Json(error_body(&crate::msg::keyed("error.guide.assistant_run", &[])))).into_response();
+    }
+    run(State(st), Command::GuideAssistantStart { seconds: b.seconds.unwrap_or(180.0), backlash: b.backlash }).await
 }
 
 #[derive(Deserialize)]

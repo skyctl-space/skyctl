@@ -335,7 +335,8 @@ fn resume_at(st: AppState, at: f64) {
                     return;
                 }
             }
-            if crate::night::unix_now() >= at {
+            // a timed pause waits while the Guiding Assistant runs
+            if crate::night::unix_now() >= at && !st.engine.status_now().guide.is_some_and(|g| g.assistant.is_some()) {
                 break;
             }
             tokio::time::sleep(POLL).await;
@@ -417,6 +418,9 @@ pub(crate) fn unpause(st: &AppState, id: &str, confirm: bool) -> Option<Response
         return Some(refuse(StatusCode::CONFLICT, "error.run.not_waiting", &[]));
     }
     let status = st.engine.status_now();
+    if status.guide.as_ref().is_some_and(|g| g.assistant.is_some()) {
+        return Some(refuse(StatusCode::CONFLICT, "error.guide.assistant_running", &[]));
+    }
     if status.mount.as_ref().is_some_and(|m| m.park == Some(skyctl_core::ParkState::Parked)) {
         return Some(refuse(StatusCode::CONFLICT, "error.run.mount_parked", &[]));
     }

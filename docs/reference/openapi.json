@@ -2682,6 +2682,33 @@
         ],
         "type": "object"
       },
+      "GuideAssistantStatus": {
+        "properties": {
+          "backlash": {
+            "description": "The backlash test follows the measurement.",
+            "type": "boolean"
+          },
+          "elapsed_s": {
+            "format": "double",
+            "type": "number"
+          },
+          "phase": {
+            "description": "`measuring` (nothing moves) or `backlash` (Dec guide pulses).",
+            "type": "string"
+          },
+          "seconds": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "backlash",
+          "elapsed_s",
+          "phase",
+          "seconds"
+        ],
+        "type": "object"
+      },
       "GuideCameraStatus": {
         "description": "The open guide camera (ADR 0083). A block of its own: the main camera's `status.camera` does not change shape.",
         "properties": {
@@ -6167,6 +6194,17 @@
       "StarGuideStatus": {
         "description": "The star guider (ADR 0083, slice G5): present only while it runs or waits for its camera.",
         "properties": {
+          "assistant": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GuideAssistantStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Guiding Assistant while it runs: corrections are off."
+          },
           "calibrated": {
             "type": "boolean"
           },
@@ -12617,6 +12655,125 @@
           "settings"
         ],
         "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/guide/assistant": {
+      "get": {
+        "description": "Answers `{state, reason, live, results}`. `state` is `idle`, `measuring`, `backlash`, `done` or `failed` (`reason`: `stopped`, `no_star`, `camera_lost`, `guiding_stopped`, `mount_gone`, `tracking_off`, `mount_refused`, `diverged`). `live` (while it runs): `elapsed_s`, `seconds`, `backlash`, `samples` `[t_s, ra_arcsec, dec_arcsec]`, `numbers`, and in the backlash test `leg` (`start`, `clear`, `north`, `south`, `return`), `step`, `steps`, `trace` `[{leg, dec_arcsec}]`. `results`: the last three of this guide camera on this mount, newest first: the numbers (`seeing_arcsec`, `dec_drift_arcsec_min`, `dec_pull`, `ra_peak_arcsec`, `polar_arcmin`, ...), `backlash` `{ms, at_least, arcsec}` or null with `backlash_note` (`not_asked`, `stopped`, `no_motion`, `south_weak`, `star_lost`), `before` and `recommended` (`min_move_px`, `dec_mode`, `backlash_ms`). Apply them with `PUT /api/guide/settings`.",
+        "operationId": "get_api_guide_assistant",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Guiding Assistant: the run going on and the last results.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      },
+      "post": {
+        "description": "Body `{seconds?: 10..600 (default 180), backlash?: false}`. While it measures, the guider finds the star every frame and sends no pulses (nothing moves). With `backlash: true` Dec guide pulses of 2 s follow: north until the star moves, 8 steps north, 8 south, and back to the start (MOVES the mount, about 2 arc minutes). It ends by itself and the guider corrects again. Refused (400) unless the guider is guiding a star on a calibration of this side of the pier, tracking, not parked, with no Go to, flip, polar alignment, autofocus or capture going; 409 while a plan run is not paused. While it runs, captures, dithers and resuming a run are refused. `POST /api/guide/stop` and Stop motion end it and the guider. Events `guide_assistant_started`, `guide_assistant_measured`, `guide_assistant_backlash`, `guide_assistant_done`, `guide_assistant_failed`.",
+        "operationId": "post_api_guide_assistant",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Guiding Assistant: measure the star with corrections off, then the Dec backlash.",
+        "tags": [
+          "moves"
+        ],
+        "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/guide/assistant/stop": {
+      "post": {
+        "description": "A pulse of the backlash test is cut short. A measurement of 30 s or more still gives its result. Quiet when it is not running.",
+        "operationId": "post_api_guide_assistant_stop",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Guiding Assistant: end it now; the guider corrects again.",
+        "tags": [
+          "session"
+        ],
+        "x-safety": "session",
         "x-skyctl-public": false,
         "x-skyctl-role": "device"
       }

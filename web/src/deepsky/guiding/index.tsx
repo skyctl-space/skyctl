@@ -7,6 +7,7 @@ import { formatTime } from '../../timeofday'
 import type { PanelCtx, PanelSpec } from '../../shell/types'
 import { profileOf } from '../../profile'
 import { GuidePicture } from '../devices/GuideCamera'
+import { openAssistant } from './assistantStore'
 import { Bullseye, GuidePlot, useGuideSamples } from '../monitor/GuideGraph'
 
 type G = StarGuideStatus
@@ -246,16 +247,21 @@ function GuidingBody({ c }: { c: PanelCtx }) {
 
 export const guiding: Partial<PanelSpec> = {
   data: { status: ['guide_camera.*', 'guide.*', 'guiding.state', 'mount.*'] },
+  // the Assistant opens as a sheet over Monitor; without a guide camera there is nothing to measure
+  menu: (c) => (c.phone || !c.status?.guide_camera ? [] : [{ id: 'assistant', label: t('deepsky.ga.menu'), go: openAssistant }]),
   actions: [
     { id: 'start', route: 'POST /api/guide/start', tag: 'moves', confirm: 'none' },
     { id: 'stop', route: 'POST /api/guide/stop', tag: 'session', confirm: 'none' },
     { id: 'calibrate', route: 'POST /api/guide/calibrate', tag: 'moves', confirm: 'none' },
     { id: 'dither', route: 'POST /api/guide/dither', tag: 'moves', confirm: 'none' },
+    { id: 'assistant_start', route: 'POST /api/guide/assistant', tag: 'moves', confirm: 'none' },
+    { id: 'assistant_stop', route: 'POST /api/guide/assistant/stop', tag: 'session', confirm: 'none' },
   ],
   // the header's badge, as drawn: the guider's state in one word
   summary: (c) => {
     if (!c.status?.guide_camera) return { text: { key: 'deepsky.guiding.state_idle' }, tone: 'off' }
     const s = c.status.guide?.state ?? 'idle'
+    if (c.status.guide?.assistant) return { text: { key: 'deepsky.ga.summary' }, tone: 'info' }
     return { text: { key: `deepsky.guiding.state_${s}` }, tone: s === 'guiding' ? 'ok' : s === 'lost' || s === 'waiting_camera' ? 'warn' : s === 'idle' ? 'off' : 'info' }
   },
   render: (c) => <GuidingBody c={c} />,

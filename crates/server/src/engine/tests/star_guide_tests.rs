@@ -283,3 +283,96 @@ async fn the_calibration_measures_the_dec_backlash_and_the_compensation_uses_it_
     assert_eq!(r["measured_backlash_ms"].as_f64(), Some(measured));
     let _ = std::fs::remove_dir_all(&d);
 }
+
+/// Guiding on the simulators with the calibration put in place, ready for the Guiding Assistant.
+async fn guiding(tag: &str, sky: SimSky) -> (std::path::PathBuf, Handle, std::thread::JoinHandle<()>) {
+    let d = dir(tag);
+    let storage = Arc::new(Storage::load(d.join("cfg.json"), d.join("data")));
+    let (h, jh) = spawn_with_sky(storage, Arc::new(std::sync::atomic::AtomicBool::new(false)), Arc::new(preview::Demand::default()), sky);
+    ready(&h).await;
+    h.call(Command::TestStarCalibration(sim_calibration())).await.unwrap();
+    h.call(Command::StarGuideStart { source: None }).await.unwrap();
+    until(&h, 30.0, "guiding with measured frames", |s| s.guide.as_ref().is_some_and(|g| g.state == "guiding" && g.measured >= 5)).await;
+    (d, h, jh)
+}
+
+fn assisting(s: &Status) -> Option<(&'static str, u32)> { s.guide.as_ref().and_then(|g| g.assistant.as_ref().map(|a| (a.phase, g.pulses))) }
+
+#[tokio::test]
+async fn the_assistant_measures_with_corrections_off_and_the_guider_corrects_again_after_it() {
+    let _turn = real_time_turn().await;
+    let d0 = dir("assist-idle");
+    let (idle, _j) = engine_in(&d0);
+    ready(&idle).await;
+    let e = idle.call(Command::GuideAssistantStart { seconds: 30.0, backlash: false }).await.unwrap_err();
+    assert!(e.contains("start guiding first"), "{e}");
+    let (d, h, _jh) = guiding("assist", SimSky::new()).await;
+    for bad in [5.0, 700.0] {
+        assert!(h.call(Command::GuideAssistantStart { seconds: bad, backlash: false }).await.is_err(), "{bad}");
+    }
+    h.call(Command::GuideAssistantStart { seconds: 12.0, backlash: false }).await.unwrap();
+    until(&h, 10.0, "measuring", |s| assisting(s).is_some_and(|a| a.0 == "measuring")).await;
+    // a pulse of guiding that was running ends; after that none is sent
+    let pulses = assisting(&h.status.borrow()).unwrap().1;
+    let e = h.call(Command::GuideAssistantStart { seconds: 30.0, backlash: false }).await.unwrap_err();
+    assert!(e.contains("Assistant is running"), "{e}");
+    let e = h.call(Command::StarGuideDither { arcsec: 5.0, seed: 1, tolerance_px: None, settle_s: None, timeout_s: None, restart_walk: false }).await.unwrap_err();
+    assert!(e.contains("Assistant is running"), "{e}");
+    until(&h, 60.0, "the measurement ends", |s| s.guide.as_ref().is_some_and(|g| g.assistant.is_none() && g.pulses == pulses || g.assistant.is_none())).await;
+    let r = h.call(Command::GuideAssistant).await.unwrap();
+    assert_eq!(r["state"], "done", "{r}");
+    let res = &r["results"][0];
+    assert!(res["seeing_arcsec"].as_f64().unwrap() > 0.0 && res["frames"].as_u64().unwrap() >= 10, "{res}");
+    assert_eq!((res["backlash"].is_null(), res["backlash_note"].as_str()), (true, Some("not_asked")), "{res}");
+    assert!(res["recommended"]["min_move_px"]["ra"].as_f64().unwrap() >= 0.1, "{res}");
+    assert!(h.status.borrow().notices.iter().any(|n| n.key.as_deref() == Some("notice.guide.assistant_done")));
+    until(&h, 60.0, "it corrects again", |s| s.guide.as_ref().is_some_and(|g| g.state == "guiding" && g.pulses > pulses + 1)).await;
+    // stopped early: nothing to show, and the guider corrects again
+    h.call(Command::GuideAssistantStart { seconds: 600.0, backlash: true }).await.unwrap();
+    let pulses = h.status.borrow().guide.as_ref().unwrap().pulses;
+    h.call(Command::GuideAssistantStop).await.unwrap();
+    let r = h.call(Command::GuideAssistant).await.unwrap();
+    assert_eq!((r["state"].as_str(), r["reason"].as_str()), (Some("failed"), Some("stopped")), "{r}");
+    assert_eq!(r["results"].as_array().map(Vec::len), Some(1), "the earlier result is kept");
+    until(&h, 60.0, "it corrects again", |s| s.guide.as_ref().is_some_and(|g| g.pulses > pulses + 1)).await;
+    // a camera that drops ends it, and guiding comes back with the camera
+    h.call(Command::GuideAssistantStart { seconds: 600.0, backlash: false }).await.unwrap();
+    h.call(Command::SimGuideCameraDrop).await.unwrap();
+    until(&h, 30.0, "ended by the drop", |s| s.guide.as_ref().is_some_and(|g| g.assistant.is_none())).await;
+    assert_eq!(h.call(Command::GuideAssistant).await.unwrap()["reason"], "camera_lost");
+    until(&h, 60.0, "guiding again", |s| s.guide.as_ref().is_some_and(|g| g.state == "guiding")).await;
+    h.call(Command::StarGuideStop).await.unwrap();
+    let _ = std::fs::remove_dir_all(&d);
+    let _ = std::fs::remove_dir_all(&d0);
+}
+
+#[tokio::test]
+async fn the_assistant_measures_the_dec_backlash_and_stop_motion_ends_it() {
+    let _turn = real_time_turn().await;
+    let sky = SimSky::new();
+    sky.set_no_drift();
+    let (d, h, _jh) = guiding("assist-lash", sky).await;
+    h.call(Command::TestSimGuideBacklash(6.0)).await.unwrap();
+    h.call(Command::GuideAssistantStart { seconds: 12.0, backlash: true }).await.unwrap();
+    until(&h, 60.0, "the backlash test", |s| assisting(s).is_some_and(|a| a.0 == "backlash")).await;
+    until(&h, 240.0, "it ends", |s| s.guide.as_ref().is_some_and(|g| g.assistant.is_none())).await;
+    let r = h.call(Command::GuideAssistant).await.unwrap();
+    let res = &r["results"][0];
+    let want = 6.0 / sim_calibration().dec_rate * 1000.0;
+    let got = res["backlash"]["ms"].as_f64().unwrap_or_else(|| panic!("{res}"));
+    assert!((got - want).abs() < 0.3 * want, "measured {got} ms against {want}: {res}");
+    assert_eq!(res["recommended"]["dec_mode"], "both", "{res}");
+    assert!(res["trace"].as_array().is_some_and(|t| t.len() >= 18), "{res}");
+    // applying is a settings change
+    let patch: crate::starsettings::Patch = serde_json::from_value(res["recommended"].clone()).unwrap();
+    let saved = h.call(Command::StarGuideSettings(patch)).await.unwrap();
+    assert_eq!(saved["backlash_ms"], res["recommended"]["backlash_ms"], "{saved}");
+    // Stop motion in the middle of the test ends it and the guider, and nothing more is sent
+    h.call(Command::GuideAssistantStart { seconds: 10.0, backlash: true }).await.unwrap();
+    until(&h, 60.0, "the backlash test", |s| assisting(s).is_some_and(|a| a.0 == "backlash")).await;
+    h.call(Command::MountStop).await.unwrap();
+    until(&h, 10.0, "stopped", |s| s.guide.as_ref().is_some_and(|g| g.state == "idle" && g.assistant.is_none())).await;
+    let r = h.call(Command::GuideAssistant).await.unwrap();
+    assert_eq!((r["state"].as_str(), r["reason"].as_str()), (Some("failed"), Some("guiding_stopped")), "{r}");
+    let _ = std::fs::remove_dir_all(&d);
+}

@@ -31,6 +31,8 @@ export interface ShellProps {
   kit: ReactNode
   /** The phone's second line under the rig name while a run is on ("Running · 85 of 120"); else camera · mount. */
   runLine?: string | null
+  /** A task sheet that lies over the workspace's panels (the rail, the bars and the run bar stay). Not drawn on a phone. */
+  cover?: ReactNode
 }
 
 function Popover({ label, button, children, className = '' }: { label: string; button: ReactNode; children: ReactNode; className?: string }) {
@@ -100,7 +102,7 @@ export function Shell(p: ShellProps) {
 
   const area = route.at === 'kit' ? p.kit
     : phone ? <PhoneScreen dest={dest} ctx={ctx} />
-    : <Workspace place={route.at === 'fleet' ? 'fleet' : ws} ctx={ctx} layout={p.layout} />
+    : <Workspace place={route.at === 'fleet' ? 'fleet' : ws} ctx={ctx} layout={p.layout} cover={p.cover} />
 
   return (
     <div className={`ds${route.at === 'fleet' ? ' fleet' : ''}`} data-testid="deepsky">

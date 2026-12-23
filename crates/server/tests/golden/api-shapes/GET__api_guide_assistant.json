@@ -1,0 +1,12 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/guide/assistant",
+  "route": "GET /api/guide/assistant",
+  "shape": {
+    "live": "null",
+    "reason": "null",
+    "results": [],
+    "state": "string"
+  },
+  "status": 200
+}

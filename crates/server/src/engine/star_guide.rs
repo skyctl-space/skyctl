@@ -204,6 +204,7 @@ impl Engine {
     /// Ends the star guider: the pulse in flight is cut short (and confirmed as any stop of ours), nothing is left running. Quiet when it is off.
     pub(super) fn star_stop(&mut self, why: &str) {
         if !self.star.active() { return; }
+        self.assist_abort(if why == "stopped" { "guiding_stopped" } else { why });
         let ran = self.star.seg_end.is_some();
         self.star.segs.clear();
         self.star.seg_end = None;
@@ -236,6 +237,7 @@ impl Engine {
             self.event("guide_calibration_failed", json!({ "source": "guide_camera", "reason": "camera_lost" }));
             return self.star_stop("camera_lost");
         }
+        self.assist_abort("camera_lost");
         let ran = self.star.seg_end.is_some();
         self.star.segs.clear();
         self.star.seg_end = None;
@@ -282,6 +284,7 @@ impl Engine {
         let r = match self.mnt.mount.port() { Some(mut m) => m.guide(RadPerSec(0.0), RadPerSec(0.0)).map_err(s), None => Err(crate::msg::keyed("error.mount_disconnected", &[])) };
         if let Err(e) = r { return self.star_failed(&format!("guiding stopped: {e}")); }
         self.star_cal_pulse_done();
+        self.assist_pulse_done();
     }
 
     pub(super) fn star_send(&mut self, seg: PulseSeg) {
@@ -333,6 +336,7 @@ impl Engine {
                     None => {}
                 }
             }
+            StarPhase::Guiding if self.assist.run.is_some() => self.assist_frame(now, w, h, &data),
             StarPhase::Guiding => {
                 self.star_measure(now, w, h, &data);
                 if let Some(m) = self.star.last_m.take() {
@@ -473,12 +477,13 @@ impl Engine {
             backlash_ms: self.star.guide.as_ref().map_or(params.dec_backlash_ms, |g| g.backlash_ms()), backlash_set_ms: chosen.backlash_ms,
             backlash_adjust: chosen.backlash_adjust, backlash_measured_ms: self.star.cal_info.and_then(|i| i.backlash_ms), drifting_against: self.star.drifting_against,
         };
+        let assistant = self.assist_status();
         let calibrating = self.star.run.as_ref().map(|r| StarCalProgress { leg: r.cal.table().last().map(|t| t.direction.name()), steps: r.cal.table().len() as u32 });
         self.out.status.guide = Some(StarGuideStatus {
             state, source: "guide_camera", stars: self.star.stars, tracked, lost, unguided: self.star.active() && (lost || self.star.phase != StarPhase::Guiding),
             error_px: self.star.last_error, rms_px: rms.map(|r| r.0), rms_ra_px: rms.map(|r| r.1), rms_dec_px: rms.map(|r| r.2),
             rms_arcsec: rms.zip(scale).map(|(r, s)| (r.0 * s * 100.0).round() / 100.0), snr: self.star.last_snr,
-            frames: self.star.frames, measured: self.star.measured, pulses: self.star.pulses, lock, marks, calibrated: self.star.cal.is_some(), calibration, calibrating, dither, dec,
+            frames: self.star.frames, measured: self.star.measured, pulses: self.star.pulses, lock, marks, calibrated: self.star.cal.is_some(), calibration, calibrating, dither, dec, assistant,
         });
         let n = if self.star.phase == StarPhase::Guiding { Some(self.star.stars) } else { None };
         if let Some(o) = self.out.status.guide_camera.as_mut() { o.stars = n; }

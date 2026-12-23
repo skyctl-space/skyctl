@@ -69,6 +69,7 @@ mod camera_thread;
 mod guide_camera;
 mod star_guide;
 mod star_calibrate;
+mod guide_assist;
 mod star_dither;
 mod star_log;
 mod inbox;
@@ -137,6 +138,7 @@ pub struct Engine {
     guide: GuideUnit,
     guide_cam: guide_camera::GuideCamUnit,
     star: star_guide::StarGuideUnit,
+    assist: guide_assist::AssistUnit,
     star_log: Option<star_log::StarLog>,
     goto: GotoUnit,
     polar: polar::PolarUnit,
@@ -184,6 +186,7 @@ impl Engine {
             self.poll_rotator();
             self.step_guide_camera();
             self.step_star_guide();
+            self.step_guide_assistant();
             self.poll_cover();
             self.step_autofocus();
             self.step_rehearsal();
@@ -498,6 +501,9 @@ impl Engine {
             Command::StarGuideStop => self.cmd_star_guide_stop(),
             Command::StarGuideSettings(patch) => self.cmd_star_guide_settings(patch),
             Command::StarGuideCalibrate => self.cmd_star_guide_calibrate(),
+            Command::GuideAssistantStart { seconds, backlash } => self.cmd_guide_assistant_start(seconds, backlash),
+            Command::GuideAssistantStop => self.cmd_guide_assistant_stop(),
+            Command::GuideAssistant => self.cmd_guide_assistant(),
             Command::StarGuideDither { arcsec, seed, tolerance_px, settle_s, timeout_s, restart_walk } => self.cmd_star_guide_dither(arcsec, seed, tolerance_px, settle_s, timeout_s, restart_walk),
             #[cfg(test)]
             Command::TestStarCalibration(c) => self.cmd_test_star_calibration(c),
@@ -821,6 +827,8 @@ impl Engine {
             return Err(crate::msg::keyed("error.no_camera_open", &[]));
         }
         self.require_idle()?;
+        // the Guiding Assistant leaves the guider uncorrected and may move the mount: no frames are started under it
+        if self.assist.run.is_some() { return Err(crate::msg::keyed("error.guide.assistant_running", &[])); }
         let dir = self.storage.ensure_ready()?;
         // direct writes, if wanted and if this drive allows them; if not, the normal way, said out loud
         let problem = if self.capture.direct_io { skyctl_capture::direct_io_supported(&dir).err() } else { None };
