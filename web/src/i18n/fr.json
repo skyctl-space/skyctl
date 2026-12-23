@@ -383,7 +383,7 @@
   "deepsky.rig.sensor": "capteur °C",
   "deepsky.rig.sensor_px": "{width} × {height} · pixel {pixel} µm",
   "deepsky.rig.sensor_size": "{width} × {height}",
-  "deepsky.rig.before_running": "La nuit est en cours : ces tâches attendent la fin",
+  "deepsky.rig.before_running": "La nuit est en cours : ces tâches attendent la fin",
   "deepsky.rig.start": "Démarrer",
   "deepsky.rig.start_task": "Démarrer {task}",
   "deepsky.rig.since": "depuis {time}",
