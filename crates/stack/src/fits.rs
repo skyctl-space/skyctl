@@ -157,6 +157,8 @@ pub fn read_planes(path: &Path) -> Result<(usize, usize, Vec<Vec<f32>>, Vec<(Str
     let flip = key("ROWORDER").map_or(false, |v| v.eq_ignore_ascii_case("BOTTOM-UP"));
     let n = w * h * np;
     let mut v: Vec<f32> = match bitpix {
+        // 8-bit camera frames are unsigned bytes (BZERO 0)
+        8 if data.len() >= n => data[..n].iter().map(|&c| f32::from(c) + bzero).collect(),
         16 if data.len() >= n * 2 => data[..n * 2].chunks_exact(2).map(|c| i16::from_be_bytes([c[0], c[1]]) as f32 + bzero).collect(),
         -32 if data.len() >= n * 4 => data[..n * 4].chunks_exact(4).map(|c| f32::from_be_bytes([c[0], c[1], c[2], c[3]])).collect(),
         _ => return Err(format!("unsupported FITS data (BITPIX {bitpix}) or a truncated file")),
