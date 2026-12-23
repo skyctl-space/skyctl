@@ -43,7 +43,7 @@ export function Strip({ c }: { c: PanelCtx }) {
       {read.kind === 'loading' && <p className="hint-text" role="status" data-testid="tn-loading">{t('plan.tonight.loading')}</p>}
       {read.kind === 'nosite' && <p className="hint-text" data-testid="tn-no-site">{t('plan.tonight.no_site')}</p>}
       {read.kind === 'failed' && <p className="hint-text" role="alert">{read.text} <button type="button" data-testid="tn-again" onClick={again}>{t('plan.tonight.again')}</button></p>}
-      {read.kind === 'night' && <NightStrip n={read.night} check={check} doc={p.doc} now={now} names gaps={gapsOf(p.doc, check)} />}
+      {read.kind === 'night' && <div className="tn" data-testid="tn" data-night={read.night.date}><NightStrip n={read.night} check={check} doc={p.doc} now={now} names gaps={gapsOf(p.doc, check)} /></div>}
     </section>
   )
 }
