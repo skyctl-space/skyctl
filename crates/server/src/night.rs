@@ -2301,6 +2301,7 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    #[ignore = "slow: runs on main and nightly (ci.yml, Slow simulations, sequencer)"]
     async fn a_drifted_target_is_centred_again_and_one_on_target_is_left_alone() {
         let _g = crate::eclipse_tests::SOLVE_TESTS.lock().unwrap_or_else(|e| e.into_inner());
         crate::platesolve::set_sim_sky(None);
@@ -2339,6 +2340,7 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    #[ignore = "slow: runs on main and nightly (ci.yml, Slow simulations, sequencer)"]
     async fn the_focus_is_found_again_after_the_flip_with_a_focuser_and_not_without() {
         let _turn = crate::engine::real_time_turn().await;
         let _focus = crate::seq_tests::FOCUS_TURN.lock().await;

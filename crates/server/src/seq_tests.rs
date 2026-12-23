@@ -93,6 +93,7 @@ async fn a_run_starts_guiding_after_each_go_to_and_stops_it_when_it_is_over() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "slow: runs on main and nightly (ci.yml, Slow simulations, sequencer)"]
 async fn a_run_calibrates_the_guider_when_there_is_no_calibration() {
     let _turn = crate::engine::real_time_turn().await;
     let r = rig("seq-guide-cal").await;
@@ -234,6 +235,7 @@ async fn the_rotator_is_turned_to_the_plans_sky_angle_before_the_frames() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "slow: runs on main and nightly (ci.yml, Slow simulations, sequencer)"]
 async fn a_filter_change_focuses_learns_the_offsets_and_then_uses_them() {
     let _turn = crate::engine::real_time_turn().await;
     let _focus = FOCUS_TURN.lock().await;
@@ -273,6 +275,7 @@ async fn a_filter_change_focuses_learns_the_offsets_and_then_uses_them() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "slow: runs on main and nightly (ci.yml, Slow simulations, sequencer)"]
 async fn frames_without_stars_hold_the_run_which_goes_on_when_they_return_and_nothing_moves() {
     let _turn = crate::engine::real_time_turn().await;
     let _focus = FOCUS_TURN.lock().await;
@@ -422,6 +425,7 @@ async fn panel_flats_are_taken_at_the_end_for_the_filters_the_night_used() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "slow: runs on main and nightly (ci.yml, Slow simulations, sequencer)"]
 async fn sky_flats_go_to_the_zenith_in_twilight_then_the_box_parks_and_switches_off() {
     let _turn = crate::engine::real_time_turn().await;
     let r = rig("seq-sky-flats").await;
@@ -477,11 +481,9 @@ async fn pause_of_a_recording_finishes_the_frame_first() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_new_plan_starts_with_the_night_rules_on_and_an_old_one_is_as_it_was() {
+async fn a_new_plan_made_by_todays_page_has_none_of_the_night_rules_on() {
     let r = rig("seq-new-plan").await;
     let (s, v) = call(&r.app, "POST", "/api/plans", json!({ "name": "Tonight" })).await;
     assert_eq!(s, StatusCode::CREATED, "{v}");
-    assert_eq!((v["form"]["rules"]["guiding"].as_bool(), v["form"]["rules"]["cloud_hold"].as_bool(), v["form"]["rules"]["recentre_every_min"].as_f64(), v["form"]["rules"]["recentre_over_arcmin"].as_f64()), (Some(true), Some(true), Some(30.0), Some(1.0)), "{v}");
-    let old = make_plan(&r, plan_form(None));
-    assert!(old.form.rules.is_default());
+    assert!(v["form"].get("rules").is_none(), "{v}");
 }

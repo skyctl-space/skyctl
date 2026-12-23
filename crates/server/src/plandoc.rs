@@ -166,8 +166,7 @@ pub struct OnError {
     pub extra: Map<String, Value>,
 }
 
-/// What holds for the whole night, besides imaging the targets. Left out, everything here is off (a new plan starts with guiding, the hold on
-/// frames without stars and the drift check on).
+/// What holds for the whole night, besides imaging the targets. Left out, everything here is off (`af_after_flip`: on).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct Rules {
@@ -217,12 +216,6 @@ pub struct Rules {
 impl Rules {
     pub fn is_default(&self) -> bool {
         *self == Rules::default()
-    }
-
-    /// What a plan made now starts with: guiding (where there is a guide camera), the hold without stars, and a drift check every 30 minutes that
-    /// centres again above 1 arcminute (where the solver is ready). Plans saved before stay as they are.
-    pub fn for_new_plan() -> Rules {
-        Rules { guiding: true, cloud_hold: true, recentre_every_min: Some(30.0), recentre_over_arcmin: Some(1.0), ..Rules::default() }
     }
 }
 

@@ -400,10 +400,6 @@ pub async fn plan_post(State(st): State<AppState>, body: Bytes) -> Response {
         }
     }
     let Some(name) = name else { return plan_error(PlanError { key: "error.plan.bad_name", params: vec![], too_big: false }) };
-    // a new plan starts with the night's rules on; one that says its own keeps them
-    if inp.form.as_ref().is_none_or(|f| f.get("rules").is_none()) && form.rules.is_default() {
-        form.rules = plandoc::Rules::for_new_plan();
-    }
     let id = inp.id.clone();
     match blocking(&st.opts.plans, move |s| s.create(id.as_deref(), &name, night, form, extra)).await {
         Some(Ok(d)) => {
