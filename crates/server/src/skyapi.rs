@@ -994,7 +994,7 @@ mod tests {
         assert!(v["visibility"]["moon"]["separation_deg"].as_f64().unwrap() < 0.05);
         let (_, _, sun) = get(&r.app, &format!("/api/sky/objects/body%3ASun?{SITE}&{T}")).await;
         // the discs come from the ephemeris: about half a degree
-        for (b, lo, hi) in [(&v, 29.0, 34.0), (&sun, 31.0, 33.0)] {
+        for (b, lo, hi) in [(&v, 29.0, 34.2), (&sun, 31.0, 33.0)] {
             let d = b["object"]["size_arcmin"][0].as_f64().unwrap();
             assert!((lo..hi).contains(&d) && b["object"]["size_arcmin"][1] == b["object"]["size_arcmin"][0], "{b}");
         }

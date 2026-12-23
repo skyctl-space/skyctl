@@ -188,6 +188,9 @@ pub enum Command {
     /// Test only: the writer of a stopped recording never reports that it is done, until released (a drive still busy with the buffered frames).
     #[cfg(test)]
     TestHoldDrain(bool),
+    /// Test only: a calibration that takes over while a guide move of the replaced guider is still running.
+    #[cfg(test)]
+    TestCalibrateOverPulse,
     /// Test hook: what a look that sees only a sliver of limb does: `n` free fits of radius `r` given to the radius learning.
     #[cfg(test)]
     TestSliver { r: f64, n: u32 },

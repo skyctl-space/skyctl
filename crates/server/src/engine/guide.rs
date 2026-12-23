@@ -127,6 +127,7 @@ pub(super) const PLANET_DEADBAND_ARCSEC: f64 = 1.5;
 impl Engine {
     /// Starts a calibration; with only a short arc of the Sun's or Moon's edge in view it says the result will be poorer (a warning, not a refusal).
     pub(super) fn begin_calibration(&mut self) {
+        self.halt_guide_pulse(); // a calibration that takes over from a guider (the flip's) must measure a still picture
         let short_arc = self.out.status.sun.as_ref().is_some_and(|s| s.partial && s.radius_from_optics == Some(true));
         let partial = self.out.status.sun.as_ref().is_some_and(|s| s.partial);
         self.event("calibration_started", json!({ "partial": partial, "short_arc": short_arc, "quality": self.guide_quality(), "mount": self.guide_mount_context() }));
@@ -139,6 +140,16 @@ impl Engine {
         }
         self.guide.state = GuideState::Calibrating(self.new_calibrator());
         self.guide.cal_fed = self.now();
+    }
+
+    /// Stops a guide pulse of a guider that is about to be replaced: nothing else would end it, and a mount that keeps moving under the next
+    /// calibration's still window is measured as drift (2026-12-23: the axes came out 28 degrees apart and the post-flip calibration failed).
+    pub(super) fn halt_guide_pulse(&mut self) {
+        if !self.guide.pulse.running() { return; }
+        if let Some(mut m) = self.mnt.mount.port() {
+            let _ = m.guide(RadPerSec(0.0), RadPerSec(0.0));
+        }
+        self.end_pulse();
     }
 
     /// A calibration that has had no measurement for `CAL_LOST_LIMIT` ends here (#434): the mount is stopped (a pulse in progress too), the

@@ -619,6 +619,13 @@ impl Engine {
             #[cfg(test)]
             Command::TestHoldDrain(on) => { self.capture.test_hold_drain = on; Ok(json!({})) }
             #[cfg(test)]
+            Command::TestCalibrateOverPulse => {
+                if let Some(mut m) = self.mnt.mount.port() { let _ = m.guide(RadPerSec(0.8 * SIDEREAL_RATE.0), RadPerSec(0.0)); }
+                self.guide.pulse.command(false, self.now());
+                self.begin_calibration();
+                Ok(json!({}))
+            }
+            #[cfg(test)]
             Command::TestFlipHoldUntilSighted => { self.flip.test_hold_until_sighted = true; Ok(json!({})) }
             #[cfg(test)]
             Command::TestSliver { r, n } => {

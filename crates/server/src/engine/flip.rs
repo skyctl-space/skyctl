@@ -969,6 +969,7 @@ impl Engine {
                                 self.guide.cal_restored_from = None;
                                 self.guide.cal_side = Some(side);
                                 self.guide.cal_generation += 1;
+                                self.halt_guide_pulse(); // the new guider knows nothing of the old one's move
                                 self.guide.state = GuideState::Guiding(SolarGuider::boxed_centring(t, cal, gp, FLIP_FAST_CENTRE_ABOVE_PX));
                                 self.guide.drift_model.clear();
                                 self.guide.dead = None;
