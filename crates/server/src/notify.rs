@@ -510,6 +510,9 @@ pub fn conditions(s: &crate::status::Status) -> Vec<Cond> {
     }
     if let Some(p) = s.plan_run.as_ref() {
         let id = p.run_id.clone().unwrap_or_default();
+        if p.state == "holding" {
+            v.push(Cond { key: format!("run_no_stars:{id}"), text_key: "alert.run_no_stars", params: vec![], after_s: 0.0 });
+        }
         if p.state == "failed" {
             v.push(Cond { key: format!("run_failed:{id}"), text_key: "alert.run_failed", params: vec![], after_s: 0.0 });
         } else if !matches!(p.state, "done" | "ended" | "stopped") && s.mount.as_ref().is_some_and(|m| !m.link_up) {
@@ -564,12 +567,14 @@ pub async fn turn(n: &Arc<Notify>, status: &crate::status::Status, events: &[Val
 }
 
 /// The watcher: reads the status and the journal and sends what is due. It holds no handle to the engine, so it never keeps it alive.
-pub fn watch(n: Arc<Notify>, status: tokio::sync::watch::Receiver<crate::status::Status>, journal: Arc<crate::journal::Journal>, config_file: PathBuf) {
+pub fn watch(n: Arc<Notify>, status: tokio::sync::watch::Receiver<crate::status::Status>, journal: Arc<crate::journal::Journal>, config_file: PathBuf, night: Arc<crate::night::Night>) {
     tokio::spawn(async move {
         let mut seen = journal.head();
         loop {
             tokio::time::sleep(WATCH_EVERY).await;
-            let s = status.borrow().clone();
+            let mut s = status.borrow().clone();
+            // what the run says lives in the HTTP side's runners, not in the engine's status
+            crate::night::stamp(&mut s, &night);
             let page = journal.since(seen, 200);
             seen = page.head;
             let name = crate::boxinfo::effective_name(&crate::boxinfo::load(&config_file), journal.box_id());

@@ -163,6 +163,11 @@ pub(crate) fn goto_timed_out(e: &str) -> bool {
 /// The loop for the night's own use (after a meridian flip): the same as `POST /api/night/recentre`, run to its end here. `Ok` when centred; the reason
 /// when it was not (the picture could not be taken, the solve failed, the offset stayed over the tolerance).
 pub(crate) async fn run_for(st: &AppState, object_id: &str, allow_unsynced_clock: bool, exposure_s: f64) -> Result<(), String> {
+    run_within(st, object_id, allow_unsynced_clock, exposure_s, DEFAULT_TOLERANCE_ARCMIN).await
+}
+
+/// `run_for` with its own tolerance (the drift check of a plan run).
+pub(crate) async fn run_within(st: &AppState, object_id: &str, allow_unsynced_clock: bool, exposure_s: f64, tolerance: f64) -> Result<(), String> {
     let night = st.opts.night.clone();
     {
         let mut g = night.recentre.lock().unwrap_or_else(|e| e.into_inner());
@@ -174,10 +179,10 @@ pub(crate) async fn run_for(st: &AppState, object_id: &str, allow_unsynced_clock
         }
         let (message, message_key, message_params) = say("night.recentre_starting", &[]);
         night.recentre_stop.store(false, Ordering::Relaxed);
-        *g = Some(RecentreStatus { phase: "running", stage: "goto", message, message_key, message_params, object_id: object_id.to_string(), round: 0, max_rounds: DEFAULT_ROUNDS, tolerance_arcmin: DEFAULT_TOLERANCE_ARCMIN, offsets_arcmin: vec![], started_unix: unix_now(), ended_unix: None });
+        *g = Some(RecentreStatus { phase: "running", stage: "goto", message, message_key, message_params, object_id: object_id.to_string(), round: 0, max_rounds: DEFAULT_ROUNDS, tolerance_arcmin: tolerance, offsets_arcmin: vec![], started_unix: unix_now(), ended_unix: None });
     }
     let real = Real { st: st.clone(), seconds: Some(exposure_s), req: RecentreRequest { object_id: object_id.to_string(), confirm: true, tolerance_arcmin: None, max_rounds: None, exposure_s: Some(exposure_s), allow_unsynced_clock } };
-    run_loop(&real, DEFAULT_TOLERANCE_ARCMIN, DEFAULT_ROUNDS).await;
+    run_loop(&real, tolerance, DEFAULT_ROUNDS).await;
     let s = night.recentre.lock().unwrap_or_else(|e| e.into_inner()).clone();
     match s {
         Some(s) if s.phase == "done" => Ok(()),

@@ -39,6 +39,12 @@ pub struct PlanStep {
     pub exposure_s: Option<f64>,
     /// The camera's gain. Left out: as it is.
     pub gain: Option<f64>,
+    /// The camera's offset (black level). Left out, or a camera without one: as it is.
+    #[serde(default)]
+    pub offset: Option<f64>,
+    /// The camera's binning (1 to 8). Left out: as it is.
+    #[serde(default)]
+    pub bin: Option<u32>,
     /// Switched off: the step stays in the plan (and in its numbering) but is skipped, and the run state lists it in `skipped`. Default false.
     #[serde(default)]
     pub disabled: bool,
@@ -96,6 +102,10 @@ pub struct PlanRequest {
     /// Nodes after the plan is done or ended by itself (like `then`; never after Stop or a failure), before `then`.
     #[serde(default)]
     pub end_nodes: Vec<crate::nightnodes::NodeAction>,
+    /// What only a plan run has (`runtriggers.rs`): never part of a request.
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub run: crate::runtriggers::RunRules,
 }
 
 /// A dither: after every `every_frames` frames the mount is nudged to a new place within `arcsec` of where the plan started.
@@ -230,6 +240,13 @@ pub struct Night {
     pub(crate) unguided_since: Mutex<Option<f64>>,
     /// The star count of every frame of the run's step folders, measured in the background (`star_watch`), for `status.plan_run.no_stars`.
     pub(crate) stars: std::sync::Arc<Mutex<StarWatch>>,
+    /// What the run remembers between frames (`runtriggers.rs`), and whether the guider runs because the run started it.
+    pub(crate) memory: Mutex<crate::runtriggers::Memory>,
+    pub(crate) guided_by_run: AtomicBool,
+    /// Seconds the plan run's clock is ahead of the box's: always 0 outside tests, which move it instead of sleeping.
+    pub(crate) clock_ahead_s: Mutex<f64>,
+    /// A pause of a recording waits for the frame being exposed (`POST /api/capture/pause`).
+    pub(crate) pause_after_frame: AtomicBool,
     /// What a person asked of the live plan run: skip, end, pause (`runcontrol.rs`).
     pub(crate) control: Mutex<crate::runcontrol::Control>,
 }
@@ -241,6 +258,8 @@ pub(crate) struct StarWatch {
     run_id: String,
     /// Frame file -> (modified time in seconds, target, stars). A file that cannot be read yet is tried again at the next look.
     measured: std::collections::BTreeMap<std::path::PathBuf, (u64, String, u32)>,
+    /// Frames a hold has answered for.
+    forgiven: std::collections::BTreeSet<std::path::PathBuf>,
     last_look: Option<std::time::Instant>,
     busy: bool,
     /// The alert is up: the journal says so once when it rises and once when it clears.
@@ -291,7 +310,7 @@ fn star_watch(n: &Night, run_id: Option<&str>) -> Option<crate::runsignals::RunN
             w.busy = false;
         });
     }
-    let mut all: Vec<(&u64, &std::path::PathBuf, &String, &u32)> = w.measured.iter().map(|(p, (m, t, s))| (m, p, t, s)).collect();
+    let mut all: Vec<(&u64, &std::path::PathBuf, &String, &u32)> = w.measured.iter().filter(|(p, _)| !w.forgiven.contains(*p)).map(|(p, (m, t, s))| (m, p, t, s)).collect();
     all.sort();
     let counts: Vec<(String, u32)> = all.into_iter().map(|(_, _, t, s)| (t.clone(), *s)).collect();
     crate::runsignals::no_stars(&counts)
@@ -323,6 +342,24 @@ impl Night {
 }
 
 /// Puts what the runners say into a status (the HTTP side's, like the access state).
+/// The frames without stars of a hold that has ended are not counted again: the hold saw the stars come back with its own pictures.
+pub(crate) fn forgive_no_stars(n: &Night, earlier: u32) {
+    let mut w = n.stars.lock().unwrap_or_else(|e| e.into_inner());
+    let low: Vec<_> = w.measured.iter().filter(|(_, v)| u64::from(v.2) * 4 < u64::from(earlier)).map(|(p, _)| p.clone()).collect();
+    for p in low {
+        w.forgiven.insert(p);
+    }
+}
+
+/// The stars lost in the step being taken now, when they are (and nothing else asks for the run's frames to be judged).
+fn stars_lost(n: &Night, node: &str) -> Option<u32> {
+    let run_id = n.log.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|l| l.run_id.clone());
+    let a = star_watch(n, run_id.as_deref())?;
+    let w = n.stars.lock().unwrap_or_else(|e| e.into_inner());
+    let last = w.measured.iter().filter(|(p, _)| !w.forgiven.contains(*p)).max_by_key(|(p, v)| (v.0, (*p).clone()))?;
+    (last.1 .1 == node).then_some(a.earlier_stars)
+}
+
 pub fn stamp(s: &mut crate::status::Status, n: &Night) {
     s.filter_plan = n.plan_status();
     s.recentre = n.recentre.lock().unwrap_or_else(|e| e.into_inner()).clone();
@@ -357,6 +394,7 @@ pub fn stamp(s: &mut crate::status::Status, n: &Night) {
             mount_fault: n.mount_fault.lock().unwrap_or_else(|e| e.into_inner()).is_some(),
             camera_stalled_s: *n.camera_wait.lock().unwrap_or_else(|e| e.into_inner()),
             now_unix: unix_now(),
+            pause_until_unix: n.control.lock().unwrap_or_else(|e| e.into_inner()).until,
         };
         let sig = crate::runsignals::signals(&i, &mut n.unguided_since.lock().unwrap_or_else(|e| e.into_inner()));
         (e.unsafe_, e.unguided, e.paused_until) = (sig.unsafe_, sig.unguided, sig.paused_until);
@@ -387,6 +425,7 @@ pub(crate) fn say(key: &str, params: &[(&str, String)]) -> (String, Option<Strin
 /// Why a plan must end now, when it must: dawn, a target too low, or the chosen time.
 #[derive(Debug, PartialEq)]
 pub enum EndWhy {
+    Moon { sep_deg: f64 },
     Dawn { sun_deg: f64 },
     Low { alt_deg: f64 },
     Time,
@@ -570,8 +609,11 @@ pub fn check(req: &PlanRequest) -> Result<Flat, String> {
         if s.exposure_s.is_some_and(|e| !e.is_finite() || e <= 0.0 || e > MAX_EXPOSURE_S) || s.gain.is_some_and(|g| !g.is_finite() || g < 0.0) {
             return Err(crate::msg::keyed("error.night.plan_exposure", &[("max", MAX_EXPOSURE_S.to_string())]));
         }
+        if s.offset.is_some_and(|g| !g.is_finite() || g < 0.0) || s.bin.is_some_and(|b| !(1..=8).contains(&b)) {
+            return Err(crate::msg::keyed("error.night.plan_exposure", &[("max", MAX_EXPOSURE_S.to_string())]));
+        }
         let filter = s.filter.as_deref().map(|f| clean_text(f, TextLimit::NAME)).filter(|f| !f.is_empty());
-        steps.push(PlanStep { filter, frames: s.frames, exposure_s: s.exposure_s, gain: s.gain, disabled: s.disabled });
+        steps.push(PlanStep { filter, frames: s.frames, exposure_s: s.exposure_s, gain: s.gain, offset: s.offset, bin: s.bin, disabled: s.disabled });
     }
     if !matches!(req.format.as_deref(), None | Some("fits") | Some("ser") | Some("png")) {
         return Err(crate::msg::keyed("error.night.plan_format", &[]));
@@ -644,6 +686,10 @@ enum Took {
     Stopped(u32),
     /// A person asked for a skip, an end or a pause: the frame in progress was finished and the recording stopped.
     Cut(u32),
+    /// The run was unguided for longer than the plan accepts.
+    Unguided(u32),
+    /// The frames show no stars: the recording stopped to hold (the yardstick of stars with it).
+    Cloud(u32, u32),
     Failed(u32, Say),
 }
 
@@ -688,6 +734,8 @@ async fn take_inner(engine: &Handle, night: &Night, req: &PlanRequest, flat: &Fl
     let mut done_here = 0u32;
     // set when a skip, an end or a pause is asked: the frames done then, and until when the one in progress is waited for
     let mut cutting: Option<(u32, Instant)> = None;
+    // set when the run has been unguided too long: the frame in progress is finished, then it stops
+    let mut adrift: Option<(u32, Instant)> = None;
     loop {
         if wait(&night.stop, POLL).await {
             let _ = engine.call(Command::CaptureStop).await;
@@ -697,10 +745,27 @@ async fn take_inner(engine: &Handle, night: &Night, req: &PlanRequest, flat: &Fl
         }
         let st = engine.status_now();
         let (sun, alt) = sky_now(&st);
-        if let Some(why) = must_end(req, sun, alt, unix_now()) {
+        if let Some(why) = must_end(req, sun, alt, unix_now()).or_else(|| crate::runtriggers::moon_end(req, &st)) {
             let _ = engine.call(Command::CaptureStop).await;
             wait_idle(engine).await;
             return Took::Ended(why, done_here);
+        }
+        if crate::runtriggers::unguided_too_long(night, &req.run, &st) {
+            let (from, until) = *adrift.get_or_insert_with(|| (done_here, Instant::now() + crate::runcontrol::frame_wait(step.exposure_s)));
+            if saw_active && (done_here > from || Instant::now() > until) {
+                let _ = engine.call(Command::CaptureStop).await;
+                wait_idle(engine).await;
+                return Took::Unguided(done_here.max(engine.status_now().capture.done).min(frames));
+            }
+        } else {
+            adrift = None;
+        }
+        if req.run.cloud_hold && st.camera.as_ref().is_some_and(|c| c.manual_exposure) {
+            if let Some(earlier) = stars_lost(night, node) {
+                let _ = engine.call(Command::CaptureStop).await;
+                wait_idle(engine).await;
+                return Took::Cloud(engine.status_now().capture.done.max(done_here).min(frames), earlier);
+            }
         }
         if crate::runcontrol::cut(night).is_none() {
             cutting = None;
@@ -987,7 +1052,7 @@ pub(crate) async fn run_plan(engine: Handle, night: Arc<Night>, req: PlanRequest
             continue;
         }
         let (sun, alt) = sky_now(&engine.status_now());
-        if let Some(why) = must_end(&req, sun, alt, unix_now()) { return early(&engine, &night, &req, before, why).await; }
+        if let Some(why) = must_end(&req, sun, alt, unix_now()).or_else(|| crate::runtriggers::moon_end(&req, &engine.status_now())) { return early(&engine, &night, &req, before, why).await; }
         let round = (i / flat.per_round) as u32 + 1;
         night.set(|p| {
             p.step = i as u32 + 1;
@@ -1003,9 +1068,17 @@ pub(crate) async fn run_plan(engine: Handle, night: Arc<Night>, req: PlanRequest
             if let Some(g) = step.gain {
                 engine.call(Command::SetControl { id: "gain".into(), value: g }).await?;
             }
+            let camera = engine.status_now().camera;
+            if let Some(o) = step.offset.filter(|_| camera.as_ref().is_some_and(|c| c.controls.iter().any(|x| x.id == "offset"))) {
+                engine.call(Command::SetControl { id: "offset".into(), value: o }).await?;
+            }
+            if let Some(b) = step.bin.filter(|b| camera.as_ref().is_some_and(|c| c.binning != *b && (c.binning_modes.len() > 1 || *b > 1))) {
+                engine.call(Command::SetBinning { bin: b }).await?;
+            }
             Ok::<(), String>(())
         };
         if let Err(e) = apply_controls().await { return end(&night, "failed", before, plain(e)); }
+        crate::runtriggers::step_begins(&night, &engine.status_now());
         let mut left = step.frames;
         let mut since_nudge = 0u32;
         while left > 0 {
@@ -1013,7 +1086,10 @@ pub(crate) async fn run_plan(engine: Handle, night: Arc<Night>, req: PlanRequest
             match crate::runcontrol::cut(&night) {
                 Some(crate::runcontrol::Cut::Pause) => {
                     match crate::runcontrol::hold_step(&night, reach.as_ref().map(|r| &r.st), &engine, &req).await {
-                        crate::runcontrol::Held::Go => {}
+                        crate::runcontrol::Held::Go => {
+                            // a Go to on the way back stopped the guider
+                            if req.run.guide { crate::runguide::start(&engine, &night, false, &|| night.stop.load(Ordering::Relaxed)).await; }
+                        }
                         crate::runcontrol::Held::Stopped => return end(&night, "stopped", before, say("night.plan_stopped", &[])),
                         crate::runcontrol::Held::Over(why) => return early(&engine, &night, &req, before, why).await,
                         crate::runcontrol::Held::Failed(m) => return end(&night, "failed", before, m),
@@ -1026,18 +1102,54 @@ pub(crate) async fn run_plan(engine: Handle, night: Arc<Night>, req: PlanRequest
             }
             // a flip that is already due is done before a frame is started that it would cut in two
             if flip_due(flip_armed, req.flip_after_min, minutes_to_meridian(&engine.status_now())) {
+                // guiding is stopped before the flip and started again after it, on a new calibration (the pier side changes)
+                let guiding = req.run.guide || crate::runguide::active(&engine.status_now());
+                if guiding { crate::runguide::stop(&engine, &night, "flip").await; }
                 let mid = crate::nightrun::motion_intent(&night, "flip");
                 let flipped = night_flip(&cx).await;
                 crate::nightrun::motion_done(&night, mid, "flip", match &flipped { Ok(()) => "done", Err(_) if night.stop.load(Ordering::Relaxed) => "stopped", Err(_) => "failed" });
                 match flipped {
-                    Ok(()) => { flip_armed = false; if let Some(d) = dither.as_mut() { d.reset() } if crate::runcontrol::cut(&night).is_some() { continue; } }
+                    Ok(()) => {
+                        flip_armed = false;
+                        if let Some(d) = dither.as_mut() { d.reset() }
+                        crate::runtriggers::centred(&night);
+                        if let Some(r) = reach.as_ref().filter(|_| req.run.af_after_flip) {
+                            if !crate::runtriggers::focus_after_flip(&engine, &r.st, &night, step.filter.as_deref(), step.exposure_s).await {
+                                return end(&night, "stopped", before, say("night.plan_stopped", &[]));
+                            }
+                            since_focus = 0;
+                        }
+                        if guiding && crate::runcontrol::cut(&night).is_none() { crate::runguide::start(&engine, &night, true, &|| night.stop.load(Ordering::Relaxed) || crate::runcontrol::cut(&night).is_some()).await; }
+                        crate::runtriggers::guided_again(&night);
+                        if crate::runcontrol::cut(&night).is_some() { continue; }
+                    }
                     Err(m) if night.stop.load(Ordering::Relaxed) => return end(&night, "stopped", before, m),
                     Err(m) => { flip_phase(&night, "failed"); raise_mount_fault(&night, "flip_failed"); return end(&night, "failed", before, m); }
                 }
             }
             // the autofocus trigger: between frames only, never after the last one (this point is the top of a stretch that still has frames to take)
+            if let Some(r) = reach.as_ref().filter(|_| crate::runtriggers::drift_due(&night, &req.run)) {
+                if crate::runtriggers::drift_check(&r.st, &night, &req, step.exposure_s.unwrap_or(5.0)).await {
+                    if let Some(d) = dither.as_mut() { d.reset() }
+                    if req.run.guide { crate::runguide::start(&engine, &night, false, &|| night.stop.load(Ordering::Relaxed) || crate::runcontrol::cut(&night).is_some()).await; }
+                }
+                if let Err(e) = apply_controls().await { return end(&night, "failed", before, plain(e)); }
+                if crate::runcontrol::cut(&night).is_some() || night.stop.load(Ordering::Relaxed) { continue; }
+            }
+            let new_filter = step.filter.is_some() && night.memory.lock().unwrap_or_else(|e| e.into_inner()).focus_filter.as_ref() != step.filter.as_ref();
+            if let Some(r) = reach.as_ref().filter(|r| new_filter && crate::runtriggers::offsets_on(&r.st)) {
+                if let Some(f) = step.filter.as_deref() {
+                    if let Err(m) = crate::nightnodes::select_filter(&engine, &night, f).await {
+                        let phase = if night.stop.load(Ordering::Relaxed) { "stopped" } else { "failed" };
+                        return end(&night, phase, before, m);
+                    }
+                    // a move that did not end is said and the night goes on: the focus is checked by the triggers
+                    if let Err(e) = crate::runtriggers::apply_offset(&r.st, &night, Some(f)).await { crate::nightrun::note(&night, "focus_offset_failed", serde_json::json!({"why": e})); }
+                }
+            }
             if let (Some(a), Some(r)) = (req.autofocus.as_ref(), reach.as_ref()) {
-                if since_focus >= a.every_frames {
+                let due = { let m = night.memory.lock().unwrap_or_else(|e| e.into_inner()); crate::runtriggers::focus_due(a, &m, since_focus, step.filter.as_deref(), engine.status_now().focuser.and_then(|f| f.temperature_c)) };
+                if due.is_some() {
                     since_focus = 0;
                     if let Some(f) = step.filter.as_deref() {
                         if let Err(m) = crate::nightnodes::select_filter(&engine, &night, f).await {
@@ -1046,6 +1158,11 @@ pub(crate) async fn run_plan(engine: Handle, night: Arc<Night>, req: PlanRequest
                         }
                     }
                     let exposure_before = crate::nightnodes::snapshot(&engine.status_now()).exposure_us;
+                    let mut a = a.clone();
+                    if a.exposure_s.is_none() && due != Some("frames") {
+                        a.exposure_s = step.exposure_s.map(|e| e.min(crate::runtriggers::SWEEP_EXPOSURE_CAP_S));
+                    }
+                    let a = &a;
                     let mid = crate::nightrun::motion_intent(&night, "focuser");
                     let r = crate::nightnodes::autofocus(&r.st, &night, a).await;
                     crate::nightrun::motion_done(&night, mid, "focuser", match &r { crate::nightnodes::Focused::Done => "done", crate::nightnodes::Focused::Stopped => "stopped", _ => "failed" });
@@ -1061,11 +1178,13 @@ pub(crate) async fn run_plan(engine: Handle, night: Arc<Night>, req: PlanRequest
                 }
             }
             let mut chunk = if dither.is_some() { every.saturating_sub(since_nudge).max(1).min(left) } else { left };
-            if let Some(a) = req.autofocus.as_ref() { chunk = chunk.min(a.every_frames.saturating_sub(since_focus).max(1)); }
+            if let Some(a) = req.autofocus.as_ref().filter(|a| a.every_frames > 0) { chunk = chunk.min(a.every_frames.saturating_sub(since_focus).max(1)); }
+            chunk = chunk.min(crate::runtriggers::frames_before_timer(&night, req.autofocus.as_ref(), &req.run, step.exposure_s));
             let final_chunk = !req.loop_for_s.is_some() && i0 == last_enabled && chunk == left;
             let snap = req.reconnect_camera.as_ref().map(|_| crate::nightnodes::snapshot(&engine.status_now()));
             match take(&engine, &night, &req, &flat, step, chunk, req.home_when_done && final_chunk, flip_armed).await {
                 Took::Done(n) => {
+                    crate::runtriggers::frames_taken(&night, step.filter.as_deref());
                     left -= n.min(left);
                     before += n;
                     drops_in_a_row = 0;
@@ -1094,6 +1213,23 @@ pub(crate) async fn run_plan(engine: Handle, night: Arc<Night>, req: PlanRequest
                     before += n;
                     since_focus += n;
                     night.set(|p| p.frames_done = before);
+                }
+                Took::Unguided(n) => {
+                    before += n;
+                    night.set(|p| p.frames_done = before);
+                    return end(&night, "unguided", before, say("run.unguided_limit", &[("minutes", format!("{:.0}", req.run.unguided_after_s.unwrap_or(0.0) / 60.0))]));
+                }
+                Took::Cloud(n, earlier) => {
+                    left -= n.min(left);
+                    before += n;
+                    since_focus += n;
+                    night.set(|p| p.frames_done = before);
+                    match crate::runtriggers::hold_for_stars(&engine, &night, reach.as_ref().map(|r| &r.st), &req, earlier).await {
+                        crate::runtriggers::Cloud::Clear | crate::runtriggers::Cloud::Asked => {}
+                        crate::runtriggers::Cloud::Stopped => return end(&night, "stopped", before, say("night.plan_stopped", &[])),
+                        crate::runtriggers::Cloud::Over(why) => return early(&engine, &night, &req, before, why).await,
+                    }
+                    if let Err(e) = apply_controls().await { return end(&night, "failed", before, plain(e)); }
                 }
                 Took::Ended(why, n) => return early(&engine, &night, &req, before + n, why).await,
                 Took::Stopped(n) => return end(&night, "stopped", before + n, say("night.plan_stopped", &[])),
@@ -1153,6 +1289,7 @@ async fn early(engine: &Handle, night: &Night, req: &PlanRequest, frames: u32, w
         EndWhy::Dawn { sun_deg } => say("night.plan_dawn", &[("sun", format!("{sun_deg:.1}"))]),
         EndWhy::Low { alt_deg } => say("night.plan_low", &[("alt", format!("{alt_deg:.1}"))]),
         EndWhy::Time => say("night.plan_time", &[]),
+        EndWhy::Moon { sep_deg } => say("night.plan_moon", &[("sep", format!("{sep_deg:.0}"))]),
     };
     end(night, "ended", frames, m);
     after(engine, night, req).await;
@@ -1272,10 +1409,10 @@ mod tests {
     use super::*;
 
     fn req(steps: Vec<PlanStep>) -> PlanRequest {
-        PlanRequest { name: Some("M 31".into()), steps, rounds: None, format: None, on_full: None, home_when_done: false, end_when_sun_above_deg: None, end_when_below_deg: None, then: None, end_at_unix: None, cooler_off: false, object_id: None, flip_after_min: None, flip_recentre: None, flip_settle_s: None, allow_unsynced_clock: false, dither: None, loop_for_s: None, autofocus: None, reconnect_camera: None, start_nodes: vec![], end_nodes: vec![] }
+        PlanRequest { name: Some("M 31".into()), steps, rounds: None, format: None, on_full: None, home_when_done: false, end_when_sun_above_deg: None, end_when_below_deg: None, then: None, end_at_unix: None, cooler_off: false, object_id: None, flip_after_min: None, flip_recentre: None, flip_settle_s: None, allow_unsynced_clock: false, dither: None, loop_for_s: None, autofocus: None, reconnect_camera: None, start_nodes: vec![], end_nodes: vec![], run: Default::default() }
     }
     fn step(f: Option<&str>, n: u32) -> PlanStep {
-        PlanStep { filter: f.map(String::from), frames: n, exposure_s: Some(30.0), gain: None, disabled: false }
+        PlanStep { filter: f.map(String::from), frames: n, exposure_s: Some(30.0), gain: None, offset: None, bin: None, disabled: false }
     }
 
     #[test]
@@ -1801,6 +1938,12 @@ mod tests {
         (app, h, dir)
     }
 
+    /// What a runner needs of the box beyond the engine, with the test sky pack `rig` wrote.
+    fn app_state(h: &Handle, dir: &Path, night: &Arc<Night>) -> AppState {
+        let sky = Arc::new(crate::skyapi::Sky::with_pool(vec![dir.join("pack")], crate::skyapi::SkyPool::new(2, 8)).with_store(crate::skystore::SkyStore::memory().unlimited()));
+        AppState { engine: h.clone(), storage: Arc::new(crate::storage::Storage::load(dir.join("cfg.json"), dir.join("data"))), stretch: Default::default(), demand: Default::default(), access: crate::access_http::Access::temp(), opts: crate::api::Options { sky, night: night.clone(), ..Default::default() } }
+    }
+
     async fn call(app: &axum::Router, method: &str, path: &str, body: serde_json::Value) -> (StatusCode, serde_json::Value) {
         let req = axum::http::Request::builder().method(method).uri(path).header("content-type", "application/json").body(axum::body::Body::from(body.to_string())).unwrap();
         let r = app.clone().oneshot(req).await.unwrap();
@@ -2063,11 +2206,11 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// The autofocus trigger between frames, on the simulated star field (the simulated focuser is one process-wide value: run it alone).
+    /// The autofocus trigger between frames, on the simulated star field (the focuser tests take `FOCUS_TURN`: its position is one process-wide value).
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-    #[ignore = "the simulated focuser's position is one process-wide value that every focuser test writes: run it alone (cargo test -p skyctl-server the_plan_refocuses -- --ignored)"]
     async fn the_plan_refocuses_after_every_n_frames_and_never_while_a_frame_exposes() {
         let _turn = crate::engine::real_time_turn().await;
+        let _focus = crate::seq_tests::FOCUS_TURN.lock().await;
         let (app, h, dir) = rig("autofocus").await;
         h.call(Command::OpenFocuser { driver: "simulator".into(), id: "sim_eaf".into() }).await.unwrap();
         h.call(Command::SetControl { id: "sim_scene".into(), value: 4.0 }).await.unwrap();
@@ -2118,5 +2261,113 @@ mod tests {
         put(&mut known, &mut measured, 9, &rich);
         assert!(crate::runsignals::no_stars(&counts(&measured)).is_none(), "stars are back");
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    // ---- the rules only a plan run has (`runtriggers.rs`), run here without a plan
+
+    async fn run_with_rules(h: &Handle, dir: &Path, run: crate::runtriggers::RunRules, frames: u32) -> serde_json::Value {
+        let mut r = req(vec![PlanStep { filter: None, frames, exposure_s: Some(0.5), gain: None, offset: None, bin: None, disabled: false }]);
+        r.run = run;
+        let n = Arc::new(Night::default());
+        let flat = check(&r).unwrap();
+        begin(&n, &flat);
+        run_plan(h.clone(), n.clone(), r, flat, None).await;
+        let _ = dir;
+        serde_json::to_value(n.plan_status().unwrap()).unwrap()
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn the_run_ends_a_target_whose_moon_limit_closes() {
+        let (h, dir) = engine("moon-end");
+        ready(&h).await;
+        h.call(Command::SetSite { latitude: 56.0, longitude: 0.0 }).await.unwrap();
+        let t0 = Instant::now();
+        while h.status_now().site.is_none() { assert!(t0.elapsed().as_secs() < 30); tokio::time::sleep(Duration::from_millis(100)).await; }
+        let v = run_with_rules(&h, &dir, crate::runtriggers::RunRules { moon_min_sep_deg: Some(181.0), target: Some((0.7, 41.0)), ..Default::default() }, 3).await;
+        assert_eq!((v["phase"].as_str(), v["message_key"].as_str(), v["frames_done"].as_u64()), (Some("ended"), Some("night.plan_moon"), Some(0)), "{v}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn a_run_that_wants_guiding_and_has_none_stops_after_its_unguided_time() {
+        let _turn = crate::engine::real_time_turn().await;
+        let (h, dir) = engine("unguided");
+        ready(&h).await;
+        let v = run_with_rules(&h, &dir, crate::runtriggers::RunRules { guide: true, unguided_after_s: Some(2.0), ..Default::default() }, 60).await;
+        assert_eq!((v["phase"].as_str(), v["message_key"].as_str()), (Some("unguided"), Some("run.unguided_limit")), "{v}");
+        let done = v["frames_done"].as_u64().unwrap();
+        assert!((1..60).contains(&done), "stopped after a frame, not at once and not at the end: {done}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    #[ignore = "slow: runs on main and nightly (ci.yml, Slow simulations, sequencer)"]
+    async fn a_drifted_target_is_centred_again_and_one_on_target_is_left_alone() {
+        let _g = crate::eclipse_tests::SOLVE_TESTS.lock().unwrap_or_else(|e| e.into_inner());
+        crate::platesolve::set_sim_sky(None);
+        let (app, h, dir) = rig("drift").await;
+        let t0 = Instant::now();
+        while !h.status_now().solver.ready { assert!(t0.elapsed().as_secs() < 30, "no solver: {:?}", h.status_now().solver.reason); tokio::time::sleep(Duration::from_millis(100)).await; }
+        h.call(Command::SetManualExposure { enabled: true }).await.unwrap();
+        at_the_meridian(&app, &h, -40.0).await;
+        // M 31 as the box knows it (J2000), and a solve that says the camera looks half a degree away from where the mount thinks
+        let pointing = h.status_now().mount.unwrap().pointing.unwrap();
+        let mut r = req(vec![PlanStep { filter: None, frames: 2, exposure_s: Some(1.0), gain: None, offset: None, bin: None, disabled: false }]);
+        r.object_id = Some("dso:M 31".into());
+        r.allow_unsynced_clock = true;
+        r.then = Some("none".into());
+        r.run = crate::runtriggers::RunRules { target: Some((0.7123, 41.27)), recentre: Some((0.5, 5.0)), ..Default::default() };
+        let go = |r: PlanRequest| {
+            let (h, app_dir) = (h.clone(), dir.clone());
+            async move {
+                let n = Arc::new(Night::default());
+                let flat = check(&r).unwrap();
+                begin(&n, &flat);
+                let st = app_state(&h, &app_dir, &n);
+                run_plan(h, n.clone(), r, flat, Some(Reach { st })).await;
+                let s = serde_json::to_value(n.recentre.lock().unwrap().clone()).unwrap();
+                s
+            }
+        };
+        let left_alone = go(r.clone()).await;
+        assert!(left_alone.is_null(), "on target: no centre ran: {left_alone}");
+        crate::platesolve::set_sim_sky(Some((pointing.ra_hours, pointing.dec_deg + 0.5)));
+        let centred = go(r).await;
+        crate::platesolve::set_sim_sky(None);
+        assert_eq!(centred["object_id"], "dso:M 31", "a centre ran: {centred}");
+        assert!(!centred["offsets_arcmin"].as_array().is_none_or(|a| a.is_empty()), "it went there and looked: {centred}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    #[ignore = "slow: runs on main and nightly (ci.yml, Slow simulations, sequencer)"]
+    async fn the_focus_is_found_again_after_the_flip_with_a_focuser_and_not_without() {
+        let _turn = crate::engine::real_time_turn().await;
+        let _focus = crate::seq_tests::FOCUS_TURN.lock().await;
+        for focuser in [true, false] {
+            let (app, h, dir) = rig(if focuser { "flip-focus" } else { "flip-nofocus" }).await;
+            if focuser {
+                h.call(Command::OpenFocuser { driver: "simulator".into(), id: "sim_eaf".into() }).await.unwrap();
+            }
+            h.call(Command::SetControl { id: "sim_scene".into(), value: 4.0 }).await.unwrap();
+            h.call(Command::SetManualExposure { enabled: true }).await.unwrap();
+            at_the_meridian(&app, &h, -0.4).await;
+            let mut r = req(vec![PlanStep { filter: None, frames: 30, exposure_s: Some(1.0), gain: None, offset: None, bin: None, disabled: false }]);
+            r.object_id = Some("dso:M 31".into());
+            r.flip_after_min = Some(0.0);
+            r.flip_settle_s = Some(0.0);
+            r.flip_recentre = Some(false);
+            r.allow_unsynced_clock = true;
+            r.run = crate::runtriggers::RunRules { af_after_flip: true, ..Default::default() };
+            let n = Arc::new(Night::default());
+            let flat = check(&r).unwrap();
+            begin(&n, &flat);
+            let st = app_state(&h, &dir, &n);
+            run_plan(h.clone(), n.clone(), r, flat, Some(Reach { st })).await;
+            let v = serde_json::to_value(n.plan_status().unwrap()).unwrap();
+            assert_eq!(v["flip"]["phase"], "done", "{v}");
+            assert_eq!(v["autofocus"]["count"].as_u64(), focuser.then_some(1), "{v}");
+            let _ = std::fs::remove_dir_all(&dir);
+        }
     }
 }

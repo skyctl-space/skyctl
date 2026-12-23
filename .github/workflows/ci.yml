@@ -265,6 +265,9 @@ jobs:
             tests: eclipse_whole
           - name: rehearsal and beads
             tests: eclipse_rehearsal eclipse_beads
+          # the sequencer's long scenarios (a calibration, two autofocus runs, a cloud hold, twilight flats)
+          - name: sequencer
+            tests: a_run_calibrates_the_guider a_filter_change_focuses frames_without_stars_hold sky_flats_go_to_the_zenith a_drifted_target_is_centred the_focus_is_found_again
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable

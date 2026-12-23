@@ -1,0 +1,12 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/focus-offsets",
+  "route": "GET /api/focus-offsets",
+  "shape": {
+    "enabled": "bool",
+    "offsets": {},
+    "setup": "string",
+    "wheel": "string"
+  },
+  "status": 200
+}

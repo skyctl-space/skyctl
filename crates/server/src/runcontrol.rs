@@ -20,6 +20,8 @@ pub struct Control {
     pub skip: Option<String>,
     pub end: bool,
     pub pause: bool,
+    /// The pause ends by itself at this time (Unix seconds): *Pause until a time*.
+    pub until: Option<f64>,
     /// Set while the runner holds: what a Resume would move.
     pub hold: Option<Hold>,
 }
@@ -125,7 +127,7 @@ pub(crate) async fn hold_step(night: &Night, reach: Option<&AppState>, engine: &
         }
         let st = engine.status_now();
         let (sun, alt) = crate::night::sky_now(&st);
-        if let Some(why) = crate::night::must_end(req, sun, alt, crate::night::unix_now()) {
+        if let Some(why) = crate::night::must_end(req, sun, alt, crate::night::unix_now()).or_else(|| crate::runtriggers::moon_end(req, &st)) {
             break Held::Over(why);
         }
         if cut(night) != Some(Cut::Pause) {
@@ -291,9 +293,79 @@ pub async fn end(State(st): State<AppState>, Path(id): Path<String>, body: Optio
     }
 }
 
+#[derive(serde::Deserialize, Default, schemars::JsonSchema)]
+pub struct PauseBody {
+    /// Carry on by itself at this time of the box's clock (`HH:MM`, the next one, at most 24 hours away).
+    pub until_local: Option<String>,
+    /// The same as Unix seconds (`until_local` wins).
+    pub until_unix: Option<f64>,
+}
+
+/// The next `HH:MM` of the box's clock after `now`.
+fn next_local(z: &dyn crate::plannight::Zone, now: f64, hhmm: &str) -> Option<f64> {
+    (-1..=1).filter_map(|d| {
+        let t = now + z.offset_s(now) as f64 + f64::from(d) * 86400.0;
+        let (y, m, dd, ..) = skyctl_sky::time::civil_from_unix(t);
+        let midnight = skyctl_sky::time::unix_from_civil(y, m, dd, 0, 0, 0.0);
+        let at = midnight + f64::from(crate::plandoc::parse_hhmm(hhmm)?) * 60.0;
+        Some(at - z.offset_s(at - z.offset_s(now) as f64) as f64)
+    }).find(|u| *u > now)
+}
+
+/// Ends a pause that has a time, when the time comes. A mount somebody else moved meanwhile is not sent back by itself (ADR 0030): the run stays
+/// paused and waits for Resume.
+fn resume_at(st: AppState, at: f64) {
+    let night = st.opts.night.clone();
+    crate::bgtasks::spawn(&st.opts.night, async move {
+        loop {
+            {
+                let c = lock(&night.control);
+                if !c.pause || c.until != Some(at) || night.stop.load(Ordering::Relaxed) {
+                    return;
+                }
+            }
+            if crate::night::unix_now() >= at {
+                break;
+            }
+            tokio::time::sleep(POLL).await;
+        }
+        let status = st.engine.status_now();
+        let mut c = lock(&night.control);
+        if !c.pause || c.until != Some(at) {
+            return;
+        }
+        c.until = None;
+        let moved = match (c.hold.and_then(|h| h.at), status.mount.as_ref().and_then(|m| m.pointing.as_ref())) {
+            (Some((ra, dec)), Some(p)) => skyctl_sky::separation::separation_deg(p.ra_hours, p.dec_deg, ra, dec) > 0.25,
+            _ => false,
+        };
+        if moved {
+            drop(c);
+            crate::nightrun::note(&night, "pause_time_passed", json!({"why": "mount_moved"}));
+            show(&night, "paused", say("run.paused_mount_moved", &[]));
+            return;
+        }
+        c.pause = false;
+        drop(c);
+        crate::nightrun::note(&night, "unpaused", json!({"by": "time"}));
+    });
+}
+
 /// `POST /api/run/:id/pause` (tag `session`): holds the run after the frame in progress; the filter plan and the counts are kept. A Go
 /// to, a rotator turn or a focus sweep at the start of a target ends at once and is done again on Resume.
-pub async fn pause(State(st): State<AppState>, Path(id): Path<String>) -> Response {
+pub async fn pause(State(st): State<AppState>, Path(id): Path<String>, body: Option<Json<PauseBody>>) -> Response {
+    let body = body.map(|b| b.0).unwrap_or_default();
+    let now = crate::night::unix_now();
+    let until = match (&body.until_local, body.until_unix) {
+        (Some(t), _) => match next_local(&chrono::Local, now, t) {
+            Some(u) => Some(u),
+            None => return refuse(StatusCode::BAD_REQUEST, "error.run.bad_until", &[]),
+        },
+        (None, u) => u,
+    };
+    if until.is_some_and(|u| !u.is_finite() || u <= now || u > now + 86400.0 + 3600.0) {
+        return refuse(StatusCode::BAD_REQUEST, "error.run.bad_until", &[]);
+    }
     let night = st.opts.night.clone();
     let Some(run) = live(&night, &id) else { return not_live() };
     if run.state == "finishing" || lock(&night.control).end {
@@ -305,8 +377,15 @@ pub async fn pause(State(st): State<AppState>, Path(id): Path<String>) -> Respon
     if lock(&night.control).pause {
         return refuse(StatusCode::CONFLICT, "error.run.already_paused", &[]);
     }
-    crate::nightrun::note(&night, "paused", json!({"by": "person"}));
-    lock(&night.control).pause = true;
+    crate::nightrun::note(&night, "paused", json!({"by": "person", "until_unix": until}));
+    {
+        let mut c = lock(&night.control);
+        c.pause = true;
+        c.until = until;
+    }
+    if let Some(u) = until {
+        resume_at(st.clone(), u);
+    }
     match run.state {
         "centring" => night.recentre_stop.store(true, Ordering::Relaxed),
         "focusing" => night.focus_stop.store(true, Ordering::Relaxed),
@@ -340,7 +419,11 @@ pub(crate) fn unpause(st: &AppState, id: &str, confirm: bool) -> Option<Response
         return Some(ask(&["mount_must_move".to_string()]));
     }
     crate::nightrun::note(&night, "unpaused", json!({"by": "person"}));
-    lock(&night.control).pause = false;
+    {
+        let mut c = lock(&night.control);
+        c.pause = false;
+        c.until = None;
+    }
     Some(Json(json!({ "run_id": run.run_id, "resumed": true })).into_response())
 }
 

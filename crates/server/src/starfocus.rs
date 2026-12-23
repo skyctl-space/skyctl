@@ -478,6 +478,7 @@ mod tests {
         while h.status_now().camera.is_none_or(|c| c.width == 0) { assert!(t0.elapsed().as_secs() < 30); tokio::time::sleep(Duration::from_millis(100)).await; }
         // no focuser, and not in Still mode: refused with the reason
         assert_eq!(call(&app, "POST", "/api/night/autofocus", json!({})).await.0, StatusCode::BAD_REQUEST);
+        let _focus = crate::seq_tests::FOCUS_TURN.lock().await;
         h.call(Command::OpenFocuser { driver: "simulator".into(), id: "sim_eaf".into() }).await.unwrap();
         assert_eq!(call(&app, "POST", "/api/night/autofocus", json!({})).await.0, StatusCode::BAD_REQUEST, "Still mode first");
         h.call(Command::SetManualExposure { enabled: true }).await.unwrap();
@@ -515,6 +516,7 @@ mod tests {
         let t0 = Instant::now();
         let limit = Duration::from_secs_f64(60.0 * crate::engine::test_slack());
         while h.status_now().camera.is_none_or(|c| c.width == 0) { assert!(t0.elapsed() < limit); tokio::time::sleep(Duration::from_millis(100)).await; }
+        let _focus = crate::seq_tests::FOCUS_TURN.lock().await;
         h.call(Command::OpenFocuser { driver: "simulator".into(), id: "sim_eaf".into() }).await.unwrap();
         h.call(Command::SetControl { id: "sim_scene".into(), value: 4.0 }).await.unwrap();
         h.call(Command::SetManualExposure { enabled: true }).await.unwrap();

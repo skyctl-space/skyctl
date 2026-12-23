@@ -387,6 +387,9 @@ struct Prev {
 
 /// The model night of a plan. See the module's text.
 pub fn dry_run(f: &Facts) -> Dry {
+    // a plan with its own start time does nothing before it
+    let at = f.form.start.at_local.as_deref().and_then(|h| on_night(f.zone, f.night.evening, h)).map(|(u, _)| u);
+    let f = &Facts { form: f.form, site: f.site, night: f.night, run_start: at.map_or(f.run_start, |a| a.max(f.run_start)), zone: f.zone, solver_ready: f.solver_ready, focal_mm: f.focal_mm };
     let z = f.zone;
     let form = f.form;
     let site = f.site;
@@ -628,6 +631,15 @@ pub fn dry_run(f: &Facts) -> Dry {
                 reason = "low";
             }
         }
+        // a Moon that comes too close ends the target (as the run does)
+        if moon_min.is_some() {
+            if let Some(near) = first_ok(s, limit, |x| !moon_ok(x)) {
+                if near < limit {
+                    limit = near;
+                    reason = "moon";
+                }
+            }
+        }
         let img = take_frames(t, at, limit, flip_due);
         let all_done = img.frames >= total && t.end.when_done;
         let end = if all_done { img.end } else if t.end.when_done || img.frames < total { img.end.max(limit.min(img.end.max(at))) } else { limit.max(img.end) };
@@ -642,6 +654,7 @@ pub fn dry_run(f: &Facts) -> Dry {
             "next_start" => "plan.dry.ends_next",
             "clock" => "plan.dry.ends_clock",
             "low" => "plan.dry.ends_low",
+            "moon" => "plan.dry.ends_moon",
             _ => "plan.dry.ends_dawn",
         };
         line(&mut d, end, "end", Some(tid), key, &[("n", number.to_string()), ("target", name.clone()), ("next", next_name), ("done", img.frames.to_string()), ("total", total.to_string()), ("frames", total.to_string())], img.flip_at.is_some() || t.autofocus.at_start);
@@ -651,6 +664,7 @@ pub fn dry_run(f: &Facts) -> Dry {
                 "next_start" => "plan.check.short_window.next_start",
                 "clock" => "plan.check.short_window.clock",
                 "low" => "plan.check.short_window.low",
+                "moon" => "plan.check.short_window.moon",
                 _ => "plan.check.short_window.dawn",
             };
             d.issues.push(issue(false, Some(tid), rkey, &[("target", name.clone()), ("minutes", minutes((end - s).max(0.0))), ("frames", img.frames.to_string()), ("total", total.to_string())]));
@@ -838,7 +852,7 @@ mod tests {
         // Orion and a second object high at the same time
         let a = at(&mut f, 5.6, -5.4, 1);
         let b = at(&mut f, 5.4, 2.0, 2);
-        f.targets[b].start = TargetStart { rule: "at_time".into(), at_local: Some("23:30".into()), extra: Default::default() };
+        f.targets[b].start = TargetStart { rule: "at_time".into(), at_local: Some("23:30".into()), above_deg: None, extra: Default::default() };
         f.targets[a].constraints.min_alt_deg = Some(20.0);
         f.targets[b].constraints.min_alt_deg = Some(20.0);
         let d = run(&f);
@@ -858,7 +872,7 @@ mod tests {
     fn the_first_target_waits_for_dark_and_never_starts_in_daylight() {
         let mut f = Form::default();
         at(&mut f, 5.6, -5.4, 1);
-        f.targets[0].start = TargetStart { rule: "at_time".into(), at_local: Some("14:00".into()), extra: Default::default() };
+        f.targets[0].start = TargetStart { rule: "at_time".into(), at_local: Some("14:00".into()), above_deg: None, extra: Default::default() };
         let d = run(&f);
         let (dark, _) = d.dark.unwrap();
         assert!(d.targets[0].start.unwrap() >= dark);
@@ -925,7 +939,7 @@ mod tests {
         let b = at(&mut f, 9.0, 30.0, 2);
         f.targets[a].constraints.min_alt_deg = Some(10.0);
         f.targets[b].constraints.min_alt_deg = Some(10.0);
-        f.targets[b].start = TargetStart { rule: "at_time".into(), at_local: Some("02:30".into()), extra: Default::default() };
+        f.targets[b].start = TargetStart { rule: "at_time".into(), at_local: Some("02:30".into()), above_deg: None, extra: Default::default() };
         let d = run(&f);
         assert!(d.timeline.iter().any(|l| l.kind == "tracking_off"), "{:?}", d.timeline.iter().map(|l| (l.kind, l.t)).collect::<Vec<_>>());
         // the tracking-off line is inside the wait: after the first target ended, before the second started

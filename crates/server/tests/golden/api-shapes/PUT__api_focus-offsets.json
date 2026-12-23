@@ -1,0 +1,7 @@
+{
+  "content_type": "text/plain",
+  "request": "PUT /api/focus-offsets with a body of keys []",
+  "route": "PUT /api/focus-offsets",
+  "shape": "string",
+  "status": 422
+}

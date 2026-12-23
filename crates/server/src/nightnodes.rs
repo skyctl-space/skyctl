@@ -27,8 +27,18 @@ const CAP_LIMIT: Duration = Duration::from_secs(120);
 /// Autofocus on stars after every `every_frames` frames of the plan (a count of frames taken, across steps).
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 pub struct AutofocusTrigger {
-    /// 1 to 10000.
+    /// 1 to 10000; 0 (or left out): not by a count of frames.
+    #[serde(default)]
     pub every_frames: u32,
+    /// Again when this many minutes have passed since the last autofocus of the run (5 to 600).
+    #[serde(default)]
+    pub every_min: Option<f64>,
+    /// Again when the step's filter differs from the one of the last frames.
+    #[serde(default)]
+    pub on_filter_change: bool,
+    /// Again when the focuser's temperature has moved this many degrees Celsius since the last autofocus (0.5 to 10).
+    #[serde(default)]
+    pub on_temp_c: Option<f64>,
     /// As `POST /api/night/autofocus`: the sweep's width in focuser steps (50 to 200000), the positions (odd, 5 to 15), the seconds of each picture and the finer pass.
     pub span: Option<u32>,
     pub points: Option<u32>,
@@ -139,7 +149,10 @@ pub fn check(req: &crate::night::PlanRequest) -> Result<(), String> {
         }
     }
     if let Some(a) = &req.autofocus {
-        if !(1..=MAX_AUTOFOCUS_EVERY).contains(&a.every_frames)
+        let other = a.every_min.is_some() || a.on_filter_change || a.on_temp_c.is_some();
+        if !(if other { 0 } else { 1 }..=MAX_AUTOFOCUS_EVERY).contains(&a.every_frames)
+            || a.every_min.is_some_and(|m| !(5.0..=600.0).contains(&m))
+            || a.on_temp_c.is_some_and(|c| !(0.5..=10.0).contains(&c))
             || a.points
                 .is_some_and(|p| !(5..=15).contains(&p) || p % 2 == 0)
             || a.span.is_some_and(|s| !(50..=200_000).contains(&s))
@@ -174,6 +187,10 @@ pub fn refuse_for(
     req: &crate::night::PlanRequest,
     st: &crate::status::Status,
 ) -> Result<(), String> {
+    let modes = st.camera.as_ref().map(|c| c.binning_modes.clone()).unwrap_or_default();
+    if let Some(b) = req.steps.iter().filter(|s| !s.disabled).filter_map(|s| s.bin).find(|b| *b > 1 && !modes.contains(b)) {
+        return Err(crate::msg::keyed("error.night.plan_bin", &[("bin", b.to_string())]));
+    }
     if req.autofocus.is_some() {
         if matches!(st.profile, "sun_white" | "sun_ha" | "moon" | "planet") {
             return Err(crate::msg::keyed("error.night.plan_focus_profile", &[]));
@@ -350,6 +367,9 @@ pub async fn autofocus(st: &AppState, night: &Night, a: &AutofocusTrigger) -> Fo
         return Focused::Stopped;
     };
     let ok = done.phase == "done";
+    if done.phase != "stopped" {
+        crate::runtriggers::swept(night, st.storage.config_file(), &st.engine.status_now(), done.best.filter(|_| ok));
+    }
     let m = if ok {
         say(
             "night.autofocus_done",
@@ -650,6 +670,8 @@ mod tests {
             frames: 1,
             exposure_s: Some(1.0),
             gain: None,
+            offset: None,
+            bin: None,
             disabled: false,
         };
         serde_json::from_value(serde_json::json!({ "steps": [s()] })).unwrap()
@@ -686,6 +708,9 @@ mod tests {
         r.home_when_done = false;
         r.autofocus = Some(AutofocusTrigger {
             every_frames: 0,
+            every_min: None,
+            on_filter_change: false,
+            on_temp_c: None,
             span: None,
             points: None,
             exposure_s: None,
@@ -694,6 +719,9 @@ mod tests {
         assert!(check(&r).is_err());
         r.autofocus = Some(AutofocusTrigger {
             every_frames: 20,
+            every_min: None,
+            on_filter_change: false,
+            on_temp_c: None,
             span: None,
             points: Some(6),
             exposure_s: None,
@@ -702,6 +730,9 @@ mod tests {
         assert!(check(&r).is_err(), "an even number of positions");
         r.autofocus = Some(AutofocusTrigger {
             every_frames: 20,
+            every_min: None,
+            on_filter_change: false,
+            on_temp_c: None,
             span: Some(400),
             points: Some(7),
             exposure_s: Some(2.0),

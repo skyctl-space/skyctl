@@ -46,6 +46,7 @@ async fn autofocus_sweeps_finds_the_peak_goes_there_from_below_and_refuses_what_
     // a tracking mount keeps the Sun in the scoring window (untracked, the simulated Sun drifts out of it in seconds)
     h.call(Command::ConnectMount { driver: "simulator".into(), device: None }).await.unwrap();
     h.call(Command::MountTracking { enabled: Some(true), rate: None }).await.unwrap();
+    let _focus = crate::seq_tests::FOCUS_TURN.lock().await;
     h.call(Command::OpenFocuser { driver: "simulator".into(), id: "sim_eaf".into() }).await.unwrap();
     // the simulated telescope is in focus at 4300; the focuser starts at 4000. On a loaded machine the simulated Sun can leave the scoring window
     // part way through a sweep (the scores then only fall, and the sharpest point is the first): that is the machine, not the sweep, so the sweep
@@ -105,6 +106,7 @@ async fn the_simulated_focuser_opens_moves_stops_and_keeps_its_settings() {
     // a real CH340 port on the machine running the tests is listed too (as the Gemini driver's candidate): look for the simulator
     assert!(list.as_array().unwrap().iter().any(|f| f["id"] == "sim_eaf"), "{list}");
     assert!(h.call(Command::FocuserMove { to: Some(100), by: None }).await.unwrap_err().contains("no focuser open"));
+    let _focus = crate::seq_tests::FOCUS_TURN.lock().await;
     h.call(Command::OpenFocuser { driver: "simulator".into(), id: "sim_eaf".into() }).await.unwrap();
     let f = status(&h).await;
     assert_eq!((f.position, f.max_step, f.hardware_max_step, f.moving), (4000, 8000, 65_000, false));
@@ -158,6 +160,7 @@ async fn the_simulated_focuser_opens_moves_stops_and_keeps_its_settings() {
 #[tokio::test]
 async fn a_simulated_focuser_is_not_remembered_for_the_next_start() {
     let (h, dir) = engine("startup");
+    let _focus = crate::seq_tests::FOCUS_TURN.lock().await;
     h.call(Command::OpenFocuser { driver: "simulator".into(), id: "sim_eaf".into() }).await.unwrap();
     let cfg = std::fs::read_to_string(dir.join("cfg.json")).unwrap_or_default();
     assert!(!cfg.contains("sim_eaf"), "{cfg}");
@@ -168,6 +171,7 @@ async fn a_simulated_focuser_is_not_remembered_for_the_next_start() {
 #[tokio::test]
 async fn stop_motion_halts_the_focuser_as_well_as_the_mount() {
     let (h, dir) = engine("stop-motion");
+    let _focus = crate::seq_tests::FOCUS_TURN.lock().await;
     h.call(Command::OpenFocuser { driver: "simulator".into(), id: "sim_eaf".into() }).await.unwrap();
     h.call(Command::FocuserMove { to: None, by: Some(20_000) }).await.unwrap();
     assert!(status(&h).await.moving);

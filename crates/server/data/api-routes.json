@@ -2006,6 +2006,27 @@
   "description": "`409` when no loop runs. Does not undo a sync that was already made."
  },
  {
+  "method": "GET",
+  "path": "/api/focus-offsets",
+  "tag": "read",
+  "summary": "The focus offsets per filter learned for the optical setup and filter wheel in use.",
+  "description": "`{setup, wheel, offsets: {filter: {steps, at_unix, temp_c}}}`. Steps are relative to the first filter learned. Learned by plan runs from autofocus sweeps through different filters within an hour and 1 degree C."
+ },
+ {
+  "method": "PUT",
+  "path": "/api/focus-offsets",
+  "tag": "settings",
+  "summary": "Switch focus offsets on or off for the optical setup and filter wheel in use.",
+  "description": "Body `{enabled}`. When on, plan runs learn offsets from autofocus sweeps through different filters and move the focuser by them at a filter change. Moves nothing by itself."
+ },
+ {
+  "method": "POST",
+  "path": "/api/focus-offsets/forget",
+  "tag": "destructive",
+  "summary": "Forget learned focus offsets, of one filter or all.",
+  "description": "Body `{filter?}`; no `filter` forgets every filter of this setup and wheel. Moves nothing."
+ },
+ {
   "method": "POST",
   "path": "/api/night/autofocus",
   "tag": "moves",

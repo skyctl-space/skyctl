@@ -156,9 +156,71 @@ impl Default for Dither {
 #[serde(default)]
 pub struct OnError {
     pub then: Option<String>,
+    /// How many times the target is tried before `then` applies (1 to 5; left out: 1).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub attempts: Option<u32>,
+    /// Seconds to wait before the next try (0 to 3600; left out: 60).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub retry_delay_s: Option<f64>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
+
+/// What holds for the whole night, besides imaging the targets. Left out, everything here is off (`af_after_flip`: on).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct Rules {
+    /// True: the run starts the guide camera's guider after the centre, stops it before the flip and starts it again after (nothing without a guide camera).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub guiding: bool,
+    /// True: the flat cover is opened (and its panel light switched off) at the start.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub cover_open: bool,
+    /// True: the flat cover is closed (and its panel light switched off) at the end.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub cover_close: bool,
+    /// True: when the frames show no stars the run holds (takes no frames), alerts and goes on when the stars return. It never moves or parks.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub cloud_hold: bool,
+    /// Seconds between two test frames of a held run (10 to 900; left out: 120).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cloud_check_s: Option<f64>,
+    /// Minutes between two plate solves that check for drift (5 to 240; left out: never).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recentre_every_min: Option<f64>,
+    /// The drift in arcminutes above which the target is centred again (0.2 to 60; left out: 1).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recentre_over_arcmin: Option<f64>,
+    /// Autofocus again when this many minutes have passed since the last one (5 to 600).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub af_every_min: Option<f64>,
+    /// Autofocus when the filter changes (with focus offsets on and learned for both filters the focuser is moved by the offset instead).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub af_on_filter_change: bool,
+    /// Autofocus when the focuser's temperature has moved this many degrees Celsius since the last one (0.5 to 10). Nothing without a sensor.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub af_on_temp_c: Option<f64>,
+    /// False: no autofocus after the meridian flip. Left out: one is made whenever a focuser is connected.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub af_after_flip: Option<bool>,
+    /// Minutes in a row without guiding (in a run that guides) after which `unguided_then` applies (1 to 600).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unguided_after_min: Option<f64>,
+    /// `continue` (the default: keep exposing), `wait` or `skip_target`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unguided_then: Option<String>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+impl Rules {
+    pub fn is_default(&self) -> bool {
+        *self == Rules::default()
+    }
+}
+
+/// The values of `on_error.unguided_then`.
+pub const UNGUIDED_THEN: [&str; 3] = ["continue", "wait", "skip_target"];
 
 /// The values of `on_error.then` this build carries out.
 pub const ON_ERROR_THEN: [&str; 3] = ["skip_to_end", "skip_target", "wait"];
@@ -214,6 +276,9 @@ impl Default for Cool {
 #[serde(default)]
 pub struct PlanStart {
     pub when_sun_below_deg: f64,
+    /// Not before this local time (`HH:MM` on the plan's night): a run started earlier waits. The Sun's limit holds as well.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub at_local: Option<String>,
     pub cool: Cool,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
@@ -221,7 +286,7 @@ pub struct PlanStart {
 
 impl Default for PlanStart {
     fn default() -> Self {
-        PlanStart { when_sun_below_deg: -12.0, cool: Cool::default(), extra: Map::new() }
+        PlanStart { when_sun_below_deg: -12.0, at_local: None, cool: Cool::default(), extra: Map::new() }
     }
 }
 
@@ -236,13 +301,28 @@ pub struct PlanEnd {
     pub then: String,
     #[serde(default = "t")]
     pub cooler_off: bool,
+    /// Take flats with the cover's light panel at the end (nothing without a panel).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub panel_flats: bool,
+    /// Take sky flats at the zenith in twilight at the end (moves the mount).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub sky_flats: bool,
+    /// Frames of each filter's flat (left out: 20).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub flats_frames: Option<u32>,
+    /// The longest wait for twilight before the sky flats are given up, minutes (1 to 180; left out: 90).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sky_flats_wait_min: Option<f64>,
+    /// Switch the box off once the mount is parked or home.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub power_off: bool,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
 
 impl Default for PlanEnd {
     fn default() -> Self {
-        PlanEnd { when_sun_above_deg: -12.0, at_local: None, then: "tracking_off".into(), cooler_off: true, extra: Map::new() }
+        PlanEnd { when_sun_above_deg: -12.0, at_local: None, then: "tracking_off".into(), cooler_off: true, panel_flats: false, sky_flats: false, flats_frames: None, sky_flats_wait_min: None, power_off: false, extra: Map::new() }
     }
 }
 
@@ -283,13 +363,16 @@ pub struct TargetStart {
     pub rule: String,
     /// `HH:MM`, the box's local time on the plan's night.
     pub at_local: Option<String>,
+    /// For `when_up`: the altitude in degrees to be above (left out: the target's minimum altitude).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub above_deg: Option<f64>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
 
 impl Default for TargetStart {
     fn default() -> Self {
-        TargetStart { rule: "asap".into(), at_local: None, extra: Map::new() }
+        TargetStart { rule: "asap".into(), at_local: None, above_deg: None, extra: Map::new() }
     }
 }
 
@@ -386,6 +469,8 @@ pub struct Form {
     pub start: PlanStart,
     pub end: PlanEnd,
     pub flip: Flip,
+    #[serde(skip_serializing_if = "Rules::is_default")]
+    pub rules: Rules,
     pub targets: Vec<Target>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
@@ -408,6 +493,11 @@ impl Form {
     }
 
     /// What the run does when `t` fails: the target's own `on_error.then`, else the plan's default, else `skip_to_end` (what a run always did).
+    /// One field of the target's `on_error`, over the plan's default.
+    pub fn on_error_field<T>(&self, t: &Target, f: impl Fn(&OnError) -> Option<T>) -> Option<T> {
+        t.on_error.as_ref().and_then(&f).or_else(|| self.defaults.on_error.as_ref().and_then(&f))
+    }
+
     pub fn on_error_of(&self, t: &Target) -> &'static str {
         let then = t.on_error.as_ref().and_then(|o| o.then.as_deref()).or_else(|| self.defaults.on_error.as_ref().and_then(|o| o.then.as_deref()));
         ON_ERROR_THEN.iter().copied().find(|x| Some(*x) == then).unwrap_or("skip_to_end")
@@ -589,6 +679,11 @@ fn check_dither(d: &Option<Dither>, at: &str) -> Res<()> {
 }
 
 fn check_on_error(o: &Option<OnError>, at: &str) -> Res<()> {
+    if let Some(o) = o {
+        if o.attempts.is_some_and(|n| !(1..=5).contains(&n)) || !opt_within(o.retry_delay_s, 0.0, 3600.0) {
+            return Err(PlanError::field(&format!("{at}.on_error")));
+        }
+    }
     if let Some(then) = o.as_ref().and_then(|o| o.then.as_deref()) {
         if !ON_ERROR_THEN.contains(&then) {
             return Err(PlanError::field(&format!("{at}.on_error.then")));
@@ -645,8 +740,21 @@ impl Form {
         if self.end.at_local.as_deref().is_some_and(|t| parse_hhmm(t).is_none()) {
             return Err(PlanError::bad("error.plan.bad_time"));
         }
+        if self.start.at_local.as_deref().is_some_and(|t| parse_hhmm(t).is_none()) {
+            return Err(PlanError::bad("error.plan.bad_time"));
+        }
+        if self.end.flats_frames.is_some_and(|n| !(1..=500).contains(&n)) || !opt_within(self.end.sky_flats_wait_min, 1.0, 180.0) {
+            return Err(PlanError::field("end"));
+        }
         if !within(self.flip.after_min, 0.0, 15.0) || !within(self.flip.settle_s, 0.0, 300.0) {
             return Err(PlanError::field("flip"));
+        }
+        let r = &self.rules;
+        if !opt_within(r.cloud_check_s, 10.0, 900.0) || !opt_within(r.recentre_every_min, 5.0, 240.0) || !opt_within(r.recentre_over_arcmin, 0.2, 60.0)
+            || !opt_within(r.af_every_min, 5.0, 600.0) || !opt_within(r.af_on_temp_c, 0.5, 10.0) || !opt_within(r.unguided_after_min, 1.0, 600.0)
+            || r.unguided_then.as_deref().is_some_and(|t| !UNGUIDED_THEN.contains(&t))
+        {
+            return Err(PlanError::field("rules"));
         }
         if self.targets.len() > MAX_TARGETS {
             return Err(PlanError::big("error.plan.too_many_targets", MAX_TARGETS));
@@ -693,6 +801,9 @@ impl Form {
                 ("at_time", Some(h)) if parse_hhmm(h).is_some() => {}
                 ("at_time", _) => return Err(PlanError::bad("error.plan.bad_time")),
                 _ => return Err(PlanError::field(&format!("{at}.start.rule"))),
+            }
+            if !opt_within(t.start.above_deg, 0.0, 89.0) {
+                return Err(PlanError::field(&format!("{at}.start.above_deg")));
             }
             if t.start.rule != "at_time" {
                 t.start.at_local = None;
@@ -944,17 +1055,17 @@ pub(crate) mod tests {
     fn if_it_fails_is_checked_resolved_and_compiled_only_when_it_is_not_the_default() {
         let mut f = sample_form(2);
         assert_eq!(f.on_error_of(&f.targets[0]), "skip_to_end");
-        f.defaults.on_error = Some(OnError { then: Some("wait".into()), extra: Map::new() });
-        f.targets[1].on_error = Some(OnError { then: Some("skip_target".into()), extra: Map::new() });
+        f.defaults.on_error = Some(OnError { then: Some("wait".into()), ..Default::default() });
+        f.targets[1].on_error = Some(OnError { then: Some("skip_target".into()), ..Default::default() });
         assert_eq!((f.on_error_of(&f.targets[0]), f.on_error_of(&f.targets[1])), ("wait", "skip_target"));
         let tree = crate::plancompile::compile(&f, "p", 1);
         let then = |k: usize| tree.targets.get(k).and_then(|n| n.fields.get("on_error")).and_then(|o| o["then"].as_str()).map(str::to_string);
         assert_eq!((then(0), then(1)), (Some("wait".into()), Some("skip_target".into())));
-        f.targets[0].on_error = Some(OnError { then: Some("skip_to_end".into()), extra: Map::new() });
+        f.targets[0].on_error = Some(OnError { then: Some("skip_to_end".into()), ..Default::default() });
         let tree = crate::plancompile::compile(&f, "p", 1);
         assert!(tree.targets[0].fields.get("on_error").is_none());
         let mut bad = sample_form(1);
-        bad.targets[0].on_error = Some(OnError { then: Some("abort".into()), extra: Map::new() });
+        bad.targets[0].on_error = Some(OnError { then: Some("abort".into()), ..Default::default() });
         let e = bad.normalize().unwrap_err();
         assert_eq!((e.key, e.params[0].1.as_str()), ("error.plan.bad_value", "targets[0].on_error.then"));
     }
@@ -964,7 +1075,7 @@ pub(crate) mod tests {
         for n in 1..=targets {
             let mut t = f.new_target(object(n));
             if n == 2 {
-                t.start = TargetStart { rule: "at_time".into(), at_local: Some("23:30".into()), extra: Map::new() };
+                t.start = TargetStart { rule: "at_time".into(), at_local: Some("23:30".into()), above_deg: None, extra: Map::new() };
             }
             f.targets.push(t);
         }
@@ -1058,7 +1169,7 @@ pub(crate) mod tests {
         assert_eq!(f.normalize().unwrap_err().key, "error.plan.bad_time", "at_time needs its time");
         f.targets[1].start.rule = "sometime".into();
         assert_eq!(f.normalize().unwrap_err().key, "error.plan.bad_value");
-        f.targets[1].start = TargetStart { rule: "asap".into(), at_local: Some("23:30".into()), extra: Map::new() };
+        f.targets[1].start = TargetStart { rule: "asap".into(), at_local: Some("23:30".into()), above_deg: None, extra: Map::new() };
         f.normalize().unwrap();
         assert_eq!(f.targets[1].start.at_local, None, "a time on a rule that does not use it is not kept");
     }
@@ -1070,7 +1181,7 @@ pub(crate) mod tests {
         let mut f = sample_form(3);
         assert!(check(&f).is_empty(), "{:?}", check(&f));
         // start times must not go down along the order, and two the same refuse
-        f.targets[2].start = TargetStart { rule: "at_time".into(), at_local: Some("22:00".into()), extra: Map::new() };
+        f.targets[2].start = TargetStart { rule: "at_time".into(), at_local: Some("22:00".into()), above_deg: None, extra: Map::new() };
         let c = check(&f);
         assert_eq!((c.len(), c[0].key.as_str(), c[0].blocking, c[0].target_id.clone()), (1, "plan.check.start_before_previous", true, Some(f.targets[2].id.clone())), "{c:?}");
         assert!(c[0].text.contains("22:00") && c[0].text.contains("23:30"), "{}", c[0].text);
