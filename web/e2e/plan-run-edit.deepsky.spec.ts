@@ -93,6 +93,8 @@ test.beforeEach(async ({ page }) => {
   await clearPlans(page)
   await page.request.put('/api/site', { data: { latitude: 40, longitude: -105 } })
   await page.request.put('/api/box', { data: { mode: 'deepsky' } })
+  // the page above loaded the solar screen and switches by itself some time later: each test loads its own, with its routes already in place
+  await page.goto('about:blank')
 })
 test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: 'ignoreErrors' })
@@ -187,7 +189,10 @@ test('a target card adds a target through the run (Add to plan)', async ({ page 
   await page.goto('/#/plan')
   await page.evaluate((id) => { location.hash = `#sky/${encodeURIComponent(id)}` }, extra)
   await expect(page.getByTestId('plan-add-to-plan')).toBeVisible()
+  // the stubbed box is still writing the plan when the call is recorded: the test ends only after its answer
+  const answered = page.waitForResponse(/\/api\/run\/run-1\/edit$/)
   await page.getByTestId('plan-add-to-plan').click()
+  await answered
   await expect.poll(() => calls.edits.length).toBe(1)
   const v = calls.edits[0].ops[0].value
   expect(v.slice(0, 3).map((x) => x.id)).toEqual(ids)
