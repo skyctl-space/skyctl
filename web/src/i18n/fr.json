@@ -3775,6 +3775,8 @@
   "srv.error.box.setup_step_backward": "la configuration ne fait qu'avancer",
   "srv.error.box.cannot_save": "impossible d'enregistrer les réglages du boîtier",
   "srv.error.goto.bad_coords": "ra_hours doit aller de 0 à 24 et dec_deg de -90 à 90, en J2000",
+  "srv.error.goto.bad_offset": "offset_east_arcmin et offset_north_arcmin doivent aller de -600 à 600",
+  "srv.error.goto.offset_needs_object": "un décalage ne va qu'avec un objet du catalogue ou à vous (object_id)",
   "srv.error.goto.coords_differ": "les coordonnées envoyées diffèrent de celles de l'objet de plus d'une minute d'arc : le serveur utilise les siennes, envoyez l'id seul",
   "srv.error.goto.limit_target_altitude": "la cible est à {value} degrés de hauteur, sous la limite de {from} degrés de la configuration optique {setup}",
   "srv.error.goto.limit_path_altitude": "le pointage passerait à {value} degrés de hauteur, sous la limite de {from} degrés de la configuration optique {setup}",

@@ -518,9 +518,10 @@ pub async fn targets_post(State(st): State<AppState>, Path(id): Path<String>, h:
     match (replace, inp.target_id.as_deref()) {
         (true, Some(tid)) => {
             let Some(t) = form.targets.iter_mut().find(|t| t.id == tid) else { return keyed(StatusCode::NOT_FOUND, "error.plan.no_such_target", &[]) };
-            // its object, name and framing angle change; its blocks, times and settings stay
+            // its object, name and framing (angle and centre offset) change; its blocks, times and settings stay
             t.object = object;
             t.framing.angle_deg = None;
+            (t.framing.offset_east_arcmin, t.framing.offset_north_arcmin) = (None, None);
         }
         (true, None) if !form.targets.is_empty() => return keyed(StatusCode::BAD_REQUEST, "error.plan.no_such_target", &[]),
         _ => {

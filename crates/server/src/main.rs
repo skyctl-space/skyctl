@@ -1,6 +1,7 @@
 //! SkyCtl server: camera + mount + tracking + capture, controlled from a web page.
 
 mod access_cli;
+mod aim;
 mod access_http;
 #[cfg(test)]
 mod access_tests;

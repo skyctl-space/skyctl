@@ -39,7 +39,13 @@ fn target_node(t: &Target, flip_after_min: f64, on_error: &str, rules: &crate::p
         "when_up" => kids.push(node(format!("{}.wait", t.id), "wait_until", json!({ "rule": "when_up", "min_alt_deg": t.start.above_deg.or(t.constraints.min_alt_deg) }))),
         _ => {}
     }
-    kids.push(node(format!("{}.acquire", t.id), if t.centre_on_start { "slew_center" } else { "slew" }, json!({ "object_id": t.object.id })));
+    let mut acquire = json!({ "object_id": t.object.id });
+    for (k, v) in [("offset_east_arcmin", t.framing.offset_east_arcmin), ("offset_north_arcmin", t.framing.offset_north_arcmin)] {
+        if let Some(v) = v.filter(|v| *v != 0.0) {
+            acquire[k] = json!(v);
+        }
+    }
+    kids.push(node(format!("{}.acquire", t.id), if t.centre_on_start { "slew_center" } else { "slew" }, acquire));
     if let Some(a) = t.framing.angle_deg {
         kids.push(node(format!("{}.rotate", t.id), "rotate", json!({ "sky_angle_deg": a })));
     }
@@ -267,6 +273,11 @@ pub(crate) mod tests {
             assert!(d.find(&format!("{}.{suffix}", t0.id)).is_some(), "{suffix}");
         }
         assert_eq!(d.find(&format!("{}.acquire", t0.id)).unwrap().kind, "slew_center");
+        assert!(!d.find(&format!("{}.acquire", t0.id)).unwrap().fields.contains_key("offset_east_arcmin"), "only when set");
+        let mut off = f.clone();
+        off.targets[0].framing.offset_east_arcmin = Some(12.5);
+        let fields = &compile(&off, "Tonight", 4).find(&format!("{}.acquire", off.targets[0].id)).unwrap().fields.clone();
+        assert_eq!((fields["offset_east_arcmin"].as_f64(), fields.get("offset_north_arcmin")), (Some(12.5), None));
         assert_eq!(d.find(&format!("{}.wait", t1.id)).unwrap().fields["at_local"], "23:30");
         assert!(d.find(&format!("{}.wait", t0.id)).is_none(), "asap has no wait");
         assert_eq!(d.find(&t0.id).unwrap().fields["triggers"][0]["kind"], "dither");

@@ -5314,6 +5314,8 @@
   "srv.error.give_a_fraction_or_a_region": "give a fraction or a region (x, y, width, height)",
   "srv.error.give_a_frame_count_and_or": "give a frame count and/or a duration per burst",
   "srv.error.goto.bad_coords": "ra_hours must be 0 to 24 and dec_deg -90 to 90, in J2000",
+  "srv.error.goto.bad_offset": "offset_east_arcmin and offset_north_arcmin must be -600 to 600",
+  "srv.error.goto.offset_needs_object": "an offset goes only with a catalogue object or your own object (object_id)",
   "srv.error.goto.coords_differ": "the coordinates sent differ from the object's own by more than one arcminute: the server uses its own, send the id alone",
   "srv.error.goto.limit_path_altitude": "the slew would pass at altitude {value} degrees, below the {from} degree limit of the optical setup {setup}",
   "srv.error.goto.limit_path_hour_angle": "the slew would pass at hour angle {value} h, outside the {from} to {to} h that the optical setup {setup} allows",

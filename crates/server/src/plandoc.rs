@@ -399,10 +399,22 @@ impl Default for TargetEnd {
 #[serde(default)]
 pub struct Framing {
     pub angle_deg: Option<f64>,
+    /// The frame's centre east of the object (toward increasing right ascension), arcminutes on the sky, -600 to 600. Left out or zero: on the object.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub offset_east_arcmin: Option<f64>,
+    /// The frame's centre north of the object, arcminutes, -600 to 600. Left out or zero: on the object.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub offset_north_arcmin: Option<f64>,
     /// Later (tiles); kept as it is.
     pub mosaic: Option<Value>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
+}
+
+impl Framing {
+    pub fn offset(&self) -> crate::aim::Offset {
+        crate::aim::Offset::new(self.offset_east_arcmin, self.offset_north_arcmin)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -815,9 +827,12 @@ impl Form {
                 return Err(PlanError::field(&format!("{at}.end")));
             }
             check_constraints(&t.constraints, &at)?;
-            if !opt_within(t.framing.angle_deg, -360.0, 360.0) {
+            if !opt_within(t.framing.angle_deg, -360.0, 360.0) || !t.framing.offset().is_valid() {
                 return Err(PlanError::field(&format!("{at}.framing")));
             }
+            // zero says nothing: one way to write "on the object"
+            t.framing.offset_east_arcmin = t.framing.offset_east_arcmin.filter(|v| *v != 0.0);
+            t.framing.offset_north_arcmin = t.framing.offset_north_arcmin.filter(|v| *v != 0.0);
             check_autofocus(&t.autofocus, &at)?;
             check_dither(&t.dither, &at)?;
             check_on_error(&t.on_error, &at)?;
@@ -1107,6 +1122,22 @@ pub(crate) mod tests {
         assert_eq!(f.normalize().unwrap_err().key, "error.plan.duplicate_id");
         f.targets[1].id = "no good".into();
         assert_eq!(f.normalize().unwrap_err().key, "error.plan.bad_id");
+    }
+
+    #[test]
+    fn a_centre_offset_is_bounded_and_zero_is_left_out() {
+        let mut f = sample_form(1);
+        f.targets[0].framing = Framing { offset_east_arcmin: Some(-600.0), offset_north_arcmin: Some(0.0), ..Framing::default() };
+        f.normalize().unwrap();
+        let v = serde_json::to_value(&f.targets[0].framing).unwrap();
+        assert_eq!((v["offset_east_arcmin"].as_f64(), v.get("offset_north_arcmin")), (Some(-600.0), None), "{v}");
+        let back: Framing = serde_json::from_value(v).unwrap();
+        assert!(back == f.targets[0].framing && back.extra.is_empty());
+        for bad in [600.5, -601.0, f64::NAN, f64::INFINITY] {
+            f.targets[0].framing = Framing { offset_north_arcmin: Some(bad), ..Framing::default() };
+            let e = f.normalize().unwrap_err();
+            assert_eq!((e.key, e.params[0].1.as_str()), ("error.plan.bad_value", "targets[0].framing"), "{bad}");
+        }
     }
 
     #[test]

@@ -18,7 +18,9 @@ pub struct RunRules {
     pub guide: bool,
     /// Degrees; the target's position is `target`.
     pub moon_min_sep_deg: Option<f64>,
-    /// Right ascension (hours) and declination (degrees) of the target.
+    /// The frame's centre from the object: every Go to of the run uses it (`night::PlanRequest::aim`).
+    pub offset: crate::aim::Offset,
+    /// Right ascension (hours) and declination (degrees) of the frame's centre (the object plus `offset`).
     pub target: Option<(f64, f64)>,
     pub unguided_after_s: Option<f64>,
     pub cloud_hold: bool,
@@ -329,7 +331,7 @@ pub fn centred(night: &Night) {
 /// (the Sun guard and the limits hold). A solve that fails changes nothing. Returns whether the mount was sent.
 pub async fn drift_check(st: &AppState, night: &Night, req: &PlanRequest, exposure_s: f64) -> bool {
     centred(night);
-    let (Some((_, over)), Some((ra, dec)), Some(id)) = (req.run.recentre, req.run.target, req.object_id.as_deref()) else { return false };
+    let (Some((_, over)), Some((ra, dec)), Some(aim)) = (req.run.recentre, req.run.target, req.aim()) else { return false };
     let status = st.engine.status_now();
     if !status.solver.ready || !status.mount.as_ref().is_some_and(|m| m.tracking && m.slewing != Some(true)) {
         crate::nightrun::note(night, "drift_check_skipped", json!({"why": if status.solver.ready { "mount" } else { "solver" }}));
@@ -350,7 +352,7 @@ pub async fn drift_check(st: &AppState, night: &Night, req: &PlanRequest, exposu
     let m = say("run.recentring_drift", &[("arcmin", format!("{arcmin:.1}"))]);
     night.set(|p| (p.message, p.message_key, p.message_params) = m);
     let mid = crate::nightrun::motion_intent(night, "goto");
-    let r = crate::recentre::run_within(st, id, req.allow_unsynced_clock, exposure, over).await;
+    let r = crate::recentre::run_within(st, &aim, req.allow_unsynced_clock, exposure, over).await;
     crate::nightrun::motion_done(night, mid, "goto", if r.is_ok() { "done" } else { "failed" });
     crate::nightrun::note(night, "recentred", json!({"ok": r.is_ok(), "why": r.err()}));
     true

@@ -8,6 +8,7 @@
 //! server's own Go to (`gotoapi::goto`, so the Sun guard, the ticket and the limits of ADR 0070 hold for every round: the loop never carries a
 //! near-Sun override), `Expose`, `PlateSolve` and `SolveSync`. Nothing here talks to a device.
 
+use crate::aim::{Aim, Offset};
 use crate::api::{error_body, AppState};
 use crate::engine::Command;
 use crate::gotoapi::GotoBody;
@@ -38,6 +39,10 @@ const SOLVE_LIMIT: Duration = Duration::from_secs(150);
 pub struct RecentreRequest {
     /// `dso:`, `star:`, `user:` of the catalogue or the person's store (the server finds the position, ADR 0070 R1). A body is refused: it moves.
     pub object_id: String,
+    /// Centre this many arcminutes east of the object (toward increasing right ascension), -600 to 600.
+    pub offset_east_arcmin: Option<f64>,
+    /// And this many north of it, -600 to 600.
+    pub offset_north_arcmin: Option<f64>,
     /// Moving the mount needs it, as a Go to does.
     #[serde(default)]
     pub confirm: bool,
@@ -49,6 +54,12 @@ pub struct RecentreRequest {
     pub exposure_s: Option<f64>,
     #[serde(default)]
     pub allow_unsynced_clock: bool,
+}
+
+impl RecentreRequest {
+    fn aim(&self) -> Aim {
+        Aim::new(&self.object_id, Offset::new(self.offset_east_arcmin, self.offset_north_arcmin))
+    }
 }
 
 /// What the page reads (`status.recentre`).
@@ -134,8 +145,8 @@ pub async fn run_loop<O: Ops>(ops: &O, tolerance: f64, max_rounds: u32) {
 
 /// The server's own Go to an object by id, and the wait until the mount is there (the Sun guard and the limits of ADR 0070 hold; a refusal is the error).
 /// `stop` is asked while waiting. On a stop or a timeout the caller stops the mount.
-pub(crate) async fn goto_and_wait(st: &AppState, object_id: &str, allow_unsynced_clock: bool, stop: &(dyn Fn() -> bool + Sync)) -> Result<(), String> {
-    let body = GotoBody { object_id: Some(object_id.to_string()), confirm: true, allow_unsynced_clock, ..Default::default() };
+pub(crate) async fn goto_and_wait(st: &AppState, aim: &Aim, allow_unsynced_clock: bool, stop: &(dyn Fn() -> bool + Sync)) -> Result<(), String> {
+    let body = GotoBody { object_id: Some(aim.object_id.clone()), offset_east_arcmin: Some(aim.offset.east_arcmin), offset_north_arcmin: Some(aim.offset.north_arcmin), confirm: true, allow_unsynced_clock, ..Default::default() };
     let r = crate::gotoapi::goto(State(st.clone()), Some(Json(body))).await;
     if r.status() != StatusCode::OK {
         let bytes = axum::body::to_bytes(r.into_body(), 1 << 20).await.unwrap_or_default();
@@ -162,12 +173,12 @@ pub(crate) fn goto_timed_out(e: &str) -> bool {
 
 /// The loop for the night's own use (after a meridian flip): the same as `POST /api/night/recentre`, run to its end here. `Ok` when centred; the reason
 /// when it was not (the picture could not be taken, the solve failed, the offset stayed over the tolerance).
-pub(crate) async fn run_for(st: &AppState, object_id: &str, allow_unsynced_clock: bool, exposure_s: f64) -> Result<(), String> {
-    run_within(st, object_id, allow_unsynced_clock, exposure_s, DEFAULT_TOLERANCE_ARCMIN).await
+pub(crate) async fn run_for(st: &AppState, aim: &Aim, allow_unsynced_clock: bool, exposure_s: f64) -> Result<(), String> {
+    run_within(st, aim, allow_unsynced_clock, exposure_s, DEFAULT_TOLERANCE_ARCMIN).await
 }
 
 /// `run_for` with its own tolerance (the drift check of a plan run).
-pub(crate) async fn run_within(st: &AppState, object_id: &str, allow_unsynced_clock: bool, exposure_s: f64, tolerance: f64) -> Result<(), String> {
+pub(crate) async fn run_within(st: &AppState, aim: &Aim, allow_unsynced_clock: bool, exposure_s: f64, tolerance: f64) -> Result<(), String> {
     let night = st.opts.night.clone();
     {
         let mut g = night.recentre.lock().unwrap_or_else(|e| e.into_inner());
@@ -179,9 +190,9 @@ pub(crate) async fn run_within(st: &AppState, object_id: &str, allow_unsynced_cl
         }
         let (message, message_key, message_params) = say("night.recentre_starting", &[]);
         night.recentre_stop.store(false, Ordering::Relaxed);
-        *g = Some(RecentreStatus { phase: "running", stage: "goto", message, message_key, message_params, object_id: object_id.to_string(), round: 0, max_rounds: DEFAULT_ROUNDS, tolerance_arcmin: tolerance, offsets_arcmin: vec![], started_unix: unix_now(), ended_unix: None });
+        *g = Some(RecentreStatus { phase: "running", stage: "goto", message, message_key, message_params, object_id: aim.object_id.clone(), round: 0, max_rounds: DEFAULT_ROUNDS, tolerance_arcmin: tolerance, offsets_arcmin: vec![], started_unix: unix_now(), ended_unix: None });
     }
-    let real = Real { st: st.clone(), seconds: Some(exposure_s), req: RecentreRequest { object_id: object_id.to_string(), confirm: true, tolerance_arcmin: None, max_rounds: None, exposure_s: Some(exposure_s), allow_unsynced_clock } };
+    let real = Real { st: st.clone(), seconds: Some(exposure_s), req: RecentreRequest { object_id: aim.object_id.clone(), offset_east_arcmin: Some(aim.offset.east_arcmin), offset_north_arcmin: Some(aim.offset.north_arcmin), confirm: true, tolerance_arcmin: None, max_rounds: None, exposure_s: Some(exposure_s), allow_unsynced_clock } };
     run_loop(&real, tolerance, DEFAULT_ROUNDS).await;
     let s = night.recentre.lock().unwrap_or_else(|e| e.into_inner()).clone();
     match s {
@@ -194,7 +205,7 @@ pub(crate) async fn run_within(st: &AppState, object_id: &str, allow_unsynced_cl
 /// One picture and a plate solve where the mount says it points, nothing moved and nothing synced: the offset in arcminutes between the solve and the
 /// mount's own position (the proof of `unattended.rs`: a mount whose position the solve contradicts is never moved by itself).
 pub(crate) async fn prove_position(st: &AppState, exposure_s: f64) -> Result<f64, String> {
-    let real = Real { st: st.clone(), req: RecentreRequest { object_id: String::new(), confirm: false, tolerance_arcmin: None, max_rounds: None, exposure_s: Some(exposure_s), allow_unsynced_clock: false }, seconds: Some(exposure_s) };
+    let real = Real { st: st.clone(), req: RecentreRequest { object_id: String::new(), offset_east_arcmin: None, offset_north_arcmin: None, confirm: false, tolerance_arcmin: None, max_rounds: None, exposure_s: Some(exposure_s), allow_unsynced_clock: false }, seconds: Some(exposure_s) };
     real.look().await
 }
 
@@ -227,7 +238,7 @@ impl Real {
 
 impl Ops for Real {
     async fn goto(&self) -> Result<(), String> {
-        goto_and_wait(&self.st, &self.req.object_id, self.req.allow_unsynced_clock, &|| self.stopped_flag()).await
+        goto_and_wait(&self.st, &self.req.aim(), self.req.allow_unsynced_clock, &|| self.stopped_flag()).await
             .inspect_err(|_| self.later(Command::MountStop))
     }
 
@@ -294,6 +305,9 @@ pub async fn start(State(st): State<AppState>, Json(req): Json<RecentreRequest>)
     }
     if req.object_id.starts_with("body:") || !req.object_id.contains(':') {
         return refuse(StatusCode::BAD_REQUEST, crate::msg::keyed("error.night.recentre_object", &[]));
+    }
+    if !req.aim().offset.is_valid() {
+        return refuse(StatusCode::BAD_REQUEST, crate::msg::keyed("error.goto.bad_offset", &[]));
     }
     let tolerance = req.tolerance_arcmin.unwrap_or(DEFAULT_TOLERANCE_ARCMIN);
     let rounds = req.max_rounds.unwrap_or(DEFAULT_ROUNDS);

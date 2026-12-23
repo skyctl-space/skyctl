@@ -3767,6 +3767,8 @@
   "srv.error.box.setup_step_backward": "la configuración solo avanza",
   "srv.error.box.cannot_save": "no se pueden guardar los ajustes del equipo",
   "srv.error.goto.bad_coords": "ra_hours debe estar entre 0 y 24 y dec_deg entre -90 y 90, en J2000",
+  "srv.error.goto.bad_offset": "offset_east_arcmin y offset_north_arcmin deben estar entre -600 y 600",
+  "srv.error.goto.offset_needs_object": "un desplazamiento solo va con un objeto del catálogo o propio (object_id)",
   "srv.error.goto.coords_differ": "las coordenadas enviadas difieren de las del objeto en más de un minuto de arco: el servidor usa las suyas, envía solo el id",
   "srv.error.goto.limit_target_altitude": "el objetivo está a {value} grados de altura, bajo el límite de {from} grados de la configuración óptica {setup}",
   "srv.error.goto.limit_path_altitude": "el movimiento pasaría a {value} grados de altura, bajo el límite de {from} grados de la configuración óptica {setup}",
