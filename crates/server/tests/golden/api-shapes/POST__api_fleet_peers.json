@@ -1,0 +1,9 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/fleet/peers with a body of keys []",
+  "route": "POST /api/fleet/peers",
+  "shape": {
+    "error": "string"
+  },
+  "status": 404
+}

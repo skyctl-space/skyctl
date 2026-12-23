@@ -1,0 +1,9 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/glance",
+  "route": "GET /api/glance",
+  "shape": {
+    "error": "string"
+  },
+  "status": 404
+}
