@@ -1592,6 +1592,17 @@
               "null"
             ]
           },
+          "no_stars": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunNoStars"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last frames show no stars (`runsignals::no_stars`): said, never acted on; clears when the stars return."
+          },
           "paused_until": {
             "anyOf": [
               {
@@ -4847,6 +4858,44 @@
           "offset_deg",
           "sky_pa_deg",
           "stuck"
+        ],
+        "type": "object"
+      },
+      "RunNoStars": {
+        "description": "The last frames of one step (one target in one filter) show (almost) no stars: a cloud, dew, a lost target, a cap left on. The run goes on; the person decides.",
+        "properties": {
+          "earlier_stars": {
+            "description": "What the earlier frames of the target showed (the median of their ten richest), the yardstick: never a fixed number.",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "frames": {
+            "description": "Frames in a row that show fewer than a quarter of the stars the target's earlier frames showed (or none).",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "message": {
+            "description": "The English sentence, its key and parameters (`night.no_stars_run`, ADR 0053): the page says it in its language.",
+            "type": "string"
+          },
+          "message_key": {
+            "type": "string"
+          },
+          "message_params": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "earlier_stars",
+          "frames",
+          "message",
+          "message_key",
+          "message_params"
         ],
         "type": "object"
       },

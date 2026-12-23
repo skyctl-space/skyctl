@@ -103,6 +103,11 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
   const flipMeaningful = status.auto_flip?.stage !== 'late' || !!status.mount?.tracking || (!!status.plan_run && !['done', 'ended', 'stopped'].includes(status.plan_run.state))
   if (status.mount && flipMeaningful && status.auto_flip?.message && status.auto_flip.stage !== 'off') out.push({ id: 'flip.plan', sig: status.auto_flip.stage, severity: 'warn', ...(status.auto_flip.stage === 'late' ? { text: tx('messages.flip_late'), detail: status.auto_flip.message } : { text: status.auto_flip.message }) }) // the stage, not the text: the text counts seconds and minutes, and a dismissal must hold
 
+  // the last frames of a run show no stars (cloud, dew, a cap on): said once, never acted on; it goes by itself when the stars are back
+  if (status.plan_run?.no_stars && !['done', 'ended', 'stopped', 'failed'].includes(status.plan_run.state)) {
+    const ns = status.plan_run.no_stars
+    out.push({ id: 'planrun.no_stars', sig: 'no_stars', severity: 'warn', text: tx('messages.no_stars_short', { frames: ns.frames }), detail: tr(ns.message_key, ns.message_params, ns.message) })
+  }
   // a run from a plan goes: said on every screen while it does (the headline is the box's own text, in its key)
   const pr = status.plan_run
   if (pr && !['done', 'ended', 'stopped'].includes(pr.state)) {

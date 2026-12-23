@@ -649,6 +649,7 @@
   "night.focus_flat": "The curve of the stars' size does not bend: check the exposure (too faint or too bright) and the sky. The focuser was put back where it started",
   "night.focus_too_few": "Too few positions were measured to find a minimum",
   "night.focus_no_file": "The picture could not be read back",
+  "night.no_stars_run": "The last {frames} frames show almost no stars (the earlier ones showed about {earlier}). Cloud, dew, a cap left on or a lost target can do this. The run goes on and nothing was moved: look at the sky and the frame, then Pause or carry on.",
   "night.focus_no_stars": "No stars were found in the picture: expose longer, check the cover and the sky, or the stars are too far out of focus",
   "helper.error.busy_recording": "A recording or a calibration is running: the measurement waits until it ends.",
   "helper.error.control": "The camera did not take the setting: {why}",
