@@ -108,7 +108,7 @@ export function Workspace({ place, ctx, layout }: { place: PlaceId; ctx: Ctx; la
               {s.panels.map((x) => <button key={x.spec.id} type="button" role="tab" aria-selected={x === p} onClick={() => layout.tab(place, s.id, x.spec.id)}>{t(x.spec.title)}</button>)}
             </div>
           ) : (
-            <><h2>{title}</h2>{p.spec.header && !p.collapsed ? <div className="pf-head-tools">{p.spec.header(c)}</div> : <SummaryBadge spec={p.spec} ctx={c} />}</>
+            <><h2>{p.spec.heading?.(c) ?? title}</h2>{p.spec.header && !p.collapsed ? <div className="pf-head-tools">{p.spec.header(c)}</div> : <SummaryBadge spec={p.spec} ctx={c} />}</>
           )}
           {p.region !== 'float' && p.foldable && (
             <button type="button" className="pf-collapse" aria-expanded={!p.collapsed} data-testid={`pc-${p.spec.id}`}

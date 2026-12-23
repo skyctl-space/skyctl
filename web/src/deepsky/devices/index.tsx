@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { DarksFlatsBody } from '../../components/DarksFlats'
 import { calibrationLine } from '../../components/CalibrationModal'
-import { CoolerPanel } from '../../components/CoolerPanel'
+import { CoolerCard } from './CameraInspector'
 import { FlatCoverBody } from '../../components/FlatCoverCard'
 import { OpticalSetupPicker, OpticalSetupsModal } from '../../components/OpticalSetups'
 import { t } from '../../i18n'
@@ -16,7 +16,7 @@ const connects: ActionSpec[] = list.flatMap((k) => [
 ])
 
 export const devices: Partial<PanelSpec> = {
-  data: { status: ['camera.*', 'guide_camera.*', 'mount.*', 'focuser.*', 'filter_wheel.*', 'rotator.*', 'flat_cover.*'] },
+  data: { status: ['camera.*', 'guide_camera.*', 'guide.*', 'mount.*', 'focuser.*', 'filter_wheel.*', 'rotator.*', 'flat_cover.*', 'optics.*', 'darks.*', 'flats.*', 'star_focus', 'solver.*', 'polar', 'capture.state'] },
   actions: [...connects,
     { id: 'open_guide_camera', route: 'POST /api/guide-camera/connect', tag: 'session', confirm: 'none' },
     { id: 'close_guide_camera', route: 'POST /api/guide-camera/disconnect', tag: 'session', confirm: 'none' },
@@ -35,7 +35,7 @@ export const cameraExtras: Partial<PanelSpec> = {
     const k = c.status?.camera?.cooler
     if (!c.status?.camera) return <p className="hint-text" data-why="">{t('deepsky.camera_extras_no_camera')}</p>
     if (!k?.available) return <p className="hint-text" data-why="">{t('deepsky.camera_extras_none')}</p>
-    return <div data-testid="ds-cooler"><CoolerPanel cooler={k} /></div>
+    return <CoolerCard key={c.status.camera.id} cooler={k} temp={c.status.camera.temperature_c} />
   },
 }
 

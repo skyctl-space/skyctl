@@ -1,5 +1,6 @@
 import { expect, Page, test } from '@playwright/test'
 import { resetSimulators, stopCapture } from './reset'
+import { listView } from './equipment-list'
 
 // The Calibration library panel of the deep-sky Equipment workspace: the solar screen's Darks and flats sheet in place, on the simulators.
 const status = async (page: Page) => (await page.request.get('/api/status')).json()
@@ -21,6 +22,7 @@ async function freeGain(page: Page, avoid: number[] = []): Promise<number> {
 let gain0 = 0
 test.beforeEach(async ({ page }, info) => {
   test.skip(info.project.name.includes('phone'), 'a phone does not show this panel')
+  await listView(page)
   await page.goto('/')
   await resetSimulators(page)
   gain0 = await control(page, 'gain')

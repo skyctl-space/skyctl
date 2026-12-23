@@ -1,7 +1,7 @@
 import { Fragment, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { Status } from '../../api'
 import { FilterWheelPanel } from '../../components/FilterWheelPanel'
-import { Disclosure, ErrorLine, ToneIcon, useAction, type Tone } from '../../components/ui'
+import { Disclosure, ErrorLine, Switch, ToneIcon, useAction, type Tone } from '../../components/ui'
 import { ChoiceControl } from '../../components/ChoiceControl'
 import { Slider } from '../../components/CameraTab'
 import { api } from '../../api'
@@ -19,12 +19,18 @@ import { Device, KINDS, type Kind } from './Device'
 import { GuideCameraDevice } from './GuideCamera'
 import { calibration, cameraExtras, cover, optics } from './index'
 import { liveView } from '../real'
+import { BeforeNight } from './BeforeNight'
+import { useBox } from './box'
+import { DarksMatch } from './CameraInspector'
+import { deviceCount, drawingName, Rig } from './Rig'
+import { useRigSpec } from './rigSpec'
+import { deviceState } from './state'
 
 /**
- * Equipment is one list and one Inspector (cohesion design K7, `08-equipment.html`): the list names what is there, each row with one line and its state; the Inspector shows
- * the chosen row with the controls the panels had before (the same components, the same routes). Tasks are rows too. Nothing here sends a command by itself.
+ * Equipment is the rig drawn with a callout per device and the evening's tasks under it (approved visual design, `03-equipment.html`), or, by the Picture / List
+ * switch, one list (cohesion K7: screen readers, a tablet held upright). Either way ONE Inspector shows the chosen device. Nothing here sends a command by itself.
  */
-export type RowId = 'optics' | 'camera' | 'guide_camera' | 'mount' | 'focuser' | 'filter_wheel' | 'rotator' | 'flat_cover' | 'polar' | 'autofocus' | 'calibration'
+export type RowId = 'optics' | 'camera' | 'guide_camera' | 'mount' | 'focuser' | 'filter_wheel' | 'rotator' | 'flat_cover' | 'box' | 'polar' | 'autofocus' | 'calibration'
 interface RowDef { id: RowId; group: 'optics' | 'devices' | 'tasks'; title: string; line: (s: Status | null) => string | null; connected?: (s: Status) => boolean; state?: (s: Status) => TaskState }
 /** A task row's state: a tone (shape and word, never colour alone), a key and its parameters. Read from fields the status already has; nothing is remembered here. */
 export interface TaskState { tone: Tone; key: string; params?: Record<string, string | number> }
@@ -66,6 +72,7 @@ const ROWS: RowDef[] = [
   kindRow(KINDS.filter_wheel, (s) => (s?.filter_wheel ? s.filter_wheel.filters.join(' ') : null)),
   kindRow(KINDS.rotator, (s) => (s?.rotator ? msg(rotator, s) : null)),
   kindRow(KINDS.flat_cover, () => null),
+  { id: 'box', group: 'devices', title: 'deepsky.rig.box', line: () => null, connected: () => true },
   { id: 'polar', group: 'tasks', title: 'deepsky.p_polar', line: (s) => msg(polar, s), state: polarState },
   { id: 'autofocus', group: 'tasks', title: 'deepsky.equipment.autofocus', line: (s) => msg(focus, s), state: autofocusState },
   { id: 'calibration', group: 'tasks', title: 'deepsky.equipment.darks_flats', line: (s) => msg(calibration, s), state: calibrationState },
@@ -82,6 +89,14 @@ const taskListeners = new Set<() => void>()
 const setTaskOpen = (v: boolean) => { if (taskOpen !== v) { taskOpen = v; taskListeners.forEach((f) => f()) } }
 const useTaskOpen = () => useSyncExternalStore((f) => { taskListeners.add(f); return () => { taskListeners.delete(f) } }, () => taskOpen)
 const DEFAULT: RowId = 'camera'
+
+type View = 'picture' | 'list'
+const VIEW_KEY = 'skyctl.equipment.view'
+let view: View | null = (() => { try { const v = localStorage.getItem(VIEW_KEY); return v === 'picture' || v === 'list' ? v : null } catch { return null } })()
+const viewListeners = new Set<() => void>()
+const setView = (v: View) => { view = v; try { localStorage.setItem(VIEW_KEY, v) } catch { /* kept for this page */ } viewListeners.forEach((f) => f()) }
+/** The person's choice, else the picture; a tablet held upright starts with the list. */
+const useView = (c: PanelCtx): View => useSyncExternalStore((f) => { viewListeners.add(f); return () => { viewListeners.delete(f) } }, () => view) ?? (c.size === 'tablet' && c.orientation === 'portrait' ? 'list' : 'picture')
 
 const useRow = (): [RowId, (id: RowId) => void] => {
   const [sel] = useSelection('equipment')
@@ -107,7 +122,7 @@ function PhoneList({ c }: { c: PanelCtx }) {
 function Row({ r, c, on, pick }: { r: RowDef; c: PanelCtx; on: boolean; pick: () => void }) {
   const s = c.status
   const line = r.line(s)
-  const name = r.group === 'devices' ? (s && r.id !== 'guide_camera' ? KINDS[r.id as Kind['id']].name(s) : s?.guide_camera?.name ?? null) : null
+  const name = r.group === 'devices' && r.id !== 'box' ? (s && r.id !== 'guide_camera' ? KINDS[r.id as Kind['id']].name(s) : s?.guide_camera?.name ?? null) : null
   const up = !!s && !!r.connected?.(s)
   const st = s ? r.state?.(s) : undefined
   return (
@@ -131,6 +146,7 @@ export function EquipmentList({ c }: { c: PanelCtx }) {
   const upright = c.size === 'tablet' && c.orientation === 'portrait'
   const [sheet, setSheet] = useState(false)
   const task = useTaskOpen() && TASK_ROWS.includes(sel)
+  const shown = useView(c)
   if (!c.status) return null
   if (c.phone) return <PhoneList c={c} />
   if (task && !upright) return <div className="eq-live" data-testid="eq-live">{liveView.render!(c)}</div>
@@ -140,6 +156,15 @@ export function EquipmentList({ c }: { c: PanelCtx }) {
       <EquipmentInspector c={c} />
     </div>
   )
+  if (shown === 'picture') {
+    const choose = (id: RowId) => { pick(id); setSheet(true) }
+    return (
+      <div className="rig-view" data-testid="eq-picture">
+        <div className="rig-card"><Rig c={c} selected={sel} pick={choose} /></div>
+        <BeforeNight status={c.status} open={choose} />
+      </div>
+    )
+  }
   return (
     <div className="eq-list" data-testid="eq-list">
       {GROUPS.map((g) => (
@@ -159,14 +184,18 @@ export function EquipmentList({ c }: { c: PanelCtx }) {
  */
 function CameraAdvanced({ s }: { s: Status }) {
   const cam = s.camera
+  const { err, run } = useAction()
   if (!cam) return null
   const ctl = cam.controls.filter((c) => c.id !== 'exposure_us')
-  const hasChoices = (cam.binning_modes?.length ?? 0) > 1 || (cam.choices?.length ?? 0) > 0
-  if (!ctl.length && !hasChoices) return null
   const summary = ctl.map((c) => t('deepsky.equipment.adv_item', { label: controlLabel(c.id, c.label).split(' (')[0], value: String(Math.round(c.value * 100) / 100) })).join(', ')
   return (
     <div data-testid="eq-camera-advanced">
       <Disclosure title={t('deepsky.equipment.advanced')} summary={summary}>
+        <div data-testid="eq-profile"><ProfilePicker status={s} /></div>
+        {cam.cooler?.available && cam.cooler.fan != null && <Switch label={t('coolerpanel.fan')} checked={cam.cooler.fan} onChange={(fan) => { void run(() => api('PUT', '/camera/cooler', { fan })) }} />}
+        {cam.cooler?.available && cam.cooler.heater != null && <Switch label={t('coolerpanel.anti_dew_heater')} checked={cam.cooler.heater} onChange={(heater) => { void run(() => api('PUT', '/camera/cooler', { heater })) }} hint={t('coolerpanel.warms_the_window_so_it')} />}
+        {cam.cooler?.available && <p className="hint-text">{t('coolerpanel.switching_the_cooler_off_is')}</p>}
+        <ErrorLine error={err} />
         {ctl.map((c) => <Slider key={c.id} c={c} run={s.capture.calibration?.kind} />)}
         <ChoiceControl status={s} />
       </Disclosure>
@@ -182,8 +211,8 @@ function DeepSkyProfile({ s }: { s: Status }) {
   const p = profileOf(s)
   const { err, run } = useAction()
   return (
-    <div className="eq-profile" data-testid="eq-profile">
-      <ProfilePicker status={s} />
+    <div className="eq-profile">
+      {!s.camera && <div data-testid="eq-profile"><ProfilePicker status={s} /></div>}
       <GainCheck status={s} />
       {isSun(p) && (
         <p className="hint-text" data-testid="eq-profile-offer" role="note">
@@ -206,11 +235,40 @@ function Focuser({ c }: { c: PanelCtx }) {
   )
 }
 
+/** The camera: picture first (cooler, its history, the darks), the settings behind Advanced, Disconnect last. */
+function Camera({ c }: { c: PanelCtx }) {
+  const s = c.status!
+  const cam = s.camera
+  if (!cam) return <><Device kind={KINDS.camera} status={s} bare /><DeepSkyProfile s={s} />{cameraExtras.render!(c)}</>
+  const px = s.optics?.pixel_size_um
+  return (
+    <>
+      <div className="eq-cam"><b>{cam.name}</b>{cam.width > 0 && <span>{px != null ? t('deepsky.rig.sensor_px', { width: cam.width, height: cam.height, pixel: px }) : t('deepsky.rig.sensor_size', { width: cam.width, height: cam.height })}</span>}</div>
+      {cameraExtras.render!(c)}
+      <DarksMatch status={s} />
+      <DeepSkyProfile s={s} />
+      <CameraAdvanced s={s} />
+      <Device kind={KINDS.camera} status={s} bare noState />
+    </>
+  )
+}
+
+function BoxBody({ c }: { c: PanelCtx }) {
+  const b = useBox(c)
+  return (
+    <div data-testid="eq-box">
+      {b && <><p><b>{b.where}</b></p><p className={b.tight ? 'warn' : 'hint-text'}>{b.line}</p></>}
+      <button type="button" className="quiet" data-testid="eq-storage" onClick={() => openSettings('storage')}>{t('deepsky.equipment.storage_link')}</button>
+    </div>
+  )
+}
+
 function body(id: RowId, c: PanelCtx): ReactNode {
   const s = c.status!
   switch (id) {
     case 'optics': return optics.render!(c)
-    case 'camera': return <><Device kind={KINDS.camera} status={s} bare /><DeepSkyProfile s={s} />{cameraExtras.render!(c)}<CameraAdvanced s={s} /></>
+    case 'camera': return <Camera c={c} />
+    case 'box': return <BoxBody c={c} />
     case 'guide_camera': return <GuideCameraDevice status={s} bare />
     case 'mount': return s.mount ? mount.render!(c) : <Device kind={KINDS.mount} status={s} bare />
     case 'focuser': return <Focuser c={c} />
@@ -231,7 +289,8 @@ function body(id: RowId, c: PanelCtx): ReactNode {
 export function EquipmentInspector({ c }: { c: PanelCtx }) {
   const [sel, pick] = useRow()
   const r = ROWS.find((x) => x.id === sel)!
-  const task = useTaskOpen() && TASK_ROWS.includes(sel) && !c.phone && !(c.size === 'tablet' && c.orientation === 'portrait')
+  const upright = c.size === 'tablet' && c.orientation === 'portrait'
+  const task = useTaskOpen() && TASK_ROWS.includes(sel) && !c.phone && !upright
   if (!c.status) return null
   if (task) return (
     <div className="eq-task" data-testid="eq-task-sheet" data-row={sel} role="region" aria-label={t(r.title)}>
@@ -244,10 +303,42 @@ export function EquipmentInspector({ c }: { c: PanelCtx }) {
   )
   return (
     <div className="eq-inspector" data-testid="eq-inspector" data-row={sel}>
-      <h3>{t(r.title)}</h3>
+      {upright && <h3>{t(r.title)}</h3>}
       {body(sel, c)}
     </div>
   )
+}
+
+/** The Inspector's header: the chosen device's name, and its state as a badge. */
+export function InspectorTitle() {
+  const [sel] = useRow()
+  return <>{t(ROWS.find((x) => x.id === sel)!.title)}</>
+}
+export function InspectorBadge({ c }: { c: PanelCtx }) {
+  const [sel] = useRow()
+  const box = useBox(c)
+  const st = c.status && deviceState(sel, c.status, !!box?.tight)
+  return st ? <span className={`badge eq-ins-badge ${st.tone}`} data-testid="eq-ins-state"><ToneIcon tone={st.tone} size={10} /> {t(st.key)}</span> : null
+}
+
+/** The drawing's header: how many devices, which drawing, and the Picture / List switch. */
+export function EquipmentHeader({ c }: { c: PanelCtx }) {
+  const shown = useView(c)
+  const task = useTaskOpen()
+  if (!c.status || task) return null
+  return (
+    <div className="eq-head">
+      <HeaderFacts status={c.status} />
+      <div className="seg" role="group" aria-label={t('deepsky.rig.view')}>
+        {(['picture', 'list'] as const).map((v) => <button key={v} type="button" className={shown === v ? 'on' : ''} aria-pressed={shown === v} data-testid={`eq-view-${v}`} onClick={() => setView(v)}>{t(v === 'picture' ? 'deepsky.rig.picture' : 'deepsky.rig.list')}</button>)}
+      </div>
+    </div>
+  )
+}
+function HeaderFacts({ status }: { status: Status }) {
+  const rig = useRigSpec(status)
+  const facts = [t('deepsky.rig.devices', { count: deviceCount(status) }), t('deepsky.rig.drawing', { drawing: drawingName(rig) }), rig.oag ? t('deepsky.rig.guiding_oag') : null].filter(Boolean).join(' · ')
+  return <span data-testid="eq-head-facts" title={facts}>{facts}</span>
 }
 
 /** What the Inspector may send is what the panels it shows may send: their actions, listed under the Inspector's own ids. */

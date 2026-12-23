@@ -12,13 +12,12 @@ What the approved deep-sky language ([docs/project/design/deepsky.md](design/dee
 | 9 | Monitor, left over | *Pause guiding*; the Focuser's READY badge and title; space chip naming the SD card | no pause route (*Stop guiding*); title "Focus"; the Live stack keeps its own chips | S |
 | 6 | Run bar content | badge, two-line sentence (now, next), progress bar, Pause, Skip target, menu, Stop motion (`11-run`) | badge, one sentence, Start the night, Stop motion; no progress, no second line | S |
 | 8 | Status bar | run sentence · guiding · Moon · free space · clock · box · version (`01-monitor`) | "No camera open" and the version | S |
-| 11 | Equipment rows | the drawing with callouts, The box, Before the night, Inspector picture first (`visual/03-equipment`, slices E1 to E3); behind Picture / List the rows keep: badge per row (CONNECTED, IN USE, TO DO, 1 MISSING), one detail line, no driver names (`08-equipment`) | "○ Not connected" text instead of a badge; the Inspector's buttons are driver names ("Connect Simulated solar camera [simulator]") and a solar profile picker shows | M |
+| 11 | Equipment rows and Inspectors | List: badge per row (CONNECTED, IN USE, TO DO, 1 MISSING), one detail line, no driver names (`08-equipment`); Inspector picture first for every device (`visual/03`, `04` Focuser, `11` Guide camera) | the drawing, callouts, The box, Before the night and the camera Inspector are built (E2). Left: the List rows' badges are text with a shape; the Connect buttons are driver names; the Focuser Inspector has no big position, nudge row of four or last autofocus curve; the Guide camera Inspector has no guide graph; the tiles' button says *Open*, not *Start*, and is not greyed during a run | M |
 | 12 | One row component | 44 px row: number/icon, name, one detail line, badge or action, menu (`00-language`) | separate row styles per page (`.eq-row`, `.tn-targets`, `.ds-log-row`); four badge classes (`.badge`, `.runbar-badge`, `.eq-badge`, `.run-badge`) | M |
 | 13 | Map rail tabs | underlined tabs Target, Plan, Frame (map M8) | boxed buttons, and a fourth tab (Inspector) | S |
 | 14 | Plan toolbar | plan name, night, "▲ 1 warning" (the Check pop-over), Column (`03-plan`) | "No plan yet ▾", "Dry run", Column; "Add from search" (rule 1: "Add to the night") | S |
 | 16 | Review | what the night made, per target; the folder browser moves to Settings > Storage (`visual/09-review`, slices R1, R2; replaces `10-review`) | a viewer and a folder library (no frames on the simulator) | M |
 | 17 | EAA guest page `#show` | big type, facts, one vs all, QR (EAA E2) | not built | L |
-| 18 | Telescope / optics drawing | the drawing on Equipment with callouts (`visual/03`, `06`, `11` to `16`; [ADR 0091](../adr/0091-a-user-made-telescope-drawing-is-validated-json-per-optical-setup.md); slice E2) | built: the renderer, the four built-ins, the Drawing field and preview of the optical setup form, the Guiding question and the off-axis guider's focal length, *Make a drawing of my telescope*, the server's field, routes and validator | M |
 | 19 | Red night on deep sky | target colours collapse to red with the number; the night strip's gradient becomes the ground (`01-monitor-red`) | depends on 2 and 3 | S |
 
 ## 2. Where the two products drift (questions for the owner)
@@ -48,7 +47,6 @@ New elements of `deep-sky/visual/` that no earlier mockup drew. Slices and the s
 | V3 | Sky and focus card | HFR line over star bars, autofocus marks, cloud, frames left out (`visual/07-monitor`) | Image history line (item 4) | M4, needs D2 | M |
 | V4 | Filmstrip | last frames with quality bars (`visual/07-monitor`) | none | M5, needs D3 | M |
 | V5 | Focus assist as drawn | star profile, focus score, Focuser, Take frames, Tonight (`visual/08-monitor-focus`) | a column under the switch (PR #1053, difference 6) | M6 | M |
-| V7 | The box as a device, Before the night, Matches darks | (`visual/03-equipment`) | Tasks rows; no darks match | E2, needs D4 | in item 11 |
 | V9 | Review goals across nights and Put back | (`visual/09-review`) | none | R2, needs D2, D8 | S |
 
 ## 4. Built without a drawing (for the owner to approve or redraw)

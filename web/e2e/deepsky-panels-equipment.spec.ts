@@ -1,5 +1,6 @@
 import { expect, Page, test } from '@playwright/test'
 import { resetSimulators, stopCapture } from './reset'
+import { listView } from './equipment-list'
 
 // The solar screen's cooler, filter-wheel names, focuser pad and star size in the deep-sky Equipment panels, and the star zoom of Focus assist, on the simulators.
 const status = async (page: Page) => (await page.request.get('/api/status')).json()
@@ -9,6 +10,7 @@ const panel = (page: Page, id: string) => page.locator(`[data-panel="ds.${id}"]`
 
 test.beforeEach(async ({ page }, info) => {
   test.skip(info.project.name.includes('phone'), 'a phone only reads')
+  await listView(page)
   await page.goto('/')
   await resetSimulators(page)
   await post(page, '/focuser/close')
@@ -63,7 +65,6 @@ test('the cooler is the person\'s: the state shows, the switch and the target ca
   const p = await expand(page, 'camera')
   await expect(p.getByTestId('ds-cooler')).toBeVisible()
   expect((await status(page)).camera.cooler.on).toBe(false)
-  await p.getByTestId('ds-cooler').locator('summary').click()
   const req = page.waitForRequest((r) => r.method() === 'PUT' && r.url().endsWith('/api/camera/cooler') && r.postDataJSON().on === true)
   await p.getByRole('switch', { name: 'Cooler' }).click()
   await req
@@ -181,7 +182,9 @@ test('on a tablet held upright a device row opens its Inspector as a sheet, and 
 test('the Inspector has a title of its own, not a key', async ({ page }) => {
   await equipment(page)
   await expect(page.getByText('deepsky.p_device_inspector')).toHaveCount(0)
-  await expect(page.locator('[data-panel="ds.device_inspector"] h2')).toHaveText('Inspector')
+  await expect(page.locator('[data-panel="ds.device_inspector"] h2')).toHaveText('Camera')
+  await page.getByTestId('eq-row-mount').click()
+  await expect(page.locator('[data-panel="ds.device_inspector"] h2')).toHaveText('Mount')
 })
 
 test('a task row opens the task sheet beside the live view, Close gives the list back, and opening it starts nothing', async ({ page }) => {

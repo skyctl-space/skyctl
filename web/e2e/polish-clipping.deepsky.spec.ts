@@ -1,5 +1,6 @@
 import { expect, Page, test } from '@playwright/test'
 import { resetSimulators } from './reset'
+import { listView } from './equipment-list'
 
 // Nothing is clipped on the deep-sky screen (L5, group 2): the rail's words fit in English, French and Spanish, Settings uses the window's height and
 // opens on its first section, the Optics card shows its last row, and the Calibration library's three steps read in the side column. Simulators only.
@@ -7,6 +8,7 @@ const put = (page: Page, path: string, data: unknown) => page.request.put(`/api$
 const post = (page: Page, path: string, data: unknown = {}) => page.request.post(`/api${path}`, { data })
 
 test.beforeEach(async ({ page }) => {
+  await listView(page)
   await page.goto('/')
   await resetSimulators(page)
   await put(page, '/box', { mode: 'deepsky' })

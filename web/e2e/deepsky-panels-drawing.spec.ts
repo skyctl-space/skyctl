@@ -2,6 +2,7 @@ import { expect, Page, test } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
 import { resetSimulators } from './reset'
+import { listView } from './equipment-list'
 
 // The telescope drawing (ADR 0091, slice E1): the Drawing field of the optical setup form in deep sky, the built-ins, a person's own drawing
 // and the red theme. With SKYCTL_DRAWING_SHOTS=<folder> the test also writes the screens at the mockups' size (1180 x 820).
@@ -14,6 +15,7 @@ const redcat = fs.readFileSync(path.resolve('..', 'crates', 'server', 'tests', '
 
 test.beforeEach(async ({ page }, info) => {
   test.skip(info.project.name.includes('phone'), 'a phone only reads')
+  await listView(page)
   await page.goto('/')
   await resetSimulators(page)
   for (const n of NAMES) await del(page, `/optics/setups/${encodeURIComponent(n)}`)
