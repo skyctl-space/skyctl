@@ -2056,6 +2056,13 @@
  },
  {
   "method": "POST",
+  "path": "/api/run/:id/frames/keep",
+  "tag": "session",
+  "summary": "Image history: put a left-out frame back.",
+  "description": "Body `{file, keep?: true}`: `file` as `GET /api/run/:id/frames` gives it. `keep: true` puts a left-out frame back (it is not marked again), `false` leaves it to the judgement again. `active` is the run that is on or waits. Only the run's own list (`kept.json` in the run's folder) is written: the frame's file is not moved, renamed or deleted, and the run's counts do not change. `404` for an unknown run or a file the run did not count. Answers `{run_id, file, put_back}`."
+ },
+ {
+  "method": "POST",
   "path": "/api/run/:id/wait",
   "tag": "session",
   "summary": "Say Wait during the grace of 'Go back to the plan': the box does not go back by itself.",
