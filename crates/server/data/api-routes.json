@@ -303,6 +303,13 @@
  },
  {
   "method": "GET",
+  "path": "/api/camera/cooler/history",
+  "tag": "read",
+  "summary": "Cooler: the history.",
+  "description": "`{on, on_since_unix_ms, samples: [{t, temp_c, power_pct, target_c}]}`, oldest first: one sample a minute since the cooler was switched on, at most the last 8 hours, taken from the status (the camera is not asked for anything). `t` is Unix ms (UTC). After the cooler is switched off or the camera closes the samples are kept and `on` is false once the status says so; another camera, or switching the cooler on again, starts a new history. In memory only; empty after a restart of the server."
+ },
+ {
+  "method": "GET",
   "path": "/api/mount/ports",
   "tag": "read",
   "summary": "The serial devices that could be a mount (stable /dev/serial/by-id/ names when there are any): [{path, label}]",

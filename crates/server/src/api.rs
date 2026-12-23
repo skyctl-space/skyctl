@@ -65,6 +65,8 @@ pub struct Options {
     pub secure: crate::securename::SecureName,
     /// Alerts to the owner's phone when a run needs them (`notify.rs`). The default is in memory and off.
     pub notify: std::sync::Arc<crate::notify::Notify>,
+    /// The cooler's history, filled from the status by a task (`coolerhistory.rs`). The default is empty.
+    pub cooler_history: std::sync::Arc<crate::coolerhistory::CoolerHistory>,
 }
 
 impl std::fmt::Debug for Options {
@@ -75,7 +77,7 @@ impl std::fmt::Debug for Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Options { ws_ping_interval: WS_PING_INTERVAL, ws_missed_pings: WS_MISSED_PINGS, test_routes: false, sky: Default::default(), skyview_dirs: Vec::new(), colour_dirs: Vec::new(), deep_dirs: Vec::new(), night: Default::default(), downloads: Default::default(), wifi: Default::default(), plans: Default::default(), secure: Default::default(), notify: Default::default() }
+        Options { ws_ping_interval: WS_PING_INTERVAL, ws_missed_pings: WS_MISSED_PINGS, test_routes: false, sky: Default::default(), skyview_dirs: Vec::new(), colour_dirs: Vec::new(), deep_dirs: Vec::new(), night: Default::default(), downloads: Default::default(), wifi: Default::default(), plans: Default::default(), secure: Default::default(), notify: Default::default(), cooler_history: Default::default() }
     }
 }
 
@@ -176,6 +178,7 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/camera/close", post(|s| run(s, Command::CloseCamera)))
         .route("/api/camera/control", put(camera_control))
         .route("/api/camera/cooler", put(camera_cooler))
+        .route("/api/camera/cooler/history", get(crate::coolerhistory::get))
         .route("/api/mount/ports", get(mount_ports))
         .route("/api/mount/detect", get(mount_detect))
         .route("/api/mount/scan", get(mount_scan))
