@@ -161,7 +161,7 @@ test('autofocus on stars asks first and ends with No stars on the simulator, whi
   await body.getByRole('button', { name: 'Cancel' }).click()
   expect((await status(page)).star_focus ?? null).toEqual(before)
   await start.click()
-  await body.getByRole('button', { name: 'Autofocus on stars', exact: true }).last().click()
+  await body.getByRole('button', { name: 'Autofocus', exact: true }).last().click()
   await expect(body.getByTestId('ds-focus-result')).toContainText('No stars were found', { timeout: 60_000 })
   expect((await status(page)).star_focus.phase).toBe('failed')
 })
