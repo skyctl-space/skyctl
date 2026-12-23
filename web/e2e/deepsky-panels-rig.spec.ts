@@ -151,3 +151,19 @@ test('red night: the drawing, the callouts and the cooler have no green or blue'
   expect(bad).toEqual([])
   await shot(page, 'red-1180')
 })
+
+test('the drawing follows the optical setup: an SCT with an off-axis guider, a Newtonian', async ({ page }) => {
+  for (const [body, kind, facts, name] of [
+    [{ aperture_mm: 280, focal_length_mm: 1960, drawing_type: 'sct', guiding: 'oag' }, 'sct', 'guiding: off-axis', 'sct-oag'],
+    [{ aperture_mm: 200, focal_length_mm: 760, drawing_type: 'newtonian', guiding: 'guide_scope' }, 'newtonian', 'drawing: Newtonian', 'newtonian'],
+  ] as const) {
+    await put(page, url, { focal_multiplier: 1, activate: false, ...body })
+    await post(page, `${url}/apply`)
+    await page.goto('/')
+    await open(page)
+    await expect(page.getByTestId('eq-rig')).toHaveAttribute('data-drawing', kind)
+    await expect(page.getByTestId('eq-head-facts')).toContainText(facts)
+    await expect.poll(async () => (await overflowing(page)).filter((o) => !o.clippedBy)).toEqual([])
+    await shot(page, `night-${name}`)
+  }
+})

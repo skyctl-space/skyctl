@@ -23,7 +23,7 @@ function useHistory(on: boolean): History | null {
 function Curve({ h }: { h: History }) {
   const W = 340, H = 62
   const pts = h.samples.filter((s) => s.temp_c != null)
-  const since = h.on_since_unix_ms != null ? formatTime(new Date(h.on_since_unix_ms)) : null
+  const since = h.on && h.on_since_unix_ms != null ? formatTime(new Date(h.on_since_unix_ms)) : null
   if (pts.length < 2) return <p className="cool-empty" data-testid="cooler-history">{since ? t('deepsky.rig.history_collecting', { time: since }) : t('deepsky.rig.history_off')}</p>
   const t0 = pts[0].t, t1 = pts[pts.length - 1].t
   const temps = pts.map((s) => s.temp_c!)
@@ -69,7 +69,7 @@ export function CoolerCard({ cooler, temp }: { cooler: Cooler; temp: number | nu
         <div className="cool-ring">
           <svg viewBox="0 0 100 100" aria-hidden="true"><circle className="track" cx="50" cy="50" r="44" pathLength="100" /><circle className="arc" cx="50" cy="50" r="44" pathLength="100" strokeDasharray={`${Math.round(((power ?? 0) / 100) * 75)} 100`} /></svg>
           <div>
-            <b data-testid="cooler-temp">{now != null ? t('deepsky.chip_temp', { temp: now.toFixed(1) }) : t('deepsky.devices.unknown')}</b>
+            <b data-testid="cooler-temp">{now != null ? t('deepsky.chip_temp', { temp: now.toFixed(1) }) : '–'}</b>
             <small>{power != null ? <span data-testid="cooler-power">{t('deepsky.rig.power_pct', { power: Math.round(power) })}</span> : t('deepsky.rig.cooler_off')}</small>
           </div>
         </div>
