@@ -14,6 +14,8 @@ pub const NOT_FOUND: &str = "no optical setup named";
 
 /// The built-in drawings (ADR 0091).
 pub const DRAWING_TYPES: [&str; 4] = ["refractor", "sct", "maksutov", "newtonian"];
+/// How a train is guided; with `oag` the guide camera looks through the telescope, so it guides at the setup's focal length.
+pub const GUIDING_KINDS: [&str; 3] = ["guide_scope", "oag", "none"];
 
 /// The tube of the drawing when the aperture and focal length make it look wrong.
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -57,6 +59,9 @@ pub struct OpticalSetup {
     /// Positions this train must not reach (issue #430): a lowest altitude and an allowed hour angle. A Go to that ends or passes there is refused.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limits: Option<crate::mountlimits::MountLimits>,
+    /// How this train is guided (one of `GUIDING_KINDS`); none means not answered.
+    #[serde(default)]
+    pub guiding: Option<String>,
     /// The built-in drawing of this train (one of `DRAWING_TYPES`); none means the page guesses it from the name and the focal ratio.
     #[serde(default)]
     pub drawing_type: Option<String>,
@@ -139,6 +144,10 @@ impl OpticalSetup {
         self.flat = blank_to_none(self.flat);
         self.dark = blank_to_none(self.dark);
         if let Some(l) = self.limits { self.limits = l.validate()?; }
+        self.guiding = blank_to_none(self.guiding);
+        if self.guiding.as_ref().is_some_and(|g| !GUIDING_KINDS.contains(&g.as_str())) {
+            return Err(format!("unknown guiding (use {})", GUIDING_KINDS.join(", ")));
+        }
         self.drawing_type = blank_to_none(self.drawing_type);
         if self.drawing_type.as_ref().is_some_and(|t| !DRAWING_TYPES.contains(&t.as_str())) {
             return Err(format!("unknown drawing type (use {})", DRAWING_TYPES.join(", ")));
@@ -173,6 +182,7 @@ impl OpticalSetup {
 fn reread_drawing(mut s: OpticalSetup) -> OpticalSetup {
     s.drawing = s.drawing.and_then(|d| crate::drawing::validate(&d.to_string()).ok()).map(|a| a.drawing);
     s.drawing_type = s.drawing_type.filter(|t| DRAWING_TYPES.contains(&t.as_str()));
+    s.guiding = s.guiding.filter(|g| GUIDING_KINDS.contains(&g.as_str()));
     s
 }
 
@@ -256,6 +266,7 @@ impl Setups {
         // updating a setup keeps the focus position it had
         m.insert("focuser_position".into(), json!(kept.as_ref().and_then(|x| x.focuser_position)));
         m.insert("limits".into(), json!(kept.as_ref().and_then(|x| x.limits)));
+        m.insert("guiding".into(), json!(kept.as_ref().and_then(|x| x.guiding.clone())));
         m.insert("drawing_type".into(), json!(kept.as_ref().and_then(|x| x.drawing_type.clone())));
         m.insert("drawing_size".into(), json!(kept.as_ref().and_then(|x| x.drawing_size)));
         m.insert("drawing".into(), json!(kept.as_ref().and_then(|x| x.drawing.clone())));
@@ -263,7 +274,7 @@ impl Setups {
         m.insert("dark_exposure_us".into(), json!(cur.dark_exposure_us));
         m.insert("dark_gain".into(), json!(cur.dark_gain));
         for (k, v) in &obj {
-            if matches!(k.as_str(), "profile" | "focal_length_mm" | "focal_multiplier" | "pixel_size_um" | "binning" | "aperture_mm" | "notes" | "flat" | "dark" | "dark_exposure_us" | "dark_gain" | "focuser_position" | "limits" | "drawing_type" | "drawing_size") {
+            if matches!(k.as_str(), "profile" | "focal_length_mm" | "focal_multiplier" | "pixel_size_um" | "binning" | "aperture_mm" | "notes" | "flat" | "dark" | "dark_exposure_us" | "dark_gain" | "focuser_position" | "limits" | "guiding" | "drawing_type" | "drawing_size") {
                 m.insert(k.clone(), v.clone());
             }
         }
@@ -495,6 +506,23 @@ mod tests {
         assert_eq!((r.list.len(), r.list[0].drawing.clone(), r.list[0].drawing_type.clone()), (1, None, None));
         s.reset_drawing("B").unwrap();
         assert_eq!(s.list[0].drawing, None);
+        std::fs::remove_file(&f).ok();
+    }
+
+    #[test]
+    fn the_guiding_answer_is_kept_and_checked() {
+        let f = tmp("guiding");
+        let mut s = Setups::default();
+        s.save("A", &json!({ "guiding": "oag" }), &cur()).unwrap();
+        // a save that says nothing keeps it, a rename too, and it survives a restart
+        s.save("A", &json!({ "notes": "x" }), &cur()).unwrap();
+        s.save("A", &json!({ "rename_to": "B" }), &cur()).unwrap();
+        assert_eq!(s.list[0].guiding.as_deref(), Some("oag"));
+        s.persist(&f).unwrap();
+        assert_eq!(Setups::load(&f).list, s.list);
+        assert!(s.save("B", &json!({ "guiding": "lens" }), &cur()).is_err());
+        s.save("B", &json!({ "guiding": null }), &cur()).unwrap();
+        assert_eq!(s.list[0].guiding, None);
         std::fs::remove_file(&f).ok();
     }
 

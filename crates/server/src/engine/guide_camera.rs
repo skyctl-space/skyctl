@@ -216,18 +216,26 @@ impl Engine {
         self.guide_cam.open.as_ref().and_then(|o| o.controls.iter().find(|c| c.id == CTRL_EXPOSURE_US)).map_or(2.0, |c| c.value / 1e6)
     }
 
+    /// With an off-axis guider the guide camera looks through the telescope: the active setup's focal length (with its reducer) is the guide
+    /// focal length, whatever was entered for the camera. `Some(None)` is such a setup with no focal length yet.
+    fn oag_focal(&self) -> Option<Option<f64>> {
+        (self.cam.setups.active_setup()?.guiding.as_deref() == Some("oag")).then(|| self.cam.optics.focal_length_mm.map(|f| f * self.cam.optics.focal_multiplier))
+    }
+
     pub(super) fn refresh_guide_status(&mut self) {
         let Some(o) = self.guide_cam.open.as_ref() else { self.out.status.guide_camera = None; self.refresh_star_status(); return };
         let value = |id: &str| o.controls.iter().find(|c| c.id == id).map(|c| c.value);
         let pixel_um = o.settings.pixel_um.or(o.driver_pixel_um);
-        let scale = match (o.settings.focal_mm, pixel_um) {
+        let oag = self.oag_focal();
+        let focal_mm = oag.unwrap_or(o.settings.focal_mm);
+        let scale = match (focal_mm, pixel_um) {
             (Some(f), Some(p)) if f > 0.0 => Some((skyctl_tracking::simguide::arcsec_per_px(f, p) * o.binning.max(1) as f64 * 100.0).round() / 100.0),
             _ => None,
         };
         self.out.status.guide_camera = Some(GuideCameraStatus {
             connected: true, driver: o.driver.clone(), id: o.id.clone(), name: o.name.clone(),
             exposure_s: value(CTRL_EXPOSURE_US).map_or(2.0, |v| v / 1e6), gain: value(CTRL_GAIN), binning: o.binning, binning_modes: o.binning_modes.clone(),
-            focal_mm: o.settings.focal_mm, pixel_um, scale_arcsec_px: scale, width: o.size.map(|s| s.0), height: o.size.map(|s| s.1),
+            focal_mm, focal_from_setup: oag.is_some(), pixel_um, scale_arcsec_px: scale, width: o.size.map(|s| s.0), height: o.size.map(|s| s.1),
             loop_running: true, frames: o.frames, last_frame_unix: o.last_frame_unix, stars: None, stalled_s: self.guide_cam.port.stalled_s(),
         });
         self.refresh_star_status();

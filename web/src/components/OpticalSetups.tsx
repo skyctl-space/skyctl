@@ -4,8 +4,8 @@ import { noun, PROFILES, profileOf, ProfileId } from '../profile'
 import { ErrorLine, ToneIcon, useAction } from './ui'
 import { Modal } from './Modal'
 import { t } from '../i18n'
-import { guessType, isBuiltin } from '../drawing/builtins'
-import { DrawingChoice, DrawingPreview, DrawingTiles, sizeError } from '../drawing/DrawingField'
+import { guessType, isBuiltin, isGuiding } from '../drawing/builtins'
+import { DrawingChoice, DrawingPreview, DrawingTiles, GuidingChoice, sizeError } from '../drawing/DrawingField'
 import type { Spec } from '../drawing/schema'
 import '../drawing/drawing.css'
 
@@ -23,6 +23,8 @@ export interface OpticalSetup {
   dark: string | null
   dark_exposure_us?: number | null
   dark_gain?: number | null
+  /** how this train is guided: `guide_scope`, `oag` or `none` */
+  guiding?: string | null
   drawing_type?: string | null
   drawing_size?: { length_mm: number | null; diameter_mm: number | null } | null
   /** the person's own drawing (ADR 0091), as the server cleaned it */
@@ -197,8 +199,9 @@ function SetupForm({ status, list, editing, onDone, onCancel, dirtyRef, held, wi
     type: own ? 'own' : isBuiltin(editing?.drawing_type) ? editing!.drawing_type as DrawingChoice['type'] : 'refractor',
     chosen: !!own || isBuiltin(editing?.drawing_type),
     length: editing?.drawing_size?.length_mm?.toString() ?? '', diameter: editing?.drawing_size?.diameter_mm?.toString() ?? '', mode: 'picture',
+    guiding: isGuiding(editing?.guiding) ? editing!.guiding as DrawingChoice['guiding'] : isGuiding(own?.guiding?.kind) ? own!.guiding!.kind as DrawingChoice['guiding'] : 'guide_scope',
   }))
-  const mark = JSON.stringify([name, focal, mult, pixel, bin, aperture, profile, notes, useCurrent, drawing.chosen && drawing.type, drawing.length, drawing.diameter])
+  const mark = JSON.stringify([name, focal, mult, pixel, bin, aperture, profile, notes, useCurrent, drawing.chosen && drawing.type, drawing.length, drawing.diameter, drawing.guiding])
   const first = useRef(mark)
   dirtyRef.current = mark !== first.current
   useEffect(() => () => { dirtyRef.current = false }, [dirtyRef])
@@ -257,6 +260,7 @@ function SetupForm({ status, list, editing, onDone, onCancel, dirtyRef, held, wi
       profile: profile || null, focal_length_mm: f, focal_multiplier: m, pixel_size_um: px, binning: bin, aperture_mm: ap, notes: notes.trim() || null,
     }
     if (withDrawing) {
+      body.guiding = drawing.guiding
       body.drawing_type = drawing.chosen && drawing.type !== 'own' ? drawing.type : drawing.type === 'own' ? editing?.drawing_type ?? null : null
       body.drawing_size = drawing.length.trim() || drawing.diameter.trim() ? { length_mm: num(drawing.length), diameter_mm: num(drawing.diameter) } : null
     }
@@ -306,6 +310,7 @@ function SetupForm({ status, list, editing, onDone, onCancel, dirtyRef, held, wi
           {withDrawing && apertureRow}
         </div>
         {!withDrawing && apertureRow}
+        {withDrawing && <GuidingChoice value={choice} onChange={setDrawing} />}
         {withDrawing && <DrawingTiles value={choice} onChange={setDrawing} own={own} guess={guess} aperture={apx} focal={fx} />}
         <Row label={t('opticalsetups.profile_for_this_setup')} hint={t('opticalsetups.using_the_setup_switches_to')}>
           {(id) => (

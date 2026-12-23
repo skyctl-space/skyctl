@@ -14,6 +14,10 @@ The Equipment page draws a rig as a technical side view. There are built-in draw
 
 The answer is **data, not markup**. It is declarative JSON that names parts from fixed lists and gives millimetres. **Our** renderer draws them in **our** line style (one stroke weight, our colours, our red theme). No CSS, SVG, HTML, colour, font, URL or script from the answer is ever used ([ADR 0070](../../../adr/0070-go-to-a-coordinate-the-server-is-the-authority.md): text from elsewhere is only ever text; no `innerHTML`; `clean_text` before storing).
 
+## The setup's Guiding answer
+
+The optical setup's own **Guiding** answer (`guiding`: `guide_scope`, `oag`, `none`) is what the person says about the rig: the page draws it over the drawing's `guiding` and `train` (an off-axis guider goes before the filter wheel; no guide tube). The stored drawing is not changed.
+
 ## The object
 
 | Key | Type and limits | Notes |

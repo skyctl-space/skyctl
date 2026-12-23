@@ -1212,6 +1212,7 @@ impl Engine {
             not_restored.push(json!({ "what": "active setup", "name": setup.name, "reason": e }));
         }
         self.refresh_optics();
+        self.refresh_guide_status();
         self.event("optics_setup_applied", json!({ "name": setup.name, "profile": self.profile.as_str(), "not_restored": not_restored }));
         Ok(json!({ "applied": setup.name, "before": before, "after": summary(&self.out.status), "not_restored": not_restored }))
     }
