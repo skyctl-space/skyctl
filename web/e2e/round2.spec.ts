@@ -48,6 +48,17 @@ test.describe('Hide controls keeps the picture (P0)', () => {
   }
 
   test('while recording the Stop button is there and clear of the picture', async ({ page }) => {
+    // the button says how many frames are done: its widest, always, not whatever this machine reached by now (the two buttons met at "123/400" on a phone)
+    await page.routeWebSocket(/\/api\/ws/, (ws) => {
+      const server = ws.connectToServer()
+      server.onMessage((m) => {
+        try {
+          const s = JSON.parse(String(m))
+          if (s.capture?.total) { s.capture.done = 88888; s.capture.total = 88888 }
+          ws.send(JSON.stringify(s))
+        } catch { ws.send(m) }
+      })
+    })
     await post(page, '/capture/sequence', { frames: 400, format: 'ser' })
     await page.goto('/')
     await page.getByRole('button', { name: 'Hide controls' }).click()
