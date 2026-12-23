@@ -132,7 +132,7 @@ One page with five blocks: **Send diagnostics** (see [Sending us what we need](s
 
 ### Session log
 
-An opt-in log of what the tracker and guider saw, plus small frames. Useful when reporting a problem. It writes into a `logs` folder on the capture drive and stops at 200 MB. Every guide pulse in it says whether frames were being recorded at that moment (`capturing`) and in which burst. Nothing identifying is logged.
+An opt-in log of what the tracker and guider saw, plus small frames. Useful when reporting a problem. It writes into a `logs` folder on the capture drive and stops at 200 MB. Every guide pulse in it says whether frames were being recorded at that moment (`capturing`) and in which burst. Nothing identifying is logged. A log you switched on stays on across a restart or a reboot (a new file each time); switching it off, ejecting the drive, a failed write or the 200 MB limit switch it off for good.
 
 ### Folder names
 

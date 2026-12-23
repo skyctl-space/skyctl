@@ -541,6 +541,7 @@ impl Engine {
             self.hk.slog.stop();
         }
         self.eclipse.trace_by_us = false; // the owner's choice from here on
+        self.remember_session_log(enabled.then_some(frame_every_s));
         Ok(json!({}))
     }
     pub(super) fn cmd_set_startup(&mut self, enabled: bool) -> Reply {
