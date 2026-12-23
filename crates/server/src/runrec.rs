@@ -78,6 +78,20 @@ fn recovered_name(part: &str) -> String {
     }
 }
 
+/// The whole frames of `folder` under their final name that the journal does not know, sorted. Renames and notes nothing.
+fn arrived(data_dir: &Path, folder: &str, known: &BTreeSet<String>) -> Vec<String> {
+    let dir = data_dir.join(folder);
+    let Ok(rd) = std::fs::read_dir(&dir) else { return Vec::new() };
+    let mut out: Vec<String> = rd
+        .filter_map(|e| e.ok())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| is_fits_name(n) && !known.contains(&format!("{folder}/{n}")) && reads_whole(&dir.join(n)))
+        .map(|n| format!("{folder}/{n}"))
+        .collect();
+    out.sort();
+    out
+}
+
 /// Looks at `folder` (relative to `data_dir`) and returns what the journal does not know: `known` are the files already counted, `noted` the files
 /// already logged as not counted (so a second look says nothing new). Renames a whole `.part` (never over a file). Sorted by name.
 pub fn reconcile(data_dir: &Path, folder: &str, known: &BTreeSet<String>, noted: &BTreeSet<String>) -> Vec<Find> {
@@ -416,6 +430,32 @@ impl RunLog {
         self.write_frames(node, filter, &folders, false);
         self.put("node_ended", fields(json!({"node": node, "result": result})), Sync::Now);
         self.snapshot();
+    }
+
+    /// Frames with their final name that are whole are counted while the step is still being taken; `.part` files (being written) are left alone.
+    pub fn frames_arrived(&mut self, node: &str, filter: Option<&str>) {
+        let folders: Vec<String> = self.folders.get(node).map(|s| s.iter().cloned().collect()).unwrap_or_default();
+        let mut wrote = false;
+        for folder in &folders {
+            for rel in arrived(&self.data_dir, folder, &self.state.frame_files) {
+                crash_point!(points::FRAME_BEFORE_LINE);
+                let mut l = json!({"node": node, "filter": filter.unwrap_or(""), "file": rel, "size": size_of(&self.data_dir, &rel)});
+                if let Some(r) = self.guide_rms {
+                    l["guide_rms_arcsec"] = json!(r);
+                }
+                if self.put("frame_accepted", fields(l), Sync::Later) {
+                    crate::thumbs::offer(&self.data_dir, &rel);
+                    wrote = true;
+                }
+            }
+        }
+        if wrote {
+            if let Some(j) = self.journal.as_mut() {
+                let _ = j.sync();
+            }
+            self.snapshot();
+            crash_point!(points::FRAME_AFTER_LINE);
+        }
     }
 
     fn write_frames(&mut self, node: &str, filter: Option<&str>, folders: &[String], adopted: bool) -> (u32, u32) {

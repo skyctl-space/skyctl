@@ -280,13 +280,16 @@ impl Default for Defaults {
 #[serde(default)]
 pub struct Cool {
     pub target_c: Option<f64>,
+    /// The person switched cooling off for this plan. Left out: a cooled camera is cooled at Start (to `target_c`, else the camera's last target).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub off: bool,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
 
 impl Default for Cool {
     fn default() -> Self {
-        Cool { target_c: None, extra: Map::new() }
+        Cool { target_c: None, off: false, extra: Map::new() }
     }
 }
 
@@ -507,6 +510,14 @@ pub struct Form {
     pub targets: Vec<Target>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
+}
+
+impl Target {
+    /// The altitude the target must be above before it is started: its lowest altitude, or a higher "when above" of its start rule.
+    pub fn start_altitude_deg(&self) -> Option<f64> {
+        let above = if self.start.rule == "when_up" { self.start.above_deg } else { None };
+        [self.constraints.min_alt_deg, above].into_iter().flatten().reduce(f64::max)
+    }
 }
 
 impl Form {
@@ -967,6 +978,23 @@ pub fn check_camera_gain(form: &Form, gain: &str, offset: &str) -> Option<CheckI
         .flat_map(|t| t.blocks.iter().filter(|b| b.enabled))
         .any(|b| b.gain.is_none() || b.offset.is_none())
         .then(|| issue(false, None, "plan.check.gain_not_deep_sky", &[("gain", gain.to_string()), ("offset", offset.to_string())]))
+}
+
+/// A block whose exposure the connected camera cannot take: refused (at Check and at Start), never shortened without a word. One issue per target.
+pub fn check_exposure(form: &Form, camera: &crate::status::CameraStatus) -> Vec<CheckIssue> {
+    let Some(c) = camera.controls.iter().find(|c| c.id == skyctl_core::camera::CTRL_EXPOSURE_US) else { return vec![] };
+    let (min, max) = (c.min / 1e6, c.max / 1e6);
+    let secs = |v: f64| format!("{}", (v * 1000.0).round() / 1000.0);
+    form.targets
+        .iter()
+        .enumerate()
+        .filter(|(_, t)| t.enabled)
+        .filter_map(|(i, t)| {
+            let bad = t.blocks.iter().filter(|b| b.enabled).find(|b| b.exposure_s > max * 1.000001 || b.exposure_s < min * 0.999999)?;
+            let (key, limit) = if bad.exposure_s > max { ("plan.check.exposure_too_long", max) } else { ("plan.check.exposure_too_short", min) };
+            Some(issue(true, Some(&t.id), key, &[("target", shown(t, i + 1)), ("exposure", secs(bad.exposure_s)), ("limit", secs(limit))]))
+        })
+        .collect()
 }
 
 pub(crate) fn shown(t: &Target, n: usize) -> String {

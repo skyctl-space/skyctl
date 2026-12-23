@@ -140,6 +140,13 @@ pub fn seen(night: &Night, node: &str, file: &Option<String>) {
 }
 
 /// The guide error to stamp on the frames of the step that is about to end (`None`: not guiding, nothing is stamped).
+/// The frames that are on the drive by now get their lines (while the step goes on).
+pub fn frames_arrived(night: &Night, node: &str, filter: Option<&str>) {
+    if let Some(l) = night.log.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+        l.frames_arrived(node, filter);
+    }
+}
+
 pub fn guide_rms(night: &Night, rms: Option<f64>) {
     if let Some(l) = lock(&night.log).as_mut() { l.set_guide_rms(rms); }
 }

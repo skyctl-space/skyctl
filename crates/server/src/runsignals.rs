@@ -167,6 +167,8 @@ pub struct Inputs<'a> {
     /// The star guider's state, and whether its frames are unguided now.
     pub guide_state: Option<&'a str>,
     pub guide_unguided: bool,
+    /// The run wanted guiding and the guider could not start or stopped by itself.
+    pub guide_down: bool,
     pub engine_stalled_s: Option<f64>,
     pub mount_fault: bool,
     pub camera_stalled_s: Option<u32>,
@@ -200,6 +202,9 @@ pub fn signals(i: &Inputs, unguided_since: &mut Option<f64>) -> Signals {
     };
     // unguided counts only where guiding was wanted: the guider is in a state of its own that says the stars or the camera are gone
     let lost = match i.guide_state {
+        // a calibration or a star pick is guiding starting, not stars lost
+        Some("calibrating" | "selecting") => None,
+        _ if i.guide_down && i.run_state == "imaging" && i.guide_state.map_or(true, |g| g == "idle") => Some("off"),
         Some("lost") => Some("lost"),
         Some("waiting_camera") => Some("waiting_camera"),
         _ if i.guide_unguided && i.guide_state.is_some_and(|g| g != "idle") => Some("lost"),
@@ -241,7 +246,7 @@ mod tests {
     use super::*;
 
     fn quiet() -> Inputs<'static> {
-        Inputs { run_state: "imaging", waiting_for: None, waiting_until_unix: None, recording_paused: false, paused_reason: None, guide_state: Some("guiding"), guide_unguided: false, engine_stalled_s: None, mount_fault: false, camera_stalled_s: None, now_unix: 1000.0, pause_until_unix: None }
+        Inputs { run_state: "imaging", waiting_for: None, waiting_until_unix: None, recording_paused: false, paused_reason: None, guide_state: Some("guiding"), guide_unguided: false, guide_down: false, engine_stalled_s: None, mount_fault: false, camera_stalled_s: None, now_unix: 1000.0, pause_until_unix: None }
     }
 
     #[test]
@@ -286,6 +291,17 @@ mod tests {
         assert!(signals(&i, &mut since).unguided.is_none());
         i.guide_state = Some("waiting_camera");
         assert_eq!(signals(&i, &mut since).unguided.map(|u| u.reason), Some("waiting_camera"));
+    }
+
+    #[test]
+    fn calibrating_is_not_stars_lost_and_a_guider_that_gave_up_is_said() {
+        let mut i = quiet();
+        (i.guide_state, i.guide_unguided) = (Some("calibrating"), true);
+        assert!(signals(&i, &mut None).unguided.is_none());
+        (i.guide_state, i.guide_down) = (Some("idle"), true);
+        assert_eq!(signals(&i, &mut None).unguided.map(|u| u.reason), Some("off"));
+        i.run_state = "slewing";
+        assert!(signals(&i, &mut None).unguided.is_none());
     }
 
     #[test]

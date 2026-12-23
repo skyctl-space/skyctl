@@ -1,18 +1,19 @@
 // The Start, End and All night step lines of the Night: each one sentence made of parts, every part a key of its own.
 import { t } from '../../i18n'
 import { serverTime } from '../../timeofday'
+import { coolTarget } from '../plan/run'
 import type { CheckDoc, PlanDoc } from '../plan/api'
 import type { Status } from '../../api'
 
 const n = (v: number) => String(Math.round(v * 100) / 100)
 const join = (parts: (string | null | false | undefined)[]) => parts.filter(Boolean).join(' · ')
 
-export function startLine(doc: PlanDoc, check: CheckDoc | null): string {
-  const s = doc.form.start, cool = s?.cool?.target_c
+export function startLine(doc: PlanDoc, check: CheckDoc | null, status: Status | null = null): string {
+  const s = doc.form.start, cool = coolTarget(doc, status)
   const deg = n(Math.abs(s?.when_sun_below_deg ?? 12))
   return join([
     s?.at_local ? t('seq.step.begin_at', { time: serverTime(s.at_local) }) : null,
-    typeof cool === 'number' ? t('seq.step.cool', { target_c: cool }) : t('seq.step.no_cool'),
+    cool != null ? t('seq.step.cool', { target_c: cool }) : t('seq.step.no_cool'),
     check?.dark ? t('seq.step.dark_at', { deg, time: serverTime(check.dark.start.t_local) }) : t('seq.step.dark', { deg }),
     doc.form.rules?.cover_open ? t('seq.step.cover_open') : null,
   ])

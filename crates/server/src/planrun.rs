@@ -116,6 +116,8 @@ pub struct TargetRun {
     pub ra_h: f64,
     pub dec_deg: f64,
     pub start: StartRule,
+    /// What the target must be above before it is started (degrees, `plandoc::Target::start_altitude_deg`), whatever the start rule.
+    pub min_alt_deg: Option<f64>,
     pub centre: bool,
     pub angle_deg: Option<f64>,
     pub autofocus_at_start: bool,
@@ -275,6 +277,7 @@ pub fn target_runs(form: &Form, plan_name: &str, evening: (i64, i64, i64), zone:
                 ra_h,
                 dec_deg,
                 start: start_of(t),
+                min_alt_deg: t.start_altitude_deg(),
                 centre: t.centre_on_start,
                 angle_deg: t.framing.angle_deg,
                 autofocus_at_start: t.autofocus.at_start,
@@ -320,6 +323,8 @@ pub struct ExecOpts {
     pub mount_fault: bool,
     /// Mosaic panels that had reached their goal when the run started: not taken (ADR 0092).
     pub panels_done: std::collections::BTreeSet<String>,
+    /// Cooling was switched off in the Start sheet: no cooler command at the start.
+    pub cool_off: bool,
     /// The person said in Start that a parked mount is to be unparked: it is, just before the first Go to (unpark moves nothing).
     pub unpark: bool,
 }
@@ -348,6 +353,8 @@ struct X {
     given_up: Mutex<std::collections::BTreeSet<String>>,
     /// The mount has been unparked (once: a person who parks it again is not overruled).
     unparked: std::sync::atomic::AtomicBool,
+    /// The targets that ended with no frame, and why (`low`, `moon`, `window`, `other`): the run's last sentence names them.
+    missed: Mutex<Vec<(String, &'static str)>>,
 }
 
 impl X {
@@ -423,6 +430,9 @@ impl X {
         let mut off = false;
         let mut held = false;
         // a long wait does not leave the mount tracking into the night: tracking goes off (a stop; the Go to that follows turns it on again)
+        if until.is_some_and(|u| u - self.now() > LONG_WAIT_S) {
+            crate::runguide::stop(&self.st.engine, &self.night, "waiting").await;
+        }
         if until.is_some_and(|u| u - self.now() > LONG_WAIT_S) && self.st.engine.status_now().mount.is_some_and(|m| m.tracking && m.park != Some(skyctl_core::ParkState::Parked)) {
             let r = self.st.engine.call(Command::MountTracking { enabled: Some(false), rate: None }).await;
             crate::nightrun::note(&self.night, "tracking_off_waiting", json!({"ok": r.is_ok()}));
@@ -533,8 +543,9 @@ impl X {
         }
     }
 
-    /// One target: wait, Go to and centre, rotate, focus, frames. `Ok(true)`: the run goes on to the next target; `Ok(false)` never; `Err`: it ends.
-    async fn target(&self, k: usize, t: &TargetRun) -> Result<(), Over> {
+    /// One target: wait, Go to and centre, rotate, focus, frames. `Ok`: the run goes on to the next target (`Some(why)`: given up, no frame taken in
+    /// this call); `Err`: it is cut or the run ends.
+    async fn target(&self, k: usize, t: &TargetRun) -> Result<Option<&'static str>, Over> {
         // a Stop, or what a person asked for: both end a move of the start of a target at once. What was seen is kept: a Resume that comes
         // while the move is being stopped must not make a cut-off Go to look like a failed one
         let asked: Mutex<Option<Cut>> = Mutex::new(None);
@@ -551,33 +562,34 @@ impl X {
         };
         // 1. its start time
         match &t.start {
-            StartRule::Asap => {}
-            StartRule::At(u) if *u <= self.now() => {}
-            StartRule::At(u) => {
+            StartRule::At(u) if *u > self.now() => {
                 let u = *u;
                 let m = say("run.waiting_start_time", &[("target", t.name.clone())]);
                 self.wait(k, Some(t), "start_time", Some(u), m, move |_, now| now >= u).await?;
             }
-            StartRule::WhenUp(min) => {
-                if let Some(site) = self.site() {
-                    let (min, ra, dec) = (*min, t.ra_h, t.dec_deg);
-                    let up = move |x: f64| skyctl_sky::target::Target::fixed(ra, dec).sampler(site, x).altitude(x) >= min;
-                    let now = self.now();
-                    if !up(now) {
-                        let dawn = self.limits.end_when_sun_above_deg.unwrap_or(-12.0);
-                        // a target that does not get there while it is dark, before its end, is given up: it must not hold the others back
-                        let to = t.req.end_at_unix.unwrap_or(f64::MAX);
-                        let dark = move |x: f64| skyctl_sky::twilight::sun_altitude(site, x) <= dawn;
-                        let was_dark = dark(now);
-                        let Some(eta) = next_time(now, to, |x| up(x) && (dark(x) || !was_dark)) else {
-                            crate::nightrun::note(&self.night, "target_skipped", json!({"target": t.id, "why": "never_up", "min_deg": min}));
-                            self.show("skipped", k, Some(t), None, say("run.target_skipped_low", &[("target", t.name.clone()), ("alt", format!("{min:.0}"))]));
-                            return Ok(());
-                        };
-                        let m = say("run.waiting_target_up", &[("target", t.name.clone()), ("alt", format!("{min:.0}")), ("time", crate::plannight::local_hhmm(&chrono::Local, eta))]);
-                        self.wait(k, Some(t), "target_up", Some(eta), m, move |_, now| up(now)).await?;
-                    }
-                }
+            _ => {}
+        }
+        // its lowest altitude, whatever the start rule: it is waited for and never imaged below it
+        if let (Some(min), Some(site), false) = (t.min_alt_deg, self.site(), t.all_done()) {
+            let (ra, dec) = (t.ra_h, t.dec_deg);
+            let alt = move |x: f64| skyctl_sky::target::Target::fixed(ra, dec).sampler(site, x).altitude(x);
+            let now = self.now();
+            if alt(now) < min {
+                let dawn = self.limits.end_when_sun_above_deg.unwrap_or(-12.0);
+                // a target that does not get there while it is dark, before its end, is given up: it must not hold the others back
+                let to = t.req.end_at_unix.unwrap_or(f64::MAX);
+                let dark = move |x: f64| skyctl_sky::twilight::sun_altitude(site, x) <= dawn;
+                let was_dark = dark(now);
+                // a little above the limit, so that the mount's own altitude does not read under it at the first frame
+                let up = move |x: f64| alt(x) >= min + UP_MARGIN_DEG;
+                let Some(eta) = next_time(now, to, |x| up(x) && (dark(x) || !was_dark)) else {
+                    let why = if now >= to { "window" } else { "low" };
+                    crate::nightrun::note(&self.night, "target_skipped", json!({"target": t.id, "why": "never_up", "min_deg": min}));
+                    self.show("skipped", k, Some(t), None, say("run.target_skipped_low", &[("target", t.name.clone()), ("alt", format!("{min:.0}"))]));
+                    return Ok(Some(why));
+                };
+                let m = say("run.waiting_target_up", &[("target", t.name.clone()), ("alt", format!("{min:.0}")), ("time", crate::plannight::local_hhmm(&chrono::Local, eta))]);
+                self.wait(k, Some(t), "target_up", Some(eta), m, move |_, now| up(now)).await?;
             }
         }
         if stop() {
@@ -613,7 +625,7 @@ impl X {
                         crate::limits::Closed::Horizon { .. } => say("run.target_skipped_horizon", &[name]),
                     };
                     self.show("skipped", k, Some(t), None, m);
-                    return Ok(());
+                    return Ok(Some(if why.word().starts_with("moon") { "moon" } else { "other" }));
                 }
                 let (waiting_for, m) = match why {
                     crate::limits::Closed::MoonNear { .. } => ("moon", say("run.waiting_moon", &[name, moon_min])),
@@ -726,7 +738,7 @@ impl X {
             return Err(stopped());
         }
         if t.all_done() {
-            return Ok(());
+            return Ok(None);
         }
         *self.night.hfr_rule.lock().unwrap_or_else(|e| e.into_inner()) = t.req.run.hfr;
         self.show("imaging", k, Some(t), None, say("run.imaging", &[("target", t.name.clone())]));
@@ -749,8 +761,9 @@ impl X {
         });
         crate::night::run_plan(self.st.engine.clone(), self.night.clone(), t.req.clone(), flat, Some(crate::night::Reach { st: self.st.clone() })).await;
         let out = self.night.outcome.lock().unwrap_or_else(|e| e.into_inner()).take();
+        let none = self.night.plan_status().is_some_and(|p| p.frames_done == 0);
         match out {
-            Some(("done", _)) => Ok(()),
+            Some(("done", _)) => Ok(None),
             Some(("skipped", _)) => Err(cut_over(Cut::Skip)),
             Some(("unguided", m)) => Err(Over { phase: "unguided", say: m, policy_wait: false }),
             Some(("person_end", _)) => Err(cut_over(Cut::End)),
@@ -758,12 +771,18 @@ impl X {
             Some(("failed", m)) => Err(Over { phase: "failed", say: m, policy_wait: false }),
             // the target's own limit: its altitude or its end time moves the run on; dawn and the plan's end time end it
             Some(("ended", m)) => {
-                if matches!(m.1.as_deref(), Some("night.plan_low" | "night.plan_moon" | "night.plan_moon_bright" | "night.plan_moon_up" | "night.plan_high" | "night.plan_horizon")) {
-                    return Ok(());
+                let why = match m.1.as_deref() {
+                    Some("night.plan_low") => Some("low"),
+                    Some("night.plan_moon" | "night.plan_moon_bright" | "night.plan_moon_up") => Some("moon"),
+                    Some("night.plan_high" | "night.plan_horizon") => Some("other"),
+                    _ => None,
+                };
+                if why.is_some() {
+                    return Ok(why.filter(|_| none));
                 }
                 match self.over() {
                     Some(o) => Err(o),
-                    None => Ok(()),
+                    None => Ok(none.then_some("window")),
                 }
             }
             _ => Err(Over { phase: "failed", say: say("run.lost_track", &[]), policy_wait: false }),
@@ -812,9 +831,41 @@ impl X {
         }
     }
 
+    /// The frames the journal holds for a target (0 with no journal).
+    fn frames_of(&self, t: &TargetRun) -> u32 {
+        let prefix = format!("{}.", t.id);
+        self.night.log.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map_or(0, |l| l.state.frames.iter().filter(|(n, _)| n.starts_with(&prefix)).map(|(_, m)| m.values().sum::<u32>()).sum())
+    }
+
+    /// A target that is given up: remembered for the run's last sentence when it has no frame.
+    fn missed(&self, t: &TargetRun, why: &'static str) {
+        if self.frames_of(t) == 0 && !self.opts.begun.contains(&t.id) {
+            self.missed.lock().unwrap_or_else(|e| e.into_inner()).push((t.name.clone(), why));
+        }
+    }
+
+    /// The last sentence of a run that went through its targets: never "done" for a target that has no frame without saying so.
+    fn done_say(&self, targets: usize) -> Say {
+        let missed = self.missed.lock().unwrap_or_else(|e| e.into_inner());
+        match missed.as_slice() {
+            [] => say("run.done", &[("targets", targets.to_string())]),
+            [(name, why)] => {
+                let key = match *why {
+                    "low" => "run.done_skipped_low",
+                    "moon" => "run.done_skipped_moon",
+                    "window" => "run.done_skipped_window",
+                    _ => "run.done_skipped_other",
+                };
+                say(key, &[("target", name.clone()), ("done", targets.saturating_sub(1).to_string()), ("targets", targets.to_string())])
+            }
+            many => say("run.done_skipped_many", &[("names", many.iter().map(|m| m.0.as_str()).collect::<Vec<_>>().join(", ")), ("done", targets.saturating_sub(many.len()).to_string()), ("targets", targets.to_string())]),
+        }
+    }
+
     /// Says a target was skipped. In a mosaic what goes with it is given up too: a skip of the target takes all its panels that are left, a skip of
     /// the panel the later rounds on it (`round_each`).
     fn skipped(&self, k: usize, t: &TargetRun, rest: &[TargetRun]) {
+        self.missed(t, "other");
         let panel_only = std::mem::take(&mut self.night.control.lock().unwrap_or_else(|e| e.into_inner()).skip_panel);
         let same = |x: &&TargetRun| {
             t.panel.is_some()
@@ -836,17 +887,18 @@ impl X {
         // the plan's start time: nothing is cooled or moved until a quarter of an hour before it
         let start_at = self.opts.evening.zip(form.start.at_local.as_deref()).and_then(|(e, h)| crate::plannight::on_night(&chrono::Local, e, h)).map(|(u, _)| u);
         const COOL_AHEAD_S: f64 = 900.0;
+        let cool = if self.opts.resumed || self.opts.cool_off { None } else { cool_target(&form.start.cool, self.st.engine.status_now().camera.as_ref().map(|c| &c.cooler)) };
         if let Some(at) = start_at.filter(|at| *at > self.now()) {
             let m = say("run.waiting_plan_start", &[("time", crate::plannight::local_hhmm(&chrono::Local, at))]);
-            if at - self.now() > COOL_AHEAD_S && form.start.cool.target_c.is_some() && !self.opts.resumed {
+            if at - self.now() > COOL_AHEAD_S && cool.is_some() {
                 let early = at - COOL_AHEAD_S;
                 if let Err(o) = self.wait(0, None, "plan_start", Some(at), m.clone(), move |_, now| now >= early).await {
                     return o;
                 }
             }
         }
-        // the plan's own cooler target, and nothing else: no target, no cooler command
-        if let Some(c) = form.start.cool.target_c.filter(|_| !self.opts.resumed) {
+        // a cooled camera is cooled at the start, unless the plan or the Start sheet says not to
+        if let Some(c) = cool {
             self.show("cooling", 0, None, None, say("run.cooling", &[("target_c", format!("{c:.0}"))]));
             let r = self.st.engine.call(Command::SetCooler { req: skyctl_core::CoolerRequest { on: Some(true), target_c: Some(c), fan: None, heater: None } }).await;
             crate::nightrun::note(&self.night, "cooler", json!({"target_c": c, "ok": r.is_ok()}));
@@ -914,7 +966,11 @@ impl X {
             };
             // a target that has all its frames (a run taken up again) is not visited at all
             if !t.all_done() && !self.given_up.lock().unwrap_or_else(|e| e.into_inner()).contains(&t.id) {
-                if let Err(mut o) = self.target(k + 1, &t).await {
+                let outcome = self.target(k + 1, &t).await;
+                if let Ok(Some(why)) = outcome {
+                    self.missed(&t, why);
+                }
+                if let Err(mut o) = outcome {
                     if o.phase == "paused" && !self.stopped() {
                         // the start of the target was cut off: it is done again after the Resume (a skip or an end takes over there)
                         if let Err(o) = self.hold(k + 1, Some(&t)).await {
@@ -933,6 +989,7 @@ impl X {
                         crate::nightrun::note(&self.night, "unguided_limit", json!({"target": t.id, "then": t.unguided_then}));
                         if t.unguided_then == "skip_target" {
                             crate::nightrun::note(&self.night, "target_skipped", json!({"target": t.id, "why": "unguided"}));
+                            self.missed(&t, "other");
                             self.show("skipped", k + 1, Some(&t), None, say("run.target_skipped", &[("target", t.name.clone())]));
                             k += 1;
                             continue;
@@ -960,6 +1017,7 @@ impl X {
                         crate::nightrun::note(&self.night, "target_failed", json!({"target": t.id, "then": t.on_error, "reason": o.say.0}));
                         match t.on_error {
                             "skip_target" => {
+                                self.missed(&t, "other");
                                 crate::nightrun::note(&self.night, "target_skipped", json!({"target": t.id}));
                                 self.show("skipped", k + 1, Some(&t), None, say("run.target_skipped", &[("target", t.name.clone())]));
                                 k += 1;
@@ -981,8 +1039,25 @@ impl X {
             }
             k += 1;
         }
-        Over { phase: "done", say: say("run.done", &[("targets", targets.len().to_string())]), policy_wait: false }
+        Over { phase: "done", say: self.done_say(targets.len()), policy_wait: false }
     }
+}
+
+/// A target is taken up this far above its lowest altitude.
+const UP_MARGIN_DEG: f64 = 0.2;
+
+/// The temperature a cooled camera is cooled to when neither the plan nor the camera has one.
+pub const DEFAULT_COOL_C: f64 = -10.0;
+
+/// What Start cools the camera to: the plan's target, else the camera's last one, else [`DEFAULT_COOL_C`], inside the camera's range; nothing when the
+/// plan says not to cool. A camera with no cooler is told only what the plan names.
+pub fn cool_target(plan: &plandoc::Cool, camera: Option<&crate::status::CoolerView>) -> Option<f64> {
+    if plan.off {
+        return None;
+    }
+    let Some(c) = camera.filter(|c| c.available) else { return plan.target_c };
+    let t = plan.target_c.or(c.target_c).unwrap_or(DEFAULT_COOL_C);
+    Some(t.max(c.target_min_c.unwrap_or(t)).min(c.target_max_c.unwrap_or(t)))
 }
 
 /// Waits longer than this switch tracking off.
@@ -999,7 +1074,7 @@ pub async fn execute(st: AppState, plan: PlanDoc, run_id: Option<String>, target
     let mut limits = blank_request();
     limits.end_when_sun_above_deg = Some(plan.form.end.when_sun_above_deg);
     limits.end_at_unix = plan_end;
-    let x = X { st: st.clone(), night: night.clone(), plan: plan.clone(), plan_end, run_id: run_id.clone(), limits, started: unix_now(), targets_total: std::sync::atomic::AtomicU32::new(targets.len() as u32), seen_rev: Mutex::new(plan.rev), opts, given_up: Default::default(), unparked: Default::default() };
+    let x = X { st: st.clone(), night: night.clone(), plan: plan.clone(), plan_end, run_id: run_id.clone(), limits, started: unix_now(), targets_total: std::sync::atomic::AtomicU32::new(targets.len() as u32), seen_rev: Mutex::new(plan.rev), opts, given_up: Default::default(), unparked: Default::default(), missed: Default::default() };
     let _ = crate::night::take_mount_fault(&night);
     crate::runedit::set_edit_info(&night, run_id.as_deref(), plan.rev);
     x.show("starting", 0, None, None, say("night.plan_starting", &[]));
@@ -1181,6 +1256,9 @@ pub struct StartBody {
     /// Left out or false: a parked mount refuses Start.
     #[serde(default)]
     pub unpark: bool,
+    /// `false`: the camera's cooler is left as it is (the Start sheet's switch). Left out: cooled when the plan says so (the default for a cooled camera).
+    #[serde(default)]
+    pub cool: Option<bool>,
 }
 
 fn refuse(status: StatusCode, key: &str, params: &[(&str, String)]) -> Response {
@@ -1201,10 +1279,11 @@ pub async fn start(State(st): State<AppState>, Json(body): Json<StartBody>) -> R
     if body.night.as_deref().is_some_and(|n| !plandoc::valid_night(n)) {
         return refuse(StatusCode::BAD_REQUEST, "error.plan.bad_night", &[]);
     }
-    if let Some(i) = plandoc::check(&plan.form).into_iter().find(|i| i.blocking) {
+    let status = st.engine.status_now();
+    let camera_issues = status.camera.as_ref().map(|c| plandoc::check_exposure(&plan.form, c)).unwrap_or_default();
+    if let Some(i) = plandoc::check(&plan.form).into_iter().chain(camera_issues).find(|i| i.blocking) {
         return (StatusCode::BAD_REQUEST, Json(error_body(&i.text))).into_response();
     }
-    let status = st.engine.status_now();
     if status.camera.is_none() {
         return refuse(StatusCode::BAD_REQUEST, "error.run.needs_camera", &[]);
     }
@@ -1263,6 +1342,9 @@ pub async fn start(State(st): State<AppState>, Json(body): Json<StartBody>) -> R
     if !panels_done.is_empty() {
         started.insert("panels_done".into(), json!(panels_done));
     }
+    if body.cool == Some(false) {
+        started.insert("cool".into(), json!(false));
+    }
     let run_id = crate::nightrun::begin_run(&night, &doc, started);
     let lock_id = run_id.clone().unwrap_or_else(|| format!("pending:{}", plan.id));
     if let Err(e) = st.opts.plans.set_running(&plan.id, &lock_id) {
@@ -1281,7 +1363,7 @@ pub async fn start(State(st): State<AppState>, Json(body): Json<StartBody>) -> R
     *night.carried_on.lock().unwrap_or_else(|e| e.into_inner()) = None;
     *night.plan.lock().unwrap_or_else(|e| e.into_inner()) = Some(PlanStatus { phase: "running", message, message_key, message_params, step: 0, steps_total: 0, round: 1, rounds: 1, filter: None, frames_done: 0, frames_total: frames, started_unix: now, ended_unix: None, ends_at_unix: plan_end, flip: None, dither: None, nodes: Default::default() });
     let out = json!({ "run_id": run_id, "plan_id": plan.id, "targets": targets.len(), "frames": frames });
-    crate::bgtasks::spawn(&st.opts.night, execute(st.clone(), plan, run_id, targets, plan_end, ExecOpts { evening: Some(evening), unpark: body.unpark, panels_done, ..ExecOpts::default() }));
+    crate::bgtasks::spawn(&st.opts.night, execute(st.clone(), plan, run_id, targets, plan_end, ExecOpts { evening: Some(evening), unpark: body.unpark, cool_off: body.cool == Some(false), panels_done, ..ExecOpts::default() }));
     Json(out).into_response()
 }
 
@@ -1384,6 +1466,18 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_cooled_camera_is_cooled_to_the_plans_target_else_its_own_unless_the_plan_says_not() {
+        let cam = |target_c| crate::status::CoolerView { available: true, on: false, target_c, target_min_c: Some(-20.0), target_max_c: Some(30.0), power_pct: None, temp_c: None, fan: None, heater: None };
+        let plan = |target_c, off| plandoc::Cool { target_c, off, extra: Map::new() };
+        assert_eq!(cool_target(&plan(Some(-5.0), false), Some(&cam(Some(0.0)))), Some(-5.0));
+        assert_eq!(cool_target(&plan(None, false), Some(&cam(Some(0.0)))), Some(0.0));
+        assert_eq!(cool_target(&plan(None, false), Some(&cam(None))), Some(DEFAULT_COOL_C));
+        assert_eq!(cool_target(&plan(Some(-40.0), false), Some(&cam(None))), Some(-20.0), "inside the camera's range");
+        assert_eq!(cool_target(&plan(Some(-5.0), true), Some(&cam(None))), None);
+        assert_eq!(cool_target(&plan(None, false), None), None, "no cooler, no command");
+    }
+
+    #[test]
     fn the_evening_is_the_date_of_the_last_local_noon() {
         let z = FixedZone(0);
         let noon = skyctl_sky::time::unix_from_civil(2026, 12, 21, 12, 0, 0.0);
@@ -1465,9 +1559,13 @@ pub(crate) mod tests {
         f.end.when_sun_above_deg = 0.0;
         f.end.then = "none".into();
         f.end.cooler_off = false;
+        // the simulated camera is cooled: these tests are not about the cooler
+        f.start.cool.off = true;
         f.flip.after_min = 15.0;
         for (t, id) in f.targets.iter_mut().zip(["dso:M 31", "dso:M 32"]) {
             t.object.id = id.into();
+            // where the object really is (the run waits by these, the Go to by the id): M 31 and M 32
+            (t.object.ra_deg, t.object.dec_deg) = if id == "dso:M 31" { (10.685, 41.269) } else { (10.674, 40.865) };
             t.centre_on_start = false;
             t.constraints.min_alt_deg = Some(0.0);
             t.start.rule = "asap".into();
@@ -1528,6 +1626,137 @@ pub(crate) mod tests {
             }
             assert!(t0.elapsed().as_secs() < secs, "wanted {want:?}, the run says {v}");
             tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    }
+
+    /// What becomes of one target: its frames are taken, the run waits for it (until about when), or it is given up.
+    #[derive(Debug)]
+    enum Fate {
+        Imaged,
+        Waits(f64),
+        Skipped,
+    }
+
+    /// The dry run (`plannight.rs`) and the run agree, target by target and in the plan's order, on who is imaged, who is waited for and until when,
+    /// and who is skipped: Night promises what the run does.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn the_dry_run_and_the_run_agree_on_order_waits_and_skips() {
+        let _turn = crate::engine::real_time_turn().await;
+        let r = rig("parity").await;
+        let status = r.h.status_now();
+        let site = status.site.as_ref().map(|s| skyctl_sky::horizon::Site::new(s.latitude, s.longitude)).unwrap();
+        let now = unix_now();
+        let jd = now / 86400.0 + 2_440_587.5;
+        let lst = (280.460_618_37 + 360.985_647_366_29 * (jd - 2_451_545.0) + site.lon_east_deg).rem_euclid(360.0);
+        // at latitude 56: always high; about 16 degrees and rising; never up
+        let mut object = 0;
+        let mut add = |ra: f64, dec: f64| {
+            object += 1;
+            let (app, name) = (r.app.clone(), format!("Parity {object}"));
+            async move {
+                let rev = call(&app, "GET", "/api/sky/user-objects", json!({})).await.1["rev"].clone();
+                let req = axum::http::Request::builder().method("POST").uri("/api/sky/user-objects").header("content-type", "application/json").header("if-match", format!("\"{rev}\""))
+                    .body(axum::body::Body::from(json!({"name": name, "ra_deg": ra, "dec_deg": dec, "epoch": "j2000", "kind": "galaxy"}).to_string())).unwrap();
+                let res = app.clone().oneshot(req).await.unwrap();
+                assert_eq!(res.status(), StatusCode::CREATED);
+                let v: Value = serde_json::from_slice(&axum::body::to_bytes(res.into_body(), 1 << 20).await.unwrap()).unwrap();
+                (v["object"]["id"].as_str().unwrap().to_string(), ra, dec)
+            }
+        };
+        let high = add((lst - 45.0).rem_euclid(360.0), 78.0).await;
+        let high2 = add((lst - 60.0).rem_euclid(360.0), 76.0).await;
+        let rising = add((lst + 90.0).rem_euclid(360.0), 20.0).await;
+        let never = add(lst, -60.0).await;
+        let (at, _) = start_at(1800.0);
+        // (the targets, the start rule of each: `asap`, `at` a time, or `up` above a number of degrees)
+        let cases: Vec<Vec<(&(String, f64, f64), &str)>> = vec![
+            vec![(&high, "asap"), (&never, "asap"), (&high2, "asap")],
+            vec![(&high, "asap"), (&rising, "asap")],
+            vec![(&rising, "asap"), (&high, "asap")],
+            vec![(&rising, "up40")],
+            vec![(&high, "up20"), (&rising, "up20")],
+            vec![(&high, "at")],
+        ];
+        for (n, case) in cases.iter().enumerate() {
+            let mut form = plan_form(None);
+            let template = form.targets[0].clone();
+            form.targets = case
+                .iter()
+                .enumerate()
+                .map(|(k, (o, rule))| {
+                    let mut t = template.clone();
+                    t.id = format!("tgt_{k}");
+                    t.blocks[0].id = format!("blk_{k}");
+                    (t.object.id, t.object.ra_deg, t.object.dec_deg) = (o.0.clone(), o.1, o.2);
+                    t.object.name = format!("T{k}");
+                    t.constraints.min_alt_deg = Some(30.0);
+                    t.end.at_next_start = false;
+                    if *rule == "at" {
+                        t.start.rule = "at_time".into();
+                        t.start.at_local = Some(at.clone());
+                    } else if let Some(deg) = rule.strip_prefix("up") {
+                        t.start.rule = "when_up".into();
+                        t.start.above_deg = Some(deg.parse().unwrap());
+                    }
+                    t
+                })
+                .collect();
+            // what the check says
+            let z = chrono::Local;
+            let now = unix_now();
+            // the night by name: around local midnight (where this rig's place is) `judge` may look at the next one
+            let evening = crate::plannight::date_text(crate::plannight::night_of(site, None, now, &z).evening);
+            let (night, dry) = crate::plannight::judge(&form, site, Some(&evening), now, &z, true, None, &Default::default());
+            let promised: Vec<Fate> = {
+                let mut free = now;
+                dry.targets
+                    .iter()
+                    .map(|t| match (t.status, t.start, t.end) {
+                        ("skipped", ..) => Fate::Skipped,
+                        (_, Some(s), end) => {
+                            let waits = s - free > 600.0;
+                            free = end.unwrap_or(s);
+                            if waits { Fate::Waits(s) } else { Fate::Imaged }
+                        }
+                        other => panic!("case {n}: {other:?}"),
+                    })
+                    .collect()
+            };
+            // what the run does, up to the first wait (a wait is as far as a test can follow)
+            let plan = r.st.opts.plans.create(None, &format!("Parity {n}"), None, form.clone(), Map::new()).unwrap();
+            let (s, v) = call(&r.app, "POST", "/api/run", json!({ "plan_id": plan.id, "night": crate::plannight::date_text(night.evening), "cool": false })).await;
+            assert_eq!(s, StatusCode::OK, "case {n}: {v}");
+            let run_id = v["run_id"].as_str().unwrap().to_string();
+            // (the run before this one still says it is over for a moment: its state is read by the run's id)
+            let t0 = Instant::now();
+            let last = loop {
+                let v = plan_run(&r).await;
+                if v["run_id"] == run_id.as_str() && v["state"].as_str().is_some_and(|s| ["waiting", "done", "failed", "ended", "stopped"].contains(&s)) {
+                    break v;
+                }
+                assert!(t0.elapsed().as_secs() < 120, "case {n}: {v}");
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            };
+            let _ = call(&r.app, "POST", "/api/night/plan/stop", json!({})).await;
+            until_state(&r, &["stopped", "done", "ended", "failed"], 60).await;
+            until_unlocked(&r, &plan.id).await;
+            let j = read_journal(&RunStore::in_state_dir(&r.dir.join("state")).journal_path(&run_id)).unwrap();
+            for (k, promise) in promised.iter().enumerate() {
+                let id = format!("tgt_{k}");
+                let frames = j.entries.iter().any(|e| e.k == "frame_accepted" && e.text("node").is_some_and(|x| x.starts_with(&format!("{id}."))));
+                let skipped = j.entries.iter().any(|e| e.k == "target_skipped" && e.text("target") == Some(id.as_str()));
+                let waiting = last["state"] == "waiting" && last["target_id"] == id.as_str();
+                match *promise {
+                    Fate::Imaged => assert!(frames && !skipped && !waiting, "case {n} target {k}: promised frames; {last}"),
+                    Fate::Skipped => assert!(skipped && !frames, "case {n} target {k}: promised a skip; {last}"),
+                    Fate::Waits(t) => {
+                        assert!(waiting && !frames, "case {n} target {k}: promised a wait; {last}");
+                        let eta = last["waiting_until_unix"].as_f64().unwrap();
+                        assert!((eta - t).abs() < 900.0, "case {n} target {k}: the check says {t}, the run {eta}");
+                        break;
+                    }
+                }
+            }
         }
     }
 

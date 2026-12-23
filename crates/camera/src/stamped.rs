@@ -38,11 +38,13 @@ impl StartStamped {
         c.controls().ok()?.into_iter().find(|d| d.id == CTRL_EXPOSURE_US).map(|d| d.value)
     }
 
-    /// The driver may round or clamp the exposure, and a read mode or binning can move it: ask the camera again.
-    fn refresh(&mut self) {
-        if let Some(e) = Self::read_exposure(self.inner.as_mut()) {
+    /// The driver may round or clamp the exposure, and a read mode or binning can move it: ask the camera again. `false`: it would not say.
+    fn refresh(&mut self) -> bool {
+        let read = Self::read_exposure(self.inner.as_mut());
+        if let Some(e) = read {
             self.exposure_us = e;
         }
+        read.is_some()
     }
 }
 
@@ -57,11 +59,8 @@ impl Camera for StartStamped {
     }
     fn set_control(&mut self, id: &str, value: f64) -> Result<()> {
         self.inner.set_control(id, value)?;
-        if id == CTRL_EXPOSURE_US {
-            let before = self.exposure_us;
-            self.refresh();
-            if self.exposure_us == before && before != value { self.exposure_us = value; } // the camera would not say: trust the request
-        }
+        // what the camera says it holds, also when that is what it held before (a request above its longest exposure is clamped every time)
+        if id == CTRL_EXPOSURE_US && !self.refresh() { self.exposure_us = value; } // the camera would not say: trust the request
         Ok(())
     }
     fn capture(&mut self, timeout: Duration) -> Result<Frame> {
@@ -138,6 +137,15 @@ mod tests {
         assert_eq!(c.capture(Duration::from_secs(1)).unwrap().captured_at, at(1_799_999_998, 500));
         c.set_control(CTRL_EXPOSURE_US, 10.0).unwrap(); // the camera cannot do less than 32 us: that is what it exposed
         let f = c.capture(Duration::from_secs(1)).unwrap();
+        assert_eq!(at(1_800_000_000, 500).duration_since(f.captured_at).unwrap(), Duration::from_micros(32));
+    }
+
+    #[test]
+    fn a_clamped_exposure_asked_twice_keeps_the_stamp_at_what_was_exposed() {
+        // the second request changes nothing in the camera: the stamp must not move back by the request (frames were dated before the wheel arrived)
+        let mut c2 = stamped(32.0, 32.0);
+        c2.set_control(CTRL_EXPOSURE_US, 10.0).unwrap();
+        let f = c2.capture(Duration::from_secs(1)).unwrap();
         assert_eq!(at(1_800_000_000, 500).duration_since(f.captured_at).unwrap(), Duration::from_micros(32));
     }
 

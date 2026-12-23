@@ -73,6 +73,7 @@ pub async fn start(engine: &Handle, night: &Night, recalibrate: bool, stopped: &
     if st.guide_camera.is_none() {
         return false;
     }
+    night.guide_down.store(false, Ordering::Relaxed);
     if !recalibrate && matches!(state(&st), "guiding" | "selecting" | "lost" | "waiting_camera") {
         return true;
     }
@@ -110,6 +111,7 @@ pub async fn start(engine: &Handle, night: &Night, recalibrate: bool, stopped: &
         }
         if !ok {
             crate::nightrun::note(night, "guiding_failed", json!({"why": "calibration"}));
+            night.guide_down.store(true, Ordering::Relaxed);
             tell(night, "run.guide_failed", &[]);
             return false;
         }
@@ -118,6 +120,7 @@ pub async fn start(engine: &Handle, night: &Night, recalibrate: bool, stopped: &
     night.guided_by_run.store(true, Ordering::Relaxed);
     if let Err(e) = engine.call(Command::StarGuideStart { source: None }).await {
         crate::nightrun::note(night, "guiding_failed", json!({"why": e}));
+        night.guide_down.store(true, Ordering::Relaxed);
         tell(night, "run.guide_failed", &[]);
         return false;
     }
@@ -129,6 +132,7 @@ pub async fn start(engine: &Handle, night: &Night, recalibrate: bool, stopped: &
         let _ = engine.call(Command::StarGuideStop).await;
     } else {
         crate::nightrun::note(night, "guiding_failed", json!({"why": "no_stars"}));
+        night.guide_down.store(true, Ordering::Relaxed);
         tell(night, "run.guide_failed", &[]);
     }
     up
