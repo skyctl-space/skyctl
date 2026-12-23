@@ -174,7 +174,11 @@ struct Args {
 }
 
 fn main() -> std::io::Result<()> {
-    tokio::runtime::Builder::new_multi_thread().enable_all().build()?.block_on(run())
+    let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
+    let r = rt.block_on(run());
+    // a blocking task that never returns (a device or network call) must not hold the exit: the runtime waits for them at most this long
+    shutdown::step("the runtime's remaining tasks", || rt.shutdown_timeout(std::time::Duration::from_secs(2)));
+    r
 }
 
 async fn run() -> std::io::Result<()> {
@@ -276,6 +280,10 @@ async fn run() -> std::io::Result<()> {
     let state_night = opts.night.clone();
     // the cooler's history (deep sky): read from the status; like the other watchers it holds a handle, so it is ended before the engine is joined
     let cooler_watch = coolerhistory::spawn(handle.clone(), opts.cooler_history.clone());
+    // asks the engine to stop at the signal: a handle that a task the server cannot end still holds (a page's status socket, a preview stream)
+    // would otherwise keep it, and the process, running until systemd's SIGKILL (2026-12-22)
+    let engine_stop = handle.clone();
+    let stop_record = storage.config_file().to_path_buf();
     let state = api::AppState { engine: handle, storage, stretch, demand, opts, access };
     let mut prologue_task = None;
     if let Some(p) = recovered.and_then(|r| r.pending) {
@@ -286,7 +294,12 @@ async fn run() -> std::io::Result<()> {
     let (tls_secure, tls_access) = (state.opts.secure.clone(), state.access.clone());
     let app = api::router(state, args.web_dir);
     // SIGTERM (systemctl stop and restart, apt) and Ctrl-C end the same way: the engine's shutdown() runs once the servers are down
-    let shutdown = shutdown::wait_then_log(shutdown::signal());
+    let shutdown = async move {
+        shutdown::wait_then_log(shutdown::signal()).await;
+        // the last resort first, then the clean-stop record (the cooler restore reads it), before anything that can block
+        shutdown::start_watchdog();
+        shutdown::step("the clean-stop record", || engine::record_service_stop(&stop_record));
+    };
     let bound = listen::bind(args.bind.as_deref()).await?;
     if let Some(why) = &bound.fallback {
         log::warn!("{why}");
@@ -373,20 +386,32 @@ async fn run() -> std::io::Result<()> {
             }
         }
     }
+    log::info!("shutdown: the web servers are down");
     // `app` (and the engine handle inside it) is dropped here; the engine stops the mount and exits.
     if let Some(w) = stall_watch { w.abort(); let _ = w.await; }
     // the prologue holds the box's state (and so a handle to the engine) while it waits for the devices: it ends here, or the join below would wait for it
     // a plan's executor, a night runner and the chain of "Go back to the plan" hold the state too: the journal says `interrupted`, then they end
-    let ended = bgtasks::interrupt_all(&state_night);
+    let ended = shutdown::step("ending the plan's tasks", || bgtasks::interrupt_all(&state_night));
     if ended > 0 {
         log::warn!("{ended} running task(s) of a plan were ended by the shutdown: the run is read as an interruption at the next start");
     }
     if let Some(w) = prologue_task { w.abort(); let _ = w.await; }
     cooler_watch.abort();
     let _ = cooler_watch.await;
-    let _ = tokio::task::spawn_blocking(move || engine_thread.join()).await;
+    // the engine is told to stop, whoever still holds a handle; it runs its shutdown() (each step logged) and ends its thread
+    shutdown::step_name("stopping the engine");
+    let t = std::time::Instant::now();
+    engine_stop.request_stop();
+    drop(engine_stop);
+    match tokio::time::timeout(ENGINE_STOP, tokio::task::spawn_blocking(move || engine_thread.join())).await {
+        Ok(_) => log::info!("shutdown: the engine stopped: {} ms", t.elapsed().as_millis()),
+        Err(_) => log::error!("shutdown: the engine did not stop within {} s; the process exits without it", ENGINE_STOP.as_secs()),
+    }
     Ok(())
 }
+
+/// How long the engine's own shutdown may take (a recording buffer still in RAM is written to the drive in it); the watchdog bounds the whole stop.
+const ENGINE_STOP: std::time::Duration = shutdown::FLUSH_LIMIT;
 
 /// What the box announces on the network: its id, name, mode, setup step and port (the box identity of ADR 0060). No site, no serial number.
 fn announce_info(config_file: &std::path::Path, port: u16, box_id: &str, auth: &str) -> announce::Info {

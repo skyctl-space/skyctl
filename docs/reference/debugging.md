@@ -36,6 +36,7 @@ Files on the capture drive are listed by `GET /api/debug/logs` and fetched from 
 - *The flip did nothing.* Look for `auto_flip_recorded` or `auto_flip_record_failed` in the events. The status bar shows the same reason.
 - A slow mount is not a fault: the iOptron HAE69C takes 300 to 600 ms to answer some commands, and `mount.jsonl` shows the time each one took.
 - Mount replies of a few letters are normal: guide and slew commands have no reply, `:GU#` returns the status flags, `:GAST#` returns `date#RA&Dec#flags#`.
+- *A restart or an upgrade was slow.* The service log (`journalctl -u skyctl`) has one `shutdown: <step>: <n> ms` line per step of the stop: the clean-stop record (written first, at the signal), the web servers (5 s at most for open pages), the plan's tasks, each step of the engine's own shutdown and `the engine thread ended` (the cameras and other devices are closed just before it). A stop that has not finished 30 s after the signal (150 s while a recording's buffer is still being written to the drive) ends with `shutdown: not finished ... still at "<step>"` and the process exits by itself (code 1) instead of waiting for systemd's kill.
 
 ## An eclipse post-mortem
 

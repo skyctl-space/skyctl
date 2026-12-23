@@ -468,6 +468,8 @@ pub(super) struct Housekeeping {
     /// USB trouble seen (unix seconds, `camera` or `drive`): the status carries the counts, the last hour apart.
     pub(super) usb_events: Vec<(u64, &'static str)>,
     pub(super) last_publish: Instant,
+    /// The stop asked for by `Handle::request_stop`.
+    pub(super) stop: Arc<std::sync::atomic::AtomicBool>,
 }
 
 pub(super) struct StatusOut {

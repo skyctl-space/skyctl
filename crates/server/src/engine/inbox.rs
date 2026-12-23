@@ -75,7 +75,8 @@ impl Engine {
     pub(super) fn classify(&mut self, i: Input) -> Input {
         // a camera thread keeps the inbox open, so the end of the last `Handle` is not a disconnect: look at every input, not only at a tick (a
         // camera that posts a frame every few milliseconds never lets the wait time out, and the engine would never shut down)
-        if self.cam.camera.handles_gone() { return Input::Closed; }
+        // a stop asked for (SIGTERM) is the same, whoever still holds a handle
+        if self.cam.camera.handles_gone() || self.hk.stop.load(std::sync::atomic::Ordering::SeqCst) { return Input::Closed; }
         match i {
             Input::CameraFrame { thread, result } if self.guide_cam.port.owns(thread) => match self.guide_cam.port.accept(thread, result) {
                 Some(r) => Input::GuideFrame(r),

@@ -291,6 +291,8 @@ pub struct Handle {
     pub(super) tx: mpsc::Sender<Input>,
     /// Alive as long as any handle is: a threaded camera keeps the inbox open, so the engine asks this to know when to stop.
     pub(super) _alive: Arc<()>,
+    /// Set by `request_stop`: the engine shuts down at its next turn even while handles are still held (a page's socket, a preview stream).
+    pub(super) stop: Arc<std::sync::atomic::AtomicBool>,
     pub status: watch::Receiver<Status>,
     pub preview: watch::Receiver<Option<Arc<Vec<u8>>>>,
     /// The last guide camera picture, stretched for the screen (ADR 0083); `None` while there is none.
@@ -304,6 +306,13 @@ pub struct Handle {
 }
 
 impl Handle {
+    /// Asks the engine to shut down now (SIGTERM): waiting for every handle to be dropped is not enough, as a task the server cannot end (a page's
+    /// status socket, a preview stream) keeps one, and the engine and the process then waited until systemd killed them (2026-12-22).
+    pub fn request_stop(&self) {
+        self.stop.store(true, std::sync::atomic::Ordering::SeqCst);
+        let _ = self.tx.send(Input::Tick); // wakes a wait for a command
+    }
+
     /// The status as the HTTP side must show it: the last published one, with `engine_stalled_s` set from the heartbeat.
     pub fn status_now(&self) -> Status {
         let mut s = self.status.borrow().clone();
