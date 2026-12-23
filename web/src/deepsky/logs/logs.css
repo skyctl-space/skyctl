@@ -50,6 +50,8 @@
 .lg-guide.high { background: var(--warn); }
 .lg-dot { top: 50%; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: var(--info); }
 .lg-dot.planned { background: none; border: 1px dashed var(--info); }
+.ds .lg-track > button.lg-ev { position: absolute; top: 50%; width: 16px; height: 16px; min-width: 0; min-height: 0; margin: -8px 0 0 -8px; padding: 0; border: 0; background: radial-gradient(circle, var(--muted) 0 4px, transparent 5px); }
+.ds .lg-track > button.lg-ev[aria-current='true'] { outline: 2px solid var(--accent); outline-offset: -1px; border-radius: 50%; }
 .lg-mark { top: 50%; transform: translate(-6px, -50%); white-space: nowrap; font-style: normal; }
 .lg-mark.planned { color: var(--faint); }
 /* three classes: the shell's `.ds .pf button { position: relative }` would otherwise put the marks one after another */

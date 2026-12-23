@@ -54,7 +54,7 @@ export function RotatorPanel({ status, inline }: { status: Status | null; inline
 
   return (
     <div className="rotator-panel">
-      <p className="hint-text" aria-live="polite" title={r.identity ? t('rotatorpanel.serial_identity_the_sky_angle', { identity: r.identity }) : undefined}>
+      <p className="hint-text" aria-live="polite" title={r.identity ? t('rotatorpanel.the_sky_angle_is_kept') : undefined}>
         {r.name}{r.firmware ? <>{' '}{t('rotatorpanel.firmware_firmware', { firmware: r.firmware })}</> : null}: {r.moving ? <>{t('rotatorpanel.turning')}{r.target_deg != null ? <>{' '}{t('rotatorpanel.to_target_deg', { target_deg: r.target_deg.toFixed(1) })}</> : ''}…</> : <>{rich('rotatorpanel.at_sky_pa_deg_sky', { sky_pa_deg: r.sky_pa_deg.toFixed(1), angle_deg: r.angle_deg.toFixed(1) })}</>}
       </p>
       {r.stuck && (

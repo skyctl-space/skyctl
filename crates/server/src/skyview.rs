@@ -71,6 +71,23 @@ pub async fn colour_state(dirs: &[PathBuf]) -> serde_json::Value {
     }
 }
 
+/// The deep star pack's versions the box has, as `GET /api/sky/setup` reports them: `{state: "ready", versions: [..]}` or `{state: "missing"}`. The map asks
+/// for a version's files only when it is named here, so a box without the pack is not asked and answers no `404`.
+pub async fn deep_state(dirs: &[PathBuf]) -> serde_json::Value {
+    let mut versions: Vec<String> = Vec::new();
+    for dir in dirs {
+        let Ok(mut rd) = tokio::fs::read_dir(dir).await else { continue };
+        while let Ok(Some(e)) = rd.next_entry().await {
+            let Some(name) = e.file_name().to_str().map(str::to_owned) else { continue };
+            if plain(&name) && !versions.contains(&name) && tokio::fs::symlink_metadata(e.path().join("manifest.json")).await.map(|m| m.is_file()).unwrap_or(false) {
+                versions.push(name);
+            }
+        }
+    }
+    versions.sort_by(|a, b| natural_cmp(a, b));
+    if versions.is_empty() { serde_json::json!({ "state": "missing" }) } else { serde_json::json!({ "state": "ready", "versions": versions }) }
+}
+
 /// Orders `0.1.0-beta.5` and `0.1.0-beta.10` the way a person would: runs of digits by their number, anything else by its characters.
 fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
     fn parts(s: &str) -> Vec<(bool, String)> {
@@ -188,7 +205,7 @@ fn not_found() -> Response {
 }
 
 /// `GET /sky/*rest`: `skyview/<version>/<file>` is a file of the package, anything else is `404` (the page is not a fallback here).
-pub async fn serve(State(st): State<AppState>, Path(rest): Path<String>) -> Response {
+pub async fn serve(State(st): State<AppState>, asked: axum::http::HeaderMap, Path(rest): Path<String>) -> Response {
     let parts: Vec<&str> = rest.split('/').collect();
     if parts.first() == Some(&"pack") {
         return serve_pack(&st, &parts[1..]).await;
@@ -209,14 +226,46 @@ pub async fn serve(State(st): State<AppState>, Path(rest): Path<String>) -> Resp
         if !tokio::fs::symlink_metadata(&path).await.map(|m| m.is_file()).unwrap_or(false) {
             continue;
         }
-        let Ok(bytes) = tokio::fs::read(&path).await else { continue };
+        let (bytes, encoding) = match precompressed(&path, &asked).await {
+            Some((bytes, encoding)) => (bytes, Some(encoding)),
+            None => match tokio::fs::read(&path).await {
+                Ok(bytes) => (bytes, None),
+                Err(_) => continue,
+            },
+        };
         let mut res = bytes.into_response();
         let h = res.headers_mut();
         h.insert(header::CONTENT_TYPE, HeaderValue::from_static(mime(file)));
         h.insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=31536000, immutable"));
+        h.insert(header::VARY, HeaderValue::from_static("accept-encoding"));
+        if let Some(e) = encoding {
+            h.insert(header::CONTENT_ENCODING, HeaderValue::from_static(e));
+        }
         return res;
     }
     not_found()
+}
+
+/// The `.br` or `.gz` the package carries beside a file of the component, when the browser takes that encoding (`br` first, the smaller).
+async fn precompressed(path: &std::path::Path, asked: &axum::http::HeaderMap) -> Option<(Vec<u8>, &'static str)> {
+    let accepts = asked.get_all(header::ACCEPT_ENCODING).iter().filter_map(|v| v.to_str().ok()).flat_map(|v| v.split(','));
+    // "q=0" is a refusal
+    let taken: Vec<&str> = accepts.filter(|a| !a.split(';').skip(1).any(|p| matches!(p.trim(), "q=0" | "q=0.0"))).map(|a| a.split(';').next().unwrap_or("").trim()).collect();
+    for (encoding, suffix) in [("br", "br"), ("gzip", "gz")] {
+        if !taken.contains(&encoding) {
+            continue;
+        }
+        let mut name = path.as_os_str().to_owned();
+        name.push(".");
+        name.push(suffix);
+        let side = PathBuf::from(name);
+        if tokio::fs::symlink_metadata(&side).await.map(|m| m.is_file()).unwrap_or(false) {
+            if let Ok(bytes) = tokio::fs::read(&side).await {
+                return Some((bytes, encoding));
+            }
+        }
+    }
+    None
 }
 
 /// `/sky/pack/<pack_version>/<file>` (or `.../licenses/<file>`): the data pack the box reads for its own sky routes, served read-only to the map so the page
@@ -315,6 +364,41 @@ mod route_tests {
         let res = app.clone().oneshot(Request::get(path).body(Body::empty()).unwrap()).await.unwrap();
         let (p, b) = res.into_parts();
         (p.status, p.headers, axum::body::to_bytes(b, usize::MAX).await.unwrap().to_vec())
+    }
+
+    /// The page and the component are sent as the package compressed them (`web/scripts/precompress.mjs`): same type, same CSP, `Content-Encoding` said.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn precompressed_files_are_sent_to_a_browser_that_takes_them_with_the_same_headers() {
+        let r = rig("compressed").await;
+        let (web, pkg) = (r.dir.join("web"), r.dir.join("pkg").join("0.1.0"));
+        std::fs::create_dir_all(web.join("assets")).unwrap();
+        for (path, plain) in [(web.join("assets/index-abc.js"), "plain js"), (web.join("index.html"), "<html>the page</html>"), (pkg.join("skyview_wasm_bg.wasm"), "plain wasm")] {
+            std::fs::write(&path, plain).unwrap();
+            for suffix in ["br", "gz"] {
+                std::fs::write(format!("{}.{suffix}", path.display()), format!("{suffix} of {plain}")).unwrap();
+            }
+        }
+        let ask = |path: &'static str, accept: Option<&'static str>| {
+            let app = r.app.clone();
+            async move {
+                let mut q = Request::get(path);
+                if let Some(a) = accept {
+                    q = q.header(header::ACCEPT_ENCODING, a);
+                }
+                let (p, b) = app.oneshot(q.body(Body::empty()).unwrap()).await.unwrap().into_parts();
+                (p.headers, String::from_utf8(axum::body::to_bytes(b, usize::MAX).await.unwrap().to_vec()).unwrap())
+            }
+        };
+        for (path, kind, plain) in [("/assets/index-abc.js", "javascript", "plain js"), ("/", "text/html", "<html>the page</html>"), ("/sky/skyview/0.1.0/skyview_wasm_bg.wasm", "application/wasm", "plain wasm")] {
+            for (accept, encoding, body) in [(Some("gzip, deflate, br"), Some("br"), format!("br of {plain}")), (Some("gzip"), Some("gzip"), format!("gz of {plain}")), (Some("br;q=0, identity"), None, plain.to_string()), (None, None, plain.to_string())] {
+                let (h, b) = ask(path, accept).await;
+                assert_eq!((h.get(header::CONTENT_ENCODING).map(|v| v.to_str().unwrap()), b), (encoding, body), "{path} {accept:?}");
+                assert!(h[header::CONTENT_TYPE].to_str().unwrap().contains(kind), "{path}: {:?}", h[header::CONTENT_TYPE]);
+                assert!(h[header::CONTENT_SECURITY_POLICY].to_str().unwrap().contains("script-src 'self'"), "{path}");
+                assert_eq!(h[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
+            }
+        }
+        let _ = std::fs::remove_dir_all(&r.dir);
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

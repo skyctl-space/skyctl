@@ -3,7 +3,7 @@ import { api, Status, reportError } from '../api'
 import { Disclosure, ErrorLine, Section, Switch, ToneIcon, useAction } from './ui'
 import { useSetting } from '../settings'
 import { openCard, useCard } from '../pictureCard'
-import { DeviceCard } from './DeviceCard'
+import { DeviceCard, portLabel } from './DeviceCard'
 import { InlineConfirm } from './InlineConfirm'
 import { useDatasheet } from '../datasheet'
 import { isSun, noun, profileForTarget, profileOf, PROFILES } from '../profile'
@@ -19,6 +19,7 @@ export function MountConnect() {
   const [drivers, setDrivers] = useState<string[]>([])
   const [driver, setDriver] = useSetting('mount.driver', 'zwo')
   const [device, setDevice] = useSetting('mount.device', '')
+  const [typed, setTyped] = useState('')
   const [ports, setPorts] = useState<Port[]>([])
   const [probing, setProbing] = useState(false)
   const [transport, setTransport] = useSetting<'usb' | 'ble'>('mount.transport', 'usb')
@@ -110,7 +111,7 @@ export function MountConnect() {
                 <li key={p.path}>
                   <button type="button" role="radio" aria-checked={device === p.path} className="mount-pick" onClick={() => { setDevice(p.path); if (p.driver) setDriver(p.driver) }}>
                     <MountMark />
-                    <span className="mp-name">{p.model ?? (probing ? t('aimtab.looking') : t('aimtab.a_serial_device_no_mount'))}<span className="mp-sub">{p.label.replace(/^usb-/, '').replace(/-if00.*$/, '')}</span></span>
+                    <span className="mp-name">{p.model ?? (probing ? t('aimtab.looking') : t('aimtab.a_serial_device_no_mount'))}<span className="mp-sub">{portLabel(p.path) === p.path ? '' : portLabel(p.path)}</span></span>
                     <span className="mp-state">{device === p.path ? t('aimtab.selected') : t('aimtab.select')}</span>
                   </button>
                 </li>
@@ -129,8 +130,9 @@ export function MountConnect() {
     <>
       {ports.length === 0 && !probing && <div className="hint-text">{t('aimtab.no_serial_devices_found_is')}</div>}
       {ports.length > 0 && !probing && !ports.some((p) => p.driver) && <div className="hint-text">{t('aimtab.the_mount_did_not_answer')}</div>}
-      <Disclosure title={t('aimtab.type_a_device_path')} summary={device || 'none'}>
-        <input id="mount-device" aria-label={t('aimtab.serial_device_path')} value={device} onChange={(e) => setDevice(e.target.value)} />
+      {/* a path read from the box carries the adapter's serial number: the field shows only what the person types */}
+      <Disclosure title={t('aimtab.type_a_device_path')} summary={(portLabel(device) === device ? '' : portLabel(device)) || ''}>
+        <input id="mount-device" aria-label={t('aimtab.serial_device_path')} value={typed} onChange={(e) => { setTyped(e.target.value); setDevice(e.target.value) }} />
       </Disclosure>
     </>
   )

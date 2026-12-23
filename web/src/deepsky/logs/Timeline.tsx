@@ -5,7 +5,7 @@ import { formatTime } from '../../timeofday'
 import type { PanelCtx } from '../../shell/types'
 import { startPlans, useCheck, usePlans } from '../plan/api'
 import { targetColour } from '../TargetDisc'
-import { msOf, noonOf, useCoolerHistory, useGuideSamples, useSkyNight, type Frame, type LogEvent, type Row } from './data'
+import { msOf, noonOf, useCoolerHistory, useGuideSamples, useQuiet, useSkyNight, type Frame, type LogEvent, type Row } from './data'
 import { LaneIcon, type LaneName } from './icons'
 
 /**
@@ -44,6 +44,9 @@ export function Timeline({ c, night, tonight, events, frames, rows, selected, pi
 }) {
   const sky = useSkyNight(night)
   const samples = useGuideSamples()
+  // the header's night (`/sky/night`, no date): "Tonight" here means the same night as there; a night that has ended is named by its date
+  const current = useQuiet<{ date: string }>('/sky/night', 600)
+  const isTonight = tonight && (!current?.date || current.date === night)
   const cooler = useCoolerHistory()
   const recording = (c.status?.capture.state ?? 'idle') !== 'idle'
   const check = useCheck(recording)
@@ -83,6 +86,11 @@ export function Timeline({ c, night, tonight, events, frames, rows, selected, pi
   const needs = rows.filter((r) => r.needs)
   const park = planned.find((l) => l.kind === 'finish')
 
+  // every sentence of the story has a mark on its lane (a connected camera, a filter wheel): the ones with a drawing of their own are not drawn twice
+  const drawn = new Set(['goto', 'flip_done', 'autofocus_end', 'capture_start', 'capture_end'])
+  const marks = (lanes: Row['lane'][]) => rows.filter((r) => !r.needs && lanes.includes(r.lane) && !drawn.has(r.ev?.event ?? '') && inNight(r.ms)).map((r) => (
+    <button key={r.id} type="button" className="lg-ev" data-testid="logs-event" aria-current={r.id === selected ? 'true' : undefined} style={left(r.ms)} title={`${hhmm(r.ms)} ${r.text}`} aria-label={`${hhmm(r.ms)} ${r.text}`} onClick={() => pick(r.id)} />
+  ))
   const lane = (id: LaneName, label: string, body: ReactNode) => (
     <div className="lg-lane" data-lane={id}><span className="lg-lane-name"><LaneIcon lane={id} />{label}</span><div className="lg-track">{body}</div></div>
   )
@@ -90,7 +98,7 @@ export function Timeline({ c, night, tonight, events, frames, rows, selected, pi
   return (
     <section className="lg-card lg-timeline" data-testid="logs-timeline" aria-label={t('deepsky.logs.timeline')}>
       <header className="lg-head">
-        <h3>{t(tonight ? 'deepsky.logs.tonight' : 'deepsky.logs.night_of', { date: formatTime(new Date(noon), { day: 'numeric', month: 'short' }) })}</h3>
+        <h3>{t(isTonight ? 'deepsky.logs.tonight' : 'deepsky.logs.night_of', { date: formatTime(new Date(noon), { day: 'numeric', month: 'short' }) })}</h3>
         {tools}
       </header>
       <div className="lg-lanes">
@@ -104,6 +112,7 @@ export function Timeline({ c, night, tonight, events, frames, rows, selected, pi
         ))}
         {lane('night', t('deepsky.logs.lane_night'), (
           <>
+            {marks(['run', 'box'])}
             {captures.filter((k) => !frames.some((f) => msOf(f.t) >= k.from && msOf(f.t) <= k.to)).map((k) => <span key={k.seq} className="lg-block" style={span(k.from, k.to)} />)}
             {blocks(frames).filter((k) => inNight(k.from)).map((k) => {
               const g = colourOf(k.node)
@@ -118,6 +127,7 @@ export function Timeline({ c, night, tonight, events, frames, rows, selected, pi
         ))}
         {lane('camera', t('deepsky.logs.lane_camera'), (
           <>
+            {marks(['camera'])}
             {temperature.length > 1 && (
               <svg className="lg-temp" viewBox="0 0 1000 24" preserveAspectRatio="none" aria-hidden="true">
                 <polyline fill="none" stroke="currentColor" strokeWidth="1.5" vectorEffect="non-scaling-stroke" points={temperature.map((p) => `${(at(p.t) * 10).toFixed(1)},${hi > lo ? (3 + ((hi - p.y) / (hi - lo)) * 14).toFixed(1) : '12'}`).join(' ')} />
@@ -129,18 +139,21 @@ export function Timeline({ c, night, tonight, events, frames, rows, selected, pi
         ))}
         {lane('guiding', t('deepsky.logs.lane_guiding'), (
           <>
+            {marks(['guiding'])}
             {bins.map((g) => <span key={g.from} className={`lg-guide${g.rms > 1 ? ' high' : ''}`} data-testid="logs-guide" style={span(g.from, g.from + 5 * 60_000)} />)}
             {bins.length > 0 && <span className="lg-note on-band" style={left(bins[0].from)}>{t('deepsky.logs.rms_range', { from: Math.min(...bins.map((g) => g.rms)).toFixed(1), to: Math.max(...bins.map((g) => g.rms)).toFixed(1) })}</span>}
           </>
         ))}
         {lane('focus', t('deepsky.logs.lane_focus'), (
           <>
+            {marks(['focus'])}
             {focus.map((e) => <i key={e.seq} className="lg-dot" data-testid="logs-focus" style={left(msOf(e.t))} />)}
             {planned.filter((l) => l.kind === 'autofocus').map((l) => <i key={`${l.t}-${l.target_id}`} className="lg-dot planned" style={left(l.t * 1000)} />)}
           </>
         ))}
         {lane('mount', t('deepsky.logs.lane_mount'), (
           <>
+            {marks(['mount'])}
             {gotos.map((e) => <span key={e.seq} className="lg-mark" style={left(msOf(e.t))}>→</span>)}
             {flips.map((e) => <span key={e.seq} className="lg-mark" style={left(msOf(e.t))}>◆</span>)}
             {planned.filter((l) => l.kind === 'flip').map((l) => <span key={`${l.t}-${l.target_id}`} className="lg-mark planned" data-testid="logs-flip" style={left(l.t * 1000)}>◇ {t('deepsky.logs.flip_at', { time: hhmm(l.t * 1000) })}</span>)}

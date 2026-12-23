@@ -26,7 +26,7 @@ test.afterEach(async ({ page }) => {
 })
 
 test('Plan and Frame draw the map with their own profile, and a map that cannot start says so', async ({ page }, info) => {
-  test.skip(info.project.name.includes('phone'), 'a phone shows the map under More')
+  test.skip(info.project.name.includes('phone'), 'no sky map on a phone')
   await page.route('**/api/sky/setup', (r) => json(r, 503, { error: 'no data', key: 'error.sky.no_data' }))
   await expect(panel(page)).toBeVisible()
   await expect(panel(page)).not.toContainText('Coming soon')
@@ -39,7 +39,7 @@ test('Plan and Frame draw the map with their own profile, and a map that cannot 
 })
 
 test('the Layers list opens on the map, and an old #sky link does not open a Sky sheet', async ({ page }, info) => {
-  test.skip(info.project.name.includes('phone'), 'a phone shows the map under More')
+  test.skip(info.project.name.includes('phone'), 'no sky map on a phone')
   await page.route('**/api/sky/setup', (r) => json(r, 503, { error: 'no data', key: 'error.sky.no_data' }))
   await panel(page).getByRole('button', { name: 'What is Layers (on the sky map)?' }).click()
   await expect(page.getByRole('dialog', { name: 'Layers (on the sky map)' })).toContainText(/never the mount/)
@@ -59,7 +59,7 @@ test('the Layers list opens on the map, and an old #sky link does not open a Sky
 
 test.describe('with the sky drawn', () => {
   test.setTimeout(120_000)
-  test.beforeEach(async ({ page }, info) => { test.skip(info.project.name.includes('phone'), 'a phone shows the map under More'); needArtifact(); await serveArtifact(page); await page.reload() })
+  test.beforeEach(async ({ page }, info) => { test.skip(info.project.name.includes('phone'), 'no sky map on a phone'); needArtifact(); await serveArtifact(page); await page.reload() })
 
   test('a tap in Plan selects and opens the card; nothing is sent to the mount; Frame is not pressed', async ({ page }) => {
     const sent: string[] = []
@@ -99,13 +99,4 @@ test.describe('with the sky drawn', () => {
     test.skip(await button.isDisabled(), 'the simulated camera has no field here')
     await expect(button).toHaveAttribute('aria-pressed', 'true')
   })
-})
-
-test('a phone lists the map once, under Plan, and greys its actions with their reason', async ({ page }, info) => {
-  test.skip(!info.project.name.includes('phone'), 'a phone only')
-  await page.route('**/api/sky/setup', (r) => json(r, 503, { error: 'no data', key: 'error.sky.no_data' }))
-  await page.getByTestId('ds-nav-more').click()
-  await expect(page.getByTestId('phone-more').getByRole('button', { name: 'Sky map and framing' })).toHaveCount(1)
-  await page.getByTestId('phone-more').getByRole('button', { name: 'Sky map and framing' }).first().click()
-  await expect(page.getByTestId('ds-map-plan')).toBeVisible()
 })

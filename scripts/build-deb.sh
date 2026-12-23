@@ -33,6 +33,8 @@ if [ "$SKIP_WEB" = 0 ]; then
   (cd web && npm ci --no-audit --no-fund && npm run build)
 fi
 [ -f web/dist/index.html ] || { echo "web/dist missing: build the UI first" >&2; exit 1; }
+# the box sends the page compressed and compresses nothing itself: .br and .gz are written beside the files here (the sky map's component below)
+node web/scripts/precompress.mjs web/dist
 
 # a local build says so, with its commit, in the corner of every screen (a CI or release build shows the plain version)
 if [ -z "${CI:-}" ] && command -v git >/dev/null 2>&1; then
@@ -171,6 +173,9 @@ else
     exit 1
   fi
 fi
+
+# (the component's wasm and script; the same .br and .gz as the page's)
+if ls "$SKYVIEW_STAGE"/*/*.wasm >/dev/null 2>&1; then node web/scripts/precompress.mjs "$SKYVIEW_STAGE"; fi
 
 # the app's package DEPENDS on the colour package (ADR 0089, amended) at least at the version that first held the pictures: the one number lives in the manifest, the Cargo.toml line must agree
 COLOUR_MIN=$(python3 -I scripts/build-colour-deb.py --print min)

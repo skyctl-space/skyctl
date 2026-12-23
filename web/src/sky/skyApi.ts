@@ -68,7 +68,7 @@ async function get<T>(path: string, signal: AbortSignal): Promise<Result<T>> {
   if (r.status === 503 && j.key === 'error.sky.waits_for_recording') return { ok: false, problem: { kind: 'recording' } }
   if (r.status === 503 && (j.key === 'error.sky.no_data' || j.key === 'error.sky.data_damaged')) return { ok: false, problem: { kind: 'no_data', damaged: j.key === 'error.sky.data_damaged' } }
   if (j.key === 'error.sky.no_site') return { ok: false, problem: { kind: 'no_site' } }
-  if (r.status === 404 || j.key === 'error.sky.no_such_object') return { ok: false, problem: { kind: 'not_found' } }
+  if (r.status === 404 || j.key === 'error.sky.no_such_object' || j.key === 'error.sky.bad_id') return { ok: false, problem: { kind: 'not_found' } }
   return { ok: false, problem: { kind: 'failed', message: j.error ?? r.statusText } }
 }
 

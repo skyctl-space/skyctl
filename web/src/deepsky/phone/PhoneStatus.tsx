@@ -5,6 +5,7 @@ import type { Status } from '../../api'
 import type { PanelCtx } from '../../shell/types'
 import { panelById } from '../../shell/registry'
 import { runSentence } from '../capture/RunState'
+import { useMapLinks } from '../../shell/mapLink'
 import { recoveryFor } from '../plan/recovery'
 import { activeRun, endedRun, runChipText, waitingLine } from '../plan/run'
 import { runBarState } from '../runbar/state'
@@ -75,9 +76,11 @@ export function PhoneStatus({ c }: { c: PanelCtx }) {
   const next = nextLine(status ?? null)
   const ended = endedRun(status ?? null)
   const list = problems(status ?? null, lost)
+  const mapLink = useMapLinks()
   return (
     <div className="phone-status" data-tour="phone-status" data-testid="phone-status" data-state={state}>
       <p className="ps-now" role="status" data-testid="ps-now">{now}</p>
+      {mapLink > 0 && <p className="hint-text" role="status" data-testid="ps-map-elsewhere">{t('deepsky.phone.map_elsewhere')}</p>}
       {next && now !== next && <p className="hint-text" data-testid="ps-next"><b>{t('deepsky.phone.next')}</b> {next}</p>}
       {!next && ended && <p className="hint-text" data-testid="ps-ended">{t('deepsky.phone.last_night', { plan: ended.plan_name })}</p>}
       <ul className="ps-chips" aria-label={t('deepsky.phone.health')} data-testid="ps-chips">

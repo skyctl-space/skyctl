@@ -50,7 +50,7 @@ export function FilterWheelPanel({ status, inList }: { status: Status | null; in
     <div className="filterwheel">
       {w.driver === 'playerone' && <p className="hint-text" role="note">{t('filterwheelpanel.this_driver_for_the_player')}</p>}
       {w.driver === 'toupcam' && <p className="hint-text" role="note">{t('filterwheelpanel.this_driver_for_the_touptek')}</p>}
-      <p className="hint-text" aria-live="polite" title={w.identity ? t('filterwheelpanel.serial_identity_the_filter_names', { identity: w.identity }) : undefined}>
+      <p className="hint-text" aria-live="polite" title={w.identity ? t('filterwheelpanel.the_filter_names_are_kept') : undefined}>
         {w.moving ? <>{t('filterwheelpanel.turning')}{w.target != null ? <>{' '}{rich('filterwheelpanel.to_filters', { filters: w.filters[w.target] })}</> : ''}…</> : <>{rich('filterwheelpanel.in_the_light_path_filter', { filter: w.filter ?? '?', position: (w.position ?? 0) + 1, slots: w.slots })}</>}
       </p>
       {!inList && <p className="hint-text">{t('filterwheelpanel.the_filter_buttons_are_in')}</p>}

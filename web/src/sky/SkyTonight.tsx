@@ -50,6 +50,7 @@ export function TonightList({ tz }: { tz?: string }) {
   return (
     <div className="sky-tonight" data-testid="sky-tonight">
       <h3 className="sky-h">{t('sky.tonight.title')}</h3>
+      <p className="hint-text" data-testid="sky-tonight-ranking">{t('sky.tonight.ranking')}</p>
       <ul className="sky-results">
         {a.objects.map((o) => {
           const bits = [

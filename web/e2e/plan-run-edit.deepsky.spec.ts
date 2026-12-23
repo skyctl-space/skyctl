@@ -233,20 +233,6 @@ test('a stale revision stops the edit and offers to read the plan again', async 
   await expect((await inspect(page, 2)).getByTestId('plan-remove')).toBeEnabled()
 })
 
-test('a phone only reads a live run\'s plan: nothing to edit, no Undo, and the reason', async ({ page }, info) => {
-  test.skip(!info.project.name.includes('phone'), 'a phone only')
-  const { plan } = await setup(page)
-  const calls = await liveRun(page, plan)
-  await page.goto('/')
-  await page.getByTestId('ds-nav-more').click()
-  await page.getByTestId('phone-more').getByRole('button', { name: 'Sky map and framing' }).first().click()
-  await expect(rows(page)).toHaveCount(3)
-  await expect(rows(page).nth(2).locator('input, select')).toHaveCount(0)
-  await expect(page.getByTestId('plan-list-why')).toContainText('A phone only reads the plan.')
-  await expect(page.getByTestId('plan-run-undo')).toHaveCount(0)
-  expect(calls.edits).toHaveLength(0)
-})
-
 test('the locks and Undo come from the box\'s status and survive a reload; the edit\'s base revision is the status\'s', async ({ page }, info) => {
   test.skip(info.project.name.includes('phone'), 'a phone only reads')
   const { plan, ids } = await setup(page)

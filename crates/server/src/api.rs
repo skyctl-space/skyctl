@@ -129,7 +129,9 @@ async fn test_route_off() -> Res {
 
 pub fn router(state: AppState, web_dir: PathBuf) -> Router {
     let index = web_dir.join("index.html");
-    let spa = ServeDir::new(&web_dir).not_found_service(ServeFile::new(index));
+    // the package carries `.br` and `.gz` beside the page's files (web/scripts/precompress.mjs, run by build-deb.sh): a browser that takes them is sent
+    // them, with the same type and the same headers; nothing is compressed on the box
+    let spa = ServeDir::new(&web_dir).precompressed_br().precompressed_gzip().not_found_service(ServeFile::new(index).precompressed_br().precompressed_gzip());
     let app = Router::new()
         .route("/api/status", get(status))
         .route("/api/hello", get(crate::boxinfo::hello))
