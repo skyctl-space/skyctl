@@ -153,6 +153,9 @@ impl DitherPlanner {
     pub fn at(&self) -> (f64, f64) {
         self.at
     }
+    /// Whether this walk moves along RA only.
+    pub fn ra_only(&self) -> bool { self.cfg.ra_only }
+
     pub fn count(&self) -> u32 {
         self.count
     }

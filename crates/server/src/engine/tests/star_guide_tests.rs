@@ -1,7 +1,7 @@
 //! The star guider in the engine (ADR 0083, slice G5): the simulated mount, the simulated guide camera and a calibration put in place by a test hook
 //! (the calibration run is G6). Closed loop on the wall clock (the guide camera paces itself), so every wait is for a condition.
 use super::super::*;
-use skyctl_core::Vec2;
+use skyctl_core::{sim::SimSky, Vec2};
 use skyctl_tracking::starguide::StarCalibration;
 
 async fn until(h: &Handle, secs: f64, what: &str, f: impl Fn(&Status) -> bool) {
@@ -225,5 +225,61 @@ async fn a_dither_moves_the_lock_the_guider_settles_it_and_the_walk_is_seeded() 
     let r2 = h.call(Command::StarGuideDither { arcsec: 30.0, seed: 7, tolerance_px: None, settle_s: Some(1.0), timeout_s: Some(40.0), restart_walk: false }).await.unwrap();
     assert_eq!(r2["index"], 2);
     h.call(Command::StarGuideStop).await.unwrap();
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[tokio::test]
+async fn the_guide_settings_are_the_old_guider_by_default_kept_per_rig_and_refused_when_wrong() {
+    let d = dir("decset");
+    let (h, _jh) = engine_in(&d);
+    let set = |j: &str| Command::StarGuideSettings(serde_json::from_str(j).unwrap());
+    // with no rig they are read, not saved
+    let r = h.call(set("{}")).await.unwrap();
+    assert_eq!((r["dec_mode"].as_str(), r["backlash_ms"].as_f64(), r["can_save"].as_bool()), (Some("both"), Some(0.0), Some(false)));
+    assert!(h.call(set(r#"{"backlash_ms":100}"#)).await.unwrap_err().contains("connect"));
+    ready(&h).await;
+    h.call(Command::TestStarCalibration(sim_calibration())).await.unwrap();
+    assert!(h.call(set(r#"{"dec_mode":"sideways"}"#)).await.unwrap_err().contains("Dec guide mode"));
+    assert!(h.call(set(r#"{"backlash_ms":5000}"#)).await.unwrap_err().contains("3000"));
+    h.call(Command::StarGuideStart { source: None }).await.unwrap();
+    until(&h, 30.0, "guiding", |s| s.guide.as_ref().is_some_and(|g| g.state == "guiding")).await;
+    // while it guides
+    let r = h.call(set(r#"{"dec_mode":"north_only","backlash_ms":300,"min_move_px":{"dec":0.3}}"#)).await.unwrap();
+    assert_eq!((r["effective_dec_mode"].as_str(), r["backlash_in_use_ms"].as_f64(), r["min_move_px"]["dec"].as_f64()), (Some("north_only"), Some(300.0), Some(0.3)));
+    until(&h, 10.0, "the status says it", |s| s.guide.as_ref().is_some_and(|g| g.dec.mode == "north_only" && g.dec.backlash_set_ms == 300.0)).await;
+    // a dither with Dec guided one way is along RA only
+    for index in 1..=3 {
+        let r = h.call(Command::StarGuideDither { arcsec: 20.0, seed: 3, tolerance_px: Some(3.0), settle_s: Some(0.2), timeout_s: Some(1.0), restart_walk: false }).await.unwrap();
+        assert_eq!((r["index"].as_u64(), r["dec_px"].as_f64()), (Some(index), Some(0.0)));
+        until(&h, 30.0, "the dither ends", |s| s.guide.as_ref().and_then(|g| g.dither.as_ref()).is_some_and(|d| d.count as u64 == index && !d.settling)).await;
+    }
+    h.call(Command::StarGuideStop).await.unwrap();
+    let cfg = std::fs::read_to_string(d.join("cfg.json")).unwrap();
+    assert!(cfg.contains("star_guide_settings") && cfg.contains("north_only"), "{cfg}");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[tokio::test]
+async fn the_calibration_measures_the_dec_backlash_and_the_compensation_uses_it_only_when_switched_on() {
+    let d = dir("lash");
+    let _turn = real_time_turn().await;
+    // no drift of the simulated sky in Dec: over a calibration it would be taken for (or hide) play
+    let sky = SimSky::new();
+    sky.set_no_drift();
+    let storage = Arc::new(Storage::load(d.join("cfg.json"), d.join("data")));
+    let (h, _jh) = spawn_with_sky(storage, Arc::new(std::sync::atomic::AtomicBool::new(false)), Arc::new(preview::Demand::default()), sky);
+    ready(&h).await;
+    h.call(Command::GuideCameraSettings { exposure_s: None, gain: None, binning: None, focal_mm: Some(480.0), pixel_um: Some(3.75) }).await.unwrap();
+    // 8 guide pixels of play
+    h.call(Command::TestSimGuideBacklash(8.0)).await.unwrap();
+    h.call(Command::StarGuideCalibrate).await.unwrap();
+    until(&h, 240.0, "the calibration ends", |s| s.guide.as_ref().is_some_and(|g| g.state == "idle" && g.calibrated)).await;
+    let want = 8.0 / sim_calibration().dec_rate * 1000.0;
+    let dec = h.status.borrow().guide.as_ref().unwrap().dec.clone();
+    let measured = dec.backlash_measured_ms.expect("measured");
+    assert!((measured - want).abs() < 0.25 * want, "measured {measured} ms against {want}");
+    assert_eq!((dec.backlash_set_ms, dec.backlash_ms), (0.0, 0.0), "measuring it does not switch it on");
+    let r = h.call(Command::StarGuideSettings(Default::default())).await.unwrap();
+    assert_eq!(r["measured_backlash_ms"].as_f64(), Some(measured));
     let _ = std::fs::remove_dir_all(&d);
 }

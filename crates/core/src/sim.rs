@@ -39,6 +39,8 @@ struct State {
     /// Where the simulated focuser of this sky is (steps), when one is open: the simulated camera blurs its picture by the distance from
     /// [`SIM_BEST_FOCUS`]. Kept per sky (the engine that owns the focuser writes it), so tests that run side by side do not blur each other's picture.
     focus: Option<u32>,
+    /// Tests only: no drift while tracking (a perfectly polar aligned mount), see `set_no_drift`.
+    no_drift: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -72,6 +74,7 @@ impl SimSky {
             clock_offset_s: 0.0,
             turn: [1.0, 1.0],
             focus: None,
+            no_drift: false,
         })), NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
     }
 
@@ -80,10 +83,13 @@ impl SimSky {
         let dt = now.duration_since(s.last).as_secs_f64();
         s.last = now;
         let (p, q) = axis_dirs();
-        let mut v = if s.tracking { TRACKING_DRIFT } else { FREE_DRIFT };
+        let mut v = if !s.tracking { FREE_DRIFT } else if s.no_drift { Vec2::default() } else { TRACKING_DRIFT };
         v = v + p * (s.turn[0] * s.axis_rate[0] * PX_PER_SIDEREAL) + q * (s.turn[1] * s.axis_rate[1] * PX_PER_SIDEREAL);
         s.offset = s.offset + v * dt;
     }
+
+    /// Tests only: the tracking of this sky does not drift.
+    pub fn set_no_drift(&self) { self.0.lock().unwrap().no_drift = true; }
 
     pub fn set_tracking(&self, on: bool) {
         let mut s = self.0.lock().unwrap();

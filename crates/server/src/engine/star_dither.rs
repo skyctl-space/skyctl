@@ -10,6 +10,7 @@
 
 use super::star_guide::*;
 use super::*;
+use skyctl_tracking::starguide::DecMode;
 use skyctl_tracking::stardither::{DitherConfig, DitherOutcome, DitherPlanner, SettlePlan, SettleSpec};
 
 impl Engine {
@@ -22,10 +23,12 @@ impl Engine {
         let cal = self.star.cal.ok_or_else(|| crate::msg::keyed("error.guide.calibrate_first", &[]))?;
         let amplitude_px = arcsec / scale;
         // the walk is kept while the guider runs; a new radius or seed starts a new walk
-        let stale = self.star.dither.as_ref().is_some_and(|(_, a, sd)| (*a - amplitude_px).abs() > 1e-9 || *sd != seed);
+        // with Dec guided one way only (or not at all) a Dec step could not be brought back: the walk is then along RA
+        let ra_only = self.star_params().dec_mode != DecMode::Both;
+        let stale = self.star.dither.as_ref().is_some_and(|(p, a, sd)| (*a - amplitude_px).abs() > 1e-9 || *sd != seed || p.ra_only() != ra_only);
         if stale || self.star.dither.is_none() {
             // ADR 0077's walk: no rule about repeating a direction
-            let cfg = DitherConfig { amplitude_px, ra_only: false, no_repeat_direction: false, seed };
+            let cfg = DitherConfig { amplitude_px, ra_only, no_repeat_direction: false, seed };
             self.star.dither = Some((DitherPlanner::new(cfg), amplitude_px, seed));
         }
         let now = self.now();
@@ -38,12 +41,13 @@ impl Engine {
             skyctl_tracking::stardither::DitherRefused::NoAmplitude => crate::msg::keyed("error.guide.dither_amplitude", &[]),
         })?;
         self.star.dither_started = Some(now);
+        if let Some(g) = self.star.guide.as_mut() { g.lock_moved(); }
         let lock = self.star.tracker.as_ref().map(|t| t.lock());
         let d = mv.image_delta(&cal, 1.0);
         self.star_log_event(skyctl_tracking::guidelog::LogEvent::SettleStart);
         if let Some(l) = lock { self.star_log_event(skyctl_tracking::guidelog::LogEvent::Dither { dx: d.x, dy: d.y, lock_x: l.x, lock_y: l.y }); }
         self.star.watch.set_settling(true);
-        self.event("dither_started", json!({ "source": "guide_camera", "index": mv.index, "ra_px": mv.ra_px, "dec_px": mv.dec_px, "arcsec": arcsec, "tolerance_px": spec.tolerance_px, "settle_s": spec.settle_secs, "timeout_s": spec.timeout_secs }));
+        self.event("dither_started", json!({ "source": "guide_camera", "index": mv.index, "ra_px": mv.ra_px, "dec_px": mv.dec_px, "ra_only": ra_only, "arcsec": arcsec, "tolerance_px": spec.tolerance_px, "settle_s": spec.settle_secs, "timeout_s": spec.timeout_secs }));
         self.refresh_star_status();
         self.publish();
         Ok(json!({ "index": mv.index, "ra_px": mv.ra_px, "dec_px": mv.dec_px }))

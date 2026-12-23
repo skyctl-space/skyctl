@@ -11,7 +11,7 @@ use skyctl_core::camera::*;
 use skyctl_core::sim::{axis_dirs, SimSky};
 use skyctl_core::{Error, Frame, PixelFormat, Result, SourceId, Vec2};
 use skyctl_tracking::simguide::{SimGuideCamera, SimGuideConfig};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -26,10 +26,15 @@ pub struct SimGuideDriver {
     sky: SimSky,
     /// Test hook: while set, the open camera fails its next capture as an unplugged one does.
     drop_flag: Arc<AtomicBool>,
+    /// Test hook: Dec backlash of the simulated mount as this camera sees it (guide pixels, as bits of an f64).
+    lash: Arc<AtomicU64>,
 }
 
 impl SimGuideDriver {
-    pub fn new(sky: SimSky) -> Self { SimGuideDriver { sky, drop_flag: Arc::new(AtomicBool::new(false)) } }
+    pub fn new(sky: SimSky) -> Self { SimGuideDriver { sky, drop_flag: Arc::new(AtomicBool::new(false)), lash: Arc::new(AtomicU64::new(0)) } }
+    /// Gives the simulated mount Dec backlash: after a reversal this much of the Dec travel is lost (a test hook; 0 is none).
+    #[cfg(test)]
+    pub fn set_dec_backlash_px(&self, px: f64) { self.lash.store(px.max(0.0).to_bits(), Ordering::SeqCst); }
     /// Makes the open simulated guide camera drop (a test hook).
     pub fn drop_now(&self) { self.drop_flag.store(true, Ordering::SeqCst); }
 }
@@ -44,7 +49,7 @@ impl skyctl_core::CameraDriver for SimGuideDriver {
         self.drop_flag.store(false, Ordering::SeqCst);
         let cfg = SimGuideConfig { drift_ra_arcsec_s: 0.0, drift_dec_arcsec_s: 0.0, pixel_um: PIXEL_UM, ..SimGuideConfig::default() };
         let last_sky = self.sky.offset();
-        Ok(Box::new(SimGuideCam { sim: SimGuideCamera::new(cfg), sky: self.sky.clone(), last_sky, exposure_us: 2_000_000.0, gain: 100.0, exposing_since: None, drop_flag: self.drop_flag.clone(), frames: 0 }))
+        Ok(Box::new(SimGuideCam { sim: SimGuideCamera::new(cfg), sky: self.sky.clone(), last_sky, exposure_us: 2_000_000.0, gain: 100.0, exposing_since: None, drop_flag: self.drop_flag.clone(), frames: 0, lash: self.lash.clone(), lash_left: 0.0, lash_dir: 0.0 }))
     }
 }
 
@@ -58,6 +63,10 @@ struct SimGuideCam {
     exposing_since: Option<Instant>,
     drop_flag: Arc<AtomicBool>,
     frames: u64,
+    lash: Arc<AtomicU64>,
+    /// Dec travel still to be taken up, and the sign of the last Dec movement.
+    lash_left: f64,
+    lash_dir: f64,
 }
 
 impl SimGuideCam {
@@ -67,7 +76,16 @@ impl SimGuideCam {
         let d = now - self.last_sky;
         self.last_sky = now;
         let (p, q) = axis_dirs();
-        let (a, b) = (d.x * p.x + d.y * p.y, d.x * q.x + d.y * q.y);
+        let (a, mut b) = (d.x * p.x + d.y * p.y, d.x * q.x + d.y * q.y);
+        let lash = f64::from_bits(self.lash.load(Ordering::SeqCst));
+        // (the sky's own slow drift in Dec is not the gears: only movements of a size a pulse makes count)
+        if lash > 0.0 && b.abs() > 0.2 {
+            if self.lash_dir != 0.0 && b.signum() != self.lash_dir { self.lash_left = lash / GUIDE_PX_PER_MAIN_PX; }
+            self.lash_dir = b.signum();
+            let taken = self.lash_left.min(b.abs());
+            self.lash_left -= taken;
+            b -= b.signum() * taken;
+        }
         let cfg = self.sim.config();
         let ang = cfg.camera_angle_deg.to_radians();
         let s = if cfg.mirrored { -1.0 } else { 1.0 };

@@ -496,10 +496,13 @@ impl Engine {
             Command::GuideCameraDisconnect => self.cmd_guide_camera_disconnect(),
             Command::StarGuideStart { source } => self.cmd_star_guide_start(source),
             Command::StarGuideStop => self.cmd_star_guide_stop(),
+            Command::StarGuideSettings(patch) => self.cmd_star_guide_settings(patch),
             Command::StarGuideCalibrate => self.cmd_star_guide_calibrate(),
             Command::StarGuideDither { arcsec, seed, tolerance_px, settle_s, timeout_s, restart_walk } => self.cmd_star_guide_dither(arcsec, seed, tolerance_px, settle_s, timeout_s, restart_walk),
             #[cfg(test)]
             Command::TestStarCalibration(c) => self.cmd_test_star_calibration(c),
+            #[cfg(test)]
+            Command::TestSimGuideBacklash(px) => { self.guide_cam.sim.set_dec_backlash_px(px); Ok(json!({})) }
             Command::GuideCameraSettings { exposure_s, gain, binning, focal_mm, pixel_um } => self.cmd_guide_camera_settings(exposure_s, gain, binning, focal_mm, pixel_um),
             Command::SimGuideCameraDrop => self.cmd_sim_guide_camera_drop(),
             Command::ListFilterWheels => self.cmd_list_filter_wheels(),

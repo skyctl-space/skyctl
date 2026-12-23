@@ -614,6 +614,26 @@ pub struct StarGuideStatus {
     pub calibrating: Option<StarCalProgress>,
     /// The dither of the run, once one was asked for.
     pub dither: Option<StarDitherStatus>,
+    /// Dec guide mode and backlash compensation.
+    pub dec: StarDecStatus,
+}
+
+/// The star guider's Dec corrections and what is in use (`/api/guide/settings` has all the settings).
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct StarDecStatus {
+    /// The chosen mode: `both`, `north_only`, `south_only` or `off`.
+    pub mode: String,
+    /// The mode in use: north and south swap on the other side of the pier on a mount whose Dec guide command changes sense with the side.
+    pub effective_mode: &'static str,
+    /// The backlash compensation in use (milliseconds, as adjusted while guiding; 0 is off).
+    pub backlash_ms: f64,
+    /// The amount that was set.
+    pub backlash_set_ms: f64,
+    pub backlash_adjust: bool,
+    /// What the calibration in use measured (0: none above the noise).
+    pub backlash_measured_ms: Option<f64>,
+    /// A one-way mode and a Dec drift it cannot correct.
+    pub drifting_against: bool,
 }
 
 /// The dither through the star guider: the walk so far and whether the last one is still settling.

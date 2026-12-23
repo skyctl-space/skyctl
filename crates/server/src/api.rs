@@ -148,6 +148,7 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/guide/start", post(star_guide_start))
         .route("/api/guide/stop", post(|s| run(s, Command::StarGuideStop)))
         .route("/api/guide/calibrate", post(|s| run(s, Command::StarGuideCalibrate)))
+        .route("/api/guide/settings", get(star_guide_settings_get).put(star_guide_settings_put))
         .route("/api/guide/dither", post(star_guide_dither))
         .route("/api/guide/samples", get(crate::guidesamples::get))
         .route("/guide.jpg", get(guide_jpg))
@@ -710,6 +711,14 @@ struct StarGuideStartBody { source: Option<String> }
 /// Starts the star guider on the guide camera (ADR 0083). `status.guide` has its state.
 async fn star_guide_start(s: State<AppState>, body: Option<Json<StarGuideStartBody>>) -> Res {
     run(s, Command::StarGuideStart { source: body.and_then(|b| b.0.source) }).await
+}
+
+/// The star guider's corrections for the guide camera and mount in use (ADR 0083).
+async fn star_guide_settings_get(s: State<AppState>) -> Res {
+    run(s, Command::StarGuideSettings(Default::default())).await
+}
+async fn star_guide_settings_put(s: State<AppState>, Json(b): Json<crate::starsettings::Patch>) -> Res {
+    run(s, Command::StarGuideSettings(b)).await
 }
 
 #[derive(Deserialize)]

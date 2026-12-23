@@ -82,3 +82,20 @@ This record fixes how a second camera lives in the engine. It builds no guiding:
   the goldens and scenarios do not change. A change to one is wrong until it says why.
 - Unverified until a real second camera: two cameras of one maker in one process, two vendors' libraries in one process, the USB load, and the
   USB transfer memory (see 8).
+
+## Amendment 2026-12-23: stored guide corrections, Dec backlash compensation and the one-way Dec modes
+
+The owner approved Dec backlash compensation and a one-direction Dec mode for the first deep-sky release. Server only: there is no screen yet, and
+the Guiding Assistant is not built. Star guider only (`starguide.rs`, `starsettings.rs`); the solar guider is left as it is (another correction
+law, over a window).
+
+- **Stored like the calibration**, for one guide camera, optics, binning and mount; `GET`/`PUT /api/guide/settings`; read when the guider starts and
+  taken by a running one at its next frame. The defaults are the guider as it was.
+- **Compensation is off (`backlash_ms` 0) until set.** The calibration measures the play (the travel the way back of the Dec leg did not make up;
+  under half a pixel or twice the scatter of the steps is none) and keeps it, but does not switch it on.
+- **Bounded and gated.** At most 3000 ms; no pulse over 2.5 s (the ZWO AM3 ends a move at 3 s), the rest goes with the next, through the same pulse
+  path, stop and stuck-pulse confirmation as every other. It is added only when two frames agree, less what uncompensated pulses the new way already
+  took up, and adjusted (0 to 1.5 times) only when two frames after it say the same, never across a dither.
+- **One way** is by the guide command's sign, anchored on the side of the pier where it was chosen; on a mount whose Dec command changes sense with
+  the side it swaps on the other side (measured on the AM3: the Dec direction in the picture does not reverse across a flip). Which way is north on
+  the sky is not established on a real mount. Dithers are then along RA only. A drift the mode cannot correct is said once after 5 minutes.
