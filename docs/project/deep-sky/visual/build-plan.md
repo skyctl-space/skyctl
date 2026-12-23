@@ -1,8 +1,33 @@
 # Deep sky, approved visual design (2026-12-22): the build plan
 
-The owner approved the mockups in this folder on 2026-12-22 ([README.md](README.md); rules in [design/deepsky.md](../../design/deepsky.md); the drawing is [ADR 0091](../../../adr/0091-a-user-made-telescope-drawing-is-validated-json-per-optical-setup.md)). The **order** is **Monitor, then the top bar, then Logs, then the Equipment drawing, then Review**: the coordinator's recommendation, not separately confirmed by the owner. Each slice below is one pull request.
+The owner approved the mockups in this folder on 2026-12-22 ([README.md](README.md); rules in [design/deepsky.md](../../design/deepsky.md); the drawing is [ADR 0091](../../../adr/0091-a-user-made-telescope-drawing-is-validated-json-per-optical-setup.md)). The **order** was **Monitor, then the top bar, then Logs, then the Equipment drawing, then Review** (the coordinator's recommendation; whether the owner confirms it is moot, all are merged). Each slice was planned as one pull request; the owner had the work of one screen coalesced into one.
 
-**It starts on top of PR #1053** (`monc-monitor`, "retire the Run state card, finish Monitor C, no video mode"): that PR builds the *Follows the run / Focus assist* switch on the picture, the test bar, the run chips and the round stretch button, and retires the Run state card. Nothing here redoes it. A slice that starts before #1053 is merged rebases onto it.
+## Status (2026-12-23)
+
+**Every slice is merged into main** (each pull request checked with `gh`), **tested on simulators only; none is in a release or on the owner's Pi** (which runs 0.31.0). The pull requests list their differences from the mockups; the owner has not decided them. It was built on top of [#1053](https://github.com/skyctl-space/skyctl/pull/1053) (merged): the *Follows the run / Focus assist* switch, the test bar, the run chips, the stretch button, and the Run state card retired.
+
+| Slice | Status | Pull request |
+|---|---|---|
+| F1 Target disc and colour | merged | [#1059](https://github.com/skyctl-space/skyctl/pull/1059) |
+| F2 Night strip | merged | [#1078](https://github.com/skyctl-space/skyctl/pull/1078) |
+| M1 to M6 Monitor | merged | [#1078](https://github.com/skyctl-space/skyctl/pull/1078) |
+| T1 Top bar | merged | [#1076](https://github.com/skyctl-space/skyctl/pull/1076) |
+| L1, L2, L3 Logs | merged | [#1082](https://github.com/skyctl-space/skyctl/pull/1082) |
+| E1 The drawing and the built-ins | merged | [#1065](https://github.com/skyctl-space/skyctl/pull/1065) |
+| E2 Callouts, the box, Before the night | merged | [#1083](https://github.com/skyctl-space/skyctl/pull/1083) |
+| E3 Guiding kind in the drawing | merged | [#1075](https://github.com/skyctl-space/skyctl/pull/1075) |
+| E4 Make a drawing of my telescope | merged | [#1079](https://github.com/skyctl-space/skyctl/pull/1079) |
+| R1, R2 Review, goals and Put back | merged | [#1081](https://github.com/skyctl-space/skyctl/pull/1081) |
+| D1 Guiding samples | merged | [#1060](https://github.com/skyctl-space/skyctl/pull/1060) |
+| D2 Frame kept or left out | merged | [#1064](https://github.com/skyctl-space/skyctl/pull/1064) |
+| D3 Frame pictures | merged | [#1071](https://github.com/skyctl-space/skyctl/pull/1071) |
+| D4 Cooler history | merged | [#1062](https://github.com/skyctl-space/skyctl/pull/1062) |
+| D5 A sentence per event kind | merged | [#1067](https://github.com/skyctl-space/skyctl/pull/1067) |
+| D6 The rig | merged | [#1063](https://github.com/skyctl-space/skyctl/pull/1063) |
+| D7 The drawing of a setup | merged | [#1065](https://github.com/skyctl-space/skyctl/pull/1065) |
+| D8 A goal per target | merged | [#1070](https://github.com/skyctl-space/skyctl/pull/1070) |
+
+Open: **no screen sets a target's goal hours** (only the API); where it is set is the owner's question.
 
 ## Rules for every slice
 
@@ -14,7 +39,7 @@ The owner approved the mockups in this folder on 2026-12-22 ([README.md](README.
 
 ## The server data the screens need
 
-The screens draw things the server does not hand out yet. Each data slice is server only (a field or a route, its unit tests, the openapi file), so it **can run in parallel** with the web slices and with the other data slices. A web slice that needs one waits for it, or draws its empty state until it lands.
+(As planned on 2026-12-22; all of it is now served.) The screens drew things the server did not hand out yet. Each data slice is server only (a field or a route, its unit tests, the openapi file), so it **can run in parallel** with the web slices and with the other data slices. A web slice that needs one waits for it, or draws its empty state until it lands.
 
 | # | What | Today | Add | For | Size |
 |---|---|---|---|---|---|
