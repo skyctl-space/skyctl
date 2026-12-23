@@ -120,7 +120,7 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
   if (pr && !['done', 'ended', 'stopped'].includes(pr.state)) {
     out.push(pr.state === 'failed'
       ? { id: 'planrun', sig: `failed|${pr.run_id ?? ''}`, severity: 'bad', text: tr(pr.message_key, pr.message_params ?? null, pr.message) }
-      : { id: 'planrun', sig: 'going', severity: 'info', fixed: true, text: tx('plan.run.status_bar', { plan: pr.plan_name, n: pr.target_index, total: pr.targets_total, state: tr(pr.message_key, pr.message_params ?? null, pr.message) }) })
+      : { id: 'planrun', sig: 'going', severity: 'info', fixed: true, text: tx(pr.panel ? 'mosaic.status_bar' : 'plan.run.status_bar', { plan: pr.plan_name, n: pr.panel?.n ?? pr.target_index, total: pr.panel?.of ?? pr.targets_total, state: tr(pr.message_key, pr.message_params ?? null, pr.message) }) })
   }
   // a run that a restart cut: what the box found, said on every screen (a phone has the card and the button too); it stays while the box waits for a person
   const rr = status.run_recovery

@@ -28,7 +28,9 @@ function Body({ c }: { c: PanelCtx }) {
   const coming = run ? targets.find((x) => x.number > place!.number) : targets[0]
   // the mosaic in hand: its grid, and the panel that comes next in the model night
   const mz = mosaicOf(place?.target)
-  const visit = place?.panel ? check?.targets.find((x) => x.id === place.target?.id)?.panels?.find((q) => q.panel !== place.panel!.id && q.start && q.start.t > now) : null
+  const visits = place?.panel ? check?.targets.find((x) => x.id === place.target?.id)?.panels : undefined
+  const here = visits?.findIndex((q) => q.panel === place!.panel!.id && q.end && q.end.t > now) ?? -1
+  const visit = here >= 0 ? visits!.slice(here + 1).find((q) => q.start) : null
   const nextPanel = visit && mz ? panelsOf(mz).find((q) => q.id === visit.panel) : null
   const filters = coming ? [...new Set((of(coming.id)?.blocks ?? []).filter((b) => b.enabled && b.filter).map((b) => b.filter!))] : []
   const soon = [

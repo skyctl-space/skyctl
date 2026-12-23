@@ -29,6 +29,18 @@ The Guiding Assistant and Dec correction pages of the same proposal are **not ap
 
 One place per setting (framing in Frame, exposures in Night). One state said once (the run bar keeps Running; the panel is a parameter of its sentence). The word beside the colour (a panel is a number, never a new colour; the five target colours stay for targets; left out is dashed and says so). One primary per region (*Use this framing* is plain). *Go there now* asks. Raw data is the product (Review's layout is a display, never a stitched file). The server decides every aim (ADR 0070).
 
+## Built (2026-12-23)
+
+Pictures of the built screens at 1180 x 820 and on a phone, on the simulators (the sky picture behind Frame needs WebGL, which the test browser lacks, hence its notice): [`../built-mosaic-2026-12-23/`](../built-mosaic-2026-12-23/). Where they differ from the mockups:
+
+* Frame: *Use this framing* and *Go there now* are stacked, as on the built one-frame screen; the angle field has its label above; the chip for a camera at another angle names the two angles, not the overlap left (the box cannot say the overlap of a camera turned against the mosaic). The heading says the panel size only, not the optics.
+* Frame: *Last solve* reads as for one frame (not "from P1's centre"); the offset fields are not shown for a mosaic (drag, or the arrow keys on a panel).
+* Night: the Inspector keeps the built filter editor, so the Panels block is below it; the goal per panel is in the Panels block, for the chosen filter.
+* Monitor: the run bar keeps its built buttons (*Pause run*, *Details*, *More*); no "P4 34" mark in the filmstrip and no "re-centred" chip.
+* Phone: the Glance keeps its built cards, with the grid line, *Skip panel* beside *Pause run* and *Abort*; the grid is on Run above the night.
+* Review: the folders listed are those of the frames on the drive.
+* Logs: the block lane is not yet cut like the strip.
+
 ## Not checked
 
 A real iPad or Safari; long translations; Logs with panels (described, same component as the strip); a list view of panels for a person who prefers numbers; a mosaic larger than 3 x 2 on screen.

@@ -7746,5 +7746,7 @@
   "mosaic.tonight": "cette nuit",
   "mosaic.goal_per_panel": "Objectif par tuile : {goal}",
   "mosaic.every_frame": "{panel} : chaque pose, selon les étoiles trouvées",
-  "mosaic.files_note": "L’en-tête de chaque pose nomme sa tuile et la mosaïque, pour que l’empileur les groupe ; rien n’est assemblé ici."
+  "mosaic.files_note": "L’en-tête de chaque pose nomme sa tuile et la mosaïque, pour que l’empileur les groupe ; rien n’est assemblé ici.",
+  "mosaic.status_bar": "{plan} : tuile {n} sur {total}. {state}",
+  "mosaic.bar_plain": "{n} {target} · {panel} sur {of} · {done} sur {total}"
 }

@@ -59,6 +59,14 @@ test('Frame draws the panels, a panel is left out, and Use writes the grid', asy
   await expect.poll(async () => (await mosaicOf(page))?.panels?.filter((p: { enabled: boolean }) => p.enabled).length).toBe(5)
   await expect(page.getByTestId('frame-target').first()).toContainText('mosaic 3 × 2')
   await expect(page.getByTestId('frame-optics')).toContainText('each')
+  // Go there now asks for the first panel's own place (an offset from the object), and the box decides
+  await page.request.post('/api/mount/connect', { data: { driver: 'simulator' } })
+  const asked: { offset_east_arcmin?: number; offset_north_arcmin?: number }[] = []
+  await page.route('**/api/mount/goto', (r) => { asked.push(r.request().postDataJSON()); return r.fulfill({ json: { would: 'refuse', kind: 'limit', reason: 'test', ra_hours: 0, dec_deg: 0, separation_sun_deg: 90, alt_deg: 10 } }) })
+  await page.getByTestId('frame-tab').getByRole('button', { name: /Go to/ }).first().click()
+  await expect.poll(() => asked.length).toBeGreaterThan(0)
+  expect(Math.abs(asked[0].offset_east_arcmin ?? 0)).toBeGreaterThan(1)
+  expect(Math.abs(asked[0].offset_north_arcmin ?? 0)).toBeGreaterThan(1)
   // Go there now asks for the chosen panel's place, the box decides
   await page.getByTestId('frame-one').click()
   await page.getByTestId('frame-use').click()
@@ -66,7 +74,6 @@ test('Frame draws the panels, a panel is left out, and Use writes the grid', asy
 })
 
 test('Night has one row for the mosaic, its strip is cut into panels, and Visit is set', async ({ page }, info) => {
-  page.on('response', async (r) => { if (r.request().method() === 'PUT' && r.url().includes('/api/plans/')) console.log('PUT', r.status(), await r.text().then((t) => t.slice(0, 400)).catch(() => '')) })
   test.skip(info.project.name.includes('phone'), 'a phone reads only')
   await mosaicPlan(page)
   await page.goto('/#/sequence')

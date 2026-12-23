@@ -7746,5 +7746,7 @@
   "mosaic.tonight": "esta noche",
   "mosaic.goal_per_panel": "Meta por panel: {goal}",
   "mosaic.every_frame": "{panel}: cada toma, por estrellas halladas",
-  "mosaic.files_note": "La cabecera de cada toma dice su panel y el mosaico, así el apilador los agrupa; aquí no se une nada."
+  "mosaic.files_note": "La cabecera de cada toma dice su panel y el mosaico, así el apilador los agrupa; aquí no se une nada.",
+  "mosaic.status_bar": "{plan}: panel {n} de {total}. {state}",
+  "mosaic.bar_plain": "{n} {target} · {panel} de {of} · {done} de {total}"
 }
