@@ -74,7 +74,8 @@ const picture = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 372 300"><
 async function mockNight(page: Page) {
   const kept = new Set<string>()
   const yesterday = new Date(Date.now() - 8 * 86_400_000).toISOString()
-  const now = new Date(Date.now() - 3 * 3600_000).toISOString()
+  // the run started now: a start some hours back is last night's between local noon and that many hours later, and Review then shows none of it as tonight's
+  const now = new Date().toISOString()
   const doc = { id: PLAN, rev: 1, name: 'Winter', form: { targets } }
   await page.route('**/api/plans', (r) => r.fulfill({ json: { plans: [{ id: PLAN, name: 'Winter', rev: 1, targets: 2 }], active: PLAN } }))
   await page.route(`**/api/plans/${PLAN}`, (r) => r.fulfill({ json: doc, headers: { ETag: '"1"' } }))
