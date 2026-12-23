@@ -50,7 +50,7 @@ test('Focus assist puts the HFR of the last finished frame on the picture', asyn
   await page.keyboard.press('Escape')
   await live(page).getByTestId('ds-fa-toggle').click()
   await expect(live(page).getByTestId('ds-fa-hfr')).toContainText(/HFR \d+\.\d+ px, \d+ stars/, { timeout: 30_000 })
-  await live(page).getByTestId('ds-fa-toggle').click()
+  await live(page).getByTestId('ds-view-follow').click()
   await expect(live(page).getByTestId('ds-fa')).toHaveCount(0)
 })
 
@@ -64,6 +64,7 @@ test('the focus loop is greyed while a sequence exposes and on when it is idle',
   await page.addInitScript(() => localStorage.setItem('rf.exposureMode', 'long'))
   await page.goto('/#/monitor')
   await page.reload()
+  await live(page).getByTestId('ds-fa-toggle').click()
   const loop = live(page).getByTestId('ds-fa-loop')
   await expect(loop).toBeEnabled()
   await page.request.post('/api/camera/expose')

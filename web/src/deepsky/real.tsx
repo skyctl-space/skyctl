@@ -17,7 +17,6 @@ export const runState: Partial<PanelSpec> = {
   data: { status: ['capture.*', 'camera.*'] },
   actions: [
     { id: 'stop_motion', route: 'POST /api/mount/stop', tag: 'session', confirm: 'none', rescue: true },
-    { id: 'start', route: 'POST /api/capture/sequence', tag: 'session', confirm: 'none' },
     { id: 'pause', route: 'POST /api/capture/pause', tag: 'session', confirm: 'none', rescue: true },
     { id: 'resume', route: 'POST /api/capture/resume', tag: 'session', confirm: 'none' },
     { id: 'abort', route: 'POST /api/capture/stop', tag: 'session', confirm: 'inline', rescue: true },

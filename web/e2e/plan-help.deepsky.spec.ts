@@ -1,5 +1,6 @@
 import { expect, Page, test } from '@playwright/test'
 import { activePlan, clearPlans, planWithTarget } from './plan-target'
+import { stillOnMonitor } from './still'
 import { resetSimulators, stopCapture } from './reset'
 
 // The Deep sky controls of the night's plan (a filter plan with Rounds, Centre on an object, a night that ends by itself, autofocus on stars) and the
@@ -30,9 +31,7 @@ test.afterEach(async ({ page }) => {
 })
 
 const still = async (page: Page) => {
-  await page.getByTestId('ds-nav-monitor').click()
-  await panel(page, 'live_view').getByRole('radio', { name: 'Still' }).click()
-  await expect.poll(async () => (await status(page)).camera.manual_exposure).toBe(true)
+  await stillOnMonitor(page)
   await panel(page, 'live_view').getByLabel('Long exposure time').selectOption('1')
   await expect.poll(async () => (await status(page)).camera.controls.find((c: { id: string }) => c.id === 'exposure_us').value).toBe(1_000_000)
 }
@@ -134,11 +133,11 @@ test('Centre on an object asks before it moves the mount, and cancelling moves n
   expect((await status(page)).recentre ?? null).toEqual(before.recentre ?? null)
 })
 
-test('Centre on an object says why it is greyed when the camera is not in Still mode', async ({ page }) => {
+test('Centre on an object needs no mode switch: the screen has the camera ready by itself', async ({ page }) => {
   await oneBlock(page)
   const form = await sequence(page)
-  await expect(form.getByTestId('ds-centre-ask')).toBeDisabled()
-  await expect(form.getByTestId('ds-centre').getByText('Switch to Still (long exposure) first: the loop takes its pictures one by one.')).toBeVisible()
+  await expect(form.getByTestId('ds-centre-ask')).toBeEnabled()
+  await expect(form.getByTestId('ds-centre')).not.toContainText('Still')
 })
 
 test('autofocus on stars asks first and ends with No stars on the simulator, which has none', async ({ page }) => {

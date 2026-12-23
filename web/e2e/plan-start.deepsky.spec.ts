@@ -89,9 +89,7 @@ async function barSays(page: Page, text: string) {
 const sequence = async (page: Page) => {
   await page.goto('/')
   await page.goto('/#/sequence')
-  const p = panel(page, 'run_state')
   await expect(page.getByTestId('plan-start')).toBeVisible()
-  return p
 }
 
 test.beforeEach(async ({ page }, info) => {
@@ -115,7 +113,7 @@ test('Start asks first and says what it will do; cancel sends nothing, confirm s
   await giveBlocks(page, plan)
   await stubCheck(page)
   const bodies = runPosts(page)
-  const p = await sequence(page)
+  await sequence(page)
   await expect(page.getByTestId('plan-start')).toBeEnabled()
   await page.getByTestId('plan-start').click()
   const ask = page.getByTestId('plan-start-ask')
@@ -146,7 +144,7 @@ test('a plan with a cooler target and a park says both in the question', async (
   cur.form.end = { ...(cur.form.end ?? {}), then: 'park', cooler_off: true }
   await put(page, plan, cur)
   await stubCheck(page)
-  const p = await sequence(page)
+  await sequence(page)
   await page.getByTestId('plan-start').click()
   const ask = page.getByTestId('plan-start-ask')
   await expect(ask).toContainText('It runs 1 target and 20 frames')
@@ -159,7 +157,7 @@ test('the box refuses: its text is shown with the question still open, and nothi
   await giveBlocks(page, plan)
   await stubCheck(page)
   await page.route(/\/api\/run$/, (route) => json(route, 409, { error: 'the mount is parked: unpark it first, a run never unparks it by itself', key: 'error.run.mount_parked', params: {} }))
-  const p = await sequence(page)
+  await sequence(page)
   await page.getByTestId('plan-start').click()
   await page.getByTestId('plan-start-yes').click()
   await expect(page.getByTestId('plan-start-ask').getByRole('alert')).toContainText('the mount is parked: unpark it first')
@@ -173,7 +171,7 @@ test('Start is allowed without a mount connected (the owner decided 2026-12-21):
   overlay.no_mount = true
   await patchStatus(page)
   const bodies = runPosts(page)
-  const p = await sequence(page)
+  await sequence(page)
   await expect(page.getByTestId('plan-start')).toBeEnabled()
   await expect(page.getByTestId('plan-start-why')).toHaveCount(0)
   await page.getByTestId('plan-start').click()
@@ -188,7 +186,6 @@ test.describe('greyed with its reason', () => {
     await giveBlocks(page, plan)
   })
   const reason = async (page: Page, text: string) => {
-    const p = panel(page, 'run_state')
     await expect(page.getByTestId('plan-start')).toBeDisabled()
     await expect(page.getByTestId('plan-start-why')).toContainText(text)
     await expect(page.getByTestId('plan-start')).toHaveAttribute('aria-describedby', 'plan-start-why')
@@ -241,17 +238,17 @@ test.describe('greyed with its reason', () => {
   })
 })
 
-test('the hand run is the Monitor\'s Save N frames, and the plan has its own Start', async ({ page }) => {
+test('the hand run is the Monitor\'s Take N frames, and the plan has its own Start', async ({ page }) => {
   const { plan } = await planWithTargets(page, ['Alpha Field'])
   await giveBlocks(page, plan)
   await stubCheck(page)
   await sequence(page)
   await expect(page.getByTestId('plan-start')).toHaveText('Start the night')
   await page.getByTestId('ds-nav-monitor').click()
-  await expect(panel(page, 'live_view').getByTestId('ds-save-frames')).toHaveText('Save 10 frames')
+  await expect(panel(page, 'live_view').getByTestId('ds-save-frames')).toHaveText('Take 10 frames')
 })
 
-test('Run state draws each phase of status.plan_run, the next change on the box clock, and Stop is never greyed', async ({ page }) => {
+test('the run bar and its Details draw each phase of status.plan_run, the next change on the box clock, and Stop is never greyed', async ({ page }) => {
   const { plan } = await planWithTargets(page, ['Alpha Field', 'Beta Field', 'Gamma Field'])
   await giveBlocks(page, plan)
   await stubCheck(page)
@@ -261,10 +258,13 @@ test('Run state draws each phase of status.plan_run, the next change on the box 
   const stops: string[] = []
   await page.route(/\/api\/night\/plan\/stop$/, async (route) => { stops.push(route.request().method()); await json(route, 200, {}) })
   await page.goto('/'); await page.goto('/#/sequence')
-  const p = panel(page, 'run_state')
+  const bar = page.getByTestId('runbar')
+  await expect(bar.getByTestId('ds-foot-text')).toContainText('in 18 minutes')
+  await bar.getByTestId('runbar-details').click()
+  const p = bar.getByTestId('run-details')
   const state = p.getByTestId('plan-run')
   await expect(state).toHaveAttribute('data-state', 'waiting')
-  await expect(p.locator('.ds-run-text')).toHaveText('Waiting for the start time of Beta Field')
+  await expect(p.getByTestId('plan-run-headline')).toHaveText('Waiting for the start time of Beta Field')
   await expect(p.getByTestId('plan-run-target')).toHaveText('Target 2 of 3: Beta Field')
   await expect(p.getByTestId('plan-run-next')).toContainText('in 18 minutes')
   // the other phases, by the box's own words (its key, in the page's language)
@@ -278,7 +278,7 @@ test('Run state draws each phase of status.plan_run, the next change on the box 
   for (const [st, text, key, params] of phases) {
     overlay.plan_run = run(st, { message: text, message_key: key, message_params: params })
     await expect(state).toHaveAttribute('data-state', st)
-    await expect(p.locator('.ds-run-text')).toHaveText(text)
+    await expect(bar.getByTestId('ds-foot-text')).toHaveText(text)
     await expect(p.getByTestId('plan-run-next')).toHaveCount(0)
   }
   // Stop is the abort button: enabled during a run, immediate, and it stops the plan
@@ -297,8 +297,8 @@ test('a failed run says so in words', async ({ page }) => {
   await stubCheck(page)
   overlay.plan_run = run('failed', { message: 'The run lost track of its target and stopped', message_key: 'run.lost_track', message_params: {}, ended_unix: NOW })
   await patchStatus(page)
-  const p = await sequence(page)
-  await expect(p.getByTestId('plan-run-failed')).toHaveText('The run lost track of its target and stopped')
+  await sequence(page)
+  await expect(page.getByTestId('runbar-ended')).toHaveText('The run lost track of its target and stopped')
 })
 
 test('the target in hand is locked in Plan and in the form while a run goes, and freed when it ends', async ({ page }) => {

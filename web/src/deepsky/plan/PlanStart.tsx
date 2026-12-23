@@ -41,7 +41,7 @@ function Choice({ value, onChange }: { value: Preauth; onChange: (v: Preauth) =>
 
 /**
  * Start of the plan: asks first (it moves the mount), greyed with its reason. The sentence under the button is the reason, always visible (a phone shows status only: no button there).
- * Stop is the Run state's Abort, which is never greyed while a run goes.
+ * Stop is the run bar's Abort, which is never greyed while a run goes.
  */
 export function PlanStart({ c, bar = false }: { c: PanelCtx; bar?: boolean }) {
   const p = usePlans()

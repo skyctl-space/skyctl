@@ -22,9 +22,9 @@ const EMPTY: ClassLayout = { preset: 'default', changes: {}, tabs: {} }
 
 /** What a preset keeps in view in a workspace it says something about; the other panels of that workspace start hidden. */
 const PRESET_SHOWS: Partial<Record<PresetId, Partial<Record<PlaceId, string[]>>>> = {
-  night: { monitor: ['ds.live_view', 'ds.run_state', 'ds.alerts'] },
-  focus: { monitor: ['ds.live_view', 'ds.run_state', 'ds.focus'] },
-  guiding: { monitor: ['ds.live_view', 'ds.run_state', 'ds.guiding'] },
+  night: { monitor: ['ds.live_view', 'ds.image_history', 'ds.alerts'] },
+  focus: { monitor: ['ds.live_view', 'ds.focus'] },
+  guiding: { monitor: ['ds.live_view', 'ds.guiding'] },
   review: { review: ['ds.library', 'ds.viewer', 'ds.session_report', 'ds.image_history'] },
 }
 /** The open panels at once (B.2); the rest of a workspace starts as strips. */

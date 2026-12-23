@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../../api'
 import { Histogram } from '../../components/Histogram'
-import { ExposureBar, ModeSwitch, useExposureProgress } from '../../components/LongExposure'
+import { ExposureBar, useExposureProgress } from '../../components/LongExposure'
+import { Term } from '../../components/Term'
+import { PolarLine } from '../../components/PolarRun'
+import { notReadyWhy } from '../singleExposures'
 import { ErrorLine, useAction } from '../../components/ui'
 import { t } from '../../i18n'
 import { Crosshair, CrosshairChip } from '../../components/PolarCrosshair'
@@ -10,12 +13,13 @@ import type { PanelCtx } from '../../shell/types'
 import { usePlans } from '../plan/api'
 import { ExposureSelect } from './Exposure'
 import { NumberField } from './NumberField'
-import { FocusControls, FocusOverlay, StarZoom, useFocusAssist, ZoomLevels, type Zoom } from './FocusAssist'
+import { AutofocusControl, FocusOverlay, StarZoom, useFocusAssist, ZoomLevels, type Zoom } from './FocusAssist'
 import { exposureOf, span } from './store'
 import { useStackView, type StackView } from './liveStackView'
 import { restartedLine } from './LiveStack'
 import { activeRun } from '../plan/run'
 import { useRunFrames } from '../history'
+import { formatTime } from '../../timeofday'
 
 const STRETCH: StretchMode[] = ['off', 'auto', 'faint']
 
@@ -106,69 +110,114 @@ function RunChips({ c }: { c: PanelCtx }) {
     if (last.stars > 0) chips.push({ key: 'stars', text: t('deepsky.chip_stars', { count: last.stars }) })
   }
   if (temp != null) chips.push({ key: 'temp', text: t('deepsky.chip_temp', { temp: temp.toFixed(1) }) })
+  const fp = c.status?.filter_plan?.phase === 'running' ? c.status.filter_plan : null
+  if (run && fp) chips.push({ key: 'progress', text: t('deepsky.run_frames', { done: fp.frames_done, total: fp.frames_total }) })
+  if (run && fp?.ends_at_unix != null) chips.push({ key: 'ends', text: t('deepsky.chip_ends', { time: formatTime(new Date(fp.ends_at_unix * 1000)) }) })
   if (chips.length === 0) return null
   return <div className="lv-chips" data-testid="ds-run-chips">{chips.map((x) => <span key={x.key} className="lv-chip" data-chip={x.key}>{x.text}</span>)}</div>
 }
 
-/** The picture with what is needed to judge it: a test exposure, the stretch of the screen (the files stay raw) and the histogram of the raw frame. */
+/** The screen's stretch (display only; the files stay raw) and the histogram of the raw frame, behind one round button on the picture. */
+function ViewTools({ histogram, setHistogram }: { histogram: boolean; setHistogram: (v: boolean) => void }) {
+  const [stretch, setStretch] = useStretchMode()
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="lv-view">
+      {open && (
+        <div className="lv-card lv-view-pop" role="group" aria-label={t('deepsky.view_tools')} data-testid="ds-view-tools">
+          <div className="seg" role="radiogroup" aria-label={t('deepsky.stretch')}>
+            {STRETCH.map((m) => <button key={m} type="button" role="radio" aria-checked={stretch === m} className={stretch === m ? 'on' : ''} onClick={() => setStretch(m)}>{t(`deepsky.stretch_${m}`)}</button>)}
+          </div>
+          <button type="button" aria-pressed={histogram} onClick={() => setHistogram(!histogram)}>{t('deepsky.histogram')}</button>
+        </div>
+      )}
+      <button type="button" className="lv-round" aria-expanded={open} aria-label={t('deepsky.view_tools')} title={t('deepsky.view_tools')} data-testid="ds-view-button" onClick={() => setOpen(!open)}>&#9681;</button>
+    </div>
+  )
+}
+
+/**
+ * The one test bar, on the picture while nothing runs: the exposure, *Take one* (a test frame, not saved) and *Take N frames* (saved, a run of its own). The
+ * screen keeps the camera in single exposures by itself (singleExposures.ts); the moment it is not yet, the buttons wait and say so.
+ */
+function TestBar({ status }: { status: PanelCtx['status'] }) {
+  const cam = status?.camera
+  const progress = useExposureProgress(status)
+  const { err, busy, run } = useAction()
+  const still = !!cam?.manual_exposure
+  // the hand run: N frames saved with the camera as it is (a run of its own, with a run id; the night is the Sequence's)
+  const [frames, setFrames] = useState(10)
+  const format = usePlans().doc?.form.defaults?.format ?? 'fits'
+  const why = !cam ? t('deepsky.why_no_camera')
+    : status?.capture.paused ? t('deepsky.why_paused')
+    : status?.guiding.state === 'calibrating' ? t('deepsky.why_calibrating')
+    : !still ? notReadyWhy(status) : null
+  return (
+    <div className="lv-card lv-testbar" role="group" aria-label={t('deepsky.test_bar')} data-testid="ds-testbar">
+      {still && <ExposureSelect status={status} run={(f) => void run(f)} />}
+      <button type="button" data-testid="ds-expose" disabled={!!why || busy || !!progress} aria-describedby={why ? 'ds-test-why' : undefined} onClick={() => void run(() => api('POST', '/camera/expose'))}>{t('deepsky.test_exposure')}</button>
+      <NumberField label={t('deepsky.save_frames_n')} value={frames} min={1} max={100000} onSet={(v) => setFrames(Math.round(v))} />
+      <button type="button" data-testid="ds-save-frames" disabled={!!why || busy} aria-describedby={why ? 'ds-test-why' : undefined} onClick={() => void run(() => api('POST', '/capture/sequence', { frames, format }))}>{t('deepsky.save_frames', { count: frames })}</button>
+      {why ? <p className="hint-text" id="ds-test-why" data-why="">{why}</p> : <span className="hint-text">{t('deepsky.test_note')}</span>}
+      <ErrorLine error={err} />
+    </div>
+  )
+}
+
+/**
+ * Monitor C (decided 2026-12-19): one picture that follows the run, a switch for the Focus assist view, the run's numbers as chips, and one test bar on the
+ * picture while nothing runs. Nothing under the picture, and no live video anywhere in deep sky.
+ */
 function Tools({ c }: { c: PanelCtx }) {
   const status = c.status
   const cam = status?.camera
-  const [stretch, setStretch] = useStretchMode()
   const [histogram, setHistogram] = useState(false)
   const [assistOn, setAssistOn] = useState(false)
   const [zoom, setZoom] = useState<Zoom>(4)
   const assist = useFocusAssist(status, assistOn)
   const progress = useExposureProgress(status)
-  const { err, busy, run } = useAction()
-  const idle = !status || status.capture.state === 'idle'
-  // the Monitor's test exposure needs the camera in Still (chosen here, with the switch) or the screen says why it is not possible
-  const still = !!cam?.manual_exposure
-  // the hand run: N frames saved with the camera as it is (a run of its own, with a run id; the night is the Sequence's)
-  const [frames, setFrames] = useState(10)
-  const format = usePlans().doc?.form.defaults?.format ?? 'fits'
-  const saveWhy = !cam ? t('deepsky.why_no_camera')
-    : status && (status.capture.state !== 'idle' || status.filter_plan?.phase === 'running') ? t('deepsky.why_recording')
-    : status?.capture.paused ? t('deepsky.why_paused')
-    : status?.guiding.state === 'calibrating' ? t('deepsky.why_calibrating')
-    : !still ? t('deepsky.why_not_still') : null
+  const idle = !status || (status.capture.state === 'idle' && status.filter_plan?.phase !== 'running' && !activeRun(status))
+  const focusing = assistOn && !assist.off
   return (
-    <>
-      <div className="lv-stage">
-        <Picture status={status} />
-        <Crosshair status={status} />
-        {/* one column over the picture, so that what lies on it never covers each other (top: what the camera does; bottom: the histogram) */}
-        <div className="lv-over">
-          <div className="lv-top">
-            {still && idle && !cam?.picture_ready && !progress && <span className="lv-chip">{t('deepsky.no_picture_yet')}</span>}
+    <div className="lv-stage">
+      <Picture status={status} />
+      <Crosshair status={status} />
+      {/* one column over the picture, so that what lies on it never covers each other (top: what the view is and what the camera does; bottom: what one can do) */}
+      <div className="lv-over">
+        <div className="lv-top">
+          <div className="lv-mode">
+            <div className="lv-card seg" role="radiogroup" aria-label={t('deepsky.view_mode')}>
+              <button type="button" role="radio" aria-checked={!focusing} className={focusing ? '' : 'on'} data-testid="ds-view-follow" onClick={() => setAssistOn(false)}>{t('deepsky.view_follow')}</button>
+              <button type="button" role="radio" aria-checked={focusing} className={focusing ? 'on' : ''} data-testid="ds-fa-toggle" disabled={!!assist.off} aria-describedby={assist.off ? 'ds-fa-why' : undefined} onClick={() => setAssistOn(true)}>{t('deepsky.fa_toggle')}</button>
+              <Term id="focus-assist"><></></Term>
+            </div>
+            {assist.off && <p className="lv-chip hint-text" id="ds-fa-why" data-why="">{assist.off}</p>}
+            {focusing && <FocusOverlay assist={assist} />}
+            {focusing && <StarZoom zoom={zoom} />}
+            {focusing && <div className="lv-card"><ZoomLevels zoom={zoom} setZoom={setZoom} /></div>}
+            {(focusing || status?.star_focus?.phase === 'running') && <AutofocusControl status={status} />}
+          </div>
+          <div className="lv-info">
+            {cam?.manual_exposure && idle && !cam.picture_ready && !progress && <span className="lv-chip">{t('deepsky.no_picture_yet')}</span>}
             <StackChips status={status} />
             <RunChips c={c} />
             <CrosshairChip status={status} />
-            {progress && <ExposureBar p={progress} />}
-            {!progress && <FollowBar status={status} />}
-            {assistOn && !assist.off && <FocusOverlay assist={assist} />}
-            {assistOn && !assist.off && <StarZoom zoom={zoom} />}
+            {status?.polar && <div className="lv-chip"><PolarLine status={status} /></div>}
           </div>
+        </div>
+        <div className="lv-bottom">
           {cam && histogram && cam.histogram.length > 0 && <div className="lv-hist" data-testid="ds-histogram"><Histogram bins={cam.histogram} saturated={cam.saturated} rgb={cam.histogram_rgb} saturatedRgb={cam.saturated_rgb} /></div>}
+          <div className="lv-foot">
+            <div className="lv-main">
+              {progress && <ExposureBar p={progress} />}
+              {!progress && <FollowBar status={status} />}
+              {idle && <TestBar status={status} />}
+            </div>
+            <ViewTools histogram={histogram} setHistogram={setHistogram} />
+          </div>
         </div>
       </div>
-      <div className="lv-tools">
-        <ExposureSelect status={status} disabled={!idle} run={(f) => void run(f)} />
-        <button type="button" data-testid="ds-expose" disabled={!still || !idle || busy || !!progress} aria-describedby={still ? undefined : 'ds-expose-why'} onClick={() => void run(() => api('POST', '/camera/expose'))}>{t('deepsky.test_exposure')}</button>
-        <div className="seg" role="radiogroup" aria-label={t('deepsky.stretch')}>
-          {STRETCH.map((m) => <button key={m} type="button" role="radio" aria-checked={stretch === m} className={stretch === m ? 'on' : ''} onClick={() => setStretch(m)}>{t(`deepsky.stretch_${m}`)}</button>)}
-        </div>
-        <button type="button" aria-pressed={histogram} onClick={() => setHistogram(!histogram)}>{t('deepsky.histogram')}</button>
-        {cam && exposureOf(status) && <ModeSwitch status={status} />}
-        <NumberField label={t('deepsky.save_frames_n')} value={frames} min={1} max={100000} disabled={!idle} onSet={(v) => setFrames(Math.round(v))} />
-        <button type="button" className="primary" data-testid="ds-save-frames" disabled={!!saveWhy || busy} aria-describedby={saveWhy ? 'ds-save-why' : undefined} onClick={() => void run(() => api('POST', '/capture/sequence', { frames, format }))}>{t('deepsky.save_frames', { count: frames })}</button>
-        <FocusControls status={status} assist={assist} on={assistOn} setOn={setAssistOn} />
-        {assistOn && !assist.off && <ZoomLevels zoom={zoom} setZoom={setZoom} />}
-      </div>
-      {!still && idle && <p className="hint-text" id="ds-expose-why" data-why="">{t('deepsky.why_not_still')}</p>}
-      {saveWhy && cam && saveWhy !== t('deepsky.why_not_still') && <p className="hint-text" id="ds-save-why" data-why="">{saveWhy}</p>}
-      <ErrorLine error={err} />
-    </>
+    </div>
   )
 }
 

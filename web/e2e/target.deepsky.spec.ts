@@ -1,5 +1,6 @@
 import { expect, Page, test } from '@playwright/test'
 import { resetSimulators, stopCapture } from './reset'
+import { stillOnMonitor } from './still'
 import { openColumn } from './column'
 import { activePlan, cardFor, clearPlans, makeObject, planWithTarget } from './plan-target'
 
@@ -17,11 +18,9 @@ const form = async (page: Page) => {
   if (!(await d.evaluate((e) => (e as HTMLDetailsElement).open))) await d.locator('summary').click()
   return f
 }
-/** The camera in Still, chosen in the Monitor's test bar. */
+/** The camera in Still (Switch to Still in the Monitor's test bar), one second. */
 const still = async (page: Page) => {
-  await page.getByTestId('ds-nav-monitor').click()
-  await panel(page, 'live_view').getByRole('radio', { name: 'Still' }).click()
-  await expect.poll(async () => (await status(page)).camera.manual_exposure).toBe(true)
+  await stillOnMonitor(page)
 }
 const sheet = async (page: Page, id: string) => { await page.goto(`/#sky/${encodeURIComponent(id)}`); await expect(page.getByTestId('sky-card')).toBeVisible() }
 

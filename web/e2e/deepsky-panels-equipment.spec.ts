@@ -48,7 +48,9 @@ const expand = async (page: Page, row: string) => {
 const stars = async (page: Page) => {
   await put(page, '/profile', { id: 'other' })
   await put(page, '/camera/control', { id: 'sim_scene', value: 4 })
-  await put(page, '/camera/manual-exposure', { enabled: true })
+  // let an open screen finish its own switch first: it would abandon an exposure started under it
+  await page.goto('/')
+  await expect.poll(async () => (await status(page)).camera.manual_exposure).toBe(true)
   await put(page, '/camera/control', { id: 'exposure_us', value: 2_000_000 })
   await expect.poll(async () => (await status(page)).camera.manual_exposure).toBe(true)
   await page.request.post('/api/camera/expose')
@@ -135,7 +137,7 @@ test('the star zoom shows the brightest star and changes its level', async ({ pa
   await expect(zoom).toHaveAttribute('data-level', '4')
   await live.getByTestId('ds-fa-zoom-levels').getByRole('radio', { name: '8×' }).click()
   await expect(zoom).toHaveAttribute('data-level', '8')
-  await live.getByTestId('ds-fa-toggle').click()
+  await live.getByTestId('ds-view-follow').click()
   await expect(live.getByTestId('ds-fa-zoom')).toHaveCount(0)
 })
 
@@ -184,6 +186,8 @@ test('the Inspector has a title of its own, not a key', async ({ page }) => {
 
 test('a task row opens the task sheet beside the live view, Close gives the list back, and opening it starts nothing', async ({ page }) => {
   await equipment(page)
+  // the screen puts the camera in single exposures by itself: let that happen before counting what a task row sends
+  await expect.poll(async () => (await status(page)).camera.manual_exposure).toBe(true)
   const sent: string[] = []
   page.on('request', (r) => { if (r.method() !== 'GET' && r.url().includes('/api/')) sent.push(`${r.method()} ${new URL(r.url()).pathname}`) })
   for (const row of ['autofocus', 'calibration', 'polar']) {
@@ -202,5 +206,5 @@ test('a task row opens the task sheet beside the live view, Close gives the list
   await page.getByTestId('eq-row-camera').click()
   await expect(page.getByTestId('eq-list')).toBeVisible()
   await expect(page.getByTestId('eq-task-sheet')).toHaveCount(0)
-  expect(sent.filter((x) => !x.includes('/ui') && !x.includes('/debug'))).toEqual([])
+  expect(sent.filter((x) => !x.includes('/ui') && !x.includes('/debug') && !x.endsWith('/polar/check') && !/\/api\/(camera\/manual-exposure|camera\/control|preview)$/.test(x))).toEqual([])
 })

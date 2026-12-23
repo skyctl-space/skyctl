@@ -100,7 +100,8 @@ test('choosing a step selects its target for the Inspector, and nothing is sent'
   await expect(beta.locator('> .seq-row')).toHaveAttribute('data-selected', '')
   await expect(panel(page, 'inspector').getByTestId('insp-title')).toContainText('Beta Field')
   await expect(panel(page, 'inspector').getByTestId('insp-target')).toBeVisible()
-  expect(writes.filter((w) => !/\/api\/plans\/active|ws/.test(w))).toEqual([])
+  // (the screen itself puts the camera in single exposures: not a write of the tree's)
+  expect(writes.filter((w) => !/\/api\/plans\/active|ws|\/api\/camera\/(manual-exposure|control)|\/api\/preview/.test(w))).toEqual([])
 })
 
 test('a run marks the target in hand, the ones before it done and the ones after it waiting; a restart that cut it marks it interrupted', async ({ page }) => {

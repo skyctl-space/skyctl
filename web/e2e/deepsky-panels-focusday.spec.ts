@@ -36,8 +36,8 @@ test('with the Sun up the Focus panel says stars are hard to find and Start stay
   await withSun(page, 30)
   await open(page)
   await expect(page.getByTestId('ds-focus-day')).toContainText('stars are hard to find')
-  await expect(page.getByTestId('ds-focus-start')).toBeDisabled() // greyed only for Still mode here, never for the clock
-  await expect(page.locator('#ds-focus-why')).not.toContainText('Sun')
+  await expect(page.getByTestId('ds-focus-start')).toBeEnabled() // never greyed for the clock (and the screen has the camera ready by itself)
+  await expect(page.locator('#ds-focus-why')).toHaveCount(0)
 })
 
 test('with the Sun well below the horizon there is no hint', async ({ page }) => {

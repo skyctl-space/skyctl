@@ -55,7 +55,7 @@ test('each workspace has its panels, and a placeholder says what will be there',
   test.skip(info.project.name.includes('phone'), 'the phone has destinations, not workspaces')
   for (const [ws, ids] of Object.entries({
     plan: ['framing'], frame: ['framing', 'mount'], // the Rotator card is absent without a rotator (deepsky-panels-mount.spec.ts)
-    sequence: ['sequence_tree', 'inspector', 'run_state'], monitor: ['live_view', 'run_state', 'guiding', 'image_history'],
+    sequence: ['sequence_tree', 'inspector'], monitor: ['live_view', 'guiding', 'image_history'],
     review: ['library', 'viewer'], equipment: ['devices', 'device_inspector'], logs: ['journal', 'mount_log'],
   })) {
     await page.getByTestId(`ds-nav-${ws}`).click()
@@ -130,7 +130,8 @@ test('the sequencer shows the Night in its main area, with the Inspector beside 
   await expect(panel(page, 'framing')).toHaveCount(0)
   await expect(panel(page, 'target_form')).toHaveCount(0)
   await expect(panel(page, 'inspector')).toBeVisible()
-  await expect(panel(page, 'run_state')).toBeVisible()
+  // the run bar and the Monitor's numbers carry the run: no Run state card
+  await expect(panel(page, 'run_state')).toHaveCount(0)
 })
 
 test('the screen follows the box mode, changed in Settings, Box after a question', async ({ page }) => {

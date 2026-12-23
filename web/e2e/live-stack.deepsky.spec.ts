@@ -32,8 +32,8 @@ test.afterEach(async ({ page }) => {
 async function open(page: Page, w: number, h: number) {
   await page.setViewportSize({ width: w, height: h })
   await page.goto('/#/monitor')
-  // the Monitor's column holds the Run state, Guiding and Image history (cohesion K3): the Live stack is shown from the menu until the map starts it
-  await showPanel(page, 'live_stack', 'run_state')
+  // the Monitor's column holds Guiding and Image history (cohesion K3): the Live stack is shown from the menu until the map starts it
+  await showPanel(page, 'live_stack', 'guiding')
 }
 
 test('Start stacks the frames, the Live view shows the stack, and the display choices, Snapshot, Reset, Undo and Stop work', async ({ page }, info) => {

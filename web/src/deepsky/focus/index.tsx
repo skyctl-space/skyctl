@@ -8,7 +8,7 @@ import { FocuserPanel } from '../../components/FocuserPanel'
 import { StarSize } from '../../components/StarSize'
 import { StarCurve } from '../../components/StarCurve'
 import type { PanelCtx, PanelSpec } from '../../shell/types'
-import { StillButton } from '../../components/StillButton'
+import { notReadyWhy } from '../singleExposures'
 
 function FocusBody({ c }: { c: PanelCtx }) {
   const status = c.status
@@ -19,7 +19,7 @@ function FocusBody({ c }: { c: PanelCtx }) {
   const [ask, setAsk] = useState(false)
   const still = !!status?.camera?.manual_exposure
   const recording = !!status && status.capture.state !== 'idle'
-  const why = !f ? t('deepsky.focus_no_focuser') : !still ? t('deepsky.centre_why_still') : recording ? t('deepsky.why_recording') : null
+  const why = !f ? t('deepsky.focus_no_focuser') : !still ? notReadyWhy(status) : recording ? t('deepsky.why_recording') : null
   const done = !!run && run.phase === 'done'
   const noSetup = !f?.setup
   const keep = () => void act.run(() => api('POST', '/focuser/save-position'))
@@ -31,7 +31,7 @@ function FocusBody({ c }: { c: PanelCtx }) {
       {f && <p className="ds-facts">{t('deepsky.focus_at', { position: f.position, max: f.max_step })}</p>}
       {/* the solar screen's focuser pad (position, step size, - and +, Stop; greyed with its reason while a recording runs) and its star-size readout */}
       {f && <div data-testid="ds-focus-pad"><FocuserPanel status={status} part="pad" /></div>}
-      <div data-testid="ds-focus-size"><StarSize status={status} /></div>
+      <div data-testid="ds-focus-size"><StarSize status={status} singleFrames /></div>
       {running ? (
         <>
           <p className="ds-facts" role="status">{t('deepsky.focus_running', { done: run.points.length, total: run.planned })}</p>
@@ -44,7 +44,6 @@ function FocusBody({ c }: { c: PanelCtx }) {
       )}
       {bright && !running && <p className="hint-text" role="note" data-testid="ds-focus-day">{t('deepsky.focus_daytime', { altitude: Math.round(status!.sky_sun!.altitude_deg) })}</p>}
       {why && !running && <p className="hint-text" id="ds-focus-why" data-why="">{why}</p>}
-      {!still && !!f && !running && <StillButton status={status} />}
       {run && (
         <>
           <StarCurve points={run.points} best={run.best} />

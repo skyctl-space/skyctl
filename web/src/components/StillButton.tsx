@@ -1,11 +1,8 @@
-import { createContext, useContext, useState } from 'react'
+import { useState } from 'react'
 import { api, reportError, type Status } from '../api'
 import { adoptMode, applySetting, cameraKey, remember, settingFor } from '../exposureMode'
 import { useStretch } from '../stretch'
 import { t } from '../i18n'
-
-/** True round a part of the screen that stands beside another part with its own *Switch to Still*: it keeps its reason and not the button, so there is one of it. */
-export const StillOfferedBeside = createContext(false)
 
 /**
  * A one-tap "Switch to Still" for the places that need Still (plate solving, centring, autofocus on stars, the focus loop, polar alignment): it is shown beside
@@ -16,9 +13,8 @@ export const StillOfferedBeside = createContext(false)
 export function StillButton({ status }: { status: Status | null }) {
   const [stretch] = useStretch()
   const [busy, setBusy] = useState(false)
-  const beside = useContext(StillOfferedBeside)
   const cam = status?.camera
-  if (beside || !cam || cam.manual_exposure || status?.capture.state !== 'idle') return null
+  if (!cam || cam.manual_exposure || status?.capture.state !== 'idle') return null
   const exp = cam.controls.find((c) => c.id === 'exposure_us')
   const go = async () => {
     setBusy(true)

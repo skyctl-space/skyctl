@@ -11,7 +11,6 @@ import { Centre } from '../capture/Centre'
 import type { Core } from '../capture/model'
 import { NumberField } from '../capture/NumberField'
 import { StartEnd, TimeField } from '../capture/PlanSettings'
-import { useExposureMode } from '../../exposureMode'
 import { goTo } from '../../shell/route'
 import { setSelection } from '../../shell/selection'
 import { useCard } from '../../sky/skyCard'
@@ -146,7 +145,6 @@ function InPlanEdit({ doc, target, off, onRemoved, onProblem }: { doc: PlanDoc; 
 function TargetBody({ c, doc, target, off, check, onProblem, onRemoved }: { c: PanelCtx; doc: PlanDoc; target: PlanTargetDoc; off: boolean; check: CheckDoc | null; onProblem: (p: Problem | null) => void; onRemoved: (before: PlanDoc, name: string) => void }) {
   const status = c.status
   const card = useCard(target.object.id)
-  const [mode] = useExposureMode()
   const info = checkTarget(check, target.id)
   const v = card && card.s === 'ok' ? card.a.visibility : null
   const nowS = status?.server_time_unix_ms ? status.server_time_unix_ms / 1000 : null
@@ -156,7 +154,7 @@ function TargetBody({ c, doc, target, off, check, onProblem, onRemoved }: { c: P
   }
   const onEdit = (m: (f: PlanDoc['form']) => void) => void editPlan(m).then((r) => onProblem(r.ok ? null : r.problem))
   const idle = !status || status.capture.state === 'idle'
-  const still = mode === 'long' && !!status?.camera?.manual_exposure
+  const still = !!status?.camera?.manual_exposure
   const adv = advancedFields(target)
   const [picking, setPicking] = useState(false)
   const choose = async (id: string, name: string) => { setPicking(false); const r = await useObject(id, name, 'add', target.id); onProblem(r.ok ? null : r.problem) }

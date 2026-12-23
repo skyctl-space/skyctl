@@ -1,8 +1,9 @@
 import { expect, Page, test } from '@playwright/test'
 import { resetSimulators, stopCapture } from './reset'
 import { overflowing } from './overflow'
+import { stillOnMonitor as still } from './still'
 
-// An unguided night by hand on the simulators: the test exposure and the screen's stretch in Live view, the hand run (Save N frames) in the Monitor's test bar, Pause and
+// An unguided night by hand on the simulators: the test exposure and the screen's stretch in Live view, the hand run (Take N frames) in the Monitor's test bar, Pause and
 // Abort in the run bar. Runs on the deep-sky server (see playwright.config.ts).
 const status = async (page: Page) => (await page.request.get('/api/status')).json()
 const preview = async (page: Page) => (await page.request.get('/api/preview')).json()
@@ -23,13 +24,6 @@ test.afterEach(async ({ page }) => {
   await page.request.put('/api/box', { data: { mode: 'solar' } })
 })
 
-// the Monitor's test bar has the Video or Still switch: Still is chosen there
-const still = async (page: Page) => {
-  await page.getByTestId('ds-nav-monitor').click()
-  await panel(page, 'live_view').getByRole('radio', { name: 'Still' }).click()
-  await expect.poll(async () => (await status(page)).camera.manual_exposure).toBe(true)
-}
-
 test('a test exposure, the faint stretch and the histogram', async ({ page }, info) => {
   test.skip(info.project.name.includes('phone'), 'a phone shows the picture only')
   await page.getByTestId('ds-nav-monitor').click()
@@ -39,11 +33,12 @@ test('a test exposure, the faint stretch and the histogram', async ({ page }, in
   await expect.poll(async () => (await status(page)).camera.controls.find((c: { id: string }) => c.id === 'exposure_us').value).toBe(1_000_000)
   await live.getByTestId('ds-expose').click()
   await expect.poll(async () => (await status(page)).camera.picture_ready).toBe(true)
+  await live.getByTestId('ds-view-button').click()
   await live.getByRole('radio', { name: 'Faint' }).click()
   await expect.poll(() => preview(page)).toEqual({ stretch: true, faint: true })
   await live.getByRole('radio', { name: 'Off' }).click()
   await expect.poll(() => preview(page)).toEqual({ stretch: false, faint: false })
-  await live.getByRole('button', { name: 'Histogram' }).click()
+  await live.getByRole('button', { name: 'Histogram', exact: true }).click()
   await expect(live.getByTestId('ds-histogram')).toBeVisible()
   expect((await overflowing(page)).filter((o) => !o.clippedBy)).toEqual([])
 })
@@ -53,28 +48,31 @@ test('the Monitor\'s test bar saves N frames and follows the running sequence wi
   await page.getByTestId('ds-nav-monitor').click()
   await still(page)
   const live = panel(page, 'live_view')
-  await expect(live.getByRole('radio', { name: 'Video' })).toHaveCount(1)
+  await expect(live.getByRole('radio', { name: 'Video' })).toHaveCount(0)
+  await expect(live.getByRole('radio', { name: 'Follows the run' })).toBeChecked()
   await expect(live.getByTestId('ds-follow')).toHaveCount(0)
   await live.getByLabel('Long exposure time').selectOption('1')
-  await expect(live.getByTestId('ds-save-frames')).toHaveText('Save 10 frames')
+  await expect(live.getByTestId('ds-save-frames')).toHaveText('Take 10 frames')
   await live.getByTestId('ds-save-frames').click()
   await expect.poll(async () => (await status(page)).capture.state).toBe('sequence')
   const bar = live.getByTestId('ds-follow')
   await expect(bar).toBeVisible()
   await expect(bar).toContainText(/Frame \d+ of 10/)
   await expect(bar).toHaveAttribute('aria-valuemax', '1')
+  // the test bar is only there while nothing runs
+  await expect(live.getByTestId('ds-testbar')).toHaveCount(0)
 })
 
-test('Save N frames takes FITS frames with the camera as it is, and Run state counts them', async ({ page }, info) => {
+test('Take N frames takes FITS frames with the camera as it is, and the run takes them', async ({ page }, info) => {
   test.skip(info.project.name.includes('phone'), 'the sequence is not on a phone')
   await page.getByTestId('ds-nav-monitor').click()
   await still(page)
   // the exposure of a run by hand is the camera's, set in the Live view
   const live = panel(page, 'live_view')
   await live.getByLabel('Long exposure time').selectOption('1')
-  await live.getByLabel('Frames to save').fill('3')
-  await live.getByLabel('Frames to save').press('Enter')
-  await expect(live.getByTestId('ds-save-frames')).toHaveText('Save 3 frames')
+  await live.getByLabel('Frames to take').fill('3')
+  await live.getByLabel('Frames to take').press('Enter')
+  await expect(live.getByTestId('ds-save-frames')).toHaveText('Take 3 frames')
   // the status keeps the last file of an EARLIER sequence (an earlier test's) until this one writes its first
   const before = (await status(page)).capture.last_file ?? null
   const sent = page.waitForRequest((r) => r.url().endsWith('/api/capture/sequence') && r.method() === 'POST')
@@ -93,7 +91,7 @@ test('the hand run starts in the Monitor\'s test bar; the run bar pauses it and 
   await still(page)
   await panel(page, 'live_view').getByLabel('Long exposure time').selectOption('1')
   const live = panel(page, 'live_view')
-  await expect(live.getByTestId('ds-save-frames')).toHaveText('Save 10 frames')
+  await expect(live.getByTestId('ds-save-frames')).toHaveText('Take 10 frames')
   await live.getByTestId('ds-save-frames').click()
   await expect.poll(async () => (await status(page)).capture.state).toBe('sequence')
   const bar = page.getByTestId('runbar')
