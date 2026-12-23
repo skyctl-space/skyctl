@@ -1,5 +1,5 @@
 // Makes the pictures that come from the owner's iPad screenshots (user-shots/). Each job has its own output names.
-// Removed from both: the iPad status strip (time, date, battery), the bottom status bar (version, build hash) and the
+// Removed from it: the iPad status strip (time, date, battery), the bottom status bar (version, build hash) and the
 // pointing box (RA, Dec, altitude, azimuth, meridian time: they give away the place), painted over with a plain panel.
 import { createRequire } from 'node:module'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url)); const root = path.join(here, '..');
@@ -7,8 +7,6 @@ const sharp = createRequire(path.join(here, 'package.json'))('sharp');
 const jobs = [
   // the home hero: the Sun's disc, no coronagraph (the panel is grey, the disc is grey there)
   { src: 'recording-guiding-sun-disc-0817.png', fill: '#1d1d1d', view: 'hero-app-view.png', full: 'hero-app-full.png' },
-  // the section "the whole observatory on one screen": the Prominence view (the panel is the black sky)
-  { src: 'recording-guiding-prominence-0818.png', fill: '#000', view: 'section-prominence-view.png' },
 ];
 for (const j of jobs) {
   const src = path.join(root, 'user-shots', j.src);

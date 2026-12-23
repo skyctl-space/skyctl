@@ -106,20 +106,20 @@
   ]
  },
  "section-prominence": {
-  "w": 1430,
-  "h": 1040,
+  "w": 2024,
+  "h": 1550,
   "widths": [
    {
     "width": 640,
-    "height": 465
+    "height": 490
    },
    {
     "width": 960,
-    "height": 698
+    "height": 735
    },
    {
     "width": 1430,
-    "height": 1040
+    "height": 1095
    }
   ]
  },
