@@ -296,6 +296,8 @@ pub struct Handle {
     pub heartbeat: Arc<crate::heartbeat::Heartbeat>,
     /// The event journal (ADR 0054): every `Engine::event`, with a position.
     pub journal: Arc<crate::journal::Journal>,
+    /// The star guider's recent samples (`GET /api/guide/samples`): read without the engine thread.
+    pub guide_samples: Arc<crate::guidesamples::GuideSamples>,
 }
 
 impl Handle {

@@ -73,6 +73,10 @@ async fn the_star_guider_holds_a_drifting_star_and_stops_cleanly() {
     until(&h, 20.0, "stars selected", |s| s.guide.as_ref().is_some_and(|g| g.state == "guiding" && g.stars >= 1)).await;
     until(&h, 40.0, "pulses and a long run of measured frames", |s| s.guide.as_ref().is_some_and(|g| g.pulses >= 3 && g.measured >= 150)).await;
     let g = h.status.borrow().guide.clone().unwrap();
+    let (samples, head) = h.guide_samples.since(0, chrono::Utc::now().timestamp_millis());
+    assert!(head >= 150 && samples.iter().filter(|x| x.ra.is_some() && x.dec.is_some() && x.snr.is_some()).count() >= 100, "one sample per measured frame: {head}");
+    let scale = h.status.borrow().guide_camera.as_ref().unwrap().scale_arcsec_px.unwrap();
+    assert!(samples.iter().rev().take(20).all(|x| x.ra.is_none_or(|v| v.abs() < 5.0 * scale)), "arcseconds on the guider's axes");
     let rms = g.rms_px.unwrap();
     eprintln!("star guide: rms {rms:.3} px (ra {:?}, dec {:?}), error {:?}, {} pulses in {} measured frames", g.rms_ra_px, g.rms_dec_px, g.error_px, g.pulses, g.measured);
     assert!(rms < 1.0, "the error is held: rms {rms} px, status {:?}", (g.rms_ra_px, g.rms_dec_px, g.pulses, g.measured));

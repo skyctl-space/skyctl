@@ -12319,6 +12319,39 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/guide/samples": {
+      "get": {
+        "description": "Query `since=<seq>` (the last sample seen, default 0) and `epoch=<id>` (from an earlier answer; another run of the server answers from the start). Answers `{epoch, head, samples: [{seq, t, ra, dec, snr, dither}]}`, oldest first: one per guide frame measured while guiding, at most the last 30 minutes and 3600 samples. `t` is Unix ms (UTC); `ra` and `dec` are the error on the guider's axes in arcseconds, null when the star was not found or the guide camera has no focal length or pixel size; `snr` is the star's; `dither` is true while a dither settles. In memory only; the guide log is the record.",
+        "operationId": "get_api_guide_samples",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Star guider: the recent samples.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
     "/api/guide/start": {
       "post": {
         "description": "Star guider (ADR 0083, G5). Body, optional: `{\"source\":\"guide_camera\"}` (the only source so far; another is 400 `error.guide.source_not_built`). The guider picks its stars itself in the guide camera's pictures and sends correction pulses to the mount. 400 with a reason when: no guide camera is open (`error.guide.no_guide_camera`), the mount is missing, parked or not tracking, the solar guider or a calibration runs, it is already running, or there is no star guider calibration (`error.guide.calibrate_first`). `status.guide` (absent while it is off) has `state` (`selecting`, `guiding`, `lost` where the run goes on unguided, `waiting_camera`), the star count, the error and the RMS in pixels and arcseconds, and the marks for the picture. A correction needs two clean measured frames in a row; lost stars move nothing; a guide camera that drops stops the pulses and guiding starts again by itself when it is back. Stop motion, a Go to, the tracking switched off and a lost mount end it.",

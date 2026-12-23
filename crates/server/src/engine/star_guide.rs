@@ -331,6 +331,7 @@ impl Engine {
                 if let Some(m) = self.star.last_m.take() {
                     let (step, events) = (self.star.last_step.take(), std::mem::take(&mut self.star.log_events));
                     let t = now.saturating_duration_since(self.star.t0).as_secs_f64();
+                    self.star_sample(&m);
                     self.star_log_frame(self.star.frames as u32, t, &m, step.as_ref(), events);
                 }
             }

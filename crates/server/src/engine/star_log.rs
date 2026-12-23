@@ -83,6 +83,15 @@ impl Engine {
         self.star_log_flush();
     }
 
+    /// The frame just measured, kept in memory for the guiding graph (`guidesamples.rs`): the error on the guider's axes in arcseconds.
+    pub(super) fn star_sample(&mut self, m: &Measurement) {
+        let scale = self.out.status.guide_camera.as_ref().and_then(|g| g.scale_arcsec_px);
+        let err = self.star.guide.as_ref().zip(m.offset).map(|(g, off)| g.cal.to_axes(off)).zip(scale).map(|((ra, dec), s)| (ra * s, dec * s));
+        let dither = self.star.dither.as_ref().is_some_and(|(p, _, _)| p.settling());
+        let snr = Some(m.snr).filter(|_| m.offset.is_some());
+        self.hk.guide_samples.push(chrono::Utc::now().timestamp_millis(), err.map(|e| e.0), err.map(|e| e.1), snr, dither);
+    }
+
     pub(super) fn star_log_event(&mut self, e: LogEvent) {
         if !self.star_log.as_ref().is_some_and(|l| l.in_guiding) { return; }
         self.star_log().writer.event(&e);

@@ -448,6 +448,7 @@ pub(super) struct Housekeeping {
     pub(super) alog: crate::asynclog::AsyncLog,
     pub(super) slog: crate::sessionlog::SessionLog,
     pub(super) journal: Arc<crate::journal::Journal>,
+    pub(super) guide_samples: Arc<crate::guidesamples::GuideSamples>,
     /// Stamped on every turn of the loop and every publish; the HTTP side reads it to say the engine stalled (ADR 0052).
     pub(super) heartbeat: Arc<crate::heartbeat::Heartbeat>,
     pub(super) last_prune: Option<Instant>,
