@@ -631,6 +631,7 @@ pub fn recover(store: &RunStore, data_dir: &Path, boot: &Boot) -> Option<Recover
         decision = Decision::Wait(vec![Why::MountFault]);
     }
     let pending = match &decision {
+        Decision::StayPaused => Some(crate::runcheck::Pending { run_id: run_id.clone(), cause, gap_s: gap, facts: facts.clone() }),
         Decision::Wait(w) if w.contains(&Why::DevicesNotChecked) => Some(crate::runcheck::Pending { run_id: run_id.clone(), cause, gap_s: gap, facts: facts.clone() }),
         _ => None,
     };

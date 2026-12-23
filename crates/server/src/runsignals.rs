@@ -142,6 +142,7 @@ pub fn signals(i: &Inputs, unguided_since: &mut Option<f64>) -> Signals {
     };
     let paused_until = match (i.run_state, i.waiting_for) {
         ("waiting", Some(w @ ("start_time" | "target_up" | "dark"))) => Some(RunPausedUntil { reason: w.to_string(), until_unix: i.waiting_until_unix }),
+        ("paused", _) => Some(RunPausedUntil { reason: "user".into(), until_unix: None }),
         _ if i.recording_paused => Some(RunPausedUntil { reason: i.paused_reason.unwrap_or("user").to_string(), until_unix: None }),
         _ => None,
     };

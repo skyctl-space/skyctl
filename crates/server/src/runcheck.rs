@@ -428,6 +428,17 @@ pub fn policy_wait_view(run_id: &str, target: &str) -> RunRecovery {
     }
 }
 
+/// A run that was paused when the box stopped: it stays paused, and Resume goes to the target again.
+pub fn paused_view(mut v: RunRecovery) -> RunRecovery {
+    v.phase = "waiting_for_resume";
+    v.headline = crate::msg::keyed("run.recovery.paused", &[]);
+    v.headline_key = "run.recovery.paused".to_string();
+    v.headline_params = Map::new();
+    v.will_move = vec!["mount_must_move".to_string()];
+    v.will_move_keys = word_keys(&v.will_move);
+    v
+}
+
 pub fn view(run_id: &str, cause: &str, gap_s: Option<f64>, a: Option<&Assessment>, dev: &DeviceFacts, run: &RunFacts) -> RunRecovery {
     // each call names its key as a literal (the catalog test reads them)
     let (phase, headline, headline_key, params): (&'static str, String, &str, Vec<(&str, String)>) = match a {
@@ -523,7 +534,7 @@ fn fields(v: Value) -> Map<String, Value> {
 /// no handle is kept. Only while the run is still the active one and still waiting.
 pub(crate) fn line(store: &RunStore, run_id: &str, k: &str, f: Value, how: Sync) -> bool {
     let Loaded::Run(found) = store.load_active() else { return false };
-    if found.run_id != run_id || found.state.status != "waiting_for_resume" {
+    if found.run_id != run_id || !matches!(found.state.status.as_str(), "waiting_for_resume" | "paused") {
         return false;
     }
     let Ok(mut j) = Journal::open_on(store.fs(), &store.journal_path(run_id)) else { return false };
@@ -531,7 +542,7 @@ pub(crate) fn line(store: &RunStore, run_id: &str, k: &str, f: Value, how: Sync)
 }
 
 pub(crate) fn still_waiting(store: &RunStore, run_id: &str) -> bool {
-    matches!(store.load_active(), Loaded::Run(f) if f.run_id == run_id && f.state.status == "waiting_for_resume")
+    matches!(store.load_active(), Loaded::Run(f) if f.run_id == run_id && matches!(f.state.status.as_str(), "waiting_for_resume" | "paused"))
 }
 
 #[derive(Debug, PartialEq)]
@@ -612,9 +623,13 @@ pub async fn prologue<R: Rig>(rig: &R, store: &RunStore, p: &Pending, cfg: &Conf
     } else if matches!(decision, Decision::Wait(_) | Decision::CarryOn) {
         line(store, &p.run_id, "recovery_wait", json!({"why": why, "waiting_for": words(&a)}), Sync::Now);
     }
-    rig.show(Some(view(&p.run_id, p.cause, p.gap_s, Some(&a), &dev, &run)));
+    let shown = |a: &Assessment, dev: &DeviceFacts| {
+        let v = view(&p.run_id, p.cause, p.gap_s, Some(a), dev, &run);
+        if decision == Decision::StayPaused { paused_view(v) } else { v }
+    };
+    rig.show(Some(shown(&a, &dev)));
     let out = Done { decision: decision.clone(), assessment: a.clone(), actions_done: done };
-    if !cfg.watch || !matches!(decision, Decision::Wait(_) | Decision::CarryOn) {
+    if !cfg.watch || !matches!(decision, Decision::Wait(_) | Decision::CarryOn | Decision::StayPaused) {
         return Some(out);
     }
 
@@ -640,7 +655,7 @@ pub async fn prologue<R: Rig>(rig: &R, store: &RunStore, p: &Pending, cfg: &Conf
             if now.moves == last.moves && now.waiting_for != last.waiting_for {
                 line(store, &p.run_id, "recovery_wait", json!({"why": now.moves.iter().map(|w| w.word()).collect::<Vec<_>>(), "waiting_for": now.waiting_for}), Sync::Now);
             }
-            rig.show(Some(view(&p.run_id, p.cause, p.gap_s, Some(&now), &dev, &run)));
+            rig.show(Some(shown(&now, &dev)));
             last = now;
         }
     }
@@ -687,7 +702,8 @@ impl Rig for EngineRig {
     }
     async fn pause(&self, d: Duration) -> bool {
         tokio::time::sleep(d).await;
-        true
+        // a run that is going again (a Resume, or a new one) is not the prologue's to watch, even when it is paused
+        !self.night.plan_status().is_some_and(|p| p.phase == "running")
     }
     fn event(&self, name: &str, detail: Value) {
         self.engine.journal.append(json!({"t": chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true), "event": name, "detail": detail}));

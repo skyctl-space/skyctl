@@ -1622,6 +1622,13 @@
               }
             ]
           },
+          "pending": {
+            "description": "What a person asked for that is not done yet: `pause`, `skip` or `end` (the frame in progress is being finished).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "plan_id": {
             "type": "string"
           },
@@ -1646,7 +1653,7 @@
             "type": "number"
           },
           "state": {
-            "description": "`starting`, `cooling`, `waiting`, `slewing`, `centring`, `rotating`, `focusing`, `imaging`, `finishing`, then `done`, `ended`, `stopped` or `failed`.",
+            "description": "`starting`, `cooling`, `waiting`, `slewing`, `centring`, `rotating`, `focusing`, `imaging`, `paused`, `skipped`, `finishing`, then `done`, `ended`, `stopped` or `failed`.",
             "type": "string"
           },
           "target_id": {
@@ -16940,6 +16947,60 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/run/{id}/end": {
+      "post": {
+        "description": "Body `{confirm: true}`. `:id` is the run id or `active`. A live run finishes the frame in progress and runs the plan's End; after a mount fault the mount gets only stops. A run that waits for Resume (or stays paused after a restart) is ended the same way. Without `confirm` a `409` with `will_move` (`end_park` or `end_home` when the plan says so). `409` when no plan run is going or waiting, or the night is already ending. To give up the frame in progress and run no End (Abort), use `POST /api/night/plan/stop`.",
+        "operationId": "post_api_run_id_end",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "End the night now: finish the frame, then the plan's End (cooler, park or home as planned). Ask first.",
+        "tags": [
+          "moves"
+        ],
+        "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
     "/api/run/{id}/frames": {
       "get": {
         "description": "`:id` is a run id or `active` (the plan run on the status, else the last hand run). One record per frame the run's journal counted, in its order: `file`, `node`, `filter`, `t` (the frame's `DATE-OBS`, UTC), `exposure_s`, `temp_c`, `hfr_px`, `fwhm_px` (null with no stars), `stars`, `guide_rms_arcsec` (the star guider's rolling RMS when the step that took the frame ended, null when unguided). The records are measured from the frames' files at the first request, six at a time, and kept in the run's folder (`frames.jsonl`); `pending` is how many are still to do, so ask again until it is 0. Moves nothing. `404` with no such run.",
@@ -17088,9 +17149,63 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/run/{id}/pause": {
+      "post": {
+        "description": "No body. `:id` is the run id or `active`. The frame in progress is finished and kept, then the run holds: tracking, the cooler and the guider are left as they are (past the plan's flip limit tracking is switched off); dawn and the plan's end time still end it. A Go to, a rotator turn or a focus sweep at the start of a target ends at once and is done again on Resume. `status.plan_run.pending` is `pause` until the run holds (`state` `paused`). A paused run stays paused after a restart. Resume with `POST /api/run/:id/resume`. `409` when no plan run is going, the night is ending, a flip is running or the run is paused already.",
+        "operationId": "post_api_run_id_pause",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Pause the live plan run after the frame in progress; the filter plan and the counts are kept.",
+        "tags": [
+          "session"
+        ],
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
     "/api/run/{id}/resume": {
       "post": {
-        "description": "Body `{confirm?}`. The run must be the active one and wait for Resume (`status.run_recovery.phase` `waiting_for_resume`, `will_move` lists what has to move). While something has to move the body must say `{\"confirm\": true}`, otherwise `409 error.run.confirm_the_moves` with `will_move`. The executor then takes the run up again from its journal (a `resumed` line, `by` `person`): it asks only for the frames not yet counted, goes to the target in hand through the server's Go to (the Sun guard and the limits hold), centres, and carries on. `404` no such run or plan; `409` the run does not wait, the plan was changed since the run started (`error.run.plan_changed`), another run or a night plan is on. Answers `{run_id, plan_id, how, targets, frames_left}`. A run that has nothing to move is taken up again by itself after a restart (`how` `carry_on`), without this route.",
+        "description": "Body `{confirm?}`. A live run that was paused (`POST /api/run/:id/pause`) goes on where it was; `confirm` is needed only when going on moves the mount (a Go to that was held, a mount that was moved or stopped tracking meanwhile, a flip that came due), and it answers `{run_id, resumed: true}`. Otherwise the run must be the active one and wait for Resume (`status.run_recovery.phase` `waiting_for_resume`, `will_move` lists what has to move). While something has to move the body must say `{\"confirm\": true}`, otherwise `409 error.run.confirm_the_moves` with `will_move`. The executor then takes the run up again from its journal (a `resumed` line, `by` `person`): it asks only for the frames not yet counted, goes to the target in hand through the server's Go to (the Sun guard and the limits hold), centres, and carries on. `404` no such run or plan; `409` the run does not wait, the plan was changed since the run started (`error.run.plan_changed`), another run or a night plan is on. Answers `{run_id, plan_id, how, targets, frames_left}`. A run that has nothing to move is taken up again by itself after a restart (`how` `carry_on`), without this route.",
         "operationId": "post_api_run_id_resume",
         "parameters": [
           {
@@ -17134,6 +17249,60 @@
           }
         },
         "summary": "Resume an interrupted plan run (ask first: it goes to the target again through the server's Go to).",
+        "tags": [
+          "moves"
+        ],
+        "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/run/{id}/skip": {
+      "post": {
+        "description": "Body `{confirm: true, target_id?}`. `:id` is the run id or `active`. The frame in progress is finished and kept; a Go to or a focus at the start of the target ends at once. The run goes on with the next target (the server's own Go to, so the Sun guard and the limits hold), or, after the last one, ends as planned with the plan's End (park or home). Without `confirm` a `409` with `will_move`. `target_id` (from `status.plan_run`) makes a late press safe: `409` when the run is at another target. A skipped target is not taken again after a restart. `409` when no plan run is going, there is no target in hand or the night is ending.",
+        "operationId": "post_api_run_id_skip",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Skip to the next target of the live plan run (ask first: the run goes to the next target).",
         "tags": [
           "moves"
         ],

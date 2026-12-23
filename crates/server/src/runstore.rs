@@ -285,7 +285,7 @@ impl RunState {
             "frame_not_counted" => self.frames_not_counted += 1,
             "paused" => self.status = "paused".into(),
             "recovery_wait" => self.status = "waiting_for_resume".into(),
-            "resumed" => self.status = "running".into(),
+            "resumed" | "unpaused" => self.status = "running".into(),
             "stopped_by_user" => self.status = "stopped".into(),
             "ended" => self.status = "ended".into(),
             "edit" => {

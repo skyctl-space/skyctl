@@ -14,6 +14,7 @@
 
 use crate::api::{error_body, AppState};
 use crate::engine::Command;
+use crate::runcontrol::{Cut, Hold};
 use crate::night::{say, unix_now, Night, PlanRequest, PlanStatus, PlanStep, Say, POLL};
 use crate::plandoc::{self, Block, Form, PlanDoc, Target};
 use axum::extract::State;
@@ -33,8 +34,12 @@ pub struct ExecStatus {
     pub run_id: Option<String>,
     pub plan_id: String,
     pub plan_name: String,
-    /// `starting`, `cooling`, `waiting`, `slewing`, `centring`, `rotating`, `focusing`, `imaging`, `finishing`, then `done`, `ended`, `stopped` or `failed`.
+    /// `starting`, `cooling`, `waiting`, `slewing`, `centring`, `rotating`, `focusing`, `imaging`, `paused`, `skipped`, `finishing`, then `done`,
+    /// `ended`, `stopped` or `failed`.
     pub state: &'static str,
+    /// What a person asked for that is not done yet: `pause`, `skip` or `end` (the frame in progress is being finished).
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub pending: Option<&'static str>,
     /// The target in hand (1 to `targets_total`; 0 before the first).
     pub target_index: u32,
     pub targets_total: u32,
@@ -249,6 +254,11 @@ pub struct ExecOpts {
     pub evening: Option<(i64, i64, i64)>,
     /// Targets that have frames or a node in the journal already (a resumed run): never replaced by an edit.
     pub begun: std::collections::BTreeSet<String>,
+    /// The person ended the night (`runcontrol.rs`): no target is taken, only the plan's End runs. `false`: after an interruption, with
+    /// nothing that moves the mount.
+    pub end_now: Option<bool>,
+    /// A mount fault nobody answered: the End sends only stops.
+    pub mount_fault: bool,
 }
 
 /// How a run ended.
@@ -285,6 +295,7 @@ impl X {
             plan_id: self.plan.id.clone(),
             plan_name: self.plan.name.clone(),
             state,
+            pending: None,
             target_index: k as u32,
             targets_total: self.targets_total.load(Ordering::Relaxed),
             target_id: t.map(|t| t.id.clone()),
@@ -334,8 +345,9 @@ impl X {
 
     /// Waits for `ready` (looked at every second), looking at the Stop, the run's own end and the flip limit. Moves nothing.
     async fn wait(&self, k: usize, t: Option<&TargetRun>, why: &'static str, until: Option<f64>, m: Say, ready: impl Fn(&crate::status::Status, f64) -> bool) -> Result<(), Over> {
-        self.show("waiting", k, t, Some((why, until)), m);
+        self.show("waiting", k, t, Some((why, until)), m.clone());
         let mut off = false;
+        let mut held = false;
         loop {
             if self.stopped() {
                 return Err(Over { phase: "stopped", say: say("night.plan_stopped", &[]), policy_wait: false });
@@ -344,12 +356,56 @@ impl X {
             if let Some(o) = self.over() {
                 return Err(o);
             }
-            if ready(&self.st.engine.status_now(), now) {
-                return Ok(());
+            let go = ready(&self.st.engine.status_now(), now);
+            match crate::runcontrol::cut(&self.night) {
+                Some(Cut::Pause) => {
+                    if !held {
+                        held = true;
+                        self.show("paused", k, t, None, Cut::Pause.say());
+                    }
+                    // a Resume after the time has come goes to the target at once
+                    self.night.control.lock().unwrap_or_else(|e| e.into_inner()).hold = Some(Hold { moves: go && self.st.engine.status_now().mount.is_some(), at: None });
+                }
+                Some(c) => return Err(cut_over(c)),
+                None => {
+                    if held {
+                        held = false;
+                        self.night.control.lock().unwrap_or_else(|e| e.into_inner()).hold = None;
+                        self.show("waiting", k, t, Some((why, until)), m.clone());
+                    }
+                    if go {
+                        return Ok(());
+                    }
+                }
             }
             self.guard_tracking(&mut off).await;
             tokio::time::sleep(POLL).await;
         }
+    }
+
+    /// The pause between two steps of the executor (before or after a target's Go to): nothing moves; the next thing it does may.
+    async fn hold(&self, k: usize, t: Option<&TargetRun>) -> Result<(), Over> {
+        self.show("paused", k, t, None, Cut::Pause.say());
+        let moves = self.st.engine.status_now().mount.is_some();
+        self.night.control.lock().unwrap_or_else(|e| e.into_inner()).hold = Some(Hold { moves, at: None });
+        let mut off = false;
+        let r = loop {
+            if self.stopped() {
+                break Err(Over { phase: "stopped", say: say("night.plan_stopped", &[]), policy_wait: false });
+            }
+            if let Some(o) = self.over() {
+                break Err(o);
+            }
+            match crate::runcontrol::cut(&self.night) {
+                Some(Cut::Pause) => {}
+                Some(Cut::End) => break Err(cut_over(Cut::End)),
+                _ => break Ok(()),
+            }
+            self.guard_tracking(&mut off).await;
+            tokio::time::sleep(POLL).await;
+        };
+        self.night.control.lock().unwrap_or_else(|e| e.into_inner()).hold = None;
+        r
     }
 
     fn site(&self) -> Option<skyctl_sky::horizon::Site> {
@@ -370,7 +426,7 @@ impl X {
             let t0 = Instant::now();
             let mut saw = false;
             loop {
-                if self.stopped() {
+                if self.stopped() || crate::runcontrol::cut(&self.night).is_some() {
                     let _ = engine.call(Command::RotatorHalt).await;
                     ok = false;
                     break;
@@ -396,8 +452,20 @@ impl X {
 
     /// One target: wait, Go to and centre, rotate, focus, frames. `Ok(true)`: the run goes on to the next target; `Ok(false)` never; `Err`: it ends.
     async fn target(&self, k: usize, t: &TargetRun) -> Result<(), Over> {
-        let stop = || self.stopped();
-        let stopped = || Over { phase: "stopped", say: say("night.plan_stopped", &[]), policy_wait: false };
+        // a Stop, or what a person asked for: both end a move of the start of a target at once. What was seen is kept: a Resume that comes
+        // while the move is being stopped must not make a cut-off Go to look like a failed one
+        let asked: Mutex<Option<Cut>> = Mutex::new(None);
+        let stop = || {
+            let mut a = asked.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(c) = crate::runcontrol::cut(&self.night) {
+                *a = Some(c);
+            }
+            self.stopped() || a.is_some()
+        };
+        let stopped = || match *asked.lock().unwrap_or_else(|e| e.into_inner()) {
+            Some(c) if !self.stopped() => cut_over(c),
+            _ => Over { phase: "stopped", say: say("night.plan_stopped", &[]), policy_wait: false },
+        };
         // 1. its start time
         match &t.start {
             StartRule::Asap => {}
@@ -447,7 +515,7 @@ impl X {
                     }
                     return Err(Over { phase: "failed", say: crate::night::plain(e), policy_wait: false });
                 }
-                if t.centre && self.st.engine.status_now().solver.ready {
+                if t.centre && !stop() && self.st.engine.status_now().solver.ready {
                     self.show("centring", k, Some(t), None, say("run.centring", &[("target", t.name.clone())]));
                     let exposure = t.req.steps.first().and_then(|s| s.exposure_s).unwrap_or(5.0).clamp(1.0, 30.0);
                     if let Err(e) = crate::recentre::run_for(&self.st, &t.object_id, false, exposure).await {
@@ -466,6 +534,9 @@ impl X {
             // 3. the rotator
             if let Some(a) = t.angle_deg {
                 self.show("rotating", k, Some(t), None, say("run.rotating", &[("target", t.name.clone())]));
+                if stop() {
+                    return Err(stopped());
+                }
                 self.rotate(t, a).await;
                 if stop() {
                     return Err(stopped());
@@ -473,10 +544,17 @@ impl X {
             }
             // 4. the autofocus at the start
             if t.autofocus_at_start && self.st.engine.status_now().focuser.is_some() {
+                if stop() {
+                    return Err(stopped());
+                }
                 self.show("focusing", k, Some(t), None, say("run.focusing", &[("target", t.name.clone())]));
                 let mid = crate::nightrun::motion_intent(&self.night, "focuser");
                 let r = crate::nightnodes::autofocus(&self.st, &self.night, &crate::nightnodes::AutofocusTrigger { every_frames: 1, span: None, points: None, exposure_s: None, then_finer: None }).await;
                 crate::nightrun::motion_done(&self.night, mid, "focuser", match r { crate::nightnodes::Focused::Done => "done", crate::nightnodes::Focused::Stopped => "stopped", _ => "failed" });
+                // a sweep halted with no Stop of the run was halted by a person's request: the start of the target is done again
+                if matches!(r, crate::nightnodes::Focused::Stopped) && !self.stopped() && !stop() {
+                    *asked.lock().unwrap_or_else(|e| e.into_inner()) = Some(Cut::Pause);
+                }
                 if stop() || matches!(r, crate::nightnodes::Focused::Stopped) {
                     return Err(stopped());
                 }
@@ -484,6 +562,9 @@ impl X {
 
         }
         // 5. the frames: the night runner's own
+        if stop() {
+            return Err(stopped());
+        }
         if t.all_done() {
             return Ok(());
         }
@@ -509,6 +590,8 @@ impl X {
         let out = self.night.outcome.lock().unwrap_or_else(|e| e.into_inner()).take();
         match out {
             Some(("done", _)) => Ok(()),
+            Some(("skipped", _)) => Err(cut_over(Cut::Skip)),
+            Some(("person_end", _)) => Err(cut_over(Cut::End)),
             Some(("stopped", m)) => Err(Over { phase: "stopped", say: m, policy_wait: false }),
             Some(("failed", m)) => Err(Over { phase: "failed", say: m, policy_wait: false }),
             // the target's own limit: its altitude or its end time moves the run on; dawn and the plan's end time end it
@@ -555,6 +638,12 @@ impl X {
         crate::nightrun::note(&self.night, "edit_applied", json!({"rev": p.rev, "targets": cur.len()}));
     }
 
+    fn skipped(&self, k: usize, t: &TargetRun) {
+        crate::nightrun::note(&self.night, "target_skipped", json!({"target": t.id, "by": "person"}));
+        self.show("skipped", k, Some(t), None, say("run.target_skipped_by_person", &[("target", t.name.clone())]));
+        self.night.control.lock().unwrap_or_else(|e| e.into_inner()).skip = None;
+    }
+
     async fn all(&self, mut targets: Vec<TargetRun>) -> Over {
         let form = &self.plan.form;
         // the plan's own cooler target, and nothing else: no target, no cooler command
@@ -581,6 +670,16 @@ impl X {
             if let Some(o) = self.over() {
                 return o;
             }
+            match crate::runcontrol::cut(&self.night) {
+                Some(Cut::End) => return cut_over(Cut::End),
+                Some(Cut::Pause) if k < targets.len() => {
+                    if let Err(o) = self.hold(k + 1, None).await {
+                        return o;
+                    }
+                    continue;
+                }
+                _ => {}
+            }
             // entering a target: an edit is read now, and the target in hand is the one an edit may not touch from here on
             let t = {
                 let _gate = self.night.edit_gate.lock().unwrap_or_else(|e| e.into_inner());
@@ -590,6 +689,8 @@ impl X {
                 }
                 if let Some(e) = self.night.exec.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
                     e.target_index = k as u32 + 1;
+                    e.target_id = Some(targets[k].id.clone());
+                    e.target_name = Some(targets[k].name.clone());
                     e.targets_total = targets.len() as u32;
                 }
                 targets[k].clone()
@@ -597,6 +698,18 @@ impl X {
             // a target that has all its frames (a run taken up again) is not visited at all
             if !t.all_done() {
                 if let Err(mut o) = self.target(k + 1, &t).await {
+                    if o.phase == "paused" && !self.stopped() {
+                        // the start of the target was cut off: it is done again after the Resume (a skip or an end takes over there)
+                        if let Err(o) = self.hold(k + 1, Some(&t)).await {
+                            return o;
+                        }
+                        continue;
+                    }
+                    if o.phase == "skipped" && !self.stopped() {
+                        self.skipped(k + 1, &t);
+                        k += 1;
+                        continue;
+                    }
                     // the plan's policy for a failed target (`on_error.then`): the default ends the night; `skip_target` gives this target up and
                     // goes on; `wait` stops and waits for a person. A mount fault and a Stop are never resolved away.
                     let faulted = self.night.mount_fault.lock().unwrap_or_else(|e| e.into_inner()).is_some();
@@ -619,6 +732,10 @@ impl X {
                     return o;
                 }
             }
+            // a skip asked during the last frame of the target: there is nothing left of it to give up, but it is said
+            if crate::runcontrol::cut(&self.night) == Some(Cut::Skip) {
+                self.skipped(k + 1, &t);
+            }
             k += 1;
         }
         Over { phase: "done", say: say("run.done", &[("targets", targets.len().to_string())]), policy_wait: false }
@@ -639,13 +756,21 @@ pub async fn execute(st: AppState, plan: PlanDoc, run_id: Option<String>, target
     *night.policy_wait.lock().unwrap_or_else(|e| e.into_inner()) = None;
     let watch = crate::mountwatch::spawn(st.engine.clone(), night.clone());
     let stall_watch = crate::stallwatch::spawn(st.engine.clone(), night.clone());
-    let over = x.all(targets).await;
+    let over = match x.opts.end_now {
+        Some(_) => cut_over(Cut::End),
+        None => x.all(targets).await,
+    };
     watch.abort();
     stall_watch.abort();
     // the plan's own end: the cooler, the cover, then the mount. It runs when the run ended by itself and when an error ended it (question 7), with
     // only stops for the mount after a mount fault (question 3); never after a Stop by the person
     let mut over = over;
-    let fault = crate::night::take_mount_fault(&night);
+    let fault = crate::night::take_mount_fault(&night).or(x.opts.mount_fault.then_some("mount_fault"));
+    // the person's End of the night: a normal ending, with the plan's End
+    let by_person = over.phase == "person_end";
+    if by_person {
+        over = Over { phase: "ended", say: Cut::End.say(), policy_wait: false };
+    }
     // a fault that asked the run to stop (an unconfirmed stop, a position that cannot be trusted) is not a Stop by the person: it is an error that ends
     // the night, and the mount-fault rule applies
     if over.phase == "stopped" && fault.is_some() {
@@ -663,8 +788,14 @@ pub async fn execute(st: AppState, plan: PlanDoc, run_id: Option<String>, target
         let mut req = blank_request();
         req.cooler_off = plan.form.end.cooler_off;
         req.then = Some(plan.form.end.then.clone());
+        // ended after an interruption with nobody asked just now: nothing moves (ADR 0080), tracking goes off
+        if x.opts.end_now == Some(false) && matches!(plan.form.end.then.as_str(), "home" | "park") {
+            crate::nightrun::note(&night, "end_skipped", json!({"step": plan.form.end.then, "why": "after_interruption"}));
+            req.then = Some("tracking_off".into());
+        }
         let why = match (over.phase, fault) {
             ("failed", Some(w)) => crate::night::End::MountFault(w),
+            (_, Some(w)) if by_person => crate::night::End::MountFault(w),
             ("failed", None) => crate::night::End::Failed,
             _ => crate::night::End::Normal,
         };
@@ -675,6 +806,7 @@ pub async fn execute(st: AppState, plan: PlanDoc, run_id: Option<String>, target
         }
     }
     night.hold.store(false, Ordering::Relaxed);
+    crate::runcontrol::clear(&night);
     let (message, message_key, message_params) = over.say.clone();
     night.set(|p| {
         p.phase = over.phase;
@@ -746,6 +878,11 @@ pub async fn execute(st: AppState, plan: PlanDoc, run_id: Option<String>, target
         st.opts.plans.clear_running(&plan.id, r);
     }
     st.opts.plans.clear_running(&plan.id, &format!("pending:{}", plan.id));
+}
+
+/// How a target or the run ends when a person asked for it.
+fn cut_over(c: Cut) -> Over {
+    Over { phase: c.phase(), say: c.say(), policy_wait: false }
 }
 
 // ------------------------------------------------------------------ the route
@@ -843,6 +980,7 @@ pub async fn start(State(st): State<AppState>, Json(body): Json<StartBody>) -> R
     }
     let (message, message_key, message_params) = say("night.plan_starting", &[]);
     night.stop.store(false, Ordering::Relaxed);
+    crate::runcontrol::clear(&night);
     night.hold.store(true, Ordering::Relaxed);
     *night.outcome.lock().unwrap_or_else(|e| e.into_inner()) = None;
     *night.carried_on.lock().unwrap_or_else(|e| e.into_inner()) = None;

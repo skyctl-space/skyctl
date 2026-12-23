@@ -2073,7 +2073,7 @@
   "path": "/api/run/:id/resume",
   "tag": "moves",
   "summary": "Resume an interrupted plan run (ask first: it goes to the target again through the server's Go to).",
-  "description": "Body `{confirm?}`. The run must be the active one and wait for Resume (`status.run_recovery.phase` `waiting_for_resume`, `will_move` lists what has to move). While something has to move the body must say `{\"confirm\": true}`, otherwise `409 error.run.confirm_the_moves` with `will_move`. The executor then takes the run up again from its journal (a `resumed` line, `by` `person`): it asks only for the frames not yet counted, goes to the target in hand through the server's Go to (the Sun guard and the limits hold), centres, and carries on. `404` no such run or plan; `409` the run does not wait, the plan was changed since the run started (`error.run.plan_changed`), another run or a night plan is on. Answers `{run_id, plan_id, how, targets, frames_left}`. A run that has nothing to move is taken up again by itself after a restart (`how` `carry_on`), without this route."
+  "description": "Body `{confirm?}`. A live run that was paused (`POST /api/run/:id/pause`) goes on where it was; `confirm` is needed only when going on moves the mount (a Go to that was held, a mount that was moved or stopped tracking meanwhile, a flip that came due), and it answers `{run_id, resumed: true}`. Otherwise the run must be the active one and wait for Resume (`status.run_recovery.phase` `waiting_for_resume`, `will_move` lists what has to move). While something has to move the body must say `{\"confirm\": true}`, otherwise `409 error.run.confirm_the_moves` with `will_move`. The executor then takes the run up again from its journal (a `resumed` line, `by` `person`): it asks only for the frames not yet counted, goes to the target in hand through the server's Go to (the Sun guard and the limits hold), centres, and carries on. `404` no such run or plan; `409` the run does not wait, the plan was changed since the run started (`error.run.plan_changed`), another run or a night plan is on. Answers `{run_id, plan_id, how, targets, frames_left}`. A run that has nothing to move is taken up again by itself after a restart (`how` `carry_on`), without this route."
  },
  {
   "method": "GET",
@@ -2102,6 +2102,27 @@
   "tag": "session",
   "summary": "Say Wait during the grace of 'Go back to the plan': the box does not go back by itself.",
   "description": "Writes a `preauth_cancelled` line in the run's journal and sends nothing to a device. The run stays waiting for Resume (`POST /api/run/:id/resume`). `409` when the run is not the one that waits. The grace is `status.run_recovery.grace_until_unix`."
+ },
+ {
+  "method": "POST",
+  "path": "/api/run/:id/pause",
+  "tag": "session",
+  "summary": "Pause the live plan run after the frame in progress; the filter plan and the counts are kept.",
+  "description": "No body. `:id` is the run id or `active`. The frame in progress is finished and kept, then the run holds: tracking, the cooler and the guider are left as they are (past the plan's flip limit tracking is switched off); dawn and the plan's end time still end it. A Go to, a rotator turn or a focus sweep at the start of a target ends at once and is done again on Resume. `status.plan_run.pending` is `pause` until the run holds (`state` `paused`). A paused run stays paused after a restart. Resume with `POST /api/run/:id/resume`. `409` when no plan run is going, the night is ending, a flip is running or the run is paused already."
+ },
+ {
+  "method": "POST",
+  "path": "/api/run/:id/skip",
+  "tag": "moves",
+  "summary": "Skip to the next target of the live plan run (ask first: the run goes to the next target).",
+  "description": "Body `{confirm: true, target_id?}`. `:id` is the run id or `active`. The frame in progress is finished and kept; a Go to or a focus at the start of the target ends at once. The run goes on with the next target (the server's own Go to, so the Sun guard and the limits hold), or, after the last one, ends as planned with the plan's End (park or home). Without `confirm` a `409` with `will_move`. `target_id` (from `status.plan_run`) makes a late press safe: `409` when the run is at another target. A skipped target is not taken again after a restart. `409` when no plan run is going, there is no target in hand or the night is ending."
+ },
+ {
+  "method": "POST",
+  "path": "/api/run/:id/end",
+  "tag": "moves",
+  "summary": "End the night now: finish the frame, then the plan's End (cooler, park or home as planned). Ask first.",
+  "description": "Body `{confirm: true}`. `:id` is the run id or `active`. A live run finishes the frame in progress and runs the plan's End; after a mount fault the mount gets only stops. A run that waits for Resume (or stays paused after a restart) is ended the same way. Without `confirm` a `409` with `will_move` (`end_park` or `end_home` when the plan says so). `409` when no plan run is going or waiting, or the night is already ending. To give up the frame in progress and run no End (Abort), use `POST /api/night/plan/stop`."
  },
  {
   "method": "POST",

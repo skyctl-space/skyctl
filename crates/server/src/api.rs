@@ -243,7 +243,7 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/capture/stop", post(|s| run(s, Command::CaptureStop)))
         .route("/api/capture/auto-resume", put(capture_auto_resume))
         .route("/api/capture/resume-pending/cancel", post(|s| run(s, Command::CancelSequenceResume)))
-        .route("/api/capture/pause", post(|s| run(s, Command::CapturePause)))
+        .route("/api/capture/pause", post(capture_pause))
         .route("/api/capture/resume", post(|s| run(s, Command::CaptureResume)))
         .route("/api/files", get(files))
         .route("/api/live-stack", get(crate::livestack_api::get_status))
@@ -344,6 +344,9 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/run", post(crate::planrun::start))
         .route("/api/run/:id/resume", post(crate::runresume::route))
         .route("/api/run/:id/wait", post(crate::runresume::wait_route))
+        .route("/api/run/:id/pause", post(crate::runcontrol::pause))
+        .route("/api/run/:id/skip", post(crate::runcontrol::skip))
+        .route("/api/run/:id/end", post(crate::runcontrol::end))
         .route("/api/run/:id/edit", post(crate::runedit::edit))
         .route("/api/run/:id/undo", post(crate::runedit::undo))
         .route("/api/run/:id/frames", get(crate::imagehistory::get))
@@ -444,6 +447,14 @@ async fn no_stale_pages(mut req: axum::extract::Request, next: axum::middleware:
 }
 
 type Res = Response;
+
+/// `POST /api/capture/pause`. During a plan run the engine's pause would drop the filter plan's step: the run has its own pause.
+async fn capture_pause(State(st): State<AppState>) -> Res {
+    if st.opts.night.hold.load(std::sync::atomic::Ordering::Relaxed) {
+        return (StatusCode::CONFLICT, Json(error_body(&crate::msg::keyed("error.run.use_run_pause", &[])))).into_response();
+    }
+    run(State(st), Command::CapturePause).await
+}
 
 async fn run(State(st): State<AppState>, cmd: Command) -> Res {
     match st.engine.call(cmd).await {
