@@ -211,6 +211,20 @@ A pairing grant is one thing in two forms: the six digits and the QR secret (`ht
 
 **Reset.** `sudo skyctl-server --reset-password` prints a code valid 15 minutes, used once through `PUT /api/auth/password {reset_code, new}` (the sign-in sheet's "Forgot the password?"); `--state-dir` or `SKYCTL_STATE_DIR` names the folder if the settings are not in `/var/lib/skyctl`. On a Pi an empty file `skyctl-reset` in `/boot/firmware/` clears the password, sessions and tokens at the next start (`skyctl-reset.service`, a root oneshot that moves the file away first and runs `tailscale serve reset` when Tailscale is there; never `tailscale down`). `SKYCTL_PASSWORD` is imported once as the hash, a marker file (`env-password-imported`) records it, and it is never imported again, also after a reset or a removed password (`status.access.env_password_left` says to delete the line). The root part of both reset commands is only the boot partition and `tailscale serve reset`: everything in the state folder is done after the program has become the folder's owner.
 
+## The fleet: several boxes on one page ([ADR 0093](../adr/0093-a-fleet-of-independent-boxes-seen-from-one-page.md), only with `SKYCTL_FLEET=1`)
+
+Without the variable these routes answer 404 and nothing else differs. `status.fleet` is `true` while it is on.
+
+| Method | Path | Tag | Who | Body and answer |
+|---|---|---|---|---|
+| GET | `/api/glance` | `read` | any signed-in caller | `{box_id, name, version, epoch, head, state, alerts, run, capture, guide, camera, mount, rig, focal_mm, drive, last_frame_unix, server_time_unix_ms}`; `state`: `need`, `running`, `waiting`, `paused`, `recording`, `idle`. No site, serial number, path or address |
+| GET | `/api/fleet/peers` | `read` | any signed-in caller | `{peers: [origin]}`, the other boxes this box's page may connect to |
+| POST / DELETE | `/api/fleet/peers` | `security` | admin | `{origin}` → `{peers}`. A box on the local network or tailnet, at most 8, never a wildcard or a public address. Named in the page's `connect-src` from the next load |
+| DELETE | `/api/fleet/key` | `session` | a fleet key | the key ends itself (204) |
+| GET | `/api/boxes/nearby` | `read` | any signed-in caller | `{available, boxes: [{box_id, name, version, mode, origin}]}` (needs `avahi-browse`) |
+
+**Pairing from another box's page.** With the fleet on, `POST /api/auth/pair` answers the preflight of a page at a local-network origin. With the right code and `token: true` it gives a token bound to that `Origin` (never a cookie). While the token lives, that origin is answered (CORS, never credentials); another origin that sends the token is refused. Revoking it, its 30 days, a password change or a reset end both.
+
 ## Remote access: Tailscale ([ADR 0069](../adr/0069-remote-access-is-tailscale-only-through-a-loopback-listener-that-always-authenticates.md))
 
 The only remote path is Tailscale. The box runs a **second listener on loopback**, `127.0.0.1:8081` (`SKYCTL_REMOTE_BIND` or `--remote-bind`; `off` turns it off; only a loopback address is accepted), which `tailscale serve` forwards the tailnet's HTTPS to. Port 8080 (and 80) is the LAN's and is not changed.

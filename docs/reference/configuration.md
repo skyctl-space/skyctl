@@ -22,6 +22,7 @@
 |---|---|
 | `SKYCTL_BIND` | Address and port for plain HTTP. Not set (the default): port 80 and port 8080 on all interfaces, port 80 only if it can be bound (else 8080 alone, with a `port_fallback` line in the log and the journal). Set: ONLY that address |
 | `SKYCTL_DEEPSKY` | `1` shows the deep-sky screen and offers the Deep sky mode (Settings > Box). Any other value, or none, leaves it off |
+| `SKYCTL_FLEET` | `1` turns on the fleet (several boxes seen from one page, [ADR 0093](../adr/0093-a-fleet-of-independent-boxes-seen-from-one-page.md)): set it on every box that takes part. Not released; tested on simulators only |
 | `SKYCTL_SECURE_BIND` | The address and port of the [Secure address](../guide/secure-address.md) listener (such as `0.0.0.0:443`), or `off` for none. Not set: port 443, or 8443 when 443 is taken |
 | `SKYCTL_REMOTE_BIND` | The loopback address and port of the listener that remote access (Tailscale) goes through, or `off`; see [Remote access](../guide/remote-access.md) |
 | `SKYCTL_DATA_DIR` | Default capture folder on the SD card. A drive chosen in the UI takes precedence |

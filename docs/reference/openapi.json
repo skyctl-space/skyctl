@@ -6623,6 +6623,13 @@
           "flats": {
             "$ref": "#/components/schemas/FlatsStatus"
           },
+          "fleet": {
+            "description": "`true` while the fleet is on (`SKYCTL_FLEET=1`, ADR 0093); absent otherwise.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "flip": {
             "anyOf": [
               {
@@ -8396,6 +8403,39 @@
           "settings"
         ],
         "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/boxes/nearby": {
+      "get": {
+        "description": "`{available, boxes: [{box_id, name, version, mode, origin}]}`; `available` is false where `avahi-browse` is not installed. Only with `SKYCTL_FLEET=1` (ADR 0093); otherwise 404.",
+        "operationId": "get_api_boxes_nearby",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Boxes heard on the local network (mDNS).",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
         "x-skyctl-public": false,
         "x-skyctl-role": "device"
       }
@@ -11913,6 +11953,145 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/fleet/key": {
+      "delete": {
+        "description": "Revokes the calling token, only if it was made for another box's page. Only with `SKYCTL_FLEET=1` (ADR 0093); otherwise 404.",
+        "operationId": "delete_api_fleet_key",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "A fleet key ends itself.",
+        "tags": [
+          "session"
+        ],
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/fleet/peers": {
+      "delete": {
+        "description": "Body `{origin}`. Only with `SKYCTL_FLEET=1` (ADR 0093); otherwise 404.",
+        "operationId": "delete_api_fleet_peers",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Forget another box.",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      },
+      "get": {
+        "description": "`{peers: [origin]}`. Only with `SKYCTL_FLEET=1` (ADR 0093); otherwise 404.",
+        "operationId": "get_api_fleet_peers",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "The other boxes this box's page may connect to (the fleet).",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      },
+      "post": {
+        "description": "Body `{origin}`: `http://name.local:port` or `https://...` of a box on the local network or tailnet (never a public address, never a wildcard, at most 8). The page sees it after a reload. Only with `SKYCTL_FLEET=1` (ADR 0093); otherwise 404.",
+        "operationId": "post_api_fleet_peers",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Name another box: its origin is added to this page's Content-Security-Policy.",
+        "tags": [
+          "security"
+        ],
+        "x-safety": "security",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "admin"
+      }
+    },
     "/api/focus": {
       "put": {
         "description": "Focus: set. Body: `{\"enabled\",\"reset\"?}`: focus assist; `status.focus` carries the score and its history",
@@ -12486,6 +12665,39 @@
           }
         },
         "summary": "Lists the focusers found (a ZWO EAF, the Gemini focuser, the simulator).",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/glance": {
+      "get": {
+        "description": "`{box_id, name, version, epoch, head, state, alerts, run, capture, guide, camera, mount, rig, focal_mm, drive, last_frame_unix, server_time_unix_ms}`. No site, serial number, path or address. `state` is `need`, `running`, `waiting`, `paused`, `recording` or `idle`. Only with `SKYCTL_FLEET=1` (ADR 0093); otherwise 404.",
+        "operationId": "get_api_glance",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "The little that the all-scopes screen shows of a box.",
         "tags": [
           "read"
         ],

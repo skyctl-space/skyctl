@@ -1377,6 +1377,9 @@ pub struct Status {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(skip)]
     pub deepsky: Option<bool>,
+    /// `true` while the fleet is on (`SKYCTL_FLEET=1`, ADR 0093); absent otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fleet: Option<bool>,
 }
 
 impl Default for Status {
@@ -1467,6 +1470,7 @@ impl Default for Status {
             error_params: None,
             seq: 0,
             deepsky: None,
+            fleet: None,
         }
     }
 }

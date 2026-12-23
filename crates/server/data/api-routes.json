@@ -2326,5 +2326,47 @@
   "tag": "session",
   "summary": "Live stack: snapshot",
   "description": "Live stack: snapshot. Saves the stacked picture as a PNG (what is on screen, full size) and a float FITS whose header says `LIVESTCK = T` under `stacks/<day>/` of the capture folder. Answers `{path}` (the PNG, relative to the folder). `400` while the stack has no frame."
+ },
+ {
+  "method": "GET",
+  "path": "/api/fleet/peers",
+  "tag": "read",
+  "summary": "The other boxes this box's page may connect to (the fleet).",
+  "description": "`{peers: [origin]}`. Only with `SKYCTL_FLEET=1` (ADR 0093); otherwise 404."
+ },
+ {
+  "method": "POST",
+  "path": "/api/fleet/peers",
+  "tag": "security",
+  "summary": "Name another box: its origin is added to this page's Content-Security-Policy.",
+  "description": "Body `{origin}`: `http://name.local:port` or `https://...` of a box on the local network or tailnet (never a public address, never a wildcard, at most 8). The page sees it after a reload. Only with `SKYCTL_FLEET=1` (ADR 0093); otherwise 404."
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/fleet/peers",
+  "tag": "security",
+  "summary": "Forget another box.",
+  "description": "Body `{origin}`. Only with `SKYCTL_FLEET=1` (ADR 0093); otherwise 404."
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/fleet/key",
+  "tag": "session",
+  "summary": "A fleet key ends itself.",
+  "description": "Revokes the calling token, only if it was made for another box's page. Only with `SKYCTL_FLEET=1` (ADR 0093); otherwise 404."
+ },
+ {
+  "method": "GET",
+  "path": "/api/glance",
+  "tag": "read",
+  "summary": "The little that the all-scopes screen shows of a box.",
+  "description": "`{box_id, name, version, epoch, head, state, alerts, run, capture, guide, camera, mount, rig, focal_mm, drive, last_frame_unix, server_time_unix_ms}`. No site, serial number, path or address. `state` is `need`, `running`, `waiting`, `paused`, `recording` or `idle`. Only with `SKYCTL_FLEET=1` (ADR 0093); otherwise 404."
+ },
+ {
+  "method": "GET",
+  "path": "/api/boxes/nearby",
+  "tag": "read",
+  "summary": "Boxes heard on the local network (mDNS).",
+  "description": "`{available, boxes: [{box_id, name, version, mode, origin}]}`; `available` is false where `avahi-browse` is not installed. Only with `SKYCTL_FLEET=1` (ADR 0093); otherwise 404."
  }
 ]

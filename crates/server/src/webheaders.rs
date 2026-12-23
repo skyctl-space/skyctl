@@ -25,6 +25,18 @@ const CSP_BEFORE: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eva
 const CSP_AFTER: &str = "; font-src 'self'; media-src 'self' blob:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; \
 form-action 'self'; frame-ancestors 'none'";
 
+/// The other boxes this answer's page may connect to (ADR 0093), put on the answer by the access layer for a signed-in caller with the fleet on.
+#[derive(Clone)]
+pub struct Peers(pub Vec<String>);
+
+/// [`csp_for`] with the other boxes' origins in `connect-src`, each by name. Anything that is not exactly a [`crate::fleet::peer_origin`] is left
+/// out, so a damaged file can never write a wildcard or a second directive.
+pub fn csp_with(secure: Option<&str>, peers: &[String]) -> String {
+    let named: Vec<&str> = peers.iter().filter(|p| crate::fleet::peer_origin(p).as_deref() == Some(p.as_str())).map(String::as_str).collect();
+    let all: Vec<&str> = secure.into_iter().chain(named).collect();
+    csp_for(Some(all.join(" ").as_str()).filter(|a| !a.is_empty()))
+}
+
 /// The policy for a box whose Secure address is `origin` (`https://<name>[:<port>]`, from [`SecureName::csp_origin`]), or without one.
 pub fn csp_for(origin: Option<&str>) -> String {
     match origin {
@@ -42,8 +54,9 @@ form-action 'none'; frame-ancestors 'none'";
 pub async fn layer(State(secure): State<SecureName>, req: Request, next: Next) -> Response {
     let docs = req.uri().path() == "/api/docs";
     let mut res = next.run(req).await;
+    let peers = res.extensions_mut().remove::<Peers>().map(|p| p.0).unwrap_or_default();
     let h = res.headers_mut();
-    let csp = if docs { HeaderValue::from_static(CSP_API_DOCS) } else { HeaderValue::from_str(&csp_for(secure.csp_origin().as_deref())).unwrap_or_else(|_| HeaderValue::from_str(&csp_for(None)).unwrap()) };
+    let csp = if docs { HeaderValue::from_static(CSP_API_DOCS) } else { HeaderValue::from_str(&csp_with(secure.csp_origin().as_deref(), &peers)).unwrap_or_else(|_| HeaderValue::from_str(&csp_for(None)).unwrap()) };
     h.insert(header::CONTENT_SECURITY_POLICY, csp);
     h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     // the page's links to other sites (the manual, a search) must not tell them the box's address
@@ -80,6 +93,16 @@ mod tests {
         assert!(!csp.contains("skyctl.link") && !csp.contains("http:") && !csp.contains("https:") && !csp.contains('*'), "no other host may be named: the server is the only fetcher");
         assert_eq!(h[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
         assert_eq!(h[header::REFERRER_POLICY], "no-referrer");
+    }
+
+    #[test]
+    fn peers_are_named_one_by_one_and_nothing_else_gets_in() {
+        let peers = vec!["http://garden-pi.local:8080".to_string(), "*".to_string(), "http://x.local; script-src *".to_string(), "https://evil.example.com".to_string()];
+        let csp = csp_with(None, &peers);
+        assert!(csp.contains("connect-src 'self' http://garden-pi.local:8080; font-src"), "{csp}");
+        assert!(!csp.contains('*') && !csp.contains("evil"));
+        assert_eq!(csp_with(None, &[]), csp_for(None));
+        assert!(csp_with(Some("https://ab12.skyctl.link:8443"), &peers[..1]).contains("connect-src 'self' https://ab12.skyctl.link:8443 http://garden-pi.local:8080;"));
     }
 
     #[test]
