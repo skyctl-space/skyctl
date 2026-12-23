@@ -34,6 +34,7 @@ import { useLanguage } from './i18n'
 import { FirstRun, GuidesMenu, levelsFor, Tour, TourLevel } from './components/Tour'
 import { t as tx } from './i18n'
 import { AccessLayer } from './access/AccessLayer'
+import { goTo } from './shell/route'
 import { closeSky, useSkyRoute } from './sky/route'
 import { useFollowBoxMode } from './entry'
 
@@ -250,7 +251,7 @@ export function App() {
       {guide === 'first' && !wizardOpen && <FirstRun onPick={startTour} onSkip={() => { markSeen(); setGuide('none') }} />}
       {guide === 'menu' && <GuidesMenu done={tourDone} onStart={startTour} onClose={() => setGuide('none')} />}
       {tour && <Tour levels={tour} setTab={setTab} onLevelDone={finishLevel} onClose={() => setTour(null)} />}
-      <Wizard status={status} onTour={() => setGuide('first')} onCamera={() => { markSeen(); setGuide('none'); setTab('camera') }} />
+      <Wizard status={status} onTour={() => setGuide('first')} onCamera={() => { markSeen(); setGuide('none'); if (status?.box?.mode === 'deepsky') goTo('#/equipment'); else setTab('camera') }} />
       <AccessLayer status={status} />
       {sky.open && <Suspense fallback={null}><SkySheet status={status} connected={connected} toCamera={() => { closeSky(); setTab('camera') }} toAim={() => { closeSky(); setTab('aim') }} openGuides={() => startTour(levelsFor(['sky']))} /></Suspense>}
       <SettingsShell mode="solar" status={status} storage={storage} openFiles={openFiles} />

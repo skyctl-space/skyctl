@@ -172,7 +172,7 @@ export function Place({ status, rerun, save, go, progress, ret, onRetDone }: Ste
       <div className="modal-body" data-testid="setup-place">
         {progress}
         <h3 className="wiz-h" tabIndex={-1} data-wiz-heading>{t('setup.place_title')}</h3>
-        <p className="hint-text">{t('setup.place_lead')}</p>
+        <p className="hint-text">{t(status.box?.mode === 'deepsky' ? 'setup.place_lead_ds' : 'setup.place_lead')}</p>
         {site && <p className="wiz-site" role="status" data-testid="setup-site">{t('setup.site_now', { latitude: site.latitude.toFixed(4), longitude: site.longitude.toFixed(4) })}</p>}
         <h4 className="wiz-sub">{t('setup.way_phone')}</h4>
         <p className="hint-text">{secure ? t('setup.way_phone_secure') : t('setup.way_phone_hop')}</p>

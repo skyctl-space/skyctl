@@ -24,7 +24,7 @@ function stacks(placed: Placed[]): Stack[] {
 
 /** The workspace area: the toolbar, the dock regions `main` and `right`, and the floating layer clipped to the area (B.4, B.5). */
 export function Workspace({ place, ctx, layout }: { place: PlaceId; ctx: Ctx; layout: LayoutApi }) {
-  const placed = resolve(place, ctx.size, layout.key, layout.layout)
+  const placed = resolve(place, ctx.size, layout.key, layout.layout).filter((p) => !p.spec.absent?.(ctx))
   const shown = placed.filter((p) => !p.hidden)
   const hidden = placed.filter((p) => p.hidden)
   const floating = shown.filter((p) => p.region === 'float')

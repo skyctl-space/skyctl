@@ -54,7 +54,7 @@ test('the screen is fixed in every place, at phone, tablet and laptop sizes, in 
 test('each workspace has its panels, and a placeholder says what will be there', async ({ page }, info) => {
   test.skip(info.project.name.includes('phone'), 'the phone has destinations, not workspaces')
   for (const [ws, ids] of Object.entries({
-    plan: ['framing'], frame: ['framing', 'mount', 'rotator'],
+    plan: ['framing'], frame: ['framing', 'mount'], // the Rotator card is absent without a rotator (deepsky-panels-mount.spec.ts)
     sequence: ['sequence_tree', 'inspector', 'run_state'], monitor: ['live_view', 'run_state', 'guiding', 'image_history'],
     review: ['library', 'viewer'], equipment: ['devices', 'device_inspector'], logs: ['journal', 'mount_log'],
   })) {

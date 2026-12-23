@@ -25,10 +25,11 @@ test.afterEach(async ({ page }, info) => {
   await page.request.put('/api/box', { data: { mode: 'solar' } })
 })
 
+// the full panel (the lanes, the times and the rows) is in the kit; the Night's strip is the short one (see the last test)
 const open = async (page: Page) => {
   await page.goto('/')
-  await page.goto('/#/sequence')
-  return page.getByTestId('night-strip')
+  await page.goto('/#kit/panel/ds.tonight')
+  return page.locator('[data-panel="ds.tonight"]')
 }
 
 /** The plan's check with two targets placed on a known night: the first ends at the second's start, the flip is in the first. */
@@ -144,7 +145,7 @@ test('no place: the panel says where to set it; a failed read says so and Read a
   const p = await open(page)
   await expect(p.getByTestId('tn-no-site')).toContainText('Set the box\'s place')
   // a second read (a recording starts) is refused with the box's words, and the button asks again
-  await page.goto('/#/sequence')
+  await page.goto('/#kit/panel/ds.tonight')
   await page.reload()
   await expect(p.getByTestId('tn-failed')).toContainText('a recording is running')
   await p.getByTestId('tn-again').click()
@@ -167,4 +168,28 @@ test('the Plan tab starts with the night strip: the night, the compact timeline 
   await expect(page.getByTestId('tool-month')).toHaveCount(0)
   await expect(page.getByTestId('tool-projects')).toHaveCount(0)
   await expect(page.locator('[data-panel="ds.tonight"]')).toHaveCount(0) // not twice: the column does not draw it
+})
+
+test('the Night\'s strip is one lane and a closed fold, so the target cards open the screen', async ({ page }) => {
+  await planWithTargets(page, ['Alpha Field', 'Beta Field'])
+  await stubCheck(page)
+  await page.goto('/#/sequence')
+  const strip = page.getByTestId('night-strip')
+  await expect(strip.getByTestId('tn-lane-one')).toBeVisible()
+  await expect(strip.getByTestId('tn-lane')).toHaveCount(0)
+  await expect(strip.getByTestId('tn-target')).toHaveCount(0)
+  await expect(strip.getByTestId('tn-moon-line')).toBeVisible()
+  // the times in words are one closed line
+  await expect(strip.getByTestId('tn-sky-rows')).toBeHidden()
+  await strip.getByTestId('tn-fold').locator('summary').click()
+  await expect(strip.getByTestId('tn-sunset')).toBeVisible()
+  await strip.getByTestId('tn-fold').locator('summary').click()
+  // the first target card is on screen without scrolling, on any size
+  for (const vp of [{ width: 1180, height: 820 }, { width: 820, height: 1180 }]) {
+    await page.setViewportSize(vp)
+    const card = page.getByTestId('night-target').first()
+    await expect(card).toBeVisible()
+    const b = await card.boundingBox()
+    expect(b!.y + b!.height).toBeLessThan(vp.height - 60)
+  }
 })

@@ -67,6 +67,8 @@ export interface PanelCore {
 export interface PanelExtensions {
   minSize?: PerClass<Size>
   canHide?: boolean
+  /** absent, not greyed, while this is true (the rail's rotator rule, ADR 0045: a card for a device most setups lack would only clutter the column; the connection stays in Equipment) */
+  absent?: (c: { status: Status | null }) => boolean
   canUndock?: boolean
   /** registered but not built: it is in `#kit` and in panels.md, and never drawn (no placement, no phone card, no More entry) until it has behaviour */
   unbuilt?: boolean

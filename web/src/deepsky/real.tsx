@@ -1,6 +1,6 @@
 import { runBarState } from './runbar/state'
 import type { PanelSpec } from '../shell/types'
-import { openSettings } from '../boxsettings/route'
+import { goTo } from '../shell/route'
 import { LiveViewBody } from './capture/LiveView'
 import { RunState } from './capture/RunState'
 import { LiveStackBody } from './capture/LiveStack'
@@ -9,7 +9,7 @@ import { LiveStackBody } from './capture/LiveStack'
 export const liveView: Partial<PanelSpec> = {
   data: { status: ['camera.*', 'capture.state'] },
   actions: [{ id: 'expose', route: 'POST /api/camera/expose', tag: 'session', confirm: 'none' }],
-  state: (c) => (c.status?.camera ? { kind: 'ready' } : { kind: 'empty', text: { key: 'deepsky.no_camera' }, next: { label: { key: 'deepsky.box_settings' }, go: () => openSettings('box') } }),
+  state: (c) => (c.status?.camera ? { kind: 'ready' } : { kind: 'empty', text: { key: 'deepsky.no_camera' }, next: { label: { key: 'deepsky.open_equipment' }, go: () => goTo('#/equipment') } }),
   render: (c) => <LiveViewBody c={c} />,
 }
 

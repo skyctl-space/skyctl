@@ -58,9 +58,11 @@ test('the mount panel sets a park position, parks after the question and unparks
 })
 
 test('the rotator panel connects a rotator and turns it only after the question', async ({ page }) => {
+  // absent, not greyed, without a rotator (the rail's rule); connecting is in Equipment
+  await expect(panel(page, 'rotator')).toHaveCount(0)
+  expect((await page.request.post('/api/rotator/open', { data: { driver: 'simulator', id: '0' } })).ok()).toBe(true)
   await open(page, 'rotator')
   const p = panel(page, 'rotator')
-  await p.getByRole('button', { name: 'Connect rotator' }).click()
   await expect(p.getByTestId('rotator-angle')).toBeVisible()
   const before = (await status(page)).rotator.angle_deg as number
   await p.getByRole('button', { name: /Turn by 10 degrees/ }).click()
@@ -69,5 +71,5 @@ test('the rotator panel connects a rotator and turns it only after the question'
   await ask.getByRole('button', { name: 'Turn', exact: true }).click()
   await expect.poll(async () => (await status(page)).rotator.angle_deg).not.toBe(before)
   await p.getByRole('button', { name: 'Disconnect' }).click()
-  await expect(p.getByRole('button', { name: 'Connect rotator' })).toBeVisible()
+  await expect(panel(page, 'rotator')).toHaveCount(0)
 })

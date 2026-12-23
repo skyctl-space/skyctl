@@ -6,13 +6,14 @@ import { overflowing } from './overflow'
 // badge and when the run ends, and Image history is the HFR line with its caption (the table of every frame is Review's). The run is the test's own (a status
 // overlay and a stubbed frames route): a real run needs a night.
 const NOW = 1_800_000_000
-const overlay: { on: boolean } = { on: false }
+const overlay: { on: boolean; nocam?: boolean } = { on: false }
 async function patchStatus(page: Page) {
   await page.routeWebSocket(/\/api\/ws/, (ws) => {
     const server = ws.connectToServer()
     server.onMessage((m) => {
       try {
         const s = JSON.parse(String(m))
+        if (overlay.nocam) s.camera = null
         if (overlay.on) {
           s.plan_run = { run_id: 'run-k8', plan_id: 'p', plan_name: 'Winter three', state: 'imaging', target_index: 2, targets_total: 3, target_id: 't2', target_name: 'M 42', message: 'Taking the frames of M 42', message_key: 'run.imaging', message_params: { target: 'M 42' }, started_unix: NOW - 600, ended_unix: null }
           s.filter_plan = { phase: 'running', message: '', step: 1, steps_total: 1, round: 1, rounds: 1, filter: 'L', frames_done: 2, frames_total: 40, started_unix: NOW - 600, ended_unix: null, ends_at_unix: NOW + 3600 }
@@ -29,7 +30,7 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/')
   await resetSimulators(page)
   await page.request.put('/api/box', { data: { mode: 'deepsky' } })
-  overlay.on = false
+  overlay.on = false; overlay.nocam = false
 })
 test.afterEach(async ({ page }) => { overlay.on = false; await page.request.put('/api/box', { data: { mode: 'solar' } }) })
 
@@ -80,4 +81,16 @@ test('a plan run cannot be paused: the button says why, and More has Park, which
   expect(parks).toEqual([])
   await bar.getByTestId('runbar-park-confirm').click()
   await expect.poll(() => parks).toEqual(['POST'])
+})
+
+test('with no camera the Live view says what to do and a button opens Equipment (no promise for later)', async ({ page }, info) => {
+  test.skip(info.project.name.includes('phone'), 'a phone shows the picture and the status only')
+  await patchStatus(page)
+  overlay.nocam = true
+  await page.goto('/#/monitor')
+  const empty = page.getByText('No camera is connected. Connect it in Equipment.')
+  await expect(empty).toBeVisible()
+  await expect(page.getByText(/coming soon/i)).toHaveCount(0)
+  await page.getByRole('button', { name: 'Open Equipment' }).click()
+  await expect(page).toHaveURL(/#\/equipment$/)
 })

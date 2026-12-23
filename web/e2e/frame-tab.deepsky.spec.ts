@@ -38,7 +38,7 @@ test('Frame opens on the Frame tab; an object outside the plan offers Use as tar
   await page.getByTestId('ds-search-result').click()
   await expect(page.getByTestId('frame-name')).toHaveText('M 42')
   await expect(page.getByTestId('frame-not-in-plan')).toBeVisible()
-  await expect(page.getByTestId('frame-mosaic')).toContainText('Mosaic: later')
+  await expect(page.getByText(/mosaic/i)).toHaveCount(0) // nothing is promised for later
   // looking changed no plan
   expect(((await (await page.request.get('/api/plans')).json()).plans ?? [])).toHaveLength(0)
   await page.getByTestId('plan-use-target').click()

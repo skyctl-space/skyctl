@@ -35,3 +35,5 @@
 .mo-picker .plan-night { padding: 0; }
 .tn-lane-one { height: max(var(--hit), 36px); }
 .tn[data-compact] .tn-axis { padding-bottom: 1.5rem; }
+.tn-fold > summary { cursor: pointer; min-height: var(--hit); display: flex; align-items: center; color: var(--muted); font-size: var(--font-small); }
+.tn[data-fold] .dry-night { margin: 0; }
