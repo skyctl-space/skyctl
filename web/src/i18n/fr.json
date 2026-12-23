@@ -6504,7 +6504,7 @@
   "filemanager.not_counted": "…",
   "filemanager.download_all": "Tout télécharger",
   "deepsky.open_equipment": "Ouvrir Équipement",
-  "setup.done_next_ds": "Ensuite, ouvrez Équipement : connectez la caméra et la monture et réglez l’optique. Puis choisissez votre première cible dans le Plan.",
+  "setup.done_next_ds": "Ensuite, ouvrez Équipement : connectez la caméra et la monture et réglez l’optique. Puis choisissez votre première cible dans le Plan.",
   "setup.done_hint_camera_ds": "Connectez la caméra dans Équipement.",
   "setup.done_hint_mount_ds": "Connectez la monture dans Équipement.",
   "setup.done_hint_optics_ds": "Réglez l’optique dans Équipement (Optique).",
