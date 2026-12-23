@@ -36,8 +36,10 @@ async function setup(page: Page) {
 
 
 // The Night (ds.sequence_tree in Sequence's main area, docs/project/deep-sky/cohesion/README.md): the night as one document, no map.
+// a fresh load: the page was open while `setup` wrote the plan, and a change of hash alone can keep a read of the plan that began before the last write
 const open = async (page: Page) => {
   await page.goto('/#/sequence')
+  await page.reload()
   await expect(page.getByTestId('night')).toBeVisible()
 }
 

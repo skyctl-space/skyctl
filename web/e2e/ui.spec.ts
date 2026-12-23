@@ -1039,7 +1039,10 @@ test('the automatic flip switched on after the meridian does nothing: a mount al
   await put(page, '/site', { latitude: 40, longitude: 0 })
   const m0 = ((await (await page.request.get('/api/status')).json()) as { sky_sun: { minutes_to_meridian: number } }).sky_sun.minutes_to_meridian
   await put(page, '/site', { latitude: 40, longitude: wrapLon((m0 + 60) / 4) })
-  const status = async () => (await (await page.request.get('/api/status')).json()) as { auto_flip: { stage: string; message: string }; flip: unknown; last_flip: unknown }
+  const status = async () => (await (await page.request.get('/api/status')).json()) as { auto_flip: { stage: string; message: string }; flip: unknown; last_flip: unknown; goto: unknown }
+  // the MOUNT's hour angle decides, not the Sun's: send it to the Sun, or it points where the connect left it and that is past the meridian only at some hours
+  expect((await post(page, '/mount/goto', { target: 'sun', confirm: true })).ok()).toBe(true)
+  await expect.poll(async () => (await status()).goto, { timeout: 20_000 }).toBeNull()
   const before = (await status()).last_flip
   await put(page, '/mount/autoflip', { enabled: true, record_min: 5, flip_min: 1 })
   await expect.poll(async () => (await status()).auto_flip.stage, { timeout: 10_000 }).toBe('late')

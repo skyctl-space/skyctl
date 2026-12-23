@@ -187,6 +187,8 @@ test.describe('Binning', () => {
   test('the camera tab offers the binning the camera lists, and the picture and the scale follow', async ({ page }) => {
     await page.request.put('/api/optics', { data: { focal_length_mm: 2800, focal_multiplier: 1, pixel_size_um: 3.76, binning: 1 } })
     await page.goto('/')
+    // the tab is this test's to choose: the page a previous test left open can write its own tab after that test's clean-up
+    await page.getByRole('tab', { name: /^Camera/ }).click()
     await page.getByText('Frame size').first().click()
     const bin = page.getByRole('radiogroup', { name: 'Binning' })
     await expect(bin).toBeVisible()
