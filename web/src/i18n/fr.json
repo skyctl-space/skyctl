@@ -7022,7 +7022,7 @@
   "deepsky.insp.mm": "{focal} mm",
   "deepsky.insp.scale_exposure": "{scale}″/px · poses de {exposure} s",
   "deepsky.insp.prism": "Prisme",
-  "deepsky.insp.prism_line": "avant la roue à filtres : l’étoile guide n’est pas filtrée",
+  "deepsky.insp.prism_line": "avant la roue à filtres : l’étoile guide n’est pas filtrée",
   "deepsky.insp.graph_range": "±2″ · 10 dernières min",
   "deepsky.insp.rms_line": "RMS · AD {ra} · Déc {dec}",
   "deepsky.insp.binning": "binning {n}",
