@@ -185,6 +185,7 @@ impl Engine {
         let optics = &self.out.status.optics;
         skyctl_capture::FitsMeta {
             image_type: Some("Light Frame".into()),
+            cards: if self.goto_name().is_some() { self.goto.last_cards.clone() } else { vec![] },
             offset: self.out.status.camera.as_ref().and_then(|c| c.controls.iter().find(|c| c.id == skyctl_core::camera::CTRL_OFFSET)).map(|c| c.value),
             binning: Some(optics.binning.max(1)),
             pixel_size_um: optics.pixel_size_um,

@@ -30,6 +30,9 @@ pub(crate) struct Sum {
     unjudged: u32,
     /// Oldest first.
     nights: Vec<Night>,
+    /// The kept light of each mosaic panel, by its id.
+    #[serde(skip)]
+    panels: HashMap<String, Light>,
 }
 
 /// The sums by object id over every run of the store.
@@ -66,6 +69,9 @@ pub(crate) fn sums(store: &RunStore) -> HashMap<String, Sum> {
             let planned = || doc.find(node.split('#').next().unwrap_or("")).and_then(|n| n.fields.get("exposure_s")?.as_f64());
             let Some(seconds) = record.and_then(|r| r.exposure_s).or_else(planned) else { continue };
             *sum.kept_s.entry(filter.clone()).or_default() += seconds;
+            if let Some(panel) = crate::mosaic::panel_of(target) {
+                *sum.panels.entry(panel.to_string()).or_default().entry(filter.clone()).or_default() += seconds;
+            }
             *tonight.entry(object.to_string()).or_default().entry(filter).or_default() += seconds;
         }
         for (object, kept_s) in tonight {
@@ -73,6 +79,19 @@ pub(crate) fn sums(store: &RunStore) -> HashMap<String, Sum> {
         }
     }
     out
+}
+
+/// The mosaic panels of a form that have their goal, from the runs on the box. Reads the runs only when some mosaic has a goal.
+pub(crate) async fn reached_panels(st: &AppState, form: &crate::plandoc::Form) -> std::collections::BTreeSet<String> {
+    let dirs = st.opts.night.runs.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let (Some(dirs), true) = (dirs, crate::mosaic::has_goals(form)) else { return Default::default() };
+    let form = form.clone();
+    tokio::task::spawn_blocking(move || {
+        let kept = sums(&RunStore::in_state_dir(&dirs.state_dir)).into_values().flat_map(|s| s.panels).collect();
+        crate::mosaic::reached(&form, &kept)
+    })
+    .await
+    .unwrap_or_default()
 }
 
 /// `GET /api/plans/:id/progress` (tag `read`).
@@ -93,7 +112,14 @@ pub async fn get(State(st): State<AppState>, Path(id): Path<String>) -> Response
         .iter()
         .map(|t| {
             let s = found.get(&t.object.id).unwrap_or(&empty);
-            serde_json::json!({ "id": t.id, "object_id": t.object.id, "name": t.object.name, "goal_h": t.goal_h, "kept_s": s.kept_s, "left_out": s.left_out, "unjudged": s.unjudged, "nights": s.nights })
+            let mut j = serde_json::json!({ "id": t.id, "object_id": t.object.id, "name": t.object.name, "goal_h": t.goal_h, "kept_s": s.kept_s, "left_out": s.left_out, "unjudged": s.unjudged, "nights": s.nights });
+            if let Some(m) = &t.framing.mosaic {
+                let none = Light::new();
+                let kept = m.panels.iter().filter_map(|p| Some((p.id.clone(), s.panels.get(&p.id)?.clone()))).collect();
+                let done = crate::mosaic::reached(&plan.form, &kept);
+                j["panels"] = m.panels.iter().map(|p| serde_json::json!({ "id": p.id, "label": format!("P{}", p.seq), "enabled": p.enabled, "kept_s": s.panels.get(&p.id).unwrap_or(&none), "done": done.contains(&p.id) })).collect();
+            }
+            j
         })
         .collect();
     Json(serde_json::json!({ "plan_id": plan.id, "targets": targets })).into_response()

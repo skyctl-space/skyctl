@@ -27,6 +27,8 @@ pub fn begun_ids(state: &RunState) -> BTreeSet<String> {
     for k in state.nodes.keys().chain(state.frames.keys()) {
         if let Some((id, _)) = k.split_once('.') {
             ids.insert(id.to_string());
+            // a panel begun is its mosaic target begun (ADR 0092)
+            ids.insert(crate::mosaic::base_id(id).to_string());
         }
     }
     ids
@@ -217,7 +219,8 @@ fn live(st: &AppState, id: &str) -> Result<Live, Response> {
     let store = RunStore::in_state_dir(&dirs.state_dir);
     let entries = read_journal(&store.journal_path(id)).map_err(|_| no())?.entries;
     let state = replay(id, &entries);
-    let current = (ex.target_index > 0).then(|| ex.target_index as usize - 1);
+    // the plan's target in hand: of a mosaic the run has one panel in hand, and the whole target is held
+    let current = ex.target_id.as_deref().and_then(|id| running_list(&plan.form).iter().position(|t| t.id == crate::mosaic::base_id(id)));
     Ok(Live { store, plan, state, entries, current })
 }
 

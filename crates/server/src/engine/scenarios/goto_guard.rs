@@ -20,7 +20,7 @@ fn point_from_sun(deg: f64) -> (f64, f64) {
     (ra, if dec + deg < 85.0 { dec + deg } else { dec - deg })
 }
 
-fn req(what: GotoWhat) -> GotoReq { GotoReq { what, check_only: false, allow_unsynced_clock: true, allow_below_horizon: false, allow_near_sun: false, ticket: None } }
+fn req(what: GotoWhat) -> GotoReq { GotoReq { what, check_only: false, allow_unsynced_clock: true, allow_below_horizon: false, allow_near_sun: false, ticket: None, cards: vec![] } }
 fn point((ra, dec): (f64, f64)) -> GotoWhat { GotoWhat::Point { ra_hours: ra, dec_deg: dec, name: Some("Test point".into()), user: false } }
 fn gotos(s: &Scn) -> usize { s.mount.entries().iter().filter(|e| *e == "goto").count() }
 fn key_of(e: &str) -> String { crate::msg::lookup(e).map(|(k, _)| k).unwrap_or_else(|| format!("(no key) {e}")) }

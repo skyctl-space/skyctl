@@ -423,15 +423,18 @@ pub struct Framing {
     /// The frame's centre north of the object, arcminutes, -600 to 600. Left out or zero: on the object.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub offset_north_arcmin: Option<f64>,
-    /// Later (tiles); kept as it is.
-    pub mosaic: Option<Value>,
+    /// The target is a grid of panels about its centre (ADR 0092).
+    pub mosaic: Option<crate::mosaic::Mosaic>,
+    /// Which panel this is, in a form `mosaic::expand` made. Never stored.
+    #[serde(skip)]
+    pub panel: Option<crate::mosaic::PanelPoint>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
 
 impl Framing {
     pub fn offset(&self) -> crate::aim::Offset {
-        crate::aim::Offset::new(self.offset_east_arcmin, self.offset_north_arcmin)
+        crate::aim::Offset { panel: self.panel, ..crate::aim::Offset::new(self.offset_east_arcmin, self.offset_north_arcmin) }
     }
 }
 
@@ -854,6 +857,10 @@ impl Form {
             // zero says nothing: one way to write "on the object"
             t.framing.offset_east_arcmin = t.framing.offset_east_arcmin.filter(|v| *v != 0.0);
             t.framing.offset_north_arcmin = t.framing.offset_north_arcmin.filter(|v| *v != 0.0);
+            let angle = crate::mosaic::angle_of(t);
+            if let Some(m) = &mut t.framing.mosaic {
+                crate::mosaic::normalize(m, &at, angle, t.rounds, &mut taken)?;
+            }
             check_autofocus(&t.autofocus, &at)?;
             check_dither(&t.dither, &at)?;
             check_on_error(&t.on_error, &at)?;
@@ -973,6 +980,7 @@ pub fn check(form: &Form) -> Vec<CheckIssue> {
     if on.is_empty() {
         out.push(issue(true, None, "plan.check.no_targets", &[]));
     }
+    out.extend(crate::mosaic::check(form));
     // start times along the plan's order (the night runs from local noon: 01:30 comes after 23:30)
     let mut last: Option<(u32, &str, String)> = None;
     for (i, t) in &on {

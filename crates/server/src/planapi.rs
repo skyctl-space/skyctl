@@ -140,6 +140,7 @@ pub(crate) async fn fill_objects(st: &AppState, stored: Option<&Form>, form: &mu
         };
         t.object = Object { extra, ..o };
     }
+    crate::mosaic::fill_from_status(&st.engine.status_now(), form);
     Ok(())
 }
 
@@ -189,8 +190,13 @@ pub async fn plan_check(State(st): State<AppState>, Path(id): Path<String>, Quer
         structural.extend(plandoc::check_camera_gain(&d.form, &gain, &offset));
     }
     let enabled = d.form.targets.iter().filter(|t| t.enabled).count();
-    let frames: u64 = d.form.targets.iter().filter(|t| t.enabled).flat_map(|t| t.blocks.iter().filter(|b| b.enabled).map(move |b| b.count as u64 * t.rounds as u64)).sum();
-    let exposure_s: f64 = d.form.targets.iter().filter(|t| t.enabled).flat_map(|t| t.blocks.iter().filter(|b| b.enabled).map(move |b| b.count as f64 * t.rounds as f64 * b.exposure_s)).sum();
+    // what the run would take: without the mosaic panels that have their goal (ADR 0092)
+    let panels_done = crate::progress::reached_panels(&st, &d.form).await;
+    let mut to_run = d.form.clone();
+    crate::mosaic::without(&mut to_run, &panels_done);
+    let run = crate::mosaic::expand(&to_run);
+    let frames: u64 = run.targets.iter().filter(|t| t.enabled).flat_map(|t| t.blocks.iter().filter(|b| b.enabled).map(move |b| b.count as u64 * t.rounds as u64)).sum();
+    let exposure_s: f64 = run.targets.iter().filter(|t| t.enabled).flat_map(|t| t.blocks.iter().filter(|b| b.enabled).map(move |b| b.count as f64 * t.rounds as f64 * b.exposure_s)).sum();
 
     let (site, solver_ready, focal) = {
         let s = st.engine.status.borrow();
@@ -205,8 +211,8 @@ pub async fn plan_check(State(st): State<AppState>, Path(id): Path<String>, Quer
         None => note = Some("plan.check.sky_no_site"),
         Some(site) => {
             let horizon = st.opts.night.horizon();
-            let key = format!("plancheck|{}|{}|{}|{:.2},{:.2}|{solver_ready}|{focal:?}|{}|{}|{}", d.id, d.rev, night.as_deref().unwrap_or("tonight"), site.lat_deg, site.lon_east_deg, (now / 60.0).floor(), st.opts.sky.pack_info(), horizon.key());
-            let form = d.form.clone();
+            let key = format!("plancheck|{}|{}|{}|{:.2},{:.2}|{solver_ready}|{focal:?}|{}|{}|{}", d.id, d.rev, night.as_deref().unwrap_or("tonight"), site.lat_deg, site.lon_east_deg, (now / 60.0).floor(), st.opts.sky.pack_info(), horizon.key()) + &format!("|{panels_done:?}");
+            let form = to_run.clone();
             let night2 = night.clone();
             let r = st
                 .opts
@@ -522,6 +528,7 @@ pub async fn targets_post(State(st): State<AppState>, Path(id): Path<String>, h:
             // its object, name and framing (angle and centre offset) change; its blocks, times and settings stay
             t.object = object;
             t.framing.angle_deg = None;
+            t.framing.mosaic = None;
             (t.framing.offset_east_arcmin, t.framing.offset_north_arcmin) = (None, None);
         }
         (true, None) if !form.targets.is_empty() => return keyed(StatusCode::BAD_REQUEST, "error.plan.no_such_target", &[]),
@@ -594,6 +601,7 @@ pub async fn plan_import(State(st): State<AppState>, Query(q): Query<HashMap<Str
         }
     }
     form.targets = kept;
+    crate::mosaic::fill_from_status(&st.engine.status_now(), &mut form);
     // a copy never keeps the ids of the plan it came from, nor its server-made fields
     fresh_ids(&mut form);
     let mut extra = doc.extra.clone();

@@ -579,3 +579,7 @@ No real camera, mount, guide camera, focuser or iPad has run these screens. Run 
 - [ ] Camera drop during a plan run is brought back with its binning and offset.
 - [ ] Pause of a long hand recording keeps the frame being exposed.
 
+
+## Mosaic runs (ADR 0092, 2026-12-23; simulators only)
+
+- [ ] A 2 x 1 mosaic on the real rig: each panel's Go to and centring land where planned, the two stacks overlap by about what was asked, the rotator turns once and not between panels or after the flip.

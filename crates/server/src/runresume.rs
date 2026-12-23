@@ -164,6 +164,9 @@ async fn take_up(st: AppState, run_id: &str, how: How, end: bool) -> Result<Valu
         .unwrap_or_else(|| planrun::evening_of(started.fields.get("started_unix").and_then(Value::as_f64).unwrap_or_else(unix_now), &z));
     let plan_end = plan.form.end.at_local.as_deref().and_then(|h| crate::plannight::on_night(&z, evening, h)).map(|(u, _)| u);
     let done = done_counts(&found.state);
+    let panels_done: BTreeSet<String> = started.fields.get("panels_done").and_then(Value::as_array).into_iter().flatten().filter_map(|v| v.as_str().map(str::to_string)).collect();
+    let mut plan = plan;
+    crate::mosaic::without(&mut plan.form, &panels_done);
     let mut targets = planrun::target_runs(&plan.form, &plan.name, evening, &z, plan_end, &done);
     let mut begun = crate::runedit::begun_ids(&found.state);
     // a target the person skipped is not taken again
@@ -198,7 +201,7 @@ async fn take_up(st: AppState, run_id: &str, how: How, end: bool) -> Result<Valu
     *night.recovery.lock().unwrap_or_else(|e| e.into_inner()) = None;
     *night.plan.lock().unwrap_or_else(|e| e.into_inner()) = Some(PlanStatus { phase: "running", message, message_key, message_params, step: 0, steps_total: 0, round: 1, rounds: 1, filter: None, frames_done: 0, frames_total: frames_left, started_unix: unix_now(), ended_unix: None, ends_at_unix: plan_end, flip: None, dither: None, nodes: Default::default() });
     let out = json!({ "run_id": run_id, "plan_id": plan.id, "how": how.word(), "targets": targets.len(), "frames_left": frames_left });
-    crate::bgtasks::spawn(&st.opts.night, planrun::execute(st.clone(), plan, Some(run_id.to_string()), targets, plan_end, ExecOpts { unpark: how == How::Person && started.fields.get("unpark") == Some(&Value::Bool(true)) && !read.entries.iter().any(|e| e.k == "unparked"), resumed: true, skip_acquire: skip, evening: Some(evening), begun, end_now: end.then_some(how == How::Person), mount_fault }));
+    crate::bgtasks::spawn(&st.opts.night, planrun::execute(st.clone(), plan, Some(run_id.to_string()), targets, plan_end, ExecOpts { unpark: how == How::Person && started.fields.get("unpark") == Some(&Value::Bool(true)) && !read.entries.iter().any(|e| e.k == "unparked"), resumed: true, skip_acquire: skip, evening: Some(evening), begun, panels_done, end_now: end.then_some(how == How::Person), mount_fault }));
     Ok(out)
 }
 

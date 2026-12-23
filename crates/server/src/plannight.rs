@@ -394,7 +394,9 @@ pub fn dry_run(f: &Facts) -> Dry {
     let at = f.form.start.at_local.as_deref().and_then(|h| on_night(f.zone, f.night.evening, h)).map(|(u, _)| u);
     let f = &Facts { form: f.form, site: f.site, night: f.night, run_start: at.map_or(f.run_start, |a| a.max(f.run_start)), zone: f.zone, solver_ready: f.solver_ready, focal_mm: f.focal_mm, horizon: f.horizon };
     let z = f.zone;
-    let form = f.form;
+    // a mosaic is its panels (ADR 0092): the same list the run takes
+    let expanded = crate::mosaic::expand(f.form);
+    let form = &*expanded;
     let site = f.site;
     let mut d = Dry { timeline: vec![], issues: vec![], targets: vec![], dark: None, totals: Totals::default() };
     let hm = |t: f64| local_hhmm(z, t);
@@ -405,7 +407,7 @@ pub fn dry_run(f: &Facts) -> Dry {
     let on: Vec<(usize, &PlanTarget)> = form.targets.iter().enumerate().filter(|(_, t)| t.enabled).collect();
     for (i, t) in form.targets.iter().enumerate() {
         if !t.enabled {
-            d.targets.push(TargetRun { id: t.id.clone(), number: i + 1, status: "off", start: None, end: None, reason: None, frames_done: 0, frames_total: 0 });
+            d.targets.push(TargetRun { id: t.id.clone(), number: crate::mosaic::number_in(&f.form.targets, &t.id), status: "off", start: None, end: None, reason: None, frames_done: 0, frames_total: 0 });
         }
     }
     if on.is_empty() {
@@ -419,7 +421,7 @@ pub fn dry_run(f: &Facts) -> Dry {
     let Some(iv) = dark_ivs.iter().find(|iv| iv.end > f.run_start + GRID_S) else {
         d.issues.push(issue(true, None, "plan.check.no_dark", &[("date", date_text(f.night.evening)), ("deg", fmt_num(sun_limit))]));
         for (i, t) in &on {
-            d.targets.push(TargetRun { id: t.id.clone(), number: i + 1, status: "skipped", start: None, end: None, reason: Some("window"), frames_done: 0, frames_total: frames_total(t) });
+            d.targets.push(TargetRun { id: t.id.clone(), number: crate::mosaic::number_in(&f.form.targets, &t.id), status: "skipped", start: None, end: None, reason: Some("window"), frames_done: 0, frames_total: frames_total(t) });
         }
         d.targets.sort_by_key(|t| t.number);
         return d;
@@ -463,13 +465,14 @@ pub fn dry_run(f: &Facts) -> Dry {
     let mut totals = Totals::default();
 
     for (k, (i, t)) in on.iter().enumerate() {
-        let number = i + 1;
+        let number = crate::mosaic::number_in(&f.form.targets, &t.id);
         let name = shown(t, number);
         let tid = t.id.as_str();
         let total = frames_total(t);
         totals.targets += 1;
         totals.frames_planned += total;
-        let tgt = Target::fixed(t.object.ra_deg / 15.0, t.object.dec_deg);
+        let (ra_h, dec) = crate::mosaic::position(t);
+        let tgt = Target::fixed(ra_h, dec);
         let min_alt = t.constraints.min_alt_deg.unwrap_or(0.0);
         let end_alt = t.end.below_alt_deg.unwrap_or(min_alt);
         let samp = tgt.sampler(site, 0.5 * (dark_start + plan_end));
@@ -510,10 +513,12 @@ pub fn dry_run(f: &Facts) -> Dry {
         let cand = cursor.max(not_before.unwrap_or(cursor));
 
         // ---- when its window ends, and why
+        let next = (k + 1..on.len()).find(|j| crate::mosaic::base_id(&on[*j].1.id) != crate::mosaic::base_id(tid));
+        let next_name = next.map(|j| shown(on[j].1, crate::mosaic::number_in(&f.form.targets, &on[j].1.id))).unwrap_or_default();
         let mut wend = plan_end;
         let mut wreason = plan_end_reason;
         if t.end.at_next_start {
-            if let Some((_, Some((nb, _)))) = on.get(k + 1).map(|(_, nt)| nt).zip(resolved.get(k + 1).copied()) {
+            if let Some(Some((nb, _))) = next.map(|j| resolved[j]) {
                 if nb < wend {
                     wend = nb;
                     wreason = "next_start";
@@ -684,7 +689,6 @@ pub fn dry_run(f: &Facts) -> Dry {
             line(&mut d, ft, "flip", Some(tid), "plan.dry.flip", &[("n", number.to_string()), ("target", name.clone())], true);
         }
         let ends_reason: &'static str = if all_done { "done" } else { reason };
-        let next_name = on.get(k + 1).map(|(j, nt)| shown(nt, j + 1)).unwrap_or_default();
         let key = match ends_reason {
             "done" => "plan.dry.ends_done",
             "next_start" => "plan.dry.ends_next",
@@ -697,7 +701,7 @@ pub fn dry_run(f: &Facts) -> Dry {
             "horizon" => "plan.dry.ends_horizon",
             _ => "plan.dry.ends_dawn",
         };
-        line(&mut d, end, "end", Some(tid), key, &[("n", number.to_string()), ("target", name.clone()), ("next", next_name), ("done", img.frames.to_string()), ("total", total.to_string()), ("frames", total.to_string())], img.flip_at.is_some() || t.autofocus.at_start);
+        line(&mut d, end, "end", Some(tid), key, &[("n", number.to_string()), ("target", name.clone()), ("next", next_name.clone()), ("done", img.frames.to_string()), ("total", total.to_string()), ("frames", total.to_string())], img.flip_at.is_some() || t.autofocus.at_start);
         if !all_done {
             totals.short += 1;
             let rkey = match ends_reason {
@@ -713,7 +717,7 @@ pub fn dry_run(f: &Facts) -> Dry {
             };
             d.issues.push(issue(false, Some(tid), rkey, &[("target", name.clone()), ("minutes", minutes((end - s).max(0.0))), ("frames", img.frames.to_string()), ("total", total.to_string())]));
             if ends_reason == "next_start" && longest_exposure(t) >= 60.0 {
-                d.issues.push(issue(false, Some(tid), "plan.check.late_start", &[("target", on.get(k + 1).map(|(j, nt)| shown(nt, j + 1)).unwrap_or_default()), ("minutes", format!("{}", (longest_exposure(t) / 60.0).ceil() as i64)), ("previous", name.clone())]));
+                d.issues.push(issue(false, Some(tid), "plan.check.late_start", &[("target", next_name.clone()), ("minutes", format!("{}", (longest_exposure(t) / 60.0).ceil() as i64)), ("previous", name.clone())]));
             }
         }
         totals.imaged += 1;

@@ -1628,6 +1628,17 @@
             ],
             "description": "The last frames show no stars (`runsignals::no_stars`): said, never acted on; clears when the stars return."
           },
+          "panel": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PanelStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The panel in hand of a mosaic target."
+          },
           "paused_until": {
             "anyOf": [
               {
@@ -3934,6 +3945,48 @@
         "required": [
           "id",
           "state"
+        ],
+        "type": "object"
+      },
+      "PanelStatus": {
+        "description": "What `status.plan_run.panel` says.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "n": {
+            "description": "The label's number and how many cells the grid has.",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "of": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "round": {
+            "description": "The round of this visit and how many there are: more than 1 with `visit: round_each`.",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "rounds": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "n",
+          "of",
+          "round",
+          "rounds"
         ],
         "type": "object"
       },
@@ -15910,7 +15963,7 @@
         "x-skyctl-role": "device"
       },
       "put": {
-        "description": "Body `{name, night?, form}` (the whole form; fields this build does not know are kept). `If-Match` is the revision read: `428` without, `409` `error.sky.stale` with `current` (the plan as it is now) and its ETag when stale. A target's `framing` may carry `offset_east_arcmin` and `offset_north_arcmin` (-600 to 600): the frame's centre from the object, where a run points. Targets and blocks without an id get one; an id that is sent is kept and must be unique. Objects are resolved by the server (R1): only `object.id` is read. Same limits, cleaning and override rule as `POST /api/plans`. Answers the plan with its new tree and `dropped`.",
+        "description": "Body `{name, night?, form}` (the whole form; fields this build does not know are kept). `If-Match` is the revision read: `428` without, `409` `error.sky.stale` with `current` (the plan as it is now) and its ETag when stale. A target's `framing` may carry `offset_east_arcmin` and `offset_north_arcmin` (-600 to 600): the frame's centre from the object, where a run points. `framing.mosaic` makes the target a grid of panels about that centre, taken panel after panel with one camera angle (ADR 0092): `{columns, rows` (1 to 5, not 1 x 1)`, overlap_pct` (5 to 50, default 15)`, order` (`west_first` default, `east_first`, `columns`, `custom`)`, visit` (`panel_after_panel` default: all the rounds of a panel then the next; `round_each`: one round on each panel in turn, at most 100 visits)`, panels [{id, col, row, enabled, seq, again}], field_width_deg, field_height_deg, sensor_angle_deg, layout}`. The server makes the panels (ids `pnl_...`, `seq` in the order, `layout`); a client sends back what it got with its changes, and another number of columns or rows makes new panels. The field and the sensor angle are filled from the optics and the camera angle when left out. The exposures, rounds and `goal_h` are the target's and count per panel; a panel that has its goals is not taken again unless `again`. The tree, the check and the run have one target per panel, id `<target id>-<panel id>`, with `~<round>` from the second round of `round_each`, named `<object> P<seq>` (the FITS `OBJECT`, beside the cards `MOSAIC`, `PANEL`, `PANELID`, `MOSGRID`, `PANELRA`, `PANELDEC`). Targets and blocks without an id get one; an id that is sent is kept and must be unique. Objects are resolved by the server (R1): only `object.id` is read. Same limits, cleaning and override rule as `POST /api/plans`. Answers the plan with its new tree and `dropped`.",
         "operationId": "put_api_plans_id",
         "parameters": [
           {
@@ -16050,7 +16103,7 @@
     },
     "/api/plans/{id}/progress": {
       "get": {
-        "description": "`{plan_id, targets [{id, object_id, name, goal_h {filter: hours}, kept_s {filter: seconds}, left_out, unjudged, nights [{run_id, started, kept_s}]}]}`. Sums the frames of every run kept on the box whose target points at the same object (whatever plan it was), the run in progress included; frames without a filter are under `\"\"`. A frame the image history marks left out is counted in `left_out`, not in the seconds; a frame nobody has measured yet (`GET /api/run/:id/frames` measures them) counts as kept and is in `unjudged`. The box keeps a limited number of runs, so older nights drop out. Reads the runs' files; measures and moves nothing.",
+        "description": "`{plan_id, targets [{id, object_id, name, goal_h {filter: hours}, kept_s {filter: seconds}, left_out, unjudged, nights [{run_id, started, kept_s}]}]}`. Sums the frames of every run kept on the box whose target points at the same object (whatever plan it was), the run in progress included; frames without a filter are under `\"\"`. A mosaic target also has `panels [{id, label, enabled, kept_s {filter: seconds}, done}]`, the light per panel; `done`: it has reached `goal_h` in every filter. A frame the image history marks left out is counted in `left_out`, not in the seconds; a frame nobody has measured yet (`GET /api/run/:id/frames` measures them) counts as kept and is in `unjudged`. The box keeps a limited number of runs, so older nights drop out. Reads the runs' files; measures and moves nothing.",
         "operationId": "get_api_plans_id_progress",
         "parameters": [
           {
@@ -17696,7 +17749,7 @@
     },
     "/api/run/{id}/skip": {
       "post": {
-        "description": "Body `{confirm: true, target_id?}`. `:id` is the run id or `active`. The frame in progress is finished and kept; a Go to or a focus at the start of the target ends at once. The run goes on with the next target (the server's own Go to, so the Sun guard and the limits hold), or, after the last one, ends as planned with the plan's End (park or home). Without `confirm` a `409` with `will_move`. `target_id` (from `status.plan_run`) makes a late press safe: `409` when the run is at another target. A skipped target is not taken again after a restart. `409` when no plan run is going, there is no target in hand or the night is ending.",
+        "description": "Body `{confirm: true, target_id?}`. `:id` is the run id or `active`. The frame in progress is finished and kept; a Go to or a focus at the start of the target ends at once. The run goes on with the next target (the server's own Go to, so the Sun guard and the limits hold), or, after the last one, ends as planned with the plan's End (park or home). Without `confirm` a `409` with `will_move`. `target_id` (from `status.plan_run`) makes a late press safe: `409` when the run is at another target. A skipped target is not taken again after a restart. In a mosaic a skip takes all the panels of the target that are left; `to: \"next_panel\"` gives up the panel in hand only (`409` when the target in hand is not a panel, `400` for another value of `to`; `next_target` is the default). `409` when no plan run is going, there is no target in hand or the night is ending.",
         "operationId": "post_api_run_id_skip",
         "parameters": [
           {
@@ -18272,7 +18325,7 @@
     },
     "/api/sky/framing": {
       "get": {
-        "description": "Query: `id` (`dso:`, `star:` or `user:`; a planet has no fixed position, give coordinates) OR `ra_hours` and `dec_deg` (J2000) with optional `major_arcmin`, `minor_arcmin` and `pa_deg` (the object's long axis, position angle from north through east); optional `angle` (-360 to 360: the position angle of the picture's top edge; default the setup's) and `parity` (`normal` or `mirrored`, default `normal`). `{object {ra_hours, dec_deg, epoch, major_arcmin, minor_arcmin, pa_deg}, field {width_deg, height_deg, diagonal_deg, scale_arcsec_px, focal_mm, pixel_um, binning, frame_px} | null, field_missing [focal_length, pixel_size, camera], sampling_arcsec_px, angle {source: rotator | solve | given | none, angle_deg}, parity, percent_of_short_side, object_px, verdict: fits | too_big | too_small | null, verdict_key, object_angle_in_frame_deg, corners [{ra_hours, dec_deg}] | null}`. Angles follow ADR 0071: the angle is the position angle of the picture's TOP edge from north through east (a rotator's sky angle with its offset applied, a plate solve's rotation, used as they are); `corners` are the picture's top-left, top-right, bottom-right and bottom-left (a normal picture has east on the left when its angle is 0); `object_angle_in_frame_deg` is the object's axis minus the camera angle, drawn counter-clockwise from the top on a normal picture and clockwise on a mirrored one. `verdict` compares the object's long side with the frame's short side: over 100 % too_big, under 10 % too_small, else fits; null without a size or without optics. With no optics the field is null and `field_missing` says why (200). By coordinates it needs no pool and answers during a recording; by an id it is looked up on the sky's pool (`429`, `503` as the other sky routes, `404` for an unknown object). No side effect.",
+        "description": "Query: `id` (`dso:`, `star:` or `user:`; a planet has no fixed position, give coordinates) OR `ra_hours` and `dec_deg` (J2000) with optional `major_arcmin`, `minor_arcmin` and `pa_deg` (the object's long axis, position angle from north through east); optional `angle` (-360 to 360: the position angle of the picture's top edge; default the setup's) and `parity` (`normal` or `mirrored`, default `normal`). `{object {ra_hours, dec_deg, epoch, major_arcmin, minor_arcmin, pa_deg}, field {width_deg, height_deg, diagonal_deg, scale_arcsec_px, focal_mm, pixel_um, binning, frame_px} | null, field_missing [focal_length, pixel_size, camera], sampling_arcsec_px, angle {source: rotator | solve | given | none, angle_deg}, parity, percent_of_short_side, object_px, verdict: fits | too_big | too_small | null, verdict_key, object_angle_in_frame_deg, corners [{ra_hours, dec_deg}] | null}`. Angles follow ADR 0071: the angle is the position angle of the picture's TOP edge from north through east (a rotator's sky angle with its offset applied, a plate solve's rotation, used as they are); `corners` are the picture's top-left, top-right, bottom-right and bottom-left (a normal picture has east on the left when its angle is 0); `object_angle_in_frame_deg` is the object's axis minus the camera angle, drawn counter-clockwise from the top on a normal picture and clockwise on a mirrored one. `verdict` compares the object's long side with the frame's short side: over 100 % too_big, under 10 % too_small, else fits; null without a size or without optics. With no optics the field is null and `field_missing` says why (200). By coordinates it needs no pool and answers during a recording; by an id it is looked up on the sky's pool (`429`, `503` as the other sky routes, `404` for an unknown object). With `columns` and `rows` (1 to 5) the answer also has `mosaic {columns, rows, overlap_pct, order, panels [{col, row, seq, ra_hours, dec_deg, corners}], smallest_overlap_pct, covered {width_deg, height_deg}, over_pole}`: the panels of that grid about the object, at the angle of this answer (optional `overlap_pct` 5 to 50, `order`, `offset_east_arcmin`, `offset_north_arcmin`: the mosaic's centre from the object); absent without a field. `smallest_overlap_pct` is what is left of the overlap at the worst corner (below zero: a gap; null for one panel). No side effect.",
         "operationId": "get_api_sky_framing",
         "responses": {
           "200": {

@@ -668,7 +668,7 @@ pub async fn visibility(State(st): State<AppState>, Query(q): Query<HashMap<Stri
 }
 
 /// The optics the sky reads from the status (focal length, pixel size and the camera's frame) and what is missing of them, as the setup names it.
-fn optics_of(s: &crate::status::Status) -> (Option<Optics>, Vec<&'static str>) {
+pub(crate) fn optics_of(s: &crate::status::Status) -> (Option<Optics>, Vec<&'static str>) {
     let cam = s.camera.as_ref();
     let o = (|| {
         Some(Optics {
@@ -691,7 +691,7 @@ fn optics_of(s: &crate::status::Status) -> (Option<Optics>, Vec<&'static str>) {
 }
 
 /// The camera's angle on the sky: the rotator's sky angle (its offset applied), else the last solve's, else none (ADR 0071).
-fn angle_of(s: &crate::status::Status) -> AngleSource {
+pub(crate) fn angle_of(s: &crate::status::Status) -> AngleSource {
     AngleSource::choose(s.rotator.as_ref().map(|r| r.sky_pa_deg), s.solve.as_ref().filter(|v| v.phase == "solved").and_then(|v| v.rotation_deg))
 }
 
@@ -760,6 +760,25 @@ pub async fn framing(State(st): State<AppState>, Query(q): Query<HashMap<String,
         let (major, minor, pa) = (p.num("major_arcmin", 0.0, 10800.0)?, p.num("minor_arcmin", 0.0, 10800.0)?, p.num("pa_deg", -360.0, 360.0)?);
         Ok((None, Some((ra % 24.0, dec, major, minor, pa)), angle, parity))
     })();
+    // a mosaic of the frame about this object (ADR 0092): the grid, and the centre's offset
+    let mosaic = (|| -> Result<Option<(u32, u32, f64, String, crate::aim::Offset)>, SkyError> {
+        if !p.0.contains_key("columns") && !p.0.contains_key("rows") {
+            return Ok(None);
+        }
+        let side = |k: &str| Ok::<_, SkyError>(p.num(k, 1.0, f64::from(crate::mosaic::MAX_SIDE))?.map_or(1, |v| v.round() as u32));
+        let overlap = p.num("overlap_pct", *crate::mosaic::OVERLAP_RANGE_PCT.start(), *crate::mosaic::OVERLAP_RANGE_PCT.end())?.unwrap_or(crate::mosaic::DEFAULT_OVERLAP_PCT);
+        let order = p.0.get("order").cloned().unwrap_or_else(|| "west_first".into());
+        if !crate::mosaic::ORDERS.contains(&order.as_str()) {
+            return Err(bad("error.mosaic.bad_order", &[]));
+        }
+        let max = crate::aim::MAX_OFFSET_ARCMIN;
+        let offset = crate::aim::Offset::new(p.num("offset_east_arcmin", -max, max)?, p.num("offset_north_arcmin", -max, max)?);
+        Ok(Some((side("columns")?, side("rows")?, overlap, order, offset)))
+    })();
+    let mosaic = match mosaic {
+        Ok(v) => v,
+        Err(e) => return respond(Err(e), pack),
+    };
     let (id, coords, angle_in, parity) = match parsed {
         Ok(v) => v,
         Err(e) => return respond(Err(e), pack),
@@ -818,7 +837,12 @@ pub async fn framing(State(st): State<AppState>, Query(q): Query<HashMap<String,
     let angle_deg = angle_in.map(|a| a.rem_euclid(360.0)).or(setup_angle.angle_deg());
     let angle_source = if angle_in.is_some() { "given" } else { setup_angle.word() };
     let judged = field.as_ref().and_then(|(_, f)| major.and_then(|m| fr::judge(m, f)));
-    Json(json!({
+    let mosaic = mosaic.zip(field.as_ref()).map(|((columns, rows, overlap, order, offset), (_, f))| {
+        let (ra_hours, dec_deg) = offset.apply(ra, dec);
+        let g = skyctl_sky::mosaic::Grid { ra_hours, dec_deg, columns, rows, overlap: overlap / 100.0, angle_deg: angle_deg.unwrap_or(0.0), width_deg: f.width_deg, height_deg: f.height_deg };
+        crate::mosaic::framing_json(&g, &order, parity)
+    });
+    let mut answer = json!({
         "object": { "ra_hours": r6(ra), "dec_deg": r5(dec), "epoch": if body.is_some() { "date" } else { "j2000" }, "major_arcmin": major, "minor_arcmin": minor, "pa_deg": pa.map(|v| r3(v.rem_euclid(360.0))) },
         "field": field.as_ref().map(|(o, f)| json!({
             "width_deg": r3(f.width_deg), "height_deg": r3(f.height_deg), "diagonal_deg": r3(f.diagonal_deg), "scale_arcsec_px": (f.scale_arcsec_px * 1e4).round() / 1e4,
@@ -837,7 +861,11 @@ pub async fn framing(State(st): State<AppState>, Query(q): Query<HashMap<String,
             (Some((_, f)), Some(a)) => Some(fr::corners(ra, dec, f.width_deg, f.height_deg, a, parity).iter().map(|c| json!({ "ra_hours": r6(c.ra_hours), "dec_deg": r5(c.dec_deg) })).collect::<Vec<_>>()),
             _ => None,
         },
-    }))
+    });
+    if let Some(m) = mosaic {
+        answer["mosaic"] = m;
+    }
+    Json(answer)
     .into_response()
 }
 

@@ -41,6 +41,8 @@ pub struct FitsMeta {
     pub focus_pos: Option<f64>,
     /// The focuser's temperature sensor in degrees Celsius: `FOCUSTEM`.
     pub focus_temp_c: Option<f64>,
+    /// More cards by name (a mosaic panel's `MOSAIC`, `PANEL`, ...): `PANELRA` and `PANELDEC` are numbers, the rest text.
+    pub cards: Vec<(String, String)>,
     /// Extra free-text history cards (e.g. "flat applied: no").
     pub comments: Vec<String>,
     /// Where the picture points, from a plate solve of this very picture: the standard WCS cards (a tangent projection on the J2000 sky).
@@ -132,6 +134,12 @@ pub fn encode(frame: &Frame, meta: &FitsMeta) -> Vec<u8> {
     }
     if let Some(o) = &meta.object {
         cards.push(text_card("OBJECT", o));
+    }
+    for (k, v) in &meta.cards {
+        cards.push(match v.parse::<f64>() {
+            Ok(_) if k == "PANELRA" || k == "PANELDEC" => card(k, v, "planned panel centre, degrees (J2000)"),
+            _ => text_card(k, v),
+        });
     }
     if let Some(f) = &meta.filter {
         cards.push(text_card("FILTER", f));

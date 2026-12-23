@@ -101,6 +101,10 @@ fn target_node(t: &Target, flip_after_min: f64, on_error: &str, rules: &crate::p
     if on_error != "skip_to_end" {
         n.fields.insert("on_error".into(), json!({ "then": on_error }));
     }
+    if let Some(p) = t.framing.panel {
+        let (ra, dec) = crate::mosaic::position(t);
+        n.fields.insert("panel".into(), json!({ "of": crate::mosaic::base_id(&t.id), "id": p.id(), "label": p.label(), "ra_deg": ra * 15.0, "dec_deg": dec }));
+    }
     n.children = kids;
     n
 }
@@ -119,7 +123,7 @@ pub fn compile(form: &Form, name: &str, revision: u64) -> Document {
         d.start.push(node("start.at", "wait_until", json!({ "rule": "at_time", "at_local": at })));
     }
     d.start.push(node("start.dark", "wait_until", json!({ "rule": "sun_below", "deg": form.start.when_sun_below_deg })));
-    d.targets = form.targets.iter().filter(|t| t.enabled).map(|t| target_node(t, form.flip.after_min, form.on_error_of(t), &form.rules)).collect();
+    d.targets = crate::mosaic::expand(form).targets.iter().filter(|t| t.enabled).map(|t| target_node(t, form.flip.after_min, form.on_error_of(t), &form.rules)).collect();
     let mut end = Map::new();
     end.insert("when_sun_above_deg".into(), json!(form.end.when_sun_above_deg));
     end.insert("at_local".into(), json!(form.end.at_local));

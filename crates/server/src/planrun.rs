@@ -45,6 +45,9 @@ pub struct ExecStatus {
     pub targets_total: u32,
     pub target_id: Option<String>,
     pub target_name: Option<String>,
+    /// The panel in hand of a mosaic target.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub panel: Option<crate::mosaic::PanelStatus>,
     /// What a wait is for (`dark`, `start_time`, `target_up`) and until when, when that is known.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub waiting_for: Option<&'static str>,
@@ -105,6 +108,8 @@ pub struct TargetRun {
     pub id: String,
     pub name: String,
     pub object_id: String,
+    /// Set for a panel of a mosaic.
+    pub panel: Option<crate::mosaic::PanelStatus>,
     /// The frame's centre from the object (`plandoc::Framing`).
     pub offset: crate::aim::Offset,
     /// The frame's centre: the object plus `offset`. What the run waits for and checks is where it will point.
@@ -240,6 +245,8 @@ fn unguided_then_of(form: &Form) -> &'static str {
 /// The targets of a plan in order, for a night that began on the evening of `evening`. `zone` turns a local `HH:MM` into a moment. A target's end time
 /// is the next target's start time when it has one (`at_next_start`), its own `at_local`, or the plan's, whichever is first.
 pub fn target_runs(form: &Form, plan_name: &str, evening: (i64, i64, i64), zone: &dyn crate::plannight::Zone, plan_end: Option<f64>, done: &BTreeMap<String, u32>) -> Vec<TargetRun> {
+    // a mosaic is its panels (ADR 0092): the same list the tree and the dry run read
+    let form = &*crate::mosaic::expand(form);
     let on: Vec<&Target> = form.targets.iter().filter(|t| t.enabled && t.blocks.iter().any(|b| b.enabled)).collect();
     let at = |hhmm: &Option<String>| hhmm.as_deref().and_then(|h| crate::plannight::on_night(zone, evening, h)).map(|(u, _)| u);
     let start_of = |t: &Target| match t.start.rule.as_str() {
@@ -250,7 +257,8 @@ pub fn target_runs(form: &Form, plan_name: &str, evening: (i64, i64, i64), zone:
     on.iter()
         .enumerate()
         .map(|(k, t)| {
-            let next_at = on.get(k + 1).and_then(|n| match start_of(n) { StartRule::At(u) => Some(u), _ => None });
+            // the next TARGET's start ends this one, not the next panel's
+            let next_at = on[k + 1..].iter().find(|n| crate::mosaic::base_id(&n.id) != crate::mosaic::base_id(&t.id)).and_then(|n| match start_of(n) { StartRule::At(u) => Some(u), _ => None });
             let mut end: Option<f64> = plan_end;
             for c in [if t.end.at_next_start { next_at } else { None }, at(&t.end.at_local)].into_iter().flatten() {
                 end = Some(end.map_or(c, |e| e.min(c)));
@@ -261,6 +269,7 @@ pub fn target_runs(form: &Form, plan_name: &str, evening: (i64, i64, i64), zone:
             TargetRun {
                 id: t.id.clone(),
                 name: plandoc::shown(t, k + 1),
+                panel: t.framing.panel.map(|p| crate::mosaic::PanelStatus { id: p.id().to_string(), label: p.label(), n: p.number, of: p.columns * p.rows, round: p.round, rounds: p.rounds }),
                 object_id: t.object.id.clone(),
                 offset,
                 ra_h,
@@ -309,6 +318,8 @@ pub struct ExecOpts {
     pub end_now: Option<bool>,
     /// A mount fault nobody answered: the End sends only stops.
     pub mount_fault: bool,
+    /// Mosaic panels that had reached their goal when the run started: not taken (ADR 0092).
+    pub panels_done: std::collections::BTreeSet<String>,
     /// The person said in Start that a parked mount is to be unparked: it is, just before the first Go to (unpark moves nothing).
     pub unpark: bool,
 }
@@ -333,6 +344,8 @@ struct X {
     /// The revision of the plan the targets were last read from.
     seen_rev: Mutex<u64>,
     opts: ExecOpts,
+    /// Targets of the list not to be taken: what a skip in a mosaic took with it.
+    given_up: Mutex<std::collections::BTreeSet<String>>,
     /// The mount has been unparked (once: a person who parks it again is not overruled).
     unparked: std::sync::atomic::AtomicBool,
 }
@@ -359,6 +372,7 @@ impl X {
             targets_total: self.targets_total.load(Ordering::Relaxed),
             target_id: t.map(|t| t.id.clone()),
             target_name: t.map(|t| t.name.clone()),
+            panel: t.and_then(|t| t.panel.clone()),
             waiting_for: wait.map(|w| w.0),
             waiting_until_unix: wait.and_then(|w| w.1),
             message: message.clone(),
@@ -480,6 +494,10 @@ impl X {
 
     async fn rotate(&self, t: &TargetRun, angle: f64) {
         let engine = &self.st.engine;
+        // a mosaic has one camera angle: between its panels the rotator stays (a frame turned half round covers the same sky)
+        if t.panel.is_some() && engine.status_now().rotator.as_ref().is_some_and(|r| ((r.sky_pa_deg - angle + 90.0).rem_euclid(180.0) - 90.0).abs() < 0.5) {
+            return;
+        }
         if engine.status_now().rotator.is_none() {
             crate::nightrun::note(&self.night, "rotate_skipped", json!({"target": t.id, "why": "no_rotator"}));
             return;
@@ -756,7 +774,8 @@ impl X {
     /// when its revision changed. The ones before `k` and the begun ones are kept as they are (an edit never changes them).
     fn refresh(&self, cur: &mut Vec<TargetRun>, k: usize) {
         let Some(ev) = self.opts.evening else { return };
-        let Some(p) = self.st.opts.plans.get(&self.plan.id) else { return };
+        let Some(mut p) = self.st.opts.plans.get(&self.plan.id) else { return };
+        crate::mosaic::without(&mut p.form, &self.opts.panels_done);
         let mut seen = self.seen_rev.lock().unwrap_or_else(|e| e.into_inner());
         if p.rev == *seen {
             return;
@@ -786,13 +805,27 @@ impl X {
     fn take_off_done(&self, t: &mut TargetRun) {
         let Some(ev) = self.opts.evening else { return };
         let done = self.night.log.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|l| crate::runresume::done_counts(&l.state));
-        let (Some(done), Some(p)) = (done, self.st.opts.plans.get(&self.plan.id)) else { return };
+        let (Some(done), Some(mut p)) = (done, self.st.opts.plans.get(&self.plan.id)) else { return };
+        crate::mosaic::without(&mut p.form, &self.opts.panels_done);
         if let Some(fresh) = target_runs(&p.form, &p.name, ev, &chrono::Local, self.plan_end, &done).into_iter().find(|f| f.id == t.id) {
             *t = fresh;
         }
     }
 
-    fn skipped(&self, k: usize, t: &TargetRun) {
+    /// Says a target was skipped. In a mosaic what goes with it is given up too: a skip of the target takes all its panels that are left, a skip of
+    /// the panel the later rounds on it (`round_each`).
+    fn skipped(&self, k: usize, t: &TargetRun, rest: &[TargetRun]) {
+        let panel_only = std::mem::take(&mut self.night.control.lock().unwrap_or_else(|e| e.into_inner()).skip_panel);
+        let same = |x: &&TargetRun| {
+            t.panel.is_some()
+                && crate::mosaic::base_id(&x.id) == crate::mosaic::base_id(&t.id)
+                && (!panel_only || crate::mosaic::panel_of(&x.id) == crate::mosaic::panel_of(&t.id))
+        };
+        // written as asked for, so that a resumed run leaves them out too
+        for x in rest.iter().filter(same) {
+            crate::nightrun::note(&self.night, "skip_requested", json!({"target": x.id, "by": "person"}));
+            self.given_up.lock().unwrap_or_else(|e| e.into_inner()).insert(x.id.clone());
+        }
         crate::nightrun::note(&self.night, "target_skipped", json!({"target": t.id, "by": "person"}));
         self.show("skipped", k, Some(t), None, say("run.target_skipped_by_person", &[("target", t.name.clone())]));
         self.night.control.lock().unwrap_or_else(|e| e.into_inner()).skip = None;
@@ -874,12 +907,13 @@ impl X {
                     e.target_index = k as u32 + 1;
                     e.target_id = Some(targets[k].id.clone());
                     e.target_name = Some(targets[k].name.clone());
+                    e.panel = targets[k].panel.clone();
                     e.targets_total = targets.len() as u32;
                 }
                 targets[k].clone()
             };
             // a target that has all its frames (a run taken up again) is not visited at all
-            if !t.all_done() {
+            if !t.all_done() && !self.given_up.lock().unwrap_or_else(|e| e.into_inner()).contains(&t.id) {
                 if let Err(mut o) = self.target(k + 1, &t).await {
                     if o.phase == "paused" && !self.stopped() {
                         // the start of the target was cut off: it is done again after the Resume (a skip or an end takes over there)
@@ -889,7 +923,7 @@ impl X {
                         continue;
                     }
                     if o.phase == "skipped" && !self.stopped() {
-                        self.skipped(k + 1, &t);
+                        self.skipped(k + 1, &t, &targets[k + 1..]);
                         k += 1;
                         continue;
                     }
@@ -943,7 +977,7 @@ impl X {
             }
             // a skip asked during the last frame of the target: there is nothing left of it to give up, but it is said
             if crate::runcontrol::cut(&self.night) == Some(Cut::Skip) {
-                self.skipped(k + 1, &t);
+                self.skipped(k + 1, &t, &targets[k + 1..]);
             }
             k += 1;
         }
@@ -965,7 +999,7 @@ pub async fn execute(st: AppState, plan: PlanDoc, run_id: Option<String>, target
     let mut limits = blank_request();
     limits.end_when_sun_above_deg = Some(plan.form.end.when_sun_above_deg);
     limits.end_at_unix = plan_end;
-    let x = X { st: st.clone(), night: night.clone(), plan: plan.clone(), plan_end, run_id: run_id.clone(), limits, started: unix_now(), targets_total: std::sync::atomic::AtomicU32::new(targets.len() as u32), seen_rev: Mutex::new(plan.rev), opts, unparked: Default::default() };
+    let x = X { st: st.clone(), night: night.clone(), plan: plan.clone(), plan_end, run_id: run_id.clone(), limits, started: unix_now(), targets_total: std::sync::atomic::AtomicU32::new(targets.len() as u32), seen_rev: Mutex::new(plan.rev), opts, given_up: Default::default(), unparked: Default::default() };
     let _ = crate::night::take_mount_fault(&night);
     crate::runedit::set_edit_info(&night, run_id.as_deref(), plan.rev);
     x.show("starting", 0, None, None, say("night.plan_starting", &[]));
@@ -1185,6 +1219,10 @@ pub async fn start(State(st): State<AppState>, Json(body): Json<StartBody>) -> R
         (None, _) => evening_of(now, &z),
     };
     let plan_end = plan.form.end.at_local.as_deref().and_then(|h| crate::plannight::on_night(&z, evening, h)).map(|(u, _)| u);
+    // a mosaic panel that has its goal is not taken again (ADR 0092)
+    let mut plan = plan;
+    let panels_done = crate::progress::reached_panels(&st, &plan.form).await;
+    crate::mosaic::without(&mut plan.form, &panels_done);
     let targets = target_runs(&plan.form, &plan.name, evening, &z, plan_end, &BTreeMap::new());
     if targets.is_empty() {
         return refuse(StatusCode::BAD_REQUEST, "error.run.nothing_to_run", &[]);
@@ -1222,6 +1260,9 @@ pub async fn start(State(st): State<AppState>, Json(body): Json<StartBody>) -> R
     if body.unpark {
         started.insert("unpark".into(), json!(true));
     }
+    if !panels_done.is_empty() {
+        started.insert("panels_done".into(), json!(panels_done));
+    }
     let run_id = crate::nightrun::begin_run(&night, &doc, started);
     let lock_id = run_id.clone().unwrap_or_else(|| format!("pending:{}", plan.id));
     if let Err(e) = st.opts.plans.set_running(&plan.id, &lock_id) {
@@ -1240,7 +1281,7 @@ pub async fn start(State(st): State<AppState>, Json(body): Json<StartBody>) -> R
     *night.carried_on.lock().unwrap_or_else(|e| e.into_inner()) = None;
     *night.plan.lock().unwrap_or_else(|e| e.into_inner()) = Some(PlanStatus { phase: "running", message, message_key, message_params, step: 0, steps_total: 0, round: 1, rounds: 1, filter: None, frames_done: 0, frames_total: frames, started_unix: now, ended_unix: None, ends_at_unix: plan_end, flip: None, dither: None, nodes: Default::default() });
     let out = json!({ "run_id": run_id, "plan_id": plan.id, "targets": targets.len(), "frames": frames });
-    crate::bgtasks::spawn(&st.opts.night, execute(st.clone(), plan, run_id, targets, plan_end, ExecOpts { evening: Some(evening), unpark: body.unpark, ..ExecOpts::default() }));
+    crate::bgtasks::spawn(&st.opts.night, execute(st.clone(), plan, run_id, targets, plan_end, ExecOpts { evening: Some(evening), unpark: body.unpark, panels_done, ..ExecOpts::default() }));
     Json(out).into_response()
 }
 

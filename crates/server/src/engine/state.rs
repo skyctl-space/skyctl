@@ -209,6 +209,8 @@ pub(super) struct GotoUnit {
     pub(super) state: Option<GotoState>,
     /// The name and the coordinates (the mount's frame: hours, degrees) of the last Go to to a named point, for the FITS `OBJECT`. Memory only.
     pub(super) last_point: Option<(String, f64, f64)>,
+    /// The FITS cards that came with that Go to (`goto_point::GotoReq::cards`), written while it names the frames.
+    pub(super) last_cards: Vec<(String, String)>,
     /// The planet last gone to: what the planet profile's meridian flip follows.
     pub(super) planet_target: Option<skyctl_tracking::bodies::Body>,
     /// The Sun guard's distance (None: off, a test build only) and the near-Sun tickets out now (memory only: never written, never in a status).

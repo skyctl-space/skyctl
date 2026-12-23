@@ -101,6 +101,7 @@ mod hostname;
 mod listen;
 mod drawing;
 mod setups;
+mod mosaic;
 mod mountlimits;
 mod sitehandshake;
 mod sitetime;

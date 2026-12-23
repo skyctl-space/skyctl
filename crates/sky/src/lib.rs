@@ -10,6 +10,7 @@ pub mod curve;
 pub mod events;
 pub mod framing;
 pub mod horizon;
+pub mod mosaic;
 pub mod nutation;
 pub mod pack;
 pub mod phase;

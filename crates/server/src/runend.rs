@@ -133,7 +133,7 @@ async fn sky_flats(st: &AppState, night: &Night, form: &Form, filters: &[String]
     // the zenith: the sidereal time and the latitude. The Go to is judged like any other (the Sun guard holds, no override).
     let ra = skyctl_tracking::solar::local_sidereal_hours(crate::night::unix_now(), st.engine.status_now().site.map_or(0.0, |s| s.longitude));
     let dec = st.engine.status_now().site.map_or(0.0, |s| s.latitude);
-    let req = GotoReq { what: GotoWhat::Point { ra_hours: ra, dec_deg: dec, name: Some("zenith".into()), user: false }, check_only: false, allow_unsynced_clock: false, allow_below_horizon: false, allow_near_sun: false, ticket: None };
+    let req = GotoReq { what: GotoWhat::Point { ra_hours: ra, dec_deg: dec, name: Some("zenith".into()), user: false }, check_only: false, allow_unsynced_clock: false, allow_below_horizon: false, allow_near_sun: false, ticket: None, cards: vec![] };
     tell(night, "run.going_to_zenith", &[]);
     let mid = crate::nightrun::motion_intent(night, "goto");
     let r = st.engine.call(Command::MountGotoSky(Box::new(req))).await;
