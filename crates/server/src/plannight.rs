@@ -568,6 +568,7 @@ pub fn dry_run(f: &Facts) -> Dry {
                 }
             }
         }
+        let moon_near_at = |x: f64| Closed::MoonNear { sep_deg: skyctl_sky::separation::moon_separation_deg(tgt, site, x) };
         // what is in the way of a start, as a warning of the check
         let warn = |d: &mut Dry, c: Closed, at: f64| {
             let (target, time) = (("target", name.clone()), ("time", hm(at)));
@@ -585,10 +586,9 @@ pub fn dry_run(f: &Facts) -> Dry {
             Ok(s) => s,
             Err((why, at)) => {
                 if matches!(why, "moon" | "moon_bright" | "moon_up" | "high" | "horizon") {
-                    // (for the Moon's distance the check names the moment asked about, as it always did)
-                    let at = if why == "moon" { cand } else { at };
-                    let c = if why.starts_with("moon") { crate::limits::moon_closed(&rules, tgt, site, at) } else { place_why(at) };
-                    if let Some(c) = c {
+                    if why == "moon" {
+                        warn(&mut d, moon_near_at(cand), cand);
+                    } else if let Some(c) = if why.starts_with("moon") { crate::limits::moon_closed(&rules, tgt, site, at) } else { place_why(at) } {
                         warn(&mut d, c, at);
                     }
                 }
@@ -613,10 +613,11 @@ pub fn dry_run(f: &Facts) -> Dry {
             }
         }
         let asked = cand.max(not_before.unwrap_or(cand));
-        if moon_why(asked).is_some() {
-            if let Some(c) = crate::limits::moon_closed(&rules, tgt, site, cand) {
-                warn(&mut d, c, cand);
-            }
+        match moon_why(asked) {
+            // (for the Moon's distance the check names the moment asked about, as it always did)
+            Some(Closed::MoonNear { .. }) => warn(&mut d, moon_near_at(cand), cand),
+            Some(c) => warn(&mut d, c, asked),
+            None => {}
         }
         if alt_ok(asked) && asked < s {
             if let Some(c) = place_why(asked) {

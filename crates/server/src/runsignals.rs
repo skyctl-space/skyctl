@@ -150,8 +150,9 @@ pub fn hfr_rise(frames: &[(String, u32, Option<f64>)], rise_pct: f64, need: u32)
     }
     let (hfr_px, best_px, n) = raised?;
     let over = ((hfr_px / best_px - 1.0) * 100.0).round().max(0.0) as u32;
-    let params = [("frames", n.to_string()), ("hfr", format!("{hfr_px:.1}")), ("best", format!("{best_px:.1}")), ("pct", over.to_string())];
-    let message = crate::msg::keyed("night.hfr_rise_run", &params);
+    let (hfr_text, best_text) = (format!("{hfr_px:.1}"), format!("{best_px:.1}"));
+    let params = [("frames", n.to_string()), ("hfr", hfr_text), ("best", best_text), ("pct", over.to_string())];
+    let message = crate::msg::keyed("night.hfr_rise_run", &[("frames", params[0].1.clone()), ("hfr", params[1].1.clone()), ("best", params[2].1.clone()), ("pct", params[3].1.clone())]);
     let message_params = params.iter().map(|(k, v)| (k.to_string(), v.clone())).collect();
     Some(RunHfrRise { frames: n, hfr_px, best_px, rise_pct: over, message, message_key: "night.hfr_rise_run".into(), message_params })
 }
