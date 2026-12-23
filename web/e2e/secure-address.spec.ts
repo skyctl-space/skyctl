@@ -89,6 +89,22 @@ test('Turn on asks for the production certificate, shows the address as text and
   expect((await overflowing(page)).filter((o) => !o.clippedBy)).toEqual([])
 })
 
+test('a fresh box shows staging unticked, and ticking it before Turn on gets a staging certificate, not a production one', async ({ page }) => {
+  const f = await fakeApi(page)
+  await open(page)
+  await page.getByTestId('secure-page').getByText('Advanced', { exact: true }).click()
+  // the server's default is staging, but Turn on asks for production: the box shows what Turn on will do
+  await expect(page.getByTestId('secure-staging')).not.toBeChecked()
+  await page.getByTestId('secure-staging').click()
+  await expect(page.getByTestId('secure-staging')).toBeChecked()
+  expect(f.puts).toEqual([])
+  await page.getByTestId('secure-on').click()
+  await expect(page.getByTestId('secure-page')).toHaveAttribute('data-state', 'issued')
+  expect(f.puts[0]).toEqual({ enabled: true, production: false })
+  await expect(page.getByTestId('secure-staging-note')).toBeVisible()
+  await expect(page.getByTestId('secure-staging')).toBeChecked()
+})
+
 test('an address that this device cannot reach says what to do and can be checked again', async ({ page }) => {
   const f = await fakeApi(page, { enabled: true, production: true, state: 'issued', name: NAME, port: PORT, expires: '2027-03-20T10:00:00Z', renew: 30, reachable: false })
   await open(page)

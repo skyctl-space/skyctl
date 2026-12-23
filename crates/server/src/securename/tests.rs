@@ -309,6 +309,33 @@ async fn a_private_address_is_required_and_a_missing_one_is_said() {
 }
 
 #[tokio::test]
+async fn in_the_field_with_no_home_address_and_no_time_server_a_good_certificate_stays_issued_and_nothing_is_sent() {
+    let w = World::new("field").await;
+    let n = issued(&w).await;
+    let (relay_before, acme_before) = (w.relay_calls().len(), w.acme.state.lock().unwrap().calls.len());
+    // only the hotspot is up: no private address to publish
+    *w.host.ip.lock().unwrap() = None;
+    n.step().await;
+    let st = n.status().unwrap();
+    assert_eq!(st.state, State::Issued, "{st:?}");
+    assert!(st.last_error.is_none());
+    // and no time server either
+    w.host.trusted.store(false, Ordering::SeqCst);
+    n.step().await;
+    assert_eq!(n.status().unwrap().state, State::Issued);
+    assert!(n.certificate().is_some(), "the listener keeps its certificate");
+    assert_eq!(w.relay_calls().len(), relay_before, "nothing is sent to the relay");
+    assert_eq!(w.acme.state.lock().unwrap().calls.len(), acme_before, "nothing is asked of the authority");
+    // a renewal that has come due still needs the clock and the address: it is said, not hidden
+    w.host.advance_days(80);
+    n.step().await;
+    assert_eq!(n.status().unwrap().state, State::WaitingForClock);
+    w.host.trusted.store(true, Ordering::SeqCst);
+    n.step().await;
+    assert_eq!(n.status().unwrap().last_error.unwrap().key, "error.secure_address.no_private_address");
+}
+
+#[tokio::test]
 async fn a_new_address_is_published_and_the_same_one_is_not_sent_again() {
     let w = World::new("addr").await;
     let n = issued(&w).await;

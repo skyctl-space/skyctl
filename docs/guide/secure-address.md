@@ -69,7 +69,7 @@ On an iPhone or iPad every browser, Chrome included, uses Safari's engine, so an
 
 ## On the box's own Wi-Fi hotspot in the field
 
-When the box makes its own Wi-Fi network (see [Field networking](hotspot.md)), the phone has no router and probably no way to look the name up on the internet. While the Secure address is on, the box answers the lookup for **its own name only**, with its hotspot address `10.42.0.1`, and nothing else: it does not pass other lookups on, and it does not give the phone a route to anything. The phone will still say *No Internet Connection* for that Wi-Fi: stay connected. *Not checked yet on a real box and phone:* whether an iPhone uses the box for that lookup on a Wi-Fi with no router.
+When the box makes its own Wi-Fi network (see [Field networking](hotspot.md)), the phone has no router and probably no way to look the name up on the internet. While the Secure address is on, the box answers the lookup for **its own name only**, with its hotspot address `10.42.0.1`, and nothing else: it does not pass other lookups on, and it does not give the phone a route to anything. The phone will still say *No Internet Connection* for that Wi-Fi: stay connected. With no internet and no home network the box has nothing to tell anyone, so while its certificate is good and not yet due for renewal, Settings, Secure address still says the address is ready. *Not checked yet on a real box and phone:* whether an iPhone uses the box for that lookup on a Wi-Fi with no router.
 
 ## What is public
 

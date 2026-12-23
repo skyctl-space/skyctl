@@ -48,6 +48,9 @@ export function SecurePage({ c }: { c: Ctx }) {
   const [why, setWhy] = useState(false)
   const [reach, setReach] = useState<Reach | null>(null)
   const [recheck, setRecheck] = useState(0)
+  // a box with no name yet: Turn on asks for production unless the person ticked staging here first (the server's own default is staging, so its
+  // `production: false` says nothing about what the person wants before the first Turn on)
+  const [stagingFirst, setStagingFirst] = useState(false)
   const alive = useRef(true)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
 
@@ -91,6 +94,7 @@ export function SecurePage({ c }: { c: Ctx }) {
 
   const why1 = !admin ? t('access.only_admin') : undefined
   const fresh = !info.name
+  const freshOff = fresh && !info.enabled
   const expiresSoon = !!info.expires && Date.parse(info.expires) - Date.now() < SOON_DAYS * 86_400_000
   const renewOn = info.expires && info.renew_before_days != null ? new Date(Date.parse(info.expires) - info.renew_before_days * 86_400_000).toISOString() : null
   const stateText = !info.enabled && info.state === 'off' ? t('secure.state_off')
@@ -163,7 +167,7 @@ export function SecurePage({ c }: { c: Ctx }) {
       <section aria-labelledby="sec-ctl">
         <h2 className="subhead" id="sec-ctl">{t('secure.controls_title')}</h2>
         {!info.enabled
-          ? <button type="button" className="primary wide" data-testid="secure-on" disabled={!admin || busy} aria-describedby={why1 ? 'sec-why' : undefined} onClick={() => void act(() => putSecure({ enabled: true, ...(fresh ? { production: true } : {}) }))}>{t('secure.turn_on')}</button>
+          ? <button type="button" className="primary wide" data-testid="secure-on" disabled={!admin || busy} aria-describedby={why1 ? 'sec-why' : undefined} onClick={() => void act(() => putSecure({ enabled: true, ...(fresh ? { production: !stagingFirst } : {}) }))}>{t('secure.turn_on')}</button>
           : (
             <div className="btnrow tight">
               {(info.state === 'error' || limited) && <button type="button" className="grow" data-testid="secure-issue" disabled={!admin || busy || (limited && !limitOver)} aria-describedby={limited && !limitOver ? 'sec-limit-why' : undefined} onClick={() => void act(issueSecure)}>{t('secure.try_now')}</button>}
@@ -189,7 +193,7 @@ export function SecurePage({ c }: { c: Ctx }) {
 
       <Disclosure title={t('secure.advanced')}>
         <label className="sky-tick">
-          <input type="checkbox" data-testid="secure-staging" checked={!info.production} disabled={!admin || busy} onChange={(e) => void act(() => putSecure({ production: !e.target.checked }))} />
+          <input type="checkbox" data-testid="secure-staging" checked={freshOff ? stagingFirst : !info.production} disabled={!admin || busy} onChange={(e) => { if (freshOff) setStagingFirst(e.target.checked); else void act(() => putSecure({ production: !e.target.checked })) }} />
           <span>{t('secure.staging_label')}</span>
         </label>
         <p className="hint-text">{t('secure.staging_hint')}</p>
