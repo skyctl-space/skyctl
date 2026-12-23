@@ -200,6 +200,8 @@ pub enum Command {
     SetAutoFlip { enabled: bool, record_min: f64, flip_min: f64 },
     /// Turning frames over after a flip that turned the mount over (issue #81); a field left out stays as it is.
     SetFlipRotation { rotate_recordings: Option<bool>, rotate_live: Option<bool> },
+    /// Focusing after a meridian flip (on by default) and the sweep's steps either side of the focuser's position; a field left out stays as it is.
+    SetFlipAutofocus { enabled: Option<bool>, span: Option<u32> },
     /// Region of interest: either centred, covering `fraction` of the sensor in each direction (1.0 = full frame), or a custom `region`
     /// in sensor pixels. The engine rounds it to what the camera takes and answers with the effective region.
     SetRoi { fraction: Option<f64>, region: Option<skyctl_core::Roi> },

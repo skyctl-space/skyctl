@@ -95,6 +95,12 @@
   "flip": null,
   "flip_abortable": false,
   "flip_ask": null,
+  "flip_autofocus": {
+    "enabled": true,
+    "focuser": false,
+    "running": false,
+    "span": "int"
+  },
   "flip_help": null,
   "flip_rotation": {
     "active": false,

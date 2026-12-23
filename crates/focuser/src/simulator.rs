@@ -38,12 +38,7 @@ impl SimFocuser {
         self.at = Instant::now();
         let d = self.target - self.pos;
         self.pos += d.signum() * (SPEED * dt).min(d.abs());
-        skyctl_core::sim::set_sim_focus(Some(self.pos.round() as u32));
     }
-}
-
-impl Drop for SimFocuser {
-    fn drop(&mut self) { skyctl_core::sim::set_sim_focus(None); }
 }
 
 impl Default for SimFocuser { fn default() -> Self { Self::new() } }

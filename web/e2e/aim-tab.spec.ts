@@ -184,6 +184,34 @@ test.describe('Aim tab', () => {
     await expect(row.getByRole('switch', { name: 'Flip automatically' })).toBeVisible()
   })
 
+  test('Focus after the flip is on by default, greyed with its reason without a focuser, and switches off and on with one', async ({ page }) => {
+    await page.request.post('/api/focuser/close')
+    await put(page, '/mount/flip-autofocus', { enabled: true, span: 200 })
+    await page.goto('/')
+    await tab(page, 'Aim')
+    const row = page.locator('details.disc', { has: page.locator('.disc-title', { hasText: /^Meridian flip$/ }) })
+    await row.locator('summary').first().click()
+    await row.getByText('Automatic flip and turning').click()
+    const box = row.getByTestId('flip-autofocus')
+    const sw = box.getByRole('switch', { name: 'Focus after the flip' })
+    await expect(sw).toBeDisabled()
+    await expect(box).toContainText('Needs a focuser: connect one in the Focus tab.')
+    try {
+      await page.request.post('/api/focuser/open', { data: { driver: 'simulator', id: 'sim_eaf' } })
+      await expect(sw).toBeEnabled()
+      await expect(sw).toBeChecked()
+      await expect(box).toContainText('200 steps either side')
+      await sw.click()
+      await expect(sw).not.toBeChecked()
+      await expect.poll(async () => (await (await page.request.get('/api/status')).json()).flip_autofocus.enabled).toBe(false)
+      await sw.click()
+      await expect(sw).toBeChecked()
+    } finally {
+      await put(page, '/mount/flip-autofocus', { enabled: true, span: 200 })
+      await page.request.post('/api/focuser/close')
+    }
+  })
+
   test('a mount used before and found again is one Connect button; the form is behind Change mount', async ({ page }) => {
     await page.request.post('/api/mount/disconnect')
     await put(page, '/ui', { key: 'mount.driver', value: 'zwo' })

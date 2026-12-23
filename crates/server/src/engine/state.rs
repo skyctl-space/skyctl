@@ -118,6 +118,8 @@ pub(super) struct FocusUnit {
     pub(super) last_try: Instant,
     pub(super) autofocus: Option<AutoFocus>,
     pub(super) autofocus_result: Option<AutofocusStatus>,
+    /// Why the last automatic sweep went back to where it started (the key of the notice), when it did.
+    pub(super) last_back: Option<&'static str>,
     pub(super) state: Option<FocusState>,
 }
 
@@ -275,6 +277,16 @@ pub(super) struct FlipUnit {
     pub(super) stop_kind: Option<&'static str>,
     /// The person aborted the automatic flip: it does not start again for this crossing.
     pub(super) aborted: bool,
+    /// Focus after a flip (the saved setting `flip_autofocus`: on by default, and the steps either side of the focuser's position the sweep covers).
+    pub(super) af_enabled: bool,
+    pub(super) af_span: u32,
+    /// The focus after a flip is running: the recording paused for the flip waits for it. Whether focus assist was on before it (else it is
+    /// switched off again afterwards).
+    pub(super) af_after: Option<AfterFlipAf>,
+}
+
+pub(super) struct AfterFlipAf {
+    pub(super) focus_was_on: bool,
 }
 
 pub(super) struct JumpLearn {

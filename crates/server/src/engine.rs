@@ -195,6 +195,7 @@ impl Engine {
             self.step_solver_data();
             self.step_flip();
             self.step_flip_afterwards();
+            self.step_flip_autofocus();
             self.step_auto_flip();
             self.step_resume();
             self.step_resume_after_drop();
@@ -640,6 +641,7 @@ impl Engine {
             Command::FlipAnswer { answer, recording } => self.cmd_flip_answer(answer, recording),
             Command::ClearFlipJump => self.cmd_clear_flip_jump(),
             Command::SetFlipRotation { rotate_recordings, rotate_live } => self.cmd_set_flip_rotation(rotate_recordings, rotate_live),
+            Command::SetFlipAutofocus { enabled, span } => self.cmd_set_flip_autofocus(enabled, span),
             Command::SetAutoFlip { enabled, record_min, flip_min } => self.cmd_set_auto_flip(enabled, record_min, flip_min),
             Command::SetSite { latitude, longitude } => self.cmd_set_site(latitude, longitude),
             Command::SyncSiteTime => self.cmd_sync_site_time(),

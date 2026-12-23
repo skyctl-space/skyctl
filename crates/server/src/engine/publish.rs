@@ -174,6 +174,7 @@ impl Engine {
                 format!("Meridian flip, {secs} s: {what}.{}", if resume { " The recording is paused and resumes afterwards." } else { "" })
             }
             ("late", Some(m)) => format!("Switched on {:.0} min after the meridian with no position recorded before it, so there is no flip this time: the mount may already be flipped, and flipping it back would lose the {}. It acts at the next crossing.", -m, self.noun()),
+            ("done", _) if self.flip.af_after.is_some() => crate::msg::render("flip.status_focusing", &[("summary", self.flip.summary.clone().unwrap_or_default())]),
             ("done", _) if resume && self.plan.resume_at.is_some() => format!("Meridian flip done: {}. Resuming the recording in a moment.", self.flip.summary.clone().unwrap_or_default()),
             ("done", _) if self.flip.summary.is_some() => format!("Meridian flip done: {}.", self.flip.summary.clone().unwrap_or_default()),
             ("recorded" | "waiting", _) if self.flip.auto_not_before.is_some_and(|t| self.now() < t) => format!("The mount did not turn over at the flip (try {} of {FLIP_ATTEMPTS}): trying again in {:.0} s.", self.flip.auto_attempts, self.flip.auto_not_before.map_or(0.0, |t| t.saturating_duration_since(self.now()).as_secs_f64())),
@@ -201,6 +202,7 @@ impl Engine {
             enabled: self.flip.auto.enabled, record_min: self.flip.auto.record_min, flip_min: self.flip.auto.flip_min,
             stage: flip_stage, message, clock: if self.flip.auto.enabled && mount_min.is_some() { "mount" } else { "sun" }, sun_min: if self.flip.auto.enabled { sun_min } else { None }, mount_min: if self.flip.auto.enabled { mount_min } else { None }, resume_pending: resume,
         };
+        self.out.status.flip_autofocus = crate::status::FlipAutofocusStatus { enabled: self.flip.af_enabled, span: self.flip.af_span, focuser: self.focus.focuser.is_some(), running: self.flip.af_after.is_some() };
         self.out.status.flip_rotation = FlipRotationStatus {
             rotate_recordings: self.flip.rotate_recordings, rotate_live: self.flip.rotate_live,
             active: self.flip.rotation.is_some(), flip_unix: self.flip.rotation.map(|r| r.flip_unix),

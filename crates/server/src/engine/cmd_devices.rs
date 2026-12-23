@@ -221,7 +221,7 @@ impl Engine {
             self.out.status.focus = FocusStatus { enabled: true, ..Default::default() };
         }
         self.event("autofocus_start", json!({ "from": pos, "lo": plan[0], "hi": plan[plan.len() - 1], "points": plan.len() }));
-        self.focus.autofocus = Some(AutoFocus { start: pos, plan, idx: 0, phase: AfPhase::Moving, moves, points: vec![], t0: 0.0, phase_since: self.now(), best: None, message: "Moving to the start of the sweep".into(), bursts: bursts.map_or(AF_BURSTS, |b| (b as usize).clamp(1, 12)) });
+        self.focus.autofocus = Some(AutoFocus { start: pos, plan, idx: 0, phase: AfPhase::Moving, moves, points: vec![], t0: 0.0, phase_since: self.now(), best: None, message: "Moving to the start of the sweep".into(), bursts: bursts.map_or(AF_BURSTS, |b| (b as usize).clamp(1, 12)), gate: None });
         self.focus.autofocus_result = None;
         self.refresh_focuser_status();
         self.publish();

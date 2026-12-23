@@ -18,6 +18,7 @@ scripts/sim/<name>.sh
 | `flip.sh` | the meridian flip assist: record, GoTo, re-centre |
 | `autoflip-moon.sh` | the automatic flip on the Moon profile: follows the Moon's meridian, records the Moon as the target, restores the lunar tracking rate |
 | `autoflip.sh`, `autoflip-resume.sh` | the automatic flip, with guiding (recalibrates) and with a running lane recording (pauses, then resumes) |
+| `flip-focus.sh` | focus after the flip: with a focuser 150 steps off focus, Flip and re-centre with guiding re-centres, recalibrates, then autofocuses (baseline, sweep, check) and ends near the best focus; with no focuser nothing runs. Exits non-zero on a wrong order or result |
 | `disc-mask.sh` | prominence lane with the coronagraph: frames stay raw, disc positions are saved, the stacker finds the disc in the stack and draws the black disc only if asked, Re-stack remakes a stack |
 | `focus.sh` | focus assist: sharp scores higher than defocused |
 | `plan-run-control.sh` | a plan run is paused and resumed (frames kept), a target skipped, the night ended and the mount parked |

@@ -1164,5 +1164,19 @@
   "run.going_to_zenith": "Going to the zenith for sky flats",
   "run.taking_flats": "Taking flats: {filter}",
   "run.flats_skipped": "The flats are skipped",
-  "error.power_off_cooler_on": "the camera's cooler is on: the box is not switched off"
+  "error.power_off_cooler_on": "the camera's cooler is on: the box is not switched off",
+  "autofocus.checking": "Checking the sharpness at {position} before keeping it",
+  "autofocus.measuring_start": "Measuring the sharpness where the focuser is ({position})",
+  "flip.status_focusing": "Meridian flip done: {summary}. Focusing before the recording goes on.",
+  "notice.flip_autofocus_done": "Focus after the flip: moved from {from} to {to}.",
+  "notice.flip_autofocus_kept_no_peak": "Focus after the flip: the sweep showed no clear peak, so the focuser went back to {start}.",
+  "notice.flip_autofocus_kept_edge": "Focus after the flip: the sharpest point was at the end of the sweep, so the focuser went back to {start}. Run an autofocus with a wider range.",
+  "notice.flip_autofocus_kept_noise": "Focus after the flip: the differences were within the seeing, so the focuser went back to {start}.",
+  "notice.flip_autofocus_kept_changed": "Focus after the flip: the sharpness at the start changed during the sweep (seeing or cloud), so the focuser went back to {start}.",
+  "notice.flip_autofocus_kept_worse": "Focus after the flip: the chosen position was not sharper when checked again, so the focuser went back to {start}.",
+  "notice.flip_autofocus_kept_timeout": "Focus after the flip: no sharpness came in time (cloud, or the target out of view), so the focuser went back to {start}.",
+  "notice.flip_autofocus_stopped": "Focus after the flip stopped before it finished; the focuser is at {position}. The recording goes on.",
+  "notice.flip_autofocus_not_started": "Focus after the flip could not start; the recording goes on without it.",
+  "error.flip_autofocus_span": "the sweep must be 20 to 5000 steps either side",
+  "story.autofocus_end.kept": "Autofocus kept the starting position: {message}"
 }

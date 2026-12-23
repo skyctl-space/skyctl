@@ -884,6 +884,13 @@
  },
  {
   "method": "PUT",
+  "path": "/api/mount/flip-autofocus",
+  "tag": "settings",
+  "summary": "Mount: focus after a flip",
+  "description": "Mount: focus after a flip. Body: `{\"enabled\"?,\"span\"?}`: after a meridian flip that brought the Sun, the Moon or a planet back to its framing, and before a paused recording goes on, a short autofocus runs when a focuser is connected (on by default; `span`, 20 to 5000, default 200, is the steps either side of the focuser's position). It measures where the focuser is, sweeps, checks the chosen position and goes back to where it started when in doubt; the recording goes on whatever it found. `status.flip_autofocus` carries the option; `status.focuser.autofocus.after_flip` marks the run. A setting only: it moves nothing by itself"
+ },
+ {
+  "method": "PUT",
   "path": "/api/colour",
   "tag": "settings",
   "summary": "Colour: set",

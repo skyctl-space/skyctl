@@ -253,7 +253,7 @@ impl Camera for SimCamera {
         let eclipse_view = (self.scene == 0 && self.eclipse > 0.0).then(|| EclipseView::new(radius, self.eclipse, self.eclipse_miss, self.moon_ratio));
 
         // the simulated focuser (when one is open) blurs the picture away from its best position
-        let defocus = (self.defocus + skyctl_core::sim::sim_focus_blur()).min(30.0);
+        let defocus = (self.defocus + self.sky.focus_blur()).min(30.0);
         let stars = (self.scene == 4).then(|| star_field(off.x, off.y, defocus, level));
         for y in 0..H {
             for x in 0..W {

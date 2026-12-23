@@ -758,6 +758,10 @@ pub struct AutofocusStatus {
     /// Where it went to (the fitted peak) when it is done.
     pub best: Option<u32>,
     pub start: u32,
+    /// Started by itself after a meridian flip (not by the person): it measures where it starts, sweeps, checks the result and goes back to
+    /// where it started when in doubt (`kept`). Left out when false.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub after_flip: bool,
 }
 
 #[derive(Clone, Serialize, Default, schemars::JsonSchema)]
@@ -903,6 +907,19 @@ pub struct FlipSearchStatus {
 /// Recording (and optionally live-view) frames turned 180 degrees after a meridian flip turned the mount over
 /// (issue #81): both options off by default, and both only take effect while `active` (a flip that turned the
 /// mount over happened in this run; a second one turns it back and clears `active`).
+/// Focusing after a meridian flip (Sun, Moon and planets): once the target is back in its framing and before the paused recording goes on, a short
+/// autofocus sweep runs around the focuser's position, when a focuser is connected and this is on (the default). The recording goes on whatever it found.
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct FlipAutofocusStatus {
+    pub enabled: bool,
+    /// Steps either side of the focuser's position the sweep covers.
+    pub span: u32,
+    /// A focuser is connected (without one nothing runs).
+    pub focuser: bool,
+    /// The focus after a flip is running now (the recording waits for it).
+    pub running: bool,
+}
+
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 pub struct FlipRotationStatus {
     /// Record frames after the flip rotated 180 degrees, so the session keeps one orientation.
@@ -1210,6 +1227,8 @@ pub struct Status {
     pub auto_flip: AutoFlipStatus,
     /// Turning the picture over after a meridian flip (issue #81), its options and whether it is in effect now.
     pub flip_rotation: FlipRotationStatus,
+    /// Focusing after a meridian flip: the option (on by default), its sweep and whether it runs now.
+    pub flip_autofocus: FlipAutofocusStatus,
     /// The last recorded flip (pre-flip pointing and Sun position; after a flip also its duration and result).
     pub last_flip: Option<serde_json::Value>,
     pub startup: StartupStatus,
@@ -1357,6 +1376,7 @@ impl Default for Status {
             flip_help: None,
             flip_abortable: false,
             auto_flip: AutoFlipStatus { enabled: false, record_min: 5.0, flip_min: 1.0, stage: "off", message: String::new(), clock: "sun", sun_min: None, mount_min: None, resume_pending: false },
+            flip_autofocus: FlipAutofocusStatus { enabled: true, span: 200, focuser: false, running: false },
             flip_rotation: FlipRotationStatus { rotate_recordings: false, rotate_live: false, active: false, flip_unix: None, turned_over_from: None },
             last_flip: None,
             startup: StartupStatus::default(),

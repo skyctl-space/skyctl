@@ -63,6 +63,7 @@ pub(super) const ROWS: &[Row] = &[
     r("autofocus_start", None, "story.autofocus_start", Lane::Focus, false, &[P("from", "from", F::Text)]),
     r("autofocus_end", Some(("state", "done")), "story.autofocus_end.done", Lane::Focus, false, &[P("best", "best.position", F::Text)]),
     r("autofocus_end", Some(("state", "done")), "story.autofocus_end.done.plain", Lane::Focus, false, &[]),
+    r("autofocus_end", Some(("state", "kept")), "story.autofocus_end.kept", Lane::Focus, true, &[P("message", "message", F::Text)]),
     r("autofocus_end", None, "story.autofocus_end", Lane::Focus, true, &[P("message", "message", F::Text)]),
     r("rotator_open", None, "story.rotator_open", Lane::Focus, false, &[]),
     r("rotator_move", None, "story.rotator_move", Lane::Focus, false, &[P("to", "to_deg", F::One)]),
@@ -169,6 +170,8 @@ pub(super) const ROWS: &[Row] = &[
 /// Kinds that are never a sentence (debugging detail: the page shows them only with the event names).
 #[cfg(test)]
 pub(super) const QUIET: &[&str] = &[
+    // focus after a flip: its sweep is told by `autofocus_start` and `autofocus_end`, and the status bar says what it did
+    "autofocus_baseline", "autofocus_verify", "flip_autofocus_end", "flip_autofocus_settings", "flip_autofocus_skipped", "flip_autofocus_start",
     "after_burst_set", "auto_flip_record_failed", "auto_flip_recorded", "auto_sync_site_time", "awake_off", "awake_on",
     "buffer_sized", "calibration_cut_short", "calibration_frames_discarded", "calibration_orphans_removed", "calibration_retry", "calibration_returning", "cooler_stop_recorded",
     "capture_stopped_after_drain", "capture_stopped_early", "dead_reckoning_end", "dead_reckoning_gave_up", "dead_reckoning_start", "direct_io_unavailable",

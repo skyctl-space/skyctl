@@ -67,6 +67,7 @@ export function MeridianFlip({ status }: { status: Status }) {
       )}
       <Disclosure title={t('meridianflip.automatic_flip_and_turning')} summary={status.auto_flip?.enabled ? t('meridianflip.auto_on') : t('meridianflip.auto_off')}>
         <AutoFlip status={status} off={!!offFlip} />
+        <FlipAutofocus status={status} />
         <FlipRotation status={status} />
       </Disclosure>
       <ErrorLine error={err} />
@@ -97,6 +98,25 @@ function FlipRotation({ status }: { status: Status }) {
     <div className="autoflip">
       <Switch label={t('meridianflip.turn_recordings_over_after_a')} checked={!!r?.rotate_recordings} onChange={(on) => put({ rotate_recordings: on })} hint={t('meridianflip.state_the_turn_is_a', { state })} />
       <Switch label={t('meridianflip.also_turn_the_live_view')} checked={!!r?.rotate_live} onChange={(on) => put({ rotate_live: on })} hint={t('meridianflip.the_picture_on_screen_turns')} />
+      <ErrorLine error={err} />
+    </div>
+  )
+}
+
+/**
+ * Focus after a flip: once the target is back in its framing, and before a paused recording goes on, a short autofocus sweep runs around the
+ * focuser's position. On by default; it needs a focuser, and the recording goes on whatever it found.
+ */
+function FlipAutofocus({ status }: { status: Status }) {
+  const { err, run } = useAction()
+  const a = status.flip_autofocus
+  const focuser = !!status.focuser
+  const hint = !focuser ? t('meridianflip.focus_after_flip_needs_focuser')
+    : a?.running ? t('meridianflip.focus_after_flip_running')
+    : t('meridianflip.focus_after_flip_hint', { span: a?.span ?? 200 })
+  return (
+    <div className="autoflip" data-testid="flip-autofocus">
+      <Switch label={t('meridianflip.focus_after_flip')} checked={!!a?.enabled} disabled={!focuser} onChange={(on) => run(() => api('PUT', '/mount/flip-autofocus', { enabled: on }))} hint={hint} />
       <ErrorLine error={err} />
     </div>
   )

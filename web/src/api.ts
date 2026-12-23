@@ -39,7 +39,7 @@ export interface MountSiteTime {
   time_ok: boolean | null; place_ok: boolean | null; ok: boolean; why: string
 }
 export interface Startup { enabled: boolean; camera: string | null; mount: string | null; retrying: boolean }
-export interface Autofocus { state: 'running' | 'done' | 'failed' | 'stopped'; message: string; step: number; of: number; points: [number, number, number][]; best: number | null; start: number }
+export interface Autofocus { state: 'running' | 'done' | 'failed' | 'stopped' | 'kept'; message: string; step: number; of: number; points: [number, number, number][]; best: number | null; start: number; after_flip?: boolean }
 
 /** The search round the aim after a flip (while `flip.phase` is "searching"): the whole grid, the look the mount is at, and the numbers that make the grid. */
 export interface FlipSearch { look: number; of: number; step_deg: number; radius_deg: number; radius_deg_now: number | null; offsets: [number, number][] }
@@ -178,6 +178,8 @@ export interface Status {
   sun_held?: boolean
   auto_flip?: { enabled: boolean; record_min: number; flip_min: number; stage: 'off' | 'waiting' | 'recorded' | 'flipping' | 'done' | 'late'; message: string; resume_pending: boolean; /** which meridian the flip follows, and the minutes to each (the mount's own and the Sun's); absent from an older server */ clock?: 'mount' | 'sun'; mount_min?: number | null; sun_min?: number | null }
   /** Turning recordings (and optionally the live view) over after a flip that turned the mount over (issue #81). */
+  /** Focusing after a meridian flip: the option (on by default), its sweep (steps either side), whether a focuser is connected and whether it runs now. */
+  flip_autofocus?: { enabled: boolean; span: number; focuser: boolean; running: boolean }
   flip_rotation?: { rotate_recordings: boolean; rotate_live: boolean; active: boolean; flip_unix: number | null; turned_over_from: string | null }
   last_flip?: unknown
   guide_params?: { window_s: number; deadband_px: number; gain: number; speed: number; fast_speed: number; fast_above_px: number; pause_while_recording?: boolean }
