@@ -20,6 +20,8 @@ const remoteCommand = (p: number, dir: string) => `rm -rf ${dir} && mkdir -p ${d
 const deepSkyPort = Number(port) + 5
 // the Wi-Fi tests (wifi.spec.ts) have servers of their own: the Wi-Fi simulator (SKYCTL_WIFI_SIM=1, in memory, changes nothing on the machine) keeps state between calls
 const wifiPorts = { phone: Number(port) + 6, desktop: Number(port) + 7 }
+// the fleet tests (fleet.spec.ts) have two servers of their own, both with the fleet on: the home box and the one it adds
+const fleetPorts = [Number(port) + 8, Number(port) + 9]
 const wifiCommand = (p: number, dir: string) => `rm -rf ${dir} && mkdir -p ${dir} && SKYCTL_WIFI_SIM=1 SKYCTL_REMOTE_BIND=off SKYCTL_TEST_NO_REMINDER=1 SKYCTL_TEST_ROUTES=1 "${process.env.SKYCTL_BIN ?? '../target/release/skyctl-server'}" --bind 127.0.0.1:${p} --web-dir dist --data-dir ${dir}/data --config-file ${dir}/cfg.json`
 const serverCommand = (p: number, dir: string, reminder = true) => `rm -rf ${dir} && mkdir -p ${dir}/skyview && cp -R e2e/fixtures/skyview/stand-in ${dir}/skyview/${SKYVIEW_VERSION} && ${reminder ? '' : 'SKYCTL_TEST_NO_REMINDER=1 '}SKYCTL_SKYVIEW_DIR="$PWD/${dir}/skyview" SKYCTL_NOTIFY_SIM=1 SKYCTL_TEST_ROUTES=1 SKYCTL_POWER_OFF_DRY_RUN=1 SKYCTL_POWER_OFF_COUNTDOWN_S=4 "${process.env.SKYCTL_BIN ?? '../target/release/skyctl-server'}" --bind 127.0.0.1:${p} --web-dir dist --data-dir ${dir}/data --config-file ${dir}/cfg.json`
 export default defineConfig({
@@ -35,10 +37,11 @@ export default defineConfig({
     // the tests match English text: the browser says it speaks English (the page's language setting then follows it), whatever the machine's own language is
     locale: 'en-US' },
   projects: [
-    { name: 'phone', use: { ...devices['Pixel 7'] }, testIgnore: /security\.spec|remote\.spec|wifi\.spec|deepsky(-panels-[a-z]+)?\.spec/ },
-    { name: 'desktop', use: { viewport: { width: 1280, height: 800 } }, testIgnore: /security\.spec|remote\.spec|wifi\.spec|deepsky(-panels-[a-z]+)?\.spec/ },
+    { name: 'phone', use: { ...devices['Pixel 7'] }, testIgnore: /fleet\.spec|security\.spec|remote\.spec|wifi\.spec|deepsky(-panels-[a-z]+)?\.spec/ },
+    { name: 'desktop', use: { viewport: { width: 1280, height: 800 } }, testIgnore: /fleet\.spec|security\.spec|remote\.spec|wifi\.spec|deepsky(-panels-[a-z]+)?\.spec/ },
     { name: 'deepsky-phone', use: { ...devices['Pixel 7'], baseURL: `http://127.0.0.1:${deepSkyPort}` }, testMatch: /deepsky(-panels-[a-z]+)?\.spec/ },
     { name: 'deepsky-desktop', use: { viewport: { width: 1280, height: 800 }, baseURL: `http://127.0.0.1:${deepSkyPort}` }, testMatch: /deepsky(-panels-[a-z]+)?\.spec/ },
+    { name: 'deepsky-fleet', use: { viewport: { width: 1280, height: 800 } }, testMatch: /fleet\.spec/ },
     { name: 'secured-phone', use: { ...devices['Pixel 7'], baseURL: `http://127.0.0.1:${securedPorts.phone}` }, testMatch: /security\.spec/ },
     { name: 'secured-desktop', use: { viewport: { width: 1280, height: 800 }, baseURL: `http://127.0.0.1:${securedPorts.desktop}` }, testMatch: /security\.spec/ },
     { name: 'wifi-phone', use: { ...devices['Pixel 7'], baseURL: `http://127.0.0.1:${wifiPorts.phone}` }, testMatch: /wifi\.spec/ },
@@ -62,6 +65,12 @@ export default defineConfig({
       reuseExistingServer: false,
       timeout: 20_000,
     },
+    ...fleetPorts.map((p, i) => ({
+      command: `rm -rf .e2e-fleet-${i} && SKYCTL_FLEET=1 SKYCTL_DEEPSKY=1 SKYCTL_TEST_NO_REMINDER=1 SKYCTL_TEST_ROUTES=1 SKYCTL_REMOTE_BIND=off "${process.env.SKYCTL_BIN ?? '../target/release/skyctl-server'}" --bind 127.0.0.1:${p} --web-dir dist --data-dir .e2e-fleet-${i}/data --config-file .e2e-fleet-${i}/cfg.json`,
+      url: `http://127.0.0.1:${p}/api/hello`,
+      reuseExistingServer: false,
+      timeout: 20_000,
+    })),
     ...[['.e2e-secured-phone', securedPorts.phone], ['.e2e-secured-desktop', securedPorts.desktop]].map(([dir, p]) => ({
       command: serverCommand(p as number, dir as string),
       url: `http://127.0.0.1:${p}/api/status`,

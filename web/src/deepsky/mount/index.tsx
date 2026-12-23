@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { api, type Status } from '../../api'
 import { MountConnect, MountHeader, PointingOffset, SendHome } from '../../components/AimTab'
 import { InlineConfirm } from '../../components/InlineConfirm'
+import { named } from '../../fleet/scopeName'
 import { MountPosition } from '../../components/MountPosition'
 import { RotatorBody } from '../../components/RotatorCard'
 import { RotatorPanel } from '../../components/RotatorPanel'
@@ -35,7 +36,7 @@ function Park({ status, recording }: { status: Status; recording: boolean }) {
         <button type="button" data-testid="ds-unpark" disabled={act.busy || !parked} onClick={() => send('/mount/unpark')}>{t('deepsky.mount.unpark')}</button>
         <button type="button" data-testid="ds-set-park" disabled={act.busy || !!busyWhy} aria-describedby={busyWhy ? 'ds-park-why' : undefined} onClick={() => setAsk('set_park')}>{t('deepsky.mount.set_park')}</button>
       </div>
-      {ask === 'park' && <InlineConfirm label={t('deepsky.mount.park')} text={t('deepsky.mount.park_ask')} action={t('deepsky.mount.park')} onCancel={() => setAsk(null)} onConfirm={() => send('/mount/park')} />}
+      {ask === 'park' && <InlineConfirm label={t('deepsky.mount.park')} text={t('deepsky.mount.park_ask')} action={named(t('deepsky.mount.park'))} onCancel={() => setAsk(null)} onConfirm={() => send('/mount/park')} />}
       {ask === 'set_park' && <InlineConfirm label={t('deepsky.mount.set_park')} text={t('deepsky.mount.set_park_ask')} action={t('deepsky.mount.set_park')} onCancel={() => setAsk(null)} onConfirm={() => send('/mount/park-position', 'PUT')} />}
       {parkWhy && <p id="ds-park-why" className="hint-text" data-why="">{parkWhy}</p>}
       {where && <p className="hint-text">{where}</p>}

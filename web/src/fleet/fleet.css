@@ -1,0 +1,66 @@
+/* The fleet screens (ADR 0093). Only the palette's names: the day and red themes follow. State is a word first, colour second. */
+.fleet-screen { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow-y: auto; padding: var(--pad); height: 100%; }
+.fleet-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; align-content: start; }
+.fleet-card { display: flex; flex-direction: column; gap: 8px; padding: 10px; background: var(--surface); border: 1px solid var(--line-soft); border-radius: var(--radius); min-width: 0; }
+.fleet-card.need { border-color: var(--bad); border-width: 2px; }
+.fleet-card.off { border-style: dashed; }
+.fleet-card header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.fleet-card h3, .fleet-lanes h3 { margin: 0; font-size: 15px; }
+.fleet-card header small { color: var(--faint); }
+.fleet-state { padding: 0 8px; border: 1px solid var(--control-line); border-radius: 999px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.fleet-state.need { border-color: var(--bad); color: var(--bad); }
+.fleet-state.run { border-color: var(--ok); color: var(--ok); }
+.fleet-body { display: flex; flex-direction: column; gap: 8px; }
+.fleet-card.off .fleet-body { color: var(--disabled-fg); }
+.fleet-card.off .fleet-pics { opacity: .5; }
+.fleet-pics { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: center; height: 108px; }
+.fleet-rig { width: 100%; height: 108px; }
+.fleet-pics figure { margin: 0; position: relative; height: 108px; }
+.fleet-pics img { width: 100%; height: 100%; object-fit: contain; background: var(--plot-bg); border-radius: 6px; }
+:root[data-theme='red'] .fleet-pics img { filter: grayscale(1) sepia(1) hue-rotate(-50deg) saturate(6) brightness(.7); }
+.fleet-pics figcaption { position: absolute; right: 4px; bottom: 4px; padding: 0 6px; font-size: 11px; background: var(--surface); border-radius: 4px; }
+.fleet-nopic { color: var(--faint); font-size: 12px; text-align: center; }
+.fleet-doing { margin: 0; }
+.fleet-numbers { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 8px; }
+.fleet-numbers b { display: block; font-size: 16px; }
+.fleet-numbers > div:first-child b { font-size: 26px; }
+.fleet-numbers small { color: var(--faint); font-size: 11px; }
+.fleet-spark { display: block; width: 100%; height: 24px; }
+.fleet-spark polyline { fill: none; stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.fleet-strip { display: flex; gap: 3px; margin: 0; padding: 0; list-style: none; }
+.fleet-strip li { flex: 1; text-align: center; font-size: 11px; border: 1px solid var(--control-line); border-radius: 4px; color: var(--muted); }
+.fleet-strip li.done { background: var(--raised); }
+.fleet-strip li.now { border-color: var(--accent); border-width: 2px; color: var(--fg); font-weight: 700; }
+.fleet-alert, .fleet-problem { margin: 0; }
+.fleet-alert.error, .fleet-problem { color: var(--bad); }
+.fleet-alert.warning { color: var(--warn); }
+.fleet-card footer { margin-top: auto; }
+.fleet-card footer .btnrow { flex-wrap: wrap; justify-content: flex-end; }
+.fleet-open { display: inline-flex; align-items: center; justify-content: center; min-height: var(--tap); padding: 0 14px; border: 1.5px solid var(--control-line); border-radius: var(--radius); color: var(--fg); text-decoration: none; font-weight: 600; }
+.fleet-add { min-height: 120px; border-style: dashed; }
+.fleet-lanes { display: none; }
+@media (min-width: 1200px) { .fleet-lanes { display: flex; flex-direction: column; gap: 6px; } }
+.fleet-lane { display: grid; grid-template-columns: 9rem minmax(0, 1fr) 6rem; gap: 8px; align-items: center; }
+.fleet-lane span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fleet-axis { position: relative; height: 16px; border: 1px solid var(--line-soft); border-radius: 4px; overflow: hidden; }
+.fleet-axis i { position: absolute; top: 0; bottom: 0; }
+.fleet-axis .ran { background: var(--raised); border: 1px solid var(--control-line); }
+.fleet-axis .hatched { background: repeating-linear-gradient(45deg, var(--control-line) 0 2px, transparent 2px 6px); }
+.fleet-axis .now { width: 2px; background: var(--fg); }
+.fleet-axis .mark { width: 8px; margin-left: -4px; background: var(--bad); }
+.fleet-alerts { margin: 0; padding: var(--pad); list-style: none; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
+.fleet-alerts li.error b { color: var(--bad); }
+.fleet-veil { position: fixed; inset: 0; z-index: var(--z-popover); display: flex; align-items: center; justify-content: center; background: rgb(0 0 0 / .6); }
+.fleet-sheet { width: min(30rem, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 16px; background: var(--surface); border: 1.5px solid var(--control-line); border-radius: var(--radius); }
+.fleet-sheet h2 { margin: 0; }
+.fleet-sheet form { display: flex; flex-direction: column; gap: 10px; }
+.fleet-sheet label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.fleet-sheet label.greyed { color: var(--disabled-fg); }
+.fleet-sheet label small { flex-basis: 100%; }
+.fleet-sheet ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.fleet-sheet li button { width: 100%; display: flex; justify-content: space-between; gap: 8px; }
+.fleet-rigbtn { display: inline-flex; align-items: center; gap: 4px; border-color: var(--control-line); color: var(--fg); text-align: left; max-width: 100%; }
+.fleet-switch .tb-sheet { left: 0; right: auto; }
+.fleet-switch .tb-sheet a { display: grid; grid-template-columns: 1fr auto; column-gap: 8px; min-height: var(--tap); padding: 6px 8px; color: var(--fg); text-decoration: none; }
+.fleet-switch .tb-sheet a small { grid-column: 1; color: var(--faint); }
+.fleet-switch .tb-sheet a .fleet-state { grid-column: 2; grid-row: 1 / span 2; align-self: center; }

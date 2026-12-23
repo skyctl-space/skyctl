@@ -29,6 +29,9 @@ import { Wizard } from '../setup/Wizard'
 import { useWizardOpen } from '../setup/state'
 import { layerSettingKey } from '../sky/views'
 import { registerDeepSkyPanels } from './panels'
+import { registerFleet } from '../fleet/register'
+import { RigSwitcher } from '../fleet/Switcher'
+import { setScopeName } from '../fleet/scopeName'
 import { startPlans } from './plan/api'
 import { useSingleExposures } from './singleExposures'
 import { activeRun } from './plan/run'
@@ -85,6 +88,9 @@ export function DeepSkyApp() {
   useEffect(() => { if (ready && atWs && atWs !== lastWs) setLastWs(atWs) }, [ready, atWs, lastWs, setLastWs])
   const wizardOpen = useWizardOpen(status)
   const assistantOpen = useAssistantOpen()
+  const fleet = !!status?.fleet
+  useEffect(() => { if (fleet) registerFleet() }, [fleet])
+  setScopeName(fleet ? status?.rig?.setup || status?.box?.name || null : null)
   useFollowBoxMode(status, wizardOpen)
   if (!ready) return null
 
@@ -100,6 +106,7 @@ export function DeepSkyApp() {
     <Shell
       runLine={runLine}
       cover={status && assistantOpen && atWs === 'monitor' ? <GuidingAssistant status={status} /> : null}
+      rigMenu={fleet ? (rig) => <RigSwitcher>{rig}</RigSwitcher> : undefined}
       status={status} connected={connected} ctx={ctx} layout={layout} route={at} ws={ws}
       logo={theme === 'red' ? '/logo-mark-red.svg' : '/logo-mark.svg'}
       themeLabel={theme === 'day' ? t('app.switch_to_the_night_theme') : theme === 'night' ? t('app.switch_to_the_red_theme') : t('app.switch_to_the_daylight_theme')}

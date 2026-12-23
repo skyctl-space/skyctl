@@ -27,3 +27,5 @@ vendor/.cache/
 
 # the landing page generator keeps its own config
 !/site/landing/site.config.json
+.e2e-fleet-0
+.e2e-fleet-1
