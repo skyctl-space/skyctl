@@ -24,14 +24,40 @@ pub async fn picture(State(st): State<AppState>) -> Response {
 }
 
 #[derive(Deserialize, Default)]
-pub struct StartBody { exposure_s: Option<f64> }
+/// `target_id`: a catalogue id (`dso:M 31`) the stack is named after; the mount is NOT moved by it.
+pub struct StartBody { exposure_s: Option<f64>, target_id: Option<String> }
 
 pub async fn start(State(st): State<AppState>, body: Option<Json<StartBody>>) -> Response {
-    let exposure = body.and_then(|b| b.0.exposure_s).unwrap_or(livestack::DEFAULT_EXPOSURE_S);
-    match livestack::start(&st, exposure).await {
+    let b = body.map(|b| b.0).unwrap_or_default();
+    let exposure = b.exposure_s.unwrap_or(livestack::DEFAULT_EXPOSURE_S);
+    let target = match b.target_id.as_deref().filter(|s| !s.is_empty()) {
+        Some(id) => match resolve_target(&st, id).await { Ok(t) => Some(t), Err(r) => return r },
+        None => None,
+    };
+    match livestack::start(&st, exposure, target).await {
         Ok(s) => Json(json!(s)).into_response(),
         Err(e) if crate::msg::lookup(&e).is_some_and(|(k, _)| k == "error.a_live_stack_is_already_running") => (StatusCode::CONFLICT, Json(error_body(&e))).into_response(),
         Err(e) => bad(e),
+    }
+}
+
+/// The object a stack is named after: the server resolves the id (never the request's coordinates, ADR 0070 R1) and only names the stack when the mount
+/// really points there, so a name is never put on a stack of something else. Nothing here moves the mount.
+async fn resolve_target(st: &AppState, id: &str) -> Result<(String, String), Response> {
+    let id = skyctl_core::clean_text(id, skyctl_core::TextLimit { chars: 128, bytes: 512 });
+    match crate::gotoapi::resolve_id(st, &id).await? {
+        crate::gotoapi::Found::Body(_) => Err(bad(crate::msg::keyed("error.a_live_stack_is_named_after_a_catalogue_object", &[]))),
+        crate::gotoapi::Found::Point { ra, dec, name, .. } => {
+            let name = skyctl_core::clean_text(&name, skyctl_core::TextLimit { chars: 80, bytes: 320 });
+            let p = st.engine.status_now().mount.and_then(|m| m.pointing).filter(|p| p.age_s <= 300.0);
+            if let Some(p) = p {
+                let sep = skyctl_sky::separation::separation_deg(ra, dec, p.ra_hours, p.dec_deg);
+                if sep > livestack::TARGET_TOLERANCE_DEG {
+                    return Err(bad(crate::msg::keyed("error.the_mount_does_not_point_at_the_live_stack_target", &[("name", name), ("deg", format!("{sep:.0}"))])));
+                }
+            }
+            Ok((id, name))
+        }
     }
 }
 

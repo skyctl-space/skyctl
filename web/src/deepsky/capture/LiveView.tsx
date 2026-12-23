@@ -13,6 +13,7 @@ import { NumberField } from './NumberField'
 import { FocusControls, FocusOverlay, StarZoom, useFocusAssist, ZoomLevels, type Zoom } from './FocusAssist'
 import { exposureOf, span } from './store'
 import { useStackView, type StackView } from './liveStackView'
+import { restartedLine } from './LiveStack'
 import { activeRun } from '../plan/run'
 import { useRunFrames } from '../history'
 
@@ -34,12 +35,16 @@ function Picture({ status }: { status: PanelCtx['status'] }) {
 /** What the stack is, as chips on the picture: frames and light, the stars it is lined up on, how many were left out. */
 function StackChips({ status }: { status: PanelCtx['status'] }) {
   const [view] = useStackView()
-  const s = showingStack(status, view)
+  // the chips also stay for a stack that started again and has no frame yet (the stream is shown, the chip says why it is empty)
+  const s = showingStack(status, view) ?? (view === 'stack' && status?.live_stack?.restarted && status.live_stack.state === 'running' ? status.live_stack : null)
   if (!s) return null
   return (
     <div className="lv-chips" data-testid="ds-stack-chips">
+      {s.target && <span className="lv-chip" data-chip="target">{s.target}</span>}
+      <span className="lv-chip" data-chip="frame">{t('deepsky.ls.chip_frame', { time: span(s.frame_s) })}</span>
       <span className="lv-chip" data-chip="stack">{t('deepsky.ls.frames', { count: s.frames_added })} · {t('deepsky.ls.light', { time: span(s.total_exposure_s) })}</span>
       <span className="lv-chip" data-chip="aligned">{t('deepsky.ls.stars', { count: s.stars })}</span>
+      {s.restarted && <span className="lv-chip" data-chip="restarted" title={restartedLine(s.restarted)}>{t('deepsky.ls.chip_restarted')}</span>}
       {s.frames_rejected > 0 && <span className="lv-chip" data-chip="left-out">{t('deepsky.ls.chip_left_out', { count: s.frames_rejected })}</span>}
     </div>
   )

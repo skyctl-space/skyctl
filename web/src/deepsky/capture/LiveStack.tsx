@@ -11,7 +11,7 @@ const STRETCH = ['auto', 'gentle', 'strong'] as const
 const COLOUR = ['natural', 'vivid', 'mono'] as const
 
 /** Why a live stack cannot start now, from what the status already says; the box answers a refusal in its own words. */
-function whyNot(status: Status | null | undefined): string | null {
+export function whyNot(status: Status | null | undefined): string | null {
   if (!status?.camera) return t('deepsky.ls.why_no_camera')
   if (status.capture.state !== 'idle' || status.filter_plan?.phase === 'running' || (!!status.plan_run && !['done', 'ended', 'stopped', 'failed'].includes(status.plan_run.state))) return t('deepsky.ls.why_recording')
   if (status.capture.paused) return t('deepsky.why_paused')
@@ -23,6 +23,8 @@ function whyNot(status: Status | null | undefined): string | null {
 export function StackFacts({ s }: { s: NonNullable<Status['live_stack']> }) {
   return (
     <dl className="ds-facts" data-testid="ds-ls-facts">
+      <dt>{t('deepsky.ls.target_label')}</dt>
+      <dd data-testid="ds-ls-target">{s.target ?? t('deepsky.ls.target_unnamed')}</dd>
       <dt>{t('deepsky.ls.frames_label')}</dt>
       <dd data-testid="ds-ls-frames">{t('deepsky.ls.frames', { count: s.frames_added })} · {t('deepsky.ls.light', { time: span(s.total_exposure_s) })}</dd>
       <dt>{t('deepsky.ls.aligned_label')}</dt>
@@ -31,6 +33,13 @@ export function StackFacts({ s }: { s: NonNullable<Status['live_stack']> }) {
       <dd data-testid="ds-ls-left-out">{s.frames_rejected === 0 ? t('deepsky.ls.none_left_out') : t('deepsky.ls.left_out', { count: s.frames_rejected, few: s.rejected_few_stars, loss: s.rejected_star_loss, nomatch: s.rejected_no_match })}</dd>
     </dl>
   )
+}
+
+/** The line that says the stack started again by itself, and where the old one went. */
+export function restartedLine(r: NonNullable<NonNullable<Status['live_stack']>['restarted']>): string {
+  const deg = r.moved_deg != null ? String(r.moved_deg) : ''
+  const key = `deepsky.ls.restarted_${r.reason}${r.snapshot ? '_saved' : ''}`
+  return t(key, { deg, path: r.snapshot ?? '' })
 }
 
 /** The live stack of the Monitor (EAA): start, stop, the stretch and colour of the display, Snapshot, Reset stack with Undo. A phone reads the state only (the phone rule: nothing that acts but the rescue set). */
@@ -53,6 +62,7 @@ export function LiveStackBody({ c }: { c: PanelCtx }) {
         {s?.state === 'failed' && s.message ? ` ${s.message}` : ''}
       </p>
       {s && <StackFacts s={s} />}
+      {s?.restarted && <p className="hint-text" role="status" data-testid="ds-ls-restarted">{restartedLine(s.restarted)}</p>}
       {s?.reset_suggested && <p className="hint-text" role="status" data-testid="ds-ls-suggest">{t('deepsky.ls.reset_suggested', { count: s.rejected_in_a_row })}</p>}
       {!c.phone && (
         <div className="ds-ls-row">

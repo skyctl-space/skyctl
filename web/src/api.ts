@@ -460,4 +460,10 @@ export type LiveStackStatus = {
   undo_until_unix: number | null
   last_snapshot: string | null
   message: string | null
+  /** The catalogue object the stack was started from on the map (the server resolved the id; nothing moved the mount); cleared when the stack starts again. */
+  target?: string | null
+  target_id?: string | null
+  restarts?: number
+  /** The last time the stack started again by itself: `moved` (a Go to ended) or `flip` (a meridian flip finished). */
+  restarted?: { reason: 'moved' | 'flip'; at_unix: number; frames: number; snapshot: string | null; moved_deg: number | null; target: string | null } | null
 }
