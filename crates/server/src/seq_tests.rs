@@ -492,15 +492,24 @@ async fn a_new_plan_made_by_todays_page_has_none_of_the_night_rules_on() {
 async fn the_maximum_altitude_and_the_custom_horizon_hold_targets_back_and_end_them() {
     let _turn = crate::engine::real_time_turn().await;
     let r = rig("seq-horizon").await;
+    // the limits judge the plan's own coordinates: put them where the answer does not depend on the hour (at 56 north, declination 80 stays 46 to
+    // 66 degrees up)
+    let high_up = || {
+        let mut f = plan_form(None);
+        for t in f.targets.iter_mut() {
+            t.object.dec_deg = 80.0;
+        }
+        f
+    };
     // a maximum altitude the target never gets under: it is given up, the next one goes on
-    let mut f = plan_form(None);
-    f.targets[0].constraints.max_alt_deg = Some(0.0);
+    let mut f = high_up();
+    f.targets[0].constraints.max_alt_deg = Some(30.0);
     let id = start(&r, f, json!({})).await;
     assert_eq!(finish(&r, 200).await["state"], "done");
     let why = |id: &str| entries_of(&r, id).into_iter().filter(|e| e.0 == "target_skipped").map(|e| e.1.get("why").cloned()).collect::<Vec<_>>();
     assert_eq!(why(&id), vec![Some(json!("high"))]);
     // a horizon set while the run images ends the target; the next one does not clear it
-    let mut f = plan_form(None);
+    let mut f = high_up();
     f.targets[0].blocks[0].count = 200;
     f.targets[0].blocks[0].exposure_s = 1.0;
     let id = start(&r, f, json!({})).await;
