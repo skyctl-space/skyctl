@@ -93,6 +93,20 @@ pub fn off_centre_correction(d_img: Vec2, cal: &Calibration, scale_arcsec_px: f6
     object_off_axis(d_img, cal, scale_arcsec_px, effective_signs(signs, dec_follows_pier, side))
 }
 
+/// Where a FRAMED object is from the optical axis, for a flip's aim that must keep the framing: `off_centre_correction` on the side of the pier the
+/// picture was made on, except that the declination part is left out on the west side of a mount whose Dec guide command follows the pier (the
+/// direction of a Dec Go to there is not verified, 2026-12-22): a part left out is at most an error of its own size, a wrong sign twice that.
+pub fn framing_off_axis(d_img: Vec2, cal: &Calibration, scale_arcsec_px: f64, signs: (f64, f64), dec_follows_pier: bool, side: Side) -> Option<(f64, f64)> {
+    let (e, n) = off_centre_correction(d_img, cal, scale_arcsec_px, signs, dec_follows_pier, side)?;
+    Some((e, if dec_follows_pier && side == Side::West { 0.0 } else { n }))
+}
+
+/// What to send the mount to so that the object lands where it was framed: its true position, plus the offset of the side the mount goes to, less where
+/// the object is from the axis (`off_axis`, east and north, degrees): the axis is `truth - off_axis` and the mount reads `axis + offset`.
+pub fn framed_aim(truth: (f64, f64), offset: (f64, f64), off_axis: (f64, f64)) -> (f64, f64) {
+    apply(truth, offset.0 - off_axis.0, offset.1 - off_axis.1)
+}
+
 /// The mount's offset (mount minus truth) from an object that is NOT on the optical axis: `measured` is `mount - truth`, `off_axis` where the object is
 /// from the axis (`object_off_axis`). The axis is where the mount really points, `truth - off_axis`, so offset = `mount - axis` = `measured + off_axis`.
 pub fn corrected_offset(measured: (f64, f64), off_axis: (f64, f64)) -> (f64, f64) {
@@ -210,6 +224,44 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The framing is kept by the flip's aim on both sides of the pier, and a wrong sign of the off-centre correction doubles the error. The model of
+    /// the sky: `axes` are where the picture moves a fixed object when the pointing goes east and north (px per degree, the other way round), per side
+    /// (the camera turns with the telescope); the mount's Dec command follows the pier (the AM3) or not, so the calibration's secondary direction is
+    /// the picture's north on the east side and its SOUTH on the west side when it does.
+    #[test]
+    fn the_flip_aim_keeps_the_framing_on_both_sides_and_a_wrong_sign_doubles_the_error() {
+        let k = 4500.0; // px per degree
+        let scale = 3600.0 / k;
+        let truth = (16.0, -20.0);
+        let offset_new = (-0.3, 0.2);
+        for follows in [false, true] {
+            for side in [Side::East, Side::West] {
+                let turn = if side == Side::West { -1.0 } else { 1.0 }; // the picture turned half a turn
+                let (ex, ny) = (Vec2::new(0.8 * turn, 0.6 * turn), Vec2::new(-0.6 * turn, 0.8 * turn));
+                let dec_cmd = if follows && side == Side::West { -1.0 } else { 1.0 };
+                let cal = Calibration { primary_dir: ex, secondary_dir: ny * dec_cmd, img_to_axes: skyctl_core::Mat2::from_cols(ex, ny * dec_cmd).invert().unwrap(), rate: [10.0, 10.0] };
+                // the object is framed 0.18 degrees east and 0.03 north of the axis
+                let (e, n) = (0.18, 0.03);
+                let d_img = ex * (-k * e) + ny * (-k * n);
+                let (ge, gn) = framing_off_axis(d_img, &cal, scale, (1.0, 1.0), follows, side).unwrap();
+                let dec_left_out = follows && side == Side::West;
+                assert!((ge - e).abs() < 1e-9, "follows {follows} {side:?}: east {ge}");
+                assert!((gn - if dec_left_out { 0.0 } else { n }).abs() < 1e-9, "follows {follows} {side:?}: north {gn}");
+                // where the object lands: it is (truth - axis) from the axis, the axis being what was sent less the offset
+                let landed = |aim: (f64, f64)| {
+                    let axis = apply(aim, -offset_new.0, -offset_new.1);
+                    let (de, dn) = measure(truth, axis);
+                    (de - e).hypot(dn - n)
+                };
+                let off = |aim_off: (f64, f64)| landed(framed_aim(truth, offset_new, aim_off));
+                assert!(off((ge, gn)) <= if dec_left_out { n + 1e-3 } else { 1e-3 }, "follows {follows} {side:?}: {}", off((ge, gn)));
+                let ignored = landed(apply(truth, offset_new.0, offset_new.1));
+                assert!((ignored - e.hypot(n)).abs() < 1e-3, "without the correction the framing is lost: {ignored}");
+                assert!((off((-e, -n)) - 2.0 * e.hypot(n)).abs() < 1e-3, "a wrong sign doubles it: {}", off((-e, -n)));
+            }
+        }
+    }
 
     // the numbers measured on the real AM3 on 2026-12-12 (ADR 0047): mount minus the Sun with the Sun centred
     const EAST: (f64, f64) = (0.225, -1.109);

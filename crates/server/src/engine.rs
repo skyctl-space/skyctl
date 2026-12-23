@@ -612,6 +612,10 @@ impl Engine {
             #[cfg(test)]
             Command::TestFlipFraming { limit_s, ask_s, tolerance_px, cloud_patience_s } => { self.flip.cloud_patience = Duration::from_secs_f64(cloud_patience_s); self.flip.framing_limits = (Duration::from_secs_f64(limit_s), Duration::from_secs_f64(ask_s), tolerance_px); Ok(json!({})) }
             #[cfg(test)]
+            Command::TestPointingStore(store) => { self.pointing.store = store; Ok(json!({})) }
+            #[cfg(test)]
+            Command::TestHoldDrain(on) => { self.capture.test_hold_drain = on; Ok(json!({})) }
+            #[cfg(test)]
             Command::TestFlipHoldUntilSighted => { self.flip.test_hold_until_sighted = true; Ok(json!({})) }
             #[cfg(test)]
             Command::TestSliver { r, n } => {

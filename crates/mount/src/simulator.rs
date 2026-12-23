@@ -52,6 +52,12 @@ pub fn set_sim_goto_error(sky: &SimSky, dra_deg: f64, ddec_deg: f64, px_per_deg:
 /// (`guide_sky_signs`), so a correction worked out from the guiding calibration lands the Sun where it should.
 static ORIENTED: std::sync::Mutex<Vec<u64>> = std::sync::Mutex::new(Vec::new());
 
+/// The simulated mounts of this sky say what their guide axes do on the sky (`guide_sky_signs`), without any pointing error.
+pub fn set_sim_oriented(sky: &SimSky) {
+    let mut l = ORIENTED.lock().unwrap_or_else(|e| e.into_inner());
+    if !l.contains(&sky.id()) { l.push(sky.id()); }
+}
+
 /// See `ORIENTED`.
 pub fn set_sim_goto_error_oriented(sky: &SimSky, dra_deg: f64, ddec_deg: f64, px_per_deg: f64) {
     set_sim_goto_error(sky, dra_deg, ddec_deg, px_per_deg);

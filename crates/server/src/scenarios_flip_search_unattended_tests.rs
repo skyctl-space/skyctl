@@ -55,11 +55,13 @@ impl Rig {
     }
     fn events(&self, since: u64, kind: &str) -> Vec<Value> { self.h.journal.since(since, 4000).events.into_iter().filter(|e| e["event"] == kind).collect() }
     /// A Sun session as the owner's: the site where the Sun crossed the meridian ten minutes ago, tracked and calibrated, the mount pointing at the Sun.
-    async fn up(&self) {
+    async fn up(&self) { self.up_at(10.0).await }
+    /// As `up`, with the Sun `minutes` past the meridian (negative: before it).
+    async fn up_at(&self, minutes: f64) {
         let h = &self.h;
         let (sra, sdec) = skyctl_tracking::solar::sun_equatorial(now());
         let lst0 = skyctl_tracking::solar::local_sidereal_hours(now(), 0.0);
-        let lon = ((sra + 10.0 / 60.0 - lst0) * 15.0 + 180.0).rem_euclid(360.0) - 180.0;
+        let lon = ((sra + minutes / 60.0 - lst0) * 15.0 + 180.0).rem_euclid(360.0) - 180.0;
         h.call(Command::SetSite { latitude: 20.0, longitude: lon }).await.unwrap();
         h.call(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await.unwrap();
         h.call(Command::SetProfile { id: "sun_ha".into() }).await.unwrap();
@@ -277,53 +279,128 @@ async fn a_search_that_fails_asks_and_keep_waiting_looks_again() {
     r.until(20.0, "aborted", |s| s.flip.is_none()).await;
 }
 
-/// The flip of 2026-12-22 replayed (ZWO AM3): the search found the Sun 622 px from its framing, and the Go to that was to correct it went 0.137 degrees
-/// the wrong way in declination (the direction of a Dec Go to on the far side is not verified on a mount whose Dec guide command follows the pier).
-/// On such a mount the nudge is skipped, said so, and the guider's large-error centring brings the 622 px back in long moves through the calibration,
-/// on the side the mount was on (`turned` false) and after a flip that turned the picture over (`turned` true: the RA guide direction reverses, the
-/// Dec one does not, as on the AM3).
-async fn the_nudge_is_skipped_and_the_centring_brings_622_px_back(turned: bool) {
+/// The flip of 2026-12-22 and -23 replayed (ZWO AM3): the search found the Sun 622 px from its framing. On a mount whose Dec guide command follows the
+/// pier the direction of a Dec Go to on the far side is not verified, so the Go to corrects right ascension only; the centring takes the rest. On the
+/// side the mount was on (`turned` false) and after a flip that turned the picture over (`turned` true: the RA guide direction reverses, the Dec one
+/// does not). The error is given as parts along the two picture axes (right ascension, declination).
+async fn an_ra_only_go_to_then_centring_brings_the_sun_back(turned: bool, ra_px: f64, dec_px: f64) -> (Rig, u64, Value) {
     let r = start().await;
     skyctl_mount::simulator::set_sim_dec_follows_pier(&r.sky);
     r.up().await;
     let since = r.h.journal.head();
     let (fw, fh) = { let s = r.h.status.borrow(); let c = s.camera.as_ref().unwrap(); (c.width as f64, c.height as f64) };
     let centre = Vec2::new(fw / 2.0, fh / 2.0);
+    let k = 3600.0 / r.h.status.borrow().optics.scale_arcsec_per_px.unwrap();
+    let (p, q) = skyctl_core::sim::axis_dirs();
+    let turn = if turned { -1.0 } else { 1.0 };
+    let pre = centre + r.sky.offset();
+    let framing = if turned { Vec2::new(fw - pre.x, fh - pre.y) } else { pre };
+    // where the Sun lands after the flip's Go to, and how the simulated mount's Go to then moves it (the oriented model: it follows the guide axes)
+    let d = framing + p * (ra_px * turn) + q * (dec_px * turn) - centre;
+    let dt = d * turn;
+    let (e, n) = (-(dt.x * p.x + dt.y * p.y) / k, -(dt.x * q.x + dt.y * q.y) / k);
+    skyctl_mount::simulator::set_sim_goto_error_oriented(&r.sky, e, n, k);
+    r.until(30.0, "the target is held", |s| s.tracking.as_ref().is_some_and(|t| !t.lost)).await;
+    r.h.call(Command::StartGuiding { center: false }).await.unwrap();
     r.h.call(Command::StartFlip { record_only: false, restore: false }).await.unwrap();
     r.until(15.0, "the flip slews", |s| s.flip.as_ref().is_some_and(|f| f.phase == "slewing")).await;
-    let pre = centre + r.sky.offset();
-    // 622 px from the framing, on the side away from the other candidate framing (so the picture says which way it turned)
-    let (framing, e) = if turned { (Vec2::new(fw - pre.x, fh - pre.y), Vec2::new(-311.0, 539.0)) } else { (pre, Vec2::new(311.0, -539.0)) };
-    if turned { r.sky.set_guide_turn(-1.0, 1.0); }
-    r.sky.nudge(framing + e - centre - r.sky.offset());
-    let skipped = r.event(60.0, "flip_nudge_skipped", since).await["detail"].clone();
-    assert_eq!(skipped["why"], json!("dec_guide_follows_pier"), "{skipped}");
-    assert!(skipped["error_px"].as_f64().unwrap() > 500.0, "{skipped}");
-    assert!(skipped["text"].as_str().unwrap().contains("not verified"), "{skipped}");
-    let started = r.event(30.0, "guide_centring", since).await["detail"].clone();
-    assert_eq!(started["what"], json!("started"), "{started}");
-    let t0 = Instant::now();
+    if turned { r.sky.set_guide_turn(-1.0, 1.0); r.sky.nudge(framing + p * (-ra_px) + q * (-dec_px) - centre - r.sky.offset()); }
     let l = r.finished(240.0).await;
     assert!(l["result"].as_str().unwrap().starts_with("done"), "{l}");
     assert_eq!(l["turned_over"], json!(turned), "{l}");
-    assert!(r.events(since, "flip_nudge").is_empty(), "no Go to was sent to correct the framing");
-    let centring = r.events(since, "guide_centring");
-    assert!(centring.iter().any(|e| e["detail"]["what"] == json!("done")), "{centring:?}");
-    assert!(!centring.iter().any(|e| e["detail"]["what"] == json!("wrong_way")), "{centring:?}");
-    // the routine guider walked the 2026-12-22 error back at 2.3 px a second (about 4.5 minutes for 622 px); the centring takes well under 2
-    assert!(t0.elapsed().as_secs_f64() < 150.0 * crate::engine::test_slack(), "took {:.0} s", t0.elapsed().as_secs_f64());
-    assert!(l["framing"]["error_px"].as_f64().unwrap() <= 30.0, "{l}");
+    // (the flip judges the guider's average against its 30 px; the record is one look at the finish)
+    assert!(l["framing"]["error_px"].as_f64().unwrap() <= 40.0, "{l}");
+    assert!(!r.events(since, "guide_centring").iter().any(|e| e["detail"]["what"] == json!("wrong_way")));
+    for nudge in r.events(since, "flip_nudge") {
+        assert_eq!(nudge["detail"]["ra_only"], json!(true), "{nudge}");
+        assert_eq!(nudge["detail"]["north_deg"].as_f64(), Some(0.0), "no declination Go to: {nudge}");
+    }
+    (r, since, l)
 }
 
 #[tokio::test]
-async fn a_dec_follows_pier_mount_skips_the_nudge_and_centres_622_px_on_its_own_side() {
-    the_nudge_is_skipped_and_the_centring_brings_622_px_back(false).await;
+async fn a_dec_follows_pier_mount_nudges_in_ra_only_on_its_own_side() {
+    let (r, since, _) = an_ra_only_go_to_then_centring_brings_the_sun_back(false, 350.0, 100.0).await;
+    assert_eq!(r.events(since, "flip_nudge").len(), 1);
+    assert!(r.events(since, "flip_nudge_given_up").is_empty(), "{:?}", r.events(since, "flip_nudge_given_up"));
+}
+
+/// An error that is all declination gets no Go to at all, and the journal says why.
+#[tokio::test]
+async fn a_dec_follows_pier_mount_makes_no_go_to_for_a_declination_error() {
+    let (r, since, _) = an_ra_only_go_to_then_centring_brings_the_sun_back(false, 0.0, 450.0).await;
+    assert!(r.events(since, "flip_nudge").is_empty());
+    let skipped = r.events(since, "flip_nudge_skipped");
+    assert_eq!(skipped.len(), 1, "{skipped:?}");
+    assert_eq!(skipped[0]["detail"]["why"], json!("dec_guide_follows_pier"));
+}
+
+/// The centring after a flip that turned the picture over measures both axes: the calibration is taken from its moves, no calibration run follows.
+#[tokio::test]
+async fn the_post_flip_calibration_is_taken_from_the_centring_moves() {
+    let (r, since, l) = an_ra_only_go_to_then_centring_brings_the_sun_back(true, 100.0, 400.0).await;
+    assert_eq!(r.events(since, "flip_calibration_from_centring").len(), 1, "{:?}", r.events(since, "guide_centring"));
+    assert!(r.events(since, "calibration_started").is_empty(), "no full calibration");
+    assert!(r.events(since, "flip_calibration_from_centring_dropped").is_empty());
+    assert_eq!(r.h.status.borrow().guiding.state, "guiding");
+    assert!(l["calibration"].as_str().unwrap().contains("measured again"), "{l}");
+}
+
+/// The flip's aim with a learned offset keeps the framing: with the Sun framed off the middle, the aim is the new side's offset less where the framing
+/// is from the axis, on either side of the meridian, whether that place comes from the old side's offset or from the guiding calibration. The wrong
+/// sign would be twice the framing away.
+async fn the_aim_keeps_the_framing(minutes_past: f64, with_old: bool) {
+    let r = start().await;
+    r.up_at(minutes_past).await;
+    // the simulated mount's guide directions on the sky are known (the calibration path needs them); its Sun stays where it is
+    skyctl_mount::simulator::set_sim_oriented(&r.sky);
+    // calibrated again where the mount now points, so the calibration is known to be of this side of the pier
+    r.until(30.0, "the target is held before calibrating", |s| s.tracking.as_ref().is_some_and(|t| !t.lost) && s.sun.is_some()).await;
+    let cals = r.h.journal.head();
+    r.h.call(Command::Calibrate).await.unwrap();
+    r.event(120.0, "calibration_done", cals).await;
+    r.until(30.0, "the calibration is over", |s| s.guiding.state == "off").await;
+    r.until(30.0, "the target is held", |s| s.tracking.as_ref().is_some_and(|t| !t.lost)).await;
+    let (fw, fh) = { let s = r.h.status.borrow(); let c = s.camera.as_ref().unwrap(); (c.width as f64, c.height as f64) };
+    let k = 3600.0 / r.h.status.borrow().optics.scale_arcsec_per_px.unwrap();
+    let sun = r.h.status.borrow().sun.unwrap().pos;
+    let (p, q) = skyctl_core::sim::axis_dirs();
+    let d = Vec2::new(sun.x - fw / 2.0, sun.y - fh / 2.0);
+    let (e, n) = (-(d.x * p.x + d.y * p.y) / k, -(d.x * q.x + d.y * q.y) / k);
+    let (old_side, new_side) = if minutes_past > 0.0 { (crate::calstore::Side::West, crate::calstore::Side::East) } else { (crate::calstore::Side::East, crate::calstore::Side::West) };
+    let at = chrono::Utc::now().timestamp();
+    let off = |dra_deg, ddec_deg| Some(crate::pointing::Offset { dra_deg, ddec_deg, at, n: 1 });
+    let new_off = (0.2, -0.4);
+    // the old side's offset that agrees with where the mount reads now: it reads the Sun, so with the Sun `(e, n)` from the axis the offset is (e, n)
+    let old = if with_old { off(e, n) } else { None };
+    let mut store = crate::pointing::Store::default();
+    let new = off(new_off.0, new_off.1);
+    if old_side == crate::calstore::Side::East { store.east = old; store.west = new; } else { store.west = old; store.east = new; }
+    let _ = new_side;
+    r.h.call(Command::TestPointingStore(store)).await.unwrap();
+    let since = r.h.journal.head();
+    let sent = r.h.call(Command::StartFlip { record_only: false, restore: false }).await.unwrap();
+    let used = r.event(10.0, "flip_pointing_offset", since).await["detail"].clone();
+    assert_eq!(used["framing"]["method"], json!(if with_old { "side_offset" } else { "calibration" }), "{used}");
+    let pre = r.h.status.borrow().last_flip.as_ref().and_then(|l| l.get("pre").cloned()).unwrap();
+    let truth = (pre["sun_ra_hours"].as_f64().unwrap(), pre["sun_dec_deg"].as_f64().unwrap());
+    let aim = (sent["target_ra_hours"].as_f64().unwrap(), sent["target_dec_deg"].as_f64().unwrap());
+    let got = crate::pointing::measure(aim, truth);
+    let want = (new_off.0 - e, new_off.1 - n);
+    let size = e.hypot(n);
+    assert!(size > 0.03, "the framing is off the middle: {size}");
+    assert!((got.0 - want.0).hypot(got.1 - want.1) < 0.2 * size, "aim {got:?}, wanted {want:?}, framing {e} {n}");
+    r.h.call(Command::FlipAnswer { answer: "abort".into(), recording: None }).await.unwrap();
 }
 
 #[tokio::test]
-async fn a_dec_follows_pier_mount_skips_the_nudge_and_centres_622_px_after_a_turned_over_flip() {
-    the_nudge_is_skipped_and_the_centring_brings_622_px_back(true).await;
-}
+async fn the_aim_keeps_the_framing_from_the_west_side_by_the_calibration() { the_aim_keeps_the_framing(10.0, false).await; }
+#[tokio::test]
+async fn the_aim_keeps_the_framing_from_the_east_side_by_the_calibration() { the_aim_keeps_the_framing(-10.0, false).await; }
+#[tokio::test]
+async fn the_aim_keeps_the_framing_from_the_west_side_by_the_old_offset() { the_aim_keeps_the_framing(10.0, true).await; }
+#[tokio::test]
+async fn the_aim_keeps_the_framing_from_the_east_side_by_the_old_offset() { the_aim_keeps_the_framing(-10.0, true).await; }
 
 impl Rig {
     /// A flip that turns the mount over (the Sun mirrored during the slew, as the turned picture shows it), to its end.
@@ -391,6 +468,41 @@ async fn the_automatic_flip_focuses_after_the_sun_is_framed_and_before_the_recor
     assert!(h.status.borrow().notices.iter().any(|n| n.text.starts_with("Focus after the flip")), "a status-bar message says what it did");
     h.call(Command::CaptureStop).await.unwrap();
     h.call(Command::CloseFocuser).await.unwrap();
+}
+
+/// The automatic flip does not wait for the writer: with the frames of the paused recording still being written it sends the Go to at once (guiding
+/// stops with it), a flip started by hand is still refused, and the recording goes on only once the writer is done.
+#[tokio::test]
+async fn the_automatic_flip_slews_while_frames_are_still_being_written() {
+    let r = start().await;
+    r.up().await;
+    let h = &r.h;
+    let (sra, sdec) = skyctl_tracking::solar::sun_equatorial(now());
+    let lon = ((sra + 10.0 / 60.0 - skyctl_tracking::solar::local_sidereal_hours(now(), 0.0)) * 15.0 + 180.0).rem_euclid(360.0) - 180.0;
+    let lst = || skyctl_tracking::solar::local_sidereal_hours(now(), lon);
+    skyctl_mount::simulator::set_sim_pointing(&r.sky, (lst() + 3.0 / 60.0).rem_euclid(24.0), sdec);
+    r.until(15.0, "the mount is short of its meridian", |s| s.mount.as_ref().and_then(|m| m.pointing.as_ref()).is_some_and(|p| p.minutes_to_meridian.is_some_and(|m| m > 1.0 && m < 5.0))).await;
+    h.call(Command::SetAutoFlip { enabled: true, record_min: 5.0, flip_min: 1.0 }).await.unwrap();
+    r.until(20.0, "the position is recorded", |s| s.auto_flip.stage == "recorded").await;
+    let since = h.journal.head();
+    r.until(30.0, "the target is held", |s| s.tracking.as_ref().is_some_and(|t| !t.lost)).await;
+    h.call(Command::StartGuiding { center: false }).await.unwrap();
+    h.call(Command::CaptureBursts { name: Some("drain".into()), frames: Some(3), seconds: None, interval_s: Some(4.0), bursts: Some(500), format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, filter: None }).await.unwrap();
+    r.until(20.0, "the recording runs", |s| s.capture.state != "idle").await;
+    h.call(Command::TestHoldDrain(true)).await.unwrap();
+    skyctl_mount::simulator::set_sim_pointing(&r.sky, (lst() - 3.0 / 60.0).rem_euclid(24.0), sdec);
+    r.until(30.0, "the flip slews with the writer still busy", |s| s.flip.as_ref().is_some_and(|f| f.phase == "slewing")).await;
+    assert_eq!(h.status.borrow().guiding.state, "off", "guiding stopped when the recording paused");
+    assert!(h.call(Command::StartFlip { record_only: false, restore: false }).await.is_err());
+    r.sky.set_guide_turn(-1.0, -1.0); // the turned-over mount: both guide directions reversed in the picture
+    r.sky.nudge(Vec2::new(-400.0, -200.0));
+    let l = r.finished(180.0).await;
+    assert!(l["result"].as_str().unwrap().starts_with("done"), "{l} {:?} {:?}", r.events(since, "calibration_failed"), r.events(since, "calibration_retry"));
+    tokio::time::sleep(Duration::from_secs(7)).await; // past the 5 s the resume waits
+    assert!(r.events(since, "capture_resumed").is_empty(), "not while frames are still being written");
+    h.call(Command::TestHoldDrain(false)).await.unwrap();
+    r.event(30.0, "capture_resumed", since).await;
+    h.call(Command::CaptureStop).await.unwrap();
 }
 
 /// Without a focuser, or with the option off, the flip ends as before: no autofocus, nothing moves but the mount.
