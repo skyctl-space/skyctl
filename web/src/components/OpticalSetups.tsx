@@ -4,6 +4,10 @@ import { noun, PROFILES, profileOf, ProfileId } from '../profile'
 import { ErrorLine, ToneIcon, useAction } from './ui'
 import { Modal } from './Modal'
 import { t } from '../i18n'
+import { guessType, isBuiltin } from '../drawing/builtins'
+import { DrawingChoice, DrawingPreview, DrawingTiles, sizeError } from '../drawing/DrawingField'
+import type { Spec } from '../drawing/schema'
+import '../drawing/drawing.css'
 
 /** A saved optical setup: the telescope with its reducer or Barlow, and the profile it is used for. */
 export interface OpticalSetup {
@@ -19,6 +23,10 @@ export interface OpticalSetup {
   dark: string | null
   dark_exposure_us?: number | null
   dark_gain?: number | null
+  drawing_type?: string | null
+  drawing_size?: { length_mm: number | null; diameter_mm: number | null } | null
+  /** the person's own drawing (ADR 0091), as the server cleaned it */
+  drawing?: Spec | null
 }
 interface SetupList { active: string | null; modified: boolean; setups: OpticalSetup[] }
 interface Snapshot { profile: string; focal_length_mm: number | null; effective_focal_mm: number | null; scale_arcsec_per_px: number | null; expected_radius_px: number | null; binning: number }
@@ -167,7 +175,7 @@ const baseName = (p: string | null | undefined) => (p ? p.split('/').pop() ?? p 
 const BINNING = [1, 2, 3, 4]
 
 /** The one form, for New and Edit. */
-function SetupForm({ status, list, editing, onDone, onCancel, dirtyRef, held }: { /** set to whether the form holds typing that Save has not kept */ dirtyRef: { current: boolean }; /** Escape was pressed while it did */ held: boolean; status: Status | null; list: OpticalSetup[]; editing: OpticalSetup | null; onDone: (message: string) => void; onCancel: () => void }) {
+function SetupForm({ status, list, editing, onDone, onCancel, dirtyRef, held, withDrawing }: { /** the deep-sky screen: the Drawing field and its preview */ withDrawing: boolean; /** set to whether the form holds typing that Save has not kept */ dirtyRef: { current: boolean }; /** Escape was pressed while it did */ held: boolean; status: Status | null; list: OpticalSetup[]; editing: OpticalSetup | null; onDone: (message: string) => void; onCancel: () => void }) {
   const o = status?.optics
   const active = o?.setup?.active ?? null
   const recording = !!status && status.capture.state !== 'idle'
@@ -184,7 +192,13 @@ function SetupForm({ status, list, editing, onDone, onCancel, dirtyRef, held }: 
   // New: store the flat and dark in use (on). Edit: keep the stored ones, or replace them with those in use.
   const [useCurrent, setUseCurrent] = useState(!editing)
   const [tried, setTried] = useState(false)
-  const mark = JSON.stringify([name, focal, mult, pixel, bin, aperture, profile, notes, useCurrent])
+  const own = editing?.drawing ?? null
+  const [drawing, setDrawing] = useState<DrawingChoice>(() => ({
+    type: own ? 'own' : isBuiltin(editing?.drawing_type) ? editing!.drawing_type as DrawingChoice['type'] : 'refractor',
+    chosen: !!own || isBuiltin(editing?.drawing_type),
+    length: editing?.drawing_size?.length_mm?.toString() ?? '', diameter: editing?.drawing_size?.diameter_mm?.toString() ?? '', mode: 'picture',
+  }))
+  const mark = JSON.stringify([name, focal, mult, pixel, bin, aperture, profile, notes, useCurrent, drawing.chosen && drawing.type, drawing.length, drawing.diameter])
   const first = useRef(mark)
   dirtyRef.current = mark !== first.current
   useEffect(() => () => { dirtyRef.current = false }, [dirtyRef])
@@ -205,6 +219,8 @@ function SetupForm({ status, list, editing, onDone, onCancel, dirtyRef, held }: 
     pixel: px != null && (!Number.isFinite(px) || px < 0.5 || px > 50) ? t('opticalsetups.the_pixel_size_is_0') : null,
     aperture: ap != null && (!Number.isFinite(ap) || ap < 5 || ap > 5000) ? t('opticalsetups.the_aperture_is_5_to') : null,
     notes: notes.trim().length > 500 ? t('opticalsetups.notes_are_at_most_500') : null,
+    tube_length: withDrawing && sizeError(drawing.length, 60, 3000) ? t('drawingform.size_range', { min: 60, max: 3000 }) : null,
+    tube_diameter: withDrawing && sizeError(drawing.diameter, 10, 600) ? t('drawingform.size_range', { min: 10, max: 600 }) : null,
   }
   // an error shows when it is certain (the field has something in it) or once Save was pressed
   const touched: Record<string, boolean> = { name: nm !== '', focal: focal.trim() !== '', mult: true, pixel: pixel.trim() !== '', aperture: aperture.trim() !== '', notes: true }
@@ -222,11 +238,27 @@ function SetupForm({ status, list, editing, onDone, onCancel, dirtyRef, held }: 
   const radius = scale && sameTarget && radiusArcsec ? radiusArcsec / scale : null
   const fratio = effective && isNum(ap) && ap > 0 ? effective / ap : null
 
+  // the drawing: the built-in one is guessed from the name and the focal ratio until a tile is tapped
+  const apx = isNum(ap) && ap > 0 ? ap : null, fx = isNum(f) && f > 0 ? f : null
+  const guess = guessType(nm, apx, fx)
+  const choice: DrawingChoice = drawing.chosen ? drawing : { ...drawing, type: guess }
+  const cam = status?.camera
+  const devices = cam ? { rotator: !!status?.rotator, filterWheel: !!status?.filter_wheel, focuser: !!status?.focuser } : undefined
+  const sensor = cam ? [status?.roi?.sensor_width ?? cam.width, status?.roi?.sensor_height ?? cam.height] : null
+  const facts = [
+    fratio ? `f/${r1(fratio)}` : null, scale ? `${r2(scale)}″/px` : null,
+    scale && sensor ? t('drawingform.field', { width: r1((sensor[0] / bin) * scale / 3600), height: r1((sensor[1] / bin) * scale / 3600) }) : null,
+  ].filter(Boolean).join(' · ')
+
   const submit = (use: boolean) => {
     setTried(true)
     if (firstBad) { document.getElementById(`setup-f-${firstBad}`)?.focus(); return }
     const body: Record<string, unknown> = {
       profile: profile || null, focal_length_mm: f, focal_multiplier: m, pixel_size_um: px, binning: bin, aperture_mm: ap, notes: notes.trim() || null,
+    }
+    if (withDrawing) {
+      body.drawing_type = drawing.chosen && drawing.type !== 'own' ? drawing.type : drawing.type === 'own' ? editing?.drawing_type ?? null : null
+      body.drawing_size = drawing.length.trim() || drawing.diameter.trim() ? { length_mm: num(drawing.length), diameter_mm: num(drawing.diameter) } : null
     }
     if (editing) {
       if (nm !== editing.name) body.rename_to = nm
@@ -238,16 +270,23 @@ function SetupForm({ status, list, editing, onDone, onCancel, dirtyRef, held }: 
     // the flat and dark in use are stored when the keys are left out: the server fills them from what is in use
     run(async () => {
       await api('PUT', url(editing ? editing.name : nm), body)
+      // a built-in tile chosen over a drawing of one's own: that one goes (Save is the confirmation; the tile says so)
+      if (own && choice.type !== 'own') await api('DELETE', `${url(nm)}/drawing`)
       const applies = use || isActive
       if (applies && !recording) await api('POST', `${url(nm)}/apply`)
       onDone(applies && recording ? t('opticalsetups.saved_nm_not_applied_a', { nm }) : applies ? t('opticalsetups.saved_nm_and_in_use', { nm }) : t('opticalsetups.saved_nm', { nm }))
     })
   }
   const bins = BINNING.includes(bin) ? BINNING : [...BINNING, bin].sort((a, b) => a - b)
+  const apertureRow = (
+    <Row k="aperture" label={t('opticalsetups.aperture_mm')} error={shown('aperture')} hint={fratio ? <span className="fratio">f/{r1(fratio)}</span> : t('opticalsetups.optional_for_the_f_ratio')}>{(id, d, bad) => <input id={id} aria-describedby={d} aria-invalid={bad} inputMode="decimal" value={aperture} onChange={(e) => setAperture(e.target.value)} placeholder="mm" />}</Row>
+  )
 
   return (
     <form className="modal-view" noValidate onSubmit={(e) => { e.preventDefault(); submit(false) }}>
       <div className="modal-body">
+        <div className={withDrawing ? 'setup-cols' : undefined}>
+        <div>
         <button type="button" className="quiet back" onClick={onCancel}>{t('opticalsetups.back_to_the_list')}</button>
         <h3 className="modal-sub" tabIndex={-1} ref={head}>{editing ? t('opticalsetups.edit_name', { name: editing.name }) : t('opticalsetups.new_optical_setup')}</h3>
         {!editing && <p className="hint-text">{t('opticalsetups.starts_from_the_optics_in')}</p>}
@@ -264,8 +303,10 @@ function SetupForm({ status, list, editing, onDone, onCancel, dirtyRef, held }: 
           </Row>
           <Row k="pixel" label={t('opticalsetups.pixel_size_override_m')} error={shown('pixel')} hint={isNum(camPx) && !isNum(px) ? t('opticalsetups.blank_the_camera_s_campx', { camPx }) : 'optional'}>{(id, d, bad) => <input id={id} aria-describedby={d} aria-invalid={bad} inputMode="decimal" value={pixel} onChange={(e) => setPixel(e.target.value)} placeholder="µm" />}</Row>
           <Row label={t('opticalsetups.binning')}>{(id) => <select id={id} value={bin} onChange={(e) => setBin(parseInt(e.target.value))}>{bins.map((b) => <option key={b} value={b}>{b}</option>)}</select>}</Row>
+          {withDrawing && apertureRow}
         </div>
-        <Row k="aperture" label={t('opticalsetups.aperture_mm')} error={shown('aperture')} hint={fratio ? <span className="fratio">f/{r1(fratio)}</span> : t('opticalsetups.optional_for_the_f_ratio')}>{(id, d, bad) => <input id={id} aria-describedby={d} aria-invalid={bad} inputMode="decimal" value={aperture} onChange={(e) => setAperture(e.target.value)} placeholder="mm" />}</Row>
+        {!withDrawing && apertureRow}
+        {withDrawing && <DrawingTiles value={choice} onChange={setDrawing} own={own} guess={guess} aperture={apx} focal={fx} />}
         <Row label={t('opticalsetups.profile_for_this_setup')} hint={t('opticalsetups.using_the_setup_switches_to')}>
           {(id) => (
             <select id={id} value={profile} onChange={(e) => setProfile(e.target.value)}>
@@ -287,6 +328,9 @@ function SetupForm({ status, list, editing, onDone, onCancel, dirtyRef, held }: 
           </label>
           {editing && !useCurrent && <p className="hint-text">{t('opticalsetups.the_stored_ones_are_kept')}{' '}{baseName(curFlat) ?? t('opticalsetups.no_flat')}{' '}{t('opticalsetups.and')}{' '}{baseName(curDark) ?? t('opticalsetups.no_dark')}.</p>}
         </div>
+        </div>
+        {withDrawing && <DrawingPreview value={choice} onChange={setDrawing} own={own} guess={guess} aperture={apx} focal={fx} devices={devices} effective={effective} facts={facts} />}
+        </div>
       </div>
       <div className="modal-foot">
         <ErrorLine error={err} />
@@ -305,7 +349,7 @@ function SetupForm({ status, list, editing, onDone, onCancel, dirtyRef, held }: 
 }
 
 /** Manage: the list of saved setups with Edit, Duplicate and Delete, and the one form for New and Edit. */
-export function OpticalSetupsModal({ status, onClose }: { status: Status | null; onClose: () => void }) {
+export function OpticalSetupsModal({ status, onClose, drawing = false }: { status: Status | null; onClose: () => void; /** deep sky: the form draws the telescope */ drawing?: boolean }) {
   const info = status?.optics?.setup
   const active = info?.active ?? null
   const modified = !!info?.modified
@@ -324,6 +368,7 @@ export function OpticalSetupsModal({ status, onClose }: { status: Status | null;
     let n = `${s.name} copy`.slice(0, 40)
     for (let i = 2; list.some((x) => x.name === n); i++) n = t('opticalsetups.name_copy_number', { name: s.name.slice(0, 34), number: i })
     await api('PUT', url(n), { ...s, name: n, activate: false })
+    if (s.drawing) await api('PUT', `${url(n)}/drawing`, s.drawing)
     await reload()
     setNote(t('opticalsetups.duplicated_as_number', { number: n }))
     setFocusId(`setup-edit-${n}`)
@@ -337,10 +382,10 @@ export function OpticalSetupsModal({ status, onClose }: { status: Status | null;
   const editing = view?.editing ? list.find((s) => s.name === view.editing) ?? null : null
 
   return (
-    <Modal title={t('opticalsetups.optical_setups')} onClose={onClose} canEscape={() => { if (dirty.current) { setHeld(true); return false } return true }}>
+    <Modal title={t('opticalsetups.optical_setups')} className={drawing && view ? 'optics-drawing' : ''} onClose={onClose} canEscape={() => { if (dirty.current) { setHeld(true); return false } return true }}>
       {view && (view.editing == null || editing) ? (
         <SetupForm
-          key={view.editing ?? '*new'} dirtyRef={dirty} held={held} status={status} list={list} editing={editing}
+          key={view.editing ?? '*new'} withDrawing={drawing} dirtyRef={dirty} held={held} status={status} list={list} editing={editing}
           onCancel={() => { setView(null); setFocusId(view.editing ? `setup-edit-${view.editing}` : 'setup-new') }}
           onDone={async (m) => { await reload(); setView(null); setNote(m); setFocusId('setup-new') }}
         />

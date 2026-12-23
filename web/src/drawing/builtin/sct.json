@@ -1,0 +1,60 @@
+{
+  "schema": "skyctl.drawing/1",
+  "name": "Schmidt-Cassegrain",
+  "type": "sct",
+  "optical_tube": [
+    {
+      "part": "corrector_cell",
+      "length_mm": 16,
+      "diameter_mm": 320
+    },
+    {
+      "part": "tube",
+      "length_mm": 544,
+      "diameter_mm": 312
+    },
+    {
+      "part": "rear_cell",
+      "length_mm": 44,
+      "diameter_mm": 312,
+      "diameter_back_mm": 256
+    },
+    {
+      "part": "visual_back",
+      "length_mm": 36,
+      "diameter_mm": 96
+    },
+    {
+      "part": "focuser_body",
+      "length_mm": 56,
+      "diameter_mm": 84
+    }
+  ],
+  "focus_motor": {
+    "at_mm": 668,
+    "side": "below",
+    "drive": "knob"
+  },
+  "mounting": {
+    "rings_at_mm": [],
+    "handle": false,
+    "dovetail": {
+      "from_mm": 110,
+      "to_mm": 500,
+      "kind": "losmandy"
+    }
+  },
+  "guiding": {
+    "kind": "guide_scope",
+    "guide_scope": {
+      "aperture_mm": 32,
+      "length_mm": 170,
+      "on": "shoe"
+    }
+  },
+  "train": [
+    "rotator",
+    "filter_wheel",
+    "camera"
+  ]
+}

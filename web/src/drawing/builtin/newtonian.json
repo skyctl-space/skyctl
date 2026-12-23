@@ -1,0 +1,68 @@
+{
+  "schema": "skyctl.drawing/1",
+  "name": "Newtonian",
+  "type": "newtonian",
+  "optical_tube": [
+    {
+      "part": "tube",
+      "length_mm": 760,
+      "diameter_mm": 232
+    },
+    {
+      "part": "rear_cell",
+      "length_mm": 22,
+      "diameter_mm": 224
+    }
+  ],
+  "side_focuser": {
+    "at_mm": 124,
+    "parts": [
+      {
+        "part": "focuser_body",
+        "length_mm": 36,
+        "diameter_mm": 70
+      },
+      {
+        "part": "drawtube",
+        "length_mm": 26,
+        "diameter_mm": 56
+      },
+      {
+        "part": "coma_corrector",
+        "length_mm": 44,
+        "diameter_mm": 64
+      }
+    ]
+  },
+  "focus_motor": {
+    "at_mm": 18,
+    "side": "below",
+    "drive": "knob"
+  },
+  "mounting": {
+    "rings_at_mm": [
+      250,
+      520
+    ],
+    "ring_width_mm": 24,
+    "handle": true,
+    "dovetail": {
+      "from_mm": 220,
+      "to_mm": 560,
+      "kind": "losmandy"
+    }
+  },
+  "guiding": {
+    "kind": "guide_scope",
+    "guide_scope": {
+      "aperture_mm": 50,
+      "length_mm": 190,
+      "on": "handle"
+    }
+  },
+  "train": [
+    "rotator",
+    "filter_wheel",
+    "camera"
+  ]
+}

@@ -87,6 +87,7 @@ mod sessionlog;
 mod announce;
 mod hostname;
 mod listen;
+mod drawing;
 mod setups;
 mod mountlimits;
 mod sitehandshake;

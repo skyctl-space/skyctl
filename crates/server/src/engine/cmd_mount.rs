@@ -312,7 +312,7 @@ impl Engine {
             | SetFocus { .. } | RefreshCatalog { .. } | ExportCatalog { .. } | GetTags { .. } | SetTag { .. } | SetGuideParams { .. } | SetFlatApplied { .. }
             | CaptureSingle { .. } | CaptureLanes { .. } | CaptureBursts { .. } | SetBuffer { .. } | SetAfterBurst { .. } | SetDirectIo { .. } | AckNotices { .. }
             | SetStartup { .. } | CaptureFlats { .. } | CapturePause | CaptureResume | SetOptics { .. } | ListSetups | OpticsSampling { .. } | SaveSetup { .. }
-            | DeleteSetup { .. } | ApplySetup { .. } => false,
+            | DeleteSetup { .. } | SaveDrawing { .. } | ResetDrawing { .. } | ApplySetup { .. } => false,
             #[cfg(test)]
             TestStarCalibration(_) | TestFlipSearch { .. } | TestFlipLevel { .. } | TestFlipHoldUntilSighted | TestFlipFraming { .. } | TestSliver { .. } | TestMotion { .. } | TestIntent => false,
         }

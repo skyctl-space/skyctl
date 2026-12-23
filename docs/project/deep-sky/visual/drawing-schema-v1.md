@@ -33,7 +33,7 @@ The answer is **data, not markup**. It is declarative JSON that names parts from
 | `guiding` | `kind`: `guide_scope`, `oag`, `none`; `guide_scope` {`aperture_mm` 20 to 120, `length_mm` 80 to 600, `on`; `/2`: `colour`, `accent`, `ring_colour`} | With `oag`, `train` must contain `oag`. The guide camera is drawn sticking out of the OAG's prism housing, and no guide tube is drawn. |
 | `train` | ordered list from `rotator`, `oag`, `filter_wheel`, `camera` (at most 6, camera last) | The **sizes and looks come from the connected devices** (our device catalogue: a ZWO camera, wheel, rotator and AM5 are red anodised), never from the answer. An OAG usually goes before the filter wheel, so the guide star is unfiltered. |
 
-Anything else is refused. An unknown top-level key is ignored, with a note. An unknown part or enum value, a number out of range, a non-number, a missing tube or a wrong schema is an error. Numbers must be finite. Nesting is at most 4 levels. **The whole answer is at most 8 KB.** The app takes the first `{ ... }` in the pasted text, so the assistant's chatter around the code block does no harm.
+Anything else is refused. An unknown top-level key is ignored, with a note. An unknown part or enum value, a number out of range, a non-number, a missing tube or a wrong schema is an error. Numbers must be finite. Nesting is at most 4 levels below the drawing's own object. **The whole answer is at most 8 KB.** The app takes the first `{ ... }` in the pasted text, so the assistant's chatter around the code block does no harm.
 
 ## Errors in plain words (real output of the mockup's validator on `BROKEN_TEXT` in `spec_draw.py`)
 

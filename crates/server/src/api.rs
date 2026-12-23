@@ -356,6 +356,7 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/power", put(power_put))
         .route("/api/optics/setups/:name", put(setup_put).delete(setup_delete))
         .route("/api/optics/setups/:name/apply", post(setup_apply))
+        .route("/api/optics/setups/:name/drawing", put(drawing_put).delete(drawing_delete))
         .route("/api/startup", put(startup_put))
         .route("/api/ui", get(ui_get).put(ui_put))
         .route("/api/preview", get(preview_get).put(preview_put))
@@ -1751,6 +1752,21 @@ async fn setup_put(s: State<AppState>, axum::extract::Path(name): axum::extract:
     run_setup(s, Command::SaveSetup { name, body }).await
 }
 async fn setup_delete(s: State<AppState>, axum::extract::Path(name): axum::extract::Path<String>) -> Res { run_setup(s, Command::DeleteSetup { name }).await }
+/// Keeps the person's own telescope drawing (ADR 0091). The body is the pasted text; the server is the authority on what it may hold.
+async fn drawing_put(st: State<AppState>, axum::extract::Path(name): axum::extract::Path<String>, body: axum::body::Bytes) -> Response {
+    let Ok(text) = String::from_utf8(body.to_vec()) else {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "error": "the drawing is not text" }))).into_response();
+    };
+    match st.engine.call(Command::SaveDrawing { name, text }).await {
+        Ok(v) if v["refused"] == true => {
+            let error = v["problems"][0]["text"].as_str().unwrap_or("the drawing was refused");
+            (StatusCode::BAD_REQUEST, Json(json!({ "error": error, "problems": v["problems"], "ignored": v["ignored"] }))).into_response()
+        }
+        Ok(v) => Json(v).into_response(),
+        Err(e) => (if e.starts_with(crate::setups::NOT_FOUND) { StatusCode::NOT_FOUND } else { StatusCode::BAD_REQUEST }, Json(json!({ "error": e }))).into_response(),
+    }
+}
+async fn drawing_delete(s: State<AppState>, axum::extract::Path(name): axum::extract::Path<String>) -> Response { run_setup(s, Command::ResetDrawing { name }).await.into_response() }
 /// Makes a setup the current optics and profile and re-selects its flat and dark. Moves nothing, starts nothing.
 async fn setup_apply(s: State<AppState>, axum::extract::Path(name): axum::extract::Path<String>) -> Res { run_setup(s, Command::ApplySetup { name }).await }
 

@@ -320,6 +320,27 @@ impl Engine {
         self.event("optics_setup_deleted", json!({ "name": gone.name }));
         Ok(json!({ "deleted": gone.name, "active": self.cam.setups.active }))
     }
+    /// Keeps a setup's own drawing. A refused one answers `Ok` with `refused` and the problems (the API makes it a 400), nothing is stored.
+    pub(super) fn cmd_save_drawing(&mut self, name: String, text: String) -> Reply {
+        let mut next = self.cam.setups.clone();
+        let (drawing, ignored) = match next.set_drawing(&name, &text) {
+            Ok(v) => v,
+            Err(crate::setups::DrawingError::Setup(e)) => return Err(e),
+            Err(crate::setups::DrawingError::Refused(r)) => return Ok(json!({ "refused": true, "problems": r.problems, "ignored": r.ignored })),
+        };
+        next.persist(self.storage.config_file())?;
+        self.cam.setups = next;
+        self.event("optics_drawing_saved", json!({ "name": name.trim() }));
+        Ok(json!({ "name": name.trim(), "drawing": drawing, "ignored": ignored }))
+    }
+    pub(super) fn cmd_reset_drawing(&mut self, name: String) -> Reply {
+        let mut next = self.cam.setups.clone();
+        next.reset_drawing(&name)?;
+        next.persist(self.storage.config_file())?;
+        self.cam.setups = next;
+        self.event("optics_drawing_reset", json!({ "name": name.trim() }));
+        Ok(json!({ "name": name.trim(), "drawing": null }))
+    }
     pub(super) fn cmd_set_profile(&mut self, id: String) -> Reply {
         let Some(p) = Profile::from_id(&id) else { return Err(format!("unknown profile {id} (use {})", crate::status::PROFILES.join(", "))) };
         if p != self.profile && !(p.is_sun() && self.profile.is_sun()) {

@@ -683,6 +683,8 @@ impl Engine {
             Command::OpticsSampling { seeing } => self.cmd_optics_sampling(seeing),
             Command::SaveSetup { name, body } => self.cmd_save_setup(name, body),
             Command::DeleteSetup { name } => self.cmd_delete_setup(name),
+            Command::SaveDrawing { name, text } => self.cmd_save_drawing(name, text),
+            Command::ResetDrawing { name } => self.cmd_reset_drawing(name),
             Command::ApplySetup { name } => self.apply_setup(&name),
             Command::CapturePause => self.cmd_capture_pause(),
             Command::CaptureResume => self.cmd_capture_resume(),

@@ -1,0 +1,65 @@
+/* The telescope drawing (ADR 0091). The line drawing takes its strokes from the theme's tokens; the picture takes its colours from the
+   palette NAMES of the schema, defined here once. In the red theme every name is a shade of pure red (green = blue = 0). */
+:root {
+  --dwg-line: var(--faint); --dwg-fill: var(--surface); --dwg-detail: var(--line);
+  --pal-black: #1b1b1e; --pal-white: #d8d5cf; --pal-grey: #6e7075; --pal-silver: #a7abb1; --pal-red: #c8381f;
+  --pal-orange: #de6a2c; --pal-gold: #b8923e; --pal-blue: #2d5591; --pal-green: #2f7a4f; --pal-carbon: #232325;
+  --dwg-light: #ffffff; --dwg-dark: #000000; --dwg-edge: rgba(0, 0, 0, .55); --dwg-etch: rgba(255, 255, 255, .16);
+}
+:root[data-theme='day'] { --dwg-detail: var(--control-line); }
+:root[data-theme='red'] {
+  --dwg-line: #c00000; --dwg-fill: #0e0000; --dwg-detail: #5c0000;
+  --pal-black: #0a0000; --pal-white: #5a0000; --pal-grey: #2e0000; --pal-silver: #460000; --pal-red: #8a0000;
+  --pal-orange: #780000; --pal-gold: #640000; --pal-blue: #220000; --pal-green: #1a0000; --pal-carbon: #120000;
+  --dwg-light: #ff0000; --dwg-dark: #000000; --dwg-edge: rgba(255, 0, 0, .7); --dwg-etch: rgba(255, 0, 0, .35);
+}
+.dwg { display: block; width: 100%; height: 100%; fill: none; }
+.dwg * { vector-effect: non-scaling-stroke; }
+.dwg-l { fill: var(--dwg-fill); stroke: var(--dwg-line); stroke-width: 1.15; }
+.dwg-d { fill: none; stroke: var(--dwg-detail); stroke-width: 1; }
+.dwg-leg { fill: none; stroke: var(--dwg-line); stroke-width: 1.15; }
+.dwg-ghost { fill: none; stroke: var(--faint); stroke-width: 1; stroke-dasharray: 4 3; }
+.dwg-axis { fill: none; stroke: var(--dwg-detail); stroke-width: .8; stroke-dasharray: 10 4 2 4; }
+.dwg-fill { stroke: none; }
+.dwg-edged, .dwg-edge { stroke: var(--dwg-edge); stroke-width: 1; }
+.dwg-edge { fill: none; }
+.dwg-c-black { fill: var(--pal-black); }
+.dwg-c-white { fill: var(--pal-white); }
+.dwg-c-grey { fill: var(--pal-grey); }
+.dwg-c-silver { fill: var(--pal-silver); }
+.dwg-c-red { fill: var(--pal-red); }
+.dwg-c-orange { fill: var(--pal-orange); }
+.dwg-c-gold { fill: var(--pal-gold); }
+.dwg-c-blue { fill: var(--pal-blue); }
+.dwg-c-green { fill: var(--pal-green); }
+.dwg-c-carbon { fill: var(--pal-carbon); }
+.dwg-knurl { stroke: var(--dwg-dark); stroke-width: .8; stroke-opacity: .45; }
+.dwg-groove { stroke: var(--dwg-etch); stroke-width: .7; }
+.dwg-mark { stroke: var(--dwg-light); stroke-width: .8; stroke-opacity: .5; }
+.dwg-fin { stroke: var(--pal-grey); stroke-width: 1; }
+.dwg-dot { fill: var(--dwg-light); fill-opacity: .6; }
+.dwg-gloss { fill: var(--dwg-light); fill-opacity: .14; }
+.dwg-light { stop-color: var(--dwg-light); }
+.dwg-dark { stop-color: var(--dwg-dark); }
+.dwg .dwg-sel { stroke: var(--accent); stroke-width: 1.8; }
+
+/* the optical setup form (deep sky) */
+.setup-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.dwg-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(6.4rem, 1fr)); gap: 8px; }
+button.dwg-tile { display: flex; flex-direction: column; align-items: center; gap: 2px; height: auto; padding: 6px 4px 5px; min-width: 0; }
+.dwg-tile > span { display: block; width: 100%; height: 60px; }
+.dwg-tile b { font-size: .8rem; }
+.dwg-tile small { font-size: .75rem; color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.modal-panel button.dwg-tile[aria-pressed='true'] { border: 2px solid var(--accent); background: var(--raised); color: var(--fg); }
+.dwg-size summary { cursor: pointer; min-height: 44px; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; font-weight: 650; }
+.dwg-preview-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; min-height: 32px; margin-bottom: .4rem; }
+.dwg-plot { height: 250px; padding: 8px; border: 1px solid var(--line-soft); border-radius: var(--radius); background: var(--bg); }
+.dwg-numbers { margin: .5rem 0 .25rem; }
+.dwg-numbers b { font-size: 1.5rem; }
+.dwg-numbers span { color: var(--muted); }
+@media (min-width: 900px) {
+  .modal-panel.optics-drawing { width: min(66rem, 94vw); height: min(46rem, 92vh); }
+  .setup-cols { grid-template-columns: minmax(0, 1fr) 26rem; align-items: start; }
+  .setup-cols .grid2 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .dwg-preview { position: sticky; top: 0; }
+}
