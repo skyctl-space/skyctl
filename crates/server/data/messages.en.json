@@ -1177,5 +1177,6 @@
   "notice.flip_autofocus_kept_timeout": "Focus after the flip: no sharpness came in time (cloud, or the target out of view), so the focuser went back to {start}.",
   "notice.flip_autofocus_stopped": "Focus after the flip stopped before it finished; the focuser is at {position}. The recording goes on.",
   "notice.flip_autofocus_not_started": "Focus after the flip could not start; the recording goes on without it.",
-  "error.flip_autofocus_span": "the sweep must be 20 to 5000 steps either side"
+  "error.flip_autofocus_span": "the sweep must be 20 to 5000 steps either side",
+  "story.autofocus_end.kept": "Autofocus kept the starting position: {message}"
 }

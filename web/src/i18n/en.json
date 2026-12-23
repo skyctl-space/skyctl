@@ -7005,5 +7005,6 @@
   "meridianflip.focus_after_flip_needs_focuser": "Needs a focuser: connect one in the Focus tab.",
   "meridianflip.focus_after_flip_running": "Focusing now: the recording goes on when it ends.",
   "focuserpanel.autofocus_kept": "Autofocus kept the starting position",
-  "focuserpanel.after_the_flip": "(after the flip)"
+  "focuserpanel.after_the_flip": "(after the flip)",
+  "srv.story.autofocus_end.kept": "Autofocus kept the starting position: {message}"
 }

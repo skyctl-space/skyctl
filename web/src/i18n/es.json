@@ -7085,5 +7085,6 @@
   "meridianflip.focus_after_flip_needs_focuser": "Necesita un enfocador: conéctalo en la pestaña Enfoque.",
   "meridianflip.focus_after_flip_running": "Enfocando: la grabación sigue cuando termine.",
   "focuserpanel.autofocus_kept": "El autoenfoque se quedó en la posición de partida",
-  "focuserpanel.after_the_flip": "(tras el giro)"
+  "focuserpanel.after_the_flip": "(tras el giro)",
+  "srv.story.autofocus_end.kept": "El autoenfoque se quedó en la posición de partida: {message}"
 }

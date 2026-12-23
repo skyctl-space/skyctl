@@ -336,49 +336,61 @@ impl Rig {
     }
 }
 
-/// Focus after a flip: with a focuser connected, a flip that framed the Sun again ends with a short autofocus round the focuser's position (the
-/// simulated telescope is sharpest at 4300; the focuser starts at 4200). It measures where it starts, sweeps, checks the chosen position and keeps
-/// it only when it is no worse, then switches focus assist off again. The simulated focuser's blur is shared by every simulated camera of the test
-/// process, so another test moving its own simulated focuser at the same moment can spoil the sweep: then the run must have gone back to 4200 and
-/// said why (`kept`), which is the behaviour asked for when in doubt.
+/// Focus after a flip, the owner's case: the automatic flip pauses a running recording, turns the mount over, frames the Sun again, THEN the
+/// autofocus runs round the focuser's position (the simulated telescope is sharpest at 4300; the focuser starts at 4200): a baseline where it
+/// starts, the sweep, the check, and only after it ends does the recording go on, with the focuser near 4300. Focus assist is switched off
+/// again. (The simulated focuser blurs only its own engine's simulated sky, so tests running side by side do not disturb the sweep.)
 #[tokio::test]
-async fn a_flip_with_a_focuser_focuses_after_the_sun_is_back_in_its_framing() {
+async fn the_automatic_flip_focuses_after_the_sun_is_framed_and_before_the_recording_goes_on() {
     let r = start().await;
     r.up().await;
-    let since = r.h.journal.head();
-    r.h.call(Command::OpenFocuser { driver: "simulator".into(), id: "sim_eaf".into() }).await.unwrap();
-    r.h.call(Command::FocuserMove { to: Some(4200), by: None }).await.unwrap();
+    let h = &r.h;
+    // the mount three minutes short of its own meridian (the site of `up`: the Sun crossed ten minutes ago, the flip goes by the mount)
+    let (sra, sdec) = skyctl_tracking::solar::sun_equatorial(now());
+    let lon = ((sra + 10.0 / 60.0 - skyctl_tracking::solar::local_sidereal_hours(now(), 0.0)) * 15.0 + 180.0).rem_euclid(360.0) - 180.0;
+    let lst = || skyctl_tracking::solar::local_sidereal_hours(now(), lon);
+    skyctl_mount::simulator::set_sim_pointing(&r.sky, (lst() + 3.0 / 60.0).rem_euclid(24.0), sdec);
+    r.until(15.0, "the mount is short of its meridian", |s| s.mount.as_ref().and_then(|m| m.pointing.as_ref()).is_some_and(|p| p.minutes_to_meridian.is_some_and(|m| m > 1.0 && m < 5.0))).await;
+    h.call(Command::OpenFocuser { driver: "simulator".into(), id: "sim_eaf".into() }).await.unwrap();
+    h.call(Command::FocuserMove { to: Some(4200), by: None }).await.unwrap();
     r.until(20.0, "the focuser is at 4200", |s| s.focuser.as_ref().is_some_and(|f| f.position == 4200 && !f.moving)).await;
-    assert!(r.h.status.borrow().flip_autofocus.enabled && r.h.status.borrow().flip_autofocus.focuser, "on by default with a focuser");
-    r.h.call(Command::StartFlip { record_only: false, restore: false }).await.unwrap();
-    r.until(15.0, "the flip slews", |s| s.flip.as_ref().is_some_and(|f| f.phase == "slewing")).await;
+    assert!(h.status.borrow().flip_autofocus.enabled && h.status.borrow().flip_autofocus.focuser, "on by default with a focuser");
+    h.call(Command::SetAutoFlip { enabled: true, record_min: 5.0, flip_min: 1.0 }).await.unwrap();
+    r.until(20.0, "the position is recorded", |s| s.auto_flip.stage == "recorded").await;
+    let since = h.journal.head();
+    h.call(Command::CaptureBursts { name: Some("flipaf".into()), frames: Some(3), seconds: None, interval_s: Some(4.0), bursts: Some(500), format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, filter: None }).await.unwrap();
+    r.until(20.0, "the recording runs", |s| s.capture.state != "idle").await;
+    // past the meridian: the flip starts; the turned-over picture shows the Sun mirrored
+    skyctl_mount::simulator::set_sim_pointing(&r.sky, (lst() - 3.0 / 60.0).rem_euclid(24.0), sdec);
+    r.until(60.0, "the flip slews", |s| s.flip.as_ref().is_some_and(|f| f.phase == "slewing")).await;
     r.sky.nudge(Vec2::new(-400.0, -200.0));
     r.until(150.0, "the focus after the flip starts", |s| s.flip_autofocus.running).await;
     {
-        let s = r.h.status.borrow();
+        let s = h.status.borrow();
         let af = s.focuser.as_ref().and_then(|f| f.autofocus.clone()).expect("the sweep shows in the focuser's status");
         assert!(af.after_flip && af.state == "running" && af.start == 4200, "{} {}", af.state, af.message);
         assert!(s.flip.is_none(), "the flip itself has ended: the focus comes after it");
+        assert_eq!(s.capture.state, "idle", "the recording waits for the focus");
         assert!(s.last_flip.as_ref().and_then(|l| l["result"].as_str()).is_some_and(|t| t.starts_with("done")), "{:?}", s.last_flip);
-        assert!(s.auto_flip.stage == "off" || s.auto_flip.message.contains("Focusing"), "{}", s.auto_flip.message);
+        assert!(s.auto_flip.message.contains("Focusing before the recording goes on"), "{}", s.auto_flip.message);
     }
-    r.until(300.0, "the focus after the flip ends", |s| !s.flip_autofocus.running && s.last_flip.as_ref().is_some_and(|l| l.get("autofocus").is_some())).await;
-    let (l, pos, focus_on) = { let s = r.h.status.borrow(); (s.last_flip.clone().unwrap(), s.focuser.as_ref().map(|f| f.position), s.focus.enabled) };
+    r.until(300.0, "the recording goes on after the focus", |s| !s.flip_autofocus.running && s.capture.state != "idle").await;
+    let (l, pos, focus_on) = { let s = h.status.borrow(); (s.last_flip.clone().unwrap(), s.focuser.as_ref().map(|f| f.position), s.focus.enabled) };
     let af = &l["autofocus"];
-    match af["state"].as_str().unwrap() {
-        "done" => assert!((af["to"].as_i64().unwrap() - 4300).abs() <= 60, "went to the sharpest place: {af}"),
-        "kept" => assert_eq!(pos, Some(4200), "in doubt it went back to where it started: {af}"),
-        other => panic!("the focus after the flip ended {other}: {af}"),
-    }
+    assert_eq!(af["state"], "done", "{af}");
+    assert!((af["to"].as_i64().unwrap() - 4300).abs() <= 60 && pos.is_some_and(|p| (p as i64 - 4300).abs() <= 60), "went to the sharpest place: {af} {pos:?}");
     assert!(!focus_on, "focus assist was off before the flip and is off again");
-    // the order: the flip ended, then the baseline, the sweep, the check, the end; never one measurement acted on
-    let names = ["flip_done", "flip_autofocus_start", "autofocus_baseline", "autofocus_verify", "autofocus_end", "flip_autofocus_end"];
-    let ev: Vec<String> = r.h.journal.since(since, 4000).events.into_iter().filter_map(|e| e["event"].as_str().filter(|n| names.contains(n)).map(String::from)).collect();
+    // the order: paused, flip done, the baseline, the sweep, the check, the end, then the recording; never one measurement acted on
+    let names = ["capture_paused", "flip_done", "flip_autofocus_start", "autofocus_baseline", "autofocus_verify", "autofocus_end", "flip_autofocus_end", "capture_resumed"];
+    let ev: Vec<String> = h.journal.since(since, 4000).events.into_iter().filter_map(|e| e["event"].as_str().filter(|n| names.contains(n)).map(String::from)).collect();
     let at = |n: &str| ev.iter().position(|e| e == n).unwrap_or_else(|| panic!("no {n} in {ev:?}"));
-    assert!(at("flip_done") < at("flip_autofocus_start") && at("flip_autofocus_start") < at("autofocus_baseline") && at("autofocus_baseline") < at("autofocus_end") && at("autofocus_end") < at("flip_autofocus_end"), "{ev:?}");
-    if af["state"] == "done" { assert!(at("autofocus_verify") < at("autofocus_end"), "{ev:?}"); }
-    assert!(r.h.status.borrow().notices.iter().any(|n| n.text.starts_with("Focus after the flip")), "a status-bar message says what it did");
-    r.h.call(Command::CloseFocuser).await.unwrap();
+    for w in ["capture_paused", "flip_done", "flip_autofocus_start", "autofocus_baseline", "autofocus_end", "flip_autofocus_end", "capture_resumed"].windows(2) {
+        assert!(at(w[0]) < at(w[1]), "{} before {}: {ev:?}", w[0], w[1]);
+    }
+    assert!(at("autofocus_verify") < at("autofocus_end"), "{ev:?}");
+    assert!(h.status.borrow().notices.iter().any(|n| n.text.starts_with("Focus after the flip")), "a status-bar message says what it did");
+    h.call(Command::CaptureStop).await.unwrap();
+    h.call(Command::CloseFocuser).await.unwrap();
 }
 
 /// Without a focuser, or with the option off, the flip ends as before: no autofocus, nothing moves but the mount.

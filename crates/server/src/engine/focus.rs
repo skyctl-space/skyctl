@@ -154,6 +154,8 @@ impl Engine {
         let settings = dev.settings().map_err(s)?;
         let state = dev.state().map_err(s)?;
         log::info!("focuser {driver}/{id} open: {} at {}", dev.name(), state.position);
+        // the simulated focuser blurs the simulated picture of this engine's sky (never another engine's)
+        if driver == "simulator" { self.cam.sky.set_focus(Some(state.position)); }
         self.event("focuser_open", json!({ "driver": driver, "id": id, "name": dev.name(), "position": state.position }));
         self.focus.focuser = Some(OpenFocuser { driver: driver.into(), id: id.into(), dev, target: None, settings, state });
         self.refresh_focuser_status();
@@ -161,6 +163,7 @@ impl Engine {
     }
 
     pub(super) fn close_focuser(&mut self) {
+        if self.focus.focuser.as_ref().is_some_and(|f| f.driver == "simulator") { self.cam.sky.set_focus(None); }
         self.focus.focuser = None;
         self.out.status.focuser = None;
     }
@@ -451,6 +454,7 @@ impl Engine {
                 if f.target.is_some() && !st.moving {
                     f.target = None; // it is there
                 }
+                if f.driver == "simulator" { self.cam.sky.set_focus(Some(st.position)); }
                 f.state = st;
                 if changed {
                     self.refresh_focuser_status();

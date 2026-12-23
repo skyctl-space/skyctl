@@ -7085,5 +7085,6 @@
   "meridianflip.focus_after_flip_needs_focuser": "Il faut un focuser : connectez-le dans l’onglet Focus.",
   "meridianflip.focus_after_flip_running": "Mise au point en cours : l’enregistrement reprend quand elle se termine.",
   "focuserpanel.autofocus_kept": "La mise au point automatique a gardé la position de départ",
-  "focuserpanel.after_the_flip": "(après le retournement)"
+  "focuserpanel.after_the_flip": "(après le retournement)",
+  "srv.story.autofocus_end.kept": "La mise au point automatique a gardé la position de départ : {message}"
 }

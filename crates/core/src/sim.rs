@@ -19,22 +19,11 @@ pub fn axis_dirs() -> (Vec2, Vec2) {
     (Vec2::new(a.cos(), a.sin()), Vec2::new(-a.sin(), a.cos()))
 }
 
-/// Where the simulated focuser is (steps), or -1 when none is open: the simulated camera blurs its picture by the distance from [`SIM_BEST_FOCUS`].
-static SIM_FOCUS: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(-1);
 /// The position at which the simulated telescope is in focus.
 pub const SIM_BEST_FOCUS: i64 = 4300;
 /// Blur in pixels per step away from the best focus.
 const SIM_BLUR_PER_STEP: f64 = 1.0 / 40.0;
 
-pub fn set_sim_focus(position: Option<u32>) {
-    SIM_FOCUS.store(position.map_or(-1, |p| p as i64), std::sync::atomic::Ordering::Relaxed);
-}
-
-/// The blur (pixels) the simulated focuser's position adds; 0 with no simulated focuser open.
-pub fn sim_focus_blur() -> f64 {
-    let p = SIM_FOCUS.load(std::sync::atomic::Ordering::Relaxed);
-    if p < 0 { 0.0 } else { ((p - SIM_BEST_FOCUS).abs() as f64 * SIM_BLUR_PER_STEP).min(30.0) }
-}
 
 #[derive(Debug)]
 struct State {
@@ -47,6 +36,9 @@ struct State {
     clock_offset_s: f64,
     /// Tests only: the sign each guide axis moves the picture with against `axis_dirs` (a meridian flip turns the picture: see `set_guide_turn`).
     turn: [f64; 2],
+    /// Where the simulated focuser of this sky is (steps), when one is open: the simulated camera blurs its picture by the distance from
+    /// [`SIM_BEST_FOCUS`]. Kept per sky (the engine that owns the focuser writes it), so tests that run side by side do not blur each other's picture.
+    focus: Option<u32>,
 }
 
 #[derive(Clone, Debug)]
@@ -62,6 +54,14 @@ impl SimSky {
     /// How far this sky's clock is from the system clock (0 outside tests).
     pub fn clock_offset_s(&self) -> f64 { self.0.lock().unwrap().clock_offset_s }
 
+    /// Where the simulated focuser looking at this sky is (None: no simulated focuser open). Written by the engine that owns it.
+    pub fn set_focus(&self, position: Option<u32>) { self.0.lock().unwrap().focus = position; }
+
+    /// The blur (pixels) the simulated focuser's position adds to this sky's picture; 0 with no simulated focuser open.
+    pub fn focus_blur(&self) -> f64 {
+        self.0.lock().unwrap().focus.map_or(0.0, |p| ((p as i64 - SIM_BEST_FOCUS).abs() as f64 * SIM_BLUR_PER_STEP).min(30.0))
+    }
+
     pub fn new() -> SimSky {
         static NEXT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         SimSky(Arc::new(Mutex::new(State {
@@ -71,6 +71,7 @@ impl SimSky {
             axis_rate: [0.0; 2],
             clock_offset_s: 0.0,
             turn: [1.0, 1.0],
+            focus: None,
         })), NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
     }
 
