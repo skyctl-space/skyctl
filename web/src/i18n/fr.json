@@ -1777,7 +1777,6 @@
   "messages.camera_or_filter_wheel": "caméra ou roue à filtres",
   "messages.camera_sends_no_picture_not": "La caméra n'envoie aucune image : non reconnectée",
   "messages.change": "Modifier",
-<<<<<<< HEAD
   "messages.plan_lane_detail": "Leurs stacks seraient faits sans. Mettez le bouchon et prenez les darks manquants avant de démarrer, ou démarrez quand même.",
   "messages.plan_lanes_no_dark": "Pas encore de dark pour {lanes}",
   "messages.plan_lane_no_dark": "Voie {lane} : pas encore de dark",
@@ -1828,11 +1827,6 @@
   "messages.lane_without_dark": "Voie {lane} : empilée sans dark",
   "messages.lane_without_flat": "Voie {lane} : empilée sans flat",
   "messages.lane_without_both": "Voie {lane} : empilée sans dark ni flat",
-=======
-  "messages.lane_without_dark": "Voie {lane} : empilée sans dark",
-  "messages.lane_without_flat": "Voie {lane} : empilée sans flat",
-  "messages.lane_without_both": "Voie {lane} : empilée sans dark ni flat",
->>>>>>> feat/darks-s1-one-warning
   "messages.lanes_without_dark": "Pas de dark pour les stacks de {lanes}",
   "messages.lanes_without_flat": "Pas de flat pour les stacks de {lanes}",
   "messages.lanes_without_both": "Pas de dark ni de flat pour les stacks de {lanes}",
