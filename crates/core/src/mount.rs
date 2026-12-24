@@ -148,6 +148,13 @@ pub trait Mount: Send {
     fn pulse_watch(&mut self, _now: std::time::Instant) -> Vec<MountNote> { Vec::new() }
     /// How many guide pulses did not end when told to since this driver started (shown in the mount status).
     fn pulses_stuck(&self) -> u32 { 0 }
+    /// The mount's motors have answered that they take no timed guide pulse: guiding is not offered on it (the pad and tracking still work).
+    fn guide_refused(&self) -> bool { false }
+    /// The tracking rate is chosen on the mount's own hand control and cannot be read or set from here (a Celestron in alt-az): `set_tracking_rate`
+    /// does nothing, so that switching tracking on still works.
+    fn tracking_rate_on_hand_control(&self) -> bool { false }
+    /// The mount's site and clock are not to be changed now (a Celestron that is aligned): `set_site_time` does nothing.
+    fn site_time_locked(&self) -> bool { false }
     /// Reads the site and the clock the mount holds (read-only: never changes the mount). `None`: this driver cannot read them.
     fn read_site_time(&mut self) -> Result<Option<MountSiteTime>> { Ok(None) }
     /// Tells the mount where and when it is (the official app does this on every connect).

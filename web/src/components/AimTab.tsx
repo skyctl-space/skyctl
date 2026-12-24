@@ -139,6 +139,7 @@ export function MountConnect() {
   const notes = driver === 'skywatcher' ? t('aimtab.sky_watcher_mounts_tried_on')
     : driver === 'onstep' ? t('aimtab.onstep_mounts_the_ml_astro')
     : driver === 'ioptron' ? t('aimtab.ioptron_mounts_cem70_series_and')
+    : driver === 'celestron' ? t('aimtab.celestron_mounts_through_the_hand')
     : null
   return (
     <Section title={t('aimtab.connect_the_mount')} error={err}>
@@ -275,10 +276,11 @@ function RatePicker({ status, parked, track }: { status: Status; parked: boolean
     <>
       <div className="seg" role="group" aria-label={t('aimtab.tracking_rate')}>
         {(['solar', 'lunar', 'sidereal'] as const).map((r) => (
-          <button key={r} type="button" className={!unknown && rate === r ? 'on' : ''} aria-pressed={!unknown && rate === r} disabled={parked} onClick={() => track({ rate: r })}>{RATE_NAME[r]}</button>
+          <button key={r} type="button" className={!unknown && rate === r ? 'on' : ''} aria-pressed={!unknown && rate === r} disabled={parked || !!m.rate_on_hand_control} aria-describedby={m.rate_on_hand_control ? 'why-rate' : undefined} onClick={() => track({ rate: r })}>{RATE_NAME[r]}</button>
         ))}
       </div>
-      {unknown && <p className="hint-text" role="note">{t('aimtab.the_rate_is_not_known_choose')}</p>}
+      {unknown && !m.rate_on_hand_control && <p className="hint-text" role="note">{t('aimtab.the_rate_is_not_known_choose')}</p>}
+      {m.rate_on_hand_control && <p className="hint-text" role="note" id="why-rate">{t('aimtab.rate_on_hand_control')}</p>}
       {m.rate_record_unix != null && <p className="hint-text" role="note">{t('aimtab.the_rate_name_rate_shown', { RATE_NAME: RATE_NAME[rate].toLowerCase() })}{' '}{formatTime(new Date(m.rate_record_unix * 1000), { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}{t('aimtab.this_mount_cannot_report_its')}</p>}
     </>
   )

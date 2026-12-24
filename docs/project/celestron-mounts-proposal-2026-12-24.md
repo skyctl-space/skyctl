@@ -26,6 +26,10 @@ Marks used below: **[P1]** Celestron's NexStar Communication Protocol, **[AUX10]
 
 ---
 
+**Stages 1 and 2 are built** (a fake hand control only). One 6SE was read with `tools/celestron-probe` on 2026-12-24 (nothing moved): hand control 5.36, model code 11 rather than 12, motor firmware 5.20, about 285 ms through the pass-through, and "guide pulse active" (0x27) answering 1 on both axes while idle. So the driver is **tracking only** unless started with `SKYCTL_CELESTRON_GUIDE=1`, never reads 0x27 (no `pulse_watch`, unlike section 3), and waits for a movement result before guiding is offered.
+
+---
+
 ## 1. Protocols
 
 ### 1.1 Hand-control serial protocol (the one to use first)

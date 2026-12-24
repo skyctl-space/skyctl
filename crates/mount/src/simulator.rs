@@ -166,6 +166,14 @@ pub fn set_sim_alt_az(sky: &SimSky) {
 
 const SIM_ALTAZ_BACKLASH_PX: f64 = 15.0;
 
+/// Test hook: the simulated mounts of these skies answer as one that takes no guide pulses and keeps its rate to its hand control.
+static TRACKING_ONLY: std::sync::Mutex<Vec<u64>> = std::sync::Mutex::new(Vec::new());
+
+/// See `TRACKING_ONLY`.
+pub fn set_sim_tracking_only(sky: &SimSky) {
+    TRACKING_ONLY.lock().unwrap_or_else(|e| e.into_inner()).push(sky.id());
+}
+
 pub struct SimMount {
     /// In alt-az mode: the altitude gears' play in pixels. None: equatorial.
     alt_az: Option<f64>,
@@ -301,6 +309,10 @@ impl Mount for SimMount {
     }
 
     fn can_sync(&self) -> bool { true }
+
+    fn guide_refused(&self) -> bool { TRACKING_ONLY.lock().unwrap_or_else(|e| e.into_inner()).contains(&self.sky.id()) }
+
+    fn tracking_rate_on_hand_control(&self) -> bool { self.guide_refused() }
 
     fn dec_guide_follows_pier(&self) -> bool { DEC_FOLLOWS_PIER.lock().unwrap_or_else(|e| e.into_inner()).contains(&self.sky.id()) }
 

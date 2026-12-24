@@ -1,7 +1,8 @@
 //! Mount drivers. Add a new mount by implementing `skyctl_core::Mount`
-//! and adding a case to [`connect`]. Drivers: `zwo` (AM3/AM5, serial or Bluetooth), `ioptron` (CEM70 series and relatives, serial), `onstep` (OnStep controllers such as the ML Astro SAL, serial), `skywatcher` (Sky-Watcher motor controllers, serial), `simulator`.
+//! and adding a case to [`connect`]. Drivers: `zwo` (AM3/AM5, serial or Bluetooth), `celestron` (through the hand control, serial), `ioptron` (CEM70 series and relatives, serial), `onstep` (OnStep controllers such as the ML Astro SAL, serial), `skywatcher` (Sky-Watcher motor controllers, serial), `simulator`.
 
 pub mod ble;
+pub mod celestron;
 pub mod ioptron;
 pub mod onstep;
 pub mod skywatcher;
@@ -12,11 +13,15 @@ pub mod zwo;
 use skyctl_core::{sim::SimSky, Error, Mount, Result};
 
 /// Names accepted by [`connect`].
-pub const DRIVERS: &[&str] = &["zwo", "ioptron", "onstep", "skywatcher", "simulator"];
+pub const DRIVERS: &[&str] = &["zwo", "celestron", "ioptron", "onstep", "skywatcher", "simulator"];
 
 /// Finds out which driver a serial port belongs to, by asking it a read-only question of each protocol in turn. Returns the driver name and
 /// the model, or `None` when nothing that this application drives answers (an unknown device, or a mount that is off).
 pub fn detect(device: &str) -> Option<(&'static str, String)> {
+    // first: to a Celestron hand control the other drivers' questions are commands, while their boards ignore its `K` (no leading `:`)
+    if let Some(m) = celestron::probe(device) {
+        return Some(("celestron", format!("Celestron {m}")));
+    }
     if let Some(m) = zwo::probe(device) {
         return Some(("zwo", format!("ZWO {m}")));
     }
@@ -56,6 +61,10 @@ pub fn connect_with(driver: &str, device: Option<&str>, sky: &SimSky, opts: &Con
                 return Ok(Box::new(zwo::Zwo::with_link(t, "Bluetooth", "ble", Some(alive))?));
             }
             Ok(Box::new(zwo::Zwo::open(dev)?))
+        }
+        "celestron" => {
+            let dev = device.ok_or_else(|| Error::Invalid("a Celestron mount needs a serial device path (the hand control's cable)".into()))?;
+            Ok(Box::new(celestron::Celestron::open(dev)?))
         }
         "ioptron" => {
             let dev = device.ok_or_else(|| Error::Invalid("an iOptron mount needs a serial device path (its USB port)".into()))?;

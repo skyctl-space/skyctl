@@ -20,6 +20,7 @@ export function whyNot(status: Status, g: G | null | undefined, forStart: boolea
   if (!cam) return t('deepsky.guiding.no_camera')
   if (g && (g.state === 'calibrating' || RUNNING.includes(g.state))) return g.state === 'calibrating' ? t('deepsky.guiding.why_calibrating') : t('deepsky.guiding.why_running')
   if (!status.mount) return t('deepsky.guiding.why_no_mount')
+  if (status.mount.no_guide_pulses) return t('tracktab.why_no_guide_pulses')
   if (status.mount.alt_az) return t('deepsky.guiding.why_alt_az')
   if (status.mount.park === 'parked' || status.mount.park === 'parking') return t('deepsky.guiding.why_parked')
   if (!status.mount.tracking) return t('deepsky.guiding.why_not_tracking')

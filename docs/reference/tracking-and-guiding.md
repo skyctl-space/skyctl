@@ -65,6 +65,8 @@ A mount that says it is in alt-az mode (`status.mount.alt_az`: a ZWO AM3/AM5 or 
 - **No meridian flip** (automatic or by hand), **no pointing offset** (it is kept per side of the pier), and the path of a Go to is not judged against the setup's limits (the target still is).
 - **No long exposures.** The field turns while they run, so star guiding, the Guiding Assistant and deep-sky runs are refused. Short planetary and solar videos are fine; the field turns by some 16 degrees an hour on the meridian at 45 degrees of altitude (latitude 40), which a time-lapse or a mosaic would show.
 
+A Celestron (`celestron` driver) reports alt-az from its hand control's tracking mode and takes guide pulses only if its motors do ([Hardware](hardware.md#celestron-mounts)).
+
 Tested on the simulator only (`SKYCTL_SIM_MOUNT_ALTAZ=1`, `scripts/sim/altaz-planet.sh`).
 
 ## Guiding

@@ -76,6 +76,12 @@ impl Engine {
         Some(skyctl_tracking::solar::alt_az(ra, dec, now, st.latitude, st.longitude).0)
     }
 
+    /// A mount whose motors answered that they take no guide pulse is used for tracking and the pad only.
+    pub(super) fn require_guide_pulses(&self) -> Result<(), String> {
+        if self.mnt.mount.guide_refused() { return Err(crate::msg::keyed("error.guide.no_pulses", &[])); }
+        Ok(())
+    }
+
     /// Long exposures (star guiding, deep-sky runs) need an equatorial mount: an alt-az one turns the field while they run.
     pub(super) fn require_no_field_rotation(&self) -> Result<(), String> {
         if self.alt_az() { return Err(crate::msg::keyed("error.alt_az_field_rotation", &[])); }
@@ -473,6 +479,10 @@ impl Engine {
         self.require_not_parked()?;
         if self.mnt.state.slewing == Some(true) || self.goto.state.is_some() || self.flip.state.is_some() {
             return Err(crate::msg::keyed("error.the_mount_is_slewing_wait_until", &[]));
+        }
+        if self.mnt.mount.site_time_locked() {
+            // by itself nothing is said: the mount keeps what it was aligned with
+            return if auto { Ok(()) } else { Err(crate::msg::keyed("error.mount.site_time_locked", &[])) };
         }
         let now = unix_now_f64();
         let st = SiteTime { latitude_deg: site.latitude, longitude_east_deg: site.longitude, unix_secs: now as i64, utc_offset_minutes: local_offset_minutes() };

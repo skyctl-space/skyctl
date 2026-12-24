@@ -3733,6 +3733,10 @@
           "link_up": {
             "type": "boolean"
           },
+          "no_guide_pulses": {
+            "description": "The mount's motors take no timed guide pulse: calibration and guiding are refused (Celestron).",
+            "type": "boolean"
+          },
           "park": {
             "anyOf": [
               {
@@ -3795,6 +3799,10 @@
             ],
             "description": "The tracking rate in use or last chosen: solar, lunar or sidereal."
           },
+          "rate_on_hand_control": {
+            "description": "The tracking rate is chosen on the mount's hand control (a Celestron in alt-az).",
+            "type": "boolean"
+          },
           "rate_record_unix": {
             "description": "When the rate shown is the app's own record (unix seconds) and not read from the mount: a mount that cannot report its rate (Sky-Watcher, OnStep) shows the last rate the app set, kept across a restart; a hand controller may have changed it since. None when read from the mount.",
             "format": "int64",
@@ -3853,8 +3861,10 @@
           "guide_pulses_stuck",
           "info",
           "link_up",
+          "no_guide_pulses",
           "park_info",
           "rate",
+          "rate_on_hand_control",
           "rate_source",
           "slew_speeds",
           "tracking"
