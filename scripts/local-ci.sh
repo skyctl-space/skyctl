@@ -140,11 +140,11 @@ if [ "$LISTONLY" = 1 ]; then
   exit 0
 fi
 if [ "$RISKS" = 1 ]; then cat <<'RISKS'
-CI lanes a pull request does NOT run (the owner's decision of 2026-12-18; they run on main, tags and nightly, see development.md):
-  slow (eclipse simulations, flip-search scenarios)  main (and nightly) only. Catches: tracking and guiding regressions over a simulated eclipse.
-  packages arm64 + amd64 build   main, tags and nightly.                   Catches: a Cargo, vendor or packaging change that breaks the .deb.
-  install tests (3 images)       main, tags and nightly.                   Catches: postinst, polkit rules and a library that does not load on Debian 12 or Ubuntu.
-  browser tests, 4 shards        2 shards on a pull request (+ the specs it changes), 4 on main. Catches: UI regressions in the specs of shards 3 and 4.
+CI lanes the fast gate of a pull request does NOT run (they run in the full suite: merge queue, main, tags, nightly, sensitive or ci:full pull requests; see development.md):
+  slow (eclipse simulations, flip-search scenarios)  Catches: tracking and guiding regressions over a simulated eclipse.
+  packages arm64 + amd64 build   Catches: a Cargo, vendor or packaging change that breaks the .deb.
+  install tests (3 images)       Catches: postinst, polkit rules and a library that does not load on Debian 12 or Ubuntu.
+  browser tests, other viewport  Catches: UI regressions that show on one viewport only, or in an area the change did not touch.
   licences                       main, tags and nightly.                   Catches: a dependency with a licence we may not ship; only a lockfile change can cause it.
   quarantine                     main and nightly.                         Catches nothing that blocks; it only reports.
   fmt, clippy                    not in CI; run here with --lint when the tree is clean.

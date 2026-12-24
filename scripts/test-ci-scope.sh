@@ -6,7 +6,7 @@ fail=0
 # the scope: which parts of CI a change needs (app, rust, packaging), one line each
 scope() { # expected "app rust packaging", then the changed files
   local want="$1"; shift
-  local got; got="$(printf '%s\n' "$@" | "$here/ci-scope.sh" | grep -vE '^(licences|deepsky)=' | sed 's/^[a-z]*=//' | tr '\n' ' ' | sed 's/ $//')"
+  local got; got="$(printf '%s\n' "$@" | "$here/ci-scope.sh" | grep -E '^(app|rust|packaging)=' | sed 's/^[a-z]*=//' | tr '\n' ' ' | sed 's/ $//')"
   if [ "$got" != "$want" ]; then echo "FAIL: scope expected [$want], got [$got] for: $*"; fail=1; fi
 }
 # docs only: nothing but the docs checks
@@ -69,32 +69,75 @@ lic false docs/guide/index.md README.md
 lic false crates/server/src/engine.rs
 lic false ""
 scope "false false false" scripts/check-licences.mjs scripts/licences.json
-# the deep-sky browser projects instead of the second shard
-deep() { # expected true|false, then the changed files
+# the full suite on a pull request
+sens() { # expected true|false, then the changed files
   local want="$1"; shift
-  local got; got="$(printf '%s\n' "$@" | "$here/ci-scope.sh" | sed -n 's/^deepsky=//p')"
-  if [ "$got" != "$want" ]; then echo "FAIL: deepsky expected [$want], got [$got] for: $*"; fail=1; fi
+  local got; got="$(printf '%s\n' "$@" | "$here/ci-scope.sh" | sed -n 's/^sensitive=//p')"
+  if [ "$got" != "$want" ]; then echo "FAIL: sensitive expected [$want], got [$got] for: $*"; fail=1; fi
 }
-deep true web/src/deepsky/DeepSkyApp.tsx
-deep true web/src/deepsky/plan/FrameTab.tsx docs/guide/index.md
-deep true web/src/shell/Shell.tsx
-deep true web/src/drawing/builtin/index.ts
-deep true web/e2e/deepsky.spec.ts
-deep true web/e2e/deepsky-panels-mount.spec.ts
-deep true web/e2e/night.deepsky.spec.ts
-deep true web/e2e/plan-target.ts
-deep true web/playwright.config.ts
-deep true .github/workflows/ci.yml
-deep true crates/server/src/api.rs web/src/deepsky/panels.tsx
-deep false web/src/App.tsx web/src/components/Rail.tsx
-deep false web/src/sky/SkyMap.tsx web/e2e/sky-map.spec.ts
-deep false web/src/i18n/en.json web/src/i18n/es.json web/src/content/tour.json
-deep false web/e2e/deepsky-off.spec.ts web/e2e/reset.ts
-deep false docs/project/deep-sky/panels.md
-deep false crates/server/src/engine.rs
-deep false ""
-# the workflow names every deep-sky project of the Playwright config (a new one must join the lane)
-for p in $(grep -oE "name: 'deepsky-[a-z-]+'" "$here/../web/playwright.config.ts" | cut -d"'" -f2); do
+sens true crates/server/src/engine.rs
+sens true crates/server/src/engine/guiding.rs
+sens true crates/server/src/trackguard.rs
+sens true crates/server/src/runguide.rs
+sens true crates/server/src/flipsearch.rs
+sens true crates/server/src/access_http.rs
+sens true crates/server/src/security.rs
+sens true crates/server/src/webheaders.rs
+sens true crates/server/src/securename/tls.rs
+sens true crates/server/src/remote/mod.rs
+sens true crates/tracking/src/guiding.rs
+sens true crates/mount/src/zwo.rs
+sens true crates/camera/src/qhy.rs
+sens true crates/core/src/lib.rs
+sens true crates/access/src/lib.rs
+sens true packaging/skyctl.postinst
+sens true Cargo.lock
+sens true vendor/sdk-manifest.json
+sens true .github/workflows/ci.yml
+sens false scripts/ci-scope.sh
+sens true scripts/ci-test-parts.sh
+sens true docs/guide/index.md crates/server/src/engine.rs
+sens false crates/server/src/api.rs
+sens false crates/stack/src/lib.rs
+sens false web/src/App.tsx
+sens false web/src/shell/Shell.tsx
+sens false docs/guide/index.md README.md
+sens false ""
+# the browser areas of the fast gate
+areas() { # expected, then the changed files
+  local want="$1"; shift
+  local got; got="$(printf '%s\n' "$@" | "$here/ci-scope.sh" | sed -n 's/^areas=//p')"
+  if [ "$got" != "$want" ]; then echo "FAIL: areas expected [$want], got [$got] for: $*"; fail=1; fi
+}
+areas deepsky web/src/deepsky/DeepSkyApp.tsx
+areas deepsky web/src/deepsky/plan/FrameTab.tsx docs/guide/index.md web/src/i18n/en.json
+areas deepsky web/e2e/deepsky.spec.ts
+areas deepsky web/e2e/night.deepsky.spec.ts web/e2e/plan-target.ts
+areas "sky deepsky" web/src/sky/SkyMap.tsx web/e2e/sky-map.spec.ts
+areas "sky deepsky" web/src/sky/SkyMap.tsx web/src/deepsky/panels.tsx
+areas all web/src/deepsky/plan/api.ts
+areas all web/src/deepsky/capture/Exposure.tsx
+areas all web/src/shell/Shell.tsx
+areas all web/src/drawing/layout.ts
+areas all web/src/App.tsx
+areas all web/src/components/Rail.tsx
+areas all web/src/styles.css
+areas all web/e2e/reset.ts
+areas all web/playwright.config.ts
+areas all web/src/deepsky/panels.tsx web/src/api.ts
+areas all web/src/i18n/en.json web/src/content/tour.json
+areas all crates/server/src/api.rs
+areas all scripts/smoke.sh
+areas all .github/workflows/ci.yml
+areas "" web/e2e/tour.spec.ts
+areas "" docs/guide/index.md
+areas "" ""
+# the list of deep-sky files the solar screen imports is current
+python3 "$here/check-ci-areas.py" || fail=1
+# the unit tests split in parts miss none and run none twice
+bash "$here/test-ci-test-parts.sh" || fail=1
+# the workflow names every deep-sky project of the Playwright config (a new one must join the fast gate's deep-sky lane)
+for p in $(grep -oE "name: 'deepsky-desktop'" "$here/../web/playwright.config.ts" | cut -d"'" -f2); do
   grep -q -- "--project=$p" "$here/../.github/workflows/ci.yml" || { echo "FAIL: ci.yml does not run the Playwright project $p"; fail=1; }
 done
 [ "$fail" = 0 ] && echo "ci-scope: all cases pass"
