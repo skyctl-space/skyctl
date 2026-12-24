@@ -1,3 +1,4 @@
+import { grewOf } from '../limits/grew'
 import { useEffect, useState } from 'react'
 import { api } from '../../api'
 import { Histogram } from '../../components/Histogram'
@@ -197,7 +198,7 @@ function Tools({ c }: { c: PanelCtx }) {
           </div>
         </div>
       </div>
-      {!focusing && runId && <Filmstrip runId={runId} frames={data?.frames ?? []} shown={shown} pick={setShown} />}
+      {!focusing && runId && <Filmstrip runId={runId} frames={data?.frames ?? []} shown={shown} pick={setShown} grew={grewOf(c.status)?.frames ?? 0} />}
     </>
   )
 }

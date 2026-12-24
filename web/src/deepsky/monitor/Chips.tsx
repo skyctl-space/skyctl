@@ -7,6 +7,7 @@ import { activeRun } from '../plan/run'
 import { TargetDisc } from '../TargetDisc'
 import { filterTone, runningNow, useBoxNow, useNightPlan } from './data'
 import { useFollow } from './follow'
+import { grewOf, useSilenced } from '../limits/grew'
 import '../target.css'
 
 /** A filter as its letter on its colour. */
@@ -20,6 +21,8 @@ export function TopChips({ c }: { c: PanelCtx }) {
   const status = c.status
   const { data } = useRunFrames(c)
   const follow = useFollow(status)
+  useSilenced()
+  const grew = grewOf(status)
   if (!runningNow(status)) return null
   const run = activeRun(status)
   const fp = status?.filter_plan?.phase === 'running' ? status.filter_plan : null
@@ -40,7 +43,8 @@ export function TopChips({ c }: { c: PanelCtx }) {
         <span>{secs != null ? t('deepsky.mon.frames_exposure', { frames: count, seconds: String(Math.round(secs * 100) / 100) }) : count}</span>
       </span>
       <span className="lv-spring" />
-      {last?.hfr_px != null && <span className="lv-chip" data-chip="hfr">{t('deepsky.chip_hfr', { hfr: last.hfr_px.toFixed(1) })}</span>}
+      {grew && !grew.silenced ? <span className="lv-chip warn" data-chip="hfr">{t('limits.chip_grew', { hfr: grew.hfr_px.toFixed(1), pct: grew.rise_pct })}</span>
+        : last?.hfr_px != null && <span className="lv-chip" data-chip="hfr">{t('deepsky.chip_hfr', { hfr: last.hfr_px.toFixed(1) })}</span>}
       {!!last && last.stars > 0 && <span className="lv-chip" data-chip="stars">{t('deepsky.chip_stars', { count: last.stars })}</span>}
     </div>
   )

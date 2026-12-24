@@ -1,0 +1,71 @@
+/* Sky limits (approved 2026-12-23, docs/project/deep-sky/limits/): the horizon drawn, the next nights, the stars-grew card. Tokens of styles.css. */
+.sblock { border: 1px solid var(--line-soft, var(--line)); border-radius: 9px; background: var(--surface); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
+.sblock h4 { margin: 0; font-size: 13.5px; display: flex; align-items: center; gap: 8px; }
+.sblock p { margin: 0; }
+.hz-editor { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.hz-editor .sblock { margin: 0; }
+.hz-bar, .hz-row, .hz-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.hz-spring { flex: 1; }
+.hz-editor .hz-row input[type='text'] { width: 150px; flex: none; margin: 0; }
+.hz-fields { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
+.hz-fields > button { flex: 1; }
+.hz-pano { position: relative; border: 1px solid var(--line-soft, var(--line)); border-radius: 8px; overflow: hidden; background: #05060d; flex: none; touch-action: none; }
+.hz-pano svg { display: block; position: absolute; inset: 0; }
+.hz-sky { fill: #05060d; }
+.hz-ground { fill: #0a0807; }
+.hz-grid { stroke: var(--line); stroke-dasharray: 2 4; opacity: .5; }
+.hz-label, .hz-az { fill: var(--muted); font-size: 11px; pointer-events: none; }
+.hz-az { font-weight: 700; }
+.hz-line { fill: none; stroke: var(--fg); stroke-width: 1.4; opacity: .8; pointer-events: none; }
+.hz-point { fill: #05060d; stroke: var(--fg); stroke-width: 1.6; pointer-events: none; }
+.hz-point.on { fill: var(--accent); stroke: var(--accent); }
+.hz-hit { fill: transparent; cursor: grab; }
+.hz-path { pointer-events: none; }
+.hz-path polyline { fill: none; stroke: var(--tc); stroke-width: 2; }
+.hz-path polyline[data-hidden] { stroke-dasharray: 2 5; opacity: .7; }
+.hz-path circle { fill: var(--tc); }
+.hz-num { fill: var(--target-ink); font-size: 11px; font-weight: 700; text-anchor: middle; }
+.hz-list { max-height: 300px; overflow: auto; }
+.hz-list table { width: 100%; border-collapse: collapse; }
+.hz-list th, .hz-list td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line-soft, var(--line)); }
+.hz-said { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
+:root[data-theme='red'] .hz-pano, :root[data-theme='red'] .hz-sky { background: var(--bg); fill: var(--bg); }
+:root[data-theme='red'] .hz-ground { fill: var(--raised); }
+:root[data-theme='red'] .hz-point { fill: var(--bg); }
+:root[data-theme='red'] .hz-point.on { fill: var(--fg); }
+
+/* the next nights of a target that only images with the Moon down */
+.nights { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; align-items: end; }
+.nights div { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 10.5px; color: var(--faint); }
+.nights b { display: block; width: 100%; border-radius: 3px 3px 0 0; background: var(--tc, var(--muted)); }
+.nights b[data-none] { background: transparent; border-top: 2px dashed var(--line); }
+.limit-line { margin: 0; color: var(--warn); font-size: 12.5px; }
+.limit-line::before { content: '\25B2  '; font-size: 10px; }
+.insp-moon { display: flex; flex-direction: column; gap: 6px; }
+.insp-moon .seg { display: grid; grid-template-columns: repeat(3, 1fr); }
+
+/* the hours the ground hides, on a lane of Targets */
+.tl-hz { background: repeating-linear-gradient(90deg, var(--muted) 0 2px, transparent 2px 5px); opacity: .75; }
+.tl-key { display: flex; gap: 14px; flex-wrap: wrap; font-size: 11.5px; color: var(--faint); align-items: center; margin: 0; }
+.tl-key i { display: inline-block; width: 18px; height: 9px; border-radius: 2px; margin-right: 4px; position: static; vertical-align: -1px; }
+.tl-key .tl-key-at { margin-left: auto; }
+.pc-ground { fill: var(--bg); stroke: var(--muted); stroke-width: 1; }
+.pc-hidden { stroke-dasharray: 2 4; }
+.pc-max { stroke: var(--muted); stroke-dasharray: 4 4; }
+
+/* Stars grew: the card and the chip */
+.mon-grew { display: flex; flex-direction: column; gap: 6px; }
+.mon-grew .big { font-size: 24px; font-weight: 700; margin: 0; }
+.mon-grew .big small { font-size: 12px; color: var(--muted); font-weight: 400; margin-left: 6px; }
+.mon-grew p { margin: 0; }
+.mon-best { stroke: var(--muted); stroke-dasharray: 3 4; }
+.mon-over { stroke: var(--warn); stroke-dasharray: 5 4; }
+.mon-since { stroke: var(--warn); }
+
+/* the rail's dot, the filmstrip's frames over the threshold, and the chosen Moon answer */
+.ds .nav-item { position: relative; }
+.ds .nav-dot { position: absolute; top: 6px; right: 14px; width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
+.ds .fr.grew .q { background: var(--warn); }
+.ds .insp-moon .seg { margin: 0; }
+.ds .insp-moon .seg button.on { background: var(--accent); color: var(--accent-ink); }
+:root[data-theme='red'] .ds .insp-moon .seg button.on, :root[data-theme='red'] .hz-editor button.primary, :root[data-theme='red'] .hz-editor .tg-switch button[aria-pressed='true'] { background: transparent; color: var(--fg); box-shadow: inset 0 0 0 2px var(--fg); }

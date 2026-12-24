@@ -6,6 +6,10 @@ import type { Night } from '../plan/Tonight'
 import type { CheckDoc, PlanDoc } from '../plan/api'
 import { longest, overlap, spansAbove, type Span } from './data'
 import { hours } from './words'
+import { openSettings } from '../../boxsettings/route'
+import { altAz, stretchName, type Point } from '../limits/horizon'
+import { useSite } from '../limits/site'
+import '../limits/limits.css'
 
 /** The list of Targets: tonight on one time axis. Your night with its free time, the Moon, then the candidates, each drawn as its hours above the lowest altitude. */
 export interface Candidate { id: string; name: string; kind: string; row?: TonightRow }
@@ -34,16 +38,26 @@ function Ground({ ax, dark, now }: { ax: Axis; dark: Span[]; now: number | null 
   </>
 }
 
-export function Lanes({ ax, night, dark, now, tz, doc, check, free, list, cards, minAlt, selected, onPick }: {
+export function Lanes({ ax, night, dark, now, tz, doc, check, free, list, cards, minAlt, selected, onPick, horizon }: {
   ax: Axis; night: Night | null; dark: Span[]; now: number | null; tz?: string; doc: PlanDoc | null; check: CheckDoc | null; free: Span[]
-  list: Candidate[]; cards: Map<string, ObjectAnswer>; minAlt: number | null; selected: string | null; onPick: (id: string) => void
+  list: Candidate[]; cards: Map<string, ObjectAnswer>; minAlt: number | null; selected: string | null; onPick: (id: string) => void; horizon: Point[]
 }) {
+  const site = useSite()
+  const named = [...new Set(horizon.map((p) => p.name).filter(Boolean))].join(', ')
   const placed = (check?.targets ?? []).filter((c) => c.start && c.end)
   const gap = longest(free)
   const nameOf = (id: string) => doc?.form.targets.find((x) => x.id === id)?.object.name ?? ''
   const up = night ? moonSpans(night) : []
   return (
     <div className="tl" data-testid="targets-lanes">
+      {horizon.length > 0 && (
+        <p className="tl-key" data-testid="targets-key">
+          <span><i className="tl-usable" style={{ background: 'var(--muted)' }} />{t('limits.key_above', { alt: String(Math.round(minAlt ?? 30)) })}</span>
+          <span><i className="tl-hz" />{t('limits.key_horizon')}</span>
+          <span><i className="tl-washed" />{t('limits.key_moon')}</span>
+          <span className="tl-key-at">{named ? t('limits.key_named', { list: named }) : t('limits.key_yours')} <button type="button" className="linklike" onClick={() => openSettings('site')}>{t('limits.settings_word')}</button></span>
+        </p>
+      )}
       <div className="tl-row tl-head"><span /><Ticks ax={ax} tz={tz} /><span /></div>
       <div className="tl-row" data-testid="targets-your-night">
         <span className="tl-name"><b>{t('targets.your_night')}</b><small>{doc?.name ?? t('plan.bar.no_plan')}</small></span>
@@ -68,13 +82,24 @@ export function Lanes({ ax, night, dark, now, tz, doc, check, free, list, cards,
           const limit = minAlt ?? v?.limit_deg ?? 30
           const above = spansAbove(v?.curve, limit)
           const inDark = overlap(above, dark)
+          // what the ground takes of the hours above the lowest altitude: in the dark, above without the horizon and not with it
+          const bare = spansAbove(v?.curve?.map(([at, alt]) => [at, alt] as [number, number]), limit)
+          const hidden = horizon.length ? overlap(bare, dark).flatMap((s) => above.reduce((left, a) => left.flatMap((f) => (a.b <= f.a || a.a >= f.b ? [f] : [{ a: f.a, b: a.a }, { a: a.b, b: f.b }].filter((q) => q.b > q.a))), [s])).filter((s) => s.b - s.a >= 600) : []
+          const stretch = (at: number) => {
+            const ra = a?.object.ra_hours, dec = a?.object.dec_deg
+            return (site && typeof ra === 'number' && typeof dec === 'number' ? stretchName(horizon, altAz(ra, dec, site.latitude, site.longitude, at).az) : null) ?? t('limits.horizon_word')
+          }
           const sep = v?.moon.separation_deg ?? c.row?.moon_separation_deg ?? null
           const near = !!night && moonBright(night) && sep != null && sep < 40
           const fits = gap ? longest(overlap(above, [gap])) : null
           const end = longest(inDark)
           const lastDark = dark.length ? dark[dark.length - 1].b : null
+          const before = end ? hidden.find((s) => s.b <= end.a + 60) : null
+          const after = end ? hidden.find((s) => s.a >= end.b - 60) : null
           const score = !v ? '' : fits && fits.b - fits.a >= 1800 && !near ? t('targets.fits', { time: hours(fits.b - fits.a) })
             : near ? t('targets.moon_sep', { sep: String(Math.round(sep!)) })
+              : before ? t('limits.score_until', { stretch: stretch(before.a), time: clock(before.b, tz) })
+              : after ? t('limits.score_at', { stretch: stretch(after.a), time: clock(after.a, tz) })
               : !end ? t('targets.not_tonight')
                 : lastDark != null && end.b < lastDark - 1800 ? t('targets.ends', { time: clock(end.b, tz) }) : hours(end.b - end.a)
           const tone = score && fits && fits.b - fits.a >= 1800 && !near ? 'ok' : near ? 'warn' : ''
@@ -87,6 +112,7 @@ export function Lanes({ ax, night, dark, now, tz, doc, check, free, list, cards,
                   <Ground ax={ax} dark={dark} now={now} />
                   {above.map((s, i) => <i key={i} className="tl-bar tl-up" style={box(s, ax)} />)}
                   {inDark.map((s, i) => <i key={i} className="tl-bar tl-usable" style={box(s, ax)} />)}
+                  {hidden.map((s, i) => <i key={`h${i}`} className="tl-bar tl-hz" data-testid="targets-hidden" style={box(s, ax)} />)}
                   {near && overlap(inDark, up).map((s, i) => <i key={i} className="tl-bar tl-washed" style={box(s, ax)} />)}
                 </span>
                 <span className={`tl-score${tone ? ` ${tone}` : ''}`} data-testid="targets-score">{score}</span>

@@ -21,6 +21,7 @@ import { planMarkers } from '../plan/markers'
 import { rememberDeleted, selectTarget, showPlans, undoDelete, useCheck, useDeleted, usePlans, type Problem } from '../plan/api'
 import { activeRun, endedRun, useRunSync } from '../plan/run'
 import { useNight } from '../plan/Tonight'
+import { useHorizon } from '../limits/horizon'
 import { selectNode } from '../sequence/model'
 import { Lanes, type Candidate } from './Lanes'
 import { ObjectBody } from './ObjectPane'
@@ -68,6 +69,7 @@ function List({ c, view, onView }: { c: PanelCtx; view: View; onView: (v: View) 
   const [night, retryNight] = useNight(p.doc?.night ?? null, recording)
   const [ranked, retryRanked] = useRanked()
   const tz = c.status?.server_tz?.name
+  const horizon = useHorizon().points
   useEffect(() => registerSearchFocus(() => { input.current?.focus({ preventScroll: true }); input.current?.select() }), [])
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
@@ -124,7 +126,7 @@ function List({ c, view, onView }: { c: PanelCtx; view: View; onView: (v: View) 
             ) : night.kind === 'failed' ? <div className="needs sky-note" role="status"><p>{night.text}</p><div className="btnrow"><button type="button" onClick={retryNight}>{t('targets.retry')}</button></div></div>
               : !window_ ? <p className="hint-text" role="status">{t('sky.loading')}</p>
                 : <>
-                  <Lanes ax={window_} night={n} dark={dark} now={now} tz={tz} doc={p.doc} check={check} free={free} list={chip === 'best' || chip === 'free' || chip === 'recent' ? shown : []} cards={cards} minAlt={minAlt} selected={selected} onPick={pick} />
+                  <Lanes ax={window_} night={n} dark={dark} now={now} tz={tz} doc={p.doc} check={check} free={free} list={chip === 'best' || chip === 'free' || chip === 'recent' ? shown : []} cards={cards} minAlt={minAlt} selected={selected} onPick={pick} horizon={horizon} />
                   {chip !== 'recent' && ranked.s === 'loading' && <p className="hint-text" role="status">{t('sky.loading')}</p>}
                   {chip !== 'recent' && ranked.s === 'problem' && <p className="hint-text" role="status" data-testid="targets-problem">{ranked.p.kind === 'recording' ? t('sky.waits.text') : ranked.p.kind === 'no_data' ? t('sky.no_data.text') : t('sky.busy.title')}{' '}<button type="button" onClick={retryRanked}>{t('targets.retry')}</button></p>}
                   {chip === 'free' && !shown.length && ranked.s === 'ok' && <p className="hint-text" data-testid="targets-none-free">{t('targets.none_free')}</p>}

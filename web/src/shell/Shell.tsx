@@ -33,6 +33,8 @@ export interface ShellProps {
   runLine?: string | null
   /** A task sheet that lies over the workspace's panels (the rail, the bars and the run bar stay). Not drawn on a phone. */
   cover?: ReactNode
+  /** Workspaces that have something to look at: a warn dot on their rail item. */
+  attention?: string[]
 }
 
 function Popover({ label, button, children, className = '' }: { label: string; button: ReactNode; children: ReactNode; className?: string }) {
@@ -90,7 +92,7 @@ export function Shell(p: ShellProps) {
   )
 
   const navItem = (id: string, label: string, on: boolean, go: () => void) => (
-    <button key={id} type="button" className={`nav-item${on ? ' on' : ''}`} aria-current={on ? 'page' : undefined} data-testid={`ds-nav-${id}`} title={label} onClick={go}><Icon name={id} /><span>{label}</span></button>
+    <button key={id} type="button" className={`nav-item${on ? ' on' : ''}`} aria-current={on ? 'page' : undefined} data-testid={`ds-nav-${id}`} title={label} onClick={go}><Icon name={id} /><span>{label}</span>{!on && p.attention?.includes(id) && <i className="nav-dot" data-testid={`ds-nav-dot-${id}`} aria-hidden="true" />}</button>
   )
   const nav = portrait ? null : (
     <nav className="rail" data-slot="rail" aria-label={t('shell.workspaces')} data-scrolls="">

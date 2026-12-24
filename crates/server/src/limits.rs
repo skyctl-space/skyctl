@@ -24,13 +24,19 @@ const KEY: &str = "custom_horizon";
 /// The grid the edges of the windows are found on (and bisected from), seconds.
 const STEP_S: f64 = 300.0;
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Point {
     /// Azimuth, degrees: north 0, east 90.
     pub az_deg: f64,
     /// The lowest altitude at that azimuth, degrees.
     pub alt_deg: f64,
+    /// What stands there (*trees*, *roof*): the page says it; the judging does not read it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
 }
+
+/// The longest name of a stretch, in characters.
+const NAME_MAX: usize = 24;
 
 /// The custom horizon: points sorted by azimuth, straight lines between neighbours, wrapping through north. Empty: none.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -42,6 +48,9 @@ impl Horizon {
     pub fn new(mut points: Vec<Point>) -> Option<Horizon> {
         if points.len() > MAX_POINTS || points.iter().any(|p| !(p.az_deg >= 0.0 && p.az_deg < 360.0 && p.alt_deg >= 0.0 && p.alt_deg <= MAX_HORIZON_ALT)) {
             return None;
+        }
+        for p in &mut points {
+            p.name = p.name.take().map(|n| skyctl_core::clean_text(&n, skyctl_core::TextLimit { chars: NAME_MAX, bytes: 4 * NAME_MAX })).filter(|n| !n.is_empty());
         }
         points.sort_by(|a, b| a.az_deg.total_cmp(&b.az_deg));
         if points.windows(2).any(|w| w[0].az_deg == w[1].az_deg) {
@@ -217,7 +226,7 @@ mod tests {
     use super::*;
 
     fn h(p: &[(f64, f64)]) -> Horizon {
-        Horizon::new(p.iter().map(|(a, b)| Point { az_deg: *a, alt_deg: *b }).collect()).unwrap()
+        Horizon::new(p.iter().map(|(a, b)| Point { az_deg: *a, alt_deg: *b, name: None }).collect()).unwrap()
     }
 
     #[test]
@@ -234,9 +243,9 @@ mod tests {
     #[test]
     fn a_bad_horizon_is_refused() {
         for p in [vec![(360.0, 1.0)], vec![(-1.0, 1.0)], vec![(1.0, 90.0)], vec![(1.0, -1.0)], vec![(1.0, 2.0), (1.0, 3.0)], vec![(1.0, f64::NAN)]] {
-            assert!(Horizon::new(p.iter().map(|(a, b)| Point { az_deg: *a, alt_deg: *b }).collect()).is_none(), "{p:?}");
+            assert!(Horizon::new(p.iter().map(|(a, b)| Point { az_deg: *a, alt_deg: *b, name: None }).collect()).is_none(), "{p:?}");
         }
-        assert!(Horizon::new((0..73).map(|i| Point { az_deg: f64::from(i), alt_deg: 1.0 }).collect()).is_none());
+        assert!(Horizon::new((0..73).map(|i| Point { az_deg: f64::from(i), alt_deg: 1.0, name: None }).collect()).is_none());
     }
 
     #[test]

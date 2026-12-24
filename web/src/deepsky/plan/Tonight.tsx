@@ -201,7 +201,7 @@ function Targets({ check, doc }: { check: CheckDoc | null; doc: PlanDoc | null }
           const x = byId.get(c.id)
           if (!x) return null
           const placed = c.start && c.end
-          const text = c.status === 'off' ? t('plan.tonight.off') : c.status === 'skipped' ? t(`plan.tonight.skipped_${c.reason === 'moon' || c.reason === 'low' ? c.reason : 'window'}`) : placed ? t('plan.tonight.range', { start: serverTime(c.start!.t_local), end: serverTime(c.end!.t_local) }) : ''
+          const text = c.status === 'off' ? t('plan.tonight.off') : c.status === 'skipped' ? t(`plan.tonight.skipped_${c.reason?.startsWith('moon') ? 'moon' : c.reason === 'low' || c.reason === 'high' || c.reason === 'horizon' ? (c.reason === 'low' ? 'low' : 'window') : 'window'}`) : placed ? t('plan.tonight.range', { start: serverTime(c.start!.t_local), end: serverTime(c.end!.t_local) }) : ''
           return (
             <li key={c.id} data-testid="tn-target" data-status={c.status}>
               <button type="button" aria-current={sel === x.object.id ? 'true' : undefined} onClick={() => { selectTarget(c.id); setSelection('plan', x.object.id) }}>

@@ -2,6 +2,7 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { requestSignIn } from '../../access/auth'
 import { api, type Status } from '../../api'
 import { t, tr } from '../../i18n'
+import { moonOf, withMoonRule } from '../limits/moon'
 import { getDeviceSetting, loadDeviceSettings, setDeviceSetting } from '../../shell/device'
 
 /**
@@ -13,6 +14,7 @@ import { getDeviceSetting, loadDeviceSettings, setDeviceSetting } from '../../sh
 export interface PlanObject { id: string; name: string; ra_deg?: number; dec_deg?: number }
 export interface PlanBlock { id: string; enabled: boolean; filter: string; exposure_s: number; count: number; gain?: number | null; offset?: number | null; bin?: number; [k: string]: unknown }
 export interface OnError { then?: string; attempts?: number; retry_delay_s?: number; [k: string]: unknown }
+export interface Constraints { min_alt_deg?: number | null; max_alt_deg?: number | null; moon_min_sep_deg?: number | null; moon_max_illumination_pct?: number | null; moon_down_only?: boolean | null; [k: string]: unknown }
 export interface PlanTargetDoc {
   id: string; object: PlanObject; enabled?: boolean; note?: string
   /** Hours of light wanted across nights, per filter (`""`: no filter); absent: no goal. */
@@ -20,7 +22,7 @@ export interface PlanTargetDoc {
   order?: string; on_error?: OnError
   start?: { rule: 'asap' | 'at_time' | 'when_up'; at_local: string | null; above_deg?: number | null }
   framing?: { angle_deg: number | null; offset_east_arcmin?: number; offset_north_arcmin?: number; [k: string]: unknown }
-  constraints?: { min_alt_deg?: number | null; [k: string]: unknown }
+  constraints?: Constraints
   end?: { when_done?: boolean; at_next_start?: boolean; at_local?: string | null; below_alt_deg?: number | null; [k: string]: unknown }
   centre_on_start?: boolean
   autofocus?: { at_start?: boolean; every_frames?: number | null; [k: string]: unknown }
@@ -34,7 +36,7 @@ export interface PlanTargetDoc {
 export interface PlanRules {
   guiding?: boolean; cover_open?: boolean; cover_close?: boolean; cloud_hold?: boolean; cloud_check_s?: number | null
   recentre_every_min?: number | null; recentre_over_arcmin?: number | null; af_every_min?: number | null; af_on_filter_change?: boolean; af_on_temp_c?: number | null
-  af_after_flip?: boolean; unguided_after_min?: number | null; unguided_then?: string; [k: string]: unknown
+  af_after_flip?: boolean; unguided_after_min?: number | null; unguided_then?: string; hfr_alert?: boolean; hfr_rise_pct?: number | null; hfr_rise_frames?: number | null; [k: string]: unknown
 }
 /** The plan's own settings, shared by all targets (plan-workspace.md, the form). */
 export interface PlanSettings {
@@ -151,7 +153,7 @@ async function migrate(): Promise<void> {
 async function newPlanRules(): Promise<PlanRules> {
   let s: Status | null = null
   try { s = await api<Status>('GET', '/status') } catch { /* nothing known: only what needs no device */ }
-  return { cloud_hold: true, ...(s?.guide_camera?.connected ? { guiding: true } : {}), ...(s?.solver?.ready ? { recentre_every_min: 30, recentre_over_arcmin: 1 } : {}) }
+  return { cloud_hold: true, hfr_alert: true, hfr_rise_pct: 40, hfr_rise_frames: 5, ...(s?.guide_camera?.connected ? { guiding: true } : {}), ...(s?.solver?.ready ? { recentre_every_min: 30, recentre_over_arcmin: 1 } : {}) }
 }
 
 async function makeFirst(fromDevice?: unknown): Promise<boolean> {
@@ -255,6 +257,7 @@ export async function useObject(objectId: string, name: string, how: 'use' | 'ad
       const targetId = String(w.json.target_id ?? '')
       // Add to plan keeps the selected target; Use as target (or the first target of an empty plan) selects the one it made
       set({ doc: fresh, selected: how === 'use' || !cur ? targetId || state.selected : state.selected })
+      if (mode === 'add') await moonRuleOnAdd(targetId)
       void refreshPlans()
       return { ok: true, targetId, name, undo: doc, how, planName: fresh.name }
     }
@@ -265,6 +268,18 @@ export async function useObject(objectId: string, name: string, how: 'use' | 'ad
   return { ok: false, problem: { kind: 'stale', text: t('plan.failed') } }
 }
 
+/** A new target takes its Moon rule from its filters (owner, 2026-12-23): changed afterwards in the target's Advanced. Sent as the same add: no Undo step of its own. */
+async function moonRuleOnAdd(targetId: string): Promise<void> {
+  const doc = state.doc
+  const target = doc?.form.targets.find((x) => x.id === targetId)
+  if (!doc || !target || moonOf(target.constraints) !== 'none') return
+  const form = structuredClone(doc.form)
+  const x = form.targets.find((y) => y.id === targetId)!
+  x.constraints = withMoonRule(x.constraints, x.blocks ?? [])
+  const w = await call('PUT', `/${encodeURIComponent(doc.id)}`, { ...bodyOf(doc), form }, doc.rev)
+  if (ok(w)) set({ doc: freshDoc(w) })
+}
+
 /** The same two actions while a run holds the plan: one edit of the run (a new target from the plan's defaults, or the object of a target that has not begun). */
 async function useObjectLive(doc: PlanDoc, objectId: string, name: string, how: 'use' | 'add', replace: PlanTargetDoc | null): Promise<Result> {
   if (replace && runLockedWhy(replace)) return { ok: false, problem: { kind: 'failed', text: runLockedWhy(replace)! } }
@@ -273,7 +288,7 @@ async function useObjectLive(doc: PlanDoc, objectId: string, name: string, how: 
   const had = new Set(doc.form.targets.map((x) => x.id))
   const r = await editPlan((f) => {
     if (replace) { const x = f.targets.find((y) => y.id === replace.id); if (x) { x.object = { id: objectId, name }; x.framing = { ...(x.framing ?? {}), angle_deg: null } } }
-    else f.targets.push({ id: '', object: { id: objectId, name }, enabled: true, blocks: (d.blocks ?? []).map((b) => ({ ...b, id: '' })), ...(d.constraints ? { constraints: d.constraints } : {}), ...(d.centre_on_start !== undefined ? { centre_on_start: d.centre_on_start } : {}), ...(d.autofocus ? { autofocus: d.autofocus } : {}), ...(d.dither !== undefined ? { dither: d.dither } : {}) } as PlanTargetDoc)
+    else f.targets.push({ id: '', object: { id: objectId, name }, enabled: true, blocks: (d.blocks ?? []).map((b) => ({ ...b, id: '' })), constraints: withMoonRule(d.constraints as Constraints | undefined, d.blocks ?? []), ...(d.centre_on_start !== undefined ? { centre_on_start: d.centre_on_start } : {}), ...(d.autofocus ? { autofocus: d.autofocus } : {}), ...(d.dither !== undefined ? { dither: d.dither } : {}) } as PlanTargetDoc)
   })
   if (!r.ok) return r
   const targetId = replace ? replace.id : r.doc.form.targets.find((x) => !had.has(x.id))?.id ?? ''

@@ -530,6 +530,32 @@ async fn the_maximum_altitude_and_the_custom_horizon_hold_targets_back_and_end_t
     assert_eq!((s, v["points"].as_array().map(Vec::len)), (StatusCode::OK, Some(0)), "{v}");
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn autofocus_after_this_frame_runs_one_sweep_and_the_run_goes_on() {
+    let _turn = crate::engine::real_time_turn().await;
+    let _focus = FOCUS_TURN.lock().await;
+    let r = rig("seq-af-once").await;
+    r.h.call(Command::OpenFocuser { driver: "simulator".into(), id: "sim_eaf".into() }).await.unwrap();
+    r.h.call(Command::SetManualExposure { enabled: true }).await.unwrap();
+    r.h.call(Command::SetControl { id: "sim_scene".into(), value: 4.0 }).await.unwrap();
+    let mut f = one_target();
+    f.targets[0].blocks[0].count = 12;
+    f.targets[0].blocks[0].exposure_s = 1.0;
+    let id = start(&r, f, json!({})).await;
+    until_state(&r, &["imaging"], 120).await;
+    until(&r.h, 200, "a frame", |s| s.capture.done >= 1).await;
+    let (s, v) = call(&r.app, "POST", &format!("/api/run/{id}/autofocus"), json!({})).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    let v = finish(&r, 400).await;
+    assert_eq!(v["state"], "done", "{:?}", entries_of(&r, &id));
+    assert_eq!(count(&r, &id, "autofocus_requested"), 1);
+    assert_eq!(r.st.opts.night.plan_status().map(|p| p.frames_done), Some(12), "every frame is taken: {:?}", entries_of(&r, &id));
+    let sweeps = entries_of(&r, &id).iter().filter(|e| format!("{e:?}").contains("focuser")).count();
+    assert!(sweeps > 0, "{:?}", entries_of(&r, &id));
+    let (s, _) = call(&r.app, "POST", &format!("/api/run/{id}/autofocus"), json!({})).await;
+    assert_eq!(s, StatusCode::CONFLICT);
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn stars_that_grow_during_a_run_are_said_and_clear_when_they_are_small_again() {
     let _turn = crate::engine::real_time_turn().await;

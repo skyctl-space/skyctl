@@ -357,6 +357,7 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/run/:id/wait", post(crate::runresume::wait_route))
         .route("/api/run/:id/pause", post(crate::runcontrol::pause))
         .route("/api/run/:id/skip", post(crate::runcontrol::skip))
+        .route("/api/run/:id/autofocus", post(crate::runcontrol::autofocus))
         .route("/api/run/:id/end", post(crate::runcontrol::end))
         .route("/api/run/:id/edit", post(crate::runedit::edit))
         .route("/api/run/:id/undo", post(crate::runedit::undo))

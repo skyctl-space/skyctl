@@ -53,6 +53,7 @@ export function nightLine(doc: PlanDoc, status: Status | null): string {
     d ? t('seq.step.dither', { count: d.every_frames }) : null,
     af || null,
     r.recentre_every_min != null ? t('seq.step.recentre', { minutes: n(r.recentre_every_min), arcmin: n(r.recentre_over_arcmin ?? 1) }) : null,
+    r.hfr_alert ? t('limits.step_stars', { pct: n(r.hfr_rise_pct ?? 40) }) : null,
     r.cloud_hold ? t('seq.step.clouds') : null,
     t('seq.step.flip', { minutes: n(doc.form.flip?.after_min ?? 5) }),
     t('seq.step.if_fails', { then: t(`seq.insp.err_${errThen(doc.form.defaults?.on_error?.then)}`) }),

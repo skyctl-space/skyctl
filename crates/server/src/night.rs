@@ -778,6 +778,8 @@ async fn take_inner(engine: &Handle, night: &Night, req: &PlanRequest, flat: &Fl
     let mut counted = Instant::now();
     // set when a skip, an end or a pause is asked: the frames done then, and until when the one in progress is waited for
     let mut cutting: Option<(u32, Instant)> = None;
+    // the frames done when a sweep was asked for
+    let mut asked_at: Option<u32> = None;
     // set when the run has been unguided too long: the frame in progress is finished, then it stops
     let mut adrift: Option<(u32, Instant)> = None;
     loop {
@@ -820,6 +822,17 @@ async fn take_inner(engine: &Handle, night: &Night, req: &PlanRequest, flat: &Fl
                 let _ = engine.call(Command::CaptureStop).await;
                 wait_idle(engine).await;
                 return Took::Cut(done_here.max(engine.status_now().capture.done).min(frames));
+            }
+        }
+        // *Autofocus after this frame*: the recording stops once the frame in progress is counted; the loop's top runs the sweep and goes on
+        if !crate::runcontrol::autofocus_asked(night) {
+            asked_at = None;
+        } else {
+            let from = *asked_at.get_or_insert(done_here);
+            if saw_active && done_here > from && done_here < frames {
+                let _ = engine.call(Command::CaptureStop).await;
+                wait_idle(engine).await;
+                return Took::Done(done_here.max(engine.status_now().capture.done).min(frames));
             }
         }
         if flip_due(flip_armed, req.flip_after_min, minutes_to_meridian(&st)) {
@@ -1201,8 +1214,12 @@ pub(crate) async fn run_plan(engine: Handle, night: Arc<Night>, req: PlanRequest
                     if let Err(e) = crate::runtriggers::apply_offset(&r.st, &night, Some(f)).await { crate::nightrun::note(&night, "focus_offset_failed", serde_json::json!({"why": e})); }
                 }
             }
-            if let (Some(a), Some(r)) = (req.autofocus.as_ref(), reach.as_ref()) {
+            // a sweep a person asked for (*Autofocus after this frame*) needs no trigger of the plan
+            let asked = reach.is_some() && crate::runcontrol::take_autofocus(&night);
+            let trigger = req.autofocus.clone().or_else(|| asked.then(crate::nightnodes::AutofocusTrigger::once));
+            if let (Some(a), Some(r)) = (trigger.as_ref(), reach.as_ref()) {
                 let due = { let m = night.memory.lock().unwrap_or_else(|e| e.into_inner()); crate::runtriggers::focus_due(a, &m, since_focus, step.filter.as_deref(), engine.status_now().focuser.and_then(|f| f.temperature_c)) };
+                let due = if asked { Some("asked") } else { due };
                 if due.is_some() {
                     since_focus = 0;
                     if let Some(f) = step.filter.as_deref() {

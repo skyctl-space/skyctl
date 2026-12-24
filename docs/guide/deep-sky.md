@@ -62,9 +62,17 @@ At the foot of every workspace is the **run bar** (48 px): a badge (Ready, Canno
 
 ### Not built yet in Night
 
-Adding and removing steps in the tree, the exposure helper, controls for the maximum altitude, the Moon's light, the custom horizon and the star-size alert (the box has them: see below) and darks at the end of the night. In Frame: the mosaic.
+Adding and removing steps in the tree, the exposure helper and darks at the end of the night. In Frame: the mosaic.
 
-**Limits and the star-size alert (no controls on the page yet; set through the [API](../reference/api.md#sky-limits-and-the-star-size-alert)).** A target can have a maximum altitude, a limit on how lit the Moon may be while it is up, or *only with the Moon down*; the box can have a custom horizon (trees, a roof). The dry run shows what they do, Targets' free time and hours respect the horizon, and a run waits, skips or ends the target as it does for the Moon's distance. With the star-size alert on, the box tells you (status bar and phone) when the stars stay larger than the step's best for several frames; it does not refocus by itself. All off unless set; tried on the simulators only.
+### Horizon, Moon and altitude limits
+
+**Your horizon** (trees, a roof) is drawn once, in **Settings > Site and clock > Edit the horizon** (on an iPad or a laptop; see [Settings](settings.md#site-and-clock)). Targets shows the hours it hides as vertical stripes and says them in words; Night says where a target ends behind it; a run waits for a target behind it, and ends the target when it goes behind it. Nothing is moved by setting it.
+
+In a target's **Advanced** fold, **Lowest** and **Highest** are its altitude limits, and **Moon** is one choice: **Does not matter**, **Far enough** (at least that many degrees away and, if you say so, at most that lit while the Moon is up) or **Only when down**, with the hours of the next seven nights drawn under it. A new target takes its choice from its filters: broadband (L, RGB, a colour camera) *Only when down*, narrowband (Ha, OIII, SII) *Far enough*, 40 degrees; choosing a preset changes it with the filters while you have not changed it yourself. A target the Moon leaves out tonight says **Not tonight** and the first night with 2 hours.
+
+### Stars grew
+
+**Night > All night > Stars**: *Tell me when they grow*, by a percentage for some frames in a row (on for a new plan, 40 % for 5 frames). When the stars of the running step grow like that, the box says so and changes nothing: the status bar (and the phone, with [notifications](settings.md) on), a dot on **Monitor**, and on Monitor an amber HFR chip and the reason in **Sky and focus**, with **Autofocus after this frame** (finishes the frame, runs one sweep, goes on; needs a focuser) and **Not now**. A phone only reads it. Tried on the simulators only.
 
 **Focus offsets per filter** are set once per rig in **Equipment > Focuser**: switch them on and the box learns them from autofocus runs through different filters during plan runs, then moves the focuser by them at a filter change. The table shows the steps of each filter and when it was learned; **Forget** one, or **Forget all**.
 

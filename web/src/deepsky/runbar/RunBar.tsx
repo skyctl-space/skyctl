@@ -1,3 +1,5 @@
+import { clock } from '../../sky/skyCard'
+import { useBehindNow, useHorizonEnd } from '../limits/LimitLine'
 import { useEffect, useState } from 'react'
 import { api, type PlanRunStatus } from '../../api'
 import { StopAsk, stopAsks, useAskTimeout } from '../../components/StatusStrip'
@@ -66,6 +68,7 @@ export function RunBar({ c }: { c: PanelCtx }) {
   const exp = exposureOf(status)
   const spoils = !paused && !!exp && exp.value >= 10e6
   const pausable = paused || (!!cap && cap.state === 'sequence' && !cap.stopping)
+  const behind = useHorizonEnd(check, plans.doc?.form.targets.find((x) => x.id === planRun?.target_id) ?? null)
   const why = startWhy(status ?? null, plans.doc, plans.running, check)
   useEffect(() => { if (!running) { setAsking(null); setMenu(false) } }, [running])
 
@@ -75,9 +78,11 @@ export function RunBar({ c }: { c: PanelCtx }) {
   const found = barRecovery(status ?? null)
   const grace = found ? graceLine(found, status?.server_time_unix_ms) : null
   const waitsUntil = planRun ? waitingLine(planRun, status?.server_time_unix_ms) : null
+  // a wait for the horizon names the stretch the target is behind now
+  const behindNow = useBehindNow(planRun?.message_key?.endsWith('.waiting_horizon') ? plans.doc?.form.targets.find((x) => x.id === planRun.target_id) ?? null : null, status?.server_time_unix_ms)
   // the run the Guiding Assistant paused says so, and that the person resumes it
   const forAssistant = useAssistantOpen() && state === 'paused' && planRun ? t('deepsky.ga.runbar', { target: planRun.target_name ?? '' }) : null
-  const sentence = grace ?? forAssistant ?? signalLine(planRun, state) ?? waitsUntil
+  const sentence = grace ?? forAssistant ?? signalLine(planRun, state) ?? (behindNow ? t('limits.runbar_waiting', { target: planRun?.target_name ?? '', stretch: behindNow }) : null) ?? waitsUntil
     ?? (state === 'failed' && ended ? runHeadline(ended) : null) ?? runSentence(status, progress)
   const more = !c.phone && hasDetails(status ?? null)
   useEffect(() => { if (!more) setDetails(false) }, [more])
@@ -119,7 +124,8 @@ export function RunBar({ c }: { c: PanelCtx }) {
               <div className="runbar-what">
                 <p className="runbar-text" role="status" data-testid={grace ? 'run-recovery-grace' : 'ds-foot-text'}>{grace ?? (rec ? recoveryHeadline(rec) : sentence)}</p>
                 {!grace && waitsUntil && waitsUntil !== sentence && <small className="hint-text" data-testid="runbar-waits">{waitsUntil}</small>}
-                {!c.phone && !grace && !waitsUntil && fp?.ends_at_unix != null && <small className="hint-text" data-testid="runbar-ends">{t('deepsky.chip_ends', { time: formatTime(new Date(fp.ends_at_unix * 1000)) })}</small>}
+                {!c.phone && !grace && !waitsUntil && behind && <small className="hint-text" data-testid="runbar-behind">{t('limits.runbar_behind', { time: clock(behind.time), stretch: behind.name })}</small>}
+                {!c.phone && !grace && !waitsUntil && !behind && fp?.ends_at_unix != null && <small className="hint-text" data-testid="runbar-ends">{t('deepsky.chip_ends', { time: formatTime(new Date(fp.ends_at_unix * 1000)) })}</small>}
               </div>
               {!c.phone && fp && fp.frames_total > 0 && <progress className="runbar-progress" max={fp.frames_total} value={fp.frames_done} aria-label={t('deepsky.run_frames', { done: fp.frames_done, total: fp.frames_total })} />}
             </>

@@ -10,6 +10,8 @@ import { registerSecureSection } from './secure/section'
 import { registerWifiSection } from './wifi/section'
 import { registerAlertsSection } from './alerts/section'
 import { SkyPage } from '../sky/SkySettings'
+import { HorizonBlock, HorizonEditor } from '../deepsky/limits/HorizonEditor'
+import { horizonDrawn } from '../deepsky/limits/horizon'
 
 /**
  * The sections of the solar UI (ADR 0056), in the order of the list. The pages are the components that More used to hold, unchanged; a
@@ -53,10 +55,14 @@ export function registerSolarSections(): void {
       const s = c.status?.site
       const ntp = c.status?.clock?.ntp_synchronized
       if (!s) return { text: t('moretab.not_set'), tone: 'warn', tag: t('settings.tag_set_it') }
-      return { text: `${s.latitude.toFixed(2)}°, ${s.longitude.toFixed(2)}°`, tone: ntp === false ? 'warn' : undefined }
+      return { text: `${s.latitude.toFixed(2)}°, ${s.longitude.toFixed(2)}°${horizonDrawn() ? ` · ${t('limits.summary_drawn')}` : ''}`, tone: ntp === false ? 'warn' : undefined }
     },
     safeDuringRecording: 'partly', keywords: ['latitude', 'longitude', 'place', 'clock', 'time'],
-    render: (c) => <SiteSettings status={c.status} />,
+    // the horizon is drawn here (approved 2026-12-23): the section, or its task with the whole dialog
+    wide: (task) => task === 'horizon',
+    render: (c, nav) => nav.task === 'horizon'
+      ? <HorizonEditor status={c.status} done={() => nav.go()} />
+      : <><SiteSettings status={c.status} /><HorizonBlock phone={window.matchMedia('(max-width: 699px), (max-height: 520px) and (max-width: 950px)').matches} edit={() => nav.go('horizon')} /></>,
   })
   registerSection({
     id: 'sky', title: () => t('settings.sky'), icon: 'sky', group: 'place', order: 15, scope: 'box',

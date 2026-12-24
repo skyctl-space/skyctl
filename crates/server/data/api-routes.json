@@ -495,14 +495,14 @@
   "path": "/api/horizon",
   "tag": "read",
   "summary": "The box's custom horizon (lowest altitude per azimuth).",
-  "description": "`{points: [{az_deg, alt_deg}], max_points}`; an empty list when none is set. Used by planning, the sky's visibility, a plan's check and a plan run."
+  "description": "`{points: [{az_deg, alt_deg, name?}], max_points}`; an empty list when none is set. Used by planning, the sky's visibility, a plan's check and a plan run."
  },
  {
   "method": "PUT",
   "path": "/api/horizon",
   "tag": "settings",
   "summary": "Sets or removes the custom horizon.",
-  "description": "Body `{points: [{az_deg, alt_deg}]}`: azimuth 0 to below 360 (north 0, east 90), altitude 0 to 89, at most 72 points, no azimuth twice; straight lines between neighbours, through north. An empty list removes it. 400 `error.horizon.invalid`. Saved in the settings file; a run in progress uses it at once. Moves nothing."
+  "description": "Body `{points: [{az_deg, alt_deg, name?}]}` (`name`: what stands there, at most 24 characters, only shown): azimuth 0 to below 360 (north 0, east 90), altitude 0 to 89, at most 72 points, no azimuth twice; straight lines between neighbours, through north. An empty list removes it. 400 `error.horizon.invalid`. Saved in the settings file; a run in progress uses it at once. Moves nothing."
  },
  {
   "method": "PUT",
@@ -2172,6 +2172,13 @@
   "tag": "moves",
   "summary": "Skip to the next target of the live plan run (ask first: the run goes to the next target).",
   "description": "Body `{confirm: true, target_id?}`. `:id` is the run id or `active`. The frame in progress is finished and kept; a Go to or a focus at the start of the target ends at once. The run goes on with the next target (the server's own Go to, so the Sun guard and the limits hold), or, after the last one, ends as planned with the plan's End (park or home). Without `confirm` a `409` with `will_move`. `target_id` (from `status.plan_run`) makes a late press safe: `409` when the run is at another target. A skipped target is not taken again after a restart. In a mosaic a skip takes all the panels of the target that are left; `to: \"next_panel\"` gives up the panel in hand only (`409` when the target in hand is not a panel, `400` for another value of `to`; `next_target` is the default). `409` when no plan run is going, there is no target in hand or the night is ending."
+ },
+ {
+  "method": "POST",
+  "path": "/api/run/:id/autofocus",
+  "tag": "moves",
+  "summary": "Autofocus after the frame in progress of the live plan run, once (ask first: the focuser moves).",
+  "description": "No body. `:id` is the run id or `active`. The frame in progress is finished and kept, the sweep runs with the box's own settings, and the run goes on. One request is one sweep; it is dropped if the run is at another target by then. `409` when no plan run is going, there is no target in hand, the night is ending or no focuser is connected."
  },
  {
   "method": "POST",

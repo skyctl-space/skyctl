@@ -7,6 +7,7 @@ import { noun, profileOf } from './profile'
 import { offFraming } from './flipTimeline'
 import { formatTime } from './timeofday'
 import { recoveryHeadline } from './deepsky/plan/recovery'
+import { grewOf } from './deepsky/limits/grew'
 import { isIos, secureAddress } from './boxsettings/secure/api'
 
 /**
@@ -14,7 +15,7 @@ import { isIos, secureAddress } from './boxsettings/secure/api'
  * A chip on the picture is about what you are looking at; a message is about the setup. See docs/project/proposal-record-tab.md.
  */
 export type Severity = 'bad' | 'warn' | 'info'
-export type MessageGo = 'storage' | 'stacking' | 'files' | 'camera' | 'calibration' | 'security' | 'box' | 'wifi' | 'secure'
+export type MessageGo = 'storage' | 'stacking' | 'files' | 'camera' | 'calibration' | 'security' | 'box' | 'wifi' | 'secure' | 'monitor'
 export interface Message {
   /** Stable and readable (`drive.usb3`), never derived from the wording. */
   id: string
@@ -111,7 +112,8 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
   // the stars of a run grew over its step's best frames (the plan asks for it): said once, never acted on
   if (status.plan_run?.hfr_rise && !['done', 'ended', 'stopped', 'failed'].includes(status.plan_run.state)) {
     const h = status.plan_run.hfr_rise
-    out.push({ id: 'planrun.hfr', sig: 'hfr_rise', severity: 'warn', text: tx('messages.hfr_short', { frames: h.frames }), detail: tr(h.message_key, h.message_params, h.message) })
+    // *Not now* on Monitor silences the line too
+    if (!grewOf(status)?.silenced) out.push({ id: 'planrun.hfr', sig: 'hfr_rise', severity: 'warn', text: tx('limits.status_grew', { pct: h.rise_pct, target: status.plan_run.target_name ?? '' }), detail: tr(h.message_key, h.message_params, h.message), ...(status.box?.mode === 'deepsky' ? { action: { label: tx('limits.show'), go: 'monitor' as const } } : {}) })
   }
   // a run from a plan goes: said on every screen while it does (the headline is the box's own text, in its key)
   const pr = status.plan_run

@@ -12,6 +12,8 @@ import { PlanRun } from '../plan/PlanRun'
 import { Issues, lockWhy } from '../plan/PlanTargets'
 import { useRunSync } from '../plan/run'
 import { span, useProgress } from '../review/data'
+import { LimitLine } from '../limits/LimitLine'
+import { firstWorth, fullDay, useNextNights } from '../limits/NextNights'
 import { setAdding } from './back'
 import { filterRows, hm, liveRunOf, marksOf, selectNode, setMode, targetOfNode, treeOf, useTreeView } from './model'
 import { Inspector, paneOf } from './Inspector'
@@ -32,7 +34,13 @@ function pick(planDoc: PlanDoc, id: string) {
   if (x) { selectTarget(x.id); setSelection('plan', x.object.id) }
 }
 
-type Badge = 'now' | 'done' | 'planned' | 'needs' | 'skipped' | 'off'
+type Badge = 'now' | 'done' | 'planned' | 'needs' | 'skipped' | 'off' | 'not_tonight'
+
+/** A target the Moon leaves out tonight says the first night it has hours. */
+function FirstNight({ plan, target }: { plan: PlanDoc; target: string }) {
+  const first = firstWorth(useNextNights(plan, target))
+  return first ? <span className="night-window" data-testid="night-first">{t('limits.first_night', { date: fullDay(first.date) })}</span> : null
+}
 
 export function Night({ c }: { c: PanelCtx }) {
   const p = usePlans()
@@ -118,7 +126,7 @@ export function Night({ c }: { c: PanelCtx }) {
                 const issues = checkIssues(check, n.id)
                 const sel = selectedPane === 'target' || selectedPane === null ? p.target?.id === n.id : false
                 const off = target.enabled === false
-                const badge: Badge = mark === 'running' ? 'now' : mark === 'done' ? 'done' : mark === 'interrupted' ? 'needs' : off ? 'off' : ct?.status === 'skipped' ? 'skipped' : 'planned'
+                const badge: Badge = mark === 'running' ? 'now' : mark === 'done' ? 'done' : mark === 'interrupted' ? 'needs' : off ? 'off' : ct?.status === 'skipped' ? (ct.reason?.startsWith('moon') ? 'not_tonight' : 'skipped') : 'planned'
                 const name = target.object.name
                 const locked = !!runLockedWhy(target, p) || !!target.detached
                 const kept = progress.find((x) => x.id === n.id)
@@ -133,7 +141,8 @@ export function Night({ c }: { c: PanelCtx }) {
                         onPointerCancel={() => setDrag(null)}>{'\u2261'}</span>}
                       <TargetDisc n={i + 1} />
                       <button type="button" className="night-line night-name" data-testid="night-target-pick" onClick={() => pick(planDoc, n.id)}><b>{name}</b>{catalogue && catalogue !== name && <small>{catalogue}</small>}</button>
-                      <span className={`badge${badge === 'now' ? ' night-now' : badge === 'done' ? ' ok' : badge === 'needs' || badge === 'skipped' ? ' warn' : ''}`} data-testid="night-badge">{t(`seq.badge.${badge}`)}</span>
+                      <span className={`badge${badge === 'now' ? ' night-now' : badge === 'done' ? ' ok' : badge === 'needs' || badge === 'skipped' ? ' warn' : ''}`} data-testid="night-badge">{badge === 'not_tonight' ? t('limits.not_tonight') : t(`seq.badge.${badge}`)}</span>
+                      {badge === 'not_tonight' && <FirstNight plan={planDoc} target={n.id} />}
                       {mark && <span className="sr-only" data-testid="seq-mark" data-mark={mark}>{t(`seq.mark.${mark}`)}</span>}
                       {ct?.start && ct.end && <span className="night-window" data-testid="night-window">{t('plan.list.window', { start: serverTime(ct.start.t_local), end: serverTime(ct.end.t_local) })}</span>}
                       {issues.length > 0 && <span className="night-warn-n" data-testid="night-warn-n" data-blocking={issues.some((x) => x.blocking) ? '' : undefined}>{t('seq.night.warnings', { count: issues.length })}</span>}
@@ -165,6 +174,7 @@ export function Night({ c }: { c: PanelCtx }) {
                         </li>
                       )
                     })}</ul>
+                    <LimitLine check={check} target={target} testid="night-target-limit" />
                     <Issues issues={issues} testid="night-target-issues" />
                   </section>
                 )

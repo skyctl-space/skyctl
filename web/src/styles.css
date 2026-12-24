@@ -1657,6 +1657,7 @@ fieldset.locked:disabled { opacity: .55; }
   .settings-chev { display: none; }
   .settings-page { overflow-y: auto; overscroll-behavior: contain; padding: 1rem 1.25rem 1.25rem; min-width: 0; }
   .settings-page-title { display: block; }
+  .settings-body[data-wide] { grid-template-columns: minmax(0, 1fr); }
 }
 /* Settings > Wi-Fi > Network status: one block per interface, each address with a copy button of 44 px */
 .settings-body, .settings-page { scroll-padding-top: 1rem; }
