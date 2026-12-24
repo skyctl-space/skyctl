@@ -1713,7 +1713,18 @@ pub(crate) mod tests {
             let z = chrono::Local;
             let now = unix_now();
             // the night by name: around local midnight (where this rig's place is) `judge` may look at the next one
-            let evening = crate::plannight::date_text(crate::plannight::night_of(site, None, now, &z).evening);
+            // The rig's site is wherever it is dark now, up to 12 hours from the test machine's zone: the date of the night in progress in that zone can
+            // then name the night before or after it. Name the one that is the night in progress (seen in CI on 2026-12-24 about 12:00 UTC).
+            let current = crate::plannight::night_of(site, None, now, &z);
+            let evening = [0.0, -86400.0, 86400.0]
+                .iter()
+                .map(|shift| {
+                    let t = current.t0 + shift;
+                    let (y, m, d, ..) = skyctl_sky::time::civil_from_unix(t + crate::plannight::Zone::offset_s(&z, t) as f64);
+                    crate::plannight::date_text((y, m, d))
+                })
+                .find(|e| (crate::plannight::night_of(site, Some(e), now, &z).t0 - current.t0).abs() < 43200.0)
+                .unwrap_or_else(|| crate::plannight::date_text(current.evening));
             let (night, dry) = crate::plannight::judge(&form, site, Some(&evening), now, &z, true, None, &Default::default());
             let promised: Vec<Fate> = {
                 let mut free = now;
