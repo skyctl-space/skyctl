@@ -27,6 +27,9 @@
     "stage": "off",
     "sun_min": null
   },
+  "calibration": {
+    "lanes": []
+  },
   "camera": null,
   "camera_gave_up": null,
   "capture": {
