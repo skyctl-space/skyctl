@@ -1,3 +1,5 @@
+import { useSelection } from '../../shell/selection'
+import { usePlans } from '../plan/api'
 import { useState } from 'react'
 import { api, type Status } from '../../api'
 import { MountConnect, MountHeader, PointingOffset, SendHome } from '../../components/AimTab'
@@ -95,6 +97,13 @@ export const mount: Partial<PanelSpec> = {
   render: (c) => <Mount c={c} />,
 }
 
+/** A mosaic on Frame: the rotator turns once for the whole of it (ADR 0092). */
+function OneAngle() {
+  const [id] = useSelection('frame')
+  const p = usePlans()
+  return p.doc?.form.targets.some((x) => x.object.id === id && x.framing?.mosaic) ? <p className="hint-text" data-testid="rotator-one-angle">{t('mosaic.one_angle')}</p> : null
+}
+
 export const rotator: Partial<PanelSpec> = {
   data: { status: ['rotator.*', 'capture.state'] },
   actions: [
@@ -110,6 +119,7 @@ export const rotator: Partial<PanelSpec> = {
     <>
       {c.status?.rotator && <RotatorBody status={c.status} ask />}
       <RotatorPanel status={c.status} inline />
+      <OneAngle />
     </>
   ),
 }

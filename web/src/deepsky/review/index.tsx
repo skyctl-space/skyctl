@@ -22,14 +22,17 @@ import {
   type Light, type NightFrame, type TargetProgress,
 } from './data'
 import { openGoal } from '../sequence/goal'
+import { MosaicLayout, PanelLight } from './Mosaic'
+import { baseId, labelOf, mosaicOf, panelsOf } from '../mosaic/model'
+import { checkTarget } from '../plan/api'
 import './review.css'
 
 /** The frames that belong to no target of the plan (*Save N frames*, another plan): their own row in Tonight. */
 const OTHER = 'other'
 
 // what the person looks at, shared by the three cards (a store, so they never read each other's state)
-interface Choice { night: string | null; target: string | null; frame: string | null }
-let choice: Choice = { night: null, target: null, frame: null }
+interface Choice { night: string | null; target: string | null; frame: string | null; panel: string | null }
+let choice: Choice = { night: null, target: null, frame: null, panel: null }
 const listeners = new Set<() => void>()
 const choose = (p: Partial<Choice>) => { choice = { ...choice, ...p }; listeners.forEach((f) => f()) }
 const useChoice = () => useSyncExternalStore((f) => { listeners.add(f); return () => { listeners.delete(f) } }, () => choice)
@@ -75,7 +78,7 @@ function useReview(c: PanelCtx) {
   const planObjects = new Set(targets.map((x) => x.object.id))
   const framesOf = (id: string) => (id === OTHER ? frames.filter((f) => !f.objectId || !planObjects.has(f.objectId)) : frames.filter((f) => f.objectId === targets.find((x) => x.id === id)?.object.id))
   const hasOther = framesOf(OTHER).length > 0
-  const running = s?.plan_run?.target_id
+  const running = s?.plan_run?.target_id ? baseId(s.plan_run.target_id) : null
   const ids = [...targets.map((x) => x.id), ...(hasOther ? [OTHER] : [])]
   const target = pick.target && ids.includes(pick.target) ? pick.target
     : (running && ids.includes(running) ? running : ids.find((id) => framesOf(id).length > 0) ?? ids[0] ?? null)
@@ -186,7 +189,13 @@ function NightReview({ c }: { c: PanelCtx }) {
   const [show, setShow] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [undo, setUndo] = useState<NightFrame | null>(null)
-  const all = r.target ? r.framesOf(r.target) : []
+  const whole = r.target ? r.framesOf(r.target) : []
+  const mz = mosaicOf(r.doc)
+  const check = useCheck(!!c.status && c.status.capture.state !== 'idle')
+  // a mosaic shows one panel's frames: the one chosen, else the run's, else the last that has any
+  const panels = mz ? panelsOf(mz) : []
+  const panel = mz ? panels.find((q) => q.id === r.pick.panel) ?? panels.find((q) => q.id === c.status?.plan_run?.panel?.id) ?? [...panels].reverse().find((q) => whole.some((f) => f.panel_id === q.id)) ?? panels[0] : undefined
+  const all = panel ? whole.filter((f) => f.panel_id === panel.id) : whole
   const best = bestOf(all)
   const selected = all.find((f) => keyOf(f) === r.pick.frame) ?? null
   const shown = selected ?? best ?? all[all.length - 1] ?? null
@@ -211,9 +220,25 @@ function NightReview({ c }: { c: PanelCtx }) {
     <div className="rv" data-testid="ds-review" data-colour={number > 0 ? targetColour(number) : undefined}>
       <div className="rv-head">
         {number > 0 && <TargetDisc n={number} />}
-        <h3>{r.doc?.object.name ?? (r.target === OTHER ? t('deepsky.review.other') : t('deepsky.review.no_target'))}</h3>
+        <h3>{mz && r.doc ? t('mosaic.name', { name: r.doc.object.name, columns: String(mz.columns), rows: String(mz.rows) }) : r.doc?.object.name ?? (r.target === OTHER ? t('deepsky.review.other') : t('deepsky.review.no_target'))}</h3>
         <span className="rv-why">{r.night === r.tonight ? t('deepsky.review.tonight_so_far') : t('deepsky.review.on_night', { night: dayLabel(r.night) })}</span>
       </div>
+      {mz && r.doc && panel ? (
+        <div className="rv-top">
+          <MosaicLayout target={r.doc} frames={whole} chosen={panel.id} onChoose={(id) => choose({ panel: id, frame: null })} />
+          <div className="rv-right">
+            <p className="rv-big" data-testid="ds-review-kept"><b>{span(totalOf(keptLight(whole)))}</b> <span>{r.night === r.tonight ? t('deepsky.review.kept_tonight') : t('deepsky.review.kept_that_night')}</span></p>
+            {r.doc.goal_h && Object.keys(r.doc.goal_h).length > 0 && <p className="rv-why">{t('mosaic.goal_per_panel', { goal: Object.entries(r.doc.goal_h).map(([f, h]) => t('deepsky.review.goal_one', { time: span(h * 3600), filter: filterName(f) })).join(', ') })}</p>}
+            <PanelLight target={r.doc} progress={progress} frames={whole} check={checkTarget(check, r.doc.id)} chosen={panel.id} onChoose={(id) => choose({ panel: id, frame: null })} />
+            <div className="rv-actions">
+              <button type="button" disabled={!shown} onClick={() => setShow(true)}>{t('deepsky.review.show_frame')}</button>
+              <button type="button" data-testid="ds-review-download" disabled={busy || r.frames.length === 0} aria-describedby={busy ? 'rv-download-why' : undefined}
+                onClick={() => { setErr(null); download(r.frames).catch((e: Error) => setErr(e.message)) }}>{t('deepsky.review.download_night')}</button>
+            </div>
+            {busy && <p className="rv-why" id="rv-download-why" data-why="">{t('deepsky.review.download_busy')}</p>}
+          </div>
+        </div>
+      ) : (
       <div className="rv-top">
         <figure className="rv-pic" data-testid="ds-review-picture">
           {shown ? <Thumb f={shown} large alt={t('deepsky.review.picture_of', { n: n(shown) })} /> : <span className="rv-nothumb">{t('deepsky.review.no_frames')}</span>}
@@ -229,11 +254,12 @@ function NightReview({ c }: { c: PanelCtx }) {
           {busy && <p className="rv-why" id="rv-download-why" data-why="">{t('deepsky.review.download_busy')}</p>}
         </div>
       </div>
+      )}
       <ErrorLine error={err} />
       {r.pending > 0 && <p className="rv-why" role="status">{t('deepsky.history.measuring', { count: r.pending })}</p>}
       {all.length > 0 && (
         <>
-          <div className="rv-line"><b>{t('deepsky.review.every_frame')}</b><span className="rv-why" data-testid="ds-review-counts">{t('deepsky.review.counts', { kept: all.length - out.length, out: out.length })}</span></div>
+          <div className="rv-line"><b>{panel ? t('mosaic.every_frame', { panel: labelOf(panel) }) : t('deepsky.review.every_frame')}</b><span className="rv-why" data-testid="ds-review-counts">{t('deepsky.review.counts', { kept: all.length - out.length, out: out.length })}</span></div>
           <Plot frames={all} selected={shown} />
           {undo && <p className="rv-why" role="status">{t('deepsky.review.put_back_done', { n: n(undo) })} <button type="button" className="linklike" onClick={() => void keep(undo, false)}>{t('deepsky.review.undo')}</button></p>}
           {listed.length > 0 && (
@@ -317,7 +343,7 @@ function TonightCard({ c }: { c: PanelCtx }) {
         const state = row.doc && r.plans.doc && r.night === r.tonight ? targetState(r.plans.doc, row.doc, c.status, kept.length, planned) : null
         const filters = [...new Set((frames.length ? frames.map((f) => f.filter) : row.doc ? activeBlocks(row.doc).map((b) => b.filter ?? '') : []).filter(Boolean))].join(', ')
         return (
-          <button type="button" className="rv-target" key={row.id} data-testid="ds-review-target" aria-pressed={row.id === r.target} onClick={() => choose({ target: row.id, frame: null })}>
+          <button type="button" className="rv-target" key={row.id} data-testid="ds-review-target" aria-pressed={row.id === r.target} onClick={() => choose({ target: row.id, frame: null, panel: null })}>
             {row.number > 0 && <TargetDisc n={row.number} />}
             <span className="rv-target-text">
               <b>{row.doc?.object.name ?? t('deepsky.review.other')}</b>
@@ -346,7 +372,8 @@ function FilesCard({ c }: { c: PanelCtx }) {
           <p className="rv-why">{t('deepsky.review.files_line', { count: r.frames.length, size: size(bytes), free: gb(cur.free) })}</p>
         </>
       ) : <p className="err">{t('deepsky.review.unavailable', { label: cur.label })}</p>)}
-      <p className="rv-why">{t('deepsky.review.files_note')}</p>
+      {r.targets.some((x) => mosaicOf(x)) && foldersOf(r.frames).length > 0 && <ul className="rv-folders" data-testid="ds-review-folders">{foldersOf(r.frames).slice(0, 3).map((f) => <li key={f}>{f}</li>)}</ul>}
+      <p className="rv-why">{t(r.targets.some((x) => mosaicOf(x)) ? 'mosaic.files_note' : 'deepsky.review.files_note')}</p>
       {!c.phone && <button type="button" data-testid="ds-review-storage" onClick={() => openSettings('storage')}>{t('deepsky.review.storage_settings')}</button>}
     </div>
   )

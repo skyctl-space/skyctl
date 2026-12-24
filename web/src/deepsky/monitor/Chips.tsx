@@ -3,6 +3,10 @@ import { t } from '../../i18n'
 import type { PanelCtx } from '../../shell/types'
 import { serverTime } from '../../timeofday'
 import { useRunFrames } from '../history'
+import { MiniGrid } from '../mosaic/PanelGrid'
+import { mosaicOf, runPlace } from '../mosaic/model'
+import { usePanelShares } from '../mosaic/PanelsCard'
+import { usePlans } from '../plan/api'
 import { activeRun } from '../plan/run'
 import { TargetDisc } from '../TargetDisc'
 import { filterTone, runningNow, useBoxNow, useNightPlan } from './data'
@@ -23,6 +27,11 @@ export function TopChips({ c }: { c: PanelCtx }) {
   const follow = useFollow(status)
   useSilenced()
   const grew = grewOf(status)
+  const plans = usePlans()
+  const live = activeRun(status)
+  const place = live ? runPlace(live, plans.doc) : null
+  const { share } = usePanelShares(c, place?.target ?? null)
+  const mz = mosaicOf(place?.target)
   if (!runningNow(status)) return null
   const run = activeRun(status)
   const fp = status?.filter_plan?.phase === 'running' ? status.filter_plan : null
@@ -36,7 +45,8 @@ export function TopChips({ c }: { c: PanelCtx }) {
   const count = total ? t('deepsky.mon.frames_of', { done, total }) : t('deepsky.mon.frames', { done })
   return (
     <div className="lv-chips lv-run" data-testid="ds-run-chips">
-      {run?.target_name && <span className="lv-chip lv-chip-target" data-chip="target"><TargetDisc n={run.target_index} /> <b>{run.target_name}</b></span>}
+      {place && run?.target_name && <span className="lv-chip lv-chip-target" data-chip="target"><TargetDisc n={place.number} /> <b>{place.name}</b></span>}
+      {place?.panel && <span className="lv-chip" data-chip="panel" data-testid="ds-panel-chip">{mz && <MiniGrid m={mz} now={place.panel.id} done={(id) => share(id) >= 1} />} {t('mosaic.panel_of', { n: place.panel.label, of: place.panel.of })}</span>}
       <span className="lv-chip" data-chip="filter" data-testid="ds-follow" role="progressbar" aria-label={t('deepsky.follow_label')} aria-valuemin={0} aria-valuemax={follow ? Math.round(follow.each * 10) / 10 : 1} aria-valuenow={follow ? Math.round(follow.into * 10) / 10 : 0}>
         <svg className="lv-ring" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><circle cx="10" cy="10" r="7" /><circle className="on" cx="10" cy="10" r="7" pathLength="100" strokeDasharray={`${Math.round(ring * 100)} 100`} /></svg>
         {filter && <FilterMark name={filter} />}

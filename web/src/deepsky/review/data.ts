@@ -4,18 +4,20 @@ import { useCallback, useEffect, useState } from 'react'
 import { api, type Status } from '../../api'
 import { t as tr } from '../../i18n'
 import type { PlanDoc, PlanTargetDoc } from '../plan/api'
+import { baseId } from '../mosaic/model'
 import { activeBlocks } from '../capture/model'
 
 export interface Frame {
   n: number; file: string; node: string; filter: string; t: string | null; exposure_s: number | null; temp_c: number | null
   hfr_px: number | null; stars: number; size: number | null
   left_out: { reason: 'no_stars' | 'few_stars' | 'large_stars' } | null; put_back: boolean
+  panel_id?: string; panel?: string
 }
 export interface RunTarget { id: string; object_id: string | null; name: string | null }
 export interface NightFrame extends Frame { runId: string; objectId: string | null }
 /** Seconds of light per filter (`""`: no filter). */
 export type Light = Record<string, number>
-export interface TargetProgress { id: string; object_id: string; name: string; goal_h: Record<string, number>; nights: { run_id: string; started: string; kept_s: Light }[] }
+export interface TargetProgress { id: string; object_id: string; name: string; goal_h: Record<string, number>; panels?: { id: string; label: string; enabled: boolean; kept_s: Light; done: boolean }[]; nights: { run_id: string; started: string; kept_s: Light }[] }
 
 /** The night a moment belongs to: the local date of the evening it began on (noon to noon). */
 export function nightOf(ms: number): string {
@@ -130,8 +132,9 @@ export type TargetState = 'planned' | 'running' | 'waiting' | 'done'
 export function targetState(doc: PlanDoc, t: PlanTargetDoc, status: Status | null, keptFrames: number, plannedFrames: number): TargetState {
   const r = status?.plan_run
   if (r && r.plan_id === doc.id && !['done', 'ended', 'stopped', 'failed'].includes(r.state)) {
-    if (r.target_id === t.id) return 'running'
-    const at = doc.form.targets.findIndex((x) => x.id === t.id), cur = doc.form.targets.findIndex((x) => x.id === r.target_id)
+    const now = r.target_id ? baseId(r.target_id) : null
+    if (now === t.id) return 'running'
+    const at = doc.form.targets.findIndex((x) => x.id === t.id), cur = doc.form.targets.findIndex((x) => x.id === now)
     return cur >= 0 && at < cur ? 'done' : 'waiting'
   }
   return keptFrames > 0 && keptFrames >= plannedFrames ? 'done' : 'planned'

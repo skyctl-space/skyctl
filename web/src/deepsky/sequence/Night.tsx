@@ -6,7 +6,7 @@ import { setSelection } from '../../shell/selection'
 import { goTo } from '../../shell/route'
 import type { PanelCtx } from '../../shell/types'
 import { serverTime } from '../../timeofday'
-import { checkIssues, checkTarget, edits, editPlan, restore, runLockedWhy, selectTarget, startPlans, startsOutOfOrder, useCheck, usePlans, type PlanDoc, type PlanTargetDoc, type Problem } from '../plan/api'
+import { checkIssues, checkTarget, edits, editPlan, type CheckTarget, type MosaicDoc, restore, runLockedWhy, selectTarget, startPlans, startsOutOfOrder, useCheck, usePlans, type PlanDoc, type PlanTargetDoc, type Problem } from '../plan/api'
 import { Menu } from '../plan/Menu'
 import { PlanRun } from '../plan/PlanRun'
 import { Issues, lockWhy } from '../plan/PlanTargets'
@@ -15,6 +15,9 @@ import { span, useProgress } from '../review/data'
 import { LimitLine } from '../limits/LimitLine'
 import { firstWorth, fullDay, useNextNights } from '../limits/NextNights'
 import { setAdding } from './back'
+import { MiniGrid, countOf } from '../mosaic/PanelGrid'
+import { baseId, labelOf, mosaicOf, panelCount, panelSpan, enabledPanels } from '../mosaic/model'
+import { PanelsOnPhone } from '../mosaic/PanelsCard'
 import { filterRows, hm, liveRunOf, marksOf, selectNode, setMode, targetOfNode, treeOf, useTreeView } from './model'
 import { Inspector, paneOf } from './Inspector'
 import { Strip } from './Strip'
@@ -34,6 +37,19 @@ function pick(planDoc: PlanDoc, id: string) {
   if (x) { selectTarget(x.id); setSelection('plan', x.object.id) }
 }
 
+/** "6 panels · P1 to P5 tonight, P6 the next night · panel after panel", as far as the box's model night knows. */
+function mosaicLine(mz: MosaicDoc, ct: CheckTarget | null): string {
+  const on = enabledPanels(mz)
+  const tonight = on.filter((q) => panelSpan(ct, q.id)?.done)
+  const rest = on.filter((q) => !panelSpan(ct, q.id)?.done)
+  const count = countOf(mz)
+  const visit = t(mz.visit === 'round_each' ? 'mosaic.visit_round_low' : 'mosaic.visit_panel_low')
+  if (!ct?.panels) return t('mosaic.line_plain', { count, visit })
+  if (!rest.length) return t('mosaic.line_all', { count, visit })
+  if (!tonight.length) return t('mosaic.line_none', { count, visit })
+  const range = (l: typeof on) => (l.length === 1 ? labelOf(l[0]) : t('mosaic.range', { from: labelOf(l[0]), to: labelOf(l[l.length - 1]) }))
+  return t('mosaic.line_some', { count, tonight: range(tonight), rest: range(rest), visit })
+}
 type Badge = 'now' | 'done' | 'planned' | 'needs' | 'skipped' | 'off' | 'not_tonight'
 
 /** A target the Moon leaves out tonight says the first night it has hours. */
@@ -77,7 +93,9 @@ export function Night({ c }: { c: PanelCtx }) {
   const marks = marksOf(doc, c.status)
   const run = liveRunOf(c.status)
   // frames the journal holds per step (`status.plan_run.frames`, the rounds added up), while this plan's run goes
-  const done = new Map((c.status?.plan_run && c.status.plan_run.plan_id === planDoc.id ? c.status.plan_run.frames ?? [] : []).map((f) => [f.node, f.done]))
+  // a mosaic's steps are one per panel: their frames add up on the plan's own step
+  const done = new Map<string, number>()
+  for (const f of c.status?.plan_run && c.status.plan_run.plan_id === planDoc.id ? c.status.plan_run.frames ?? [] : []) done.set(baseId(f.node), (done.get(baseId(f.node)) ?? 0) + f.done)
   const targets = planDoc.form.targets
   const save = async (f: (form: PlanDoc['form']) => void, gone?: PlanTargetDoc) => {
     setBusy(true); setErr(null)
@@ -104,9 +122,12 @@ export function Night({ c }: { c: PanelCtx }) {
   return (
     <div className="night" data-testid="night" data-plan={planDoc.id} data-mode={view.mode} data-run={run ? '' : undefined}>
       <div className="night-head">
-        {tot && <span className="hint-text" data-testid="night-totals">{t('seq.night.totals', { count: tot.targets, frames: tot.frames, ...hm(tot.exposure_s) })}</span>}
+        {tot && <span className="hint-text" data-testid="night-totals">{targets.some((x) => mosaicOf(x) && x.enabled !== false)
+          ? t('mosaic.totals', { targets: targets.filter((x) => x.enabled !== false).length, panels: targets.filter((x) => x.enabled !== false).reduce((n, x) => n + panelCount(x), 0), ...hm(tot.exposure_s) })
+          : t('seq.night.totals', { count: tot.targets, frames: tot.frames, ...hm(tot.exposure_s) })}</span>}
       </div>
       <PlanRun c={c} />
+      {ro && <PanelsOnPhone c={c} />}
       <Strip c={c} />
       {removed && <p className="hint-text" role="status" data-testid="plan-removed">{t('plan.removed', { name: removed.name, plan: planDoc.name })}{' '}<button type="button" data-testid="plan-undo-remove" disabled={busy} onClick={() => void undo()}>{t('plan.undo')}</button></p>}
       <ErrorLine error={err && err.kind !== 'stale' ? err.text : null} />
@@ -120,7 +141,8 @@ export function Night({ c }: { c: PanelCtx }) {
               {/* from the form: the box's tree leaves out what is switched off, and it must stay here to be switched on again */}
               {targets.map((target, i) => {
                 const n = doc.targets.find((x) => x.id === target.id) ?? { id: target.id, kind: 'target' }
-                const rows = n.children ? filterRows(n) : (target.blocks ?? []).filter((b) => b.enabled !== false).map((b) => ({ id: `${target.id}.${b.id}.expose`, filter: b.filter ?? '', count: b.count * (target.rounds ?? 1), seconds: b.exposure_s, gain: b.gain ?? null }))
+                const mz = mosaicOf(target)
+                const rows = n.children && !mz ? filterRows(n) : (target.blocks ?? []).filter((b) => b.enabled !== false).map((b) => ({ id: `${target.id}.${b.id}.expose`, filter: b.filter ?? '', count: b.count * (target.rounds ?? 1), seconds: b.exposure_s, gain: b.gain ?? null }))
                 const mark = marks.get(n.id)
                 const ct = checkTarget(check, n.id)
                 const issues = checkIssues(check, n.id)
@@ -140,7 +162,7 @@ export function Night({ c }: { c: PanelCtx }) {
                         onPointerUp={(e) => { if (!drag) return; const over = overOf(e.clientY); setDrag(null); if (over !== i && !lockedAt(over)) void save(edits.moveTo(drag.id, over)) }}
                         onPointerCancel={() => setDrag(null)}>{'\u2261'}</span>}
                       <TargetDisc n={i + 1} />
-                      <button type="button" className="night-line night-name" data-testid="night-target-pick" onClick={() => pick(planDoc, n.id)}><b>{name}</b>{catalogue && catalogue !== name && <small>{catalogue}</small>}</button>
+                      <button type="button" className="night-line night-name" data-testid="night-target-pick" onClick={() => pick(planDoc, n.id)}><b>{name}</b>{catalogue && catalogue !== name && <small>{mz ? t('mosaic.catalogue', { catalogue, columns: String(mz.columns), rows: String(mz.rows) }) : catalogue}</small>}{mz && !(catalogue && catalogue !== name) && <small>{t('mosaic.chip_grid', { columns: String(mz.columns), rows: String(mz.rows) })}</small>}</button>
                       <span className={`badge${badge === 'now' ? ' night-now' : badge === 'done' ? ' ok' : badge === 'needs' || badge === 'skipped' ? ' warn' : ''}`} data-testid="night-badge">{badge === 'not_tonight' ? t('limits.not_tonight') : t(`seq.badge.${badge}`)}</span>
                       {badge === 'not_tonight' && <FirstNight plan={planDoc} target={n.id} />}
                       {mark && <span className="sr-only" data-testid="seq-mark" data-mark={mark}>{t(`seq.mark.${mark}`)}</span>}
@@ -161,20 +183,22 @@ export function Night({ c }: { c: PanelCtx }) {
                     </div>
                     <ul className="night-rows">{rows.map((r) => {
                       const got = done.get(r.id) ?? 0
+                      const total = mz ? r.count * enabledPanels(mz).length : r.count
                       const goal = target.goal_h?.[r.filter]
                       const before = kept?.nights.reduce((s, x) => s + (x.kept_s[r.filter] ?? 0), 0) ?? 0
                       return (
                         <li key={r.id}>
                           <button type="button" className="night-line night-row" data-testid="night-row" data-node={r.id} data-selected={view.selected === r.id ? '' : undefined} onClick={() => pick(planDoc, r.id)}>
                             <FilterBadge name={r.filter} />
-                            <span className="night-bar" role="progressbar" aria-valuemin={0} aria-valuemax={r.count} aria-valuenow={got} aria-label={t('seq.night.progress', { done: got, total: r.count })}><span style={{ width: `${r.count ? Math.min(100, (100 * got) / r.count) : 0}%` }} /></span>
-                            <span data-testid={done.has(r.id) ? 'night-row-done' : undefined} data-done={done.get(r.id)}>{t('seq.night.row', { done: got, count: r.count, seconds: String(Math.round(r.seconds * 100) / 100) })}</span>
+                            <span className="night-bar" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={got} aria-label={t('seq.night.progress', { done: got, total })}><span style={{ width: `${total ? Math.min(100, (100 * got) / total) : 0}%` }} /></span>
+                            <span data-testid={done.has(r.id) ? 'night-row-done' : undefined} data-done={done.get(r.id)}>{mz ? t('mosaic.row', { count: r.count, seconds: String(Math.round(r.seconds * 100) / 100) }) : t('seq.night.row', { done: got, count: r.count, seconds: String(Math.round(r.seconds * 100) / 100) })}</span>
                             <span className="night-goal" data-testid="night-row-goal">{goal ? t('seq.night.goal', { hours: String(goal) }) : ''}{goal && before ? <span className="sr-only">{t('seq.insp.goal_kept', { time: span(before) })}</span> : null}</span>
                           </button>
                         </li>
                       )
                     })}</ul>
                     <LimitLine check={check} target={target} testid="night-target-limit" />
+                    {mz && <p className="night-mosaic" data-testid="night-mosaic"><MiniGrid m={mz} done={(id) => !!panelSpan(ct, id)?.done && badge === 'done'} />{' '}{mosaicLine(mz, ct)}</p>}
                     <Issues issues={issues} testid="night-target-issues" />
                   </section>
                 )

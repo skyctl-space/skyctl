@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from 'react'
 import type { PlanRunStatus, Status } from '../../api'
 import { t } from '../../i18n'
+import { baseId } from '../mosaic/model'
 import type { PlanDoc, PlanTargetDoc } from '../plan/api'
 
 /** One node of the box's tree: a stable id, a kind (a string: a kind from a newer box is shown as it is), children, and whatever else it carries. */
@@ -30,7 +31,7 @@ export const flatten = (n: TreeNode): TreeNode[] => [n, ...(n.children ?? []).fl
 export const allNodes = (d: TreeDoc): TreeNode[] => [...d.start, ...d.targets, ...d.end, ...d.triggers].flatMap(flatten)
 export const findNode = (d: TreeDoc | null, id: string | null): TreeNode | null => (d && id ? allNodes(d).find((n) => n.id === id) ?? null : null)
 /** The target a node belongs to (the node itself when it is one): a generated id starts with its target's id and a dot. */
-export const targetOfNode = (d: PlanDoc | null, id: string): PlanTargetDoc | null => (d?.form.targets ?? []).find((x) => x.id === id || id.startsWith(`${x.id}.`)) ?? null
+export const targetOfNode = (d: PlanDoc | null, id: string): PlanTargetDoc | null => (d?.form.targets ?? []).find((x) => x.id === baseId(id) || baseId(id).startsWith(`${x.id}.`)) ?? null
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {})
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 const str = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null)
@@ -49,13 +50,16 @@ export function marksOf(d: TreeDoc | null, status: Status | null): Map<string, M
   const out = new Map<string, Mark>()
   const r = liveRunOf(status)
   if (!d || !r) return out
-  const byId = r.target_id ? d.targets.findIndex((x) => x.id === r.target_id) : -1
+  // a mosaic's panels are one target here
+  const ids = [...new Set(d.targets.map((x) => baseId(x.id)))]
+  const byId = r.target_id ? ids.indexOf(baseId(r.target_id)) : -1
   const cur = byId >= 0 ? byId : r.target_index - 1
   const cut = !!status?.run_recovery && (status.run_recovery.run_id === r.run_id || r.run_id == null)
-  d.targets.forEach((x, i) => {
-    if (cur < 0) out.set(x.id, 'waiting')
-    else out.set(x.id, i < cur ? 'done' : i === cur ? (cut ? 'interrupted' : 'running') : 'waiting')
+  ids.forEach((id, i) => {
+    if (cur < 0) out.set(id, 'waiting')
+    else out.set(id, i < cur ? 'done' : i === cur ? (cut ? 'interrupted' : 'running') : 'waiting')
   })
+  for (const x of d.targets) { const m = out.get(baseId(x.id)); if (m) out.set(x.id, m) }
   return out
 }
 

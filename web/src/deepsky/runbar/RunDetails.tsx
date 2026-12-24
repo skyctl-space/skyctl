@@ -32,7 +32,7 @@ export function RunDetails({ status, onClose }: { status: Status | null; onClose
       {rec && <RunRecovery r={rec} serverMs={status?.server_time_unix_ms} phone={false} resume={false} grace={false} />}
       {run && (
         <div className="plan-run-state" data-testid="plan-run" data-state={run.state}>
-          <p className="hint-text" data-testid="plan-run-target">{t('plan.run.target_of', { n: run.target_index, total: run.targets_total, target: run.target_name ?? '' })}</p>
+          <p className="hint-text" data-testid="plan-run-target">{run.panel ? t('mosaic.chip', { target: run.target_name ?? '', n: String(run.panel.n), total: String(run.panel.of) }) : t('plan.run.target_of', { n: run.target_index, total: run.targets_total, target: run.target_name ?? '' })}</p>
           {fp && <p className="hint-text" data-testid="plan-run-frames">{t('deepsky.plan_running', { step: fp.step, steps: fp.steps_total, filter: fp.filter ?? t('deepsky.plan_no_filter'), done: fp.frames_done, total: fp.frames_total })}</p>}
           {wait && <p className="hint-text" data-testid="plan-run-headline">{runHeadline(run)}</p>}
           {wait && <p className="hint-text" data-testid="plan-run-next">{wait}</p>}

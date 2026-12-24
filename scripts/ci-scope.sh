@@ -36,7 +36,7 @@ sensitivepat='^(crates/server/src/(engine(\.rs$|/)|[^/]*(guid|track|flip|access|
 # Browser areas. Text catalogs go with whatever uses them: alone they are `all`, with other files they add nothing.
 catalogpat='^web/src/(i18n/[^/]+\.json|content/)'
 # deep-sky modules that the solar screen (App.tsx) imports, directly or not: a change to one is a change to both (scripts/check-ci-areas.py fails on a stale list)
-sharedpat='^web/src/deepsky/(capture/(Exposure|LiveStack|LiveStackFromMap|liveStackView|store)|plan/(PlanActions|api|recovery))\.tsx?$'
+sharedpat='^web/src/deepsky/(TargetDisc|capture/(Exposure|LiveStack|LiveStackFromMap|liveStackView|store)|limits/(HorizonEditor|grew|horizon|moon)|mosaic/model|plan/(Menu|PlanActions|Tonight|api|recovery))\.tsx?$'
 # the spec part mirrors the `testMatch` of the deep-sky projects in web/playwright.config.ts
 deepskypat='^(web/src/deepsky/|web/e2e/[^/]*deepsky(-panels-[a-z]+)?\.spec\.ts$|web/e2e/(column|equipment-list|map-tab|monitor-night|overflow|panel-menu|plan-target|still)\.ts$)'
 skypat='^(web/src/sky/|web/e2e/(sky-[^/]*|skyview[^/]*)\.ts$)'

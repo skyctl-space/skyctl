@@ -89,3 +89,7 @@ li[data-mark='done'] > .seq-row .seq-line { color: var(--muted); }
 
 .night-sheet { position: sticky; bottom: 0; z-index: 4; display: flex; flex-direction: column; gap: var(--gap-ctl); max-height: 56vh; overflow-y: auto; overscroll-behavior: contain; padding: var(--gap) var(--pad); background: var(--surface); border: 1px solid var(--control-line); border-radius: 14px 14px 0 0; box-shadow: 0 -12px 30px rgba(0, 0, 0, .55); }
 .ds .pf button.night-sheet-close { align-self: flex-end; flex: none; }
+.night-mosaic { margin: 4px 0 0; display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); }
+.insp-panels { display: flex; flex-direction: column; gap: 6px; }
+.insp-panels-head { display: flex; justify-content: space-between; align-items: center; }
+.insp-panels .hint-text { margin: 0; }

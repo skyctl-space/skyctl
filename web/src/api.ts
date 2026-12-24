@@ -80,6 +80,8 @@ export interface PlanRunStatus {
   /** what the person asked and the box has not done yet (after the frame in progress) */
   pending?: 'pause' | 'skip' | 'end' | null
   target_index: number; targets_total: number; target_id: string | null; target_name: string | null
+  /** the panel in hand of a mosaic target (ADR 0092) */
+  panel?: { id: string; label: string; n: number; of: number; round?: number; rounds?: number }
   waiting_for?: 'dark' | 'start_time' | 'target_up' | 'moon' | 'retry' | 'plan_start' | 'resume'; waiting_until_unix?: number
   /** the plan's revision now, and the `base_revision` of the next edit of the run */
   revision?: number

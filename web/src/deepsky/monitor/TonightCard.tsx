@@ -5,6 +5,8 @@ import { NightStrip, useNight } from '../plan/Tonight'
 import { activeRun } from '../plan/run'
 import { TargetDisc } from '../TargetDisc'
 import { useBoxNow, useNightPlan } from './data'
+import { labelOf, mosaicOf, panelsOf, runPlace } from '../mosaic/model'
+import { TargetPanels } from '../mosaic/PanelsCard'
 import '../plan/timeline.css'
 import '../target.css'
 
@@ -22,7 +24,14 @@ function Body({ c }: { c: PanelCtx }) {
   const next = (kind: string) => lines.find((l) => l.kind === kind && l.t > now)
   const targets = (check?.targets ?? []).filter((x) => x.start && x.end)
   const of = (id: string) => doc?.form.targets.find((x) => x.id === id)
-  const coming = run ? targets.find((x) => x.number > run.target_index) : targets[0]
+  const place = run ? runPlace(run, doc) : null
+  const coming = run ? targets.find((x) => x.number > place!.number) : targets[0]
+  // the mosaic in hand: its grid, and the panel that comes next in the model night
+  const mz = mosaicOf(place?.target)
+  const visits = place?.panel ? check?.targets.find((x) => x.id === place.target?.id)?.panels : undefined
+  const here = visits?.findIndex((q) => q.panel === place!.panel!.id && q.end && q.end.t > now) ?? -1
+  const visit = here >= 0 ? visits!.slice(here + 1).find((q) => q.start) : null
+  const nextPanel = visit && mz ? panelsOf(mz).find((q) => q.id === visit.panel) : null
   const filters = coming ? [...new Set((of(coming.id)?.blocks ?? []).filter((b) => b.enabled && b.filter).map((b) => b.filter!))] : []
   const soon = [
     next('autofocus') && t('deepsky.mon.autofocus_at', { time: serverTime(next('autofocus')!.t_local) }),
@@ -32,7 +41,9 @@ function Body({ c }: { c: PanelCtx }) {
   return (
     <div className="mon-tonight" data-testid="mon-tonight">
       <NightStrip n={n} check={check} doc={doc} now={now} names />
+      {place?.target && mz && <TargetPanels c={c} target={place.target} now={place.panel?.id} />}
       <dl className="mon-kv">
+        {nextPanel && visit?.start && <><dt>{t('deepsky.mon.next')}</dt><dd data-testid="mon-next-panel">{t('mosaic.next_panel', { panel: labelOf(nextPanel), time: serverTime(visit.start.t_local) })}</dd></>}
         {run
           ? soon.length > 0 && <><dt>{t('deepsky.mon.next')}</dt><dd data-testid="mon-next">{soon.join(' · ')}</dd></>
           : dark && <><dt>{t('deepsky.mon.dark')}</dt><dd data-testid="mon-dark">{t('deepsky.mon.dark_from', { time: serverTime(dark.start.t_local) })}</dd></>}

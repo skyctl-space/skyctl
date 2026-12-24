@@ -36,3 +36,30 @@
 .frm-portrait { display: flex; flex-direction: column; gap: 8px; height: 100%; min-height: 0; }
 .frm-portrait > .frm-wrap { flex: 1 1 55%; }
 .frm-under { flex: 1 1 45%; min-height: 0; overflow: auto; border-top: 1px solid var(--line); padding-top: 8px; }
+/* the mosaic on the sky: true panel shapes, the overlap darker where two tints meet, the order dashed */
+.frm-panel { fill: color-mix(in srgb, var(--accent) 9%, transparent); stroke: var(--accent); stroke-width: 1.5; cursor: move; }
+.frm-panel[data-off] { fill: transparent; stroke: var(--muted); stroke-dasharray: 7 5; }
+.frm-panel[data-chosen] { stroke-width: 3; }
+.frm-path { fill: none; stroke: var(--fg); stroke-width: 1; stroke-dasharray: 3 4; opacity: .75; pointer-events: none; }
+.frm-pnum { pointer-events: none; }
+.frm-pnum rect { fill: var(--accent); }
+.frm-pnum text { fill: var(--accent-ink); font: 700 12px system-ui, sans-serif; }
+.frm-pnum[data-off] rect { fill: var(--surface); stroke: var(--line); }
+.frm-pnum[data-off] text { fill: var(--muted); }
+[data-theme='red'] .frm-pnum rect { fill: var(--surface); stroke: var(--fg); }
+[data-theme='red'] .frm-pnum text { fill: var(--fg); }
+.frm-warn { right: 62px; bottom: 10px; color: var(--warn); }
+.frm-pop { position: absolute; z-index: 4; width: 250px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.frm-pop p { margin: 0; }
+.frm-pop-head { display: flex; gap: 8px; align-items: center; }
+.frm-pop-head .badge { margin-left: auto; }
+.frm-seg { display: flex; }
+.ds .frm-seg button { flex: 1; border-radius: 0; }
+.ds .frm-seg button:first-child { border-radius: 8px 0 0 8px; }
+.ds .frm-seg button:last-child { border-radius: 0 8px 8px 0; }
+.ds .frm-seg button[aria-pressed='true'] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+:root[data-theme='red'] .ds .frm-seg button[aria-pressed='true'] { background: transparent; color: var(--fg); border: 2px solid var(--fg); }
+.frm-grid { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-end; }
+.frm-grid .frm-field input { width: 56px; text-align: center; }
+.frm-step { display: flex; gap: 6px; align-items: flex-end; }
+.frm-step button { width: 36px; padding: 0; }

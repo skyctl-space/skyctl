@@ -1,0 +1,21 @@
+/* A mosaic's panels (approved 2026-12-23, deep-sky/mosaic/): one grid and one miniature of it, the same in Night, Monitor, the phone and Review. */
+.pgrid { display: grid; gap: 4px; }
+.pgrid-cell, .ds .pgrid button.pgrid-cell { display: flex; flex-direction: column; align-items: stretch; justify-content: space-between; min-width: 0; min-height: 48px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); font-size: 12px; text-align: left; }
+.pgrid-cell b { font-size: 12.5px; }
+.pgrid-cell span { color: var(--faint); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pgrid-cell i { display: block; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.pgrid-cell u { display: block; height: 4px; background: var(--ok); }
+.pgrid-cell[aria-pressed='true'], .ds .pgrid button.pgrid-cell[aria-pressed='true'] { border-color: var(--accent); }
+.pgrid-cell[data-now], .ds .pgrid button.pgrid-cell[data-now] { box-shadow: inset 0 0 0 2px var(--accent); }
+.pgrid-cell[data-off] { border-style: dashed; }
+.pgrid-cell[data-off] b { color: var(--faint); }
+.minigrid { display: inline-grid; gap: 1.5px; vertical-align: middle; flex: none; }
+.minigrid i { display: block; width: 7px; height: 5px; border: 1px solid var(--muted); border-radius: 1px; box-sizing: border-box; }
+.minigrid i[data-state='done'] { background: var(--ok); border-color: var(--ok); }
+.minigrid i[data-state='now'] { background: var(--accent); border-color: var(--accent); }
+.minigrid i[data-state='off'] { border-style: dashed; border-color: var(--faint); }
+[data-theme='red'] .minigrid i[data-state='done'] { background: var(--fg); border-color: var(--fg); }
+[data-theme='red'] .minigrid i[data-state='now'] { background: transparent; border: 2px solid var(--fg); }
+.phone-panels-head { display: flex; gap: 8px; align-items: center; margin: 0 0 6px; }
+.phone-panels { display: flex; flex-direction: column; gap: 8px; }
+.run-panel { display: flex; gap: 8px; align-items: center; margin: 0; }

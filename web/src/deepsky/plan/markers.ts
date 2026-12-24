@@ -1,3 +1,4 @@
+import { baseId } from '../mosaic/model'
 import type { PlanRunStatus } from '../../api'
 import type { CheckDoc, PlanTargetDoc } from './api'
 
@@ -22,7 +23,7 @@ export function planMarkers(targets: PlanTargetDoc[], opts: { run: PlanRunStatus
   const ended = !!run && ['done', 'ended', 'stopped', 'failed'].includes(run.state)
   // where the run is, among the targets that are on (a switched-off target is not run)
   const running = !!run && !ended
-  const at = running && run!.target_id ? targets.findIndex((x) => x.id === run!.target_id) : -1
+  const at = running && run!.target_id ? targets.findIndex((x) => x.id === baseId(run!.target_id!)) : -1
   return targets.slice(0, 500).map((x, i) => {
     let state: MarkerState = 'planned'
     const verdict = check?.targets.find((c) => c.id === x.id)?.status
