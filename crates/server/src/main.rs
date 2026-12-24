@@ -297,6 +297,7 @@ async fn run() -> std::io::Result<()> {
     // asks the engine to stop at the signal: a handle that a task the server cannot end still holds (a page's status socket, a preview stream)
     // would otherwise keep it, and the process, running until systemd's SIGKILL (2026-12-22)
     let engine_stop = handle.clone();
+    let drive = storage.clone();
     let stop_record = storage.config_file().to_path_buf();
     let state = api::AppState { engine: handle, storage, stretch, demand, opts, access };
     let mut prologue_task = None;
@@ -421,6 +422,9 @@ async fn run() -> std::io::Result<()> {
         Ok(_) => log::info!("shutdown: the engine stopped: {} ms", t.elapsed().as_millis()),
         Err(_) => log::error!("shutdown: the engine did not stop within {} s; the process exits without it", ENGINE_STOP.as_secs()),
     }
+    // the last writes (notes, logs) reach the drive now: on exFAT this also clears the volume's "in use" mark, so a shutdown or reboot
+    // that cannot unmount the drive afterwards does not leave it "not properly unmounted"
+    shutdown::step("writing the capture drive's cache out", || storage::sync_filesystem(&drive.dir()));
     Ok(())
 }
 
