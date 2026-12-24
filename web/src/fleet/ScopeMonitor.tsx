@@ -5,11 +5,10 @@ import { t, tr } from '../i18n'
 import { boxClient, FleetError } from './client'
 import { Box, useFleet } from './store'
 import { managed, scopeHref } from './managed'
+import { isHere, manageable } from './nights'
+import { EveryScope } from './EveryScope'
 import { ago, problemText, scopeOf, stateTone, stateWord } from './Card'
 import './fleet.css'
-
-/** The scopes this page can run: this box, and every box whose key has Manage. */
-export const manageable = (boxes: Box[]): Box[] => boxes.filter((b) => !b.peer || (b.peer.rights === 'manage' && !!b.peer.token))
 
 const OVER = ['done', 'ended', 'stopped', 'failed']
 
@@ -54,7 +53,7 @@ function Pane({ box }: { box: Box }) {
   const g = box.glance
   const head = g?.heads[0]
   const name = scopeOf(box)
-  const here = (box.peer?.box_id ?? null) === (managed?.box_id ?? null)
+  const here = isHere(box)
   const serverNow = g ? g.server_time_unix_ms + (box.seen ? Date.now() - box.seen : 0) : null
   const rms = g?.guide?.rms_arcsec ?? null
   return (
@@ -84,12 +83,13 @@ function Pane({ box }: { box: Box }) {
 }
 
 /** `all`: every manageable scope; else only the one the page is on. */
-export function ScopeMonitor({ all }: { all: boolean }) {
+export function ScopeMonitor({ all, tz }: { all: boolean; tz?: string }) {
   const boxes = manageable(useFleet(true, true))
-  const shown = all ? boxes : boxes.filter((b) => (b.peer?.box_id ?? null) === (managed?.box_id ?? null))
+  const shown = all ? boxes : boxes.filter(isHere)
   return (
     <div className="scope-monitor" data-testid="scope-monitor">
-      {shown.map((b) => <Pane key={b.peer?.box_id ?? 'home'} box={b} />)}
+      <div className="scope-panes">{shown.map((b) => <Pane key={b.peer?.box_id ?? 'home'} box={b} />)}</div>
+      <EveryScope tz={tz} />
     </div>
   )
 }

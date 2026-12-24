@@ -20,6 +20,9 @@ import { TargetDisc } from '../TargetDisc'
 import { LiveStackFromMap } from '../capture/LiveStackFromMap'
 import { freeOf, longest, overlap, spansAbove } from './data'
 import { hours } from './words'
+import { AddElsewhere } from '../../fleet/AddElsewhere'
+import { useOtherScopes } from '../../fleet/nights'
+import { scopeName } from '../../fleet/scopeName'
 import './targets.css'
 
 /** The object beside the list and the sky (`ds.object`): your sensor's rectangle on the object, tonight's altitude, when it fits, *Add to the night* and *Frame it*. */
@@ -49,6 +52,7 @@ export function ObjectBody({ c }: { c: PanelCtx }) {
   const [night] = useNight(p.doc?.night ?? null, recording)
   useEffect(() => { showPlans() }, [])
   const horizon = useHorizon().points
+  const scopes = useOtherScopes(!!c.status?.fleet && !c.phone)
   if (!selected) return <p className="hint-text sky-empty" data-testid="plan-card-empty">{t('targets.pick')}</p>
   if (!card || card.s === 'loading') return <p className="hint-text sky-empty" role="status">{t('sky.loading')}</p>
   if (card.s === 'problem') return <><ProblemNote p={card.problem} id={selected} /><div className="btnrow"><button type="button" onClick={() => select(null)}>{t('sky.back_to_search')}</button></div></>
@@ -101,8 +105,9 @@ export function ObjectBody({ c }: { c: PanelCtx }) {
         <p className="ob-in" data-testid="plan-card-in"><TargetDisc n={idx + 1} hidden /><span data-testid="plan-card-position">{t('plan.card.target_of', { n: idx + 1, total: doc.form.targets.length, plan: doc.name })}{x.enabled === false ? ` ${t('plan.card.off')}` : ''}{info?.start && info.end ? ` ${t('plan.list.window', { start: clock(info.start.t, tz), end: clock(info.end.t, tz) })}` : ''}</span></p>
       )}
       <div className="btnrow ob-actions">
-        {x ? <button type="button" data-testid="plan-edit-seq" onClick={openNight}>{t('plan.card.edit_seq')}</button> : <PlanActions id={o.id} name={o.name} phone={c.phone} addOnly />}
+        {x ? <button type="button" data-testid="plan-edit-seq" onClick={openNight}>{t('plan.card.edit_seq')}</button> : <PlanActions id={o.id} name={o.name} phone={c.phone} addOnly addLabel={scopes.length && scopeName() ? t('fleet.add_named_night', { name: scopeName()! }) : undefined} />}
         <button type="button" data-testid="ds-to-frame" disabled={c.phone} onClick={() => { setSelection('frame', o.id); goTo('#/frame') }}>{t('targets.frame_it')}</button>
+        <AddElsewhere id={o.id} name={o.name} others={scopes} />
       </div>
       {!x && <p className="hint-text" data-testid="object-add-note">{t('targets.add_note')}</p>}
       <LiveStackFromMap o={o} status={c.status} phone={c.phone} />

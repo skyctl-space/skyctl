@@ -12,11 +12,10 @@ Built screens at 1180 x 820 from the browser test (`web/e2e/fleet.spec.ts`, two 
 
 ## Differences (open, for the owner)
 
+The views across scopes (both nights on one axis, side by side, the all-scopes strip, *Add to the other scope's night*) were built after this: [built-fleet-views-2026-12-24](../built-fleet-views-2026-12-24/README.md).
+
 * Switching to a managed scope loads the page again (same screen), so that nothing read from one box can be shown or sent as another's.
-* Targets shows the managed box's night only: the lanes of every scope's night on one axis ("Your nights", 12) are not built.
-* Night does not put two nights side by side on a laptop (13).
-* Monitor (14): no "Tonight, every scope" strip under the panes; a pane has Pause, Skip and Stop motion (Resume where paused), no More; One shows the same pane, not the box's own Monitor panels (graphs, filmstrip).
-* The object card's menu has no "Add to the other scope's night" (12).
+* Monitor (14): a pane has Pause, Skip and Stop motion (Resume where paused), no More; One shows the same pane, not the box's own Monitor panels (graphs, filmstrip).
 * Mount, rotator, last solve, live view, files and uploads panels are not drawn for a managed scope; Equipment and Logs are greyed and offer *Open*.
 * The status bar says only that the page works on the other box; its notices are on that box's page.
 * No horizon on a managed box's map or object pane: its site is not sent.

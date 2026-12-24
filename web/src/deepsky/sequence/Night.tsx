@@ -58,7 +58,8 @@ function FirstNight({ plan, target }: { plan: PlanDoc; target: string }) {
   return first ? <span className="night-window" data-testid="night-first">{t('limits.first_night', { date: fullDay(first.date) })}</span> : null
 }
 
-export function Night({ c }: { c: PanelCtx }) {
+/** `overlay`: the Inspector opens over the Night (two nights side by side have no column for it). */
+export function Night({ c, overlay }: { c: PanelCtx; overlay?: boolean }) {
   const p = usePlans()
   const view = useTreeView()
   const recording = !!c.status && c.status.capture.state !== 'idle'
@@ -81,7 +82,7 @@ export function Night({ c }: { c: PanelCtx }) {
   // a phone reads the night and edits nothing (K9)
   const ro = c.phone
   // an iPad held upright has no column beside the Night: the Inspector of what was tapped is a sheet inside the panel (sequencer page 12)
-  const sheet = c.size === 'tablet' && c.orientation === 'portrait' && view.selected ? (
+  const sheet = (overlay || (c.size === 'tablet' && c.orientation === 'portrait')) && view.selected ? (
     <div className="night-sheet" data-testid="night-sheet" role="dialog" aria-label={t('deepsky.p_inspector')} data-scrolls="">
       <button type="button" className="night-sheet-close" data-testid="night-sheet-close" onClick={() => selectNode(null)}>{t('seq.night.close')}</button>
       <Inspector c={c} />

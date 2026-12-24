@@ -85,7 +85,9 @@ export async function pair(origin: string, code: string, label: string): Promise
 const checked = new Map<string, string>()
 export const forgetChecked = (origin: string): void => { checked.delete(origin) }
 
-async function keyed(peer: Peer, path: string, method = 'GET', body?: unknown): Promise<Response> {
+const matching = (rev: number | undefined): Record<string, string> => (rev === undefined ? {} : { 'if-match': `"${rev}"` })
+
+async function keyed(peer: Peer, path: string, method = 'GET', body?: unknown, ifMatch?: number): Promise<Response> {
   if (checked.get(peer.origin) !== peer.box_id) {
     const h = await hello(peer.origin)
     if (h.box_id !== peer.box_id) throw new FleetError('wrong_box')
@@ -93,7 +95,7 @@ async function keyed(peer: Peer, path: string, method = 'GET', body?: unknown): 
   }
   let r: Response
   try {
-    r = await call(peer.origin, path, { method, headers: { authorization: `Bearer ${peer.token}`, ...(body === undefined ? {} : { 'content-type': 'application/json' }) }, body: body === undefined ? undefined : JSON.stringify(body) })
+    r = await call(peer.origin, path, { method, headers: { authorization: `Bearer ${peer.token}`, ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...matching(ifMatch) }, body: body === undefined ? undefined : JSON.stringify(body) })
   } catch (e) {
     checked.delete(peer.origin)
     // the box answers `hello` but not the call with the key (the preflight of its page is refused): its switch is off, or the key is gone
@@ -104,7 +106,7 @@ async function keyed(peer: Peer, path: string, method = 'GET', body?: unknown): 
     throw e
   }
   if (r.status === 401 || r.status === 403) throw new FleetError('key')
-  if (!r.ok && method === 'POST') {
+  if (!r.ok && method !== 'GET') {
     // an action's refusal is the box's own sentence ("no mount is connected"), not "the box does not answer"
     const e = (await r.json().catch(() => ({}))) as { error?: string; key?: string; params?: Record<string, string> }
     throw new Error(tr(e.key, e.params, e.error ?? r.statusText))
@@ -119,7 +121,7 @@ async function keyed(peer: Peer, path: string, method = 'GET', body?: unknown): 
  */
 export interface BoxClient {
   peer: Peer | null
-  api<T>(method: string, path: string, body?: unknown): Promise<T>
+  api<T>(method: string, path: string, body?: unknown, ifMatch?: number): Promise<T>
   picture(): Promise<Blob>
 }
 
@@ -127,8 +129,8 @@ export function boxClient(peer: Peer | null): BoxClient {
   if (peer) {
     return {
       peer,
-      api: async <T,>(method: string, path: string, body?: unknown): Promise<T> => {
-        const r = await keyed(peer, `/api${path}`, method, body)
+      api: async <T,>(method: string, path: string, body?: unknown, ifMatch?: number): Promise<T> => {
+        const r = await keyed(peer, `/api${path}`, method, body, ifMatch)
         return (r.status === 204 ? undefined : await r.json()) as T
       },
       picture: async () => (await keyed(peer, '/snapshot.jpg')).blob(),
@@ -137,8 +139,8 @@ export function boxClient(peer: Peer | null): BoxClient {
   return {
     peer,
     // never through `api`: while another box is managed that goes to it, and a button on THIS box's pane must act on this box
-    api: async <T,>(method: string, path: string, body?: unknown): Promise<T> => {
-      const headers: Record<string, string> = body === undefined ? {} : { 'content-type': 'application/json' }
+    api: async <T,>(method: string, path: string, body?: unknown, ifMatch?: number): Promise<T> => {
+      const headers: Record<string, string> = { ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...matching(ifMatch) }
       if (method !== 'GET') headers['Idempotency-Key'] = Math.random().toString(36).slice(2) + Date.now().toString(36)
       const r = await homeFetch(`/api${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
       const j = r.status === 204 ? undefined : await r.json().catch(() => ({}))
