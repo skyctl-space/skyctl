@@ -5182,6 +5182,7 @@
   "sky.own.copies": "The catalogue has an object with this name. A search lists the catalogue's first.",
   "sky.own.mark": "Your own object",
   "sky.panel.size": "Change the height of the panel",
+  "sky.panel.show_map": "Show map",
   "sky.recent": "Searched before",
   "sky.result.add": "Add {name} to the plan",
   "sky.results": "Search results",

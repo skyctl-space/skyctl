@@ -44,7 +44,7 @@ It is one map with the same drawing everywhere; only the surroundings differ.
 
 ## The map
 
-Under the search box the sky is drawn as a map, from the place and the clock the box has (Settings, Site and clock): what is above you now, with the Sun, Moon and planets the box computed, and a cross where the mount points. Drag to move the view, pinch or use **+** and **-** to zoom, and **Centre the view** to come back. The map never changes size: the panel with the lists and the object card lies over its lower part (or beside it on a phone held sideways), and when you pick an object the map puts it in the part that shows. The handle at the top of the panel makes it taller or shorter.
+Under the search box the sky is drawn as a map, from the place and the clock the box has (Settings, Site and clock): what is above you now, with the Sun, Moon and planets the box computed, and a cross where the mount points. Drag to move the view, pinch or use **+** and **-** to zoom, and **Centre the view** to come back. The map never changes size: the panel with the lists and the object card lies over its lower part (or beside it on a phone held sideways), and when you pick an object the map puts it in the part that shows. The handle at the top of the panel makes it taller or shorter. At its tallest the panel covers the whole map: **Show map** brings the map back, and the sheet never reopens at that height.
 
 Deep-sky objects are drawn as outlines at their size: a **dark nebula** (Lynds' LDN list) with a dashed line, an emission region (RCW) and the other objects with a solid one, in the colour of the theme (strict red in the red theme). A name is written beside an outline only when it is large on the screen, so zoom in to read the dark nebulae.
 
