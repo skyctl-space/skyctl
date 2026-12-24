@@ -132,6 +132,8 @@ test('while a run holds the plan its own actions (rename, delete) stay greyed; t
     await route.fulfill({ response: r, json: body })
   })
   await page.goto('/#/plan')
+  // a hash change keeps the page, which may have read the plans before the route above
+  await page.reload()
   await page.getByTestId('plan-picker').click()
   await expect(page.getByTestId('plan-delete')).toBeDisabled()
   await expect(page.getByTestId('plan-rename')).toBeDisabled()

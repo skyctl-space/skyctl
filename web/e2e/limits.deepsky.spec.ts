@@ -93,11 +93,15 @@ test('Stars grew: said on Monitor with the reason and the offer, silenced by Not
   const frames = Array.from({ length: 12 }, (_, i) => ({ n: i + 1, file: `f${i + 1}.fits`, node: 'n', filter: 'Ha', t: new Date(Date.now() - (12 - i) * 120_000).toISOString().slice(0, 19), exposure_s: 120, temp_c: -10, hfr_px: i < 7 ? 2.2 : 3.2, fwhm_px: 3, stars: 1400, guide_rms_arcsec: 0.6 }))
   await page.route(/\/api\/run\/[^/]+\/frames$/, (r) => r.fulfill({ json: { run_id: 'run-g', frames, pending: 0 } }))
   await page.goto('/#/monitor')
-  // the bar leads with the worst message of the box (another spec's trouble may still be there): the whole list is read
-  const said = page.getByText(/Stars grew 45 % on Beta Field/).first()
-  await page.locator('button.sbar-btn').click()
-  await expect(said).toBeVisible()
-  await page.locator('button.sbar-btn').click()
+  // a hash change keeps the page, and its socket was opened before the route above: only a reload is sure to be overlaid
+  await page.reload()
+  // the bar leads with the worst message of the box (another spec's trouble may still be there): the whole list is read. The list covers the page's
+  // buttons while it is open: it is seen to open and seen to close, never toggled blindly
+  const bar = page.locator('button.sbar-btn')
+  await bar.click()
+  await expect(page.locator('.sbar-pop').getByText(/Stars grew 45 % on Beta Field/)).toBeVisible()
+  await bar.click()
+  await expect(page.locator('.sbar-pop')).toHaveCount(0)
   if (info.project.name.includes('phone')) {
     await page.getByTestId('ds-nav-glance').click()
     await expect(page.getByTestId('ps-problems').locator('[data-problem="hfr"]')).toContainText('Stars grew 45 %')
