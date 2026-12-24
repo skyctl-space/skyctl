@@ -194,6 +194,20 @@ fn restore_capture_folder(dir: &Path, uuid: &str, mounts: &[Mount], uuid_of: &dy
     made
 }
 
+/// Writes out what the system still holds for the filesystem of `dir` (Linux `syncfs`; elsewhere nothing).
+pub fn sync_filesystem(dir: &Path) {
+    #[cfg(target_os = "linux")]
+    if let Ok(f) = std::fs::File::open(dir) {
+        use std::os::fd::AsRawFd;
+        // SAFETY: the descriptor is valid for the duration of the call.
+        if unsafe { libc::syncfs(f.as_raw_fd()) } != 0 {
+            log::warn!("could not write out {}: {}", dir.display(), std::io::Error::last_os_error());
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = dir;
+}
+
 /// The mount point a path on a removable drive was under: `/media/<user>/<LABEL>`, `/run/media/<user>/<LABEL>`, `/media/<LABEL>`, `/mnt/<name>`.
 fn removable_root(path: &Path) -> Option<PathBuf> {
     let parts: Vec<_> = path.components().collect();
@@ -588,15 +602,7 @@ impl Storage {
             .ok_or("that is not a removable drive")?
             .clone();
         // flush this filesystem only
-        if let Ok(f) = std::fs::File::open(&m.point) {
-            #[cfg(target_os = "linux")]
-            {
-                use std::os::fd::AsRawFd;
-                unsafe { libc::syncfs(f.as_raw_fd()) };
-            }
-            #[cfg(not(target_os = "linux"))]
-            let _ = f;
-        }
+        sync_filesystem(&m.point);
         let run = |prog: &str, args: &[&str]| -> Result<(), String> {
             let o = std::process::Command::new(prog).args(args).output().map_err(|e| format!("{prog}: {e}"))?;
             if o.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&o.stderr).trim().to_string()) }
