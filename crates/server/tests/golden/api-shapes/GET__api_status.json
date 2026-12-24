@@ -38,6 +38,9 @@
       "stage": "string",
       "sun_min": "null"
     },
+    "calibration": {
+      "lanes": []
+    },
     "camera": {
       "bayer": "null",
       "binning": "int",
