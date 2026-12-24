@@ -1,6 +1,6 @@
 import { expect, Page, Route, test } from '@playwright/test'
 import { resetSimulators } from './reset'
-import { activePlan, clearPlans, planWithTargets } from './plan-target'
+import { activePlan, clearPlans, longitudeUnder, planWithTargets } from './plan-target'
 
 // Frame (the planning screens approved 2026-12-23): one target of the night at a time, the sensor rectangle dragged and turned, a draft until it is used, one
 // request with Undo, Go there now to the framed centre (the server decides, ADR 0070), and Solve and Sync in Last solve only.
@@ -76,6 +76,7 @@ test('Back to the object zeroes the offset, and another target has its own frami
 })
 
 test('Go there now asks first and is asked for the framed centre', async ({ page }) => {
+  await page.request.put('/api/site', { data: { latitude: 40, longitude: longitudeUnder(10) } }) // Go to is greyed below the horizon
   await planWithTargets(page, ['First'])
   await page.request.post('/api/mount/connect', { data: { driver: 'simulator' } })
   await open(page)

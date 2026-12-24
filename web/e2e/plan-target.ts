@@ -10,6 +10,15 @@ export async function again<T extends { status(): number }>(f: () => Promise<T>)
   return r
 }
 
+/**
+ * The longitude where `raDeg` is on the meridian now. A test that needs its object above the horizon sets the site here: at a fixed longitude
+ * the object is down for hours of every day, and the test fails only then.
+ */
+export function longitudeUnder(raDeg: number): number {
+  const gmst = 280.46061837 + 360.98564736629 * (Date.now() / 86_400_000 - 10957.5)
+  return (((raDeg - gmst + 180) % 360) + 360) % 360 - 180
+}
+
 /** Every plan of the box removed, and none active: the starting state of a test. */
 export async function clearPlans(page: Page) {
   const list = await (await page.request.get('/api/plans')).json()
