@@ -7542,7 +7542,7 @@
   "fleet.count_need_other": "{count} télescopes · {need} vous attendent",
   "fleet.action_named": "{action} {name}",
   "fleet.forget_admin": "Seul un administrateur de ce boîtier peut le retirer de la liste.",
-  "fleet.forget_ask_unpaired": "Oublier {name} ? Il quitte cette page.",
+  "fleet.forget_ask_unpaired": "Oublier {name} ? Il quitte cette page.",
   "fleet.nearby_unavailable": "Ce boîtier ne peut pas lister les boîtiers proches (le paquet avahi-utils manque, ou avahi ne tourne pas). Tapez l’adresse.",
   "fleet.need_password": "Définissez d’abord un mot de passe sur {name} (ses Réglages, Sécurité).",
   "fleet.open_security": "Ouvrir la page Sécurité de {name}",
