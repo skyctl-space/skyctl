@@ -4,7 +4,7 @@ name: Release
 # The tag must match the version in Cargo.toml ([workspace.package] version).
 # The colour sky picture is a package of its own, skyctl-sky-colour (ADR 0089, Architecture: all, about 83 MB): it is published as the asset of a release of its own
 # (tag sky-colour-<version>) only when that release does not exist yet, so an app release does not carry it and nobody downloads it again for an app update.
-# The same for the vendor driver packages (ADR 0090): skyctl-driver-zwo, -toupcam, -qhy and -playerone, one release each (tag driver-<vendor>-<version>, both architectures' files).
+# The same for the vendor driver packages (ADR 0090): skyctl-driver-zwo, -toupcam, -qhy, -playerone and -svbony, one release each (tag driver-<vendor>-<version>, both architectures' files).
 on:
   push:
     tags: ["v*"]

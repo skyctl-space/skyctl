@@ -108,3 +108,21 @@ are ADDED to the release `vendor-sdks-2026-12` (`scripts/update-vendor-sdks.sh -
 `/opt/rustflare/lib/qhy-firmware`; the package also carries `NOTICE-QHY-SDK.txt`. RustFlare ships no `qhyccd.ini` and leaves the library's default behaviour (including what it does with a cooler after connecting) alone. Search order as above with `RUSTFLARE_QHY_LIB`.
 
 **Now (ADR 0059):** the libraries are in `/opt/skyctl/lib/` and the variables that point at a library start with `SKYCTL_` (`SKYCTL_ASI_LIB`, and so on; the `RUSTFLARE_` names work until 0.27 with the loader order unchanged). The text above says what it said when it was decided.
+
+## Addendum: SVBONY (2026-12-24)
+
+The owner decided on 2026-12-24 to bundle SVBONY's `libSVBCameraSDK` (SDK 1.13.4, arm64 and amd64) as the package `skyctl-driver-svbony`
+([ADR 0090](0090-the-vendor-libraries-are-packages-of-their-own-one-per-vendor.md)), **although no licence or redistribution text was found**, against the research's recommendation to ask SVBONY first
+([proposal](../project/svbony-cameras-proposal-2026-12-24.md)). SVBONY has not been asked.
+
+- **Source:** INDI's `indi-3rdparty`, `libsvbony/`, commit `74fe3d4dd2d39ac49342e9a20a1ec859a7f16441`. SVBONY's own download wants an e-mail address; it was not used and no licence was accepted.
+  The two files have the sha256 that another public project records for SVBONY's own archive, so they are unmodified.
+- **Risk:** without a licence there is no permission to redistribute. INDI's redistribution shows that SVBONY tolerates it there, not what it permits. SVBONY may ask for the file to be removed, from the
+  package, the releases `vendor-sdks-2026-12` (its two `svbony-*` assets) and `driver-svbony-*`, and the apt repository.
+- **Removal path:** delete the SVBONY package and file entries of `vendor/sdk-manifest.json` and `skyctl-driver-svbony` from the app's `Depends` (`crates/server/Cargo.toml`), delete the assets and releases above.
+  The driver stays and loads a library the person installed (INDI's `libsvbony`, SVBONY's zip, `SKYCTL_SVBONY_LIB`).
+- **Dependencies:** `libc6`, `libstdc++6`, `libgcc-s1`, `libusb-1.0-0` (at most glibc 2.17). The amd64 file uses libusb without listing it as a dependency, so the driver loads libusb first.
+- **Inside it:** libjpeg, libpng and zlib code (the IJG acknowledgement is in the notice and `NOTICE.md`).
+- **Assets:** `svbony-arm64-libSVBCameraSDK.so` and `svbony-amd64-libSVBCameraSDK.so`, ADDED to the release `vendor-sdks-2026-12` by the owner.
+- **Windows** ships no DLL.
+- Not verified: the library with a real SVBONY camera.
