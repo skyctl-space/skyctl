@@ -51,6 +51,22 @@ impl FlatTarget {
     }
 }
 
+/// The most the temporary raw frames of a DEFAULT dark run take on the drive (they are deleted once the master is read back).
+pub const DARK_FRAMES_BYTES: u64 = 8_000_000_000;
+
+/// How many frames a dark or flat dark takes when the request does not say: it follows the exposure, because short frames are fast (owner, 2026-12-24); large frames
+/// take fewer, so their temporary files stay under [`DARK_FRAMES_BYTES`], never under 30. The page has the same rule (`web/src/calframes.ts`). The master is a running
+/// sum, so memory does not grow with the count.
+pub fn default_dark_frames(exposure_us: f64, frame_bytes: u64) -> u32 {
+    let want: u64 = match exposure_us {
+        e if e < 100_000.0 => 300,
+        e if e < 1_000_000.0 => 100,
+        e if e < 10_000_000.0 => 50,
+        _ => 30,
+    };
+    want.min((DARK_FRAMES_BYTES / frame_bytes.max(1)).max(30)) as u32
+}
+
 /// Sums frames and produces their mean as a 16-bit frame.
 pub struct FlatAccumulator {
     width: u32,
@@ -229,6 +245,18 @@ pub type SharedFlat = std::sync::Arc<std::sync::Mutex<FlatSetting>>;
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_default_number_of_darks_follows_the_exposure_and_the_frame_size() {
+        let small = 2_000_000; // a planet's region
+        for (us, n) in [(9_800.0, 300), (99_999.0, 300), (100_000.0, 100), (999_999.0, 100), (1e6, 50), (9_999_999.0, 50), (1e7, 30), (3e8, 30)] {
+            assert_eq!(default_dark_frames(us, small), n, "{us} us");
+        }
+        assert_eq!(default_dark_frames(9_800.0, 3008 * 3008 * 2), 300);
+        assert_eq!(default_dark_frames(9_800.0, 6248 * 4176 * 2), 153);
+        assert_eq!(default_dark_frames(5e6, 9576 * 6388 * 2), 50);
+        assert_eq!(default_dark_frames(9_800.0, 1_000_000_000), 30);
+    }
+
     use super::*;
 
     #[test]

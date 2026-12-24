@@ -1,5 +1,10 @@
 use super::*;
 
+/// The bytes of one raw frame.
+fn raw_bytes(width: u32, height: u32, format: skyctl_core::PixelFormat) -> u64 {
+    width as u64 * height as u64 * if format == skyctl_core::PixelFormat::Mono16 { 2 } else { 1 }
+}
+
 impl Engine {
     pub(super) fn cmd_capture_single(&mut self, name: Option<String>, format: Option<String>) -> Reply {
         self.require_capture_ready()?;
@@ -25,9 +30,9 @@ impl Engine {
         self.set_capture("single", "disc exposure", None);
         Ok(json!({}))
     }
-    pub(super) fn cmd_capture_darks(&mut self, name: Option<String>, frames: u32) -> Reply {
+    pub(super) fn cmd_capture_darks(&mut self, name: Option<String>, frames: Option<u32>) -> Reply {
         self.require_capture_ready()?;
-        if !(1..=500).contains(&frames) {
+        if frames.is_some_and(|n| !(1..=500).contains(&n)) {
             return Err(crate::msg::keyed("error.dark_frame_count_must_be_1", &[]));
         }
         let cam = self.out.status.camera.as_ref().ok_or("no camera open")?;
@@ -38,14 +43,15 @@ impl Engine {
         let gain = cam.controls.iter().find(|c| c.id == "gain").map(|c| c.value).unwrap_or(0.0);
         let (w, h) = (cam.width, cam.height);
         let exposure_us = self.exposure();
+        let frames = frames.unwrap_or_else(|| skyctl_capture::default_dark_frames(exposure_us, raw_bytes(w, h, fmt)));
         self.stop_guiding_quietly();
         self.capture.job = Job::Darks(Box::new(Darks { stem: self.new_stem("dark", name.as_deref()), frames, acc: FlatAccumulator::new(w, h, fmt), exposure_us, gain, skip: 2, raw: None, flat_for: None, restore_exposure: None }));
         self.set_capture("flats", "dark frames: keep the cap on", Some(frames));
         Ok(json!({}))
     }
-    pub(super) fn cmd_capture_flat_darks(&mut self, flat: Option<String>, frames: u32) -> Reply {
+    pub(super) fn cmd_capture_flat_darks(&mut self, flat: Option<String>, frames: Option<u32>) -> Reply {
         self.require_capture_ready()?;
-        if !(1..=500).contains(&frames) {
+        if frames.is_some_and(|n| !(1..=500).contains(&n)) {
             return Err(crate::msg::keyed("error.flat_dark_frame_count_must_be", &[]));
         }
         let cam = self.out.status.camera.as_ref().ok_or("no camera open")?;
@@ -73,6 +79,7 @@ impl Engine {
         self.stop_guiding_quietly();
         self.set_exposure(used);
         let exposure_us = self.exposure();
+        let frames = frames.unwrap_or_else(|| skyctl_capture::default_dark_frames(exposure_us, raw_bytes(w, h, fmt)));
         self.capture.job = Job::Darks(Box::new(Darks { stem: self.new_stem("dark", Some("flatdark")), frames, acc: FlatAccumulator::new(w, h, fmt), exposure_us, gain, skip: 2, raw: None, flat_for: Some(flat_rel), restore_exposure: Some(original) }));
         self.set_capture("flats", "flat dark frames: keep the cap on", Some(frames));
         Ok(json!({ "exposure_us": exposure_us }))

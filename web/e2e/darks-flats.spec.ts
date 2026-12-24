@@ -17,13 +17,14 @@ test.beforeEach(async ({ page }) => {
   gain0 = await control(page, 'gain')
   // what the line remembers (what fitted before) is kept on the box, and so is the plan (Choose and Skip): start from nothing
   await put(page, '/ui', { key: 'calibration.ready', value: {} })
+  await put(page, '/ui', { key: 'capture.dark_frames', value: null })
   await resetPlan(page)
 })
 test.afterEach(async ({ page }) => {
   await put(page, '/camera/control', { id: 'gain', value: gain0 })
   await put(page, '/ui', { key: 'calibration.ready', value: {} })
   await resetPlan(page)
-  await put(page, '/ui', { key: 'capture.dark_frames', value: '30' })
+  await put(page, '/ui', { key: 'capture.dark_frames', value: null })
   await stopCapture(page)
   const files = (await (await page.request.get('/api/files')).json()) as { files?: { path: string }[] }
   for (const f of files.files ?? []) if (f.path.includes('dfrec')) await page.request.delete(`/api/files/${f.path}`)
@@ -182,7 +183,6 @@ test('Take new a dark: the hands, the frames, then the master is ready and the l
   await dark.getByRole('button', { name: 'Take new' }).click()
   const take = dlg.getByTestId('take-dark')
   await expect(take).toContainText('Put the cap on the telescope.')
-  await take.getByText('More options').click()
   await take.getByLabel('Dark frames').fill('3')
   await expect(take).toContainText('3 frames, about')
   await take.getByRole('button', { name: 'Start dark' }).click()
@@ -229,4 +229,31 @@ test('the page does not scroll with the sheet open, and nothing sticks out of it
     return Array.from(el.querySelectorAll<HTMLElement>('.cb-main, .cb-detail, .cb-actions button')).filter((c) => c.getClientRects().length && c.getBoundingClientRect().right > r.right + 1).length
   })
   expect(over).toBe(0)
+})
+
+test('the number of darks follows the exposure until one is chosen, is in the open, and a chosen number stays', async ({ page }) => {
+  const exp0 = await control(page, 'exposure_us')
+  await put(page, '/camera/control', { id: 'gain', value: await freeGain(page) })
+  await put(page, '/camera/control', { id: 'exposure_us', value: 9_800 })
+  const dlg = await openFromRecord(page)
+  await step(page, 'dark').getByRole('button', { name: 'Take new' }).click()
+  const take = dlg.getByTestId('take-dark')
+  const field = take.getByLabel('Dark frames')
+  for (const [us, n] of [[9_800, '300'], [500_000, '100'], [2_000_000, '50']] as const) {
+    await put(page, '/camera/control', { id: 'exposure_us', value: us })
+    await expect(field).toHaveValue(n)
+    await expect(take.getByTestId('take-note')).toContainText(`${n} frames, about`)
+  }
+  await take.getByRole('radio', { name: '100' }).click()
+  await expect(field).toHaveValue('100')
+  await put(page, '/camera/control', { id: 'exposure_us', value: 9_800 })
+  await expect(field, 'a chosen number stays').toHaveValue('100')
+  await expect.poll(async () => (await (await page.request.get('/api/ui')).json())['capture.dark_frames']).toBe('100')
+  await field.fill('')
+  await expect(take.getByTestId('take-note'), 'an emptied box follows the exposure again').toContainText('300 frames, about')
+  // a request without a number gets the same rule from the server
+  await post(page, '/capture/darks', {})
+  await expect.poll(async () => (await status(page)).capture.calibration?.total, { timeout: 30_000 }).toBe(300)
+  await stopCapture(page)
+  await put(page, '/camera/control', { id: 'exposure_us', value: exp0 })
 })

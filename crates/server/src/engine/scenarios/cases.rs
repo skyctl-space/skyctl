@@ -202,7 +202,7 @@ async fn scenarios_masters() {
     let mut s = Scn::start("masters").await;
     s.ok(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await;
     s.first_picture().await;
-    s.ok(Command::CaptureDarks { name: Some("scenario".into()), frames: 3 }).await;
+    s.ok(Command::CaptureDarks { name: Some("scenario".into()), frames: Some(3) }).await;
     s.until(60.0, "the dark master is saved", |st| st.capture.state == "idle" && st.darks.available).await;
     s.checkpoint("dark");
     s.ok(Command::SetControl { id: "sim_scene".into(), value: 1.0 }).await; // the simulator's flat field
@@ -491,7 +491,7 @@ async fn scenarios_ledger_flats_darks() {
     s.frames_golden();
     s.ok(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await;
     s.first_picture().await;
-    s.ok(Command::CaptureDarks { name: Some("ledger".into()), frames: 3 }).await;
+    s.ok(Command::CaptureDarks { name: Some("ledger".into()), frames: Some(3) }).await;
     s.until(60.0, "the dark master is saved", |st| st.capture.state == "idle" && st.darks.available).await;
     s.ok(Command::SetControl { id: "sim_scene".into(), value: 1.0 }).await; // the simulator's flat field
     s.ok(Command::CaptureFlats { name: Some("ledger".into()), frames: 3, level: Some(0.5) }).await;

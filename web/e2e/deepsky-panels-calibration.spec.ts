@@ -90,7 +90,6 @@ test('Take new a dark starts the same route, and the applied switch of the libra
   const p = await open(page)
   await step(page, 'dark').getByRole('button', { name: 'Take new' }).click()
   const take = p.getByTestId('take-dark')
-  await take.getByText('More options').click()
   await take.getByLabel('Dark frames').fill('3')
   const req = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/api/capture/darks'))
   await take.getByRole('button', { name: 'Start dark' }).click()

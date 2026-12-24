@@ -1302,7 +1302,7 @@ mod tests {
             ("Still, long", true, 2_000_000.0, bursts()),
             ("Still, short", true, 5_000.0, bursts()),
             ("Video, long", false, 2_000_000.0, bursts()),
-            ("darks", false, 100_000.0, Command::CaptureDarks { name: None, frames: 500 }),
+            ("darks", false, 100_000.0, Command::CaptureDarks { name: None, frames: Some(500) }),
         ];
         for (i, (what, still, us, start)) in cases.into_iter().enumerate() {
             r.h.call(Command::SetManualExposure { enabled: still }).await.unwrap();

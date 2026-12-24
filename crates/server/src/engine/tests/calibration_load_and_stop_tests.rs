@@ -155,8 +155,8 @@ async fn flat_darks_are_taken_at_the_flats_exposure_linked_to_it_and_found_for_t
     let used = flat_note["details"]["exposure_us"].as_f64().unwrap();
     assert_eq!(flat_note["calibration_key"]["exposure_us"].as_f64().unwrap(), imaging);
 
-    assert!(h.call(Command::CaptureFlatDarks { flat: Some("calibration/none/flats/x.ser".into()), frames: 2 }).await.unwrap_err().contains("not a flat"));
-    h.call(Command::CaptureFlatDarks { flat: None, frames: 2 }).await.unwrap();
+    assert!(h.call(Command::CaptureFlatDarks { flat: Some("calibration/none/flats/x.ser".into()), frames: Some(2) }).await.unwrap_err().contains("not a flat"));
+    h.call(Command::CaptureFlatDarks { flat: None, frames: Some(2) }).await.unwrap();
     until(&h, 60.0, "the flat darks", |s| s.capture.state == "idle" && s.flats.flat_dark.is_some()).await;
     let s = h.status.borrow().clone();
     assert!(!s.darks.available, "a flat dark does not become the live dark");
@@ -198,7 +198,7 @@ async fn the_setting_keeps_the_frames_and_an_older_library_of_frames_still_lists
     assert_eq!(h.call(Command::SetKeepCalibrationFrames { enabled: true }).await.unwrap()["keep_frames"], json!(true));
     let t0 = Instant::now();
     loop {
-        match h.call(Command::CaptureDarks { name: None, frames: 3 }).await {
+        match h.call(Command::CaptureDarks { name: None, frames: Some(3) }).await {
             Ok(_) => break,
             Err(e) if e.contains("no frame received yet") && t0.elapsed().as_secs() < 15 => tokio::time::sleep(Duration::from_millis(200)).await,
             Err(e) => panic!("{e}"),
@@ -240,7 +240,7 @@ async fn a_stopped_calibration_run_makes_a_master_or_leaves_no_raw_file() {
         async move {
             let t0 = Instant::now();
             loop {
-                match h.call(Command::CaptureDarks { name: None, frames }).await {
+                match h.call(Command::CaptureDarks { name: None, frames: Some(frames) }).await {
                     Ok(_) => break,
                     Err(e) if e.contains("no frame received yet") && t0.elapsed().as_secs() < 15 => tokio::time::sleep(Duration::from_millis(200)).await,
                     Err(e) => panic!("{e}"),
@@ -324,12 +324,12 @@ async fn the_plan_decides_which_master_the_recorder_applies() {
     let camera = open_sim(&h).await;
     // two darks at two gains: the second one fits the camera as it is left
     h.call(Command::SetControl { id: "gain".into(), value: 100.0 }).await.unwrap();
-    start_when_ready(&h, || Command::CaptureDarks { name: None, frames: 3 }).await;
+    start_when_ready(&h, || Command::CaptureDarks { name: None, frames: Some(3) }).await;
     until(&h, 60.0, "the first dark", |s| s.capture.state == "idle" && s.darks.available).await;
     let lib = h.call(Command::CalibrationLibrary).await.unwrap();
     let first = lib["dark"]["file"].as_str().unwrap().to_string();
     h.call(Command::SetControl { id: "gain".into(), value: 120.0 }).await.unwrap();
-    start_when_ready(&h, || Command::CaptureDarks { name: None, frames: 3 }).await;
+    start_when_ready(&h, || Command::CaptureDarks { name: None, frames: Some(3) }).await;
     until(&h, 60.0, "the second dark", |s| s.capture.state == "idle" && s.darks.available).await;
     let lib = h.call(Command::CalibrationLibrary).await.unwrap();
     let second = lib["dark"]["file"].as_str().unwrap().to_string();
@@ -381,7 +381,7 @@ async fn a_dark_run_holds_its_settings_reports_its_progress_and_journals_what_it
     let _turn = crate::engine::real_time_turn().await;
     let (h, dir) = engine("calrun");
     let _ = open_sim(&h).await;
-    start_when_ready(&h, || Command::CaptureDarks { name: None, frames: 500 }).await;
+    start_when_ready(&h, || Command::CaptureDarks { name: None, frames: Some(500) }).await;
     until(&h, 30.0, "a first frame", |s| s.capture.state == "flats" && s.capture.done >= 1).await;
     let p = h.status.borrow().capture.calibration.clone().expect("the run's progress");
     assert_eq!((p.kind, p.total, p.state), ("dark", 500, "taking"));
@@ -402,7 +402,7 @@ async fn a_dark_run_holds_its_settings_reports_its_progress_and_journals_what_it
     h.call(Command::SetControl { id: "gain".into(), value: 140.0 }).await.unwrap();
 
     // a run that finishes: a saved master, journaled with its name (no path), its frames and the settings it was taken with
-    start_when_ready(&h, || Command::CaptureDarks { name: None, frames: 3 }).await;
+    start_when_ready(&h, || Command::CaptureDarks { name: None, frames: Some(3) }).await;
     until(&h, 60.0, "the dark", |s| s.capture.state == "idle" && s.darks.available).await;
     let saved: Vec<Value> = events(&h, "calibration_saved").into_iter().filter(|e| e["detail"]["interrupted"] == false).collect();
     assert_eq!(saved.len(), 1, "{saved:?}");

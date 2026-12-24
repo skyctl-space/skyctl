@@ -30,7 +30,7 @@ test('after flats the sheet offers flat darks, each flat row says whether its da
   await dlg.getByRole('button', { name: /Take flat darks/ }).click()
   const prompt = dlg.getByRole('alertdialog', { name: 'Flat darks' })
   await expect(prompt).toContainText('Put the cap on')
-  await expect(prompt).toContainText('20 frames are enough')
+  await expect(prompt).toContainText('the number follows the exposure')
   await prompt.getByLabel('Flat dark frames').fill('3')
   const imaging = ((await status(page)).camera.controls as { id: string; value: number }[]).find((c) => c.id === 'exposure_us')!.value
   await prompt.getByRole('button', { name: 'Capture' }).click()

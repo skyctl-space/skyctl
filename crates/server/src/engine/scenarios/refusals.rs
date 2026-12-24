@@ -187,7 +187,7 @@ async fn ensure(s: &Scn, want: &St, profile: &str, round: usize) {
             s.until(30.0, "the flats run", |st| st.capture.state == "flats").await;
         }
         Act::Darks => {
-            s.ok(Command::CaptureDarks { name: Some("matrix".into()), frames: 500 }).await;
+            s.ok(Command::CaptureDarks { name: Some("matrix".into()), frames: Some(500) }).await;
             s.until(30.0, "the darks run", |st| st.capture.state == "flats").await;
         }
         Act::Autofocus => {
