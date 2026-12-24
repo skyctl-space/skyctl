@@ -1,0 +1,51 @@
+name: SVBONY probe
+
+# The stand-alone diagnostic tool in tools/svbony-probe (not part of the product, and not part of "CI passed"): the Windows .exe, cross-compiled the way it
+# is given to a tester (GNU target, zig), and that .exe started on a real Windows with no SVBONY library.
+on:
+  pull_request:
+    paths: ['tools/svbony-probe/**', 'crates/camera/src/svbony.rs', '.github/workflows/svbony-probe.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-gnu
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.14.1
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-zigbuild
+      - name: Cross-compile for Windows
+        run: cargo zigbuild --release --manifest-path tools/svbony-probe/Cargo.toml --target x86_64-pc-windows-gnu
+      - uses: actions/upload-artifact@v4
+        with:
+          name: svbony-probe-exe
+          path: |
+            tools/svbony-probe/target/x86_64-pc-windows-gnu/release/svbony-probe.exe
+            tools/svbony-probe/README.txt
+
+  run-on-windows:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: svbony-probe-exe
+      - name: Start it with no library and check the message
+        shell: pwsh
+        run: |
+          $exe = (Get-ChildItem -Recurse -Filter svbony-probe.exe | Select-Object -First 1)
+          Set-Location $exe.DirectoryName
+          "`n" | .\svbony-probe.exe
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Get-Content svbony-report.txt
+          if (-not (Select-String -Path svbony-report.txt -Pattern 'SVBCameraSDK.dll\) not found' -Quiet)) { exit 1 }

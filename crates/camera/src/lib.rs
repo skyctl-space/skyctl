@@ -12,6 +12,8 @@ pub mod asi;
 pub mod toupcam;
 #[cfg(feature = "qhy")]
 pub mod qhy;
+#[cfg(feature = "svbony")]
+pub mod svbony;
 
 use skyctl_core::{sim::SimSky, CameraDriver};
 
@@ -53,6 +55,8 @@ pub fn drivers(sky: SimSky) -> Vec<Box<dyn CameraDriver>> {
     v.push(Box::new(toupcam::ToupcamDriver));
     #[cfg(feature = "qhy")]
     v.push(Box::new(qhy::QhyDriver));
+    #[cfg(feature = "svbony")]
+    v.push(Box::new(svbony::SvbonyDriver));
     v.push(Box::new(simulator::SimulatorDriver::new(sky)));
     // every camera stamps the START of its exposure (see `stamped`)
     v.into_iter().map(|d| Box::new(stamped::StartStampedDriver(d)) as Box<dyn CameraDriver>).collect()

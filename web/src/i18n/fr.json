@@ -658,6 +658,7 @@
   "colourcontrol.the_sensor_s_own_colours": "Les couleurs propres du capteur, sans équilibrage.",
   "colourcontrol.white_balance": "Balance des blancs",
   "control.exposure_us": "Pose",
+  "control.frame_speed": "Vitesse d'image",
   "control.gain": "Gain",
   "control.high_bit_depth": "Sortie 16 bits",
   "control.offset": "Offset",

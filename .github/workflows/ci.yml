@@ -256,6 +256,11 @@ jobs:
           cargo test -p skyctl-camera --features qhy
           cargo test -p skyctl-server --features qhy sdkcheck
           cargo test -p skyctl-server --features qhy --test qhy_server
+      - name: The SVBONY driver against a fake libSVBCameraSDK, and its status in the server (built with the svbony feature; nothing here needs a camera)
+        if: matrix.part == 0
+        run: |
+          cargo test -p skyctl-camera --features svbony
+          cargo test -p skyctl-server --features svbony sdkcheck
 
   build:
     name: Build the app (server, stacker and web UI)

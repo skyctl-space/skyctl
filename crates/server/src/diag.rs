@@ -103,6 +103,28 @@ pub fn run() -> i32 {
                 problems += 1;
             }
         }
+        #[cfg(feature = "svbony")]
+        if name == "svbony" {
+            let st = skyctl_camera::svbony::sdk_status();
+            match (&st.error, &st.path) {
+                (Some(e), _) => say(format!("driver svbony: SVBONY SDK NOT LOADED: {e}")),
+                (None, p) => say(format!(
+                    "driver svbony: SVBONY SDK {} loaded from {}{}",
+                    st.version.as_deref().unwrap_or("(version unknown)"),
+                    p.as_deref().unwrap_or("?"),
+                    skyctl_core::vendorlib::origin_note(p.as_deref().unwrap_or(""))
+                )),
+            }
+            let on_bus = skyctl_camera::svbony::svbony_usb_present();
+            if st.error.is_some() && on_bus {
+                say("driver svbony: PROBLEM: an SVBONY device (USB vendor f266) is plugged in but libSVBCameraSDK could not be loaded, so no SVBONY camera can be listed (the line above says why and what to do)".to_string());
+                problems += 1;
+            }
+            if on_bus && list.is_empty() && st.error.is_none() {
+                say("driver svbony: an SVBONY device is on the USB bus but the SDK lists 0 cameras: the SDK may not know this model".to_string());
+                problems += 1;
+            }
+        }
         for info in list {
             found += 1;
             say(format!("camera {name}/{}: \"{}\": opening ...", info.id, info.name));

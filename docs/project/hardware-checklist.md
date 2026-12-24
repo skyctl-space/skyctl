@@ -131,6 +131,22 @@ Open: the Sun slid about 330 px along the secondary (Dec) axis three times, roug
 
 | new | Focus assist | In bright sun with tracking on: switch Focus assist on, turn the focuser through focus and back: the score should rise to a clear peak and the best line should match what you judge as sharp; check that it is not fooled by seeing or by drift of the Sun, and whether 1 s bursts are the right length |
 
+## SVBONY camera (never run on one)
+
+On Windows the tester runs `tools/svbony-probe` and sends `svbony-report.txt`; on Linux, `skyctl-server --diag-cameras` and then the app.
+
+| Issue | Check |
+|---|---|
+| new | The camera is listed under its model name and opens; say the model and the SDK version |
+| new | 16-bit values: whether a 12 or 14-bit sensor's data sits in the high bits (`bits 0xfff0`) or the low ones (`0x0fff`); the driver passes them through as they are |
+| new | Frame rate at full frame and at a small region, uncooled and cooled (a cooled camera is triggered frame by frame) |
+| new | After a change of gain or exposure the next picture shows the new setting (no held-back frame), also with exposures of 10 s and more |
+| new | Region: the picture is where the frame says, and the colours of a colour camera stay right at any corner |
+| new | Settings do not come back by themselves after closing and opening again |
+| new | Unplug and plug in again: the app finds the camera again |
+| new | Cooled: the cooler switches on and off, the target and temperature are right (not ten times off), the fan keeps running while recording and after changing settings, what happens at disconnect and after a restart of the service |
+| new | SC715C, SC571CC, SC432M: whether this SDK sees them at all |
+
 ## ZWO camera night (mono ASI174MM Mini and a colour ASI)
 
 | Issue | Check |

@@ -1107,6 +1107,7 @@
   "confirm.tracking_on": "Switch the mount's tracking on?",
   "confirm.tracking_rate": "Track at the {rate} rate?",
   "control.exposure_us": "Exposure",
+  "control.frame_speed": "Frame speed",
   "control.gain": "Gain",
   "control.high_bit_depth": "16-bit output",
   "control.offset": "Offset",

@@ -21,12 +21,15 @@ SUBSYSTEM=="usb", ATTRS{idVendor}=="03c3", MODE="0664", GROUP="plugdev"
 SUBSYSTEM=="usb", ATTRS{idVendor}=="0547", MODE="0664", GROUP="plugdev"
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0547", MODE="0664", GROUP="plugdev"
 
+# SVBONY cameras (libSVBCameraSDK, loaded at run time): USB vendor f266, the id of INDI's 90-svbonyusb.rules (which makes the device world-writable; this one does not).
+SUBSYSTEM=="usb", ATTRS{idVendor}=="f266", MODE="0664", GROUP="plugdev"
+
 # Room for big frames. Linux lets a program hold 16 MB of USB transfers at once (usbcore's usbfs_memory_mb), and the camera libraries keep
 # two frames in flight: a Player One Uranus-C Pro (IMX585) delivered every frame up to 8.1 MB and none at all from 8.4 MB (the 8 MiB line),
 # with the SDK resetting the camera in a loop (2026-12-10). ZWO's own libasi rule does raise it, but SkyCtl bundles the ZWO libraries
 # in /opt/skyctl/lib and installs no ZWO udev rules, so a ZWO camera (a 52 MB ASI2600 frame, two in flight) would stay at 16 MB. Raise it to 200 MB for
-# ZWO (03c3), Player One and ToupTek cameras, and never lower a limit already set higher.
-ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="a0a0|0547|03c3", RUN+="/bin/sh -c 'f=/sys/module/usbcore/parameters/usbfs_memory_mb; [ $$(cat $$f) -ge 200 ] || echo 200 >$$f'"
+# ZWO (03c3), Player One, ToupTek and SVBONY cameras, and never lower a limit already set higher.
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="a0a0|0547|03c3|f266", RUN+="/bin/sh -c 'f=/sys/module/usbcore/parameters/usbfs_memory_mb; [ $$(cat $$f) -ge 200 ] || echo 200 >$$f'"
 
 # QHY cameras (libqhyccd, ADR 0055): USB vendor 1618 covers every model, in the loader state (a blank camera that waits for its firmware) and running. SkyCtl uploads
 # the firmware itself, with the library's own call and no fxload, so the loader needs the same access as the camera: the group "plugdev", read and write.

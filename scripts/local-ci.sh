@@ -196,7 +196,9 @@ lane_rust() {
   scripts/ci-rust-tests.sh --workspace -- --skip engine::scenarios ${mac[@]+"${mac[@]}"} || return 1
   cargo test -p skyctl-camera --features qhy || return 1
   cargo test -p skyctl-server --features qhy sdkcheck || return 1
-  cargo test -p skyctl-server --features qhy --test qhy_server
+  cargo test -p skyctl-server --features qhy --test qhy_server || return 1
+  cargo test -p skyctl-camera --features svbony || return 1
+  cargo test -p skyctl-server --features svbony sdkcheck
 }
 lane_scen() {
   export GITHUB_STEP_SUMMARY="$LOGS/scen.flaky"
