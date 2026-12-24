@@ -2757,3 +2757,5 @@ mod download_yield_tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
+
+// measurement of the fast gate, not to be merged
