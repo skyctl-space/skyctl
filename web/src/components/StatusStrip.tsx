@@ -392,6 +392,7 @@ function recLines(status: Status): { main: string; rest: string } {
     const left = stackLeftText(status.after_burst?.stack_left_s)
     extra.unshift(n === 1 ? (left ? tx('statusstrip.rec_stacking_left', { left }) : tx('statusstrip.rec_stacking')) : left ? tx('statusstrip.rec_stacking_n_left', { count: n, left }) : tx('statusstrip.rec_stacking_n', { count: n }))
   }
+  if (c.achieved_interval_s != null) extra.push(tx('statusstrip.rec_every', { s: Math.round(c.achieved_interval_s) }))
   if (c.eta_s != null && c.eta_s > 0) extra.push(tx('statusstrip.rec_ends', { eta_s: endsText(c.eta_s) }))
   const after = afterText(status).replace(/^ · /, '')
   if (after) extra.push(after)

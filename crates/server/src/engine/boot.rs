@@ -435,6 +435,7 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
         after: AfterBurstUnit {
             state: AfterBurst::load(&crate::config::read(storage.config_file()).get("after_burst").cloned().unwrap_or(Value::Null)),
             jobs: Default::default(),
+            behind: Default::default(),
             s_per_frame: 0.06,
             stacked: 0,
             last_note: None,

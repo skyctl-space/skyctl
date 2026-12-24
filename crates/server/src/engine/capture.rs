@@ -86,6 +86,8 @@ pub(super) struct CaptureJob {
     pub(super) wheel_wait: Option<Instant>,
     /// Frames to throw away after a turn (the ones that were exposed while the wheel moved), like a lane's `skip` after an exposure change.
     pub(super) turn_skip: u32,
+    /// When the last burst began, for the achieved spacing of bursts.
+    pub(super) last_start: Option<Instant>,
 }
 
 /// The range of a flat's target level (a fraction of full scale); a request outside it is moved into it (issue #435).
@@ -290,6 +292,8 @@ impl Engine {
         self.out.status.capture.burst = None;
         self.out.status.capture.bursts_total = None;
         self.out.status.capture.next_in_s = None;
+        self.out.status.capture.interval_s = None;
+        self.out.status.capture.achieved_interval_s = None;
     }
 
     pub(super) fn finish_capture(&mut self, file: Option<String>, note: &str) {
@@ -509,6 +513,10 @@ impl Engine {
                 job.sink.begin(spec);
             }
             self.out.status.capture.burst = Some(job.burst_no);
+            if job.kind == "burst" && job.lanes.is_none() {
+                self.out.status.capture.achieved_interval_s = job.last_start.map(|t| now.saturating_duration_since(t).as_secs_f64());
+                job.last_start = Some(now);
+            }
             if let Some(n) = lane_label {
                 self.out.status.capture.phase = format!("lane {n}");
             }
@@ -571,6 +579,9 @@ impl Engine {
         }
         self.out.status.capture.done = *taken;
         self.out.status.capture.phase = format!("burst {}{total_txt}: capturing", job.burst_no);
+        if self.protect_waiting(&job.sink, job.sink_no, job.cur.is_some_and(|c| c.deferred)) {
+            job.cur = None; // outgrew the buffer: it is written as video and not stacked from memory
+        }
 
         let mut stop: Option<String> = job.sink.error().map(|e| format!("writing failed: {e}"));
         if stop.is_none() && job.last_check.elapsed() >= Duration::from_secs(2) {

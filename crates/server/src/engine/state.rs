@@ -469,6 +469,8 @@ pub(super) struct CaptureUnit {
 pub(super) struct AfterBurstUnit {
     pub(super) state: AfterBurst,
     pub(super) jobs: std::collections::HashMap<u64, StackJob>,
+    /// Bursts written as video that the stacker still has in its queue: (frames, when sent, estimated seconds).
+    pub(super) behind: std::collections::HashMap<u64, (usize, Instant, f64)>,
     pub(super) s_per_frame: f64,
     pub(super) stacked: u32,
     pub(super) last_note: Option<String>,

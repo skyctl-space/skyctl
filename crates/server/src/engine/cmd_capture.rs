@@ -181,11 +181,13 @@ impl Engine {
             turn_s: None,
             wheel_wait: None,
             turn_skip: 0,
+            last_start: None,
         }));
         self.out.status.capture.dropped = 0;
         self.reset_pulse_counts();
         self.set_capture(if interval.is_some() { "bursts" } else { "sequence" }, "starting", frames);
         self.out.status.capture.bursts_total = total_bursts;
+        self.out.status.capture.interval_s = interval.map(|i| i.as_secs_f64());
         self.begin_plan(rs, total_bursts, None, start);
         Ok(json!({ "buffer_frames": cap, "fits_in_buffer": frames.map_or(true, |f| f as usize <= cap) }))
     }
@@ -288,6 +290,7 @@ impl Engine {
             turn_s: None,
             wheel_wait: None,
             turn_skip: 0,
+            last_start: None,
         }));
         self.out.status.capture.dropped = 0;
         self.reset_pulse_counts();

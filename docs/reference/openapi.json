@@ -174,7 +174,7 @@
             "type": "boolean"
           },
           "stacking": {
-            "description": "Bursts handed to the stacker that have no answer yet.",
+            "description": "Bursts handed to the stacker that have no answer yet, including those whose video was written meanwhile.",
             "format": "uint",
             "minimum": 0.0,
             "type": "integer"
@@ -701,6 +701,13 @@
       },
       "CaptureStatus": {
         "properties": {
+          "achieved_interval_s": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
           "auto_resume": {
             "$ref": "#/components/schemas/AutoResumeStatus"
           },
@@ -811,6 +818,14 @@
           "home_when_done": {
             "description": "The running recording was started with \"send the mount home when it finishes by itself\": the screen says what will happen at the end.",
             "type": "boolean"
+          },
+          "interval_s": {
+            "description": "Repeated bursts: the start-to-start seconds asked for, and between the last two bursts that started (longer when a burst takes longer than asked, or the camera waits for the drive).",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "last_file": {
             "type": [

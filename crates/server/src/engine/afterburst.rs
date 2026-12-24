@@ -83,6 +83,10 @@ pub(super) struct StackJob {
     pub(super) est_s: f64,
 }
 
+/// A burst that waits for its stack is written as video once the camera has this few frames of the RAM buffer left before it
+/// reaches it. The estimate of the stack's time (`wrap_unsafe`) is only the early warning; this is what never loses raw frames.
+pub(super) const KEEP_CLEAR_FRAMES: u64 = 8;
+
 /// Seconds left for stacks handed to the stacker as `(when sent, estimated seconds)`: the estimates add up (the stacker takes one burst after
 /// the other) less the time since the oldest was sent. None when there are none; 0 when it has run longer than expected.
 pub(super) fn stack_left(jobs: impl Iterator<Item = (Instant, f64)>) -> Option<f64> {
@@ -172,7 +176,37 @@ impl Engine {
             }
         }
         for no in late {
-            self.fallback(no, "it would not be finished before the next burst overwrote it", Some(sink));
+            self.give_up_waiting(no, "it would not be finished before the next burst overwrote it", sink);
+        }
+    }
+
+    /// Writes as video a burst the stacker still has in its queue: it stays counted in the backlog until the stacker answers.
+    fn give_up_waiting(&mut self, no: u64, why: &str, sink: &FrameSink) {
+        if let Some(j) = self.after.jobs.get(&no) {
+            self.after.behind.insert(no, (j.count, j.sent, j.est_s));
+        }
+        self.fallback(no, why, Some(sink));
+    }
+
+    /// After every frame: the camera must never reach the frames of a burst whose video waits for its stack. The oldest such burst
+    /// is written now (the camera then waits for the drive, it does not overwrite), and so is the burst being captured if it
+    /// outgrew the buffer by itself. Returns true when it was the burst being captured.
+    pub(super) fn protect_waiting(&mut self, sink: &FrameSink, sink_no: u64, current_deferred: bool) -> bool {
+        let Some(ring) = sink.ring() else { return false };
+        let oldest = self.after.jobs.iter().filter(|(_, j)| j.sink_no == sink_no && j.deferred).min_by_key(|(_, j)| j.first).map(|(no, j)| (*no, j.first));
+        if let Some((no, first)) = oldest {
+            if ring.frames_until_overwritten(first) <= KEEP_CLEAR_FRAMES {
+                // already asked for: the job is gone from the list, so this happens once per burst
+                self.give_up_waiting(no, "the RAM buffer is nearly full", sink);
+            }
+            return false;
+        }
+        match sink.open_burst() {
+            Some((id, first)) if current_deferred && ring.frames_until_overwritten(first) <= KEEP_CLEAR_FRAMES => {
+                sink.resolve(id, Resolution::WriteAll);
+                true
+            }
+            _ => false,
         }
     }
 
@@ -260,6 +294,7 @@ impl Engine {
                 BridgeEvent::Disconnected => {
                     self.capture.ring_sent = None;
                     self.event("stacker_disconnected", json!({ "waiting": self.after.jobs.len() }));
+                    self.after.behind.clear();
                     let nos: Vec<u64> = self.after.jobs.keys().copied().collect();
                     for no in nos {
                         self.fallback(no, "the stacker stopped or lost its connection", None);
@@ -282,10 +317,14 @@ impl Engine {
     /// Seconds left for the bursts the stacker has been handed: the stacker takes them one after the other, so the estimates add up and the
     /// time since the oldest was sent has already been spent. None when nothing is being stacked.
     pub(super) fn stack_left_s(&self) -> Option<f64> {
-        stack_left(self.after.jobs.values().map(|j| (j.sent, j.est_s)))
+        stack_left(self.after.jobs.values().map(|j| (j.sent, j.est_s)).chain(self.after.behind.values().map(|b| (b.1, b.2))))
     }
 
     pub(super) fn stack_done(&mut self, v: Value) {
+        // a burst that was written as video meanwhile: the stacker is done with it
+        if v["id"].as_u64().and_then(|no| self.after.behind.remove(&no)).is_some() {
+            return;
+        }
         let Some(j) = v["id"].as_u64().and_then(|no| self.after.jobs.remove(&no)) else { return };
         let ok = v["ok"].as_bool() == Some(true);
         let resolution = if !j.deferred {

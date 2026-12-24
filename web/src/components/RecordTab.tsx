@@ -155,12 +155,15 @@ export function RecordTab({ status, goto, openFiles, toCamera, openCalibration }
   const cFree = cell('free', tx('recordtab.cell_free'), drive?.free != null ? `${(drive.free / 1e9).toFixed(0)} GB` : '—', burstsLeft != null ? tx('recordtab.cell_bursts_left', { n: burstsLeft }) : '', null)
   const cBurst = cell('burst', tx('recordtab.cell_each_burst'), nFrames > 0 ? gb(burstBytes) : '—', burstSecs ? tx('recordtab.cell_burst_secs', { s: burstSecs.toFixed(1) }) : '', null)
   const cStacking = cell('stacking', tx('recordtab.cell_stacking'), stackSecs > 0 ? tx('recordtab.cell_burst_secs', { s: stackSecs.toFixed(stackSecs < 10 ? 1 : 0) }) : '—', nFrames > 0 ? tx(queued > 0 ? 'recordtab.cell_stacking_kept_queue' : 'recordtab.cell_stacking_kept', { kept: rs.keptFrames, n: Math.round(nFrames), q: queued }) : '', null)
+  const spacing = c.achieved_interval_s
+  const cSpacing = c.interval_s != null ? cell('spacing', tx('recordtab.cell_spacing'), spacing != null ? tx('recordtab.dur_s', { s: Math.round(spacing) }) : '—', tx('recordtab.cell_spacing_asked', { s: c.interval_s }), spacing != null && spacing > c.interval_s + Math.max(1, c.interval_s * 0.1) ? false : null) : null
   const cSaved = cell('saved', tx('recordtab.cell_saved'), nFrames > 0 ? gb(rs.savedBytes) : '—', tx(mode === 'best_frames' ? 'recordtab.cell_saved_stack_frames' : mode === 'video_stack' ? 'recordtab.cell_saved_video_stack' : 'recordtab.cell_saved_stack'), null)
   const cellGroups: { id: string; title?: string; cells: ReactNode[] }[] = mode === 'video'
     ? [{ id: 'all', cells: [cWrite, cMake, cBuffer, cDropped, cFree, cBurst] }]
     : mode === 'video_stack'
       ? [{ id: 'video', title: tx('recordtab.group_video'), cells: [cWrite, cMake, cBuffer, cDropped, cBurst] }, { id: 'stack', title: tx('recordtab.group_stack'), cells: [cStacking, cSaved, cFree] }]
       : [{ id: 'all', cells: [cMake, cMemory, cStacking, cSaved, cFree, cDropped] }]
+  if (cSpacing) cellGroups[0].cells.push(cSpacing)
   const thisRecording = (
     <section className="now sec" aria-label={tx('recordtab.this_recording')} data-testid="this-recording">
       <div className="sec-head"><h2>{pausedForFlip ? tx('recordtab.this_recording_paused_flip') : tx('recordtab.this_recording')}</h2><span className="muted rs">{headRight}</span></div>
@@ -231,6 +234,7 @@ export function RecordTab({ status, goto, openFiles, toCamera, openCalibration }
             <Field label={lanesMode ? tx('recordtab.repeat_a_cycle_every_s') : tx('recordtab.repeat_every_s')}>{(id) => <input id={id} inputMode="decimal" value={every} onChange={(e) => setEvery(e.target.value)} placeholder={lanesMode ? tx('recordtab.back_to_back') : tx('recordtab.once_only')} />}</Field>
             {(repeating || lanesMode) && <Field label={lanesMode ? tx('recordtab.number_of_cycles') : tx('recordtab.number_of_repeats')}>{(id) => <input id={id} inputMode="numeric" value={repeats} onChange={(e) => setRepeats(e.target.value)} placeholder={tx('recordtab.until_stopped')} />}</Field>}
           </div>
+          {!lanesMode && <p className="hint-text">{tx('recordtab.back_to_back_hint')}</p>}
           {nFrames > 0 && <p className="hint-text">{tx(lanesMode ? 'recordtab.largest_lane_frames' : repeating ? 'recordtab.each_repeat_frames' : 'recordtab.this_recording_frames', { nFrames: Math.round(nFrames), burstBytes: gb(burstBytes) })}{planSecs > 0 ? <>{' '}{rich('recordtab.ends_plansecs_if_started_now_2', { planSecs: endsText(planSecs) })}</> : (repeating || lanesMode) && !reps ? tx('recordtab.runs_until_you_stop_it') : ''}{problem && <> <span className="plan-warn">{problem}</span></>}</p>}
         </Sheet>
       )}

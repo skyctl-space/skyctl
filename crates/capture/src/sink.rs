@@ -666,6 +666,12 @@ impl FrameSink {
         (id, first, last_seq)
     }
 
+    /// The burst being captured: its id and the sequence number of its first frame.
+    pub fn open_burst(&self) -> Option<(u64, u64)> {
+        let id = self.burst_id.load(Ordering::Relaxed);
+        self.shared.ranges.lock().unwrap().iter().find(|r| r.id == id && r.last.is_none()).map(|r| (r.id, r.first))
+    }
+
     /// Asks the writer to exit once everything queued has been written.
     pub fn close(&self) {
         let _ = self.tx.send(Msg::Quit);
