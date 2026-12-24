@@ -13,7 +13,7 @@ interface Entry {
   name: string; path: string; dir: boolean; type: string; size: number; files: number; capped: boolean; modified: number | null
   /** A folder: false while its total has not been counted yet (`size` and `files` then mean nothing); `size_age_s` is how old the count is. */
   counted?: boolean; size_age_s?: number
-  stack?: { output: string; info: StackInfo }; from?: { source: string; info: StackInfo }
+  stack?: { output: string; info: StackInfo }; from?: { source: string; info: StackInfo; /** its folder was deleted from the drive */ source_gone?: boolean }
   /** A stack's usefulness (ADR 0036): measured at all, and, when three or more stacks of its folder were made the same way, its grade against them. */
   seeing?: Seeing
   measured?: boolean; quality?: number; grade?: Grade; reason?: string; level_rel?: number; sharp_rel?: number
@@ -240,7 +240,7 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
 
 
   // a remembered folder that no longer exists (deleted, other drive): say so, and go back to the top
-  useEffect(() => { if (error && cwd) { setErr(tx('filemanager.cwd_is_not_on_the', { cwd })); setCwd(''); sessionStorage.removeItem('rf-fm-cwd') } }, [error, cwd])
+  useEffect(() => { if (error && cwd) { setNote(tx('filemanager.cwd_is_not_on_the', { cwd })); setCwd(''); sessionStorage.removeItem('rf-fm-cwd') } }, [error, cwd])
 
   const entries = data?.entries ?? []
   const shown = useMemo(() => {
@@ -432,7 +432,7 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
             {s && <>{' '}{tx('filemanager.width_height_depth_bit_frames', { width: s.width, height: s.height, depth: s.depth, frames_present: s.frames_present, frames: s.frames })}{s.fps ? tx('filemanager.fps_fps', { fps: s.fps.toFixed(1) }) : ''}{s.duration_s ? ` · ${s.duration_s.toFixed(1)} s` : ''}{' '}{tx('filemanager.brightness_mean_avg_min_mean', { mean_avg: Math.round(s.mean_avg * 100), mean_min: Math.round(s.mean_min * 100), mean_max: Math.round(s.mean_max * 100) })}</>}
             {st && 'error' in st && <> · {st.error}</>}
           </div>
-          {f.from && <div className="muted fm-sub">{tx('filemanager.from')}{' '}<button type="button" className="linklike" onClick={() => go(parentOf(f.from!.source))}>{f.from.source.split('/').pop()}</button></div>}
+          {f.from && <div className="muted fm-sub">{tx('filemanager.from')}{' '}{f.from.source_gone ? <span>{f.from.source.split('/').pop()}</span> : <button type="button" className="linklike" onClick={() => go(parentOf(f.from!.source))}>{f.from.source.split('/').pop()}</button>}</div>}
         </div>
         <div className="fm-actions">
           {cwd === '' && !inSearch && f.type === 'day' && /^\d{4}-\d\d-\d\d$/.test(f.name) && <button type="button" className="small danger" disabled={dayBusy} aria-label={tx('filemanager.delete_day_label', { name: f.name })} onClick={() => askDay(f.name)}>{tx('filemanager.delete_day')}</button>}

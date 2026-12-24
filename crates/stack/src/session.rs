@@ -230,6 +230,7 @@ pub fn write_manifest(out: &Path, list: &[Entry]) -> Result<(), String> {
 pub fn record(out: &Path, entry: &Entry) -> Result<(), String> {
     let mut manifest = read_manifest(out);
     manifest.retain(|e| e.source != entry.source);
+    prune(out, &mut manifest);
     manifest.push(entry.clone());
     std::fs::create_dir_all(out).map_err(|e| e.to_string())?;
     // one line appended and flushed first (small, so a drop costs at most that line), then both files made whole again
@@ -241,6 +242,21 @@ pub fn record(out: &Path, entry: &Entry) -> Result<(), String> {
         }
     }
     write_manifest(out, &manifest)
+}
+
+/// Forgets the entries of folders deleted from the drive (on a computer): neither the stack nor its recording is there any more, so
+/// there is nothing to link to. Its cached preview goes too. An entry with either of the two is kept (a stack-only burst has no video).
+fn prune(out: &Path, manifest: &mut Vec<Entry>) {
+    let Some(root) = out.parent() else { return };
+    // the folder, not the file: only a definite "not there" counts (a drive that errors is not a deletion)
+    let gone = |p: PathBuf| p.parent().is_some_and(|d| matches!(d.try_exists(), Ok(false)));
+    manifest.retain(|e| {
+        let keep = !(gone(out.join(&e.output)) && gone(root.join(&e.source)));
+        if !keep {
+            let _ = std::fs::remove_file(out.join(".thumbs").join(format!("{}.png", e.output.replace('/', "__"))));
+        }
+        keep
+    });
 }
 
 /// Whether `src` has a stack at least as new as itself.
@@ -397,6 +413,24 @@ mod manifest_tests {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn a_folder_deleted_on_a_computer_is_forgotten_with_its_preview_and_the_rest_stays() {
+        let root = dir("prune");
+        let out = root.join("stacks");
+        std::fs::create_dir_all(out.join("kept")).unwrap();
+        std::fs::create_dir_all(out.join(".thumbs")).unwrap();
+        std::fs::write(out.join("kept/a.fits"), b"x").unwrap();
+        std::fs::write(out.join(".thumbs/gone__b.fits.png"), b"x").unwrap();
+        // the first stack has no video (a stack-only burst), the second lost both its folders
+        let named = |source: &str, output: &str| Entry { output: output.into(), ..entry(source) };
+        write_manifest(&out, &[named("kept/a.ser", "kept/a.fits"), named("gone/b.ser", "gone/b.fits")]).unwrap();
+        std::fs::write(out.join("kept/c.fits"), b"x").unwrap();
+        record(&out, &named("kept/c.ser", "kept/c.fits")).unwrap();
+        let got: Vec<String> = read_manifest(&out).into_iter().map(|e| e.source).collect();
+        assert_eq!(got, ["kept/a.ser", "kept/c.ser"]);
+        assert!(!out.join(".thumbs/gone__b.fits.png").exists());
     }
 
     #[test]
