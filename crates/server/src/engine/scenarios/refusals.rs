@@ -344,9 +344,10 @@ const PROFILE_DEPENDENT_TODAY: &[(&str, &str)] = &[("planet", "StartFlip"), ("pl
 const PROFILE_DEPENDENT_BY_TIMING: &[(&str, &str)] = &[("planet", "CaptureProminence")];
 
 /// A refused Sync names the Sun's place in the picture or the meridian, by where the body of the profile stands in the sky at this hour (the Moon past
-/// the meridian, seen in CI on 2026-12-24 at 04:50 and 05:27 UTC): the same refusal for this comparison, which is about the profile and not the clock.
+/// the meridian, seen in CI on 2026-12-24 at 04:50 and 05:27 UTC), or that the mount is still moving from the row before (seen at 13:00 UTC): the same
+/// refusal for this comparison, which is about the profile and not the clock.
 fn by_the_hour(line: &str) -> &str {
-    let sync = line.starts_with("MountSync: 400") && (line.contains("from the middle of the sensor") || line.contains("tracked across the meridian"));
+    let sync = line.starts_with("MountSync: 400") && (line.contains("from the middle of the sensor") || line.contains("tracked across the meridian") || line.ends_with("error.the_mount_is_moving_sync_when"));
     if sync { "MountSync: refused by where the sky is" } else { line }
 }
 
