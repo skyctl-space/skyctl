@@ -180,12 +180,24 @@ fn take_recording_requests(state_dir: &Path, kind: &str, root: &Path) -> Vec<Vec
     out
 }
 
+/// The darks and the flat the settings name that are there, and those that are not.
+pub(crate) fn configured_masters(cfg: &Config, root: &Path) -> (Vec<PathBuf>, Option<PathBuf>, Vec<PathBuf>) {
+    let there = |p: &PathBuf| !matches!(p.try_exists(), Ok(false));
+    let (darks, mut missing): (Vec<PathBuf>, Vec<PathBuf>) = cfg.darks.iter().map(|d| resolve(root, d)).partition(there);
+    let flat = cfg.flat.as_ref().map(|f| resolve(root, f)).and_then(|f| if there(&f) { Some(f) } else { missing.push(f); None });
+    (darks, flat, missing)
+}
+
 /// Loads the dark and flat the settings name (again when they change); without them (or when they cannot be read) stacking goes on without calibration.
 fn ensure_cals(cfg: &Config, root: &Path, cals: &mut Option<(String, CalSet)>, status: &mut Status, log: &dyn Fn(&str)) {
     let key = format!("{:?}{:?}", cfg.flat, cfg.darks);
     if cals.as_ref().map(|c| c.0 != key).unwrap_or(true) {
-        let darks: Vec<PathBuf> = cfg.darks.iter().map(|d| resolve(root, d)).collect();
-        match CalSet::load(&darks, cfg.flat.as_ref().map(|f| resolve(root, f)).as_deref()) {
+        let (darks, flat, missing) = configured_masters(cfg, root);
+        for m in &missing {
+            // not an error: the file was deleted, or its drive is not here; the settings keep it for when it comes back
+            log(&format!("calibration: {} is not on the drive: not used", m.display()));
+        }
+        match CalSet::load(&darks, flat.as_deref()) {
             Ok(c) => *cals = Some((key, c)),
             Err(e) => {
                 status.last_error = Some(format!("calibration: {e}"));
@@ -435,6 +447,18 @@ mod tests {
 
     fn rec(state: &str, busy: bool, next: Option<f64>, age: f64) -> Recorder {
         Recorder { state: state.into(), busy, next_in_s: next, dir: "/x".into(), updated: 1000.0 - age }
+    }
+
+    #[test]
+    fn a_configured_master_that_was_deleted_is_left_out_and_the_others_are_kept() {
+        let root = std::env::temp_dir().join(format!("skyctl-masters-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("here.fits"), b"x").unwrap();
+        let cfg = Config { darks: vec!["here.fits".into(), "deleted.fits".into()], flat: Some("gone_flat.fits".into()), ..Default::default() };
+        let (darks, flat, missing) = configured_masters(&cfg, &root);
+        assert_eq!((darks, flat), (vec![root.join("here.fits")], None));
+        assert_eq!(missing, [root.join("deleted.fits"), root.join("gone_flat.fits")]);
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]

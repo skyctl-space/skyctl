@@ -189,7 +189,8 @@ impl Engine {
                 let told = was.map_or(false, |i| self.cal.pending[i].rel == p.rel && self.cal.pending[i].why == p.why);
                 if let Some(i) = was { self.cal.pending.remove(i); }
                 if !told {
-                    log::warn!("{label}: cannot load {}: {}", p.rel, p.why);
+                    // a master deleted from the drive (or on a drive that is not there) is not a fault to warn about at every start
+                    if p.absent { log::info!("{label}: {} is not on the drive: not used", p.rel); } else { log::warn!("{label}: cannot load {}: {}", p.rel, p.why); }
                     // a file that is not there (a new drive) is a calm state on the darks and flats line; a file that is there and cannot be read warns
                     if !p.absent { self.notice_key("warning", "notice.your_could_not_be_loaded_it", &[("label", label.to_string()), ("why", p.why.to_string())]); }
                     self.event("calibration_load_failed", json!({ "kind": label, "master": p.rel, "camera": key, "why": p.why }));
