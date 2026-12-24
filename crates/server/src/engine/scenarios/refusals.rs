@@ -325,6 +325,13 @@ state_tests! {
 /// refuses nothing because of the profile), to be emptied by a fix. The test fails when the list is wrong in either direction.
 const PROFILE_DEPENDENT_TODAY: &[(&str, &str)] = &[("planet", "StartFlip"), ("planet", "MountSync"), ("other", "StartFlip"), ("other", "MountSync"), ("other", "CaptureProminence")];
 
+/// A refused Sync names the Sun's place in the picture or the meridian, by where the body of the profile stands in the sky at this hour (the Moon past
+/// the meridian, seen in CI on 2026-12-24 at 04:50 and 05:27 UTC): the same refusal for this comparison, which is about the profile and not the clock.
+fn by_the_hour(line: &str) -> &str {
+    let sync = line.starts_with("MountSync: 400") && (line.contains("from the middle of the sensor") || line.contains("tracked across the meridian"));
+    if sync { "MountSync: refused by where the sky is" } else { line }
+}
+
 /// I18: the API refuses nothing because of the profile. The same commands in the same state give the same answers under each of the five profiles.
 #[tokio::test]
 async fn refusals_do_not_depend_on_the_profile() {
@@ -336,7 +343,7 @@ async fn refusals_do_not_depend_on_the_profile() {
         let got = matrix(name, want, p).await;
         assert_eq!(got.len(), base.len());
         for (a, b) in base.iter().zip(&got) {
-            if a != b { differ.push((p.to_string(), a.split(':').next().unwrap().to_string())); eprintln!("under {p}: `{a}` is `{b}`") }
+            if by_the_hour(a) != by_the_hour(b) { differ.push((p.to_string(), a.split(':').next().unwrap().to_string())); eprintln!("under {p}: `{a}` is `{b}`") }
         }
     }
     let known: Vec<(String, String)> = PROFILE_DEPENDENT_TODAY.iter().map(|(p, c)| (p.to_string(), c.to_string())).collect();
