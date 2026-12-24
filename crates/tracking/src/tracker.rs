@@ -6,6 +6,8 @@ const ANCHOR_SEARCH_RADIUS: i32 = 20;
 const REF_BLOCK_SIZE: i32 = 64;
 /// Subsampling step for whole-disc detection.
 const DISC_STEP: u32 = 4;
+/// How far from its brightest block a planet may reach, pixels.
+const PLANET_REACH: usize = 400;
 /// A candidate jump larger than this many disc radii is treated as an image artefact.
 const MAX_JUMP_RADII: f64 = 0.5;
 
@@ -346,8 +348,9 @@ fn locate_sun_inner(frame: &Frame, expected_radius: Option<f64>, occulted_below:
 /// The sky level and its noise come from a sparse grid; the brightest 4x4 block seeds a flood fill of everything above half way
 /// a quarter of the way from the sky to that block, and the centroid is weighted by brightness above the sky. `near` (last position and radius)
 /// restricts the search to its neighbourhood. `None` when nothing stands out clearly (under 8 sigma and half a percent of full scale
-/// above the sky), when the blob is under 7 px in area (a star, a hot pixel) or larger than a tenth of the frame (that is the Sun or
-/// the Moon: use the disc detector). The radius is that of a disc of the blob's area at that level.
+/// above the sky), when the blob is under 7 px in area (a star, a hot pixel), or too large for a planet: over a third of the frame or
+/// 300,000 px, or reaching more than 400 px from its brightest block (that is the Sun or the Moon: use the disc detector). Jupiter and
+/// Saturn's rings at a long focal length are a few hundred pixels across. The radius is that of a disc of the blob's area at that level.
 pub fn locate_planet(frame: &Frame, near: Option<(Vec2, f64)>) -> Option<SunLocation> {
     let (w, h) = (frame.width as usize, frame.height as usize);
     if w < 32 || h < 32 { return None; }
@@ -389,12 +392,12 @@ pub fn locate_planet(frame: &Frame, near: Option<(Vec2, f64)>) -> Option<SunLoca
     for yy in by..by + 4 { for xx in bx..bx + 4 { let v = fv(xx, yy); if v > sv { sv = v; sx = xx; sy = yy; } } }
     // a quarter of the way up (not half): dark bands and a soft edge then move the centroid less; never below 4 sigma of noise
     let thr = bg + (0.25 * (bm - bg)).max(4.0 * sigma);
-    let limit = ((w * h) / 10).min(40_000);
-    let side = 241usize; // the blob must fit in a window of this size around the seed
-    let (ox, oy) = (sx as i64 - 120, sy as i64 - 120);
+    let limit = ((w * h) / 3).min(300_000);
+    let side = 2 * PLANET_REACH + 1; // the blob must fit in a window of this size around the seed
+    let (ox, oy) = (sx as i64 - PLANET_REACH as i64, sy as i64 - PLANET_REACH as i64);
     let mut seen = vec![false; side * side];
     let mut stack = vec![(sx, sy)];
-    seen[120 * side + 120] = true;
+    seen[PLANET_REACH * side + PLANET_REACH] = true;
     let (mut n, mut sw, mut swx, mut swy) = (0usize, 0.0, 0.0, 0.0);
     while let Some((x, y)) = stack.pop() {
         let v = fv(x, y);
@@ -1193,6 +1196,18 @@ mod tests {
         let mut d = vec![0u8; 1280 * 960 * 2];
         for (i, px) in d.chunks_exact_mut(2).enumerate() { px.copy_from_slice(&((1500 + (i * 7919) % 400) as u16).to_le_bytes()); }
         assert!(locate_planet(&Frame::new(1280, 960, PixelFormat::Mono16, d), None).is_none());
+    }
+
+    #[test]
+    fn a_large_planet_at_a_long_focal_length_is_found() {
+        // Jupiter on a C11 with a 2x Barlow and 3.76 um pixels is about 300 px across, and Saturn's rings reach as far
+        for r in [130.0, 155.0, 300.0] {
+            let l = locate_planet(&planet_frame(640.4, 480.6, r, 5), None).unwrap_or_else(|| panic!("a planet of radius {r} is found"));
+            assert!((l.pos.x - 640.4).abs() < 1.5 && (l.pos.y - 480.6).abs() < 1.5, "{:?}", l.pos);
+            assert!(locate_planet(&planet_frame(640.4, 480.6, r, 6), Some((l.pos, l.radius))).is_some());
+        }
+        // the Sun or the Moon filling the frame is still not a planet
+        assert!(locate_planet(&planet_frame(640.0, 480.0, 450.0, 7), None).is_none());
     }
 
     #[test]
