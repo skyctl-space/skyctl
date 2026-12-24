@@ -12,15 +12,18 @@ args=("$@")
 log="$(mktemp)"
 summary="${GITHUB_STEP_SUMMARY:-/dev/null}"
 
-cargo test "${args[@]}" 2>&1 | tee "$log"
+# --no-fail-fast: every test binary runs, so a failure in one does not leave the next ones unrun (ci-test-parts.sh counts the tests that ran, and a
+# part whose only failure passed on the retry failed on the count: main, 2026-12-24)
+cargo test --no-fail-fast "${args[@]}" 2>&1 | tee "$log"
 status=${PIPESTATUS[0]}
 [ "$status" -eq 0 ] && { rm -f "$log"; exit 0; }
 
 # "test engine::roi_tests::x ... FAILED" lines name the failed tests
 failed=()
 while IFS= read -r line; do failed+=("$line"); done < <(sed -n 's/^test \(.*\) \.\.\. FAILED\( <.*\)\{0,1\}$/\1/p' "$log" | sort -u)
-if [ ${#failed[@]} -eq 0 ]; then
-  echo "The run failed without a failed test (a build error or a crash): not retried."
+# (a test binary that died says "process didn't exit successfully"; one with failed tests does not: a crash beside a failed test is not retried away)
+if [ ${#failed[@]} -eq 0 ] || grep -q "process didn't exit successfully" "$log"; then
+  echo "The run failed without a failed test, or a test binary crashed (a build error or a crash): not retried."
   exit "$status"
 fi
 
