@@ -17,7 +17,7 @@ import { TargetDisc } from '../TargetDisc'
 import '../target.css'
 import { exposureOf } from '../capture/store'
 import { motionNow } from '../motion'
-import { labelOf, mosaicOf, panelsOf, runPlace, type RunPlace } from '../mosaic/model'
+import { baseId, labelOf, mosaicOf, panelsOf, runPlace, type RunPlace } from '../mosaic/model'
 import { noteWheel, useCheck, usePlans, type CheckDoc } from '../plan/api'
 import { PlanStart } from '../plan/PlanStart'
 import { graceLine, recoveryFor, recoveryHeadline, sayWait } from '../plan/recovery'
@@ -83,7 +83,7 @@ export function RunBar({ c }: { c: PanelCtx }) {
   const exp = exposureOf(status)
   const spoils = !paused && !!exp && exp.value >= 10e6
   const pausable = paused || (!!cap && cap.state === 'sequence' && !cap.stopping)
-  const behind = useHorizonEnd(check, plans.doc?.form.targets.find((x) => x.id === planRun?.target_id) ?? null)
+  const behind = useHorizonEnd(check, plans.doc?.form.targets.find((x) => x.id === (planRun?.target_id ? baseId(planRun.target_id) : null)) ?? null)
   const why = startWhy(status ?? null, plans.doc, plans.running, check)
   useEffect(() => { if (!running) { setAsking(null); setMenu(false) } }, [running])
 
