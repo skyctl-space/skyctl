@@ -1070,6 +1070,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    #[cfg(not(windows))] // pins the Linux wording; Windows' is tested in skyctl_core::vendorlib
     #[test]
     fn every_candidates_error_is_reported() {
         let dir = std::env::temp_dir().join(format!("rf-asi-{}", std::process::id()));
