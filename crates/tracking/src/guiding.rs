@@ -2171,14 +2171,20 @@ mod tests {
         cal
     }
 
+    /// The pulses as long as the calibrated rate asks for (the caps would hide what the rate is used for), no rate learned from the answers.
+    fn uncapped(gain: f64) -> GuideParams {
+        let long = Duration::from_secs(3);
+        GuideParams { gain, adaptive_rate: false, self_boost: false, max_pulse: long, pulse_cap: long, pulse_cap_far: long, speed: 0.5, fast_speed: 0.8, ..GuideParams::default() }
+    }
+
     /// The error left 300 s after a 30 px push along azimuth, at altitude `alt_now`, with or without the rate scaled to that altitude.
-    fn altaz_push(cal: Calibration, alt_now: f64, scaled: bool) -> (f64, bool) {
+    fn altaz_push(cal: Calibration, alt_now: f64, scaled: bool, secs: f64) -> (f64, bool) {
         let mut w = World::new(Vec2::default(), 0.0);
         w.primary_gain = alt_now.to_radians().cos();
-        let params = GuideParams { adaptive_rate: false, self_boost: false, ..GuideParams::default() };
+        let params = uncapped(0.55);
         let mut g = Guider::new(w.pos - axis_dirs().0 * 30.0, cal, params);
         if scaled { g.set_primary_gain(cal.primary_gain_at(Some(alt_now))); }
-        let _ = run(&mut w, &mut g, 40.0, 1.0);
+        let _ = run(&mut w, &mut g, secs, 1.0);
         ((w.pos - g.target).len(), g.diverged())
     }
 
@@ -2199,9 +2205,9 @@ mod tests {
     #[test]
     fn climbing_from_30_to_70_degrees_the_scaled_guider_still_takes_out_the_error() {
         let cal = altaz_calibration(30.0);
-        let ((with, d1), (without, _)) = (altaz_push(cal, 70.0, true), altaz_push(cal, 70.0, false));
-        assert!(!d1 && with < 6.0, "scaled: {with} px");
-        assert!(with < 0.6 * without, "scaled {with} px against {without} px: unscaled pulses are less than half as long as needed");
+        let ((with, diverged), (without, _)) = (altaz_push(cal, 70.0, true, 40.0), altaz_push(cal, 70.0, false, 40.0));
+        assert!(!diverged && with < 3.0, "scaled: {with} px");
+        assert!(without > 2.0 * with, "unscaled {without} px against {with} px: its pulses are less than half as long as needed");
     }
 
     #[test]
@@ -2210,9 +2216,8 @@ mod tests {
         for scaled in [true, false] {
             let mut w = World::new(Vec2::default(), 0.0);
             w.primary_gain = 30f64.to_radians().cos();
-            let params = GuideParams { adaptive_rate: false, self_boost: false, gain: 0.55, ..GuideParams::default() };
             let dir = axis_dirs().0;
-            let mut g = Guider::new(w.pos - dir * 12.0, cal, params);
+            let mut g = Guider::new(w.pos - dir * 12.0, cal, uncapped(0.55));
             if scaled { g.set_primary_gain(cal.primary_gain_at(Some(30.0))); }
             let mut lowest = 12.0f64;
             for _ in 0..600 {
@@ -2222,7 +2227,7 @@ mod tests {
                 let e = w.pos - g.target;
                 lowest = lowest.min(e.x * dir.x + e.y * dir.y);
             }
-            if scaled { assert!(lowest > -3.0, "no swing past the target: {lowest} px"); }
+            if scaled { assert!(lowest > -1.0, "no swing past the target: {lowest} px"); }
             else { assert!(lowest < -3.0, "the unscaled guider swings past: {lowest} px"); }
         }
     }
