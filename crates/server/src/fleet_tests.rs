@@ -24,7 +24,12 @@ async fn code(t: &T, admin: &str) -> String {
 }
 
 async fn preflight(t: &T, path: &str, origin: &str) -> R {
-    t.send("OPTIONS", path, &[("origin", origin), ("access-control-request-method", "POST")], None).await
+    let method = if path.contains("/auth/") { "POST" } else { "GET" };
+    preflight_for(t, method, path, origin).await
+}
+
+async fn preflight_for(t: &T, method: &str, path: &str, origin: &str) -> R {
+    t.send("OPTIONS", path, &[("origin", origin), ("access-control-request-method", method)], None).await
 }
 
 fn allowed(r: &R) -> Option<&str> {
@@ -61,7 +66,7 @@ async fn with_the_fleet_off_a_box_is_as_it_was() {
     }
     assert_eq!(t.browser(&admin, "POST", "/api/fleet/peers", Some(json!({ "origin": OTHER }))).await.status, StatusCode::NOT_FOUND);
     // a list left in the file from a run with the fleet on is not used: no header names it
-    t.acc.store.set_fleet_peers(vec![OTHER.to_string()]).unwrap();
+    t.acc.store.set_fleet_peers(vec![skyctl_access::store::FleetPeer { origin: OTHER.to_string(), ..Default::default() }]).unwrap();
     let page = t.browser(&admin, "GET", "/", None).await;
     assert!(!page.headers["content-security-policy"].to_str().unwrap().contains("dome-nuc"));
     // a key bound to an origin is not an allowed origin
@@ -194,7 +199,7 @@ async fn the_policy_names_each_peer_for_a_signed_in_page_and_nobody_else() {
     assert_eq!(t.browser(&device, "POST", "/api/fleet/peers", Some(json!({ "origin": OTHER }))).await.status, StatusCode::FORBIDDEN);
     assert_eq!(t.send("POST", "/api/fleet/peers", &[("origin", OTHER), ("cookie", &admin)], Some(json!({ "origin": OTHER }))).await.status, StatusCode::FORBIDDEN);
     let r = t.browser(&admin, "POST", "/api/fleet/peers", Some(json!({ "origin": "HTTP://Dome-NUC.local:8080/" }))).await;
-    assert_eq!(r.json["peers"], json!([OTHER]), "{}", r.text);
+    assert_eq!(r.json["peers"], json!([{ "origin": OTHER, "box_id": "", "name": "", "scope_id": "" }]), "{}", r.text);
     let page = t.browser(&admin, "GET", "/", None).await;
     assert!(csp(&page).contains(&format!("connect-src 'self' {OTHER};")), "{}", csp(&page));
     assert!(!csp(&page).contains('*'));
@@ -215,4 +220,131 @@ async fn the_glance_carries_nothing_private() {
         assert!(!r.text.contains(word), "{word}: {}", r.text);
     }
     assert_eq!(r.json["state"], "idle");
+}
+
+/// The key of another box's page only watches (owner's decision 2026-12-23): whatever its role, with or without an Origin, fleet on or off.
+#[tokio::test]
+async fn a_fleet_key_only_watches() {
+    let t = fleet_box("fleet-watch");
+    let admin = t.set_password(PW).await;
+    let key = pair_from(&t, &admin, HOME).await;
+    let b = bearer(&key);
+    for (m, p) in [("POST", "/api/focuser/move"), ("POST", "/api/mount/park"), ("POST", "/api/mount/goto"), ("POST", "/api/capture/stop"), ("PUT", "/api/box"), ("GET", "/api/status"), ("GET", "/api/box"), ("GET", "/api/debug/state"), ("GET", "/api/ws"), ("GET", "/api/fleet/peers"), ("POST", "/api/glance"), ("DELETE", "/api/fleet/peers"), ("GET", "/")] {
+        for origin in [Some(HOME), None] {
+            let mut h = vec![("authorization", b.as_str())];
+            h.extend(origin.map(|o| ("origin", o)));
+            let r = t.send(m, p, &h, Some(json!({ "steps": 100, "name": "x", "origin": OTHER }))).await;
+            assert_eq!(r.status, StatusCode::FORBIDDEN, "{m} {p} {origin:?}: {} {}", r.status, r.text);
+            assert_eq!(allowed(&r), origin, "{m} {p}: the page may read the refusal");
+        }
+        assert_eq!(allowed(&preflight_for(&t, m, p, HOME).await), None, "preflight {m} {p}");
+    }
+    for p in ["/api/hello", "/api/glance", "/snapshot.jpg"] {
+        let pre = preflight_for(&t, "GET", p, HOME).await;
+        assert_eq!((allowed(&pre), pre.headers["access-control-allow-methods"].to_str().unwrap()), (Some(HOME), "GET, DELETE"), "{p}");
+        assert_eq!(allowed(&preflight_for(&t, "POST", p, HOME).await), None, "{p}");
+        let r = t.send("GET", p, &[("origin", HOME), ("authorization", &b)], None).await;
+        assert!(r.status != StatusCode::FORBIDDEN && r.status != StatusCode::UNAUTHORIZED, "{p}: {} {}", r.status, r.text);
+    }
+    assert_eq!(allowed(&preflight_for(&t, "DELETE", "/api/fleet/key", HOME).await), Some(HOME));
+    // the same key on a box whose fleet was switched off again (the same access file)
+    t.acc.set_fleet(false);
+    assert_eq!(t.send("POST", "/api/mount/park", &[("authorization", &b)], Some(json!({}))).await.status, StatusCode::FORBIDDEN);
+    assert_eq!(allowed(&preflight_for(&t, "GET", "/api/glance", HOME).await), None);
+}
+
+/// What a key reaches is written in `api-routes.json`: a watch key is walked over every route the box has, and only the four of the owner's
+/// decision answer it. Rights this build does not know reach nothing.
+#[tokio::test]
+async fn a_watch_key_reaches_exactly_the_routes_marked_for_it() {
+    use crate::access_http::key_may;
+    let t = fleet_box("fleet-walk");
+    let admin = t.set_password(PW).await;
+    let key = pair_from(&t, &admin, HOME).await;
+    let marked: std::collections::BTreeSet<String> = crate::openapi::route_table().iter().filter(|r| r.remote.is_some()).map(|r| format!("{} {} {}", r.method, r.path, r.remote.as_deref().unwrap())).collect();
+    let want = ["GET /api/hello watch", "GET /api/glance watch", "GET /snapshot.jpg watch", "DELETE /api/fleet/key watch"].map(String::from).into_iter().collect();
+    assert_eq!(marked, want);
+    for r in crate::openapi::route_table() {
+        let path: Vec<&str> = r.path.split('/').map(|p| if p.starts_with(':') || p.starts_with('*') { "x" } else { p }).collect();
+        let (path, m) = (path.join("/"), axum::http::Method::from_bytes(r.method.as_bytes()).unwrap());
+        let resolved = t.acc.resolve(&m, &path);
+        assert_eq!(key_may("watch", &r.method, &resolved), r.remote.is_some(), "{} {}", r.method, r.path);
+        for other in ["manage", "link", "", "WATCH"] {
+            assert!(!key_may(other, &r.method, &resolved), "{other} {} {}", r.method, r.path);
+        }
+        if r.remote.is_none() {
+            let res = t.send(&r.method, &path, &[("authorization", &bearer(&key))], Some(json!({}))).await;
+            assert_eq!(res.status, StatusCode::FORBIDDEN, "{} {}: {}", r.method, path, res.text);
+        }
+    }
+    let dir = tmp("fleet-rights");
+    let store = skyctl_access::store::Store::open(&dir.join("state"));
+    let (_, bound) = store.create_token_for_origin("All scopes: garden", Some(30), Some(HOME), 1000).unwrap();
+    let (_, script) = store.create_token("script", Some(30), 1000).unwrap();
+    assert_eq!(store.token_binding(&bound.id).map(|b| b.rights), Some("watch".to_string()));
+    assert_eq!(store.token_binding(&script.id), None);
+}
+
+/// The glance speaks of scopes and heads (ADR 0093), and the scope's id stays.
+#[tokio::test]
+async fn hello_and_the_glance_name_the_scope_and_its_heads() {
+    let t = fleet_box("fleet-scope");
+    let hello = t.send("GET", "/api/hello", &[], None).await.json;
+    let glance = t.send("GET", "/api/glance", &[], None).await.json;
+    let id = hello["scope"]["id"].as_str().unwrap().to_string();
+    assert!(id.starts_with("s_"), "{hello}");
+    assert_eq!((&glance["scope"]["id"], &glance["scope"]["role"]), (&json!(id), &json!("standalone")));
+    assert_eq!(glance["heads"].as_array().unwrap().len(), 1);
+    assert_eq!(glance["heads"][0]["id"], json!(format!("{}/main", glance["box_id"].as_str().unwrap())));
+    assert!(glance["events"]["seq"].is_u64() && glance["events"]["epoch"].is_string(), "{glance}");
+    for gone in ["camera", "capture", "last_frame_unix", "head", "epoch"] {
+        assert!(glance.get(gone).is_none(), "{gone}");
+    }
+    assert_eq!(crate::boxinfo::scope_id(&t.dir.join("cfg.json")), id);
+    assert_eq!(crate::config::read(&t.dir.join("cfg.json"))["scope_id"], json!(id));
+}
+
+/// A key bound to a page ends after 30 days unused, not on day 30; a script's token keeps its date.
+#[test]
+fn a_fleet_key_in_use_lives_on_and_an_unused_one_ends() {
+    let dir = tmp("fleet-slide");
+    let open = || skyctl_access::store::Store::open(&dir.join("state"));
+    let store = open();
+    let day = 86_400;
+    let t0 = skyctl_access::unix_now();
+    let days = Some(crate::access_http::PAIRED_TOKEN_DAYS);
+    let (key, _) = store.create_token_for_origin("All scopes: garden", days, Some(HOME), t0).unwrap();
+    let (script, _) = store.create_token("script", days, t0).unwrap();
+    for d in 0..=90 {
+        assert!(store.token_by_secret(&key, t0 + d * day).is_some(), "day {d}");
+    }
+    assert!(store.token_by_secret(&script, t0 + 31 * day).is_none());
+    // saved, not only in memory
+    assert!(open().token_by_secret(&key, t0 + 119 * day).is_some());
+    assert!(open().token_by_secret(&key, t0 + 160 * day).is_none(), "not used for more than 30 days");
+}
+
+#[tokio::test]
+async fn hello_says_the_fleet_is_on_only_when_it_is() {
+    assert_eq!(fleet_box("fleet-hello").send("GET", "/api/hello", &[], None).await.json["fleet"], json!(true));
+    let off = boxed("fleet-hello-off").send("GET", "/api/hello", &[], None).await.json;
+    assert!(off.get("fleet").is_none() && off.get("scope").is_none(), "{off}");
+}
+
+/// The home box remembers the boxes that were added (address, id, name), never a key, so that any browser can show them.
+#[tokio::test]
+async fn the_home_box_remembers_which_boxes_were_added() {
+    let t = fleet_box("fleet-list");
+    let admin = t.set_password(PW).await;
+    t.browser(&admin, "POST", "/api/fleet/peers", Some(json!({ "origin": OTHER }))).await;
+    let r = t.browser(&admin, "POST", "/api/fleet/peers", Some(json!({ "origin": OTHER, "box_id": "b_abc", "name": "dome\u{202e} nuc", "scope_id": "s_one" }))).await;
+    assert_eq!(r.json["peers"], json!([{ "origin": OTHER, "box_id": "b_abc", "name": "dome nuc", "scope_id": "s_one" }]), "{}", r.text);
+    // the same box at a new address replaces the old entry, and a bad id is not kept
+    let r = t.browser(&admin, "POST", "/api/fleet/peers", Some(json!({ "origin": "http://192.168.1.9:8080", "box_id": "b_abc", "name": "dome-nuc" }))).await;
+    assert_eq!(r.json["peers"].as_array().unwrap().len(), 1, "{}", r.text);
+    let r = t.browser(&admin, "POST", "/api/fleet/peers", Some(json!({ "origin": "http://192.168.1.10:8080", "box_id": "<script>" }))).await;
+    assert_eq!(r.json["peers"][1]["box_id"], json!(""), "{}", r.text);
+    assert!(!r.text.contains("sk_"));
+    let device = t.pair(&admin, "phone").await;
+    assert_eq!(t.browser(&device, "GET", "/api/fleet/peers", None).await.json["peers"].as_array().unwrap().len(), 2, "a paired phone sees the list");
 }

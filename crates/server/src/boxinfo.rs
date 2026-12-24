@@ -222,13 +222,45 @@ fn store(file: &Path, b: &BoxSettings) -> Result<(), String> {
 
 fn now_rfc3339() -> String { chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true) }
 
+/// The settings key of the scope's id.
+const SCOPE_ID: &str = "scope_id";
+
+/// The id of the scope (one mount and everything on it, ADR 0093) this box is the master of: made once and kept in the settings. A box by
+/// itself is a scope of one head.
+pub fn scope_id(file: &Path) -> String {
+    static MADE: OnceLock<Mutex<HashMap<PathBuf, String>>> = OnceLock::new();
+    let mut made = MADE.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(id) = made.get(file) {
+        return id.clone();
+    }
+    let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let id = match crate::config::read(file).get(SCOPE_ID).and_then(|v| v.as_str()) {
+        Some(id) if !id.is_empty() => id.to_string(),
+        _ => {
+            let id = crate::journal::new_id("s_");
+            if let Err(e) = crate::config::set(file, SCOPE_ID, serde_json::json!(id)) {
+                log::warn!("{e}");
+            }
+            id
+        }
+    };
+    made.insert(file.to_path_buf(), id.clone());
+    id
+}
+
+/// `scope` of `hello` and the glance: `{id, name, role}`. The name is the rig's (the optical setup in use), else the box's.
+pub fn scope(file: &Path, box_id: &str) -> serde_json::Value {
+    let name = crate::rig::setup_name(file).unwrap_or_else(|| effective_name(&load(file), box_id));
+    serde_json::json!({ "id": scope_id(file), "name": name, "role": "standalone" })
+}
+
 /// The migration rule (ADR 0060): a settings file that has any key besides `box_id` and no `box` key is an existing box, and counts as done.
 /// It keeps the host name as its name where that names it (else the name is derived from the box id when read). Run once at start, BEFORE
 /// the engine starts. An empty or missing file, or one with only `box_id`, is a new box and is left as it is. Returns whether it wrote.
 pub fn migrate(file: &Path) -> bool {
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let m = crate::config::read(file);
-    if m.contains_key(KEY) || m.keys().all(|k| k == "box_id") {
+    if m.contains_key(KEY) || m.keys().all(|k| k == "box_id" || k == SCOPE_ID) {
         return false;
     }
     let host = hostname();
@@ -380,7 +412,7 @@ fn full(st: &AppState, b: &BoxSettings) -> Value {
 pub async fn hello(State(st): State<AppState>) -> Response {
     let b = load(st.storage.config_file());
     let id = st.engine.journal.box_id();
-    let body = json!({
+    let mut body = json!({
         "box_id": id,
         "name": effective_name(&b, id),
         "version": crate::status::build_version(),
@@ -390,6 +422,11 @@ pub async fn hello(State(st): State<AppState>) -> Response {
         "auth": st.access.auth_word(),
         "ports": ports(),
     });
+    // only with the fleet on (ADR 0093): another box's page tells "switched off" from "the key is gone" by it
+    if st.access.fleet() {
+        body["fleet"] = json!(true);
+        body["scope"] = scope(st.storage.config_file(), id);
+    }
     let mut r = Json(body).into_response();
     r.headers_mut().insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
     r

@@ -16,6 +16,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::Deserialize;
+use skyctl_access::store::FleetPeer;
 use serde_json::{json, Value};
 use std::net::{IpAddr, Ipv4Addr};
 use std::sync::{Arc, Mutex};
@@ -59,6 +60,10 @@ pub fn peer_origin(raw: &str) -> Option<String> {
     if !local_host(host) {
         return None;
     }
+    // the relay's names serve https only (ADR 0085): plain http there is not a box
+    if scheme == "http" && host.ends_with(".skyctl.link") {
+        return None;
+    }
     let default = if scheme == "https" { 443 } else { 80 };
     Some(match port.filter(|p| *p != default) {
         Some(p) => format!("{scheme}://{host}:{p}"),
@@ -78,7 +83,8 @@ fn local_host(host: &str) -> bool {
     if !last.bytes().next().is_some_and(|b| b.is_ascii_lowercase()) || last.starts_with("0x") {
         return false;
     }
-    !host.contains('.') || LOCAL_SUFFIXES.iter().any(|s| host.ends_with(s))
+    // a single label is a name on the local network, but two letters are a country's top-level domain, and some of those serve a page at the bare name
+    (!host.contains('.') && host.len() > 2) || LOCAL_SUFFIXES.iter().any(|s| host.ends_with(s))
 }
 
 fn local_v4(ip: Ipv4Addr) -> bool {
@@ -104,14 +110,21 @@ pub fn may_pair_from(origin: &str, own_names: &[String]) -> bool {
 #[derive(Deserialize)]
 pub struct PeerBody {
     origin: String,
+    /// What the box at `origin` said it is, once a page paired with it. Kept so that another browser can show it.
+    #[serde(default)]
+    box_id: Option<String>,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    scope_id: Option<String>,
 }
 
-/// `GET /api/fleet/peers`: `{peers}`.
+/// `GET /api/fleet/peers`: `{peers: [{origin, box_id, name, scope_id}]}`.
 pub async fn peers_get(State(st): State<AppState>) -> Response {
     no_store(Json(json!({ "peers": st.access.store.fleet_peers() })).into_response())
 }
 
-/// `POST /api/fleet/peers {origin}`: an admin names another box. The page's policy names it from the next load.
+/// `POST /api/fleet/peers {origin, box_id?, name?, scope_id?}`: an admin names another box. The page's policy names it from the next load.
 pub async fn peers_post(State(st): State<AppState>, Extension(conn): Extension<Conn>, Extension(who): Extension<Principal>, body: Result<Json<PeerBody>, JsonRejection>) -> Response {
     change_peers(st, conn, who, body, true)
 }
@@ -124,6 +137,11 @@ pub async fn peers_delete(State(st): State<AppState>, Extension(conn): Extension
 /// One change at a time, so two requests cannot lose each other's entry.
 static PEERS: Mutex<()> = Mutex::new(());
 
+/// A box or scope id as another box said it.
+fn id_ok(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 64 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
 fn change_peers(st: AppState, conn: Conn, who: Principal, body: Result<Json<PeerBody>, JsonRejection>, add: bool) -> Response {
     let Json(b) = match body {
         Ok(j) => j,
@@ -134,20 +152,37 @@ fn change_peers(st: AppState, conn: Conn, who: Principal, body: Result<Json<Peer
         return deny(StatusCode::BAD_REQUEST, "error.fleet.origin_invalid", &[("origin", b.origin.chars().filter(|c| !c.is_control()).take(80).collect())]);
     };
     let _one = PEERS.lock().unwrap_or_else(|e| e.into_inner());
-    let mut list = acc.store.fleet_peers();
-    let had = list.contains(&origin);
-    if add && !had {
-        if list.len() >= MAX_PEERS {
-            return deny(StatusCode::BAD_REQUEST, "error.fleet.too_many", &[("max", MAX_PEERS.to_string())]);
+    let before = acc.store.fleet_peers();
+    let mut list = before.clone();
+    let had = list.iter().any(|p| p.origin == origin);
+    if add {
+        let mut entry = list.iter().find(|p| p.origin == origin).cloned().unwrap_or_else(|| FleetPeer { origin: origin.clone(), ..Default::default() });
+        // the other box's words about itself are somebody else's text
+        if let Some(id) = b.box_id.filter(|i| id_ok(i)) {
+            // the same box at a new address takes the place of the old one
+            list.retain(|p| p.origin == origin || p.box_id != id);
+            entry.box_id = id;
         }
-        list.push(origin.clone());
-    } else if !add {
-        list.retain(|o| *o != origin);
+        if let Some(id) = b.scope_id.filter(|i| id_ok(i)) {
+            entry.scope_id = id;
+        }
+        if let Some(n) = b.name {
+            entry.name = skyctl_core::clean_text(&n, skyctl_core::TextLimit { chars: 40, bytes: 160 });
+        }
+        match list.iter().position(|p| p.origin == origin) {
+            Some(i) => list[i] = entry,
+            None if list.len() >= MAX_PEERS => return deny(StatusCode::BAD_REQUEST, "error.fleet.too_many", &[("max", MAX_PEERS.to_string())]),
+            None => list.push(entry),
+        }
+    } else {
+        list.retain(|p| p.origin != origin);
     }
-    if add != had {
+    if list != before {
         if let Err(e) = acc.store.set_fleet_peers(list.clone()) {
             return deny(StatusCode::INTERNAL_SERVER_ERROR, "error.access.save_failed", &[("e", e.to_string())]);
         }
+    }
+    if add != had {
         acc.record(if add { "security.fleet_peer_added" } else { "security.fleet_peer_removed" }, who.actor().as_ref(), Some(&conn.address), json!({ "origin": origin }));
     }
     no_store(Json(json!({ "peers": list })).into_response())
@@ -157,7 +192,7 @@ fn change_peers(st: AppState, conn: Conn, who: Principal, body: Result<Json<Peer
 /// no other credential.
 pub async fn key_delete(State(st): State<AppState>, Extension(conn): Extension<Conn>, Extension(who): Extension<Principal>) -> Response {
     let acc = st.access;
-    let id = who.id.clone().filter(|id| who.kind == PKind::Token && acc.store.token_origin(id).is_some());
+    let id = who.id.clone().filter(|id| who.kind == PKind::Token && acc.store.token_binding(id).is_some());
     let Some(id) = id else { return deny(StatusCode::BAD_REQUEST, "error.fleet.not_a_fleet_key", &[]) };
     match acc.store.revoke_token(&id) {
         Ok(_) => {
@@ -257,13 +292,24 @@ pub fn glance(s: &crate::status::Status) -> Value {
             "plan": r.plan_name, "state": r.state, "target": r.target_name, "target_index": r.target_index, "targets_total": r.targets_total,
             "waiting_for": r.waiting_for, "waiting_until_unix": r.waiting_until_unix, "started_unix": r.started_unix, "ended_unix": r.ended_unix,
         })),
-        "capture": { "state": s.capture.state, "done": s.capture.done, "total": s.capture.total, "paused": s.capture.paused },
         "guide": s.guide.as_ref().map(|g| json!({ "state": g.state, "rms_arcsec": g.rms_arcsec, "rms_px": g.rms_px })),
-        "camera": s.camera.as_ref().map(|c| json!({ "name": c.name, "temperature_c": c.temperature_c })),
         "mount": s.mount.is_some(),
         "rig": s.rig.as_ref().map(|r| json!({ "setup": r.setup, "camera": r.camera, "mount": r.mount })),
         "focal_mm": s.optics.effective_focal_mm,
     })
+}
+
+/// The heads of this box (ADR 0093): today one, the main camera, also while none is open.
+pub fn heads(s: &crate::status::Status, box_id: &str, last_frame_unix: Option<i64>) -> Value {
+    json!([{
+        "id": format!("{box_id}/main"),
+        "role": "main",
+        "camera": s.camera.as_ref().map(|c| c.name.clone()),
+        "filter": s.filter_wheel.as_ref().and_then(|w| w.filter.clone()),
+        "temperature_c": s.camera.as_ref().and_then(|c| c.temperature_c),
+        "capture": { "state": s.capture.state, "done": s.capture.done, "total": s.capture.total, "paused": s.capture.paused },
+        "last_frame_unix": last_frame_unix,
+    }])
 }
 
 /// `GET /api/glance`.
@@ -277,10 +323,10 @@ pub async fn glance_get(State(st): State<AppState>, Extension(last): Extension<L
     body["box_id"] = json!(id);
     body["name"] = json!(crate::boxinfo::effective_name(&b, id));
     body["version"] = json!(crate::status::build_version());
-    body["epoch"] = json!(st.engine.journal.epoch());
-    body["head"] = json!(st.engine.journal.head());
+    body["scope"] = crate::boxinfo::scope(st.storage.config_file(), id);
+    body["events"] = json!({ "epoch": st.engine.journal.epoch(), "seq": st.engine.journal.head() });
     body["server_time_unix_ms"] = json!(chrono::Utc::now().timestamp_millis());
-    body["last_frame_unix"] = json!(last.unix());
+    body["heads"] = heads(&s, id, last.unix());
     let drive = st.storage.snapshot(Duration::from_millis(300), |s| serde_json::to_value(s.info()).unwrap_or(Value::Null)).await;
     body["drive"] = drive.map_or(Value::Null, |d| json!({ "free": d["free"], "total": d["total"], "available": d["available"] }));
     no_store(Json(body).into_response())
@@ -326,8 +372,17 @@ pub fn parse_nearby(out: &str, own_id: &str) -> Vec<Nearby> {
     found
 }
 
+/// How long one browse is answered again: each browse is a process of up to 8 s.
+const NEARBY_FOR: Duration = Duration::from_secs(10);
+
 /// `GET /api/boxes/nearby`: `{available, boxes}`. `available` is false where `avahi-browse` (package `avahi-utils`) or avahi is not there.
 pub async fn nearby_get(State(st): State<AppState>) -> Response {
+    static LAST: tokio::sync::Mutex<Option<(std::time::Instant, Value)>> = tokio::sync::Mutex::const_new(None);
+    // held over the browse: whoever asks meanwhile waits for this one's answer
+    let mut last = LAST.lock().await;
+    if let Some((_, body)) = last.as_ref().filter(|(at, _)| at.elapsed() < NEARBY_FOR) {
+        return no_store(Json(body.clone()).into_response());
+    }
     let mut cmd = tokio::process::Command::new("avahi-browse");
     cmd.args(["--resolve", "--terminate", "--parsable", "--no-db-lookup", "_skyctl._tcp"]).kill_on_drop(true).stdin(std::process::Stdio::null());
     let out = tokio::time::timeout(Duration::from_secs(8), cmd.output()).await.ok().and_then(Result::ok).filter(|o| o.status.success());
@@ -335,6 +390,7 @@ pub async fn nearby_get(State(st): State<AppState>) -> Response {
         Some(o) => json!({ "available": true, "boxes": parse_nearby(&String::from_utf8_lossy(&o.stdout), st.engine.journal.box_id()) }),
         None => json!({ "available": false, "boxes": [] }),
     };
+    *last = Some((std::time::Instant::now(), body.clone()));
     no_store(Json(body).into_response())
 }
 
@@ -362,13 +418,14 @@ mod tests {
             ("http://dome-nuc:8080", "http://dome-nuc:8080"),
             ("https://ab12.skyctl.link:443", "https://ab12.skyctl.link"),
             ("https://pi.tail1234.ts.net", "https://pi.tail1234.ts.net"),
+            ("http://nas:8080", "http://nas:8080"),
         ] {
             assert_eq!(peer_origin(raw).as_deref(), Some(want), "{raw}");
         }
         for raw in [
             "null", "*", "http://*", "http://*.local", "https://example.com", "http://evil.local.example.com", "http://8.8.8.8", "http://0.0.0.0", "ws://garden-pi.local",
             "file:///etc/passwd", "http://", "http://garden-pi.local/path", "http://user@garden-pi.local", "http://garden-pi.local:0", "http://garden-pi.local:99999",
-            "http://garden-pi.local:8080;script-src *", "http://garden-pi.local https://evil.com", "http://garden-pi.local,evil", "http://[::1]:8080", "http://[fd00::1]",
+            "http://garden-pi.local:8080;script-src *", "http://garden-pi.local https://evil.com", "http://garden-pi.local,evil", "http://[::1]:8080", "http://[fd00::1]", "http://ai", "http://tk:8080", "http://ab12.skyctl.link",
             "http://2130706433", "http://0x7f.0.0.1", "http://10.1", "http://-x.local", "http://a..local", "'self'",
         ] {
             assert_eq!(peer_origin(raw), None, "{raw}");

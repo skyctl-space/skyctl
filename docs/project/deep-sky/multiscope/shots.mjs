@@ -1,5 +1,5 @@
 // Screenshots of every device frame and board, night and (for three pages) red, with a clipping check.
-//   PLAYWRIGHT_BROWSERS_PATH=<dir> node shots.mjs [path to web/ with @playwright/test]
+//   PLAYWRIGHT_BROWSERS_PATH=<dir> node shots.mjs [path to web/ with @playwright/test] [only pages whose name starts with this, e.g. 1]
 import { createRequire } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import path from 'node:path'
@@ -8,8 +8,8 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const web = process.argv[2] || path.join(here, '../../../web')
 const { chromium } = createRequire(path.join(web, 'package.json'))('@playwright/test')
 fs.mkdirSync(path.join(here, 'shots'), { recursive: true })
-const pages = fs.readdirSync(here).filter((f) => /^\d\d-.*\.html$/.test(f)).map((f) => f.slice(0, -5))
-const red = ['02-fleet-ipad', '07-joined-monitor', '09-phone']
+const pages = fs.readdirSync(here).filter((f) => /^\d\d-.*\.html$/.test(f) && f.startsWith(process.argv[3] || '')).map((f) => f.slice(0, -5))
+const red = ['02-fleet-ipad', '07-joined-monitor', '09-phone', '14-one-monitor', '16-three-heads']
 const b = await chromium.launch()
 for (const name of pages) {
   for (const theme of red.includes(name) ? ['', '#red'] : ['']) {

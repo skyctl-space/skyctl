@@ -22,7 +22,7 @@ pub struct RigStatus {
 }
 
 /// The active setup's name, read from the settings at most once a second (the status goes out several times a second to every screen).
-fn setup_name(file: &Path) -> Option<String> {
+pub fn setup_name(file: &Path) -> Option<String> {
     static CACHE: Mutex<Option<(PathBuf, Instant, Option<String>)>> = Mutex::new(None);
     let mut c = CACHE.lock().unwrap_or_else(|e| e.into_inner());
     if let Some((f, at, name)) = c.as_ref() {

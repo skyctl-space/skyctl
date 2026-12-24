@@ -30,6 +30,8 @@ KEY=$(curl -fs -X POST "$B/api/auth/pair" "${json[@]}" -H "origin: $A" -d "{\"co
 want 200 "$(code_of "$B/api/glance" -H "origin: $A" -H "authorization: Bearer $KEY")" "A's page reads B's glance"
 want 403 "$(code_of "$B/api/glance" -H 'origin: http://other.local' -H "authorization: Bearer $KEY")" "another page with the same key is refused"
 want 401 "$(code_of "$B/api/glance")" "no key, no glance"
+want 403 "$(code_of -X POST "$B/api/mount/park" "${json[@]}" -H "origin: $A" -H "authorization: Bearer $KEY" -d '{}')" "the key cannot move the mount"
+want 403 "$(code_of "$B/api/status" -H "authorization: Bearer $KEY")" "the key cannot read the status"
 want 204 "$(code_of -X DELETE "$B/api/fleet/key" -H "origin: $A" -H "authorization: Bearer $KEY")" "the key ends itself"
 want 401 "$(code_of "$B/api/glance" -H "authorization: Bearer $KEY")" "the ended key reads nothing"
 echo "fleet: all checks passed"

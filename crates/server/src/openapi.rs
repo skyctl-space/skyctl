@@ -48,6 +48,9 @@ struct Route {
     /// The route asks for a higher role than its tag does (`admin` for a read of data an ordinary device must not see, ADR 0069).
     #[serde(default)]
     min_role: Option<String>,
+    /// Which right of a key made for another box's page reaches this route (`watch`, ADR 0093). Absent: no such key does.
+    #[serde(default)]
+    remote: Option<String>,
 }
 
 /// What the access middleware needs of a route: where it is, its tag and whether it is public. The role is `skyctl_access::roles::min_role(tag)`.
@@ -58,10 +61,11 @@ pub struct RouteInfo {
     pub tag: String,
     pub public: bool,
     pub min_role: Option<String>,
+    pub remote: Option<String>,
 }
 
 pub fn route_table() -> Vec<RouteInfo> {
-    routes().into_iter().map(|r| RouteInfo { method: r.method, path: r.path, tag: r.tag, public: r.public, min_role: r.min_role }).collect()
+    routes().into_iter().map(|r| RouteInfo { method: r.method, path: r.path, tag: r.tag, public: r.public, min_role: r.min_role, remote: r.remote }).collect()
 }
 
 /// The lowest role that may call a route: its tag's, or the higher one the route names.

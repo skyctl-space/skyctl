@@ -107,6 +107,39 @@ struct TokenRec {
     /// A key that a pairing from another box's page gave (ADR 0093): the one page origin it was made for. That origin may call the box while the key lives.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     origin: Option<String>,
+    /// The rights of a key bound to a page, by name ([`RIGHTS_WATCH`] is the only one). Each route says in `api-routes.json` which right reaches
+    /// it, and a name the server does not know reaches nothing, so a later right is a new name and no stored key changes. Absent on a script's
+    /// token, which has its role.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    rights: Option<String>,
+    /// Seconds of life a key bound to a page gets again each time it is used (saved at most once per [`SLIDE_AFTER`]): it ends when it is not
+    /// used, not on a date. None for a script's token, which ends when it says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    slides: Option<i64>,
+}
+
+/// The right of a key made by pairing from another box's page (ADR 0093): it may watch.
+pub const RIGHTS_WATCH: &str = "watch";
+
+/// What holds for a key that was made for another box's page.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Binding {
+    pub origin: String,
+    pub rights: String,
+}
+
+/// Another box this box's page may connect to (ADR 0093): where it is and what it is called, so that any browser can show it. Never a key.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FleetPeer {
+    pub origin: String,
+    /// Empty until a browser has paired with it.
+    #[serde(default)]
+    pub box_id: String,
+    #[serde(default)]
+    pub name: String,
+    /// The scope (one mount and everything on it) the box belongs to, from its `hello`.
+    #[serde(default)]
+    pub scope_id: String,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -124,9 +157,9 @@ struct Data {
     /// Which role a Tailscale login gets (ADR 0069): the ONLY way a tailnet identity becomes a caller. Logins are lower case.
     #[serde(default)]
     tailscale_identities: std::collections::BTreeMap<String, Role>,
-    /// The other boxes this box's page may connect to (ADR 0093): origins only, never a key. They are named in the page's Content-Security-Policy.
+    /// The other boxes this box's page may connect to (ADR 0093), never with a key. Their origins are named in the page's Content-Security-Policy.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    fleet_peers: Vec<String>,
+    fleet_peers: Vec<FleetPeer>,
 }
 
 /// What a secret that was accepted stands for.
@@ -165,6 +198,9 @@ pub struct TokenInfo {
     pub created: i64,
     pub last_used: i64,
     pub expires: Option<i64>,
+    /// The page on another box that this key was made for (ADR 0093): it has its own rights, not a role's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub origin: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
@@ -359,11 +395,11 @@ impl Store {
     // ------------------------------------------------------------------ the fleet (ADR 0093)
 
     /// The other boxes this box's page may connect to.
-    pub fn fleet_peers(&self) -> Vec<String> {
+    pub fn fleet_peers(&self) -> Vec<FleetPeer> {
         self.lock().data.fleet_peers.clone()
     }
 
-    pub fn set_fleet_peers(&self, list: Vec<String>) -> std::io::Result<()> {
+    pub fn set_fleet_peers(&self, list: Vec<FleetPeer>) -> std::io::Result<()> {
         let mut g = self.lock();
         let next = Data { version: 1, password: g.data.password.clone(), sessions: g.data.sessions.clone(), tokens: g.data.tokens.clone(), allowed_origins: g.data.allowed_origins.clone(), tailscale_identities: g.data.tailscale_identities.clone(), fleet_peers: list };
         self.save(&next)?;
@@ -376,9 +412,11 @@ impl Store {
         self.lock().data.tokens.iter().any(|t| t.expires.is_none_or(|e| e > now) && t.origin.as_deref().is_some_and(|o| o.eq_ignore_ascii_case(origin)))
     }
 
-    /// The page origin a key was made for, when it was made for one.
-    pub fn token_origin(&self, id: &str) -> Option<String> {
-        self.lock().data.tokens.iter().find(|t| t.id == id).and_then(|t| t.origin.clone())
+    /// The page a key was made for and its rights, when it was made for one. A bound key with no rights in the file may only watch.
+    pub fn token_binding(&self, id: &str) -> Option<Binding> {
+        let g = self.lock();
+        let t = g.data.tokens.iter().find(|t| t.id == id)?;
+        Some(Binding { origin: t.origin.clone()?, rights: t.rights.clone().unwrap_or_else(|| RIGHTS_WATCH.to_string()) })
     }
 
     /// Empties the list of page origins (a reset by a code, which sets a new password at once).
@@ -514,7 +552,7 @@ impl Store {
     pub fn create_token_for_origin(&self, label: &str, expires_days: Option<u32>, origin: Option<&str>, now: i64) -> std::io::Result<(String, TokenInfo)> {
         let role = Role::Device;
         let token = format!("sk_{}_{}", role.letter(), new_secret());
-        let rec = TokenRec { id: new_id("t_"), hash: sha_hex(&token), label: label.to_string(), role, created: now, last_used: 0, expires: expires_days.map(|d| now + d as i64 * DAY), origin: origin.map(str::to_ascii_lowercase) };
+        let rec = TokenRec { id: new_id("t_"), hash: sha_hex(&token), label: label.to_string(), role, created: now, last_used: 0, expires: expires_days.map(|d| now + d as i64 * DAY), origin: origin.map(str::to_ascii_lowercase), rights: origin.map(|_| RIGHTS_WATCH.to_string()), slides: origin.and(expires_days).map(|d| d as i64 * DAY) };
         let mut g = self.lock();
         let mut next = Data { version: 1, password: g.data.password.clone(), sessions: g.data.sessions.clone(), tokens: g.data.tokens.clone(), allowed_origins: g.data.allowed_origins.clone(), tailscale_identities: g.data.tailscale_identities.clone(), fleet_peers: g.data.fleet_peers.clone() };
         next.tokens.retain(|t| t.expires.is_none_or(|e| e > now) && !(rec.origin.is_some() && t.origin == rec.origin && t.label == rec.label));
@@ -542,7 +580,18 @@ impl Store {
             return None;
         }
         t.last_used = now;
-        Some(Identity { kind: IdKind::Token, id: t.id.clone(), label: t.label.clone(), role: t.role })
+        let mut slid = false;
+        if let (Some(life), Some(end)) = (t.slides, t.expires) {
+            if now + life - end >= SLIDE_AFTER {
+                t.expires = Some(now + life);
+                slid = true;
+            }
+        }
+        let found = Identity { kind: IdKind::Token, id: t.id.clone(), label: t.label.clone(), role: t.role };
+        if slid {
+            let _ = self.save(&Data { version: 1, password: g.data.password.clone(), sessions: g.data.sessions.clone(), tokens: g.data.tokens.clone(), allowed_origins: g.data.allowed_origins.clone(), tailscale_identities: g.data.tailscale_identities.clone(), fleet_peers: g.data.fleet_peers.clone() });
+        }
+        Some(found)
     }
 
     pub fn list_tokens(&self, now: i64) -> Vec<TokenInfo> {
@@ -573,7 +622,7 @@ fn info_of(s: &SessionRec, current: Option<&str>) -> SessionInfo {
 }
 
 fn token_info(t: &TokenRec) -> TokenInfo {
-    TokenInfo { id: t.id.clone(), label: t.label.clone(), role: t.role, created: t.created, last_used: t.last_used, expires: t.expires }
+    TokenInfo { id: t.id.clone(), label: t.label.clone(), role: t.role, created: t.created, last_used: t.last_used, expires: t.expires, origin: t.origin.clone() }
 }
 
 #[cfg(test)]

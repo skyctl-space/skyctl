@@ -1268,6 +1268,7 @@
   "error.fleet.not_a_fleet_key": "this key was not made for another box's page",
   "error.fleet.origin_invalid": "{origin} is not the address of a box on your network: write it as http://name.local:port",
   "error.fleet.too_many": "at most {max} other boxes",
+  "error.fleet.watch_only": "the key of another box's page may only watch: open this box's own page to change anything",
   "fleet.alert.camera": "The camera stopped answering",
   "fleet.alert.engine": "The box's engine is not answering",
   "fleet.alert.flip": "The meridian flip stopped and waits for you",

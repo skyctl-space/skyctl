@@ -443,6 +443,8 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
     } else {
         TEST_ROUTES.iter().fold(app, |a, p| a.route(p, axum::routing::any(test_route_off)))
     };
+    // every box is the master of a scope of its own (ADR 0093): its id is made at the first start, so that nothing is moved under it later
+    crate::boxinfo::scope_id(state.storage.config_file());
     // the fleet (ADR 0093): without the flag its routes answer 404 and nothing else differs
     state.access.set_fleet(state.opts.fleet);
     let app = if state.opts.fleet {
