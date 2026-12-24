@@ -152,6 +152,10 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
             drivers: skyctl_filterwheel::drivers(),
             wheel: None,
             settings: wheel::WheelSettings::default(), // loaded per wheel when it opens
+            was_turning: false,
+            settled_at: None,
+            settle_frames: 0,
+            spoiled: false,
             last_poll: Instant::now(),
             last_try: Instant::now(),
         },

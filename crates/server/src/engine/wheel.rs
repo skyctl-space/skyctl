@@ -1,6 +1,7 @@
 //! The filter wheel in the engine: open, turn to a slot, name the filters, and keep the screen told where it is. Like the focuser, a wheel
 //! that stops answering is dropped with a notice and the remembered one is tried again every few seconds. The wheel never turns while a
-//! recording runs (a frame half through a filter change is spoiled). Filter names and the slot count the owner chose are saved in the
+//! recording runs (a frame half through a filter change is spoiled), and no frame of a recording, a still picture or a focus score is one
+//! exposed while the wheel moved (`wheel_spoils`). Filter names and the slot count the owner chose are saved in the
 //! settings file under `filter_wheel`, PER WHEEL (ADR 0044): a map from the wheel's identity (its serial number) to its names and slots, so two
 //! wheels do not share names and one keeps them when it is unplugged or moved to another port.
 
@@ -30,6 +31,9 @@ pub(super) const WHEEL_MOVE_LIMIT: Duration = Duration::from_secs(15);
 
 /// A recording that needs a wheel that is not connected waits this long for it to come back before it stops.
 pub(super) const WHEEL_WAIT: Duration = Duration::from_secs(120);
+
+/// From this exposure on, the one in progress is started again when the wheel arrives.
+const RESTART_EXPOSURE_US: f64 = 500_000.0;
 
 pub(super) fn stuck_message(wheel: &str, limit: Duration) -> String {
     format!("the filter wheel ({wheel}) did not arrive at the filter: it has not said it arrived after {} s. Disconnect it and connect it again, then start again", limit.as_secs())
@@ -209,6 +213,40 @@ impl Engine {
         Ok(json!({}))
     }
 
+    /// The wheel is moving (or has not yet said where it is). A stuck wheel is not counted: it may never say it arrived, and it has raised its own error.
+    pub(super) fn wheel_turning(&self) -> bool {
+        self.wheel.wheel.as_ref().is_some_and(|w| !w.stuck && (w.position.is_none() || w.target.is_some()))
+    }
+
+    /// Notices that a turn has ended: what was exposed, or is being exposed, up to now saw the wheel move.
+    fn note_wheel_settle(&mut self) {
+        let turning = self.wheel_turning();
+        if std::mem::replace(&mut self.wheel.was_turning, turning) && !turning && self.wheel.wheel.as_ref().is_some_and(|w| !w.stuck) {
+            self.wheel.settled_at = Some(Instant::now());
+            // frames a video stream already holds may be handed over late, so the first two after a turn are dropped too
+            self.wheel.settle_frames = 2;
+            // an exposure in progress began during the turn: a long one is started again at once rather than waited for and thrown away
+            if self.cam.expose_pending || (!self.cam.manual_exposure && self.exposure() >= RESTART_EXPOSURE_US) {
+                self.cam.camera.halt_stream();
+                self.cam.frame_wait = self.now();
+            }
+        }
+    }
+
+    /// Whether this frame of the main camera saw the wheel move: it arrived while the wheel turns, or its exposure began before the wheel was
+    /// read as arrived. `triggered` is a single exposure (no frames queued behind it). Called once for every frame.
+    pub(super) fn wheel_spoils(&mut self, frame: &Frame, triggered: bool) -> bool {
+        self.note_wheel_settle();
+        if self.wheel_turning() { return true; }
+        let Some(settled) = self.wheel.settled_at else { return false };
+        if !triggered && self.wheel.settle_frames > 0 {
+            self.wheel.settle_frames -= 1;
+            return true;
+        }
+        let exposure_us = frame.meta.map_or(0.0, |m| m.exposure_us).max(self.exposure());
+        frame.t_mono.checked_sub(Duration::from_secs_f64(exposure_us.max(0.0) / 1e6)).is_some_and(|began| began < settled)
+    }
+
     /// Starts the turn to `slot` (from 0) and returns at once; `poll_wheel` says when it is there.
     pub(super) fn turn_wheel(&mut self, slot: u32) -> Result<(), String> {
         let names = self.wheel.settings.names.clone();
@@ -221,6 +259,7 @@ impl Engine {
         w.stuck = false;
         self.event("filter_wheel_move", json!({ "from": from, "to": slot, "filter": filter_name(&names, slot) }));
         self.wheel.last_poll = self.now() - Duration::from_secs(10);
+        self.note_wheel_settle();
         self.refresh_wheel_status();
         Ok(())
     }
@@ -283,6 +322,7 @@ impl Engine {
             match w.dev.position().map_err(s)? {
                 Some(p) if p == slot => {
                     w.position = Some(p);
+                    self.note_wheel_settle();
                     return Ok(true);
                 }
                 p => w.position = p,
@@ -351,12 +391,15 @@ impl Engine {
         self.wheel.settings = settings;
         let since = position.is_none().then(Instant::now); // a reset on connecting turns it too
         self.wheel.wheel = Some(OpenWheel { driver: driver.into(), id: id.into(), key, dev, target: None, position, since, stuck: false });
+        self.note_wheel_settle();
         self.refresh_wheel_status();
         Ok(())
     }
 
     pub(super) fn close_wheel(&mut self) {
         self.wheel.wheel = None;
+        self.wheel.was_turning = false;
+        self.wheel.settled_at = None;
         self.wheel.settings = WheelSettings::default(); // the next wheel loads its own
         self.out.status.filter_wheel = None;
     }
@@ -434,6 +477,7 @@ impl Engine {
                     self.refresh_wheel_status();
                     self.publish();
                 }
+                self.note_wheel_settle();
             }
             Err(e) => {
                 let name = w.dev.name();

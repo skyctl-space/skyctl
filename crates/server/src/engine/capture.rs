@@ -446,6 +446,15 @@ impl Engine {
                     }
                 }
             } else {
+                // no filter of its own, but the wheel was just turned (autofocus, a filter's focus offset, by hand): wait for it
+                if self.wheel_turning() {
+                    let began = *job.turn_began.get_or_insert(now);
+                    self.out.status.capture.next_in_s = None;
+                    self.out.status.capture.phase = format!("waiting for the filter wheel ({:.0} s)", began.elapsed().as_secs_f64());
+                    #[cfg(test)] scenarios::fate_capture("skipped: wheel turning", &job.lanes, job.burst_no + 1, 0);
+                    return Job::Capture(job);
+                }
+                job.turn_began = None;
                 job.turn_s = None;
             }
             job.burst_no += 1;
@@ -533,6 +542,10 @@ impl Engine {
         }
         if job.turn_skip > 0 {
             job.turn_skip -= 1; // exposed while the wheel was still settling
+            #[cfg(test)] scenarios::fate_capture("skipped: wheel settling", &job.lanes, job.burst_no, 0);
+            return Job::Capture(job);
+        }
+        if self.wheel.spoiled {
             #[cfg(test)] scenarios::fate_capture("skipped: wheel settling", &job.lanes, job.burst_no, 0);
             return Job::Capture(job);
         }

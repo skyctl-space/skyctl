@@ -103,7 +103,15 @@ impl Engine {
     }
 
     pub(super) fn on_frame_inner(&mut self, frame: Frame) {
-        self.step_focus(&frame);
+        // a frame that saw the filter wheel move is shown, but it is not recorded, saved or scored
+        let spoiled = self.wheel_spoils(&frame, self.cam.expose_pending);
+        self.wheel.spoiled = spoiled;
+        if !spoiled {
+            self.step_focus(&frame);
+        } else if let Some(f) = self.focus.state.as_mut() {
+            f.burst.clear(); // a burst holds one filter only
+            f.burst_started = Instant::now();
+        }
         let now = self.now();
         let t_frame = now;
         let ema = |old: f64, new: f64| if old == 0.0 { new } else { 0.95 * old + 0.05 * new };
@@ -270,7 +278,7 @@ impl Engine {
             }
             self.log_session(&frame, now);
             let t_cl = self.now();
-            if self.cam.last_frame.is_none() || self.cam.manual_exposure || self.cam.last_frame_saved.elapsed() >= Duration::from_millis(500) { // every exposure in Still mode: Save and Plate solve use the last one
+            if !spoiled && (self.cam.last_frame.is_none() || self.cam.manual_exposure || self.cam.last_frame_saved.elapsed() >= Duration::from_millis(500)) { // every exposure in Still mode: Save and Plate solve use the last one
                 self.cam.last_frame = Some(frame.clone());
                 self.cam.last_frame_saved = self.now();
             }
@@ -288,7 +296,10 @@ impl Engine {
         }
         // The frame is moved (not copied) into the recording path.
         let t_job = self.now();
-        self.step_job(frame, mean);
+        // a recording judges a spoiled frame itself (it waits for the wheel there); everything else waits for the next frame
+        if !spoiled || matches!(self.capture.job, Job::Capture(_)) {
+            self.step_job(frame, mean);
+        }
         self.out.status.perf.job_ms = ema(self.out.status.perf.job_ms, t_job.elapsed().as_secs_f64() * 1000.0);
         if self.hk.last_publish.elapsed() >= Duration::from_millis(150) {
             let t_pub = self.now();
