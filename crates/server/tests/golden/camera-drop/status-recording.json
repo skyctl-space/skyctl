@@ -95,6 +95,7 @@
     "file": "<path>",
     "frames_lost": null,
     "home_when_done": false,
+    "lanes": null,
     "last_resume": null,
     "next_in_s": null,
     "paused": false,

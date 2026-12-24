@@ -95,6 +95,7 @@
       "file": "null",
       "frames_lost": "null",
       "home_when_done": "bool",
+      "lanes": "null",
       "last_resume": "null",
       "next_in_s": "null",
       "paused": "bool",
