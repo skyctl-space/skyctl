@@ -218,14 +218,18 @@ const runningPatch = (phase: string, extra: Record<string, unknown> = {}): Patch
   s.flip_abortable = true
 }
 const pausedForFlip: Patch = (s) => { s.capture = { ...s.capture, state: 'bursts', paused: true, paused_reason: 'paused for the meridian flip', burst: 108, bursts_total: 240 } }
-const needsPatch = (reason: string, actions: string[], extra: Record<string, unknown> = {}): Patch => (s) => {
-  s.flip = null
-  s.flip_target = { id: 'sun', name: 'Sun', ra_hours: 0, dec_deg: 0, hour_angle_h: 0.2, minutes_to_meridian: -12, rate: 'solar' }
-  s.auto_flip = { enabled: true, record_min: 5, flip_min: 1, stage: 'done', message: '', resume_pending: false }
-  s.last_flip = { result: 'the Sun was not found', ended_in: reason === 'not_turned_over' ? 'slewing' : 'searching', finished_unix: Date.now() / 1000 - 20, total_s: 300 }
-  s.flip_help = { reason, since_unix: Date.now() / 1000 - 20, deadline_unix: reason === 'not_turned_over' ? Date.now() / 1000 + 240 : null, actions, recording_paused: true, ...extra }
-  s.flip_abortable = true
-  pausedForFlip(s)
+const needsPatch = (reason: string, actions: string[], extra: Record<string, unknown> = {}): Patch => {
+  // the times are fixed when the patch is made, as the server's are: it is applied to EVERY status, and the pill knows one ask from the next by `since_unix`
+  const since = Date.now() / 1000 - 20
+  return (s) => {
+    s.flip = null
+    s.flip_target = { id: 'sun', name: 'Sun', ra_hours: 0, dec_deg: 0, hour_angle_h: 0.2, minutes_to_meridian: -12, rate: 'solar' }
+    s.auto_flip = { enabled: true, record_min: 5, flip_min: 1, stage: 'done', message: '', resume_pending: false }
+    s.last_flip = { result: 'the Sun was not found', ended_in: reason === 'not_turned_over' ? 'slewing' : 'searching', finished_unix: since, total_s: 300 }
+    s.flip_help = { reason, since_unix: since, deadline_unix: reason === 'not_turned_over' ? since + 260 : null, actions, recording_paused: true, ...extra }
+    s.flip_abortable = true
+    pausedForFlip(s)
+  }
 }
 const tab = (page: Page, name: string) => page.getByRole('tab', { name: new RegExp('^' + name) }).click()
 /** Records the answers the page sends to the flip. */
@@ -410,13 +414,17 @@ test.describe('the flip timeline on the screen', () => {
   })
 
   test('the pill has a close button of its own; closing it leaves the steps on Aim', async ({ page }) => {
-    await patchStatusLive(page, { fn: needsPatch('search_failed', ['resume', 'abort']) })
+    let seen = 0
+    const needs = needsPatch('search_failed', ['resume', 'abort'])
+    await patchStatusLive(page, { fn: (s) => { needs(s); seen++ } })
     await page.goto('/')
     const strip = page.getByTestId('flip-strip')
     await expect(strip).toBeVisible()
     const close = page.getByTestId('flip-strip-close')
     expect((await close.boundingBox())!.width).toBeGreaterThanOrEqual(40)
     await close.click()
+    const closedAt = seen
+    await expect.poll(() => seen).toBeGreaterThan(closedAt + 2) // it stays closed while the status goes on
     await expect(strip).toHaveCount(0)
     await tab(page, 'Aim')
     await expect(page.getByTestId('flip-card')).toBeVisible() // it still needs you: the buttons stay

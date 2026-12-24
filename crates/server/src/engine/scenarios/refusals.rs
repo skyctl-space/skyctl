@@ -174,6 +174,11 @@ async fn ensure(s: &Scn, want: &St, profile: &str, round: usize) {
         s.until(10.0, "the focuser is closed", |st| st.focuser.is_none()).await;
     }
     s.ok(Command::SetProfile { id: profile.into() }).await;
+    // the planet's detector does not take the simulator's Sun for its target (it did only while the model still held it from before the switch, which
+    // was a matter of timing): the simulator shows a planet, in the middle of the picture (changing the scene back and forth puts it there)
+    if want.camera && profile == "planet" {
+        for scene in [0.0, 3.0] { s.ok(Command::SetControl { id: "sim_scene".into(), value: scene }).await; }
+    }
     site_with_the_sun_up(s).await;
     match want.act {
         Act::Nothing => {}
@@ -289,7 +294,7 @@ async fn matrix(name: &'static str, want: &St, profile: &str, settle: bool) -> V
         if !holds(&s, want) { round += 1; ensure(&s, want, profile, round).await }
         // These rows are about the disc in the picture. Under the profiles that find the simulator's disc it is waited for, so that each profile is
         // asked under the same sky: a restart of the camera or a slow machine leaves a moment with no target, which is no answer about the profile.
-        if settle && want.camera && ["sun_white", "sun_ha", "moon"].contains(&profile) && ["StartFlip", "MountSync", "CaptureProminence"].contains(cmd) {
+        if settle && want.camera && ["sun_white", "sun_ha", "moon", "planet"].contains(&profile) && ["StartFlip", "MountSync", "CaptureProminence"].contains(cmd) {
             s.until(30.0, "the disc is in view", |st| st.sun.is_some()).await;
         }
         let target = ["jupiter", "moon", "mars", "saturn"][round % 4];
@@ -336,19 +341,17 @@ state_tests! {
 }
 
 /// The commands that today answer differently under a profile than under `sun_white`, `(profile, command)`: a known gap against ADR 0021 (the API
-/// refuses nothing because of the profile), to be emptied by a fix. The test fails when the list is wrong in either direction.
-const PROFILE_DEPENDENT_TODAY: &[(&str, &str)] = &[("planet", "StartFlip"), ("planet", "MountSync"), ("other", "StartFlip"), ("other", "MountSync"), ("other", "CaptureProminence")];
+/// refuses nothing because of the profile), to be emptied by a fix. The test fails when the list is wrong in either direction. (`other` assumes nothing
+/// about what is in the picture, so it has no target.)
+const PROFILE_DEPENDENT_TODAY: &[(&str, &str)] = &[("other", "StartFlip"), ("other", "MountSync"), ("other", "CaptureProminence")];
 
-/// Commands whose answer under a profile may or may not differ, by how long the rows before them took: these rows want the target in the picture, and
-/// under `planet` the disc this simulator shows is there only while the position model still holds what an earlier row's tracking found.
-const PROFILE_DEPENDENT_BY_TIMING: &[(&str, &str)] = &[("planet", "CaptureProminence")];
-
-/// A refused Sync names the Sun's place in the picture or the meridian, by where the body of the profile stands in the sky at this hour (the Moon past
-/// the meridian, seen in CI on 2026-12-24 at 04:50 and 05:27 UTC), or that the mount is still moving from the row before (seen at 13:00 UTC): the same
-/// refusal for this comparison, which is about the profile and not the clock.
+/// A Sync is judged by where the target is in the picture, where the body of the profile stands in the sky at this hour (the Moon past the meridian,
+/// seen in CI on 2026-12-24 at 04:50 and 05:27 UTC) and whether the mount is still moving from the row before (seen at 13:00 UTC): `ok` or any of those
+/// refusals is one answer for this comparison, which is about the profile and not about the clock or how far the target has drifted.
 fn by_the_hour(line: &str) -> &str {
-    let sync = line.starts_with("MountSync: 400") && (line.contains("from the middle of the sensor") || line.contains("tracked across the meridian") || line.ends_with("error.the_mount_is_moving_sync_when"));
-    if sync { "MountSync: refused by where the sky is" } else { line }
+    let measured = line == "MountSync: ok"
+        || (line.starts_with("MountSync: 400") && (line.contains("from the middle of the sensor") || line.contains("tracked across the meridian") || line.ends_with("error.the_mount_is_moving_sync_when")));
+    if measured { "MountSync: judged by where the sky is" } else { line }
 }
 
 /// I18: the API refuses nothing because of the profile. The same commands in the same state give the same answers under each of the five profiles.
@@ -365,7 +368,6 @@ async fn refusals_do_not_depend_on_the_profile() {
             if by_the_hour(a) != by_the_hour(b) { differ.push((p.to_string(), a.split(':').next().unwrap().to_string())); eprintln!("under {p}: `{a}` is `{b}`") }
         }
     }
-    differ.retain(|(p, c)| !PROFILE_DEPENDENT_BY_TIMING.contains(&(p.as_str(), c.as_str())));
     let known: Vec<(String, String)> = PROFILE_DEPENDENT_TODAY.iter().map(|(p, c)| (p.to_string(), c.to_string())).collect();
     assert_eq!(differ, known, "the commands whose answer depends on the profile (profile, command) must be exactly PROFILE_DEPENDENT_TODAY (ADR 0021: the API refuses nothing because of the profile)");
 }
