@@ -98,7 +98,18 @@ The owner's decision of 2026-12-23. It replaces the arrangement of 2026-12-18 (t
 
 **Main.** A run on main is never cancelled once it runs; a newer push only replaces the run still *waiting* behind it (those show as cancelled with no job started) and checks its commits too.
 
-**Expected times** (estimates from the runs of 2026-12-23 before the split; replace with measured ones): fast gate 10 to 14 minutes for a change of all areas, less for deep sky only; full suite 22 to 30 minutes with free runners (the longest: a browser shard after the app build, the sequencer and totality simulations). Before: pull request median 24 minutes of wall time; of the last 41 runs on main, 16 passed, 9 failed, 15 were cancelled.
+**Times** (measured on the two runs of the pull request that made this, 2026-12-24 UTC, with a warm cache; both waited for runners behind other runs):
+
+| | Fast gate (all areas) | Full suite |
+|---|---|---|
+| App build | 3.2 min | 2.5 min |
+| Unit tests, each job | 7.1 to 10.7 | 7.6 to 16.5 |
+| Browser tests, each job | 4.9 to 9.4 | 16.1 to 19.1 |
+| Packages, installs, eclipse | none | 2.6 to 15.1 |
+| Longest chain (checks, build, slowest browser job) | about 13 min | about 22 min |
+| Wall time, waiting included | 27 min | 30.5 min |
+
+A fast gate takes up to about 14 runners at once and a full run about 19 (of 20), so two pull requests at the same moment wait for each other; before, a pull request took about 6. Before: pull request median 24 minutes of wall time; of the last 41 runs on main, 16 passed, 9 failed, 15 were cancelled. The slowest server tests are the unattended flip-search scenarios (100 to 250 s each, full suite only).
 
 #### Turning the merge queue on
 
@@ -114,7 +125,7 @@ gh variable set CI_MAIN_TRUSTS_QUEUE --body true --repo skyctl-space/skyctl
 
 | Setting | Value | Why |
 |---|---|---|
-| `max_entries_to_build` | 2 | at most two full runs at once; a full run has about 13 jobs side by side and there are 20 runners. Set 1 if pull requests wait for runners |
+| `max_entries_to_build` | 2 | at most two full runs at once. A full run alone can fill the 20 runners, so set 1 if pull requests wait for runners |
 | `min_entries_to_merge`, `_wait_minutes` | 3, 15 | merge several together |
 | `max_entries_to_merge` | 5 | |
 | `grouping_strategy` | `HEADGREEN` | the last entry's run holds all the changes before it, so a flaky failure of an earlier one does not eject it |
