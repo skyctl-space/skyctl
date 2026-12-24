@@ -2188,7 +2188,7 @@
   "recordtab.b_gb": "{b} GB",
   "recordtab.b_mb": "{b} MB",
   "recordtab.back_to_back": "à la suite",
-  "recordtab.back_to_back_hint": "Pour enchaîner les enregistrements, répétez toutes les 0.5 s : quand une rafale dure plus longtemps, la suivante démarre dès qu’elle se termine. Les rafales n’attendent pas l’empilement.",
+  "recordtab.back_to_back_hint": "Pour enchaîner les enregistrements, répétez toutes les 0.5 s : quand une rafale dure plus longtemps, la suivante démarre dès qu’elle se termine. Les rafales n’attendent pas l’empilement.",
   "recordtab.burstsecs_s_at_fps_fps": ", ≈ {burstSecs} s à {fps} fps",
   "recordtab.cycles_back_to_back": "cycles à la suite",
   "recordtab.done": "Terminé",
