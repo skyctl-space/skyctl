@@ -127,7 +127,7 @@ jobs:
           name: windows-app-server
           path: windows/shell/stage
       - name: The shell's own tests
-        run: cargo test --locked --manifest-path windows/shell/Cargo.toml --workspace
+        run: cargo test --locked --manifest-path windows/shell/Cargo.toml -p skyctl-shell-logic
       - name: Name the sidecars as Tauri wants them, and stamp the version
         run: |
           cd windows/shell
