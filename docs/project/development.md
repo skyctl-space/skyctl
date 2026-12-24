@@ -72,25 +72,86 @@ A flaky test costs everyone a re-run, and a test that is re-run until it passes 
 
 **How to read the retry summary.** CI runs a failed browser test once more (Playwright calls a test that passed on the retry *flaky*) and runs a failed Rust test once more, alone, with `scripts/ci-rust-tests.sh`. A retry that passes does not turn the job red, and it is not silent: the job summary of the *Browser tests* shards (written by `web/scripts/flaky-summary.mjs` from the JSON report) and of *Unit tests* lists each test that needed it, and the log carries a warning for each. If a pull request's summary lists a test that its change cannot have touched, the test is flaky: open an issue for it (or fix it in the same pull request when it is a few lines), do not re-run the job and move on. A test that needs its retry on more than one pull request in a week is fixed or quarantined that week.
 
-**Which checks a change runs.** The free plan has about 20 concurrent runners and the merge queue gives every queued pull request its own run, so a run starts only the jobs its change can affect: the job *Which checks are needed* reads the changed files with `scripts/ci-scope.sh` (its sample cases: `scripts/test-ci-scope.sh`, run by the always-on job *Docs, translations and script checks*). A pull request of documents only runs the docs checks; a web-only one builds the app and runs the smoke and browser tests but no Rust tests.
+**Which checks a change runs**: see [CI tiers and the merge queue](#ci-tiers-and-the-merge-queue).
 
-Since 2026-12-18 (the owner's decision, to cut the wait; the risk is accepted) the slow lanes run less often:
+### CI tiers and the merge queue
 
-| Lane | Pull request (and merge group) | Push to main | Tag `v*` | Nightly (03:17 UTC, main) |
-|---|---|---|---|---|
-| Docs checks, unit tests, app build, smoke test | when the change can affect them | yes | yes | yes |
-| Browser tests | shards 1 and 2 of 4 (deep-sky or shell change: shard 1 and the deep-sky projects, see below), plus the spec files the pull request changes (job *Browser tests of the specs this pull request changes*) | all 4 | all 4 | all 4 |
-| Arm64 and amd64 package builds | no | yes | yes (and `release.yml` builds and publishes) | yes |
-| Install tests (Debian 12, Ubuntu 22.04, 24.04) | no | yes | yes | yes |
-| Licence check | no | yes | yes | yes |
-| Quarantined tests | no | yes | no | yes |
-| Slow tests (eclipse simulations, flip-search, profile matrix) | no | yes | yes | yes |
+The owner's decision of 2026-12-23. It replaces the arrangement of 2026-12-18 (two of four browser shards on a pull request, packages and installs only on main). The job *Which checks are needed* reads the changed files with `scripts/ci-scope.sh` (sample cases: `scripts/test-ci-scope.sh`, run by the job *Docs, translations and script checks*). A change of documents only builds nothing in either tier. When you add a file that a check reads, add it to the scope script and its test.
 
-**A deep-sky or shell change swaps shard 2 for the deep-sky tests** (the owner's decision of 2026-12-23, after six broken tests reached main). When `scripts/ci-scope.sh` says `deepsky=true`, the pull request runs shard 1 and the job *Browser tests, deep sky* (`--project=deepsky-phone --project=deepsky-desktop`, selected by project so that it does not matter which shards hold them; when this was made they were in shards 3 and 4) instead of shard 2: the same number of runners and about the same time. The files: `web/src/deepsky`, `web/src/shell`, `web/src/drawing`, the deep-sky specs (`*.deepsky.spec.ts`, `deepsky.spec.ts`, `deepsky-panels-*.spec.ts`) and the helpers that only or mostly they import, `web/playwright.config.ts` and `ci.yml`. Not `web/src/sky`: the Sky sheet's own specs (`sky-*`) are default-project tests of shard 2, so swapping would drop them. Not the text catalogs: nearly every web change touches them. The price: such a pull request does not run shard 2 (the second quarter of the default specs), so a break there shows on main. Deep-sky specs it changes are not run a second time by the changed-specs job.
+| Lane | Fast gate (pull request) | Full suite (merge group, main, tag, nightly; a sensitive or `ci:full` pull request) |
+|---|---|---|
+| Docs checks | yes | yes |
+| Unit tests (server in 4 parts, other crates in 1) | yes, without the flip-search and profile-matrix scenarios | all |
+| App build, smoke test | when the change can affect them | yes |
+| Browser tests | areas touched, one viewport per app, plus changed specs on all projects | 4 shards, every project |
+| Eclipse simulations | no | yes |
+| Licence check, arm64 and amd64 packages, install tests | no | yes |
+| Quarantined tests | no | main and nightly only |
 
-What a pull request therefore does not catch, and where it is caught: a Cargo, vendor or packaging change that breaks the `.deb`, a `postinst` or polkit rule that breaks an install, a library that does not load on Debian 12 or Ubuntu 22.04, and a dependency with a licence we may not ship are caught on main (minutes after the merge) and by the nightly run; a UI break in a spec of shards 3 and 4 (or of shard 2, or a deep-sky spec, whichever the pull request did not run) is caught on main, unless the pull request changed that spec itself (the web/src files that a spec of the other half covers are not mapped to it). A break found there is fixed forward. The nightly run opens an issue labelled `nightly-ci` when it fails (one at a time), with the link to the run; the Actions list shows its runs as event `schedule`. Which shards a pull request runs depends only on the files it changes (shards are cut in the order Playwright splits the spec files), so the pull request result does not vary from one push to the next. The scope script still reports `packaging` and `licences`; the workflow uses them no more for a pull request, and the check "only documents changed since the last green run on main" still reads them. The merge queue (when the ruleset has one) runs the pull-request set; main runs the rest after the merge. A skipped job is not a failure for *CI passed* (a lane that is skipped by design needs no special case: only `failure` and `cancelled` fail it); a failed one is, and so is one that made others skip (`build`, `changes` and `docs` are in its `needs`). The ruleset requires only *CI passed*. The slow tests (`cargo test --release -p skyctl-server -- --ignored eclipse`, `scenarios_flip_search_*`, `refusals_do_not_depend_on_the_profile`) gate no pull request either. To go back: revert the commit that made this change. When you add a file that a check reads, add it to the scope script and its test.
+**Browser areas of the fast gate.** Changes only under `web/src/deepsky` (and its specs): the deep-sky specs on the desktop. `web/src/sky` or its specs: the sky specs on the phone and the deep-sky specs. Anything shared (shell, drawing, components, styles, any Rust or script file, the deep-sky modules the solar screen imports, which `scripts/check-ci-areas.py` keeps current): all areas, that is the solar app on the phone (with its security, Wi-Fi and remote-access projects) in 4 jobs and deep sky on the desktop in 2. The other viewport is caught by the full suite.
 
-**How long CI takes** (measured 2026-12-18 on 31 green runs: 23 pull requests and 8 pushes to main, all of one busy day; re-measure with `gh run list --workflow CI` and `gh run view <id> --json jobs`). The longest single job decides the best case: the eclipse simulations (about 13 minutes, main only), the engine scenarios (7 on a pull request, 12 on main), the unit tests (8 to 10), the four browser shards (9 to 12), the package builds and installs (3 to 5, the slowest install 10); the scope job and the app build take 1 to 3. With free runners a full run takes 14 to 16 minutes from push to *CI passed* (a docs-only pull request about 4). What stretched it that day was waiting for runners, not the work: the median wall time was 22 minutes for a pull request and 17 for main, the slowest tenth 43 to 62 (pull request) and 38 (main), and the first job started a median 35 seconds after the run was created on a pull request (slowest tenth about 2.5 minutes) and about 4.5 minutes after on main (slowest tenth 13 minutes, the worst 20), because main runs 20 jobs at once next to the pull requests. Expect 15 to 25 minutes, and more when several pull requests are open.
+**Sensitive files** (a pull request runs the full suite): `crates/server/src/engine*`, server files with `guid`, `track`, `flip`, `access`, `security`, `webheaders` or `auth` in the name, `securename/`, `remote/`, `wifi/`, the crates `tracking`, `mount`, `camera`, `core`, `access`, `wifi-helper`, `packaging/`, `vendor/`, the manifests and lockfile, the workflows, and the scripts that run the tests. About 45 % of the last 68 merged non-documentation changes on main touched one of these (a third touched the engine), so many pull requests run the full suite. If that is too slow, narrow `sensitivepat` in `scripts/ci-scope.sh`; the merge queue still runs everything.
+
+**The label `ci:full`** asks for the full suite on any pull request; adding it starts a new run (and cancels the fast one). Other labels start a run whose jobs are all skipped and whose last job is called *Label ignored*, so it cannot stand in for *CI passed*. When agents add it: see `AGENTS.md`.
+
+**The unit test split.** `scripts/ci-test-parts.sh run K 4` lists the server's tests and gives part K every fourth name of the sorted list, as exact filters to one `cargo test`, so the engine's `real_time_turn()` still limits the wall-clock tests (cargo-nextest runs one process per test and would lose that). Each part fails if it did not run exactly the tests it was given, and *CI passed* checks that the four lists add up to the whole list, none twice. Its job summary lists the 20 slowest server tests; each part's summary has its own.
+
+**Main.** A run on main is never cancelled once it runs; a newer push only replaces the run still *waiting* behind it (those show as cancelled with no job started) and checks its commits too.
+
+**Expected times** (estimates from the runs of 2026-12-23 before the split; replace with measured ones): fast gate 10 to 14 minutes for a change of all areas, less for deep sky only; full suite 22 to 30 minutes with free runners (the longest: a browser shard after the app build, the sequencer and totality simulations). Before: pull request median 24 minutes of wall time; of the last 41 runs on main, 16 passed, 9 failed, 15 were cancelled.
+
+#### Turning the merge queue on
+
+The files `docs/project/ci/ruleset-main-without-queue.json` (the ruleset `Main`, id 28400737, as read on 2026-12-23) and `ruleset-main-with-queue.json` (the same plus the queue) are the whole request bodies. After this workflow is on main:
+
+```sh
+gh api repos/skyctl-space/skyctl/rulesets/28400737        # compare with the "without" file first: PUT replaces the rules
+gh api -X PUT repos/skyctl-space/skyctl/rulesets/28400737 --input docs/project/ci/ruleset-main-with-queue.json
+gh variable set CI_MAIN_TRUSTS_QUEUE --body true --repo skyctl-space/skyctl
+```
+
+`gh pr merge <n> --squash --auto` (or *Merge when ready*) then puts a pull request in the queue once *CI passed* is green.
+
+| Setting | Value | Why |
+|---|---|---|
+| `max_entries_to_build` | 2 | at most two full runs at once; a full run has about 13 jobs side by side and there are 20 runners. Set 1 if pull requests wait for runners |
+| `min_entries_to_merge`, `_wait_minutes` | 3, 15 | merge several together |
+| `max_entries_to_merge` | 5 | |
+| `grouping_strategy` | `HEADGREEN` | the last entry's run holds all the changes before it, so a flaky failure of an earlier one does not eject it |
+| `check_response_timeout_minutes` | 90 | a full run that waits for runners |
+
+**What batching does not do:** GitHub starts one `merge_group` run per queued pull request (each on main plus everything ahead of it). The merge limits only merge several together afterwards; they do not turn several runs into one.
+
+**The same jobs twice.** The queue's run and the push to main would test the same commit. With `CI_MAIN_TRUSTS_QUEUE=true` the push finds the green `merge_group` run of that commit and builds nothing (the log says so; if it does not find one, it runs everything, the safe side). The cost: the Rust caches that pull requests restore are then written only by the nightly run and by pushes that bypassed the queue, so builds may get slower after a lockfile change. `gh variable delete CI_MAIN_TRUSTS_QUEUE` runs the suite on main again. Check on the first queued merge that the push run says *The merge queue passed the full suite*.
+
+#### Is it worse? Measure after a week
+
+```sh
+# wall time of pull request runs, in minutes: median and slowest tenth (baseline 24 min median)
+gh run list --workflow ci.yml --event pull_request --status success --limit 100 --json createdAt,updatedAt \
+  --jq '[.[] | ((.updatedAt|fromdate) - (.createdAt|fromdate)) / 60] | sort | {median: .[length/2|floor], p90: .[length*9/10|floor]}'
+# queue wait: minutes from entering the queue to the merge, last 50 merged pull requests
+gh api graphql -f query='{repository(owner:"skyctl-space",name:"skyctl"){pullRequests(last:50,states:MERGED){nodes{number mergedAt timelineItems(last:1,itemTypes:ADDED_TO_MERGE_QUEUE_EVENT){nodes{... on AddedToMergeQueueEvent{createdAt}}}}}}}' \
+  --jq '[.data.repository.pullRequests.nodes[] | select(.timelineItems.nodes[0]) | ((.mergedAt|fromdate) - (.timelineItems.nodes[0].createdAt|fromdate)) / 60] | sort | {n: length, median: .[length/2|floor], p90: .[length*9/10|floor]}'
+# pass rate of main and of the queue (baseline on main: 16 passed, 9 failed, 15 cancelled of 41)
+for e in push merge_group; do echo "$e"; gh run list --workflow ci.yml --event $e --limit 100 --json conclusion,headBranch --jq 'group_by(.conclusion) | map({(.[0].conclusion): length}) | add'; done
+```
+
+It is worse, and goes back, if over a week: the median queue wait is above 45 minutes, or pull request runs are slower than the baseline, or the first job of a run often starts more than 5 minutes late (runners starved), or main fails more often than before.
+
+#### Fallback: back to the behaviour before
+
+1. Turn the queue off (entries in it are removed, their pull requests stay open):
+   ```sh
+   gh api -X PUT repos/skyctl-space/skyctl/rulesets/28400737 --input docs/project/ci/ruleset-main-without-queue.json
+   gh variable delete CI_MAIN_TRUSTS_QUEUE --repo skyctl-space/skyctl
+   ```
+   This alone restores merging as before. The fast gate stays; the full suite then runs on main after each merge, as it did.
+2. To also restore the old pull request checks: revert the squash commit of the pull request that added this section (`git log --grep "two CI tiers" -1`, then `git revert <sha>` in a new pull request). Keep or delete the label `ci:full`; it then does nothing.
+
+The ruleset as recorded before the queue (also in the "without" file): deletion and non-fast-forward blocked; pull request required with 0 approvals, merge, squash and rebase allowed; required status check `CI passed`, not strict; bypass for the repository role id 5 (admin), always; no merge queue.
+
+**How long CI took before** (measured 2026-12-18 on 31 green runs): the eclipse simulations about 13 minutes, the engine scenarios 7 to 12, the unit tests 8 to 10, the browser shards 9 to 12, and waiting for runners on busy days on top.
 
 ### Browser tests on your own machine in a container
 

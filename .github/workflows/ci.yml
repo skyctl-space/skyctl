@@ -5,46 +5,47 @@ on:
     branches: [main]
     # a tag runs every check too (the release workflow builds the packages; this one installs them on every image)
     tags: ["v*"]
+  # `labeled`: the label ci:full asks for the full suite. Any other label starts a run whose jobs are all skipped, in its own concurrency group.
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
   # the nightly run of main: every check, among them the ones a pull request does not run (see the top of this file)
   schedule:
     - cron: "17 3 * * *"
-  # a merge queue (planned after the move to the skyctl-space organization) tests the merge group with this workflow; pull requests are unchanged
+  # the merge queue tests each merge group with the full suite (docs/project/development.md, "CI tiers")
   merge_group:
 
 env:
   CARGO_TERM_COLOR: always
 
-# a newer push to the same pull request replaces the run in progress (main is never cancelled)
+# a newer push to the same pull request replaces the run in progress. A run on main is never cancelled once it runs: a newer push only replaces the run
+# still waiting behind it, and checks its commits too.
 concurrency:
-  group: ci-${{ github.ref }}-${{ github.event_name }}
+  group: ci-${{ github.ref }}-${{ github.event_name }}${{ (github.event.action == 'labeled' && github.event.label.name != 'ci:full') && format('-label-{0}', github.run_id) || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# The checks run side by side: the app is built once, then the unit tests, the real-time eclipse simulations, the smoke test and four shards of the
-# browser tests run at the same time (the unit tests in two jobs: the engine scenarios, and everything else).
+# Two tiers (the owner's decision of 2026-12-23; the whole approach, the merge queue settings and the way back: docs/project/development.md, "CI tiers").
 #
-# The free plan has about 20 concurrent runners and the merge queue gives every queued pull request its own run, so a run uses only the jobs its change can
-# affect. The job "Which checks are needed" (scripts/ci-scope.sh, sample cases in scripts/test-ci-scope.sh) reads the changed files of a pull
-# request, or of a merge group, and decides:
+#   FAST GATE (a pull request): the docs checks, all unit tests (the server's in four parts, the other crates in one job), the app build, the smoke test and
+#     the browser tests of the areas the change touches, on one viewport per app (the solar app on the phone, deep sky on the desktop), plus the spec files
+#     it changes on both. No slow tests, packages, install tests or licence check.
+#   FULL (a merge group, a push to main, a tag, the nightly run; and a pull request that changes sensitive files or has the label `ci:full`): everything, all
+#     four browser shards with every project, the eclipse simulations and slow tests, the licence check, both packages and the install tests.
+#
+# The job "Which checks are needed" (scripts/ci-scope.sh, sample cases in scripts/test-ci-scope.sh) reads the changed files and decides:
 #   app        the app build, the smoke test, the browser tests: anything but documents, brand images, issue templates and the scripts that only decide what runs
-#   rust       the Rust unit tests and both package builds: not for a change that is only documents or only the web page
-#   packaging  the install tests in clean containers: the package, how it is built, the lockfile, the manifests, the vendor libraries or the workflows.
-#              A merge group runs them whenever it builds the packages.
-# The slow tests do not gate a pull request: the real-time eclipse simulations, the flip-search scenarios and the profile-independence refusal matrix run on a
-# push to main (and a run by hand) only. A break there is fixed forward.
-# A push to main runs EVERYTHING (the last word on what is released; a tag runs release.yml, which builds the packages itself), unless nothing but documents
-# changed since the last green run on main. The docs checks and "CI passed"
-# always run. A job that is not needed reports "skipped", and "CI passed" counts a skipped job as passed but a failed or cancelled one (and a failed job that
-# made others skip) as failed: see the last job's needs.
+#   rust       the Rust unit tests (and in the full suite the package builds): not for a change that is only documents or only the web page
+#   sensitive  a pull request runs the full suite: engine, guiding and tracking, mount and camera drivers, access and security, packaging, workflows
+#   areas      which browser tests the fast gate runs
+# A pull request, a merge group or a push to main that changes only documents builds nothing. The docs checks and "CI passed" always run. A job that is
+# not needed reports "skipped", and "CI passed" counts a skipped job as passed but a failed or cancelled one (and a failed job that made others skip) as
+# failed: see the last job's needs. The quarantined tests run on a push to main and nightly. The nightly run opens an issue when it fails.
 #
-# The owner's decision of 2026-12-18 (CI waits too long): a pull request does NOT run the package builds (arm64, amd64), the install tests in the Debian and
-# Ubuntu containers, the licence check, or half of the browser tests (shards 3 and 4 of 4; the specs that the pull request changes run in full, job
-# "Browser tests of the specs this pull request changes"). Since 2026-12-23 a pull request that touches deep-sky or shell files (scripts/ci-scope.sh,
-# `deepsky`) runs the deep-sky browser projects INSTEAD OF shard 2: same number of runners. They run on a push to main, on a tag and nightly (schedule); the quarantined tests run on a push to
-# main and nightly. A break there is fixed forward; the nightly run opens an issue when it fails (job "nightly-report"). The merge queue behaves like a pull request.
+# The repository variable CI_MAIN_TRUSTS_QUEUE=true (set it together with the merge queue) makes a push to main run nothing when the merge queue already
+# passed the full suite on exactly that commit, so the same jobs do not run twice.
 jobs:
   changes:
     name: Which checks are needed
+    if: github.event.action != 'labeled' || github.event.label.name == 'ci:full'
     runs-on: ubuntu-latest
     outputs:
       app: ${{ steps.files.outputs.app }}
@@ -53,7 +54,7 @@ jobs:
       install: ${{ steps.files.outputs.install }}
       licences: ${{ steps.files.outputs.licences }}
       packages: ${{ steps.files.outputs.packages }}
-      shards: ${{ steps.files.outputs.shards }}
+      browser: ${{ steps.files.outputs.browser }}
       specs: ${{ steps.files.outputs.specs }}
     steps:
       - uses: actions/checkout@v4
@@ -66,26 +67,38 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           MG_BASE: ${{ github.event.merge_group.base_sha }}
           MG_HEAD: ${{ github.event.merge_group.head_sha }}
+          FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'ci:full') }}
+          TRUST_QUEUE: ${{ vars.CI_MAIN_TRUSTS_QUEUE }}
         run: |
-          # emit app rust slow install licences packages shards specs (specs: the changed browser spec files, a pull request only)
-          emit() { printf '%s\n' "app=$1" "rust=$2" "slow=$3" "install=$4" "licences=$5" "packages=$6" "shards=$7" "specs=$8" >> "$GITHUB_OUTPUT"; }
+          # emit app rust slow install licences packages browser specs (browser: the matrix of the browser job; specs: the changed spec files, fast gate only)
+          emit() { printf '%s\n' "app=$1" "rust=$2" "slow=$3" "install=$4" "licences=$5" "packages=$6" "browser=$7" "specs=$8" >> "$GITHUB_OUTPUT"; }
+          shard() { printf '{"id":"%s","name":"%s","args":"%s"}' "$1" "$2" "$3"; }
+          nothing() { emit false false false false false false '[]' ''; }
+          full() {
+            local list="" k
+            for k in 1 2 3 4; do list="$list,$(shard $k "part $k of 4" "--shard=$k/4")"; done
+            emit true true true true true true "[${list#,}]" ''
+          }
           if [ "$EVENT" != pull_request ] && [ "$EVENT" != merge_group ]; then
-            # documents only since the last GREEN push run on main (not since the previous push: a pending run that was replaced never tested its commit):
-            # nothing to build. Anything else, or any doubt, runs every check.
             if [ "$EVENT" = push ] && [ "${GITHUB_REF_TYPE:-}" != tag ]; then
+              # the merge queue passed everything on exactly this commit: not twice
+              if [ "$TRUST_QUEUE" = true ]; then
+                passed="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --event merge_group --commit "$GITHUB_SHA" --status success --json databaseId --jq 'length' || echo 0)"
+                if [ "${passed:-0}" -gt 0 ]; then echo "The merge queue passed the full suite on $GITHUB_SHA: nothing to run again."; nothing; exit 0; fi
+              fi
+              # documents only since the last GREEN push run on main (not since the previous push: a pending run that was replaced never tested its
+              # commit): nothing to build. Anything else, or any doubt, runs every check.
               last="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --branch main --event push --status success --limit 1 --json headSha --jq '.[0].headSha' || true)"
               if [ -n "$last" ] && git merge-base --is-ancestor "$last" HEAD 2>/dev/null; then
                 scope="$(git diff --name-only "$last" HEAD | scripts/ci-scope.sh)"
                 if ! echo "$scope" | grep -q '=true'; then
                   echo "Only documents changed since $last, the last green run on main: nothing to build."
-                  emit false false false false false false '[1,2,3,4]' ''
-                  exit 0
+                  nothing; exit 0
                 fi
               fi
             fi
             echo "A push to main, a tag, the nightly run (or a run by hand) runs every check."
-            emit true true true true true true '[1,2,3,4]' ''
-            exit 0
+            full; exit 0
           fi
           if [ "$EVENT" = pull_request ]; then
             git fetch --no-tags origin "$BASE_REF"
@@ -97,25 +110,35 @@ jobs:
           scope="$(echo "$files" | scripts/ci-scope.sh)"
           echo "$scope"
           get() { echo "$scope" | sed -n "s/^$1=//p"; }
-          app="$(get app)"; rust="$(get rust)"; packaging="$(get packaging)"; licences="$(get licences)"; deepsky="$(get deepsky)"
-          # a pull request (and a merge group) builds no package, installs none, runs no licence check and runs two of the four browser shards: main, a tag
-          # and the nightly run do (owner's decision 2026-12-18). The spec files it changes run in full in their own job.
-          # A change to deep-sky or shell files runs the deep-sky projects in place of shard 2 (owner's decision 2026-12-23); they are selected by
-          # project, not by shard number, so tests moving between shards changes nothing.
-          shards='[1,2]'
-          if [ "$deepsky" = true ]; then shards='[1,"deepsky"]'; fi
+          if [ "$EVENT" = merge_group ]; then
+            if ! echo "$scope" | grep -q '=true'; then echo "Only documents: nothing to build."; nothing; exit 0; fi
+            echo "A merge group runs the full suite."; full; exit 0
+          fi
+          if [ "$FULL_LABEL" = true ] || [ "$(get sensitive)" = true ]; then
+            echo "The full suite (label ci:full: $FULL_LABEL, sensitive files: $(get sensitive))."; full; exit 0
+          fi
+          # the fast gate
+          areas="$(get areas)"
+          list=""
+          if [ "$areas" = all ]; then
+            for k in 1 2 3 4; do
+              list="$list,$(shard solar-$k "solar app, phone, $k of 4" "--project=phone --project=secured-phone --project=wifi-phone --project=remote-phone --shard=$k/4")"
+            done
+          fi
+          case " $areas " in *" sky "*) list="$list,$(shard sky "sky sheet, phone" "--project=phone e2e/sky")";; esac
+          case " $areas " in *" all "*|*" deepsky "*)
+            for k in 1 2; do list="$list,$(shard deepsky-$k "deep sky, desktop, $k of 2" "--project=deepsky-desktop --shard=$k/2")"; done;;
+          esac
           specs=""
           for f in $(echo "$files" | grep -E '^web/e2e/[^/]+\.spec\.ts$' || true); do
-            [ -f "$f" ] || continue
-            # the deep-sky lane already runs every deep-sky spec: not twice
-            if [ "$deepsky" = true ] && printf '%s\n' "$f" | grep -Eq 'deepsky(-panels-[a-z]+)?\.spec'; then continue; fi
-            specs="$specs ${f#web/}"
+            [ -f "$f" ] && specs="$specs ${f#web/}"
           done
-          emit "$app" "$rust" false false false false "$shards" "${specs# }"
+          emit "$(get app)" "$(get rust)" false false false false "[${list#,}]" "${specs# }"
 
   # the checks that need no build and take seconds: they always run, so a pull request of documents only still has them
   docs:
     name: Docs, translations and script checks
+    if: github.event.action != 'labeled' || github.event.label.name == 'ci:full'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -170,7 +193,7 @@ jobs:
   licences:
     name: Licences (Rust and npm dependencies, bundled data)
     needs: changes
-    # not on a pull request (see the top of this file): a push to main, a tag and the nightly run
+    # the full suite only (see the top of this file)
     if: needs.changes.outputs.licences == 'true'
     runs-on: ubuntu-latest
     steps:
@@ -192,29 +215,43 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # the engine's real-time tests take turns, two at a time (real_time_turn), so the wall time is what the slowest job holds: two jobs, split by one
-        # filter and its complement, so that no test can fall between them
+        # the server's tests (one binary, by far the slowest) in four parts, split by name so that none can fall between them (scripts/ci-test-parts.sh,
+        # proven again by the job "CI passed"), and every other crate in one job
         include:
-          - name: engine scenarios
-            id: scenarios
-            args: -p skyctl-server -- engine::scenarios
-          - name: everything else
-            id: rest
-            args: --workspace -- --skip engine::scenarios
+          - { name: "server, part 1 of 4", part: 1 }
+          - { name: "server, part 2 of 4", part: 2 }
+          - { name: "server, part 3 of 4", part: 3 }
+          - { name: "server, part 4 of 4", part: 4 }
+          - { name: "the other crates", part: 0 }
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
+          # a merge group's cache is read by nobody and would push main's out
+          save-if: ${{ github.event_name != 'merge_group' }}
           shared-key: debug
       - name: Unit tests (a failed test runs once more, alone, and is named in the job summary when it passes)
-        # a pull request skips the slowest scenarios (see the top of this file); a push to main runs them
+        # the fast gate skips the slowest scenarios (see the top of this file); the full suite runs them
+        env:
+          PART: ${{ matrix.part }}
+          SLOW: ${{ needs.changes.outputs.slow }}
         run: |
           skip=()
-          if [ "${{ needs.changes.outputs.slow }}" != true ]; then skip=(--skip scenarios_flip_search --skip refusals_do_not_depend_on_the_profile); fi
-          scripts/ci-rust-tests.sh ${{ matrix.args }} ${skip[@]+"${skip[@]}"}
+          if [ "$SLOW" != true ]; then skip=(--skip scenarios_flip_search --skip refusals_do_not_depend_on_the_profile); fi
+          if [ "$PART" = 0 ]; then
+            scripts/ci-rust-tests.sh --workspace --exclude skyctl-server -- ${skip[@]+"${skip[@]}"}
+          else
+            scripts/ci-test-parts.sh run "$PART" 4 ${skip[@]+"${skip[@]}"}
+          fi
+      - uses: actions/upload-artifact@v4
+        if: matrix.part != 0
+        with:
+          name: unit-part-${{ matrix.part }}
+          path: target/test-parts/*.txt
+          retention-days: 1
       - name: The QHY driver against a fake libqhyccd, and the status of the QHY SDK (built with the qhy feature; nothing here needs a QHY camera)
-        if: matrix.id == 'rest'
+        if: matrix.part == 0
         run: |
           cargo test -p skyctl-camera --features qhy
           cargo test -p skyctl-server --features qhy sdkcheck
@@ -230,6 +267,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
+          # a merge group's cache is read by nobody and would push main's out
+          save-if: ${{ github.event_name != 'merge_group' }}
           shared-key: release
       - uses: actions/setup-node@v4
         with:
@@ -275,6 +314,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
+          # a merge group's cache is read by nobody and would push main's out
+          save-if: ${{ github.event_name != 'merge_group' }}
           shared-key: release
       - uses: actions/setup-node@v4
         with:
@@ -304,15 +345,15 @@ jobs:
           grep -q "capture=idle/saved" smoke.log
 
   browser:
-    name: Browser tests, ${{ matrix.shard == 'deepsky' && 'deep sky' || format('part {0} of 4', matrix.shard) }}
+    name: Browser tests, ${{ matrix.shard.name }}
     needs: [changes, build]
+    if: needs.changes.outputs.browser != '[]'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        # a pull request runs parts 1 and 2 (the first half of the spec files, in the order Playwright splits them), or part 1 and "deepsky" (the deep-sky
-        # projects) when it touches deep-sky or shell files; main, a tag and the nightly run all four parts
-        shard: ${{ fromJSON(needs.changes.outputs.shards) }}
+        # the full suite: four shards of every project; the fast gate: the areas the change touches (the job "Which checks are needed")
+        shard: ${{ fromJSON(needs.changes.outputs.browser) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -325,26 +366,24 @@ jobs:
           name: app
       - name: Browser tests (Playwright, simulators)
         env:
-          PART: ${{ matrix.shard }}
+          ARGS: ${{ matrix.shard.args }}
         run: |
           chmod +x target/release/skyctl-server target/release/skyctl-stack
           cd web
           npm ci
           npx playwright install --with-deps chromium
-          if [ "$PART" = deepsky ]; then select="--project=deepsky-phone --project=deepsky-desktop"; else select="--shard=$PART/4"; fi
-          npx playwright test $select --grep-invert @quarantine
+          npx playwright test $ARGS --grep-invert @quarantine
       # the tests that failed and passed on the retry: in the job summary of this shard, so that a flake is seen and fixed, not ignored
       - name: Browser tests that needed a retry
         if: always()
-        run: cd web && node scripts/flaky-summary.mjs test-results/report.json "${{ matrix.shard == 'deepsky' && 'deep sky' || format('part {0} of 4', matrix.shard) }}"
+        run: cd web && node scripts/flaky-summary.mjs test-results/report.json "${{ matrix.shard.name }}"
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: playwright-traces-${{ matrix.shard }}
+          name: playwright-traces-${{ matrix.shard.id }}
           path: web/test-results
 
-  # a pull request runs two of the four shards, so the spec files it changes run here whatever shard they are in (the web/src files that a spec of the other
-  # half covers are NOT mapped: main catches that)
+  # the fast gate runs one viewport and only some areas, so the spec files a pull request changes run here on every project that has them
   browser-changed:
     name: Browser tests of the specs this pull request changes
     needs: [changes, build]
@@ -389,6 +428,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
+          # a merge group's cache is read by nobody and would push main's out
+          save-if: ${{ github.event_name != 'merge_group' }}
           shared-key: debug
       - uses: actions/setup-node@v4
         with:
@@ -415,9 +456,10 @@ jobs:
           path: web/test-results
 
   # one name for "everything passed", for a branch protection rule to require
+  # (a run for a label other than ci:full is all skipped; it must not carry the required name, or its "skipped" would count as a pass)
   ci:
-    name: CI passed
-    if: always()
+    name: ${{ (github.event.action == 'labeled' && github.event.label.name != 'ci:full') && 'Label ignored' || 'CI passed' }}
+    if: always() && (github.event.action != 'labeled' || github.event.label.name == 'ci:full')
     # every job but the quarantine is listed, "changes" and "build" too: a job that failed makes the jobs that need it "skipped", so a green "CI passed" must
     # also see the failure itself.
     needs: [changes, docs, licences, unit, build, eclipse, smoke, browser, browser-changed, package-arm64, package-amd64, install-amd64]
@@ -428,6 +470,17 @@ jobs:
         run: |
           echo '${{ toJSON(needs) }}'
           if [ "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}" = "true" ]; then exit 1; fi
+      - uses: actions/checkout@v4
+        if: needs.unit.result == 'success'
+      - uses: actions/download-artifact@v4
+        if: needs.unit.result == 'success'
+        with:
+          pattern: unit-part-*
+          merge-multiple: true
+          path: test-parts
+      - name: The server's unit test parts add up to the whole list, none twice (and the 20 slowest)
+        if: needs.unit.result == 'success'
+        run: scripts/ci-test-parts.sh check test-parts 4
 
   package-arm64:
     needs: changes
@@ -440,6 +493,9 @@ jobs:
         with:
           targets: aarch64-unknown-linux-gnu
       - uses: Swatinem/rust-cache@v2
+        with:
+          # a merge group's cache is read by nobody and would push main's out
+          save-if: ${{ github.event_name != 'merge_group' }}
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -548,6 +604,9 @@ jobs:
         with:
           targets: x86_64-unknown-linux-gnu
       - uses: Swatinem/rust-cache@v2
+        with:
+          # a merge group's cache is read by nobody and would push main's out
+          save-if: ${{ github.event_name != 'merge_group' }}
       - uses: actions/setup-node@v4
         with:
           node-version: 20

@@ -18,7 +18,7 @@ status=${PIPESTATUS[0]}
 
 # "test engine::roi_tests::x ... FAILED" lines name the failed tests
 failed=()
-while IFS= read -r line; do failed+=("$line"); done < <(sed -n 's/^test \(.*\) \.\.\. FAILED$/\1/p' "$log" | sort -u)
+while IFS= read -r line; do failed+=("$line"); done < <(sed -n 's/^test \(.*\) \.\.\. FAILED\( <.*\)\{0,1\}$/\1/p' "$log" | sort -u)
 if [ ${#failed[@]} -eq 0 ]; then
   echo "The run failed without a failed test (a build error or a crash): not retried."
   exit "$status"
