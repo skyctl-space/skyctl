@@ -405,11 +405,17 @@ fn list(root: &Path, rel: &str, totals: &Totals) -> Result<Value, String> {
         }
         let mut e = json!({ "name": name, "path": rpath, "dir": is_dir, "type": kind, "size": md.len(), "files": 1, "capped": false, "modified": mtime(md) });
         pending |= !sized(&mut e, is_dir, if is_dir { (totals.get)(path) } else { None });
-        if let Some(l) = links.by_source.get(&rpath) {
+        // the manifest outlives folders deleted on a computer: no link to a stack that is not there, and a recording's folder that is
+        // gone is named but not linked
+        if let Some(l) = links.by_source.get(&rpath).filter(|l| l["output"].as_str().is_some_and(|o| root.join(o).exists())) {
             e["stack"] = l.clone();
         }
         if let Some(l) = links.by_output.get(&rpath) {
-            e["from"] = l.clone();
+            let mut l = l.clone();
+            if l["source"].as_str().is_some_and(|s| !root.join(s).parent().is_some_and(Path::is_dir)) {
+                l["source_gone"] = json!(true);
+            }
+            e["from"] = l;
         }
         if let Some(sg) = seeing.get(&rpath) {
             e["seeing"] = sg.clone();
