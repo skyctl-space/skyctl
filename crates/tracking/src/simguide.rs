@@ -324,6 +324,14 @@ impl SimGuideCamera {
         self.stars.len()
     }
 
+    /// Takes the star nearest to `p` out of the sky (a test: a star that is lost for good).
+    pub fn hide_star_near(&mut self, p: Vec2) {
+        let d = |i: usize| (self.star_position(i) - p).len();
+        if let Some(i) = (0..self.stars.len()).min_by(|&a, &b| d(a).total_cmp(&d(b))) {
+            self.stars.remove(i);
+        }
+    }
+
     /// Lets time pass with no exposure.
     pub fn advance(&mut self, secs: f64) {
         self.t += secs.max(0.0);

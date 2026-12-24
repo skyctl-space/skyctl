@@ -509,6 +509,12 @@ impl Engine {
             Command::TestStarCalibration(c) => self.cmd_test_star_calibration(c),
             #[cfg(test)]
             Command::TestSimGuideBacklash(px) => { self.guide_cam.sim.set_dec_backlash_px(px); Ok(json!({})) }
+            #[cfg(test)]
+            Command::TestSimGuideHidePrimary => {
+                let p = self.star.run.as_ref().and_then(|r| r.last_primary).ok_or("no primary star")?;
+                self.guide_cam.sim.hide_star_near(p);
+                Ok(json!({}))
+            }
             Command::GuideCameraSettings { exposure_s, gain, binning, focal_mm, pixel_um } => self.cmd_guide_camera_settings(exposure_s, gain, binning, focal_mm, pixel_um),
             Command::SimGuideCameraDrop => self.cmd_sim_guide_camera_drop(),
             Command::ListFilterWheels => self.cmd_list_filter_wheels(),

@@ -142,6 +142,14 @@ pub(super) struct WheelUnit {
     pub(super) drivers: Vec<Box<dyn skyctl_core::FilterWheelDriver>>,
     pub(super) wheel: Option<wheel::OpenWheel>,
     pub(super) settings: wheel::WheelSettings,
+    /// It was turning when last looked at (`note_wheel_settle`).
+    pub(super) was_turning: bool,
+    /// When the last turn was seen to end: nothing exposed before it is used.
+    pub(super) settled_at: Option<Instant>,
+    /// Video frames still to drop after that turn.
+    pub(super) settle_frames: u32,
+    /// The frame being handled saw the wheel move (`wheel_spoils`).
+    pub(super) spoiled: bool,
     pub(super) last_poll: Instant,
     pub(super) last_try: Instant,
 }

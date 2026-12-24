@@ -109,7 +109,9 @@ impl Engine {
                     c.bayer = frame.bayer.map(|b| b.name());
                 }
                 self.on_frame(frame);
-                if was_manual {
+                if was_manual && self.wheel.spoiled {
+                    self.cam.camera.halt_stream(); // taken during a turn of the filter wheel: exposed again
+                } else if was_manual {
                     // one picture per trigger: the camera stops exposing until the next one
                     self.cam.expose_pending = false;
                     self.cam.camera.halt_stream();

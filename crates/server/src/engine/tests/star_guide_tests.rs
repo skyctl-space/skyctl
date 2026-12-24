@@ -284,6 +284,30 @@ async fn the_calibration_measures_the_dec_backlash_and_the_compensation_uses_it_
     let _ = std::fs::remove_dir_all(&d);
 }
 
+#[tokio::test]
+async fn a_calibration_that_loses_its_primary_star_still_measures_the_mount() {
+    let d = dir("replaced");
+    let _turn = real_time_turn().await;
+    let sky = SimSky::new();
+    sky.set_no_drift();
+    let storage = Arc::new(Storage::load(d.join("cfg.json"), d.join("data")));
+    let (h, _jh) = spawn_with_sky(storage, Arc::new(std::sync::atomic::AtomicBool::new(false)), Arc::new(preview::Demand::default()), sky);
+    ready(&h).await;
+    h.call(Command::GuideCameraSettings { exposure_s: None, gain: None, binning: None, focal_mm: Some(480.0), pixel_um: Some(3.75) }).await.unwrap();
+    h.call(Command::StarGuideCalibrate).await.unwrap();
+    until(&h, 60.0, "a few steps out", |s| s.guide.as_ref().is_some_and(|g| g.calibrating.as_ref().is_some_and(|c| c.steps >= 3))).await;
+    h.call(Command::TestSimGuideHidePrimary).await.unwrap();
+    until(&h, 240.0, "the calibration ends", |s| s.guide.as_ref().is_some_and(|g| g.state == "idle")).await;
+    let notices: Vec<_> = h.status.borrow().notices.iter().filter_map(|n| n.key.clone()).collect();
+    let g = h.status.borrow().guide.clone().unwrap();
+    let c = g.calibration.unwrap_or_else(|| panic!("not calibrated: {notices:?}"));
+    let want = sim_calibration();
+    let want_ra = want.ra_dir.y.atan2(want.ra_dir.x).to_degrees();
+    assert!((c.ra_angle_deg - want_ra).abs() < 3.0, "RA at {} deg, want {want_ra}", c.ra_angle_deg);
+    assert!((c.ra_rate_px_s - want.ra_rate).abs() < 0.1 * want.ra_rate, "RA {} px/s, want {}", c.ra_rate_px_s, want.ra_rate);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 /// Guiding on the simulators with the calibration put in place, ready for the Guiding Assistant.
 async fn guiding(tag: &str, sky: SimSky) -> (std::path::PathBuf, Handle, std::thread::JoinHandle<()>) {
     let d = dir(tag);

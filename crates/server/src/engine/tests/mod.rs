@@ -51,3 +51,6 @@ mod still_mode_tests;
 /// Park, unpark and the park position (ADR 0074).
 #[cfg(test)]
 mod park_tests;
+/// No frame of a recording or of a focus frame is one exposed while the filter wheel moved.
+#[cfg(test)]
+mod wheel_exposure_tests;
