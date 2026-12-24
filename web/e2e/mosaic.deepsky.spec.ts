@@ -146,7 +146,7 @@ test('Review draws the layout and the light of each panel, and a panel chooses i
   const doc = await activePlan(page)
   const target = doc.form.targets[0]
   const panels: { id: string; seq: number }[] = [...target.framing.mosaic.panels].sort((a, b) => a.seq - b.seq)
-  const started = new Date(Date.now() - 3600_000).toISOString()
+  const started = new Date().toISOString() // tonight: an hour ago is the night before, from noon to one
   await page.route(/\/api\/plans\/[0-9a-f-]{36}\/progress/, (r) => r.fulfill({ json: { plan_id: doc.id, targets: [{ id: target.id, object_id: target.object.id, name: 'Heart', goal_h: {}, nights: [{ run_id: 'run-1', started, kept_s: { '': 4 } }], panels: panels.map((p) => ({ id: p.id, label: `P${p.seq}`, enabled: true, kept_s: p.seq <= 2 ? { '': 2 } : {}, done: p.seq <= 2 })) }] } }))
   const frames = [1, 2, 3, 4].map((n) => ({ n, file: `d/f${n}.fits`, node: `${target.id}-${panels[n <= 2 ? 0 : 1].id}.x.expose`, panel_id: panels[n <= 2 ? 0 : 1].id, filter: '', t: started.slice(0, 19), exposure_s: 1, temp_c: null, hfr_px: 2, stars: 100 + n, left_out: null, put_back: false, size: 10 }))
   await page.route(/\/api\/run\/run-1\/frames$/, (r) => r.fulfill({ json: { run_id: 'run-1', targets: panels.map((p) => ({ id: `${target.id}-${p.id}`, object_id: target.object.id, name: 'Heart' })), frames, pending: 0 } }))
