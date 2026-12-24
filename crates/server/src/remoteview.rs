@@ -18,8 +18,8 @@ const STATUS_BLOCKS: [&str; 28] = [
 ];
 
 /// Keys that say where the box is, or name a place on its disk or a piece of hardware: removed at any depth.
-const PRIVATE_KEYS: [&str; 12] = [
-    "site", "site_time", "latitude", "longitude", "latitude_deg", "longitude_deg", "longitude_east_deg", "lat_deg", "lon_deg", "lst_hours", "serial", "serial_number",
+const PRIVATE_KEYS: [&str; 11] = [
+    "site_time", "latitude", "longitude", "latitude_deg", "longitude_deg", "longitude_east_deg", "lat_deg", "lon_deg", "lst_hours", "serial", "serial_number",
 ];
 
 /// Where a path on a box starts. A string that holds one is cut there.
@@ -29,6 +29,10 @@ const PATH_ROOTS: [&str; 9] = ["/media/", "/mnt/", "/home/", "/var/", "/opt/", "
 pub fn scrub(v: &mut Value) {
     match v {
         Value::Object(m) => {
+            // a page tells "no site" (`null`) from "a site": that stays, the place does not
+            if let Some(site) = m.get_mut("site").filter(|s| !s.is_null()) {
+                *site = Value::Object(Map::new());
+            }
             m.retain(|k, _| !PRIVATE_KEYS.contains(&k.as_str()));
             m.values_mut().for_each(scrub);
         }
@@ -83,7 +87,10 @@ mod tests {
     fn the_site_paths_and_serials_are_taken_out_at_any_depth() {
         let mut v = json!({ "a": [{ "site": { "lat_deg": 1.0 }, "lst_hours": 3.0, "name": "M 31" }], "error": "cannot write /media/pi/disk/x.fits", "ok": "3/4" });
         scrub(&mut v);
-        assert_eq!(v, json!({ "a": [{ "name": "M 31" }], "error": "cannot write …", "ok": "3/4" }));
+        assert_eq!(v, json!({ "a": [{ "site": {}, "name": "M 31" }], "error": "cannot write …", "ok": "3/4" }));
+        let mut none = json!({ "site": null, "reason_key": "error.sky.no_site" });
+        scrub(&mut none);
+        assert_eq!(none["site"], Value::Null);
     }
 
     #[test]

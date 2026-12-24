@@ -503,12 +503,13 @@ async fn a_key_is_never_told_the_site() {
     assert!(own.json["site"].is_object() && own.json["lst_hours"].is_number(), "{}", own.text);
     let r = t.send("GET", "/api/sky/setup", &[("authorization", &bearer(&key)), ("origin", HOME)], None).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
-    for gone in ["site", "lst_hours", "51.5", "lat_deg"] {
-        assert!(!r.text.contains(&format!("\"{gone}\"")) && !r.text.contains("51.5"), "{gone}: {}", r.text);
+    assert_eq!(r.json["site"], json!({}), "there is a site, and where is not said: {}", r.text);
+    for gone in ["\"lst_hours\"", "\"lat_deg\"", "51.5"] {
+        assert!(!r.text.contains(gone), "{gone}: {}", r.text);
     }
     let r = t.send("GET", "/api/sky/visibility?ra_hours=10&dec_deg=20", &[("authorization", &bearer(&key)), ("origin", HOME)], None).await;
     assert_eq!(r.status, StatusCode::OK, "{}", r.text);
-    assert!(!r.text.contains("lat_deg") && !r.text.contains("\"site\""), "{}", r.text);
+    assert!(!r.text.contains("lat_deg") && !r.text.contains("51.5"), "{}", r.text);
 }
 
 #[test]
