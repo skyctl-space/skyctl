@@ -1,0 +1,49 @@
+name: Celestron probe
+
+# The stand-alone diagnostic tool in tools/celestron-probe (not part of the product, and not part of "CI passed"): its tests, the Windows .exe
+# cross-compiled the way it is published (GNU target, zig), and that .exe started on a real Windows with no mount.
+on:
+  pull_request:
+    paths: ['tools/celestron-probe/**', '.github/workflows/celestron-probe.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-gnu
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.14.1
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-zigbuild
+      - name: Tests (against a fake hand control)
+        run: cargo test --manifest-path tools/celestron-probe/Cargo.toml
+      - name: Cross-compile for Windows
+        run: cargo zigbuild --release --manifest-path tools/celestron-probe/Cargo.toml --target x86_64-pc-windows-gnu
+      - uses: actions/upload-artifact@v4
+        with:
+          name: celestron-probe-exe
+          path: tools/celestron-probe/target/x86_64-pc-windows-gnu/release/celestron-probe.exe
+
+  run-on-windows:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: celestron-probe-exe
+      - name: Start it with no mount and check the report
+        shell: pwsh
+        run: |
+          "`n`n`n" | .\celestron-probe.exe
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Get-Content celestron-report.txt
+          if (-not (Select-String -Path celestron-report.txt -Pattern 'No Celestron hand control answered' -Quiet)) { exit 1 }

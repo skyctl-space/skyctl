@@ -1,0 +1,18 @@
+# A stand-alone diagnostic tool, deliberately outside the SkyCtl workspace (the empty [workspace] below): the product build never sees it.
+[package]
+name = "celestron-probe"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[workspace]
+
+[dependencies]
+# no default features: libudev is only used on Linux and is not needed to list ports
+serialport = { version = "4", default-features = false }
+
+[profile.release]
+strip = true
+# unwinding is what lets a panic still send the stop command
+panic = "unwind"
