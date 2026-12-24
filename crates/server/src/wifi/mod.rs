@@ -52,6 +52,8 @@ pub enum Unavailable {
 impl Unavailable {
     pub fn key(self) -> &'static str {
         match self {
+            // Windows has its own settings for the network; there is nothing to install there
+            Unavailable::NoHelper if cfg!(windows) => "error.wifi.windows",
             Unavailable::NoHelper => "error.wifi.no_helper",
             Unavailable::NoRunDir => "error.wifi.no_run_dir",
         }

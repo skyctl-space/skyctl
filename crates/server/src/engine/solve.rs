@@ -211,7 +211,7 @@ impl Engine {
                 let plan = self.solver_plan();
                 let dir = self.solver_dir();
                 platesolve_config(&dir, &solverdata::system_dirs())?;
-                if self.solve.program.is_none() { return Err(crate::msg::keyed("error.the_solver_is_not_installed_sudo", &[])); }
+                if self.solve.program.is_none() { return Err(crate::msg::keyed(if cfg!(windows) { "error.the_solver_is_not_on_windows" } else { "error.the_solver_is_not_installed_sudo" }, &[])); }
                 self.solve.dl.start(&dir, &plan.series, solverdata::BASE_URL, &solverdata::system_dirs());
                 let _ = crate::config::set(self.storage.config_file(), "solver_download", json!(true));
                 self.event("solver_data", json!({ "started": true, "series": plan.series, "bytes": plan.bytes }));

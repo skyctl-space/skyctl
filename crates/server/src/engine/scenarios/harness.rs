@@ -342,7 +342,7 @@ pub(super) fn camera_trace(entries: &[String]) -> String {
 /// Keys of the status that are measurements of the machine, the clock or the run, not of what the engine decided.
 pub(super) const STATUS_DROP: &[&str] = &[
     "perf", "memory", "seq", "epoch", "event_head", "server_time_unix_ms", "server_tz", "fps", "mean", "saturated", "histogram", "histograms", "version",
-    "engine_stalled_s", "uptime_s", "preview_seq", "temperature_c", "temp_c", "last_file", "frames", "disk_free_bytes", "frame_seq", "age_s",
+    "engine_stalled_s", "platform", "uptime_s", "preview_seq", "temperature_c", "temp_c", "last_file", "frames", "disk_free_bytes", "frame_seq", "age_s",
 ];
 
 /// The status reduced to its shape: strings, enums, booleans, option-ness and short array lengths stay; numbers become their kind (a float is "float").
@@ -368,7 +368,7 @@ fn status_shape(v: &Value, key: &str) -> Value {
 /// the objects that stay (the RAM and the drive the buffer was sized from, the USB link of the camera).
 const HOST_TOP: &[&str] = &[
     "box", "setup", "clock", "power", "power_off_available", "session_log", "camera_sdk", "toupcam_sdk", "qhy_sdk", "solver", "startup", "memory", "perf",
-    "sky_sun", "sky_targets", "usb_trouble", "server_tz", "server_time_unix_ms", "epoch", "event_head", "seq", "version", "engine_stalled_s", "eclipse_settings",
+    "sky_sun", "sky_targets", "usb_trouble", "server_tz", "server_time_unix_ms", "epoch", "event_head", "seq", "version", "engine_stalled_s", "eclipse_settings", "platform",
 ];
 /// `(object, key)` pairs inside the objects that stay.
 const HOST_NESTED: &[(&str, &str)] = &[

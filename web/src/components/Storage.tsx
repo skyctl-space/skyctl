@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api, Status, StorageInfo, reportError } from '../api'
 import { ErrorLine, Field, Switch, useAction } from './ui'
 import { t as tx, rich } from '../i18n'
+import { onWindows } from '../platform'
 
 export const gb = (b: number | null) => (b == null ? '?' : b >= 1e12 ? tx('storage.b_tb', { b: (b / 1e12).toFixed(2) }) : tx('storage.b_gb', { b: (b / 1e9).toFixed(b >= 1e10 ? 0 : 1) }))
 
@@ -124,9 +125,9 @@ export function StorageSettings({ status, deepSky }: { status: Status | null; /*
     <div>
       <div className="store-main">
         <span><b>{cur.label}</b>{cur.available ? <span className="muted">{' '}{tx('storage.free_free_2', { free: gb(cur.free) })}</span> : null}{cur.link_mbps != null ? <b className="tag">{cur.link_mbps >= 5000 ? tx('storage.usb_3') : tx('storage.usb_2')}</b> : null}</span>
-        {canEject && <button type="button" className="small" disabled={busy} aria-describedby="eject-what" onClick={() => run(async () => { const r = await api<{ message: string }>('POST', '/storage/eject', { mount_point: cur.mount_point }); setEjected(r.message); await load() })}>{tx('storage.eject_drive')}</button>}
+        {canEject && <button type="button" className="small" disabled={busy || onWindows(status)} aria-describedby="eject-what" onClick={() => run(async () => { const r = await api<{ message: string }>('POST', '/storage/eject', { mount_point: cur.mount_point }); setEjected(r.message); await load() })}>{tx('storage.eject_drive')}</button>}
       </div>
-      {canEject && <div className="hint-text" id="eject-what">{busy ? tx('storage.eject_is_off_while_a') : tx('storage.eject_flushes_and_unmounts_the')}</div>}
+      {canEject && <div className="hint-text" id="eject-what">{onWindows(status) ? tx('windows.eject') : busy ? tx('storage.eject_is_off_while_a') : tx('storage.eject_flushes_and_unmounts_the')}</div>}
       {ejected && !cur.available && <div className="hint-text" role="status">{rich('storage.safe_to_unplug_ejected_storage', { ejected: ejected.replace(/^Safe to remove the drive\.|^Unmounted: safe to remove the drive\./, '').trim() })}</div>}
       {cur.available ? (
         <>

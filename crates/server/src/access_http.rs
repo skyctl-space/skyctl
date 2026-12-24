@@ -1172,7 +1172,7 @@ pub async fn layer(State(acc): State<Arc<Access>>, mut req: Request, next: Next)
         Decision::Allow => {}
         Decision::SignIn => {
             return match acc.store.state() {
-                AuthState::Locked(_) => deny(StatusCode::UNAUTHORIZED, "error.access.locked", &[]),
+                AuthState::Locked(_) => deny(StatusCode::UNAUTHORIZED, locked_key(), &[]),
                 _ => deny(StatusCode::UNAUTHORIZED, "error.access.sign_in_required", &[]),
             };
         }
@@ -1286,7 +1286,7 @@ fn save_failed(e: std::io::Error) -> Response {
 }
 
 fn locked_response() -> Response {
-    deny(StatusCode::SERVICE_UNAVAILABLE, "error.access.locked", &[])
+    deny(StatusCode::SERVICE_UNAVAILABLE, locked_key(), &[])
 }
 
 #[derive(Deserialize)]
@@ -1851,6 +1851,9 @@ pub async fn audit_get(State(st): State<AppState>, Query(q): Query<HashMap<Strin
 }
 
 // (last in the file on purpose: the message-key test reads the text after a call that passes a variable key)
+/// The message of a password file that cannot be read says how to reset it, which is not the same on Windows.
+fn locked_key() -> &'static str { if cfg!(windows) { "error.access.locked_windows" } else { "error.access.locked" } }
+
 pub(crate) fn deny(status: StatusCode, key: &str, params: &[(&str, String)]) -> Response {
     let text = crate::msg::keyed(key, params);
     (status, Json(error_body(&text))).into_response()

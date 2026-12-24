@@ -292,6 +292,8 @@ export interface Status {
   server_time_unix_ms?: number
   /** The box's own time zone (file and folder names are in its local time, ADR 0031): null where the system does not name it. */
   server_tz?: { name: string; utc_offset_s: number } | null
+  /** The system the server runs on (`linux`, `windows`, `macos`). */
+  platform?: string
   /** The box's id, name and mode (ADR 0060, 0061); set from the settings by the HTTP side. */
   box?: { id: string; name: string; mode: string; unavailable_mode?: string } | null
   /** The optical setup in use, the camera and the mount, for the deep-sky top bar. */

@@ -220,7 +220,10 @@ async fn run() -> std::io::Result<()> {
     if args.reset_password || args.reset_from_boot_file.is_some() {
         // the box's own account commands: they read no settings and start no engine (run as root, by a person or by `skyctl-reset.service`)
         // the folder the box's own settings name (the unit loads /etc/default/skyctl; `sudo` does not, so it is read here), else /var/lib/skyctl
+        #[cfg(not(windows))]
         let state = access_cli::reset_state_dir(args.state_dir.as_deref(), std::path::Path::new("/etc/default/skyctl"));
+        #[cfg(windows)]
+        let state = args.state_dir.clone().unwrap_or_else(platform::app_dir);
         std::process::exit(match &args.reset_from_boot_file {
             Some(f) => access_cli::reset_from_boot_file(f, &state),
             None => access_cli::reset_password(&state),
@@ -293,7 +296,11 @@ async fn run() -> std::io::Result<()> {
     opts.sky.preload();
     opts.plans = std::sync::Arc::new(planstore::PlanStore::open(&state_dir.join("plans")));
     // the Secure address (ADR 0085): nothing is sent anywhere unless the person turned it on in Settings; the task never blocks the start
-    opts.secure = securename::SecureName::open(&state_dir, std::sync::Arc::new(securename::SystemHost { wifi: opts.wifi.clone() }), Some(journal.clone()), securename::Config::from_env());
+    // not on Windows yet (ADR 0094): the default says it is not available
+    #[cfg(not(windows))]
+    {
+        opts.secure = securename::SecureName::open(&state_dir, std::sync::Arc::new(securename::SystemHost { wifi: opts.wifi.clone() }), Some(journal.clone()), securename::Config::from_env());
+    }
     let _secure_task = opts.secure.spawn();
     opts.notify = std::sync::Arc::new(notify::Notify::open(&state_dir));
     notify::watch(opts.notify.clone(), handle.status.clone(), handle.journal.clone(), config_file.clone(), opts.night.clone());

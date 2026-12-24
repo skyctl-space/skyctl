@@ -1381,6 +1381,9 @@ pub struct Status {
     /// The box's id, name and mode (ADR 0060, 0061). Set by the HTTP side from the settings (`boxinfo.rs`), never by the engine.
     #[serde(rename = "box")]
     pub box_info: Option<crate::boxinfo::BoxStatus>,
+    /// The system the server runs on: `linux`, `windows` (experimental) or `macos` (development). On Windows the page greys what is left to
+    /// Windows itself or not built there, with the reason.
+    pub platform: &'static str,
     /// Where the first-run setup stands (the next step to show; `done` once finished): the box keeps it, so every client resumes at the same place. Set by the HTTP side.
     pub setup: Option<crate::boxinfo::SetupStatus>,
     /// Whether sign-in is needed: `mode` is `open` (no password, everyone is an admin: the page shows the reminder) or `password` (ADR 0064). The same for every caller; a caller's own role is `GET /api/auth/me`. Set by the HTTP side.
@@ -1517,6 +1520,7 @@ impl Default for Status {
             server_time_unix_ms: 0,
             server_tz: None,
             box_info: None,
+            platform: std::env::consts::OS,
             setup: None,
             access: None,
             pairing: None,

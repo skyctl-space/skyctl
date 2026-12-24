@@ -1,6 +1,7 @@
 import { api, Status } from '../api'
 import { ErrorLine, Switch, useAction } from './ui'
 import { t } from '../i18n'
+import { onWindows } from '../platform'
 
 /**
  * What happens when a recording finishes by itself (a set number of repeats or cycles, or a limit), asked for here and armed for that one recording:
@@ -14,7 +15,7 @@ export function PowerOffControl({ status, home, setHome, running }: { status: St
   const available = !!status?.power_off_available
   const cooler = status?.camera?.cooler
   const hasCooler = !!cooler?.available
-  const why = !available ? t('poweroffcontrol.powering_the_pi_off_needs') : null
+  const why = !available ? t(onWindows(status) ? 'windows.power_off' : 'poweroffcontrol.powering_the_pi_off_needs') : null
   return (
     <div className="poweroff" role="group" aria-label={t('poweroffcontrol.when_the_recording_finishes_by')}>
       <h3 className={running ? 'grp' : 'sr-only'}>{t('poweroffcontrol.when_the_recording_finishes_by')}</h3>
