@@ -48,7 +48,7 @@ jobs:
           files="$(git diff --name-only "origin/$BASE_REF...HEAD")"
           check=false; runner=false
           if echo "$files" | scripts/ci-scope.sh | grep -qx 'rust=true'; then check=true; fi
-          if echo "$files" | grep -Eq '(_windows\.rs|/winfile\.rs|^scripts/(build-windows|windows-start-check)\.sh|^\.github/workflows/windows\.yml)$'; then check=true; runner=true; fi
+          if echo "$files" | grep -Eq '(_windows\.rs|/winfile\.rs|^crates/server/src/platform/.*|^scripts/(build-windows|windows-start-check)\.sh|^\.github/workflows/windows\.yml)$'; then check=true; runner=true; fi
           printf 'check=%s\nrunner=%s\n' "$check" "$runner" >> "$GITHUB_OUTPUT"
 
   cross:
@@ -100,7 +100,7 @@ jobs:
         with:
           name: skyctl-windows
           path: windows-build
-      - name: The cross-built programs start (the stacker's help; the server on the simulators)
+      - name: Record and stack on the simulators, with the cross-built programs
         run: |
           ./windows-build/skyctl-stack.exe --help || [ $? -le 2 ]
           scripts/windows-start-check.sh ./windows-build/skyctl-server.exe
@@ -108,7 +108,11 @@ jobs:
         with:
           targets: x86_64-pc-windows-gnu
       - uses: Swatinem/rust-cache@v2
-      # not skyctl-ring and skyctl-capture (there is no frame ring on Windows yet) nor skyctl-server (stage 1)
       - name: Unit tests of the crates that are meant to work on Windows
         run: |
-          cargo test --target x86_64-pc-windows-gnu --no-fail-fast -p skyctl-core -p skyctl-stack -p skyctl-camera -p skyctl-mount -p skyctl-focuser -p skyctl-filterwheel -p skyctl-rotator -p skyctl-cover -p skyctl-access -p skyctl-sky -p skyctl-wifi-helper --features skyctl-camera/asi,skyctl-focuser/eaf,skyctl-filterwheel/efw,skyctl-filterwheel/playerone-wheel,skyctl-rotator/caa
+          cargo test --target x86_64-pc-windows-gnu --no-fail-fast -p skyctl-core -p skyctl-ring -p skyctl-capture -p skyctl-stack -p skyctl-camera -p skyctl-mount -p skyctl-focuser -p skyctl-filterwheel -p skyctl-rotator -p skyctl-cover -p skyctl-access -p skyctl-sky -p skyctl-wifi-helper --features skyctl-camera/asi,skyctl-focuser/eaf,skyctl-filterwheel/efw,skyctl-filterwheel/playerone-wheel,skyctl-rotator/caa
+      # The server's own tests of what has a Windows component: the components themselves, the link to the stacker, the drive decisions, the
+      # memory sizing and the priorities. The rest of the server's tests are platform neutral and run on Linux.
+      - name: The server's tests of the Windows components
+        run: |
+          cargo test --target x86_64-pc-windows-gnu --no-fail-fast -p skyctl-server --bin skyctl-server -- platform:: storage:: memory:: threadprio:: servertz:: stack_backlog lane_calibration

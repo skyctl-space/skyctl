@@ -73,6 +73,14 @@ pub fn parse_pss(text: &str) -> Option<u64> {
 /// Reads the memory of this machine, the recorder and (when its pid is known) the stacker. The PSS read walks every page of the process, so
 /// callers sample every few seconds, not per frame.
 pub fn sample(stacker_pid: Option<u32>) -> MemoryStatus {
+    #[cfg(windows)]
+    return crate::platform::memory::sample(stacker_pid);
+    #[cfg(not(windows))]
+    sample_proc(stacker_pid)
+}
+
+#[cfg(not(windows))]
+fn sample_proc(stacker_pid: Option<u32>) -> MemoryStatus {
     let read = |p: &str| std::fs::read_to_string(p).ok();
     let (total_mb, available_mb, shmem_mb) = read("/proc/meminfo").map(|t| parse_meminfo(&t)).unwrap_or_default();
     let (app_rss_mb, _) = read("/proc/self/status").map(|t| parse_status(&t)).unwrap_or_default();

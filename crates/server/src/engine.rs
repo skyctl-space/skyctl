@@ -41,6 +41,7 @@ use state::*;
 use camera_port::CameraPort;
 use inbox::Input;
 mod cooler_restore;
+pub(crate) use cooler_restore::boot_id;
 pub use cooler_restore::record_service_stop;
 mod after_restart;
 mod afterburst;
@@ -1264,7 +1265,10 @@ impl Engine {
 
 }
 
-/// Free memory in MB (Linux), for sizing the capture buffer.
+/// Free memory in MB (Linux, Windows), for sizing the capture buffer.
+#[cfg(windows)]
+fn mem_available_mb() -> Option<u64> { crate::platform::memory::available_mb() }
+#[cfg(not(windows))]
 fn mem_available_mb() -> Option<u64> {
     let t = std::fs::read_to_string("/proc/meminfo").ok()?;
     let kb: u64 = t.lines().find(|l| l.starts_with("MemAvailable:"))?.split_whitespace().nth(1)?.parse().ok()?;

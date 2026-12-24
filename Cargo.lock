@@ -2245,6 +2245,7 @@ name = "skyctl-ring"
 version = "0.33.0"
 dependencies = [
  "libc",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2273,6 +2274,7 @@ dependencies = [
  "hyper",
  "hyper-rustls",
  "hyper-util",
+ "iana-time-zone",
  "instant-acme",
  "jpeg-encoder",
  "libc",
@@ -2305,6 +2307,7 @@ dependencies = [
  "tokio-tungstenite",
  "tower 0.4.13",
  "tower-http",
+ "windows-sys 0.61.2",
  "x509-parser",
  "zbus",
 ]

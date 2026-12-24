@@ -711,7 +711,7 @@ pub fn boot_now() -> Boot {
     Boot {
         now_unix: chrono::Utc::now().timestamp() as f64,
         ntp_synced,
-        boot_id: std::fs::read_to_string("/proc/sys/kernel/random/boot_id").map(|s| s.trim().to_string()).unwrap_or_default(),
+        boot_id: crate::engine::boot_id(),
     }
 }
 

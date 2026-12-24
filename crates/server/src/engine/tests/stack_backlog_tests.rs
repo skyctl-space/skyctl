@@ -1,6 +1,5 @@
 use super::super::*;
 use skyctl_ring::ipc::Receiver;
-use std::os::unix::net::UnixStream;
 
 /// A stacker that never answers holds nothing up: the bursts keep their spacing, every burst's video reaches the disk before the
 /// camera could overwrite it, and the backlog counts all of them.
@@ -15,7 +14,7 @@ async fn bursts_do_not_wait_for_a_stacker_that_never_answers_and_no_raw_frame_is
     let h = spawn(storage, Arc::new(std::sync::atomic::AtomicBool::new(false)), Arc::new(preview::Demand::default())).0;
     let t0 = Instant::now();
     let sock = loop {
-        match UnixStream::connect(dir.join("stack.sock")) {
+        match skyctl_ring::ipc::connect(&dir.join("stack.sock")) {
             Ok(s) => break s,
             Err(e) => assert!(t0.elapsed().as_secs_f64() < 10.0 * test_slack(), "no stacker socket: {e}"),
         }

@@ -58,11 +58,8 @@ fn read_mounts() -> Vec<Mount> {
     std::fs::read_to_string("/proc/mounts").map(|t| parse_mounts(&t)).unwrap_or_default()
 }
 
-/// Windows: the drive reader is not written yet (stage 1), so no drive is listed.
 #[cfg(windows)]
-fn read_mounts() -> Vec<Mount> {
-    Vec::new()
-}
+fn read_mounts() -> Vec<Mount> { crate::platform::storage::read_mounts() }
 
 /// Development fallback (macOS): treat entries of /Volumes as mounts.
 #[cfg(not(any(target_os = "linux", windows)))]
@@ -100,10 +97,8 @@ pub fn max_file_bytes(fstype: &str) -> Option<u64> {
     matches!(fstype, "vfat" | "msdos" | "fat" | "fat32").then_some(FAT_MAX_FILE)
 }
 
-#[cfg(not(unix))]
-fn space(_path: &Path) -> Option<(u64, u64)> {
-    None
-}
+#[cfg(windows)]
+fn space(path: &Path) -> Option<(u64, u64)> { crate::platform::storage::space(path) }
 
 #[cfg(unix)]
 fn space(path: &Path) -> Option<(u64, u64)> {
@@ -189,7 +184,9 @@ fn uuid_of(device: &str) -> Option<String> {
     std::fs::read_dir("/dev/disk/by-uuid").ok()?.flatten().find(|e| std::fs::canonicalize(e.path()).ok().as_deref() == Some(dev.as_path())).map(|e| e.file_name().to_string_lossy().to_string())
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(windows)]
+fn uuid_of(device: &str) -> Option<String> { crate::platform::storage::uuid_of(device) }
+#[cfg(not(any(target_os = "linux", windows)))]
 fn uuid_of(_device: &str) -> Option<String> { None }
 
 /// Where the drive with `uuid` is mounted now, and the stored folder on it: (directory, mount point).
@@ -228,6 +225,10 @@ pub fn sync_filesystem(dir: &Path) {
 
 /// The mount point a path on a removable drive was under: `/media/<user>/<LABEL>`, `/run/media/<user>/<LABEL>`, `/media/<LABEL>`, `/mnt/<name>`.
 fn removable_root(path: &Path) -> Option<PathBuf> {
+    #[cfg(windows)]
+    if let Some(root) = crate::platform::storage::drive_root(path) {
+        return Some(root);
+    }
     let parts: Vec<_> = path.components().collect();
     let n = match parts.get(1).and_then(|c| c.as_os_str().to_str())? {
         "media" => if parts.len() >= 4 { 4 } else { 3 }, // /media/<user>/<LABEL> (a bare /media/<LABEL> has no user part)
@@ -434,6 +435,14 @@ impl Storage {
         if !i.available && uuid.is_some_and(|u| restore_capture_folder(&dir, &u, &mounts, &uuid_of)) {
             i = describe(&dir, required_mount.as_deref(), &mounts);
         }
+        // Windows gives a letter to whichever drive comes first: the saved folder is the saved drive's only
+        #[cfg(windows)]
+        if let Some(u) = self.state.lock().unwrap().uuid.clone() {
+            if containing_mount(&dir, &mounts).is_some_and(|m| uuid_of(&m.device).as_deref() != Some(u.as_str())) {
+                i.available = false;
+                i.problem = Some(format!("another drive has the letter of the one chosen for {}: plug that one in, or choose this one in Settings > Storage", dir.display()));
+            }
+        }
         self.mark_internal(&mut i, &dir, &mounts);
         (i.folder_used, i.folder_used_age_s) = self.folder_used(&dir).unzip();
         i
@@ -609,6 +618,9 @@ impl Storage {
     /// Safely removes a drive: flushes it, unmounts it and (where possible) powers the port down. `mount_point` must
     /// be one of `candidates()`. Returns a message for the user.
     pub fn eject(&self, mount_point: &Path) -> Result<String, String> {
+        if cfg!(windows) {
+            return Err("use Safely Remove Hardware in the Windows taskbar".into());
+        }
         self.forget_snapshot();
         if !is_removable_mount(mount_point) {
             return Err("that is one of the computer's own disks, not a drive to unplug".into());
@@ -676,6 +688,8 @@ impl Storage {
         std::fs::create_dir_all(path).map_err(|e| format!("cannot create {}: {e}{}", path.display(), perm_hint(&e)))?;
         writable(path).map_err(|e| format!("{} is not writable by the SkyCtl service: {e}{}", path.display(), perm_hint_str(&e)))?;
         let dir = path.canonicalize().map_err(|e| e.to_string())?;
+        #[cfg(windows)]
+        let dir = crate::platform::plain(&dir);
         let mount = containing_mount(&dir, &mounts).cloned();
         let required_mount = mount.as_ref().map(|m| m.point.clone());
         let (uuid, rel) = match mount.as_ref().filter(|m| m.device.starts_with('/')) {
@@ -742,6 +756,9 @@ fn perm_hint(e: &std::io::Error) -> &'static str {
 fn perm_hint_str(e: &str) -> &'static str {
     if e.to_lowercase().contains("permission denied") { PERM_HINT } else { "" }
 }
+#[cfg(windows)]
+const PERM_HINT: &str = " (access denied: choose a folder your Windows account may write to)";
+#[cfg(not(windows))]
 const PERM_HINT: &str = " (permission denied: auto-mounted drives belong to your login user; run `sudo skyctl-user <your-login>` to run the service as that user)";
 
 /// The USB link speed of the drive behind `/dev/sdX1` in Mbit/s (Linux only).
@@ -809,6 +826,10 @@ fn drive_trouble(m: &Mount) -> Option<String> {
     if gone {
         return Some(format!("{} was unplugged without being ejected: its mount is left over and cannot be written. Plug the drive in again; if it comes back under a new name the app finds it by its label, otherwise choose it in Settings > Storage. Eject before unplugging next time.", m.point.display()));
     }
+    #[cfg(windows)]
+    if m.read_only {
+        return Some(format!("{} is read-only: check the drive's write-protect switch, or let Windows check it (Properties > Tools > Check).", m.point.display()));
+    }
     if m.read_only && !matches!(m.fstype.as_str(), "iso9660" | "squashfs" | "erofs") {
         return Some(format!("{} is mounted read-only: the filesystem has errors, usually after the drive was pulled without ejecting. Nothing can be recorded to it until it is checked: unmount it and run `sudo fsck.vfat -a {}` (or `fsck -fy`) on the Pi, then plug it in again.", m.point.display(), if m.device.is_empty() { "<device>" } else { &m.device }));
     }
@@ -850,6 +871,8 @@ fn dir_bytes_until(dir: &Path, max_files: usize, stop: &dyn Fn() -> bool) -> Opt
 /// The calling thread gets the lowest scheduling priority (and, where the kernel has it, idle I/O priority) so that counting files never
 /// competes with the camera's writes.
 pub(crate) fn lower_thread_priority() {
+    #[cfg(windows)]
+    crate::platform::priority::background_thread();
     #[cfg(target_os = "linux")]
     unsafe {
         let tid = libc::syscall(libc::SYS_gettid) as libc::id_t;
@@ -861,11 +884,20 @@ pub(crate) fn lower_thread_priority() {
 
 /// Where a drive somebody plugged in is mounted.
 fn is_removable_mount(point: &Path) -> bool {
+    #[cfg(windows)]
+    if crate::platform::storage::is_removable(point) {
+        return true;
+    }
     ["/media", "/mnt", "/run/media", "/Volumes"].iter().any(|p| point.starts_with(p))
 }
 
 /// A mounted partition of the computer's own disks that is neither the root, nor boot, nor a plugged-in drive: for example `/home` or `/data`.
 fn is_other_internal_disk(m: &Mount) -> bool {
+    // on Windows the list holds drive letters other than the system's: what is not removable is another disk of the computer
+    #[cfg(windows)]
+    if crate::platform::storage::drive_root(&m.point).is_some() {
+        return !is_removable_mount(&m.point);
+    }
     let p = m.point.as_path();
     m.device.starts_with("/dev/")
         && !m.device.starts_with("/dev/loop")

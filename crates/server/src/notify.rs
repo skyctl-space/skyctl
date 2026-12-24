@@ -115,7 +115,7 @@ impl Sender for Curl {
         use std::io::Write;
         use std::process::{Command, Stdio};
         let mut child = Command::new("curl")
-            .args(["-sS", "-f", "-o", "/dev/null", "--connect-timeout", "5", "--max-time", "10", "--proto", "=http,https", "-K", "-"])
+            .args(["-sS", "-f", "-o", if cfg!(windows) { "NUL" } else { "/dev/null" }, "--connect-timeout", "5", "--max-time", "10", "--proto", "=http,https", "-K", "-"])
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(Stdio::null())

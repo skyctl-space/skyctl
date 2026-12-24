@@ -18,7 +18,6 @@ pub mod ser;
 #[cfg(windows)]
 mod winfile;
 pub mod seeing;
-#[cfg_attr(windows, path = "serve_windows.rs")]
 pub mod serve;
 pub mod session;
 pub mod simd;

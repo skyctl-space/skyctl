@@ -1,6 +1,5 @@
 use super::super::*;
 use skyctl_ring::ipc::{self, Receiver};
-use std::os::unix::net::UnixStream;
 
 /// A lane recording with a dark for the disc's exposure only, stacked many times over: no notice is pushed for any stack, and the
 /// status says once per lane what its stacks get (docs/project/darks-per-lane, S1).
@@ -14,7 +13,7 @@ async fn many_stacks_without_a_dark_are_one_verdict_per_lane_and_no_notices() {
     let h = spawn(storage, Arc::new(std::sync::atomic::AtomicBool::new(false)), Arc::new(preview::Demand::default())).0;
     let t0 = Instant::now();
     let sock = loop {
-        match UnixStream::connect(dir.join("stack.sock")) {
+        match skyctl_ring::ipc::connect(&dir.join("stack.sock")) {
             Ok(s) => break s,
             Err(e) => assert!(t0.elapsed().as_secs_f64() < 10.0 * test_slack(), "no stacker socket: {e}"),
         }
