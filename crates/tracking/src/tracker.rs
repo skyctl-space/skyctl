@@ -349,7 +349,7 @@ fn locate_sun_inner(frame: &Frame, expected_radius: Option<f64>, occulted_below:
 /// a quarter of the way from the sky to that block, and the centroid is weighted by brightness above the sky. `near` (last position and radius)
 /// restricts the search to its neighbourhood. `None` when nothing stands out clearly (under 8 sigma and half a percent of full scale
 /// above the sky), when the blob is under 7 px in area (a star, a hot pixel), or too large for a planet: over a third of the frame or
-/// 300,000 px, or reaching more than 400 px from its brightest block (that is the Sun or the Moon: use the disc detector). Jupiter and
+/// 200,000 px (a radius of about 250), or reaching more than 400 px from its brightest block (that is the Sun or the Moon: use the disc detector). Jupiter and
 /// Saturn's rings at a long focal length are a few hundred pixels across. The radius is that of a disc of the blob's area at that level.
 pub fn locate_planet(frame: &Frame, near: Option<(Vec2, f64)>) -> Option<SunLocation> {
     let (w, h) = (frame.width as usize, frame.height as usize);
@@ -392,7 +392,7 @@ pub fn locate_planet(frame: &Frame, near: Option<(Vec2, f64)>) -> Option<SunLoca
     for yy in by..by + 4 { for xx in bx..bx + 4 { let v = fv(xx, yy); if v > sv { sv = v; sx = xx; sy = yy; } } }
     // a quarter of the way up (not half): dark bands and a soft edge then move the centroid less; never below 4 sigma of noise
     let thr = bg + (0.25 * (bm - bg)).max(4.0 * sigma);
-    let limit = ((w * h) / 3).min(300_000);
+    let limit = ((w * h) / 3).min(200_000);
     let side = 2 * PLANET_REACH + 1; // the blob must fit in a window of this size around the seed
     let (ox, oy) = (sx as i64 - PLANET_REACH as i64, sy as i64 - PLANET_REACH as i64);
     let mut seen = vec![false; side * side];
@@ -1201,12 +1201,13 @@ mod tests {
     #[test]
     fn a_large_planet_at_a_long_focal_length_is_found() {
         // Jupiter on a C11 with a 2x Barlow and 3.76 um pixels is about 300 px across, and Saturn's rings reach as far
-        for r in [130.0, 155.0, 300.0] {
+        for r in [130.0, 155.0, 230.0] {
             let l = locate_planet(&planet_frame(640.4, 480.6, r, 5), None).unwrap_or_else(|| panic!("a planet of radius {r} is found"));
             assert!((l.pos.x - 640.4).abs() < 1.5 && (l.pos.y - 480.6).abs() < 1.5, "{:?}", l.pos);
             assert!(locate_planet(&planet_frame(640.4, 480.6, r, 6), Some((l.pos, l.radius))).is_some());
         }
         // the Sun or the Moon filling the frame is still not a planet
+        assert!(locate_planet(&planet_frame(640.0, 480.0, 300.0, 7), None).is_none());
         assert!(locate_planet(&planet_frame(640.0, 480.0, 450.0, 7), None).is_none());
     }
 
