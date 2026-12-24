@@ -2015,6 +2015,9 @@ fieldset.locked:disabled { opacity: .55; }
 .sky-tools { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
 .sky-tools > * { pointer-events: auto; }
 .sky-tools-right { position: absolute; right: .5rem; bottom: calc(var(--sky-cov-b, 0px) + 12px); display: grid; gap: 8px; justify-items: end; }
+/* the column is as wide as its widest child (the Frame button's reason): the empty room beside the buttons must not take the taps meant for what lies under it (the time bar's Now) */
+.sky-tools > .sky-tools-right { pointer-events: none; }
+.sky-tools-right > * { pointer-events: auto; }
 .sky-frame-why { margin: 0; max-width: 11rem; padding: 2px 8px; border: 1px dashed var(--control-line); border-radius: 8px; background: var(--surface); color: var(--muted); font-size: 12px; text-align: right; }
 .sky-tool { width: 44px; min-width: 44px; height: 44px; min-height: 44px; padding: 0; display: grid; place-items: center; background: var(--surface); }
 .sky-width { font-size: .8rem; font-weight: 650; padding: 2px 8px; background: var(--surface); border: 1px solid var(--line-soft); border-radius: 999px; }

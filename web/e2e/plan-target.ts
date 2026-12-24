@@ -14,13 +14,17 @@ export async function again<T extends { status(): number }>(f: () => Promise<T>)
 export async function clearPlans(page: Page) {
   const list = await (await page.request.get('/api/plans')).json()
   if (!(list.plans ?? []).length && !list.active) return // no write: the box keeps only 10 a second, and the test's own setup needs them
-  for (const p of list.plans ?? []) {
-    const cur = await page.request.get(`/api/plans/${p.id}`)
-    const rev = (await cur.json()).rev
-    await again(() => page.request.delete(`/api/plans/${p.id}`, { headers: { 'If-Match': `"${rev}"` } }))
+  const remove = async () => {
+    for (const p of (await (await page.request.get('/api/plans')).json()).plans ?? []) {
+      const cur = await page.request.get(`/api/plans/${p.id}`)
+      if (!cur.ok()) continue
+      const rev = (await cur.json()).rev
+      await again(() => page.request.delete(`/api/plans/${p.id}`, { headers: { 'If-Match': `"${rev}"` } }))
+    }
+    await page.request.put('/api/plans/active', { data: { id: null } })
   }
-  await page.request.put('/api/plans/active', { data: { id: null } })
-  await expect.poll(async () => ((await (await page.request.get('/api/plans')).json()).plans ?? []).length).toBe(0)
+  // a run that was just stopped holds its plan a moment longer and the delete is refused: ask again until the plan is gone
+  await expect.poll(async () => { await remove(); return ((await (await page.request.get('/api/plans')).json()).plans ?? []).length }, { timeout: 20_000, intervals: [200, 500, 1100] }).toBe(0)
 }
 
 /** An object of the person's own, named `name`, at the given place; returns its id. */
