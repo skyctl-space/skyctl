@@ -1137,7 +1137,10 @@ mod tests {
         let info = st.select(&base.join("chosen")).unwrap();
         assert!(info.available && info.free.is_some(), "{info:?}");
         let again = Storage::load(cfg, base.join("default"));
-        assert_eq!(again.dir(), base.join("chosen").canonicalize().unwrap());
+        let chosen = base.join("chosen").canonicalize().unwrap();
+        #[cfg(windows)]
+        let chosen = crate::platform::plain(&chosen);
+        assert_eq!(again.dir(), chosen);
         assert!(again.ensure_ready().is_ok());
         assert!(st.select(Path::new("relative/path")).is_err());
         std::fs::remove_dir_all(&base).ok();
@@ -1265,7 +1268,7 @@ mod tests {
         let stale = Mount { device: "/dev/does-not-exist-sdz9".into(), point: "/media/x/GONE".into(), fstype: "vfat".into(), read_only: false };
         assert!(drive_trouble(&stale).unwrap().contains("unplugged without being ejected"));
         let ro = Mount { device: "/dev/null".into(), point: "/media/x/DIRTY".into(), fstype: "vfat".into(), read_only: true };
-        assert!(drive_trouble(&ro).unwrap().contains("fsck.vfat"));
+        assert!(drive_trouble(&ro).unwrap().contains(if cfg!(windows) { "write-protect" } else { "fsck.vfat" }));
         let fine = Mount { device: "/dev/null".into(), point: "/media/x/OK".into(), fstype: "vfat".into(), read_only: false };
         assert_eq!(drive_trouble(&fine), None);
     }
