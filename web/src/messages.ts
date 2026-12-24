@@ -65,7 +65,9 @@ function laneLines(l: LaneCalibration): string[] {
     if (!p.problem) continue
     const lane = l.lane ?? ''
     const settings = listText(p.differs.map(wordText))
-    const key = `messages.lane_${kind}_${p.problem}${l.lane === null ? '_nolane' : ''}`
+    // a dark that differs only in its exposure (and temperature) is simply not there for this exposure
+    const problem = kind === 'dark' && p.problem === 'differs' && p.differs.every((d) => d === 'exposure' || d === 'temperature') ? 'missing' : p.problem
+    const key = `messages.lane_${kind}_${problem}${l.lane === null ? '_nolane' : ''}`
     out.push(tx(key, { lane, settings, exposure, gain }))
   }
   return out
