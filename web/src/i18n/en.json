@@ -2204,6 +2204,7 @@
   "filemanager.copies_the_darks_and_flats": "Copies the darks and flats this folder's catalog names into the folder, so it is complete when you copy it to another computer",
   "filemanager.counting": "counting…",
   "filemanager.cwd_is_not_on_the": "{cwd} is not on the drive any more: showing the top.",
+  "filemanager.drive_busy": "The drive is busy: trying again…",
   "filemanager.dark": "Dark",
   "filemanager.dark_dark_note": "Dark: {dark_note}",
   "filemanager.dark_fraction_of_sampled_frames": "{dark_fraction}% of sampled frames are dark",
