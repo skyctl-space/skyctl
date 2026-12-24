@@ -158,6 +158,10 @@ impl Engine {
         self.out.status.capture.frames_lost = None;
         self.event("capture_start", json!({ "kind": "sequence" }));
         self.plan.last_capture = Some(rs.clone());
+        // a new recording starts with no verdict; a resumed one keeps what its lanes got
+        if start.is_none() {
+            self.out.status.calibration.lanes.clear();
+        }
         self.capture.job = Job::Capture(Box::new(CaptureJob {
             lanes: None,
             name: name.filter(|n| !n.trim().is_empty()).or_else(|| self.default_file_name()).unwrap_or_default(),
@@ -267,6 +271,10 @@ impl Engine {
         self.out.status.capture.frames_lost = None;
         self.event("capture_start", json!({ "kind": "lanes" }));
         self.plan.last_capture = Some(rs.clone());
+        // a new recording starts with no verdict; a resumed one keeps what its lanes got
+        if start.is_none() {
+            self.out.status.calibration.lanes.clear();
+        }
         self.capture.job = Job::Capture(Box::new(CaptureJob {
             lanes: Some(Lanes { specs: lanes, dir, original, cycle_interval: cycle_interval_s.map(Duration::from_secs_f64), cycle_started: self.now(), current: 0, skip: 0 }),
             name: name.filter(|n| !n.trim().is_empty()).or_else(|| self.default_file_name()).unwrap_or_default(),

@@ -71,6 +71,8 @@ pub(super) struct CurStack {
 pub(super) struct StackJob {
     /// Why this burst is stacked without a dark and/or flat although the library has masters for the camera (None: calibrated, or nothing to use).
     pub(super) uncalibrated: Option<String>,
+    /// What this burst's stack gets from the library, for `status.calibration`.
+    pub(super) lane_cal: Option<crate::status::LaneCalibration>,
     pub(super) sink_no: u64,
     pub(super) burst_id: u64,
     pub(super) first: u64,
@@ -232,12 +234,31 @@ impl Engine {
         // the library dark and flat that fit this burst, as the catalog of a recording on disk would name them: the stacker has no catalog entry
         // for a burst it stacks from memory and, with nothing configured in stack.json, used to stack it with no dark and no flat at all
         let mut uncalibrated: Option<String> = None;
+        let mut lane_cal = None;
         let calibration = self.cal_key().map(|k| {
             let lib = self.scan_library();
             let mut why: Vec<String> = vec![];
             // the person's plan decides (auto: the best fit, skip: none, a chosen file: that one while it fits); the dark taken at the flat's own
             // exposure for the flat (exact flats only) is subtracted from the flat
             let (dark, flat, fd) = crate::catalog::choose_all(&lib, &k, &self.calibration_plans(), self.profile.as_str());
+            let pick = |c: &crate::catalog::Choice, kind: crate::calkey::Kind| crate::status::LanePick {
+                quality: c.quality,
+                differs: c.differs.clone(),
+                problem: match c.quality {
+                    "nearest" => Some("differs"),
+                    "none" if lib.iter().any(|f| f.kind == kind && f.key.camera == k.camera) => Some("missing"),
+                    "pin_not_fitting" => Some("pin_not_fitting"),
+                    "pin_missing" => Some("pin_missing"),
+                    _ => None,
+                },
+            };
+            lane_cal = Some(crate::status::LaneCalibration {
+                lane: job.lanes.as_ref().map(|l| l.specs[l.current].name.clone()),
+                exposure_us: k.exposure_us,
+                gain: k.gain,
+                dark: pick(&dark, crate::calkey::Kind::Dark),
+                flat: pick(&flat, crate::calkey::Kind::Flat),
+            });
             let mut one = |c: &crate::catalog::Choice, kind: crate::calkey::Kind, label: &str| {
                 match c.quality {
                     "nearest" => why.push(format!("the {label} differs ({})", c.differs.join(", "))),
@@ -262,7 +283,7 @@ impl Engine {
         self.capture.job_no += 1;
         let no = self.capture.job_no;
         let est_s = count as f64 * self.after.s_per_frame;
-        self.after.jobs.insert(no, StackJob { uncalibrated, sink_no: job.sink_no, burst_id: id, first, count, stem: stem.to_path_buf(), rel: rel_name.clone(), mode: cur.mode, deferred: cur.deferred, sent: self.now(), est_s });
+        self.after.jobs.insert(no, StackJob { uncalibrated, lane_cal, sink_no: job.sink_no, burst_id: id, first, count, stem: stem.to_path_buf(), rel: rel_name.clone(), mode: cur.mode, deferred: cur.deferred, sent: self.now(), est_s });
         let sent = count >= 4
             && self.capture.bridge.connected()
             && (self.capture.ring_sent == Some(job.sink_no) || job.sink.ring_fd().is_some_and(|fd| {
@@ -360,11 +381,9 @@ impl Engine {
             let output = v["output"].as_str().unwrap_or("").to_string();
             self.after.last_note = Some(format!("{output} ({} of {} frames, {secs:.1} s)", v["kept"], v["frames"]));
             self.event("stack_done", json!({ "burst": j.rel, "output": output, "seconds": secs, "frames": j.count, "mode": j.mode.id(), "calibration": j.uncalibrated.as_deref().map_or("applied".to_string(), |w| format!("not applied: {w}")) }));
-            if let Some(w) = &j.uncalibrated {
-                if self.cal.uncalibrated_warned.get(w).map_or(true, |t| t.elapsed() >= Duration::from_secs(600)) {
-                    self.cal.uncalibrated_warned.insert(w.clone(), self.now());
-                    self.notice_key("warning", "notice.stacks_are_being_made_without_a", &[("w", w.to_string())]);
-                }
+            // no notice per stack: the page makes one message out of what each lane's last stack got
+            if let Some(l) = j.lane_cal.clone() {
+                note_lane(&mut self.out.status.calibration.lanes, l);
             }
             let side = j.stem.with_extension("json");
             if let Some(mut sc) = std::fs::read_to_string(&side).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()) {
@@ -376,5 +395,13 @@ impl Engine {
             let what = if j.deferred { "Its video is being written instead." } else { "Its video is safe." };
             self.notice_key("warning", "notice.the_stack_of_was_not_made_2", &[("rel", j.rel.to_string()), ("err", err.to_string()), ("what", what.to_string())]);
         }
+    }
+}
+
+/// Keeps the latest entry of each lane, in the order the lanes were first stacked.
+pub(super) fn note_lane(lanes: &mut Vec<crate::status::LaneCalibration>, new: crate::status::LaneCalibration) {
+    match lanes.iter_mut().find(|l| l.lane == new.lane) {
+        Some(l) => *l = new,
+        None => lanes.push(new),
     }
 }

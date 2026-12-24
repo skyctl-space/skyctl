@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Darks per lane: mockup (2026-12-24)</title>
+<style>
+/* Tokens copied from web/src/styles.css :root (night theme). Mockup only. */
+:root {
+  color-scheme: dark;
+  --bg: #0E0C0B; --surface: #181513; --raised: #242020; --line: #473f3b; --line-soft: #2b2624;
+  --fg: #ffffff; --muted: #cdc5c0; --faint: #a39a95; --control-line: #6b7380; --disabled-fg: #9a918b;
+  --accent: #F2652A; --accent-ink: #0E0C0B;
+  --ok: #62e38f; --bad: #ff7466; --warn: #ffd04d; --info: #5fd8ee;
+  --radius: 8px; --scrim: rgba(0,0,0,.62);
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: #050404; color: var(--fg); font: 16px/1.45 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; padding: 24px; }
+h1.doc { font-size: 18px; margin: 0 0 4px; }
+p.doc { color: var(--faint); font-size: 13px; margin: 0 0 18px; max-width: 70rem; }
+.row { display: flex; gap: 28px; flex-wrap: wrap; align-items: flex-start; margin-bottom: 36px; }
+.cap { font-size: 13px; color: var(--muted); margin: 6px 0 0; max-width: 390px; }
+.frame { position: relative; background: var(--bg); border: 1px solid var(--line-soft); overflow: hidden; }
+.phone { width: 390px; height: 844px; border-radius: 28px; }
+.desk { width: 1180px; height: 820px; border-radius: 10px; }
+
+/* the app behind the sheet (simplified) */
+.app-top { height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-bottom: 1px solid var(--line-soft); font-weight: 800; letter-spacing: -.03em; }
+.app-top span { color: var(--accent); }
+.app-pic { height: 300px; background: radial-gradient(circle at 50% 50%, #6b1d0e 0, #3a0c05 34%, #0b0605 36%, #0b0605 100%); }
+.sbar { position: absolute; left: 0; right: 0; bottom: 0; height: 40px; background: var(--surface); border-top: 1px solid var(--line); display: flex; align-items: center; gap: 8px; padding: 0 12px; font-size: 13px; }
+.sbar .tri { color: var(--warn); }
+.sbar .txt { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sbar button { min-height: 30px; font-size: 12px; padding: 0 10px; }
+.scrim { position: absolute; inset: 0; background: var(--scrim); }
+
+/* sheet / modal */
+.sheet { position: absolute; left: 0; right: 0; top: 34px; bottom: 0; background: var(--surface); border-radius: 14px 14px 0 0; box-shadow: 0 -12px 30px rgba(0,0,0,.55); display: flex; flex-direction: column; }
+.modal { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 920px; height: 712px; background: var(--surface); border-radius: 12px; border: 1px solid var(--line-soft); box-shadow: 0 10px 28px rgba(0,0,0,.6); display: flex; flex-direction: column; }
+.m-head { display: flex; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line-soft); }
+.m-head h2 { margin: 0; font-size: 22px; flex: 1; }
+.x { width: 44px; height: 44px; border-radius: 8px; border: 1.5px solid var(--control-line); background: var(--raised); color: var(--fg); font-size: 20px; }
+.m-body { flex: 1; overflow: hidden; padding: 4px 16px 10px; }
+.m-foot { border-top: 1px solid var(--line-soft); padding: 10px 16px; display: flex; gap: 10px; }
+.m-foot button { flex: 1; }
+
+button { font: inherit; min-height: 44px; padding: 0 .9rem; border-radius: var(--radius); border: 1.5px solid var(--control-line); background: var(--raised); color: var(--fg); font-weight: 650; font-size: 15px; }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 750; }
+button.off { border-style: dashed; color: var(--disabled-fg); background: transparent; }
+button.danger { background: transparent; border-color: var(--bad); color: var(--bad); }
+.hint { color: var(--muted); font-size: 14px; margin: .3rem 0; }
+.faint { color: var(--faint); }
+.sum { font-weight: 650; margin: .4rem 0 .7rem; }
+.for { color: var(--muted); font-size: 14px; margin: .5rem 0 0; }
+
+/* step boxes, as .cb-* in styles.css */
+.cb { border: 1.5px solid var(--control-line); border-radius: 10px; background: var(--surface); padding: .55rem .75rem .7rem; margin-bottom: .6rem; }
+.cb.ready { border-color: var(--ok); }
+.cb.todo { border-style: dashed; }
+.cb.part { border-color: var(--warn); }
+.cb.taking { border-color: var(--info); }
+.cb-head { display: flex; align-items: center; gap: .5rem; }
+.cb-n { width: 1.7rem; height: 1.7rem; border-radius: 50%; border: 2px solid var(--control-line); display: grid; place-items: center; font-weight: 750; font-size: .9rem; background: var(--bg); }
+.cb-name { margin: 0; font-size: 1.05rem; flex: 1; }
+.st { display: inline-flex; align-items: center; gap: .35rem; font-size: .88rem; font-weight: 700; }
+.mk { flex: none; }
+.mk.ok { color: var(--ok); } .mk.warn { color: var(--warn); } .mk.info { color: var(--info); } .mk.todo { color: var(--muted); }
+.use { font-weight: 600; margin: .3rem 0; }
+.acts { display: flex; gap: .5rem; margin-top: .5rem; }
+.acts button { flex: 1; }
+
+/* NEW: the lane list inside the Dark step */
+.lanes { list-style: none; margin: .45rem 0 .2rem; padding: 0; border-top: 1px solid var(--line-soft); }
+.lanes li { display: grid; grid-template-columns: 18px 1fr auto; gap: .15rem .55rem; align-items: center; padding: .45rem 0; border-bottom: 1px solid var(--line-soft); min-height: 44px; }
+.lanes .nm { font-weight: 650; }
+.lanes .val { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 14px; text-align: right; white-space: nowrap; }
+.lanes .why { grid-column: 2 / -1; font-size: 13px; color: var(--muted); }
+.lanes .why.warn { color: var(--warn); }
+.lanes li.now { background: rgba(95,216,238,.06); }
+.badge { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; border: 1px solid var(--line); color: var(--muted); border-radius: 99px; padding: 1px 8px; margin-left: .35rem; vertical-align: 1px; }
+.badge.run { border-color: var(--accent); color: var(--accent); }
+.detail { border: 1.5px solid var(--control-line); border-radius: 10px; background: var(--bg); padding: .6rem .75rem .7rem; margin: .1rem 0 .6rem; }
+.detail ol { margin: .2rem 0 .4rem; padding-left: 1.3rem; }
+.detail li { margin: .2rem 0; }
+.seg { display: flex; border: 1.5px solid var(--control-line); border-radius: 8px; overflow: hidden; margin: .35rem 0; }
+.seg span { flex: 1; text-align: center; padding: .55rem 0; font-weight: 700; border-right: 1px solid var(--control-line); }
+.seg span:last-child { border-right: 0; }
+.seg span.on { background: var(--accent); color: var(--accent-ink); }
+.lbl { font-weight: 650; color: var(--muted); font-size: 14px; margin: .5rem 0 .1rem; }
+progress { width: 100%; height: .8rem; accent-color: var(--info); }
+.flatline { font-size: 14px; color: var(--muted); margin: .25rem 0; }
+
+/* desktop: three columns, the detail spans them */
+.grid3 { display: grid; grid-template-columns: 1fr 1fr 1.35fr; gap: .75rem 1.25rem; align-items: start; }
+.grid3 .cb { margin: 0; height: 100%; }
+.grid3 .span { grid-column: 1 / -1; }
+
+/* Record tab card (phone, recording) */
+.rec { position: absolute; left: 0; right: 0; top: 344px; bottom: 40px; padding: 12px 14px; overflow: hidden; }
+.card { background: var(--surface); border: 1px solid var(--line-soft); border-radius: 9px; padding: 10px 12px; margin-bottom: 8px; }
+.card h3 { margin: 0 0 .3rem; font-size: 13.5px; }
+.tabs { position: absolute; left: 0; right: 0; bottom: 40px; height: 52px; display: flex; background: var(--surface); border-top: 1px solid var(--line); }
+.tabs span { flex: 1; display: grid; place-items: center; font-size: 13px; color: var(--muted); }
+.tabs span.on { color: var(--fg); font-weight: 700; box-shadow: inset 0 3px 0 var(--accent); }
+.vitals { position: absolute; left: 0; right: 0; top: 286px; height: 58px; display: flex; background: rgba(8,6,6,.82); }
+.vitals div { flex: 1; text-align: center; font-size: 11px; color: var(--muted); padding-top: 8px; }
+.vitals b { display: block; font-size: 16px; color: var(--fg); }
+.bar-open { position: absolute; left: 0; right: 0; bottom: 40px; background: var(--surface); border-top: 1px solid var(--line); padding: 10px 14px 12px; box-shadow: 0 -10px 28px rgba(0,0,0,.6); }
+.bar-open p { margin: .25rem 0; font-size: 14px; }
+</style>
+</head>
+<body>
+<h1 class="doc">Darks per lane: the Dark step knows the recording's exposures (mockup, not built)</h1>
+<p class="doc">Proposal: docs/project/darks-per-lane/README.md. Night theme, tokens from web/src/styles.css. Every sentence on screen would be one i18n key with named parameters; the numbers are made up (no real camera, no site).</p>
+
+<!-- ================= A: phone, idle, the step before a prominence recording ================= -->
+<div class="row">
+<div>
+<div class="frame phone" id="shot-phone-idle">
+  <div class="app-top"><svg width="20" height="20" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="#F2652A"/></svg>Sky<span>Ctl</span></div>
+  <div class="scrim"></div>
+  <div class="sheet">
+    <div class="m-head"><h2>Darks and flats</h2><button class="x" aria-label="Close">✕</button></div>
+    <div class="m-body">
+      <p class="sum">The next recording gets a flat, and a dark for 1 of its 2 exposures.</p>
+      <div class="cb ready">
+        <div class="cb-head"><span class="cb-n">1</span><h3 class="cb-name">Flat</h3><span class="st"><svg class="mk ok" width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="currentColor"/><path d="M4.6 8.2l2.4 2.4 4.4-5" fill="none" stroke="#0e0c0b" stroke-width="1.9" stroke-linecap="round"/></svg>Ready</span></div>
+        <p class="flatline">One flat serves every lane: same gain, filter and optical setup.</p>
+      </div>
+      <div class="cb part">
+        <div class="cb-head"><span class="cb-n">3</span><h3 class="cb-name">Dark</h3><span class="st"><svg class="mk warn" width="16" height="16" viewBox="0 0 16 16"><path d="M8 1.5L15 14H1z" fill="currentColor"/><path d="M8 6v4M8 11.6v.4" stroke="#0e0c0b" stroke-width="1.8" stroke-linecap="round"/></svg>1 of 2</span></div>
+        <p class="hint">For your prominence recording (Record tab): cap on, one dark per exposure, gain 100.</p>
+        <ul class="lanes" aria-label="Exposures of the recording">
+          <li><svg class="mk ok" width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="currentColor"/><path d="M4.6 8.2l2.4 2.4 4.4-5" fill="none" stroke="#0e0c0b" stroke-width="1.9" stroke-linecap="round"/></svg><span class="nm">Disc</span><span class="val">1.23 ms</span>
+            <span class="why">Ready: taken today at 31 °C, the sensor is at 33 °C.</span></li>
+          <li><svg class="mk todo" width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="3 2.4"/></svg><span class="nm">Prominence</span><span class="val">9.84 ms</span>
+            <span class="why warn">No dark at this exposure: its stacks would be made without one.</span></li>
+        </ul>
+        <div class="acts"><button class="primary">Take the missing dark</button><button>Choose</button><button>Skip</button></div>
+      </div>
+      <div class="detail">
+        <ol><li>Put the cap on the telescope.</li><li>Start: the app sets each exposure in turn and puts yours back at the end.</li></ol>
+        <div class="lbl">Frames per exposure</div>
+        <div class="seg"><span class="on">Follows exposure</span><span>100</span><span>300</span></div>
+        <p class="hint">Prominence 9.84 ms: 300 frames, about 4 s.</p>
+        <label class="hint" style="display:flex;gap:.5rem;align-items:center;min-height:44px"><input type="checkbox" style="width:20px;height:20px"> Take the disc's again (2 exposures, about 7 s)</label>
+        <div class="acts"><button>Cancel</button><button class="primary">Start 1 dark</button></div>
+      </div>
+    </div>
+  </div>
+</div>
+<p class="cap"><b>A. Phone, before recording.</b> The Dark step lists the exposures the Record tab's recipe will use (disc, and disc × 8 for the prominence lane). One button takes only what is missing; the cap goes on once. Flat and flat dark (step 2, scrolled away) are unchanged.</p>
+</div>
+
+<!-- ================= B: phone, the series running ================= -->
+<div>
+<div class="frame phone" id="shot-phone-running">
+  <div class="app-top"><svg width="20" height="20" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="#F2652A"/></svg>Sky<span>Ctl</span></div>
+  <div class="scrim"></div>
+  <div class="sheet">
+    <div class="m-head"><h2>Darks and flats</h2><button class="x" aria-label="Close">✕</button></div>
+    <div class="m-body">
+      <p class="sum">Taking darks: keep the cap on.</p>
+      <div class="cb taking">
+        <div class="cb-head"><span class="cb-n">3</span><h3 class="cb-name">Dark</h3><span class="st"><svg class="mk info" width="16" height="16" viewBox="0 0 16 16"><path d="M8 2a6 6 0 1 1-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Taking 2 of 3</span></div>
+        <ul class="lanes">
+          <li><svg class="mk ok" width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="currentColor"/><path d="M4.6 8.2l2.4 2.4 4.4-5" fill="none" stroke="#0e0c0b" stroke-width="1.9" stroke-linecap="round"/></svg><span class="nm">short</span><span class="val">0.2 ms</span><span class="why">Saved and read back: 300 frames.</span></li>
+          <li class="now"><svg class="mk info" width="16" height="16" viewBox="0 0 16 16"><path d="M8 2a6 6 0 1 1-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="nm">mid</span><span class="val">1 ms</span><span class="why">186 of 300 frames, about 2 s left.</span></li>
+          <li><svg class="mk todo" width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="3 2.4"/></svg><span class="nm">long</span><span class="val">10 ms · gain 200</span><span class="why">Next.</span></li>
+        </ul>
+        <progress max="900" value="486" aria-label="486 of 900 frames"></progress>
+        <p class="hint">486 of 900 frames, about 9 s left. Exposure and gain are set by the app until it ends.</p>
+        <p class="hint">Stop keeps the darks already saved.</p>
+        <div class="acts"><button class="danger">Stop</button></div>
+      </div>
+      <p class="hint faint">A master is saved and read back before its frames are deleted, one exposure at a time.</p>
+    </div>
+  </div>
+</div>
+<p class="cap"><b>B. Phone, the series running (HDR, three lanes).</b> One run, one progress bar, the row in progress tinted. Stop ends the run and keeps finished masters (ADR 0033 per master).</p>
+</div>
+
+<!-- ================= D: phone, during a recording: ONE message ================= -->
+<div>
+<div class="frame phone" id="shot-phone-recording">
+  <div class="app-top"><svg width="20" height="20" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="#F2652A"/></svg>Sky<span>Ctl</span><span class="badge run" style="margin-left:auto">Recording</span></div>
+  <div class="app-pic"></div>
+  <div class="vitals"><div>Guide<b>0.6″</b></div><div>Buffer<b>12%</b></div><div>Drops<b>0</b></div><div>Free<b>412 GB</b></div><div>Flip<b>2 h</b></div></div>
+  <div class="rec">
+    <div class="card"><h3>Prominence recording · cycle 14</h3>
+      <p class="hint" style="margin:0">Lane prominence, burst 2 of 2.</p></div>
+    <div class="card"><h3>Stacks</h3>
+      <ul class="lanes" style="border:0;margin:0">
+        <li><svg class="mk ok" width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="currentColor"/><path d="M4.6 8.2l2.4 2.4 4.4-5" fill="none" stroke="#0e0c0b" stroke-width="1.9" stroke-linecap="round"/></svg><span class="nm">Disc</span><span class="val">dark + flat</span></li>
+        <li><svg class="mk warn" width="16" height="16" viewBox="0 0 16 16"><path d="M8 1.5L15 14H1z" fill="currentColor"/><path d="M8 6v4M8 11.6v.4" stroke="#0e0c0b" stroke-width="1.8" stroke-linecap="round"/></svg><span class="nm">Prominence</span><span class="val">flat, no dark</span></li>
+      </ul></div>
+  </div>
+  <div class="bar-open">
+    <p><svg class="mk warn" width="14" height="14" viewBox="0 0 16 16"><path d="M8 1.5L15 14H1z" fill="currentColor"/></svg> <b>The prominence lane stacks without a dark.</b></p>
+    <p class="hint">No dark at 9.84 ms, gain 100. The recording and its raw files are fine. After it, take the missing dark (cap on, about 4 s) and make those stacks again from the Files tab.</p>
+    <div class="acts"><button>Dismiss</button><button>Darks and flats</button></div>
+  </div>
+  <div class="sbar"><svg class="tri" width="14" height="14" viewBox="0 0 16 16"><path d="M8 1.5L15 14H1z" fill="currentColor"/></svg><span class="txt">Prominence lane: no dark</span><span class="faint" style="font-size:12px">v0.34</span></div>
+</div>
+<p class="cap"><b>D. Phone, recording.</b> One status-bar message, derived from the status (id <code>calibration.lane_uncovered</code>, sig = the uncovered lanes): said once, dismissible, back only if the set of lanes changes. No pushed notice per stack. The Record tab's Stacks card says per lane what its stacks get.</p>
+</div>
+</div>
+
+<!-- ================= C: desktop, the sheet with three steps ================= -->
+<div class="row">
+<div>
+<div class="frame desk" id="shot-desktop">
+  <div class="app-top"><svg width="20" height="20" viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="#F2652A"/></svg>Sky<span>Ctl</span></div>
+  <div class="app-pic" style="height:560px"></div>
+  <div class="sbar"><span class="txt faint">Ready to record</span><span class="faint" style="font-size:12px">v0.34</span></div>
+  <div class="scrim"></div>
+  <div class="modal">
+    <div class="m-head"><h2>Darks and flats</h2><button class="x" aria-label="Close">✕</button></div>
+    <div class="m-body">
+      <p class="for">For ZWO ASI174MM · 1280 × 1024 · bin 1 · 16 bit · the HDR recording on the Record tab (3 lanes)</p>
+      <p class="sum">The next recording gets a flat, and a dark for 1 of its 3 exposures.</p>
+      <div class="grid3">
+        <div class="cb ready">
+          <div class="cb-head"><span class="cb-n">1</span><h3 class="cb-name">Flat</h3><span class="st"><svg class="mk ok" width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="currentColor"/><path d="M4.6 8.2l2.4 2.4 4.4-5" fill="none" stroke="#0e0c0b" stroke-width="1.9" stroke-linecap="round"/></svg>Ready</span></div>
+          <p class="use">Will use: flat_1412 (today, 64 frames)</p>
+          <p class="flatline">Lanes short and mid: this flat. Lane long (gain 200): see decision 3, today no flat.</p>
+          <div class="acts"><button>Take new</button><button>Choose</button><button>Skip</button></div>
+        </div>
+        <div class="cb ready">
+          <div class="cb-head"><span class="cb-n">2</span><h3 class="cb-name">Flat dark</h3><span class="st"><svg class="mk ok" width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="currentColor"/><path d="M4.6 8.2l2.4 2.4 4.4-5" fill="none" stroke="#0e0c0b" stroke-width="1.9" stroke-linecap="round"/></svg>Ready</span></div>
+          <p class="use">Will use: flatdark_1415 (today)</p>
+          <p class="flatline">At the flat's own exposure, 3.1 ms: the same for every lane.</p>
+          <div class="acts"><button>Take new</button><button>Choose</button><button>Skip</button></div>
+        </div>
+        <div class="cb part">
+          <div class="cb-head"><span class="cb-n">3</span><h3 class="cb-name">Dark</h3><span class="st"><svg class="mk warn" width="16" height="16" viewBox="0 0 16 16"><path d="M8 1.5L15 14H1z" fill="currentColor"/><path d="M8 6v4M8 11.6v.4" stroke="#0e0c0b" stroke-width="1.8" stroke-linecap="round"/></svg>1 of 3</span></div>
+          <ul class="lanes">
+            <li><svg class="mk ok" width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="currentColor"/><path d="M4.6 8.2l2.4 2.4 4.4-5" fill="none" stroke="#0e0c0b" stroke-width="1.9" stroke-linecap="round"/></svg><span class="nm">short</span><span class="val">0.2 ms · gain 100</span><span class="why">Ready: dark_1420, 300 frames, 29 °C.</span></li>
+            <li><svg class="mk todo" width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="3 2.4"/></svg><span class="nm">mid</span><span class="val">1 ms · gain 100</span><span class="why warn">No dark at this exposure.</span></li>
+            <li><svg class="mk warn" width="16" height="16" viewBox="0 0 16 16"><path d="M8 1.5L15 14H1z" fill="currentColor"/><path d="M8 6v4M8 11.6v.4" stroke="#0e0c0b" stroke-width="1.8" stroke-linecap="round"/></svg><span class="nm">long</span><span class="val">10 ms · gain 200</span><span class="why warn">No longer fits: dark_1102 was at gain 150.</span></li>
+          </ul>
+          <div class="acts"><button class="primary">Take the 2 missing darks</button><button>Choose</button><button>Skip</button></div>
+        </div>
+        <div class="detail span">
+          <div style="display:grid;grid-template-columns:1.1fr 1fr 1fr;gap:1.25rem;align-items:start">
+            <div><ol><li>Put the cap on the telescope.</li><li>Start: the app sets each exposure and gain in turn and puts yours back at the end. Tracking keeps running; guiding pauses.</li></ol></div>
+            <div><div class="lbl">Frames per exposure</div><div class="seg"><span class="on">Follows exposure</span><span>100</span><span>300</span></div>
+              <p class="hint">Under 0.1 s: 300 frames each.</p></div>
+            <div><p class="hint">mid 1 ms: 300 frames · long 10 ms: 300 frames.</p><p class="hint"><b>2 darks, 600 frames, about 8 s.</b></p>
+              <div class="acts"><button>Cancel</button><button class="primary">Start 2 darks</button></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="m-foot"><button>Library (all masters)</button><button class="primary" style="flex:1">Done</button></div>
+  </div>
+</div>
+<p class="cap" style="max-width:1180px"><b>C. Desktop (1180 × 820), HDR recipe with three lanes, one at its own gain.</b> The three steps stay side by side; the Dark step grows a lane list. A lane whose master no longer fits says what differs. The take panel spans the three columns, as today. Flat and flat dark say in one line that they serve every lane (the exception, a lane at another gain, waits on decision 3).</p>
+</div>
+</div>
+</body>
+</html>

@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { explainStatus, Status, StorageInfo } from './api'
+import { explainStatus, LaneCalibration, Status, StorageInfo } from './api'
 import { Saved, sizeText } from './saved'
-import { t as tx, tr } from './i18n'
+import { fmtNumber, t as tx, tr } from './i18n'
 import { listText, wordText } from './calline'
 import { noun, profileOf } from './profile'
 import { offFraming } from './flipTimeline'
@@ -54,6 +54,36 @@ export function setCalProblem(next: CalProblem | null) {
 export const useCalProblem = () => useSyncExternalStore((l) => { listeners.add(l); return () => { listeners.delete(l) } }, () => calProblem)
 
 const RANK: Record<Severity, number> = { bad: 0, warn: 1, info: 2 }
+
+/** One line about a lane whose stacks go without a dark or a flat: what is missing and why. */
+function laneLines(l: LaneCalibration): string[] {
+  const exposure = fmtNumber((l.exposure_us ?? 0) / 1000, { maximumSignificantDigits: 3 })
+  const gain = fmtNumber(l.gain ?? 0, { maximumFractionDigits: 0 })
+  const out: string[] = []
+  for (const kind of ['dark', 'flat'] as const) {
+    const p = l[kind]
+    if (!p.problem) continue
+    const lane = l.lane ?? ''
+    const settings = listText(p.differs.map(wordText))
+    const key = `messages.lane_${kind}_${p.problem}${l.lane === null ? '_nolane' : ''}`
+    out.push(tx(key, { lane, settings, exposure, gain }))
+  }
+  return out
+}
+
+/** One message for all the lanes whose stacks are made without a dark or a flat: said once, back only when the set of lanes changes. */
+function uncovered(lanes: LaneCalibration[]): Message | null {
+  const bad = lanes.filter((l) => l.dark.problem || l.flat.problem)
+  if (!bad.length) return null
+  const dark = bad.some((l) => l.dark.problem), flat = bad.some((l) => l.flat.problem)
+  const what = dark && flat ? 'both' : dark ? 'dark' : 'flat'
+  const names = bad.flatMap((l) => (l.lane === null ? [] : [l.lane]))
+  const text = names.length === 0 ? tx(`messages.stacks_without_${what}`)
+    : names.length === 1 ? tx(`messages.lane_without_${what}`, { lane: names[0] })
+      : tx(`messages.lanes_without_${what}`, { lanes: listText(names) })
+  const sig = bad.map((l) => `${l.lane ?? ''}:${l.dark.problem ? 'd' : ''}${l.flat.problem ? 'f' : ''}`).sort().join('|')
+  return { id: 'calibration.lane_uncovered', sig, severity: 'warn', text, detail: [...bad.flatMap(laneLines), tx('messages.lanes_uncovered_after')].join('\n'), action: { label: tx('messages.darks_and_flats'), go: 'calibration' } }
+}
 
 /** All the messages the current state gives rise to, worst first (the order inside a severity is the order below). */
 export function messagesFor(status: Status | null, storage: StorageInfo | null, saved: Saved | null, planProblem: { slowDriveSecs: number } | null = null, cal: CalProblem | null = null): Message[] {
@@ -167,6 +197,8 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
     const setting = listText(cal.words.map(wordText))
     out.push({ id: 'calibration.no_longer_fits', sig: cal.sig, severity: 'warn', text: tx('calline.msg_no_longer_fits', { count: cal.kinds.length, kind: cal.kinds.length === 1 ? tx(cal.kinds[0] === 'flat' ? 'term.flat' : 'term.dark') : '', setting }), action: { label: tx('messages.change'), go: 'calibration' } })
   }
+  const without = uncovered(status.calibration?.lanes ?? [])
+  if (without) out.push(without)
   const a = status.after_burst
   if (a && a.mode !== 'video' && !a.stacker_connected) out.push({ id: 'stacker.off', sig: a.mode, severity: 'warn', text: tx('messages.stacker_off_bursts_saved_as'), detail: tx('messages.the_stacker_is_not_running'), action: { label: tx('messages.open'), go: 'stacking' } })
   if (cam?.usb?.slow) {

@@ -454,6 +454,21 @@
         ],
         "type": "object"
       },
+      "CalibrationUseStatus": {
+        "description": "What the stacks of this recording got from the calibration library, one entry per lane (the latest stack of each lane).",
+        "properties": {
+          "lanes": {
+            "items": {
+              "$ref": "#/components/schemas/LaneCalibration"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "lanes"
+        ],
+        "type": "object"
+      },
       "CameraGaveUpStatus": {
         "description": "The engine stopped reconnecting a camera that opened but never gave a picture (issue #329). Present until the camera is opened again by hand.",
         "properties": {
@@ -3118,6 +3133,68 @@
           "files",
           "of",
           "series"
+        ],
+        "type": "object"
+      },
+      "LaneCalibration": {
+        "properties": {
+          "dark": {
+            "$ref": "#/components/schemas/LanePick"
+          },
+          "exposure_us": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "flat": {
+            "$ref": "#/components/schemas/LanePick"
+          },
+          "gain": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "lane": {
+            "description": "The lane's name; null for a recording without lanes.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "dark",
+          "flat"
+        ],
+        "type": "object"
+      },
+      "LanePick": {
+        "properties": {
+          "differs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "match": {
+            "description": "How the library matched (`exact`, `temperature`, `nearest`, `none`, `skipped`, `pin_not_fitting`, `pin_missing`).",
+            "type": "string"
+          },
+          "problem": {
+            "description": "Why the stacks of this lane are made without it: `differs` (a master exists and does not fit), `missing` (none of this kind fits), `pin_not_fitting` or `pin_missing` (the one chosen). Null: applied, skipped by choice, or nothing was expected.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "differs",
+          "match"
         ],
         "type": "object"
       },
@@ -6515,6 +6592,14 @@
             ],
             "description": "The box's id, name and mode (ADR 0060, 0061). Set by the HTTP side from the settings (`boxinfo.rs`), never by the engine."
           },
+          "calibration": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CalibrationUseStatus"
+              }
+            ],
+            "description": "What the stacks of the running (or last) recording got, per lane."
+          },
           "camera": {
             "anyOf": [
               {
@@ -7173,6 +7258,7 @@
         "required": [
           "after_burst",
           "auto_flip",
+          "calibration",
           "camera_sdk",
           "capture",
           "clock",

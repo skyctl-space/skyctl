@@ -372,7 +372,6 @@
   "notice.pi_powers_off_countdown": "The recording is finished, the mount is home and the stacking is done: the Pi powers off in {seconds} s. Switch off \"Power off the Pi\" (Record tab) to cancel.",
   "notice.power_is_back_the_computer_will": "Power is back: the computer will not be powered off.",
   "notice.remote.funnel_on": "Tailscale Funnel is on for this box: anyone on the internet can reach it. SkyCtl never turns it on; turn it off with the command tailscale funnel 443 off",
-  "notice.stacks_are_being_made_without_a": "Stacks are being made without a dark/flat: {w}. Take a dark/flat for these settings in the Camera tab.",
   "notice.stacks_are_made_without_a_dark": "Stacks are made without a dark or flat: the library has none for this camera. Take them in the Camera tab to calibrate stacks.",
   "notice.switching_the_cooler_off_was_armed": "Switching the cooler off was armed for 24 hours and no recording finished: it is switched off again.",
   "notice.the_battery_is_nearly_empty_and": "The battery is nearly empty and the computer cannot power itself off here (no permission: reinstall the package).",
