@@ -87,6 +87,8 @@ It is its own section because it is the one setting here that belongs to **this 
 
 Type your latitude and longitude in degrees, east positive (a site west of Greenwich has a negative longitude), and save. It stays on the Pi and is used by **Go to Sun**. The section also shows whether the Pi's clock is synchronised to a time server, which Go to Sun needs.
 
+**Horizon.** Under the place, the horizon is shown as a picture: what you see from the telescope, all around from north to north. **Edit the horizon** (iPad or laptop) opens it: drag a point up to the top of a tree or a roof, tap the line to add one, name a stretch (*trees*, *roof*) so that messages can say it, or **Put it where the telescope points** (aim with the pad first; the page never moves the mount). Tonight's targets are drawn on it, dashed where the ground hides them. **List** shows the points as a table; **Import a file** reads "azimuth altitude" lines; the menu exports them or removes all. At most 72 points; one horizon per box. **Save the horizon** keeps it.
+
 *Use this device's location* works only on a secure page (browsers share a location only with HTTPS), so on the plain `http://` address the button is not offered and a line says so: type the latitude and longitude (see [Phone setup](phone-setup.md)). On the [Secure address](secure-address.md) and on the [Tailscale address](remote-access.md) the button is there.
 
 ## Sky

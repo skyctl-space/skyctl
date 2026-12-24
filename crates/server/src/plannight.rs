@@ -1180,7 +1180,7 @@ mod tests {
         assert!(d.targets[0].frames_done < plain.targets[0].frames_done);
 
         // a horizon of 30 degrees delays the start past the one with none; a wall all round blocks it
-        let h = |alt: f64| Horizon::new(vec![crate::limits::Point { az_deg: 0.0, alt_deg: alt }]).unwrap();
+        let h = |alt: f64| Horizon::new(vec![crate::limits::Point { az_deg: 0.0, alt_deg: alt, name: None }]).unwrap();
         let d = run(&base, &h(30.0));
         assert!(d.targets[0].start.unwrap() > plain_start, "{:?} {plain_start}", d.targets);
         assert!(has(&d, "plan.check.behind_horizon"), "{:?}", d.issues);

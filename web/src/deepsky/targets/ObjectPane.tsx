@@ -15,6 +15,7 @@ import { Conflict } from '../plan/PlanTargets'
 import { PlanActions } from '../plan/PlanActions'
 import { Curve } from '../plan/Curve'
 import { selectNode } from '../sequence/model'
+import { altAz, stretchName, useHorizon } from '../limits/horizon'
 import { TargetDisc } from '../TargetDisc'
 import { LiveStackFromMap } from '../capture/LiveStackFromMap'
 import { freeOf, longest, overlap, spansAbove } from './data'
@@ -47,6 +48,7 @@ export function ObjectBody({ c }: { c: PanelCtx }) {
   const check = useCheck(recording)
   const [night] = useNight(p.doc?.night ?? null, recording)
   useEffect(() => { showPlans() }, [])
+  const horizon = useHorizon().points
   if (!selected) return <p className="hint-text sky-empty" data-testid="plan-card-empty">{t('targets.pick')}</p>
   if (!card || card.s === 'loading') return <p className="hint-text sky-empty" role="status">{t('sky.loading')}</p>
   if (card.s === 'problem') return <><ProblemNote p={card.problem} id={selected} /><div className="btnrow"><button type="button" onClick={() => select(null)}>{t('sky.back_to_search')}</button></div></>
@@ -68,16 +70,29 @@ export function ObjectBody({ c }: { c: PanelCtx }) {
   const lastName = last ? doc?.form.targets.find((y) => y.id === last.id)?.object.name : null
   const others = o.names.filter((s) => s !== o.name).slice(0, 2)
   const nowS = c.status?.server_time_unix_ms ? c.status.server_time_unix_ms / 1000 : null
+  // the first stretch of tonight's dark the ground takes, of the hours above the lowest altitude
+  const horizonFact = (() => {
+    if (!horizon.length || !v || o.ra_hours == null || o.dec_deg == null || !c.status?.site) return null
+    const bare = longest(spansAbove(v.curve?.map(([at, alt]) => [at, alt] as [number, number]), limit).flatMap((s) => overlap([s], dark)))
+    const seen = longest(overlap(above, dark))
+    if (!bare) return null
+    const stretch = (at: number) => stretchName(horizon, altAz(o.ra_hours!, o.dec_deg!, c.status!.site!.latitude, c.status!.site!.longitude, at).az) ?? t('limits.horizon_word')
+    if (!seen) return t('limits.fact_all', { stretch: stretch((bare.a + bare.b) / 2) })
+    if (seen.a - bare.a >= 600) return t('limits.fact_until', { stretch: stretch(bare.a), time: clock(seen.a, tz) })
+    if (bare.b - seen.b >= 600) return t('limits.fact_from', { stretch: stretch(seen.b + 60), time: clock(seen.b, tz) })
+    return null
+  })()
   const openNight = () => { if (x) { selectTarget(x.id); selectNode(x.id) } goTo('#/sequence') }
   return (
     <div className="ob" data-testid="plan-card" data-in-plan={x ? '' : undefined}>
       <Conflict />
       <h3 className="ob-name" data-testid="object-name">{o.name} <small>{others.length ? others.join(' · ') : kindWord(o.kind)}</small></h3>
       <Thumb o={o} field={field} />
-      {v && <Curve v={v} minAlt={limit} band={info?.start && info.end ? [info.start.t, info.end.t] : null} startAt={null} nowS={nowS} tz={tz} />}
+      {v && <Curve v={v} maxAlt={x?.constraints?.max_alt_deg ?? null} minAlt={limit} band={info?.start && info.end ? [info.start.t, info.end.t] : null} startAt={null} nowS={nowS} tz={tz} />}
       {v && (
         <dl className="ob-facts" data-testid="object-facts">
           <dt>{t('targets.fact_tonight')}</dt><dd>{up ? t('targets.above', { alt: String(Math.round(limit)), a: clock(up.a, tz), b: clock(up.b, tz) }) : t('targets.never_above', { alt: String(Math.round(limit)) })}</dd>
+          {horizonFact && <><dt>{t('limits.title')}</dt><dd data-testid="object-horizon">{horizonFact}</dd></>}
           <dt>{t('targets.moon')}</dt><dd>{n ? t('targets.moon_away', { sep: String(Math.round(v.moon.separation_deg)), pct: String(Math.round(n.moon.illuminated * 100)) }) : t('targets.sep', { sep: String(Math.round(v.moon.separation_deg)) })}</dd>
           {!x && <><dt>{t('targets.fact_fits')}</dt><dd>{fit ? (lastName ? t('targets.fits_after', { target: lastName, a: clock(fit.a, tz), b: clock(fit.b, tz) }) : t('targets.fits_window', { a: clock(fit.a, tz), b: clock(fit.b, tz), time: hours(fit.b - fit.a) })) : t('targets.no_room')}</dd></>}
         </dl>

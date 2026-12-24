@@ -46,6 +46,13 @@ pub struct AutofocusTrigger {
     pub then_finer: Option<bool>,
 }
 
+impl AutofocusTrigger {
+    /// One sweep with the box's own settings, for a sweep a person asks for.
+    pub(crate) fn once() -> Self {
+        AutofocusTrigger { every_frames: 1, every_min: None, on_filter_change: false, on_temp_c: None, span: None, points: None, exposure_s: None, then_finer: None }
+    }
+}
+
 /// What to bring back after a camera drop.
 #[derive(Clone, Debug, Deserialize, Serialize, schemars::JsonSchema)]
 pub struct ReconnectRequest {

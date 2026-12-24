@@ -22,6 +22,8 @@ pub struct Control {
     pub skip_panel: bool,
     pub end: bool,
     pub pause: bool,
+    /// *Autofocus after this frame*: the id of the target it was asked for (one sweep, then forgotten).
+    pub autofocus: Option<String>,
     /// The pause ends by itself at this time (Unix seconds): *Pause until a time*.
     pub until: Option<f64>,
     /// Set while the runner holds: what a Resume would move.
@@ -79,6 +81,20 @@ pub fn cut(night: &Night) -> Option<Cut> {
     } else {
         None
     }
+}
+
+/// Is a sweep asked for the target in hand and not yet taken?
+pub fn autofocus_asked(night: &Night) -> bool {
+    let target = lock(&night.exec).as_ref().and_then(|e| e.target_id.clone());
+    let asked = lock(&night.control).autofocus.clone();
+    asked.is_some() && asked == target
+}
+
+/// The request, taken once (one for another target is dropped).
+pub fn take_autofocus(night: &Night) -> bool {
+    let asked = autofocus_asked(night);
+    lock(&night.control).autofocus = None;
+    asked
 }
 
 /// A run starts or ends: nothing that was asked of another one is left.
@@ -268,6 +284,22 @@ pub async fn skip(State(st): State<AppState>, Path(id): Path<String>, body: Opti
         _ => {}
     }
     Json(json!({ "run_id": run.run_id, "target_id": target, "skipping": true })).into_response()
+}
+
+/// `POST /api/run/:id/autofocus` (tag `moves`): one sweep of the focuser after the frame in progress, then the run goes on. Nothing else changes.
+pub async fn autofocus(State(st): State<AppState>, Path(id): Path<String>) -> Response {
+    let night = st.opts.night.clone();
+    let Some(run) = live(&night, &id) else { return not_live() };
+    if run.state == "finishing" || lock(&night.control).end {
+        return refuse(StatusCode::CONFLICT, "error.run.already_ending", &[]);
+    }
+    let Some(target) = run.target_id else { return refuse(StatusCode::CONFLICT, "error.run.no_target_in_hand", &[]) };
+    if st.engine.status_now().focuser.is_none() {
+        return refuse(StatusCode::CONFLICT, "error.run.no_focuser", &[]);
+    }
+    crate::nightrun::note(&night, "autofocus_requested", json!({"target": target, "by": "person"}));
+    lock(&night.control).autofocus = Some(target.clone());
+    Json(json!({ "run_id": run.run_id, "target_id": target, "autofocus": true })).into_response()
 }
 
 /// `POST /api/run/:id/end` (tag `moves`): ends the night now. A live run finishes the frame in progress, then the plan's End runs

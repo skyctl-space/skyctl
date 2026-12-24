@@ -104,7 +104,8 @@ function Open({ route, mode, status, storage, openFiles, role }: { route: NonNul
     window.requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-testid='settings-row-${n.section.id}']`)?.focus())
   }
 
-  const title = sheet && level2 && current ? titleOf(current.section) : t('settings.title')
+  const wide = !!route.task && !!current?.section.wide?.(route.task)
+  const title = wide ? t('limits.title') : sheet && level2 && current ? titleOf(current.section) : t('settings.title')
   const grey = current && current.state !== 'show' ? current.state.grey || t('settings.only_admin') : null
   return (
     <div className="settings-back" data-testid="settings-scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) closeSettings() }}>
@@ -114,13 +115,13 @@ function Open({ route, mode, status, storage, openFiles, role }: { route: NonNul
         return true
       }} onClose={closeSettings}>
         <header className="settings-head">
-          {sheet && level2 && <button type="button" className="settings-back-btn" onClick={up} aria-label={route.task ? t('settings.back_to_section', { section: current ? titleOf(current.section) : '' }) : t('settings.back_to_list')}><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg></button>}
-          <h2 ref={titleRef} tabIndex={-1} className="settings-title">{title}</h2>
+          {(wide || (sheet && level2)) && <button type="button" className="settings-back-btn" onClick={up} aria-label={route.task ? t('settings.back_to_section', { section: current ? titleOf(current.section) : '' }) : t('settings.back_to_list')}><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M10 3L5 8l5 5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg></button>}
+          <h2 ref={titleRef} tabIndex={-1} className="settings-title">{title}{wide && current && <small className="hint-text"> {titleOf(current.section)}</small>}</h2>
           <button type="button" className="modal-close" onClick={closeSettings} aria-label={t('settings.close')}><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg></button>
         </header>
         {recording && status && <RecBar status={status} />}
-        <div className="settings-body" data-level={level2 ? '2' : '1'}>
-          {(!sheet || !level2) && (
+        <div className="settings-body" data-level={level2 ? '2' : '1'} data-wide={wide ? '' : undefined}>
+          {(!sheet || !level2) && !wide && (
             <nav className="settings-list" aria-label={t('settings.sections')} onKeyDown={onKeyList} data-testid="settings-list">
               {groups.map((g) => (
                 <div key={g.group} role="group" aria-label={groupTitle(g.group)}>
@@ -132,7 +133,7 @@ function Open({ route, mode, status, storage, openFiles, role }: { route: NonNul
           )}
           {level2 && current && (
             <div className="settings-page" role="region" aria-label={titleOf(current.section)} data-testid="settings-page" data-section={current.section.id}>
-              <h3 className="settings-page-title">{titleOf(current.section)}</h3>
+              {!wide && <h3 className="settings-page-title">{titleOf(current.section)}</h3>}
               <div data-tour={current.section.tour ?? `settings-${current.section.id}`}>
                 {grey && <p className="hint-text gate-why" id="settings-grey-why" role="note">{grey}</p>}
                 <fieldset className="settings-fieldset" disabled={!!grey} aria-describedby={grey ? 'settings-grey-why' : undefined}>

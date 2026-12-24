@@ -28,6 +28,8 @@ export interface Nav { task?: string; go: (task?: string) => void }
 
 export interface Section {
   id: string
+  /** a task that takes the whole dialog, without the list beside it (the horizon's editor) */
+  wide?: (task: string) => boolean
   /** a function when the words depend on the language (the page renders again when it changes) */
   title: string | (() => string)
   icon: IconName

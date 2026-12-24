@@ -6,11 +6,17 @@ import { Field } from '../../components/ui'
 import { t } from '../../i18n'
 import type { PanelCtx } from '../../shell/types'
 import { useCard } from '../../sky/skyCard'
+import { openSettings } from '../../boxsettings/route'
+import { useHorizon } from '../limits/horizon'
+import { LimitLine } from '../limits/LimitLine'
+import { moonOf, ruleFor, setMoon } from '../limits/moon'
+import { NextNights } from '../limits/NextNights'
+import '../limits/limits.css'
 import { Centre } from '../capture/Centre'
 import { exposureOf } from '../capture/store'
 import { FilterMark } from '../monitor/Chips'
 import { Curve } from '../plan/Curve'
-import { checkIssues, checkTarget, type CheckDoc, type OnError, type PlanBlock, type PlanDoc, type PlanForm, type PlanTargetDoc } from '../plan/api'
+import { checkIssues, checkTarget, type CheckDoc, type Constraints, type OnError, type PlanBlock, type PlanDoc, type PlanForm, type PlanTargetDoc } from '../plan/api'
 import { Issues } from '../plan/PlanTargets'
 import { span, useProgress } from '../review/data'
 import { TargetDisc } from '../TargetDisc'
@@ -37,7 +43,12 @@ function Presets({ status, target, off, edit }: { status: Status | null; target:
         {(id) => (
           <select id={id} data-testid="insp-preset" value={current?.id ?? ''} disabled={off} onChange={(e) => {
             const pid = e.target.value as PresetId
-            if (pid) edit((x) => { x.blocks = presetBlocks(pid, wheel, x.blocks ?? []) })
+            // the Moon rule follows the preset while it is still the one the filters gave; a choice of the person stays
+            if (pid) edit((x) => {
+              const follows = moonOf(x.constraints) === ruleFor(x.blocks ?? [])
+              x.blocks = presetBlocks(pid, wheel, x.blocks ?? [])
+              if (follows) x.constraints = setMoon(x.constraints, ruleFor(x.blocks))
+            })
           }}>
             <option value="">{t('seq.insp.preset_custom')}</option>
             {PRESETS.map((p) => {
@@ -155,8 +166,11 @@ function StartEnd({ target, off, edit }: { target: PlanTargetDoc; off: boolean; 
 /** Everything the simple view leaves out, behind one fold whose closed line says what is inside. */
 function Advanced({ c, doc, target, block, off, edit }: { c: PanelCtx; doc: PlanDoc; target: PlanTargetDoc; block: PlanBlock | null; off: boolean; edit: (m: (x: PlanTargetDoc) => void) => void }) {
   const status = c.status
-  const con = (target.constraints ?? {}) as { min_alt_deg?: number | null; moon_min_sep_deg?: number | null }
-  const minAlt = con.min_alt_deg ?? null, moon = con.moon_min_sep_deg ?? null
+  const con = target.constraints ?? {}
+  const minAlt = con.min_alt_deg ?? null, maxAlt = con.max_alt_deg ?? null, moon = con.moon_min_sep_deg ?? null
+  const rule = moonOf(con)
+  const horizon = useHorizon().points.length > 0
+  const setCon = (p: Constraints) => edit((x) => { x.constraints = { ...(x.constraints ?? {}), ...p } })
   const angle = target.framing?.angle_deg ?? null
   const fail = target.on_error ?? {}
   const def = doc.form.defaults?.on_error ?? {}
@@ -169,8 +183,9 @@ function Advanced({ c, doc, target, block, off, edit }: { c: PanelCtx; doc: Plan
   })
   const noFocuser = status?.focuser ? null : t('plan.why.no_focuser')
   const summary = [
-    minAlt != null ? t('seq.adv.alt', { alt: String(minAlt) }) : null,
-    moon != null ? t('seq.adv.moon', { deg: String(moon) }) : null,
+    minAlt != null ? t(horizon ? 'limits.adv_alt_horizon' : 'seq.adv.alt', { alt: String(minAlt) }) : null,
+    maxAlt != null ? t('limits.adv_under', { alt: String(maxAlt) }) : null,
+    rule === 'down' ? t('limits.adv_moon_down') : moon != null ? t('seq.adv.moon', { deg: String(moon) }) : null,
     target.centre_on_start !== false ? t('seq.adv.centre') : null,
     angle != null ? t('seq.adv.angle', { angle: String(angle) }) : t('seq.adv.no_angle'),
     block ? t('seq.adv.bin', { bin: String(block.bin ?? 1) }) : null,
@@ -180,8 +195,23 @@ function Advanced({ c, doc, target, block, off, edit }: { c: PanelCtx; doc: Plan
     <details className="seq-advanced" data-testid="insp-advanced">
       <summary>{t('seq.insp.advanced')}<small data-testid="insp-advanced-list">{summary}</small></summary>
       <div className="insp-grid">
-        <Num id="min_alt" label={t('seq.insp.min_alt')} nullable min={0} max={89} value={minAlt} disabled={off} onSet={(v) => edit((x) => { x.constraints = { ...(x.constraints ?? {}), min_alt_deg: v } })} />
-        <Num id="moon_sep" label={t('seq.insp.moon_sep')} nullable min={0} max={180} value={moon} disabled={off} onSet={(v) => edit((x) => { x.constraints = { ...(x.constraints ?? {}), moon_min_sep_deg: v } })} />
+        <Num id="min_alt" label={t('seq.insp.min_alt')} nullable min={0} max={89} value={minAlt} disabled={off} onSet={(v) => setCon({ min_alt_deg: v })} />
+        <Num id="max_alt" label={t('limits.max_alt')} nullable min={0} max={90} value={maxAlt} disabled={off} onSet={(v) => setCon({ max_alt_deg: v })} />
+      </div>
+      {horizon && <p className="hint-text" data-testid="insp-horizon-note">{t('limits.and_horizon')} <button type="button" className="linklike" onClick={() => openSettings('site')}>{t('limits.settings_link')}</button></p>}
+      <div className="insp-moon" role="group" aria-label={t('limits.moon')}>
+        <span className="hint-text">{t('limits.moon')}</span>
+        <div className="seg">
+          {(['none', 'far', 'down'] as const).map((v) => <button key={v} type="button" className={rule === v ? 'on' : ''} aria-pressed={rule === v} data-testid={`insp-moon-${v}`} disabled={off} onClick={() => edit((x) => { x.constraints = setMoon(x.constraints, v) })}>{t(`limits.moon_${v}`)}</button>)}
+        </div>
+        {rule === 'far' && <>
+          <div className="insp-grid">
+            <Num id="moon_sep" label={t('limits.moon_away')} nullable min={0} max={180} value={moon} disabled={off} onSet={(v) => setCon({ moon_min_sep_deg: v })} />
+            <Num id="moon_lit" label={t('limits.moon_lit')} nullable min={0} max={100} value={con.moon_max_illumination_pct ?? null} disabled={off} onSet={(v) => setCon({ moon_max_illumination_pct: v })} />
+          </div>
+          <p className="hint-text">{t('limits.moon_far_note')}</p>
+        </>}
+        {rule === 'down' && <NextNights plan={doc} target={target.id} />}
       </div>
       <Toggle id="centre" label={t('seq.insp.centre')} checked={target.centre_on_start !== false} disabled={off} why={status?.solver && !status.solver.ready ? t('plan.why.no_solver') : null} onChange={(v) => edit((x) => { x.centre_on_start = v })} />
       <Num id="angle" label={t('seq.insp.angle')} nullable min={0} max={360} value={angle} disabled={off} onSet={(v) => edit((x) => { x.framing = { ...(x.framing ?? {}), angle_deg: v } })} />
@@ -228,7 +258,8 @@ export function TargetPane({ c, doc, target, number, blockId, off, check, edit }
   return (
     <div className="tform" data-testid="insp-target">
       <p className="insp-who" data-testid="insp-title"><TargetDisc n={number} /><b>{target.object.name}</b>{catalogue && catalogue !== target.object.name && <span>{catalogue}</span>}</p>
-      {v && <Curve v={v} minAlt={target.constraints?.min_alt_deg ?? v.limit_deg} band={info?.start && info.end ? [info.start.t, info.end.t] : null} startAt={target.start?.rule === 'at_time' && info?.start ? info.start.t : null} nowS={nowS} tz={status?.server_tz?.name} />}
+      {v && <Curve v={v} maxAlt={target.constraints?.max_alt_deg ?? null} minAlt={target.constraints?.min_alt_deg ?? v.limit_deg} band={info?.start && info.end ? [info.start.t, info.end.t] : null} startAt={target.start?.rule === 'at_time' && info?.start ? info.start.t : null} nowS={nowS} tz={status?.server_tz?.name} />}
+      <LimitLine check={check} target={target} testid="insp-limit" />
       <Issues issues={checkIssues(check, target.id)} testid="insp-why-issues" />
       <Presets status={status} target={target} off={off} edit={own} />
       <Filters c={c} doc={doc} target={target} selected={block} off={off} edit={own} />

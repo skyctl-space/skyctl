@@ -30,6 +30,7 @@ import { guiding } from './guiding'
 import { monitorTonight } from './monitor/TonightCard'
 import { skyFocus } from './monitor/SkyFocus'
 import { takeFrames } from './monitor/FocusCards'
+import { grewOf } from './limits/grew'
 import { pictureFocus } from '../shell/pictureMode'
 import { PhoneStatus } from './phone/PhoneStatus'
 
@@ -65,7 +66,7 @@ export function registerDeepSkyPanels() {
   panel('monitor_tonight', 'sequence', [{ workspace: 'monitor', order: 20, defaultDock: { '*': { region: 'right' } } }], { kind: 'none', why: 'deepsky.phone_none' }, monitorTonight)
   panel('take_frames', 'live', [{ workspace: 'monitor', order: 15, defaultDock: { '*': { region: 'right' } } }], { kind: 'none', why: 'deepsky.phone_none' }, { ...takeFrames, absent: (c) => c.place === 'monitor' && !pictureFocus() })
   panel('sky_focus', 'review', [{ workspace: 'monitor', order: 50, defaultDock: { '*': { region: 'right' } } }], { kind: 'none', why: 'deepsky.phone_none' }, { ...skyFocus, absent: (c) => c.place === 'monitor' && pictureFocus() })
-  panel('guiding', 'monitor', [{ workspace: 'monitor', order: 30, defaultDock: { '*': { region: 'right' } } }, { workspace: 'equipment', order: 60, defaultDock: { '*': 'hidden' } }], { kind: 'glance', order: 3 }, { ...guiding, absent: (c) => c.place === 'monitor' && pictureFocus() })
+  panel('guiding', 'monitor', [{ workspace: 'monitor', order: 30, defaultDock: { '*': { region: 'right' } } }, { workspace: 'equipment', order: 60, defaultDock: { '*': 'hidden' } }], { kind: 'glance', order: 3 }, { ...guiding, /* while *Stars grew* is up its card has the room, as drawn (limits/04); Not now brings Guiding back */ absent: (c) => c.place === 'monitor' && (pictureFocus() || (!!grewOf(c.status) && !grewOf(c.status)!.silenced)) })
   panel('flip', 'sequence', [{ workspace: 'monitor', order: 40, defaultDock: { '*': { region: 'right', collapsed: true }, tablet: { region: 'right' }, desktop: { region: 'right' } } }, { workspace: 'sequence', order: 60, defaultDock: { '*': { region: 'right', collapsed: true } } }], { kind: 'glance', order: 2 })
   panel('image_history', 'review', [{ workspace: 'review', order: 50, defaultDock: { '*': 'hidden' } }], { kind: 'screen', destination: 'more', readOnly: true }, imageHistory)
   panel('focus', 'frame', [{ workspace: 'monitor', order: 12, defaultDock: { '*': { region: 'right' } } }], { kind: 'none', why: 'deepsky.phone_none' }, { ...focus, absent: (c) => c.place === 'monitor' && !pictureFocus() })

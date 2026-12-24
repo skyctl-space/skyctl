@@ -179,6 +179,7 @@ test('the target: start above an altitude, end, and the Advanced fold (moon, off
   await insp(page).getByTestId('insp-end').selectOption('done')
   await expect.poll(async () => (await form(page)).targets[0].end.at_next_start).toBe(false)
   await advanced(page)
+  await insp(page).getByTestId('insp-moon-far').click()
   await type(page, 'moon_sep', '40')
   await expect.poll(async () => (await form(page)).targets[0].constraints.moon_min_sep_deg).toBe(40)
   await type(page, 'offset', '30')

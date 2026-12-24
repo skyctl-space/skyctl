@@ -1238,6 +1238,7 @@
   "night.plan_horizon": "The plan ended: the target went behind the horizon at {alt} degrees altitude (azimuth {az})",
   "night.hfr_rise_run": "The stars have grown: HFR {hfr} px over the last {frames} frames, {pct}% above this step's best ({best} px). The run goes on and nothing was moved: check the focus.",
   "alert.run_hfr": "The stars have grown during the run. The focus may have drifted. The run goes on.",
+  "error.run.no_focuser": "No focuser is connected: nothing can be focused",
   "error.horizon.invalid": "The horizon is not valid: at most {max} points, azimuth from 0 to below 360, altitude 0 to 89, no azimuth twice",
   "run.waiting_moon_bright": "Waiting for the Moon: {target} is imaged only while the Moon is down or at most {max}% lit",
   "run.waiting_moon_down": "Waiting for the Moon to set before {target}",

@@ -1,3 +1,4 @@
+import { grewOf } from './limits/grew'
 import { useEffect, useRef, useState } from 'react'
 import { useStatus } from '../api'
 import { useSetting } from '../settings'
@@ -104,9 +105,10 @@ export function DeepSkyApp() {
       themeLabel={theme === 'day' ? t('app.switch_to_the_night_theme') : theme === 'night' ? t('app.switch_to_the_red_theme') : t('app.switch_to_the_daylight_theme')}
       onTheme={() => setTheme(nextTheme(theme))}
       onSettings={(id) => openSettings(id)}
+      attention={status?.plan_run?.hfr_rise && !grewOf(status)?.silenced ? ['monitor'] : []}
       kit={<Kit ctx={ctx} panel={at.at === 'kit' ? at.panel : null} />}
       statusBar={<StatusBar status={status} connected={connected} storage={storage?.current ?? null} saved={saved} onRecordTab={false} deepsky night={night}
-        onAction={(a) => { if (a.go === 'files') openFiles(); else if (a.go === 'calibration') setCalOpen(true); else if (a.go === 'security' || a.go === 'storage') openSettings(a.go); else if (a.go === 'secure') openSettings('secure-address'); else openSettings('box') }} />}
+        onAction={(a) => { if (a.go === 'files') openFiles(); else if (a.go === 'calibration') setCalOpen(true); else if (a.go === 'security' || a.go === 'storage') openSettings(a.go); else if (a.go === 'secure') openSettings('secure-address'); else if (a.go === 'monitor') goTo('#/monitor'); else openSettings('box') }} />}
       overlays={<>
         <AccessLayer status={status} />
         <CalSignal status={status} />

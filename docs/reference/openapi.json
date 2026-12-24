@@ -13438,7 +13438,7 @@
     },
     "/api/horizon": {
       "get": {
-        "description": "`{points: [{az_deg, alt_deg}], max_points}`; an empty list when none is set. Used by planning, the sky's visibility, a plan's check and a plan run.",
+        "description": "`{points: [{az_deg, alt_deg, name?}], max_points}`; an empty list when none is set. Used by planning, the sky's visibility, a plan's check and a plan run.",
         "operationId": "get_api_horizon",
         "responses": {
           "200": {
@@ -13469,7 +13469,7 @@
         "x-skyctl-role": "device"
       },
       "put": {
-        "description": "Body `{points: [{az_deg, alt_deg}]}`: azimuth 0 to below 360 (north 0, east 90), altitude 0 to 89, at most 72 points, no azimuth twice; straight lines between neighbours, through north. An empty list removes it. 400 `error.horizon.invalid`. Saved in the settings file; a run in progress uses it at once. Moves nothing.",
+        "description": "Body `{points: [{az_deg, alt_deg, name?}]}` (`name`: what stands there, at most 24 characters, only shown): azimuth 0 to below 360 (north 0, east 90), altitude 0 to 89, at most 72 points, no azimuth twice; straight lines between neighbours, through north. An empty list removes it. 400 `error.horizon.invalid`. Saved in the settings file; a run in progress uses it at once. Moves nothing.",
         "operationId": "put_api_horizon",
         "requestBody": {
           "content": {
@@ -17663,6 +17663,60 @@
           }
         },
         "summary": "Start a saved plan: the executor waits for its start times, goes to each target, centres, focuses and takes the frames. Ask first.",
+        "tags": [
+          "moves"
+        ],
+        "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/run/{id}/autofocus": {
+      "post": {
+        "description": "No body. `:id` is the run id or `active`. The frame in progress is finished and kept, the sweep runs with the box's own settings, and the run goes on. One request is one sweep; it is dropped if the run is at another target by then. `409` when no plan run is going, there is no target in hand, the night is ending or no focuser is connected.",
+        "operationId": "post_api_run_id_autofocus",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Autofocus after the frame in progress of the live plan run, once (ask first: the focuser moves).",
         "tags": [
           "moves"
         ],

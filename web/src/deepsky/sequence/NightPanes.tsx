@@ -126,6 +126,16 @@ export function AllNightPane({ status, doc, off, edit }: Pane) {
           </div>
         )}
       </Row>
+      <Row name={t('limits.stars')}>
+        <Toggle id="stars" label={t('limits.stars_tell')} checked={!!r.hfr_alert} disabled={off} onChange={(v) => rule((x) => { x.hfr_alert = v })} />
+        {r.hfr_alert && (
+          <div className="insp-grid">
+            <Num id="stars_pct" label={t('limits.stars_by')} min={10} max={200} value={r.hfr_rise_pct ?? 40} disabled={off} onSet={(v) => rule((x) => { x.hfr_rise_pct = v ?? 40 })} />
+            <Num id="stars_frames" label={t('limits.stars_for')} integer min={3} max={20} value={r.hfr_rise_frames ?? 5} disabled={off} onSet={(v) => rule((x) => { x.hfr_rise_frames = v ?? 5 })} />
+          </div>
+        )}
+        <p className="hint-text">{t('limits.stars_note')}</p>
+      </Row>
       <Row name={t('seq.an.clouds')}>
         <Toggle id="clouds" label={t('seq.insp.clouds')} hint={t('seq.insp.clouds_hint')} checked={!!r.cloud_hold} disabled={off} onChange={(v) => rule((x) => { x.cloud_hold = v })} />
       </Row>

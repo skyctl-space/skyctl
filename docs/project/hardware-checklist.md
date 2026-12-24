@@ -594,3 +594,8 @@ Rows for what 0.32.0 changed that the sections above do not cover.
 - [ ] **The session log and the cooler notice across a reboot** ([#1061](https://github.com/skyctl-space/skyctl/pull/1061)): with the log on and a cooler on, reboot: a new log opens once the drive is there, the status bar says once that the cooler is off, and nothing switches it on because of that message.
 - [ ] **Start cools a cooled camera** ([#1127](https://github.com/skyctl-space/skyctl/pull/1127)): Start a plan with the cooler off: the Start sheet's switch is on, the camera cools to the plan's temperature; switched off, the warm warning shows and no cooler command is sent.
 - [ ] **A plan's limits and the star-size alert** ([#1117](https://github.com/skyctl-space/skyctl/pull/1117), API only): set a custom horizon, a maximum altitude and `hfr_alert`: the run waits for or ends targets as the dry run said, and the alert rises when the focus is turned off on purpose, with nothing moved.
+
+## Sky limits and the star-size notice (2026-12-23; simulators only)
+
+- [ ] Draw the horizon at the telescope with *Put it where the telescope points* on the real mount: the point lands on the top of the tree or roof aimed at; a target goes behind it on the sky when Night and the run say so.
+- [ ] *Stars grew* with real stars (defocus by hand): said within 5 frames, not said for a passing cloud; *Autofocus after this frame* with the real focuser finishes the frame, sweeps once and goes on; the 40 % / 5 frames defaults are tuned from the night.
