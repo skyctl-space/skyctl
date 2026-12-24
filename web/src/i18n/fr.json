@@ -886,6 +886,7 @@
   "filemanager.confirm_re_stack": "Confirmer le nouveau stack",
   "filemanager.copies_the_darks_and_flats": "Copie dans le dossier les darks et flats que le catalogue de ce dossier nomme, pour qu'il soit complet quand vous le copiez sur un autre ordinateur",
   "filemanager.cwd_is_not_on_the": "{cwd} n'est plus sur le disque : affichage du haut de l'arborescence.",
+  "filemanager.drive_busy": "Le disque est occupé : nouvel essai…",
   "filemanager.dark": "Dark",
   "filemanager.dark_dark_note": "Dark : {dark_note}",
   "filemanager.dark_fraction_of_sampled_frames": "{dark_fraction} % des images échantillonnées sont sombres",

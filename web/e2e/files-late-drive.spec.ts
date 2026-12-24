@@ -48,3 +48,27 @@ test('a search that stopped early says so', async ({ page }) => {
   await fm.getByRole('button', { name: 'Search all folders' }).click()
   await expect(fm.getByTestId('files-search-partial')).toContainText('stopped early')
 })
+
+test('a drive too busy to answer keeps the folder and says so; only a folder that is not there is left', async ({ page }) => {
+  let mode: 'busy' | 'ok' | 'gone' = 'busy'
+  const folder = 'stacks/2026-12-10'
+  await page.route('**/api/files/list?**', (route) => {
+    if (new URL(route.request().url()).searchParams.get('path') !== folder) return route.fulfill({ json: { path: '', empty_days: 0, entries: [day('2026-12-10')] } })
+    if (mode === 'busy') return route.fulfill({ status: 503, json: { error: 'the drive did not answer yet' } })
+    if (mode === 'gone') return route.fulfill({ status: 404, json: { error: `no such folder: ${folder}` } })
+    return route.fulfill({ json: { path: folder, empty_days: 0, entries: [{ name: 'a.fits', path: `${folder}/a.fits`, dir: false, type: 'stack', size: 1000, files: 1, capped: false, modified: 1_796_000_000 }] } })
+  })
+  await page.addInitScript((f) => { sessionStorage.setItem('rf-fm-cwd', f) }, folder)
+  await page.goto('/')
+  await page.getByRole('tab', { name: /^Record/ }).click()
+  await page.getByRole('button', { name: /Files/ }).first().click()
+  const fm = page.getByRole('dialog', { name: 'Files' })
+  await expect(fm.getByTestId('files-busy')).toBeVisible()
+  await expect(fm.getByText('not on the drive any more')).toHaveCount(0)
+  mode = 'ok'
+  await expect(fm.getByRole('button', { name: 'Preview a.fits' })).toBeVisible({ timeout: 20_000 }) // asked again by itself
+  mode = 'gone'
+  await fm.getByRole('button', { name: /close files/i }).click()
+  await page.getByRole('button', { name: /Files/ }).first().click()
+  await expect(fm.getByText(`${folder} is not on the drive any more`)).toBeVisible()
+})

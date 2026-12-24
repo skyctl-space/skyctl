@@ -113,6 +113,8 @@ const plural = (n: number, w: string) => PLURALS[w]?.(n) ?? `${n} ${w}${n === 1 
 function useListing(path: string, refreshKey: unknown, enabled = true) {
   const [data, setData] = useState<Listing | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [gone, setGone] = useState(false) // the server said the folder is not there (404), nothing else may say that
+  const [slow, setSlow] = useState(false) // the drive did not answer yet and there is no list of this folder to show
   const [loading, setLoading] = useState(true)
   // how old what is shown is, in seconds: the server's own age when it answers from its last list, the time since the last answer when it does not answer
   const [behind, setBehind] = useState(0)
@@ -123,28 +125,29 @@ function useListing(path: string, refreshKey: unknown, enabled = true) {
     return api<Listing>('GET', `/files/list?path=${encodeURIComponent(path)}`)
       .then((d) => {
         lastOk.current = { at: Date.now(), path, serverAge: d.stale ? (d.age_s ?? 0) : 0 }
-        setData(d); setError(null); setBehind(Math.round(lastOk.current.serverAge))
+        setData(d); setError(null); setGone(false); setSlow(false); setBehind(Math.round(lastOk.current.serverAge))
       })
       .catch((e) => {
-        // a folder that is refused (it is gone) is an error; a drive that is late or silent (a recording saturates it) keeps the last list on the screen with its age
-        const refused = typeof (e as { status?: number }).status === 'number' && (e as { status: number }).status !== 503
-        if (!refused && lastOk.current.at && lastOk.current.path === path) {
-          setBehind(Math.round(lastOk.current.serverAge + (Date.now() - lastOk.current.at) / 1000))
+        // a drive that is late or silent (a recording saturates it) keeps the last list on the screen with its age, or says it is busy and asks again
+        const status = (e as { status?: number }).status
+        if (status === undefined || status === 503) {
+          if (lastOk.current.at && lastOk.current.path === path) setBehind(Math.round(lastOk.current.serverAge + (Date.now() - lastOk.current.at) / 1000))
+          else { setData(null); setError(null); setGone(false); setSlow(true) }
           return
         }
-        setData(null); setError(e instanceof Error ? e.message : String(e))
+        setData(null); setSlow(false); setGone(status === 404); setError(e instanceof Error ? e.message : String(e))
       })
       .finally(() => setLoading(false))
   }, [path, enabled])
   useEffect(() => { load() }, [load, refreshKey])
   // totals still being counted, or a list that is the last one read: ask again in a moment
-  const again = !!data && ((!!data.totals_pending && !data.totals_paused) || !!data.stale)
+  const again = slow || (!!data && ((!!data.totals_pending && !data.totals_paused) || !!data.stale))
   useEffect(() => {
     if (!again) return
     const t = window.setInterval(() => { load() }, 3000)
     return () => window.clearInterval(t)
   }, [again, load])
-  return { data, error, loading, load, behind }
+  return { data, error, gone, slow, loading, load, behind }
 }
 
 /** Record-tab entry point: a summary line and the button that opens the full-screen manager. */
@@ -189,7 +192,7 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
   const [bump, setBump] = useState(0) // raised after an export so the listing is read again
   const [cwd, setCwd] = useState(() => sessionStorage.getItem('rf-fm-cwd') ?? '')
   const refreshKey = `${status?.capture.last_file}|${busy}|${status?.after_burst?.stacked}|${bump}`
-  const { data, error, loading, load, behind } = useListing(cwd, refreshKey)
+  const { data, error, gone, slow, loading, load, behind } = useListing(cwd, refreshKey)
   const { data: storage } = useStorage()
   const [stats, setStats] = useState<Record<string, StatsOrError>>({})
   const [sel, setSel] = useState<Set<string>>(new Set())
@@ -240,7 +243,7 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
 
 
   // a remembered folder that no longer exists (deleted, other drive): say so, and go back to the top
-  useEffect(() => { if (error && cwd) { setNote(tx('filemanager.cwd_is_not_on_the', { cwd })); setCwd(''); sessionStorage.removeItem('rf-fm-cwd') } }, [error, cwd])
+  useEffect(() => { if (gone && cwd) { setNote(tx('filemanager.cwd_is_not_on_the', { cwd })); setCwd(''); sessionStorage.removeItem('rf-fm-cwd') } }, [gone, cwd])
 
   const entries = data?.entries ?? []
   const shown = useMemo(() => {
@@ -451,7 +454,7 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
       <header className="fm-top">
         <h2>{tx('filemanager.files_2')}</h2>
         <div className="fm-summary muted">
-          {loading && !data ? tx('filemanager.loading') : <>{plural(entries.length, 'item')}{data?.totals_pending ? '' : ` · ${size(total)}`}{free != null ? tx('filemanager.free_free_on_the_drive', { free: size(free) }) : ''}</>}
+          {slow && !data ? <span role="status" data-testid="files-busy">{tx('filemanager.drive_busy')}</span> : loading && !data ? tx('filemanager.loading') : <>{plural(entries.length, 'item')}{data?.totals_pending ? '' : ` · ${size(total)}`}{free != null ? tx('filemanager.free_free_on_the_drive', { free: size(free) }) : ''}</>}
           {data?.totals_pending && <> · <span data-testid="files-sizes">{data.totals_paused ? tx('filemanager.sizes_wait_for_the_recording') : tx('filemanager.counting_folder_sizes')}</span></>}
           {behind >= 10 && <> · <span data-testid="files-age" role="status">{tx('filemanager.updated_ago', { seconds: behind })}</span></>}
           {dark.length > 0 && <> · <b className="warn-text">{tx('filemanager.length_mostly_dark', { length: dark.length })}</b></>}
@@ -503,6 +506,7 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
         {cwd !== '' && entries.some((e) => e.name === 'catalog.json') && <button type="button" disabled={busy} title={tx('filemanager.copies_the_darks_and_flats')} onClick={() => exportCal()}>{tx('filemanager.export_with_calibration')}</button>}
         {status?.downloads?.throttled && <div className="hint-text fm-slowed" role="status">{tx('filemanager.downloads_are_slowed_while_recording')}</div>}
         {note && <div className="hint-text" role="status">{note}</div>}
+        {error && !gone && <div className="err" role="alert">{error}</div>}
       </div>
 
       <div className="fm-body" style={{ ['--fm-tree-w' as string]: `${treeW}px` }}>
@@ -556,8 +560,8 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
               )}
             </section>
           )}
-          {cwd === '' && entries.length === 0 && !loading && <div className="empty">{tx('filemanager.nothing_captured_yet_record_something')}</div>}
-          {cwd !== '' && entries.length === 0 && !loading && !error && <div className="empty">{tx('filemanager.this_folder_is_empty')}</div>}
+          {cwd === '' && entries.length === 0 && !loading && !slow && <div className="empty">{tx('filemanager.nothing_captured_yet_record_something')}</div>}
+          {cwd !== '' && entries.length === 0 && !loading && !error && !slow && <div className="empty">{tx('filemanager.this_folder_is_empty')}</div>}
           {q && shown.length === 0 && entries.length > 0 && <div className="empty">{tx('filemanager.nothing_in_this_folder_matches', { q })}</div>}
           {stacksShown.length > 0 && (
             <div className="fm-viewbar" role="group" aria-label={tx('filemanager.show_the_stacks_as')}>
