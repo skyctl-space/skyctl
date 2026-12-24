@@ -79,7 +79,7 @@ export function RunBar({ c }: { c: PanelCtx }) {
   const grace = found ? graceLine(found, status?.server_time_unix_ms) : null
   const waitsUntil = planRun ? waitingLine(planRun, status?.server_time_unix_ms) : null
   // a wait for the horizon names the stretch the target is behind now
-  const behindNow = useBehindNow(planRun?.message_key === 'run.waiting_horizon' ? plans.doc?.form.targets.find((x) => x.id === planRun.target_id) ?? null : null, status?.server_time_unix_ms)
+  const behindNow = useBehindNow(planRun?.message_key?.endsWith('.waiting_horizon') ? plans.doc?.form.targets.find((x) => x.id === planRun.target_id) ?? null : null, status?.server_time_unix_ms)
   // the run the Guiding Assistant paused says so, and that the person resumes it
   const forAssistant = useAssistantOpen() && state === 'paused' && planRun ? t('deepsky.ga.runbar', { target: planRun.target_name ?? '' }) : null
   const sentence = grace ?? forAssistant ?? signalLine(planRun, state) ?? (behindNow ? t('limits.runbar_waiting', { target: planRun?.target_name ?? '', stretch: behindNow }) : null) ?? waitsUntil
