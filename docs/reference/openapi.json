@@ -436,6 +436,17 @@
             "description": "\"dark\" | \"flat\" | \"flat_dark\".",
             "type": "string"
           },
+          "series": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DarkSeriesStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set when this dark is one of a series; `done` and `total` above are this item's own."
+          },
           "state": {
             "description": "\"finding_exposure\" (a flat looking for its exposure) | \"taking\" (frames are being taken and added to the master). The master is saved and checked within the turn that takes the last frame, so no state of its own is seen.",
             "type": "string"
@@ -839,6 +850,16 @@
             "format": "double",
             "type": [
               "number",
+              "null"
+            ]
+          },
+          "lanes": {
+            "description": "The lanes of the recording that is running (null when it has none or nothing runs).",
+            "items": {
+              "$ref": "#/components/schemas/RunningLane"
+            },
+            "type": [
+              "array",
               "null"
             ]
           },
@@ -1278,6 +1299,63 @@
         "required": [
           "enabled",
           "scale"
+        ],
+        "type": "object"
+      },
+      "DarkSeriesItem": {
+        "properties": {
+          "exposure_us": {
+            "format": "double",
+            "type": "number"
+          },
+          "frames": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "gain": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "exposure_us",
+          "frames",
+          "gain"
+        ],
+        "type": "object"
+      },
+      "DarkSeriesStatus": {
+        "description": "A run of several darks (`/capture/darks` with `series`): where it is.",
+        "properties": {
+          "done_frames": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "index": {
+            "description": "The item being taken, from 0.",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DarkSeriesItem"
+            },
+            "type": "array"
+          },
+          "total_frames": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "done_frames",
+          "index",
+          "items",
+          "total_frames"
         ],
         "type": "object"
       },
@@ -3180,8 +3258,16 @@
             },
             "type": "array"
           },
+          "exposure_us": {
+            "description": "The exposure of the master used (`short`: another one than the recording's, both under 2 ms).",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
           "match": {
-            "description": "How the library matched (`exact`, `temperature`, `nearest`, `none`, `skipped`, `pin_not_fitting`, `pin_missing`).",
+            "description": "How the library matched (`exact`, `temperature`, `short`, `nearest`, `none`, `skipped`, `pin_not_fitting`, `pin_missing`).",
             "type": "string"
           },
           "problem": {
@@ -5483,6 +5569,36 @@
         },
         "required": [
           "reason"
+        ],
+        "type": "object"
+      },
+      "RunningLane": {
+        "properties": {
+          "exposure_us": {
+            "format": "double",
+            "type": "number"
+          },
+          "filter": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gain": {
+            "description": "Null: the gain the camera had when the recording started.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "exposure_us",
+          "name"
         ],
         "type": "object"
       },
@@ -8615,6 +8731,50 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/calibration/check": {
+      "post": {
+        "description": "Body: `{\"lanes\": [{\"name\"?, \"exposure_us\", \"gain\"?, \"filter\"?}]}` (up to 16). Changes nothing: returns `{camera, temp_c, lanes: [{name, exposure_us, gain, dark, flat}]}`, each pick `{file, match, differs, exposure_us, gain, temp_c, written_utc}` by the rule the recorder uses (`match`: `exact`, `temperature`, `short` (a dark at another exposure, both under 2 ms), `nearest`, `none`, `skipped`, `pin_not_fitting`, `pin_missing`)",
+        "operationId": "post_api_calibration_check",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Calibration: what the recorder would apply to each lane",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
     "/api/calibration/keep-frames": {
       "put": {
         "description": "Body: `{\"enabled\"}`. A new dark or flat is saved as its master only: the frames are deleted once the master was written and read back. With `enabled` true they are kept next to it (a debugging aid; default false). Saved in the settings file and reported as `keep_frames` by `GET /api/calibration`",
@@ -9387,7 +9547,7 @@
     },
     "/api/capture/darks": {
       "post": {
-        "description": "Capture: darks. Body: `{\"name\"?,\"frames\"?}`: dark frames with the cap on, at the current exposure and gain. Without `frames` (1 to 500) the number follows the exposure: under 0.1 s 300, under 1 s 100, under 10 s 50, otherwise 30; fewer for large frames (their temporary files stay under 8 GB, never fewer than 30)",
+        "description": "Capture: darks. Body: `{\"name\"?,\"frames\"?,\"series\"?: [{\"exposure_us\",\"gain\"?,\"frames\"?}]}`: dark frames with the cap on, at the current exposure and gain. With `series` (1 to 16) one run takes a master for each, one after the other, then puts the exposure and gain back (Stop keeps the finished ones). Without `frames` (1 to 500) the number follows the exposure: under 0.1 s 300, under 1 s 100, under 10 s 50, otherwise 30; fewer for large frames (their temporary files stay under 8 GB, never fewer than 30)",
         "operationId": "post_api_capture_darks",
         "requestBody": {
           "content": {
