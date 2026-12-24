@@ -7606,7 +7606,7 @@
   "srv.error.fleet.not_a_fleet_key": "cette clé n’a pas été créée pour la page d’un autre boîtier",
   "srv.error.fleet.origin_invalid": "{origin} n’est pas l’adresse d’un boîtier de votre réseau : écrivez-la http://nom.local:port",
   "srv.error.fleet.too_many": "au plus {max} autres boîtiers",
-  "srv.error.fleet.watch_only": "la clé de la page d’un autre boîtier ne peut que regarder : ouvrez la page de ce boîtier pour changer quelque chose",
+  "srv.error.fleet.watch_only": "la clé de la page d’un autre boîtier ne peut que regarder : ouvrez la page de ce boîtier pour changer quelque chose",
   "srv.fleet.alert.camera": "La caméra ne répond plus",
   "srv.fleet.alert.engine": "Le moteur du boîtier ne répond pas",
   "srv.fleet.alert.flip": "Le retournement au méridien s’est arrêté et vous attend",
