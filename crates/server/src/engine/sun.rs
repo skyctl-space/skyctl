@@ -126,6 +126,9 @@ impl Engine {
         let Some(t) = self.sun.tracker.as_mut() else { return };
         // frames still in flight after an exposure change (or a lane switch) are over- or under-exposed: not a real loss
         let settling = self.sun.last_exposure_change.elapsed() < Duration::from_secs(3);
+        if settling { t.light_changed(); }
+        // a detection of the wrong size (a speck in a dark frame, for a planet) is no detection
+        let detector = detector.filter(|d| t.compatible(d));
         let mut res = if dark { Err(TrackError::Dark) } else { t.update(frame) };
         // "held": the fit jumped by more than half a radius and was ignored. A flash of it is a shadow; seconds of it is a tracker that has lost
         // the target (the picture turned over, the scope moved, it locked on to something else) and reported nothing wrong for ever
@@ -144,7 +147,7 @@ impl Engine {
         if res.is_err() && matches!(self.guide.state, GuideState::Guiding(_)) { self.step_guide(now, GuideInput::Tick); }
         match res {
             Err(_) if settling && !self.sun.lost => {
-                if !anchor && !dark { let d = detector.or_else(|| detect_target(profile, frame, hint, optics_r, prev.as_ref())); self.feed_sun_model(d, now, dims); }
+                if !anchor && !dark { let d = detector.or_else(|| detect_target(profile, frame, hint, optics_r, prev.as_ref()).filter(|d| self.sun.tracker.as_ref().is_none_or(|t| t.compatible(d)))); self.feed_sun_model(d, now, dims); }
                 else if !anchor { self.feed_sun_model(None, now, dims); }
             }
             Ok(p) => {
@@ -196,7 +199,7 @@ impl Engine {
             }
             Err(e) => {
                 if !anchor && !dark {
-                    let d = detector.or_else(|| detect_target(profile, frame, hint, optics_r, prev.as_ref()));
+                    let d = detector.or_else(|| detect_target(profile, frame, hint, optics_r, prev.as_ref()).filter(|d| self.sun.tracker.as_ref().is_none_or(|t| t.compatible(d))));
                     if let Some(est) = self.feed_sun_model(d, now, dims) {
                         if let Some(ts) = self.out.status.tracking.as_mut() { ts.x = est.sun.pos.x; ts.y = est.sun.pos.y; ts.radius = Some(est.sun.radius); }
                         // the model believes a fresh detection: the tracker, which has failed or been held, starts again from it (it used to try again

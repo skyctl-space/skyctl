@@ -8,6 +8,13 @@ const REF_BLOCK_SIZE: i32 = 64;
 const DISC_STEP: u32 = 4;
 /// How far from its brightest block a planet may reach, pixels.
 const PLANET_REACH: usize = 400;
+/// How a blob's radius may differ from the planet's (a factor either way, wide enough for a change of binning) and how much fainter
+/// above the sky it may be, and still be the planet. A speck of hot pixels or noise fails both.
+const PLANET_RADIUS_FACTOR: f64 = 2.5;
+const PLANET_MIN_CONTRAST: f64 = 0.25;
+/// Frames in a row that must agree before a planet that was lost is taken up again: one detection never steers.
+const PLANET_REACQUIRE_FRAMES: u8 = 3;
+
 /// A candidate jump larger than this many disc radii is treated as an image artefact.
 const MAX_JUMP_RADII: f64 = 0.5;
 
@@ -51,7 +58,23 @@ enum State {
     Limb { pos: Vec2, radius: f64 },
     Anchor { pos: (i32, i32), block: Vec<u8> },
     /// A small bright disc (a planet): the centroid of the brightest blob, radius from its area.
-    Planet { pos: Vec2, radius: f64 },
+    Planet { pos: Vec2, radius: f64, known: Known },
+}
+
+/// What the planet looked like while it was followed: what a candidate has to resemble.
+#[derive(Clone, Copy)]
+struct Known {
+    radius: f64,
+    /// Brightness above the sky; `None` after the exposure changed, until it is seen again.
+    contrast: Option<f64>,
+    /// `Some` while lost: where the last compatible candidate was, and how many frames in a row agreed.
+    lost: Option<(Vec2, u8)>,
+}
+
+impl Known {
+    fn radius_fits(&self, r: f64) -> bool {
+        r <= self.radius * PLANET_RADIUS_FACTOR && r >= self.radius / PLANET_RADIUS_FACTOR
+    }
 }
 
 pub struct Tracker {
@@ -352,6 +375,11 @@ fn locate_sun_inner(frame: &Frame, expected_radius: Option<f64>, occulted_below:
 /// 200,000 px (a radius of about 250), or reaching more than 400 px from its brightest block (that is the Sun or the Moon: use the disc detector). Jupiter and
 /// Saturn's rings at a long focal length are a few hundred pixels across. The radius is that of a disc of the blob's area at that level.
 pub fn locate_planet(frame: &Frame, near: Option<(Vec2, f64)>) -> Option<SunLocation> {
+    planet_blob(frame, near).map(|b| b.0)
+}
+
+/// `locate_planet`, with the brightness of the blob above the sky.
+fn planet_blob(frame: &Frame, near: Option<(Vec2, f64)>) -> Option<(SunLocation, f64)> {
     let (w, h) = (frame.width as usize, frame.height as usize);
     if w < 32 || h < 32 { return None; }
     let full = frame.format.full_scale();
@@ -417,7 +445,7 @@ pub fn locate_planet(frame: &Frame, near: Option<(Vec2, f64)>) -> Option<SunLoca
     }
     if n < 7 || sw <= 0.0 { return None; }
     // the pixel centres are at integer coordinates, as everywhere else in this module
-    Some(SunLocation { pos: Vec2::new(swx / sw, swy / sw), radius: (n as f64 / std::f64::consts::PI).sqrt(), partial: false, radius_from_optics: None, fit_rms: None })
+    Some((SunLocation { pos: Vec2::new(swx / sw, swy / sw), radius: (n as f64 / std::f64::consts::PI).sqrt(), partial: false, radius_from_optics: None, fit_rms: None }, bm - bg))
 }
 
 impl Tracker {
@@ -449,8 +477,8 @@ impl Tracker {
     /// Tracks a planet: the centroid of the brightest small blob on a dark sky (see `locate_planet`). For a disc a few tens of
     /// pixels across, which has no limb worth fitting.
     pub fn planet(frame: &Frame) -> Result<Tracker, TrackError> {
-        let l = locate_planet(frame, None).ok_or(TrackError::NoDisc)?;
-        Ok(Tracker { state: State::Planet { pos: l.pos, radius: l.radius } })
+        let (l, contrast) = planet_blob(frame, None).ok_or(TrackError::NoDisc)?;
+        Ok(Tracker { state: State::Planet { pos: l.pos, radius: l.radius, known: Known { radius: l.radius, contrast: Some(contrast), lost: None } } })
     }
 
     /// Tracks a surface feature (e.g. a sunspot) by block matching around `pos`.
@@ -470,6 +498,16 @@ impl Tracker {
         }
     }
 
+    /// Whether a detection from elsewhere may be the tracked object: for a planet its size must fit, so that a speck never becomes it.
+    pub fn compatible(&self, l: &SunLocation) -> bool {
+        match &self.state { State::Planet { known, .. } => known.radius_fits(l.radius), _ => true }
+    }
+
+    /// The exposure or gain changed: the planet's brightness is learned again.
+    pub fn light_changed(&mut self) {
+        if let State::Planet { known, .. } = &mut self.state { known.contrast = None; }
+    }
+
     pub fn mode(&self) -> &'static str {
         match self.state { State::Disc { .. } => "sun_disc", State::Limb { .. } => "limb", State::Anchor { .. } => "anchor", State::Planet { .. } => "planet" }
     }
@@ -479,7 +517,7 @@ impl Tracker {
             State::Disc { pos, radius } => Position { pos: *pos, radius: Some(*radius), held: false },
             State::Limb { pos, radius } => Position { pos: *pos, radius: Some(*radius), held: false },
             State::Anchor { pos, .. } => Position { pos: Vec2::new(pos.0 as f64, pos.1 as f64), radius: None, held: false },
-            State::Planet { pos, radius } => Position { pos: *pos, radius: Some(*radius), held: false },
+            State::Planet { pos, radius, .. } => Position { pos: *pos, radius: Some(*radius), held: false },
         }
     }
 
@@ -503,9 +541,24 @@ impl Tracker {
                 *pos = new_pos;
                 Ok(Position { pos: new_pos, radius: Some(*radius), held: false })
             }
-            State::Planet { pos, radius } => {
+            State::Planet { pos, radius, known } => {
                 // only the neighbourhood of the last position is searched: a bright moon or a star elsewhere cannot take over
-                let l = locate_planet(frame, Some((*pos, *radius))).ok_or(TrackError::NoDisc)?;
+                let found = planet_blob(frame, Some((*pos, known.radius)))
+                    .filter(|(l, c)| known.radius_fits(l.radius) && known.contrast.is_none_or(|k| *c >= PLANET_MIN_CONTRAST * k));
+                let Some((l, contrast)) = found else {
+                    known.lost = Some((*pos, 0));
+                    return Err(TrackError::NoDisc);
+                };
+                if let Some((at, n)) = known.lost {
+                    let n = if n > 0 && (l.pos - at).len() <= known.radius { n + 1 } else { 1 };
+                    if n < PLANET_REACQUIRE_FRAMES {
+                        known.lost = Some((l.pos, n));
+                        return Err(TrackError::NoDisc);
+                    }
+                    known.lost = None;
+                }
+                known.radius += 0.05 * (l.radius - known.radius);
+                known.contrast = Some(known.contrast.map_or(contrast, |k| k + 0.05 * (contrast - k)));
                 *pos = l.pos;
                 *radius = l.radius;
                 Ok(Position { pos: l.pos, radius: Some(l.radius), held: false })
@@ -1209,6 +1262,30 @@ mod tests {
         // the Sun or the Moon filling the frame is still not a planet
         assert!(locate_planet(&planet_frame(640.0, 480.0, 300.0, 7), None).is_none());
         assert!(locate_planet(&planet_frame(640.0, 480.0, 450.0, 7), None).is_none());
+    }
+
+    #[test]
+    fn a_lost_planet_is_not_found_again_in_a_speck_and_one_detection_is_not_enough() {
+        // Jupiter, then a dark frame with a few bright pixels near where it was (2026-12-23: taken for the planet, radius 1.5 for 170)
+        let planet = planet_frame(640.0, 480.0, 170.0, 1);
+        let mut t = Tracker::planet(&planet).unwrap();
+        let mut d = vec![0u8; 1280 * 960 * 2];
+        for (i, px) in d.chunks_exact_mut(2).enumerate() {
+            let (x, y) = (i % 1280, i / 1280);
+            let v: u16 = if (700..703).contains(&x) && (520..523).contains(&y) { 30000 } else { 1500 + ((i * 7919) % 100) as u16 };
+            px.copy_from_slice(&v.to_le_bytes());
+        }
+        let speck = Frame::new(1280, 960, PixelFormat::Mono16, d);
+        let found = locate_planet(&speck, None).expect("the speck alone looks like a tiny planet");
+        assert!(found.radius < 2.0 && !t.compatible(&found), "{}", found.radius);
+        for _ in 0..10 { assert!(t.update(&speck).is_err()); }
+        // the planet is back: not on the first or second frame, on the third
+        let back = planet_frame(650.0, 470.0, 170.0, 2);
+        assert!(t.update(&back).is_err());
+        assert!(t.update(&back).is_err());
+        let p = t.update(&back).unwrap();
+        assert!((p.pos.x - 650.0).abs() < 1.5 && (p.pos.y - 470.0).abs() < 1.5, "{:?}", p.pos);
+        assert!(t.update(&back).is_ok());
     }
 
     #[test]
