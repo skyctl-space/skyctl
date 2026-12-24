@@ -340,7 +340,9 @@ pub struct CaptureStatus {
     pub next_in_s: Option<f64>,
     /// Repeated bursts: the start-to-start seconds asked for, and between the last two bursts that started (longer when a burst
     /// takes longer than asked, or the camera waits for the drive).
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub interval_s: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub achieved_interval_s: Option<f64>,
     /// RAM buffer: frames queued for the disk / capacity, configured size, memory available, disk speed.
     /// Frames dropped because the RAM buffer was full (only with the "drop" policy; 0 otherwise).
