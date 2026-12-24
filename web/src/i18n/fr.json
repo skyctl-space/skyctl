@@ -7901,10 +7901,10 @@
   "fleet.narrow_home": "Afficher {home}",
   "fleet.this_box_here": "ce boîtier",
   "fleet.dropped": "Ce navigateur n’a pas de clé de gestion pour le boîtier que cette adresse nommait. Cette page est maintenant celle de {home}.",
-  "fleet.key_ended": "{name} n’accepte plus la clé de cette page. Rien envoyé d’ici ne lui parvient : associez à nouveau, ou utilisez sa propre page.",
-  "fleet.key_off": "{name} a l’option plusieurs télescopes désactivée (SKYCTL_FLEET). Rien envoyé d’ici ne lui parvient : utilisez sa propre page.",
+  "fleet.key_ended": "{name} n’accepte plus la clé de cette page. Rien envoyé d’ici ne lui parvient : associez à nouveau, ou utilisez sa propre page.",
+  "fleet.key_off": "{name} a l’option plusieurs télescopes désactivée (SKYCTL_FLEET). Rien envoyé d’ici ne lui parvient : utilisez sa propre page.",
   "fleet.why_no_camera": "Pas de caméra sur {name}. Connectez-la sur la page de {name}.",
-  "fleet.start_no_power_off": "{name} reste allumé à la fin : un démarrage depuis la page d’un autre boîtier ne l’éteint jamais.",
+  "fleet.start_no_power_off": "{name} reste allumé à la fin : un démarrage depuis la page d’un autre boîtier ne l’éteint jamais.",
   "plan.run.ask.end_power_off": "Ensuite le boîtier s’éteint.",
-  "srv.error.fleet.off": "l’option plusieurs télescopes de ce boîtier est désactivée (SKYCTL_FLEET) : les clés des pages d’autres boîtiers ne fonctionnent pas tant qu’elle n’est pas réactivée"
+  "srv.error.fleet.off": "l’option plusieurs télescopes de ce boîtier est désactivée (SKYCTL_FLEET) : les clés des pages d’autres boîtiers ne fonctionnent pas tant qu’elle n’est pas réactivée"
 }
