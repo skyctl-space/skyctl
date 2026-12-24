@@ -44,6 +44,8 @@ test('the bar says the plan is saved; Undo puts back the page\'s change with the
   await onePlan(page)
   const first = await activePlan(page)
   await page.goto('/#/sequence')
+  // a hash change keeps the page, whose own first read of the plans may still be on its way from before this plan was written
+  await page.reload()
   await expect(bar(page).getByTestId('seq-bar-saved')).toContainText(`revision ${first.rev}`)
   await expect(bar(page).getByTestId('seq-undo')).toBeDisabled()
   await expect(bar(page).getByTestId('seq-bar-why')).toContainText('Nothing to undo')

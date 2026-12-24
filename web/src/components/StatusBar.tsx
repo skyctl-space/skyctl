@@ -55,6 +55,9 @@ export function StatusBar({ status, connected, storage, saved, onRecordTab, onAc
     ...messages.filter((m) => !dismissed(m) && (onRecordTab || !m.recordOnly)).map((m) => ({ key: m.id, tone: m.severity, text: m.text, detail: m.detail, action: m.action, dismiss: m.fixed ? null : () => dismissMsg(m) })),
   ].sort((a, b) => RANK[a.tone] - RANK[b.tone])
   const first = entries[0]
+  // the list closes with its last message: left open, the next message would open it by itself, over the page's buttons
+  const empty = !first
+  useEffect(() => { if (empty) setOpen(false) }, [empty])
   const tone = first?.tone ?? ''
   const text = !connected && !status ? t('statusbar.connecting_to_the_skyctl_server') : first?.text ?? ''
   const shownTone = !connected && !status ? 'warn' : tone
