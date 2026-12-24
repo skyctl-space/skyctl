@@ -96,6 +96,7 @@ impl Engine {
         if !(MIN_SECONDS..=MAX_SECONDS).contains(&seconds) { return Err(crate::msg::keyed("error.guide.assistant_seconds", &[])); }
         if self.star.phase != StarPhase::Guiding { return Err(crate::msg::keyed("error.guide.assistant_needs_guiding", &[])); }
         if self.star.watch.is_lost() { return Err(crate::msg::keyed("error.guide.assistant_needs_star", &[])); }
+        self.require_no_field_rotation()?;
         self.require_not_parked()?;
         if !self.mnt.tracking { return Err(crate::msg::keyed("error.enable_the_mount_s_sky_tracking", &[])); }
         let facts = self.motion_facts(self.now());

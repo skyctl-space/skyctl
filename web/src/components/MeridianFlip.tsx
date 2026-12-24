@@ -25,7 +25,7 @@ export function MeridianFlip({ status }: { status: Status }) {
   const sky = status.flip_target ?? status.sky_sun
   const prof = profileOf(status)
   const body = status.flip_target?.name ?? noun(prof)
-  const offFlip = why(prof, 'flip') ?? (prof === 'planet' && !status.target ? t('meridianflip.go_to_a_planet_once') : null)
+  const offFlip = status.mount?.alt_az ? t('meridianflip.alt_az_no_flip') : why(prof, 'flip') ?? (prof === 'planet' && !status.target ? t('meridianflip.go_to_a_planet_once') : null)
   const f = status.flip
   const last = status.last_flip as { pre?: { unix?: number; ra_hours?: number; sun_x?: number; sun_y?: number }; slew_s?: number | null; total_s?: number; image_turned_over?: boolean | null; post_error_px?: number | null; result?: string } | null | undefined
   const go = (restore: boolean) => run(async () => { await api('POST', '/mount/flip', { confirm: true, restore }); setAsk(null) })

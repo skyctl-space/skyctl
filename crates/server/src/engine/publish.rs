@@ -155,8 +155,8 @@ impl Engine {
             reason: h.reason, since_unix: h.since_unix, deadline_unix: h.deadline_unix, recording_paused: self.plan.paused.is_some(),
             actions: if h.turned == Some(false) { vec!["flip_again", "resume", "abort"] } else { vec!["resume", "search_again", "keep_waiting", "abort"] },
         });
-        self.out.status.flip_abortable = self.flip.state.is_some() || self.flip.auto.enabled && !self.flip.auto_done;
-        let flip_stage = if !self.flip.auto.enabled { "off" } else if self.flip.state.is_some() { "flipping" } else if self.flip.auto_late { "late" } else if self.flip.auto_done { "done" } else if self.flip.auto_pre.is_some() { "recorded" } else { "waiting" };
+        self.out.status.flip_abortable = self.flip.state.is_some() || self.flip.auto.enabled && !self.flip.auto_done && !self.alt_az();
+        let flip_stage = if !self.flip.auto.enabled || self.alt_az() { "off" } else if self.flip.state.is_some() { "flipping" } else if self.flip.auto_late { "late" } else if self.flip.auto_done { "done" } else if self.flip.auto_pre.is_some() { "recorded" } else { "waiting" };
         // The flip is decided by the MOUNT's own hour angle (`step_auto_flip`), so the timeline and the sentences follow it when it is known; with a Sun
         // larger than the frame, framed by its limb, the two clocks differ by minutes (2026-12-15: 2.8), and when they differ by more than one minute the
         // message says so.

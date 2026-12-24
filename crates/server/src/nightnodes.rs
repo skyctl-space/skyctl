@@ -198,6 +198,9 @@ pub fn refuse_for(
     if let Some(b) = req.steps.iter().filter(|s| !s.disabled).filter_map(|s| s.bin).find(|b| *b > 1 && !modes.contains(b)) {
         return Err(crate::msg::keyed("error.night.plan_bin", &[("bin", b.to_string())]));
     }
+    if st.profile == "deep_sky" && st.mount.as_ref().is_some_and(|m| m.alt_az == Some(true)) {
+        return Err(crate::msg::keyed("error.alt_az_field_rotation", &[]));
+    }
     if req.autofocus.is_some() {
         if matches!(st.profile, "sun_white" | "sun_ha" | "moon" | "planet") {
             return Err(crate::msg::keyed("error.night.plan_focus_profile", &[]));

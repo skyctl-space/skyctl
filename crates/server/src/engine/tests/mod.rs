@@ -20,6 +20,9 @@ mod poweroff_tests;
 #[cfg(test)]
 mod camera_drop_tests;
 mod guide_camera_tests;
+/// Alt-az mounts: what is refused, and the calibration that has no side of the pier.
+#[cfg(test)]
+mod altaz_tests;
 mod star_guide_tests;
 /// Persistent sequences (issue #299): a sequence carries on after a camera drop or an app restart, the numbering continues, nothing is renamed.
 #[cfg(test)]

@@ -17,9 +17,33 @@ pub struct Calibration {
     /// Measured response: image pixels moved per second at 1x sidereal guide rate, per axis.
     /// This is what lets the guider size its pulses for any pixel scale.
     pub rate: [f64; 2],
+    /// Set only for a calibration made on a mount in alt-az mode (absent from the JSON otherwise). It marks the frame the axes belong to, so
+    /// such a calibration is never used on an equatorial mount or the other way round, and keeps the altitude the azimuth rate was measured at.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub altaz: Option<AltAzCal>,
 }
 
+/// What an alt-az calibration remembers (`Calibration::altaz`).
+#[derive(Copy, Clone, Debug, PartialEq, Serialize, serde::Deserialize, schemars::JsonSchema)]
+pub struct AltAzCal {
+    /// Altitude of the target when the calibration was made, degrees; `None` when it was not known (no site).
+    pub altitude_deg: Option<f64>,
+}
+
+/// Above this altitude an alt-az mount's azimuth axis moves the picture too little per step (the "keyhole"): no calibration, guiding pauses.
+pub const ALTAZ_ZENITH_DEG: f64 = 80.0;
+/// Guiding resumes when the target is back below this (so it does not switch on and off at the limit).
+pub const ALTAZ_ZENITH_RESUME_DEG: f64 = 79.5;
+
 impl Calibration {
+    /// How the primary (azimuth) axis' response at `altitude_deg` compares with its response at the altitude of the calibration: an azimuth
+    /// turn moves the sky by cos(altitude) of itself. 1 for an equatorial calibration, or when either altitude is not known.
+    pub fn primary_gain_at(&self, altitude_deg: Option<f64>) -> f64 {
+        let (Some(AltAzCal { altitude_deg: Some(then) }), Some(now)) = (self.altaz, altitude_deg) else { return 1.0 };
+        let cos = |a: f64| a.min(ALTAZ_ZENITH_DEG).to_radians().cos();
+        cos(now) / cos(then)
+    }
+
     /// Builds the calibration from the image displacement seen while each axis was guided at `speed`
     /// (multiples of sidereal) for `secs` seconds. Fails if the directions are (nearly) parallel.
     pub fn from_motion(primary: Vec2, secondary: Vec2, secs: f64, speed: f64) -> Option<Calibration> {
@@ -40,6 +64,7 @@ impl Calibration {
             secondary_dir: s,
             img_to_axes: Mat2::from_cols(p, s).invert()?,
             rate: [primary.len() / per[0], secondary.len() / per[1]],
+            altaz: None,
         })
     }
 
@@ -273,6 +298,8 @@ pub const PLANET_RA_DEADBAND_PX: f64 = 6.0;
 pub struct Guider {
     pub target: Vec2,
     cal: Calibration,
+    /// See `set_primary_gain`.
+    primary_gain: f64,
     params: GuideParams,
     samples: VecDeque<(Instant, Vec2)>,
     /// Pulses still to send after the current one (axis by axis: the mount has one guide rate).
@@ -433,7 +460,7 @@ fn fit_centring(seen: &[(Vec2, [f64; 2])], cal: &Calibration) -> Option<Calibrat
         let ratio = rate[i] / cal.rate[i];
         if got.x * was.x + got.y * was.y < near * was.len() || !(CENTRE_CAL_RATE.0..=CENTRE_CAL_RATE.1).contains(&ratio) { return None; }
     }
-    Some(Calibration { primary_dir: p, secondary_dir: q, img_to_axes: skyctl_core::Mat2::from_cols(p, q).invert()?, rate })
+    Some(Calibration { primary_dir: p, secondary_dir: q, img_to_axes: skyctl_core::Mat2::from_cols(p, q).invert()?, rate, altaz: cal.altaz })
 }
 
 /// The guider backed off after a divergence (for the `guiding_backoff` event).
@@ -487,7 +514,7 @@ const TREND_STEP_SLACK_PX: f64 = 3.0;
 
 impl Guider {
     pub fn new(target: Vec2, cal: Calibration, params: GuideParams) -> Guider {
-        Guider { target, cal, params, samples: VecDeque::new(), pending: VecDeque::new(), pulse_end: None, judge_after: None, filtered_error: None, quick: false, applied: Vec2::default(), sparse: false, drift: None, last_judge: None, pending_offset: None, last_offset_len: None, integral: Vec2::default(), last_sent: false, growing: 0, diverged: false, trend: VecDeque::new(), trend_target: target, hold: false, scatter_held: false, budget: None, boost: [1.0; 2], capped_run: [0; 2], capped_sign: [0.0; 2], free_run: [0; 2], boosts: vec![], divergences: VecDeque::new(), backoff_until: None, caution_left: 0, dec_boost_locked: false, backoffs: vec![], last_dir: [0.0; 2], reversal_seen: [false; 2], last_pulse: [None; 2], responses: [VecDeque::new(), VecDeque::new()], centre_above_px: 0.0, centre: CentreState::default() }
+        Guider { target, cal, primary_gain: 1.0, params, samples: VecDeque::new(), pending: VecDeque::new(), pulse_end: None, judge_after: None, filtered_error: None, quick: false, applied: Vec2::default(), sparse: false, drift: None, last_judge: None, pending_offset: None, last_offset_len: None, integral: Vec2::default(), last_sent: false, growing: 0, diverged: false, trend: VecDeque::new(), trend_target: target, hold: false, scatter_held: false, budget: None, boost: [1.0; 2], capped_run: [0; 2], capped_sign: [0.0; 2], free_run: [0; 2], boosts: vec![], divergences: VecDeque::new(), backoff_until: None, caution_left: 0, dec_boost_locked: false, backoffs: vec![], last_dir: [0.0; 2], reversal_seen: [false; 2], last_pulse: [None; 2], responses: [VecDeque::new(), VecDeque::new()], centre_above_px: 0.0, centre: CentreState::default() }
     }
 
     /// The large-error centring mode (see `CentreState`): once the averaged error is above `above_px` the guider moves the target back with
@@ -675,6 +702,16 @@ impl Guider {
         self.budget = budget;
     }
 
+    /// The primary axis' response now against the calibrated one (`Calibration::primary_gain_at`): 1 on an equatorial mount.
+    pub fn set_primary_gain(&mut self, gain: f64) {
+        self.primary_gain = if gain.is_finite() && gain > 0.0 { gain } else { 1.0 };
+    }
+
+    /// The calibrated image rate of axis `i`, as it is at the altitude the mount points at now.
+    fn rate(&self, i: usize) -> f64 {
+        if i == 0 { self.cal.rate[0] * self.primary_gain } else { self.cal.rate[i] }
+    }
+
     pub fn set_sparse(&mut self, sparse: bool) {
         self.sparse = sparse;
     }
@@ -842,7 +879,7 @@ impl Guider {
         for i in 0..2 {
             let err = now_ax[i];
             let want = (err.abs() * CENTRE_GAIN).min(err.abs() - margin);
-            let rate = self.cal.rate[i] * speed * self.centre.factor[i];
+            let rate = self.rate(i) * speed * self.centre.factor[i];
             if want <= 0.0 || rate <= 0.0 { continue; }
             let limit = if self.centre.confirmed[i] { CENTRE_MOVE_MAX } else { CENTRE_PROBE };
             let dur = Duration::from_secs_f64((want / rate).min(limit.as_secs_f64()));
@@ -857,8 +894,8 @@ impl Guider {
                 left -= chunk;
             }
             let dir = if i == 0 { self.cal.primary_dir } else { self.cal.secondary_dir };
-            self.applied = self.applied + dir * (self.cal.rate[i] * v * dur.as_secs_f64());
-            planned[i] = err.signum() * self.cal.rate[i] * speed * self.centre.factor[i] * dur.as_secs_f64();
+            self.applied = self.applied + dir * (self.rate(i) * v * dur.as_secs_f64());
+            planned[i] = err.signum() * self.rate(i) * speed * self.centre.factor[i] * dur.as_secs_f64();
             secs[i] = dur.as_secs_f64();
             sent[i] = v * dur.as_secs_f64();
             probe[i] = !self.centre.confirmed[i];
@@ -1003,7 +1040,7 @@ impl Guider {
             // Declination never runs faster than the user's speed (several capped pulses instead, 2026-12-15); the length is worked out
             // with the speed that is sent, and the rate is the calibrated one times what the responses measured.
             let speed = if i == 1 && !self.params.backoff { if big { speed } else { speed * self.boost[i] } } else if i == 1 { self.params.speed } else if big { speed } else { speed * self.boost[i] };
-            let rate = self.cal.rate[i] * speed * self.effective_rate_factor(i); // image px per second while pulsing
+            let rate = self.rate(i) * speed * self.effective_rate_factor(i); // image px per second while pulsing
             if rate <= 0.0 || px.abs() < self.params.axis_deadband_px[i] * self.params.gain || (i == 0 && !ra_active) {
                 continue;
             }
@@ -1040,8 +1077,8 @@ impl Guider {
                 left -= chunk;
             }
             let dir = if i == 0 { self.cal.primary_dir } else { self.cal.secondary_dir };
-            self.applied = self.applied + dir * (self.cal.rate[i] * self.effective_rate_factor(i) * v * dur.as_secs_f64());
-            self.last_pulse[i] = Some((px.signum() * self.cal.rate[i] * speed * dur.as_secs_f64(), if i == 0 { axes_before.x } else { axes_before.y }));
+            self.applied = self.applied + dir * (self.rate(i) * self.effective_rate_factor(i) * v * dur.as_secs_f64());
+            self.last_pulse[i] = Some((px.signum() * self.rate(i) * speed * dur.as_secs_f64(), if i == 0 { axes_before.x } else { axes_before.y }));
         }
         if !big { self.account_caps(load, [a.x.signum(), a.y.signum()], len); }
         if held_back && self.pending.is_empty() {
@@ -1406,6 +1443,8 @@ pub struct Calibrator {
     pub moon: bool,
     /// On the Moon, clear Dec's backlash before measuring it (the owner's decision of 2026-12-20; false leaves the old moves, for comparison). The Sun and planets never do.
     pub clear_backlash: bool,
+    /// The mount is in alt-az mode: the altitude axis' play is cleared before measuring it, whatever the target.
+    pub alt_az: bool,
     phase: Phase,
     /// Recent positions: the start and end of each move use their median, so one bad frame (shadow, cloud) cannot spoil it.
     recent: VecDeque<(Instant, Vec2)>,
@@ -1468,6 +1507,7 @@ impl Calibrator {
         Calibrator {
             moon: false,
             clear_backlash: true,
+            alt_az: false,
             phase: Phase::Init,
             recent: VecDeque::new(),
             init_since: None,
@@ -1786,7 +1826,7 @@ impl Calibrator {
     /// travel of the clearing move and the measured one together must stay inside `move_limit_px` and the target must stay clear of the frame edge,
     /// whichever way Dec turns the picture.
     fn plan_clear(&mut self, at: Vec2) -> Option<Duration> {
-        if !self.moon || !self.clear_backlash { return None; }
+        if !(self.moon || self.alt_az) || !self.clear_backlash { return None; }
         let (Some(f), Some(p)) = (self.field.filter(|f| f.min_dim() > 0.0), self.predicted_px.filter(|p| *p > 0.0)) else {
             self.clear_skipped = Some("no optics prediction to size it by");
             return None;
@@ -2048,11 +2088,11 @@ mod tests {
 
     /// Fake world: the true image position integrates drift + commanded guide motion in 100 ms steps;
     /// measurements add seeing jitter (deterministic pseudo-random, uniform within +-`jitter` px).
-    struct World { t0: Instant, now: Instant, pos: Vec2, cmd: GuideCommand, cmd_age: f64, drift: Vec2, jitter: f64, rng: u64, axes: Option<(Vec2, Vec2)>, wander: Option<(Vec2, f64, f64)>, pulse_limit: Option<f64>, pps: f64, dec_fault: Option<(f64, f64)>, sec_run: f64, sec_nom: f64, tail: Option<(f64, f64)>, tail_vel: Vec2, tail_left: f64, backlash: f64, backlash_axis: Option<usize>, dir_last: [f64; 2], slack: [f64; 2], edge: Option<(Vec2, f64)> }
+    struct World { primary_gain: f64, t0: Instant, now: Instant, pos: Vec2, cmd: GuideCommand, cmd_age: f64, drift: Vec2, jitter: f64, rng: u64, axes: Option<(Vec2, Vec2)>, wander: Option<(Vec2, f64, f64)>, pulse_limit: Option<f64>, pps: f64, dec_fault: Option<(f64, f64)>, sec_run: f64, sec_nom: f64, tail: Option<(f64, f64)>, tail_vel: Vec2, tail_left: f64, backlash: f64, backlash_axis: Option<usize>, dir_last: [f64; 2], slack: [f64; 2], edge: Option<(Vec2, f64)> }
     impl World {
         fn new(drift: Vec2, jitter: f64) -> World {
             let t = Instant::now();
-            World { t0: t, now: t, pos: Vec2::new(640.0, 480.0), cmd: GuideCommand::STOP, cmd_age: 0.0, drift, jitter, rng: 0x2545F4914F6CDD1D, axes: None, wander: None, pulse_limit: None, pps: PX_PER_SIDEREAL, dec_fault: None, sec_run: 0.0, sec_nom: 0.0, tail: None, tail_vel: Vec2::default(), tail_left: 0.0, backlash: 0.0, backlash_axis: None, dir_last: [0.0; 2], slack: [0.0; 2], edge: None }
+            World { primary_gain: 1.0, t0: t, now: t, pos: Vec2::new(640.0, 480.0), cmd: GuideCommand::STOP, cmd_age: 0.0, drift, jitter, rng: 0x2545F4914F6CDD1D, axes: None, wander: None, pulse_limit: None, pps: PX_PER_SIDEREAL, dec_fault: None, sec_run: 0.0, sec_nom: 0.0, tail: None, tail_vel: Vec2::default(), tail_left: 0.0, backlash: 0.0, backlash_axis: None, dir_last: [0.0; 2], slack: [0.0; 2], edge: None }
         }
         /// A mount with backlash: the first `backlash` px of a move that reverses the last direction of an axis are lost (the first move is not).
         fn through_backlash(&mut self, i: usize, v: f64) -> f64 {
@@ -2086,7 +2126,7 @@ mod tests {
                 self.pos = self.pos + dir * (amp * w * (w * self.elapsed()).cos() * 0.1);
             }
             let (cp, cs) = (self.through_backlash(0, c.primary), self.through_backlash(1, c.secondary));
-            self.pos = self.pos + (self.drift + p * (cp * self.pps) + q * (cs * self.pps)) * 0.1;
+            self.pos = self.pos + (self.drift + p * (cp * self.pps * self.primary_gain) + q * (cs * self.pps)) * 0.1;
             if self.tail_left > 0.0 { self.pos = self.pos + self.tail_vel * 0.1; self.tail_left -= 0.1; }
             // a mount whose declination pulse motion keeps arriving after the pulse: `fraction` of it again, spread over the next `secs`
             if let Some((fraction, secs)) = self.tail {
@@ -2118,6 +2158,113 @@ mod tests {
             self.pos + Vec2::new(nx, ny) + along
         }
         fn elapsed(&self) -> f64 { self.now.duration_since(self.t0).as_secs_f64() }
+    }
+
+    // ---- alt-az (ADR 0037's rule does not apply: no pier side; the azimuth axis' response goes with cos(altitude)) -----------------------
+
+    /// A calibration made on an alt-az mount with the azimuth axis answering at `alt_then` degrees of altitude.
+    fn altaz_calibration(alt_then: f64) -> Calibration {
+        let mut w = World::new(Vec2::default(), 0.0);
+        w.primary_gain = alt_then.to_radians().cos();
+        let mut cal = calibrate(&mut w);
+        cal.altaz = Some(AltAzCal { altitude_deg: Some(alt_then) });
+        cal
+    }
+
+    /// The error left 300 s after a 30 px push along azimuth, at altitude `alt_now`, with or without the rate scaled to that altitude.
+    fn altaz_push(cal: Calibration, alt_now: f64, scaled: bool) -> (f64, bool) {
+        let mut w = World::new(Vec2::default(), 0.0);
+        w.primary_gain = alt_now.to_radians().cos();
+        let params = GuideParams { adaptive_rate: false, self_boost: false, ..GuideParams::default() };
+        let mut g = Guider::new(w.pos - axis_dirs().0 * 30.0, cal, params);
+        if scaled { g.set_primary_gain(cal.primary_gain_at(Some(alt_now))); }
+        let _ = run(&mut w, &mut g, 40.0, 1.0);
+        ((w.pos - g.target).len(), g.diverged())
+    }
+
+    #[test]
+    fn an_altaz_calibration_keeps_its_altitude_and_scales_only_the_azimuth_rate() {
+        let cal = altaz_calibration(30.0);
+        assert!((cal.rate[0] - PX_PER_SIDEREAL * 30f64.to_radians().cos()).abs() < 0.8 && (cal.rate[1] - PX_PER_SIDEREAL).abs() < 0.8, "{:?}", cal.rate);
+        let want = 70f64.to_radians().cos() / 30f64.to_radians().cos();
+        assert!((cal.primary_gain_at(Some(70.0)) - want).abs() < 1e-12);
+        assert_eq!(cal.primary_gain_at(Some(30.0)), 1.0);
+        // nothing to scale by: no altitude now, none then, or an equatorial calibration
+        assert_eq!(cal.primary_gain_at(None), 1.0);
+        assert_eq!(Calibration { altaz: Some(AltAzCal { altitude_deg: None }), ..cal }.primary_gain_at(Some(70.0)), 1.0);
+        let eq = Calibration { altaz: None, ..cal };
+        assert_eq!(eq.primary_gain_at(Some(70.0)), 1.0);
+    }
+
+    #[test]
+    fn climbing_from_30_to_70_degrees_the_scaled_guider_still_takes_out_the_error() {
+        let cal = altaz_calibration(30.0);
+        let ((with, d1), (without, _)) = (altaz_push(cal, 70.0, true), altaz_push(cal, 70.0, false));
+        assert!(!d1 && with < 6.0, "scaled: {with} px");
+        assert!(with < 0.6 * without, "scaled {with} px against {without} px: unscaled pulses are less than half as long as needed");
+    }
+
+    #[test]
+    fn coming_down_from_70_degrees_the_scaled_guider_does_not_overshoot() {
+        let cal = altaz_calibration(70.0);
+        for scaled in [true, false] {
+            let mut w = World::new(Vec2::default(), 0.0);
+            w.primary_gain = 30f64.to_radians().cos();
+            let params = GuideParams { adaptive_rate: false, self_boost: false, gain: 0.55, ..GuideParams::default() };
+            let dir = axis_dirs().0;
+            let mut g = Guider::new(w.pos - dir * 12.0, cal, params);
+            if scaled { g.set_primary_gain(cal.primary_gain_at(Some(30.0))); }
+            let mut lowest = 12.0f64;
+            for _ in 0..600 {
+                let m = w.measured();
+                if let Some(c) = g.step(w.now, m) { w.issue(c); }
+                w.tick();
+                let e = w.pos - g.target;
+                lowest = lowest.min(e.x * dir.x + e.y * dir.y);
+            }
+            if scaled { assert!(lowest > -3.0, "no swing past the target: {lowest} px"); }
+            else { assert!(lowest < -3.0, "the unscaled guider swings past: {lowest} px"); }
+        }
+    }
+
+    /// Across the meridian the altitude axis turns round: the drift along it changes sign and every correction meets the gears' play.
+    #[test]
+    fn across_the_meridian_the_altitude_axis_turns_round_in_its_play_and_guiding_holds() {
+        let cal = altaz_calibration(45.0);
+        for play in [10.0, 30.0] {
+            let q = axis_dirs().1;
+            let mut w = World::new(q * 0.15, 0.8);
+            w.primary_gain = 45f64.to_radians().cos();
+            w.backlash = play;
+            w.backlash_axis = Some(1);
+            let mut g = Guider::new(w.pos, cal, GuideParams::default());
+            let (_, before) = run(&mut w, &mut g, 400.0, 200.0);
+            w.drift = q * -0.15;
+            let (_, after) = run(&mut w, &mut g, 900.0, 300.0);
+            assert!(!g.diverged(), "play {play}");
+            assert!(before < 15.0 && after < 15.0, "play {play}: {before} px before the transit, {after} px well after it");
+        }
+    }
+
+    #[test]
+    fn an_altaz_calibrator_clears_the_altitude_axis_play_on_any_target() {
+        let field = CalField { width: 1280.0, height: 960.0, radius: None, px_per_sec_1x: Some(PX_PER_SIDEREAL), edge_margin: 0.0 };
+        for alt_az in [false, true] {
+            let mut w = World::new(Vec2::default(), 0.0);
+            let mut c = Calibrator::for_field(field);
+            c.alt_az = alt_az;
+            for _ in 0..3000 {
+                let m = w.measured();
+                match c.step(w.now, m) {
+                    CalAction::Guide(g) => w.issue_for(g, c.pulse_for()),
+                    CalAction::Done(_) => break,
+                    CalAction::Failed(e) => panic!("{e}"),
+                    CalAction::None => {}
+                }
+                w.tick();
+            }
+            assert_eq!(c.report().backlash_clear_ms > 0, alt_az, "{:?}", c.report());
+        }
     }
 
     /// The Moon calibration that sent the guider the wrong way for a whole session: the tracker followed a partial edge, and the two

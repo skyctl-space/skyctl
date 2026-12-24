@@ -15,6 +15,7 @@ scripts/sim/<name>.sh
 | `lanes.sh`, `lanes-stop.sh` | HDR / prominence lanes: folders, exposure restored, stopping at any moment leaves the camera as it was |
 | `lanes-guide.sh` | guiding while a lane recording runs: the Sun stays near the target (it drifted away before the lane-mode guider) |
 | `lane-follow.sh` | the Sun model follows the Sun while the mount moves during a lane recording |
+| `altaz-planet.sh` | an alt-az mount (`SKYCTL_SIM_MOUNT_ALTAZ=1`) on a planet-sized session: no flip, the calibration keeps its altitude and no pier side, guiding holds. Exits non-zero on a wrong answer |
 | `flip.sh` | the meridian flip assist: record, GoTo, re-centre |
 | `autoflip-moon.sh` | the automatic flip on the Moon profile: follows the Moon's meridian, records the Moon as the target, restores the lunar tracking rate |
 | `autoflip.sh`, `autoflip-resume.sh` | the automatic flip, with guiding (recalibrates) and with a running lane recording (pauses, then resumes) |

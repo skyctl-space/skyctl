@@ -480,8 +480,10 @@ export function PointingOffset({ status, block }: { status: Status; block?: bool
   const nums = o ? `${deg(o.dra_deg)}, ${deg(o.ddec_deg)}` : ''
   // the age is the part that gives way on a very narrow phone (it is in the open row too), so the summary stays one line
   const summary = !o ? t('aimtab.not_learned_yet') : <>{o.old ? t('aimtab.old') : ''}{nums}<span className="sum-age">{' '}{t('aimtab.age_s_ago', { age_s: age(o.age_s) })}</span></>
+  const altAz = !!status.mount?.alt_az // the offsets are kept per side of the pier, which an alt-az mount has not
+  const whyOffset = altAz ? <p className="hint-text" id="why-offset" role="note">{t('aimtab.offset_alt_az')}</p> : null
   const learnNow = (
-    <button type="button" className="grow" disabled={busy} onClick={() => { setSaid(null); run(async () => { const r = await api<{ message?: string }>('POST', '/mount/pointing-offset', { learn: true }); setSaid(r.message ?? null) }) }}>{t('aimtab.learn_now')}</button>
+    <button type="button" className="grow" disabled={busy || altAz} aria-describedby={altAz ? 'why-offset' : undefined} onClick={() => { setSaid(null); run(async () => { const r = await api<{ message?: string }>('POST', '/mount/pointing-offset', { learn: true }); setSaid(r.message ?? null) }) }}>{t('aimtab.learn_now')}</button>
   )
   const forget = <button type="button" className="grow" disabled={busy || !o} onClick={() => run(() => api('POST', '/mount/pointing-offset', { clear: true }))}>{t('aimtab.forget')}</button>
   if (block) {
@@ -503,11 +505,12 @@ export function PointingOffset({ status, block }: { status: Status; block?: bool
         <p className="ob-nums">{o ? <>{t('aimtab.offset_across_up', { dra: deg(o.dra_deg), ddec: deg(o.ddec_deg) })}{o.derived && other && <span className="mut">{' · '}{t('aimtab.from_the_side', { side: sideWord(other) })}</span>}</> : <span className="mut">{t('aimtab.no_offset_yet')}</span>}</p>
         {(!o || o.derived || o.old) && <p className="hint-text">{t('aimtab.frame_then_learn', { word })}</p>}
         <div className="btnrow tight">{learnNow}{forget}</div>
+        {whyOffset}
         {said && <div className="hint-text" role="status">{said}</div>}
         <dl className="ob-sides">
           {show.map((r) => <Fragment key={r.side}><dt>{r.side === 'east' ? t('aimtab.east_side') : t('aimtab.west_side')}</dt><dd>{r.v ? <>{deg(r.v.dra_deg)} · {deg(r.v.ddec_deg)} <span className="mut">· {t('aimtab.age_s_ago', { age_s: age(r.v.age_s) }).replace(/^· /, '')}</span></> : <span className="mut">{t('aimtab.side_not_learned')}</span>}</dd></Fragment>)}
           <dt>{t('aimtab.flip_jump')}</dt>
-          <dd>{jump ? <>{t('aimtab.jump_values', { ra: deg(jump.dra_deg), dec: deg(jump.ddec_deg) })} <span className="mut">· {t('aimtab.jump_learned', { when: jumpTime })}</span></> : <span className="mut" id="why-jump">{t('aimtab.jump_none')}</span>}</dd>
+          <dd>{jump ? <>{t('aimtab.jump_values', { ra: deg(jump.dra_deg), dec: deg(jump.ddec_deg) })} <span className="mut">· {t('aimtab.jump_learned', { when: jumpTime })}</span></> : <span className="mut" id="why-jump">{altAz ? t('meridianflip.alt_az_no_flip') : t('aimtab.jump_none')}</span>}</dd>
         </dl>
         <div className="ob-jrow">
           <span className="mut">{t('aimtab.jump_explained')}</span>
@@ -537,6 +540,7 @@ export function PointingOffset({ status, block }: { status: Status; block?: bool
           )
         })()}
         <div className="btnrow tight">{learnNow}{forget}</div>
+        {whyOffset}
         {said && <div className="hint-text" role="status">{said}</div>}
         <div className="hint-text">{t('aimtab.frame_the_object_as_you')}</div>
         <ErrorLine error={err} />
