@@ -307,8 +307,14 @@ impl Engine {
         });
         // a dark or flat run's own progress, structured (the `phase` string stays English text for the log)
         let calibration = match &self.capture.job {
-            Job::Flats(f) => Some(CalibrationProgress { kind: "flat", done: self.out.status.capture.done, total: f.frames, state: if matches!(f.phase, FlatPhase::Adjust { .. }) { "finding_exposure" } else { "taking" } }),
-            Job::Darks(d) => Some(CalibrationProgress { kind: if d.flat_for.is_some() { "flat_dark" } else { "dark" }, done: d.acc.count(), total: d.frames, state: "taking" }),
+            Job::Flats(f) => Some(CalibrationProgress { kind: "flat", done: self.out.status.capture.done, total: f.frames, state: if matches!(f.phase, FlatPhase::Adjust { .. }) { "finding_exposure" } else { "taking" }, series: None }),
+            Job::Darks(d) => Some(CalibrationProgress { kind: if d.flat_for.is_some() { "flat_dark" } else { "dark" }, done: d.acc.count(), total: d.frames, state: "taking",
+                series: d.series.as_ref().map(|s| DarkSeriesStatus {
+                    index: s.index as u32,
+                    done_frames: s.items[..s.index].iter().map(|i| i.frames).sum::<u32>() + d.acc.count(),
+                    total_frames: s.items.iter().map(|i| i.frames).sum(),
+                    items: s.items.iter().map(|i| DarkSeriesItem { exposure_us: i.exposure_us, gain: i.gain, frames: i.frames }).collect(),
+                }) }),
             _ => None,
         };
         let c = &mut self.out.status.capture;

@@ -34,6 +34,9 @@ pub struct Recording {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Choice {
+    /// The exposure and gain the file was taken at (`None` without a file, or when its note does not say).
+    pub taken_exposure_us: Option<f64>,
+    pub taken_gain: Option<f64>,
     pub file: Option<String>,
     /// `exact`, `nearest` (the fewest differences, named) or `none`.
     pub quality: &'static str,
@@ -43,18 +46,39 @@ pub struct Choice {
     pub chosen: Option<String>,
 }
 
+/// How well a master of `kind` with these differences fits: `exact`; a dark that differs only in temperature `temperature`; a dark taken
+/// at another exposure when both are under 2 ms `short` (all three are applied); otherwise `nearest` (not applied).
+fn quality_of(f: &LibFile, want: &CalKey, kind: Kind, d: &[&'static str]) -> &'static str {
+    if d.is_empty() {
+        "exact"
+    } else if kind == Kind::Dark && d == ["temperature"] {
+        "temperature"
+    } else if kind == Kind::Dark && crate::calkey::short_dark(d, f.key.exposure_us, want.exposure_us) {
+        "short"
+    } else {
+        "nearest"
+    }
+}
+
+fn chosen_file(f: &LibFile, quality: &'static str, differs: Vec<&'static str>) -> Choice {
+    Choice { file: Some(f.rel.clone()), quality, differs, size: Some(f.size), chosen: None, taken_exposure_us: f.key.exposure_us, taken_gain: f.key.gain }
+}
+
 /// The library file of `kind` that fits `want` best: no differences is `exact`; a dark that differs only in temperature is `temperature`
-/// (applied); otherwise the fewest differences is `nearest` (not applied). Of equals,
-/// the closest sensor temperature (darks), then the newest. A flat ignores the temperature (it does not depend on the sensor's
-/// temperature): of the flats that fit, the newest wins.
+/// (applied), a dark for a short exposure (under 2 ms) the nearest one (`short`, applied); otherwise the fewest differences is `nearest`
+/// (not applied). Of equals, the closest sensor temperature (darks), then the newest. A flat ignores the temperature (it does not depend
+/// on the sensor's temperature) and the gain: of the flats that fit, one at the recording's gain wins, then the newest.
 pub fn choose(lib: &[LibFile], want: &CalKey, kind: Kind) -> Choice {
     let mut best: Option<(&LibFile, Vec<&'static str>)> = None;
     let rank = |f: &LibFile, d: &Vec<&'static str>| {
         let dt = if kind == Kind::Flat { 0 } else { ((f.key.temp_c.unwrap_or(0.0) - want.temp_c.unwrap_or(0.0)).abs() * 10.0) as i64 };
-        // exposure, gain, offset, region and bit depth rank before the temperature: a dark that differs only in temperature beats one that
-        // differs in anything else
+        // what can be applied comes first (exact or temperature only, then the nearest short exposure); of the rest, exposure, gain,
+        // offset, region and bit depth rank before the temperature
+        let class = match quality_of(f, want, kind, d) { "exact" | "temperature" => 0, "short" => 1, _ => 2 };
         let hard = d.iter().filter(|x| **x != "temperature").count();
-        (hard, d.len() - hard, dt, std::cmp::Reverse(f.written.clone()))
+        let off_exposure = if class == 1 { (f.key.exposure_us.unwrap_or(0.0) - want.exposure_us.unwrap_or(0.0)).abs() as i64 } else { 0 };
+        let other_gain = kind == Kind::Flat && matches!((f.key.gain, want.gain), (Some(a), Some(b)) if (a - b).abs() > 0.5);
+        (class, hard, d.len() - hard, off_exposure, other_gain, dt, std::cmp::Reverse(f.written.clone()))
     };
     for f in lib.iter().filter(|f| f.kind == kind) {
         let d = differences(&f.key, want, kind);
@@ -67,8 +91,8 @@ pub fn choose(lib: &[LibFile], want: &CalKey, kind: Kind) -> Choice {
         Some((f, d)) => {
             // a dark that differs ONLY in temperature is still applied (quality `temperature`): the sensor warms up during a session and
             // a dark a few degrees off is far better than none
-            let quality = if d.is_empty() { "exact" } else if kind == Kind::Dark && d == ["temperature"] { "temperature" } else { "nearest" };
-            Choice { file: Some(f.rel.clone()), quality, differs: d, size: Some(f.size), chosen: None }
+            let quality = quality_of(f, want, kind, &d);
+            chosen_file(f, quality, d)
         }
     }
 }
@@ -77,7 +101,7 @@ pub fn choose(lib: &[LibFile], want: &CalKey, kind: Kind) -> Choice {
 pub const FLAT_DARK_EXPOSURE_TOLERANCE: f64 = 0.03;
 
 fn no_choice() -> Choice {
-    Choice { file: None, quality: "none", differs: vec![], size: None, chosen: None }
+    Choice { file: None, quality: "none", differs: vec![], size: None, chosen: None, taken_exposure_us: None, taken_gain: None }
 }
 
 /// What a dark `f` differs in from the key a flat dark must have (`want`: the flat's settings at the flat's own exposure): the exposure counts as the same within 3 percent.
@@ -110,7 +134,7 @@ pub fn choose_flat_dark(lib: &[LibFile], flat: &LibFile) -> Choice {
     }
     match best {
         None => no_choice(),
-        Some((f, d)) => Choice { file: Some(f.rel.clone()), quality: if d.is_empty() { "exact" } else { "nearest" }, differs: d, size: Some(f.size), chosen: None },
+        Some((f, d)) => chosen_file(f, if d.is_empty() { "exact" } else { "nearest" }, d),
     }
 }
 
@@ -234,11 +258,11 @@ pub fn choose_planned(lib: &[LibFile], want: &CalKey, kind: Kind, plan: &Pick) -
             None => Choice { quality: "pin_missing", chosen: Some(rel.clone()), ..no_choice() },
             Some(f) => {
                 let d = differences(&f.key, want, kind);
-                let quality = if d.is_empty() { "exact" } else if kind == Kind::Dark && d == ["temperature"] { "temperature" } else { "" };
-                if quality.is_empty() {
+                let quality = quality_of(f, want, kind, &d);
+                if quality == "nearest" {
                     Choice { quality: "pin_not_fitting", differs: d, chosen: Some(rel.clone()), ..no_choice() }
                 } else {
-                    Choice { file: Some(f.rel.clone()), quality, differs: d, size: Some(f.size), chosen: None }
+                    chosen_file(f, quality, d)
                 }
             }
         },
@@ -260,7 +284,7 @@ pub fn flat_dark_planned(lib: &[LibFile], flat: &Choice, plan: &Pick) -> Choice 
             want.exposure_us = Some(used);
             let d = flat_dark_differences(f, &want);
             if d.is_empty() {
-                Choice { file: Some(f.rel.clone()), quality: "exact", size: Some(f.size), ..no_choice() }
+                chosen_file(f, "exact", vec![])
             } else {
                 Choice { quality: "pin_not_fitting", differs: d, chosen: Some(rel.clone()), ..no_choice() }
             }
@@ -283,6 +307,19 @@ pub fn relative(from: &str, target: &str) -> String {
     format!("{}{}", "../".repeat(up), target)
 }
 
+/// What the stacker is told beside the file when the master is not at the recording's own exposure (a short dark) or gain (a flat), so
+/// that the stack's note can say it.
+pub fn note_values(c: &Choice, want: &CalKey, kind: Kind, out: &mut Value) {
+    if c.quality == "short" {
+        out["taken_exposure_us"] = json!(c.taken_exposure_us);
+        out["recording_exposure_us"] = json!(want.exposure_us);
+    }
+    if kind == Kind::Flat && c.file.is_some() && matches!((c.taken_gain, want.gain), (Some(a), Some(b)) if (a - b).abs() > 0.5) {
+        out["taken_gain"] = json!(c.taken_gain);
+        out["recording_gain"] = json!(want.gain);
+    }
+}
+
 fn choice_json(c: &Choice, folder: &str) -> Value {
     match &c.file {
         Some(f) => json!({ "file": relative(folder, f), "match": c.quality, "differs": c.differs, "size": c.size }),
@@ -300,7 +337,10 @@ pub fn build(folder: &str, camera: Option<&str>, camera_tag: Option<&str>, setup
                 Some(k) => {
                     // each recording follows the plan of its own camera and profile (the note rarely says which profile: then the one in force now)
                     let (d, f, fd) = choose_all(lib, k, plans, r.profile.as_deref().unwrap_or(profile_now));
-                    (choice_json(&d, folder), choice_json(&f, folder), choice_json(&fd, folder))
+                    let (mut dj, mut fj) = (choice_json(&d, folder), choice_json(&f, folder));
+                    note_values(&d, k, Kind::Dark, &mut dj);
+                    note_values(&f, k, Kind::Flat, &mut fj);
+                    (dj, fj, choice_json(&fd, folder))
                 }
                 None => {
                     let nothing = || json!({ "file": null, "match": "none", "differs": [], "size": null, "why": "the recording's note has no settings" });
@@ -330,6 +370,43 @@ mod tests {
     }
     fn lib(rel: &str, kind: Kind, key: CalKey, written: &str) -> LibFile {
         LibFile { rel: rel.into(), kind, key, size: 1000, written: written.into(), flat_exposure_us: None, flat_for: None }
+    }
+
+    fn file(rel: &str, kind: Kind, exposure_us: f64, gain: f64) -> LibFile {
+        let mut k = key();
+        (k.exposure_us, k.gain) = (Some(exposure_us), Some(gain));
+        LibFile { rel: rel.into(), kind, key: k, written: rel.into(), size: 1, flat_exposure_us: (kind == Kind::Flat).then_some(3000.0), flat_for: None }
+    }
+
+    #[test]
+    fn under_2_ms_the_nearest_dark_of_the_same_gain_is_used_and_an_exact_one_wins() {
+        let mut want = key();
+        want.exposure_us = Some(1500.0);
+        let lib = [file("a", Kind::Dark, 500.0, 100.0), file("b", Kind::Dark, 1200.0, 100.0), file("c", Kind::Dark, 1500.0, 200.0), file("d", Kind::Dark, 4000.0, 100.0)];
+        let c = choose(&lib, &want, Kind::Dark);
+        assert_eq!((c.file.as_deref(), c.quality, c.taken_exposure_us), (Some("b"), "short", Some(1200.0)));
+        // the person's chosen dark follows the same rule
+        assert_eq!(choose_planned(&lib, &want, Kind::Dark, &Pick::File("a".into())).quality, "short");
+        assert_eq!(choose_planned(&lib, &want, Kind::Dark, &Pick::File("d".into())).quality, "pin_not_fitting");
+        let mut exact = lib.to_vec();
+        exact.push(file("e", Kind::Dark, 1505.0, 100.0));
+        assert_eq!(choose(&exact, &want, Kind::Dark).quality, "exact");
+        // from 2 ms on, only the exposure itself
+        want.exposure_us = Some(2000.0);
+        assert_eq!(choose(&lib, &want, Kind::Dark).quality, "nearest");
+    }
+
+    #[test]
+    fn a_flat_at_another_gain_is_used_and_its_flat_dark_is_at_the_flats_gain() {
+        let mut want = key();
+        want.gain = Some(250.0);
+        let lib = [file("f", Kind::Flat, 8000.0, 100.0), file("fd", Kind::Dark, 3000.0, 100.0), file("other", Kind::Dark, 3000.0, 250.0)];
+        let f = choose(&lib, &want, Kind::Flat);
+        assert_eq!((f.quality, f.taken_gain), ("exact", Some(100.0)));
+        assert_eq!(flat_dark_of(&lib, &f).file.as_deref(), Some("fd"));
+        let mut note = serde_json::json!({});
+        note_values(&f, &want, Kind::Flat, &mut note);
+        assert_eq!(note["taken_gain"], 100.0);
     }
 
     #[test]

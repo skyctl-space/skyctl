@@ -53,6 +53,16 @@ export function setCalProblem(next: CalProblem | null) {
 }
 export const useCalProblem = () => useSyncExternalStore((l) => { listeners.add(l); return () => { listeners.delete(l) } }, () => calProblem)
 
+/** A lane of the Record tab's recipe with no dark yet (`laneDarks.ts` works it out before Start). */
+export interface PlanLaneProblem { names: string[]; sig: string }
+let planLane: PlanLaneProblem | null = null
+export function setPlanLaneProblem(next: PlanLaneProblem | null) {
+  if ((planLane?.sig ?? null) === (next?.sig ?? null)) return
+  planLane = next
+  listeners.forEach((l) => l())
+}
+export const usePlanLaneProblem = () => useSyncExternalStore((l) => { listeners.add(l); return () => { listeners.delete(l) } }, () => planLane)
+
 const RANK: Record<Severity, number> = { bad: 0, warn: 1, info: 2 }
 
 /** One line about a lane whose stacks go without a dark or a flat: what is missing and why. */
@@ -86,7 +96,7 @@ function uncovered(lanes: LaneCalibration[]): Message | null {
 }
 
 /** All the messages the current state gives rise to, worst first (the order inside a severity is the order below). */
-export function messagesFor(status: Status | null, storage: StorageInfo | null, saved: Saved | null, planProblem: { slowDriveSecs: number } | null = null, cal: CalProblem | null = null): Message[] {
+export function messagesFor(status: Status | null, storage: StorageInfo | null, saved: Saved | null, planProblem: { slowDriveSecs: number } | null = null, cal: CalProblem | null = null, planLaneProblem: PlanLaneProblem | null = null): Message[] {
   const out: Message[] = []
   if (!status) return out
   const lost = !!status.tracking?.lost
@@ -196,6 +206,10 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
   if (cal) {
     const setting = listText(cal.words.map(wordText))
     out.push({ id: 'calibration.no_longer_fits', sig: cal.sig, severity: 'warn', text: tx('calline.msg_no_longer_fits', { count: cal.kinds.length, kind: cal.kinds.length === 1 ? tx(cal.kinds[0] === 'flat' ? 'term.flat' : 'term.dark') : '', setting }), action: { label: tx('messages.change'), go: 'calibration' } })
+  }
+  if (planLaneProblem) {
+    const names = planLaneProblem.names
+    out.push({ id: 'calibration.plan_lane', recordOnly: true, sig: planLaneProblem.sig, severity: 'warn', text: names.length === 1 ? tx('messages.plan_lane_no_dark', { lane: names[0] }) : tx('messages.plan_lanes_no_dark', { lanes: listText(names) }), detail: tx('messages.plan_lane_detail'), action: { label: tx('messages.darks_and_flats'), go: 'calibration' } })
   }
   const without = uncovered(status.calibration?.lanes ?? [])
   if (without) out.push(without)

@@ -45,10 +45,60 @@ impl Engine {
         let exposure_us = self.exposure();
         let frames = frames.unwrap_or_else(|| skyctl_capture::default_dark_frames(exposure_us, raw_bytes(w, h, fmt)));
         self.stop_guiding_quietly();
-        self.capture.job = Job::Darks(Box::new(Darks { stem: self.new_stem("dark", name.as_deref()), frames, acc: FlatAccumulator::new(w, h, fmt), exposure_us, gain, skip: 2, raw: None, flat_for: None, restore_exposure: None }));
+        self.capture.job = Job::Darks(Box::new(Darks { stem: self.new_stem("dark", name.as_deref()), frames, acc: FlatAccumulator::new(w, h, fmt), exposure_us, gain, skip: 2, raw: None, flat_for: None, restore_exposure: None, series: None }));
         self.set_capture("flats", "dark frames: keep the cap on", Some(frames));
         Ok(json!({}))
     }
+    pub(super) fn cmd_capture_dark_series(&mut self, name: Option<String>, frames: Option<u32>, series: Vec<DarkRequest>) -> Reply {
+        self.require_capture_ready()?;
+        let bad = |n: Option<u32>| n.is_some_and(|n| !(1..=500).contains(&n));
+        if bad(frames) || series.iter().any(|d| bad(d.frames)) {
+            return Err(crate::msg::keyed("error.dark_frame_count_must_be_1", &[]));
+        }
+        if series.is_empty() || series.len() > 16 || series.iter().any(|d| !(d.exposure_us.is_finite() && d.exposure_us > 0.0) || d.gain.is_some_and(|g| !g.is_finite())) {
+            return Err(crate::msg::keyed("error.a_dark_series_needs_1_to", &[]));
+        }
+        let cam = self.out.status.camera.as_ref().ok_or("no camera open")?;
+        if cam.width == 0 {
+            return Err(crate::msg::keyed("error.no_frame_received_yet", &[]));
+        }
+        let fmt = if cam.bits > 8 { skyctl_core::PixelFormat::Mono16 } else { skyctl_core::PixelFormat::Mono8 };
+        let bytes = raw_bytes(cam.width, cam.height, fmt);
+        let clamp = |id: &str, v: f64| cam.controls.iter().find(|c| c.id == id).map_or(v, |c| v.clamp(c.min, c.max));
+        let now_gain = self.gain();
+        let items: Vec<DarkItem> = series
+            .iter()
+            .map(|d| {
+                let exposure_us = clamp(CTRL_EXPOSURE_US, d.exposure_us);
+                let gain = clamp("gain", d.gain.or(now_gain).unwrap_or(0.0));
+                DarkItem { exposure_us, gain, frames: d.frames.or(frames).unwrap_or_else(|| skyctl_capture::default_dark_frames(exposure_us, bytes)) }
+            })
+            .collect();
+        let original = self.exposure();
+        let before = self.live_dark();
+        self.stop_guiding_quietly();
+        let n = items.len();
+        let series = Box::new(DarkSeries { items, index: 0, name, restore_gain: now_gain, before });
+        self.capture.job = self.dark_item(series, Some(original));
+        Ok(json!({ "darks": n }))
+    }
+
+    /// Starts one master of a series: the camera at its exposure and gain, a fresh accumulator.
+    pub(super) fn dark_item(&mut self, series: Box<DarkSeries>, restore_exposure: Option<f64>) -> Job {
+        let item = series.items[series.index].clone();
+        self.set_exposure(item.exposure_us);
+        self.set_gain(item.gain);
+        let (w, h, fmt) = {
+            let cam = self.out.status.camera.as_ref();
+            let (w, h, bits) = cam.map_or((0, 0, 8), |c| (c.width, c.height, c.bits));
+            (w, h, if bits > 8 { skyctl_core::PixelFormat::Mono16 } else { skyctl_core::PixelFormat::Mono8 })
+        };
+        self.set_capture("flats", "dark frames: keep the cap on", Some(item.frames));
+        let stem = self.new_stem("dark", series.name.as_deref());
+        // three frames are thrown away: the ones already in flight carry the previous exposure
+        Job::Darks(Box::new(Darks { stem, frames: item.frames, acc: FlatAccumulator::new(w, h, fmt), exposure_us: self.exposure(), gain: item.gain, skip: 3, raw: None, flat_for: None, restore_exposure, series: Some(series) }))
+    }
+
     pub(super) fn cmd_capture_flat_darks(&mut self, flat: Option<String>, frames: Option<u32>) -> Reply {
         self.require_capture_ready()?;
         if frames.is_some_and(|n| !(1..=500).contains(&n)) {
@@ -80,7 +130,7 @@ impl Engine {
         self.set_exposure(used);
         let exposure_us = self.exposure();
         let frames = frames.unwrap_or_else(|| skyctl_capture::default_dark_frames(exposure_us, raw_bytes(w, h, fmt)));
-        self.capture.job = Job::Darks(Box::new(Darks { stem: self.new_stem("dark", Some("flatdark")), frames, acc: FlatAccumulator::new(w, h, fmt), exposure_us, gain, skip: 2, raw: None, flat_for: Some(flat_rel), restore_exposure: Some(original) }));
+        self.capture.job = Job::Darks(Box::new(Darks { stem: self.new_stem("dark", Some("flatdark")), frames, acc: FlatAccumulator::new(w, h, fmt), exposure_us, gain, skip: 2, raw: None, flat_for: Some(flat_rel), restore_exposure: Some(original), series: None }));
         self.set_capture("flats", "flat dark frames: keep the cap on", Some(frames));
         Ok(json!({ "exposure_us": exposure_us }))
     }

@@ -306,9 +306,9 @@ impl Engine {
             | SetCoolerOffWhenDone { .. } | EclipseRehearsal { .. } | FocuserSettings { .. } | OpenCamera { .. } | SetControl { .. } | SetCooler { .. }
             | SetSite { .. } | SetAutoSiteSync { .. } | SetGotoSpeed { .. } | SimCameraDrop | SimCameraSilent { .. } | SetSequenceResume { .. } | CancelSequenceResume
             | SimPower { .. } | SetPowerSettings { .. } | DebugState
-            | CalibrationLibrary | DebugSnapshot | LastFrame(_) | SetLostFrames { .. } | SetKeepCalibrationFrames { .. } | SetFlipRotation { .. } | SetFlipAutofocus { .. } | SetRoi { .. }
+            | CalibrationLibrary | CalibrationCheck { .. } | DebugSnapshot | LastFrame(_) | SetLostFrames { .. } | SetKeepCalibrationFrames { .. } | SetFlipRotation { .. } | SetFlipAutofocus { .. } | SetRoi { .. }
             | SetBinning { .. } | SetReadMode { .. } | SetManualExposure { .. } | Expose | SaveLastExposure { .. } | SetSessionLog { .. } | CaptureProminence { .. }
-            | CaptureDarks { .. } | CaptureFlatDarks { .. } | SetDarkApplied { .. } | SetCoronagraph { .. } | SetProfile { .. } | SetColour { .. }
+            | CaptureDarks { .. } | CaptureDarkSeries { .. } | CaptureFlatDarks { .. } | SetDarkApplied { .. } | SetCoronagraph { .. } | SetProfile { .. } | SetColour { .. }
             | SetFocus { .. } | RefreshCatalog { .. } | ExportCatalog { .. } | GetTags { .. } | SetTag { .. } | SetGuideParams { .. } | SetFlatApplied { .. }
             | CaptureSingle { .. } | CaptureLanes { .. } | CaptureBursts { .. } | SetBuffer { .. } | SetAfterBurst { .. } | SetDirectIo { .. } | AckNotices { .. }
             | SetStartup { .. } | CaptureFlats { .. } | CapturePause | CaptureResume | SetOptics { .. } | ListSetups | OpticsSampling { .. } | SaveSetup { .. }

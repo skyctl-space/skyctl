@@ -103,6 +103,7 @@
   "error.choose_the_sun_moon_or_planet": "choose the Sun, Moon or Planet profile: there is no target to learn from",
   "error.could_not_resume_the_recording_after": "could not resume the recording after the flip: {e}",
   "error.could_not_send_the_site_and": "could not send the site and time to the mount: {e}",
+  "error.a_dark_series_needs_1_to": "A dark series needs 1 to 16 exposures, each above zero.",
   "error.dark_frame_count_must_be_1": "dark frame count must be 1 to 500",
   "error.darks": "darks: {e}",
   "error.darks_are_being_captured": "darks are being captured",

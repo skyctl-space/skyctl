@@ -23,13 +23,15 @@ impl Engine {
         // the dark and flat the recorder applies, under the plan of this camera and profile (`catalog::choose_all`); `auto` is the plain best fit
         let plans = self.calibration_plans();
         let (d, f, fd) = crate::catalog::choose_all(&lib, &now, &plans, self.profile.as_str());
-        let pick = |c: crate::catalog::Choice| json!({ "file": c.file, "match": c.quality, "differs": c.differs, "chosen": c.chosen });
+        let pick = |c: crate::catalog::Choice| json!({ "file": c.file, "match": c.quality, "differs": c.differs, "chosen": c.chosen, "exposure_us": c.taken_exposure_us });
         let (dark, flat, flat_dark) = (pick(d), pick(f), pick(fd));
         let live = { let s = self.cal.flat.lock().unwrap(); (s.dark_name.clone(), s.name.clone()) };
         let mut files: Vec<Value> = lib
             .iter()
             .map(|f| {
                 let differs = crate::calkey::differences(&f.key, &now, f.kind);
+                // a dark that differs in exposure only, both under 2 ms, is applied (ADR 0033, addendum)
+                let short = f.kind == crate::calkey::Kind::Dark && crate::calkey::short_dark(&differs, f.key.exposure_us, now.exposure_us);
                 // the entry is its saved master (ADR 0033) and, when they were kept or the library is older, its raw frames
                 let stem = crate::calmaster::lib_stem(&f.rel);
                 let picture = format!("{stem}_master.png");
@@ -50,13 +52,38 @@ impl Engine {
                     "master": has_master.then(|| format!("{stem}{}", skyctl_stack::master::SUFFIX)), "master_bytes": has_master.then(|| master_file.metadata().map_or(0, |m| m.len())),
                     "frames_kept": frames_kept, "frame_bytes": frame_bytes,
                     "flat_exposure_us": f.flat_exposure_us, "flat_for": f.flat_for, "flat_dark": flat_dark,
-                    "settings": f.key, "differs": differs, "matches": differs.is_empty(), "in_live_view": in_live_view,
+                    "settings": f.key, "differs": differs, "matches": differs.is_empty() || short, "in_live_view": in_live_view, "short_exposure": short,
                     "chosen": dark["file"] == json!(f.rel) || flat["file"] == json!(f.rel),
                 })
             })
             .collect();
         files.sort_by(|a, b| b["written_utc"].as_str().cmp(&a["written_utc"].as_str()));
         json!({ "camera": now.camera, "settings": now, "dark": dark, "flat": flat, "flat_dark": flat_dark, "plan": plans.to_json(&now.camera, self.profile.as_str()), "files": files, "keep_frames": self.cal.keep_frames })
+    }
+
+    /// What the recorder would apply to each lane (`POST /api/calibration/check`): the camera's settings now with the lane's exposure, gain
+    /// and filter, judged by the same `catalog::choose_all` as a burst.
+    pub(super) fn calibration_check(&self, lanes: Vec<CheckLane>) -> Reply {
+        let Some(now) = self.cal_key() else { return Ok(json!({ "camera": null, "lanes": [] })) };
+        let lib: Vec<_> = self.scan_library().into_iter().filter(|f| f.key.camera == now.camera).collect();
+        let plans = self.calibration_plans();
+        let out: Vec<Value> = lanes
+            .into_iter()
+            .map(|l| {
+                let mut k = now.clone();
+                k.exposure_us = Some(l.exposure_us);
+                k.gain = l.gain.or(k.gain);
+                k.filter = l.filter.clone().filter(|f| !f.is_empty()).or(k.filter);
+                let (dark, flat, _) = crate::catalog::choose_all(&lib, &k, &plans, self.profile.as_str());
+                let pick = |c: crate::catalog::Choice| {
+                    let f = c.file.as_ref().and_then(|p| lib.iter().find(|f| &f.rel == p));
+                    json!({ "file": c.file, "match": c.quality, "differs": c.differs, "exposure_us": c.taken_exposure_us, "gain": c.taken_gain,
+                        "temp_c": f.and_then(|f| f.key.temp_c), "written_utc": f.map(|f| f.written.clone()) })
+                };
+                json!({ "name": l.name, "exposure_us": l.exposure_us, "gain": k.gain, "dark": pick(dark), "flat": pick(flat) })
+            })
+            .collect();
+        Ok(json!({ "camera": now.camera, "temp_c": now.temp_c, "lanes": out }))
     }
 
     /// What the person decided the recorder applies (`PUT /api/calibration/plan`, kept in the settings file): read fresh, the file is small and a burst ends rarely.
@@ -119,6 +146,7 @@ impl Engine {
             s.dark_gain = None;
             drop(s);
             self.cal.pending.clear();
+            self.cal.lane_darks.clear();
             self.out.status.calibration.lanes.clear();
             self.cal.camera = Some(ident);
         }

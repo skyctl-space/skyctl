@@ -2,6 +2,7 @@ import { ReactNode, useEffect, useState } from 'react'
 import { PowerOffControl } from './PowerOffControl'
 import { api, Status } from '../api'
 import { AfterBurst } from './AfterBurst'
+import { LaneStacks } from './LaneStacks'
 import { Empty, endsText, Field, Section, Segmented, Switch, useAction } from './ui'
 import { StorageLine, useStorage } from './Storage'
 import { Modal } from './Modal'
@@ -174,6 +175,7 @@ export function RecordTab({ status, goto, openFiles, toCamera, openCalibration }
         </div>
       ))}
       <FlipMark status={status} />
+      {c.lanes && <LaneStacks status={status} />}
       {shownFile && <p className="file"><span className="muted">{tx('recordtab.cell_file')}</span> <code>{shownFile}</code></p>}
     </section>
   )

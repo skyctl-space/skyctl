@@ -32,10 +32,11 @@ test('a lane without a dark is one dismissible message with its exposure and a w
   await expect(bar).toContainText('prominence lane: stacked without a dark')
   await bar.locator('.sbar-btn').click()
   const pop = page.locator('.sbar-pop')
-  await expect(pop.locator('.sbar-msg')).toHaveCount(1)
+  // one message about the lane, whatever else the box has to say
+  await expect(pop.locator('.sbar-msg', { hasText: 'stacked without a dark' })).toHaveCount(1)
   await expect(pop).toContainText('prominence (9.84 ms, gain 100): the dark in the library differs in exposure.')
-  await expect(pop.getByRole('button', { name: 'Darks and flats' })).toBeVisible()
-  await pop.getByRole('button', { name: 'Dismiss' }).click()
+  await expect(pop.locator('.sbar-msg', { hasText: 'stacked without a dark' }).getByRole('button', { name: 'Darks and flats' })).toBeVisible()
+  await pop.locator('.sbar-msg', { hasText: 'stacked without a dark' }).getByRole('button', { name: 'Dismiss' }).click()
   await expect(bar).not.toContainText('stacked without a dark')
   // the next stacks say the same: the dismissal holds, also after a reload
   await page.reload()

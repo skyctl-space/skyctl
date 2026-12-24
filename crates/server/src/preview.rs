@@ -338,7 +338,7 @@ pub fn spawn(tx: JpegTx, stretch: Arc<AtomicBool>, peak_stretch: Arc<AtomicBool>
                     Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
                 };
                 // flat-field correction is for display only: recordings stay raw
-                let (dark, field) = { let s = flat.lock().unwrap(); (if s.dark_enabled { s.dark.clone() } else { None }, if s.enabled { s.field.clone() } else { None }) };
+                let (dark, field) = { let s = flat.lock().unwrap(); (if s.dark_enabled { s.lane_dark.clone().unwrap_or_else(|| s.dark.clone()) } else { None }, if s.enabled { s.field.clone() } else { None }) };
                 if let Some(dk) = dark.filter(|d| d.matches(&frame)) {
                     dk.apply(&mut frame);
                 }

@@ -23,6 +23,8 @@ export interface LibraryFile {
   /** A flat: the exposure it was taken at (its settings carry the imaging exposure restored afterwards) and the dark that goes with it. */
   flat_exposure_us?: number | null
   flat_dark?: { file: string | null; match: 'exact' | 'temperature' | 'nearest' | 'none'; differs: string[] } | null
+  /** A dark at another exposure than the camera's, both under 2 ms: applied all the same. */
+  short_exposure?: boolean
   /** A dark taken for one flat (its .ser). */
   flat_for?: string | null
   differs: string[]
@@ -31,7 +33,7 @@ export interface LibraryFile {
   in_live_view: boolean
 }
 /** What the recorder applies for one step under the plan: `skipped` (the person's choice), `pin_not_fitting` (the chosen master `chosen` differs in `differs`: nothing is applied) or `pin_missing`. */
-export interface Pick { file: string | null; match: 'exact' | 'temperature' | 'nearest' | 'none' | 'skipped' | 'pin_not_fitting' | 'pin_missing'; differs: string[]; chosen?: string | null }
+export interface Pick { file: string | null; match: 'exact' | 'temperature' | 'nearest' | 'none' | 'skipped' | 'pin_not_fitting' | 'pin_missing'; differs: string[]; chosen?: string | null; exposure_us?: number | null }
 /** What the person decided for a step (`PUT /calibration/plan`): the best fit, none, or one master of the library. */
 export type PlanChoice = 'auto' | 'skip' | { file: string }
 export interface Plan { dark: PlanChoice; flat: PlanChoice; flat_dark: PlanChoice; /** the steps that are only the profile's default (the planet's flat is skipped until Automatic is chosen) */ defaulted: ('dark' | 'flat' | 'flat_dark')[] }

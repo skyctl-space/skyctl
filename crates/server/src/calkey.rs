@@ -40,6 +40,21 @@ pub enum Kind {
     Flat,
 }
 
+/// Below this exposure a dark is mostly bias and pattern: one taken at another short exposure is used when none is exact (ADR 0033,
+/// addendum of 2026-12-24).
+pub const SHORT_EXPOSURE_US: f64 = 2000.0;
+
+/// Both exposures are known and under 2 ms.
+pub fn both_short(taken_us: Option<f64>, now_us: Option<f64>) -> bool {
+    matches!((taken_us, now_us), (Some(a), Some(b)) if a < SHORT_EXPOSURE_US && b < SHORT_EXPOSURE_US)
+}
+
+/// A dark that is not exact but is applied all the same because both exposures are under 2 ms: nothing differs but the exposure (and
+/// perhaps the temperature, which is applied anyway).
+pub fn short_dark(differs: &[&str], taken_us: Option<f64>, now_us: Option<f64>) -> bool {
+    both_short(taken_us, now_us) && differs.contains(&"exposure") && differs.iter().all(|d| *d == "exposure" || *d == "temperature")
+}
+
 fn close(a: Option<f64>, b: Option<f64>) -> bool {
     match (a, b) {
         (Some(a), Some(b)) => (a - b).abs() <= 0.01 * a.abs().max(b.abs()).max(1.0),
@@ -59,7 +74,8 @@ fn filter_differs(taken: Option<&str>, now: Option<&str>) -> bool {
     }
 }
 
-/// What differs between the settings a master was taken with and the camera's settings now, in words; empty when it fits.
+/// What differs between the settings a master was taken with and the camera's settings now, in words; empty when it fits. A flat does not
+/// depend on the gain (ADR 0033, addendum of 2026-12-24): a dark does.
 pub fn differences(taken: &CalKey, now: &CalKey, kind: Kind) -> Vec<&'static str> {
     let mut d = Vec::new();
     if taken.camera != now.camera {
@@ -74,11 +90,11 @@ pub fn differences(taken: &CalKey, now: &CalKey, kind: Kind) -> Vec<&'static str
     if taken.bit16 != now.bit16 && taken.bit16.is_some() && now.bit16.is_some() {
         d.push("bit depth");
     }
-    if !close(taken.gain, now.gain) {
-        d.push("gain");
-    }
     match kind {
         Kind::Dark => {
+            if !close(taken.gain, now.gain) {
+                d.push("gain");
+            }
             if !close(taken.offset, now.offset) {
                 d.push("offset");
             }
@@ -117,6 +133,24 @@ mod tests {
 
     fn key() -> CalKey {
         CalKey { camera: "ZWO ASI533MC Pro".into(), roi: Some([1248, 1248, 512, 512]), exposure_us: Some(8000.0), gain: Some(100.0), offset: Some(30.0), bit16: Some(true), temp_c: Some(18.0), setup: Some("c11-barlow2x".into()), binning: Some(1), filter: None }
+    }
+
+    #[test]
+    fn a_short_dark_is_the_exposure_only_and_both_under_2_ms() {
+        assert!(short_dark(&["exposure"], Some(1200.0), Some(1500.0)));
+        assert!(short_dark(&["exposure", "temperature"], Some(100.0), Some(1999.0)));
+        assert!(!short_dark(&["exposure"], Some(1200.0), Some(2000.0)), "2 ms is not under 2 ms");
+        assert!(!short_dark(&["exposure"], Some(2500.0), Some(1500.0)));
+        assert!(!short_dark(&["exposure", "gain"], Some(1200.0), Some(1500.0)));
+        assert!(!short_dark(&["exposure"], None, Some(1500.0)));
+    }
+
+    #[test]
+    fn a_flat_does_not_depend_on_the_gain_and_a_dark_does() {
+        let mut other = key();
+        other.gain = Some(300.0);
+        assert!(differences(&key(), &other, Kind::Flat).is_empty());
+        assert_eq!(differences(&key(), &other, Kind::Dark), vec!["gain"]);
     }
 
     #[test]

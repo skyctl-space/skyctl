@@ -63,7 +63,14 @@ impl Engine {
             let close = |a: Option<f64>, b: Option<f64>| match (a, b) { (Some(a), Some(b)) => (a - b).abs() <= 0.01 * a.abs().max(b.abs()).max(1.0), _ => false };
             // a master taken after the key was introduced says what differs; an older one is judged by exposure and gain, as before
             let dark_differs: Vec<&'static str> = match (&dark_taken, &now) {
-                (Some(t), Some(n)) => crate::calkey::differences(t, n, crate::calkey::Kind::Dark),
+                (Some(t), Some(n)) => {
+                    let mut d = crate::calkey::differences(t, n, crate::calkey::Kind::Dark);
+                    // under 2 ms the nearest dark is applied: the live one is not a mismatch for its exposure
+                    if crate::calkey::short_dark(&d, t.exposure_us, n.exposure_us) {
+                        d.retain(|x| *x != "exposure");
+                    }
+                    d
+                }
                 _ => { let mut d = Vec::new(); if !close(s.dark_exposure_us, cur_exp) { d.push("exposure") } if !close(s.dark_gain, cur_gain) { d.push("gain") } d }
             };
             let flat_differs: Vec<&'static str> = match (&flat_taken, &now) {
@@ -131,6 +138,10 @@ impl Engine {
         self.out.status.capture.eta_s = self.capture_eta();
         self.out.status.capture.home_when_done = matches!(&self.capture.job, Job::Capture(j) if j.home_when_done);
         self.publish_plan_status();
+        self.out.status.capture.lanes = match &self.capture.job {
+            Job::Capture(j) => j.lanes.as_ref().map(|l| l.specs.iter().map(|s| crate::status::RunningLane { name: s.name.clone(), exposure_us: s.exposure_us, gain: s.gain, filter: s.filter.clone() }).collect()),
+            _ => None,
+        };
         self.out.status.capture.paused = self.plan.paused.is_some() || self.flip.resume_after_flip.is_some();
         self.out.status.capture.paused_reason = if self.plan.paused.is_some() { Some(if self.flip.paused_for_flip { "paused for the meridian flip" } else { "paused by you" }.into()) } else if self.flip.resume_after_flip.is_some() { Some("paused for the meridian flip".into()) } else { None };
     }

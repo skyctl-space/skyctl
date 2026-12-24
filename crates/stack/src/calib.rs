@@ -275,7 +275,13 @@ impl CalSet {
         if !self.darks.is_empty() {
             match self.darks.iter().find(|(d, _)| matches(*d, s)) {
                 Some((_, d)) => c.dark = Some(d.clone()),
-                None => notes.push(format!("no dark matches {:?} us at gain {:?}: not applied", s.exposure_us.map(|e| e.round()), s.gain)),
+                None => match nearest_short(&self.darks, s) {
+                    Some((us, dark)) => {
+                        notes.push(format!("dark: nearest under 2 ms, taken at {:.3} ms, this recording is {:.3} ms: applied", us / 1000.0, s.exposure_us.unwrap_or(0.0) / 1000.0));
+                        c.dark = Some(dark);
+                    }
+                    None => notes.push(format!("no dark matches {:?} us at gain {:?}: not applied", s.exposure_us.map(|e| e.round()), s.gain)),
+                },
             }
         }
         if s.rotated180 {
@@ -291,6 +297,16 @@ impl CalSet {
         }
         (c, notes)
     }
+}
+
+/// The dark nearest in exposure of those taken at the same gain, when both it and the recording are under 2 ms.
+fn nearest_short(darks: &[(Settings, Arc<Vec<f32>>)], rec: Settings) -> Option<(f64, Arc<Vec<f32>>)> {
+    let want = rec.exposure_us.filter(|e| *e < 2000.0)?;
+    darks
+        .iter()
+        .filter(|(d, _)| match (d.gain, rec.gain) { (Some(a), Some(b)) => a == b, _ => true })
+        .filter_map(|(d, a)| d.exposure_us.filter(|e| *e < 2000.0).map(|e| (e, a.clone())))
+        .min_by(|a, b| (a.0 - want).abs().total_cmp(&(b.0 - want).abs()))
 }
 
 /// The same exposure (within 3 %) and gain, when both are known.
@@ -352,6 +368,10 @@ pub fn choice_from_record(rec: &serde_json::Value, dir: &Path, from: &str) -> Ca
                 let p = crate::master::resolve(&dir.join(f)).unwrap_or_else(|| dir.join(f));
                 if p.exists() {
                     out.notes.push(format!("{kind}: {label} (exact match, from {from})"));
+                    // a flat serves every gain: said when the gains differ
+                    if let (Some(a), Some(b)) = (e["taken_gain"].as_f64(), e["recording_gain"].as_f64()) {
+                        out.notes.push(format!("{kind}: taken at gain {a:.0}, this recording is at gain {b:.0} (a flat does not depend on the gain)"));
+                    }
                     Some(p)
                 } else {
                     out.notes.push(format!("{kind}: {label} is named in {from} but is not there: not applied"));
@@ -363,6 +383,18 @@ pub fn choice_from_record(rec: &serde_json::Value, dir: &Path, from: &str) -> Ca
                 let p = dir.join(f);
                 if p.exists() {
                     out.notes.push(format!("{kind}: {label} (differs in temperature only: applied, from {from})"));
+                    Some(p)
+                } else {
+                    out.notes.push(format!("{kind}: {label} is named in {from} but is not there: not applied"));
+                    None
+                }
+            }
+            (Some(f), "short") if kind == "dark" => {
+                // under 2 ms: the nearest dark is applied, and which exposure it was taken at is said
+                let p = crate::master::resolve(&dir.join(f)).unwrap_or_else(|| dir.join(f));
+                if p.exists() {
+                    let ms = |k: &str| e[k].as_f64().map_or_else(|| "?".to_string(), |us| format!("{:.3}", us / 1000.0));
+                    out.notes.push(format!("{kind}: {label} (nearest dark under 2 ms: taken at {} ms, this recording is {} ms: applied, from {from})", ms("taken_exposure_us"), ms("recording_exposure_us")));
                     Some(p)
                 } else {
                     out.notes.push(format!("{kind}: {label} is named in {from} but is not there: not applied"));
@@ -456,6 +488,27 @@ pub fn catalog_choice(src: &Path) -> Option<CatalogChoice> {
 mod record_tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_short_dark_is_applied_and_a_flat_at_another_gain_is_said() {
+        let dir = std::env::temp_dir().join(format!("sk-calrec-short-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("calibration/cam")).unwrap();
+        for f in ["d.ser", "f.ser"] {
+            std::fs::write(dir.join("calibration/cam").join(f), b"x").unwrap();
+        }
+        let c = choice_from_record(
+            &json!({
+                "dark": { "file": "calibration/cam/d.ser", "match": "short", "differs": ["exposure"], "taken_exposure_us": 1200.0, "recording_exposure_us": 1500.0 },
+                "flat": { "file": "calibration/cam/f.ser", "match": "exact", "differs": [], "taken_gain": 100.0, "recording_gain": 250.0 },
+            }),
+            &dir,
+            "the recorder",
+        );
+        assert!(c.dark.is_some() && c.flat.is_some(), "{:?}", c.notes);
+        assert!(c.notes.iter().any(|n| n.contains("taken at 1.200 ms, this recording is 1.500 ms")), "{:?}", c.notes);
+        assert!(c.notes.iter().any(|n| n.contains("taken at gain 100, this recording is at gain 250")), "{:?}", c.notes);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn a_burst_handed_over_in_memory_gets_the_dark_and_flat_the_recorder_names() {

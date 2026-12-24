@@ -391,6 +391,8 @@ pub(super) struct CalLibrary {
     /// Keep the raw frames of a dark or flat after its master was saved. Setting `calibration_frames.keep`, off by default (ADR 0033).
     pub(super) keep_frames: bool,
     pub(super) flat: skyctl_capture::SharedFlat,
+    /// Masters loaded for the live view while lanes run (by library path): a lane changes the exposure every few seconds.
+    pub(super) lane_darks: std::collections::HashMap<String, std::sync::Arc<skyctl_capture::DarkFrame>>,
     /// Keys read from the notes of masters (by master path), so a master's settings are read once.
     pub(super) master_keys: std::collections::HashMap<String, crate::calkey::CalKey>,
     /// Saved masters that could not be read (the drive was away) and are tried again, and the camera whose masters are loaded.
@@ -449,6 +451,8 @@ pub(super) struct CameraUnit {
 }
 
 pub(super) struct CaptureUnit {
+    /// The series of darks that just ended: its settings are put back once the job is over.
+    pub(super) series_done: Option<Box<DarkSeries>>,
     pub(super) job: Job,
     /// Sink of a finished/aborted capture that is still writing its buffered frames to disk.
     pub(super) draining: Option<FrameSink>,
