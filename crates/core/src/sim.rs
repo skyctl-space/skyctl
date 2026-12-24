@@ -41,6 +41,8 @@ struct State {
     focus: Option<u32>,
     /// Tests only: no drift while tracking (a perfectly polar aligned mount), see `set_no_drift`.
     no_drift: bool,
+    /// Tests only: no drift at all, also while not tracking (during a slew), see `set_still`.
+    still: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -75,6 +77,7 @@ impl SimSky {
             turn: [1.0, 1.0],
             focus: None,
             no_drift: false,
+            still: false,
         })), NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
     }
 
@@ -83,13 +86,20 @@ impl SimSky {
         let dt = now.duration_since(s.last).as_secs_f64();
         s.last = now;
         let (p, q) = axis_dirs();
-        let mut v = if !s.tracking { FREE_DRIFT } else if s.no_drift { Vec2::default() } else { TRACKING_DRIFT };
+        let mut v = if s.still { Vec2::default() } else if !s.tracking { FREE_DRIFT } else if s.no_drift { Vec2::default() } else { TRACKING_DRIFT };
         v = v + p * (s.turn[0] * s.axis_rate[0] * PX_PER_SIDEREAL) + q * (s.turn[1] * s.axis_rate[1] * PX_PER_SIDEREAL);
         s.offset = s.offset + v * dt;
     }
 
     /// Tests only: the tracking of this sky does not drift.
     pub fn set_no_drift(&self) { self.0.lock().unwrap().no_drift = true; }
+
+    /// Tests only: the sky does not drift at all, tracking or not, so where the picture is after a slew does not depend on how long the slew took.
+    pub fn set_still(&self) {
+        let mut s = self.0.lock().unwrap();
+        Self::advance(&mut s);
+        s.still = true;
+    }
 
     pub fn set_tracking(&self, on: bool) {
         let mut s = self.0.lock().unwrap();
