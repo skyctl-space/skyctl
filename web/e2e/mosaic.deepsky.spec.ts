@@ -92,7 +92,7 @@ test('Night has one row for the mosaic, its strip is cut into panels, and Visit 
 const jpg = Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=', 'base64')
 
 /** A run at panel P4 of the stored plan: the simulators' own night cannot be waited for, so the status is overlaid (the box's run of a mosaic is tested in Rust). */
-async function atPanel(page: Page) {
+async function atPanel(page: Page, capture = 'sequence') {
   const doc = await activePlan(page)
   const target = doc.form.targets[0]
   const panel = target.framing.mosaic.panels.find((p: { seq: number }) => p.seq === 4)
@@ -104,7 +104,7 @@ async function atPanel(page: Page) {
         const s = JSON.parse(String(m))
         s.plan_run = run
         s.filter_plan = { phase: 'running', message: '', step: 1, steps_total: 1, round: 1, rounds: 1, filter: null, frames_done: 1, frames_total: 2, started_unix: run.started_unix, ended_unix: null }
-        s.capture = { ...s.capture, state: 'sequence', done: 1, total: 2 }
+        s.capture = { ...s.capture, state: capture, done: 1, total: 2 }
         ws.send(JSON.stringify(s))
       } catch { ws.send(m) }
     })
@@ -157,4 +157,30 @@ test('Review draws the layout and the light of each panel, and a panel chooses i
   await page.getByTestId('ds-review-panel-row').first().click()
   await expect(page.getByTestId('ds-review-counts')).toContainText('2')
   await expect(page.locator('[data-testid=ds-review-panel][data-panel=P1]')).toHaveAttribute('data-chosen', '')
+})
+
+test('Logs cuts the night lane into the panels, taken and planned', async ({ page }, info) => {
+  test.skip(info.project.name.includes('phone'), 'no timeline on a phone')
+  await mosaicPlan(page)
+  const doc = await activePlan(page)
+  const target = doc.form.targets[0]
+  const panels: { id: string; seq: number }[] = [...target.framing.mosaic.panels].sort((a, b) => a.seq - b.seq)
+  // one fixed night on the page's own clock: the events, the frames and the model night are all of it
+  const at = (h: number, m: number) => new Date(2026, 5, 20, h, m)
+  await page.clock.setFixedTime(at(23, 0))
+  const events = [{ seq: 1, t: at(22, 0).toISOString(), event: 'goto', severity: 'info' }]
+  await page.route(/\/api\/events(\?|$)/, (r) => r.fulfill({ json: { head: 1, events } }))
+  const frames = [0, 1].map((i) => ({ n: i + 1, node: `${target.id}-${panels[i].id}.blk_1.expose`, panel: `P${i + 1}`, filter: 'Ha', t: at(22, 10 + 10 * i).toISOString(), exposure_s: 300, temp_c: null, hfr_px: 2, stars: 100, guide_rms_arcsec: null }))
+  await page.route(/\/api\/run\/run-1\/frames$/, (r) => r.fulfill({ json: { run_id: 'run-1', targets: [], frames, pending: 0 } }))
+  const when = (d: Date) => ({ t: d.getTime() / 1000, t_local: d.toISOString().slice(0, 19) })
+  const planned = [2, 3].map((i) => ({ id: `${target.id}-${panels[i].id}`, number: 1, status: 'imaged', reason: null, start: when(at(23, 10 + 20 * (i - 2))), end: when(at(23, 30 + 20 * (i - 2))), frames_done: 0, frames_total: 2 }))
+  await page.route(/\/api\/plans\/[0-9a-f-]{36}\/check/, (r) => r.fulfill({ json: { plan_id: doc.id, rev: doc.rev, blocking: [], warnings: [], targets: planned, timeline: [], totals: {}, sky_checked: true } }))
+  await atPanel(page, 'idle')
+  await page.goto('/#/logs')
+  await page.reload()
+  const taken = page.getByTestId('logs-block')
+  await expect(taken).toHaveText(['1 Heart · P1 · Ha', 'P2 · Ha'])
+  await expect(taken.first()).toHaveAttribute('data-cut', 'first')
+  await expect(taken.last()).toHaveAttribute('data-cut', 'last')
+  await expect(page.getByTestId('logs-planned')).toHaveText([/1 Heart.*P3/, 'P4'])
 })

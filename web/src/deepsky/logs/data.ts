@@ -14,6 +14,8 @@ export type LogEvent = JournalEvent & { story?: Story }
 /** One record of `GET /api/run/{id}/frames`, with what this screen uses of it. */
 export interface Frame {
   n: number; node: string; filter: string; t: string | null; exposure_s: number | null; temp_c: number | null
+  /** the mosaic panel's label (`P4`) when the frame is of one */
+  panel?: string
   hfr_px: number | null; stars: number; guide_rms_arcsec: number | null; left_out?: { reason: 'no_stars' | 'few_stars' | 'large_stars' } | null
 }
 export interface Row {

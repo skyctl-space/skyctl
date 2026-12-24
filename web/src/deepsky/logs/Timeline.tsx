@@ -5,6 +5,7 @@ import { formatTime } from '../../timeofday'
 import type { PanelCtx } from '../../shell/types'
 import { startPlans, useCheck, usePlans } from '../plan/api'
 import { targetColour } from '../TargetDisc'
+import { baseId, panelParts } from '../mosaic/model'
 import { msOf, noonOf, useCoolerHistory, useGuideSamples, useQuiet, useSkyNight, type Frame, type LogEvent, type Row } from './data'
 import { LaneIcon, type LaneName } from './icons'
 
@@ -15,15 +16,16 @@ import { LaneIcon, type LaneName } from './icons'
 const HOUR = 3600_000
 const hhmm = (ms: number) => formatTime(new Date(ms), { hour: '2-digit', minute: '2-digit' })
 
-/** Frames close together and of one step are one block of the night. */
-function blocks(frames: Frame[]): { node: string; filter: string; from: number; to: number; count: number }[] {
-  const out: { node: string; filter: string; from: number; to: number; count: number }[] = []
+interface Block { node: string; filter: string; panel?: string; from: number; to: number; count: number }
+/** Frames close together and of one step are one block of the night (a mosaic's panel has its own steps, so the lane is cut into panels). */
+function blocks(frames: Frame[]): Block[] {
+  const out: Block[] = []
   for (const f of frames) {
     const end = msOf(f.t) + (f.exposure_s ?? 0) * 1000
     if (!Number.isFinite(end)) continue
     const last = out[out.length - 1]
     if (last && last.node === f.node && msOf(f.t) - last.to < 30 * 60_000) { last.to = end; last.count++ }
-    else out.push({ node: f.node, filter: f.filter, from: msOf(f.t), to: end, count: 1 })
+    else out.push({ node: f.node, filter: f.filter, panel: f.panel, from: msOf(f.t), to: end, count: 1 })
   }
   return out
 }
@@ -70,10 +72,27 @@ export function Timeline({ c, night, tonight, events, frames, rows, selected, pi
   const ticks: number[] = []
   for (let x = noon; x <= b; x += step * HOUR) if (x >= a) ticks.push(x)
 
+  // a step's node id is `target.block.expose`; a mosaic panel's target has the panel in its id
   const colourOf = (node: string) => {
-    const i = doc?.form.targets.findIndex((x) => x.blocks?.some((bl) => bl.id === node)) ?? -1
-    return i < 0 ? null : { n: i + 1, name: doc!.form.targets[i].object.name }
+    const id = baseId(node.split('.')[0])
+    const i = doc?.form.targets.findIndex((x) => x.id === id) ?? -1
+    return i < 0 ? null : { id, n: i + 1, name: doc!.form.targets[i].object.name }
   }
+  // neighbouring panels of one mosaic are one bar, cut: the first piece carries the target's number and name
+  const taken = blocks(frames).filter((k) => inNight(k.from))
+  const joined = (x?: Block, y?: Block) => !!x?.panel && !!y?.panel && y.from - x.to < 30 * 60_000 && colourOf(x.node)?.id === colourOf(y.node)?.id
+  const cutOf = (first: boolean, last: boolean) => (first && last ? undefined : first ? 'first' : last ? 'last' : 'next')
+  const takenBlocks = taken.map((k, i) => {
+    const g = colourOf(k.node), before = joined(taken[i - 1], k), after = joined(k, taken[i + 1])
+    return { ...k, g, cut: cutOf(!before, !after), text: [g && !before ? `${g.n} ${g.name}` : '', k.panel, k.filter].filter(Boolean).join(' · ') }
+  })
+  const plannedBlocks = targets.flatMap((x) => {
+    const name = t('deepsky.logs.planned', { n: x.number, name: doc?.form.targets.find((y) => y.id === x.id)?.object.name ?? '' })
+    const parts = panelParts(x, doc)
+    if (!parts) return [{ key: x.id, number: x.number, from: x.start!.t * 1000, to: x.end!.t * 1000, text: name, cut: undefined }]
+    const left = parts.filter((q) => q.to.t * 1000 > now)
+    return left.map((q, i) => ({ key: `${x.id}-${i}`, number: x.number, from: q.from.t * 1000, to: q.to.t * 1000, text: i === 0 ? `${name} · ${q.label}` : q.label, cut: cutOf(i === 0, i === left.length - 1) }))
+  })
   const temps = cooler.filter((s) => s.temp_c != null && inNight(s.t))
   const frameTemps = frames.filter((f) => f.temp_c != null && inNight(msOf(f.t)))
   const temperature = temps.length > 1 ? temps.map((s) => ({ t: s.t, y: s.temp_c! })) : frameTemps.map((f) => ({ t: msOf(f.t), y: f.temp_c! }))
@@ -114,14 +133,9 @@ export function Timeline({ c, night, tonight, events, frames, rows, selected, pi
           <>
             {marks(['run', 'box'])}
             {captures.filter((k) => !frames.some((f) => msOf(f.t) >= k.from && msOf(f.t) <= k.to)).map((k) => <span key={k.seq} className="lg-block" style={span(k.from, k.to)} />)}
-            {blocks(frames).filter((k) => inNight(k.from)).map((k) => {
-              const g = colourOf(k.node)
-              return <span key={k.from} className="lg-block" data-colour={g ? targetColour(g.n) : undefined} style={span(k.from, k.to)}>{[g ? `${g.n} ${g.name}` : '', k.filter].filter(Boolean).join(' · ')}</span>
-            })}
-            {targets.map((x) => (
-              <span key={x.id} className="lg-block planned" data-testid="logs-planned" data-colour={targetColour(x.number)} style={span(Math.max(x.start!.t * 1000, now), x.end!.t * 1000)}>
-                {t('deepsky.logs.planned', { n: x.number, name: doc?.form.targets.find((y) => y.id === x.id)?.object.name ?? '' })}
-              </span>
+            {takenBlocks.map((k) => <span key={k.from} className="lg-block" data-testid="logs-block" data-cut={k.cut} data-colour={k.g ? targetColour(k.g.n) : undefined} style={span(k.from, k.to)}>{k.text}</span>)}
+            {plannedBlocks.map((x) => (
+              <span key={x.key} className="lg-block planned" data-testid="logs-planned" data-cut={x.cut} data-colour={targetColour(x.number)} style={span(Math.max(x.from, now), x.to)}>{x.text}</span>
             ))}
           </>
         ))}

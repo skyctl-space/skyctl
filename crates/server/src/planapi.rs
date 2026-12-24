@@ -201,7 +201,8 @@ pub async fn plan_check(State(st): State<AppState>, Path(id): Path<String>, Quer
     }
     let enabled = d.form.targets.iter().filter(|t| t.enabled).count();
     // what the run would take: without the mosaic panels that have their goal (ADR 0092)
-    let panels_done = crate::progress::reached_panels(&st, &d.form).await;
+    let (panels_done, taken_at) = crate::progress::panel_history(&st, &d.form).await;
+    structural.extend(crate::mosaic::moved(&d.form, &taken_at));
     let mut to_run = d.form.clone();
     crate::mosaic::without(&mut to_run, &panels_done);
     let run = crate::mosaic::expand(&to_run);

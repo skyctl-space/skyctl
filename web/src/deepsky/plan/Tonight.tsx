@@ -1,4 +1,4 @@
-import { mosaicOf } from '../mosaic/model'
+import { panelParts } from '../mosaic/model'
 import { useCallback, useEffect, useState } from 'react'
 import { t, tr } from '../../i18n'
 import { TargetDisc, targetColour } from '../TargetDisc'
@@ -136,10 +136,9 @@ export function NightStrip({ n, check, doc, now, names, still, gaps }: { n: Nigh
       <div className="tn-lane-one tn-night-bars" data-testid="tn-lane-one">
         {placed.flatMap((c) => {
           // a mosaic's bar is cut into its panels, in the order the night takes them; the first carries the target's number (and name)
-          const panels = mosaicOf(doc?.form.targets.find((t2) => t2.id === c.id))?.panels
-          const parts = c.panels && panels
-            ? c.panels.filter((q) => q.start && q.end).map((q, i) => ({ key: `${c.id}-${i}`, from: q.start!, to: q.end!, text: `${i === 0 ? `${c.number} ` : ''}P${panels.find((z) => z.id === q.panel)?.seq ?? i + 1}`, cut: i === 0 ? 'first' : 'next' }))
-            : [{ key: c.id, from: c.start!, to: c.end!, text: names ? `${c.number} ${object(c.id)?.name ?? ''}` : String(c.number), cut: undefined }]
+          const parts = panelParts(c, doc)
+            ?.map((q, i) => ({ key: `${c.id}-${i}`, from: q.from, to: q.to, text: `${i === 0 ? `${c.number} ` : ''}${q.label}`, cut: i === 0 ? 'first' : 'next' }))
+            ?? [{ key: c.id, from: c.start!, to: c.end!, text: names ? `${c.number} ${object(c.id)?.name ?? ''}` : String(c.number), cut: undefined }]
           return parts.map((q, i) => (
             <Bar key={q.key} type={still ? undefined : 'button'} className="tn-bar" data-colour={targetColour(c.number)} data-target={c.id} data-cut={q.cut && i === parts.length - 1 ? 'last' : q.cut} aria-current={!still && sel !== null && object(c.id)?.id === sel ? 'true' : undefined}
               aria-label={t('plan.tonight.bar', { n: String(c.number), target: object(c.id)?.name ?? '', start: serverTime(q.from.t_local), end: serverTime(q.to.t_local) })}

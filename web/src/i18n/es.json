@@ -4666,6 +4666,7 @@
   "srv.plan.check.mosaic_no_field": "{target} es un mosaico pero no se conoce el tamaño de un panel: introduzca la distancia focal, conecte la cámara y guarde el plan de nuevo",
   "srv.plan.check.mosaic_no_panels": "{target} es un mosaico con todos los paneles omitidos",
   "srv.plan.check.mosaic_angle_unknown": "{target}: no se conoce el ángulo de la cámara, así que el mosaico se dispone con el norte arriba. Resuelva una imagen y guarde el plan de nuevo",
+  "srv.plan.check.mosaic_moved": "{target}: hay paneles que ya tienen tomas y se han movido más de una décima de su tamaño ({panels}), así que las tomas nuevas no coincidirán con ellas",
   "srv.plan.check.mosaic_too_many": "los mosaicos de este plan suman {panels} paneles: {max} como máximo",
   "srv.error.plan.file_too_big": "el plan es demasiado grande para guardarlo: {max} MB como máximo",
   "srv.error.plan.import_bad": "este archivo no es un plan de SkyCtl",

@@ -42,6 +42,9 @@
 .lg-block[data-colour='3'] { --tc: var(--target-3); }
 .lg-block[data-colour='4'] { --tc: var(--target-4); }
 .lg-block[data-colour='5'] { --tc: var(--target-5); }
+.lg-block[data-cut] { border-radius: 0; border-right: 1px solid var(--bg); padding: 0 3px; }
+.lg-block[data-cut='first'] { border-radius: 4px 0 0 4px; }
+.lg-block[data-cut='last'] { border-radius: 0 4px 4px 0; border-right: 0; }
 .lg-block.planned[data-colour] { background: color-mix(in srgb, var(--tc) 28%, var(--surface)); border-color: color-mix(in srgb, var(--tc) 45%, var(--surface)); color: var(--fg); }
 .lg-temp { left: 0; top: 0; width: 100%; height: 100%; color: var(--info); }
 .lg-tick { bottom: 3px; width: 2px; height: 5px; background: var(--faint); }

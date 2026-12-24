@@ -795,6 +795,7 @@
   "plan.check.mosaic_no_field": "{target} is a mosaic but the size of one panel is not known: enter the focal length, connect the camera and save the plan again",
   "plan.check.mosaic_no_panels": "{target} is a mosaic with every panel left out",
   "plan.check.mosaic_angle_unknown": "{target}: the angle of the camera is not known, so the mosaic is laid out with north up. Plate solve a picture, then save the plan again",
+  "plan.check.mosaic_moved": "{target}: panels that already have frames have moved by more than a tenth of their size ({panels}), so new frames will not line up with them",
   "plan.check.mosaic_too_many": "the mosaics of this plan have {panels} panels together: {max} at most",
   "error.plan.file_too_big": "the plan is too big to keep: {max} MB at most",
   "error.plan.import_bad": "this file is not a SkyCtl plan",
