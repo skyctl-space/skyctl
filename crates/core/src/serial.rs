@@ -41,6 +41,25 @@ pub fn set_nonblocking(port: &serialport::TTYPort) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Windows only: the serial ports there are (`COMn`), as (path, what the USB device calls itself). Unix lists `/dev/serial/by-id` instead.
+#[cfg(windows)]
+pub fn windows_ports() -> Vec<(String, String)> {
+    serialport::available_ports()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|p| {
+            let label = match &p.port_type {
+                serialport::SerialPortType::UsbPort(u) => match &u.product {
+                    Some(product) => format!("{} ({product})", p.port_name),
+                    None => p.port_name.clone(),
+                },
+                _ => p.port_name.clone(),
+            };
+            (p.port_name, label)
+        })
+        .collect()
+}
+
 /// A serial line the simple text and JSON drivers talk over: `discard` throws away what arrived without being asked for (a late answer must not be read as the answer to
 /// the next question), `set_timeout` changes how long a read or a write waits (every device call has a deadline, ADR 0052). Mocks implement the defaults.
 pub trait Line: std::io::Read + std::io::Write + Send {

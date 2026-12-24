@@ -24,4 +24,7 @@ qhy = ["dep:libloading", "dep:log"]
 skyctl-core.workspace = true
 libloading = { version = "0.8", optional = true }
 log = { workspace = true, optional = true }
+
+# Player One's wrapper crate does not build for Windows (its build.rs panics there), so the `playerone` feature does nothing on Windows.
+[target.'cfg(not(windows))'.dependencies]
 playerone-sdk = { version = "0.2.3", optional = true }

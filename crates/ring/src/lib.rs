@@ -18,14 +18,26 @@
 //!
 //! All the `unsafe` is in this file and `map.rs`; the API is safe.
 
+#[cfg_attr(windows, path = "map_windows.rs")]
 mod map;
+// Windows has no ring yet (stage 0 of docs/project/windows-support-proposal-2026-12-24.md): the named-pipe link comes with it.
+#[cfg(unix)]
 pub mod ipc;
 
 use map::Mapping;
-use std::os::fd::{AsRawFd, BorrowedFd, OwnedFd};
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
+
+/// The platform's handle to a ring's shared memory, as it is handed to another process: a file descriptor on Unix, a `HANDLE` on Windows.
+#[cfg(unix)]
+pub type RingHandle = std::os::fd::OwnedFd;
+#[cfg(unix)]
+pub type RingHandleRef<'a> = std::os::fd::BorrowedFd<'a>;
+#[cfg(windows)]
+pub type RingHandle = std::os::windows::io::OwnedHandle;
+#[cfg(windows)]
+pub type RingHandleRef<'a> = std::os::windows::io::BorrowedHandle<'a>;
 
 const MAGIC: u64 = 0x474E_4952_5245_4C46; // "FLERRING" read little-endian: any fixed value will do
 const VERSION: u32 = 1;
@@ -144,8 +156,8 @@ pub struct Ring {
 }
 
 impl Ring {
-    /// A new ring of `n_slots` frames of the given geometry. The descriptor can be handed to another process (`Ring::from_fd`).
-    pub fn create(geometry: Geometry, n_slots: usize) -> Result<(Ring, OwnedFd), Error> {
+    /// A new ring of `n_slots` frames of the given geometry. The handle can be handed to another process (`Ring::from_fd`).
+    pub fn create(geometry: Geometry, n_slots: usize) -> Result<(Ring, RingHandle), Error> {
         assert!(n_slots >= 2, "a ring needs at least two slots");
         let slot_payload = geometry.frame_bytes();
         let page = page_size();
@@ -172,8 +184,8 @@ impl Ring {
     }
 
     /// Maps a ring from a descriptor received from another process (or kept from an earlier run).
-    pub fn from_fd(fd: BorrowedFd<'_>) -> Result<Ring, Error> {
-        let map = Mapping::from_fd(fd.as_raw_fd())?;
+    pub fn from_fd(fd: RingHandleRef<'_>) -> Result<Ring, Error> {
+        let map = Mapping::from_fd(fd)?;
         if map.len() < CONTROL_BYTES {
             return Err(Error::BadRing("too small"));
         }
@@ -533,5 +545,5 @@ impl Drop for Consumer {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests;

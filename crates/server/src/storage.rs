@@ -58,8 +58,14 @@ fn read_mounts() -> Vec<Mount> {
     std::fs::read_to_string("/proc/mounts").map(|t| parse_mounts(&t)).unwrap_or_default()
 }
 
+/// Windows: the drive reader is not written yet (stage 1), so no drive is listed.
+#[cfg(windows)]
+fn read_mounts() -> Vec<Mount> {
+    Vec::new()
+}
+
 /// Development fallback (macOS): treat entries of /Volumes as mounts.
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", windows)))]
 fn read_mounts() -> Vec<Mount> {
     std::fs::read_dir("/Volumes")
         .map(|d| d.flatten().map(|e| Mount { device: String::new(), point: e.path(), fstype: "unknown".into(), read_only: false }).collect())
@@ -94,6 +100,12 @@ pub fn max_file_bytes(fstype: &str) -> Option<u64> {
     matches!(fstype, "vfat" | "msdos" | "fat" | "fat32").then_some(FAT_MAX_FILE)
 }
 
+#[cfg(not(unix))]
+fn space(_path: &Path) -> Option<(u64, u64)> {
+    None
+}
+
+#[cfg(unix)]
 fn space(path: &Path) -> Option<(u64, u64)> {
     use std::os::unix::ffi::OsStrExt;
     let c = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
@@ -106,6 +118,12 @@ fn space(path: &Path) -> Option<(u64, u64)> {
 }
 
 /// Cheap check (no I/O on the drive) used for polling: does the OS permit writing here?
+#[cfg(not(unix))]
+fn may_write(dir: &Path) -> Result<(), String> {
+    std::fs::metadata(dir).map(|_| ()).map_err(|e| e.to_string())
+}
+
+#[cfg(unix)]
 fn may_write(dir: &Path) -> Result<(), String> {
     use std::os::unix::ffi::OsStrExt;
     let c = std::ffi::CString::new(dir.as_os_str().as_bytes()).map_err(|e| e.to_string())?;

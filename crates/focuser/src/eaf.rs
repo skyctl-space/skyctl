@@ -140,6 +140,9 @@ impl Sdk {
 
 /// The library names to try: the override, the copy that ships with SkyCtl, then the system's.
 fn candidate_names(over: Option<String>, dirs: &[std::path::PathBuf]) -> Vec<String> {
+    if cfg!(windows) {
+        return skyctl_core::vendorlib::candidates(over, dirs, &["EAF_focuser.dll"], &["EAF_focuser.dll"]);
+    }
     skyctl_core::vendorlib::candidates(over, dirs, &["libEAFFocuser.so"], &["libEAFFocuser.so", "libEAFFocuser.so.1", "libEAFFocuser.dylib"])
 }
 
@@ -285,6 +288,18 @@ impl Focuser for Eaf {
 mod tests {
     use super::*;
 
+    #[cfg(windows)]
+    #[test]
+    fn on_windows_the_override_leads_and_the_dll_is_looked_for_beside_the_app() {
+        let d = std::env::temp_dir().join(format!("skyctl-dll-EAF_focuser-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("EAF_focuser.dll"), b"x").unwrap();
+        let c = candidate_names(Some("over.dll".into()), &[d.clone()]);
+        assert_eq!(c, vec!["over.dll".to_string(), d.join("EAF_focuser.dll").to_string_lossy().into_owned(), "EAF_focuser.dll".to_string()]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(not(windows))] // the names of the Unix libraries; the Windows ones are pinned below
     #[test]
     fn the_search_order_is_override_then_bundled_then_system() {
         let d = std::env::temp_dir().join(format!("rf-eaf-bundled-{}", std::process::id()));

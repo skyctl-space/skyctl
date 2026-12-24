@@ -223,7 +223,7 @@ pub fn pending(root: &Path, out: &Path, failed: &HashSet<PathBuf>, include_unmar
     let done: HashSet<String> = session::read_manifest(&out).into_iter().map(|e| e.source).collect();
     session::find_recordings(root)
         .into_iter()
-        .filter(|p| !failed.contains(p) && !session::is_stacked(root, out, p) && !done.contains(&*p.strip_prefix(root).unwrap_or(p).to_string_lossy()))
+        .filter(|p| !failed.contains(p) && !session::is_stacked(root, out, p) && !done.contains(session::rel_name(p, root).as_str()))
         .filter(|p| {
             if skyctl_ready_marker(p).exists() {
                 return true;
@@ -307,7 +307,7 @@ pub fn watch(state_dir: &Path, fallback_root: Option<&Path>, once: bool, log: &d
                     if !once && recorder_idle && !(combine_queue.is_empty() && seeing_queue.is_empty() && measure_queue.is_empty()) {
                         ensure_cals(&cfg, root, &mut cals, &mut status, log);
                         let calset = &cals.as_ref().unwrap().1;
-                        let rel_of = |f: &Path| f.strip_prefix(root).unwrap_or(f).to_string_lossy().to_string();
+                        let rel_of = |f: &Path| session::rel_name(f, root);
                         let (rel, reason) = if let Some(list) = combine_queue.front() {
                             (format!("{} recordings together", list.len()), "stacking the best bursts together")
                         } else if let Some(f) = seeing_queue.front() {
@@ -377,7 +377,7 @@ pub fn watch(state_dir: &Path, fallback_root: Option<&Path>, once: bool, log: &d
                 } else {
                     ensure_cals(&cfg, root, &mut cals, &mut status, log);
                     let src = todo[0].clone();
-                    let rel = src.strip_prefix(root).unwrap_or(&src).to_string_lossy().to_string();
+                    let rel = session::rel_name(&src, root);
                     status.state = "working".into();
                     status.reason = why.into();
                     status.current = Some(rel.clone());

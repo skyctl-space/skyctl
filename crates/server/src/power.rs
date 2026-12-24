@@ -374,6 +374,7 @@ pub fn want_awake(mode: &str, busy: bool, can_sleep: bool, has_lid: bool) -> boo
 /// A logind inhibitor lock (`idle:sleep:handle-lid-switch`, mode `block`), held while this value lives. The lock is a file descriptor logind keeps
 /// open on our behalf: dropping the value, or the recorder dying, releases it, so it can never leave a machine that never sleeps.
 pub enum AwakeLock {
+    #[cfg(unix)]
     Held { _fd: zbus::zvariant::OwnedFd, _conn: zbus::blocking::Connection },
     /// What a simulated machine holds: it must not depend on the real machine's D-Bus.
     Fake,
@@ -385,6 +386,12 @@ impl AwakeLock {
         AwakeLock::Fake
     }
 
+    #[cfg(not(unix))]
+    pub fn take(_why: &str) -> Result<AwakeLock, String> {
+        Err("keeping the computer awake is not available on Windows yet".into())
+    }
+
+    #[cfg(unix)]
     pub fn take(why: &str) -> Result<AwakeLock, String> {
         let conn = zbus::blocking::Connection::system().map_err(|e| format!("no system bus: {e}"))?;
         let reply = conn

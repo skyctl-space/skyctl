@@ -1,5 +1,6 @@
 //! The helper against a fake Pi: validation at the door, the plan/apply/confirm/revert state machine, kills between steps, a reboot during a trial,
 //! the rescue, dual mode with the virtual interface, the no-routing setup, and that no password ever reaches a command line, a log or an answer.
+#![cfg(unix)] // as the helper is: Windows manages the network there
 
 use serde_json::{json, Value};
 use skyctl_wifi_helper::error::HelperError;

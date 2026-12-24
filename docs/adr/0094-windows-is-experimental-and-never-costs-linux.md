@@ -1,0 +1,33 @@
+# 0094. Windows is experimental and never costs Linux anything
+
+- Status: Accepted (stage 0: it builds; nothing has been run on a Windows computer with a device)
+- Date: 2026-12-24
+- Related: [0017](0017-no-updater.md), [0068](0068-the-engine-is-split-by-moves-first.md), the plan and the inventory in [windows-support-proposal-2026-12-24.md](../project/windows-support-proposal-2026-12-24.md)
+
+## Context
+
+SkyCtl is developed and tested on Linux: a Raspberry Pi and x86-64 Linux computers. People with a Windows PC at the telescope want to use it, first for the planetary workflow. Nobody on the project runs Windows at a telescope. A volunteer with a Sky-Watcher EQ6 and a Celestron NexStar 6SE will try it (SkyCtl has no driver for the NexStar).
+
+## Decision
+
+1. **Experimental, with no promise of feature parity or of testing**, unless a contributor takes that on.
+2. **Linux is not made worse to make Windows easier.** A change to Linux behaviour for Windows' sake needs the owner's explicit approval. Shared code may gain a platform type or a `cfg` branch when Linux behaves as before.
+3. **Windows-specific parts get equivalent Windows components**, held to the Linux ones by tests of behaviour. Until a component exists, its stand-in says the feature is not available; it never falls through to a fallback written for another system when that would look like it worked.
+4. **A Windows problem never holds up a Linux pull request or release.** The Windows checks are a workflow of their own ([`windows.yml`](../../.github/workflows/windows.yml)), outside `CI passed`: a cross-check on a Linux runner for a change to Rust; a Windows runner nightly, on a pull request with the label `windows` or that changes the Windows files, and at tags.
+5. **Built by cross-compiling** for `x86_64-pc-windows-gnu` with zig (`scripts/build-windows.sh`), on a developer's Mac as in CI. It needs no Microsoft SDK and accepts no licence; vendor libraries are loaded at run time. Problems are reproduced locally as far as they can be, not by pushing to CI.
+6. **What Windows does itself is left to Windows** (network, clock, power, drives): the box is a PC or laptop that someone sits at, not a headless one.
+7. **Distributed unsigned**; no code-signing certificate is bought. An updater, if the Windows app gets one, uses its own update key and never installs during a recording.
+8. **Hardware checks wait for a volunteer.** The first path is a Sky-Watcher EQ6 over a serial (`COM`) port.
+9. **Player One cameras are off on Windows**: the wrapper crate (`playerone-sdk-sys`) does not build there. The `playerone` feature does nothing on Windows, and the log says why at start.
+
+## Alternatives considered
+
+- **Windows jobs inside `ci.yml` and `CI passed`** - every Linux pull request would wait for, and could be stopped by, a platform that is not promised.
+- **The MSVC target from the Mac (`cargo-xwin`)** - it downloads Microsoft's CRT and SDK under Microsoft's licence; kept for later, only if the GNU target shows a problem.
+- **Refusing Windows** - the port is mostly small components, and the Rust code already compiles.
+
+## Consequences
+
+- A change that breaks the Windows build shows as a red, non-blocking check; somebody has to look at it.
+- Contributors write `cfg(windows)` branches or stand-ins when they add a Unix-only call to shared code, or the cross-check turns red.
+- Compiling and linking say little about behaviour: a serial port's deadline (ADR 0052) is unproven on Windows until the volunteer pulls a cable.

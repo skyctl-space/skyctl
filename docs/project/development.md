@@ -250,6 +250,17 @@ Re-record with `RECORD_GOLDENS=1 cargo test -p skyctl-server api_shapes` or `...
 
 **The old name.** SkyCtl was called RustFlare up to 0.24 (ADR 0059). The compatibility (the `RUSTFLARE_*` names, the copy of `rustflare.json`, the `rustflare-*` command links, the transitional package, the old hotspot profile, the `postinst` migration and the CI job that tested it) was removed in 0.27. What is left says the old name on purpose, each place marked `rustflare-legacy` (a line, a block between `rustflare-legacy:begin` and `rustflare-legacy:end`, or a file): the capture folder `<mount>/rustflare` that a drive keeps (`storage::capture_folder`, for good), a `preinst` that refuses to install over a RustFlare 0.24 or older, the historical ADRs and reports, and the lines of the manual that say where an old box goes. `scripts/rename-to-skyctl.sh --check` lists anything else that still says it.
 
+## Windows (experimental)
+
+[ADR 0094](../adr/0094-windows-is-experimental-and-never-costs-linux.md) is the policy. From macOS or Linux, with zig, `cargo-zigbuild` and `rustup target add x86_64-pc-windows-gnu`:
+
+```sh
+scripts/build-windows.sh check   # the workspace, tests included, still type-checks for Windows
+scripts/build-windows.sh         # skyctl-server.exe and skyctl-stack.exe
+```
+
+The workflow `windows.yml` does the same on pull requests (not part of `CI passed`) and, nightly, at tags and on the label `windows`, starts the server on a Windows runner (`scripts/windows-start-check.sh`) and runs the tests of the crates meant to work there. A new Unix-only call in shared code needs a `cfg(windows)` branch that says the feature is not available.
+
 ## Releasing
 
 1. Bump `version` under `[workspace.package]` in `Cargo.toml` (and `Cargo.lock`, and `"version"` in `docs/reference/openapi.json`: `UPDATE_OPENAPI=1 cargo test -p skyctl-server openapi`), and write the release notes in `docs/release-notes/vX.Y.Z.md`: all in one pull request "Release X.Y.Z". `release.yml` uses that file as the release's notes when it exists and GitHub's generated list when it does not.

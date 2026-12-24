@@ -133,6 +133,12 @@ fn read_all<R: std::io::Read>(r: Option<R>) -> String {
     String::from_utf8_lossy(&buf).to_string()
 }
 
+#[cfg(not(unix))]
+fn is_executable(_p: &std::path::Path) -> bool {
+    false
+}
+
+#[cfg(unix)]
 fn is_executable(p: &std::path::Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
     p.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)

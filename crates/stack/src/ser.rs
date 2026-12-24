@@ -5,7 +5,10 @@
 
 use std::fs::File;
 use std::io::Read;
+#[cfg(unix)]
 use std::os::unix::fs::FileExt;
+#[cfg(windows)]
+use crate::winfile::FileExt;
 use std::path::{Path, PathBuf};
 
 const HEADER_LEN: u64 = 178;

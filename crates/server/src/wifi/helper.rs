@@ -62,6 +62,12 @@ fn last_line(text: &str) -> String {
     text.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("no output").trim().chars().take(200).collect()
 }
 
+#[cfg(not(unix))]
+fn write_request(_dir: &Path, _text: &str) -> std::io::Result<()> {
+    Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "Windows manages this computer's network"))
+}
+
+#[cfg(unix)]
 fn write_request(dir: &Path, text: &str) -> std::io::Result<()> {
     use std::os::unix::fs::OpenOptionsExt;
     let tmp = dir.join("request.json.tmp");

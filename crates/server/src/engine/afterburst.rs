@@ -290,8 +290,7 @@ impl Engine {
         let sent = count >= 4
             && self.capture.bridge.connected()
             && (self.capture.ring_sent == Some(job.sink_no) || job.sink.ring_fd().is_some_and(|fd| {
-                use std::os::fd::AsRawFd;
-                let ok = self.capture.bridge.send_ring(job.sink_no, fd.as_raw_fd());
+                let ok = self.capture.bridge.send_ring(job.sink_no, &fd);
                 if ok {
                     self.capture.ring_sent = Some(job.sink_no);
                 }

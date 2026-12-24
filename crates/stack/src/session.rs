@@ -47,6 +47,12 @@ pub struct Entry {
     pub seeing: Option<crate::seeing::Seeing>,
 }
 
+/// `path` as the manifest and the pages name it: relative to `base`, with `/` between the folders on every system.
+pub(crate) fn rel_name(path: &Path, base: &Path) -> String {
+    let rel = path.strip_prefix(base).unwrap_or(path).to_string_lossy().to_string();
+    if cfg!(windows) { rel.replace('\\', "/") } else { rel }
+}
+
 /// Recordings under `root`, oldest name first. Calibration recordings, `_partN` continuations and the output folder are left out.
 pub fn find_recordings(root: &Path) -> Vec<PathBuf> {
     fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -111,7 +117,7 @@ pub fn stack_one(root: &Path, out: &Path, src: &Path, opts: &Options, cals: &Cal
 /// which tells a recorder which frames are worth keeping.
 pub fn stack_source(root: &Path, out: &Path, name: &Path, src: &dyn crate::source::FrameSource, settings: Settings, disc_track: Option<&[crate::disc::Pos]>, opts: &Options, cals: &CalSet, float: bool) -> Result<(Entry, Vec<f64>), String> {
     let target = output_path(root, out, name);
-    let rel = name.strip_prefix(root).unwrap_or(name).to_string_lossy().to_string();
+    let rel = rel_name(name, root);
     let (cal, mut notes) = cals.for_settings(settings);
     if cal.flat.is_some() {
         notes.push(if cal.flat_dark_applied { "flat: dark-corrected with a dark taken at the flat's own exposure (FLATDARK = T)".to_string() } else { "flat: not dark-corrected, it carries the dark current of its own exposure (FLATDARK = F; take flat darks in the Camera tab)".to_string() });
@@ -146,7 +152,7 @@ pub fn stack_source(root: &Path, out: &Path, name: &Path, src: &dyn crate::sourc
     let r = &stacked.report;
     let entry = Entry {
         source: rel,
-        output: target.strip_prefix(out).unwrap_or(&target).to_string_lossy().to_string(),
+        output: rel_name(&target, out),
         frames: r.frames,
         kept: r.kept,
         signal: r.signal,
@@ -282,7 +288,7 @@ pub fn seeing_one(root: &Path, out: &Path, src: &Path, opts: &Options, cals: &Ca
     let result = crate::stack::stack_frames(&ser, &o, &cal);
     crate::source::FrameSource::release(&ser);
     let sg = result?.report.seeing.ok_or("no frame of the recording could be scored")?.with_settings(settings.exposure_us, settings.gain);
-    let rel = src.strip_prefix(root).unwrap_or(src).to_string_lossy().to_string();
+    let rel = rel_name(src, root);
     let mut list = read_manifest(out);
     if let Some(e) = list.iter_mut().find(|e| e.source == rel) {
         e.seeing = Some(sg);
@@ -370,7 +376,7 @@ pub fn stack_best(root: &Path, out: &Path, files: &[PathBuf], opts: &Options, ca
     let src = Concat::open(&files)?;
     let (_, name) = best_name(root, out, &files);
     let (set, mut cat_notes) = catalog_calibration(&files[0], settings);
-    let rels: Vec<String> = files.iter().map(|f| f.strip_prefix(root).unwrap_or(f).to_string_lossy().to_string()).collect();
+    let rels: Vec<String> = files.iter().map(|f| rel_name(f, root)).collect();
     cat_notes.push(format!("combined from {} recordings, their frames ranked together: {}", files.len(), rels.join(", ")));
     let result = stack_source(root, out, &name, &src, settings, None, opts, set.as_ref().unwrap_or(cals), float).map(|(mut e, _)| { cat_notes.append(&mut e.notes); e.notes = cat_notes; e });
     crate::source::FrameSource::release(&src);
@@ -384,7 +390,7 @@ pub fn run(root: &Path, out: Option<&Path>, opts: &Options, cals: &CalSet, float
     let out = out.map(|p| p.to_path_buf()).unwrap_or_else(|| root.join("stacks"));
     let mut done = Vec::new();
     for src in find_recordings(root) {
-        let rel = src.strip_prefix(root).unwrap_or(&src).to_string_lossy().to_string();
+        let rel = rel_name(&src, root);
         if !force && is_stacked(root, &out, &src) {
             log(&format!("skip {rel} (already stacked)"));
             continue;

@@ -78,7 +78,14 @@ impl Env {
             None => std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default(),
         }
     }
+    /// Off on Windows: no program is found, so remote access reports itself as not available.
+    #[cfg(not(unix))]
+    pub fn find(&self, _prog: &str) -> Option<PathBuf> {
+        let _ = self.paths();
+        None
+    }
     /// The first executable of that name on the path.
+    #[cfg(unix)]
     pub fn find(&self, prog: &str) -> Option<PathBuf> {
         use std::os::unix::fs::PermissionsExt;
         self.paths().into_iter().map(|d| d.join(prog)).find(|f| f.metadata().map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0).unwrap_or(false))

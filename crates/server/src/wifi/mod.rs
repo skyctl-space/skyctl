@@ -17,7 +17,7 @@ pub mod netinfo;
 pub mod read;
 pub mod routes;
 pub mod sim;
-#[cfg(test)]
+#[cfg(all(test, unix))] // the fake `systemctl` is a shell script
 mod tests;
 
 use serde::Serialize;

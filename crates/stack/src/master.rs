@@ -98,7 +98,8 @@ pub fn write_verified_with(path: &Path, w: usize, h: usize, data: &[f32], extra:
     let tmp = path.with_file_name(format!("{}.tmp", path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()));
     let attempt = (|| -> Result<(), String> {
         fits::write(&tmp, w, h, data, true, extra).map_err(|e| format!("writing {}: {e}", tmp.display()))?;
-        std::fs::File::open(&tmp).and_then(|f| f.sync_all()).map_err(|e| format!("flushing {}: {e}", tmp.display()))?;
+        // (Windows flushes only a file opened for writing)
+        std::fs::OpenOptions::new().read(true).write(cfg!(windows)).open(&tmp).and_then(|f| f.sync_all()).map_err(|e| format!("flushing {}: {e}", tmp.display()))?;
         let back = readback(&tmp)?;
         if (back.width, back.height) != (w, h) || back.data.len() != data.len() {
             return Err("the master read back has another size than the one written".into());

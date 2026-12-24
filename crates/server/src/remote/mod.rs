@@ -343,5 +343,5 @@ pub async fn put_identities(State(st): State<AppState>, Extension(conn): Extensi
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))] // the fake `tailscale` is a shell script
 mod tests;
