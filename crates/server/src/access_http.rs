@@ -804,6 +804,16 @@ async fn authenticate(acc: &Arc<Access>, method: &Method, uri: &axum::http::Uri,
             return Auth::Who(Principal::from_identity(&i, false));
         }
     }
+    // another box's page opening its status socket (ADR 0093): a browser adds this box's cookie to it where the two share a site, and the ticket
+    // is what that page came with. The cookie stays this box's own page's.
+    if acc.fleet() && *method == Method::GET && h.get(header::ORIGIN).and_then(|v| v.to_str().ok()).is_some_and(|o| !acc.origin_allowed(o, Some(&conn.host), conn.secure, true)) {
+        if let Some(mut p) = query_param(uri, "ticket").and_then(|t| acc.tickets.redeem(&t, uri.path(), Instant::now())) {
+            if acc.principal_alive(&p) && acc.is_bound(&p) {
+                p.ambient = false;
+                return Auth::Who(p);
+            }
+        }
+    }
     if let Some(c) = cookie_secret(h, conn.host_cookie) {
         if let Some(i) = acc.store.session_by_secret(&c, &conn.address, now) {
             return Auth::Who(Principal::from_identity(&i, true));

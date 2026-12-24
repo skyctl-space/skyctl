@@ -544,3 +544,21 @@ async fn what_another_page_did_is_written_down_and_a_refused_start_costs_nothing
         assert_eq!((e["action"].as_str(), e["origin"].as_str()), (Some("stop_motion"), Some(HOME)));
     }
 }
+
+/// Two boxes can share a site (one host, two ports; a proxy): the browser then adds the box's own cookie to the other page's status socket. The
+/// ticket is what counts there, and the cookie alone still opens nothing from another page.
+#[tokio::test]
+async fn the_status_socket_of_another_page_goes_by_its_ticket_not_by_a_cookie() {
+    let t = fleet_box("fleet-manage-cookie");
+    let admin = t.set_password(PW).await;
+    let key = manage_key(&t, &admin, HOME).await;
+    let ticket = t.send("POST", "/api/auth/ws-ticket", &[("authorization", &bearer(&key)), ("origin", HOME)], Some(json!({}))).await.json["ticket"].as_str().unwrap().to_string();
+    // not an upgrade request, so the socket itself answers that: what matters is that the access layer let it through
+    let r = t.send("GET", &format!("/api/ws?ticket={ticket}"), &[("origin", HOME), ("cookie", &admin)], None).await;
+    assert!(r.status != StatusCode::FORBIDDEN && r.status != StatusCode::UNAUTHORIZED, "{} {}", r.status, r.text);
+    // used once, and the cookie does not stand in for it
+    for path in [format!("/api/ws?ticket={ticket}"), "/api/ws".to_string()] {
+        let r = t.send("GET", &path, &[("origin", HOME), ("cookie", &admin)], None).await;
+        assert_eq!(r.status, StatusCode::FORBIDDEN, "{path}: {}", r.text);
+    }
+}
