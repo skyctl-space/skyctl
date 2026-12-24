@@ -10,3 +10,5 @@ Taken on two simulator boxes (`SKYCTL_FLEET=1`), iPad size 1180 x 820 and a phon
 | `phone.png` | 09 | no separate Glance of another box: *Open* goes to that box's own phone screen, which has the rescue actions; no run bar under Scopes (a Stop there would not say which box) |
 
 Also: the wide-screen lanes (03) show each run's span and what is waited for, not its targets or flips; no confirmation of 04's second frame exists on the all-scopes screen (nothing moves from there), and on a box's own screen Park, Skip, End and Stop name the scope.
+
+After the review of 2026-12-23 the key only watches: the two radios in `add-scope.png` are now one line of text, and a card can read *Not paired*, *Key ended* or *Switched off*. The pictures are from before.
