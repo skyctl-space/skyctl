@@ -34,7 +34,7 @@ test('a lane without a dark is one dismissible message with its exposure and a w
   const pop = page.locator('.sbar-pop')
   // one message about the lane, whatever else the box has to say
   await expect(pop.locator('.sbar-msg', { hasText: 'stacked without a dark' })).toHaveCount(1)
-  await expect(pop).toContainText('prominence (9.84 ms, gain 100): the dark in the library differs in exposure.')
+  await expect(pop).toContainText('prominence: no dark fits 9.84 ms, gain 100.')
   await expect(pop.locator('.sbar-msg', { hasText: 'stacked without a dark' }).getByRole('button', { name: 'Darks and flats' })).toBeVisible()
   await pop.locator('.sbar-msg', { hasText: 'stacked without a dark' }).getByRole('button', { name: 'Dismiss' }).click()
   await expect(bar).not.toContainText('stacked without a dark')
