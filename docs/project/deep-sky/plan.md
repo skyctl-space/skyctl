@@ -2,13 +2,25 @@
 
 No calendar estimates: none has been measured. Panel status lives in [panels.md](panels.md).
 
-## Where it stands (2026-12-17)
+## Where it stands (2026-12-23)
 
-* **Design:** written and merged (this folder); the polar alignment screens approved.
-* **Code:** a preview behind `SKYCTL_DEEPSKY=1` is on `main` (`web/src/deepsky/`, #714), with further preview screens and shell lint rules in open pull requests (#717, #725). The shell of [shell.md](shell.md) (stage 1, `web/src/shell/`) is being built and is not on `main`.
-* **Stage 2 built on the simulators:** target name in folders and FITS headers, sequences from Still mode, longer exposure presets (to 600 s), the faint-object screen stretch, FITS per frame, and the Live view, Target form and Run state panels that drive them. Left: the plate solve on real stars (below).
-* **Known gaps of stage 2:** `DATE-OBS` in a FITS frame is when the frame was read out, not when its exposure began (off by the exposure time); stacking does not care, photometry would. No dithering (no guider), no disk space estimate before Start.
-* **Hardware:** nothing of deep sky is verified on real hardware.
+* **Code:** the deep-sky screen is on `main` behind `SKYCTL_DEEPSKY=1`, off by default. What each screen does is in [panels.md](panels.md); what the sequencer does, and which test holds it, is in [sequencer-matrix.md](sequencer-matrix.md). This page does not repeat them.
+* **Releases:** 0.32.0 has the planning screens (Targets, Frame, Night), the run fixes, the stored guide settings and the mosaic server. The sky limits screens, the Guiding Assistant and the mosaic screens are merged after it and not released.
+* **Hardware:** no plan run has been made on real hardware.
+
+## The first deep-sky release (owner's decision of 2026-12-23)
+
+| In it | State |
+|---|---|
+| The fixes of the run and the flip | merged ([#1127](https://github.com/skyctl-space/skyctl/pull/1127), [#1120](https://github.com/skyctl-space/skyctl/pull/1120), [#1130](https://github.com/skyctl-space/skyctl/pull/1130)); two found since are open: [#1137](https://github.com/skyctl-space/skyctl/issues/1137), [#1138](https://github.com/skyctl-space/skyctl/issues/1138) |
+| A test that the dry run and the real run agree | merged ([#1127](https://github.com/skyctl-space/skyctl/pull/1127)) |
+| Dec backlash compensation and a Guiding Assistant | merged ([#1121](https://github.com/skyctl-space/skyctl/pull/1121), [#1129](https://github.com/skyctl-space/skyctl/pull/1129)), simulators only |
+| Mosaic | merged ([#1119](https://github.com/skyctl-space/skyctl/pull/1119), [#1134](https://github.com/skyctl-space/skyctl/pull/1134)), simulators only; two small pieces open: [#1140](https://github.com/skyctl-space/skyctl/issues/1140) |
+| A first night on real hardware | **pending**: [#1139](https://github.com/skyctl-space/skyctl/issues/1139), with the plate solve [#225](https://github.com/skyctl-space/skyctl/issues/225) |
+
+The open items carry the label [`deep-sky-release-1`](https://github.com/skyctl-space/skyctl/labels/deep-sky-release-1).
+
+**Not in it, for later:** step timeouts; darks at the end of the night; more FITS cards; a rotator cable guard; refusing an AM5 in alt-az mode; a read-only SMB share of the capture drive (off by default); the rebuilt task sheets (after 0.32.0). Managing several telescopes ([multiscope](multiscope/README.md)) is being built now behind `SKYCTL_FLEET` and ships after this release; the multi-head mount is a design on paper.
 
 ## Stages
 
@@ -26,7 +38,7 @@ No calendar estimates: none has been measured. Panel status lives in [panels.md]
 | 9. Unattended | alerts and channels, safety sources, Review and reports | new routes | after 6 |
 | Later | fleet, joined scopes, scheduler, live stack, roof, uploads | | |
 
-The order 2 to 5 (unguided first, guiding later) is the owner's, and so is polar alignment right after stage 3, before focus (2026-12-17). Which stages the first release contains is not defined here; each panel's release is in [panels.md](panels.md). The first release may ship unguided, with guiding shown as *Coming soon* (2026-12-17). The order after that is a proposal.
+The order 2 to 5 (unguided first, guiding later) is the owner's, and so is polar alignment right after stage 3, before focus (2026-12-17). What the first release contains is in the section above (the stages are the order of building, not the release); each panel's release is in [panels.md](panels.md). The order after stage 5 is a proposal.
 
 ## Plate solve on real stars: the check ([#225](https://github.com/skyctl-space/skyctl/issues/225))
 

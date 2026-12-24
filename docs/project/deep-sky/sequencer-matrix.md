@@ -12,9 +12,9 @@ What the deep-sky sequencer does, compared with NINA, ASIAIR and Ekos, and which
 | Long wait: tracking off, survives a restart | ? | ? | ? | yes | `seq_tests::a_plan_started_early...`, `...a_run_cut_while_waiting_for_its_start` |
 | Wait for dark, end at dawn, end by clock or altitude | yes | ? | ? | yes | `plannight`, `night::the_chosen_time_ends_a_plan` |
 | Minimum altitude | yes | ? | ? | yes | `night::a_target_that_is_too_low` |
-| Max altitude, custom horizon | yes | ? | ? | API | `seq_tests::the_maximum_altitude_and_the_custom_horizon`; `plannight::the_moon_the_maximum_altitude_and_the_horizon`; `limits` |
+| Max altitude, custom horizon | yes | ? | ? | yes | `seq_tests::the_maximum_altitude_and_the_custom_horizon`; `plannight::the_moon_the_maximum_altitude_and_the_horizon`; `limits` |
 | Moon distance, also while running | yes | ? | ? | yes | `night::the_run_ends_a_target_whose_moon_limit_closes`; `seq_tests::a_target_the_moon_stays_too_close_to`; `dry-run` |
-| Moon illumination, Moon down | yes | ? | ? | API | `plannight::the_moon_the_maximum_altitude_and_the_horizon` |
+| Moon illumination, Moon down | yes | ? | ? | yes | `plannight::the_moon_the_maximum_altitude_and_the_horizon`; `limits` |
 | Blocks: filter, exposure, count, gain | yes | partly | yes | yes | `night::a_plan_takes_each_filter_in_turn`; `block-filter` |
 | Offset and binning per block | yes | ? | ? | yes | `seq_tests::a_blocks_binning_and_offset`; `sequence-inspector` |
 | Dither, settle | yes | yes | ? | yes | `night::a_dither_nudges`, `engine/tests/star_guide_tests` |
@@ -23,12 +23,13 @@ What the deep-sky sequencer does, compared with NINA, ASIAIR and Ekos, and which
 | Guide stars lost: keep exposing, say Unguided | ? | ? | ? | yes | `runsignals`; `runbar`, `phone-status` |
 | Wait or skip after N unguided minutes | ? | ? | ? | yes | `night::a_run_that_wants_guiding_and_has_none`; `sequence-inspector` |
 | Hold without stars, go on when they return, alert | yes | ? | ? | yes | `seq_tests::frames_without_stars_hold_the_run`; `sequence-inspector` |
+| Dec backlash compensation, one-way Dec guiding, Guiding Assistant (not sequencer steps) | ? | ? | ? | yes | `engine/tests/star_guide_tests` |
 | Safety monitor, weather | yes | ? | yes | no | none |
 | Autofocus at start, every N frames | yes | yes | yes | yes | `night::the_plan_refocuses_after_every_n_frames`; `starfocus` |
 | Autofocus after a time, on temperature, on filter change | yes | ? | yes | yes | `runtriggers::each_autofocus_trigger`; `seq_tests::a_filter_change_focuses`; `sequence-inspector` |
 | Autofocus after the meridian flip | yes | ? | yes | yes | `night::the_focus_is_found_again_after_the_flip`; `sequence-inspector` |
 | Autofocus on HFR rise | yes | ? | yes | no | none |
-| Alert when the star size (HFR) grows | ? | ? | ? | API | `runsignals::stars_that_grow`; `seq_tests::stars_that_grow_during_a_run` |
+| Alert when the star size (HFR) grows | ? | ? | ? | yes | `runsignals::stars_that_grow`; `seq_tests::stars_that_grow_during_a_run`; `limits` |
 | Focus offsets per filter, learned, forgettable | yes | no | ? | yes | `runtriggers::offsets_are_learned`; `seq_tests::a_filter_change_focuses` (learning is simulator-only); `sequence-inspector` |
 | Go to, solve and centre at start | yes | yes | yes | yes | `recentre`; `plan-start` |
 | Re-centre after drift | yes | ? | ? | yes | `night::a_drifted_target_is_centred_again`; `sequence-inspector` |
@@ -44,6 +45,7 @@ What the deep-sky sequencer does, compared with NINA, ASIAIR and Ekos, and which
 | Attempts and retry delay | yes | ? | ? | yes | `seq_tests::a_failing_target_is_tried_again`; `sequence-inspector` |
 | Timeout per step | yes | ? | ? | no | none |
 | Validation and dry run | yes | ? | ? | yes | `plannight`; `dry-run`, `tonight` |
+| The dry run and the run agree (order, waits, skips) | ? | ? | ? | yes | `planrun::the_dry_run_and_the_run_agree_on_order_waits_and_skips`; `run-night` |
 | Unpark at start | yes | ? | ? | yes | `seq_tests::a_parked_mount_is_unparked_only_when`; `sequence-inspector` |
 | Cover and panel light at start and end | yes | ? | ? | yes | `seq_tests::the_cover_is_opened`; `sequence-inspector` |
 | End: park, home, tracking off | yes | ? | ? | yes | `night`, `planrun` |
@@ -54,6 +56,6 @@ What the deep-sky sequencer does, compared with NINA, ASIAIR and Ekos, and which
 | Resume after a power cut; go back to the plan | NINA no | ? | ? | yes | `runresume`, `unattended`; `run-recovery` |
 | Alerts to the phone | yes | ? | ? | yes | `notify`; `alerts` |
 | Multi-night goals, scheduler | yes | ? | yes | partly | `progress`; `projects` |
-| Mosaic | yes | ? | ? | no | none |
+| Mosaic | yes | ? | ? | yes (the Logs lane is not cut into panels) | `mosaic` |
 | Templates, containers, variables | yes | no | ? | later | none |
 | Roof, dome | yes | ? | yes | dropped (first release) | none |
