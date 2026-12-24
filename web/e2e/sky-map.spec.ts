@@ -31,6 +31,27 @@ test.describe('the map in the Sky sheet', () => {
   })
   test.afterEach(async ({ page }) => { await page.unrouteAll({ behavior: 'ignoreErrors' }) })
 
+  test('a panel that covers the whole map offers Show map, and full is never remembered', async ({ page }, info) => {
+    test.skip(info.project.name !== 'phone', 'only a phone has the panel over the map')
+    await stubSky(page)
+    await page.goto('/#sky')
+    const panel = page.getByTestId('sky-body')
+    await expect(panel).toHaveAttribute('data-h', 'half')
+    await expect(page.getByTestId('sky-showmap')).toBeHidden()
+    await page.getByTestId('sky-handle').click()
+    await expect(panel).toHaveAttribute('data-h', 'full')
+    const b = (await page.getByTestId('sky-showmap').boundingBox())!
+    expect(b.height).toBeGreaterThanOrEqual(44)
+    await page.getByTestId('sky-showmap').click()
+    await expect(panel).toHaveAttribute('data-h', 'half')
+    // left at full, or stored full by an older version: the sheet opens at half
+    await page.getByTestId('sky-handle').click()
+    expect(await page.evaluate(() => localStorage.getItem('rf-sky-panel'))).toBe('half')
+    await page.addInitScript(() => localStorage.setItem('rf-sky-panel', 'full'))
+    await page.reload()
+    await expect(panel).toHaveAttribute('data-h', 'half')
+  })
+
   test('a map that cannot start says so and leaves search and the card working', async ({ page }) => {
     await stubSky(page)
     await page.route('**/api/sky/setup', (r) => r.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'no data', key: 'error.sky.no_data' }) }))

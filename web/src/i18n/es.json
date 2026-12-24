@@ -4450,6 +4450,7 @@
   "srv.error.sky.bad_parity": "parity es \"normal\" o \"mirrored\"",
   "srv.error.sky.framing_needs_position": "este objeto no tiene una posición fija que encuadrar: un planeta se mueve, así que da sus coordenadas para el momento que quieras",
   "sky.panel.size": "Cambiar la altura del panel",
+  "sky.panel.show_map": "Ver mapa",
   "sky.solar.tab": "Sistema solar",
   "sky.solar.tabs_aria": "Sistema solar",
   "sky.solar.sun_title": "El Sol: primero un filtro solar",

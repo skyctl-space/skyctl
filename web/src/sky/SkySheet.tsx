@@ -55,8 +55,11 @@ function StopStrip({ status, connected, arrived, toCamera }: { status: Status; c
 
 type Level = 'peek' | 'half' | 'full'
 const LEVELS: Level[] = ['peek', 'half', 'full']
-const readLevel = (): Level => { try { const v = localStorage.getItem('rf-sky-panel'); return LEVELS.includes(v as Level) ? (v as Level) : 'half' } catch { return 'half' } }
-const nextLevel = (l: Level): Level => { const n = LEVELS[(LEVELS.indexOf(l) + 1) % LEVELS.length]; try { localStorage.setItem('rf-sky-panel', n) } catch { /* kept for this visit only */ } return n }
+// 'full' covers the whole map and is never remembered: a sheet opened again must show the map (a stored 'full' of an older version reads as 'half').
+const remember = (l: Level) => (l === 'full' ? 'half' : l)
+const readLevel = (): Level => { try { const v = localStorage.getItem('rf-sky-panel'); return LEVELS.includes(v as Level) ? remember(v as Level) : 'half' } catch { return 'half' } }
+const keepLevel = (l: Level) => { try { localStorage.setItem('rf-sky-panel', remember(l)) } catch { /* kept for this visit only */ } return l }
+const nextLevel = (l: Level): Level => keepLevel(LEVELS[(LEVELS.indexOf(l) + 1) % LEVELS.length])
 
 /** The app's theme (`data-theme`), followed as it changes. */
 function useAppTheme(): string {
@@ -206,6 +209,7 @@ export function SkySheet({ status, connected, toCamera, toAim, openGuides }: { s
       </div>
       <div className="sky-body sky-panel" data-testid="sky-body" data-tour="sky-panel" ref={panel} data-mode={mode} data-h={level}>
         {mode !== 'results' && <button type="button" className="sky-handle" onClick={() => setLevel(nextLevel)} aria-label={t('sky.panel.size')} data-testid="sky-handle"><i aria-hidden="true" /></button>}
+        {level === 'full' && (mode === 'home' || mode === 'card') && <button type="button" className="sky-showmap" onClick={() => setLevel(keepLevel('half'))} data-testid="sky-showmap">{t('sky.panel.show_map')}</button>}
         {mode === 'layers' ? <div ref={setLayersSlot} className="sky-layers-slot" /> : body}
       </div>
       {status && <StopStrip status={status} connected={connected} arrived={arrived} toCamera={toCamera} />}

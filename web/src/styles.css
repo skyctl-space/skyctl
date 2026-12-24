@@ -2029,9 +2029,12 @@ fieldset.locked:disabled { opacity: .55; }
 .sky-panel:has(.sky-foot.asking) { height: 100%; }
 .sky-handle { flex: none; display: grid; place-items: center; width: 100%; min-height: 44px; height: 44px; padding: 0; margin: 0 0 .15rem; background: transparent; border: 0; border-radius: 0; }
 .sky-handle i { display: block; width: 44px; height: 5px; border-radius: 3px; background: var(--control-line); }
+/* over the handle's right end while the panel covers the whole map; it stays put while the panel scrolls */
+.sky-showmap { position: sticky; top: 0; z-index: 3; align-self: flex-end; margin: calc(-44px - .15rem) 0 .15rem; min-height: 44px; padding: 0 .85rem; background: var(--surface); font-weight: 700; }
 @media (orientation: landscape) and (max-height: 500px) {
   .sky-sheet > .sky-body.sky-panel { justify-self: end; width: min(360px, 46%); height: 100%; border-radius: 0; border-top: 0; border-left: 1px solid var(--line); box-shadow: none; }
   .sky-panel[data-mode][data-h] { height: 100%; }
+  .sky-showmap { display: none; } /* beside the map, the panel never covers it */
 }
 :root[data-theme='red'] .sky-sheet > .sky-body.sky-panel { box-shadow: none; }
 :root[data-theme='red'] .sky-handle i { background: var(--fg); }
