@@ -179,6 +179,21 @@ pub fn resolve_uuid(uuid: &str, rel: &Path, mounts: &[Mount], uuid_of: &dyn Fn(&
     mounts.iter().filter(|m| m.device.starts_with('/')).find(|m| uuid_of(&m.device).as_deref() == Some(uuid)).map(|m| (m.point.join(rel), m.point.clone()))
 }
 
+/// Makes SkyCtl's own capture folder again when it was deleted on a computer and the drive it was chosen on (by UUID) is the one
+/// mounted there. Never anywhere else: a stale, empty mount folder is not that drive.
+fn restore_capture_folder(dir: &Path, uuid: &str, mounts: &[Mount], uuid_of: &dyn Fn(&str) -> Option<String>) -> bool {
+    let ours = dir.file_name().is_some_and(|n| n == "skyctl" || n == OLD_FOLDER_NAME);
+    let on_it = containing_mount(dir, mounts).is_some_and(|m| !m.read_only && uuid_of(&m.device).as_deref() == Some(uuid));
+    if !ours || !on_it || !matches!(dir.try_exists(), Ok(false)) || !dir.parent().is_some_and(Path::is_dir) {
+        return false;
+    }
+    let made = std::fs::create_dir(dir).is_ok();
+    if made {
+        log::info!("storage: {} had been deleted from the drive: made again", dir.display());
+    }
+    made
+}
+
 /// The mount point a path on a removable drive was under: `/media/<user>/<LABEL>`, `/run/media/<user>/<LABEL>`, `/media/<LABEL>`, `/mnt/<name>`.
 fn removable_root(path: &Path) -> Option<PathBuf> {
     let parts: Vec<_> = path.components().collect();
@@ -282,6 +297,10 @@ impl Storage {
                 let _ = crate::config::set(&config_file, "data_dir_rel", serde_json::json!(r));
             }
         }
+        if required_mount.is_none() && uuid.is_some() {
+            // the saved drive is not mounted (yet): its folder is that drive's, never a plain folder to make or record into on the computer's own disk
+            required_mount = removable_root(&dir);
+        }
         if !dir.exists() && required_mount.is_none() {
             let _ = std::fs::create_dir_all(&dir);
         }
@@ -379,6 +398,10 @@ impl Storage {
         };
         let mounts = read_mounts();
         let mut i = describe(&dir, required_mount.as_deref(), &mounts);
+        let uuid = self.state.lock().unwrap().uuid.clone();
+        if !i.available && uuid.is_some_and(|u| restore_capture_folder(&dir, &u, &mounts, &uuid_of)) {
+            i = describe(&dir, required_mount.as_deref(), &mounts);
+        }
         self.mark_internal(&mut i, &dir, &mounts);
         (i.folder_used, i.folder_used_age_s) = self.folder_used(&dir).unzip();
         i
@@ -1123,6 +1146,34 @@ mod tests {
     }
 
     fn mount(dev: &str, point: &str) -> Mount { Mount { device: dev.into(), point: point.into(), fstype: "vfat".into(), read_only: false } }
+
+    #[test]
+    fn a_saved_drive_that_is_not_mounted_is_reported_as_such_and_nothing_is_made_for_it() {
+        let d = std::env::temp_dir().join(format!("skyctl-unmounted-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let cfg = d.join("cfg.json");
+        let saved = "/media/nobody-here/STICK/skyctl";
+        std::fs::write(&cfg, serde_json::json!({ "data_dir": saved, "data_dir_uuid": "ABCD-1234", "data_dir_rel": "skyctl" }).to_string()).unwrap();
+        let i = Storage::load(cfg, d.join("data")).info();
+        assert!(!i.available && !i.internal, "{i:?}");
+        assert!(i.problem.as_deref().is_some_and(|p| p.contains("not mounted")), "{i:?}");
+        assert!(!Path::new(saved).exists());
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn a_deleted_capture_folder_is_made_again_only_on_the_drive_it_was_chosen_on() {
+        let d = std::env::temp_dir().join(format!("skyctl-restore-folder-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let m = [mount("/dev/sda1", d.to_str().unwrap())];
+        let uuids = |_: &str| Some("ABCD-1234".to_string());
+        let dir = d.join("skyctl");
+        assert!(!restore_capture_folder(&dir, "FFFF-0000", &m, &uuids), "another drive");
+        assert!(!restore_capture_folder(&d.join("elsewhere"), "ABCD-1234", &m, &uuids), "not a folder of ours");
+        assert!(!dir.exists());
+        assert!(restore_capture_folder(&dir, "ABCD-1234", &m, &uuids) && dir.is_dir());
+        let _ = std::fs::remove_dir_all(d);
+    }
 
     #[test]
     fn a_drive_is_found_again_by_its_uuid_whatever_its_mount_name() {
