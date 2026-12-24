@@ -599,3 +599,17 @@ Rows for what 0.32.0 changed that the sections above do not cover.
 
 - [ ] Draw the horizon at the telescope with *Put it where the telescope points* on the real mount: the point lands on the top of the tree or roof aimed at; a target goes behind it on the sky when Night and the run say so.
 - [ ] *Stars grew* with real stars (defocus by hand): said within 5 frames, not said for a passing cloud; *Autofocus after this frame* with the real focuser finishes the frame, sweeps once and goes on; the 40 % / 5 frames defaults are tuned from the night.
+
+## Release 0.33.0: built and tested on simulators only
+
+Rows for what 0.33.0 changed that the sections above do not cover.
+
+- [ ] **Planet tracker at a long focal length** ([#1135](https://github.com/skyctl-space/skyctl/pull/1135), [#1151](https://github.com/skyctl-space/skyctl/pull/1151)): with a C11 and a 2x Barlow, track Jupiter (about 300 px across): it is found and held (Saturn was, on 2026-12-23, before the speck rule). Cover the aperture or slew off: the planet is lost, no speck in the dark frame is reported as found, and it is taken up again when it returns.
+- [ ] **Stack only and Best frames with a slow stacker** ([#1149](https://github.com/skyctl-space/skyctl/pull/1149)): on the Pi, run back to back bursts (repeat every 0.5 s) large enough to fill the RAM buffer: every burst has its stack or its video, and note the achieved spacing and the camera's frame rate with the stacker busy and idle.
+- [ ] **Darks by exposure** ([#1155](https://github.com/skyctl-space/skyctl/pull/1155)): take darks at a planetary exposure with the real camera: the default count, the time the sheet promises and the free space used are right; with a large camera the temporary frames stay under 8 GB.
+- [ ] **No frames from a turning filter wheel** ([#1148](https://github.com/skyctl-space/skyctl/pull/1148)): start a recording and a single exposure while a real wheel turns: the recording waits, and no saved frame shows the wheel.
+- [ ] **Files while the drive is busy** ([#1150](https://github.com/skyctl-space/skyctl/pull/1150)): browse into a day folder during recording and stacking: the File manager stays there and lists it once the drive answers.
+- [ ] **The capture drive** ([#1145](https://github.com/skyctl-space/skyctl/pull/1145), [#1143](https://github.com/skyctl-space/skyctl/pull/1143), [#1144](https://github.com/skyctl-space/skyctl/pull/1144)): start the Pi with the drive unplugged, plug it in later (also with a stale folder under `/media`): it is found, nothing was written to the system disk. Delete a day folder and a dark on a computer: no errors at the next start.
+- [ ] **The drive after Power off** ([#1146](https://github.com/skyctl-space/skyctl/pull/1146)): check an exFAT drive clean, record, Power off from the page, plug it into a computer: no "not properly unmounted" warning.
+- [ ] **Guiding Assistant on a real mount** ([#1129](https://github.com/skyctl-space/skyctl/pull/1129)): measure for a few minutes and run the backlash test, supervised: nothing moves while measuring, Stop motion ends it, the recommended values make guiding no worse.
+- [ ] **Several boxes** ([#1126](https://github.com/skyctl-space/skyctl/pull/1126), [#1152](https://github.com/skyctl-space/skyctl/pull/1152), `SKYCTL_FLEET=1`): pair two real boxes to watch and to manage, over the LAN and on an iPad's Safari; a night started on the other box runs there, and ending the key stops the access.
