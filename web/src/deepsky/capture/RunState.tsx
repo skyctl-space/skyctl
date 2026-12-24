@@ -5,6 +5,7 @@ import { useExposureProgress } from '../../components/LongExposure'
 import { endsText, ErrorLine, useAction } from '../../components/ui'
 import { PolarLine } from '../../components/PolarRun'
 import { t } from '../../i18n'
+import { keyProblemText, useKeyProblem } from '../../fleet/managed'
 import type { PanelCtx } from '../../shell/types'
 import { recoveryFor, recoveryHeadline, recoveryOf } from '../plan/recovery'
 import { RunRecovery } from './RunRecovery'
@@ -44,6 +45,8 @@ export function RunState({ c }: { c: PanelCtx }) {
   const status = c.status
   const cap = status?.capture
   const act = useAction()
+  // the managed box no longer takes this page's key: no button here reaches it, and the card says so
+  const keyWhy = keyProblemText(useKeyProblem())
   const [asking, setAsking] = useState<'abort' | 'pause' | 'skip_panel' | null>(null)
   const plans = usePlans()
   useAskTimeout(asking, () => setAsking(null))
@@ -75,7 +78,12 @@ export function RunState({ c }: { c: PanelCtx }) {
       {place?.panel && (
         <p className="run-panel" data-testid="run-panel">{mz && <MiniGrid m={mz} now={place.panel.id} />} {t('mosaic.chip', { target: place.name, n: String(place.panel.n), total: String(place.panel.of) })}</p>
       )}
-      {asking === 'skip_panel' && place?.panel ? (
+      {keyWhy ? (
+        <>
+          <p className="hint-text" id="run-key-why" data-why="" role="alert" data-testid="run-key-why">{keyWhy}</p>
+          <div className="rescue-grid"><button type="button" className="rescue" data-testid="ds-stop-motion" disabled aria-describedby="run-key-why">{t('deepsky.stop_motion')}</button></div>
+        </>
+      ) : asking === 'skip_panel' && place?.panel ? (
           <div className="tform-needs" role="alertdialog" aria-label={t('mosaic.skip_panel_ask', { panel: place.panel.label })}>
             <p>{t('mosaic.skip_panel_ask', { panel: place.panel.label })}</p>
             <div className="btnrow">

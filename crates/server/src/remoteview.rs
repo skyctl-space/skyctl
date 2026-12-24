@@ -18,8 +18,10 @@ const STATUS_BLOCKS: [&str; 28] = [
 ];
 
 /// Keys that say where the box is, or name a place on its disk or a piece of hardware: removed at any depth.
-const PRIVATE_KEYS: [&str; 11] = [
+const PRIVATE_KEYS: [&str; 15] = [
     "site_time", "latitude", "longitude", "latitude_deg", "longitude_deg", "longitude_east_deg", "lat_deg", "lon_deg", "lst_hours", "serial", "serial_number",
+    // an hour angle under any name: with the coordinates and the time it is the longitude
+    "hour_angle_h", "minutes_to_meridian", "sun_min", "mount_min",
 ];
 
 /// Where a path on a box starts. A string that holds one is cut there.
@@ -71,12 +73,32 @@ pub fn status_view(full: &Value) -> Value {
         drop_in(p, "pointing", &["altitude_deg", "azimuth_deg", "hour_angle_h"]);
         drop_in(p, "park_info", &["position"]);
     }
+    // its words count the minutes to the meridian too
+    if let Some(msg) = m.get_mut("auto_flip").and_then(|a| a.get_mut("message")) {
+        *msg = Value::String(String::new());
+    }
+    if let Some(tz) = m.get_mut("server_tz").and_then(Value::as_object_mut) {
+        let name = zone_of_offset(tz.get("utc_offset_s").and_then(Value::as_i64).unwrap_or(0));
+        tz.insert("name".into(), Value::String(name));
+    }
     // the page tells the two streams apart
     m.insert("remote_view".into(), Value::Bool(true));
     let mut out = Value::Object(m);
     scrub(&mut out);
     out
 }
+
+/// A zone name that says the offset from UTC and nothing about where: what a browser can format a time with.
+fn zone_of_offset(s: i64) -> String {
+    let (h, m) = (s.abs() / 3600, s.abs() % 3600 / 60);
+    match (s, m) {
+        (0, _) => "UTC".into(),
+        // the `Etc` names have their sign the other way round
+        (_, 0) => format!("Etc/GMT{}{h}", if s > 0 { '-' } else { '+' }),
+        _ => format!("{}{h:02}:{m:02}", if s > 0 { '+' } else { '-' }),
+    }
+}
+
 
 #[cfg(test)]
 mod tests {
@@ -103,5 +125,29 @@ mod tests {
         });
         let v = status_view(&full);
         assert_eq!(v, json!({ "version": "1", "remote_view": true, "camera": { "name": "ASI2600" }, "capture": { "state": "idle" }, "mount": { "info": "AM5", "pointing": { "ra_hours": 1.0 }, "park_info": { "kind": "box" } } }));
+    }
+
+    /// M3: with `ra_hours` and the box's clock, the minutes to the meridian give the hour angle, and that gives the longitude to a fraction of a
+    /// degree. Everything that is such a number goes, and the zone's name (it names the region).
+    #[test]
+    fn a_key_cannot_work_out_the_longitude_from_the_status() {
+        let (lon, unix) = (-84.08_f64, 1_800_000_000.0_f64);
+        let lst = skyctl_tracking::solar::local_sidereal_hours(unix, lon);
+        let ra = (lst + 1.5).rem_euclid(24.0);
+        let full = json!({
+            "server_time_unix_ms": unix * 1000.0, "server_tz": { "name": "America/Costa_Rica", "utc_offset_s": -21600 },
+            "mount": { "pointing": { "ra_hours": ra, "dec_deg": 10.0, "minutes_to_meridian": 89.75, "age_s": 0.1 } },
+            "auto_flip": { "stage": "waiting", "message": "flip in 89 min", "sun_min": 89.75, "mount_min": 89.75 },
+        });
+        let v = status_view(&full);
+        let text = v.to_string();
+        for gone in ["minutes_to_meridian", "sun_min", "mount_min", "89", "America", "Costa"] {
+            assert!(!text.contains(gone), "{gone}: {text}");
+        }
+        assert_eq!(v["server_tz"], json!({ "name": "Etc/GMT+6", "utc_offset_s": -21600 }), "the clock times still read right");
+        assert_eq!(zone_of_offset(19800), "+05:30");
+        assert_eq!(zone_of_offset(3600), "Etc/GMT-1");
+        assert_eq!(zone_of_offset(-16200), "-04:30");
+        assert_eq!(zone_of_offset(0), "UTC");
     }
 }

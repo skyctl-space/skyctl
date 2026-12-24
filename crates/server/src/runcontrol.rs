@@ -216,6 +216,9 @@ pub struct EndBody {
     pub confirm: bool,
 }
 
+/// Present when the caller is a key of another box's page.
+type Bound = Option<axum::extract::Extension<crate::access_http::BoundKey>>;
+
 fn refuse(status: StatusCode, key: &str, params: &[(&str, String)]) -> Response {
     (status, Json(error_body(&crate::msg::keyed(key, params)))).into_response()
 }
@@ -254,7 +257,7 @@ fn not_live() -> Response {
 
 /// `POST /api/run/:id/skip` (tag `moves`): gives up the target in hand after the frame in progress; the run goes on with the next one
 /// (its own Go to), or ends as planned after the last one.
-pub async fn skip(State(st): State<AppState>, Path(id): Path<String>, body: Option<Json<SkipBody>>) -> Response {
+pub async fn skip(State(st): State<AppState>, Path(id): Path<String>, bound: Bound, body: Option<Json<SkipBody>>) -> Response {
     let body = body.map(|b| b.0).unwrap_or_default();
     let night = st.opts.night.clone();
     let Some(run) = live(&night, &id) else { return not_live() };
@@ -273,6 +276,9 @@ pub async fn skip(State(st): State<AppState>, Path(id): Path<String>, body: Opti
     };
     if !body.confirm {
         return ask(&["mount_must_move".to_string()]);
+    }
+    if bound.is_some() {
+        crate::runend::remote_hand(&night);
     }
     lock(&night.control).skip_panel = panel_only;
     crate::nightrun::note(&night, "skip_requested", json!({"target": target, "by": "person"}));
@@ -304,7 +310,7 @@ pub async fn autofocus(State(st): State<AppState>, Path(id): Path<String>) -> Re
 
 /// `POST /api/run/:id/end` (tag `moves`): ends the night now. A live run finishes the frame in progress, then the plan's End runs
 /// (cooler, park or home or tracking off, as planned; after a mount fault only stops). A run that waits for Resume is ended the same way.
-pub async fn end(State(st): State<AppState>, Path(id): Path<String>, body: Option<Json<EndBody>>) -> Response {
+pub async fn end(State(st): State<AppState>, Path(id): Path<String>, bound: Bound, body: Option<Json<EndBody>>) -> Response {
     let confirm = body.map(|b| b.0.confirm).unwrap_or(false);
     let night = st.opts.night.clone();
     let then_of = |plan: &str| st.opts.plans.get(plan).map(|p| p.form.end.then.clone()).unwrap_or_default();
@@ -315,6 +321,9 @@ pub async fn end(State(st): State<AppState>, Path(id): Path<String>, body: Optio
         }
         if !confirm {
             return ask(&moves(&then_of(&run.plan_id)));
+        }
+        if bound.is_some() {
+            crate::runend::remote_hand(&night);
         }
         crate::nightrun::note(&night, "end_requested", json!({"by": "person"}));
         lock(&night.control).end = true;
@@ -330,7 +339,7 @@ pub async fn end(State(st): State<AppState>, Path(id): Path<String>, body: Optio
     if !confirm {
         return ask(&moves(&then_of(&plan_id)));
     }
-    match crate::runresume::end_waiting(st, &run_id).await {
+    match crate::runresume::end_waiting(st, &run_id, bound.is_some()).await {
         Ok(_) => Json(json!({ "run_id": run_id, "ending": true })).into_response(),
         Err(e) => refuse(StatusCode::from_u16(e.status()).unwrap_or(StatusCode::CONFLICT), e.key(), &[]),
     }

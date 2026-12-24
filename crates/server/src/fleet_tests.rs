@@ -224,7 +224,7 @@ async fn the_glance_carries_nothing_private() {
     assert_eq!(r.json["state"], "idle");
 }
 
-/// The key of another box's page only watches (owner's decision 2026-12-23): whatever its role, with or without an Origin, fleet on or off.
+/// The key of another box's page only watches (owner's decision 2026-12-23): whatever its role, with or without an Origin, and suspended with the fleet off.
 #[tokio::test]
 async fn a_fleet_key_only_watches() {
     let t = fleet_box("fleet-watch");
@@ -251,7 +251,7 @@ async fn a_fleet_key_only_watches() {
     assert_eq!(allowed(&preflight_for(&t, "DELETE", "/api/fleet/key", HOME).await), Some(HOME));
     // the same key on a box whose fleet was switched off again (the same access file)
     t.acc.set_fleet(false);
-    assert_eq!(t.send("POST", "/api/mount/park", &[("authorization", &b)], Some(json!({}))).await.status, StatusCode::FORBIDDEN);
+    assert_eq!(t.send("POST", "/api/mount/park", &[("authorization", &b)], Some(json!({}))).await.status, StatusCode::UNAUTHORIZED);
     assert_eq!(allowed(&preflight_for(&t, "GET", "/api/glance", HOME).await), None);
 }
 
@@ -356,7 +356,7 @@ async fn the_home_box_remembers_which_boxes_were_added() {
 
 /// Every route a Manage key reaches, beyond what a watch key does. A route added here is a route another box's page can call on this one: that is
 /// a security decision, which is why the list is written twice.
-const MANAGE_ROUTES: [&str; 36] = [
+const MANAGE_ROUTES: [&str; 37] = [
     "GET /api/ws", "POST /api/auth/ws-ticket",
     "GET /api/plans", "POST /api/plans", "GET /api/plans/:id", "PUT /api/plans/:id", "DELETE /api/plans/:id", "PUT /api/plans/active",
     "POST /api/plans/:id/targets", "GET /api/plans/:id/check", "GET /api/plans/:id/progress", "GET /api/plans/:id/export", "POST /api/plans/import",
@@ -364,7 +364,7 @@ const MANAGE_ROUTES: [&str; 36] = [
     "GET /api/sky/month", "GET /api/sky/night", "GET /api/sky/tonight", "GET /api/sky/lists", "GET /api/sky/lists/:uuid",
     "POST /api/run", "POST /api/run/:id/resume", "POST /api/run/:id/wait", "POST /api/run/:id/pause", "POST /api/run/:id/skip",
     "POST /api/run/:id/end", "POST /api/run/:id/edit", "POST /api/run/:id/undo", "GET /api/run/:id/frames", "POST /api/run/:id/frames/keep",
-    "GET /api/run/:id/frames/:n/thumb.jpg", "POST /api/mount/stop", "DELETE /api/fleet/key",
+    "GET /api/run/:id/frames/:n/thumb.jpg", "POST /api/mount/stop", "POST /api/night/plan/stop", "DELETE /api/fleet/key",
 ];
 
 /// A code for another box's page, as the admin of this box makes it.
@@ -561,4 +561,71 @@ async fn the_status_socket_of_another_page_goes_by_its_ticket_not_by_a_cookie() 
         let r = t.send("GET", &path, &[("origin", HOME), ("cookie", &admin)], None).await;
         assert_eq!(r.status, StatusCode::FORBIDDEN, "{path}: {}", r.text);
     }
+}
+
+// ---- what a plan says about switching the box off is only the box's own page's to say
+
+#[tokio::test]
+async fn a_manage_key_can_neither_set_nor_change_switching_the_box_off() {
+    let t = fleet_box("fleet-power-off-plan");
+    let admin = t.set_password(PW).await;
+    let key = bearer(&manage_key(&t, &admin, HOME).await);
+    let auth = [("authorization", key.as_str()), ("origin", HOME)];
+    // `false` is left out of the file
+    let off = |v: &Value| json!(v["form"]["end"]["power_off"] == json!(true));
+    let want = json!({ "end": { "then": "park", "power_off": true } });
+    // created by the key: never set
+    let r = t.send("POST", "/api/plans", &auth, Some(json!({ "name": "A", "form": want }))).await;
+    assert_eq!((r.status, off(&r.json)), (StatusCode::CREATED, json!(false)), "{}", r.text);
+    // imported by the key: never set
+    let r = t.send("GET", &format!("/api/plans/{}/export", r.json["id"].as_str().unwrap()), &auth, None).await;
+    let mut file = r.json.clone();
+    file["form"]["end"]["power_off"] = json!(true);
+    let r = t.send("POST", "/api/plans/import", &auth, Some(file)).await;
+    assert!(r.status.is_success(), "{}", r.text);
+    let made = t.browser(&admin, "GET", "/api/plans", None).await.json;
+    for p in made["plans"].as_array().unwrap() {
+        let v = t.browser(&admin, "GET", &format!("/api/plans/{}", p["id"].as_str().unwrap()), None).await.json;
+        assert_ne!(off(&v), json!(true), "{v}");
+    }
+    // the box's own page sets it; the key's save and copy leave it, or leave it out
+    let r = t.browser(&admin, "POST", "/api/plans", Some(json!({ "name": "B", "form": want }))).await;
+    assert_eq!(off(&r.json), json!(true), "{}", r.text);
+    let (id, rev) = (r.json["id"].as_str().unwrap().to_string(), r.json["rev"].as_u64().unwrap());
+    let mut form = r.json["form"].clone();
+    form["end"]["power_off"] = json!(false);
+    let etag = format!("\"{rev}\"");
+    let r = t.send("PUT", &format!("/api/plans/{id}"), &[("authorization", &key), ("origin", HOME), ("if-match", &etag)], Some(json!({ "name": "B", "form": form }))).await;
+    assert_eq!((r.status, off(&r.json)), (StatusCode::OK, json!(true)), "{}", r.text);
+    let r = t.send("POST", "/api/plans", &auth, Some(json!({ "name": "Copy", "from_plan": id }))).await;
+    assert_eq!(off(&r.json), json!(false), "{}", r.text);
+}
+
+#[tokio::test]
+async fn with_the_fleet_off_a_key_made_for_another_page_is_suspended() {
+    let t = fleet_box("fleet-suspend");
+    let admin = t.set_password(PW).await;
+    let manage = bearer(&manage_key(&t, &admin, HOME).await);
+    let watch = bearer(&pair_from(&t, &admin, OTHER).await);
+    // the same box, started again without SKYCTL_FLEET
+    t.acc.set_fleet(false);
+    for auth in [&manage, &watch] {
+        for (m, p) in [("GET", "/api/plans"), ("POST", "/api/run"), ("GET", "/snapshot.jpg"), ("POST", "/api/mount/stop"), ("GET", "/api/ws")] {
+            let r = t.send(m, p, &[("authorization", auth)], Some(json!({}))).await;
+            assert_eq!((r.status, r.json["key"].as_str()), (StatusCode::UNAUTHORIZED, Some("error.fleet.off")), "{m} {p}: {}", r.text);
+        }
+    }
+    // suspended, not revoked
+    t.acc.set_fleet(true);
+    let r = t.send("GET", "/api/plans", &[("authorization", &manage), ("origin", HOME)], None).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+}
+
+#[tokio::test]
+async fn a_manage_key_that_asks_for_a_picture_ticket_is_told_where_that_is_done() {
+    let t = fleet_box("fleet-ticket-words");
+    let admin = t.set_password(PW).await;
+    let key = bearer(&manage_key(&t, &admin, HOME).await);
+    let r = t.send("POST", "/api/auth/ws-ticket", &[("authorization", &key), ("origin", HOME)], Some(json!({ "path": "/stream.mjpg" }))).await;
+    assert_eq!((r.status, r.json["key"].as_str()), (StatusCode::FORBIDDEN, Some("error.fleet.own_page")), "{}", r.text);
 }

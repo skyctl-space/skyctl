@@ -2028,6 +2028,7 @@
   "method": "POST",
   "path": "/api/night/plan/stop",
   "tag": "session",
+  "remote": "manage",
   "summary": "Ends the filter plan and the step it is in; the frames taken are kept.",
   "description": "`409` when no plan runs. The step in progress is stopped like a recording (`POST /api/capture/stop`): the buffer is written out first."
  },

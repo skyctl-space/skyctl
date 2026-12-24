@@ -203,6 +203,8 @@ pub struct PlanStatus {
 pub struct Night {
     pub(crate) plan: Mutex<Option<PlanStatus>>,
     pub(crate) stop: AtomicBool,
+    /// Another box's page started, resumed or cut short the run that goes on: its End leaves the box on (`runend::remote_hand`, ADR 0093).
+    pub(crate) remote_hand: AtomicBool,
     /// The re-centre loop (`recentre.rs`): what the status shows, and its Stop.
     pub(crate) recentre: Mutex<Option<crate::recentre::RecentreStatus>>,
     pub(crate) recentre_stop: AtomicBool,

@@ -19,6 +19,7 @@ function RunLine({ box }: { box: Box }) {
   const r = g?.run && !OVER.includes(g.run.state) ? g.run : null
   const name = scopeOf(box)
   const paused = g?.state === 'paused'
+  const dead = box.problem === 'key' || box.problem === 'fleet_off'
   const act = (path: string, body?: unknown) => {
     setError(null); setAsking(false)
     boxClient(box.peer).api('POST', path, body).catch((e: unknown) => setError(e instanceof FleetError ? problemText(e.problem, name) : (e as Error).message))
@@ -38,9 +39,9 @@ function RunLine({ box }: { box: Box }) {
             ? t('fleet.doing_run', { target: r.target ?? r.plan, done: String(g.heads[0].capture.done), total: String(g.heads[0].capture.total) })
             : t('fleet.doing_target', { target: r.target ?? r.plan })}</p>
           <div className="btnrow tight">
-            {r && <button type="button" onClick={() => act(paused ? '/run/active/resume' : '/run/active/pause')}>{paused ? t('fleet.resume') : t('fleet.pause')}</button>}
-            {r && <button type="button" onClick={() => setAsking(true)}>{t('fleet.skip')}</button>}
-            <button type="button" className="stop" aria-label={t('fleet.stop_motion_on', { name })} onClick={() => act('/mount/stop')}>{t('deepsky.stop_motion')}</button>
+            {r && <button type="button" disabled={dead} onClick={() => act(paused ? '/run/active/resume' : '/run/active/pause')}>{paused ? t('fleet.resume') : t('fleet.pause')}</button>}
+            {r && <button type="button" disabled={dead} onClick={() => setAsking(true)}>{t('fleet.skip')}</button>}
+            <button type="button" disabled={dead} className="stop" aria-label={t('fleet.stop_motion_on', { name })} onClick={() => act('/mount/stop')}>{t('deepsky.stop_motion')}</button>
           </div>
         </>
       )}

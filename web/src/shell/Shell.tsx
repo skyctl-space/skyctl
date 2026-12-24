@@ -116,7 +116,7 @@ export function Shell(p: ShellProps) {
   )
 
   const area = route.at === 'kit' ? p.kit
-    : phone ? <PhoneScreen dest={dest} ctx={ctx} />
+    : phone ? <PhoneScreen dest={dest} ctx={ctx} without={p.without} />
     : <Workspace place={route.at === 'fleet' ? 'fleet' : ws} ctx={ctx} layout={p.layout} cover={p.cover} instead={p.instead} without={p.without} />
 
   return (
@@ -141,7 +141,7 @@ export function Shell(p: ShellProps) {
  * buttons) sits the compact run bar, the one place Pause, Abort and Stop motion are, at 44 px. More lists the workspaces, each with what a phone can read; what
  * needs a wide screen says so once, at the foot (K9).
  */
-function PhoneScreen({ dest, ctx }: { dest: Destination; ctx: Omit<PanelCtx, 'region'> }) {
+function PhoneScreen({ dest, ctx, without = [] }: { dest: Destination; ctx: Omit<PanelCtx, 'region'>; without?: string[] }) {
   const [more, setMore] = useState<{ id: string; ws: WorkspaceId } | null>(null)
   const c: PanelCtx = { ...ctx, region: 'main', screen: dest, workspace: more?.ws }
   const RunBar = runBarSlot()
@@ -158,6 +158,7 @@ function PhoneScreen({ dest, ctx }: { dest: Destination; ctx: Omit<PanelCtx, 're
   let list: PanelSpec[]
   if (dest === 'glance') list = builtPanels().filter((s) => s.phone.kind === 'glance').sort((a, b) => order(a) - order(b))
   else list = builtPanels().filter(on)
+  list = list.filter((s) => !without.includes(s.id))
   if (dest === 'more') {
     const open = more ? panelById(more.id) : undefined
     return (

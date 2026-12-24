@@ -913,6 +913,7 @@ enum Act {
     Edit,
     Undo,
     Stop,
+    Abort,
 }
 
 impl Act {
@@ -927,11 +928,15 @@ impl Act {
             Act::Edit => "edit",
             Act::Undo => "undo",
             Act::Stop => "stop_motion",
+            Act::Abort => "abort",
         }
     }
 }
 
 fn remote_act(path: &str) -> Option<Act> {
+    if path == "/api/night/plan/stop" {
+        return Some(Act::Abort);
+    }
     if path == "/api/run" {
         return Some(Act::Start);
     }
@@ -979,6 +984,11 @@ async fn scrubbed(res: Response) -> Response {
     parts.headers.remove(header::CONTENT_LENGTH);
     Response::from_parts(parts, axum::body::Body::from(v.to_string()))
 }
+
+/// Put on a request that came with a key made for another box's page. Some of what such a caller sends is not taken: a plan's "switch the box off
+/// at the end" stays as this box's own page set it, and a run it had a hand in leaves the box on (ADR 0093, addendum "the box stays on").
+#[derive(Clone, Copy)]
+pub struct BoundKey;
 
 /// Put on a pairing request that came from another box's page: the origin the new key will be bound to.
 #[derive(Clone)]
@@ -1132,7 +1142,14 @@ pub async fn layer(State(acc): State<Arc<Access>>, mut req: Request, next: Next)
             return deny(StatusCode::FORBIDDEN, "error.access.origin_not_allowed", &[]);
         }
     }
-    // and such a key does only what its rights reach: with or without an Origin, and also while the fleet is off
+    // with the fleet switched off (`SKYCTL_FLEET`) every such key is suspended: not revoked, it works again when the fleet is on
+    if binding.is_some() && !acc.fleet() && !resolved.public && !resolved.page {
+        return deny(StatusCode::UNAUTHORIZED, "error.fleet.off", &[]);
+    }
+    if binding.is_some() {
+        req.extensions_mut().insert(BoundKey);
+    }
+    // and such a key does only what its rights reach: with or without an Origin
     if binding.as_ref().is_some_and(|b| !key_may(&b.rights, method.as_str(), &resolved)) {
         let why = if binding.as_ref().is_some_and(|b| b.rights == skyctl_access::store::RIGHTS_MANAGE) { "error.fleet.own_page" } else { "error.fleet.watch_only" };
         let mut r = deny(StatusCode::FORBIDDEN, why, &[]);
@@ -1530,7 +1547,8 @@ pub async fn ws_ticket(State(st): State<AppState>, Extension(who): Extension<Pri
         return deny(StatusCode::BAD_REQUEST, "error.access.ticket_path", &[]);
     }
     if path != "/api/ws" && st.access.is_bound(&who) {
-        return deny(StatusCode::FORBIDDEN, "error.fleet.watch_only", &[]);
+        let manage = who.id.as_deref().and_then(|id| st.access.store.token_binding(id)).is_some_and(|b| b.rights == skyctl_access::store::RIGHTS_MANAGE);
+        return deny(StatusCode::FORBIDDEN, if manage { "error.fleet.own_page" } else { "error.fleet.watch_only" }, &[]);
     }
     let t = st.access.tickets.issue(who, &path, Instant::now());
     no_store(Json(json!({ "ticket": t, "expires_in": skyctl_access::pairing::TICKET_LIFETIME.as_secs() })).into_response())

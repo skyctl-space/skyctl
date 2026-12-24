@@ -6,7 +6,7 @@ import { serverTime } from '../../timeofday'
 import { hm } from '../sequence/model'
 import { issueText } from './PlanTargets'
 import { t } from '../../i18n'
-import { managed } from '../../fleet/managed'
+import { keyProblemText, managed, useKeyProblem } from '../../fleet/managed'
 import { scopeName } from '../../fleet/scopeName'
 import type { PanelCtx } from '../../shell/types'
 import { useCheck, usePlans, type CheckDoc, type PlanDoc } from './api'
@@ -34,6 +34,9 @@ function Plain({ status, doc, check, cooling }: { status: Status | null; doc: Pl
     status?.rotator && angles.length ? t('plan.run.ask.moves_rotator', { angles: angles.map((a) => `${a}\u00b0`).join(', ') }) : null,
     flips.length ? t('plan.run.ask.moves_flips', { times: flips.join(', ') }) : null,
     then === 'park' ? t('plan.run.ask.end_park') : then === 'home' ? t('plan.run.ask.end_home') : t('plan.run.ask.end_none'),
+    // the plan's "switch off at the end": said where it happens, and where a start from here never does it (ADR 0093)
+    !doc.form.end?.power_off ? null : managed ? t('fleet.start_no_power_off', { name: managed.name })
+      : (then === 'park' || then === 'home') && status?.power_off_available ? t('plan.run.ask.end_power_off') : null,
   ].filter(Boolean).join(' ')
   const warn = check?.warnings ?? []
   return (
@@ -84,9 +87,10 @@ export function PlanStart({ c, bar = false }: { c: PanelCtx; bar?: boolean }) {
   const [err, setErr] = useState<string | null>(null)
   const [unpark, setUnpark] = useState(true)
   const [cooling, setCooling] = useState(true)
+  const keyWhy = keyProblemText(useKeyProblem())
   if (c.phone) return null
   const parked = status?.mount?.park === 'parked'
-  const why = startWhy(status, p.doc, p.running, check)
+  const why = keyWhy ?? startWhy(status, p.doc, p.running, check)
   const doc = p.doc
   const open = () => { setPreauth('wait_for_me'); setUnpark(true); setCooling(true); setAsking(true) }
   const coolTo = doc && status?.camera?.cooler?.available ? coolTarget(doc, status) : null

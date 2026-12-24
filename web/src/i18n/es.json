@@ -7894,5 +7894,17 @@
   "mosaic.every_frame": "{panel}: cada toma, por estrellas halladas",
   "mosaic.files_note": "La cabecera de cada toma dice su panel y el mosaico, así el apilador los agrupa; aquí no se une nada.",
   "mosaic.status_bar": "{plan}: panel {n} de {total}. {state}",
-  "mosaic.bar_plain": "{n} {target} · {panel} de {of} · {done} de {total}"
+  "mosaic.bar_plain": "{n} {target} · {panel} de {of} · {done} de {total}",
+  "fleet.narrow_title": "Esta ventana está en {name}",
+  "fleet.narrow_body": "La ventana ahora es estrecha. Detener, Detener movimiento, Pausa y Abortar siguen actuando sobre {name}.",
+  "fleet.narrow_stay": "Seguir en {name}",
+  "fleet.narrow_home": "Mostrar {home}",
+  "fleet.this_box_here": "este equipo",
+  "fleet.dropped": "Este navegador no tiene clave de gestión para el equipo que nombraba esa dirección. Esta página es ahora la de {home}.",
+  "fleet.key_ended": "{name} ya no acepta la clave de esta página. Nada enviado desde aquí le llega: vuelva a emparejar o use su propia página.",
+  "fleet.key_off": "{name} tiene desactivada la opción de varios telescopios (SKYCTL_FLEET). Nada enviado desde aquí le llega: use su propia página.",
+  "fleet.why_no_camera": "No hay cámara en {name}. Conéctela en la página de {name}.",
+  "fleet.start_no_power_off": "{name} queda encendido al final: un inicio desde la página de otro equipo nunca lo apaga.",
+  "plan.run.ask.end_power_off": "Después el equipo se apaga.",
+  "srv.error.fleet.off": "la opción de varios telescopios de este equipo está desactivada (SKYCTL_FLEET): las claves de las páginas de otros equipos no funcionan hasta que se active de nuevo"
 }

@@ -5,6 +5,7 @@
 // It FAILS CLOSED. Every call of this page under `/api` goes one of three ways: to this box (sign-in, the fleet's own list, this browser's screen
 // settings), to the managed box (only what its key may do), or nowhere: it is refused here, without a request. So a button that was forgotten
 // can never move THIS box's mount while the screen shows another one.
+import { useSyncExternalStore } from 'react'
 import { loadPeers, type Peer } from './client'
 import { t } from '../i18n'
 
@@ -32,7 +33,7 @@ const PEER: [string, RegExp][] = [
   ['GET', /^\/api\/plans\/[^/]+\/(check|progress|export)$/], ['POST', /^\/api\/plans\/import$/],
   ['GET', /^\/api\/sky\/(objects(\/[^/]+)?|visibility|setup|framing|month|night|tonight|lists(\/[^/]+)?)$/],
   ['POST', /^\/api\/run$/], ['POST', /^\/api\/run\/[^/]+\/(resume|wait|pause|skip|end|edit|undo|frames\/keep)$/],
-  ['GET', /^\/api\/run\/[^/]+\/frames(\/[^/]+\/thumb\.jpg)?$/], ['POST', /^\/api\/mount\/stop$/], ['GET', /^\/snapshot\.jpg$/],
+  ['GET', /^\/api\/run\/[^/]+\/frames(\/[^/]+\/thumb\.jpg)?$/], ['POST', /^\/api\/mount\/stop$/], ['POST', /^\/api\/night\/plan\/stop$/], ['GET', /^\/snapshot\.jpg$/],
 ]
 
 export type Way = 'home' | 'peer' | 'refused'
@@ -58,17 +59,62 @@ const isItsBox = (p: Peer): Promise<boolean> => {
   return right.then((ok) => { if (!ok) right = null; return ok }, (e) => { right = null; throw e })
 }
 
-async function toPeer(p: Peer, path: string, init: RequestInit): Promise<Response> {
-  if (!(await isItsBox(p))) return refusal(t('fleet.problem_wrong_box', { name: p.name }))
+// The managed box stopped taking this page's key: it was ended there (`key`), or the box has the fleet switched off (`off`). A refused key gets no
+// answer a page can read (CORS), so it is told from a box that does not answer at all by asking `hello`, which needs no key.
+export type KeyProblem = 'key' | 'off' | null
+let keyProblem: KeyProblem = null
+const keyListeners = new Set<() => void>()
+function setKeyProblem(v: KeyProblem) {
+  if (v === keyProblem) return
+  keyProblem = v
+  keyListeners.forEach((f) => f())
+}
+export const useKeyProblem = (): KeyProblem => useSyncExternalStore((f) => { keyListeners.add(f); return () => { keyListeners.delete(f) } }, () => keyProblem)
+
+/** The sentence for it, naming the box; null while the key works. */
+export function keyProblemText(problem: KeyProblem): string | null {
+  return problem && managed ? t(problem === 'off' ? 'fleet.key_off' : 'fleet.key_ended', { name: managed.name }) : null
+}
+
+const peerCall = (p: Peer, path: string, init: RequestInit): Promise<Response> => {
   const headers = new Headers(init.headers)
   headers.set('authorization', `Bearer ${p.token}`)
-  const r = await homeFetch(p.origin + path, { ...init, headers, credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', cache: 'no-store' })
-  // the other box's "who are you" must not open this box's sign-in sheet
-  return r.status === 401 ? refusal(t('fleet.problem_key', { name: p.name })) : r
+  return homeFetch(p.origin + path, { ...init, headers, credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', cache: 'no-store' })
 }
+
+async function lookAtKey(p: Peer): Promise<void> {
+  try {
+    const h = (await (await homeFetch(`${p.origin}/api/hello`, { credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', cache: 'no-store' })).json()) as { box_id?: string; fleet?: boolean }
+    if (h.box_id !== p.box_id) return
+    const ok = await peerCall(p, '/api/glance', {}).then((r) => r.status !== 401 && r.status !== 403, () => false)
+    setKeyProblem(ok ? null : h.fleet ? 'key' : 'off')
+  } catch { /* the box does not answer: the link is lost, which the page says already */ }
+}
+
+async function toPeer(p: Peer, path: string, init: RequestInit): Promise<Response> {
+  if (!(await isItsBox(p))) return refusal(t('fleet.problem_wrong_box', { name: p.name }))
+  let r: Response
+  try {
+    r = await peerCall(p, path, init)
+  } catch (e) {
+    await lookAtKey(p)
+    const why = keyProblemText(keyProblem)
+    if (why) return refusal(why)
+    throw e
+  }
+  if (r.ok) setKeyProblem(null)
+  // the other box's "who are you" must not open this box's sign-in sheet
+  if (r.status !== 401) return r
+  await lookAtKey(p)
+  return refusal(keyProblemText(keyProblem) ?? t('fleet.problem_key', { name: p.name }))
+}
+
+/** Set when an address that named another box was sent back to this one, so that the page says so (it never switches without a word). */
+export const DROPPED = 'skyctl.fleet.dropped'
 
 if (asked && !managed) {
   // no such key in this browser: the address goes back to this box, rather than showing this box under another's name
+  window.sessionStorage.setItem(DROPPED, '1')
   window.location.replace(scopeHref(null))
 } else if (managed) {
   const peer = managed
