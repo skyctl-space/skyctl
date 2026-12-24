@@ -10,15 +10,6 @@ export async function again<T extends { status(): number }>(f: () => Promise<T>)
   return r
 }
 
-/**
- * The longitude where `raDeg` is on the meridian now. A test that needs its object above the horizon sets the site here: at a fixed longitude
- * the object is down for hours of every day, and the test fails only then.
- */
-export function longitudeUnder(raDeg: number): number {
-  const gmst = 280.46061837 + 360.98564736629 * (Date.now() / 86_400_000 - 10957.5)
-  return (((raDeg - gmst + 180) % 360) + 360) % 360 - 180
-}
-
 /** Every plan of the box removed, and none active: the starting state of a test. */
 export async function clearPlans(page: Page) {
   const list = await (await page.request.get('/api/plans')).json()
@@ -69,10 +60,13 @@ export async function cardFor(page: Page, id: string, name: string) {
   await page.route(new RegExp(`/api/sky/objects/${encodeURIComponent(id).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`), (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ object: obj, visibility: vis }) }))
 }
 
+/** A target at this declination is over the altitude limit at any hour from the specs' site (40° N): use it where *Go to* must be allowed. */
+export const ALWAYS_UP_DEC = 85
+
 /** A plan of `names` (each an object of the person's own), active; returns the plan's id and the objects' ids. */
-export async function planWithTargets(page: Page, names: string[], planName = 'Orion night'): Promise<{ plan: string; ids: string[] }> {
+export async function planWithTargets(page: Page, names: string[], planName = 'Orion night', firstDec = 41): Promise<{ plan: string; ids: string[] }> {
   const ids: string[] = []
-  for (const [i, n] of names.entries()) ids.push(await makeObject(page, n, 10 + i * 20, 41 - i * 10))
+  for (const [i, n] of names.entries()) ids.push(await makeObject(page, n, 10 + i * 20, firstDec - i * 10))
   const made = await again(() => page.request.post('/api/plans', { data: { name: planName, form: { targets: ids.map((id) => ({ object: { id } })) } } }))
   expect(made.status()).toBe(201)
   const plan = (await made.json()).id as string
