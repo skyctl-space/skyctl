@@ -39,11 +39,11 @@ Pictures of the built screens at 1180 x 820 and on a phone, on the simulators (t
 * Monitor: the run bar keeps its built buttons (*Pause run*, *Details*, *More*); no "P4 34" mark in the filmstrip and no "re-centred" chip.
 * Phone: the Glance keeps its built cards, with the grid line, *Skip panel* beside *Pause run* and *Abort*; the grid is on Run above the night.
 * Review: the folders listed are those of the frames on the drive.
-* Logs: the block lane is not yet cut like the strip.
+* Logs: the night lane is cut into panels like the strip (taken and planned blocks); built after the other screens (#1140).
 
 ## Not checked
 
-A real iPad or Safari; long translations; Logs with panels (described, same component as the strip); a list view of panels for a person who prefers numbers; a mosaic larger than 3 x 2 on screen.
+A real iPad or Safari; long translations; a list view of panels for a person who prefers numbers; a mosaic larger than 3 x 2 on screen.
 
 ## Files
 

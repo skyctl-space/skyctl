@@ -44,6 +44,13 @@ export function panelSpan(t: CheckTarget | null, panel: string): { start: NonNul
   return { start: visits[0].start!, end: visits[visits.length - 1].end!, done: visits.every((p) => p.frames_done >= p.frames_total) }
 }
 
+/** A mosaic target of the model night cut into its panels, in the order the night takes them (the Night strip and the Logs lane): null when it is not one. */
+export function panelParts(c: CheckTarget, doc: PlanDoc | null): { from: NonNullable<CheckTarget['start']>; to: NonNullable<CheckTarget['end']>; label: string }[] | null {
+  const panels = mosaicOf(doc?.form.targets.find((x) => x.id === c.id))?.panels
+  if (!c.panels || !panels) return null
+  return c.panels.filter((q) => q.start && q.end).map((q, i) => ({ from: q.start!, to: q.end!, label: labelOf(panels.find((z) => z.id === q.panel) ?? { seq: i + 1 }) }))
+}
+
 /** What the run is at, in the plan's words: the target's number and name, and the panel. */
 export interface RunPlace { number: number; name: string; panel: NonNullable<PlanRunStatus['panel']> | null; target: PlanTargetDoc | null }
 export function runPlace(r: PlanRunStatus, doc: PlanDoc | null): RunPlace {

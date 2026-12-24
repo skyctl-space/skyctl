@@ -4666,6 +4666,7 @@
   "srv.plan.check.mosaic_no_field": "{target} est une mosaïque mais la taille d'un panneau n'est pas connue : saisissez la focale, connectez la caméra et enregistrez de nouveau le plan",
   "srv.plan.check.mosaic_no_panels": "{target} est une mosaïque dont tous les panneaux sont écartés",
   "srv.plan.check.mosaic_angle_unknown": "{target} : l'angle de la caméra n'est pas connu, la mosaïque est donc disposée avec le nord en haut. Résolvez une image puis enregistrez de nouveau le plan",
+  "srv.plan.check.mosaic_moved": "{target} : des panneaux qui ont déjà des poses se sont déplacés de plus d’un dixième de leur taille ({panels}), les nouvelles poses ne se superposeront pas à elles",
   "srv.plan.check.mosaic_too_many": "les mosaïques de ce plan totalisent {panels} panneaux : {max} au maximum",
   "srv.error.plan.file_too_big": "le plan est trop gros pour être gardé : {max} MB au plus",
   "srv.error.plan.import_bad": "ce fichier n'est pas un plan SkyCtl",

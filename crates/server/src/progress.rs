@@ -33,7 +33,13 @@ pub(crate) struct Sum {
     /// The kept light of each mosaic panel, by its id.
     #[serde(skip)]
     panels: HashMap<String, Light>,
+    /// Where each mosaic panel's kept frames were taken: the planned centres (degrees) of the runs that took them.
+    #[serde(skip)]
+    places: Places,
 }
+
+/// Panel id to the centres `(ra_deg, dec_deg)` its kept frames were taken at.
+pub(crate) type Places = HashMap<String, Vec<(f64, f64)>>;
 
 /// The sums by object id over every run of the store.
 pub(crate) fn sums(store: &RunStore) -> HashMap<String, Sum> {
@@ -56,7 +62,8 @@ pub(crate) fn sums(store: &RunStore) -> HashMap<String, Sum> {
         for (file, node, filter, _) in crate::imagehistory::counted(&entries) {
             // a step's node id is `target.block.expose` (`#2` for a later round); the target node says which object it is
             let target = node.split('.').next().unwrap_or("");
-            let Some(object) = doc.targets.iter().find(|t| t.id == target).and_then(|t| t.fields.get("object")?.get("id")?.as_str()) else { continue };
+            let Some(at) = doc.targets.iter().find(|t| t.id == target) else { continue };
+            let Some(object) = at.fields.get("object").and_then(|o| o.get("id")?.as_str()) else { continue };
             let sum = out.entry(object.to_string()).or_default();
             let record = records.get(&file);
             if record.is_some_and(|r| r.left_out.is_some()) {
@@ -71,6 +78,12 @@ pub(crate) fn sums(store: &RunStore) -> HashMap<String, Sum> {
             *sum.kept_s.entry(filter.clone()).or_default() += seconds;
             if let Some(panel) = crate::mosaic::panel_of(target) {
                 *sum.panels.entry(panel.to_string()).or_default().entry(filter.clone()).or_default() += seconds;
+                if let Some(place) = at.fields.get("panel").and_then(|p| Some((p.get("ra_deg")?.as_f64()?, p.get("dec_deg")?.as_f64()?))) {
+                    let places = sum.places.entry(panel.to_string()).or_default();
+                    if !places.contains(&place) {
+                        places.push(place);
+                    }
+                }
             }
             *tonight.entry(object.to_string()).or_default().entry(filter).or_default() += seconds;
         }
@@ -83,12 +96,26 @@ pub(crate) fn sums(store: &RunStore) -> HashMap<String, Sum> {
 
 /// The mosaic panels of a form that have their goal, from the runs on the box. Reads the runs only when some mosaic has a goal.
 pub(crate) async fn reached_panels(st: &AppState, form: &crate::plandoc::Form) -> std::collections::BTreeSet<String> {
+    if !crate::mosaic::has_goals(form) {
+        return Default::default();
+    }
+    panel_history(st, form).await.0
+}
+
+/// What the runs on the box say of a form's mosaic panels: those that have their goal, and where the kept frames of each were taken. Reads the runs
+/// only when the form has a mosaic.
+pub(crate) async fn panel_history(st: &AppState, form: &crate::plandoc::Form) -> (std::collections::BTreeSet<String>, Places) {
     let dirs = st.opts.night.runs.lock().unwrap_or_else(|e| e.into_inner()).clone();
-    let (Some(dirs), true) = (dirs, crate::mosaic::has_goals(form)) else { return Default::default() };
+    let (Some(dirs), true) = (dirs, form.targets.iter().any(|t| t.framing.mosaic.is_some())) else { return Default::default() };
     let form = form.clone();
     tokio::task::spawn_blocking(move || {
-        let kept = sums(&RunStore::in_state_dir(&dirs.state_dir)).into_values().flat_map(|s| s.panels).collect();
-        crate::mosaic::reached(&form, &kept)
+        let (mut kept, mut places) = (HashMap::new(), Places::new());
+        for sum in sums(&RunStore::in_state_dir(&dirs.state_dir)).into_values() {
+            // panel ids are unique, and belong to one object
+            kept.extend(sum.panels);
+            places.extend(sum.places);
+        }
+        (crate::mosaic::reached(&form, &kept), places)
     })
     .await
     .unwrap_or_default()

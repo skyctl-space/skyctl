@@ -15,6 +15,7 @@ use crate::plandoc::{issue, mint, shown, CheckIssue, Form, PlanError, Target};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
+use skyctl_sky::separation::separation_deg;
 use skyctl_sky::mosaic::{Grid, Panel as SkyPanel};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -388,6 +389,28 @@ pub fn without(form: &mut Form, done: &BTreeSet<String>) {
             p.enabled &= !done.contains(&p.id);
         }
     }
+}
+
+/// How far a panel may move from where its frames were taken, as a part of its smaller side.
+const MOVED_PART: f64 = 0.1;
+
+/// A warning for each mosaic with panels that are no longer where their frames were taken (`places`, by panel id): a change of overlap, angle or offset
+/// moved them by more than a tenth of their size. Panels that are left out, or new (another grid), are not judged.
+pub fn moved(form: &Form, places: &HashMap<String, Vec<(f64, f64)>>) -> Vec<CheckIssue> {
+    let mut out = Vec::new();
+    for (i, t) in form.targets.iter().enumerate().filter(|(_, t)| t.enabled) {
+        let Some(g) = grid(t) else { continue };
+        let tol = MOVED_PART * g.width_deg.min(g.height_deg);
+        let labels: Vec<String> = panels(t)
+            .iter()
+            .filter(|(p, at)| places.get(&p.id).is_some_and(|l| l.iter().any(|&(ra, dec)| separation_deg(at.ra_hours, at.dec_deg, ra / 15.0, dec) > tol)))
+            .map(|(p, _)| format!("P{}", p.seq))
+            .collect();
+        if !labels.is_empty() {
+            out.push(issue(false, Some(&t.id), "plan.check.mosaic_moved", &[("target", shown(t, i + 1)), ("panels", labels.join(", "))]));
+        }
+    }
+    out
 }
 
 /// The structural problems of the mosaics of a form (`plandoc::check`).
@@ -773,6 +796,18 @@ mod tests {
         assert_eq!((s, p.len()), (StatusCode::OK, 2), "{v}");
         assert!(p.iter().all(|p| p["kept_s"]["L"].as_f64() == Some(1.0) && p["done"] == true), "{v}");
         until_unlocked(&r, &plan.id).await;
+        // an offset of 5 arcminutes is within a tenth of the 1.4 degree panel, 20 is not: the check says which panels left their frames behind
+        let base_form = r.st.opts.plans.get(&plan.id).unwrap().form;
+        for (north, warned) in [(5.0, false), (20.0, true), (0.0, false)] {
+            let d = r.st.opts.plans.get(&plan.id).unwrap();
+            let mut form = base_form.clone();
+            form.targets[0].framing.offset_north_arcmin = Some(north);
+            r.st.opts.plans.replace(&d.id, &d.name, None, form, Default::default(), Some(d.rev)).unwrap();
+            let (_, v) = call(&r.app, "GET", &format!("/api/plans/{}/check", plan.id), json!({})).await;
+            let said: Vec<&Value> = v["warnings"].as_array().unwrap().iter().filter(|w| w["key"] == "plan.check.mosaic_moved").collect();
+            assert_eq!(said.len(), usize::from(warned), "{north}: {v}");
+            assert!(said.iter().all(|w| w["params"]["panels"] == "P1, P2"), "{v}");
+        }
         let (s, v) = call(&r.app, "POST", "/api/run", json!({ "plan_id": plan.id })).await;
         assert_eq!(s, StatusCode::BAD_REQUEST, "nothing left to take: {v}");
         let _ = std::fs::remove_dir_all(&r.dir);
