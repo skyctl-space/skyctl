@@ -106,6 +106,8 @@ export function WifiPage({ c }: { c: Ctx }) {
   // the box said the planned network is not up: the page then offers Keep anyway, for this change only
   const [notUp, setNotUp] = useState<string | null>(null)
   const [scan, setScan] = useState<ScanRow[] | null>(null)
+  // the person asked to join another box's hotspot (ADR 0093): the list shows those, and the page says what comes after Apply
+  const [joining, setJoining] = useState(false)
   const [review, setReview] = useState<{ find: FindMe[]; minutes: number } | null>(null)
   const [secret, setSecret] = useState<{ ssid: string; password: string; qr?: string; fresh?: boolean } | null>(null)
   const [country, setCountry] = useState('')
@@ -209,6 +211,14 @@ export function WifiPage({ c }: { c: Ctx }) {
     { id: 'off', label: t('wifi.mode_off'), off: null },
   ]
   const needsPass = !!scan?.find((n) => n.ssid === draft.netSsid && n.security !== '')
+  const otherBox = (ssid: string) => ssid.startsWith('SkyCtl-') && ssid !== info.config?.hotspot?.ssid
+  const shown = joining ? scan?.filter((n) => otherBox(n.ssid)) : scan
+  const joinBox = () => {
+    setJoining(true); setOpenNet(true)
+    set({ mode: 'client', netSsid: otherBox(draft.netSsid) ? draft.netSsid : '', netPass: '', fixed: false })
+    // no scan while this box serves its own hotspot: the name is typed
+    if (!hot) void doScan()
+  }
 
   return (
     <div data-testid="wifi-page" data-state={trial ? 'trial' : 'ready'}>
@@ -240,6 +250,16 @@ export function WifiPage({ c }: { c: Ctx }) {
         {info.client_channel != null && <p className="hint-text" data-testid="wifi-channel">{t('wifi.client_channel', { channel: info.client_channel })}</p>}
       </section>
 
+      {c.status?.fleet && (
+        <section aria-labelledby="wifi-join-h" data-testid="wifi-join-box">
+          <h2 className="subhead" id="wifi-join-h">{t('wifi.join_box_title')}</h2>
+          <p className="hint-text">{t('wifi.join_box_hint')}</p>
+          <div className="btnrow"><button type="button" data-testid="wifi-join-box-start" disabled={!!changeWhy || noRadio || busy != null} aria-describedby={tag('wifi-why')} onClick={joinBox}>{t('wifi.join_box')}</button></div>
+          {joining && <p className="hint-text" role="status" data-testid="wifi-join-box-how">{hot ? t('wifi.join_box_type') : t('wifi.join_box_pick')}</p>}
+          {joining && <p className="hint-text" data-testid="wifi-join-box-after">{t('wifi.join_box_after', { name: boxName || 'skyctl', minutes: draft.confirm })}</p>}
+        </section>
+      )}
+
       <div data-testid="wifi-network">
         <Disclosure title={t('wifi.network_title')} summary={draft.netSsid || t('wifi.network_none')} open={openNet} onToggle={setOpenNet}>
           <p className="hint-text">{t('wifi.network_hint')}</p>
@@ -250,10 +270,10 @@ export function WifiPage({ c }: { c: Ctx }) {
             <button type="button" data-testid="wifi-scan" disabled={!!changeWhy || noRadio || busy != null} onClick={() => void doScan()}>{busy === 'scan' ? t('wifi.scanning') : t('wifi.scan')}</button>
           </div>
           {hot && draft.mode !== 'hotspot' && <p className="hint-text" data-testid="wifi-scan-warn">{t('wifi.scan_warn')}</p>}
-          {scan && (
+          {shown && (
             <ul className="remote-cmds" data-testid="wifi-networks" aria-label={t('wifi.networks_seen')}>
-              {scan.length === 0 && <li className="hint-text">{t('wifi.networks_none')}</li>}
-              {scan.map((n) => (
+              {shown.length === 0 && <li className="hint-text">{joining ? t('wifi.join_box_none') : t('wifi.networks_none')}</li>}
+              {shown.map((n) => (
                 <li key={n.ssid}>
                   <button type="button" className="wide" aria-pressed={draft.netSsid === n.ssid} disabled={!!changeWhy} onClick={() => set({ netSsid: n.ssid })}>
                     {n.security ? t('wifi.network_row', { ssid: n.ssid, signal: n.signal, security: n.security }) : t('wifi.network_row_open', { ssid: n.ssid, signal: n.signal })}

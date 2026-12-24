@@ -3,8 +3,8 @@
 import { useState } from 'react'
 import { t, tr } from '../i18n'
 import { AddScope, pendingAdd } from './AddScope'
-import { Box, byNeed, useFleet } from './store'
-import { Card, scopeOf, stateTone, stateWord } from './Card'
+import { Box, byNeed, scopesOf, useFleet } from './store'
+import { Card, problemText, scopeOf, stateTone, stateWord } from './Card'
 import './fleet.css'
 
 /** Tonight, every scope: the run of each box on one time axis; what is waited for is hatched, a silent box is hatched from when it was last heard. */
@@ -22,14 +22,15 @@ function Lanes({ boxes }: { boxes: Box[] }) {
       {boxes.map((b) => {
         const r = b.glance?.run
         const heard = b.seen ? b.seen / 1000 : from
-        const end = r?.ended_unix ?? (b.problem ? heard : now)
+        const silent = !!b.problem && b.problem !== 'unpaired'
+        const end = r?.ended_unix ?? (silent ? heard : now)
         return (
           <div className="fleet-lane" key={b.peer?.box_id ?? 'home'}>
             <span>{scopeOf(b)}</span>
             <div className="fleet-axis">
               {r && <i className="ran" style={span(r.started_unix, end)} title={r.plan} />}
               {r?.waiting_until_unix ? <i className="hatched" style={span(now, r.waiting_until_unix)} /> : null}
-              {b.problem && <i className="hatched" style={span(heard, now)} />}
+              {silent && <i className="hatched" style={span(heard, now)} />}
               {stateTone(b) === 'need' && <i className="mark" style={{ left: at(now) }} />}
               <i className="now" style={{ left: at(now) }} />
             </div>
@@ -43,16 +44,17 @@ function Lanes({ boxes }: { boxes: Box[] }) {
 
 export function FleetScreen() {
   const boxes = useFleet(true, true)
-  const [adding, setAdding] = useState(() => !!pendingAdd())
-  const list = byNeed(boxes)
+  // `at`: a box that is already in the list, for which this browser only needs a key
+  const [adding, setAdding] = useState<{ at?: string } | null>(() => (pendingAdd() ? {} : null))
+  const list = byNeed(scopesOf(boxes))
   return (
     <div className="fleet-screen" data-testid="fleet-screen" data-scrolls="">
       <div className="fleet-cards">
-        {list.map((b) => <Card key={b.peer?.box_id ?? 'home'} box={b} />)}
-        <button type="button" className="fleet-add" data-testid="fleet-add-open" onClick={() => setAdding(true)}>{t('fleet.add')}</button>
+        {list.map((b) => <Card key={b.peer?.box_id ?? 'home'} box={b} onPair={(at) => setAdding({ at })} />)}
+        <button type="button" className="fleet-add" data-testid="fleet-add-open" onClick={() => setAdding({})}>{t('fleet.add')}</button>
       </div>
       <Lanes boxes={list} />
-      {adding && <AddScope onClose={() => setAdding(false)} />}
+      {adding && <AddScope at={adding.at} onClose={() => setAdding(null)} />}
     </div>
   )
 }
@@ -61,7 +63,7 @@ export function FleetScreen() {
 export function FleetAlerts() {
   const boxes = useFleet(true)
   const rows = byNeed(boxes).flatMap((b) => [
-    ...(b.problem ? [{ b, level: 'warning', text: t(`fleet.problem_${b.problem}`) }] : []),
+    ...(b.problem && b.problem !== 'unpaired' ? [{ b, level: 'warning', text: problemText(b.problem, scopeOf(b)) }] : []),
     ...(b.glance?.alerts ?? []).map((a) => ({ b, level: a.level, text: tr(a.key, a.params, a.text) })),
   ])
   return (

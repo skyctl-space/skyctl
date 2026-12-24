@@ -2,7 +2,7 @@
 // A box that does not answer is retried with a growing pause and, after a few tries, left alone until the page is looked at again or the person
 // presses Reconnect.
 import { useEffect, useSyncExternalStore } from 'react'
-import { FleetError, Peer, Problem, endKey, dropHomePeer, forgetChecked, glanceOf, Glance, homeGlance, homePicture, loadPeers, pictureOf, storePeers } from './client'
+import { FleetError, HomePeer, Peer, Problem, endKey, dropHomePeer, forgetChecked, glanceOf, Glance, homePeers, boxClient, loadPeers, storePeers } from './client'
 
 export interface Box {
   /** null: the box that serves this page */
@@ -22,6 +22,8 @@ const GIVE_UP_AFTER = 6
 interface Poll { fails: number; next: number; busy: boolean; pictureAt: number }
 let peers = loadPeers()
 let boxes: Box[] = []
+// what the home box remembers: a box in it that this browser has no key for is drawn as "pair this browser" (an empty token)
+let remembered: HomePeer[] = []
 const polls = new Map<string, Poll>()
 const listeners = new Set<() => void>()
 let watchers = 0
@@ -32,10 +34,16 @@ const idOf = (p: Peer | null) => p?.box_id ?? ''
 const blank = (peer: Peer | null): Box => ({ peer, glance: null, problem: null, seen: null, rms: [], picture: null })
 function rebuild() {
   const by = new Map(boxes.map((b) => [idOf(b.peer), b]))
-  boxes = [null, ...peers].map((p) => ({ ...(by.get(idOf(p)) ?? blank(p)), peer: p }))
+  const unpaired: Peer[] = remembered.filter((r) => r.box_id && !peers.some((p) => p.box_id === r.box_id)).map((r) => ({ box_id: r.box_id, name: r.name, origin: r.origin, token: '', rights: 'watch', scope_id: r.scope_id }))
+  boxes = [null, ...peers, ...unpaired].map((p) => {
+    const box = { ...(by.get(idOf(p)) ?? blank(p)), peer: p }
+    return p && !p.token ? { ...box, glance: null, picture: null, problem: 'unpaired' as const } : box
+  })
   listeners.forEach((f) => f())
 }
 rebuild()
+
+const readRemembered = () => { void homePeers().then((list) => { remembered = list; rebuild() }, () => { /* the next look asks again */ }) }
 
 function put(id: string, change: (b: Box) => Partial<Box>) {
   boxes = boxes.map((b) => (idOf(b.peer) === id ? { ...b, ...change(b) } : b))
@@ -47,23 +55,35 @@ async function ask(b: Box) {
   const p = polls.get(id) ?? { fails: 0, next: 0, busy: false, pictureAt: 0 }
   polls.set(id, p)
   const now = Date.now()
-  if (p.busy || now < p.next || (b.peer && p.fails >= GIVE_UP_AFTER)) return
+  if (p.busy || now < p.next || (b.peer && (!b.peer.token || p.fails >= GIVE_UP_AFTER))) return
   p.busy = true
   try {
-    const glance = b.peer ? await glanceOf(b.peer) : await homeGlance()
+    const glance = await glanceOf(b.peer)
+    // a box that joined another scope since it was paired says so here
+    if (b.peer && glance.scope && b.peer.scope_id !== glance.scope.id) {
+      peers = peers.map((q) => (q.box_id === b.peer?.box_id ? { ...q, scope_id: glance.scope.id } : q))
+      storePeers(peers)
+    }
     p.fails = 0
     p.next = now + EVERY_MS - 500
     const rms = glance.guide?.rms_arcsec ?? null
-    put(id, (x) => ({ glance, problem: null, seen: Date.now(), rms: rms == null ? x.rms : [...x.rms, rms].slice(-40) }))
-    if (pictures > 0 && now - p.pictureAt >= PICTURE_EVERY_MS && glance.camera) {
+    // a drive snapshot that timed out under load is not "no drive": the last number stays
+    put(id, (x) => ({ glance: glance.drive?.free == null && x.glance?.drive?.free != null ? { ...glance, drive: x.glance.drive } : glance, problem: null, seen: Date.now(), rms: rms == null ? x.rms : [...x.rms, rms].slice(-40) }))
+    if (pictures > 0 && now - p.pictureAt >= PICTURE_EVERY_MS && glance.heads[0]?.camera) {
       p.pictureAt = now
-      const blob = await (b.peer ? pictureOf(b.peer) : homePicture()).catch(() => null)
+      const blob = await boxClient(b.peer).picture().catch(() => null)
       if (blob) put(id, (x) => { if (x.picture) URL.revokeObjectURL(x.picture); return { picture: URL.createObjectURL(blob) } })
     }
   } catch (e) {
     p.fails += 1
     p.next = now + Math.min(60_000, EVERY_MS * 2 ** p.fails)
-    put(id, () => ({ problem: e instanceof FleetError ? e.problem : 'offline' }))
+    const problem = e instanceof FleetError ? e.problem : 'offline'
+    // an ended key takes its last picture with it
+    put(id, (x) => {
+      if (problem !== 'key') return { problem }
+      if (x.picture) URL.revokeObjectURL(x.picture)
+      return { problem, picture: null }
+    })
   } finally {
     p.busy = false
   }
@@ -76,24 +96,30 @@ export function reconnect(peer: Peer | null) {
   polls.delete(idOf(peer))
   tick()
 }
-const seenAgain = () => { if (document.visibilityState === 'visible') { polls.clear(); tick() } }
+const seenAgain = () => { if (document.visibilityState === 'visible') { polls.clear(); readRemembered(); tick() } }
 
 export function addPeer(peer: Peer) {
   peers = [...peers.filter((p) => p.box_id !== peer.box_id), peer]
   storePeers(peers)
   polls.delete(peer.box_id)
+  boxes = boxes.filter((b) => idOf(b.peer) !== peer.box_id)
   rebuild()
+  readRemembered()
   tick()
 }
 
-/** Forgets a box: its key is ended on it when it answers, and its address leaves this box's list. */
-export async function removePeer(peer: Peer): Promise<void> {
-  await endKey(peer).catch(() => { /* an absent box keeps the key until it expires or is revoked there */ })
-  if (!peers.some((p) => p.box_id !== peer.box_id && p.origin === peer.origin)) await dropHomePeer(peer.origin).catch(() => { /* only an admin changes the box's list; the box is forgotten here anyway */ })
-  if (boxes.length) { const gone = boxes.find((b) => b.peer?.box_id === peer.box_id)?.picture; if (gone) URL.revokeObjectURL(gone) }
+/** Forgets a box: its key is ended on it when it answers, and it leaves this box's list. False when it stays because the list is an admin's to change. */
+export async function removePeer(peer: Peer): Promise<boolean> {
+  if (peer.token) await endKey(peer).catch(() => { /* an absent box keeps the key until it ends unused or is revoked there */ })
+  const shared = peers.some((p) => p.box_id !== peer.box_id && p.origin === peer.origin)
+  const dropped = shared || (await dropHomePeer(peer.origin).then(() => true, () => false))
+  if (dropped && !shared) remembered = remembered.filter((r) => r.origin !== peer.origin)
+  const gone = boxes.find((b) => b.peer?.box_id === peer.box_id)?.picture
+  if (gone) URL.revokeObjectURL(gone)
   peers = peers.filter((p) => p.box_id !== peer.box_id)
   storePeers(peers)
   rebuild()
+  return dropped || !!peer.token
 }
 
 /** Every box, the home box first; polled while at least one component uses this. `withPictures` also fetches the last picture of each. */
@@ -101,7 +127,7 @@ export function useFleet(on: boolean, withPictures = false): Box[] {
   const list = useSyncExternalStore((f) => { listeners.add(f); return () => { listeners.delete(f) } }, () => boxes)
   useEffect(() => {
     if (!on) return
-    if (watchers++ === 0) { timer = window.setInterval(tick, 1000); document.addEventListener('visibilitychange', seenAgain) }
+    if (watchers++ === 0) { readRemembered(); timer = window.setInterval(tick, 1000); document.addEventListener('visibilitychange', seenAgain) }
     if (withPictures) { pictures++; polls.forEach((p) => { p.next = 0 }) }
     tick()
     return () => {
@@ -117,3 +143,19 @@ export function byNeed(boxes: Box[]): Box[] {
   const rank = (b: Box) => (b.problem ? 2 : b.glance?.state === 'need' ? 0 : b.glance && b.glance.state !== 'idle' ? 1 : 3)
   return [...boxes].sort((a, b) => rank(a) - rank(b))
 }
+
+/** A scope as the lists show it: the box that speaks for it (its master) and every box in it. */
+export interface ScopeBoxes { id: string; box: Box; boxes: Box[] }
+
+/** Boxes grouped by scope, in the order given. Today every box is a scope of its own; a head box is folded into its master's (ADR 0093). */
+export function byScope(boxes: Box[]): ScopeBoxes[] {
+  const found = new Map<string, Box[]>()
+  for (const b of boxes) {
+    const id = b.glance?.scope?.id || b.peer?.scope_id || b.peer?.box_id || 'home'
+    found.set(id, [...(found.get(id) ?? []), b])
+  }
+  return [...found].map(([id, all]) => ({ id, box: all.find((b) => b.glance && b.glance.scope.role !== 'head') ?? all[0], boxes: all }))
+}
+
+/** The boxes that stand for a scope each: what the cards, the switcher and the lanes list. */
+export const scopesOf = (boxes: Box[]): Box[] => byScope(boxes).map((s) => s.box)

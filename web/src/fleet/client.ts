@@ -3,25 +3,30 @@
 import { api } from '../api'
 
 /** Another box, as this browser remembers it. The key is kept here and nowhere else. */
-export interface Peer { box_id: string; name: string; origin: string; token: string }
+export interface Peer { box_id: string; name: string; origin: string; token: string; rights: Rights; scope_id: string }
+/** What the key may do there, as the box said when it made it. Only `watch` exists (ADR 0093). */
+export type Rights = 'watch'
+/** One mount and everything on it; a box by itself is a scope of one head. */
+export interface Scope { id: string; name: string; role: 'standalone' | 'master' | 'head' }
+export interface Head { id: string; role: string; camera: string | null; filter: string | null; temperature_c: number | null; capture: { state: string; done: number; total: number | null; paused: boolean }; last_frame_unix: number | null }
 
 export interface Glance {
-  box_id: string; name: string; version: string; epoch: string; head: number
+  box_id: string; name: string; version: string
+  scope: Scope
+  heads: Head[]
+  events: { epoch: string; seq: number }
   state: 'need' | 'running' | 'waiting' | 'paused' | 'recording' | 'idle'
   alerts: { level: string; text: string; key?: string | null; params?: Record<string, string> | null }[]
   run: { plan: string; state: string; target: string | null; target_index: number; targets_total: number; waiting_for: string | null; waiting_until_unix: number | null; started_unix: number; ended_unix: number | null } | null
-  capture: { state: string; done: number; total: number | null; paused: boolean }
   guide: { state: string; rms_arcsec: number | null; rms_px: number | null } | null
-  camera: { name: string; temperature_c: number | null } | null
   mount: boolean
   rig: { setup: string | null; camera: string | null; mount: string | null } | null
   focal_mm: number | null
   drive: { free: number | null; total: number | null; available: boolean } | null
-  last_frame_unix: number | null
   server_time_unix_ms: number
 }
 
-export type Problem = 'offline' | 'key' | 'wrong_box' | 'mixed' | 'code' | 'closed' | 'wait' | 'reload'
+export type Problem = 'offline' | 'key' | 'unpaired' | 'fleet_off' | 'wrong_box' | 'mixed' | 'code' | 'closed' | 'wait' | 'reload'
 export class FleetError extends Error { constructor(readonly problem: Problem) { super(problem) } }
 
 const KEY = 'skyctl.fleet'
@@ -29,7 +34,7 @@ const KEY = 'skyctl.fleet'
 export function loadPeers(): Peer[] {
   try {
     const v = JSON.parse(window.localStorage.getItem(KEY) ?? '[]') as unknown
-    return Array.isArray(v) ? v.filter((p): p is Peer => !!p && typeof p.box_id === 'string' && typeof p.origin === 'string' && typeof p.token === 'string') : []
+    return Array.isArray(v) ? v.filter((p): p is Peer => !!p && typeof p.box_id === 'string' && typeof p.origin === 'string' && typeof p.token === 'string').map((p) => ({ ...p, rights: 'watch', scope_id: p.scope_id ?? '' })) : []
   } catch { return [] }
 }
 export function storePeers(list: Peer[]): void { window.localStorage.setItem(KEY, JSON.stringify(list)) }
@@ -60,14 +65,14 @@ async function call(origin: string, path: string, init: RequestInit = {}): Promi
   }
 }
 
-export async function hello(origin: string): Promise<{ box_id: string; name: string; auth: string }> {
+export async function hello(origin: string): Promise<{ box_id: string; name: string; auth: string; fleet?: boolean; scope?: Scope }> {
   const r = await call(origin, '/api/hello')
   if (!r.ok) throw new FleetError('offline')
   return r.json()
 }
 
 /** The 6 digits shown by the other box (Settings, Security, Add a device) give a key for this page. */
-export async function pair(origin: string, code: string, label: string): Promise<{ token: string; box_id: string }> {
+export async function pair(origin: string, code: string, label: string): Promise<{ token: string; box_id: string; rights?: Rights }> {
   const r = await call(origin, '/api/auth/pair', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, label, token: true }) })
   if (r.ok) return r.json()
   // 403 or an unreadable preflight: the other box has the fleet off; 409: it has no password yet; 429: too many tries
@@ -78,7 +83,7 @@ export async function pair(origin: string, code: string, label: string): Promise
 const checked = new Map<string, string>()
 export const forgetChecked = (origin: string): void => { checked.delete(origin) }
 
-async function keyed(peer: Peer, path: string, method = 'GET'): Promise<Response> {
+async function keyed(peer: Peer, path: string, method = 'GET', body?: unknown): Promise<Response> {
   if (checked.get(peer.origin) !== peer.box_id) {
     const h = await hello(peer.origin)
     if (h.box_id !== peer.box_id) throw new FleetError('wrong_box')
@@ -86,11 +91,14 @@ async function keyed(peer: Peer, path: string, method = 'GET'): Promise<Response
   }
   let r: Response
   try {
-    r = await call(peer.origin, path, { method, headers: { authorization: `Bearer ${peer.token}` } })
+    r = await call(peer.origin, path, { method, headers: { authorization: `Bearer ${peer.token}`, ...(body === undefined ? {} : { 'content-type': 'application/json' }) }, body: body === undefined ? undefined : JSON.stringify(body) })
   } catch (e) {
     checked.delete(peer.origin)
-    // the box answers `hello` but not the call with the key: the key is gone (the preflight of a revoked key's page is refused)
-    if ((e as FleetError).problem === 'offline' && (await hello(peer.origin).then((h) => h.box_id === peer.box_id, () => false))) throw new FleetError('key')
+    // the box answers `hello` but not the call with the key (the preflight of its page is refused): its switch is off, or the key is gone
+    if ((e as FleetError).problem === 'offline') {
+      const h = await hello(peer.origin).catch(() => null)
+      if (h && h.box_id === peer.box_id) throw new FleetError(h.fleet ? 'key' : 'fleet_off')
+    }
     throw e
   }
   if (r.status === 401 || r.status === 403) throw new FleetError('key')
@@ -98,17 +106,44 @@ async function keyed(peer: Peer, path: string, method = 'GET'): Promise<Response
   return r
 }
 
-export const glanceOf = async (peer: Peer): Promise<Glance> => (await keyed(peer, '/api/glance')).json()
-export const pictureOf = async (peer: Peer): Promise<Blob> => (await keyed(peer, '/snapshot.jpg')).blob()
-export const endKey = async (peer: Peer): Promise<void> => { await keyed(peer, '/api/fleet/key', 'DELETE') }
-
-export const homeGlance = (): Promise<Glance> => api<Glance>('GET', '/glance')
-export async function homePicture(): Promise<Blob> {
-  const r = await fetch('/snapshot.jpg', { cache: 'no-store' })
-  if (!r.ok) throw new FleetError('offline')
-  return r.blob()
+/**
+ * One way to talk to a box, this one or another (ADR 0093): `path` is under `/api`, and what another box answers depends on the key's rights. The
+ * ticket and the status stream join it when the main screens use it for another box (slice M2a of the design).
+ */
+export interface BoxClient {
+  peer: Peer | null
+  api<T>(method: string, path: string, body?: unknown): Promise<T>
+  picture(): Promise<Blob>
 }
-export const homePeers = async (): Promise<string[]> => (await api<{ peers: string[] }>('GET', '/fleet/peers')).peers
-export const addHomePeer = async (origin: string): Promise<string[]> => (await api<{ peers: string[] }>('POST', '/fleet/peers', { origin })).peers
+
+export function boxClient(peer: Peer | null): BoxClient {
+  if (peer) {
+    return {
+      peer,
+      api: async <T,>(method: string, path: string, body?: unknown): Promise<T> => {
+        const r = await keyed(peer, `/api${path}`, method, body)
+        return (r.status === 204 ? undefined : await r.json()) as T
+      },
+      picture: async () => (await keyed(peer, '/snapshot.jpg')).blob(),
+    }
+  }
+  return {
+    peer,
+    api,
+    picture: async () => {
+      const r = await fetch('/snapshot.jpg', { cache: 'no-store' })
+      if (!r.ok) throw new FleetError('offline')
+      return r.blob()
+    },
+  }
+}
+
+export const glanceOf = (peer: Peer | null): Promise<Glance> => boxClient(peer).api<Glance>('GET', '/glance')
+export const endKey = (peer: Peer): Promise<void> => boxClient(peer).api<void>('DELETE', '/fleet/key')
+
+/** A box in the home box's list: where it is and what it is called, never a key. */
+export interface HomePeer { origin: string; box_id: string; name: string; scope_id: string }
+export const homePeers = async (): Promise<HomePeer[]> => (await api<{ peers: HomePeer[] }>('GET', '/fleet/peers')).peers
+export const addHomePeer = async (origin: string, box?: { box_id: string; name: string; scope_id: string }): Promise<HomePeer[]> => (await api<{ peers: HomePeer[] }>('POST', '/fleet/peers', { origin, ...box })).peers
 export const dropHomePeer = (origin: string): Promise<unknown> => api('DELETE', '/fleet/peers', { origin })
 export const nearby = (): Promise<{ available: boolean; boxes: { box_id: string; name: string; origin: string }[] }> => api('GET', '/boxes/nearby')

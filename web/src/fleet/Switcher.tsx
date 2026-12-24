@@ -3,16 +3,18 @@
 import { ReactNode, useState } from 'react'
 import { t } from '../i18n'
 import { goTo, useHash } from '../shell/route'
-import { byNeed, useFleet } from './store'
+import { byNeed, scopesOf, useFleet } from './store'
+import { homeOrigin } from './home'
 import { openHref, scopeOf, stateTone, stateWord } from './Card'
 import './fleet.css'
 
 export function RigSwitcher({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false)
-  const boxes = useFleet(true)
+  const boxes = scopesOf(useFleet(true))
   const all = useHash() === '#fleet'
   const needing = boxes.filter((b) => stateTone(b) === 'need').length
   const need = !all && boxes.find((b) => b.peer && stateTone(b) === 'need')
+  const home = homeOrigin()
   return (
     <>
       <div className="tb-pop fleet-switch" onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false) }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOpen(false) }}>
@@ -31,6 +33,7 @@ export function RigSwitcher({ children }: { children: ReactNode }) {
           </div>
         )}
       </div>
+      {home && <a className="tb-chip fleet-home" data-testid="fleet-home" href={`${home}/#fleet`}>{t('fleet.back_home')}</a>}
       {need && <button type="button" className="tb-chip bad" data-testid="fleet-need" onClick={() => goTo('#fleet')}>{t('fleet.chip_need', { name: scopeOf(need) })}</button>}
     </>
   )

@@ -12,6 +12,8 @@ export type Route =
 
 /** `#/<workspace>`, `#fleet`, `#kit[/panel/<id>]` (B.4). `#settings` and `#sky` are overlays over whatever is underneath: they keep the last route. */
 export function parseRoute(hash: string): Route | null {
+  // `&home=` is the way back to another box's All scopes (ADR 0093, `fleet/home.ts`), not part of the route
+  hash = hash.replace(/&home=.*$/, '')
   if (hash === '#fleet') return { at: 'fleet' }
   const kit = /^#kit(?:\/panel\/(.+))?$/.exec(hash)
   if (kit) return { at: 'kit', panel: kit[1] ? decodeURIComponent(kit[1]) : null }

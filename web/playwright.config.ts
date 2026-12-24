@@ -66,7 +66,7 @@ export default defineConfig({
       timeout: 20_000,
     },
     ...fleetPorts.map((p, i) => ({
-      command: `rm -rf .e2e-fleet-${i} && SKYCTL_FLEET=1 SKYCTL_DEEPSKY=1 SKYCTL_TEST_NO_REMINDER=1 SKYCTL_TEST_ROUTES=1 SKYCTL_REMOTE_BIND=off "${process.env.SKYCTL_BIN ?? '../target/release/skyctl-server'}" --bind 127.0.0.1:${p} --web-dir dist --data-dir .e2e-fleet-${i}/data --config-file .e2e-fleet-${i}/cfg.json`,
+      command: `rm -rf .e2e-fleet-${i} && ${i === 0 ? 'SKYCTL_WIFI_SIM=1 ' : ''}SKYCTL_FLEET=1 SKYCTL_DEEPSKY=1 SKYCTL_TEST_NO_REMINDER=1 SKYCTL_TEST_ROUTES=1 SKYCTL_REMOTE_BIND=off "${process.env.SKYCTL_BIN ?? '../target/release/skyctl-server'}" --bind 127.0.0.1:${p} --web-dir dist --data-dir .e2e-fleet-${i}/data --config-file .e2e-fleet-${i}/cfg.json`,
       url: `http://127.0.0.1:${p}/api/hello`,
       reuseExistingServer: false,
       timeout: 20_000,

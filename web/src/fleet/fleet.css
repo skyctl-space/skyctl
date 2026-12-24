@@ -64,3 +64,5 @@
 .fleet-switch .tb-sheet a { display: grid; grid-template-columns: 1fr auto; column-gap: 8px; min-height: var(--tap); padding: 6px 8px; color: var(--fg); text-decoration: none; }
 .fleet-switch .tb-sheet a small { grid-column: 1; color: var(--faint); }
 .fleet-switch .tb-sheet a .fleet-state { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+a.fleet-home { display: inline-flex; align-items: center; text-decoration: none; }
+.fleet-sheet a { color: var(--accent); }
