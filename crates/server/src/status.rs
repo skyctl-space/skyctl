@@ -1341,6 +1341,9 @@ pub struct Status {
     /// The plan's run while its executor works (`POST /api/run`, `planrun.rs`): where it is and what it waits for; absent when none ran since the start.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plan_run: Option<crate::planrun::ExecStatus>,
+    /// The running night was started or resumed from another box's page (ADR 0093, Manage): from which, and when. Set by the HTTP side.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub remote_run: Option<crate::access_http::RemoteRun>,
     /// The re-centre loop on a catalogue object (`POST /api/night/recentre`): where it is and the offsets it measured. Set by the HTTP side.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub recentre: Option<crate::recentre::RecentreStatus>,
@@ -1456,6 +1459,7 @@ impl Default for Status {
             hand_run: None,
             live_stack: None,
             plan_run: None,
+            remote_run: None,
             recentre: None,
             star_focus: None,
             wifi: None,

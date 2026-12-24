@@ -5365,6 +5365,8 @@
   "srv.error.fleet.not_a_fleet_key": "this key was not made for another box's page",
   "srv.error.fleet.origin_invalid": "{origin} is not the address of a box on your network: write it as http://name.local:port",
   "srv.error.fleet.too_many": "at most {max} other boxes",
+  "srv.error.fleet.own_page": "this is done on this box's own page: the key of another box's page only watches it and runs its nights",
+  "srv.error.fleet.start_too_soon": "another box's page started a night here a moment ago: try again in {seconds} s",
   "srv.error.the_mount_connection_ended_without_an": "the mount connection ended without an answer: try Connect again",
   "srv.error.the_mount_connection_was_given_up": "the mount connection was given up (Disconnect was pressed)",
   "srv.error.a_rehearsal_drives_the_simulated_camera": "a rehearsal drives the simulated camera: open the Simulated solar camera (Camera tab) first",
