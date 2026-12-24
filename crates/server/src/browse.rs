@@ -365,12 +365,18 @@ fn sized(e: &mut Value, dir: bool, t: Option<(Total, u64)>) -> bool {
     known
 }
 
+/// How `list` says that the folder itself is not there: the only answer a page may take as "it is gone" (404).
+const GONE: &str = "no such folder: ";
+
 fn list(root: &Path, rel: &str, totals: &Totals) -> Result<Value, String> {
     if !rel_ok(rel) {
         return Err("invalid path".into());
     }
     let dir = if rel.is_empty() { root.to_path_buf() } else { crate::files::resolve(root, rel)? };
-    let rd = std::fs::read_dir(&dir).map_err(|e| format!("{}: {e}", if rel.is_empty() { "the drive" } else { rel }))?;
+    let rd = std::fs::read_dir(&dir).map_err(|e| match e.kind() {
+        std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory if !rel.is_empty() => format!("{GONE}{rel}"),
+        _ => format!("{}: {e}", if rel.is_empty() { "the drive" } else { rel }),
+    })?;
     let depth = if rel.is_empty() { 0 } else { rel.split('/').count() };
     let links = stack_links(root);
     let raw: Vec<(String, std::fs::Metadata, PathBuf)> = rd
@@ -388,6 +394,7 @@ fn list(root: &Path, rel: &str, totals: &Totals) -> Result<Value, String> {
     let quality = stack_quality(&links, &folder_stacks);
     let folder_recordings: Vec<String> = names.iter().filter(|n| n.to_lowercase().ends_with(".ser")).map(|n| if rel.is_empty() { n.to_string() } else { format!("{rel}/{n}") }).collect();
     let seeing = seeing_of_folder(&links, &folder_recordings);
+    let mut folders: HashMap<PathBuf, bool> = HashMap::new();
     for (name, md, path) in &raw {
         // a notes file that belongs to a recording travels with it
         if let Some(stem) = name.strip_suffix(".json") {
@@ -412,7 +419,8 @@ fn list(root: &Path, rel: &str, totals: &Totals) -> Result<Value, String> {
         }
         if let Some(l) = links.by_output.get(&rpath) {
             let mut l = l.clone();
-            if l["source"].as_str().is_some_and(|s| !root.join(s).parent().is_some_and(Path::is_dir)) {
+            let folder = l["source"].as_str().and_then(|s| root.join(s).parent().map(Path::to_path_buf));
+            if folder.is_some_and(|d| !*folders.entry(d).or_insert_with_key(|d| d.is_dir())) {
                 l["source_gone"] = json!(true);
             }
             e["from"] = l;
@@ -484,6 +492,7 @@ pub struct SearchQuery { q: String }
 fn answer_response(r: Option<Result<Value, String>>) -> Response {
     match r {
         Some(Ok(v)) => Json(v).into_response(),
+        Some(Err(e)) if e.starts_with(GONE) => (StatusCode::NOT_FOUND, Json(json!({ "error": e }))).into_response(),
         Some(Err(e)) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
         None => (StatusCode::SERVICE_UNAVAILABLE, Json(json!({ "error": "the drive did not answer yet" }))).into_response(),
     }
@@ -871,6 +880,14 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn only_a_folder_that_is_not_there_is_said_to_be_gone() {
+        let d = tmp("gone");
+        assert!(list(&d, "stacks/2026-12-10").unwrap_err().starts_with(GONE));
+        assert_eq!(answer_response(Some(list(&d, "nothing"))).status(), StatusCode::NOT_FOUND);
+        assert_eq!(answer_response(None).status(), StatusCode::SERVICE_UNAVAILABLE);
     }
 
     #[test]
