@@ -274,7 +274,8 @@ fn outcome(code: u16, v: &Value) -> String {
 }
 
 /// Runs every command in `want`, with the profile `profile`; the lines are `command: outcome`.
-async fn matrix(name: &'static str, want: &St, profile: &str) -> Vec<String> {
+/// `settle`: a command refused for want of a picture is sent again once two more have arrived (for the profile comparison, which is not about timing).
+async fn matrix(name: &'static str, want: &St, profile: &str, settle: bool) -> Vec<String> {
     // Always with the camera on the engine thread, whatever the environment says: the goldens hold the answers of ONE ordering, a command served after
     // the frame in hand (the Sun has drifted 15 px a second by the Sync row: how far depends on how long the rows before took, so the row answers `ok`,
     // "the Sun is N px from the middle" or "tracked across the meridian" by timing), and a command right after the first picture finds `last_frame`
@@ -288,7 +289,15 @@ async fn matrix(name: &'static str, want: &St, profile: &str) -> Vec<String> {
         if !holds(&s, want) { round += 1; ensure(&s, want, profile, round).await }
         let target = ["jupiter", "moon", "mars", "saturn"][round % 4];
         let body: Option<Value> = if body.is_empty() { None } else { Some(serde_json::from_str(&body.replace("__TARGET__", target)).unwrap()) };
-        let (code, _ct, v) = send(&app, method, path, body.as_ref(), false).await;
+        let (mut code, _ct, mut v) = send(&app, method, path, body.as_ref(), false).await;
+        // a row before may have restarted the camera: on a busy machine no picture has arrived yet (seen in CI on 2026-12-24 under `planet`)
+        for _ in 0..3 {
+            let timing = ["400 error.no_frame_received_yet", "400 error.no_sun_found_in_the_frame"].contains(&outcome(code, &v).as_str());
+            if !(settle && timing && want.camera) { break }
+            let seen = s.h.status.borrow().camera.as_ref().map_or(0, |c| c.frames);
+            s.until(15.0, "two more pictures", |st| st.camera.as_ref().is_some_and(|c| c.frames >= seen + 2)).await;
+            (code, _, v) = send(&app, method, path, body.as_ref(), false).await;
+        }
         let o = outcome(code, &v);
         // With the tracker on, a Sync is judged by where the Sun is in the picture and, while the guider pulses, by whether the mount is moving: `ok`, or
         // refused for the Sun being off the optical axis, or for the mount moving (measurements, not rules: one label for the three).
@@ -303,7 +312,7 @@ async fn matrix(name: &'static str, want: &St, profile: &str) -> Vec<String> {
 
 async fn state_test(name: &'static str) {
     let want = STATES.iter().find(|s| s.name == name).unwrap();
-    let lines = matrix(name, want, "sun_ha").await;
+    let lines = matrix(name, want, "sun_ha", false).await;
     // the row of #481
     let stop = lines.iter().find(|l| l.starts_with("MountStop")).unwrap();
     let refused = stop != "MountStop: ok";
@@ -336,11 +345,11 @@ fn by_the_hour(line: &str) -> &str {
 #[tokio::test]
 async fn refusals_do_not_depend_on_the_profile() {
     let want = STATES.iter().find(|s| s.name == "idle").unwrap();
-    let base = matrix("profile-sun_white", want, "sun_white").await;
+    let base = matrix("profile-sun_white", want, "sun_white", true).await;
     let mut differ: Vec<(String, String)> = Vec::new();
     for p in ["sun_ha", "moon", "planet", "other"] {
         let name: &'static str = match p { "sun_ha" => "profile-sun_ha", "moon" => "profile-moon", "planet" => "profile-planet", _ => "profile-other" };
-        let got = matrix(name, want, p).await;
+        let got = matrix(name, want, p, true).await;
         assert_eq!(got.len(), base.len());
         for (a, b) in base.iter().zip(&got) {
             if by_the_hour(a) != by_the_hour(b) { differ.push((p.to_string(), a.split(':').next().unwrap().to_string())); eprintln!("under {p}: `{a}` is `{b}`") }
