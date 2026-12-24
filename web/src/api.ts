@@ -19,6 +19,27 @@ export interface StarGuideStatus {
   calibration?: { at_unix: number | null; side: 'east' | 'west' | null; restored: boolean; turned_over: boolean } | null
   calibrating?: { leg: string | null; steps: number } | null
   dither?: { count: number; not_settled: number; settling: boolean; at_ra_arcsec: number | null; at_dec_arcsec: number | null } | null
+  /** The Dec guide mode and backlash compensation, as chosen and as applied. */
+  dec?: { mode: DecModeWord; effective_mode: DecModeWord; backlash_ms: number; backlash_set_ms: number; backlash_adjust: boolean; backlash_measured_ms: number | null; drifting_against: boolean }
+  /** The Guiding Assistant while it runs: corrections are off. */
+  assistant?: { phase: 'measuring' | 'backlash'; elapsed_s: number; seconds: number; backlash: boolean } | null
+}
+export type DecModeWord = 'both' | 'north_only' | 'south_only' | 'off'
+export interface GuideSettingsDoc { dec_mode: DecModeWord; backlash_ms: number; backlash_adjust: boolean; min_move_px: { ra: number; dec: number }; aggression: number; advanced: { ra_hysteresis: number; dec_resist_switch: boolean; max_move_px: number }; effective_dec_mode: DecModeWord; backlash_in_use_ms: number; measured_backlash_ms: number | null; can_save: boolean }
+export interface AssistNumbers { frames: number; seconds: number; seeing_arcsec: number; hf_ra_arcsec: number; hf_dec_arcsec: number; ra_drift_arcsec_min: number; dec_drift_arcsec_min: number; dec_pull: 'north' | 'south'; ra_peak_arcsec: number; ra_rate_arcsec_s: number; polar_arcmin: number | null; dec_deg: number }
+export interface AssistTracePoint { leg: 'start' | 'clear' | 'north' | 'south' | 'return'; dec_arcsec: number }
+export interface AssistResult extends AssistNumbers {
+  at_unix: number; scale_arcsec_px: number
+  backlash: { ms: number; at_least: boolean; arcsec: number } | null
+  backlash_note: 'not_asked' | 'stopped' | 'no_motion' | 'south_weak' | 'star_lost' | null
+  trace: AssistTracePoint[]; dots: [number, number][]
+  recommended: { min_move_px: { ra: number; dec: number }; dec_mode: DecModeWord; backlash_ms: number }
+}
+export interface AssistDoc {
+  state: 'idle' | 'measuring' | 'backlash' | 'done' | 'failed'
+  reason: string | null
+  live: { elapsed_s: number; seconds: number; backlash: boolean; samples: [number, number, number][]; numbers: AssistNumbers | null; leg?: AssistTracePoint['leg']; step?: number; steps?: number; trace?: AssistTracePoint[] } | null
+  results: AssistResult[]
 }
 export interface Optics { focal_length_mm: number | null; focal_multiplier: number; effective_focal_mm: number | null; pixel_size_override_um: number | null; pixel_size_um: number | null; pixel_size_source: 'camera' | 'manual' | null; binning: number; scale_arcsec_per_px: number | null; solar_radius_arcsec: number; expected_radius_px: number | null
   /** Measured from the limb; all null/absent until a partial or whole disc has been measured. */

@@ -1,0 +1,73 @@
+/* The Guiding Assistant's task sheet: the live picture and a 480 px sheet over the workspace (guiding-assistant/05). */
+.ga { position: absolute; inset: 0; z-index: 30; display: grid; grid-template-columns: minmax(0, 1fr) min(480px, 100%); gap: var(--gap); padding: var(--gap); background: var(--bg); }
+.ga-live { min-width: 0; min-height: 0; }
+.ga-picture { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+/* the picture and the marks share one box and one rule of fit, so a ring sits on its star */
+.ga-picture img.ds-guide-picture, .ga-picture .ds-guide-marks { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; object-fit: contain; }
+:root[data-theme='red'] .ga-picture::after { content: ''; position: absolute; inset: 0; background: #ff0000; mix-blend-mode: multiply; pointer-events: none; }
+.ga-sheet > header h3 { text-transform: none; letter-spacing: 0; color: var(--fg); }
+.ga-chips { position: absolute; left: 10px; display: flex; gap: var(--gap); flex-wrap: wrap; }
+.ga-chips.top { top: 10px; }
+.ga-chips.bottom { bottom: 10px; }
+.ga-sheet { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--surface); border: 1px solid var(--line-soft); border-radius: var(--radius); }
+.ga-sheet > header { display: flex; align-items: center; gap: var(--gap); padding: var(--gap) var(--pad); }
+.ga-sheet > header h3 { margin: 0 auto 0 0; font-size: var(--font-head); }
+.ga-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--gap); list-style: none; margin: 0; padding: 0 var(--pad) var(--gap); border-bottom: 1px solid var(--line-soft); }
+.ga-steps li { border-top: 4px solid var(--track); padding-top: 4px; font-size: var(--font-small); color: var(--faint); }
+.ga-steps li.ok { border-top-color: var(--muted); }
+.ga-steps li.on { border-top-color: var(--accent); color: var(--fg); font-weight: 700; }
+.ga-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--gap); padding: var(--gap) var(--pad); }
+.ga-body p, .ga-body .switch, .ga-body .seg, .ga-body dl { margin: 0; }
+.ga-sheet > footer { display: flex; align-items: center; gap: var(--gap); padding: var(--gap) var(--pad); border-top: 1px solid var(--line-soft); }
+.ga-sheet > footer > span { flex: 1; }
+.ga-sheet > footer button, .ga-sheet > header button { min-height: 44px; }
+.ga-check { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: 0 var(--gap); align-items: center; border: 1px solid var(--line-soft); border-radius: var(--radius); padding: 6px var(--pad); color: var(--warn); }
+.ga-check[data-ok] { color: var(--ok); }
+.ga-check b { color: var(--fg); }
+.ga-check small { grid-column: 2; color: var(--muted); font-size: var(--font-small); }
+.ga-field { display: flex; flex-direction: column; gap: 4px; }
+.ga-field > span { color: var(--faint); font-size: var(--font-small); }
+.ga-moves { color: var(--warn); font-size: var(--font-small); }
+.ga-big { display: flex; align-items: baseline; gap: var(--gap); }
+.ga-big b { font-size: 24px; line-height: 1.1; }
+.ga-big span { color: var(--muted); }
+.ga-plot { position: relative; flex: none; height: 120px; border: 1px solid var(--line-soft); border-radius: var(--radius); background: var(--bg); }
+.ga-plot.tall { height: 170px; }
+.ga-plot svg, .ga-mini svg { width: 100%; height: 100%; display: block; }
+.ga-mini { width: 100%; height: 74px; }
+.ga-range { position: absolute; top: 2px; left: 6px; color: var(--faint); font-size: 10px; }
+.ga-plot polyline, .ga-mini polyline { fill: none; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.ga-ra { stroke: var(--info); }
+.ga-dec { stroke: var(--warn); stroke-dasharray: 4 2; }
+.ga-dec.solid { stroke-dasharray: none; stroke-width: 2; }
+.ga-ideal { stroke: var(--faint); stroke-dasharray: 3 4; }
+.ga-zero { stroke: var(--line-soft); }
+.ga-trend { stroke: var(--warn); stroke-dasharray: 2 4; vector-effect: non-scaling-stroke; }
+.ga-now { stroke: var(--fg); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.ga-leg { fill: var(--faint); font-size: 10px; }
+.ga-lost { fill: var(--accent); font-size: 11px; font-weight: 700; }
+.ga-legend { display: flex; gap: var(--pad); color: var(--muted); font-size: var(--font-small); }
+.ga-legend .k-ra::before, .ga-legend .k-dec::before { content: ''; display: inline-block; width: 14px; margin-right: 6px; vertical-align: middle; border-top: 2px solid var(--info); }
+.ga-legend .k-dec::before { border-top: 2px dashed var(--warn); }
+.ga-meter { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: var(--pad); align-items: center; }
+.ga-bull { border: 1px solid var(--line-soft); border-radius: var(--radius); background: var(--bg); height: 150px; }
+.ga-dots .ring, .ga-pole .ring { fill: none; stroke: var(--line); }
+.ga-dots .dot { fill: var(--info); opacity: .75; }
+.ga-dots .move { fill: none; stroke: var(--accent); stroke-width: 1.6; stroke-dasharray: 4 3; }
+.ga-pole .pole { fill: var(--fg); }
+.ga-pole .err { stroke: var(--warn); stroke-width: 1.6; }
+.ga-pole .axis { fill: var(--warn); }
+.ga-res { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: var(--pad); align-items: center; border: 1px solid var(--line-soft); border-radius: var(--radius); padding: var(--gap); }
+.ga-pv { display: flex; justify-content: center; align-items: center; height: 74px; border: 1px solid var(--line-soft); border-radius: var(--radius); background: var(--bg); overflow: hidden; }
+.ga-res h4 { margin: 0; font-size: var(--font); }
+.ga-res h4 b { font-size: 18px; }
+.ga-res p { color: var(--muted); font-size: var(--font-small); }
+.ga-table { width: 100%; border-collapse: collapse; font-size: var(--font); }
+.ga-table th { text-align: left; color: var(--faint); font-size: var(--font-small); font-weight: 500; }
+.ga-table td { border-top: 1px solid var(--line-soft); padding: 3px 4px 3px 0; }
+.ga-table td.to { color: var(--accent); font-weight: 700; }
+.ga-table button { min-height: 32px; }
+:root[data-theme='red'] .ga-table td.to { color: var(--fg); text-decoration: underline; }
+@media (max-width: 900px) {
+  .ga { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(160px, 1fr) minmax(0, 2fr); }
+}

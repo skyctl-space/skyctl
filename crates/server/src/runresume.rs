@@ -56,6 +56,8 @@ pub enum Refused {
     PlanGone,
     PlanChanged,
     NeedsCamera,
+    /// The Guiding Assistant is running.
+    Assistant,
     Busy,
     PlanLocked(String),
     Disk,
@@ -70,6 +72,7 @@ impl Refused {
             Refused::PlanGone => "error.run.plan_gone",
             Refused::PlanChanged => "error.run.plan_changed",
             Refused::NeedsCamera => "error.run.needs_camera",
+            Refused::Assistant => "error.guide.assistant_running",
             Refused::Busy => "error.night.plan_running",
             Refused::PlanLocked(_) => "error.plan.running",
             Refused::Disk => "error.run.journal_failed",
@@ -154,6 +157,9 @@ async fn take_up(st: AppState, run_id: &str, how: How, end: bool) -> Result<Valu
     }
     if !end && st.engine.status_now().camera.is_none() {
         return Err(Refused::NeedsCamera);
+    }
+    if !end && st.engine.status_now().guide.is_some_and(|g| g.assistant.is_some()) {
+        return Err(Refused::Assistant);
     }
     let z = chrono::Local;
     let evening = started

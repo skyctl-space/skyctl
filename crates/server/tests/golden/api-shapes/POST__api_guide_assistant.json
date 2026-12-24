@@ -1,0 +1,11 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/guide/assistant with a body of keys []",
+  "route": "POST /api/guide/assistant",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "params": {}
+  },
+  "status": 400
+}

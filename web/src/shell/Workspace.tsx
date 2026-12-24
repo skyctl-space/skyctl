@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Icon } from './icons'
 import { setColumn, useColumnChoice } from './column'
 import { usePictureFocus } from './pictureMode'
@@ -24,7 +25,7 @@ function stacks(placed: Placed[]): Stack[] {
 }
 
 /** The workspace area: the toolbar, the dock regions `main` and `right`, and the floating layer clipped to the area (B.4, B.5). */
-export function Workspace({ place, ctx, layout }: { place: PlaceId; ctx: Ctx; layout: LayoutApi }) {
+export function Workspace({ place, ctx, layout, cover }: { place: PlaceId; ctx: Ctx; layout: LayoutApi; cover?: ReactNode }) {
   usePictureFocus() // a card may be absent by the picture's view
   const placed = resolve(place, ctx.size, layout.key, layout.layout, (spec) => !spec.absent?.({ status: ctx.status, place }))
   const shown = placed.filter((p) => !p.hidden)
@@ -60,7 +61,7 @@ export function Workspace({ place, ctx, layout }: { place: PlaceId; ctx: Ctx; la
   const menu = (p: Placed, stack: Stack | null): MenuItem[] => {
     const id = p.spec.id
     const change = (c: Parameters<LayoutApi['change']>[2]) => layout.change(place, id, c)
-    const items: MenuItem[] = []
+    const items: MenuItem[] = [...(p.spec.menu?.({ ...ctx, region: p.region, workspace: place === 'fleet' ? undefined : place }) ?? [])]
     if (p.region !== 'main') items.push({ id: 'main', label: t('shell.move_main'), go: () => change({ region: 'main', stack: id, collapsed: false }) })
     if (p.region !== 'right') items.push({ id: 'right', label: t('shell.move_right'), go: () => change({ region: 'right', stack: id, collapsed: false }) })
     if (p.region !== 'float') items.push({ id: 'float', label: t('shell.float'), go: () => {
@@ -154,8 +155,9 @@ export function Workspace({ place, ctx, layout }: { place: PlaceId; ctx: Ctx; la
           {tools.length > 0 && <span id="ws-tools-why" className="hint-text" data-why="">{t('shell.coming_soon')}</span>}
         </div>
       )}
-      <div ref={docks} className={`ws-docks${columnOn ? '' : ' one'}`} data-map-only={mapOnly ? '' : undefined}
+      <div ref={docks} className={`ws-docks${columnOn ? '' : ' one'}`} data-map-only={mapOnly ? '' : undefined} data-covered={cover ? '' : undefined}
         style={{ ['--right-min' as string]: `${range.min}px`, ['--right-max' as string]: `${range.max}px`, ...(px && beside ? { ['--right-w' as string]: `${px}px` } : {}) } as React.CSSProperties}>
+        {cover}
         <div className="ws-main" data-slot="main" data-scrolls="">{main.map(frame)}{main.length + right.length === 0 && <p className="hint-text">{t('shell.dest_empty')}</p>}</div>
         {columnOn && <div className="ws-right" data-slot="right" data-scrolls="">{right.map(frame)}</div>}
         {columnOn && (

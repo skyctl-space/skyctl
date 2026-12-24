@@ -42,6 +42,7 @@ export function useNightStatus(status: Status | null, storage: StorageInfo | nul
   const running = !!activeRun(status) || (!!status && status.capture.state !== 'idle')
   const g = status?.guide
   const guiding = !status?.guide_camera || !g || g.state === 'idle' ? null
+    : g.assistant ? (g.assistant.phase === 'backlash' ? t('deepsky.ga.sbar_backlash') : t('deepsky.ga.sbar_measuring', { n: Math.round(g.assistant.seconds / 60) }))
     : g.state === 'guiding' && g.rms_arcsec != null ? t('deepsky.sbar.guiding', { rms: g.rms_arcsec.toFixed(2) })
     : t(`deepsky.guiding.state_${g.state}`)
   const percent = read.kind === 'night' ? Math.round(read.night.moon.illuminated * 100) : null

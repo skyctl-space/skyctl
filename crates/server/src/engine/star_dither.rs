@@ -15,6 +15,7 @@ use skyctl_tracking::stardither::{DitherConfig, DitherOutcome, DitherPlanner, Se
 
 impl Engine {
     pub(super) fn cmd_star_guide_dither(&mut self, arcsec: f64, seed: u64, tolerance_px: Option<f64>, settle_s: Option<f64>, timeout_s: Option<f64>, restart_walk: bool) -> Reply {
+        if self.assist.run.is_some() { return Err(crate::msg::keyed("error.guide.assistant_running", &[])); }
         if self.star.phase != StarPhase::Guiding { return Err(crate::msg::keyed("error.guide.dither_not_guiding", &[])); }
         if self.star.watch.is_lost() { return Err(crate::msg::keyed("error.guide.dither_stars_lost", &[])); }
         if !(arcsec.is_finite() && (1.0..=60.0).contains(&arcsec)) { return Err(crate::msg::keyed("error.guide.dither_amplitude", &[])); }

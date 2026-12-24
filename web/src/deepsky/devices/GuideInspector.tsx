@@ -8,7 +8,9 @@ import { Icon } from '../../shell/icons'
 import type { PanelCtx } from '../../shell/types'
 import { whyNot } from '../guiding'
 import { GuidePlot, useGuideSamples } from '../monitor/GuideGraph'
+import { openAssistant } from '../guiding/assistantStore'
 import { GuideConnect, GuidePicture, GuideSettings } from './GuideCamera'
+import { GuideAdvancedCorrections, GuideCorrections, useGuideCorrections } from './GuideCorrections'
 
 const RUNNING = ['calibrating', 'selecting', 'guiding', 'lost', 'waiting_camera']
 
@@ -16,6 +18,7 @@ function Connected({ status }: { status: Status }) {
   const cam = status.guide_camera!
   const g = status.guide
   const act = useAction()
+  const corr = useGuideCorrections(status)
   const samples = useGuideSamples(true)
   const scale = cam.scale_arcsec_px
   // optics that are not entered yet are the next thing to do, so the fold is open then; once the person is in it, it stays as they left it
@@ -55,10 +58,12 @@ function Connected({ status }: { status: Status }) {
         ? <><b>{t('deepsky.mon.arcsec', { value: g.rms_arcsec.toFixed(2) })}</b><span>{t('deepsky.insp.rms_line', { ra: arc(g.rms_ra_px), dec: arc(g.rms_dec_px) })}</span></>
         : <span>{g?.rms_px != null ? t('deepsky.guiding.rms_px', { total: g.rms_px.toFixed(2) }) : t('deepsky.guiding.rms_none')}</span>}</p>
       {oag && <p className="hint-text" data-testid="ds-guide-oag">{cam.focal_mm != null ? t('deepsky.devices.guide_oag_focal', { focal: Math.round(cam.focal_mm) }) : t('deepsky.devices.guide_oag_no_focal')}</p>}
+      <GuideCorrections status={status} c={corr} />
       <Disclosure title={t('deepsky.equipment.advanced')} summary={summary} open={advanced} onToggle={(o) => { if (o !== advanced) setChosen(o) }}>
-        <div onFocusCapture={() => setChosen(true)}><GuideSettings g={cam} mainFocal={status.optics?.effective_focal_mm ?? null} /></div>
+        <div onFocusCapture={() => setChosen(true)}><GuideSettings g={cam} mainFocal={status.optics?.effective_focal_mm ?? null} /><GuideAdvancedCorrections c={corr} /></div>
       </Disclosure>
       <div className="eq-actions">
+        <button type="button" data-testid="eq-assistant" onClick={openAssistant}>{t('deepsky.ga.button')}</button>
         {running
           ? <button type="button" className="rescue stop" data-testid="eq-guide-stop" disabled={act.busy} onClick={() => void act.run(() => api('POST', '/guide/stop'))}>{t('deepsky.guiding.stop')}</button>
           : <button type="button" data-testid="eq-guide-start" disabled={!!startWhy || act.busy} aria-describedby={startWhy ? 'eq-guide-why' : undefined} onClick={() => void act.run(() => api('POST', '/guide/start', {}))}>{t('deepsky.guiding.start')}</button>}

@@ -188,3 +188,6 @@
 .ws-right > .pf:has(.mon-tonight):not(.strip), .ws-right > .pf:has(.mon-guide):not(.strip), .ws-right > .pf:has(.mon-focuser):not(.strip), .ws-right > .pf:has(.mon-take):not(.strip) { flex: 0 0 auto; }
 .ws-right > .pf:has(.mon-tonight):last-child:not(.strip) { flex: 1 1 auto; }
 .ws-right > .pf[data-panel='ds.sky_focus']:not(.strip) { flex: 1 1 0; min-height: 180px; }
+
+/* a task sheet over the panels: what is under it cannot be reached */
+.ws-docks[data-covered] > :not(:first-child) { visibility: hidden; }

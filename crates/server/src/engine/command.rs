@@ -13,6 +13,10 @@ pub enum Command {
     StarGuideSettings(crate::starsettings::Patch),
     /// Calibrates the star guider on the guide camera (ADR 0083, G6): pulses on each axis, the star's places, the fit.
     StarGuideCalibrate,
+    /// The Guiding Assistant (slice GA3): start, stop, read.
+    GuideAssistantStart { seconds: f64, backlash: bool },
+    GuideAssistantStop,
+    GuideAssistant,
     /// One dither through the star guider (ADR 0083, G7; ADR 0077 item 5 as amended): the guider moves its lock position by the next step of the seeded
     /// walk and brings the picture there; `status.guide.dither` says when it has settled. `arcsec` is the radius of the walk (sky), `seed` the walk's,
     /// `tolerance_px` / `settle_s` / `timeout_s` the settle (guide pixels, seconds), `restart_walk` after a Go to or a flip.

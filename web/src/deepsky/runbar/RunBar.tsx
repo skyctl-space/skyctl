@@ -10,6 +10,7 @@ import { runSentence } from '../capture/RunState'
 import { ResumeControl } from '../capture/RunRecovery'
 import { barRecovery, hasDetails, RunDetails } from './RunDetails'
 import { PlanPause } from './PlanPause'
+import { useAssistantOpen } from '../guiding/assistantStore'
 import { TargetDisc } from '../TargetDisc'
 import '../target.css'
 import { exposureOf } from '../capture/store'
@@ -74,7 +75,9 @@ export function RunBar({ c }: { c: PanelCtx }) {
   const found = barRecovery(status ?? null)
   const grace = found ? graceLine(found, status?.server_time_unix_ms) : null
   const waitsUntil = planRun ? waitingLine(planRun, status?.server_time_unix_ms) : null
-  const sentence = grace ?? signalLine(planRun, state) ?? waitsUntil
+  // the run the Guiding Assistant paused says so, and that the person resumes it
+  const forAssistant = useAssistantOpen() && state === 'paused' && planRun ? t('deepsky.ga.runbar', { target: planRun.target_name ?? '' }) : null
+  const sentence = grace ?? forAssistant ?? signalLine(planRun, state) ?? waitsUntil
     ?? (state === 'failed' && ended ? runHeadline(ended) : null) ?? runSentence(status, progress)
   const more = !c.phone && hasDetails(status ?? null)
   useEffect(() => { if (!more) setDetails(false) }, [more])

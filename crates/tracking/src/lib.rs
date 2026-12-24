@@ -17,6 +17,7 @@ pub mod simguide;
 pub mod solar;
 pub mod starcal;
 pub mod stardither;
+pub mod guideassist;
 pub mod starguide;
 pub mod starwatch;
 pub mod tracker;

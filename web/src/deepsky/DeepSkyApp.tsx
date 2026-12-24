@@ -35,6 +35,8 @@ import { useNightStatus } from './NightStatus'
 import { runBarState } from './runbar/state'
 import { GLOVES_KEY, registerDeepSkySettings } from './settings'
 import './deepsky.css'
+import { GuidingAssistant } from './guiding/Assistant'
+import { useAssistantOpen } from './guiding/assistantStore'
 
 
 registerDeepSkyPanels()
@@ -81,6 +83,7 @@ export function DeepSkyApp() {
   const atWs = at.at === 'workspace' ? at.ws : null
   useEffect(() => { if (ready && atWs && atWs !== lastWs) setLastWs(atWs) }, [ready, atWs, lastWs, setLastWs])
   const wizardOpen = useWizardOpen(status)
+  const assistantOpen = useAssistantOpen()
   useFollowBoxMode(status, wizardOpen)
   if (!ready) return null
 
@@ -95,6 +98,7 @@ export function DeepSkyApp() {
   return (
     <Shell
       runLine={runLine}
+      cover={status && assistantOpen && atWs === 'monitor' ? <GuidingAssistant status={status} /> : null}
       status={status} connected={connected} ctx={ctx} layout={layout} route={at} ws={ws}
       logo={theme === 'red' ? '/logo-mark-red.svg' : '/logo-mark.svg'}
       themeLabel={theme === 'day' ? t('app.switch_to_the_night_theme') : theme === 'night' ? t('app.switch_to_the_red_theme') : t('app.switch_to_the_daylight_theme')}
