@@ -1,6 +1,7 @@
 import { clock } from '../../sky/skyCard'
 import { useBehindNow, useHorizonEnd } from '../limits/LimitLine'
 import { useEffect, useState } from 'react'
+import { named } from '../../fleet/scopeName'
 import { api, type PlanRunStatus } from '../../api'
 import { StopAsk, stopAsks, useAskTimeout } from '../../components/StatusStrip'
 import { useExposureProgress } from '../../components/LongExposure'
@@ -128,13 +129,13 @@ export function RunBar({ c }: { c: PanelCtx }) {
         <div className="btnrow" role="alertdialog" aria-label={t(`runbar.${asking}_ask`, { target: place?.name ?? '' })} data-testid={`runbar-${asking}-ask`}>
           <p className="runbar-text">{t(`runbar.${asking}_ask`, { target: place?.name ?? '' })}</p>
           <button type="button" autoFocus onClick={() => setAsking(null)}>{t('statusstrip.keep_recording')}</button>
-          <button type="button" className="danger" data-testid={`runbar-${asking}-confirm`} onClick={() => { const what = asking; setAsking(null); void act.run(() => api('POST', `/run/${encodeURIComponent(planRun.run_id ?? 'active')}/${what}`, what === 'skip' && planRun.target_id ? { confirm: true, target_id: planRun.target_id } : { confirm: true })) }}>{t(`runbar.${asking}`)}</button>
+          <button type="button" className="danger" data-testid={`runbar-${asking}-confirm`} onClick={() => { const what = asking; setAsking(null); void act.run(() => api('POST', `/run/${encodeURIComponent(planRun.run_id ?? 'active')}/${what}`, what === 'skip' && planRun.target_id ? { confirm: true, target_id: planRun.target_id } : { confirm: true })) }}>{named(t(`runbar.${asking}`))}</button>
         </div>
       ) : asking === 'park' ? (
         <div className="btnrow" role="alertdialog" aria-label={t('deepsky.mount.park_ask')} data-testid="runbar-park-ask">
           <p className="runbar-text">{t('deepsky.mount.park_ask')}</p>
           <button type="button" autoFocus onClick={() => setAsking(null)}>{t('statusstrip.keep_recording')}</button>
-          <button type="button" className="danger" data-testid="runbar-park-confirm" onClick={() => { setAsking(null); void act.run(() => api('POST', '/mount/park')) }}>{t('deepsky.mount.park')}</button>
+          <button type="button" className="danger" data-testid="runbar-park-confirm" onClick={() => { setAsking(null); void act.run(() => api('POST', '/mount/park')) }}>{named(t('deepsky.mount.park'))}</button>
         </div>
       ) : (
         <>

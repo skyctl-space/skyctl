@@ -10,7 +10,7 @@ import { AddDevicePage } from './AddDevice'
 import { formatTime } from '../../timeofday'
 
 /** A device or a token as the box lists it (never a secret). */
-interface Entry { id: string; kind: string; label: string; role: string; created?: number | string; last_seen?: number | string; last_address?: string; current?: boolean }
+interface Entry { id: string; kind: string; label: string; role: string; created?: number | string; last_seen?: number | string; last_address?: string; current?: boolean; origin?: string }
 interface AuditEvent { seq: number; t: string; event: string; actor?: { label?: string; role?: string } | null; address?: string }
 
 /** A time the box sent as ISO text, Unix seconds or Unix ms, in the person's own format. */
@@ -231,7 +231,7 @@ function Tokens({ admin, open }: { admin: boolean; open: boolean }) {
       <ul className="dev-list">
         {list.map((k) => (
           <li key={k.id} className="dev-row" data-testid="token-row">
-            <div className="dev-main"><strong>{k.label}</strong><span className="tag">{roleName(k.role)}</span><span className="hint-text">{k.last_seen ? t('access.last_seen', { when: whenText(k.last_seen) }) : t('access.never_used')}</span></div>
+            <div className="dev-main"><strong>{k.label}</strong><span className="tag">{roleName(k.role)}</span><span className="hint-text">{k.last_seen ? t('access.last_seen', { when: whenText(k.last_seen) }) : t('access.never_used')}</span>{k.origin && <span className="hint-text" data-testid="token-origin">{t('access.token_for_page', { origin: k.origin })}</span>}</div>
             {ask !== k.id && <button type="button" className="small" onClick={() => setAsk(k.id)}>{t('access.revoke')}</button>}
             {ask === k.id && (
               <div className="confirm" role="alertdialog" aria-label={t('access.revoke_named', { name: k.label })}>

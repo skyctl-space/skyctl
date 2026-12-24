@@ -1485,6 +1485,9 @@ pub async fn sessions_list(State(st): State<AppState>, Extension(who): Extension
     let mut list: Vec<Value> = st.access.store.list_sessions(who.id.as_deref().filter(|_| who.kind == PKind::Session), now).into_iter().map(|s| json!(s)).collect();
     for t in st.access.store.list_tokens(now) {
         list.push(json!({ "id": t.id, "kind": "token", "label": t.label, "role": t.role, "created": t.created, "last_seen": t.last_used, "last_address": "", "current": false, "expires": t.expires }));
+        if let (Some(origin), Some(entry)) = (t.origin, list.last_mut()) {
+            entry["origin"] = json!(origin);
+        }
     }
     no_store(Json(list).into_response())
 }

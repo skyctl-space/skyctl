@@ -191,3 +191,30 @@ A phone shows **status, the rescue set and the logs**, nothing that edits the pl
 * **The compact run bar** is under every screen but Glance: the badge (*Idle*, *Waiting*, *Running*, *Paused*, *Needs you*, ...), one sentence, **Pause run**, **More** (which has **Park** and **Abort**) and **Stop motion**, each at least 44 pixels high. **Stop motion** never asks and is never greyed.
 * **More** lists the workspaces (Night, Review, Equipment, Logs) once each with what a phone can read. **Logs > Journal** shows the night's story, **newest first**, with the same filters (no timeline on a phone). Tap a sentence to open it: the frame near it where there is one, and behind **Show event names (for a bug report)** the box's own fields as plain text that you can select. **Copy this entry** puts the entry on the clipboard (a page that is not served over HTTPS cannot copy: select the text by hand). The site's coordinates are hidden until you ask.
 * The page never scrolls; only a list inside it does.
+
+## Several telescopes
+
+**Not released yet:** it is off unless the box is started with `SKYCTL_FLEET=1` (set it on every box that takes part), and it has run on simulators only.
+
+Each telescope keeps its own box. One of them serves the page you use, and **All scopes** (in the name of the rig, top left; on a phone the **Scopes** tab) shows every box you added: what needs you first, its picture, guiding, sensor, drive and tonight's targets. Nothing can be moved from that screen: **Open** goes to the box's own page, and **Back to All scopes** there brings you back.
+
+### Get the boxes onto one network
+
+Your phone or tablet joins one network at a time, so every box has to be on that one.
+
+* **At home:** connect all the boxes to the same router, by cable or in [Settings, Wi-Fi](hotspot.md), *Join a network*.
+* **In the field:** one box (the one that serves your page) turns on its hotspot. On each other box open Settings, Wi-Fi, **Join another box's hotspot**, pick the first box's hotspot (its name starts with `SkyCtl-`), type its password and press **Apply**. Then join that hotspot with your phone or tablet, open `http://<name of the second box>.local` and press **Keep** before the countdown ends; otherwise the box goes back to what it had. A box that serves its own hotspot cannot search, so there you type the other hotspot's name. Keep the rescue hotspot switched on: a box that does not find the first box's hotspot at start-up then makes its own again. This has not been tried on real boxes.
+
+Open your page by the same address every time (`http://<name>.local`, or the same IP address): the keys are kept for the address they were made at.
+
+### Add a box
+
+1. The box you add needs a password (Settings, Security).
+2. On your page, **Add a scope**, pick the box or type its address. The page reloads once. (The list of boxes nearby needs the package `avahi-utils`.)
+3. On the other box, Settings, Security, **Add a device**. Type its 6 digits on your page, then **Pair**.
+
+That gives your page a key for the other box that **only watches**: the state, what needs you and the last picture. It cannot move the mount, change a setting or read the site, and the other box refuses it for anything else. The key works only from your page's address and ends when you press **Forget**, when it is revoked on the other box (Settings, Security), when that box's password changes, and after 30 days **without use**.
+
+Your box remembers which boxes you added (address and name, never a key). Another browser, or one that cleared its data, shows them with **Pair this browser**: you only type a new code. Anybody who can use a browser that is paired can watch those boxes.
+
+A page opened by `https` cannot reach a box on plain `http`; use the other box's `https` address.

@@ -1,3 +1,5 @@
+// first: the way back to another box's All scopes is taken out of the address before anything reads or rewrites it, signed in or not
+import './fleet/home'
 import React, { lazy, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'

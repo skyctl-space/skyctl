@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { named } from '../fleet/scopeName'
 import { api, Status, StorageInfo, reportError } from '../api'
 import { endsText, ToneIcon, afterText, drainOf, stackLeftText } from './ui'
 import { recipeLabel, recordRequest, savedRecipe } from '../recipe'
@@ -273,7 +274,7 @@ export function StopAsk({ onKeep, onConfirm }: { status?: Status; onKeep: () => 
         <small>{tx('statusstrip.stop_ask_sub')}</small>
       </span>
       <button type="button" className="quick-rec" autoFocus aria-label={tx('statusstrip.keep_recording')} onClick={onKeep}>{tx('statusstrip.keep')}</button>
-      <button type="button" className="danger" onClick={onConfirm}>{tx('statusstrip.stop')}</button>
+      <button type="button" className="danger" onClick={onConfirm}>{named(tx('statusstrip.stop'))}</button>
     </div>
   )
 }

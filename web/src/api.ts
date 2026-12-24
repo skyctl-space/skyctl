@@ -139,6 +139,8 @@ export interface PolarRunStatus {
 export interface Status {
   /** The deep-sky preview screen is switched on for review (`SKYCTL_DEEPSKY=1`); absent otherwise. */
   deepsky?: boolean
+  /** the fleet is on (`SKYCTL_FLEET=1`, ADR 0093): several boxes on one page */
+  fleet?: boolean
   /** The software version (a local build adds its commit): shown in the corner of the status bar. */
   version?: string
   site?: { latitude: number; longitude: number } | null

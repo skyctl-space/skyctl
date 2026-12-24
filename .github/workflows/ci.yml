@@ -127,7 +127,7 @@ jobs:
           fi
           case " $areas " in *" sky "*) list="$list,$(shard sky "sky sheet, phone" "--project=phone e2e/sky")";; esac
           case " $areas " in *" all "*|*" deepsky "*)
-            for k in 1 2; do list="$list,$(shard deepsky-$k "deep sky, desktop, $k of 2" "--project=deepsky-desktop --shard=$k/2")"; done;;
+            for k in 1 2; do list="$list,$(shard deepsky-$k "deep sky, desktop, $k of 2" "--project=deepsky-desktop --project=deepsky-fleet --shard=$k/2")"; done;;
           esac
           specs=""
           for f in $(echo "$files" | grep -E '^web/e2e/[^/]+\.spec\.ts$' || true); do

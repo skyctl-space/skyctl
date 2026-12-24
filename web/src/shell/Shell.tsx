@@ -10,7 +10,7 @@ import { useMapLinks } from './mapLink'
 import { Icon } from './icons'
 import { NightClock } from './NightClock'
 import { GearIcon } from '../boxsettings/icons'
-import { PHONE_DESTINATIONS, WORKSPACES, goTo, type Route } from './route'
+import { DESTINATIONS, PHONE_DESTINATIONS, WORKSPACES, goTo, type Route } from './route'
 import type { LayoutApi } from './layout'
 import type { Destination, PanelCtx, PanelSpec, WorkspaceId } from './types'
 import './shell.css'
@@ -35,6 +35,8 @@ export interface ShellProps {
   cover?: ReactNode
   /** Workspaces that have something to look at: a warn dot on their rail item. */
   attention?: string[]
+  /** With several boxes (ADR 0093): what wraps the rig name (the switcher), and the phone gets its Scopes destination. */
+  rigMenu?: (rig: ReactNode) => ReactNode
 }
 
 function Popover({ label, button, children, className = '' }: { label: string; button: ReactNode; children: ReactNode; className?: string }) {
@@ -59,6 +61,8 @@ export function Shell(p: ShellProps) {
   const [helpAt, setHelpAt] = useState<{ topic: string | null } | null>(null)
   useEffect(() => { trackHelpTopic() }, [])
   const place = route.at === 'fleet' ? 'fleet' : ws
+  // one scope has no Scopes page on a phone; several do
+  const destinations = p.rigMenu ? DESTINATIONS : PHONE_DESTINATIONS
   const theme = <button type="button" className="tb-btn" onClick={p.onTheme} aria-label={p.themeLabel}><Icon name="theme" /></button>
   const help = <button type="button" className="tb-btn" data-testid="panel-help-open" aria-haspopup="dialog" aria-expanded={!!helpAt} onClick={() => setHelpAt(helpAt ? null : { topic: startTopic(place, phone) })} aria-label={t('shell.help')}><Icon name="help" /></button>
 
@@ -78,7 +82,7 @@ export function Shell(p: ShellProps) {
       <div className="tb-left">
         <img className="mark" src={p.logo} alt={t('app.mark')} width="26" height="26" />
         {!phone && <h1>Sky<span>Ctl</span></h1>}
-        <div className="tb-rig" data-testid="rig" data-tour="rig"><b title={rigName}>{rigName}</b><small title={under}>{under}</small></div>
+        {(p.rigMenu ?? ((r: ReactNode) => r))(<div className="tb-rig" data-testid="rig" data-tour="rig"><b title={rigName}>{rigName}</b><small title={under}>{under}</small></div>)}
       </div>
       <NightClock serverMs={status?.server_time_unix_ms} connected={connected} band={!phone} />
       <div className="tb-right" data-chip={chip ? (connected ? 'quiet' : 'lost') : undefined}>
@@ -97,7 +101,7 @@ export function Shell(p: ShellProps) {
   const nav = portrait ? null : (
     <nav className="rail" data-slot="rail" aria-label={t('shell.workspaces')} data-scrolls="">
       {phone
-        ? PHONE_DESTINATIONS.map((d) => navItem(d, t(`shell.dest_${d}`), dest === d, () => setDest(d)))
+        ? destinations.map((d) => navItem(d, t(`shell.dest_${d}`), dest === d, () => setDest(d)))
         : WORKSPACES.map((w) => navItem(w, t(`shell.ws_${w}`), route.at === 'workspace' && ws === w, () => goTo(`#/${w}`)))}
     </nav>
   )
@@ -114,7 +118,7 @@ export function Shell(p: ShellProps) {
       {p.statusBar}
       {portrait && (
         <nav className="bottombar" data-slot="bottombar" aria-label={t('shell.workspaces')}>
-          {PHONE_DESTINATIONS.map((d) => navItem(d, t(`shell.dest_${d}`), dest === d, () => setDest(d)))}
+          {destinations.map((d) => navItem(d, t(`shell.dest_${d}`), dest === d, () => setDest(d)))}
         </nav>
       )}
       {helpAt && <PanelHelp place={place} topic={helpAt.topic} onTopic={(id) => setHelpAt({ topic: id })} onClose={() => setHelpAt(null)} onGeneral={() => { setHelpAt(null); p.onSettings('help') }} />}
@@ -132,7 +136,8 @@ function PhoneScreen({ dest, ctx }: { dest: Destination; ctx: Omit<PanelCtx, 're
   const [more, setMore] = useState<{ id: string; ws: WorkspaceId } | null>(null)
   const c: PanelCtx = { ...ctx, region: 'main', screen: dest, workspace: more?.ws }
   const RunBar = runBarSlot()
-  const bar = RunBar && dest !== 'glance' ? <div className="phone-bar" data-testid="phone-bar"><RunBar c={c} /></div> : null
+  // no run bar under Scopes: a Stop there would not say which box it stops (ADR 0093)
+  const bar = RunBar && dest !== 'glance' && dest !== 'scopes' ? <div className="phone-bar" data-testid="phone-bar"><RunBar c={c} /></div> : null
   const order = (s: PanelSpec) => (s.phone.kind === 'glance' ? s.phone.order : 99)
   const on = (s: PanelSpec) => s.phone.kind === 'screen' && s.phone.destination === dest
   const card = (s: PanelSpec) => (
