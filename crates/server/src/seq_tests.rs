@@ -600,3 +600,87 @@ async fn stars_that_grow_during_a_run_are_said_and_clear_when_they_are_small_aga
     assert_eq!(s, StatusCode::OK, "{v}");
     finish(&r, 200).await;
 }
+
+// ---- a run another box's page had a hand in never switches the box off (ADR 0093, addendum "the box stays on")
+
+const PEER_PAGE: &str = "http://garden-pi.local:8080";
+
+async fn raw(app: &axum::Router, method: &str, path: &str, headers: &[(&str, &str)], body: Value) -> (StatusCode, axum::http::HeaderMap, Value) {
+    use tower::ServiceExt;
+    let mut rq = axum::http::Request::builder().method(method).uri(path).header("host", "localhost").header("content-type", "application/json");
+    for (k, v) in headers {
+        rq = rq.header(*k, *v);
+    }
+    let res = app.clone().oneshot(rq.body(axum::body::Body::from(body.to_string())).unwrap()).await.unwrap();
+    let (s, h) = (res.status(), res.headers().clone());
+    let b = axum::body::to_bytes(res.into_body(), 1 << 20).await.unwrap();
+    (s, h, serde_json::from_slice(&b).unwrap_or(Value::Null))
+}
+
+/// Gives the rig a password and a Manage key for the other box's page. From here every call needs one or the other.
+async fn manage_key_of(r: &Rig) -> String {
+    r.st.access.set_fleet(true);
+    let me = [("origin", "http://localhost")];
+    let (s, h, v) = raw(&r.app, "PUT", "/api/auth/password", &me, json!({ "new": "correct horse battery", "remember": true })).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    let cookie = h["set-cookie"].to_str().unwrap().split(';').next().unwrap().to_string();
+    let (s, _, v) = raw(&r.app, "POST", "/api/auth/pairing", &[("origin", "http://localhost"), ("cookie", &cookie)], json!({ "label": "other", "page_rights": "manage" })).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    let (s, _, v) = raw(&r.app, "POST", "/api/auth/pair", &[("origin", PEER_PAGE)], json!({ "code": v["code"], "label": "home", "token": true })).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    format!("Bearer {}", v["token"].as_str().unwrap())
+}
+
+fn power_off_plan() -> Form {
+    let mut f = one_target();
+    f.end.then = "park".into();
+    f.end.power_off = true;
+    f
+}
+
+fn assert_stayed_on(r: &Rig, id: &str) {
+    let journal = entries_of(r, id);
+    assert!(journal.iter().any(|e| e.0 == "power_off_skipped" && e.1.get("why") == Some(&json!("remote_page"))), "{journal:?}");
+    assert!(!journal.iter().any(|e| e.0 == "power_off"), "{journal:?}");
+    assert!(r.h.status_now().power_off.is_none(), "nothing counts down");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_run_started_by_another_boxs_page_never_switches_the_box_off() {
+    let _turn = crate::engine::real_time_turn().await;
+    let r = rig("seq-remote-start-off").await;
+    r.h.call(Command::MountSetParkPosition).await.unwrap();
+    let plan = make_plan(&r, power_off_plan());
+    let key = manage_key_of(&r).await;
+    let auth = [("authorization", key.as_str()), ("origin", PEER_PAGE)];
+    let (s, _, v) = raw(&r.app, "POST", "/api/run", &auth, json!({ "plan_id": plan.id })).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    let id = v["run_id"].as_str().unwrap().to_string();
+    let t0 = Instant::now();
+    while r.st.opts.night.plan_status().is_some_and(|p| p.phase == "running") {
+        assert!(t0.elapsed().as_secs() < 400, "still going");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_stayed_on(&r, &id);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn ending_the_boxs_own_run_from_another_page_leaves_the_box_on() {
+    let _turn = crate::engine::real_time_turn().await;
+    let r = rig("seq-remote-end-off").await;
+    r.h.call(Command::MountSetParkPosition).await.unwrap();
+    let mut f = power_off_plan();
+    let (at, night) = crate::planrun::tests::start_at(7200.0);
+    f.start.at_local = Some(at);
+    let id = start(&r, f, json!({ "night": night })).await;
+    until_state(&r, &["waiting"], 120).await;
+    let key = manage_key_of(&r).await;
+    let (s, _, v) = raw(&r.app, "POST", "/api/run/active/end", &[("authorization", &key), ("origin", PEER_PAGE)], json!({ "confirm": true })).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    let t0 = Instant::now();
+    while r.st.opts.night.plan_status().is_some_and(|p| p.phase == "running") {
+        assert!(t0.elapsed().as_secs() < 400, "still going");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_stayed_on(&r, &id);
+}

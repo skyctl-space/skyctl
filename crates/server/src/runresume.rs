@@ -108,7 +108,7 @@ pub fn skip_acquire(state: &RunState, targets: &[TargetRun]) -> BTreeSet<String>
 
 /// Takes the active run up again. `Ok` answers at once; the executor goes on in the background.
 pub async fn resume(st: AppState, run_id: &str, how: How) -> Result<Value, Refused> {
-    take_up(st, run_id, how, false).await
+    take_up(st, run_id, how, false, false).await
 }
 
 /// The waiting (or paused) plan run that is the active one, under this id or `active`: `(run_id, plan_id)`.
@@ -128,11 +128,12 @@ pub(crate) fn waiting_plan_run(night: &crate::night::Night, id: &str) -> Option<
 }
 
 /// A person ends a run that waits: it is taken up only to run the plan's End.
-pub(crate) async fn end_waiting(st: AppState, run_id: &str) -> Result<Value, Refused> {
-    take_up(st, run_id, How::Person, true).await
+pub(crate) async fn end_waiting(st: AppState, run_id: &str, bound: bool) -> Result<Value, Refused> {
+    take_up(st, run_id, How::Person, true, bound).await
 }
 
-async fn take_up(st: AppState, run_id: &str, how: How, end: bool) -> Result<Value, Refused> {
+/// `bound`: the person who asks is a key of another box's page.
+async fn take_up(st: AppState, run_id: &str, how: How, end: bool, bound: bool) -> Result<Value, Refused> {
     let night = st.opts.night.clone();
     let dirs = night.runs.lock().unwrap_or_else(|e| e.into_inner()).clone().ok_or(Refused::NoSuchRun)?;
     let store = RunStore::in_state_dir(&dirs.state_dir);
@@ -201,6 +202,12 @@ async fn take_up(st: AppState, run_id: &str, how: How, end: bool) -> Result<Valu
     let frames_left: u32 = targets.iter().flat_map(|t| t.req.steps.iter().filter(|s| !s.disabled).map(|s| s.frames)).sum();
     let (message, message_key, message_params) = say("run.resumed", &[("how", how.word().to_string())]);
     night.stop.store(false, Ordering::Relaxed);
+    // what the journal says another box's page did to this run, before this or an earlier restart
+    let remote = read.entries.iter().any(|e| ["remote", "remote_start"].iter().any(|k| e.fields.get(*k) == Some(&Value::Bool(true))));
+    night.remote_hand.store(remote, Ordering::Relaxed);
+    if bound {
+        crate::runend::remote_hand(&night);
+    }
     crate::runcontrol::clear(&night);
     night.hold.store(true, Ordering::Relaxed);
     *night.outcome.lock().unwrap_or_else(|e| e.into_inner()) = None;
@@ -233,9 +240,12 @@ pub(crate) fn refuse(status: StatusCode, key: &str, params: &[(&str, String)]) -
 /// `POST /api/run/:id/resume` (tag `moves`): takes an interrupted plan run up again. While the run waits for something to move the body must say
 /// `{"confirm": true}` (`409 error.run.confirm_the_moves` otherwise, with `will_move`); the executor then goes to the target again through the
 /// server's Go to. It never moves anything else.
-pub async fn route(State(st): State<AppState>, Path(id): Path<String>, body: Option<Json<ResumeBody>>) -> Response {
+pub async fn route(State(st): State<AppState>, Path(id): Path<String>, bound: Option<axum::extract::Extension<crate::access_http::BoundKey>>, body: Option<Json<ResumeBody>>) -> Response {
     let confirm = body.map(|b| b.0.confirm).unwrap_or(false);
     if let Some(r) = crate::runcontrol::unpause(&st, &id, confirm) {
+        if bound.is_some() && r.status().is_success() {
+            crate::runend::remote_hand(&st.opts.night);
+        }
         return r;
     }
     let mut will_move: Vec<String> = st.opts.night.recovery.lock().unwrap_or_else(|e| e.into_inner()).as_ref().filter(|r| r.run_id == id).map(|r| r.will_move.clone()).unwrap_or_default();
@@ -257,7 +267,7 @@ pub async fn route(State(st): State<AppState>, Path(id): Path<String>, body: Opt
     if !will_move.is_empty() && !confirm {
         return (StatusCode::CONFLICT, Json(json!({ "error": crate::msg::keyed("error.run.confirm_the_moves", &[("moves", will_move.join(", "))]), "will_move": will_move }))).into_response();
     }
-    match resume(st, &id, How::Person).await {
+    match take_up(st, &id, How::Person, false, bound.is_some()).await {
         Ok(v) => Json(v).into_response(),
         Err(Refused::PlanLocked(r)) => refuse(StatusCode::CONFLICT, "error.plan.running", &[("run_id", r)]),
         Err(e) => refuse(StatusCode::from_u16(e.status()).unwrap_or(StatusCode::CONFLICT), e.key(), &[]),

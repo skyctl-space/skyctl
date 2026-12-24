@@ -107,3 +107,19 @@ Owner's decisions of the same day: a second telescope is managed from one screen
 | Somebody reads the key off plain HTTP | as for any key (ADR 0064) | the same, from a script; use the Secure address or Tailscale on a network you do not trust |
 
 Not run with two real boxes, in Safari or over Tailscale.
+
+## Addendum (2026-12-24): what the review of the Manage right changed
+
+A review on two simulator servers found that the route list held but that some content and behaviour did not. The choices below are **safe defaults taken before the owner decided**; each can be changed.
+
+| Choice | The default | The other way |
+|---|---|---|
+| A bound key and *switch off at the end* | it cannot set or change `end.power_off` (create and import: off; save: the stored value), and a run that such a key started or resumed, or cut short with Skip or End, leaves the box on (journalled, also after a restart). A run the box's own page started and no other page touched is unchanged. The Start sheet says so | let a Manage key switch the box off, perhaps as a right of its own chosen with the code |
+| A narrow window on a managed box | it stays on that box and asks: stay, or show this box. The phone header names the box | a read-only glance, or going home with a notice |
+| `SKYCTL_FLEET` off | every bound key (watch and manage) is refused with 401, **suspended, not revoked**. This replaces decision 6's "also while the flag is off" | revoke them when a box starts with the flag off |
+| What the status says to a key | no minutes to the meridian, no hour angle under any name, no flip countdown text, and the time zone as an offset only | round them (30 min, 5 degrees) instead of dropping them |
+| Abort from the other page | `POST /api/night/plan/stop` is added to Manage: the page's Abort button was refused, and it only stops | hide Abort on a managed page |
+
+The site is still not a secret from a Manage key (altitudes over a night give it away). A plan deleted with a Manage key is still gone, pictures loaded by `<img>` are still asked of the home box, and only Start and Resume are rate limited: none of these is changed here.
+
+When the box stops taking the page's key, the page says so and greys Start and Stop motion. It finds out from `GET /api/hello` (open to any page) after a refused call, since a refused key gets no answer the page can read.

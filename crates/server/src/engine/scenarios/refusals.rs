@@ -287,6 +287,11 @@ async fn matrix(name: &'static str, want: &St, profile: &str, settle: bool) -> V
     let mut lines = Vec::new();
     for (cmd, method, path, body) in COMMANDS {
         if !holds(&s, want) { round += 1; ensure(&s, want, profile, round).await }
+        // These rows are about the disc in the picture. Under the profiles that find the simulator's disc it is waited for, so that each profile is
+        // asked under the same sky: a restart of the camera or a slow machine leaves a moment with no target, which is no answer about the profile.
+        if settle && want.camera && ["sun_white", "sun_ha", "moon"].contains(&profile) && ["StartFlip", "MountSync", "CaptureProminence"].contains(cmd) {
+            s.until(30.0, "the disc is in view", |st| st.sun.is_some()).await;
+        }
         let target = ["jupiter", "moon", "mars", "saturn"][round % 4];
         let body: Option<Value> = if body.is_empty() { None } else { Some(serde_json::from_str(&body.replace("__TARGET__", target)).unwrap()) };
         let (mut code, _ct, mut v) = send(&app, method, path, body.as_ref(), false).await;
@@ -335,9 +340,8 @@ state_tests! {
 const PROFILE_DEPENDENT_TODAY: &[(&str, &str)] = &[("planet", "StartFlip"), ("planet", "MountSync"), ("other", "StartFlip"), ("other", "MountSync"), ("other", "CaptureProminence")];
 
 /// Commands whose answer under a profile may or may not differ, by how long the rows before them took: these rows want the target in the picture, and
-/// under `moon` and `planet` the Sun this simulator shows is there only while the position model still holds what an earlier row's tracking found (the
-/// Moon's is dropped after 10 s without a measurement, a camera restart drops any). Seen in CI on main and on branches, 2026-12-24.
-const PROFILE_DEPENDENT_BY_TIMING: &[(&str, &str)] = &[("moon", "StartFlip"), ("moon", "MountSync"), ("planet", "CaptureProminence")];
+/// under `planet` the disc this simulator shows is there only while the position model still holds what an earlier row's tracking found.
+const PROFILE_DEPENDENT_BY_TIMING: &[(&str, &str)] = &[("planet", "CaptureProminence")];
 
 /// A refused Sync names the Sun's place in the picture or the meridian, by where the body of the profile stands in the sky at this hour (the Moon past
 /// the meridian, seen in CI on 2026-12-24 at 04:50 and 05:27 UTC): the same refusal for this comparison, which is about the profile and not the clock.
@@ -357,9 +361,6 @@ async fn refusals_do_not_depend_on_the_profile() {
         let got = matrix(name, want, p, true).await;
         assert_eq!(got.len(), base.len());
         for (a, b) in base.iter().zip(&got) {
-            // the Moon is below the horizon half of the day: then its flip is refused, which says where it is and not what the profile is (seen in CI
-            // on 2026-12-24 at about 11:00 UTC)
-            if p == "moon" && b.starts_with("StartFlip: 400") && b.contains("the Moon must be in view") { continue }
             if by_the_hour(a) != by_the_hour(b) { differ.push((p.to_string(), a.split(':').next().unwrap().to_string())); eprintln!("under {p}: `{a}` is `{b}`") }
         }
     }

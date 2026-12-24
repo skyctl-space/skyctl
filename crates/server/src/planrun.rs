@@ -1142,7 +1142,11 @@ pub async fn execute(st: AppState, plan: PlanDoc, run_id: Option<String>, target
         }
         crate::night::end_area(&st.engine, &night, &req, why).await;
         if plan.form.end.power_off && matches!(why, crate::night::End::Normal) && x.opts.end_now != Some(false) && !night.stop.load(Ordering::Relaxed) {
-            crate::runend::power_off(&st, &night, &plan.form.end.then).await;
+            if night.remote_hand.load(Ordering::Relaxed) {
+                crate::nightrun::note(&night, "power_off_skipped", json!({"why": "remote_page"}));
+            } else {
+                crate::runend::power_off(&st, &night, &plan.form.end.then).await;
+            }
         }
         if let crate::night::End::MountFault(w) = why {
             // a person must look: the message names the fault and says what was not done
@@ -1268,7 +1272,7 @@ fn refuse(status: StatusCode, key: &str, params: &[(&str, String)]) -> Response 
 /// `POST /api/run`: starts the plan's run (tag `moves`: it Goes to, rotates, focuses and parks; the caller asks first). Answers at once with
 /// `{run_id, plan_id, targets, frames}`; the progress is `status.plan_run` and `status.filter_plan`. `409` while a run, a night plan or a
 /// recording is on, and for a plan that is already being run.
-pub async fn start(State(st): State<AppState>, Json(body): Json<StartBody>) -> Response {
+pub async fn start(State(st): State<AppState>, bound: Option<axum::extract::Extension<crate::access_http::BoundKey>>, Json(body): Json<StartBody>) -> Response {
     let night = st.opts.night.clone();
     let preauth = match body.preauth.as_deref() {
         None | Some("wait_for_me") => "wait_for_me",
@@ -1345,6 +1349,9 @@ pub async fn start(State(st): State<AppState>, Json(body): Json<StartBody>) -> R
     if body.cool == Some(false) {
         started.insert("cool".into(), json!(false));
     }
+    if bound.is_some() {
+        started.insert("remote_start".into(), json!(true));
+    }
     let run_id = crate::nightrun::begin_run(&night, &doc, started);
     let lock_id = run_id.clone().unwrap_or_else(|| format!("pending:{}", plan.id));
     if let Err(e) = st.opts.plans.set_running(&plan.id, &lock_id) {
@@ -1357,6 +1364,7 @@ pub async fn start(State(st): State<AppState>, Json(body): Json<StartBody>) -> R
     }
     let (message, message_key, message_params) = say("night.plan_starting", &[]);
     night.stop.store(false, Ordering::Relaxed);
+    night.remote_hand.store(bound.is_some(), Ordering::Relaxed);
     crate::runcontrol::clear(&night);
     night.hold.store(true, Ordering::Relaxed);
     *night.outcome.lock().unwrap_or_else(|e| e.into_inner()) = None;

@@ -382,3 +382,80 @@ test('both nights on one axis, side by side, every scope under Monitor, and a ta
   for (const api of [dome, attic]) for (const tk of (await (await api.get('/api/auth/tokens')).json()) as { id: string }[]) await api.delete(`/api/auth/tokens/${tk.id}`)
   await home.dispose(); await dome.dispose(); await attic.dispose()
 })
+
+// The page never changes boxes by itself, and never looks as if a button reached a box that refuses its key (review of 2026-12-24, M1, M2, M5).
+test('a narrow window keeps the managed box and asks, a plan that switches off says it stays on, and an ended key is said', async ({ page }) => {
+  test.setTimeout(120_000)
+  const dome = await ownerOfB()
+  await dome.post('/api/run/active/end', { data: { confirm: true } })
+  await expect.poll(async () => (await (await dome.get('/api/status')).json()).filter_plan?.phase ?? 'none', { timeout: 30_000 }).not.toBe('running')
+  expect((await dome.post('/api/camera/open', { data: { driver: 'simulator', id: 'sim0' } })).ok()).toBeTruthy()
+  const utcHours = (Date.now() / 3_600_000) % 24
+  expect((await dome.put('/api/site', { data: { latitude: 45, longitude: ((((-utcHours * 15 + 180) % 360) + 360) % 360) - 180 } })).ok()).toBeTruthy()
+  const rev = (await (await dome.get('/api/sky/user-objects')).json()).rev
+  const object = (await (await dome.post('/api/sky/user-objects', { data: { name: 'Off field', ra_deg: 50, dec_deg: 80, epoch: 'j2000', kind: 'galaxy' }, headers: { 'If-Match': `"${rev}"` } })).json()).object.id as string
+  const plan = await dome.post('/api/plans', { data: { name: 'Off night', form: { targets: [{ object: { id: object }, blocks: [{ enabled: true, filter: null, exposure_s: 1, count: 5, gain: null }] }], end: { then: 'park', power_off: true } } } })
+  expect(plan.status()).toBe(201)
+  expect((await dome.put('/api/plans/active', { data: { id: (await plan.json()).id } })).ok()).toBeTruthy()
+
+  const hello = (await (await dome.get('/api/hello')).json()) as { box_id: string; scope: { id: string } }
+  const code = (await (await dome.post('/api/auth/pairing', { data: { label: 'home', page_rights: 'manage' } })).json()).code as string
+  const stranger = await request.newContext({ baseURL: B, extraHTTPHeaders: { origin: A } })
+  const paired = await (await stranger.post('/api/auth/pair', { data: { code, label: 'home', token: true } })).json()
+  expect(paired.rights).toBe('manage')
+  await stranger.dispose()
+  const peer = { box_id: hello.box_id, name: 'dome-nuc', origin: B, token: paired.token as string, rights: 'manage', scope_id: hello.scope.id }
+  await page.goto(`${A}/#fleet`)
+  await page.evaluate((p) => localStorage.setItem('skyctl.fleet', JSON.stringify([p])), peer)
+  await page.request.post(`${A}/api/fleet/peers`, { headers: { origin: A }, data: { origin: B, box_id: hello.box_id, name: 'dome-nuc', scope_id: hello.scope.id } })
+  await page.goto(`${A}/?scope=${encodeURIComponent(hello.box_id)}#/sequence`)
+
+  // the plan switches B off at its end, and the sheet says that a start from here does not
+  await page.getByTestId('plan-start').click()
+  await expect(page.getByTestId('plan-start-ask-list')).toContainText('stays on at the end')
+  await page.getByTestId('plan-start-cancel').click()
+
+  // narrow: nothing changes by itself
+  const toHome: string[] = []
+  page.on('request', (r) => { if (r.url().startsWith(A) && r.method() === 'POST' && /\/api\/(mount|capture|run|night)\b/.test(r.url())) toHome.push(r.url()) })
+  await page.setViewportSize({ width: 390, height: 844 })
+  const ask = page.getByTestId('fleet-narrow')
+  await expect(ask).toContainText('dome-nuc')
+  await expect(ask.getByTestId('fleet-narrow-home')).toContainText('garden-pi')
+  expect(page.url()).toContain('scope=')
+  await wideShot(page, 'manage-narrow-ask')
+  await ask.getByTestId('fleet-narrow-stay').click()
+  await expect(page.getByTestId('fleet-managed')).toContainText('dome-nuc')
+  await expect(page.locator('[data-panel="ds.live_view"]')).toHaveCount(0)
+  const stopped = page.waitForResponse((r) => r.url() === `${B}/api/mount/stop` && r.request().method() === 'POST')
+  await page.getByTestId('ds-stop-motion').click()
+  await stopped
+  await wideShot(page, 'manage-narrow-stay')
+  // Abort of the night reaches B too
+  const aborted = page.waitForResponse((r) => r.url() === `${B}/api/night/plan/stop` && r.request().method() === 'POST')
+  await page.evaluate(() => fetch('/api/night/plan/stop', { method: 'POST' }))
+  await aborted
+  expect(toHome).toEqual([])
+
+  // revoked on B: said, and nothing is offered as if it would go
+  await page.setViewportSize({ width: 1180, height: 820 })
+  await expect(page.getByTestId('plan-start')).toBeVisible()
+  for (const tk of (await (await dome.get('/api/auth/tokens')).json()) as { id: string }[]) await dome.delete(`/api/auth/tokens/${tk.id}`)
+  await expect(page.getByTestId('runbar-key-why')).toContainText('no longer accepts', { timeout: 30_000 })
+  await expect(page.getByTestId('ds-stop-motion')).toBeDisabled()
+  await expect(page.getByTestId('plan-start')).toBeDisabled()
+  await wideShot(page, 'manage-key-ended')
+
+  // the person goes home by choice; an address that names a box this browser has no key for says where it landed
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByTestId('fleet-narrow-stay').click()
+  await expect(page.getByTestId('run-key-why')).toContainText('no longer accepts')
+  await expect(page.getByTestId('ds-stop-motion')).toBeDisabled()
+  await page.getByTestId('fleet-managed').click()
+  await page.getByTestId('fleet-narrow-home').click()
+  await expect.poll(() => page.url()).not.toContain('scope=')
+  await page.evaluate(() => localStorage.removeItem('skyctl.fleet'))
+  await page.goto(`${A}/?scope=${encodeURIComponent(hello.box_id)}#/monitor`)
+  await expect(page.getByTestId('fleet-dropped')).toContainText('garden-pi')
+  await dome.dispose()
+})

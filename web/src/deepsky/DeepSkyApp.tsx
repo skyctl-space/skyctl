@@ -32,11 +32,12 @@ import { registerDeepSkyPanels } from './panels'
 import { registerFleet } from '../fleet/register'
 import { RigSwitcher } from '../fleet/Switcher'
 import { setScopeName } from '../fleet/scopeName'
-import { HOME_ONLY_PANELS, managed, scopeHref } from '../fleet/managed'
+import { HOME_ONLY_PANELS, keyProblemText, managed, scopeHref, useKeyProblem } from '../fleet/managed'
+import { DroppedNotice, NarrowChoice } from '../fleet/Narrow'
 import { OwnPage, ScopeMonitor } from '../fleet/ScopeMonitor'
 import { manageable } from '../fleet/nights'
 import { NightPair } from '../fleet/NightPair'
-import { useFleet } from '../fleet/store'
+import { scopesOf, useFleet } from '../fleet/store'
 import { startPlans } from './plan/api'
 import { useSingleExposures } from './singleExposures'
 import { activeRun } from './plan/run'
@@ -98,7 +99,8 @@ export function DeepSkyApp() {
   useEffect(() => { if (fleet) registerFleet() }, [fleet])
   setScopeName(fleet ? status?.rig?.setup || status?.box?.name || managed?.name || null : null)
   // several scopes this page can run: Monitor can show them side by side
-  const canSide = manageable(useFleet(fleet)).length > 1
+  const boxes = useFleet(fleet)
+  const canSide = manageable(boxes).length > 1
   const [side, setSide] = useState(false)
   // two nights side by side need a laptop's width (mockup 13)
   const [sideNights, setSideNights] = useState(false)
@@ -106,8 +108,10 @@ export function DeepSkyApp() {
   // what would open this box's settings (a panel's "Open Site and clock") says where the other box's are
   const hash = useHash()
   useEffect(() => { if (managed && hash.startsWith('#settings')) goTo('#/equipment') }, [hash])
-  // a phone shows status and rescue only: its Scopes tab covers the other boxes, and it stays this box's page
-  useEffect(() => { if (managed && screen.size === 'phone') window.location.replace(scopeHref(null)) }, [screen.size])
+  // A narrow window never changes the box by itself: it says which box the page is on and asks (ADR 0093). Widened and narrowed again, it asks again.
+  const [stays, setStays] = useState(false)
+  useEffect(() => { if (screen.size !== 'phone') setStays(false) }, [screen.size])
+  const keyWhy = keyProblemText(useKeyProblem())
   useFollowBoxMode(status, wizardOpen)
   if (!ready) return null
 
@@ -130,7 +134,11 @@ export function DeepSkyApp() {
         : managed && (ws === 'equipment' || ws === 'logs') ? <OwnPage what={ws} /> : undefined}
       without={managed ? HOME_ONLY_PANELS : undefined}
       off={managed ? { equipment: t('fleet.on_box', { name: managed.name }), logs: t('fleet.on_box', { name: managed.name }) } : undefined}
-      extra={screen.size === 'phone' ? null : <>
+      extra={screen.size === 'phone' ? (
+        // a phone's header names the box when there is more than one to mistake it for
+        managed ? <button type="button" className="tb-chip fleet-managed" data-testid="fleet-managed" onClick={() => setStays(false)}>{t('fleet.on_box', { name: managed.name })}</button>
+          : fleet && scopesOf(boxes).length > 1 && status?.box?.name ? <b className="tb-chip fleet-here" data-testid="fleet-here">{t('fleet.on_box', { name: status.box.name })}</b> : null
+      ) : <>
         {managed && <a className="tb-chip fleet-managed" data-testid="fleet-managed" href={scopeHref(null)} title={t('fleet.back_to_this_box')}>{t('fleet.managed_chip', { name: managed.name })}</a>}
         {canSide && ws === 'monitor' && <button type="button" className="tb-chip" data-testid="fleet-side" aria-pressed={side} onClick={() => setSide(!side)}>{t('fleet.side_by_side')}</button>}
         {canSide && wide && ws === 'sequence' && <button type="button" className="tb-chip" data-testid="fleet-side-nights" aria-pressed={sideNights} onClick={() => setSideNights(!sideNights)}>{t('fleet.side_by_side')}</button>}
@@ -142,9 +150,11 @@ export function DeepSkyApp() {
       onSettings={(id) => (managed ? goTo('#/equipment') : openSettings(id))}
       attention={status?.plan_run?.hfr_rise && !grewOf(status)?.silenced ? ['monitor'] : []}
       kit={<Kit ctx={ctx} panel={at.at === 'kit' ? at.panel : null} />}
-      statusBar={managed ? <div className="sbar" role="status"><span className="sbar-btn"><span className="sbar-idle">{t('fleet.served_by', { name: managed.name })}</span></span></div> : <StatusBar status={status} connected={connected} storage={storage?.current ?? null} saved={saved} onRecordTab={false} deepsky night={night}
+      statusBar={managed ? <div className="sbar" role="status"><span className="sbar-btn"><span className="sbar-idle" data-testid="fleet-served">{keyWhy ?? t('fleet.served_by', { name: managed.name })}</span></span></div> : <StatusBar status={status} connected={connected} storage={storage?.current ?? null} saved={saved} onRecordTab={false} deepsky night={night}
         onAction={(a) => { if (a.go === 'files') openFiles(); else if (a.go === 'calibration') setCalOpen(true); else if (a.go === 'security' || a.go === 'storage') openSettings(a.go); else if (a.go === 'secure') openSettings('secure-address'); else if (a.go === 'monitor') goTo('#/monitor'); else openSettings('box') }} />}
       overlays={<>
+        {managed && screen.size === 'phone' && !stays && <NarrowChoice name={managed.name} onStay={() => setStays(true)} />}
+        {!managed && <DroppedNotice />}
         <AccessLayer status={managed ? null : status} />
         {!managed && <>
           <CalSignal status={status} />

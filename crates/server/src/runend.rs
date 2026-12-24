@@ -195,6 +195,12 @@ pub async fn flats(st: &AppState, night: &Night, form: &Form, sky: bool, now: &(
     }
 }
 
+/// A key of another box's page had a hand in the run that goes on (ADR 0093): the box stays on at its End, also after a restart (the journal).
+pub fn remote_hand(night: &Night) {
+    night.remote_hand.store(true, std::sync::atomic::Ordering::Relaxed);
+    crate::nightrun::note(night, "remote_hand", json!({"remote": true}));
+}
+
 /// Switches the box off once the mount is parked or home (the engine's own countdown, which a person can cancel; never with the cooler on).
 pub async fn power_off(st: &AppState, night: &Night, then: &str) {
     let done = || {

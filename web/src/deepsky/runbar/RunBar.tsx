@@ -2,7 +2,7 @@ import { clock } from '../../sky/skyCard'
 import { useBehindNow, useHorizonEnd } from '../limits/LimitLine'
 import { useEffect, useState } from 'react'
 import { named, scopeName } from '../../fleet/scopeName'
-import { managed } from '../../fleet/managed'
+import { keyProblemText, managed, useKeyProblem } from '../../fleet/managed'
 import { api, type PlanRunStatus } from '../../api'
 import { StopAsk, stopAsks, useAskTimeout } from '../../components/StatusStrip'
 import { useExposureProgress } from '../../components/LongExposure'
@@ -109,6 +109,8 @@ export function RunBar({ c }: { c: PanelCtx }) {
   const more = !c.phone && hasDetails(status ?? null)
   useEffect(() => { if (!more) setDetails(false) }, [more])
 
+  // the managed box no longer takes this page's key: no button here reaches it, and each says so (a Stop must never look as if it went)
+  const keyWhy = keyProblemText(useKeyProblem())
   const stop = () => { setAsking(null); setMenu(false); setDetails(false); void act.run(() => (fp || planRun ? stopPlanRun() : api('POST', '/capture/stop'))) }
   const pause = () => { setAsking(null); void act.run(() => api('POST', paused ? '/capture/resume' : '/capture/pause')) }
 
@@ -117,7 +119,13 @@ export function RunBar({ c }: { c: PanelCtx }) {
       <span className={`runbar-badge ${state}`} data-testid="runbar-badge">{t(c.phone && (state === 'ready' || state === 'cannot') ? 'runbar.state_idle' : `runbar.state_${state}`)}</span>
       {managed && <span className="runbar-scope" data-testid="runbar-scope">{scopeName() && scopeName() !== managed.name ? t('fleet.runbar_on', { scope: scopeName()!, box: managed.name }) : t('fleet.on_box', { name: managed.name })}</span>}
       {!managed && planRun && status?.remote_run && <span className="runbar-scope" data-testid="runbar-remote">{t('fleet.started_from', { page: status.remote_run.origin.replace(/^https?:\/\//, '') })}</span>}
-      {asking === 'abort' && status ? <StopAsk status={status} onKeep={() => setAsking(null)} onConfirm={stop} /> : asking === 'pause' ? (
+      {keyWhy ? (
+        <>
+          <p className="runbar-text" id="runbar-key-why" data-why="" role="alert" data-testid="runbar-key-why">{keyWhy}</p>
+          {!c.phone && <button type="button" className="primary rescue" data-testid="plan-start" disabled aria-describedby="runbar-key-why">{t('fleet.start_named', { name: scopeName() ?? managed!.name })}</button>}
+          <button type="button" className="rescue" data-testid="ds-stop-motion" disabled aria-describedby="runbar-key-why">{t('deepsky.stop_motion')}</button>
+        </>
+      ) : asking === 'abort' && status ? <StopAsk status={status} onKeep={() => setAsking(null)} onConfirm={stop} /> : asking === 'pause' ? (
         <div className="btnrow" role="alertdialog" aria-label={t('deepsky.pause_ask')}>
           <button type="button" autoFocus onClick={() => setAsking(null)}>{t('statusstrip.keep_recording')}</button>
           <button type="button" className="danger" onClick={pause}>{t('deepsky.pause_run')}</button>

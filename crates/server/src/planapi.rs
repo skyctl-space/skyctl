@@ -337,6 +337,9 @@ struct CreateIn {
 }
 
 /// A form of a copy of a plan: every target and block gets a new id.
+/// Present when the caller is a key of another box's page.
+type Bound = Option<axum::extract::Extension<crate::access_http::BoundKey>>;
+
 fn fresh_ids(form: &mut Form) {
     for t in &mut form.targets {
         t.id.clear();
@@ -344,7 +347,7 @@ fn fresh_ids(form: &mut Form) {
     }
 }
 
-pub async fn plan_post(State(st): State<AppState>, body: Bytes) -> Response {
+pub async fn plan_post(State(st): State<AppState>, bound: Bound, body: Bytes) -> Response {
     let mut v = match json_body(&body) {
         Ok(v) => v,
         Err(r) => return r,
@@ -410,6 +413,10 @@ pub async fn plan_post(State(st): State<AppState>, body: Bytes) -> Response {
             return r;
         }
     }
+    // another box's page never says that this box switches off (ADR 0093)
+    if bound.is_some() {
+        form.end.power_off = false;
+    }
     let Some(name) = name else { return plan_error(PlanError { key: "error.plan.bad_name", params: vec![], too_big: false }) };
     let id = inp.id.clone();
     match blocking(&st.opts.plans, move |s| s.create(id.as_deref(), &name, night, form, extra)).await {
@@ -434,7 +441,7 @@ struct PutIn {
     extra: Map<String, Value>,
 }
 
-pub async fn plan_put(State(st): State<AppState>, Path(id): Path<String>, h: HeaderMap, body: Bytes) -> Response {
+pub async fn plan_put(State(st): State<AppState>, Path(id): Path<String>, h: HeaderMap, bound: Bound, body: Bytes) -> Response {
     let (v, m) = match (json_body(&body), if_match(&h)) {
         (Ok(v), Ok(m)) => (v, m),
         (Err(r), _) | (_, Err(r)) => return r,
@@ -450,6 +457,9 @@ pub async fn plan_put(State(st): State<AppState>, Path(id): Path<String>, h: Hea
     };
     if let Err(r) = fill_objects(&st, Some(&cur.form), &mut inp.form).await {
         return r;
+    }
+    if bound.is_some() {
+        inp.form.end.power_off = cur.form.end.power_off;
     }
     let u2 = id.clone();
     let r = blocking(&st.opts.plans, move |s| (s.replace(&id, &inp.name, inp.night, inp.form, inp.extra, m), s.get(&u2))).await;
@@ -572,7 +582,7 @@ pub async fn targets_post(State(st): State<AppState>, Path(id): Path<String>, h:
 
 /// `POST /api/plans/import`: a plan's JSON (an export of this one) as a NEW plan, with a dry run. Every object is looked up again here (an id the
 /// catalogue does not know is left out and listed, never guessed), every text is cleaned, the overrides are dropped, the ids of the plan are new.
-pub async fn plan_import(State(st): State<AppState>, Query(q): Query<HashMap<String, String>>, body: Bytes) -> Response {
+pub async fn plan_import(State(st): State<AppState>, Query(q): Query<HashMap<String, String>>, bound: Bound, body: Bytes) -> Response {
     if body.len() > plandoc::MAX_FILE_BYTES {
         return keyed(StatusCode::PAYLOAD_TOO_LARGE, "error.sky.body_too_big", &[]);
     }
@@ -589,6 +599,9 @@ pub async fn plan_import(State(st): State<AppState>, Query(q): Query<HashMap<Str
         Err(_) => return keyed(StatusCode::BAD_REQUEST, "error.plan.import_bad", &[]),
     };
     let mut form = doc.form.clone();
+    if bound.is_some() {
+        form.end.power_off = false;
+    }
     let mut skipped = Vec::new();
     let mut kept = Vec::new();
     let mut known: HashMap<String, Object> = HashMap::new();
