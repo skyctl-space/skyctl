@@ -1889,6 +1889,8 @@
   "messages.value_mbit_s": "{value} Mbit/s",
   "messages.vendor_what_found_its_sdk": "Se encontró {vendor} {what}: su SDK no está instalado",
   "messages.vendor_what_found_its_sdk_2": "Se encontró {vendor} {what}: su SDK no se pudo cargar",
+  "messages.vendor_what_found_no_driver": "Se encontró {vendor} {what}: Windows no tiene controlador para este dispositivo",
+  "messages.vendor_what_found_not_supported": "Se encontró {vendor} {what}: aún no es compatible en Windows",
   "modal.a_href_button_not_disabled": "a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary",
   "modal.app": ".app > *",
   "modal.close_title": "Cerrar {title}",

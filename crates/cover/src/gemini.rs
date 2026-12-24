@@ -184,6 +184,8 @@ impl FlatCoverDriver for GeminiCoverDriver {
     }
 
     fn open(&self, id: &str) -> Result<Box<dyn FlatCover>> {
+        // Windows: a replugged USB adapter may have another COM number (no change elsewhere)
+        let id = &*skyctl_core::serial::resolve(id);
         let port = skyctl_core::serial::open_simple(id, BAUD, TIMEOUT).map_err(|e| Error::Cover(format!("opening {id}: {e}")))?;
         // a CH340 board restarts when the port opens: give it a moment before the first question
         std::thread::sleep(Duration::from_millis(1500));

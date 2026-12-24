@@ -303,7 +303,7 @@ export interface Status {
   /** The camera opened but gave no picture several times in a row, so the app stopped reconnecting it; absent until then, cleared by opening the camera again by hand. */
   camera_gave_up?: { last_error: string; tries: number; at: number } | null
   /** A camera on the USB bus that cannot be used because the maker's library is missing or would not load, with what to do. */
-  camera_sdk?: { driver: string; vendor: string; product: string; kind: 'missing' | 'cannot_load'; text: string; detail: string }[]
+  camera_sdk?: { driver: string; vendor: string; product: string; kind: 'missing' | 'cannot_load' | 'no_driver' | 'not_supported'; text: string; detail: string }[]
   /** The ToupTek SDK (libtoupcam) for the About block's acknowledgement: its version (the loaded library's, else the packaged one) and whether it is the bundled copy (ADR 0043, addendum). */
   toupcam_sdk?: { version: string | null; loaded: boolean; bundled: boolean }
   /** The QHY SDK (libqhyccd) for the About block's acknowledgement, the same way (ADR 0055). */

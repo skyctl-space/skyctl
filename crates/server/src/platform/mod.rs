@@ -3,6 +3,7 @@
 //! shared modules, which have the tests.
 
 pub mod boot;
+pub mod devices;
 pub mod memory;
 pub mod power;
 pub mod priority;

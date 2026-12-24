@@ -149,6 +149,14 @@ pub struct GeminiDriver;
 /// A CH340 has no serial number, so two of them (a focuser and a flip-flat, say) claim the same `/dev/serial/by-id` name and udev gives it to only one
 /// (seen 2026-12-10). When there are more CH340 ports than such names, each port is offered by its place on the bus (`/dev/serial/by-path`) instead.
 pub fn ch340_ports() -> Vec<(String, String)> {
+    #[cfg(windows)]
+    return skyctl_core::serial::usb_serial_ports(std::path::Path::new("/dev/serial/by-id"), std::path::Path::new("/sys/class/tty"), &[], &[(0x1a86, None)]);
+    #[cfg(not(windows))]
+    ch340_ports_sysfs()
+}
+
+#[cfg(not(windows))]
+fn ch340_ports_sysfs() -> Vec<(String, String)> {
     let links = |dir: &str| -> Vec<(String, String)> {
         let Ok(d) = std::fs::read_dir(dir) else { return vec![] };
         d.flatten()
@@ -171,6 +179,7 @@ pub fn ch340_ports() -> Vec<(String, String)> {
 }
 
 /// From the `(name, tty)` links of `/dev/serial/by-id` and the CH340 ones of `/dev/serial/by-path`, the `(path, label)` of each CH340 port once.
+#[cfg_attr(windows, allow(dead_code))]
 fn choose_ports(by_id: Vec<(String, String)>, by_path: Vec<(String, String)>) -> Vec<(String, String)> {
     let ids: Vec<(String, String)> = by_id.into_iter().filter(|(n, _)| { let l = n.to_lowercase(); l.contains("1a86") || l.contains("ch34") }).collect();
     // `usbv2-` duplicates the `usb-` links on newer udev: one link a port
@@ -205,6 +214,8 @@ impl FocuserDriver for GeminiDriver {
     }
 
     fn open(&self, id: &str) -> Result<Box<dyn Focuser>> {
+        // Windows: a replugged USB adapter may have another COM number (no change elsewhere)
+        let id = &*skyctl_core::serial::resolve(id);
         let mut last = String::new();
         for baud in BAUDS {
             let port = skyctl_core::serial::open_simple(id, baud, TIMEOUT).map_err(|e| Error::Focuser(format!("opening {id}: {e}")))?;

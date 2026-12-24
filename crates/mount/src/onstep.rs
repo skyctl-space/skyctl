@@ -76,6 +76,8 @@ pub struct OnStep<P: Port> {
 
 impl OnStep<Box<dyn serialport::SerialPort>> {
     pub fn open(device: &str) -> Result<Self> {
+        // Windows: a replugged USB adapter may have another COM number (no change elsewhere)
+        let device = &*skyctl_core::serial::resolve(device);
         let mut last = String::new();
         for baud in BAUDS {
             let port = skyctl_core::serial::open(serialport::new(device, baud)

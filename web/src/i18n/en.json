@@ -3184,6 +3184,8 @@
   "messages.value_mbit_s": "{value} Mbit/s",
   "messages.vendor_what_found_its_sdk": "{vendor} {what} found: its SDK is not installed",
   "messages.vendor_what_found_its_sdk_2": "{vendor} {what} found: its SDK would not load",
+  "messages.vendor_what_found_no_driver": "{vendor} {what} found: Windows has no driver for it",
+  "messages.vendor_what_found_not_supported": "{vendor} {what} found: not supported on Windows yet",
   "messages.wifi_keep": "Keep the Wi-Fi settings? Going back in {minutes}:{seconds}",
   "messages.wifi_keep_detail": "A Wi-Fi change is waiting. Open the Wi-Fi settings and press Keep, or Go back now. If nobody does, the box goes back by itself.",
   "messages.wifi_open": "Wi-Fi",

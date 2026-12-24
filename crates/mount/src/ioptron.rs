@@ -102,6 +102,8 @@ pub struct Ioptron<P: Port> {
 
 impl Ioptron<Box<dyn serialport::SerialPort>> {
     pub fn open(device: &str) -> Result<Self> {
+        // Windows: a replugged USB adapter may have another COM number (no change elsewhere)
+        let device = &*skyctl_core::serial::resolve(device);
         let port = skyctl_core::serial::open(serialport::new(device, 115_200)
             .data_bits(serialport::DataBits::Eight)
             .flow_control(serialport::FlowControl::None)

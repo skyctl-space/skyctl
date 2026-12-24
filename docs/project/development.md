@@ -259,7 +259,7 @@ scripts/build-windows.sh check   # the workspace, tests included, still type-che
 scripts/build-windows.sh         # skyctl-server.exe and skyctl-stack.exe
 ```
 
-The workflow `windows.yml` does the same on pull requests (not part of `CI passed`) and, nightly, at tags and on the label `windows`, starts the server on a Windows runner (`scripts/windows-start-check.sh`) and runs the tests of the crates meant to work there. A new Unix-only call in shared code needs a `cfg(windows)` branch that says the feature is not available.
+The workflow `windows.yml` does the same on pull requests (not part of `CI passed`) and, nightly, at tags and on the label `windows`, runs the planetary workflow on a Windows runner (`scripts/windows-start-check.sh`: record, stack from memory and from disk) and the tests of the crates and of the server's Windows components. A new Unix-only call in shared code needs a `cfg(windows)` branch: a component in `crates/server/src/platform/` (or an `*_windows.rs` file) that behaves as the Linux one, or a clear "not available". The maker's Windows libraries are looked for as `ASICamera2.dll`, `EFW_filter.dll`, `EAF_focuser.dll`, `CAA_SRC.dll` and `PlayerOnePW.dll` (x64, from the makers' Windows SDKs) in `lib\` beside `skyctl-server.exe`; EFW 1.8.6 and CAA 1.6.1 need the Visual C++ 2008 Redistributable.
 
 ## Releasing
 
