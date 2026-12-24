@@ -33,6 +33,7 @@ code=$(curl -s -o snapshot.jpg -w '%{http_code}' "http://127.0.0.1:$PORT/snapsho
 echo "== a recording is refused, with its reason, and the server stays up"
 call POST /capture/sequence '{"name":"win","frames":5}'
 sleep 3
+wait_status '"not available on Windows" in (s.get("error") or "")'
 curl -s "$A/status" | python -c 'import sys,json; s=json.load(sys.stdin); print("  capture=%s error=%s" % (s["capture"]["state"], s["error"]))'
 curl -sf "$A/hello" >/dev/null || fail "the server died"
 echo "== Windows start check passed"

@@ -1028,6 +1028,18 @@ mod tests {
         assert_eq!(c.capture(Duration::from_secs(1)).unwrap().bayer, Some(skyctl_core::BayerPattern::Rggb));
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn on_windows_the_override_leads_and_the_dll_is_looked_for_beside_the_app() {
+        let d = std::env::temp_dir().join(format!("skyctl-dll-asi-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("ASICamera2.dll"), b"x").unwrap();
+        let c = candidates_in(Some("over.dll".into()), &[d.clone()]);
+        assert_eq!(c, vec!["over.dll".to_string(), d.join("ASICamera2.dll").to_string_lossy().into_owned(), "ASICamera2.dll".to_string()]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(not(windows))] // pins the Unix library names, the Unix loader's words and the Linux install hint
     #[test]
     fn linux_never_tries_the_dylib() {
         let n = candidate_names(Some("/x/override.so".into()));
@@ -1036,6 +1048,7 @@ mod tests {
         assert!(n.iter().any(|n| n == "libASICamera2.so") && n.iter().any(|n| n == "libASICamera2.so.1"));
     }
 
+    #[cfg(not(windows))] // pins the Unix library names, the Unix loader's words and the Linux install hint
     #[test]
     fn the_search_order_is_override_then_bundled_then_system() {
         let d = std::env::temp_dir().join(format!("rf-asi-bundled-{}", std::process::id()));
@@ -1070,6 +1083,7 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
+    #[cfg(not(windows))] // pins the Unix library names, the Unix loader's words and the Linux install hint
     #[test]
     fn not_found_at_all_is_the_install_hint() {
         let e = RealSdk::load_from(&["/nonexistent/a.so".into(), "/nonexistent/b.so".into()]).err().unwrap();
@@ -1081,6 +1095,7 @@ mod tests {
         assert!(is_not_found("libASICamera2.so", "libASICamera2.so: cannot open shared object file: No such file or directory"));
     }
 
+    #[cfg(not(windows))] // pins the Unix library names, the Unix loader's words and the Linux install hint
     #[test]
     fn missing_library_is_friendly() {
         std::env::set_var("SKYCTL_ASI_LIB", "/nonexistent/libASICamera2.so");

@@ -637,6 +637,7 @@ mod tests {
         assert_eq!(guard(|| Ok(3)).unwrap(), 3);
     }
 
+    #[cfg(not(windows))] // pins the Unix library names, the Unix loader's words and the Linux install hint
     #[test]
     fn a_missing_library_lists_every_path_tried_with_the_install_hint() {
         let names = vec!["/nonexistent/libCAA.so".to_string(), "libCAA-not-here.so".to_string()];

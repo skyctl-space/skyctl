@@ -344,7 +344,7 @@ pub fn measure_one(file: &Path) -> Result<Measure, String> {
         eprintln!("measure: the header of {} was left as it was: {e}", file.display());
     }
     if let Some(out) = file.ancestors().find(|a| a.file_name().map_or(false, |n| n == "stacks")) {
-        let rel = file.strip_prefix(out).map(|r| r.to_string_lossy().to_string()).unwrap_or_default();
+        let rel = if file.starts_with(out) { crate::session::rel_name(file, out) } else { String::new() };
         let mut list = crate::session::read_manifest(out);
         if let Some(e) = list.iter_mut().find(|e| e.output == rel) {
             e.measure = Some(m);
