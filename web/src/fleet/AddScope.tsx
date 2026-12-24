@@ -19,6 +19,7 @@ export function AddScope({ at, onClose }: { at?: string; onClose: () => void }) 
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState<string | null>(null)
+  const [got, setGot] = useState<'watch' | 'manage'>('watch')
   const say = (e: unknown) => setError(e instanceof FleetError ? problemText(e.problem) : (e as Error).message)
 
   useEffect(() => {
@@ -62,6 +63,7 @@ export function AddScope({ at, onClose }: { at?: string; onClose: () => void }) 
       const box = { box_id: key.box_id, name: who.name, scope_id: who.scope?.id ?? '' }
       await addHomePeer(origin, box).catch(() => {})
       addPeer({ ...box, origin, token: key.token, rights: key.rights ?? 'watch' })
+      setGot(key.rights ?? 'watch')
       setDone(who.name)
       window.sessionStorage.removeItem(PENDING)
     } catch (e) { say(e) }
@@ -72,13 +74,13 @@ export function AddScope({ at, onClose }: { at?: string; onClose: () => void }) 
     <div className="fleet-veil">
       <div className="fleet-sheet" role="dialog" aria-modal="true" aria-label={t('fleet.add')} data-testid="fleet-add" onKeyDown={(e) => { if (e.key === 'Escape') void close() }}>
         <h2>{t('fleet.add')}</h2>
-        {done ? <p role="status">{t('fleet.added', { name: done })}</p> : origin ? (
+        {done ? <p role="status">{t('fleet.added', { name: done })} {t(got === 'manage' ? 'fleet.access_manage' : 'fleet.access_watch')}</p> : origin ? (
           <form onSubmit={(e) => { e.preventDefault(); void pairIt() }}>
             <p>{who ? t('fleet.found', { name: who.name, address: origin }) : origin}</p>
             {open && <p className="fleet-problem" role="note" data-testid="fleet-need-password">{t('fleet.need_password', { name: who.name })}</p>}
             <p className="hint-text">{t('fleet.code_where')} <a href={`${origin}/#settings/security`} target="_blank" rel="noopener noreferrer">{t('fleet.open_security', { name: who?.name ?? origin })}</a></p>
             <label>{t('fleet.code')}<input autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} /></label>
-            <p className="hint-text" data-testid="fleet-access">{t('fleet.access_watch')}</p>
+            <p className="hint-text" data-testid="fleet-access">{t('fleet.access_chosen')}</p>
             <button type="submit" className="primary" disabled={busy || !who || open || code.length !== 6}>{t('fleet.pair')}</button>
           </form>
         ) : (

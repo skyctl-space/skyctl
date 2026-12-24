@@ -1,3 +1,4 @@
+import { managed } from '../../fleet/managed'
 import { useEffect, useRef, useState } from 'react'
 import { ErrorLine } from '../../components/ui'
 import { t } from '../../i18n'
@@ -82,7 +83,7 @@ function Plans({ close }: { close: () => void }) {
         <button type="button" role="menuitem" data-testid="plan-copy" disabled={!doc || busy} onClick={() => doc && void run(() => createPlan(t('plan.copy_name', { name: doc.name }), doc.id))}>{t('plan.menu.copy')}</button>
         <button type="button" role="menuitem" data-testid="plan-rename" disabled={!doc || locked} onClick={() => setMode('rename')}>{t('plan.menu.rename')}</button>
         <button type="button" role="menuitem" data-testid="plan-import" disabled={busy} onClick={() => file.current?.click()}>{t('plan.menu.import')}</button>
-        {doc ? <a role="menuitem" className="btn" data-testid="plan-export" href={`/api/plans/${encodeURIComponent(doc.id)}/export?format=json`} download>{t('plan.menu.export')}</a> : <button type="button" role="menuitem" disabled>{t('plan.menu.export')}</button>}
+        {doc && !managed ? <a role="menuitem" className="btn" data-testid="plan-export" href={`/api/plans/${encodeURIComponent(doc.id)}/export?format=json`} download>{t('plan.menu.export')}</a> : <button type="button" role="menuitem" disabled>{t('plan.menu.export')}</button>}
         <button type="button" role="menuitem" className="plan-danger" data-testid="plan-delete" disabled={!doc || locked} onClick={() => setMode('delete')}>{t('plan.menu.delete')}</button>
       </div>
       {locked && <p className="hint-text" data-why="">{t('plan.why.running')}</p>}

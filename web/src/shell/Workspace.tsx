@@ -25,9 +25,9 @@ function stacks(placed: Placed[]): Stack[] {
 }
 
 /** The workspace area: the toolbar, the dock regions `main` and `right`, and the floating layer clipped to the area (B.4, B.5). */
-export function Workspace({ place, ctx, layout, cover }: { place: PlaceId; ctx: Ctx; layout: LayoutApi; cover?: ReactNode }) {
+export function Workspace({ place, ctx, layout, cover, instead, without }: { place: PlaceId; ctx: Ctx; layout: LayoutApi; cover?: ReactNode; /** drawn in place of the panels (another box's screen); the run bar stays */ instead?: ReactNode; /** panels that are not drawn at all */ without?: string[] }) {
   usePictureFocus() // a card may be absent by the picture's view
-  const placed = resolve(place, ctx.size, layout.key, layout.layout, (spec) => !spec.absent?.({ status: ctx.status, place }))
+  const placed = resolve(place, ctx.size, layout.key, layout.layout, (spec) => !without?.includes(spec.id) && !spec.absent?.({ status: ctx.status, place }))
   const shown = placed.filter((p) => !p.hidden)
   const hidden = placed.filter((p) => p.hidden)
   const floating = shown.filter((p) => p.region === 'float')
@@ -147,7 +147,7 @@ export function Workspace({ place, ctx, layout, cover }: { place: PlaceId; ctx: 
   const RunBar = runBarSlot()
   return (
     <div className="ws">
-      {(tools.length > 0 || Slot || colButton) && (
+      {!instead && (tools.length > 0 || Slot || colButton) && (
         <div className="ws-tools" role="toolbar" aria-label={t('shell.toolbar')} data-scrolls="">
           {Slot && <Slot />}
           {tools.map((k) => <button key={k} type="button" disabled aria-describedby="ws-tools-why">{t(k)}</button>)}
@@ -155,7 +155,7 @@ export function Workspace({ place, ctx, layout, cover }: { place: PlaceId; ctx: 
           {tools.length > 0 && <span id="ws-tools-why" className="hint-text" data-why="">{t('shell.coming_soon')}</span>}
         </div>
       )}
-      <div ref={docks} className={`ws-docks${columnOn ? '' : ' one'}`} data-map-only={mapOnly ? '' : undefined} data-covered={cover ? '' : undefined}
+      {instead ? <div className="ws-docks one">{instead}</div> : <div ref={docks} className={`ws-docks${columnOn ? '' : ' one'}`} data-map-only={mapOnly ? '' : undefined} data-covered={cover ? '' : undefined}
         style={{ ['--right-min' as string]: `${range.min}px`, ['--right-max' as string]: `${range.max}px`, ...(px && beside ? { ['--right-w' as string]: `${px}px` } : {}) } as React.CSSProperties}>
         {cover}
         <div className="ws-main" data-slot="main" data-scrolls="">{main.map(frame)}{main.length + right.length === 0 && <p className="hint-text">{t('shell.dest_empty')}</p>}</div>
@@ -176,7 +176,7 @@ export function Workspace({ place, ctx, layout, cover }: { place: PlaceId; ctx: 
           </Float>
         ))}
         {shown.length === 0 && <div className="pf-state"><p>{t('shell.all_hidden')}</p><button type="button" onClick={() => layout.reset(place)}>{t('shell.reset_workspace')}</button></div>}
-      </div>
+      </div>}
       {mapOnly && footSpec?.foot && (
         <div className="ws-foot" data-testid="ws-foot" data-panel-foot={footSpec.id} role="region" aria-label={t(footSpec.title)}>{footSpec.foot({ ...ctx, region: 'right', workspace: place === 'fleet' ? undefined : place })}</div>
       )}

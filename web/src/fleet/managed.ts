@@ -1,0 +1,93 @@
+// Managing another scope from this page (ADR 0093, Manage). With `?scope=<box_id>` in the address, and a key with Manage for that box in this
+// browser, the deep-sky screens talk to THAT box. Switching scope loads the page again, so nothing read from one box can be shown, saved or sent
+// as another's.
+//
+// It FAILS CLOSED. Every call of this page under `/api` goes one of three ways: to this box (sign-in, the fleet's own list, this browser's screen
+// settings), to the managed box (only what its key may do), or nowhere: it is refused here, without a request. So a button that was forgotten
+// can never move THIS box's mount while the screen shows another one.
+import { loadPeers, type Peer } from './client'
+import { t } from '../i18n'
+
+const PARAM = 'scope'
+
+const asked = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get(PARAM)
+
+/** The box this page is managing, or null: this box. */
+export const managed: Peer | null = asked ? loadPeers().find((p) => p.box_id === asked && p.rights === 'manage' && !!p.token) ?? null : null
+
+/** Panels that act by hand or show this box's own camera and files: not drawn while another box is managed (the server refuses them anyway). */
+export const HOME_ONLY_PANELS = ['ds.live_view', 'ds.mount', 'ds.rotator', 'ds.last_solve', 'ds.uploads', 'ds.review_files', 'ds.decision_log']
+
+/** The address of this page on the same screen, for a box (null: this box). */
+export function scopeHref(boxId: string | null, hash: string = window.location.hash): string {
+  return `${window.location.pathname}${boxId ? `?${PARAM}=${encodeURIComponent(boxId)}` : ''}${hash}`
+}
+
+/** What stays this box's while another is managed: who is signed in here, the list of boxes, and this screen's own settings. */
+const HOME: RegExp[] = [/^\/api\/auth\//, /^\/api\/fleet\//, /^\/api\/boxes\/nearby$/, /^\/api\/glance$/, /^\/api\/hello$/, /^\/api\/ui$/]
+
+/** What a Manage key may call, as the server lists it (`api-routes.json`, `"remote"`). The server is the judge; this only routes. */
+const PEER: [string, RegExp][] = [
+  ['GET|POST', /^\/api\/plans$/], ['GET|PUT|DELETE', /^\/api\/plans\/[^/]+$/], ['POST', /^\/api\/plans\/[^/]+\/targets$/],
+  ['GET', /^\/api\/plans\/[^/]+\/(check|progress|export)$/], ['POST', /^\/api\/plans\/import$/],
+  ['GET', /^\/api\/sky\/(objects(\/[^/]+)?|visibility|setup|framing|month|night|tonight|lists(\/[^/]+)?)$/],
+  ['POST', /^\/api\/run$/], ['POST', /^\/api\/run\/[^/]+\/(resume|wait|pause|skip|end|edit|undo|frames\/keep)$/],
+  ['GET', /^\/api\/run\/[^/]+\/frames(\/[^/]+\/thumb\.jpg)?$/], ['POST', /^\/api\/mount\/stop$/], ['GET', /^\/snapshot\.jpg$/],
+]
+
+export type Way = 'home' | 'peer' | 'refused'
+
+/** Which way a same-origin path goes while another box is managed. */
+export function wayOf(method: string, path: string): Way {
+  // the app's own files and the sky's packs are this box's
+  if (!path.startsWith('/api/') && path !== '/snapshot.jpg' && path !== '/guide.jpg' && path !== '/stream.mjpg' && !path.startsWith('/files/')) return 'home'
+  if (HOME.some((r) => r.test(path))) return 'home'
+  return PEER.some(([m, r]) => m.split('|').includes(method) && r.test(path)) ? 'peer' : 'refused'
+}
+
+const refusal = (text: string): Response => new Response(JSON.stringify({ error: text, key: 'refused' }), { status: 403, headers: { 'content-type': 'application/json' } })
+
+/** This box's own `fetch`, also while another is managed. */
+export const homeFetch: typeof fetch = typeof window === 'undefined' ? fetch : window.fetch.bind(window)
+
+// which box answers at the address is checked before the key is sent (an honest-mistake guard: a new DHCP lease, another box there)
+let right: Promise<boolean> | null = null
+const isItsBox = (p: Peer): Promise<boolean> => {
+  right ??= homeFetch(`${p.origin}/api/hello`, { credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', cache: 'no-store' })
+    .then((r) => r.json()).then((h: { box_id?: string }) => h.box_id === p.box_id)
+  return right.then((ok) => { if (!ok) right = null; return ok }, (e) => { right = null; throw e })
+}
+
+async function toPeer(p: Peer, path: string, init: RequestInit): Promise<Response> {
+  if (!(await isItsBox(p))) return refusal(t('fleet.problem_wrong_box', { name: p.name }))
+  const headers = new Headers(init.headers)
+  headers.set('authorization', `Bearer ${p.token}`)
+  const r = await homeFetch(p.origin + path, { ...init, headers, credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', cache: 'no-store' })
+  // the other box's "who are you" must not open this box's sign-in sheet
+  return r.status === 401 ? refusal(t('fleet.problem_key', { name: p.name })) : r
+}
+
+if (asked && !managed) {
+  // no such key in this browser: the address goes back to this box, rather than showing this box under another's name
+  window.location.replace(scopeHref(null))
+} else if (managed) {
+  const peer = managed
+  window.fetch = (input: RequestInfo | URL, init: RequestInit = {}) => {
+    const request = typeof input === 'string' || input instanceof URL ? null : input
+    const url = new URL(request ? request.url : String(input), window.location.href)
+    if (url.origin !== window.location.origin) return homeFetch(input, init)
+    const method = (init.method ?? request?.method ?? 'GET').toUpperCase()
+    const way = wayOf(method, url.pathname)
+    if (way === 'home') return homeFetch(input, init)
+    if (way === 'refused') return Promise.resolve(refusal(t('fleet.own_page', { name: peer.name })))
+    return toPeer(peer, url.pathname + url.search, { ...init, method })
+  }
+}
+
+/** The address of the managed box's status socket, with a ticket of its own (a socket takes no header). */
+export async function peerSocketUrl(p: Peer): Promise<string> {
+  const r = await toPeer(p, '/api/auth/ws-ticket', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
+  if (!r.ok) throw new Error('no ticket')
+  const { ticket } = (await r.json()) as { ticket: string }
+  return `${p.origin.replace(/^http/, 'ws')}/api/ws?ticket=${encodeURIComponent(ticket)}`
+}

@@ -7,6 +7,7 @@ const port = Number(process.env.E2E_PORT ?? '18101')
 const A = `http://127.0.0.1:${port + 8}`
 const B = `http://127.0.0.1:${port + 9}`
 const PW = 'correct horse battery'
+const shot = async (page: Page, name: string) => { if (process.env.SKYCTL_SHOTS) { await page.setViewportSize({ width: 1180, height: 820 }); await page.screenshot({ path: `${process.env.SKYCTL_SHOTS}/${name}.png` }) } }
 
 test.describe.configure({ mode: 'serial' })
 
@@ -50,7 +51,7 @@ test('a second box is added with its code, watched, and a revoked key is said', 
   await sheet.getByRole('button', { name: 'Next' }).click()
   // the page reloads so that its policy names the box, and the sheet comes back at the code
   await expect(sheet.getByText('dome-nuc at')).toBeVisible()
-  await expect(sheet.getByTestId('fleet-access')).toContainText('can watch it')
+  await expect(sheet.getByTestId('fleet-access')).toContainText('chosen on that box')
   const code = (await (await owner.post('/api/auth/pairing', { data: { label: 'all scopes' } })).json()).code as string
   await sheet.getByLabel('Code').fill(code)
   await sheet.getByRole('button', { name: 'Pair' }).click()
@@ -136,4 +137,121 @@ test('the second box offers to join the other box’s hotspot, through the ordin
   await page.getByTestId('wifi-net-password').fill('made up password')
   await page.getByTestId('wifi-apply').click()
   await expect(page.getByTestId('wifi-review')).toContainText('SkyCtl-garden-pi')
+})
+
+// Manage (ADR 0093, mockups 11 to 14): box B's admin ticks "watch and run its nights", and box A's page plans and runs B's night.
+test('with Manage, the other box’s night is run from this page, and nothing else of it', async ({ page }) => {
+  // two boxes, two pages, a pairing, every screen and a night
+  test.setTimeout(120_000)
+  const owner = await ownerOfB()
+  expect((await owner.post('/api/camera/open', { data: { driver: 'simulator', id: 'sim0' } })).ok()).toBeTruthy()
+  // a night to run on B: a made-up site where it is the middle of the night now (the test runs at any hour), the simulator mount and one object
+  // of B's own, near the pole, with frames long enough that the run is still going when it is looked at
+  const utcHours = (Date.now() / 3_600_000) % 24
+  const longitude = ((((-utcHours * 15 + 180) % 360) + 360) % 360) - 180
+  expect((await owner.put('/api/site', { data: { latitude: 45, longitude } })).ok()).toBeTruthy()
+  expect((await owner.post('/api/mount/connect', { data: { driver: 'simulator' } })).ok()).toBeTruthy()
+  const rev = (await (await owner.get('/api/sky/user-objects')).json()).rev
+  const made = await owner.post('/api/sky/user-objects', { data: { name: 'Test Field', ra_deg: 40, dec_deg: 80, epoch: 'j2000', kind: 'galaxy' }, headers: { 'If-Match': `"${rev}"` } })
+  const object = (await made.json()).object.id as string
+  const plan = await owner.post('/api/plans', { data: { name: 'Dome night', form: { targets: [{ object: { id: object }, blocks: [{ enabled: true, filter: null, exposure_s: 1, count: 600, gain: null }] }] } } })
+  expect(plan.status()).toBe(201)
+  await owner.put('/api/plans/active', { data: { id: (await plan.json()).id } })
+
+  // on B: the code says what the other page may do
+  const onB = await page.context().newPage()
+  expect((await onB.request.post(`${B}/api/auth/login`, { headers: { origin: B }, data: { password: PW } })).ok()).toBeTruthy()
+  await onB.goto(`${B}/#settings/security/add-device`)
+  await onB.getByTestId('pair-for-manage').check()
+  await expect(onB.getByTestId('pair-digits')).toBeVisible()
+  await shot(onB, 'manage-pairing')
+  const code = (await onB.getByTestId('pair-digits').innerText()).replace(/\D/g, '')
+
+  await page.goto(`${A}/#fleet`)
+  await page.getByTestId('fleet-add-open').click()
+  const sheet = page.getByTestId('fleet-add')
+  await sheet.getByLabel('Address').fill(B.replace('http://', ''))
+  await sheet.getByRole('button', { name: 'Next' }).click()
+  await sheet.getByLabel('Code').fill(code)
+  await sheet.getByRole('button', { name: 'Pair' }).click()
+  await expect(sheet.getByText('run its nights')).toBeVisible()
+  await sheet.getByRole('button', { name: 'Close' }).click()
+  await onB.close()
+
+  const violations: string[] = []
+  page.on('console', (m) => { if (/Content Security Policy/i.test(m.text())) violations.push(m.text()) })
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const toB = watchB(page)
+  const card = page.getByTestId('fleet-card').filter({ hasText: 'dome-nuc' })
+  await card.getByTestId('fleet-manage').click()
+  await expect(page.getByTestId('fleet-managed')).toContainText('dome-nuc')
+  await expect(page.getByTestId('scope-pane')).toHaveCount(1)
+  await expect(page.getByTestId('scope-pane').getByRole('img', { name: /Last picture/ })).toBeVisible({ timeout: 20_000 })
+
+  // every planning screen is B's, and Equipment and Logs are greyed with where they are
+  for (const [nav, name] of [['plan', 'targets'], ['sequence', 'night'], ['frame', 'frame'], ['review', 'review'], ['monitor', 'monitor']]) {
+    await page.getByTestId(`ds-nav-${nav}`).click()
+    await expect(page.getByTestId('deepsky')).toBeVisible()
+    await page.waitForTimeout(1200)
+    // nothing on these screens moves by hand or shows this box's own camera under the other box's name
+    await expect(page.locator('[data-panel="ds.mount"], [data-panel="ds.live_view"], [data-panel="ds.last_solve"]')).toHaveCount(0)
+    await shot(page, `manage-${name}`)
+    expect(errors, name).toEqual([])
+  }
+  await expect(page.getByTestId('ds-nav-equipment')).toContainText('on dome-nuc')
+  await page.getByTestId('ds-nav-equipment').click()
+  await expect(page.getByTestId('own-page').getByRole('link', { name: 'Open dome-nuc' })).toHaveAttribute('href', `${B}/#/equipment&home=${encodeURIComponent(A)}`)
+  await page.getByTestId('settings-gear').click()
+  await expect(page.getByTestId('own-page')).toBeVisible()
+
+  // the night is started from here: it says whose it is, asks, and B shows where it came from
+  await page.getByTestId('ds-nav-sequence').click()
+  await expect(page.getByTestId('plan-start')).toHaveText('Start dome-nuc\u2019s night'.replace('\u2019', "'"))
+  await page.getByTestId('plan-start').click()
+  await expect(page.getByTestId('plan-start-box-named')).toContainText('dome-nuc')
+  await shot(page, 'manage-start-ask')
+  await page.getByTestId('plan-start-yes').click()
+  await expect.poll(async () => (await (await owner.get('/api/status')).json()).remote_run?.origin).toBe(A)
+  const onDome = await page.context().newPage()
+  expect((await onDome.request.post(`${B}/api/auth/login`, { headers: { origin: B }, data: { password: PW } })).ok()).toBeTruthy()
+  await onDome.goto(`${B}/#/sequence`)
+  await expect(onDome.getByTestId('runbar-remote')).toContainText(A.replace('http://', ''))
+  await shot(onDome, 'manage-started-on-b')
+  await onDome.close()
+  await page.getByTestId('ds-nav-monitor').click()
+  await expect(page.getByTestId('scope-pane')).toContainText('Test Field', { timeout: 15_000 })
+  await expect(page.getByTestId('scope-pane').getByRole('button', { name: 'Skip' })).toBeVisible()
+  await shot(page, 'manage-running')
+
+  // Stop motion names nothing to confirm, and goes to B
+  await page.getByTestId('ds-nav-monitor').click()
+  const stopped = page.waitForResponse((r) => r.url() === `${B}/api/mount/stop` && r.request().method() === 'POST')
+  await page.getByTestId('scope-pane').getByRole('button', { name: 'Stop motion on' }).click()
+  await stopped
+
+  // side by side: each pane's button acts on its own box, also from the managed page
+  await page.getByTestId('fleet-side').click()
+  await expect(page.getByTestId('scope-pane')).toHaveCount(2)
+  await shot(page, 'manage-side-by-side')
+  const home = page.waitForResponse((r) => r.url() === `${A}/api/mount/stop`)
+  await page.getByTestId('scope-pane').filter({ hasText: 'This box' }).getByRole('button', { name: 'Stop motion on' }).click()
+  await home
+  expect(errors).toEqual([])
+  expect(violations).toEqual([])
+
+  // nothing this page sent B is outside what Manage reaches, and no move by hand
+  const allowed = /^(GET \/(api\/(hello|glance|plans|sky|run|ws)|snapshot\.jpg)|POST \/api\/(auth\/(pair|ws-ticket)|plans|run|mount\/stop)|(PUT|DELETE) \/api\/plans)/
+  expect(toB.filter((r) => !allowed.test(r))).toEqual([])
+
+  // the key, in hand: it moves nothing by hand and reads nothing private
+  const key = await page.evaluate(() => (JSON.parse(localStorage.getItem('skyctl.fleet')!) as { token: string; rights: string }[]).find((p) => p.rights === 'manage')!.token)
+  const direct = await request.newContext({ baseURL: B, extraHTTPHeaders: { authorization: `Bearer ${key}` } })
+  for (const path of ['/api/mount/park', '/api/mount/goto', '/api/mount/slew', '/api/focuser/move', '/api/auth/pairing']) expect((await direct.post(path, { data: {} })).status(), path).toBe(403)
+  for (const path of ['/api/status', '/api/events', '/api/files', '/api/security']) expect((await direct.get(path)).status(), path).toBe(403)
+  // revoked on B: the page is shut out at once
+  for (const tk of (await (await owner.get('/api/auth/tokens')).json()) as { id: string }[]) await owner.delete(`/api/auth/tokens/${tk.id}`)
+  expect((await direct.get('/api/plans')).status()).toBe(401)
+  await direct.dispose()
+  await owner.dispose()
 })

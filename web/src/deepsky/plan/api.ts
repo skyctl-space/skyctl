@@ -4,6 +4,7 @@ import { api, type Status } from '../../api'
 import { t, tr } from '../../i18n'
 import { moonOf, withMoonRule } from '../limits/moon'
 import { foldCheck } from '../mosaic/model'
+import { managed } from '../../fleet/managed'
 import { getDeviceSetting, loadDeviceSettings, setDeviceSetting } from '../../shell/device'
 
 /**
@@ -139,7 +140,8 @@ export function readPlans(): Promise<void> {
 
 /** The migration, once: no plan on the box and the old device setting exists. A lock keeps two tabs of one browser from both asking; the fixed id keeps two devices from both making it. */
 async function migrate(): Promise<void> {
-  if (state.plans.length > 0 || getDeviceSetting(MIGRATED) === true) return
+  // never on another box: what this browser once kept is this box's
+  if (managed || state.plans.length > 0 || getDeviceSetting(MIGRATED) === true) return
   const old = getDeviceSetting<unknown>(OLD_PLAN)
   if (old === undefined) return
   const work = async () => {

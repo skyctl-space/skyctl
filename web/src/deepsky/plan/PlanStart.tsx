@@ -6,6 +6,8 @@ import { serverTime } from '../../timeofday'
 import { hm } from '../sequence/model'
 import { issueText } from './PlanTargets'
 import { t } from '../../i18n'
+import { managed } from '../../fleet/managed'
+import { scopeName } from '../../fleet/scopeName'
 import type { PanelCtx } from '../../shell/types'
 import { useCheck, usePlans, type CheckDoc, type PlanDoc } from './api'
 import { coolTarget, planSize, startPlanRun, startWhy, type Preauth } from './run'
@@ -88,9 +90,13 @@ export function PlanStart({ c, bar = false }: { c: PanelCtx; bar?: boolean }) {
   const doc = p.doc
   const open = () => { setPreauth('wait_for_me'); setUnpark(true); setCooling(true); setAsking(true) }
   const coolTo = doc && status?.camera?.cooler?.available ? coolTarget(doc, status) : null
+  // with several boxes, Start says whose night it is (ADR 0093)
+  const box = scopeName()
+  const title = box ? t('fleet.start_title', { name: box }) : t('plan.run.ask.title')
   const sheet = asking && doc ? (
-      <div className={bar ? 'tform-needs runbar-sheet plan-start-sheet' : 'tform-needs plan-start-sheet'} role="alertdialog" aria-label={t('plan.run.ask.title')} data-testid="plan-start-ask">
-        <p><b>{t('plan.run.ask.title')}</b></p>
+      <div className={bar ? 'tform-needs runbar-sheet plan-start-sheet' : 'tform-needs plan-start-sheet'} role="alertdialog" aria-label={title} data-testid="plan-start-ask">
+        <p><b>{title}</b></p>
+        {managed && <p className="plan-run-warn" data-testid="plan-start-box-named">{t('fleet.start_where', { name: managed.name })}</p>}
         <Plain status={status} doc={doc} check={check} cooling={cooling} />
         {coolTo != null && <Switch label={t('plan.run.ask.cool_switch', { target_c: coolTo })} checked={cooling} onChange={setCooling} />}
         {parked && <Switch label={t('plan.run.ask.unpark')} checked={unpark} onChange={setUnpark} />}
@@ -101,13 +107,13 @@ export function PlanStart({ c, bar = false }: { c: PanelCtx; bar?: boolean }) {
           <button type="button" className="primary" data-testid="plan-start-yes" disabled={busy || (parked && !unpark)} aria-describedby={parked && !unpark ? 'plan-start-parked' : undefined} onClick={() => {
             setBusy(true); setErr(null)
             startPlanRun(doc.id, preauth, parked && unpark, cooling).then(() => { setAsking(false); setPreauth('wait_for_me') }, (e: Error) => setErr(e.message)).finally(() => setBusy(false))
-          }}>{t('plan.run.ask.yes')}</button>
+          }}>{box ? t('fleet.start_named', { name: box }) : t('plan.run.ask.yes')}</button>
         </div>
         <ErrorLine error={err} />
       </div>
   ) : null
   // one filled button at a time: while the sheet asks, its Start is the filled one
-  const button = <button type="button" className={bar ? (asking ? 'rescue' : 'primary rescue') : 'primary rescue minor'} data-testid="plan-start" disabled={!!why} aria-describedby={why ? 'plan-start-why' : undefined} onClick={open}>{t('plan.run.start')}</button>
+  const button = <button type="button" className={bar ? (asking ? 'rescue' : 'primary rescue') : 'primary rescue minor'} data-testid="plan-start" disabled={!!why} aria-describedby={why ? 'plan-start-why' : undefined} onClick={open}>{box ? t('fleet.start_named', { name: box }) : t('plan.run.start')}</button>
   // the run bar: the reason (or what Start will run) is the bar's one sentence, the button follows it
   if (bar) {
     const size = doc ? planSize(doc) : null

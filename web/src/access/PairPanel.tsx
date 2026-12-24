@@ -20,7 +20,8 @@ const grouped = (code: string): string => code.replace(/^(\d{3})(\d{3})$/, '$1 $
 /**
  * One pairing code (ADR 0065) for the Add a device page and the wizard's phone step: the six digits first, the QR code behind a button where the
  * theme is a night one (a bright square beside a person's dark-adapted eyes is a choice, not a surprise), the countdown, the live "device connected"
- * and `New code`. The grant is always a `device`: there is no choice of role. The code is never put in the page's address or in a log.
+ * and `New code`. The grant is always a `device`: there is no choice of role. With several boxes (ADR 0093) the admin says whether the code is for
+ * another box's page, and then what that page may do here: watch, or watch and run this box's nights. The code is never put in the page's address or in a log.
  */
 export function PairPanel({ status, onSetPassword, large }: { status?: Status | null; /** no password yet: the way to set one (a code has nothing to pair with) */ onSetPassword?: () => void; /** the wizard on a computer: the QR code is shown at once and bigger */ large?: boolean }) {
   const { open, hasPassword } = useAuth()
@@ -32,29 +33,35 @@ export function PairPanel({ status, onSetPassword, large }: { status?: Status | 
   const night = document.documentElement.dataset.theme !== 'day'
   const [bright, setBright] = useState(!night || !!large)
   const live = useRef<Pairing | null>(null)
+  // null: a device that signs in here
+  const [page, setPage] = useState<'watch' | 'manage' | null>(null)
   const ends = pairing ? expiryMs(pairing.expires_at) : null
   const left = useCountdown(ends)
 
   const cancel = useCallback((p: Pairing | null) => { if (p) api('DELETE', `/auth/pairing/${encodeURIComponent(p.id)}`).catch(() => {}) }, [])
-  const make = useCallback(async () => {
-    setBusy(true); setErr(null)
+  // only the newest code is shown: the code on screen is always of the kind that is ticked
+  const asked = useRef(0)
+  const make = useCallback(async (forPage: 'watch' | 'manage' | null) => {
+    const mine = ++asked.current
+    setBusy(true); setErr(null); setPairing(null)
     try {
       const old = live.current
       if (old) cancel(old)
-      const p = await api<Pairing>('POST', '/auth/pairing', { label: t('access.new_device_label') })
+      const p = await api<Pairing>('POST', '/auth/pairing', { label: t('access.new_device_label'), ...(forPage ? { page_rights: forPage } : {}) })
+      if (mine !== asked.current) { cancel(p); return }
       live.current = p
       setPairing(p); setState('waiting'); setDevice(null)
     } catch (e) {
-      setErr((e as Error).message)
+      if (mine === asked.current) setErr((e as Error).message)
     } finally {
-      setBusy(false)
+      if (mine === asked.current) setBusy(false)
     }
   }, [cancel])
 
   useEffect(() => {
     if (!hasPassword) return // nothing to pair with while the box is open (or not yet known)
-    void make()
-    return () => { cancel(live.current); live.current = null }
+    void make(page)
+    return () => { asked.current++; cancel(live.current); live.current = null }
   }, [hasPassword]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // the live "device connected": the status says when the box has the state, polling is the fallback (every 2 s)
@@ -92,6 +99,17 @@ export function PairPanel({ status, onSetPassword, large }: { status?: Status | 
   return (
     <div className="pair-panel" data-testid="pair-panel" data-state={shown}>
       <ErrorLine error={err} />
+      {status?.fleet && (
+        <fieldset className="pair-for" data-testid="pair-for">
+          <legend>{t('access.pair_for')}</legend>
+          {([[null, 'access.pair_for_device', 'access.pair_for_device_hint'], ['watch', 'access.pair_for_watch', 'access.pair_for_watch_hint'], ['manage', 'access.pair_for_manage', 'access.pair_for_manage_hint']] as const).map(([v, label, hint]) => (
+            <label key={label}>
+              <input type="radio" name="pair-for" data-testid={`pair-for-${v ?? 'device'}`} checked={page === v} onChange={() => { setPage(v); void make(v) }} />
+              <span><b>{t(label)}</b><small>{t(hint)}</small></span>
+            </label>
+          ))}
+        </fieldset>
+      )}
       {pairing && shown === 'used' && (
         <div className="setup-result" role="status" data-testid="pair-used">
           <p>{device ? t('access.pair_connected_named', { device }) : t('access.pair_connected')}</p>
@@ -111,7 +129,7 @@ export function PairPanel({ status, onSetPassword, large }: { status?: Status | 
         </>
       )}
       <div className="btnrow">
-        <button type="button" className={dead ? 'primary' : ''} disabled={busy} onClick={() => void make()}>{shown === 'used' ? t('access.pair_another') : t('access.pair_new_code')}</button>
+        <button type="button" className={dead ? 'primary' : ''} disabled={busy} onClick={() => void make(page)}>{shown === 'used' ? t('access.pair_another') : t('access.pair_new_code')}</button>
       </div>
     </div>
   )

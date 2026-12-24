@@ -198,6 +198,17 @@ A phone shows **status, the rescue set and the logs**, nothing that edits the pl
 
 Each telescope keeps its own box. One of them serves the page you use, and **All scopes** (in the name of the rig, top left; on a phone the **Scopes** tab) shows every box you added: what needs you first, its picture, guiding, sensor, drive and tonight's targets. Nothing can be moved from that screen: **Open** goes to the box's own page, and **Back to All scopes** there brings you back.
 
+### Run another telescope's nights from this page
+
+What your page may do on another box is decided **on that box**, when you make its code (Settings, Security, **Add a device**):
+
+* **Another box's page: watch.** Its state, last picture and alerts.
+* **Another box's page: watch and run its nights.** Also its plans, **Start**, **Pause**, **Skip**, **End** and **Stop motion**. Never a move by hand, the cooler, the focuser, settings, security, files or logs: those stay on its own page. A compromised page of yours could run that box's nights, and whoever may plan there can work out roughly where the box is. Give it only to a page you trust.
+
+Then, on your page, **Run _name_ from here** on its card (or choose it in the name of the rig) loads the page again for that box: **Targets**, **Frame**, **Night**, **Monitor** and **Review** are now that box's, a chip at the top says **on _name_ · Manage** (tap it to come back), and **Equipment** and **Logs** are greyed with a button that opens its own page. **Start** names whose night it is and asks first. On the other box the run bar says from which page the night was started, and the journal keeps every Start, Pause, Skip, End and Stop motion that came from there. One page can start or resume a night there once in 30 seconds. **Monitor** has **Side by side**: a picture and a run line for every telescope you can run, each button acting on its own box.
+
+To take the right away, revoke the key on that box (Settings, Security). The two boxes' nights are not yet drawn together on one time axis, and a phone shows status only.
+
 ### Get the boxes onto one network
 
 Your phone or tablet joins one network at a time, so every box has to be on that one.

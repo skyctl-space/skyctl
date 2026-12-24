@@ -7,6 +7,7 @@ import { builtin, guessType, tubeSize } from '../drawing/builtins'
 import { goTo } from '../shell/route'
 import { Box, reconnect, removePeer } from './store'
 import type { Glance, Problem } from './client'
+import { scopeHref } from './managed'
 
 const PROBLEM_STATE: Partial<Record<Problem, () => string>> = { key: () => t('fleet.state_key_ended'), unpaired: () => t('fleet.state_unpaired'), fleet_off: () => t('fleet.state_off') }
 export const stateWord = (b: Box): string => (b.problem ? (PROBLEM_STATE[b.problem]?.() ?? t('fleet.state_silent')) : b.glance ? t(`fleet.state_${b.glance.state}`) : t('fleet.state_asking'))
@@ -71,6 +72,7 @@ export function Card({ box, onPair }: { box: Box; onPair: (origin: string) => vo
         <h3>{scopeOf(box)}</h3>
         <span className={`fleet-state ${stateTone(box)}`}>{stateWord(box)}</span>
         <small>{name}</small>
+        {box.peer && <span className="fleet-right">{box.peer.rights === 'manage' ? t('fleet.right_manage') : t('fleet.right_watch')}</span>}
       </header>
       {box.problem && <p className="fleet-problem" role="status">{problemText(box.problem, scopeOf(box))}{box.seen ? ` ${t('fleet.last_heard', { when: ago(Date.now() - box.seen) })}` : ''}</p>}
       {g && (
@@ -104,6 +106,7 @@ export function Card({ box, onPair }: { box: Box; onPair: (origin: string) => vo
             {box.peer && <button type="button" onClick={() => setAsking(true)}>{t('fleet.forget')}</button>}
             {box.problem && box.problem !== 'unpaired' && <button type="button" onClick={() => reconnect(box.peer)}>{t('fleet.reconnect')}</button>}
             {box.peer && (box.problem === 'unpaired' || box.problem === 'key') && <button type="button" className="primary" onClick={() => onPair(box.peer!.origin)}>{t('fleet.pair_browser')}</button>}
+            {box.peer?.rights === 'manage' && box.peer.token && !box.problem && <a className="fleet-open" data-testid="fleet-manage" href={scopeHref(box.peer.box_id, '#/monitor')}>{t('fleet.plan_named', { name })}</a>}
             <a className="fleet-open" href={openHref(box)} onClick={(e) => { if (!box.peer) { e.preventDefault(); goTo('#/monitor') } }}>{t('fleet.open_named', { name: scopeOf(box) })}</a>
           </div>
         )}

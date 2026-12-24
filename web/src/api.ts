@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Params, t, tr } from './i18n'
 import { journalClosed, journalMessage, journalOpened } from './journal'
 import { requestSignIn, setBoxLocked } from './access/auth'
+import { managed, peerSocketUrl } from './fleet/managed'
 
 export interface Control { id: string; label: string; min: number; max: number; step: number; value: number; unit: string | null; log: boolean }
 export interface Cooler { available: boolean; on: boolean; target_c: number | null; target_min_c: number | null; target_max_c: number | null; power_pct: number | null; temp_c: number | null; fan: boolean | null; heater: boolean | null }
@@ -141,6 +142,8 @@ export interface Status {
   deepsky?: boolean
   /** the fleet is on (`SKYCTL_FLEET=1`, ADR 0093): several boxes on one page */
   fleet?: boolean
+  /** another box's page started or resumed the running night (ADR 0093, Manage) */
+  remote_run?: { origin: string; action: 'start' | 'resume'; at_unix: number }
   /** The software version (a local build adds its commit): shown in the corner of the status bar. */
   version?: string
   site?: { latitude: number; longitude: number } | null
@@ -436,6 +439,12 @@ export async function api<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'DELETE'
   return j as T
 }
 
+/** The other box sends an allowlist of its status (`remote_view`): what the screens read without asking first is filled with "nothing". */
+function managedStatus(s: Status): Status {
+  const blank = { notices: [], sky_targets: [], guiding: { state: 'off' }, capture: { state: 'idle', phase: '', done: 0, total: null, paused: false } }
+  return { ...blank, ...s, fleet: true, deepsky: true } as unknown as Status
+}
+
 /** Live status over WebSocket with automatic reconnect. */
 export function useStatus(): { status: Status | null; connected: boolean } {
   const [status, setStatus] = useState<Status | null>(null)
@@ -444,19 +453,25 @@ export function useStatus(): { status: Status | null; connected: boolean } {
     let ws: WebSocket | null = null
     let timer: number | undefined
     let closed = false
-    const open = () => {
-      ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/ws`)
+    const again = () => { if (!closed) timer = window.setTimeout(open, managed ? 3000 : 1000) }
+    const connect = (url: string) => {
+      ws = new WebSocket(url)
       const sock = ws
       sock.onopen = () => { setConnected(true); journalOpened(sock) }
       sock.onmessage = (e) => {
         const msg = JSON.parse(e.data)
-        if (!journalMessage(msg)) setStatus(msg) // events and gaps (only sent after a resume) are not the status
+        if (!journalMessage(msg)) setStatus(managed ? managedStatus(msg) : msg) // events and gaps (only sent after a resume) are not the status
       }
       sock.onclose = () => {
         setConnected(false)
         journalClosed()
-        if (!closed) timer = window.setTimeout(open, 1000)
+        again()
       }
+    }
+    // the managed box's socket takes a one-use ticket, asked for anew at every connection
+    const open = () => {
+      if (managed) peerSocketUrl(managed).then((url) => { if (!closed) connect(url) }, again)
+      else connect(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/ws`)
     }
     open()
     return () => {

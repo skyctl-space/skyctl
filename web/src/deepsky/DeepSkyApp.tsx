@@ -32,6 +32,9 @@ import { registerDeepSkyPanels } from './panels'
 import { registerFleet } from '../fleet/register'
 import { RigSwitcher } from '../fleet/Switcher'
 import { setScopeName } from '../fleet/scopeName'
+import { HOME_ONLY_PANELS, managed, scopeHref } from '../fleet/managed'
+import { OwnPage, ScopeMonitor, manageable } from '../fleet/ScopeMonitor'
+import { useFleet } from '../fleet/store'
 import { startPlans } from './plan/api'
 import { useSingleExposures } from './singleExposures'
 import { activeRun } from './plan/run'
@@ -56,7 +59,8 @@ export function DeepSkyApp() {
   useEffect(() => { startPlans() }, [])
   const { status, connected } = useStatus()
   const { data: storage } = useStorage()
-  useSingleExposures(status)
+  // nothing is switched on another box's camera by itself
+  useSingleExposures(managed ? null : status)
   const night = useNightStatus(status, storage?.current ?? null)
   const [saved] = useSaved(status)
   const [filesOpen, setFilesOpen] = useState(false)
@@ -90,7 +94,15 @@ export function DeepSkyApp() {
   const assistantOpen = useAssistantOpen()
   const fleet = !!status?.fleet
   useEffect(() => { if (fleet) registerFleet() }, [fleet])
-  setScopeName(fleet ? status?.rig?.setup || status?.box?.name || null : null)
+  setScopeName(fleet ? status?.rig?.setup || status?.box?.name || managed?.name || null : null)
+  // several scopes this page can run: Monitor can show them side by side
+  const canSide = manageable(useFleet(fleet)).length > 1
+  const [side, setSide] = useState(false)
+  // what would open this box's settings (a panel's "Open Site and clock") says where the other box's are
+  const hash = useHash()
+  useEffect(() => { if (managed && hash.startsWith('#settings')) goTo('#/equipment') }, [hash])
+  // a phone shows status and rescue only: its Scopes tab covers the other boxes, and it stays this box's page
+  useEffect(() => { if (managed && screen.size === 'phone') window.location.replace(scopeHref(null)) }, [screen.size])
   useFollowBoxMode(status, wizardOpen)
   if (!ready) return null
 
@@ -107,22 +119,33 @@ export function DeepSkyApp() {
       runLine={runLine}
       cover={status && assistantOpen && atWs === 'monitor' ? <GuidingAssistant status={status} /> : null}
       rigMenu={fleet ? (rig) => <RigSwitcher>{rig}</RigSwitcher> : undefined}
+      instead={screen.size === 'phone' || route?.at === 'fleet' || route?.at === 'kit' ? undefined
+        : ws === 'monitor' && (managed || (side && canSide)) ? <ScopeMonitor all={side} />
+        : managed && (ws === 'equipment' || ws === 'logs') ? <OwnPage what={ws} /> : undefined}
+      without={managed ? HOME_ONLY_PANELS : undefined}
+      off={managed ? { equipment: t('fleet.on_box', { name: managed.name }), logs: t('fleet.on_box', { name: managed.name }) } : undefined}
+      extra={screen.size === 'phone' ? null : <>
+        {managed && <a className="tb-chip fleet-managed" data-testid="fleet-managed" href={scopeHref(null)} title={t('fleet.back_to_this_box')}>{t('fleet.managed_chip', { name: managed.name })}</a>}
+        {canSide && ws === 'monitor' && <button type="button" className="tb-chip" data-testid="fleet-side" aria-pressed={side} onClick={() => setSide(!side)}>{t('fleet.side_by_side')}</button>}
+      </>}
       status={status} connected={connected} ctx={ctx} layout={layout} route={at} ws={ws}
       logo={theme === 'red' ? '/logo-mark-red.svg' : '/logo-mark.svg'}
       themeLabel={theme === 'day' ? t('app.switch_to_the_night_theme') : theme === 'night' ? t('app.switch_to_the_red_theme') : t('app.switch_to_the_daylight_theme')}
       onTheme={() => setTheme(nextTheme(theme))}
-      onSettings={(id) => openSettings(id)}
+      onSettings={(id) => (managed ? goTo('#/equipment') : openSettings(id))}
       attention={status?.plan_run?.hfr_rise && !grewOf(status)?.silenced ? ['monitor'] : []}
       kit={<Kit ctx={ctx} panel={at.at === 'kit' ? at.panel : null} />}
-      statusBar={<StatusBar status={status} connected={connected} storage={storage?.current ?? null} saved={saved} onRecordTab={false} deepsky night={night}
+      statusBar={managed ? <div className="sbar" role="status"><span className="sbar-btn"><span className="sbar-idle">{t('fleet.served_by', { name: managed.name })}</span></span></div> : <StatusBar status={status} connected={connected} storage={storage?.current ?? null} saved={saved} onRecordTab={false} deepsky night={night}
         onAction={(a) => { if (a.go === 'files') openFiles(); else if (a.go === 'calibration') setCalOpen(true); else if (a.go === 'security' || a.go === 'storage') openSettings(a.go); else if (a.go === 'secure') openSettings('secure-address'); else if (a.go === 'monitor') goTo('#/monitor'); else openSettings('box') }} />}
       overlays={<>
-        <AccessLayer status={status} />
-        <CalSignal status={status} />
-        <Wizard status={status} onTour={() => { /* the guided tour is the solar screen's */ }} onCamera={() => goTo('#/equipment')} />
-        <SettingsShell mode="deepsky" status={status} storage={storage} openFiles={openFiles} />
-        {filesOpen && <FileManagerScreen status={status} onClose={() => setFilesOpen(false)} />}
-        {calOpen && <DarksFlatsSheet status={status} onClose={() => setCalOpen(false)} />}
+        <AccessLayer status={managed ? null : status} />
+        {!managed && <>
+          <CalSignal status={status} />
+          <Wizard status={status} onTour={() => { /* the guided tour is the solar screen's */ }} onCamera={() => goTo('#/equipment')} />
+          <SettingsShell mode="deepsky" status={status} storage={storage} openFiles={openFiles} />
+          {filesOpen && <FileManagerScreen status={status} onClose={() => setFilesOpen(false)} />}
+          {calOpen && <DarksFlatsSheet status={status} onClose={() => setCalOpen(false)} />}
+        </>}
       </>}
     />
   )

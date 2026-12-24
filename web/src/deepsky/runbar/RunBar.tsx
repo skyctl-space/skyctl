@@ -1,7 +1,8 @@
 import { clock } from '../../sky/skyCard'
 import { useBehindNow, useHorizonEnd } from '../limits/LimitLine'
 import { useEffect, useState } from 'react'
-import { named } from '../../fleet/scopeName'
+import { named, scopeName } from '../../fleet/scopeName'
+import { managed } from '../../fleet/managed'
 import { api, type PlanRunStatus } from '../../api'
 import { StopAsk, stopAsks, useAskTimeout } from '../../components/StatusStrip'
 import { useExposureProgress } from '../../components/LongExposure'
@@ -114,6 +115,8 @@ export function RunBar({ c }: { c: PanelCtx }) {
   return (
     <div className="runbar" role="region" aria-label={t('runbar.label')} data-testid="runbar" data-state={state}>
       <span className={`runbar-badge ${state}`} data-testid="runbar-badge">{t(c.phone && (state === 'ready' || state === 'cannot') ? 'runbar.state_idle' : `runbar.state_${state}`)}</span>
+      {managed && <span className="runbar-scope" data-testid="runbar-scope">{scopeName() && scopeName() !== managed.name ? t('fleet.runbar_on', { scope: scopeName()!, box: managed.name }) : t('fleet.on_box', { name: managed.name })}</span>}
+      {!managed && planRun && status?.remote_run && <span className="runbar-scope" data-testid="runbar-remote">{t('fleet.started_from', { page: status.remote_run.origin.replace(/^https?:\/\//, '') })}</span>}
       {asking === 'abort' && status ? <StopAsk status={status} onKeep={() => setAsking(null)} onConfirm={stop} /> : asking === 'pause' ? (
         <div className="btnrow" role="alertdialog" aria-label={t('deepsky.pause_ask')}>
           <button type="button" autoFocus onClick={() => setAsking(null)}>{t('statusstrip.keep_recording')}</button>
