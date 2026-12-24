@@ -1,11 +1,13 @@
-// The home page talking to another box (ADR 0093). Only reads, and the end of its own key: nothing on another box is moved from here. No cookie
+// The home page talking to another box (ADR 0093): reads, the end of its own key and, with a Manage key, that box's night (`managed.ts`). No cookie
 // ever goes (`credentials: 'omit'`), the key is a header and never part of an address, and a redirect is not followed.
 import { api } from '../api'
+import { tr } from '../i18n'
+import { homeFetch } from './managed'
 
 /** Another box, as this browser remembers it. The key is kept here and nowhere else. */
 export interface Peer { box_id: string; name: string; origin: string; token: string; rights: Rights; scope_id: string }
-/** What the key may do there, as the box said when it made it. Only `watch` exists (ADR 0093). */
-export type Rights = 'watch'
+/** What the key may do there, as the box said when it made it (ADR 0093): that box's admin chose it with the code. */
+export type Rights = 'watch' | 'manage'
 /** One mount and everything on it; a box by itself is a scope of one head. */
 export interface Scope { id: string; name: string; role: 'standalone' | 'master' | 'head' }
 export interface Head { id: string; role: string; camera: string | null; filter: string | null; temperature_c: number | null; capture: { state: string; done: number; total: number | null; paused: boolean }; last_frame_unix: number | null }
@@ -34,7 +36,7 @@ const KEY = 'skyctl.fleet'
 export function loadPeers(): Peer[] {
   try {
     const v = JSON.parse(window.localStorage.getItem(KEY) ?? '[]') as unknown
-    return Array.isArray(v) ? v.filter((p): p is Peer => !!p && typeof p.box_id === 'string' && typeof p.origin === 'string' && typeof p.token === 'string').map((p) => ({ ...p, rights: 'watch', scope_id: p.scope_id ?? '' })) : []
+    return Array.isArray(v) ? v.filter((p): p is Peer => !!p && typeof p.box_id === 'string' && typeof p.origin === 'string' && typeof p.token === 'string').map((p) => ({ ...p, rights: p.rights === 'manage' ? 'manage' : 'watch', scope_id: p.scope_id ?? '' })) : []
   } catch { return [] }
 }
 export function storePeers(list: Peer[]): void { window.localStorage.setItem(KEY, JSON.stringify(list)) }
@@ -57,7 +59,7 @@ async function call(origin: string, path: string, init: RequestInit = {}): Promi
   const ctl = new AbortController()
   const timer = window.setTimeout(() => ctl.abort(), 10_000)
   try {
-    return await fetch(origin + path, { ...init, signal: ctl.signal, credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', cache: 'no-store' })
+    return await homeFetch(origin + path, { ...init, signal: ctl.signal, credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', cache: 'no-store' })
   } catch {
     throw new FleetError(blocked.has(origin) ? 'reload' : 'offline')
   } finally {
@@ -102,6 +104,11 @@ async function keyed(peer: Peer, path: string, method = 'GET', body?: unknown): 
     throw e
   }
   if (r.status === 401 || r.status === 403) throw new FleetError('key')
+  if (!r.ok && method === 'POST') {
+    // an action's refusal is the box's own sentence ("no mount is connected"), not "the box does not answer"
+    const e = (await r.json().catch(() => ({}))) as { error?: string; key?: string; params?: Record<string, string> }
+    throw new Error(tr(e.key, e.params, e.error ?? r.statusText))
+  }
   if (!r.ok) throw new FleetError('offline')
   return r
 }
@@ -129,9 +136,21 @@ export function boxClient(peer: Peer | null): BoxClient {
   }
   return {
     peer,
-    api,
+    // never through `api`: while another box is managed that goes to it, and a button on THIS box's pane must act on this box
+    api: async <T,>(method: string, path: string, body?: unknown): Promise<T> => {
+      const headers: Record<string, string> = body === undefined ? {} : { 'content-type': 'application/json' }
+      if (method !== 'GET') headers['Idempotency-Key'] = Math.random().toString(36).slice(2) + Date.now().toString(36)
+      const r = await homeFetch(`/api${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
+      const j = r.status === 204 ? undefined : await r.json().catch(() => ({}))
+      if (!r.ok) {
+        const e = j as { error?: string; key?: string; params?: Record<string, string> } | undefined
+        throw new Error(tr(e?.key, e?.params, e?.error ?? r.statusText))
+      }
+      return j as T
+    },
     picture: async () => {
-      const r = await fetch('/snapshot.jpg', { cache: 'no-store' })
+      // this box's picture, also while the page manages another
+      const r = await homeFetch('/snapshot.jpg', { cache: 'no-store' })
       if (!r.ok) throw new FleetError('offline')
       return r.blob()
     },

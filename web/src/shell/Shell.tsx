@@ -37,6 +37,14 @@ export interface ShellProps {
   attention?: string[]
   /** With several boxes (ADR 0093): what wraps the rig name (the switcher), and the phone gets its Scopes destination. */
   rigMenu?: (rig: ReactNode) => ReactNode
+  /** Drawn in place of the workspace's panels (another box's screen). */
+  instead?: ReactNode
+  /** Panels that are not drawn (what they act on is another page's). */
+  without?: string[]
+  /** Rail items that stay on another page: greyed, with where under the name. They still open, and say so. */
+  off?: Partial<Record<string, string>>
+  /** Chips of the top bar's right side. */
+  extra?: ReactNode
 }
 
 function Popover({ label, button, children, className = '' }: { label: string; button: ReactNode; children: ReactNode; className?: string }) {
@@ -86,6 +94,7 @@ export function Shell(p: ShellProps) {
       </div>
       <NightClock serverMs={status?.server_time_unix_ms} connected={connected} band={!phone} />
       <div className="tb-right" data-chip={chip ? (connected ? 'quiet' : 'lost') : undefined}>
+        {p.extra}
         {chip}
         {!phone && help}
         {!phone && theme}
@@ -96,7 +105,7 @@ export function Shell(p: ShellProps) {
   )
 
   const navItem = (id: string, label: string, on: boolean, go: () => void) => (
-    <button key={id} type="button" className={`nav-item${on ? ' on' : ''}`} aria-current={on ? 'page' : undefined} data-testid={`ds-nav-${id}`} title={label} onClick={go}><Icon name={id} /><span>{label}</span>{!on && p.attention?.includes(id) && <i className="nav-dot" data-testid={`ds-nav-dot-${id}`} aria-hidden="true" />}</button>
+    <button key={id} type="button" className={`nav-item${on ? ' on' : ''}${p.off?.[id] ? ' off' : ''}`} aria-current={on ? 'page' : undefined} data-testid={`ds-nav-${id}`} title={p.off?.[id] ?? label} onClick={go}><Icon name={id} /><span>{label}</span>{p.off?.[id] && <small>{p.off[id]}</small>}{!on && p.attention?.includes(id) && <i className="nav-dot" data-testid={`ds-nav-dot-${id}`} aria-hidden="true" />}</button>
   )
   const nav = portrait ? null : (
     <nav className="rail" data-slot="rail" aria-label={t('shell.workspaces')} data-scrolls="">
@@ -108,7 +117,7 @@ export function Shell(p: ShellProps) {
 
   const area = route.at === 'kit' ? p.kit
     : phone ? <PhoneScreen dest={dest} ctx={ctx} />
-    : <Workspace place={route.at === 'fleet' ? 'fleet' : ws} ctx={ctx} layout={p.layout} cover={p.cover} />
+    : <Workspace place={route.at === 'fleet' ? 'fleet' : ws} ctx={ctx} layout={p.layout} cover={p.cover} instead={p.instead} without={p.without} />
 
   return (
     <div className={`ds${route.at === 'fleet' ? ' fleet' : ''}`} data-testid="deepsky">

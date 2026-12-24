@@ -1,6 +1,7 @@
 // Review: what the night made (mockup deep-sky/visual/09-review). One page per target (light kept per filter against the plan and the goal, every
 // frame as one bar, left-out frames with *Put back*), tonight's targets and darks, and where the files are. It is not a file manager: that is in
 // Settings > Storage.
+import { useBoxSrc } from '../../fleet/boxSrc'
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { api } from '../../api'
 import { openSettings } from '../../boxsettings/route'
@@ -98,9 +99,9 @@ async function download(frames: NightFrame[]): Promise<void> {
 /** A frame's small picture; the box makes it when asked, and may say "later" (a high-rate recording). */
 function Thumb({ f, large, alt }: { f: NightFrame; large?: boolean; alt: string }) {
   const [bad, setBad] = useState(false)
-  const url = thumbUrl(f, large)
+  const url = useBoxSrc(thumbUrl(f, large))
   useEffect(() => { setBad(false) }, [url])
-  return bad ? <span className="rv-nothumb">{t('deepsky.review.no_picture')}</span> : <img src={url} alt={alt} loading="lazy" onError={() => setBad(true)} />
+  return bad ? <span className="rv-nothumb">{t('deepsky.review.no_picture')}</span> : url ? <img src={url} alt={alt} loading="lazy" onError={() => setBad(true)} /> : null
 }
 
 function Bar({ filter, kept, earlier, whole, label, plan }: { filter: string; kept: number; earlier: number; whole: number; label: string; plan?: boolean }) {
