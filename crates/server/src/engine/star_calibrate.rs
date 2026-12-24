@@ -3,7 +3,7 @@
 //! The pure sequence is `skyctl_tracking::starcal::StarCalibrator` (RA out and back, a Dec backlash clearing, Dec out and back, the fit and the
 //! refusals). This file sends what it asks for: each pulse goes through the star guider's one pulse path (`plan_pulses`, `star_send`, ended and stopped
 //! by `step_star_guide`, so a Stop motion, a lost mount or a shutdown end a calibration as they end guiding), and each measurement is a guide frame
-//! whose exposure began after the pulse ended and settled. The star's place is the tracker's lock plus its offset. The result is saved for the guide
+//! whose exposure began after the pulse ended and settled. The star's movement is the tracker's offset from the lock position. The result is saved for the guide
 //! camera, its optics and the mount, with the side of the pier it was made on (`star_calstore`, ADR 0037); a restart, a flip and a turned camera are
 //! judged as the solar guider's calibration is.
 //!
@@ -41,6 +41,9 @@ pub(super) struct CalRun {
     pub(super) dec_deg: f64,
     /// "YYYY-MM-DD HH:MM:SS" UTC, for the guide log.
     pub(super) begins_at: String,
+    /// Where the primary star was in the last measured frame (a test hides it).
+    #[cfg(test)]
+    pub(super) last_primary: Option<skyctl_core::Vec2>,
 }
 
 fn refusal_key(r: StarCalRefusal) -> (&'static str, &'static str) {
@@ -87,7 +90,7 @@ impl Engine {
         self.star.cal_info = info;
         self.star.restore_tried = tried;
         let params = CalParams::for_optics(scale, STAR_GUIDE_SPEED, dec_deg, true);
-        self.star.run = Some(CalRun { cal: StarCalibrator::new(params), tracker: None, state: RunState::FindStars, started: now, wait_since: now, dec_deg, begins_at: chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string() });
+        self.star.run = Some(CalRun { cal: StarCalibrator::new(params), tracker: None, state: RunState::FindStars, started: now, wait_since: now, dec_deg, begins_at: chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string(), #[cfg(test)] last_primary: None });
         self.star.phase = StarPhase::Calibrating;
         self.event("guide_calibration_started", json!({ "source": "guide_camera", "scale_arcsec_px": scale, "step_ra_ms": params.ra_step_ms, "step_dec_ms": params.dec_step_ms, "dec_deg": dec_deg }));
         self.refresh_star_status();
@@ -120,8 +123,11 @@ impl Engine {
                 }
                 let Some(tr) = run.tracker.as_mut() else { return };
                 let m = tr.measure(w, h, data);
-                let pos = m.offset.map(|o| tr.lock() + o);
-                let act = run.cal.measured(pos);
+                #[cfg(test)]
+                { run.last_primary = m.primary; }
+                // the offset from the stars' own references, not a place in the picture: the primary star may be changed for another one
+                // during the run, which moves the lock position to that star
+                let act = run.cal.measured(m.offset);
                 self.star_cal_act(act);
             }
         }

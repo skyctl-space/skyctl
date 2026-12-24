@@ -314,7 +314,7 @@ impl Engine {
             | SetStartup { .. } | CaptureFlats { .. } | CapturePause | CaptureResume | SetOptics { .. } | ListSetups | OpticsSampling { .. } | SaveSetup { .. }
             | DeleteSetup { .. } | SaveDrawing { .. } | ResetDrawing { .. } | ApplySetup { .. } => false,
             #[cfg(test)]
-            TestStarCalibration(_) | TestSimGuideBacklash(_) | TestFlipSearch { .. } | TestFlipLevel { .. } | TestFlipHoldUntilSighted | TestFlipFraming { .. } | TestSliver { .. } | TestPointingStore(_) | TestHoldDrain(_) | TestCalibrateOverPulse | TestMotion { .. } | TestIntent => false,
+            TestStarCalibration(_) | TestSimGuideBacklash(_) | TestSimGuideHidePrimary | TestFlipSearch { .. } | TestFlipLevel { .. } | TestFlipHoldUntilSighted | TestFlipFraming { .. } | TestSliver { .. } | TestPointingStore(_) | TestHoldDrain(_) | TestCalibrateOverPulse | TestMotion { .. } | TestIntent => false,
         }
     }
     /// The window after a sync in which nothing may talk to the mount (the read-back is parked and not yet due).

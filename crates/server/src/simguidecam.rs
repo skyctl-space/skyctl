@@ -28,13 +28,17 @@ pub struct SimGuideDriver {
     drop_flag: Arc<AtomicBool>,
     /// Test hook: Dec backlash of the simulated mount as this camera sees it (guide pixels, as bits of an f64).
     lash: Arc<AtomicU64>,
+    /// Test hook: the star nearest to this place is taken out of the sky at the next exposure.
+    hide: Arc<std::sync::Mutex<Option<Vec2>>>,
 }
 
 impl SimGuideDriver {
-    pub fn new(sky: SimSky) -> Self { SimGuideDriver { sky, drop_flag: Arc::new(AtomicBool::new(false)), lash: Arc::new(AtomicU64::new(0)) } }
+    pub fn new(sky: SimSky) -> Self { SimGuideDriver { sky, drop_flag: Arc::new(AtomicBool::new(false)), lash: Arc::new(AtomicU64::new(0)), hide: Default::default() } }
     /// Gives the simulated mount Dec backlash: after a reversal this much of the Dec travel is lost (a test hook; 0 is none).
     #[cfg(test)]
     pub fn set_dec_backlash_px(&self, px: f64) { self.lash.store(px.max(0.0).to_bits(), Ordering::SeqCst); }
+    #[cfg(test)]
+    pub fn hide_star_near(&self, p: Vec2) { *self.hide.lock().unwrap() = Some(p); }
     /// Makes the open simulated guide camera drop (a test hook).
     pub fn drop_now(&self) { self.drop_flag.store(true, Ordering::SeqCst); }
 }
@@ -49,7 +53,7 @@ impl skyctl_core::CameraDriver for SimGuideDriver {
         self.drop_flag.store(false, Ordering::SeqCst);
         let cfg = SimGuideConfig { drift_ra_arcsec_s: 0.0, drift_dec_arcsec_s: 0.0, pixel_um: PIXEL_UM, ..SimGuideConfig::default() };
         let last_sky = self.sky.offset();
-        Ok(Box::new(SimGuideCam { sim: SimGuideCamera::new(cfg), sky: self.sky.clone(), last_sky, exposure_us: 2_000_000.0, gain: 100.0, exposing_since: None, drop_flag: self.drop_flag.clone(), frames: 0, lash: self.lash.clone(), lash_left: 0.0, lash_dir: 0.0 }))
+        Ok(Box::new(SimGuideCam { sim: SimGuideCamera::new(cfg), sky: self.sky.clone(), last_sky, exposure_us: 2_000_000.0, gain: 100.0, exposing_since: None, drop_flag: self.drop_flag.clone(), frames: 0, lash: self.lash.clone(), hide: self.hide.clone(), lash_left: 0.0, lash_dir: 0.0 }))
     }
 }
 
@@ -64,6 +68,7 @@ struct SimGuideCam {
     drop_flag: Arc<AtomicBool>,
     frames: u64,
     lash: Arc<AtomicU64>,
+    hide: Arc<std::sync::Mutex<Option<Vec2>>>,
     /// Dec travel still to be taken up, and the sign of the last Dec movement.
     lash_left: f64,
     lash_dir: f64,
@@ -128,6 +133,7 @@ impl skyctl_core::Camera for SimGuideCam {
         std::thread::sleep(rest);
         self.exposing_since = None;
         self.follow_sky();
+        if let Some(p) = self.hide.lock().unwrap().take() { self.sim.hide_star_near(p); }
         let px = self.sim.expose(self.exposure_us / 1e6);
         let mut data = Vec::with_capacity(px.len() * 2);
         for v in px { data.extend_from_slice(&v.to_le_bytes()); }
