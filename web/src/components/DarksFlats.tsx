@@ -5,6 +5,8 @@ import { Modal } from './Modal'
 import { Library, LibraryFile, LibraryView, PlanChoice, useLibrary } from './CalibrationModal'
 import { baseName, darkDeltaText, Choice, choices, durationText, Kind, listText, planOf, StateId, Step, summary, wordText } from '../calline'
 import { useCalLine } from '../useCalLine'
+import { LaneList, lacksDark, useLaneList, msText } from '../laneDarks'
+import { LaneRows, SeriesProgress, seriesOf, TakeSeries } from './LaneDarks'
 import { useSetting } from '../settings'
 import { ExposureSelect } from '../deepsky/capture/Exposure'
 import { usePlans } from '../deepsky/plan/api'
@@ -57,6 +59,7 @@ function WillUse({ s, lib, status }: { s: Step; lib: Library | null; status: Sta
           // an uncooled sensor warms while it records: the difference is stated, in the green of "applied"
           ? <p className="hint-text ok" data-testid="dark-temp-note">{t('calline.temperature_applied_uncooled', { then: fmtNumber(Math.round(then)), now: fmtNumber(Math.round(now)), difference: darkDeltaText(Math.round(now) - Math.round(then)) })}</p>
           : <p className="hint-text">{t('calline.temperature_applied', { then: fmtNumber(Math.round(then)), now: fmtNumber(Math.round(now)) })}</p>)}
+        {s.match === 'short' && lib?.dark?.exposure_us != null && lib.settings?.exposure_us != null && <p className="hint-text" data-testid="dark-short-note">{t('lanedarks.why_short', { used: msText(lib.dark.exposure_us), wanted: msText(lib.settings.exposure_us) })}</p>}
         {s.kind === 'dark' && lib?.settings?.roi && <p className="hint-text">{t('calline.region_note', { width: lib.settings.roi[2], height: lib.settings.roi[3], x: lib.settings.roi[0], y: lib.settings.roi[1] })}</p>}
       </>
     )
@@ -257,15 +260,24 @@ function Choose({ s, lib, flatFile, settings, plan, setPlan, onClose }: { s: Ste
 type Panel = { kind: Kind; mode: 'take' | 'choose' }
 
 /** One box of the line: number, name, state (a shape and a word), what it will apply, and Take new, Choose, Skip. */
-function StepBox({ s, n, lib, status, profile, flat, panel, setPanel, skip, putBack, children }: {
+function StepBox({ s, n, lib, status, profile, flat, lanes, panel, setPanel, skip, putBack, children }: {
+  /** A recording with lanes: the Dark step lists them (null otherwise). */
+  lanes?: LaneList | null
   s: Step; n: number; lib: Library | null; status: Status | null; profile: ProfileId; flat: LibraryFile | null
   panel: Panel | null; setPanel: (p: Panel | null) => void; skip: (k: Kind, skipped: boolean) => void; putBack: (s: Step) => void; children?: ReactNode
 }) {
+  // the lanes of the recording replace the one exposure of the Dark step; a skipped dark stays a skipped step
+  const list = s.kind === 'dark' && s.state !== 'skipped' && s.state !== 'no_camera' ? lanes ?? null : null
+  const lacking = list ? list.rows.filter(lacksDark).length : 0
+  const listState = list ? (lacking ? 'part' : 'ready') : null
+  const series = s.kind === 'dark' && !!status?.capture.calibration?.series
   const mine = panel?.kind === s.kind ? panel.mode : null
   const hasMasters = (lib?.files ?? []).some((f) => (s.kind === 'flat' ? f.kind === 'flat' : f.kind === 'dark'))
   const running = s.state === 'taking' || s.state === 'saving'
   const waiting = s.state === 'after_flat' || s.state === 'not_needed' || s.state === 'no_camera'
-  const word = t(STATE_KEY[s.state])
+  const word = list && !series && !(s.state === 'taking' || s.state === 'saving')
+    ? (lacking ? t('lanedarks.ready_of', { ready: list.rows.length - lacking, count: list.rows.length }) : t(STATE_KEY.ready))
+    : t(STATE_KEY[s.state])
   const name = t(NAME_KEY[s.kind])
   const kindWord = t(TERM_KEY[s.kind])
   // why an action is greyed, written under the buttons (never only a tooltip)
@@ -278,29 +290,41 @@ function StepBox({ s, n, lib, status, profile, flat, panel, setPanel, skip, putB
   const why = whyTake ?? whyChoose
   const whyId = `cal-why-${s.kind}`
   const planetDefault = profile === 'planet' && s.kind === 'flat' && s.state === 'skipped' && s.defaulted
-  const primary = s.state === 'todo' || s.state === 'no_longer_fits'
+  const primary = list ? lacking > 0 : s.state === 'todo' || s.state === 'no_longer_fits'
   return (
-    <div className={`cb cb-${s.state}`} style={{ ['--col' as string]: n }} data-step={s.kind} data-state={s.state}>
+    <div className={`cb cb-${running || !listState ? s.state : listState}${list ? ' cb-lanes' : ''}`} style={{ ['--col' as string]: n }} data-step={s.kind} data-state={running || !listState ? s.state : listState}>
       <section className="cb-main" aria-label={t('calline.step_label', { n, name, state: word })}>
         <header className="cb-head">
           <span className="cb-n" aria-hidden="true">{n}</span>
           <h3 className="cb-name">{name}</h3>
-          <span className="cb-state" data-testid={`state-${s.kind}`}><Mark state={s.state} /><span>{word}</span>{s.busy === 'recording' && <span className="cb-locked"><Lock /><span className="sr-only">{t('calline.state_locked')}</span></span>}</span>
+          <span className="cb-state" data-testid={`state-${s.kind}`}><Mark state={running || !listState ? s.state : listState === 'ready' ? 'ready' : 'no_longer_fits'} /><span>{word}</span>{s.busy === 'recording' && <span className="cb-locked"><Lock /><span className="sr-only">{t('calline.state_locked')}</span></span>}</span>
         </header>
-        <WhatToDo s={s} profile={profile} flat={flat} lib={lib} />
-        <WillUse s={s} lib={lib} status={status} />
-        {s.cure && s.state === 'no_longer_fits' && !s.busy && (
+        {series ? null : list ? (
+          (
+            <>
+              <p className="hint-text">{t(list.running ? 'lanedarks.for_running' : list.recipe === 'prominence' ? 'lanedarks.for_prominence' : 'lanedarks.for_hdr')}</p>
+              <LaneRows list={list} />
+            </>
+          )
+        ) : (
+          <>
+            <WhatToDo s={s} profile={profile} flat={flat} lib={lib} />
+            <WillUse s={s} lib={lib} status={status} />
+          </>
+        )}
+        {s.kind === 'flat' && lanes && <p className="hint-text" data-testid="flat-every-lane">{t('lanedarks.flat_every_lane')}</p>}
+        {s.cure && !list && s.state === 'no_longer_fits' && !s.busy && (
           <div className="btnrow tight"><button type="button" className="grow" onClick={() => putBack(s)} data-testid={`putback-${s.kind}`}>{t('calline.put_back', { setting: wordText(s.cure.word), value: settingValue(s.cure.word, s.cure.value) })}</button></div>
         )}
         {!running && (
           <div className="cb-actions" role="group" aria-label={name}>
-            <button type="button" className={`cb-take${primary && !takeOff ? ' primary' : ''}`} disabled={takeOff} aria-describedby={why ? whyId : undefined} aria-expanded={mine === 'take'} onClick={() => setPanel(mine === 'take' ? null : { kind: s.kind, mode: 'take' })}>{t('calline.take_new')}</button>
+            <button type="button" className={`cb-take${primary && !takeOff ? ' primary' : ''}`} disabled={takeOff} aria-describedby={why ? whyId : undefined} aria-expanded={mine === 'take'} onClick={() => setPanel(mine === 'take' ? null : { kind: s.kind, mode: 'take' })}>{list && lacking ? t('lanedarks.take_missing', { count: seriesOf(list.rows, false).length }) : t('calline.take_new')}</button>
             <button type="button" className="cb-choose" disabled={chooseOff} aria-describedby={why ? whyId : undefined} aria-expanded={mine === 'choose'} onClick={() => setPanel(mine === 'choose' ? null : { kind: s.kind, mode: 'choose' })}>{t('calline.choose')}</button>
             <button type="button" className="cb-skip" disabled={skipOff} aria-describedby={whyLock ? whyId : undefined} onClick={() => { setPanel(null); skip(s.kind, s.state !== 'skipped' || s.stillApplied) }}>{s.state === 'skipped' && !s.stillApplied ? (planetDefault ? t('calline.take_flat_after_all') : t('calline.change')) : t('calline.skip')}</button>
           </div>
         )}
         {why && !running && <p className="hint-text cb-why" id={whyId}>{why}</p>}
-        {running && <Progress s={s} status={status} />}
+        {running && (series ? <SeriesProgress status={status} /> : <Progress s={s} status={status} />)}
       </section>
       {children}
     </div>
@@ -324,7 +348,13 @@ export function DarksFlatsBody({ status, level, setLevel, onDone }: { status: St
   const lib = useLibrary(status, true, reload)
   const line = useCalLine(status, lib)
   const { steps, profile } = line
+  const lanes = useLaneList(status, profile, lib)
   const sum = summary(steps, line.recording)
+  const covered = lanes ? lanes.rows.filter((r) => !lacksDark(r)).length : 0
+  const flatReady = steps.some((x) => x.kind === 'flat' && (x.state === 'ready' || x.state === 'chosen'))
+  const laneSummary = lanes && !line.recording && steps.some((x) => x.kind === 'dark' && x.state !== 'skipped')
+    ? t(flatReady ? 'lanedarks.summary_flat' : 'lanedarks.summary', { ready: covered, count: lanes.rows.length })
+    : null
   const flatStep = steps.find((s) => s.kind === 'flat')!
   const flatUsed = flatStep.state === 'ready' || flatStep.state === 'chosen'
   const flatFile = flatUsed ? flatStep.file : null
@@ -351,15 +381,15 @@ export function DarksFlatsBody({ status, level, setLevel, onDone }: { status: St
           ) : (
             <>
               {settings && <p className="hint-text cal-for" data-testid="calline-for">{settings}</p>}
-              <p className="calline-summary" role="status" data-testid="calline-summary">{t(sum.key, sum.params)}</p>
+              <p className="calline-summary" role="status" data-testid="calline-summary">{laneSummary ?? t(sum.key, sum.params)}</p>
               {line.recording && <div className="locked-line" role="status">{t('calline.why_recording_locked')}</div>}
               <div className="calline-steps" data-testid="calline-steps">
                 {steps.map((s, i) => (
-                  <StepBox key={s.kind} s={s} n={i + 1} lib={lib} status={status} profile={profile} flat={flatEntry} panel={panel} setPanel={setPanel} skip={(k, on) => line.setPlan(k, on ? 'skip' : 'auto')} putBack={putBack}>
+                  <StepBox key={s.kind} s={s} n={i + 1} lib={lib} status={status} profile={profile} flat={flatEntry} lanes={lanes} panel={panel} setPanel={setPanel} skip={(k, on) => line.setPlan(k, on ? 'skip' : 'auto')} putBack={putBack}>
                     {panel?.kind === s.kind && (
                       <div className="cb-detail" data-detail={s.kind}>
                         {panel.mode === 'take'
-                          ? <Take s={s} status={status} profile={profile} flat={flatEntry} onClose={() => setPanel(null)} />
+                          ? (s.kind === 'dark' && lanes ? <TakeSeries status={status} list={lanes} onClose={() => setPanel(null)} /> : <Take s={s} status={status} profile={profile} flat={flatEntry} onClose={() => setPanel(null)} />)
                           : <Choose s={s} lib={lib} flatFile={flatFile} settings={settings} plan={plan[s.kind]} setPlan={(c) => line.setPlan(s.kind, c)} onClose={() => setPanel(null)} />}
                       </div>
                     )}

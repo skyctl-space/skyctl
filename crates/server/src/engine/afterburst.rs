@@ -244,6 +244,7 @@ impl Engine {
             let pick = |c: &crate::catalog::Choice, kind: crate::calkey::Kind| crate::status::LanePick {
                 quality: c.quality,
                 differs: c.differs.clone(),
+                exposure_us: c.taken_exposure_us,
                 problem: match c.quality {
                     "nearest" => Some("differs"),
                     "none" if lib.iter().any(|f| f.kind == kind && f.key.camera == k.camera) => Some("missing"),
@@ -267,7 +268,9 @@ impl Engine {
                     "pin_missing" => why.push(format!("the {label} you chose is not in the library")),
                     _ => {}
                 }
-                match &c.file { Some(f) => json!({ "file": f, "match": c.quality, "differs": c.differs, "size": c.size }), None => json!({ "file": null, "match": c.quality, "differs": c.differs, "chosen": c.chosen }) }
+                let mut out = match &c.file { Some(f) => json!({ "file": f, "match": c.quality, "differs": c.differs, "size": c.size }), None => json!({ "file": null, "match": c.quality, "differs": c.differs, "chosen": c.chosen }) };
+                crate::catalog::note_values(c, &k, kind, &mut out);
+                out
             };
             let mut v = json!({ "dark": one(&dark, crate::calkey::Kind::Dark, "dark"), "flat": one(&flat, crate::calkey::Kind::Flat, "flat") });
             v["flat_dark"] = match &fd.file { Some(f) => json!({ "file": f, "match": fd.quality, "differs": fd.differs, "size": fd.size }), None => json!({ "file": null, "match": fd.quality, "differs": fd.differs, "chosen": fd.chosen }) };

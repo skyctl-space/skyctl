@@ -936,6 +936,13 @@
   "description": "The darks and flats in the open camera's library with what differs from the camera now (`files[].differs`, `matches`, `chosen`, `in_live_view`), the camera's settings (`settings`) the plan the person set (`plan`: `dark`, `flat`, `flat_dark` each `auto`, `skip` or `{file}`, and `defaulted`, the steps that are only the profile's default) and the dark and flat the recorder applies under it (`dark`, `flat`: `file`, `match` exact, temperature, nearest, none, skipped, pin_not_fitting or pin_missing, `differs`, `chosen`): the same choice it makes for every burst. An entry is its saved master (`files[].master`, a 32-bit float FITS with `frames` the number of frames it is the mean of, `master_bytes`) and, when they were kept or the library is older, its raw frames (`frames_kept`, `frame_bytes`); `file` is the master when there is one, otherwise the raw recording. `keep_frames` is the setting that keeps the frames of new ones. `camera` is null without an open camera"
  },
  {
+  "method": "POST",
+  "path": "/api/calibration/check",
+  "tag": "read",
+  "summary": "Calibration: what the recorder would apply to each lane",
+  "description": "Body: `{\"lanes\": [{\"name\"?, \"exposure_us\", \"gain\"?, \"filter\"?}]}` (up to 16). Changes nothing: returns `{camera, temp_c, lanes: [{name, exposure_us, gain, dark, flat}]}`, each pick `{file, match, differs, exposure_us, gain, temp_c, written_utc}` by the rule the recorder uses (`match`: `exact`, `temperature`, `short` (a dark at another exposure, both under 2 ms), `nearest`, `none`, `skipped`, `pin_not_fitting`, `pin_missing`)"
+ },
+ {
   "method": "PUT",
   "path": "/api/calibration/keep-frames",
   "tag": "settings",
@@ -1094,7 +1101,7 @@
   "path": "/api/capture/darks",
   "tag": "session",
   "summary": "Capture: darks",
-  "description": "Capture: darks. Body: `{\"name\"?,\"frames\"?}`: dark frames with the cap on, at the current exposure and gain. Without `frames` (1 to 500) the number follows the exposure: under 0.1 s 300, under 1 s 100, under 10 s 50, otherwise 30; fewer for large frames (their temporary files stay under 8 GB, never fewer than 30)"
+  "description": "Capture: darks. Body: `{\"name\"?,\"frames\"?,\"series\"?: [{\"exposure_us\",\"gain\"?,\"frames\"?}]}`: dark frames with the cap on, at the current exposure and gain. With `series` (1 to 16) one run takes a master for each, one after the other, then puts the exposure and gain back (Stop keeps the finished ones). Without `frames` (1 to 500) the number follows the exposure: under 0.1 s 300, under 1 s 100, under 10 s 50, otherwise 30; fewer for large frames (their temporary files stay under 8 GB, never fewer than 30)"
  },
  {
   "method": "POST",

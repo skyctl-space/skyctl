@@ -132,6 +132,32 @@ pub(super) struct Darks {
     pub(super) flat_for: Option<String>,
     /// The exposure to put back when this ends (a flat dark is taken at the flat's exposure, not the imaging one).
     pub(super) restore_exposure: Option<f64>,
+    /// One of a series: the items, which one this is, and what to put back at the end.
+    pub(super) series: Option<Box<DarkSeries>>,
+}
+
+#[derive(Clone)]
+pub(super) struct DarkItem {
+    pub(super) exposure_us: f64,
+    pub(super) gain: f64,
+    pub(super) frames: u32,
+}
+
+/// The live view's dark as it was before a series (which makes each master the live one as it saves it).
+pub(super) struct LiveDark {
+    dark: Option<std::sync::Arc<skyctl_capture::DarkFrame>>,
+    enabled: bool,
+    name: Option<String>,
+    exposure_us: Option<f64>,
+    gain: Option<f64>,
+}
+
+pub(super) struct DarkSeries {
+    pub(super) items: Vec<DarkItem>,
+    pub(super) index: usize,
+    pub(super) name: Option<String>,
+    pub(super) restore_gain: Option<f64>,
+    pub(super) before: LiveDark,
 }
 
 /// Two-exposure prominence capture: the disc at the current exposure, then a much longer one.
@@ -334,13 +360,17 @@ impl Engine {
             Job::Darks(d) => {
                 let d = *d;
                 let written = d.raw.map(|w| w.finalize().unwrap_or(0));
-                if let Some(e) = d.restore_exposure {
-                    self.set_exposure(e);
-                }
                 let flat_stem = d.flat_for.as_deref().map(|f| crate::calmaster::lib_stem(f).rsplit('/').next().unwrap_or(f).to_string());
                 let what = if d.flat_for.is_some() { "flat dark" } else { "dark" };
                 let extra = json!({ "gain": d.gain, "flat_for": d.flat_for });
                 self.settle_interrupted(&d.stem, written, &d.acc, crate::calkey::Kind::Dark, d.exposure_us, flat_stem.as_deref(), what, extra);
+                // only now: the stopped master's note carries the camera's settings, so they must still be the ones it was taken at
+                if let Some(e) = d.restore_exposure {
+                    self.set_exposure(e);
+                }
+                if let Some(s) = d.series {
+                    self.end_dark_series(*s);
+                }
             }
             Job::Capture(job) => {
                 self.restore_lanes(&job);
@@ -476,9 +506,10 @@ impl Engine {
                 self.sun.last_exposure_change = self.now();
                 l.current = ((job.burst_no - 1) % n) as usize;
                 self.set_exposure(spec.exposure_us);
-                if let (Some(g), true) = (spec.gain, self.cam.camera.is_open()) {
-                    let _ = self.cam.camera.set_control("gain", g);
+                if let Some(g) = spec.gain {
+                    self.set_gain(g);
                 }
+                self.lane_dark(); // the live view takes off the dark of this lane (display only)
                 self.event("lane", json!({ "name": spec.name, "exposure_us": spec.exposure_us, "gain": spec.gain, "cycle": cycle, "mask_disc": spec.mask_disc }));
                 lane_label = Some(spec.name.clone());
                 let l = job.lanes.as_ref().unwrap();
@@ -683,13 +714,35 @@ impl Engine {
         Job::Capture(job)
     }
 
+    /// The live view takes off the library dark that fits the lane now being recorded, or none (display only: the recorded frames are raw).
+    pub(super) fn lane_dark(&mut self) {
+        let fit = self.cal_key().and_then(|k| {
+            let lib = self.scan_library();
+            let c = crate::catalog::choose_all(&lib, &k, &self.calibration_plans(), self.profile.as_str()).0;
+            matches!(c.quality, "exact" | "temperature" | "short").then_some(c.file).flatten()
+        });
+        let dark = fit.and_then(|rel| {
+            if let Some(d) = self.cal.lane_darks.get(&rel) {
+                return Some(d.clone());
+            }
+            let png = format!("{}_master.png", crate::calmaster::lib_stem(&rel));
+            let shared = skyctl_capture::SharedFlat::default();
+            load_dark(&self.storage, &shared, &png, true, None, None).ok()?;
+            let d = shared.lock().unwrap().dark.clone()?;
+            self.cal.lane_darks.insert(rel, d.clone());
+            Some(d)
+        });
+        self.cal.flat.lock().unwrap().lane_dark = Some(dark);
+    }
+
     /// Puts the exposure and gain back to what they were before the lanes started.
     pub(super) fn restore_lanes(&mut self, job: &CaptureJob) {
         if let Some(l) = &job.lanes {
             self.set_exposure(l.original.0);
-            if let (Some(g), true) = (l.original.1, self.cam.camera.is_open()) {
-                let _ = self.cam.camera.set_control("gain", g);
+            if let Some(g) = l.original.1 {
+                self.set_gain(g);
             }
+            self.cal.flat.lock().unwrap().lane_dark = None;
         }
     }
 
@@ -865,12 +918,50 @@ impl Engine {
     pub(super) fn step_darks(&mut self, d: Box<Darks>, frame: Frame) -> Job {
         let restore = d.restore_exposure;
         let job = self.step_darks_inner(d, frame);
-        if matches!(job, Job::Idle) {
-            if let Some(e) = restore {
-                self.set_exposure(e); // a flat dark was taken at the flat's exposure
+        match job {
+            Job::Idle => {
+                if let Some(e) = restore {
+                    self.set_exposure(e); // a flat dark was taken at the flat's exposure
+                }
+                if let Some(s) = self.capture.series_done.take() {
+                    self.end_dark_series(*s);
+                }
+                Job::Idle
             }
+            job => job,
         }
-        job
+    }
+
+    /// The live view's dark now, to put back after a series.
+    pub(super) fn live_dark(&self) -> LiveDark {
+        let s = self.cal.flat.lock().unwrap();
+        LiveDark { dark: s.dark.clone(), enabled: s.dark_enabled, name: s.dark_name.clone(), exposure_us: s.dark_exposure_us, gain: s.dark_gain }
+    }
+
+    /// Exposure and gain are back; the live view takes the dark that fits them, or what it had.
+    pub(super) fn end_dark_series(&mut self, s: DarkSeries) {
+        if let Some(g) = s.restore_gain {
+            self.set_gain(g);
+        }
+        let fit = self.cal_key().and_then(|k| {
+            let lib = self.scan_library();
+            let c = crate::catalog::choose_all(&lib, &k, &self.calibration_plans(), self.profile.as_str()).0;
+            matches!(c.quality, "exact" | "temperature" | "short").then(|| c.file.map(|f| (f, c.taken_exposure_us, c.taken_gain))).flatten()
+        });
+        let loaded = fit.is_some_and(|(rel, exposure, gain)| {
+            let png = format!("{}_master.png", crate::calmaster::lib_stem(&rel));
+            load_dark(&self.storage, &self.cal.flat, &png, true, exposure, gain).is_ok()
+        });
+        if !loaded {
+            let b = s.before;
+            let mut st = self.cal.flat.lock().unwrap();
+            st.dark = b.dark;
+            st.dark_enabled = b.enabled;
+            st.dark_name = b.name;
+            st.dark_exposure_us = b.exposure_us;
+            st.dark_gain = b.gain;
+        }
+        self.save_flat_choice();
     }
 
     pub(super) fn step_darks_inner(&mut self, mut d: Box<Darks>, frame: Frame) -> Job {
@@ -895,6 +986,7 @@ impl Engine {
         }
         if let Err(e) = d.acc.add(&frame) {
             self.out.status.error = Some(crate::msg::keyed("error.darks", &[("e", e.to_string())]));
+            self.capture.series_done = d.series.take();
             self.finish_capture(None, "failed");
             return Job::Idle;
         }
@@ -940,16 +1032,27 @@ impl Engine {
                         let ser = d.stem.with_extension("ser");
                         self.finish_calibration_frames(&d.stem, &ser, &fits_res, if d.flat_for.is_some() { "flat dark" } else { "dark" }, d.acc.count(), false);
                         self.refresh_flat_dark(); // the live flat uses it from now on
-                        self.finish_capture(Some(rel_png), "saved");
+                        match d.series.take() {
+                            Some(mut s) if s.index + 1 < s.items.len() => {
+                                s.index += 1;
+                                return self.dark_item(s, d.restore_exposure);
+                            }
+                            series => {
+                                self.capture.series_done = series;
+                                self.finish_capture(Some(rel_png), "saved");
+                            }
+                        }
                     }
                     Err(e) => {
                         self.out.status.error = Some(crate::msg::keyed("error.master_dark_unusable", &[("e", e.to_string())]));
+                        self.capture.series_done = d.series.take();
                         self.finish_capture(None, "failed");
                     }
                 }
             }
             Err(e) => {
                 self.out.status.error = Some(crate::msg::keyed("error.saving_the_master_dark_failed", &[("e", e.to_string())]));
+                self.capture.series_done = d.series.take();
                 self.finish_capture(None, "failed");
             }
         }

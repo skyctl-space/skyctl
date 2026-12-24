@@ -18,6 +18,8 @@ test.beforeEach(async ({ page }) => {
   // what the line remembers (what fitted before) is kept on the box, and so is the plan (Choose and Skip): start from nothing
   await put(page, '/ui', { key: 'calibration.ready', value: {} })
   await put(page, '/ui', { key: 'capture.dark_frames', value: null })
+  // a recording with lanes on the Record tab turns the Dark step into the lane list (lane-darks.spec.ts): these tests are of one exposure
+  await put(page, '/ui', { key: 'capture.kind', value: 'plain' })
   await resetPlan(page)
 })
 test.afterEach(async ({ page }) => {

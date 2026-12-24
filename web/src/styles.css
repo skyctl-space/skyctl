@@ -1880,6 +1880,23 @@ fieldset.locked:disabled { opacity: .55; }
 /* a phone: a thin line joins the numbered boxes, top to bottom */
 .cb:not(:last-child) > .cb-main::after { content: ''; position: absolute; left: 1.35rem; top: 100%; height: .75rem; width: 2px; background: var(--control-line); }
 @media (max-width: 380px) { .cb-actions .cb-take { flex-basis: 100%; } }
+/* darks per lane (docs/project/darks-per-lane): the lane list in the Dark step and in the Record tab's Stacks */
+.cb-part .cb-main { border-color: var(--warn); }
+.cb-lanes .cb-actions .cb-take { flex-basis: 100%; }
+.cb-mark.no_longer_fits + span { white-space: nowrap; }
+.lane-darks { list-style: none; margin: .45rem 0 .2rem; padding: 0; border-top: 1px solid var(--line-soft); }
+.lane-darks li { display: grid; grid-template-columns: auto 1fr auto; gap: .15rem .55rem; align-items: center; padding: .45rem 0; border-bottom: 1px solid var(--line-soft); min-height: 44px; }
+.lane-darks li:not(:has(svg)) { grid-template-columns: 1fr auto; }
+.lane-darks li:not(:has(svg)) .lane-why { grid-column: 1 / -1; }
+.lane-mark { color: var(--muted); }
+.lane-mark.ok { color: var(--ok); } .lane-mark.warn { color: var(--warn); } .lane-mark.now { color: var(--info); }
+.lane-name { font-weight: 650; }
+.lane-val { font-variant-numeric: tabular-nums; color: var(--muted); font-size: .9rem; text-align: right; }
+.lane-val.warn, .lane-why.warn { color: var(--warn); }
+.lane-why { grid-column: 2 / -1; font-size: .84rem; color: var(--muted); }
+.lane-darks li[data-state="now"] { background: color-mix(in srgb, var(--info) 8%, transparent); }
+.lane-counts { list-style: none; margin: .3rem 0; padding: 0; font-size: .88rem; color: var(--muted); }
+.cb-label { display: block; font-weight: 650; font-size: .88rem; color: var(--muted); margin: .4rem 0 .2rem; }
 @media (min-width: 900px) and (min-height: 600px) {
   .modal-panel.calline-modal { width: min(57.5rem, 94vw); height: min(44.5rem, 92vh); }
 }

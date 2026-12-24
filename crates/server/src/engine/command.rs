@@ -1,5 +1,22 @@
 use super::*;
 
+/// One exposure of a dark series; without `gain` the camera's gain at the start, without `frames` the number that follows the exposure.
+#[derive(Clone, Debug, serde::Deserialize)]
+pub struct DarkRequest {
+    pub exposure_us: f64,
+    pub gain: Option<f64>,
+    pub frames: Option<u32>,
+}
+
+/// One lane to judge: without `gain` or `filter`, the camera's own now.
+#[derive(Clone, Debug, serde::Deserialize)]
+pub struct CheckLane {
+    pub name: Option<String>,
+    pub exposure_us: f64,
+    pub gain: Option<f64>,
+    pub filter: Option<String>,
+}
+
 pub enum Command {
     ListCameras,
     /// The cameras that can be the guide camera, and which role (`main`, `guide`) each is in (ADR 0083).
@@ -242,6 +259,10 @@ pub enum Command {
     CaptureProminence { name: Option<String>, factor: f64 },
     /// Master dark from `frames` frames at the current exposure and gain.
     CaptureDarks { name: Option<String>, frames: Option<u32> },
+    /// One run of master darks, one per exposure (and gain), cap on once; exposure and gain are put back at the end (docs/project/darks-per-lane).
+    CaptureDarkSeries { name: Option<String>, frames: Option<u32>, series: Vec<DarkRequest> },
+    /// What the recorder would apply to each of these lanes: `catalog::choose_all` per lane. Changes nothing.
+    CalibrationCheck { lanes: Vec<CheckLane> },
     /// Master dark at a flat's own exposure, gain and offset (cap on), linked to that flat (default: the flat in the live view).
     CaptureFlatDarks { flat: Option<String>, frames: Option<u32> },
     SetDarkApplied { enabled: bool },

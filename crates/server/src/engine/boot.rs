@@ -420,6 +420,7 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
         },
         capture: CaptureUnit {
             job: Job::Idle,
+            series_done: None,
             draining: None,
             draining_no: 0,
             #[cfg(test)]
@@ -464,6 +465,7 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
             pending_at: Instant::now(),
             camera: None,
             no_library_noted: false,
+            lane_darks: Default::default(),
         },
     };
     let jh = std::thread::Builder::new().name("engine".into()).spawn(move || { skyctl_core::clock::set_thread_offset_s(clock_offset_s); crate::threadprio::raise_guiding_thread(crate::threadprio::Which::Engine); engine.run(rx); log::info!("shutdown: the engine thread ended") }).expect("spawn engine");

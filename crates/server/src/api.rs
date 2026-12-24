@@ -296,6 +296,7 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/storage/eject", post(storage_eject))
         .route("/api/flats/applied", put(flats_applied))
         .route("/api/calibration", get(|s| run(s, Command::CalibrationLibrary)))
+        .route("/api/calibration/check", post(calibration_check))
         .route("/api/calibration/keep-frames", put(calibration_keep_frames))
         .route("/api/calibration/plan", put(calibration_plan))
         .route("/api/calibration/masters", post(calibration_masters))
@@ -1508,9 +1509,20 @@ async fn guide_aggressiveness(s: State<AppState>, Json(b): Json<AggressivenessBo
 }
 
 #[derive(Deserialize)]
-struct DarksBody { name: Option<String>, frames: Option<u32> }
+struct DarksBody { name: Option<String>, frames: Option<u32>, series: Option<Vec<crate::engine::DarkRequest>> }
 async fn capture_darks(s: State<AppState>, Json(b): Json<DarksBody>) -> Res {
-    run(s, Command::CaptureDarks { name: b.name, frames: b.frames }).await
+    match b.series {
+        Some(series) => run(s, Command::CaptureDarkSeries { name: b.name, frames: b.frames, series }).await,
+        None => run(s, Command::CaptureDarks { name: b.name, frames: b.frames }).await,
+    }
+}
+#[derive(Deserialize)]
+struct CheckBody { lanes: Vec<crate::engine::CheckLane> }
+async fn calibration_check(s: State<AppState>, Json(b): Json<CheckBody>) -> Res {
+    if b.lanes.len() > 16 {
+        return (StatusCode::BAD_REQUEST, Json(error_body(&crate::msg::keyed("error.a_dark_series_needs_1_to", &[])))).into_response();
+    }
+    run(s, Command::CalibrationCheck { lanes: b.lanes }).await
 }
 #[derive(Deserialize)]
 struct FlatDarksBody { flat: Option<String>, frames: Option<u32> }

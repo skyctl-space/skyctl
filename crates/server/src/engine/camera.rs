@@ -204,6 +204,19 @@ impl Engine {
         }
     }
 
+    /// Sets the gain and keeps the status (and so the calibration key) in step, as `set_exposure` does.
+    pub(super) fn set_gain(&mut self, gain: f64) {
+        if self.cam.camera.is_open() && self.cam.camera.set_control("gain", gain).is_ok() {
+            if let Some(c) = self.out.status.camera.as_mut().and_then(|c| c.controls.iter_mut().find(|c| c.id == "gain")) {
+                c.value = gain.clamp(c.min, c.max);
+            }
+        }
+    }
+
+    pub(super) fn gain(&self) -> Option<f64> {
+        self.out.status.camera.as_ref().and_then(|c| c.controls.iter().find(|c| c.id == "gain")).map(|c| c.value)
+    }
+
     pub(super) fn exposure(&self) -> f64 {
         self.out.status.camera.as_ref().and_then(|c| c.controls.iter().find(|c| c.id == CTRL_EXPOSURE_US)).map(|c| c.value).unwrap_or(0.0)
     }

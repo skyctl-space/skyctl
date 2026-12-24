@@ -1,6 +1,6 @@
 # Darks per lane (approved 2026-12-24)
 
-**Status:** the owner approved all the slices (S1 to S5) on 2026-12-24. S1 (one message instead of repeated notices) is built; S2 to S5 follow in a second pull request.
+**Status:** the owner approved all the slices (S1 to S5) on 2026-12-24, and all are built (S1 in one pull request, S2 to S5 in a second). Simulators only; not tried on a real camera.
 
 The owner, during an H-alpha session with a prominence recording: "the dark panel doesn't take the darks for the hdr and prominence... we need to improve that". The app kept saying *Stacks are being made without a dark/flat: the dark differs (exposure). Take a dark/flat for these settings in the Camera tab.*, about 15 times in `status.notices`.
 
@@ -57,3 +57,18 @@ The mockup was drawn before these answers: where it differs, the answers win (th
 | S5 | Live view's dark follows the lane exposure | 0.5 day |
 
 About 4 days. S1 alone stops the noise and can ship first; S2 + S4 deliver the "one cap-on moment". Tested only on the simulators until the next sunny session.
+
+## Built against the mockup (2026-12-24, simulators, 390 x 844 and 1180 x 820)
+
+What differs, and why:
+
+- **Buttons of the Dark step.** The orange button takes the box's full width, with Choose and Skip on the next line, so it stays one line (the mockup's wrapped to four in a third of a column). Its words are *Take the missing dark* / *Take the {n} missing darks*.
+- **Lane names** are the recording's own (`disc`, `prominence`, an HDR lane's name), lower case, not *Disc* and *Prominence*. The camera's own exposure, when no lane has it, is a row *Live view*.
+- **A ready row** says the date the dark was taken (with both temperatures when they are known), not *today* and not the file name.
+- **The flat line** is *One flat serves every lane: any gain, the same filter and optical setup* (the owner's answer 3 replaces the mockup's exception for a lane at its own gain). The flat dark has no line of its own.
+- **Frames per exposure** are *Follows exposure, 50, 100, 300* (the sheet's existing quick numbers). The take panel lists every dark's frames, then the total.
+- **The run** shows each dark by exposure and gain, not by lane name (the run knows exposures, and two lanes can share one). The step's number and name stay above it.
+- **One message.** Its short text is *prominence lane: stacked without a dark*; the opened bar gives exposure and gain per lane and one closing line. It has *Darks and flats* and *Dismiss* as every message has. It does not say how long the missing dark takes.
+- **Before Start** the message is *prominence lane: no dark yet* (on the Record tab only); nothing is asked at Start.
+- **Stacks on the Record tab** is a block inside *This recording*, not a card of its own, and appears once a stack is done.
+

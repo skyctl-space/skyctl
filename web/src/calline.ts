@@ -11,6 +11,9 @@ import { currentLanguage, fmtNumber, t } from './i18n'
  * See docs/project/darks-flats-guided-proposal-2026-12-15.md and ADR 0033 (addendum).
  */
 
+/** The matches the recorder applies: `short` is a dark at another exposure, both under 2 ms (ADR 0033, addendum). */
+const APPLIED = ['exact', 'temperature', 'short']
+
 export type Kind = 'flat' | 'flat_dark' | 'dark'
 /** The order you do them at the telescope: the flat needs the telescope as it will record, then the cap goes on once. */
 export const KINDS: readonly Kind[] = ['flat', 'flat_dark', 'dark']
@@ -43,7 +46,7 @@ export interface Step {
   file: string | null
   entry: LibraryFile | null
   /** How it matches the camera now (ready only). */
-  match: 'exact' | 'temperature' | null
+  match: 'exact' | 'temperature' | 'short' | null
   /** Why a step that no longer fits does not: the settings (server words) that differ from what the master was taken with. */
   differs: string[]
   /** The one settable control that explains it, with the master's value (gain, offset or exposure), when exactly one thing differs. */
@@ -112,8 +115,8 @@ export function stepStates(i: LineInput): Step[] {
     const s = out[kind]
     const pick = kind === 'dark' ? lib.dark : lib.flat
     const own = chosenFile(plan[kind])
-    if (s.skipped) { s.state = 'skipped'; s.stillApplied = s.defaulted && !!pick?.file && (pick.match === 'exact' || pick.match === 'temperature'); continue }
-    if (pick?.file && (pick.match === 'exact' || pick.match === 'temperature')) { s.state = own ? 'chosen' : 'ready'; s.file = pick.file; s.entry = entry(pick.file); s.match = pick.match }
+    if (s.skipped) { s.state = 'skipped'; s.stillApplied = s.defaulted && !!pick?.file && APPLIED.includes(pick.match); continue }
+    if (pick?.file && APPLIED.includes(pick.match)) { s.state = own ? 'chosen' : 'ready'; s.file = pick.file; s.entry = entry(pick.file); s.match = pick.match as Step['match'] }
     else if (pick?.match === 'pin_not_fitting') {
       // the master the person chose differs from the camera now: nothing is applied (never another one)
       const was = entry(pick.chosen ?? own)
@@ -139,7 +142,7 @@ export function stepStates(i: LineInput): Step[] {
     else { const was = entry(fdPick?.chosen ?? chosenFile(plan.flat_dark)); fd.state = 'no_longer_fits'; fd.file = was?.file ?? null; fd.entry = was; fd.differs = fdPick?.differs ?? []; fd.cure = null }
   } else {
     const d = flatEntry?.flat_dark
-    if (d?.file && (d.match === 'exact' || d.match === 'temperature')) { fd.state = 'ready'; fd.file = d.file; fd.entry = entry(d.file); fd.match = d.match }
+    if (d?.file && (d.match === 'exact' || d.match === 'temperature')) { fd.state = 'ready'; fd.file = d.file; fd.entry = entry(d.file); fd.match = d.match as Step['match'] }
     else if (within(flatEntry?.flat_exposure_us, imaging, 0.03) && dark.state === 'ready') { fd.state = 'not_needed'; fd.why = 'dark_covers_it' }
     else fd.state = 'todo'
   }
@@ -204,7 +207,7 @@ export function checksFor(f: LibraryFile, kind: Kind): Check[] {
   const c: Check[] = []
   const add = (word: string, text: string | null) => { if (text != null) c.push({ word, text }) }
   if (kind !== 'flat') add('exposure', k.exposure_us != null ? ms(k.exposure_us) : null)
-  add('gain', k.gain != null ? fmtNumber(Math.round(k.gain)) : null)
+  if (kind !== 'flat') add('gain', k.gain != null ? fmtNumber(Math.round(k.gain)) : null)
   if (kind !== 'flat') add('offset', k.offset != null ? fmtNumber(Math.round(k.offset)) : null)
   add('region', k.roi ? t('calline.value_region', { width: k.roi[2], height: k.roi[3] }) : t('calline.value_full_frame'))
   add('binning', k.binning != null ? String(k.binning) : null)
@@ -223,11 +226,11 @@ export function choices(lib: Library | null, kind: Kind, flatFile: string | null
   if (!lib) return []
   const flatEntry = flatFile ? lib.files.find((x) => x.file === flatFile) ?? null : null
   // the server names the nearest master even when it is never applied: only an exact one (or a dark that differs in temperature) is the automatic pick
-  const applied = (p: { file: string | null; match: string } | null | undefined) => (p?.file && (p.match === 'exact' || p.match === 'temperature') ? p.file : null)
+  const applied = (p: { file: string | null; match: string } | null | undefined) => (p?.file && APPLIED.includes(p.match) ? p.file : null)
   const pick = kind === 'dark' ? applied(lib.dark) : kind === 'flat' ? applied(lib.flat) : applied(flatEntry?.flat_dark)
   const list = lib.files.filter((f) => (kind === 'flat' ? f.kind === 'flat' : f.kind === 'dark'))
   const rows = list.map((f): Choice => {
-    let differs = f.differs.filter((w) => !(kind !== 'flat' && w === 'temperature'))
+    let differs = f.differs.filter((w) => !(kind !== 'flat' && w === 'temperature') && !(kind === 'dark' && f.short_exposure && w === 'exposure'))
     if (kind === 'flat_dark') {
       differs = differs.filter((w) => w !== 'exposure')
       const own = f.flat_for != null && f.flat_for === flatFile

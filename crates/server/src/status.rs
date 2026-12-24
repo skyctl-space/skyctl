@@ -382,6 +382,8 @@ pub struct CaptureStatus {
     pub auto_resume: AutoResumeStatus,
     /// A dark, flat or flat dark run, structured (null when none is running): the same numbers as `done` and `total`, and which run it is.
     pub calibration: Option<CalibrationProgress>,
+    /// The lanes of the recording that is running (null when it has none or nothing runs).
+    pub lanes: Option<Vec<RunningLane>>,
 }
 
 /// Progress of a dark or flat run (the sheet "Darks and flats" reads it instead of guessing from the English `phase`).
@@ -393,6 +395,8 @@ pub struct CalibrationProgress {
     pub total: u32,
     /// "finding_exposure" (a flat looking for its exposure) | "taking" (frames are being taken and added to the master). The master is saved and checked within the turn that takes the last frame, so no state of its own is seen.
     pub state: &'static str,
+    /// Set when this dark is one of a series; `done` and `total` above are this item's own.
+    pub series: Option<DarkSeriesStatus>,
 }
 
 /// What the stacks of this recording got from the calibration library, one entry per lane (the latest stack of each lane).
@@ -413,13 +417,41 @@ pub struct LaneCalibration {
 
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 pub struct LanePick {
-    /// How the library matched (`exact`, `temperature`, `nearest`, `none`, `skipped`, `pin_not_fitting`, `pin_missing`).
+    /// How the library matched (`exact`, `temperature`, `short`, `nearest`, `none`, `skipped`, `pin_not_fitting`, `pin_missing`).
     #[serde(rename = "match")]
     pub quality: &'static str,
     pub differs: Vec<&'static str>,
+    /// The exposure of the master used (`short`: another one than the recording's, both under 2 ms).
+    pub exposure_us: Option<f64>,
     /// Why the stacks of this lane are made without it: `differs` (a master exists and does not fit), `missing` (none of this kind fits),
     /// `pin_not_fitting` or `pin_missing` (the one chosen). Null: applied, skipped by choice, or nothing was expected.
     pub problem: Option<&'static str>,
+}
+
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct RunningLane {
+    pub name: String,
+    pub exposure_us: f64,
+    /// Null: the gain the camera had when the recording started.
+    pub gain: Option<f64>,
+    pub filter: Option<String>,
+}
+
+/// A run of several darks (`/capture/darks` with `series`): where it is.
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct DarkSeriesStatus {
+    /// The item being taken, from 0.
+    pub index: u32,
+    pub done_frames: u32,
+    pub total_frames: u32,
+    pub items: Vec<DarkSeriesItem>,
+}
+
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct DarkSeriesItem {
+    pub exposure_us: f64,
+    pub gain: f64,
+    pub frames: u32,
 }
 
 #[derive(Clone, Serialize, schemars::JsonSchema)]
@@ -1474,7 +1506,7 @@ impl Default for Status {
             eclipse: None,
             tracking: None,
             guiding: GuidingStatus { state: "off", calibration: None, calibration_from: None, calibration_refused: None, calibration_unchecked: false, target: None, error_px: None, held: false, dead_reckoning: false, pulses_capturing: 0, pulses_between: 0, pulses_held: 0, pulses_forced: 0, correction_held: false, last_forced: None },
-            capture: CaptureStatus { state: "idle", phase: String::new(), done: 0, total: None, file: None, last_file: None, burst: None, bursts_total: None, next_in_s: None, interval_s: None, achieved_interval_s: None, dropped: 0, buffer_queued: 0, buffer_capacity: 0, buffer_mb: 1024, drive_mb_s: None, drive_link_mbps: None, ram_available_mb: None, disk_mb_s: 0.0, paused: false, paused_reason: None, stopped_early: None, frames_lost: None, eta_s: None, home_when_done: false, direct_io: DirectIoStatus::default(), stopping: None, plan: None, resumes: 0, last_resume: None, resume_pending: None, auto_resume: AutoResumeStatus::default(), calibration: None },
+            capture: CaptureStatus { state: "idle", phase: String::new(), done: 0, total: None, file: None, last_file: None, burst: None, bursts_total: None, next_in_s: None, interval_s: None, achieved_interval_s: None, dropped: 0, buffer_queued: 0, buffer_capacity: 0, buffer_mb: 1024, drive_mb_s: None, drive_link_mbps: None, ram_available_mb: None, disk_mb_s: 0.0, paused: false, paused_reason: None, stopped_early: None, frames_lost: None, eta_s: None, home_when_done: false, direct_io: DirectIoStatus::default(), stopping: None, plan: None, resumes: 0, last_resume: None, resume_pending: None, auto_resume: AutoResumeStatus::default(), calibration: None, lanes: None },
             after_burst: AfterBurstStatus::default(),
             memory: Default::default(),
             notices: Vec::new(),

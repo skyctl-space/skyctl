@@ -716,6 +716,8 @@ impl Engine {
             Command::StopGuiding => self.cmd_stop_guiding(),
             Command::CaptureDarks { name, frames } => self.cmd_capture_darks(name, frames),
             Command::CaptureFlatDarks { flat, frames } => self.cmd_capture_flat_darks(flat, frames),
+            Command::CaptureDarkSeries { name, frames, series } => self.cmd_capture_dark_series(name, frames, series),
+            Command::CalibrationCheck { lanes } => self.calibration_check(lanes),
             Command::SetDarkApplied { enabled } => self.cmd_set_dark_applied(enabled),
             Command::CaptureProminence { name, factor } => self.cmd_capture_prominence(name, factor),
             Command::CaptureSingle { name, format } => self.cmd_capture_single(name, format),

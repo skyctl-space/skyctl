@@ -213,7 +213,7 @@ impl Engine {
         use Command::*;
         let allowed = matches!(cmd, MountStop | CaptureStop | CloseCamera | StopGuiding | StopTracking | StarGuideStop | SetAutoFlip { .. }
             | PolarStart(_) | PolarContinue | PolarReturn { .. } | PolarMeasureAgain { .. } | PolarUpdates { .. } | PolarFinish | PolarStop);
-        let capture_start = matches!(cmd, CaptureSingle { .. } | CaptureLanes { .. } | CaptureBursts { .. } | CaptureFlats { .. } | CaptureDarks { .. } | CaptureFlatDarks { .. } | CaptureProminence { .. });
+        let capture_start = matches!(cmd, CaptureSingle { .. } | CaptureLanes { .. } | CaptureBursts { .. } | CaptureFlats { .. } | CaptureDarks { .. } | CaptureDarkSeries { .. } | CaptureFlatDarks { .. } | CaptureProminence { .. });
         // a run owns the camera's exposure and the solver as well: nothing else takes them while it goes
         let takes_picture = run && matches!(cmd, Expose | PlateSolve { .. } | SetManualExposure { .. } | OpenCamera { .. });
         if (Self::touches_mount(cmd) && !allowed) || capture_start || takes_picture {

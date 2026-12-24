@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { api, Status, StorageInfo, reportError, useUiError } from '../api'
-import { Message, messagesFor, Severity, useCalProblem, useDismissed, usePlanProblem } from '../messages'
+import { Message, messagesFor, Severity, useCalProblem, usePlanLaneProblem, useDismissed, usePlanProblem } from '../messages'
 import { Saved } from '../saved'
 import { fmtTime, t, tr } from '../i18n'
 import { digestText, dismissMissed, isLost, useJournal, useStaleSeconds } from '../journal'
@@ -29,7 +29,7 @@ const RANK: Record<Severity, number> = { bad: 0, warn: 1, info: 2 }
 export function StatusBar({ status, connected, storage, saved, onRecordTab, onAction, deepsky, night }: { status: Status | null; connected: boolean; storage: StorageInfo | null; saved: Saved | null; onRecordTab: boolean; onAction: (a: NonNullable<Message['action']>) => void; deepsky?: boolean; /** what the deep-sky bar says besides a message (deepsky/NightStatus.tsx) */ night?: { sentence: string | null; idle: ReactNode; end: ReactNode } }) {
   const [open, setOpen] = useState(false)
   const [uiError, clearUiError] = useUiError()
-  const messages = messagesFor(status, storage, saved, usePlanProblem(), useCalProblem())
+  const messages = messagesFor(status, storage, saved, usePlanProblem(), useCalProblem(), usePlanLaneProblem())
   const [dismissed, dismissMsg] = useDismissed(messages, !!status && !!storage)
   // things the user has to know about from the server stay until dismissed, newest first
   const notices = (status?.notices ?? []).filter((n) => !n.acked).reverse()

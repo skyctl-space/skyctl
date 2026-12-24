@@ -234,6 +234,8 @@ pub struct FlatSetting {
     pub dark: Option<std::sync::Arc<DarkFrame>>,
     pub dark_enabled: bool,
     pub dark_name: Option<String>,
+    /// While lanes are recorded: the dark of the lane now (`Some(None)`: none fits, take nothing off). The live dark above is not touched.
+    pub lane_dark: Option<Option<std::sync::Arc<DarkFrame>>>,
     /// Exposure (us) and gain the dark was taken at; a dark only helps at the same settings.
     pub dark_exposure_us: Option<f64>,
     pub dark_gain: Option<f64>,
