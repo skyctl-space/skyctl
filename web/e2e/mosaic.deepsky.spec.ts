@@ -1,6 +1,6 @@
 import { expect, Page, test } from '@playwright/test'
 import { resetSimulators } from './reset'
-import { activePlan, again, clearPlans, planWithTargets } from './plan-target'
+import { activePlan, again, clearPlans, planWithTargets, ALWAYS_UP_DEC } from './plan-target'
 
 // A mosaic (ADR 0092, the screens approved 2026-12-23 in docs/project/deep-sky/mosaic/): framed on Frame, one target on Night with its panels, the run's
 // panel on the bar and Monitor, read only on the phone, and light per panel on Review.
@@ -40,7 +40,7 @@ async function mosaicPlan(page: Page) {
 
 test('Frame draws the panels, a panel is left out, and Use writes the grid', async ({ page }, info) => {
   test.skip(info.project.name.includes('phone'), 'no Frame screen on a phone')
-  await planWithTargets(page, ['Heart'])
+  await planWithTargets(page, ['Heart'], 'Orion night', ALWAYS_UP_DEC)
   await page.goto('/#/frame')
   await page.getByTestId('frame-as-mosaic').click()
   await expect(page.getByTestId('frame-panel')).toHaveCount(4)

@@ -60,10 +60,13 @@ export async function cardFor(page: Page, id: string, name: string) {
   await page.route(new RegExp(`/api/sky/objects/${encodeURIComponent(id).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`), (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ object: obj, visibility: vis }) }))
 }
 
+/** A target at this declination is over the altitude limit at any hour from the specs' site (40° N): use it where *Go to* must be allowed. */
+export const ALWAYS_UP_DEC = 85
+
 /** A plan of `names` (each an object of the person's own), active; returns the plan's id and the objects' ids. */
-export async function planWithTargets(page: Page, names: string[], planName = 'Orion night'): Promise<{ plan: string; ids: string[] }> {
+export async function planWithTargets(page: Page, names: string[], planName = 'Orion night', firstDec = 41): Promise<{ plan: string; ids: string[] }> {
   const ids: string[] = []
-  for (const [i, n] of names.entries()) ids.push(await makeObject(page, n, 10 + i * 20, 41 - i * 10))
+  for (const [i, n] of names.entries()) ids.push(await makeObject(page, n, 10 + i * 20, firstDec - i * 10))
   const made = await again(() => page.request.post('/api/plans', { data: { name: planName, form: { targets: ids.map((id) => ({ object: { id } })) } } }))
   expect(made.status()).toBe(201)
   const plan = (await made.json()).id as string
