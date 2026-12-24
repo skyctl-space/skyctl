@@ -1,29 +1,32 @@
 import { expect, Page, request, test } from '@playwright/test'
 import { overflowing } from './overflow'
 
-// The fleet (ADR 0093): two servers, both started with SKYCTL_FLEET=1. The page is served by box A (no password); box B has a password and is
+// The fleet (ADR 0093): three servers, all started with SKYCTL_FLEET=1 (the third is only watched, in the last test). The page is served by box A (no password); box B has a password and is
 // added with its 6-digit code. Only two fresh servers can run this: B keeps its password.
 const port = Number(process.env.E2E_PORT ?? '18101')
 const A = `http://127.0.0.1:${port + 8}`
 const B = `http://127.0.0.1:${port + 9}`
+const C = `http://127.0.0.1:${port + 10}`
 const PW = 'correct horse battery'
 const shot = async (page: Page, name: string) => { if (process.env.SKYCTL_SHOTS) { await page.setViewportSize({ width: 1180, height: 820 }); await page.screenshot({ path: `${process.env.SKYCTL_SHOTS}/${name}.png` }) } }
+
+const wideShot = async (page: Page, name: string) => { if (process.env.SKYCTL_SHOTS) await page.screenshot({ path: `${process.env.SKYCTL_SHOTS}/${name}.png` }) }
 
 test.describe.configure({ mode: 'serial' })
 
 /** Box B's owner: signs in (or sets the first password) and returns a call that makes a pairing code. */
-async function ownerOfB() {
-  const api = await request.newContext({ baseURL: B, extraHTTPHeaders: { origin: B } })
+async function ownerOfB(base = B) {
+  const api = await request.newContext({ baseURL: base, extraHTTPHeaders: { origin: base } })
   const first = await api.put('/api/auth/password', { data: { new: PW } })
   if (!first.ok()) expect((await api.post('/api/auth/login', { data: { password: PW } })).ok()).toBeTruthy()
   return api
 }
 
 test.beforeAll(async () => {
-  for (const base of [A, B]) {
+  for (const base of [A, B, C]) {
     const api = await request.newContext({ baseURL: base, extraHTTPHeaders: { origin: base } })
     expect((await api.post('/api/debug/sim-box-setup', { data: { step: 'done', mode: 'deepsky' } })).ok()).toBeTruthy()
-    await api.put('/api/box', { data: { name: base === A ? 'garden-pi' : 'dome-nuc' } })
+    await api.put('/api/box', { data: { name: base === A ? 'garden-pi' : base === B ? 'dome-nuc' : 'attic-pi' } })
     await api.dispose()
   }
 })
@@ -254,4 +257,128 @@ test('with Manage, the other box’s night is run from this page, and nothing el
   expect((await direct.get('/api/plans')).status()).toBe(401)
   await direct.dispose()
   await owner.dispose()
+})
+
+// Every scope's night together (mockups 12 to 14): this box, one with Manage and one that is only watched.
+test('both nights on one axis, side by side, every scope under Monitor, and a target added to the other night', async ({ page }) => {
+  test.setTimeout(120_000)
+  const home = await request.newContext({ baseURL: A, extraHTTPHeaders: { origin: A } })
+  const dome = await ownerOfB()
+  const attic = await ownerOfB(C)
+  // a made-up site where it is the middle of the night now, a night of one object near the pole on each box that is planned
+  const utcHours = (Date.now() / 3_600_000) % 24
+  const longitude = ((((-utcHours * 15 + 180) % 360) + 360) % 360) - 180
+  await dome.post('/api/run/active/end', { data: { confirm: true } })
+  for (const [api, name, ra] of [[home, 'Garden field', 40], [dome, 'Dome field', 70]] as const) {
+    expect((await api.put('/api/site', { data: { latitude: 45, longitude } })).ok()).toBeTruthy()
+    const rev = (await (await api.get('/api/sky/user-objects')).json()).rev
+    const made = await api.post('/api/sky/user-objects', { data: { name, ra_deg: ra, dec_deg: 80, epoch: 'j2000', kind: 'galaxy' }, headers: { 'If-Match': `"${rev}"` } })
+    const object = (await made.json()).object.id as string
+    const plan = await api.post('/api/plans', { data: { name: `${name} plan`, form: { targets: [{ object: { id: object }, blocks: [{ enabled: true, filter: null, exposure_s: 60, count: 30, gain: null }] }] } } })
+    expect(plan.status()).toBe(201)
+    expect((await api.put('/api/plans/active', { data: { id: (await plan.json()).id } })).ok()).toBeTruthy()
+  }
+  const domeTargets = async () => {
+    const id = (await (await dome.get('/api/plans')).json()).active as string
+    return ((await (await dome.get(`/api/plans/${id}`)).json()).form.targets as { object: { id: string } }[]).map((t) => t.object.id)
+  }
+
+  // this box's candidates are answered by the test (no sky pack here); the other box gets a target of its own in the candidate's place, so that
+  // the request with the key, its revision and the plan it writes are all real
+  const nebula = { id: 'dso:TEST1', name: 'Test Nebula', names: ['Test Nebula'], kind: 'nebula', group: 'dso', source: 'catalogue', epoch: 'j2000', ra_hours: 4, dec_deg: 75, mag: 4, size_arcmin: [85, 60], pa_deg: 35, constellation: 'Cep', match: 'designation', copies_catalogue: false }
+  const now = Math.floor(Date.now() / 1000)
+  const visibility = { site: { lat_deg: 45, lon_deg: longitude }, t: now, limit_deg: 30, curve: Array.from({ length: 33 }, (_, i) => [now - 8 * 3600 + i * 1800, 55]), dark_windows: [{ start: now - 3600, end: now + 4 * 3600 }], now: { alt_deg: 55, az_deg: 20, above_limit: true }, state: 'crosses', rise: null, transit: now, set: null, transit_alt_deg: 55, sun: { alt_deg: -30, separation_deg: 100 }, moon: { separation_deg: 95 } }
+  await page.route(`${A}/api/sky/tonight**`, (r) => r.fulfill({ json: { site: { lat_deg: 45, lon_deg: longitude }, objects: [{ id: nebula.id, name: nebula.name, kind: nebula.kind, mag: 4, best_time: now, max_alt_deg: 55, hours_above: 8, meets: true, moon_separation_deg: 95, warning: null }] } }))
+  await page.route(`${A}/api/sky/objects/**`, (r) => r.fulfill({ json: { object: nebula, visibility } }))
+  const revB = (await (await dome.get('/api/sky/user-objects')).json()).rev
+  const standIn = (await (await dome.post('/api/sky/user-objects', { data: { name: 'Stand-in', ra_deg: 60, dec_deg: 75, epoch: 'j2000', kind: 'galaxy' }, headers: { 'If-Match': `"${revB}"` } })).json()).object.id as string
+  const asked: string[] = []
+  await page.route(`${B}/api/plans/*/targets`, (r) => {
+    const body = r.request().postDataJSON() as { object_id: string }
+    asked.push(body.object_id)
+    return r.continue({ postData: JSON.stringify({ ...body, object_id: standIn }) })
+  })
+
+  const violations: string[] = []
+  page.on('console', (m) => { if (/Content Security Policy/i.test(m.text())) violations.push(m.text()) })
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const toB = watchB(page)
+  const toC: string[] = []
+  page.on('request', (r) => { if (r.url().startsWith(C) && r.method() !== 'OPTIONS') toC.push(`${r.method()} ${new URL(r.url()).pathname}`) })
+
+  // one box: nothing of this is drawn
+  await page.goto(`${A}/#/monitor`)
+  await expect(page.getByTestId('deepsky')).toBeVisible()
+  await expect(page.getByTestId('fleet-side')).toHaveCount(0)
+
+  for (const [base, api, manage] of [[B, dome, true], [C, attic, false]] as const) {
+    const code = (await (await api.post('/api/auth/pairing', { data: { label: 'all scopes', page_rights: manage ? 'manage' : 'watch' } })).json()).code as string
+    await page.goto(`${A}/#fleet`)
+    await page.getByTestId('fleet-add-open').click()
+    const sheet = page.getByTestId('fleet-add')
+    await sheet.getByLabel('Address').fill(base.replace('http://', ''))
+    await sheet.getByRole('button', { name: 'Next' }).click()
+    await sheet.getByLabel('Code').fill(code)
+    await sheet.getByRole('button', { name: 'Pair' }).click()
+    await expect(sheet.getByText('is added.')).toBeVisible()
+    await sheet.getByRole('button', { name: 'Close' }).click()
+  }
+
+  // Monitor side by side: a pane for each scope this page can run, a lane for every scope
+  await page.goto(`${A}/#/monitor`)
+  await page.getByTestId('fleet-side').click()
+  await expect(page.getByTestId('scope-pane')).toHaveCount(2)
+  const lanes = page.getByTestId('every-scope-lane')
+  await expect(lanes).toHaveCount(3)
+  await expect(page.getByTestId('every-scope')).toContainText('Garden field', { timeout: 20_000 })
+  await expect(page.getByTestId('every-scope')).toContainText('Dome field', { timeout: 20_000 })
+  await expect(lanes.filter({ hasText: 'attic-pi' })).toContainText('nothing tonight')
+  expect((await overflowing(page)).filter((o) => !o.clippedBy)).toEqual([])
+  await shot(page, 'views-monitor')
+
+  // Targets: both nights on one axis (the watched scope has no night here)
+  await page.getByTestId('ds-nav-plan').click()
+  const other = page.getByTestId('targets-other-night')
+  await expect(other).toHaveCount(1)
+  await expect(other).toContainText('dome-nuc')
+  await expect(other).toContainText('Dome field', { timeout: 20_000 })
+  await expect(page.getByTestId('targets-your-night')).toContainText('garden-pi')
+
+  // a candidate goes to the other scope's night, and comes off again
+  const row = page.getByTestId('targets-row').first()
+  await row.click()
+  await expect(page.getByTestId('plan-add-to-plan')).toContainText('garden-pi')
+  await page.getByTestId('fleet-add-to').click()
+  await expect(page.getByTestId('fleet-add-to-scope')).toHaveCount(1)
+  await shot(page, 'views-add-menu')
+  await page.getByTestId('fleet-add-to-scope').click()
+  await expect(page.getByTestId('fleet-add-ack')).toContainText('dome-nuc')
+  await expect.poll(domeTargets).toContain(standIn)
+  expect(asked).toEqual([nebula.id])
+  await shot(page, 'views-targets')
+  await page.getByTestId('fleet-add-undo').click()
+  await expect.poll(domeTargets).not.toContain(standIn)
+
+  // Night side by side: this scope's Night is edited, the other one is read and opened
+  // a laptop's width (the pictures above are an iPad's)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.getByTestId('ds-nav-sequence').click()
+  await page.getByTestId('fleet-side-nights').click()
+  await expect(page.getByTestId('scope-night-here')).toContainText('Garden field')
+  await expect(page.getByTestId('scope-night')).toContainText('Dome field', { timeout: 20_000 })
+  await expect(page.getByTestId('scope-night-change')).toHaveAttribute('href', /\?scope=.+#\/sequence$/)
+  expect((await overflowing(page)).filter((o) => !o.clippedBy)).toEqual([])
+  await wideShot(page, 'views-nights')
+  await page.getByTestId('scope-night-here').getByTestId('night-target-pick').click()
+  await expect(page.getByTestId('night-sheet')).toBeVisible()
+  await wideShot(page, 'views-nights-inspector')
+
+  expect(errors).toEqual([])
+  expect(violations).toEqual([])
+  // the watched box was only watched; the managed one was asked for nothing outside Manage
+  expect(toC.filter((r) => !/^(GET \/(api\/(hello|glance)|snapshot\.jpg)|POST \/api\/auth\/pair)$/.test(r))).toEqual([])
+  expect(toB.filter((r) => !/^(GET \/(api\/(hello|glance|plans)|snapshot\.jpg)|POST \/api\/(auth\/pair|plans)|PUT \/api\/plans)/.test(r))).toEqual([])
+  for (const api of [dome, attic]) for (const tk of (await (await api.get('/api/auth/tokens')).json()) as { id: string }[]) await api.delete(`/api/auth/tokens/${tk.id}`)
+  await home.dispose(); await dome.dispose(); await attic.dispose()
 })

@@ -33,7 +33,9 @@ import { registerFleet } from '../fleet/register'
 import { RigSwitcher } from '../fleet/Switcher'
 import { setScopeName } from '../fleet/scopeName'
 import { HOME_ONLY_PANELS, managed, scopeHref } from '../fleet/managed'
-import { OwnPage, ScopeMonitor, manageable } from '../fleet/ScopeMonitor'
+import { OwnPage, ScopeMonitor } from '../fleet/ScopeMonitor'
+import { manageable } from '../fleet/nights'
+import { NightPair } from '../fleet/NightPair'
 import { useFleet } from '../fleet/store'
 import { startPlans } from './plan/api'
 import { useSingleExposures } from './singleExposures'
@@ -98,6 +100,9 @@ export function DeepSkyApp() {
   // several scopes this page can run: Monitor can show them side by side
   const canSide = manageable(useFleet(fleet)).length > 1
   const [side, setSide] = useState(false)
+  // two nights side by side need a laptop's width (mockup 13)
+  const [sideNights, setSideNights] = useState(false)
+  const wide = screen.size === 'laptop' || screen.size === 'desktop'
   // what would open this box's settings (a panel's "Open Site and clock") says where the other box's are
   const hash = useHash()
   useEffect(() => { if (managed && hash.startsWith('#settings')) goTo('#/equipment') }, [hash])
@@ -120,13 +125,15 @@ export function DeepSkyApp() {
       cover={status && assistantOpen && atWs === 'monitor' ? <GuidingAssistant status={status} /> : null}
       rigMenu={fleet ? (rig) => <RigSwitcher>{rig}</RigSwitcher> : undefined}
       instead={screen.size === 'phone' || route?.at === 'fleet' || route?.at === 'kit' ? undefined
-        : ws === 'monitor' && (managed || (side && canSide)) ? <ScopeMonitor all={side} />
+        : ws === 'monitor' && (managed || (side && canSide)) ? <ScopeMonitor all={side} tz={status?.server_tz?.name} />
+        : ws === 'sequence' && sideNights && canSide && wide ? <NightPair c={{ ...ctx, region: 'main', workspace: 'sequence' }} />
         : managed && (ws === 'equipment' || ws === 'logs') ? <OwnPage what={ws} /> : undefined}
       without={managed ? HOME_ONLY_PANELS : undefined}
       off={managed ? { equipment: t('fleet.on_box', { name: managed.name }), logs: t('fleet.on_box', { name: managed.name }) } : undefined}
       extra={screen.size === 'phone' ? null : <>
         {managed && <a className="tb-chip fleet-managed" data-testid="fleet-managed" href={scopeHref(null)} title={t('fleet.back_to_this_box')}>{t('fleet.managed_chip', { name: managed.name })}</a>}
         {canSide && ws === 'monitor' && <button type="button" className="tb-chip" data-testid="fleet-side" aria-pressed={side} onClick={() => setSide(!side)}>{t('fleet.side_by_side')}</button>}
+        {canSide && wide && ws === 'sequence' && <button type="button" className="tb-chip" data-testid="fleet-side-nights" aria-pressed={sideNights} onClick={() => setSideNights(!sideNights)}>{t('fleet.side_by_side')}</button>}
       </>}
       status={status} connected={connected} ctx={ctx} layout={layout} route={at} ws={ws}
       logo={theme === 'red' ? '/logo-mark-red.svg' : '/logo-mark.svg'}

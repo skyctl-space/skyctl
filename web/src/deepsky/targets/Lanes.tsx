@@ -9,6 +9,9 @@ import { hours } from './words'
 import { openSettings } from '../../boxsettings/route'
 import { altAz, stretchName, type Point } from '../limits/horizon'
 import { useSite } from '../limits/site'
+import { OtherLanes } from '../../fleet/OtherLanes'
+import type { ScopeNight } from '../../fleet/nights'
+import type { Box } from '../../fleet/store'
 import '../limits/limits.css'
 
 /** The list of Targets: tonight on one time axis. Your night with its free time, the Moon, then the candidates, each drawn as its hours above the lowest altitude. */
@@ -38,9 +41,11 @@ function Ground({ ax, dark, now }: { ax: Axis; dark: Span[]; now: number | null 
   </>
 }
 
-export function Lanes({ ax, night, dark, now, tz, doc, check, free, list, cards, minAlt, selected, onPick, horizon }: {
+export function Lanes({ ax, night, dark, now, tz, doc, check, free, list, cards, minAlt, selected, onPick, horizon, scope, others }: {
   ax: Axis; night: Night | null; dark: Span[]; now: number | null; tz?: string; doc: PlanDoc | null; check: CheckDoc | null; free: Span[]
   list: Candidate[]; cards: Map<string, ObjectAnswer>; minAlt: number | null; selected: string | null; onPick: (id: string) => void; horizon: Point[]
+  /** several scopes (ADR 0093): this night's scope, and each other one's night on the same axis */
+  scope: string | null; others: { box: Box; night: ScopeNight | undefined }[]
 }) {
   const site = useSite()
   const named = [...new Set(horizon.map((p) => p.name).filter(Boolean))].join(', ')
@@ -60,7 +65,7 @@ export function Lanes({ ax, night, dark, now, tz, doc, check, free, list, cards,
       )}
       <div className="tl-row tl-head"><span /><Ticks ax={ax} tz={tz} /><span /></div>
       <div className="tl-row" data-testid="targets-your-night">
-        <span className="tl-name"><b>{t('targets.your_night')}</b><small>{doc?.name ?? t('plan.bar.no_plan')}</small></span>
+        <span className="tl-name"><b>{scope ? t('fleet.night_of', { name: scope }) : t('targets.your_night')}</b><small>{doc?.name ?? t('plan.bar.no_plan')}</small></span>
         <span className="tl-track">
           <Ground ax={ax} dark={dark} now={now} />
           {placed.map((c) => <b key={c.id} className="tl-bar tl-target" data-colour={targetColour(c.number)} style={box({ a: c.start!.t, b: c.end!.t }, ax)} title={nameOf(c.id)}>{`${c.number} ${nameOf(c.id)}`}</b>)}
@@ -68,6 +73,7 @@ export function Lanes({ ax, night, dark, now, tz, doc, check, free, list, cards,
         </span>
         <span className="tl-score" data-testid="targets-free-time">{gap ? t('targets.free', { time: hours(gap.b - gap.a) }) : dark.length ? t('targets.full') : ''}</span>
       </div>
+      <OtherLanes ax={ax} dark={dark} now={now} others={others} />
       {night && (
         <div className="tl-row">
           <span className="tl-name"><b>{t('targets.moon')}</b><small>{t('targets.moon_lit', { pct: String(Math.round(night.moon.illuminated * 100)) })}</small></span>

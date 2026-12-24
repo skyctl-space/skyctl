@@ -205,9 +205,15 @@ What your page may do on another box is decided **on that box**, when you make i
 * **Another box's page: watch.** Its state, last picture and alerts.
 * **Another box's page: watch and run its nights.** Also its plans, **Start**, **Pause**, **Skip**, **End** and **Stop motion**. Never a move by hand, the cooler, the focuser, settings, security, files or logs: those stay on its own page. A compromised page of yours could run that box's nights, and whoever may plan there can work out roughly where the box is. Give it only to a page you trust.
 
-Then, on your page, **Run _name_ from here** on its card (or choose it in the name of the rig) loads the page again for that box: **Targets**, **Frame**, **Night**, **Monitor** and **Review** are now that box's, a chip at the top says **on _name_ · Manage** (tap it to come back), and **Equipment** and **Logs** are greyed with a button that opens its own page. **Start** names whose night it is and asks first. On the other box the run bar says from which page the night was started, and the journal keeps every Start, Pause, Skip, End and Stop motion that came from there. One page can start or resume a night there once in 30 seconds. **Monitor** has **Side by side**: a picture and a run line for every telescope you can run, each button acting on its own box.
+Then, on your page, **Run _name_ from here** on its card (or choose it in the name of the rig) loads the page again for that box: **Targets**, **Frame**, **Night**, **Monitor** and **Review** are now that box's, a chip at the top says **on _name_ · Manage** (tap it to come back), and **Equipment** and **Logs** are greyed with a button that opens its own page. **Start** names whose night it is and asks first. On the other box the run bar says from which page the night was started, and the journal keeps every Start, Pause, Skip, End and Stop motion that came from there. One page can start or resume a night there once in 30 seconds. **Monitor** has **Side by side**: a picture and a run line for every telescope you can run, each button acting on its own box. Under them, **Tonight, every scope** draws a lane for each telescope on one time axis: the targets of those you can run, the run of one you only watch, and hatching from when a silent box was last heard.
 
-To take the right away, revoke the key on that box (Settings, Security). The two boxes' nights are not yet drawn together on one time axis, and a phone shows status only.
+With another telescope you can run, the screens also show the nights together:
+
+* **Targets** draws each telescope's night as a lane under this one's, with its free time.
+* An object's card names the night in its button (**Add to _name_'s night**); the **⋯** beside it has **Add to** the other telescope's night, with **Undo**. That changes the plan on that box; nothing moves. A custom object of yours is kept on one box and cannot be added to another.
+* **Night** on a laptop-sized screen has **Side by side**: the night you are on, which you edit as usual (the Inspector opens over it), beside the other one, to read. **Change _name_'s night** takes the page to that box.
+
+To take the right away, revoke the key on that box (Settings, Security). A phone shows status only. None of this has run on real boxes.
 
 ### Get the boxes onto one network
 

@@ -11,7 +11,7 @@ const MAX_TARGETS = 50
  * and nothing moves: the mount is the card's Go to. The answer is one line with Undo for 10 seconds. A button that cannot act is greyed with its reason.
  */
 /** `addOnly`: just *Add to the night* (Targets and Frame). */
-export function PlanActions({ id, name, phone, addOnly }: { id: string; name: string; phone: boolean; addOnly?: boolean }) {
+export function PlanActions({ id, name, phone, addOnly, addLabel }: { id: string; name: string; phone: boolean; addOnly?: boolean; /** with several scopes the button names whose night (ADR 0093) */ addLabel?: string }) {
   const p = usePlans()
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState<Done | null>(null)
@@ -45,7 +45,7 @@ export function PlanActions({ id, name, phone, addOnly }: { id: string; name: st
     <div className="plan-actions" data-testid="plan-actions">
       <div className="btnrow">
         {!addOnly && <button type="button" data-testid="plan-use-target" disabled={busy || !!useWhy} aria-describedby={useWhy ? 'plan-why' : undefined} onClick={() => void go('use')}>{t('plan.use_as_target')}</button>}
-        <button type="button" data-testid="plan-add-to-plan" disabled={busy || !!addWhy} aria-describedby={addWhy ? 'plan-why' : undefined} onClick={() => void go('add')}>{t(addOnly ? 'targets.add' : 'plan.add_to_plan')}</button>
+        <button type="button" data-testid="plan-add-to-plan" disabled={busy || !!addWhy} aria-describedby={addWhy ? 'plan-why' : undefined} onClick={() => void go('add')}>{addLabel ?? t(addOnly ? 'targets.add' : 'plan.add_to_plan')}</button>
       </div>
       {why && <p className="hint-text" id="plan-why" data-why="">{why}</p>}
       {done && (

@@ -29,3 +29,4 @@ vendor/.cache/
 !/site/landing/site.config.json
 .e2e-fleet-0
 .e2e-fleet-1
+.e2e-fleet-2

@@ -74,7 +74,8 @@ a.fleet-home { display: inline-flex; align-items: center; text-decoration: none;
 a.tb-chip.fleet-managed { color: inherit; text-decoration: none; border-color: var(--accent); }
 button.tb-chip[aria-pressed='true'] { border-color: var(--accent); background: var(--raised); }
 .runbar-scope { flex: none; font-size: 12px; color: var(--muted); }
-.scope-monitor { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: var(--gap); padding: var(--gap); flex: 1; min-height: 0; overflow-y: auto; }
+.scope-monitor { display: flex; flex-direction: column; gap: var(--gap); padding: var(--gap); flex: 1; min-height: 0; overflow-y: auto; }
+.scope-panes { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: var(--gap); flex: 1; min-height: 320px; }
 .scope-pane { display: flex; flex-direction: column; gap: 8px; min-height: 0; min-width: 0; padding: 10px; background: var(--surface); border: 1px solid var(--line-soft); border-radius: var(--radius); }
 .scope-pane.here { border-color: var(--accent); }
 .scope-pane header { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
@@ -96,3 +97,22 @@ button.tb-chip[aria-pressed='true'] { border-color: var(--accent); background: v
 .pair-for label input[type='radio'] { flex: none; width: 20px; height: 20px; min-height: 0; margin: 2px 0 0; accent-color: var(--accent); }
 .pair-for label span { flex: 1; min-width: 0; text-align: left; }
 .pair-for small { display: block; color: var(--muted); font-weight: 400; }
+
+/* Every scope's night together (mockups 12 to 14): the strip under Monitor's panes, and two nights side by side. */
+.every-scope { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; background: var(--surface); border: 1px solid var(--line-soft); border-radius: var(--radius); max-height: 34%; overflow-y: auto; }
+.every-scope h3 { margin: 0; font-size: 15px; }
+.every-scope .fleet-lane small { font-size: 12px; color: var(--muted); }
+.scope-bar { position: absolute; top: 0; bottom: 0; background: var(--tc); color: #0e0c0b; border-radius: 3px; padding-left: 4px; font-size: 11px; line-height: 15px; white-space: nowrap; overflow: hidden; }
+.scope-none { position: relative; z-index: 1; margin-left: 6px; background: var(--surface); font-style: normal; font-size: 11px; color: var(--faint); line-height: 15px; }
+.scope-ticks { position: relative; height: 14px; }
+.scope-ticks i { position: absolute; transform: translateX(-50%); font-style: normal; font-size: 11px; color: var(--faint); white-space: nowrap; }
+.scope-nights { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(420px, 1fr); gap: var(--gap); padding: var(--gap); flex: 1; min-height: 0; overflow-x: auto; }
+.scope-night { min-height: 0; }
+.scope-night.here { border-color: var(--accent); }
+.scope-night .pf-head small { margin-left: auto; padding-right: var(--pad); color: var(--faint); }
+.scope-strip { flex: none; }
+.scope-step { flex-direction: row; gap: var(--pad); }
+.scope-night .night-card { flex: none; }
+.scope-row { display: grid; grid-template-columns: 4rem 1fr auto; gap: var(--gap-ctl); align-items: center; padding-left: 2rem; font-variant-numeric: tabular-nums; }
+.ds .pf button.fleet-add-to { flex: none; width: var(--hit); padding: 0; }
+.fleet-line { flex-basis: 100%; margin: 0; }
