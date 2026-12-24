@@ -397,8 +397,7 @@ pub(super) struct CalLibrary {
     pub(super) pending: Vec<PendingCal>,
     pub(super) pending_at: Instant,
     pub(super) camera: Option<String>,
-    /// When each "stacks made without a dark/flat" warning was last raised (once per 10 minutes per reason), and whether the "library has none" note was given.
-    pub(super) uncalibrated_warned: std::collections::HashMap<String, Instant>,
+    /// Whether the "library has none" note was given.
     pub(super) no_library_noted: bool,
 }
 

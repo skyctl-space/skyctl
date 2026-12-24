@@ -119,6 +119,7 @@ impl Engine {
             s.dark_gain = None;
             drop(s);
             self.cal.pending.clear();
+            self.out.status.calibration.lanes.clear();
             self.cal.camera = Some(ident);
         }
         let cfg = crate::config::read(self.storage.config_file());
@@ -238,6 +239,7 @@ impl Engine {
                 false
             }
             Ok(m) => {
+                self.out.status.calibration.lanes.clear(); // the library changed: the next stacks say what they get
                 // journal (ADR 0054): the master is saved and read back; the file's name and the settings it was taken with, never a path
                 self.event("calibration_saved", json!({ "kind": what.replace(' ', "_"), "frames": frames, "interrupted": interrupted, "master": m.file_name().map(|n| n.to_string_lossy().to_string()), "settings": self.cal_key() }));
                 let keep = self.cal.keep_frames;

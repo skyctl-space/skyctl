@@ -137,7 +137,13 @@ export interface PolarRunStatus {
   previous_total_arcmin: number | null; started_unix: number; reason: KeyedNote | null
 }
 
+/** What the library matched for one lane's last stack; `problem` says why the stack is made without it (null: applied, skipped, or nothing expected). */
+export interface LanePick { match: string; differs: string[]; problem: 'differs' | 'missing' | 'pin_not_fitting' | 'pin_missing' | null }
+export interface LaneCalibration { lane: string | null; exposure_us: number | null; gain: number | null; dark: LanePick; flat: LanePick }
+
 export interface Status {
+  /** What the stacks of the running (or last) recording got from the library, per lane. */
+  calibration?: { lanes: LaneCalibration[] }
   /** The deep-sky preview screen is switched on for review (`SKYCTL_DEEPSKY=1`); absent otherwise. */
   deepsky?: boolean
   /** the fleet is on (`SKYCTL_FLEET=1`, ADR 0093): several boxes on one page */

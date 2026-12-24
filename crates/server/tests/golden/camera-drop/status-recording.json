@@ -27,6 +27,9 @@
     "stage": "off",
     "sun_min": null
   },
+  "calibration": {
+    "lanes": []
+  },
   "camera": {
     "bayer": "RGGB",
     "binning": 1,

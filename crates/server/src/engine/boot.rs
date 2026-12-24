@@ -463,7 +463,6 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
             pending: Vec::new(),
             pending_at: Instant::now(),
             camera: None,
-            uncalibrated_warned: Default::default(),
             no_library_noted: false,
         },
     };
