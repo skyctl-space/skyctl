@@ -141,15 +141,20 @@ test('the second box offers to join the other box’s hotspot, through the ordin
 
 // Manage (ADR 0093, mockups 11 to 14): box B's admin ticks "watch and run its nights", and box A's page plans and runs B's night.
 test('with Manage, the other box’s night is run from this page, and nothing else of it', async ({ page }) => {
+  // two boxes, two pages, a pairing, every screen and a night
+  test.setTimeout(120_000)
   const owner = await ownerOfB()
   expect((await owner.post('/api/camera/open', { data: { driver: 'simulator', id: 'sim0' } })).ok()).toBeTruthy()
-  // a night to run on B: a made-up site, the simulator mount and one object of B's own
-  expect((await owner.put('/api/site', { data: { latitude: 45, longitude: 0 } })).ok()).toBeTruthy()
+  // a night to run on B: a made-up site where it is the middle of the night now (the test runs at any hour), the simulator mount and one object
+  // of B's own, near the pole, with frames long enough that the run is still going when it is looked at
+  const utcHours = (Date.now() / 3_600_000) % 24
+  const longitude = ((((-utcHours * 15 + 180) % 360) + 360) % 360) - 180
+  expect((await owner.put('/api/site', { data: { latitude: 45, longitude } })).ok()).toBeTruthy()
   expect((await owner.post('/api/mount/connect', { data: { driver: 'simulator' } })).ok()).toBeTruthy()
   const rev = (await (await owner.get('/api/sky/user-objects')).json()).rev
   const made = await owner.post('/api/sky/user-objects', { data: { name: 'Test Field', ra_deg: 40, dec_deg: 80, epoch: 'j2000', kind: 'galaxy' }, headers: { 'If-Match': `"${rev}"` } })
   const object = (await made.json()).object.id as string
-  const plan = await owner.post('/api/plans', { data: { name: 'Dome night', form: { targets: [{ object: { id: object }, blocks: [{ enabled: true, filter: null, exposure_s: 1, count: 3, gain: null }] }] } } })
+  const plan = await owner.post('/api/plans', { data: { name: 'Dome night', form: { targets: [{ object: { id: object }, blocks: [{ enabled: true, filter: null, exposure_s: 1, count: 600, gain: null }] }] } } })
   expect(plan.status()).toBe(201)
   await owner.put('/api/plans/active', { data: { id: (await plan.json()).id } })
 
