@@ -4799,6 +4799,36 @@
         ],
         "type": "object"
       },
+      "RemoteRun": {
+        "description": "The last Start or Resume that came from another box's page, for this box's own screen (`status.remote_run`).",
+        "properties": {
+          "action": {
+            "description": "`start` or `resume`.",
+            "type": "string"
+          },
+          "at_unix": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "origin": {
+            "description": "The page's address (`http://garden-pi.local:8080`).",
+            "type": "string"
+          },
+          "run_id": {
+            "description": "The run that was resumed; a Start has none here (it is the run that began then).",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "action",
+          "at_unix",
+          "origin"
+        ],
+        "type": "object"
+      },
       "Restarted": {
         "description": "The stack started again by itself because the mount points somewhere else: the page says it in a keyed line, the old stack is a snapshot.",
         "properties": {
@@ -6892,6 +6922,17 @@
               }
             ],
             "description": "A rehearsal of an eclipse on the simulated camera, while one runs."
+          },
+          "remote_run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RemoteRun"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The running night was started or resumed from another box's page (ADR 0093, Manage): from which, and when. Set by the HTTP side."
           },
           "rig": {
             "anyOf": [

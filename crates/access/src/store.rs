@@ -107,7 +107,7 @@ struct TokenRec {
     /// A key that a pairing from another box's page gave (ADR 0093): the one page origin it was made for. That origin may call the box while the key lives.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     origin: Option<String>,
-    /// The rights of a key bound to a page, by name ([`RIGHTS_WATCH`] is the only one). Each route says in `api-routes.json` which right reaches
+    /// The rights of a key bound to a page, by name ([`RIGHTS_WATCH`] or [`RIGHTS_MANAGE`]). Each route says in `api-routes.json` which right reaches
     /// it, and a name the server does not know reaches nothing, so a later right is a new name and no stored key changes. Absent on a script's
     /// token, which has its role.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -120,6 +120,8 @@ struct TokenRec {
 
 /// The right of a key made by pairing from another box's page (ADR 0093): it may watch.
 pub const RIGHTS_WATCH: &str = "watch";
+/// Watch, and plan and run this box's nights (ADR 0093, addendum): given only when this box's admin ticks it at pairing.
+pub const RIGHTS_MANAGE: &str = "manage";
 
 /// What holds for a key that was made for another box's page.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -201,6 +203,9 @@ pub struct TokenInfo {
     /// The page on another box that this key was made for (ADR 0093): it has its own rights, not a role's.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub origin: Option<String>,
+    /// What that page may do on this box (`watch` or `manage`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rights: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
@@ -419,6 +424,11 @@ impl Store {
         Some(Binding { origin: t.origin.clone()?, rights: t.rights.clone().unwrap_or_else(|| RIGHTS_WATCH.to_string()) })
     }
 
+    /// The rights of the live keys made for this page origin.
+    pub fn origin_rights(&self, origin: &str, now: i64) -> Vec<String> {
+        self.lock().data.tokens.iter().filter(|t| t.expires.is_none_or(|e| e > now) && t.origin.as_deref().is_some_and(|o| o.eq_ignore_ascii_case(origin))).map(|t| t.rights.clone().unwrap_or_else(|| RIGHTS_WATCH.to_string())).collect()
+    }
+
     /// Empties the list of page origins (a reset by a code, which sets a new password at once).
     pub fn clear_allowed_origins(&self) -> std::io::Result<()> {
         self.set_allowed_origins(vec![])
@@ -545,14 +555,14 @@ impl Store {
 
     /// A new token for a script. Returns the token (`sk_d_...`, shown once) and its id. The role is the device's; there is no admin token.
     pub fn create_token(&self, label: &str, expires_days: Option<u32>, now: i64) -> std::io::Result<(String, TokenInfo)> {
-        self.create_token_for_origin(label, expires_days, None, now)
+        self.create_token_for_origin(label, expires_days, None, None, now)
     }
 
     /// A token that belongs to a page on another box (ADR 0093): a new one for the same origin and label replaces the old one.
-    pub fn create_token_for_origin(&self, label: &str, expires_days: Option<u32>, origin: Option<&str>, now: i64) -> std::io::Result<(String, TokenInfo)> {
+    pub fn create_token_for_origin(&self, label: &str, expires_days: Option<u32>, origin: Option<&str>, rights: Option<&str>, now: i64) -> std::io::Result<(String, TokenInfo)> {
         let role = Role::Device;
         let token = format!("sk_{}_{}", role.letter(), new_secret());
-        let rec = TokenRec { id: new_id("t_"), hash: sha_hex(&token), label: label.to_string(), role, created: now, last_used: 0, expires: expires_days.map(|d| now + d as i64 * DAY), origin: origin.map(str::to_ascii_lowercase), rights: origin.map(|_| RIGHTS_WATCH.to_string()), slides: origin.and(expires_days).map(|d| d as i64 * DAY) };
+        let rec = TokenRec { id: new_id("t_"), hash: sha_hex(&token), label: label.to_string(), role, created: now, last_used: 0, expires: expires_days.map(|d| now + d as i64 * DAY), origin: origin.map(str::to_ascii_lowercase), rights: origin.map(|_| rights.unwrap_or(RIGHTS_WATCH).to_string()), slides: origin.and(expires_days).map(|d| d as i64 * DAY) };
         let mut g = self.lock();
         let mut next = Data { version: 1, password: g.data.password.clone(), sessions: g.data.sessions.clone(), tokens: g.data.tokens.clone(), allowed_origins: g.data.allowed_origins.clone(), tailscale_identities: g.data.tailscale_identities.clone(), fleet_peers: g.data.fleet_peers.clone() };
         next.tokens.retain(|t| t.expires.is_none_or(|e| e > now) && !(rec.origin.is_some() && t.origin == rec.origin && t.label == rec.label));
@@ -622,7 +632,7 @@ fn info_of(s: &SessionRec, current: Option<&str>) -> SessionInfo {
 }
 
 fn token_info(t: &TokenRec) -> TokenInfo {
-    TokenInfo { id: t.id.clone(), label: t.label.clone(), role: t.role, created: t.created, last_used: t.last_used, expires: t.expires, origin: t.origin.clone() }
+    TokenInfo { id: t.id.clone(), label: t.label.clone(), role: t.role, created: t.created, last_used: t.last_used, expires: t.expires, origin: t.origin.clone(), rights: t.rights.clone() }
 }
 
 #[cfg(test)]

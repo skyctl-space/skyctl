@@ -543,6 +543,7 @@ async fn status(State(st): State<AppState>) -> Json<Value> {
     crate::boxinfo::stamp(&mut s, st.storage.config_file(), st.engine.journal.box_id());
     stamp_access(&mut s, &st.access);
     crate::night::stamp(&mut s, &st.opts.night);
+    st.access.stamp_remote_run(&mut s);
     crate::downloads::stamp(&mut s, &st.opts.downloads);
     crate::wifi::stamp(&mut s, &st.opts.wifi);
     crate::securename::stamp(&mut s, &st.opts.secure);
@@ -596,6 +597,8 @@ async fn ws_loop(mut sock: WebSocket, engine: crate::engine::Handle, config_file
     let mut feed = JournalFeed::default();
     let mut skip_status = false;
     let screen = screens.connect();
+    // a key of another box's page gets the status it may see and no events (their details name addresses and files), whatever it asks for
+    let remote = access.is_bound(&who);
     loop {
         // signed out, token revoked, password changed: what the credential opened is closed with it (it wakes at least once a second)
         if !access.principal_alive(&who) {
@@ -608,13 +611,14 @@ async fn ws_loop(mut sock: WebSocket, engine: crate::engine::Handle, config_file
             crate::boxinfo::stamp(&mut now, &config_file, engine.journal.box_id());
             stamp_access(&mut now, &access);
             crate::night::stamp(&mut now, &night);
+            access.stamp_remote_run(&mut now);
             crate::downloads::stamp(&mut now, &downloads);
             crate::wifi::stamp(&mut now, &wifi);
             crate::securename::stamp(&mut now, &secure);
             crate::rig::stamp(&mut now, &config_file);
             if let Some(a) = now.access.as_mut() { a.watching = Some(screen.others()); }
             was_stalled = now.engine_stalled_s.is_some();
-            let txt = serde_json::to_string(&now).unwrap_or_default();
+            let txt = if remote { serde_json::to_value(&now).map(|v| crate::remoteview::status_view(&v).to_string()).unwrap_or_default() } else { serde_json::to_string(&now).unwrap_or_default() };
             if sock.send(Message::Text(txt)).await.is_err() {
                 return;
             }
@@ -642,7 +646,7 @@ async fn ws_loop(mut sock: WebSocket, engine: crate::engine::Handle, config_file
                 None | Some(Err(_)) | Some(Ok(Message::Close(_))) => return,
                 Some(Ok(Message::Text(t))) => {
                     last_heard = std::time::Instant::now();
-                    if feed.hello(&t, &mut sock, &engine.journal).await.is_err() { return; }
+                    if !remote && feed.hello(&t, &mut sock, &engine.journal).await.is_err() { return; }
                     skip_status = true;
                     continue;
                 }

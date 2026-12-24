@@ -56,6 +56,7 @@ mod diag;
 mod diag_api;
 mod files;
 mod fleet;
+mod remoteview;
 mod layout;
 mod logs;
 mod memory;

@@ -1268,6 +1268,8 @@
   "error.fleet.not_a_fleet_key": "this key was not made for another box's page",
   "error.fleet.origin_invalid": "{origin} is not the address of a box on your network: write it as http://name.local:port",
   "error.fleet.too_many": "at most {max} other boxes",
+  "error.fleet.own_page": "this is done on this box's own page: the key of another box's page only watches it and runs its nights",
+  "error.fleet.start_too_soon": "another box's page started a night here a moment ago: try again in {seconds} s",
   "error.fleet.watch_only": "the key of another box's page may only watch: open this box's own page to change anything",
   "fleet.alert.camera": "The camera stopped answering",
   "fleet.alert.engine": "The box's engine is not answering",

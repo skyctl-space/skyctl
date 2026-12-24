@@ -39,6 +39,8 @@ struct Grant {
     code: String,
     secret_hash: String,
     label: String,
+    /// What a key for another box's page gets (ADR 0093). Set: the grant is for such a page and nothing else.
+    page_rights: Option<String>,
     expires: Instant,
     /// Wrong 6-digit codes seen while this grant waited (any address) and wrong QR secrets for it. The two forms are counted APART: anyone on the
     /// network can type five wrong codes, and that must not also kill the 128-bit secret that only the owner's phone has (review of #507, M1).
@@ -94,6 +96,8 @@ pub enum MakeError {
 pub struct Claimed {
     pub id: String,
     pub label: String,
+    /// See [`Pairing::make_for_page`].
+    pub page_rights: Option<String>,
 }
 
 impl Pairing {
@@ -103,6 +107,11 @@ impl Pairing {
 
     /// A new grant. `label` is what the admin called it (the claiming device names itself when it claims).
     pub fn make(&self, label: &str, now: Instant) -> Result<Made, MakeError> {
+        self.make_for_page(label, None, now)
+    }
+
+    /// Like [`Pairing::make`]; with `page_rights`, a grant for another box's page, whose key gets those rights (ADR 0093).
+    pub fn make_for_page(&self, label: &str, page_rights: Option<&str>, now: Instant) -> Result<Made, MakeError> {
         let mut g = self.lock();
         g.retain(|x| now < x.expires + KEEP_AFTER);
         if g.iter().filter(|x| x.state(now) == GrantState::Waiting).count() >= MAX_WAITING {
@@ -118,7 +127,7 @@ impl Pairing {
         };
         let secret = crate::new_secret()[..22].to_string(); // 22 base64 characters carry 132 bits: a 128-bit secret
         let id = new_id("p_");
-        g.push(Grant { id: id.clone(), code: code.clone(), secret_hash: sha_hex(&secret), label: label.to_string(), expires: now + LIFETIME, code_wrong: 0, secret_wrong: 0, used: false, cancelled: false, device: None });
+        g.push(Grant { id: id.clone(), code: code.clone(), secret_hash: sha_hex(&secret), label: label.to_string(), page_rights: page_rights.map(str::to_string), expires: now + LIFETIME, code_wrong: 0, secret_wrong: 0, used: false, cancelled: false, device: None });
         Ok(Made { id, code, secret, expires_in: LIFETIME })
     }
 
@@ -136,7 +145,7 @@ impl Pairing {
         match hit {
             Some(i) => {
                 g[i].used = true;
-                Ok(Claimed { id: g[i].id.clone(), label: g[i].label.clone() })
+                Ok(Claimed { id: g[i].id.clone(), label: g[i].label.clone(), page_rights: g[i].page_rights.clone() })
             }
             None => {
                 for x in g.iter_mut().filter(|x| x.state(now) == GrantState::Waiting) {
@@ -157,7 +166,7 @@ impl Pairing {
         }
         if ct_eq(x.secret_hash.as_bytes(), h.as_bytes()) {
             x.used = true;
-            Ok(Claimed { id: x.id.clone(), label: x.label.clone() })
+            Ok(Claimed { id: x.id.clone(), label: x.label.clone(), page_rights: x.page_rights.clone() })
         } else {
             x.secret_wrong = x.secret_wrong.saturating_add(1);
             Err(())

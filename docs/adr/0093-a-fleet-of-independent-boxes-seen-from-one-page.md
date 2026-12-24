@@ -90,3 +90,20 @@ Three rules: the page reads from every box but controls a scope only through its
 **In the API now:** `hello` says `fleet` and `scope: {id, name, role}`; the glance has `scope`, `heads[]` and `events: {epoch, seq}`; the home box's list is `{origin, box_id, name, scope_id}`; the page lists scopes, not boxes. With the flag off none of it shows (the `scope_id` is still made).
 
 **Owner's decisions, not built:** the Manage right is chosen at pairing; a Start from another box's page needs nothing more on the box itself (it is recorded and shown there, and the key is revocable); the heads of a scope run in **lockstep** (a block has one exposure length and one frame count for all heads, each head its own filter and gain; no head sits out or focuses alone; autofocus stops and runs on all heads together).
+
+## Addendum (2026-12-23): the Manage right is built
+
+Owner's decisions of the same day: a second telescope is managed from one screen with a **Manage** right that the other box's admin ticks when making the pairing code (model M1 of the design); a Start from the other page needs nothing more on the box itself.
+
+* `manage` = `watch` plus the box's nights, route by route (`"remote": "manage"` in `api-routes.json`, and the same list written again in `fleet_tests.rs`, so that adding a route is a visible security decision). No route that moves by hand, sets, secures, updates or deletes files has it. A stored `watch` key does not change.
+* The right is chosen with the code (`page_rights`), never by the page that claims it. A code made with it cannot sign in anything but another box's page.
+* The preflight is answered per method and route. The socket ticket of such a key is for `/api/ws` only, and it gets an allowlisted status without events.
+* The site, paths and serial numbers are removed from every JSON answer to a bound key. **The site is not a secret from a Manage key**: altitudes and rise times over a night give it away. What is promised is that it is not handed over.
+* A Start or Resume is limited to one in 30 s per key, audited, journalled and shown on the box's run bar.
+
+| Threat | What stands against it | What remains |
+|---|---|---|
+| The home page is compromised and holds a Manage key | the route list; revocation on the box; 30 s between Starts; every act written down and shown there | it can plan, start, pause, skip, end and edit that box's nights: the mount then moves to catalogue targets inside that box's own guards (ADR 0070). It can unpark as part of a Start. It can learn the site roughly |
+| Somebody reads the key off plain HTTP | as for any key (ADR 0064) | the same, from a script; use the Secure address or Tailscale on a network you do not trust |
+
+Not run with two real boxes, in Safari or over Tailscale.

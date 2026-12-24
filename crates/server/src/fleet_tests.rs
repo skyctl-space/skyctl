@@ -2,6 +2,8 @@
 //! (it uses its box, its caller and its password).
 
 use super::*;
+use std::collections::BTreeSet;
+use std::time::Duration;
 
 /// The origin of the other box's page (the home box), and the address this box is called by.
 const HOME: &str = "http://garden-pi.local:8080";
@@ -70,7 +72,7 @@ async fn with_the_fleet_off_a_box_is_as_it_was() {
     let page = t.browser(&admin, "GET", "/", None).await;
     assert!(!page.headers["content-security-policy"].to_str().unwrap().contains("dome-nuc"));
     // a key bound to an origin is not an allowed origin
-    let (key, _) = t.acc.store.create_token_for_origin("home", Some(30), Some(HOME), skyctl_access::unix_now()).unwrap();
+    let (key, _) = t.acc.store.create_token_for_origin("home", Some(30), Some(HOME), None, skyctl_access::unix_now()).unwrap();
     let r = t.send("GET", "/api/status", &[("origin", HOME), ("authorization", &bearer(&key))], None).await;
     assert_eq!(allowed(&r), None);
     assert_eq!(allowed(&preflight(&t, "/api/status", HOME).await), None);
@@ -201,7 +203,7 @@ async fn the_policy_names_each_peer_for_a_signed_in_page_and_nobody_else() {
     let r = t.browser(&admin, "POST", "/api/fleet/peers", Some(json!({ "origin": "HTTP://Dome-NUC.local:8080/" }))).await;
     assert_eq!(r.json["peers"], json!([{ "origin": OTHER, "box_id": "", "name": "", "scope_id": "" }]), "{}", r.text);
     let page = t.browser(&admin, "GET", "/", None).await;
-    assert!(csp(&page).contains(&format!("connect-src 'self' {OTHER};")), "{}", csp(&page));
+    assert!(csp(&page).contains(&format!("connect-src 'self' {OTHER} ws://dome-nuc.local:8080;")), "{}", csp(&page));
     assert!(!csp(&page).contains('*'));
     // only connect-src: pictures of another box come by fetch
     assert!(csp(&page).contains("img-src 'self' data: blob:;"));
@@ -241,7 +243,7 @@ async fn a_fleet_key_only_watches() {
     }
     for p in ["/api/hello", "/api/glance", "/snapshot.jpg"] {
         let pre = preflight_for(&t, "GET", p, HOME).await;
-        assert_eq!((allowed(&pre), pre.headers["access-control-allow-methods"].to_str().unwrap()), (Some(HOME), "GET, DELETE"), "{p}");
+        assert_eq!((allowed(&pre), pre.headers["access-control-allow-methods"].to_str().unwrap()), (Some(HOME), "GET"), "{p}");
         assert_eq!(allowed(&preflight_for(&t, "POST", p, HOME).await), None, "{p}");
         let r = t.send("GET", p, &[("origin", HOME), ("authorization", &b)], None).await;
         assert!(r.status != StatusCode::FORBIDDEN && r.status != StatusCode::UNAUTHORIZED, "{p}: {} {}", r.status, r.text);
@@ -261,25 +263,26 @@ async fn a_watch_key_reaches_exactly_the_routes_marked_for_it() {
     let t = fleet_box("fleet-walk");
     let admin = t.set_password(PW).await;
     let key = pair_from(&t, &admin, HOME).await;
-    let marked: std::collections::BTreeSet<String> = crate::openapi::route_table().iter().filter(|r| r.remote.is_some()).map(|r| format!("{} {} {}", r.method, r.path, r.remote.as_deref().unwrap())).collect();
-    let want = ["GET /api/hello watch", "GET /api/glance watch", "GET /snapshot.jpg watch", "DELETE /api/fleet/key watch"].map(String::from).into_iter().collect();
-    assert_eq!(marked, want);
+    let watch: Vec<String> = crate::openapi::route_table().iter().filter(|r| r.remote.as_deref() == Some("watch")).map(|r| format!("{} {}", r.method, r.path)).collect();
+    let want = ["GET /api/hello", "GET /api/glance", "GET /snapshot.jpg", "DELETE /api/fleet/key"];
+    assert_eq!(watch.iter().map(String::as_str).collect::<BTreeSet<_>>(), want.into_iter().collect::<BTreeSet<_>>());
     for r in crate::openapi::route_table() {
         let path: Vec<&str> = r.path.split('/').map(|p| if p.starts_with(':') || p.starts_with('*') { "x" } else { p }).collect();
         let (path, m) = (path.join("/"), axum::http::Method::from_bytes(r.method.as_bytes()).unwrap());
         let resolved = t.acc.resolve(&m, &path);
-        assert_eq!(key_may("watch", &r.method, &resolved), r.remote.is_some(), "{} {}", r.method, r.path);
-        for other in ["manage", "link", "", "WATCH"] {
+        let is_watch = r.remote.as_deref() == Some("watch");
+        assert_eq!(key_may("watch", &r.method, &resolved), is_watch, "{} {}", r.method, r.path);
+        for other in ["link", "", "WATCH", "Manage"] {
             assert!(!key_may(other, &r.method, &resolved), "{other} {} {}", r.method, r.path);
         }
-        if r.remote.is_none() {
+        if !is_watch {
             let res = t.send(&r.method, &path, &[("authorization", &bearer(&key))], Some(json!({}))).await;
             assert_eq!(res.status, StatusCode::FORBIDDEN, "{} {}: {}", r.method, path, res.text);
         }
     }
     let dir = tmp("fleet-rights");
     let store = skyctl_access::store::Store::open(&dir.join("state"));
-    let (_, bound) = store.create_token_for_origin("All scopes: garden", Some(30), Some(HOME), 1000).unwrap();
+    let (_, bound) = store.create_token_for_origin("All scopes: garden", Some(30), Some(HOME), None, 1000).unwrap();
     let (_, script) = store.create_token("script", Some(30), 1000).unwrap();
     assert_eq!(store.token_binding(&bound.id).map(|b| b.rights), Some("watch".to_string()));
     assert_eq!(store.token_binding(&script.id), None);
@@ -313,7 +316,7 @@ fn a_fleet_key_in_use_lives_on_and_an_unused_one_ends() {
     let day = 86_400;
     let t0 = skyctl_access::unix_now();
     let days = Some(crate::access_http::PAIRED_TOKEN_DAYS);
-    let (key, _) = store.create_token_for_origin("All scopes: garden", days, Some(HOME), t0).unwrap();
+    let (key, _) = store.create_token_for_origin("All scopes: garden", days, Some(HOME), None, t0).unwrap();
     let (script, _) = store.create_token("script", days, t0).unwrap();
     for d in 0..=90 {
         assert!(store.token_by_secret(&key, t0 + d * day).is_some(), "day {d}");
@@ -347,4 +350,215 @@ async fn the_home_box_remembers_which_boxes_were_added() {
     assert!(!r.text.contains("sk_"));
     let device = t.pair(&admin, "phone").await;
     assert_eq!(t.browser(&device, "GET", "/api/fleet/peers", None).await.json["peers"].as_array().unwrap().len(), 2, "a paired phone sees the list");
+}
+
+// ------------------------------------------------------------------ Manage (ADR 0093, addendum)
+
+/// Every route a Manage key reaches, beyond what a watch key does. A route added here is a route another box's page can call on this one: that is
+/// a security decision, which is why the list is written twice.
+const MANAGE_ROUTES: [&str; 36] = [
+    "GET /api/ws", "POST /api/auth/ws-ticket",
+    "GET /api/plans", "POST /api/plans", "GET /api/plans/:id", "PUT /api/plans/:id", "DELETE /api/plans/:id", "PUT /api/plans/active",
+    "POST /api/plans/:id/targets", "GET /api/plans/:id/check", "GET /api/plans/:id/progress", "GET /api/plans/:id/export", "POST /api/plans/import",
+    "GET /api/sky/objects", "GET /api/sky/objects/:id", "GET /api/sky/visibility", "GET /api/sky/setup", "GET /api/sky/framing",
+    "GET /api/sky/month", "GET /api/sky/night", "GET /api/sky/tonight", "GET /api/sky/lists", "GET /api/sky/lists/:uuid",
+    "POST /api/run", "POST /api/run/:id/resume", "POST /api/run/:id/wait", "POST /api/run/:id/pause", "POST /api/run/:id/skip",
+    "POST /api/run/:id/end", "POST /api/run/:id/edit", "POST /api/run/:id/undo", "GET /api/run/:id/frames", "POST /api/run/:id/frames/keep",
+    "GET /api/run/:id/frames/:n/thumb.jpg", "POST /api/mount/stop", "DELETE /api/fleet/key",
+];
+
+/// A code for another box's page, as the admin of this box makes it.
+async fn page_code(t: &T, admin: &str, rights: &str) -> R {
+    t.browser(admin, "POST", "/api/auth/pairing", Some(json!({ "label": "other box", "page_rights": rights }))).await
+}
+
+async fn manage_key(t: &T, admin: &str, origin: &str) -> String {
+    let code = page_code(t, admin, "manage").await.json["code"].as_str().unwrap().to_string();
+    let r = t.send("POST", "/api/auth/pair", &[("origin", origin)], Some(json!({ "code": code, "label": "home", "token": true }))).await;
+    assert_eq!((r.status, r.json["rights"].as_str()), (StatusCode::OK, Some("manage")), "{}", r.text);
+    r.json["token"].as_str().unwrap().to_string()
+}
+
+fn path_of(route: &str) -> String {
+    route.split('/').map(|p| if p.starts_with(':') || p.starts_with('*') { "x" } else { p }).collect::<Vec<_>>().join("/")
+}
+
+#[tokio::test]
+async fn a_manage_key_reaches_exactly_the_listed_routes() {
+    let t = fleet_box("fleet-manage-walk");
+    let admin = t.set_password(PW).await;
+    let key = manage_key(&t, &admin, HOME).await;
+    let marked: BTreeSet<String> = crate::openapi::route_table().iter().filter(|r| r.remote.as_deref() == Some("manage")).map(|r| format!("{} {}", r.method, r.path)).collect();
+    // DELETE /api/fleet/key is marked `watch`
+    let want: BTreeSet<String> = MANAGE_ROUTES.iter().filter(|r| **r != "DELETE /api/fleet/key").map(|r| r.to_string()).collect();
+    assert_eq!(marked, want);
+    for r in crate::openapi::route_table() {
+        if r.remote.is_some() {
+            continue;
+        }
+        let path = path_of(&r.path);
+        for origin in [Some(HOME), None] {
+            let auth = bearer(&key);
+            let mut h = vec![("authorization", auth.as_str())];
+            h.extend(origin.map(|o| ("origin", o)));
+            let res = t.send(&r.method, &path, &h, Some(json!({ "steps": 100, "name": "x" }))).await;
+            assert_eq!(res.status, StatusCode::FORBIDDEN, "{} {} {origin:?}: {}", r.method, r.path, res.text);
+        }
+        // and its page's preflight is not answered (the pairing route answers every page that may try a code)
+        if path == "/api/auth/pair" {
+            continue;
+        }
+        assert_eq!(allowed(&preflight_for(&t, &r.method, &path, HOME).await), None, "preflight {} {}", r.method, r.path);
+    }
+    // nothing that moves the mount or a device by hand, and nothing about security, the box or files, can be in the list
+    for r in crate::openapi::route_table().iter().filter(|r| r.remote.is_some()) {
+        if r.tag == "moves" {
+            assert!(r.path == "/api/run" || r.path.starts_with("/api/run/"), "{} moves the mount", r.path);
+            assert!(!r.path.ends_with("/autofocus"), "autofocus is by hand");
+        }
+        assert!(r.path == "/api/fleet/key" || r.path == "/api/auth/ws-ticket" || r.tag != "security" && r.tag != "destructive" && r.tag != "debug" && r.tag != "test", "{} {}", r.path, r.tag);
+    }
+}
+
+#[tokio::test]
+async fn manage_is_given_only_by_this_boxs_admin_and_only_to_a_page() {
+    let t = fleet_box("fleet-manage-pair");
+    let admin = t.set_password(PW).await;
+    for bad in ["admin", "link", "", "Manage"] {
+        assert_eq!(page_code(&t, &admin, bad).await.status, StatusCode::BAD_REQUEST, "{bad}");
+    }
+    // a code for a page, typed without that page's Origin, signs nothing in (it would give a device, which may do far more)
+    for body in [json!({ "label": "x", "token": true }), json!({ "label": "x" })] {
+        let code = page_code(&t, &admin, "manage").await.json["code"].clone();
+        let mut b = body.clone();
+        b["code"] = code;
+        let r = t.send("POST", "/api/auth/pair", &[("origin", ORIGIN)], Some(b.clone())).await;
+        assert_eq!(r.status, StatusCode::BAD_REQUEST, "{}", r.text);
+        assert!(r.json.get("token").is_none() && r.headers.get("set-cookie").is_none());
+    }
+    // an ordinary code on another box's page stays watch only, whatever the page asks for
+    let code = code(&t, &admin).await;
+    let r = t.send("POST", "/api/auth/pair", &[("origin", HOME)], Some(json!({ "code": code, "token": true, "rights": "manage", "page_rights": "manage" }))).await;
+    assert_eq!((r.status, r.json["rights"].as_str()), (StatusCode::OK, Some("watch")), "{}", r.text);
+    // a watch key cannot raise itself: making a code is security, and it has nothing but its four routes
+    let watch = bearer(r.json["token"].as_str().unwrap());
+    let r = t.send("POST", "/api/auth/pairing", &[("authorization", &watch), ("origin", HOME)], Some(json!({ "page_rights": "manage" }))).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+    assert_eq!(t.send("GET", "/api/plans", &[("authorization", &watch), ("origin", HOME)], None).await.status, StatusCode::FORBIDDEN);
+    assert_eq!(allowed(&preflight_for(&t, "POST", "/api/run", HOME).await), None, "a watch key's page is not let ask");
+    // the list names what each may do
+    let list = t.browser(&admin, "GET", "/api/auth/tokens", None).await.json;
+    assert!(list.as_array().unwrap().iter().any(|k| k["rights"] == json!("watch")), "{list}");
+    // with the fleet off there is no such code
+    let off = boxed("fleet-manage-off");
+    let admin = off.set_password(PW).await;
+    assert_eq!(page_code(&off, &admin, "manage").await.status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn a_manage_key_is_for_its_own_page_and_ends_when_revoked() {
+    let t = fleet_box("fleet-manage-revoke");
+    let admin = t.set_password(PW).await;
+    let key = manage_key(&t, &admin, HOME).await;
+    let auth = bearer(&key);
+    for (m, p) in [("GET", "/api/plans"), ("POST", "/api/plans"), ("PUT", "/api/plans/x"), ("DELETE", "/api/plans/x"), ("POST", "/api/run"), ("GET", "/api/sky/setup")] {
+        let pre = preflight_for(&t, m, p, HOME).await;
+        assert_eq!((allowed(&pre), pre.headers.get("access-control-allow-methods").and_then(|v| v.to_str().ok())), (Some(HOME), Some(m)), "{m} {p}");
+        assert!(pre.headers["access-control-allow-headers"].to_str().unwrap().contains("if-match"));
+        assert_eq!(allowed(&preflight_for(&t, m, p, OTHER).await), None, "{m} {p}");
+    }
+    let r = t.send("POST", "/api/plans", &[("authorization", &auth), ("origin", HOME)], Some(json!({ "name": "From the other page" }))).await;
+    assert!(r.status.is_success(), "{} {}", r.status, r.text);
+    assert_eq!((allowed(&r), r.headers["access-control-expose-headers"].to_str().unwrap()), (Some(HOME), "etag"));
+    // another page with the stolen key
+    let r = t.send("GET", "/api/plans", &[("authorization", &auth), ("origin", OTHER)], None).await;
+    assert_eq!((r.status, allowed(&r)), (StatusCode::FORBIDDEN, None));
+    // a ticket is for the status socket only
+    let r = t.send("POST", "/api/auth/ws-ticket", &[("authorization", &auth), ("origin", HOME)], Some(json!({ "path": "/stream.mjpg" }))).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{}", r.text);
+    let ticket = t.send("POST", "/api/auth/ws-ticket", &[("authorization", &auth), ("origin", HOME)], Some(json!({}))).await.json["ticket"].as_str().unwrap().to_string();
+    // the ticket is the key: it opens nothing else either
+    let r = t.send("GET", &format!("/api/status?ticket={ticket}"), &[("origin", HOME)], None).await;
+    assert!(r.status == StatusCode::FORBIDDEN || r.status == StatusCode::UNAUTHORIZED, "{} {}", r.status, r.text);
+    // revoked by this box's admin: at once
+    let id = t.browser(&admin, "GET", "/api/auth/tokens", None).await.json[0]["id"].as_str().unwrap().to_string();
+    assert_eq!(t.browser(&admin, "DELETE", &format!("/api/auth/tokens/{id}"), None).await.status, StatusCode::NO_CONTENT);
+    for (m, p) in [("GET", "/api/plans"), ("POST", "/api/run"), ("POST", "/api/mount/stop")] {
+        let r = t.send(m, p, &[("authorization", &auth), ("origin", HOME)], Some(json!({}))).await;
+        assert!(!r.status.is_success(), "{m} {p}: {}", r.status);
+        assert_eq!(allowed(&r), None);
+        assert_eq!(allowed(&preflight_for(&t, m, p, HOME).await), None, "{m} {p}");
+    }
+}
+
+#[tokio::test]
+async fn a_key_is_never_told_the_site() {
+    let t = fleet_box("fleet-manage-site");
+    let admin = t.set_password(PW).await;
+    let key = manage_key(&t, &admin, HOME).await;
+    t.h.call(crate::engine::Command::SetSite { latitude: 51.5, longitude: -0.1 }).await.unwrap();
+    let h = t.h.clone();
+    until("the site is in the status", || h.status.borrow().site.is_some()).await;
+    let own = t.browser(&admin, "GET", "/api/sky/setup", None).await;
+    assert!(own.json["site"].is_object() && own.json["lst_hours"].is_number(), "{}", own.text);
+    let r = t.send("GET", "/api/sky/setup", &[("authorization", &bearer(&key)), ("origin", HOME)], None).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert_eq!(r.json["site"], json!({}), "there is a site, and where is not said: {}", r.text);
+    for gone in ["\"lst_hours\"", "\"lat_deg\"", "51.5"] {
+        assert!(!r.text.contains(gone), "{gone}: {}", r.text);
+    }
+    let r = t.send("GET", "/api/sky/visibility?ra_hours=10&dec_deg=20", &[("authorization", &bearer(&key)), ("origin", HOME)], None).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.text);
+    assert!(!r.text.contains("lat_deg") && !r.text.contains("51.5"), "{}", r.text);
+}
+
+#[test]
+fn a_start_from_another_page_is_let_through_once_in_30_s() {
+    let acc = Access::temp();
+    let t0 = std::time::Instant::now();
+    let slot = acc.take_start_slot("t_1", t0).unwrap();
+    assert_eq!(slot, None);
+    assert_eq!(acc.take_start_slot("t_1", t0 + Duration::from_secs(10)), Err(Duration::from_secs(20)));
+    // another key has its own
+    assert!(acc.take_start_slot("t_2", t0).is_ok());
+    // a refused Start gives the slot back
+    acc.give_back_start_slot("t_1", slot);
+    assert!(acc.take_start_slot("t_1", t0 + Duration::from_secs(1)).is_ok());
+    assert!(acc.take_start_slot("t_1", t0 + Duration::from_secs(31)).is_ok());
+}
+
+#[tokio::test]
+async fn what_another_page_did_is_written_down_and_a_refused_start_costs_nothing() {
+    let t = fleet_box("fleet-manage-journal");
+    let admin = t.set_password(PW).await;
+    let key = manage_key(&t, &admin, HOME).await;
+    for _ in 0..3 {
+        let r = t.send("POST", "/api/run", &[("authorization", &bearer(&key)), ("origin", HOME)], Some(json!({ "plan_id": "none" }))).await;
+        assert_eq!(r.status, StatusCode::NOT_FOUND, "{}", r.text);
+    }
+    let r = t.send("POST", "/api/mount/stop", &[("authorization", &bearer(&key)), ("origin", HOME)], Some(json!({}))).await;
+    let events = t.h.journal.since(0, 200).events;
+    let told: Vec<_> = events.iter().filter(|e| e["event"] == "remote_run").collect();
+    assert_eq!(told.len(), usize::from(r.status.is_success()), "{} {}: {events:?}", r.status, r.text);
+    if let Some(e) = told.first() {
+        assert_eq!((e["action"].as_str(), e["origin"].as_str()), (Some("stop_motion"), Some(HOME)));
+    }
+}
+
+/// Two boxes can share a site (one host, two ports; a proxy): the browser then adds the box's own cookie to the other page's status socket. The
+/// ticket is what counts there, and the cookie alone still opens nothing from another page.
+#[tokio::test]
+async fn the_status_socket_of_another_page_goes_by_its_ticket_not_by_a_cookie() {
+    let t = fleet_box("fleet-manage-cookie");
+    let admin = t.set_password(PW).await;
+    let key = manage_key(&t, &admin, HOME).await;
+    let ticket = t.send("POST", "/api/auth/ws-ticket", &[("authorization", &bearer(&key)), ("origin", HOME)], Some(json!({}))).await.json["ticket"].as_str().unwrap().to_string();
+    // not an upgrade request, so the socket itself answers that: what matters is that the access layer let it through
+    let r = t.send("GET", &format!("/api/ws?ticket={ticket}"), &[("origin", HOME), ("cookie", &admin)], None).await;
+    assert!(r.status != StatusCode::FORBIDDEN && r.status != StatusCode::UNAUTHORIZED, "{} {}", r.status, r.text);
+    // used once, and the cookie does not stand in for it
+    for path in [format!("/api/ws?ticket={ticket}"), "/api/ws".to_string()] {
+        let r = t.send("GET", &path, &[("origin", HOME), ("cookie", &admin)], None).await;
+        assert_eq!(r.status, StatusCode::FORBIDDEN, "{path}: {}", r.text);
+    }
 }

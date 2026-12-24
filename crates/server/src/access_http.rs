@@ -208,6 +208,10 @@ pub struct Access {
     extra_hosts: Vec<String>,
     /// The name of the Secure address while its TLS listener holds a valid certificate (`securename::tls`): a `Host` the box answers to.
     secure_host: std::sync::RwLock<Option<String>>,
+    /// When each key of another box's page last started or resumed a night.
+    starts: std::sync::Mutex<std::collections::HashMap<String, Instant>>,
+    /// The last Start or Resume from another box's page (memory only: the journal and the audit log keep it).
+    remote_run: std::sync::Mutex<Option<RemoteRun>>,
     basic_seen: Mutex<HashMap<String, (bool, Instant)>>,
     env_password_set: AtomicBool,
     /// Raised by every password set, change, removal and reset: a socket opened with HTTP Basic is alive only while it is the value it was checked at.
@@ -266,6 +270,8 @@ impl Access {
             routes: crate::openapi::route_table().into_iter().map(compile).collect(),
             extra_hosts: std::env::var("SKYCTL_ALLOWED_HOSTS").unwrap_or_default().split(',').map(|h| h.trim().trim_end_matches('.').to_ascii_lowercase()).filter(|h| !h.is_empty()).collect(),
             secure_host: std::sync::RwLock::new(None),
+            starts: Default::default(),
+            remote_run: Default::default(),
             basic_seen: Mutex::new(HashMap::new()),
             env_password_set: AtomicBool::new(false),
             password_gen: AtomicU64::new(0),
@@ -461,6 +467,53 @@ impl Access {
         self.fleet.load(Ordering::Relaxed)
     }
 
+    /// Is this caller a key that was made for another box's page?
+    pub fn is_bound(&self, who: &Principal) -> bool {
+        who.kind == PKind::Token && who.id.as_deref().is_some_and(|id| self.store.token_binding(id).is_some())
+    }
+
+    pub(crate) fn take_start_slot(&self, id: &str, now: Instant) -> Result<Option<Instant>, Duration> {
+        let mut g = self.starts.lock().unwrap_or_else(|p| p.into_inner());
+        let before = g.get(id).copied();
+        if let Some(wait) = before.and_then(|t| REMOTE_START_EVERY.checked_sub(now.saturating_duration_since(t))).filter(|w| !w.is_zero()) {
+            return Err(wait);
+        }
+        g.insert(id.to_string(), now);
+        Ok(before)
+    }
+
+    pub(crate) fn give_back_start_slot(&self, id: &str, before: Option<Instant>) {
+        let mut g = self.starts.lock().unwrap_or_else(|p| p.into_inner());
+        match before {
+            Some(t) => g.insert(id.to_string(), t),
+            None => g.remove(id),
+        };
+    }
+
+    /// Writes down what another box's page did to this box's night: the audit log, the journal, and for a Start or Resume this box's own screen.
+    fn note_remote_act(&self, act: Act, path: &str, origin: &str, who: &Principal, address: &str) {
+        let detail = json!({ "action": act.as_str(), "origin": origin });
+        self.record("remote.run", who.actor().as_ref(), Some(address), detail.clone());
+        self.journal.append(json!({ "t": chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true), "event": "remote_run", "action": act.as_str(), "origin": origin }));
+        if matches!(act, Act::Start | Act::Resume) {
+            let run_id = path.strip_prefix("/api/run/").and_then(|p| p.split_once('/')).map(|p| p.0.to_string());
+            *self.remote_run.lock().unwrap_or_else(|p| p.into_inner()) = Some(RemoteRun { origin: origin.to_string(), action: act.as_str(), at_unix: skyctl_access::unix_now(), run_id });
+        }
+    }
+
+    /// `status.remote_run`: while the run that another box's page started (or resumed) goes on.
+    pub fn stamp_remote_run(&self, s: &mut crate::status::Status) {
+        let last = self.remote_run.lock().unwrap_or_else(|p| p.into_inner()).clone();
+        s.remote_run = last.filter(|r| {
+            s.plan_run.as_ref().is_some_and(|p| {
+                p.ended_unix.is_none() && match &r.run_id {
+                    Some(id) => p.run_id.as_deref() == Some(id),
+                    None => p.started_unix >= (r.at_unix - 5) as f64,
+                }
+            })
+        });
+    }
+
     /// A key that was made for this origin is alive (so the origin may ask, and be answered).
     fn origin_has_key(&self, origin: &str) -> bool {
         self.fleet() && self.store.origin_has_token(origin.trim().trim_end_matches('/'), skyctl_access::unix_now())
@@ -468,7 +521,14 @@ impl Access {
 
     /// May a page that holds a key for its origin be let ask for this? Only for what one of those keys reaches.
     fn origin_may_ask(&self, origin: &str, method: &str, path: &str) -> bool {
-        self.origin_has_key(origin) && Method::from_bytes(method.as_bytes()).is_ok_and(|m| key_may(skyctl_access::store::RIGHTS_WATCH, method, &self.resolve(&m, path)))
+        if !self.fleet() {
+            return false;
+        }
+        let rights = self.store.origin_rights(origin.trim().trim_end_matches('/'), skyctl_access::unix_now());
+        Method::from_bytes(method.as_bytes()).is_ok_and(|m| {
+            let resolved = self.resolve(&m, path);
+            rights.iter().any(|r| key_may(r, method, &resolved))
+        })
     }
 
     /// The other box's page that is asking to pair, if this request is that: the fleet is on, the route is `POST` (or the preflight of)
@@ -695,7 +755,8 @@ fn peer(req: &Request) -> Option<SocketAddr> {
 /// in `api-routes.json` and not by its role: a route that names none, a method that is not the route's own, or rights this build does not know,
 /// are refused. `watch`: look, and end itself; nothing moves, nothing is set, and nothing that carries the site is read.
 pub fn key_may(rights: &str, method: &str, resolved: &Resolved) -> bool {
-    method != "HEAD" && matches!((rights, resolved.remote.as_deref()), (skyctl_access::store::RIGHTS_WATCH, Some("watch")))
+    use skyctl_access::store::{RIGHTS_MANAGE, RIGHTS_WATCH};
+    method != "HEAD" && matches!((rights, resolved.remote.as_deref()), (RIGHTS_WATCH, Some("watch")) | (RIGHTS_MANAGE, Some("watch" | "manage")))
 }
 
 enum Auth {
@@ -741,6 +802,16 @@ async fn authenticate(acc: &Arc<Access>, method: &Method, uri: &axum::http::Uri,
             }
         } else if let Some(i) = acc.store.token_by_secret(t.trim(), now) {
             return Auth::Who(Principal::from_identity(&i, false));
+        }
+    }
+    // another box's page opening its status socket (ADR 0093): a browser adds this box's cookie to it where the two share a site, and the ticket
+    // is what that page came with. The cookie stays this box's own page's.
+    if acc.fleet() && *method == Method::GET && h.get(header::ORIGIN).and_then(|v| v.to_str().ok()).is_some_and(|o| !acc.origin_allowed(o, Some(&conn.host), conn.secure, true)) {
+        if let Some(mut p) = query_param(uri, "ticket").and_then(|t| acc.tickets.redeem(&t, uri.path(), Instant::now())) {
+            if acc.principal_alive(&p) && acc.is_bound(&p) {
+                p.ambient = false;
+                return Auth::Who(p);
+            }
         }
     }
     if let Some(c) = cookie_secret(h, conn.host_cookie) {
@@ -827,6 +898,88 @@ impl Access {
     }
 }
 
+/// The shortest time between two Starts or Resumes by one key of another box's page.
+pub const REMOTE_START_EVERY: Duration = Duration::from_secs(30);
+
+/// What another box's page did to this box's night.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Act {
+    Start,
+    Resume,
+    Pause,
+    Wait,
+    Skip,
+    End,
+    Edit,
+    Undo,
+    Stop,
+}
+
+impl Act {
+    fn as_str(self) -> &'static str {
+        match self {
+            Act::Start => "start",
+            Act::Resume => "resume",
+            Act::Pause => "pause",
+            Act::Wait => "wait",
+            Act::Skip => "skip",
+            Act::End => "end",
+            Act::Edit => "edit",
+            Act::Undo => "undo",
+            Act::Stop => "stop_motion",
+        }
+    }
+}
+
+fn remote_act(path: &str) -> Option<Act> {
+    if path == "/api/run" {
+        return Some(Act::Start);
+    }
+    if path == "/api/mount/stop" {
+        return Some(Act::Stop);
+    }
+    let (_, what) = path.strip_prefix("/api/run/")?.split_once('/')?;
+    Some(match what {
+        "resume" => Act::Resume,
+        "pause" => Act::Pause,
+        "wait" => Act::Wait,
+        "skip" => Act::Skip,
+        "end" => Act::End,
+        "edit" => Act::Edit,
+        "undo" => Act::Undo,
+        _ => return None,
+    })
+}
+
+/// The last Start or Resume that came from another box's page, for this box's own screen (`status.remote_run`).
+#[derive(Clone, Debug, serde::Serialize, schemars::JsonSchema)]
+pub struct RemoteRun {
+    /// The page's address (`http://garden-pi.local:8080`).
+    pub origin: String,
+    /// `start` or `resume`.
+    pub action: &'static str,
+    pub at_unix: i64,
+    /// The run that was resumed; a Start has none here (it is the run that began then).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub run_id: Option<String>,
+}
+
+/// A JSON answer without what [`crate::remoteview::scrub`] takes out. Anything else (a picture) is left as it is.
+async fn scrubbed(res: Response) -> Response {
+    if !res.headers().get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).is_some_and(|t| t.starts_with("application/json")) {
+        return res;
+    }
+    let (mut parts, body) = res.into_parts();
+    let bytes = axum::body::to_bytes(body, 32 * 1024 * 1024).await.ok();
+    let Some(mut v) = bytes.and_then(|b| serde_json::from_slice::<Value>(&b).ok()) else {
+        // never pass on what could not be looked at
+        return deny(StatusCode::INTERNAL_SERVER_ERROR, "error.fleet.watch_only", &[]);
+    };
+    crate::remoteview::scrub(&mut v);
+    parts.headers.remove(header::CONTENT_LENGTH);
+    Response::from_parts(parts, axum::body::Body::from(v.to_string()))
+}
+
 /// Put on a pairing request that came from another box's page: the origin the new key will be bound to.
 #[derive(Clone)]
 pub struct PeerPage(pub String);
@@ -909,7 +1062,14 @@ pub async fn layer(State(acc): State<Arc<Access>>, mut req: Request, next: Next)
             } else if acc.origin_listed(o) {
                 Some((o, "GET, POST, PUT, DELETE, OPTIONS"))
             } else {
-                acc.origin_may_ask(o, asked, &path).then_some((o, "GET, DELETE"))
+                // a page that holds a key is answered for the one method it asked about
+                acc.origin_may_ask(o, asked, &path).then_some((o, match asked {
+                    "GET" => "GET",
+                    "POST" => "POST",
+                    "PUT" => "PUT",
+                    "DELETE" => "DELETE",
+                    _ => "",
+                }))
             }
         });
         if let Some((o, methods)) = answer {
@@ -917,7 +1077,7 @@ pub async fn layer(State(acc): State<Arc<Access>>, mut req: Request, next: Next)
             *r.status_mut() = StatusCode::NO_CONTENT;
             cors_headers(&mut r, o);
             r.headers_mut().insert(header::ACCESS_CONTROL_ALLOW_METHODS, HeaderValue::from_static(methods));
-            r.headers_mut().insert(header::ACCESS_CONTROL_ALLOW_HEADERS, HeaderValue::from_static("authorization, content-type, idempotency-key, x-request-id"));
+            r.headers_mut().insert(header::ACCESS_CONTROL_ALLOW_HEADERS, HeaderValue::from_static("authorization, content-type, if-match, idempotency-key, x-request-id"));
             r.headers_mut().insert(header::ACCESS_CONTROL_MAX_AGE, HeaderValue::from_static("600"));
             return r;
         }
@@ -974,7 +1134,8 @@ pub async fn layer(State(acc): State<Arc<Access>>, mut req: Request, next: Next)
     }
     // and such a key does only what its rights reach: with or without an Origin, and also while the fleet is off
     if binding.as_ref().is_some_and(|b| !key_may(&b.rights, method.as_str(), &resolved)) {
-        let mut r = deny(StatusCode::FORBIDDEN, "error.fleet.watch_only", &[]);
+        let why = if binding.as_ref().is_some_and(|b| b.rights == skyctl_access::store::RIGHTS_MANAGE) { "error.fleet.own_page" } else { "error.fleet.watch_only" };
+        let mut r = deny(StatusCode::FORBIDDEN, why, &[]);
         if let Some(o) = origin.as_deref().filter(|_| acc.fleet()) {
             cors_headers(&mut r, o);
         }
@@ -1021,12 +1182,41 @@ pub async fn layer(State(acc): State<Arc<Access>>, mut req: Request, next: Next)
         let (parts, body) = req.into_parts();
         req = Request::from_parts(parts, axum::body::Body::new(http_body_util::Limited::new(body, n as usize)));
     }
+    // another box's page may start or resume a night at most once in [`REMOTE_START_EVERY`] per key: a page gone wrong cannot flap the mount
+    let act = binding.as_ref().filter(|_| method == Method::POST).and_then(|_| remote_act(&path));
+    let slot = match (act, who.id.as_deref()) {
+        (Some(Act::Start | Act::Resume), Some(id)) => match acc.take_start_slot(id, Instant::now()) {
+            Ok(slot) => Some(slot),
+            Err(wait) => {
+                let mut r = deny(StatusCode::TOO_MANY_REQUESTS, "error.fleet.start_too_soon", &[("seconds", wait.as_secs().max(1).to_string())]);
+                if let Some(o) = origin.as_deref().filter(|_| acc.fleet()) {
+                    cors_headers(&mut r, o);
+                }
+                return r;
+            }
+        },
+        _ => None,
+    };
+
     req.extensions_mut().insert(who.clone());
     req.extensions_mut().insert(conn.clone());
     if pairing_call {
         req.extensions_mut().insert(PeerPage(pairing_page.clone().unwrap_or_default()));
     }
     let mut res = next.run(req).await;
+    if let (Some(act), Some(bound)) = (act, bound) {
+        if res.status().is_success() {
+            acc.note_remote_act(act, &path, bound, &who, &conn.address);
+        } else if let (Some(slot), Some(id)) = (slot, who.id.as_deref()) {
+            // a refused Start (the box asks first, or cannot) does not use up the slot
+            acc.give_back_start_slot(id, slot);
+        }
+    }
+    // and whatever a bound key is answered, the site, the paths and the serial numbers are not in it
+    if binding.is_some() {
+        res = scrubbed(res).await;
+        res.headers_mut().append(header::ACCESS_CONTROL_EXPOSE_HEADERS, HeaderValue::from_static("etag"));
+    }
     if let Some(o) = origin.as_deref().filter(|o| acc.origin_listed(o) || pairing_page.is_some() || (acc.fleet() && bound.is_some_and(|b| b.eq_ignore_ascii_case(o)))) {
         cors_headers(&mut res, o);
     }
@@ -1339,6 +1529,9 @@ pub async fn ws_ticket(State(st): State<AppState>, Extension(who): Extension<Pri
     if !path.starts_with('/') || path.contains(['?', '#']) || path.len() > 200 {
         return deny(StatusCode::BAD_REQUEST, "error.access.ticket_path", &[]);
     }
+    if path != "/api/ws" && st.access.is_bound(&who) {
+        return deny(StatusCode::FORBIDDEN, "error.fleet.watch_only", &[]);
+    }
     let t = st.access.tickets.issue(who, &path, Instant::now());
     no_store(Json(json!({ "ticket": t, "expires_in": skyctl_access::pairing::TICKET_LIFETIME.as_secs() })).into_response())
 }
@@ -1350,6 +1543,10 @@ pub struct PairingBody {
     /// Only `device` (pairing never grants an admin).
     #[serde(default)]
     role: Option<String>,
+    /// For another box's page (ADR 0093, only with the fleet on): what its key may do, `watch` or `manage`. A code made with this is good for such
+    /// a page only.
+    #[serde(default)]
+    page_rights: Option<String>,
 }
 
 /// `POST /api/auth/pairing {label?}`: an admin makes a code and a QR secret (one grant, 5 minutes, once).
@@ -1363,11 +1560,15 @@ pub async fn pairing_create(State(st): State<AppState>, Extension(conn): Extensi
         return deny(StatusCode::CONFLICT, "error.access.password_first", &[]);
     }
     let Ok(label) = clean_label(&b.label, "Device") else { return deny(StatusCode::BAD_REQUEST, "error.access.label_invalid", &[("max", MAX_LABEL_CHARS.to_string())]) };
-    let made = match acc.pairing.make(&label, Instant::now()) {
+    let page_rights = b.page_rights.as_deref();
+    if page_rights.is_some_and(|r| !acc.fleet() || !matches!(r, skyctl_access::store::RIGHTS_WATCH | skyctl_access::store::RIGHTS_MANAGE)) {
+        return deny(StatusCode::BAD_REQUEST, "error.access.role_not_grantable", &[]);
+    }
+    let made = match acc.pairing.make_for_page(&label, page_rights, Instant::now()) {
         Ok(m) => m,
         Err(_) => return deny(StatusCode::TOO_MANY_REQUESTS, "error.access.pairing_too_many", &[]),
     };
-    acc.record("security.pairing_made", who.actor().as_ref(), Some(&conn.address), json!({ "pairing": made.id, "label": label }));
+    acc.record("security.pairing_made", who.actor().as_ref(), Some(&conn.address), json!({ "pairing": made.id, "label": label, "page_rights": page_rights }));
     let host = if conn.host.is_empty() { crate::boxinfo::hostname().map_or_else(|| "localhost".to_string(), |h| format!("{h}.local")) } else { conn.host.clone() };
     let scheme = if conn.secure { "https" } else { "http" };
     let expires = skyctl_access::unix_now() + made.expires_in.as_secs() as i64;
@@ -1451,18 +1652,24 @@ pub async fn pair(State(st): State<AppState>, Extension(conn): Extension<Conn>, 
         return deny(StatusCode::BAD_REQUEST, "error.access.pair_wrong", &[]);
     };
     acc.limiter.succeed(tr);
+    // a code made for another box's page signs nothing else in: claimed without that page's Origin it would give a device, which may do far more
+    if grant.page_rights.is_some() && peer.is_none() {
+        acc.record("security.pair_failed", None, Some(&conn.address), json!({ "pairing": grant.id, "reason": "for_a_page" }));
+        return deny(StatusCode::BAD_REQUEST, "error.access.pair_wrong", &[]);
+    }
+    let rights = grant.page_rights.clone().unwrap_or_else(|| skyctl_access::store::RIGHTS_WATCH.to_string());
     let name = if label.is_empty() { grant.label.clone() } else { label };
     let box_id = st.engine.journal.box_id().to_string();
     let now_i = skyctl_access::unix_now();
     if b.token {
-        return match acc.store.create_token_for_origin(&name, Some(PAIRED_TOKEN_DAYS), peer.as_deref(), now_i) {
+        return match acc.store.create_token_for_origin(&name, Some(PAIRED_TOKEN_DAYS), peer.as_deref(), Some(&rights), now_i) {
             Ok((token, info)) => {
                 acc.pairing.set_device(&grant.id, &info.id);
-                acc.record("security.pair_used", None, Some(&conn.address), json!({ "pairing": grant.id, "token_id": info.id, "label": name, "origin": peer }));
+                acc.record("security.pair_used", None, Some(&conn.address), json!({ "pairing": grant.id, "token_id": info.id, "label": name, "origin": peer, "rights": info.rights }));
                 let mut answer = json!({ "token": token, "role": "device", "box_id": box_id });
                 // a key for another box's page says what it may do there
                 if peer.is_some() {
-                    answer["rights"] = json!(skyctl_access::store::RIGHTS_WATCH);
+                    answer["rights"] = json!(rights);
                 }
                 no_store(Json(answer).into_response())
             }

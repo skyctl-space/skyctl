@@ -33,7 +33,9 @@ pub struct Peers(pub Vec<String>);
 /// out, so a damaged file can never write a wildcard or a second directive.
 pub fn csp_with(secure: Option<&str>, peers: &[String]) -> String {
     let named: Vec<&str> = peers.iter().filter(|p| crate::fleet::peer_origin(p).as_deref() == Some(p.as_str())).map(String::as_str).collect();
-    let all: Vec<&str> = secure.into_iter().chain(named).collect();
+    // each box's status socket too: not every browser lets an `http:` source cover `ws:`
+    let sockets: Vec<String> = named.iter().filter_map(|p| p.strip_prefix("http").map(|rest| format!("ws{rest}"))).collect();
+    let all: Vec<&str> = secure.into_iter().chain(named).chain(sockets.iter().map(String::as_str)).collect();
     csp_for(Some(all.join(" ").as_str()).filter(|a| !a.is_empty()))
 }
 
@@ -99,10 +101,10 @@ mod tests {
     fn peers_are_named_one_by_one_and_nothing_else_gets_in() {
         let peers = vec!["http://garden-pi.local:8080".to_string(), "*".to_string(), "http://x.local; script-src *".to_string(), "https://evil.example.com".to_string()];
         let csp = csp_with(None, &peers);
-        assert!(csp.contains("connect-src 'self' http://garden-pi.local:8080; font-src"), "{csp}");
+        assert!(csp.contains("connect-src 'self' http://garden-pi.local:8080 ws://garden-pi.local:8080; font-src"), "{csp}");
         assert!(!csp.contains('*') && !csp.contains("evil"));
         assert_eq!(csp_with(None, &[]), csp_for(None));
-        assert!(csp_with(Some("https://ab12.skyctl.link:8443"), &peers[..1]).contains("connect-src 'self' https://ab12.skyctl.link:8443 http://garden-pi.local:8080;"));
+        assert!(csp_with(Some("https://ab12.skyctl.link:8443"), &peers[..1]).contains("connect-src 'self' https://ab12.skyctl.link:8443 http://garden-pi.local:8080 ws://garden-pi.local:8080;"));
     }
 
     #[test]
