@@ -454,33 +454,6 @@ pub struct DarkSeriesItem {
     pub frames: u32,
 }
 
-/// What the stacks of this recording got from the calibration library, one entry per lane (the latest stack of each lane).
-#[derive(Clone, Default, Serialize, schemars::JsonSchema)]
-pub struct CalibrationUseStatus {
-    pub lanes: Vec<LaneCalibration>,
-}
-
-#[derive(Clone, Serialize, schemars::JsonSchema)]
-pub struct LaneCalibration {
-    /// The lane's name; null for a recording without lanes.
-    pub lane: Option<String>,
-    pub exposure_us: Option<f64>,
-    pub gain: Option<f64>,
-    pub dark: LanePick,
-    pub flat: LanePick,
-}
-
-#[derive(Clone, Serialize, schemars::JsonSchema)]
-pub struct LanePick {
-    /// How the library matched (`exact`, `temperature`, `nearest`, `none`, `skipped`, `pin_not_fitting`, `pin_missing`).
-    #[serde(rename = "match")]
-    pub quality: &'static str,
-    pub differs: Vec<&'static str>,
-    /// Why the stacks of this lane are made without it: `differs` (a master exists and does not fit), `missing` (none of this kind fits),
-    /// `pin_not_fitting` or `pin_missing` (the one chosen). Null: applied, skipped by choice, or nothing was expected.
-    pub problem: Option<&'static str>,
-}
-
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 pub struct PlanStatus {
     /// "bursts" or "lanes".
