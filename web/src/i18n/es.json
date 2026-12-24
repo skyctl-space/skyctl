@@ -7606,6 +7606,7 @@
   "srv.error.fleet.not_a_fleet_key": "esta clave no se creó para la página de otro equipo",
   "srv.error.fleet.origin_invalid": "{origin} no es la dirección de un equipo de tu red: escríbela como http://nombre.local:puerto",
   "srv.error.fleet.too_many": "como máximo {max} equipos más",
+  "srv.error.fleet.watch_only": "la clave de la página de otra caja solo puede mirar: abre la página de esta caja para cambiar algo",
   "srv.fleet.alert.camera": "La cámara dejó de responder",
   "srv.fleet.alert.engine": "El motor del equipo no responde",
   "srv.fleet.alert.flip": "El volteo de meridiano se detuvo y te espera",

@@ -7643,6 +7643,7 @@
   "limits.status_grew": "Stars grew {pct} % on {target}: check the focus.",
   "limits.show": "Show",
   "limits.phone_grew": "Stars grew {pct} %. The run goes on: look at the focus on the iPad or laptop.",
+  "srv.error.fleet.watch_only": "the key of another box's page may only watch: open this box's own page to change anything",
   "srv.error.run.no_focuser": "No focuser is connected: nothing can be focused",
   "limits.runbar_waiting": "{target} is behind the {stretch}",
   "mosaic.chip": "{target}, P{n} of {total}",
