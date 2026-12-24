@@ -42,7 +42,7 @@ async fn a_job_started_after_an_idle_still_mode_is_not_a_dead_camera() {
     let _turn = crate::engine::real_time_turn().await;
     flats.0.call(Command::SetControl { id: "sim_scene".into(), value: 1.0 }).await.unwrap(); // the simulator's flat field
     single.0.call(Command::CaptureSingle { name: None, format: Some("fits".into()) }).await.unwrap();
-    darks.0.call(Command::CaptureDarks { name: None, frames: 1 }).await.unwrap();
+    darks.0.call(Command::CaptureDarks { name: None, frames: Some(1) }).await.unwrap();
     flats.0.call(Command::CaptureFlats { name: None, frames: 1, level: Some(0.5) }).await.unwrap();
     seq.0.call(Command::CaptureBursts { name: None, frames: Some(2), seconds: None, interval_s: None, bursts: None, format: Some("fits".into()), on_full: None, home_when_done: false, filter: None }).await.unwrap();
     for (what, (h, dir)) in [("single", single), ("darks", darks), ("flats", flats), ("sequence", seq)] {

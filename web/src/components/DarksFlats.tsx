@@ -9,6 +9,8 @@ import { useSetting } from '../settings'
 import { ExposureSelect } from '../deepsky/capture/Exposure'
 import { usePlans } from '../deepsky/plan/api'
 import { GainCheck } from './GainCheck'
+import { FrameCount, useFrameCount } from './FrameCount'
+import { defaultDarkFrames, FLAT_FRAMES, rawFrameBytes, takeSeconds } from '../calframes'
 import { noun, ProfileId } from '../profile'
 import { fmtNumber, t } from '../i18n'
 
@@ -103,20 +105,22 @@ function usePlanExposures(on: boolean): number[] {
 
 /** Taking it: what to do with your hands, the gauge (flats), how many frames and how long, then Start. */
 function Take({ s, status, profile, flat, onClose }: { s: Step; status: Status | null; profile: ProfileId; flat: LibraryFile | null; onClose: () => void }) {
-  const [flatFrames, setFlatFrames] = useSetting('capture.flat_frames', '50')
-  const [fdFrames, setFdFrames] = useSetting('capture.flat_dark_frames', '20')
-  const [darkFrames, setDarkFrames] = useSetting('capture.dark_frames', '30')
   const [level, setLevel] = useSetting('capture.flat_level', '50')
   const { err, busy, run } = useAction()
   const kind = s.kind
-  const framesText = kind === 'flat' ? flatFrames : kind === 'flat_dark' ? fdFrames : darkFrames
-  const setFrames = kind === 'flat' ? setFlatFrames : kind === 'flat_dark' ? setFdFrames : setDarkFrames
-  const count = Math.max(1, parseInt(framesText, 10) || (kind === 'flat' ? 50 : kind === 'flat_dark' ? 20 : 30))
   // deep sky darks are taken at the plan's exposure (the frames they calibrate), not at whatever the camera was left at; another length can be chosen
   const planned = usePlanExposures(kind === 'dark' && profile === 'deep_sky')
   const [pick, setPick] = useState<number | 'camera' | null>(null)
   const planS = pick === 'camera' ? null : pick ?? planned[0] ?? null
   const exp = kind === 'flat_dark' ? flat?.flat_exposure_us ?? null : planS != null ? planS * 1e6 : (ctl(status, 'exposure_us') as number | undefined) ?? null
+  // how many frames: the person's number, else (darks) what follows the exposure
+  const cam = status?.camera
+  const auto = kind === 'flat' ? { count: FLAT_FRAMES, capped: false } : defaultDarkFrames(exp, rawFrameBytes(cam))
+  const chosen = { flat: useFrameCount('capture.flat_frames', FLAT_FRAMES), flat_dark: useFrameCount('capture.flat_dark_frames', auto.count), dark: useFrameCount('capture.dark_frames', auto.count) }
+  const frames = chosen[kind]
+  const count = frames.count
+  const isDefault = count === auto.count
+  const seconds = exp != null ? takeSeconds(count, exp, exp === ctl(status, 'exposure_us') ? cam?.fps ?? null : null) : null
   const mean = status?.camera?.mean ?? 0
   const target = Math.min(90, Math.max(10, parseFloat(level) || 50))
   const sun = profile === 'sun_white' || profile === 'sun_ha'
@@ -169,15 +173,15 @@ function Take({ s, status, profile, flat, onClose }: { s: Step; status: Status |
           <div className="hint-text" role="status">{t('calline.flat_level', { mean: Math.round(mean * 100), level: Math.round(target) })}</div>
         </div>
       )}
-      <p className="hint-text">{kind === 'flat' ? t('calline.flat_note', { count }) : t('calline.dark_note', { count, duration: exp != null ? durationText((count * exp) / 1e6) : '?' })}</p>
+      <FrameCount label={kind === 'flat' ? t('flats.flat_frames') : kind === 'flat_dark' ? t('flats.flat_dark_frames') : t('darks.dark_frames')} frames={frames} byExposure={kind !== 'flat'} capped={auto.capped && isDefault} />
+      <p className="hint-text" data-testid="take-note">{kind === 'flat' ? t('calline.flat_note', { count }) : t('calline.dark_note', { count, duration: seconds != null ? durationText(seconds) : '?' })}</p>
       <p className="hint-text">{t('calline.keep_note')}</p>
-      <details className="cb-more">
-        <summary>{t('calline.more_options')}</summary>
-        <div className="grid2">
-          <Field label={kind === 'flat' ? t('flats.flat_frames') : kind === 'flat_dark' ? t('flats.flat_dark_frames') : t('darks.dark_frames')}>{(id) => <input id={id} inputMode="numeric" value={framesText} onChange={(e) => setFrames(e.target.value)} />}</Field>
-          {kind === 'flat' && <Field label={t('flats.target_level')}>{(id) => <input id={id} inputMode="numeric" value={level} onChange={(e) => setLevel(e.target.value)} />}</Field>}
-        </div>
-      </details>
+      {kind === 'flat' && (
+        <details className="cb-more">
+          <summary>{t('calline.more_options')}</summary>
+          <Field label={t('flats.target_level')}>{(id) => <input id={id} inputMode="numeric" value={level} onChange={(e) => setLevel(e.target.value)} />}</Field>
+        </details>
+      )}
       <div className="btnrow tight">
         <button type="button" className="grow" onClick={onClose}>{t('calline.cancel')}</button>
         <button type="button" className="primary grow" disabled={busy} onClick={start}>{t(START_KEY[kind])}</button>

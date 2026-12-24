@@ -241,9 +241,9 @@ pub enum Command {
     /// Disc frame plus a `factor` times longer exposure for prominences, and their composite.
     CaptureProminence { name: Option<String>, factor: f64 },
     /// Master dark from `frames` frames at the current exposure and gain.
-    CaptureDarks { name: Option<String>, frames: u32 },
+    CaptureDarks { name: Option<String>, frames: Option<u32> },
     /// Master dark at a flat's own exposure, gain and offset (cap on), linked to that flat (default: the flat in the live view).
-    CaptureFlatDarks { flat: Option<String>, frames: u32 },
+    CaptureFlatDarks { flat: Option<String>, frames: Option<u32> },
     SetDarkApplied { enabled: bool },
     /// Prominence view: mask the Sun's disc in the live view (display only).
     SetCoronagraph { enabled: bool, scale: f64 },

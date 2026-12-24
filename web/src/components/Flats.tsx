@@ -2,6 +2,10 @@ import { useState } from 'react'
 import { api, Status } from '../api'
 import { ErrorLine, Field, Switch, useAction } from './ui'
 import { useSetting } from '../settings'
+import { FrameCount, useFrameCount } from './FrameCount'
+import { defaultDarkFrames, FLAT_FRAMES, rawFrameBytes, takeSeconds } from '../calframes'
+import { useLibrary } from './CalibrationModal'
+import { durationText } from '../calline'
 import { t, rich } from '../i18n'
 
 /** The range of the target level, in percent. The server moves a request outside it into it (and says so in its answer); the screen does it first and says so. */
@@ -11,10 +15,15 @@ const LEVEL_MAX = 90
 /** Flat-field capture. Lives in the Camera tab: flats belong to the optical train and the camera settings. */
 export function Flats({ status }: { status: Status | null }) {
   const [name, setName] = useSetting('capture.flat_name', '')
-  const [flatFrames, setFlatFrames] = useSetting('capture.flat_frames', '50')
+  const flatFrames = useFrameCount('capture.flat_frames', FLAT_FRAMES)
   const [level, setLevel] = useSetting('capture.flat_level', '50')
   const { err, run } = useAction()
-  const [fdFrames, setFdFrames] = useSetting('capture.flat_dark_frames', '20')
+  // a flat dark is taken at the live flat's own exposure: that exposure sets how many frames it takes by default
+  const lib = useLibrary(status)
+  const flatStem = (name: string) => name.replace(/(_master)?\.(png|fits|ser)$/, '')
+  const flatExp = lib?.files.find((f) => f.kind === 'flat' && status?.flats?.name && flatStem(f.file) === flatStem(status.flats.name))?.flat_exposure_us ?? null
+  const fdAuto = defaultDarkFrames(flatExp, rawFrameBytes(status?.camera))
+  const fdFrames = useFrameCount('capture.flat_dark_frames', fdAuto.count)
   const [step, setStep] = useState<'idle' | 'cap' | 'fdcap'>('idle')
   const [levelNote, setLevelNote] = useState('')
   const busy = !!status && status.capture.state !== 'idle'
@@ -39,10 +48,8 @@ export function Flats({ status }: { status: Status | null }) {
         <div className="confirm" role="status"><p>{status.capture.phase.startsWith(t('flats.flat_dark')) ? t('flats.capturing_flat_darks') : t('flats.capturing_flats')}: {status.capture.phase}</p><div className="hint-text">{t('flats.keep_the_cap_or_diffuser')}</div></div>
       ) : step === 'idle' ? (
         <>
-          <div className="grid2">
-            <Field label={t('flats.flat_frames')}>{(id) => <input id={id} inputMode="numeric" value={flatFrames} onChange={(e) => setFlatFrames(e.target.value)} />}</Field>
-            <Field label={t('flats.target_level')} hint={t('flats.at_least_level_min_at', { LEVEL_MIN, LEVEL_MAX })}>{(id) => <input id={id} inputMode="numeric" placeholder={t('flats.level_min_to_level_max', { LEVEL_MIN, LEVEL_MAX })} value={level} onChange={(e) => { setLevel(e.target.value); setLevelNote('') }} onBlur={settleLevel} />}</Field>
-          </div>
+          <FrameCount label={t('flats.flat_frames')} frames={flatFrames} />
+          <Field label={t('flats.target_level')} hint={t('flats.at_least_level_min_at', { LEVEL_MIN, LEVEL_MAX })}>{(id) => <input id={id} inputMode="numeric" placeholder={t('flats.level_min_to_level_max', { LEVEL_MIN, LEVEL_MAX })} value={level} onChange={(e) => { setLevel(e.target.value); setLevelNote('') }} onBlur={settleLevel} />}</Field>
           {levelNote && <div className="warn" role="status" data-testid="flat-level-note">{levelNote}</div>}
           <Field label={t('flats.name_optional')}>{(id) => <input id={id} value={name} onChange={(e) => setName(e.target.value)} placeholder={t('flats.e_g_flats_2026_11')} />}</Field>
           <button type="button" className="wide" disabled={busy} onClick={() => { settleLevel(); setStep('cap') }}>{t('flats.start_flats')}</button>
@@ -55,11 +62,12 @@ export function Flats({ status }: { status: Status | null }) {
         </>
       ) : step === 'fdcap' ? (
         <div className="confirm" role="alertdialog" aria-label={t('flats.flat_darks')}>
-          <p>{t('flats.1_put_the_cap_on')}<br />{t('flats.2_the_exposure_is_set')}<br />{t('flats.3_press_capture_20_frames')}</p>
-          <Field label={t('flats.flat_dark_frames')}>{(id) => <input id={id} inputMode="numeric" value={fdFrames} onChange={(e) => setFdFrames(e.target.value)} />}</Field>
+          <p>{t('flats.1_put_the_cap_on')}<br />{t('flats.2_the_exposure_is_set')}<br />{t('flats.3_press_capture')}</p>
+          <FrameCount label={t('flats.flat_dark_frames')} frames={fdFrames} byExposure capped={fdAuto.capped && fdFrames.count === fdAuto.count} />
+          {flatExp != null && <p className="hint-text">{t('calline.dark_note', { count: fdFrames.count, duration: durationText(takeSeconds(fdFrames.count, flatExp, null)) })}</p>}
           <div className="btnrow tight">
             <button type="button" className="grow" onClick={() => setStep('idle')}>{t('flats.cancel')}</button>
-            <button type="button" className="primary grow" disabled={busy} onClick={() => run(async () => { await api('POST', '/capture/flat-darks', { frames: n(fdFrames) ?? 20 }); setStep('idle') })}>{t('flats.capture')}</button>
+            <button type="button" className="primary grow" disabled={busy} onClick={() => run(async () => { await api('POST', '/capture/flat-darks', { frames: flatExp == null && fdFrames.text === String(fdAuto.count) ? undefined : fdFrames.count }); setStep('idle') })}>{t('flats.capture')}</button>
           </div>
         </div>
       ) : (
@@ -70,7 +78,7 @@ export function Flats({ status }: { status: Status | null }) {
             <button type="button" className="grow" onClick={() => setStep('idle')}>{t('flats.cancel')}</button>
             <button type="button" className="primary grow" disabled={busy} onClick={() => run(async () => {
               const used = settleLevel()
-              const r = await api<{ level?: number; level_adjusted?: boolean }>('POST', '/capture/flats', { name: name.trim() || undefined, frames: n(flatFrames), level: used / 100 })
+              const r = await api<{ level?: number; level_adjusted?: boolean }>('POST', '/capture/flats', { name: name.trim() || undefined, frames: flatFrames.count, level: used / 100 })
               // the answer carries the level the run really uses: if the server moved it, say so
               if (r.level != null && Math.round(r.level * 100) !== Math.round(used)) { setLevel(String(Math.round(r.level * 100))); setLevelNote(t('flats.the_target_level_was_set', { level: Math.round(r.level * 100) })) }
               setStep('idle')

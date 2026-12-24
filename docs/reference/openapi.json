@@ -9301,7 +9301,7 @@
     },
     "/api/capture/darks": {
       "post": {
-        "description": "Capture: darks. Body: `{\"name\"?,\"frames\"?}` (default 30): dark frames with the cap on, at the current exposure and gain",
+        "description": "Capture: darks. Body: `{\"name\"?,\"frames\"?}`: dark frames with the cap on, at the current exposure and gain. Without `frames` (1 to 500) the number follows the exposure: under 0.1 s 300, under 1 s 100, under 10 s 50, otherwise 30; fewer for large frames (their temporary files stay under 8 GB, never fewer than 30)",
         "operationId": "post_api_capture_darks",
         "requestBody": {
           "content": {
@@ -9389,7 +9389,7 @@
     },
     "/api/capture/flat-darks": {
       "post": {
-        "description": "Capture: flat darks. Body: `{\"flat\"?,\"frames\"?}` (default 20): dark frames with the cap on at a flat's own exposure, gain and offset, linked to that flat (default: the flat in the live view)",
+        "description": "Capture: flat darks. Body: `{\"flat\"?,\"frames\"?}` (default: by the flat's exposure, the rule of the darks): dark frames with the cap on at a flat's own exposure, gain and offset, linked to that flat (default: the flat in the live view)",
         "operationId": "post_api_capture_flat_darks",
         "requestBody": {
           "content": {

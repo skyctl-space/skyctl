@@ -1510,12 +1510,12 @@ async fn guide_aggressiveness(s: State<AppState>, Json(b): Json<AggressivenessBo
 #[derive(Deserialize)]
 struct DarksBody { name: Option<String>, frames: Option<u32> }
 async fn capture_darks(s: State<AppState>, Json(b): Json<DarksBody>) -> Res {
-    run(s, Command::CaptureDarks { name: b.name, frames: b.frames.unwrap_or(30) }).await
+    run(s, Command::CaptureDarks { name: b.name, frames: b.frames }).await
 }
 #[derive(Deserialize)]
 struct FlatDarksBody { flat: Option<String>, frames: Option<u32> }
 async fn capture_flat_darks(s: State<AppState>, Json(b): Json<FlatDarksBody>) -> Res {
-    run(s, Command::CaptureFlatDarks { flat: b.flat, frames: b.frames.unwrap_or(20) }).await
+    run(s, Command::CaptureFlatDarks { flat: b.flat, frames: b.frames }).await
 }
 async fn darks_applied(s: State<AppState>, Json(b): Json<FlatApplied>) -> Res {
     run(s, Command::SetDarkApplied { enabled: b.enabled }).await
@@ -2686,7 +2686,7 @@ mod calibration_plan_tests {
         assert_eq!(s, StatusCode::OK);
 
         // E2: while a dark is being taken the camera's exposure and gain are held (409), other controls and a plan are not
-        h.call(crate::engine::Command::CaptureDarks { name: None, frames: 500 }).await.unwrap_or_else(|e| panic!("{e}"));
+        h.call(crate::engine::Command::CaptureDarks { name: None, frames: Some(500) }).await.unwrap_or_else(|e| panic!("{e}"));
         until(&h, "the dark run", |s| s.capture.state == "flats").await;
         let (s, v) = call(&app, "PUT", "/api/camera/control", json!({ "id": "gain", "value": 90.0 })).await;
         assert_eq!(s, StatusCode::CONFLICT, "{v}");
