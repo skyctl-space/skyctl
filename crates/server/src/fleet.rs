@@ -317,6 +317,8 @@ pub async fn glance_get(State(st): State<AppState>, Extension(last): Extension<L
     let mut s = st.engine.status_now();
     st.engine.mark_stall(&mut s);
     crate::rig::stamp(&mut s, st.storage.config_file());
+    // the run and its progress are put into the status on this side: without them a running box looks idle
+    crate::night::stamp(&mut s, &st.opts.night);
     let mut body = glance(&s);
     let b = crate::boxinfo::load(st.storage.config_file());
     let id = st.engine.journal.box_id();
