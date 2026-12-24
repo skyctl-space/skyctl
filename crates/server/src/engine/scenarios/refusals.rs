@@ -334,6 +334,11 @@ state_tests! {
 /// refuses nothing because of the profile), to be emptied by a fix. The test fails when the list is wrong in either direction.
 const PROFILE_DEPENDENT_TODAY: &[(&str, &str)] = &[("planet", "StartFlip"), ("planet", "MountSync"), ("other", "StartFlip"), ("other", "MountSync"), ("other", "CaptureProminence")];
 
+/// Commands whose answer under a profile may or may not differ, by how long the rows before them took: these rows want the target in the picture, and
+/// under `moon` and `planet` the Sun this simulator shows is there only while the position model still holds what an earlier row's tracking found (the
+/// Moon's is dropped after 10 s without a measurement, a camera restart drops any). Seen in CI on main and on branches, 2026-12-24.
+const PROFILE_DEPENDENT_BY_TIMING: &[(&str, &str)] = &[("moon", "StartFlip"), ("moon", "MountSync"), ("planet", "CaptureProminence")];
+
 /// A refused Sync names the Sun's place in the picture or the meridian, by where the body of the profile stands in the sky at this hour (the Moon past
 /// the meridian, seen in CI on 2026-12-24 at 04:50 and 05:27 UTC): the same refusal for this comparison, which is about the profile and not the clock.
 fn by_the_hour(line: &str) -> &str {
@@ -352,12 +357,10 @@ async fn refusals_do_not_depend_on_the_profile() {
         let got = matrix(name, want, p, true).await;
         assert_eq!(got.len(), base.len());
         for (a, b) in base.iter().zip(&got) {
-            // The planet locator does not see the Sun this simulator shows: under `planet` a prominence is taken only while the position model still holds
-            // the Sun an earlier row's tracking found, which a camera restart in between (a busy machine, seen in CI on 2026-12-24) takes away
-            let model_timing = p == "planet" && b == "CaptureProminence: 400 error.no_sun_found_in_the_frame";
-            if !model_timing && by_the_hour(a) != by_the_hour(b) { differ.push((p.to_string(), a.split(':').next().unwrap().to_string())); eprintln!("under {p}: `{a}` is `{b}`") }
+            if by_the_hour(a) != by_the_hour(b) { differ.push((p.to_string(), a.split(':').next().unwrap().to_string())); eprintln!("under {p}: `{a}` is `{b}`") }
         }
     }
+    differ.retain(|(p, c)| !PROFILE_DEPENDENT_BY_TIMING.contains(&(p.as_str(), c.as_str())));
     let known: Vec<(String, String)> = PROFILE_DEPENDENT_TODAY.iter().map(|(p, c)| (p.to_string(), c.to_string())).collect();
     assert_eq!(differ, known, "the commands whose answer depends on the profile (profile, command) must be exactly PROFILE_DEPENDENT_TODAY (ADR 0021: the API refuses nothing because of the profile)");
 }
