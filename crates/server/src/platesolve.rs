@@ -695,6 +695,7 @@ mod tests {
         assert!(budgets[0] == Duration::from_millis(3500) && budgets[1] <= Duration::from_millis(8900) && budgets[1] >= Duration::from_millis(8400), "{budgets:?}");
     }
 
+    #[cfg(unix)] // the fake solver is a shell script
     #[test]
     fn a_hinted_solve_that_fails_is_run_again_without_the_hint_with_the_real_solver_command() {
         use std::os::unix::fs::PermissionsExt;
@@ -744,6 +745,7 @@ mod tests {
         assert!(solved_message(1.0, Some(FAR_FROM_MOUNT_ARCMIN)).contains("1.0° from where it believes"));
     }
 
+    #[cfg(unix)] // the fake solver is a shell script
     #[test]
     fn a_solver_that_answers_is_run_with_the_hint_and_one_that_hangs_is_stopped() {
         use std::os::unix::fs::PermissionsExt;
@@ -784,6 +786,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[cfg(unix)] // the fake solver is a shell script
     #[test]
     fn at_a_long_focal_length_the_solver_gets_the_stars_found_here_first() {
         use std::os::unix::fs::PermissionsExt;
@@ -875,6 +878,7 @@ mod tests {
     }
 
     /// A stand-in solver that prints how many sources it found and then times out the way a sparse field does.
+    #[cfg(unix)] // the fake solver is a shell script
     #[test]
     fn a_solve_over_a_sparse_small_field_fails_fast_and_says_how_many_stars() {
         use std::os::unix::fs::PermissionsExt;
@@ -897,6 +901,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[cfg(unix)] // the fake solver is a shell script
     #[test]
     fn a_solver_that_hangs_on_a_sparse_small_field_does_not_get_the_whole_sky_search() {
         use std::os::unix::fs::PermissionsExt;

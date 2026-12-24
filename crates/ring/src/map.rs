@@ -1,7 +1,7 @@
 //! The shared memory itself: creation, mapping, and nothing else. Linux uses `memfd_create`; other Unixes an unlinked temporary file
 //! (for development: the ring then lives on disk).
 
-use std::os::fd::{OwnedFd, RawFd};
+use std::os::fd::{AsRawFd, BorrowedFd, OwnedFd, RawFd};
 #[cfg(target_os = "linux")]
 use std::os::fd::FromRawFd;
 
@@ -20,14 +20,15 @@ impl Mapping {
 
     pub fn create(len: usize) -> std::io::Result<(OwnedFd, Mapping)> {
         let fd = create_fd()?;
-        if unsafe { libc::ftruncate(std::os::fd::AsRawFd::as_raw_fd(&fd), len as libc::off_t) } != 0 {
+        if unsafe { libc::ftruncate(fd.as_raw_fd(), len as libc::off_t) } != 0 {
             return Err(std::io::Error::last_os_error());
         }
-        let m = Mapping::map(std::os::fd::AsRawFd::as_raw_fd(&fd), len)?;
+        let m = Mapping::map(fd.as_raw_fd(), len)?;
         Ok((fd, m))
     }
 
-    pub fn from_fd(fd: RawFd) -> std::io::Result<Mapping> {
+    pub fn from_fd(fd: BorrowedFd<'_>) -> std::io::Result<Mapping> {
+        let fd = fd.as_raw_fd();
         let mut st: libc::stat = unsafe { std::mem::zeroed() };
         if unsafe { libc::fstat(fd, &mut st) } != 0 {
             return Err(std::io::Error::last_os_error());

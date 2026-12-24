@@ -65,6 +65,8 @@ pub trait Clock {
 
 pub struct RealClock;
 
+// (only `ops` reads the clock, and it is not built without it)
+#[cfg(unix)]
 impl Clock for RealClock {
     fn mono_ms(&self) -> u64 {
         let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
@@ -234,14 +236,23 @@ pub fn write_atomic(path: &Path, content: &str, mode: u32) -> std::io::Result<()
 /// Like `write_atomic`, and gives the file to `owner` through the OPEN DESCRIPTOR before it is renamed into place. Never a path-based chown: in a folder
 /// the app's account owns, a link swapped in after the rename would send a root `chown` to any file on the box.
 pub fn write_atomic_owned(path: &Path, content: &str, mode: u32, owner: Option<u32>) -> std::io::Result<()> {
-    use std::os::fd::AsRawFd;
-    use std::os::unix::fs::OpenOptionsExt;
+    #[cfg(unix)]
+    use std::os::{fd::AsRawFd, unix::fs::OpenOptionsExt};
     let dir = path.parent().ok_or_else(|| std::io::Error::other("no folder"))?;
     std::fs::create_dir_all(dir)?;
     let tmp = dir.join(format!(".{}.tmp", path.file_name().and_then(|n| n.to_str()).unwrap_or("x")));
     let _ = std::fs::remove_file(&tmp);
-    let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(mode).open(&tmp)?;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    options.mode(mode);
+    #[cfg(not(unix))]
+    let _ = mode;
+    let mut f = options.open(&tmp)?;
     f.write_all(content.as_bytes())?;
+    #[cfg(not(unix))]
+    let _ = owner;
+    #[cfg(unix)]
     if let Some(uid) = owner {
         // best effort: a test as a plain user owns the file already
         unsafe { libc::fchown(f.as_raw_fd(), uid, u32::MAX) };

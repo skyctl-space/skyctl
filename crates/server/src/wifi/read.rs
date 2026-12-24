@@ -17,12 +17,19 @@ pub struct Now {
 
 impl Now {
     pub fn system() -> Now {
-        let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
-        // CLOCK_MONOTONIC, the clock the helper's deadlines are on
-        unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) };
+        #[cfg(unix)]
+        let mono_ms = {
+            let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+            // CLOCK_MONOTONIC, the clock the helper's deadlines are on
+            unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) };
+            ts.tv_sec as u64 * 1000 + ts.tv_nsec as u64 / 1_000_000
+        };
+        // (there is no helper on Windows, so no deadline to compare with)
+        #[cfg(not(unix))]
+        let mono_ms = 0;
         Now {
             boot_id: std::fs::read_to_string("/proc/sys/kernel/random/boot_id").map(|s| s.trim().to_string()).unwrap_or_else(|_| "unknown".into()),
-            mono_ms: ts.tv_sec as u64 * 1000 + ts.tv_nsec as u64 / 1_000_000,
+            mono_ms,
         }
     }
 }

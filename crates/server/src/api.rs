@@ -1963,6 +1963,8 @@ async fn mount_detect(State(st): State<AppState>) -> Json<Value> {
 
 async fn mount_ports() -> Json<Value> {
     let mut ports: Vec<Value> = vec![];
+    #[cfg(windows)]
+    ports.extend(skyctl_core::serial::windows_ports().into_iter().map(|(path, label)| json!({ "path": path, "label": label })));
     if let Ok(d) = std::fs::read_dir("/dev/serial/by-id") {
         for e in d.flatten() {
             let name = e.file_name().to_string_lossy().to_string();

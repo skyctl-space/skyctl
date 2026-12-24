@@ -120,7 +120,7 @@ fn attribute(ranges: &[BurstRange], from: u64, to: u64) -> Vec<(u64, u64)> {
 /// The producer's side of the ring, made when the first frame shows what the frames look like.
 struct Feed {
     ring: Ring,
-    fd: std::os::fd::OwnedFd,
+    fd: skyctl_ring::RingHandle,
     producer: Producer,
     geometry: Geometry,
 }
@@ -578,7 +578,7 @@ impl FrameSink {
     /// The ring the frames are in (made at the first frame), for consumers that read it in place, and a descriptor to hand to another
     /// process.
     pub fn ring(&self) -> Option<Ring> { self.feed.lock().unwrap().as_ref().map(|f| f.ring.clone()) }
-    pub fn ring_fd(&self) -> Option<std::os::fd::OwnedFd> { self.feed.lock().unwrap().as_ref().and_then(|f| f.fd.try_clone().ok()) }
+    pub fn ring_fd(&self) -> Option<skyctl_ring::RingHandle> { self.feed.lock().unwrap().as_ref().and_then(|f| f.fd.try_clone().ok()) }
 
     /// Makes the ring on the first frame, and registers the writer in it before anything is committed.
     fn feed_for<'a>(&self, slot: &'a mut Option<Feed>, f: &Frame) -> Result<&'a mut Feed, String> {
@@ -721,8 +721,12 @@ fn flush_filesystem(dir: &std::path::Path) {
         }
     }
     let _ = dir;
+    #[cfg(unix)]
     // SAFETY: sync(2) has no preconditions.
     unsafe { libc::sync() };
+    // Unreachable for now (there is no frame ring on Windows, so nothing records there); stage 1 flushes the burst's files.
+    #[cfg(windows)]
+    log::warn!("a burst was not flushed to the drive: not available on Windows yet");
 }
 
 /// A frame as the writer sees it: its bytes read in place from the ring (no copy) and what is needed to write it.

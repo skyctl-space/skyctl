@@ -101,6 +101,9 @@ fn candidate_names(over: Option<String>) -> Vec<String> {
 
 fn candidates_in(over: Option<String>, dirs: &[std::path::PathBuf]) -> Vec<String> {
     // the SDK's own file is libPlayerOnePW.so.1.2.3 with links .so, .so.1 and .so.1.2: the system names cover them
+    if cfg!(windows) {
+        return skyctl_core::vendorlib::candidates(over, dirs, &["PlayerOnePW.dll"], &["PlayerOnePW.dll"]);
+    }
     skyctl_core::vendorlib::candidates(over, dirs, &["libPlayerOnePW.so"], &["libPlayerOnePW.so", "libPlayerOnePW.so.1"])
 }
 
@@ -532,6 +535,13 @@ mod tests {
         assert_eq!(guard(|| Ok(3)).unwrap(), 3);
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn on_windows_the_override_leads_and_the_dll_follows() {
+        assert_eq!(candidates_in(Some("over.dll".into()), &[]), vec!["over.dll".to_string(), "PlayerOnePW.dll".to_string()]);
+    }
+
+    #[cfg(not(windows))] // the names of the Unix libraries; the Windows one is pinned below
     #[test]
     fn a_missing_library_lists_every_path_tried_with_the_install_hint() {
         let names = vec!["/nonexistent/libPlayerOnePW.so".to_string(), "libPlayerOnePW-not-here.so".to_string()];
@@ -548,6 +558,7 @@ mod tests {
         assert!(c.iter().any(|n| n == "libPlayerOnePW.so") && c.iter().any(|n| n == "libPlayerOnePW.so.1"));
     }
 
+    #[cfg(not(windows))] // the names of the Unix libraries; the Windows one is pinned below
     #[test]
     fn the_search_order_is_override_then_bundled_then_system() {
         let d = std::env::temp_dir().join(format!("rf-pw-bundled-{}", std::process::id()));

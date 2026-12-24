@@ -145,10 +145,12 @@ pub fn check_name(n: &str) -> Result<()> {
 /// Takes the last known good: copies the keyfiles `names` that exist and records the ones that do not. The old snapshot goes first, the new
 /// manifest is written last, so a crash in between leaves either the old snapshot or no manifest (and then nothing was changed yet).
 pub fn take_lkg(paths: &Paths, names: &[String], active: Vec<(String, String)>) -> Result<LkgManifest> {
+    #[cfg(unix)]
     use std::os::unix::fs::PermissionsExt;
     let dir = paths.lkg_dir();
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(lkg_files(paths))?;
+    #[cfg(unix)]
     std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))?;
     let mut m = LkgManifest { active, ..Default::default() };
     for n in names {

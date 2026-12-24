@@ -35,6 +35,12 @@ pub fn audit_dir(state: &Path) -> PathBuf {
 /// that folder is done as the account that could do it anyway, so a link planted there leads nowhere new (review of #507, H2). Not root (a test,
 /// a developer's folder): nothing to give up. A folder owned by ROOT (a mis-installed box) is handed to the service account (`skyctl`) first, when
 /// there is one, so that what is written afterwards is readable by the service (review 2 of #507, R1).
+#[cfg(not(unix))]
+fn drop_to_owner(_state: &Path) -> Result<(), String> {
+    // no root to give up: the files are the person's own
+    Ok(())
+}
+
 #[cfg(unix)]
 fn drop_to_owner(state: &Path) -> Result<(), String> {
     use std::os::unix::fs::MetadataExt;

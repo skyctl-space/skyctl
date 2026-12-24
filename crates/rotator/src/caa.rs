@@ -118,6 +118,9 @@ fn candidate_names(over: Option<String>) -> Vec<String> {
 }
 
 fn candidates_in(over: Option<String>, dirs: &[std::path::PathBuf]) -> Vec<String> {
+    if cfg!(windows) {
+        return skyctl_core::vendorlib::candidates(over, dirs, &["CAA.dll"], &["CAA.dll"]);
+    }
     let system: &[&str] = if cfg!(target_os = "macos") { &["libCAA.dylib", "libCAA.so", "libCAA.so.1"] } else { &["libCAA.so", "libCAA.so.1"] };
     skyctl_core::vendorlib::candidates(over, dirs, &["libCAA.so"], system)
 }
@@ -650,6 +653,18 @@ mod tests {
         assert!(c.iter().any(|n| n == "libCAA.so"));
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn on_windows_the_override_leads_and_the_dll_is_looked_for_beside_the_app() {
+        let d = std::env::temp_dir().join(format!("skyctl-dll-CAA-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("CAA.dll"), b"x").unwrap();
+        let c = candidates_in(Some("over.dll".into()), &[d.clone()]);
+        assert_eq!(c, vec!["over.dll".to_string(), d.join("CAA.dll").to_string_lossy().into_owned(), "CAA.dll".to_string()]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(not(windows))] // the names of the Unix libraries; the Windows ones are pinned below
     #[test]
     fn the_search_order_is_override_then_bundled_then_system() {
         let d = std::env::temp_dir().join(format!("rf-caa-bundled-{}", std::process::id()));

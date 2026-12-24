@@ -1,0 +1,114 @@
+name: Windows (experimental)
+
+# Windows support is experimental (ADR 0094). This workflow is apart from ci.yml on purpose: nothing here is part of "CI passed" and nothing
+# here blocks a merge or a release.
+#
+#   a pull request that touches Rust      the cross-check on a Linux runner (the Windows build, tests included, still type-checks)
+#   label `windows`, or a change to the Windows files, the nightly run, a tag, a run by hand
+#                                         also a Windows runner: the cross-built server is started, and the crates' tests run on Windows
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+  schedule:
+    - cron: "47 4 * * *"
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+concurrency:
+  group: windows-${{ github.ref }}-${{ github.event_name }}${{ (github.event.action == 'labeled' && github.event.label.name != 'windows') && format('-label-{0}', github.run_id) || '' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  scope:
+    name: Which Windows checks are needed
+    if: github.event.action != 'labeled' || github.event.label.name == 'windows'
+    runs-on: ubuntu-latest
+    outputs:
+      check: ${{ steps.s.outputs.check }}
+      runner: ${{ steps.s.outputs.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: s
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          LABELLED: ${{ contains(github.event.pull_request.labels.*.name, 'windows') }}
+        run: |
+          if [ "$EVENT" != pull_request ] || [ "$LABELLED" = true ]; then
+            printf 'check=true\nrunner=true\n' >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          git fetch --no-tags origin "$BASE_REF"
+          files="$(git diff --name-only "origin/$BASE_REF...HEAD")"
+          check=false; runner=false
+          if echo "$files" | scripts/ci-scope.sh | grep -qx 'rust=true'; then check=true; fi
+          if echo "$files" | grep -Eq '(_windows\.rs|/winfile\.rs|^scripts/(build-windows|windows-start-check)\.sh|^\.github/workflows/windows\.yml)$'; then check=true; runner=true; fi
+          printf 'check=%s\nrunner=%s\n' "$check" "$runner" >> "$GITHUB_OUTPUT"
+
+  cross:
+    name: Cross-build for Windows (not blocking)
+    needs: scope
+    if: needs.scope.outputs.check == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-gnu
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: windows-cross
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.14.1
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-zigbuild
+      - name: The workspace type-checks for Windows, tests included
+        run: scripts/build-windows.sh check
+      - name: Build the server and the stacker for Windows
+        if: needs.scope.outputs.runner == 'true'
+        run: scripts/build-windows.sh
+      - uses: actions/upload-artifact@v4
+        if: needs.scope.outputs.runner == 'true'
+        with:
+          name: skyctl-windows
+          path: |
+            target/x86_64-pc-windows-gnu/release/skyctl-server.exe
+            target/x86_64-pc-windows-gnu/release/skyctl-stack.exe
+          retention-days: 7
+
+  windows:
+    name: On a Windows runner (not blocking)
+    needs: [scope, cross]
+    if: needs.scope.outputs.runner == 'true'
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # the fixtures and goldens are compared byte for byte
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: skyctl-windows
+          path: windows-build
+      - name: The cross-built programs start (the stacker's help; the server on the simulators)
+        run: |
+          ./windows-build/skyctl-stack.exe --help || [ $? -le 2 ]
+          scripts/windows-start-check.sh ./windows-build/skyctl-server.exe
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-gnu
+      - uses: Swatinem/rust-cache@v2
+      # not skyctl-ring and skyctl-capture (there is no frame ring on Windows yet) nor skyctl-server (stage 1)
+      - name: Unit tests of the crates that are meant to work on Windows
+        run: |
+          cargo test --target x86_64-pc-windows-gnu --no-fail-fast -p skyctl-core -p skyctl-stack -p skyctl-camera -p skyctl-mount -p skyctl-focuser -p skyctl-filterwheel -p skyctl-rotator -p skyctl-cover -p skyctl-access -p skyctl-sky -p skyctl-wifi-helper --features skyctl-camera/asi,skyctl-focuser/eaf,skyctl-filterwheel/efw,skyctl-filterwheel/playerone-wheel,skyctl-rotator/caa

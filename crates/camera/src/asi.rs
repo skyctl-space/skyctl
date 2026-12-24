@@ -237,6 +237,9 @@ fn candidate_names(over: Option<String>) -> Vec<String> {
 }
 
 fn candidates_in(over: Option<String>, dirs: &[std::path::PathBuf]) -> Vec<String> {
+    if cfg!(windows) {
+        return skyctl_core::vendorlib::candidates(over, dirs, &["ASICamera2.dll"], &["ASICamera2.dll"]);
+    }
     let system: &[&str] = if cfg!(target_os = "macos") {
         &["libASICamera2.dylib", "libASICamera2.so", "libASICamera2.so.1"]
     } else {

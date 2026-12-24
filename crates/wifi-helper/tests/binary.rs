@@ -1,4 +1,5 @@
 //! The built program itself: it takes one argument, a verb of its own, and nothing else; and it will not run as anybody but root.
+#![cfg(unix)] // as the helper is: Windows manages the network there
 
 use std::process::Command;
 

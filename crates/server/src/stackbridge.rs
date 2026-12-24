@@ -4,8 +4,9 @@
 //! to writing the raw video of every burst that was waiting for a stack.
 
 use skyctl_ring::ipc::{self, Receiver};
+use skyctl_ring::RingHandle;
 use serde_json::Value;
-use std::os::fd::RawFd;
+use std::os::fd::{AsRawFd, RawFd};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
@@ -85,7 +86,7 @@ impl Bridge {
         }
     }
 
-    pub fn send_ring(&self, ring_no: u64, fd: RawFd) -> bool { self.send(&serde_json::json!({ "t": "ring", "ring": ring_no }), Some(fd)) }
+    pub fn send_ring(&self, ring_no: u64, fd: &RingHandle) -> bool { self.send(&serde_json::json!({ "t": "ring", "ring": ring_no }), Some(fd.as_raw_fd())) }
     /// Tells the stacker it may unmap a ring: its recording is over. A ring the stacker still maps keeps its shared memory resident (up to
     /// several GB) after the recorder has let go of it.
     pub fn release_ring(&self, ring_no: u64) -> bool { self.send(&serde_json::json!({ "t": "release", "ring": ring_no }), None) }
