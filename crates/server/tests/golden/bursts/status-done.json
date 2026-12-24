@@ -60,6 +60,7 @@
   },
   "camera_gave_up": null,
   "capture": {
+    "achieved_interval_s": "float",
     "auto_resume": {
       "enabled": true,
       "window_min": "int"
@@ -72,6 +73,7 @@
     "file": null,
     "frames_lost": null,
     "home_when_done": false,
+    "interval_s": "float",
     "last_resume": null,
     "next_in_s": null,
     "paused": false,

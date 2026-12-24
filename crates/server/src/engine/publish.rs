@@ -328,7 +328,7 @@ impl Engine {
             raw_keep_percent: self.after.state.raw_keep_percent,
             margin: self.after.state.margin,
             stacker_connected: self.capture.bridge.connected(),
-            stacking: self.after.jobs.len(),
+            stacking: self.after.jobs.len() + self.after.behind.len(),
             stacked: self.after.stacked,
             last: self.after.last_note.clone(),
             stack_s_per_frame: self.after.s_per_frame,
@@ -337,7 +337,7 @@ impl Engine {
             guide_late_frames: self.after.cadence.late_total,
             guide_worst_gap_s: (self.after.cadence.late_total > 0).then_some(self.after.cadence.worst_gap_s),
             guiding_priority: crate::threadprio::current(),
-            stack_frames: if self.after.jobs.is_empty() { None } else { Some(self.after.jobs.values().map(|j| j.count).sum()) },
+            stack_frames: if self.after.jobs.is_empty() && self.after.behind.is_empty() { None } else { Some(self.after.jobs.values().map(|j| j.count).chain(self.after.behind.values().map(|b| b.0)).sum()) },
         };
         if matches!(self.capture.job, Job::Idle) && self.capture.draining.is_some() && self.capture.close_when_stacked {
             self.out.status.capture.phase = format!("stacking {} burst(s) from memory", self.after.jobs.len());

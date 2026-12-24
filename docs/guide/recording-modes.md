@@ -47,3 +47,5 @@ A 1944 x 1472 16-bit burst of 100 frames is 570 MB of video; its stack is 11 MB.
 ## Technical notes
 
 The design and the reasons for it are in [ADR 0019](../adr/0019-shared-frame-ring.md). The recorder and the stacker talk over a socket in the recorder's settings folder (`stack.sock`); the ring itself is passed as a file descriptor, so the stacker reads the camera's frames without a copy. Either side can restart: the stacker reconnects by itself.
+
+A burst that is waiting for its stack (*Stack only*, *Best frames*) is never overwritten: when the RAM buffer is nearly full its video is written after all, and the stacker still stacks it.

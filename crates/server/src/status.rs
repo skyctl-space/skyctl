@@ -249,7 +249,7 @@ pub struct AfterBurstStatus {
     pub raw_keep_percent: f64,
     pub margin: f64,
     pub stacker_connected: bool,
-    /// Bursts handed to the stacker that have no answer yet.
+    /// Bursts handed to the stacker that have no answer yet, including those whose video was written meanwhile.
     pub stacking: usize,
     /// Stacks made from memory since the program started, and the latest one.
     pub stacked: u32,
@@ -338,6 +338,12 @@ pub struct CaptureStatus {
     pub burst: Option<u32>,
     pub bursts_total: Option<u32>,
     pub next_in_s: Option<f64>,
+    /// Repeated bursts: the start-to-start seconds asked for, and between the last two bursts that started (longer when a burst
+    /// takes longer than asked, or the camera waits for the drive).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub interval_s: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub achieved_interval_s: Option<f64>,
     /// RAM buffer: frames queued for the disk / capacity, configured size, memory available, disk speed.
     /// Frames dropped because the RAM buffer was full (only with the "drop" policy; 0 otherwise).
     pub dropped: u64,
@@ -1438,7 +1444,7 @@ impl Default for Status {
             eclipse: None,
             tracking: None,
             guiding: GuidingStatus { state: "off", calibration: None, calibration_from: None, calibration_refused: None, calibration_unchecked: false, target: None, error_px: None, held: false, dead_reckoning: false, pulses_capturing: 0, pulses_between: 0, pulses_held: 0, pulses_forced: 0, correction_held: false, last_forced: None },
-            capture: CaptureStatus { state: "idle", phase: String::new(), done: 0, total: None, file: None, last_file: None, burst: None, bursts_total: None, next_in_s: None, dropped: 0, buffer_queued: 0, buffer_capacity: 0, buffer_mb: 1024, drive_mb_s: None, drive_link_mbps: None, ram_available_mb: None, disk_mb_s: 0.0, paused: false, paused_reason: None, stopped_early: None, frames_lost: None, eta_s: None, home_when_done: false, direct_io: DirectIoStatus::default(), stopping: None, plan: None, resumes: 0, last_resume: None, resume_pending: None, auto_resume: AutoResumeStatus::default(), calibration: None },
+            capture: CaptureStatus { state: "idle", phase: String::new(), done: 0, total: None, file: None, last_file: None, burst: None, bursts_total: None, next_in_s: None, interval_s: None, achieved_interval_s: None, dropped: 0, buffer_queued: 0, buffer_capacity: 0, buffer_mb: 1024, drive_mb_s: None, drive_link_mbps: None, ram_available_mb: None, disk_mb_s: 0.0, paused: false, paused_reason: None, stopped_early: None, frames_lost: None, eta_s: None, home_when_done: false, direct_io: DirectIoStatus::default(), stopping: None, plan: None, resumes: 0, last_resume: None, resume_pending: None, auto_resume: AutoResumeStatus::default(), calibration: None },
             after_burst: AfterBurstStatus::default(),
             memory: Default::default(),
             notices: Vec::new(),

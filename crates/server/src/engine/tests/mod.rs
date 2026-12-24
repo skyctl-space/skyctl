@@ -2,6 +2,8 @@ mod dark_tests;
 #[cfg(test)]
 mod stack_left_tests;
 #[cfg(test)]
+mod stack_backlog_tests;
+#[cfg(test)]
 mod wrap_tests;
 #[cfg(test)]
 mod auto_send_tests;
