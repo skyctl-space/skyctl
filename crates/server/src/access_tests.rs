@@ -1915,3 +1915,7 @@ async fn a_429_says_why_when_it_is_the_box_wide_pace_and_not_the_clients_own_wai
     let own = t2.from("198.51.100.9", "POST", "/api/auth/login", &[("origin", ORIGIN)], Some(json!({ "password": PW }))).await;
     assert_eq!((own.status, own.json["key"].as_str()), (StatusCode::TOO_MANY_REQUESTS, Some("error.access.too_many_tries")));
 }
+
+// the fleet (ADR 0093): a second box lets one page of another box in, and nothing more
+#[path = "fleet_tests.rs"]
+mod fleet_tests;

@@ -1,0 +1,9 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/fleet/peers",
+  "route": "GET /api/fleet/peers",
+  "shape": {
+    "error": "string"
+  },
+  "status": 404
+}

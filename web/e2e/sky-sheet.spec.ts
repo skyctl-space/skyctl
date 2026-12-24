@@ -234,7 +234,14 @@ test.describe('Sky sheet', () => {
     expect(b!.height).toBeGreaterThanOrEqual(64); expect(b!.width).toBeGreaterThanOrEqual(120)
     // nothing tappable within 12 px of it
     const near = await page.evaluate(([x, y, w, h]) => Array.from(document.querySelectorAll('button, a, input')).filter((e) => !e.closest('[data-testid=sky-strip]') && !!e.closest('[data-testid=sky-sheet], .sbar')).filter((e) => {
-      const r = e.getBoundingClientRect(); return r.width > 0 && r.right > x - 12 && r.left < x + w + 12 && r.bottom > y - 12 && r.top < y + h + 12
+      // only the part that can be seen and tapped: what a scroll area has cut off (a button further down the card) is not near anything
+      const box = e.getBoundingClientRect()
+      let top = box.top, bottom = box.bottom
+      for (let up = e.parentElement; up; up = up.parentElement) {
+        if (getComputedStyle(up).overflowY === 'visible') continue
+        const clip = up.getBoundingClientRect(); top = Math.max(top, clip.top); bottom = Math.min(bottom, clip.bottom)
+      }
+      return box.width > 0 && bottom > top && box.right > x - 12 && box.left < x + w + 12 && bottom > y - 12 && top < y + h + 12
     }).map((e) => (e as HTMLElement).innerText), [b!.x, b!.y, b!.width, b!.height])
     expect(near).toEqual([])
     // the card above does not move when the strip comes and goes

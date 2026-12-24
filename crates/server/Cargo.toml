@@ -50,7 +50,7 @@ zbus = { version = "5", default-features = true }
 serde_json.workspace = true
 log.workspace = true
 env_logger = "0.11"
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "signal", "net", "fs", "io-util"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "signal", "net", "fs", "io-util", "process"] }
 axum = { version = "0.7", features = ["ws"] }
 tower-http = { version = "0.5", features = ["fs"] }
 base64 = "0.22"
@@ -94,8 +94,8 @@ extended-description = "Headless web-controlled solar and planetary imaging for 
 section = "science"
 priority = "optional"
 depends = "libc6 (>= 2.35), libstdc++6, libgcc-s1, libusb-1.0-0, libudev1, usbutils, python3, curl, ca-certificates, iw, dnsmasq-base, nftables, skyctl-driver-zwo (>= 1.42-1), skyctl-driver-toupcam (>= 60.33015.20261024-1), skyctl-driver-qhy (>= 26.07.28-1), skyctl-driver-playerone (>= 1.2.3-1), skyctl-sky-colour (>= 0.1.0~beta.5-1)"
-# iw is read by the Wi-Fi helper and the app (what the radio can do, ADR 0081); dnsmasq-base serves the hotspot's DHCP and nftables drops its forwarding (both needed: without them the hotspot, the rescue included, cannot start); usbutils (lsusb: the first thing a camera that is not found needs) and pciutils (lspci: which USB controller) are read by skyctl-diag; the vendors' libraries (ZWO, ToupTek, QHY, Player One's filter wheel) ship in the packages skyctl-driver-<vendor> under /opt/skyctl/lib (ADR 0043, 0090: depends names each at the least version the app's code needs, vendor/sdk-manifest.json package_min, checked by scripts/build-deb.sh), so libasi is no longer wanted; skyctl-sky-colour is required since ADR 0089's amendment (the app still works when it is missing: a development box, a removal); libstdc++6 and libudev1 are what those libraries need; bluez is for a Bluetooth mount; avahi-daemon gives the <name>.local address; astrometry.net is the plate solver (its index files are downloaded from More, Plate solving)
-recommends = "bluez, avahi-daemon, astrometry.net, pciutils"
+# iw is read by the Wi-Fi helper and the app (what the radio can do, ADR 0081); dnsmasq-base serves the hotspot's DHCP and nftables drops its forwarding (both needed: without them the hotspot, the rescue included, cannot start); usbutils (lsusb: the first thing a camera that is not found needs) and pciutils (lspci: which USB controller) are read by skyctl-diag; the vendors' libraries (ZWO, ToupTek, QHY, Player One's filter wheel) ship in the packages skyctl-driver-<vendor> under /opt/skyctl/lib (ADR 0043, 0090: depends names each at the least version the app's code needs, vendor/sdk-manifest.json package_min, checked by scripts/build-deb.sh), so libasi is no longer wanted; skyctl-sky-colour is required since ADR 0089's amendment (the app still works when it is missing: a development box, a removal); libstdc++6 and libudev1 are what those libraries need; bluez is for a Bluetooth mount; avahi-daemon gives the <name>.local address and avahi-utils (avahi-browse) lists the boxes nearby for the fleet (ADR 0093); astrometry.net is the plate solver (its index files are downloaded from More, Plate solving)
+recommends = "bluez, avahi-daemon, avahi-utils, astrometry.net, pciutils"
 maintainer-scripts = "../../packaging/"
 conf-files = ["/etc/default/skyctl"]
 assets = [

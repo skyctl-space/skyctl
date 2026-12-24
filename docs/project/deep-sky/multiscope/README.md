@@ -99,3 +99,19 @@ The fleet (F1 to F8) is roughly 2 to 3 weeks of agent work, close to the 2026-12
 ## Data
 
 Invented throughout: boxes `garden-pi`, `garden-pi-2`, `garden-pi-3`, `dome-nuc`, `club-roof`, `sunpi`; rigs C11, Twin Askar (two 80 mm tubes, two ASI2600MM, one AM5, ASI462MM guide camera), Askar V80, Newton 200, Lunt 60; the night of 2026-12-23 with "now" at 22:31. No site, serial number or real address.
+
+## Part 2 (2026-12-23 evening): one page for two scopes, and N heads
+
+The owner's two use cases (manage two independent scopes from one page; a multi-head mount with a box per OTA, e.g. three) on **one model** (box, head, scope, master, night; rights `watch`, `manage`, `link`), with what had to change before the fleet merged (slice M0, built). Design: [one-ui-and-heads-design.md](one-ui-and-heads-design.md). Pages `10` to `16` (`python3 gen-manage.py`, with `SKYCTL_DS=<docs/project/deep-sky on main>` when that folder is not beside this one; it also adds a Part 2 list to `index.html`); screenshots `node shots.mjs <web/> 1`.
+
+| Page | What it shows |
+|---|---|
+| `10-manage-options` | Four ways to manage another box (Manage right, embed, switch, forward), compared on one UI, a compromised home page, effort, fit with N heads. |
+| `11-manage-pairing` | On the other box, Add a device chooses Watch or Watch and run its nights; the switcher lists scopes with their right (a three-box scope is one row). |
+| `12-one-targets` | Targets for C11 (on dome-nuc) from garden-pi's page: both nights as lanes, ranked from the selected scope's box, *Add to C11's night*; Equipment and Logs greyed, open on dome-nuc. |
+| `13-one-night` | C11's night read and saved on dome-nuc; on a laptop both nights side by side. |
+| `14-one-monitor` | Monitor side by side: two panes, each with its own run line and Stop motion; the run bar follows the outlined pane. Red theme shot. |
+| `15-model` | The model as a board: the three set-ups (two scopes, two cameras on one box, three heads on three boxes), the words, the rights. |
+| `16-three-heads` | Three OTAs on one mount: the rig with box letters, a block with a row per head (LRGB split over heads), Monitor with three pictures and lanes (a head focusing while the others go on: superseded, see below), head C lost. Red theme shots. |
+
+**Approved, with decisions that the pictures of page `16` (and the block of page `15`) predate:** a multi-head mount runs in lockstep. A block has one exposure length and one frame count for all heads, each head its own filter (and gain); no head sits out or focuses alone; autofocus stops and runs on all heads together. The design note says it; the pictures are not redrawn.

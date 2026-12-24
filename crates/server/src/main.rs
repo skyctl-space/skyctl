@@ -55,6 +55,7 @@ mod dayfolders;
 mod diag;
 mod diag_api;
 mod files;
+mod fleet;
 mod layout;
 mod logs;
 mod memory;

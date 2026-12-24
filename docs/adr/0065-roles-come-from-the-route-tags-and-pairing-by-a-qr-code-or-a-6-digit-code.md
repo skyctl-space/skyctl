@@ -36,7 +36,7 @@ Typing a password or a token on a phone at the telescope is slow and error-prone
    typing. The grant lasts 5 minutes and is used once. The two forms keep separate counters: 5 wrong 6-digit codes close the code only,
    and the 128-bit QR secret stays valid until it is used or expires, so a stranger typing wrong codes cannot cancel the owner's QR; the
    per-address limiter of ADR 0064 applies on top. `POST /api/auth/pair` turns it into a session cookie for a browser and always answers
-   `{token?, role, box_id}`. A token made by pairing is listed with the devices, revocable, expires (`expires_days`, default 90) and is
+   `{token?, role, box_id}`. A token made by pairing is listed with the devices, revocable, expires (30 days; a key made for another box's page only watches and its 30 days start again at each use, [ADR 0093](0093-a-fleet-of-independent-boxes-seen-from-one-page.md)) and is
    revoked by a password change, like every session and every token (ADR 0064). The code and the secret are never written to a log line or the journal.
 6. **Pairing and tokens grant Device only; Admin comes only from the password.** One admin credential is easier to reason about and to
    reset (ADR 0066): a lost phone or a leaked script token can be signed out, and can never lock the owner out or change the password.

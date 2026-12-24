@@ -187,6 +187,8 @@ pub struct Resolved {
     pub public: bool,
     /// The route asks for more than its tag does (`"min_role": "admin"` in `api-routes.json`).
     pub min_role: Option<Role>,
+    /// Which right of another box's key reaches it (`remote` in `api-routes.json`).
+    pub remote: Option<String>,
     /// A page or an asset of the web app (served to anyone; carries no data).
     pub page: bool,
 }
@@ -210,6 +212,8 @@ pub struct Access {
     env_password_set: AtomicBool,
     /// Raised by every password set, change, removal and reset: a socket opened with HTTP Basic is alive only while it is the value it was checked at.
     password_gen: AtomicU64,
+    /// The fleet is on (`SKYCTL_FLEET=1`, ADR 0093): set by the router. Off, no page of another box is let in and no header names one.
+    fleet: AtomicBool,
     /// SHA-256 of the current local read-only token (see [`LOCAL_TOKEN_FILE`]); memory only, new at every start and at every password change.
     local_read: Mutex<String>,
     /// `SKYCTL_TEST_NO_REMINDER=1` (the browser tests' default server only): an open box says `reminder: false`, so the chip and the gear's dot stay away.
@@ -265,6 +269,7 @@ impl Access {
             basic_seen: Mutex::new(HashMap::new()),
             env_password_set: AtomicBool::new(false),
             password_gen: AtomicU64::new(0),
+            fleet: AtomicBool::new(false),
             local_read: Mutex::new(String::new()),
             // only on a test server (SKYCTL_TEST_ROUTES=1): a production box never hides its "no password" reminder (review 2 of #507, N8)
             no_reminder: reminder_hidden(std::env::var("SKYCTL_TEST_NO_REMINDER").ok().as_deref(), crate::api::Options::from_env().test_routes),
@@ -288,8 +293,8 @@ impl Access {
         let parts: Vec<&str> = path.split('/').collect();
         let best = self.routes.iter().filter(|r| r.info.method == m && segments_match(&r.segments, &parts)).max_by_key(|r| r.literals);
         match best {
-            Some(r) => Resolved { tag: Some(r.info.tag.clone()), public: r.info.public, min_role: r.info.min_role.as_deref().and_then(Role::parse), page: false },
-            None => Resolved { tag: None, public: false, min_role: None, page: (m == "GET") && !is_api_path(path) },
+            Some(r) => Resolved { tag: Some(r.info.tag.clone()), public: r.info.public, min_role: r.info.min_role.as_deref().and_then(Role::parse), remote: r.info.remote.clone(), page: false },
+            None => Resolved { tag: None, public: false, min_role: None, remote: None, page: (m == "GET") && !is_api_path(path) },
         }
     }
 
@@ -444,6 +449,45 @@ impl Access {
     fn origin_listed(&self, origin: &str) -> bool {
         let o = origin.trim().trim_end_matches('/');
         self.store.allowed_origins().iter().any(|a| a.eq_ignore_ascii_case(o))
+    }
+
+    // ------------------------------------------------------------------ the fleet (ADR 0093): pages of other boxes
+
+    pub fn set_fleet(&self, on: bool) {
+        self.fleet.store(on, Ordering::Relaxed);
+    }
+
+    pub fn fleet(&self) -> bool {
+        self.fleet.load(Ordering::Relaxed)
+    }
+
+    /// A key that was made for this origin is alive (so the origin may ask, and be answered).
+    fn origin_has_key(&self, origin: &str) -> bool {
+        self.fleet() && self.store.origin_has_token(origin.trim().trim_end_matches('/'), skyctl_access::unix_now())
+    }
+
+    /// May a page that holds a key for its origin be let ask for this? Only for what one of those keys reaches.
+    fn origin_may_ask(&self, origin: &str, method: &str, path: &str) -> bool {
+        self.origin_has_key(origin) && Method::from_bytes(method.as_bytes()).is_ok_and(|m| key_may(skyctl_access::store::RIGHTS_WATCH, method, &self.resolve(&m, path)))
+    }
+
+    /// The other box's page that is asking to pair, if this request is that: the fleet is on, the route is `POST` (or the preflight of)
+    /// `/api/auth/pair`, the `Origin` is not the box's own, and it is one an admin listed or one that looks like a box on the local network.
+    fn pairing_page(&self, path: &str, origin: Option<&str>, host: Option<&str>, secure: bool) -> Option<String> {
+        if !self.fleet() || path != "/api/auth/pair" {
+            return None;
+        }
+        let o = origin?;
+        if self.origin_allowed(o, host, secure, true) {
+            return None; // the box's own page
+        }
+        let asked = o.trim().trim_end_matches('/');
+        // an admin who listed an origin in Security has already said yes to it
+        if self.origin_listed(asked) {
+            return Some(asked.to_ascii_lowercase());
+        }
+        let o = crate::fleet::peer_origin(o).filter(|p| p.eq_ignore_ascii_case(asked))?;
+        crate::fleet::may_pair_from(&o, &self.remote.host_names()).then_some(o)
     }
 
     // ------------------------------------------------------------------ argon2 off the async threads, two at a time
@@ -647,6 +691,13 @@ fn peer(req: &Request) -> Option<SocketAddr> {
 
 // ---------------------------------------------------------------------------------------------------------------------------------- the middleware
 
+/// May a key that was made for another box's page, with these rights, call this route (ADR 0093)? Such a key is judged by the route's `remote`
+/// in `api-routes.json` and not by its role: a route that names none, a method that is not the route's own, or rights this build does not know,
+/// are refused. `watch`: look, and end itself; nothing moves, nothing is set, and nothing that carries the site is read.
+pub fn key_may(rights: &str, method: &str, resolved: &Resolved) -> bool {
+    method != "HEAD" && matches!((rights, resolved.remote.as_deref()), (skyctl_access::store::RIGHTS_WATCH, Some("watch")))
+}
+
 enum Auth {
     Who(Principal),
     Limited(Duration),
@@ -776,6 +827,10 @@ impl Access {
     }
 }
 
+/// Put on a pairing request that came from another box's page: the origin the new key will be bound to.
+#[derive(Clone)]
+pub struct PeerPage(pub String);
+
 /// The decision of the table for a caller: allowed, "sign in" (401) or "not for your role" (403).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Decision {
@@ -842,13 +897,26 @@ pub async fn layer(State(acc): State<Arc<Access>>, mut req: Request, next: Next)
     if bad_origin {
         return deny(StatusCode::FORBIDDEN, "error.access.origin_not_allowed", &[]);
     }
-    // 2. CORS: only a page an admin listed gets an answer a browser will read
+    // 2. CORS: only a page an admin listed gets an answer a browser will read; with the fleet on (ADR 0093), also a page that holds a key made
+    // for its origin, and, for the pairing route alone, a page of another box that is about to ask for one
+    let pairing_page = acc.pairing_page(&path, origin.as_deref(), named.as_deref(), conn.secure);
     if method == Method::OPTIONS {
-        if let Some(o) = origin.as_deref().filter(|o| acc.origin_listed(o)) {
+        // a page that only holds a fleet key is let ask for what that key may do, and nothing else
+        let asked = headers.get(header::ACCESS_CONTROL_REQUEST_METHOD).and_then(|v| v.to_str().ok()).unwrap_or("");
+        let answer = origin.as_deref().and_then(|o| {
+            if pairing_page.is_some() {
+                Some((o, "POST"))
+            } else if acc.origin_listed(o) {
+                Some((o, "GET, POST, PUT, DELETE, OPTIONS"))
+            } else {
+                acc.origin_may_ask(o, asked, &path).then_some((o, "GET, DELETE"))
+            }
+        });
+        if let Some((o, methods)) = answer {
             let mut r = Response::new(axum::body::Body::empty());
             *r.status_mut() = StatusCode::NO_CONTENT;
             cors_headers(&mut r, o);
-            r.headers_mut().insert(header::ACCESS_CONTROL_ALLOW_METHODS, HeaderValue::from_static("GET, POST, PUT, DELETE, OPTIONS"));
+            r.headers_mut().insert(header::ACCESS_CONTROL_ALLOW_METHODS, HeaderValue::from_static(methods));
             r.headers_mut().insert(header::ACCESS_CONTROL_ALLOW_HEADERS, HeaderValue::from_static("authorization, content-type, idempotency-key, x-request-id"));
             r.headers_mut().insert(header::ACCESS_CONTROL_MAX_AGE, HeaderValue::from_static("600"));
             return r;
@@ -883,7 +951,9 @@ pub async fn layer(State(acc): State<Arc<Access>>, mut req: Request, next: Next)
     // came with a cookie or cached Basic credentials, and ANY request that is not public or a page and carries an Origin (an open box, the box's
     // own tools: a page of another site that opens a WebSocket reads every message), must come from the box's own origin
     let must = who.kind != PKind::Token && !resolved.public && !resolved.page;
-    if who.kind != PKind::Token && (unsafe_method || who.ambient || (must && origin.is_some())) {
+    // another box's page asking to pair carries no credential: the 6-digit code is the secret (ADR 0093). Never with a cookie.
+    let pairing_call = pairing_page.is_some() && method == Method::POST && !who.ambient;
+    if who.kind != PKind::Token && !pairing_call && (unsafe_method || who.ambient || (must && origin.is_some())) {
         let refused = match origin.as_deref() {
             Some(o) => !acc.origin_allowed(o, named.as_deref(), conn.secure, who.ambient),
             None => unsafe_method && who.ambient && matches!(who.kind, PKind::Session | PKind::Tailnet),
@@ -891,6 +961,24 @@ pub async fn layer(State(acc): State<Arc<Access>>, mut req: Request, next: Next)
         if refused {
             return deny(StatusCode::FORBIDDEN, "error.access.origin_not_allowed", &[]);
         }
+    }
+
+    // a key made for one box's page is not for another page (ADR 0093). A script sends no Origin and is not judged. Read before the handler runs:
+    // the answer to a key that ends itself is still for its page.
+    let binding = who.id.as_deref().filter(|_| who.kind == PKind::Token).and_then(|id| acc.store.token_binding(id));
+    let bound = binding.as_ref().map(|b| b.origin.as_str());
+    if let (Some(o), Some(bound)) = (origin.as_deref(), bound) {
+        if !bound.eq_ignore_ascii_case(o) && !acc.origin_allowed(o, named.as_deref(), conn.secure, false) {
+            return deny(StatusCode::FORBIDDEN, "error.access.origin_not_allowed", &[]);
+        }
+    }
+    // and such a key does only what its rights reach: with or without an Origin, and also while the fleet is off
+    if binding.as_ref().is_some_and(|b| !key_may(&b.rights, method.as_str(), &resolved)) {
+        let mut r = deny(StatusCode::FORBIDDEN, "error.fleet.watch_only", &[]);
+        if let Some(o) = origin.as_deref().filter(|_| acc.fleet()) {
+            cors_headers(&mut r, o);
+        }
+        return r;
     }
 
     // 4b. the Secure address is a public name: any page of any site can ask a browser for `https://<id>.skyctl.link/...` with no Origin (an image, a
@@ -935,9 +1023,19 @@ pub async fn layer(State(acc): State<Arc<Access>>, mut req: Request, next: Next)
     }
     req.extensions_mut().insert(who.clone());
     req.extensions_mut().insert(conn.clone());
+    if pairing_call {
+        req.extensions_mut().insert(PeerPage(pairing_page.clone().unwrap_or_default()));
+    }
     let mut res = next.run(req).await;
-    if let Some(o) = origin.as_deref().filter(|o| acc.origin_listed(o)) {
+    if let Some(o) = origin.as_deref().filter(|o| acc.origin_listed(o) || pairing_page.is_some() || (acc.fleet() && bound.is_some_and(|b| b.eq_ignore_ascii_case(o)))) {
         cors_headers(&mut res, o);
+    }
+    // the page names the other boxes in its policy only for somebody who is signed in (or on an open box): their names are not for a stranger
+    if acc.fleet() && who.role.is_some() {
+        let peers: Vec<String> = acc.store.fleet_peers().into_iter().map(|p| p.origin).collect();
+        if !peers.is_empty() {
+            res.extensions_mut().insert(crate::webheaders::Peers(peers));
+        }
     }
 
     // 6. the audit: what a session or token moved, deleted, set or changed (an open box has no one to name, except for security changes)
@@ -1158,6 +1256,7 @@ pub async fn put_password(State(st): State<AppState>, Extension(conn): Extension
         }
         acc.limiter.succeed(tr);
         let _ = acc.store.clear_allowed_origins();
+        let _ = acc.store.set_fleet_peers(vec![]);
         let _ = acc.store.clear_tailscale_identities();
     }
     let result = if event == "security.password_set" {
@@ -1309,12 +1408,17 @@ pub struct PairBody {
 }
 
 /// `POST /api/auth/pair {code | secret, label, token?}`: a device is paired. Public, rate limited.
-pub async fn pair(State(st): State<AppState>, Extension(conn): Extension<Conn>, body: Result<Json<PairBody>, JsonRejection>) -> Response {
+pub async fn pair(State(st): State<AppState>, Extension(conn): Extension<Conn>, peer: Option<Extension<PeerPage>>, body: Result<Json<PairBody>, JsonRejection>) -> Response {
     let Json(b) = match body {
         Ok(j) => j,
         Err(e) => return bad_body(e),
     };
     let acc = st.access;
+    let peer = peer.map(|p| p.0 .0);
+    // another box's page gets a key, never a cookie (a cookie would be one this box's own origin trusts)
+    if peer.is_some() && !b.token {
+        return deny(StatusCode::FORBIDDEN, "error.access.origin_not_allowed", &[]);
+    }
     if acc.store.is_open() {
         return deny(StatusCode::CONFLICT, "error.access.password_first", &[]);
     }
@@ -1351,11 +1455,16 @@ pub async fn pair(State(st): State<AppState>, Extension(conn): Extension<Conn>, 
     let box_id = st.engine.journal.box_id().to_string();
     let now_i = skyctl_access::unix_now();
     if b.token {
-        return match acc.store.create_token(&name, Some(PAIRED_TOKEN_DAYS), now_i) {
+        return match acc.store.create_token_for_origin(&name, Some(PAIRED_TOKEN_DAYS), peer.as_deref(), now_i) {
             Ok((token, info)) => {
                 acc.pairing.set_device(&grant.id, &info.id);
-                acc.record("security.pair_used", None, Some(&conn.address), json!({ "pairing": grant.id, "token_id": info.id, "label": name }));
-                no_store(Json(json!({ "token": token, "role": "device", "box_id": box_id })).into_response())
+                acc.record("security.pair_used", None, Some(&conn.address), json!({ "pairing": grant.id, "token_id": info.id, "label": name, "origin": peer }));
+                let mut answer = json!({ "token": token, "role": "device", "box_id": box_id });
+                // a key for another box's page says what it may do there
+                if peer.is_some() {
+                    answer["rights"] = json!(skyctl_access::store::RIGHTS_WATCH);
+                }
+                no_store(Json(answer).into_response())
             }
             Err(e) => save_failed(e),
         };
