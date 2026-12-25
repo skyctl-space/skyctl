@@ -55,7 +55,8 @@ Cameras, mounts and drivers
       https://aka.ms/vc14/vc_redist.x64.exe
   The installer offers to open the download when one is missing. Their installers ask for an administrator password; SkyCtl's
   does not. Without it, SkyCtl runs; that device is not listed and the status bar says which runtime to install.
-- Mounts and serial accessories (Gemini focuser and flip-flat, QHY Q-Focuser and CFW3) connect over USB serial (a COM port);
+- Mounts (ZWO AM3/AM5, iOptron, OnStep, Sky-Watcher, and Celestron through its hand control: Go to and tracking only) and serial
+  accessories (Gemini focuser and flip-flat, QHY Q-Focuser and CFW3) connect over USB serial (a COM port);
   Windows may need the cable's driver (for example CH340, FTDI or Prolific, from its maker). Bluetooth mounts do not work.
 - What works and what does not, device by device: https://github.com/skyctl-space/skyctl/blob/main/docs/guide/windows.md
 

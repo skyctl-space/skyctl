@@ -16,7 +16,7 @@ Thank you for trying this. **The Windows version is experimental: it has only be
 - **Camera (if you have one):** ZWO, Player One, ToupTek, QHY or SVBONY. SkyCtl brings the makers' libraries; **you install the maker's Windows camera driver yourself** from the maker's website (ZWO's, Player One's, ToupTek's with ToupSky, QHY's camera driver package, SVBONY's) before you plug it in. None of them has been tried on Windows.
 - **Microsoft runtimes**, only for a ZWO filter wheel or rotator, or an SVBONY camera: the installer offers Microsoft's download when one is missing ([details](../guide/windows.md#the-microsoft-runtimes)). Tell us whether it offered it, and whether the device appeared afterwards.
 - What is supported, device by device: [SkyCtl on Windows](../guide/windows.md).
-- **NexStar 6SE:** SkyCtl cannot drive it yet. Instead run the separate test tool, step 6.
+- **NexStar 6SE:** the USB cable to the hand control (NexStar+), or Celestron's RS-232 cable and a USB-serial adapter. SkyCtl's Celestron driver **has never moved a real mount** and does not guide.
 
 ## Steps
 
@@ -32,7 +32,7 @@ Note for each step: did it work, and if not, what did the screen say? A photo of
    - Switch tracking on. Does the right ascension axis turn slowly?
    - Press STOP while the pad moves it. Does it stop at once?
    - With the mount connected and still (not moving), pull the USB cable out. Within about 10 seconds, does SkyCtl say it lost the mount, and does the page stay responsive? Plug it back in: does SkyCtl find it again by itself?
-6. **The NexStar 6SE.** Download `celestron-probe.exe` and its `README.txt` from the release named "celestron-probe" on the SkyCtl release page, read the README (it has its own safety steps and tells you about the cable driver), run it and send back `celestron-report.txt`.
+6. **The NexStar 6SE.** Follow the checks "Celestron mounts through the hand control" (C1 onwards) in the [hardware checklist](hardware-checklist.md), in order, at night or indoors. Start without aligning (C1), then align on the hand control before any Go to. Stop and switch the mount off if it does anything you did not expect. If the mount does not connect, also run `celestron-probe.exe` (release "celestron-probe" on the SkyCtl release page, read its `README.txt`) and send back `celestron-report.txt`.
 7. **While it records**, use the PC for something else (a browser, a video). Were frames dropped?
 8. **Close.** Stop any recording, then close SkyCtl. In the Task Manager, is any `skyctl` program still running?
 
@@ -40,6 +40,6 @@ Note for each step: did it work, and if not, what did the screen say? A photo of
 
 - Your notes and photos, the Windows version (Settings > System > About), and the camera and cable models.
 - The log files: press Windows+R, type `%LOCALAPPDATA%\app.skyctl.desktop` (or "Open the logs folder" in the SkyCtl icon near the clock), press Enter, and send `server.log`, `stacker.log` and the `logs` folder. Look inside before you send: they can contain your observing site if you entered it.
-- `celestron-report.txt`.
+- `celestron-report.txt`, if you ran that tool.
 
 Send them to whoever gave you the download, or open an issue on GitHub with "Windows" in the title.

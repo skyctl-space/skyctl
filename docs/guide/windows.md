@@ -61,7 +61,8 @@ A mount connects over a serial (`COM`) port: its USB socket or a serial cable.
 | OnStep and OnStepX controllers | Experimental |
 | Sky-Watcher (EQ6 and others) | Experimental |
 | Any mount over Bluetooth | Not supported |
-| Celestron, and mounts not listed | Not supported |
+| Celestron, through the hand control (NexStar, SLT, CPC, Evolution; equatorial models even less certain) | Experimental: Go to, the slew pad and tracking; **no guiding**. Connect to the hand control's `COM` port and align on the hand control first. It has never moved a real Celestron mount |
+| Mounts not listed | Not supported |
 | ST4 guide cable | Not supported (as on Linux) |
 
 ## Filter wheels, focusers, rotators, flat panels
