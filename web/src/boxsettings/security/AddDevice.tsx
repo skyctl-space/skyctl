@@ -1,4 +1,5 @@
 import { PairPanel } from '../../access/PairPanel'
+import { PhoneBlocked } from '../../components/PhoneBlocked'
 import { t } from '../../i18n'
 import type { Status } from '../../api'
 import type { Nav } from '../registry'
@@ -15,6 +16,7 @@ export function AddDevicePage({ nav, admin, status }: { nav: Nav; admin: boolean
       <h2 className="subhead">{t('access.add_a_device')}</h2>
       <p className="hint-text">{t('access.add_a_device_what')}</p>
       <fieldset className="settings-fieldset" disabled={!admin} aria-describedby={why ? 'add-why' : undefined}>
+        <PhoneBlocked blocked={status?.phone_blocked} />
         {admin && <PairPanel status={status} onSetPassword={() => nav.go()} />}
       </fieldset>
       {why && <p className="hint-text gate-why" id="add-why" role="note">{why}</p>}

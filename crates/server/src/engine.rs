@@ -836,7 +836,9 @@ impl Engine {
         if busy && low && self.hk.low_mem_noticed.map_or(true, |t| t.elapsed() >= Duration::from_secs(1800)) {
             self.hk.low_mem_noticed = Some(self.now());
             let f = |v: Option<u64>| v.map_or("unknown".to_string(), |v| format!("{v} MB"));
-            self.notice("warning", format!("Memory is running low: {} free; the recorder holds {}, the stacker {}, the frame buffer {}. The kernel may stop the stacker, or the recorder, to get memory back. Stop the recording and start it again to give memory back, or lower the RAM buffer in Settings, Advanced.", f(m.available_mb), f(m.app_rss_mb), f(m.stacker_rss_mb), f(m.ring_mb)));
+            // "the kernel" is Linux's word for who closes programs when memory runs out
+            let key = if cfg!(windows) { "notice.memory_is_running_low_windows" } else { "notice.memory_is_running_low" };
+            self.notice_key("warning", key, &[("available", f(m.available_mb)), ("recorder", f(m.app_rss_mb)), ("stacker", f(m.stacker_rss_mb)), ("ring", f(m.ring_mb))]);
         }
     }
 
@@ -1360,7 +1362,17 @@ fn memory_state() -> serde_json::Value {
 }
 
 fn rel(base: &std::path::Path, p: &std::path::Path) -> String {
-    p.strip_prefix(base).unwrap_or(p).to_string_lossy().to_string()
+    // the paths of the API are written with `/` on every system (`status.capture.last_file` is compared with what `/api/files` lists)
+    p.strip_prefix(base).unwrap_or(p).to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/")
+}
+
+#[cfg(test)]
+mod windows_address_rel {
+    #[test]
+    fn a_path_in_the_status_has_forward_slashes_on_every_system() {
+        let base = std::path::Path::new("data");
+        assert_eq!(super::rel(base, &base.join("2026-01-01").join("x.ser")), "2026-01-01/x.ser");
+    }
 }
 
 

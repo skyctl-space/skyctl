@@ -114,7 +114,8 @@ Gemini devices are offered on every CH340 port, because the adapter does not say
 | Choosing the recording folder or drive | Experimental | Recordings go to `Pictures\SkyCtl` unless you choose another |
 | Ejecting a drive | Experimental | *Eject drive* in Settings > Storage, [below](#ejecting-the-drive). One removable exFAT drive ejected on one PC; the refusals and re-plugging have not been tried |
 | Wi-Fi and hotspot, computer name, clock and time zone | Not supported | Use Windows Settings |
-| Reaching it by a `.local` name | Not supported | Use the address: the first-run setup, *Settings > Box* and the pairing code show the computer's number on the network |
+| Reaching it by a `.local` name | Not offered | Windows may answer to the computer's `.local` name; SkyCtl shows the computer's number on the network instead (first-run setup, *Settings > Box*, *Settings > Wi-Fi* and the pairing code) |
+| The network now, and whether a phone can get in | Experimental | *Settings > Wi-Fi > Network status* (read only). A warning when the network is marked Public or the firewall keeps phones out, [below](#a-phone-cannot-connect) |
 | Writing recordings directly to the drive | Not supported | |
 | Power off, stopping on a low battery | Not supported | Use Windows' power settings. Do not let the PC sleep while you record |
 | Remote access (Tailscale) and the Secure address | Not supported | |
@@ -122,6 +123,12 @@ Gemini devices are offered on every CH340 port, because the adapter does not say
 | Deep sky (experimental on Linux, off by default) | Not supported | Its sky data is not in the Windows installer |
 | Diagnostics file and crash record | Experimental | [Below](#when-something-does-not-work-save-diagnostics). Saving it from the web page and from the tray has worked on one PC |
 | Updates | Experimental | The tray menu has *Check for updates* only in builds signed with the project's update key; otherwise download the new installer |
+
+## A phone cannot connect
+
+The usual reason is that Windows marks your network as **Public**, so nothing else on it can reach SkyCtl (the phone waits and gives up). In *Windows Settings > Network & internet*, open the network's properties and choose **Private network**. SkyCtl on the computer itself works either way.
+
+SkyCtl says so by itself, in the status bar and where you set up a phone, when Windows Firewall does not let other devices in on the network you are on. It only reads Windows' settings and never changes them. If the network is Private and it still warns: *Windows Security > Firewall & network protection > Allow an app through firewall*, tick **Private** for `skyctl-server`. A firewall of another maker is not looked at.
 
 ## Ejecting the drive
 

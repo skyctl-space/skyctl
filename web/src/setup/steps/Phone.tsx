@@ -3,6 +3,7 @@ import { isIphone, onPhone, useAuth } from '../../access/auth'
 import { PairPanel } from '../../access/PairPanel'
 import { Segmented, useAction, ErrorLine } from '../../components/ui'
 import { t } from '../../i18n'
+import { PhoneBlocked } from '../../components/PhoneBlocked'
 import { isLoopback, onWindows } from '../../platform'
 import type { StepProps } from '../types'
 
@@ -34,6 +35,7 @@ export function PhoneStep({ status, box, save, go, progress }: StepProps) {
             {t('access.phone_connected', { box_name: boxName })}{me && !open ? ` · ${me.role === 'admin' ? t('access.role_admin') : t('access.role_device')}` : ''}
           </p>
         )}
+        <PhoneBlocked blocked={status.phone_blocked} />
         <h4 className="wiz-sub">{t('access.home_title')}</h4>
         <Segmented label={t('access.home_which')} value={kind} onChange={setKind} options={[{ id: 'iphone', label: t('access.home_iphone') }, { id: 'android', label: t('access.home_android') }]} />
         <ol className="home-steps" data-testid="home-steps">{steps.map((s) => <li key={s}>{s}</li>)}</ol>

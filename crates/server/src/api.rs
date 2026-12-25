@@ -74,6 +74,8 @@ pub struct Options {
     /// The Windows app (ADR 0094): what it does not have is refused at the door (`unsupported.rs`), and its addresses are the network's numbers.
     /// On by itself on Windows and nowhere else.
     pub windows: bool,
+    /// Whether a phone can get in (`wifi/winnet.rs`): filled by a task on Windows, empty everywhere else.
+    pub reach: std::sync::Arc<crate::wifi::winnet::Reach>,
 }
 
 impl std::fmt::Debug for Options {
@@ -84,7 +86,7 @@ impl std::fmt::Debug for Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Options { ws_ping_interval: WS_PING_INTERVAL, ws_missed_pings: WS_MISSED_PINGS, test_routes: false, sky: Default::default(), skyview_dirs: Vec::new(), colour_dirs: Vec::new(), deep_dirs: Vec::new(), night: Default::default(), downloads: Default::default(), wifi: Default::default(), plans: Default::default(), secure: Default::default(), notify: Default::default(), screens: Default::default(), cooler_history: Default::default(), fleet: false, windows: cfg!(windows) }
+        Options { ws_ping_interval: WS_PING_INTERVAL, ws_missed_pings: WS_MISSED_PINGS, test_routes: false, sky: Default::default(), skyview_dirs: Vec::new(), colour_dirs: Vec::new(), deep_dirs: Vec::new(), night: Default::default(), downloads: Default::default(), wifi: Default::default(), plans: Default::default(), secure: Default::default(), notify: Default::default(), screens: Default::default(), cooler_history: Default::default(), fleet: false, windows: cfg!(windows), reach: Default::default() }
     }
 }
 
@@ -553,6 +555,7 @@ async fn status(State(st): State<AppState>) -> Json<Value> {
     crate::downloads::stamp(&mut s, &st.opts.downloads);
     crate::wifi::stamp(&mut s, &st.opts.wifi);
     crate::securename::stamp(&mut s, &st.opts.secure);
+    s.phone_blocked = st.opts.reach.get();
     crate::rig::stamp(&mut s, st.storage.config_file());
     Json(serde_json::to_value(s).unwrap_or_default())
 }
@@ -572,7 +575,7 @@ async fn ws(State(st): State<AppState>, axum::Extension(who): axum::Extension<cr
     let wifi = st.opts.wifi.clone();
     let secure = st.opts.secure.clone();
     let screens = st.opts.screens.clone();
-    up.on_upgrade(move |sock| ws_loop(sock, st.engine.clone(), st.storage.config_file().to_path_buf(), access, night, downloads, wifi, secure, screens, who, every, missed))
+    up.on_upgrade(move |sock| ws_loop(sock, st.engine.clone(), st.storage.config_file().to_path_buf(), access, night, downloads, wifi, secure, st.opts.reach.clone(), screens, who, every, missed))
 }
 
 /// `GET /api/events?since=<seq>&limit=<n>&epoch=<id>`: the journal (ADR 0054). Events after `since`, oldest first; `gap` when the ring no
@@ -592,7 +595,7 @@ async fn journal_events(State(st): State<AppState>, axum::extract::Query(q): axu
     Json(json!({ "box_id": j.box_id(), "epoch": j.epoch(), "head": page.head, "more": page.more, "events": events, "gap": gap }))
 }
 
-async fn ws_loop(mut sock: WebSocket, engine: crate::engine::Handle, config_file: PathBuf, access: std::sync::Arc<crate::access_http::Access>, night: std::sync::Arc<crate::night::Night>, downloads: std::sync::Arc<crate::downloads::DownloadGovernor>, wifi: std::sync::Arc<crate::wifi::Wifi>, secure: crate::securename::SecureName, screens: std::sync::Arc<crate::rig::Screens>, who: crate::access_http::Principal, ping_every: Duration, missed_pings: u32) {
+async fn ws_loop(mut sock: WebSocket, engine: crate::engine::Handle, config_file: PathBuf, access: std::sync::Arc<crate::access_http::Access>, night: std::sync::Arc<crate::night::Night>, downloads: std::sync::Arc<crate::downloads::DownloadGovernor>, wifi: std::sync::Arc<crate::wifi::Wifi>, secure: crate::securename::SecureName, reach: std::sync::Arc<crate::wifi::winnet::Reach>, screens: std::sync::Arc<crate::rig::Screens>, who: crate::access_http::Principal, ping_every: Duration, missed_pings: u32) {
     // keep-alive: a ping every `ping_every`; a client that has said nothing for `missed_pings` intervals is gone (a dead link that never closed)
     let mut ping = tokio::time::interval_at(tokio::time::Instant::now() + ping_every, ping_every);
     ping.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -621,6 +624,7 @@ async fn ws_loop(mut sock: WebSocket, engine: crate::engine::Handle, config_file
             crate::downloads::stamp(&mut now, &downloads);
             crate::wifi::stamp(&mut now, &wifi);
             crate::securename::stamp(&mut now, &secure);
+            now.phone_blocked = reach.get();
             crate::rig::stamp(&mut now, &config_file);
             if let Some(a) = now.access.as_mut() { a.watching = Some(screen.others()); }
             was_stalled = now.engine_stalled_s.is_some();

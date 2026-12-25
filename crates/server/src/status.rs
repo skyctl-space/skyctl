@@ -1390,6 +1390,9 @@ pub struct Status {
     /// The system the server runs on: `linux`, `windows` (experimental) or `macos` (development). On Windows the page greys what is left to
     /// Windows itself or not built there, with the reason.
     pub platform: &'static str,
+    /// Windows only: a phone or tablet cannot reach the box as things are (the network is Public, or the firewall keeps them out). Set by the HTTP side.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub phone_blocked: Option<crate::wifi::winnet::PhoneBlocked>,
     /// Where the first-run setup stands (the next step to show; `done` once finished): the box keeps it, so every client resumes at the same place. Set by the HTTP side.
     pub setup: Option<crate::boxinfo::SetupStatus>,
     /// Whether sign-in is needed: `mode` is `open` (no password, everyone is an admin: the page shows the reminder) or `password` (ADR 0064). The same for every caller; a caller's own role is `GET /api/auth/me`. Set by the HTTP side.
@@ -1527,6 +1530,7 @@ impl Default for Status {
             server_tz: None,
             box_info: None,
             platform: std::env::consts::OS,
+            phone_blocked: None,
             setup: None,
             access: None,
             pairing: None,

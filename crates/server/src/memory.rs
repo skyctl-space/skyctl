@@ -192,14 +192,16 @@ pub fn plan_buffer(frame_bytes: u64, configured_mb: u64, available_mb: Option<u6
 pub fn too_small_text(plan: &BufferPlan, frame_bytes: u64, burst_frames: f64, available_mb: Option<u64>) -> String {
     let mb = |frames: usize| (frames as u64 * frame_bytes).div_ceil(1024 * 1024);
     let need = plan.two_bursts.unwrap_or(0);
-    let mut s = format!(
-        "The RAM buffer holds {} frames ({} MB) and a burst is {:.0} frames, so it cannot hold two bursts (it needs {need} frames, {} MB). Stacking from memory needs room for the burst being stacked and the next one: bursts that cannot wait are written as video instead, which fills the drive. ",
-        plan.frames, mb(plan.frames), burst_frames, mb(need));
-    match (plan.limit, available_mb) {
-        ("memory", Some(a)) => s.push_str(&format!("Free memory is the limit ({a} MB free, the buffer may take 70 percent of it): close other programs, restart the recorder and the stacker, or take fewer frames per burst (at most {}), a smaller region or binning.", plan.frames.saturating_sub(SPARE_FRAMES) / 2)),
-        _ => s.push_str(&format!("Raise the RAM buffer in Settings, Advanced to at least {} MB, or take fewer frames per burst (at most {}).", mb(need), plan.frames.saturating_sub(SPARE_FRAMES) / 2)),
-    }
-    s
+    let most = (plan.frames.saturating_sub(SPARE_FRAMES) / 2).to_string();
+    let mut p = vec![("frames", plan.frames.to_string()), ("mb", mb(plan.frames).to_string()), ("burst", format!("{burst_frames:.0}")), ("need", need.to_string()), ("need_mb", mb(need).to_string()), ("most", most)];
+    let key = match (plan.limit, available_mb) {
+        ("memory", Some(a)) => {
+            p.push(("available", a.to_string()));
+            "notice.ram_buffer_too_small_memory"
+        }
+        _ => "notice.ram_buffer_too_small_setting",
+    };
+    crate::msg::keyed(key, &p)
 }
 
 #[cfg(test)]

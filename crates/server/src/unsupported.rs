@@ -130,14 +130,22 @@ mod tests {
     }
 
     fn app(windows: bool, name: &str) -> (axum::Router, std::path::PathBuf, std::sync::Arc<std::thread::JoinHandle<()>>) {
+        let (app, dir, t, _) = app_with_reach(windows, name);
+        (app, dir, t)
+    }
+
+    type App = (axum::Router, std::path::PathBuf, std::sync::Arc<std::thread::JoinHandle<()>>, std::sync::Arc<crate::wifi::winnet::Reach>);
+
+    fn app_with_reach(windows: bool, name: &str) -> App {
         let dir = std::env::temp_dir().join(format!("skyctl-unsupported-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let storage = std::sync::Arc::new(crate::storage::Storage::load(dir.join("cfg.json"), dir.join("data")));
         let (h, t) = crate::engine::spawn(storage.clone(), Default::default(), Default::default());
         let opts = crate::api::Options { windows, ..Default::default() };
+        let reach = opts.reach.clone();
         let app = crate::api::router(crate::api::AppState { engine: h, storage, stretch: Default::default(), demand: Default::default(), access: crate::access_http::Access::temp(), opts }, dir.clone());
-        (app, dir, std::sync::Arc::new(t))
+        (app, dir, std::sync::Arc::new(t), reach)
     }
 
     async fn call(app: &axum::Router, method: &str, path: &str, body: &str) -> (u16, Value) {
@@ -187,6 +195,22 @@ mod tests {
         assert_eq!(status, 200, "{v}");
         let (status, v) = call(&app, "PUT", "/api/capture/direct-io", r#"{"enabled":false}"#).await;
         assert_eq!(status, 200, "{v}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn the_network_can_still_be_read_and_the_status_says_when_a_phone_cannot_get_in() {
+        let (app, dir, _t, reach) = app_with_reach(true, "network");
+        let (status, v) = call(&app, "GET", "/api/network", "").await;
+        assert_eq!((status, v["available"].as_bool()), (200, Some(true)), "{v}");
+        assert!(v["interfaces"].is_array() && v["phone_urls"].is_array() && v["phone_blocked"].is_null(), "{v}");
+        let (_, v) = call(&app, "GET", "/api/status", "").await;
+        assert!(v.get("phone_blocked").is_none(), "nothing to say");
+        reach.set(Some(crate::wifi::winnet::PhoneBlocked { reason: "public", network: "Sim Home".into() }));
+        let (_, v) = call(&app, "GET", "/api/status", "").await;
+        assert_eq!(v["phone_blocked"]["reason"], "public");
+        let (_, v) = call(&app, "GET", "/api/network", "").await;
+        assert_eq!(v["phone_blocked"]["network"], "Sim Home");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

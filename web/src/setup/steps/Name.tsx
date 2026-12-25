@@ -2,17 +2,19 @@ import { useEffect, useId, useState } from 'react'
 import { api } from '../../api'
 import { ErrorLine, Field, Switch, useAction } from '../../components/ui'
 import { t } from '../../i18n'
-import { onWindows } from '../../platform'
+import { onWindows, type PhoneBlockedInfo } from '../../platform'
+import { PhoneBlocked } from '../../components/PhoneBlocked'
 import { addressAfterRename, hostFromName, isDefaultHost } from '../host'
 import type { StepProps } from '../types'
 
 export const NAME_MAX = 40
 
 /** How the box can be reached, for this step and for the Box page: by name, by address, by number. */
-export function Reach({ addresses, boxId, windows }: { addresses: string[]; boxId: string | undefined; /** the box runs on Windows: no `.local` name, and the box's numbers instead of the window's own `localhost` */ windows?: boolean }) {
+export function Reach({ addresses, boxId, windows, blocked }: { addresses: string[]; boxId: string | undefined; blocked?: PhoneBlockedInfo | null; /** the box runs on Windows: no `.local` name, and the box's numbers instead of the window's own `localhost` */ windows?: boolean }) {
   if (windows) {
     return (
       <>
+        <PhoneBlocked blocked={blocked} />
         <dl className="settings-facts" data-testid="reach-list">
           {addresses.map((a) => <div key={a}><dt>{t('setup.by_address')}</dt><dd><a href={a}>{a}</a></dd></div>)}
           {boxId && <div><dt>{t('setup.box_number')}</dt><dd>{boxId}</dd></div>}
@@ -84,7 +86,7 @@ export function Name({ status, box, save, go, progress, rerun }: StepProps) {
         )}
         {host && windows && <p className="hint-text gate-why" id={whyHost} role="note">{t('windows.hostname')}</p>}
         <h4 className="wiz-sub">{t('setup.other_ways')}</h4>
-        <Reach addresses={box?.addresses ?? []} boxId={box?.box_id ?? status.box?.id} windows={windows} />
+        <Reach addresses={box?.addresses ?? []} boxId={box?.box_id ?? status.box?.id} windows={windows} blocked={status.phone_blocked} />
         {moving && <p className="hint-text" role="status">{t('setup.changing_host', { host: moving })}</p>}
         <ErrorLine error={err} />
       </div>

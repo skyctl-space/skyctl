@@ -26,6 +26,28 @@ use skyctl_wifi_helper::model::{validate_country, validate_id, validate_passphra
 
 const MAX_BODY: usize = 16 * 1024;
 
+/// `GET /api/network` on Windows: the adapters that are up, `phone_urls` (what to type on a phone or tablet) and `phone_blocked` when it will not get in.
+async fn windows_network(backend: &str, blocked: Option<super::winnet::PhoneBlocked>) -> Response {
+    let read = tokio::task::spawn_blocking(|| {
+        #[cfg(windows)]
+        let (adapters, profiles) = (crate::platform::network::adapters(), crate::platform::network::profiles());
+        #[cfg(not(windows))]
+        let (adapters, profiles) = (Vec::new(), Default::default());
+        let mut v = super::winnet::answer(&adapters, &profiles);
+        v["phone_urls"] = json!(crate::boxinfo::phone_urls());
+        v
+    });
+    match read.await {
+        Ok(mut v) => {
+            v["available"] = json!(true);
+            v["backend"] = json!(backend);
+            v["phone_blocked"] = json!(blocked);
+            no_store(Json(v).into_response())
+        }
+        Err(_) => fail_response(&HelperFail::new("internal", "the network read stopped")),
+    }
+}
+
 /// What one route is.
 #[derive(Clone, Copy)]
 pub struct Spec {
@@ -282,6 +304,10 @@ pub async fn get(State(st): State<AppState>) -> Response {
 pub async fn network(State(st): State<AppState>) -> Response {
     let wifi = st.opts.wifi.clone();
     let reason = |key: &str| no_store(Json(json!({ "available": false, "backend": wifi.backend_name(), "reason": { "key": key, "text": crate::msg::render(key, &[]) } })).into_response());
+    // Windows manages the network itself (the changes are refused), and what it is now can still be read
+    if st.opts.windows && wifi.backend_name() != "sim" {
+        return windows_network(wifi.backend_name(), st.opts.reach.get()).await;
+    }
     if wifi.backend_name() != "sim" {
         if let Some(why) = wifi.unavailable() {
             return reason(why.key());

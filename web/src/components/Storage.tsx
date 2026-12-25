@@ -172,7 +172,7 @@ export function StorageSettings({ status, deepSky }: { status: Status | null; /*
           </div>
         </>
       )}
-      <Field label={tx('storage.or_a_folder_on_this')} hint={tx('storage.folder_the_service_may_write')}>
+      <Field label={tx('storage.or_a_folder_on_this')} hint={tx(onWindows(status) ? 'windows.storage_folder' : 'storage.folder_the_service_may_write')}>
         {(id) => <input id={id} type="text" inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder={own?.path ?? ''} value={folder} onChange={(e) => setFolder(e.target.value)} />}
       </Field>
       <button type="button" className="wide" disabled={!(onWindows(status) ? /^([a-z]:[\\/]|\\\\)/i : /^\//).test(folder.trim()) || busy} onClick={() => run(async () => { await api('PUT', '/storage', { path: folder.trim() }); setFolder(''); await load() })}>{tx('storage.use_this_folder')}</button>

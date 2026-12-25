@@ -111,7 +111,7 @@ export function BoxPage({ c }: { c: Ctx }) {
       <p className="hint-text">{t(offered ? 'settings.box_mode_hint_offered' : 'settings.box_mode_hint')}</p>
 
       <h2 className="subhead">{t('settings.box_reach')}</h2>
-      <Reach addresses={box?.addresses ?? []} boxId={undefined} windows={windows} />
+      <Reach addresses={box?.addresses ?? []} boxId={undefined} windows={windows} blocked={status?.phone_blocked} />
       {box?.hostname !== undefined && box?.hostname !== null && (
         <>
           <Field label={t('settings.box_host')} hint={windows ? undefined : t('settings.box_host_hint', { host: `${hostName || box.hostname}.local` })}>

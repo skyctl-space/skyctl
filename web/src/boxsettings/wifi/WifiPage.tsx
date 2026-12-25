@@ -8,6 +8,7 @@ import { countryOptions } from './countries'
 import { getWifi, oneRowPerNetwork, wifiPost, type FindMe, type ScanNet, type ScanRow, type StartRule, type WifiInfo, type WifiMode, type WifiPlan, type WifiResult } from './api'
 import { rememberWifi } from './section'
 import { NetworkStatus } from './NetworkStatus'
+import { onWindows } from '../../platform'
 
 /** The page's draft: everything the person can change before Apply. A password field is empty until it is typed in (write-only: the box never sends one back). */
 interface Draft {
@@ -167,6 +168,8 @@ export function WifiPage({ c }: { c: Ctx }) {
       <div data-testid="wifi-page" data-state="unavailable">
         <p className="hint-text">{t('wifi.intro')}</p>
         <p className="hint-text gate-why" role="note" data-testid="wifi-unavailable">{t('wifi.not_available_here')}{info.reason ? ` ${tr(info.reason.key, null, info.reason.text)}` : ''}</p>
+        {/* Windows manages the network itself, and what it is now is still worth seeing */}
+        {onWindows(c.status) && <NetworkStatus />}
       </div>
     )
   }

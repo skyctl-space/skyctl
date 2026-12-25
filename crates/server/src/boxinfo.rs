@@ -435,12 +435,17 @@ pub fn lan_host() -> Option<String> {
     lan_ips().first().map(|ip| format!("{ip}:{port}"))
 }
 
+/// The addresses to type on a phone or tablet, on Windows: the same list the setup shows.
+pub fn phone_urls() -> Vec<String> {
+    lan_urls(&lan_ips(), told_port(&ports()))
+}
+
 fn full(st: &AppState, b: &BoxSettings) -> Value {
     let id = st.engine.journal.box_id();
     let host = hostname();
     let ports = ports();
     let addresses: Vec<String> = if st.opts.windows {
-        lan_urls(&lan_ips(), told_port(&ports))
+        phone_urls()
     } else {
         host.iter().flat_map(|h| ports.iter().map(move |p| if *p == 80 { format!("http://{h}.local/") } else { format!("http://{h}.local:{p}/") })).collect()
     };
