@@ -1587,7 +1587,14 @@ pub async fn pairing_create(State(st): State<AppState>, Extension(conn): Extensi
         Err(_) => return deny(StatusCode::TOO_MANY_REQUESTS, "error.access.pairing_too_many", &[]),
     };
     acc.record("security.pairing_made", who.actor().as_ref(), Some(&conn.address), json!({ "pairing": made.id, "label": label, "page_rights": page_rights }));
-    let host = if conn.host.is_empty() { crate::boxinfo::hostname().map_or_else(|| "localhost".to_string(), |h| format!("{h}.local")) } else { conn.host.clone() };
+    let host = if st.opts.windows && (conn.host.is_empty() || crate::boxinfo::is_loopback_host(&conn.host)) {
+        // the Windows app's window is `localhost`, which a phone cannot open, and Windows has no `.local` name to offer
+        crate::boxinfo::lan_host().unwrap_or_else(|| conn.host.clone())
+    } else if conn.host.is_empty() {
+        crate::boxinfo::hostname().map_or_else(|| "localhost".to_string(), |h| format!("{h}.local"))
+    } else {
+        conn.host.clone()
+    };
     let scheme = if conn.secure { "https" } else { "http" };
     let expires = skyctl_access::unix_now() + made.expires_in.as_secs() as i64;
     no_store(Json(json!({ "id": made.id, "code": made.code, "qr_url": format!("{scheme}://{host}/#pair={}.{}", made.id, made.secret), "expires_at": expires, "expires_in": made.expires_in.as_secs(), "role": "device" })).into_response())

@@ -1,3 +1,4 @@
+import { onWindows } from '../platform'
 import { useState } from 'react'
 import { api, Status } from '../api'
 import { profileOf } from '../profile'
@@ -49,7 +50,7 @@ export function SolveOverlay({ status }: { status: Status | null }) {
   const video = status.camera.manual_exposure === false
   const noPicture = status.camera.manual_exposure === true && status.camera.picture_ready === false
   const modeWhy = video ? tx('solveoverlay.video_mode_the_picture_is') : noPicture ? tx('solveoverlay.press_expose_first_there_is') : null
-  const solveWhy = modeWhy ?? (!sv?.ready ? sv?.reason ?? null : null)
+  const solveWhy = modeWhy ?? (!sv?.ready ? (onWindows(status) ? tx('windows.solver') : sv?.reason ?? null) : null)
   const cancel = () => run(async () => { await api('POST', '/solve/cancel') })
   const solveNow = () => run(async () => { setAsk(null); await api('POST', '/solve', { blind }) })
   return (

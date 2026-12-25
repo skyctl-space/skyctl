@@ -8,7 +8,7 @@ import { useSyncExternalStore } from 'react'
  * is; a 403 says what is needed (`api.ts`). Nothing here reads a secret out of the page's address after the pairing page took it.
  */
 export type Role = 'admin' | 'device'
-export interface Hello { box_id: string; name: string; version?: string; auth: 'open' | 'password' }
+export interface Hello { box_id: string; name: string; version?: string; auth: 'open' | 'password'; /** only said on Windows */ platform?: string }
 export interface Me { role: Role; kind: 'session' | 'token' | 'basic' | 'open' | 'local-read'; label: string }
 
 export interface AuthState {

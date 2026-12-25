@@ -71,6 +71,9 @@ pub struct Options {
     pub cooler_history: std::sync::Arc<crate::coolerhistory::CoolerHistory>,
     /// Several boxes seen from one page (`fleet.rs`, ADR 0093): off in production, on with `SKYCTL_FLEET=1`.
     pub fleet: bool,
+    /// The Windows app (ADR 0094): what it does not have is refused at the door (`unsupported.rs`), and its addresses are the network's numbers.
+    /// On by itself on Windows and nowhere else.
+    pub windows: bool,
 }
 
 impl std::fmt::Debug for Options {
@@ -81,7 +84,7 @@ impl std::fmt::Debug for Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Options { ws_ping_interval: WS_PING_INTERVAL, ws_missed_pings: WS_MISSED_PINGS, test_routes: false, sky: Default::default(), skyview_dirs: Vec::new(), colour_dirs: Vec::new(), deep_dirs: Vec::new(), night: Default::default(), downloads: Default::default(), wifi: Default::default(), plans: Default::default(), secure: Default::default(), notify: Default::default(), screens: Default::default(), cooler_history: Default::default(), fleet: false }
+        Options { ws_ping_interval: WS_PING_INTERVAL, ws_missed_pings: WS_MISSED_PINGS, test_routes: false, sky: Default::default(), skyview_dirs: Vec::new(), colour_dirs: Vec::new(), deep_dirs: Vec::new(), night: Default::default(), downloads: Default::default(), wifi: Default::default(), plans: Default::default(), secure: Default::default(), notify: Default::default(), screens: Default::default(), cooler_history: Default::default(), fleet: false, windows: cfg!(windows) }
     }
 }
 
@@ -454,6 +457,8 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         FLEET_ROUTES.iter().fold(app, |a, p| a.route(p, axum::routing::any(test_route_off)))
     };
     app.fallback_service(spa)
+        // innermost: what Windows does not have (ADR 0094), after the caller has been let in
+        .layer(axum::middleware::from_fn_with_state(state.opts.windows, crate::unsupported::layer))
         .layer(axum::middleware::from_fn(no_stale_pages))
         .layer(axum::middleware::from_fn_with_state(crate::idempotency::Store::default(), crate::idempotency::layer))
         // outside the idempotency layer: who is calling is decided before any stored answer can be replayed (ADR 0064, decision 8)

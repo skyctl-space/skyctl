@@ -141,6 +141,7 @@ mod stack_api;
 mod stack_best;
 mod guidecadence;
 mod threadprio;
+mod unsupported;
 mod thumbs;
 mod stackbridge;
 #[cfg(windows)]

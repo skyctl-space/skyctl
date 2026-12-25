@@ -24,6 +24,8 @@ The words used here:
 
 Closing the window does not stop SkyCtl: it stays in the tray near the clock. *Quit SkyCtl* there stops it, and is refused while a recording, a run, a flip or a Go to is going on. *Start with Windows* is off unless you turn it on. Quit SkyCtl before you shut Windows down or restart it.
 
+**A lost password:** open a Command Prompt, run `"%LOCALAPPDATA%\SkyCtl\skyctl-server.exe" --reset-password` and type the code it prints under *Forgot the password?*.
+
 **Where things are:** recordings in the `SkyCtl` folder of your Pictures (choose another in Settings, also if OneDrive backs up your Pictures); settings and logs in `%LOCALAPPDATA%\app.skyctl.desktop` (*Open the logs folder* in the tray menu).
 
 ### Updating
@@ -112,6 +114,8 @@ Gemini devices are offered on every CH340 port, because the adapter does not say
 | Choosing the recording folder or drive | Experimental | Recordings go to `Pictures\SkyCtl` unless you choose another |
 | Ejecting a drive | Experimental | *Eject drive* in Settings > Storage, [below](#ejecting-the-drive). One removable exFAT drive ejected on one PC; the refusals and re-plugging have not been tried |
 | Wi-Fi and hotspot, computer name, clock and time zone | Not supported | Use Windows Settings |
+| Reaching it by a `.local` name | Not supported | Use the address: the first-run setup, *Settings > Box* and the pairing code show the computer's number on the network |
+| Writing recordings directly to the drive | Not supported | |
 | Power off, stopping on a low battery | Not supported | Use Windows' power settings. Do not let the PC sleep while you record |
 | Remote access (Tailscale) and the Secure address | Not supported | |
 | Plate solving | Not supported | |

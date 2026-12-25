@@ -18,6 +18,7 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::net::{Ipv4Addr, ToSocketAddrs};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
@@ -388,14 +389,61 @@ fn refusal_response(r: Refusal) -> Response {
     (StatusCode::from_u16(r.status).unwrap_or(StatusCode::BAD_REQUEST), Json(error_body(&text))).into_response()
 }
 
+// ---------------------------------------------------------------- the addresses on Windows
+
+/// The addresses to offer, the one the computer reaches the network through first: `route`, then Windows' own hotspot address
+/// (192.168.137.1, when it is on) from what the computer's name resolves to; with no route, every private address it resolves to.
+fn order_ips(route: Option<Ipv4Addr>, resolved: &[Ipv4Addr]) -> Vec<Ipv4Addr> {
+    let route = route.filter(|a| !a.is_loopback());
+    let mut out: Vec<Ipv4Addr> = route.into_iter().collect();
+    for a in resolved {
+        let hotspot = a.octets() == [192, 168, 137, 1];
+        if (hotspot || (route.is_none() && a.is_private())) && !out.contains(a) {
+            out.push(*a);
+        }
+    }
+    out
+}
+
+/// This computer's addresses on the local network. For Windows, where a phone cannot be told a `.local` name.
+fn lan_ips() -> Vec<Ipv4Addr> {
+    let resolved: Vec<Ipv4Addr> = hostname()
+        .and_then(|h| (h.as_str(), 0u16).to_socket_addrs().ok())
+        .map(|all| all.filter_map(|a| if let std::net::IpAddr::V4(v4) = a.ip() { Some(v4) } else { None }).collect())
+        .unwrap_or_default();
+    order_ips(crate::sitehandshake::local_ip(), &resolved)
+}
+
+/// The port to tell a person: 8080 when the box answers there (what the Windows guide says), else the first one.
+fn told_port(ports: &[u16]) -> u16 {
+    if ports.contains(&8080) { 8080 } else { ports.first().copied().unwrap_or(8080) }
+}
+
+fn lan_urls(ips: &[Ipv4Addr], port: u16) -> Vec<String> {
+    ips.iter().map(|ip| if port == 80 { format!("http://{ip}/") } else { format!("http://{ip}:{port}/") }).collect()
+}
+
+/// Is a `Host` header this computer talking to itself (the Windows app's own window)?
+pub fn is_loopback_host(host: &str) -> bool {
+    let name = if let Some(v6) = host.strip_prefix('[') { v6.split(']').next().unwrap_or("") } else { host.split(':').next().unwrap_or("") };
+    name.eq_ignore_ascii_case("localhost") || name.parse::<std::net::IpAddr>().is_ok_and(|a| a.is_loopback())
+}
+
+/// The `host:port` a second device can use, when the request came from this computer itself; `None` off the network.
+pub fn lan_host() -> Option<String> {
+    let port = told_port(&ports());
+    lan_ips().first().map(|ip| format!("{ip}:{port}"))
+}
+
 fn full(st: &AppState, b: &BoxSettings) -> Value {
     let id = st.engine.journal.box_id();
     let host = hostname();
     let ports = ports();
-    let addresses: Vec<String> = host
-        .iter()
-        .flat_map(|h| ports.iter().map(move |p| if *p == 80 { format!("http://{h}.local/") } else { format!("http://{h}.local:{p}/") }))
-        .collect();
+    let addresses: Vec<String> = if st.opts.windows {
+        lan_urls(&lan_ips(), told_port(&ports))
+    } else {
+        host.iter().flat_map(|h| ports.iter().map(move |p| if *p == 80 { format!("http://{h}.local/") } else { format!("http://{h}.local:{p}/") })).collect()
+    };
     json!({
         "box_id": id,
         "name": effective_name(b, id),
@@ -422,6 +470,10 @@ pub async fn hello(State(st): State<AppState>) -> Response {
         "auth": st.access.auth_word(),
         "ports": ports(),
     });
+    // the sign-in sheet has no status to read, and its words about a lost password differ on Windows
+    if st.opts.windows {
+        body["platform"] = json!("windows");
+    }
     // only with the fleet on (ADR 0093): another box's page tells "switched off" from "the key is gone" by it
     if st.access.fleet() {
         body["fleet"] = json!(true);
@@ -474,6 +526,32 @@ pub async fn sim_box_setup(State(st): State<AppState>, Json(b): Json<Value>) -> 
     }
     forget(file);
     Json(full(&st, &s)).into_response()
+}
+
+#[cfg(test)]
+mod windows_address_tests {
+    use super::*;
+
+    #[test]
+    fn the_route_comes_first_and_only_the_hotspot_is_added() {
+        let ip = |s: &str| s.parse::<Ipv4Addr>().unwrap();
+        let all = [ip("172.28.0.1"), ip("192.168.137.1"), ip("192.168.1.20")];
+        assert_eq!(order_ips(Some(ip("192.168.1.20")), &all), vec![ip("192.168.1.20"), ip("192.168.137.1")]);
+        assert_eq!(order_ips(None, &all), all.to_vec(), "no route: whatever it has");
+        assert_eq!(order_ips(Some(ip("127.0.0.1")), &[ip("127.0.0.1")]), Vec::<Ipv4Addr>::new());
+        assert_eq!(lan_urls(&[ip("192.168.1.20")], told_port(&[80, 8080])), vec!["http://192.168.1.20:8080/"]);
+        assert_eq!(lan_urls(&[ip("192.168.1.20")], told_port(&[80])), vec!["http://192.168.1.20/"]);
+    }
+
+    #[test]
+    fn the_app_window_is_this_computer_itself() {
+        for yes in ["localhost:8080", "127.0.0.1", "[::1]:8080"] {
+            assert!(is_loopback_host(yes), "{yes}");
+        }
+        for no in ["192.168.1.20:8080", "scope.local", "[fe80::1]"] {
+            assert!(!is_loopback_host(no), "{no}");
+        }
+    }
 }
 
 #[cfg(test)]
