@@ -20,6 +20,9 @@ impl Mounted {
     pub(super) fn can_set_site_time(&self) -> bool { self.h.as_ref().is_some_and(|m| m.can_set_site_time()) }
     pub(super) fn native_park(&self) -> Option<skyctl_core::NativePark> { self.h.as_ref().and_then(|m| m.native_park()) }
     pub(super) fn guide_sky_signs(&self) -> Option<(f64, f64)> { self.h.as_ref().and_then(|m| m.guide_sky_signs()) }
+    pub(super) fn guide_refused(&self) -> bool { self.h.as_ref().is_some_and(|m| m.guide_refused()) }
+    pub(super) fn tracking_rate_on_hand_control(&self) -> bool { self.h.as_ref().is_some_and(|m| m.tracking_rate_on_hand_control()) }
+    pub(super) fn site_time_locked(&self) -> bool { self.h.as_ref().is_some_and(|m| m.site_time_locked()) }
     pub(super) fn dec_guide_follows_pier(&self) -> bool { self.h.as_ref().is_some_and(|m| m.dec_guide_follows_pier()) }
     pub(super) fn position_starts_at_power_on(&self) -> bool { self.h.as_ref().is_some_and(|m| m.position_starts_at_power_on()) }
     /// What the mount says it is doing now (`None`: no mount).
@@ -92,4 +95,6 @@ impl MountReader<'_> {
     pub(super) fn can_search_home(&self) -> bool { self.m.can_search_home() }
     pub(super) fn can_sync(&self) -> bool { self.m.can_sync() }
     pub(super) fn can_set_site_time(&self) -> bool { self.m.can_set_site_time() }
+    pub(super) fn guide_refused(&self) -> bool { self.m.guide_refused() }
+    pub(super) fn tracking_rate_on_hand_control(&self) -> bool { self.m.tracking_rate_on_hand_control() }
 }

@@ -198,6 +198,12 @@ pub struct MountStatus {
     pub can_sync: bool,
     /// The driver can be sent the Pi's site and time (`POST /api/mount/sync-site-time`), whether or not it can report its own (`site_time`).
     pub can_set_site_time: bool,
+    /// The mount's motors take no timed guide pulse: calibration and guiding are refused (Celestron).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub no_guide_pulses: bool,
+    /// The tracking rate is chosen on the mount's hand control (a Celestron in alt-az).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub rate_on_hand_control: bool,
     /// When the Pi last gave the mount its site and time on this connection (Unix seconds): the automatic send, the button, a Go to, a Sync or
     /// a flip. `None` before the first. For a mount that cannot report its own (`site_time` null), the only sign that it has them.
     pub site_time_sent_unix: Option<i64>,

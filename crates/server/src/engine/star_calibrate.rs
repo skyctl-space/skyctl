@@ -78,6 +78,7 @@ impl Engine {
         self.require_not_parked()?;
         if !self.mnt.mount.connected() { return Err(crate::msg::keyed("error.no_mount_connected", &[])); }
         self.require_no_field_rotation()?;
+        self.require_guide_pulses()?;
         if !self.mnt.tracking { return Err(crate::msg::keyed("error.enable_the_mount_s_sky_tracking", &[])); }
         if !matches!(self.guide.state, GuideState::Off) { return Err(crate::msg::keyed("error.already_calibrating_guiding", &[])); }
         // the steps are sized from the scale of the guide camera's picture: it needs its guide optics

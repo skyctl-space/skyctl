@@ -651,3 +651,28 @@ For a ZWO AM3 or AM5 set up in alt-az mode (the Celestron rows are in their own 
 - [ ] **A restart after the meridian**: the calibration comes back as it was, not turned over.
 - [ ] **The pad and the Go to** still go where they did.
 
+## Celestron mounts through the hand control (2026-12-24; a fake hand control only)
+
+For a volunteer with a NexStar 6SE (and, for the last row, a Sky-Watcher EQ6); no developer knowledge needed.
+
+**What to have.** The 6SE with its hand control; a computer running SkyCtl (Windows for this tester); **a cable**: look at the bottom of the hand control. A small USB socket (mini-USB) means NexStar+: one mini-USB to USB cable. No USB socket: Celestron's RS-232 PC cable and a USB-serial adapter. Do not use the mount's AUX port. A full-aperture **solar filter** on the front of the tube, with the finder removed or covered, for anything with the Sun. **Never point at the Sun without it.**
+
+**Rules for every step.** Keep a hand near the mount's power switch. If the mount moves when you did not ask it to, or keeps moving after STOP, **switch it off** and write down what happened. After each step save the mount log (Settings > Help and records, or `http://<computer>:8080/api/debug/mount`) and note the time.
+
+The small program in `tools/celestron-probe` answers the main question (C3) before SkyCtl is installed; run it first if you can. **Already read on a 6SE (2026-12-24, nothing moved):** the NexStar+ USB cable works on Windows, hand control 5.36, motor firmware 5.20, the mount says model 11, aligned and alt-az. **Still to do with the probe: its movement test (type MOVE when asked)**; only its result says whether the motors run guide pulses.
+
+- [ ] **C1 Connect without aligning**: switch on, skip the alignment on the hand control, connect. The app names the model and the hand control's version, nothing moves, no position is shown and *Go to* is refused with *align the mount on its hand control first*. On Windows: does the cable show as a COM port, or does Windows say the driver does not support the chip?
+- [ ] **C2 Align on the hand control** (two stars at night, or Solar System Align on the Sun with the filter on). The *Alt-az* chip shows and the app's position matches the hand control's.
+- [ ] **C3 Guide pulses** (only after the probe's movement test said the pulses move the mount; daytime with the filter on, or a distant target): without anything set, *Calibrate* is greyed with its reason. Start SkyCtl with `SKYCTL_CELESTRON_GUIDE=1` and *Calibrate*: does the picture move on each axis, and does each move end by itself? **This is the main answer of this test.**
+- [ ] **C4 The pad** at each speed, then STOP: it moves the right way, stops, and **keeps tracking afterwards** (the picture does not drift away). Note which way each arrow moves the picture.
+- [ ] **C5 Time and place**: before aligning, *Send site and time to the mount*, then read them on the hand control: same place, time, zone and summer time. After aligning, the same button is refused and the hand control's values are unchanged.
+- [ ] **C6 The rate**: choose Solar on the hand control; the app's rate buttons are greyed with *Choose the rate on the hand control*. Does the Sun stay put?
+- [ ] **C7 Go to** a planet or the Moon (night) and the Sun (filter on, day): it lands near; a target near the Sun is refused; STOP during a Go to stops it, and tracking is on afterwards.
+- [ ] **C8 Guide for 30 minutes across the meridian** (the target highest in the south), if C3 worked: a jump or a stall around the highest point? The error graph and how long it took to settle.
+- [ ] **C9 Unplug the USB cable** for 10 s and plug it back in: the app finds the mount again and still shows the position (aligned).
+- [ ] **C10 Switch the mount off and on** (alignment lost) and connect: Go to is refused with *align on the hand control first*.
+
+The EQ6 is covered by the `skywatcher` driver (an EQDIR or USB cable into the mount's own port, not through the SynScan hand control) and is checked the same way as in its own rows.
+
+- [ ] **An equatorial Celestron** (AVX, CGEM, CGX; nobody has one yet): tracking on and off, the rate buttons, the pad, a Go to, calibration and guiding, and a meridian flip, each supervised.
+

@@ -15,6 +15,7 @@ const cameraMaker = (driver: string): string => {
 const mountMaker = (driver: string): string => {
   switch (driver) {
     case 'zwo': return 'ZWO'
+    case 'celestron': return 'Celestron'
     case 'skywatcher': return 'Sky-Watcher'
     case 'onstep': return 'OnStep'
     case 'ioptron': return 'iOptron'

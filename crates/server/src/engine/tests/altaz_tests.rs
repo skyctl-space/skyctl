@@ -110,3 +110,23 @@ async fn near_the_zenith_an_altaz_mount_is_not_calibrated() {
     assert!(e.contains("zenith"), "{e}");
     let _ = std::fs::remove_dir_all(d);
 }
+
+/// A mount like a Celestron in alt-az: tracking and the pad only, the rate on its hand control.
+#[tokio::test]
+async fn a_mount_without_guide_pulses_is_for_tracking_only() {
+    let _turn = crate::engine::real_time_turn().await;
+    let d = dir("trackingonly");
+    let sky = alt_az_sky();
+    skyctl_mount::simulator::set_sim_tracking_only(&sky);
+    let (h, _jh) = start(&d, sky);
+    set_up(&h, false).await;
+    until(&h, 15.0, "said in the status", |s| s.mount.as_ref().is_some_and(|m| m.no_guide_pulses && m.rate_on_hand_control)).await;
+    let e = h.call(Command::Calibrate).await.expect_err("no calibration");
+    assert!(e.contains("guide pulses"), "{e}");
+    let e = h.call(Command::MountTracking { enabled: None, rate: Some(TrackingRate::Lunar) }).await.expect_err("the rate is not set from here");
+    assert!(e.contains("hand control"), "{e}");
+    // tracking itself still switches off and on
+    h.call(Command::MountTracking { enabled: Some(false), rate: None }).await.unwrap();
+    h.call(Command::MountTracking { enabled: Some(true), rate: Some(TrackingRate::Solar) }).await.unwrap();
+    let _ = std::fs::remove_dir_all(d);
+}

@@ -560,6 +560,7 @@ impl Engine {
             Command::MountTracking { enabled: None, rate } => {
                 // only the rate: a mount that is not tracking stays that way
                 let Some(want) = rate else { return Err(crate::msg::keyed("error.say_whether_tracking_is_on_or", &[])) };
+                if self.mnt.mount.tracking_rate_on_hand_control() { return Err(crate::msg::keyed("error.mount.rate_on_hand_control", &[])); }
                 let was_on = self.mnt.tracking;
                 let mut m = self.mnt.mount.port().ok_or("no mount connected")?;
                 m.set_tracking_rate(want).map_err(s)?;

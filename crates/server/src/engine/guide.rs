@@ -761,6 +761,7 @@ impl Engine {
         if !self.mnt.tracking {
             return Err(crate::msg::keyed("error.enable_the_mount_s_sky_tracking", &[]));
         }
+        self.require_guide_pulses()?;
         if need_cal && self.guide.calibration.is_none() {
             return Err(crate::msg::keyed("error.calibrate_first", &[]));
         }

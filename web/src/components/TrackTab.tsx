@@ -87,10 +87,11 @@ export function TrackTab({ status, anchorPick, setAnchorPick, toCamera }: { stat
   const calibrated = !!g?.calibration
   const guiding = g?.state === 'guiding'
   const calibrating = g?.state === 'calibrating'
-  const ready = !!t && !t.lost && calibrated && mountTracking && g?.state === 'off'
+  const noPulses = !!status?.mount?.no_guide_pulses
+  const ready = !!t && !t.lost && calibrated && mountTracking && g?.state === 'off' && !noPulses
   // a failed calibration stays visible where it happened, says what to do, and offers the retry
   const calFailed = isCalibrationFailure(status.error) && g?.state === 'off'
-  const calWhy = guiding ? tx('tracktab.recalibrate_is_off_while_guiding') : calibrating ? null : !mountTracking ? tx('tracktab.calibrate_is_off_until_the') : null
+  const calWhy = noPulses ? tx('tracktab.why_no_guide_pulses') : guiding ? tx('tracktab.recalibrate_is_off_while_guiding') : calibrating ? null : !mountTracking ? tx('tracktab.calibrate_is_off_until_the') : null
 
   const radiusSummary = radius ? tx('tracktab.radius_px', { radius }) : status.optics.expected_radius_px ? tx('tracktab.expected_radius_px_px_from', { expected_radius_px: status.optics.expected_radius_px.toFixed(0) }) : tx('tracktab.automatic')
   const mountWord = mountTracking ? tx('tracktab.state_on') : tx('tracktab.state_off')
@@ -198,7 +199,7 @@ export function TrackTab({ status, anchorPick, setAnchorPick, toCamera }: { stat
             action={calibrating ? (
               <button type="button" className="small danger" onClick={() => run(() => api('POST', '/guiding/stop'))}>{tx('tracktab.stop_calibration')}</button>
             ) : (
-              <button type="button" className={`small ${(!calibrated || calFailed) && mountTracking ? 'primary' : calibrated ? 'quiet' : ''}`} disabled={g?.state !== 'off' || !mountTracking} aria-describedby={calWhy ? 'why-cal' : undefined} onClick={() => run(() => api('POST', '/guiding/calibrate'))}>
+              <button type="button" className={`small ${(!calibrated || calFailed) && mountTracking ? 'primary' : calibrated ? 'quiet' : ''}`} disabled={g?.state !== 'off' || !mountTracking || noPulses} aria-describedby={calWhy ? 'why-cal' : undefined} onClick={() => run(() => api('POST', '/guiding/calibrate'))}>
                 {calFailed ? tx('tracktab.retry') : calibrated ? tx('tracktab.recalibrate') : tx('tracktab.calibrate')}
               </button>
             )}
