@@ -84,7 +84,7 @@ fn why(code: c_int) -> &'static str {
         1 => "invalid index",
         2 => "invalid id",
         3 => "invalid value",
-        4 if cfg!(windows) => "the rotator could not be opened (is it plugged in, and is another program using it?)",
+        4 if cfg!(windows) => "the rotator could not be opened or was unplugged (is it plugged in, and is another program using it?)",
         4 => "the rotator could not be opened or was unplugged (is the udev rule installed, and is it plugged in?)",
         5 => "the rotator is moving",
         6 => "the rotator is in an error state",
@@ -631,7 +631,7 @@ mod tests {
         assert!(matches!(open_rotator(s.clone(), "9"), Err(Error::NotFound(_))));
         assert!(matches!(open_rotator(s.clone(), "x"), Err(Error::NotFound(_))));
         let e = open_rotator(s, "0").err().unwrap().to_string();
-        assert!(e.contains("udev rule") && e.contains("code 4"), "{e}");
+        assert!(e.contains(if cfg!(windows) { "plugged in" } else { "udev rule" }) && e.contains("code 4"), "{e}");
     }
 
     #[test]
