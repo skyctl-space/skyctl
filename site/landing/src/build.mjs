@@ -83,7 +83,7 @@ const DOC_LABEL = {
   'guide/install': 'Installation guide', 'guide/getting-started': 'Getting started', 'guide/linux-computer': 'A Linux computer', 'guide/screen': 'The screen', 'guide/walkthrough': 'Guided walkthrough',
   'guide/camera': 'Camera tab', 'guide/aim': 'Aim tab', 'guide/plate-solving': 'Plate solving', 'guide/track': 'Track tab', 'guide/record': 'Record tab', 'guide/more': 'More tab', 'guide/settings': 'Settings',
   'guide/phone-setup': 'Phone setup', 'guide/remote-access': 'Remote access', 'guide/first-run': 'First-run setup', 'guide/hotspot': 'Field networking', 'guide/pi-setup': 'Setting up the Pi', 'guide/stacking': 'Stacking', 'guide/profiles': 'Profiles', 'guide/recording-modes': 'After each burst',
-  'guide/updating': 'Updating', 'guide/troubleshooting': 'Troubleshooting', 'guide/sending-diagnostics': 'Sending diagnostics', 'reference/agents': 'Agents', 'reference/hardware': 'Hardware', 'reference/capture-formats': 'Capture formats',
+  'guide/updating': 'Updating', 'guide/windows': 'Windows', 'guide/troubleshooting': 'Troubleshooting', 'guide/sending-diagnostics': 'Sending diagnostics', 'reference/agents': 'Agents', 'reference/hardware': 'Hardware', 'reference/capture-formats': 'Capture formats',
   'reference/file-formats': 'File formats', 'reference/device-images': 'Device images', 'reference/tracking-and-guiding': 'Tracking and guiding', 'reference/eclipse-accuracy': 'Eclipse accuracy', 'reference/api': 'HTTP API',
   'reference/debugging': 'Debugging and logs', 'project/architecture': 'Architecture', 'project/development': 'Development guide', 'project/zwo-ble-protocol': 'The Bluetooth protocol', 'project/translating': 'Translating',
   'project/ui-guidelines': 'Interface guidelines', 'project/apt-repository': 'The apt repository', 'project/roadmap': 'Roadmap',
@@ -126,7 +126,7 @@ function footer() {
 <div class="fine">
 <p>SkyCtl is MIT licensed (<a class="lk" href="${REPO}/blob/main/docs/adr/0086-the-whole-project-is-mit.md">the decision</a>, <a class="lk" href="${REPO}/blob/main/LICENSE">the licence</a>). The camera libraries and the sky data that come with it keep their own licences: see the <a class="lk" href="${REPO}/blob/main/NOTICE.md">notices</a>.</p>
 <p>Some features have so far run only on the simulators that come with SkyCtl; <a class="lk" href="${MANUAL}project/hardware-checklist/">the manual’s checklist</a> says what has been tried on real equipment.</p>
-<p>It ships with camera libraries from ZWO, Player One, ToupTek (libtoupcam, © ToupTek) and QHY (libqhyccd, © QHYCCD), and builds on ideas and code from Vidoxide. The notices have the details. Product names belong to their makers, who do not endorse SkyCtl. The fonts on this site are used under the <a class="lk" href="/fonts/OFL.txt">SIL Open Font Licence</a>.</p>
+<p>It ships with camera libraries from ZWO, Player One, ToupTek (libtoupcam, © ToupTek), QHY (libqhyccd, © QHYCCD) and SVBONY, and builds on ideas and code from Vidoxide. The notices have the details. Product names belong to their makers, who do not endorse SkyCtl. The fonts on this site are used under the <a class="lk" href="/fonts/OFL.txt">SIL Open Font Licence</a>.</p>
 <p>The app speaks English, Spanish and French. The Spanish and French are machine translations, and <a class="lk" href="${REPO}/issues">corrections are welcome</a>. This site and the manual are in English.</p></div>
 </div></footer>`;
 }
@@ -286,7 +286,7 @@ pages.push({ path: '/', file: 'index.html', cur: '', title: 'SkyCtl: the Sun and
 ${sec('why', 'Why it is different', `<p>Deep-sky suites guide on stars, and at noon there are none. Planetary capture programs want a laptop at the telescope. Phone-controlled boxes are closed and tied to one maker’s cameras. SkyCtl guides on the Sun, the Moon or the planet itself, runs on a computer you already own with cameras from four makers, and every part of it can be read and scripted.</p>${diffs}<div class="actions" style="margin-top:36px"><a class="btn" href="/features/#apart">All the features</a><a class="ghost" href="/tinkerers/">For tinkerers</a></div>`)}
 ${sec('made', 'How it is made', `<p>SkyCtl is inspired by the tools that came before it, and aims at one thing: software that just works.</p>${points([
     ['Open source, with a permissive licence.', 'MIT: read it, change it, share it. The camera libraries and the sky data that come with it keep their own licences.'],
-    ['Linux native.', 'It runs on a Raspberry Pi or an x86-64 Linux computer. The screen is a web page, so there is no app to install.'],
+    ['Linux native.', 'It runs on a Raspberry Pi or an x86-64 Linux computer. The screen is a web page, so a phone needs no app. There is also an experimental Windows app, never tried with a device.'],
     ['Written with agentic AI, supervised by people.', 'Expert software engineers and amateur astrophotographers direct the work, review it and test it under the sky. We say so openly.'],
     ['An architecture built for change.', 'One engine owns the hardware and every part talks to it the same way, so a new feature is a matter of months, where such software used to take years.'],
     ['Collaborative, and not for profit.', 'It is a shared project that does not aim at profit. Reports from your own equipment are the most useful thing you can give it.'],
@@ -498,6 +498,7 @@ pages.push({ path: '/install/', file: 'install/index.html', cur: 'install', titl
 <p class="more">Want the long version with the drive, the field hotspot and troubleshooting? <a class="lk" href="${MANUAL}guide/install/">The installation guide</a> has it, and <a class="lk" href="${MANUAL}guide/getting-started/">Getting started</a> walks through a first session. Coming from a version before 0.25? <a class="lk" href="/404.html">Read the move notes</a>.</p></div></section>
 <section class="sec band" id="try"><div class="w read"><h2>Try it without hardware</h2><p>An installed SkyCtl always lists a simulated camera and a simulated mount, so you can learn the screen indoors. To run it from the source on any computer:</p>
 ${cmd(`git clone ${REPO} && cd skyctl\ncd web && npm install && npm run build && cd ..\ncargo run --release -p skyctl-server        # http://localhost:8080`)}</div></section>
+<section class="sec" id="windows"><div class="w read"><h2>Windows (experimental)</h2><p>There is a Windows app for Windows 10 or 11, 64-bit. <strong>No camera, mount or other device has been tried with it on Windows</strong>, and there is no promise that it does what the Linux version does, or that it is tested. Do not rely on it for an event you cannot repeat.</p><p style="margin-top:14px">The installer, from version 0.34.0, is in the files of the <a class="lk" href="${REPO}/releases">releases page</a>. It is not signed, so Windows warns about an unknown publisher.</p><p class="more"><a class="lk" href="${MANUAL}guide/windows/">How to install it, and what is and is not supported</a></p></div></section>
 <section class="sec" id="report"><div class="w read"><h2>Something not working?</h2><p>Run ${ic('skyctl-diag')} on the computer. It gathers what we need into one file and tells you what is in it. Then <a class="lk" href="${REPO}/issues/new">tell us on GitHub</a>.</p></div></section>` });
 
 /* WHAT YOU NEED (hardware): kinds of gear, never models. The manual holds the list. */
@@ -506,9 +507,9 @@ pages.push({ path: '/hardware/', file: 'hardware/index.html', cur: 'hardware', t
   desc: 'A small computer, an astronomy camera, a motorised mount and your phone. The kinds of gear SkyCtl works with, and where to find the full list.',
   body: `<section class="sec"><div class="w"><h1>What you need</h1><p class="lead" style="margin-top:20px">A small computer, a camera, a mount and the phone in your pocket. If you already image with a telescope, you probably own most of it.</p>
 <ul class="gear">
-${gear(gearArt.computer, 'A small computer', 'A Raspberry Pi, or a mini PC or old laptop running Linux. It stays at the telescope.')}
-${gear(gearArt.camera, 'An astronomy camera', 'ZWO, Player One, ToupTek and QHY. We integrate each maker’s latest SDK.')}
-${gear(gearArt.mount, 'A motorised mount', 'ZWO, iOptron and Sky-Watcher mounts, and OnStep controllers. No mount? You can still record.')}
+${gear(gearArt.computer, 'A small computer', 'A Raspberry Pi, or a mini PC or old laptop running Linux. It stays at the telescope. Windows is experimental.')}
+${gear(gearArt.camera, 'An astronomy camera', 'ZWO, Player One, ToupTek and QHY. SVBONY is experimental.')}
+${gear(gearArt.mount, 'A motorised mount', 'ZWO, iOptron and Sky-Watcher mounts, and OnStep controllers. Celestron is experimental: Go to and tracking, no guiding. No mount? You can still record.')}
 ${gear(gearArt.drive, 'A drive', 'A USB stick or SSD for the recordings.')}
 ${gear(gearArt.extras, 'Extras, if you have them', 'Electronic focusers, filter wheels, a rotator and a flat cover are optional.')}
 ${gear(gearArt.phone, 'Your phone', 'Or a tablet or laptop. Anything with a browser.')}

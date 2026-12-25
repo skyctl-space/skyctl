@@ -1,5 +1,7 @@
 # Deep sky: Targets, Frame, Night and the Monitor
 
+*Not in the experimental Windows app: its sky data is not in the Windows installer ([what is supported](windows.md#features)).*
+
 **Read this first.** The deep-sky screen is **off unless the box is started with `SKYCTL_DEEPSKY=1`**; without it you see the solar and planetary screen described in the rest of this guide. Everything below is **tested on the simulators only**: no part of it has run on a real deep-sky night yet. The sky map is the same one the [Sky sheet](sky.md) opens on the solar screen.
 
 The deep-sky screen has workspaces: **Targets**, **Frame**, **Night**, **Monitor**, **Review**, **Equipment** and **Logs**. The first three are planning: *what can I shoot tonight*, *how does my camera sit on it*, *what will the box do, in what order*. They are on a tablet or a computer; a phone shows status only.

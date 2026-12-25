@@ -1,5 +1,7 @@
 # Settings
 
+*In the experimental Windows app some of this is not supported (Wi-Fi, computer name, clock and time zone, power, remote access): see [what is supported](windows.md#features).*
+
 The **gear** at the top right of every screen opens Settings: the things that belong to the box (the computer and what it is attached to) rather than to one imaging session. The things you set for a session (optical setup, stacking, plate solving, eclipse, sequences) stay in the [More tab](more.md).
 
 - On a **phone** Settings is a full-screen sheet in two levels: the list of sections first, then one section's page with a back arrow at the top left. The **X** closes it from anywhere.

@@ -1,6 +1,6 @@
 # SkyCtl on Windows (experimental)
 
-SkyCtl is made and tested on Linux (a Raspberry Pi and x86-64 computers). There is also an **experimental Windows app** for Windows 10 or 11, 64-bit. **No camera, mount or other device has ever been tried with it on Windows.** Do not rely on it for an event you cannot repeat. Installing it is described in the README that comes with the download (`SkyCtl-Windows-README.txt`).
+SkyCtl is made and tested on Linux (a Raspberry Pi and x86-64 computers). There is also an **experimental Windows app** for Windows 10 or 11, 64-bit. **No camera, mount or other device has ever been tried with it on Windows.** Do not rely on it for an event you cannot repeat. [How to install it](#install-it) is below.
 
 ## What to expect
 
@@ -12,6 +12,24 @@ The words used here:
 - **Works:** checked on the Windows build machine. That is never a check with a real device.
 - **Experimental:** built and included, never tried on Windows with real equipment.
 - **Not supported:** not there.
+
+## Install it
+
+1. **Download** `SkyCtl-Windows-experimental_<version>_x64-setup.exe` from the [releases page](https://github.com/skyctl-space/skyctl/releases) (version 0.34.0 or newer), with `SkyCtl-Windows-README.txt` beside it. The Windows files are added after a release is published, once the Windows build has passed its check: if they are not there yet, look again later.
+2. **Unknown publisher.** The installer is not code signed, so Windows warns you. The browser may ask you to *Keep* the file. SmartScreen shows *Windows protected your PC*: choose *More info*, then *Run anyway*. If Windows 11's *Smart App Control* blocks it there is no *Run anyway*: an unsigned program only runs with Smart App Control off, which is your decision, and Windows may not let you turn it on again without a reset.
+3. **Run it.** It installs for your user only, with no administrator password. If WebView2 is missing, the installer downloads it (needs internet).
+4. **Drivers and runtimes.** Install the maker's Windows camera driver before you plug the camera in ([below](#what-you-install-yourself)). The installer offers Microsoft's download if a [runtime](#the-microsoft-runtimes) is missing; only some devices need one.
+5. **Start SkyCtl.** Its window shows the same page as on Linux. When Windows Firewall asks about `skyctl-server`, allow it on **private** networks if a phone or tablet should reach it, at `http://<the computer's address>:8080`.
+
+Closing the window does not stop SkyCtl: it stays in the tray near the clock. *Quit SkyCtl* there stops it, and is refused while a recording, a run, a flip or a Go to is going on. *Start with Windows* is off unless you turn it on. Quit SkyCtl before you shut Windows down or restart it.
+
+**Where things are:** recordings in the `SkyCtl` folder of your Pictures (choose another in Settings, also if OneDrive backs up your Pictures); settings and logs in `%LOCALAPPDATA%\app.skyctl.desktop` (*Open the logs folder* in the tray menu).
+
+### Updating
+
+If the build was made with the project's update key, the tray menu has *Check for updates*. SkyCtl also looks once a day, and installs only when you say yes and nothing is running (no recording, run, flip, tracking or guiding). An update from one version to the next has not been tried. With no such menu item, quit SkyCtl, download the new installer and run it.
+
+To remove it: quit SkyCtl, then *Windows Settings > Apps*. Settings and recordings stay.
 
 ## What you install yourself
 

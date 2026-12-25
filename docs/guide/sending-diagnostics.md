@@ -1,5 +1,7 @@
 # Sending us what we need when something does not work
 
+*This page is for Linux. The experimental Windows app has no diagnostics file: see [Telling us what happened](windows.md#telling-us-what-happened).*
+
 A camera that is not found, a mount that is not listed, an app that crashes: we cannot see your computer, so the app makes **one file** with everything we need and you email it to us. It takes about two minutes, changes nothing on your computer, and removes your site coordinates, passwords, Bluetooth tokens and serial numbers before it writes anything, and also the numbers that would give your place away: the Sun's and the mount's altitude, azimuth and hour angle, and the minutes to the meridian.
 
 The version must be 0.20.0 or newer (the corner of the status bar shows it); on an older one, update first ([Updating](updating.md)).

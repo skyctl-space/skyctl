@@ -2,6 +2,8 @@
 
 The status bar at the bottom of the screen shows the last problem (tap it to read all of it, *Dismiss* removes it). Find it below.
 
+The fixes below are for Linux (a Pi or a computer). For the experimental Windows app, start with [On Windows](#on-windows).
+
 ## Camera
 
 ### The camera is not found
@@ -17,6 +19,10 @@ The status bar at the bottom of the screen shows the last problem (tap it to rea
 - The simulated camera is always there. If only that appears, the real camera is not visible to the computer (`lsusb` shows whether it is; in a virtual machine the USB device must be passed through).
 - A serial device (a mount's adapter, the Gemini focuser) that appears in `lsusb` but not in `/dev/ttyUSB*` on a desktop Linux: `brltty` may be claiming it (`sudo apt remove brltty`). See [A Linux computer](linux-computer.md#things-that-commonly-go-wrong-on-a-desktop-linux).
 
+### An SVBONY camera is not listed
+
+SVBONY support is experimental: it has never run on a real camera. It covers the SV305 and later, not the SV105 or SV205 webcams. On Linux the library comes in `skyctl-driver-svbony`; check that the package is installed, then run `skyctl-server --diag-cameras` with the app stopped and send us the output.
+
 ### The frame rate is low
 
 A USB 3 camera on a USB 2 port or cable runs at a fraction of its speed (about 9 to 17 fps instead of 50 or more). Use a blue (USB 3) port and a USB 3 cable. Put the USB stick on a different blue port than the camera so they do not share a controller.
@@ -30,6 +36,10 @@ Close the ZWO phone app first (the mount accepts only one connection), press the
 ### The mount is not found or does not answer (USB)
 
 Press **Find my mount** on the Aim tab: it asks every serial port which mount answers. If none does, switch the mount on, check the cable (an iOptron mount needs its USB-to-serial adapter plugged into the mount's own port) and choose the driver by hand. The iOptron HAE69C answers some commands (tracking, stop) only after 300 to 600 ms; SkyCtl waits up to 2 seconds for each reply. `GET /api/debug/mount` lists every command and reply.
+
+### A Celestron mount: Go to is refused, or there is no guiding
+
+Celestron support is experimental and has never moved a real mount. Connect to the **hand control**, not the mount's AUX port, and close other telescope programs. Go to and Sync are refused until the mount is **aligned on the hand control**. Calibrate and guiding are greyed on purpose: there is no guiding ([Hardware](../reference/hardware.md#celestron-mounts)).
 
 ### The mount's clock or place differs
 
@@ -163,3 +173,15 @@ Pulling the USB drive during a recording stops the recording cleanly and keeps w
 - **"is mounted read-only: the filesystem has errors"**: the kernel found errors in the drive's filesystem, which is what a pulled drive comes back as. Nothing can be recorded to it until it is checked: unmount it and run `sudo fsck.vfat -a /dev/sdX1` on the Pi (the message gives the device), then plug it in again.
 
 Use **Eject drive** (Settings > Storage) to avoid all of this.
+
+## On Windows
+
+The Windows app is experimental and no device has been tried with it on Windows: [what is supported](windows.md).
+
+- **Windows warns about an unknown publisher:** the installer is not signed ([Install it](windows.md#install-it)).
+- **A camera is not listed:** install the maker's Windows camera driver from the maker's website, then plug the camera in again.
+- **A ZWO filter wheel or rotator, or an SVBONY camera, is not listed** and the status bar says a library would not load: install the [Microsoft runtime](windows.md#the-microsoft-runtimes) it names, then quit and start SkyCtl again.
+- **A mount or serial accessory is not found:** check that Windows shows a `COM` port for it (Device Manager; the cable may need its maker's driver) and that no other program holds the port. Bluetooth mounts are not supported.
+- **A phone cannot open the page:** allow `skyctl-server` on private networks in Windows Firewall, and use `http://<the computer's address>:8080`. A second device has not been tried.
+- **SkyCtl is still running after closing the window:** that is meant. Quit it from the tray icon.
+- **Reporting it:** there is no diagnostics file on Windows. Attach `server.log` from `%LOCALAPPDATA%\app.skyctl.desktop` to an issue ([what to say](windows.md#telling-us-what-happened)).
