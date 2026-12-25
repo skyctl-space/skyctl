@@ -19295,6 +19295,158 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/sky/colour": {
+      "delete": {
+        "description": "409 while recording or downloading, 501 on Linux. Answers the state.",
+        "operationId": "delete_api_sky_colour",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Removes the downloaded colour sky picture (Windows).",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      },
+      "get": {
+        "description": "`{available}` is false on Linux (the package `skyctl-sky-colour` holds the picture). On Windows also `installed` (version or null), `latest` (the version this app names is installed), `version`, `total_bytes`, `done_bytes`, `phase` (`idle`, `downloading`, `unpacking`), `paused` (a recording runs) and `error` `{key, params, text}` or null.",
+        "operationId": "get_api_sky_colour",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "The download of the colour sky picture on Windows.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/sky/colour/cancel": {
+      "post": {
+        "description": "Nothing partial is kept. Answers the state.",
+        "operationId": "post_api_sky_colour_cancel",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Cancels the download of the colour sky picture.",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/sky/colour/download": {
+      "post": {
+        "description": "From this project's GitHub release, checked against a pinned size and sha256, unpacked into the state folder. 409 while recording, 501 on Linux. Answers the state; progress is read with `GET /api/sky/colour`.",
+        "operationId": "post_api_sky_colour_download",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Downloads the colour sky picture (Windows).",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
     "/api/sky/framing": {
       "get": {
         "description": "Query: `id` (`dso:`, `star:` or `user:`; a planet has no fixed position, give coordinates) OR `ra_hours` and `dec_deg` (J2000) with optional `major_arcmin`, `minor_arcmin` and `pa_deg` (the object's long axis, position angle from north through east); optional `angle` (-360 to 360: the position angle of the picture's top edge; default the setup's) and `parity` (`normal` or `mirrored`, default `normal`). `{object {ra_hours, dec_deg, epoch, major_arcmin, minor_arcmin, pa_deg}, field {width_deg, height_deg, diagonal_deg, scale_arcsec_px, focal_mm, pixel_um, binning, frame_px} | null, field_missing [focal_length, pixel_size, camera], sampling_arcsec_px, angle {source: rotator | solve | given | none, angle_deg}, parity, percent_of_short_side, object_px, verdict: fits | too_big | too_small | null, verdict_key, object_angle_in_frame_deg, corners [{ra_hours, dec_deg}] | null}`. Angles follow ADR 0071: the angle is the position angle of the picture's TOP edge from north through east (a rotator's sky angle with its offset applied, a plate solve's rotation, used as they are); `corners` are the picture's top-left, top-right, bottom-right and bottom-left (a normal picture has east on the left when its angle is 0); `object_angle_in_frame_deg` is the object's axis minus the camera angle, drawn counter-clockwise from the top on a normal picture and clockwise on a mirrored one. `verdict` compares the object's long side with the frame's short side: over 100 % too_big, under 10 % too_small, else fits; null without a size or without optics. With no optics the field is null and `field_missing` says why (200). By coordinates it needs no pool and answers during a recording; by an id it is looked up on the sky's pool (`429`, `503` as the other sky routes, `404` for an unknown object). With `columns` and `rows` (1 to 5) the answer also has `mosaic {columns, rows, overlap_pct, order, panels [{col, row, seq, ra_hours, dec_deg, corners}], smallest_overlap_pct, covered {width_deg, height_deg}, over_pole}`: the panels of that grid about the object, at the angle of this answer (optional `overlap_pct` 5 to 50, `order`, `offset_east_arcmin`, `offset_north_arcmin`: the mosaic's centre from the object); absent without a field. `smallest_overlap_pct` is what is left of the overlap at the worst corner (below zero: a gap; null for one panel). No side effect.",

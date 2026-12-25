@@ -19,8 +19,9 @@ The words used here:
 1. **Download** `SkyCtl-Windows-experimental_<version>_x64-setup.exe` from the [releases page](https://github.com/skyctl-space/skyctl/releases) (version 0.34.0 or newer), with `SkyCtl-Windows-README.txt` beside it. The Windows files are added after a release is published, once the Windows build has passed its check: if they are not there yet, look again later.
 2. **Unknown publisher.** The installer is not code signed, so Windows warns you. The browser may ask you to *Keep* the file. SmartScreen shows *Windows protected your PC*: choose *More info*, then *Run anyway*. If Windows 11's *Smart App Control* blocks it there is no *Run anyway*: an unsigned program only runs with Smart App Control off, which is your decision, and Windows may not let you turn it on again without a reset.
 3. **Run it.** It installs for your user only, with no administrator password. If WebView2 is missing, the installer downloads it (needs internet).
-4. **Drivers and runtimes.** Install the maker's Windows camera driver before you plug the camera in ([below](#what-you-install-yourself)). The installer offers Microsoft's download if a [runtime](#the-microsoft-runtimes) is missing (this has worked on one PC); only some devices need one.
-5. **Start SkyCtl.** Its window shows the same page as on Linux. When Windows Firewall asks about `skyctl-server`, tick **Private networks** only and leave **Public networks** unticked (check both boxes before you allow: they may not be set that way when the question appears). The page is then open to phones and tablets on your own network or hotspot, at `http://<the computer's address>:8080`, and not to others on a café or hotel network. If a phone cannot connect, Windows may have your home Wi-Fi marked as *Public*: change that network to *Private* in Windows' network settings. On the computer itself SkyCtl works whatever you answer.
+4. **The colour sky picture.** At the end the installer asks *Also download the colour sky picture (about 80 MB)?* It is what the sky map shows when you zoom in, for non-commercial use. It needs internet; a window shows the progress, and closing it skips the download. A failed or skipped download never fails the installation. A silent install and an update ask and download nothing: get it in *Settings > Sky* ([below](#the-sky-map)).
+5. **Drivers and runtimes.** Install the maker's Windows camera driver before you plug the camera in ([below](#what-you-install-yourself)). The installer offers Microsoft's download if a [runtime](#the-microsoft-runtimes) is missing (this has worked on one PC); only some devices need one.
+6. **Start SkyCtl.** Its window shows the same page as on Linux. When Windows Firewall asks about `skyctl-server`, tick **Private networks** only and leave **Public networks** unticked (check both boxes before you allow: they may not be set that way when the question appears). The page is then open to phones and tablets on your own network or hotspot, at `http://<the computer's address>:8080`, and not to others on a café or hotel network. If a phone cannot connect, Windows may have your home Wi-Fi marked as *Public*: change that network to *Private* in Windows' network settings. On the computer itself SkyCtl works whatever you answer.
 
 Closing the window does not stop SkyCtl: it stays in the tray near the clock. *Quit SkyCtl* there stops it, and is refused while a recording, a run, a flip or a Go to is going on. *Start with Windows* is off unless you turn it on. Quit SkyCtl before you shut Windows down or restart it.
 
@@ -33,6 +34,12 @@ Closing the window does not stop SkyCtl: it stays in the tray near the clock. *Q
 If the build was made with the project's update key, the tray menu has *Check for updates*. SkyCtl also looks once a day, and installs only when you say yes and nothing is running (no recording, run, flip, tracking or guiding). An update from 0.34.0 to 0.35.0 this way has worked on one PC. With no such menu item, quit SkyCtl, download the new installer and run it.
 
 To remove it: quit SkyCtl, then *Windows Settings > Apps*. Settings and recordings stay.
+
+## The sky map
+
+The installer brings the map's data (the stars and objects, the deep star pack and the map itself, with their licence texts in the `sky` folder where SkyCtl is installed), and every update replaces it. Parts of it are for non-commercial use ([NOTICE](https://github.com/skyctl-space/skyctl/blob/main/NOTICE.md)).
+
+The **colour sky picture** is a separate download of about 80 MB, from this project's GitHub release, checked before it is used. It goes into `%LOCALAPPDATA%\app.skyctl.desktop\sky\colour`, so updates keep it. In *Settings > Sky*: **Download** (with the progress, and **Cancel**), and **Remove the colour picture** to free the space. It is not downloaded or removed while a recording runs; a download already running waits for the recording to end. Without it the map is the same, with a plainer picture of the sky when you zoom in.
 
 ## What you install yourself
 
@@ -114,13 +121,14 @@ Gemini devices are offered on every CH340 port, because the adapter does not say
 | Choosing the recording folder or drive | Experimental | Recordings go to `Pictures\SkyCtl` unless you choose another |
 | Ejecting a drive | Experimental | *Eject drive* in Settings > Storage, [below](#ejecting-the-drive). One removable exFAT drive ejected on one PC; the refusals and re-plugging have not been tried |
 | Wi-Fi and hotspot, computer name, clock and time zone | Not supported | Use Windows Settings |
-| Reaching it by a `.local` name | Not offered | Windows may answer to the computer's `.local` name; SkyCtl shows the computer's number on the network instead (first-run setup, *Settings > Box*, *Settings > Wi-Fi* and the pairing code) |
+| Reaching it by a `.local` name | Experimental | `http://<computer-name>.local:8080` worked from another computer on the same network (one PC). SkyCtl shows it beside the computer's number (first-run setup, *Settings > Box*, *Settings > Wi-Fi*). A phone may need the number: phones are untested, and the pairing code uses the number |
 | The network now, and whether a phone can get in | Experimental | *Settings > Wi-Fi > Network status* (read only). A warning when the network is marked Public or the firewall keeps phones out, [below](#a-phone-cannot-connect) |
 | Writing recordings directly to the drive | Not supported | |
 | Power off, stopping on a low battery | Not supported | Use Windows' power settings. Do not let the PC sleep while you record |
 | Remote access (Tailscale) and the Secure address | Not supported | |
 | Plate solving | Not supported | |
-| Deep sky (experimental on Linux, off by default) | Not supported | Its sky data is not in the Windows installer |
+| The sky map | Experimental | Its data is in the installer; the colour picture is a [separate download](#the-sky-map) |
+| Deep sky (experimental on Linux, off by default) | Experimental | Never run with a device on Windows |
 | Diagnostics file and crash record | Experimental | [Below](#when-something-does-not-work-save-diagnostics). Saving it from the web page and from the tray has worked on one PC |
 | Updates | Experimental | The tray menu has *Check for updates* only in builds signed with the project's update key; otherwise download the new installer |
 

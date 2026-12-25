@@ -219,7 +219,7 @@ impl Sky {
         if let Some(d) = std::env::var_os("SKYCTL_SKY_PACK").filter(|d| !d.is_empty()) {
             v.push(PathBuf::from(d));
         }
-        v.push(PathBuf::from("/opt/skyctl/sky/pack"));
+        v.push(crate::skyview::packaged_dir().join("pack"));
         v.push(state_dir.join("sky").join("pack"));
         v
     }

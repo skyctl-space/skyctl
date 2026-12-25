@@ -19,6 +19,12 @@ Install
 3. It installs for your user only (no administrator password). If WebView2 is missing, the installer downloads it (needs internet).
 4. When Windows Firewall asks about skyctl-server, tick PRIVATE networks only and leave PUBLIC unticked (check both boxes: they may not be set that way). This lets a phone or tablet on your own network reach it. If it cannot, set your Wi-Fi to "Private" in Windows' network settings.
 
+Sky map
+-------
+The installer brings the sky map's data, and updates replace it. When you run the installer by hand it also asks whether to download the
+colour sky picture (about 80 MB, for non-commercial use); a silent install or an update asks nothing. Settings > Sky has Download,
+Cancel and Remove for it. It is kept in %LOCALAPPDATA%\app.skyctl.desktop\sky\colour, so updates keep it.
+
 Use
 ---
 - The SkyCtl window shows the same page as on the Linux box. A phone on the same network opens

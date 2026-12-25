@@ -1588,7 +1588,7 @@ pub async fn pairing_create(State(st): State<AppState>, Extension(conn): Extensi
     };
     acc.record("security.pairing_made", who.actor().as_ref(), Some(&conn.address), json!({ "pairing": made.id, "label": label, "page_rights": page_rights }));
     let host = if st.opts.windows && (conn.host.is_empty() || crate::boxinfo::is_loopback_host(&conn.host)) {
-        // the Windows app's window is `localhost`, which a phone cannot open, and Windows has no `.local` name to offer
+        // the Windows app's window is `localhost`, which a phone cannot open; its number, because a phone may not find a `.local` name
         crate::boxinfo::lan_host().unwrap_or_else(|| conn.host.clone())
     } else if conn.host.is_empty() {
         crate::boxinfo::hostname().map_or_else(|| "localhost".to_string(), |h| format!("{h}.local"))

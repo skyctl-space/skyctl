@@ -3,6 +3,7 @@ import { onWindows } from '../platform'
 import { t } from '../i18n'
 import type { Ctx } from '../boxsettings/registry'
 import { Segmented } from '../components/ui'
+import { ColourDownload } from './ColourDownload'
 import { locate, skyData } from './skyviewAssets'
 import { readSlowSetting, SlowSetting, writeSlowSetting } from './jitProbe'
 import { readStarDensity, StarDensity, writeStarDensity } from './starDensity'
@@ -94,7 +95,8 @@ export function SkyPage({ c }: { c: Ctx }) {
           </>
         )}
         {colour.s === 'missing' && !onWindows(c.status) && <p className="hint-text" role="status" data-testid="sky-colour-missing">{t('settings.sky_colour_missing')}</p>}
-        {colour.s === 'ready' && <p className="hint-text" data-testid="sky-colour-ready">{t('settings.sky_colour_ready', { version: colour.v })}</p>}
+        {colour.s === 'ready' && !onWindows(c.status) && <p className="hint-text" data-testid="sky-colour-ready">{t('settings.sky_colour_ready', { version: colour.v })}</p>}
+        {onWindows(c.status) && <ColourDownload recording={c.recording} />}
         <p className="hint-text">{t('settings.sky_disclaimer')}</p>
         {credits.s === 'ok' && <p className="hint-text">{t('settings.sky_component', { version: credits.v })}</p>}
       </section>

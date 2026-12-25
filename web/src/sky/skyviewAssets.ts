@@ -29,6 +29,8 @@ export async function locate(signal?: AbortSignal): Promise<Located> {
 }
 
 let loading: Promise<Located> | null = null
+/** What the box has changed (the colour picture was downloaded or removed in Settings): the next map asks again. */
+export function forgetSkyview() { loading = null }
 /** Imports `sky-view.js` once (it defines `<sky-view>`) and points the element at the box's wasm and font. A failure is forgotten so Try again can ask again. */
 export function loadSkyview(): Promise<Located> {
   loading ??= (async () => {

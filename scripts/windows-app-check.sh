@@ -36,6 +36,15 @@ for f in lib/ASICamera2.dll lib/EFW_filter.dll lib/EAF_focuser.dll lib/CAA_SRC.d
   [ -f "$DIR/$f" ] || fail "not installed: $f"
 done
 
+echo "== the sky map's base data and its licence texts are installed (the colour picture is not: a silent install downloads nothing)"
+pin() { python -I -c 'import json,sys; m=json.load(open(sys.argv[1])); print(eval(sys.argv[2], {"m": m}))' "vendor/$1" "$2" | tr -d '\r'; }
+PACK="$(pin sky-pack-manifest.json 'm["pack_version"]')"; DEEP="$(pin sky-deep-manifest.json 'm["version"]')"; VIEW="$(pin skyview-manifest.json 'm["version"]')"
+for f in sky/pack/manifest.json sky/pack/licenses "sky/deep/$DEEP/manifest.json" "sky/deep/$DEEP/licenses/LICENSE-DATA-stars-ESA.txt" \
+  "sky/skyview/$VIEW/sky-view.js" "sky/skyview/$VIEW/skyview_wasm_bg.wasm" "sky/skyview/$VIEW/LICENSE" "sky/skyview/$VIEW/THIRD_PARTY_LICENSES.md" "sky/skyview/$VIEW/DejaVu-LICENSE.txt"; do
+  [ -e "$DIR/$f" ] || fail "not installed: $f"
+done
+[ ! -e "$STATE/sky/colour" ] || fail "a silent install downloaded the colour picture"
+
 echo "== every maker's library loads (no device)"
 "$DIR/skyctl-server.exe" --diag-libraries > libraries.txt 2>&1 || { cat libraries.txt; fail "--diag-libraries failed"; }
 cat libraries.txt
@@ -106,6 +115,37 @@ curl -sf "$B/api/status" | grep -q '"capture"' || fail "no status"
 sleep 8
 [ "$(count SkyCtl.exe)" -ge 1 ] || fail "the app did not stay"
 powershell.exe -NoProfile -Command 'Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[System.Windows.Forms.SystemInformation]::VirtualScreen; $i=New-Object System.Drawing.Bitmap $b.Width,$b.Height; [System.Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size); $i.Save("screen.png")' || echo "(no screenshot)"
+
+echo "== the installed server has the sky's base data"
+sky() { curl -s "$B/api/sky/setup" | python -c "import sys,json; s=json.load(sys.stdin); print($1)" 2>/dev/null | tr -d '\r'; }
+pack_ready() { [ "$(sky 's["pack"]["state"]')" = ready ]; }
+wait_for 60 "the sky data pack is read" pack_ready
+[ "$(sky 's["deep"]["state"]')" = ready ] || fail "the deep star pack is missing"
+# to a file: Windows' NUL counts as a terminal to curl, which then refuses binary output (and `/dev/null` is no path to it here)
+for f in "skyview/$VIEW/sky-view.js" "skyview/$VIEW/skyview_wasm_bg.wasm" "skyview/$VIEW/DejaVuSansMono.ttf" "pack/$PACK/manifest.json" "deep/$DEEP/manifest.json"; do
+  curl -sSf -o served.bin "$B/sky/$f" || fail "the sky map's file is not served: $f"
+done
+[ "$(sky 's["colour"]["state"]')" = missing ] || fail "the colour picture should not be there yet"
+
+echo "== the colour sky picture: the installer's download, removal, and the button in Settings"
+URL="https://github.com/skyctl-space/skyctl/releases/download/$(pin sky-colour-manifest.json 'm["windows_zip"]["tag"]+"/"+m["windows_zip"]["name"]')"
+if curl -sfIL -m 30 "$URL" >/dev/null; then
+  colour() { curl -s "$B/api/sky/colour" | python -c "import sys,json; s=json.load(sys.stdin); print($1)" 2>/dev/null | tr -d '\r'; }
+  "$DIR/skyctl-server.exe" --sky-colour-installed && fail "it says the picture is installed"
+  "$DIR/skyctl-server.exe" --fetch-sky-colour || fail "--fetch-sky-colour failed"
+  "$DIR/skyctl-server.exe" --sky-colour-installed || fail "it does not say the picture is installed"
+  [ "$(sky 's["colour"]["state"]')" = ready ] || fail "the server does not find the colour picture"
+  curl -sf "$B/sky/colour/$(sky 's["colour"]["version"]')/manifest.json" >/dev/null || fail "the colour picture is not served"
+  curl -sf -X DELETE -H "Origin: $B" "$B/api/sky/colour" >/dev/null || fail "could not remove the colour picture"
+  [ "$(sky 's["colour"]["state"]')" = missing ] || fail "the colour picture was not removed"
+  post /sky/colour/download
+  wait_for 300 "the download from Settings" bash -c "curl -s $B/api/sky/colour | grep -Eq '\"latest\": ?true'"
+  [ "$(sky 's["colour"]["state"]')" = ready ] || fail "the download from Settings did not install the picture: $(colour 's')"
+elif [ -n "${SKYCTL_COLOUR_REQUIRED:-}" ]; then
+  fail "the release has no $URL"
+else
+  echo "::notice::the pinned colour picture is not published yet: its download is not checked"
+fi
 
 echo "== a second start hands over and ends"
 "$APP" >/dev/null 2>&1 & second=$!

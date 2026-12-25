@@ -11,15 +11,20 @@ the output is reproducible: sorted names, no time stamps, owner root. Whatever a
 
 Usage:
   scripts/build-colour-deb.py --src <folder holding <pack version>/> --out dist/     builds, prints the path of the .deb
-  scripts/build-colour-deb.py --print version|asset|tag|filename                      prints one derived name (no files needed)
+  scripts/build-colour-deb.py --src <folder> --zip --out dist/                        the same files as a zip for Windows (no package there), checked against its pin
+  scripts/build-colour-deb.py --print version|asset|tag|filename|zip                   prints one derived name (no files needed)
 
 Names (one place, so the workflow, the apt index and the redirect all agree):
   version   0.1.0-beta.5 -> 0.1.0~beta.5-1      the first "-" of the pack's version becomes "~" (a pre-release sorts BEFORE the release in dpkg: 0.1.0~beta.5 < 0.1.0),
                                                  then "-<package revision>" (the manifest's "package_revision", default 1; raise it only for a change of the packaging itself)
   asset     skyctl-sky-colour_0.1.0.beta.5-1_all.deb      the version with "~" as "." (a character GitHub may rewrite in an asset name is not trusted); also the name in the apt pool
   tag       sky-colour-0.1.0.beta.5-1                      the release that holds the asset: created once, by the release workflow, when it does not exist
+  zip       skyctl-sky-colour_0.1.0.beta.5-1_windows.zip   on the same release: what the Windows app downloads (crates/server/src/skycolour.rs), pinned by size and
+                                                           sha256 in the manifest's "windows_zip". It holds <pack version>/... exactly as the .deb installs it, and the
+                                                           package's copyright text as <pack version>/COPYRIGHT.txt. Stored, not compressed (the tiles are WebP), so the
+                                                           bytes do not depend on the machine that writes it
 """
-import argparse, gzip, io, json, os, re, sys, tarfile
+import argparse, gzip, hashlib, io, json, os, re, sys, tarfile, zipfile
 
 REPO = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 NAME = "skyctl-sky-colour"
@@ -39,7 +44,7 @@ def names(m):
     rev = int(m.get("package_revision", 1))
     ver = f"{m['version'].replace('-', '~', 1)}-{rev}"
     dotted = ver.replace("~", ".")
-    return {"version": ver, "asset": f"{NAME}_{dotted}_all.deb", "tag": f"sky-colour-{dotted}", "filename": f"{NAME}_{ver}_all.deb", "min": m.get("package_min") or f"{m['version'].replace('-', '~', 1)}-1"}
+    return {"version": ver, "asset": f"{NAME}_{dotted}_all.deb", "tag": f"sky-colour-{dotted}", "filename": f"{NAME}_{ver}_all.deb", "zip": f"{NAME}_{dotted}_windows.zip", "min": m.get("package_min") or f"{m['version'].replace('-', '~', 1)}-1"}
 
 
 def copyright_text(m, ver):
@@ -106,6 +111,33 @@ def ar_bytes(members):
     return bytes(out)
 
 
+def build_zip(src, outdir, check=True):
+    m = manifest()
+    n = names(m)
+    folder = os.path.join(src, m["version"])
+    if not os.path.isdir(folder):
+        sys.exit(f"{folder} is missing: run scripts/fetch-sky-colour.sh and pass its folder's parent as --src")
+    files = {f"{m['version']}/COPYRIGHT.txt": copyright_text(m, n["version"]).encode()}
+    for d, _, fs in os.walk(folder):
+        for f in fs:
+            if f != ".pinned":
+                rel = os.path.relpath(os.path.join(d, f), folder).replace(os.sep, "/")
+                files[f"{m['version']}/{rel}"] = open(os.path.join(d, f), "rb").read()
+    os.makedirs(outdir, exist_ok=True)
+    path = os.path.join(outdir, n["zip"])
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as z:
+        for name in sorted(files):
+            zi = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+            zi.create_system, zi.external_attr = 3, 0o100644 << 16
+            z.writestr(zi, files[name])
+    data = open(path, "rb").read()
+    got = {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+    pin = m.get("windows_zip", {})
+    if check and (pin.get("name") != n["zip"] or pin.get("tag") != n["tag"] or pin.get("bytes") != got["bytes"] or pin.get("sha256") != got["sha256"]):
+        sys.exit(f"vendor/sky-colour-manifest.json: \"windows_zip\" must be name {n['zip']}, tag {n['tag']}, bytes {got['bytes']}, sha256 {got['sha256']} (the Windows app downloads only that)")
+    return path
+
+
 def build(src, outdir):
     m = manifest()
     n = names(m)
@@ -148,12 +180,16 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--src")
     ap.add_argument("--out", default="dist")
-    ap.add_argument("--print", dest="show", choices=["version", "asset", "tag", "filename", "min", "splitversion"])
+    ap.add_argument("--zip", action="store_true")
+    ap.add_argument("--unpinned", action="store_true", help="with --zip: do not compare with the pin (to write a new one)")
+    ap.add_argument("--print", dest="show", choices=["version", "asset", "tag", "filename", "zip", "min", "splitversion"])
     a = ap.parse_args()
     if a.show == "splitversion":
         print(REPLACES_BELOW)
     elif a.show:
         print(names(manifest())[a.show])
+    elif a.src and a.zip:
+        print(build_zip(a.src, a.out, check=not a.unpinned))
     elif a.src:
         print(build(a.src, a.out))
     else:

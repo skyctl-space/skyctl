@@ -108,6 +108,7 @@ mod mountlimits;
 mod sitehandshake;
 mod sitetime;
 mod skyapi;
+mod skycolour;
 mod skyview;
 mod skystore;
 mod skyimport;
@@ -186,6 +187,14 @@ struct Args {
     #[cfg(windows)]
     #[arg(long)]
     diag_libraries: bool,
+    /// Windows: download the colour sky picture into the state folder and exit (what the installer offers).
+    #[cfg(windows)]
+    #[arg(long)]
+    fetch_sky_colour: bool,
+    /// Windows: exit 0 when the colour sky picture this version names is in the state folder, else 1.
+    #[cfg(windows)]
+    #[arg(long)]
+    sky_colour_installed: bool,
     /// The folder of the access files (`auth.json`, `reset-code.json`, `audit/`). Default: the folder of the settings file (`/var/lib/skyctl` in the package).
     #[arg(long, env = "SKYCTL_STATE_DIR")]
     state_dir: Option<PathBuf>,
@@ -208,7 +217,7 @@ fn main() -> std::io::Result<()> {
 async fn run() -> std::io::Result<()> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info,zbus=warn,tracing=warn")).init();
     #[cfg(windows)]
-    log::warn!("Windows build (experimental, not tested on real devices).");
+    log::warn!("Windows build (experimental): only a first trial with real hardware, most devices never tried.");
     #[cfg(windows)]
     platform::priority::raise_server_process();
     // Frames are several MB. With glibc's defaults each one is a fresh mmap that is page-faulted in and unmapped again
@@ -226,6 +235,11 @@ async fn run() -> std::io::Result<()> {
     if args.diag_libraries {
         diag::libraries();
         return Ok(());
+    }
+    #[cfg(windows)]
+    if args.fetch_sky_colour || args.sky_colour_installed {
+        let root = access_cli::state_dir(args.state_dir.as_deref(), &args.config_file).join("sky").join("colour");
+        std::process::exit(if args.fetch_sky_colour { skycolour::fetch_in_console(&root) } else { i32::from(!skycolour::installed(&root, &skycolour::Pin::shipped().version)) });
     }
     if args.reset_password || args.reset_from_boot_file.is_some() {
         // the box's own account commands: they read no settings and start no engine (run as root, by a person or by `skyctl-reset.service`)
@@ -323,6 +337,7 @@ async fn run() -> std::io::Result<()> {
     // S4: once the devices are up the box READS them, stops a move of its own that was left running, and says what has to move. Moves nothing.
     opts.skyview_dirs = skyview::default_dirs(&state_dir);
     opts.colour_dirs = skyview::colour_dirs(&state_dir);
+    opts.colour = std::sync::Arc::new(skycolour::SkyColour::new(state_dir.join("sky").join("colour")));
     opts.deep_dirs = skyview::deep_dirs(&state_dir);
     let state_night = opts.night.clone();
     // the cooler's history (deep sky): read from the status; like the other watchers it holds a handle, so it is ended before the engine is joined

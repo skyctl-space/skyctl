@@ -405,7 +405,7 @@ fn order_ips(route: Option<Ipv4Addr>, resolved: &[Ipv4Addr]) -> Vec<Ipv4Addr> {
     out
 }
 
-/// This computer's addresses on the local network. For Windows, where a phone cannot be told a `.local` name.
+/// This computer's addresses on the local network. For Windows, where a phone is told a number first: it may not find a `.local` name.
 fn lan_ips() -> Vec<Ipv4Addr> {
     let resolved: Vec<Ipv4Addr> = hostname()
         .and_then(|h| (h.as_str(), 0u16).to_socket_addrs().ok())
@@ -435,9 +435,19 @@ pub fn lan_host() -> Option<String> {
     lan_ips().first().map(|ip| format!("{ip}:{port}"))
 }
 
+/// The numbers and then the computer's `.local` name, which Windows answers to by itself (seen from a computer; phones are untested). The
+/// numbers come first: whatever takes one address takes a number. No name without a network.
+fn with_name(mut urls: Vec<String>, host: Option<&str>, port: u16) -> Vec<String> {
+    if let (Some(h), false) = (host, urls.is_empty()) {
+        urls.push(if port == 80 { format!("http://{h}.local/") } else { format!("http://{h}.local:{port}/") });
+    }
+    urls
+}
+
 /// The addresses to type on a phone or tablet, on Windows: the same list the setup shows.
 pub fn phone_urls() -> Vec<String> {
-    lan_urls(&lan_ips(), told_port(&ports()))
+    let port = told_port(&ports());
+    with_name(lan_urls(&lan_ips(), port), hostname().as_deref(), port)
 }
 
 fn full(st: &AppState, b: &BoxSettings) -> Value {
@@ -546,6 +556,14 @@ mod windows_address_tests {
         assert_eq!(order_ips(Some(ip("127.0.0.1")), &[ip("127.0.0.1")]), Vec::<Ipv4Addr>::new());
         assert_eq!(lan_urls(&[ip("192.168.1.20")], told_port(&[80, 8080])), vec!["http://192.168.1.20:8080/"]);
         assert_eq!(lan_urls(&[ip("192.168.1.20")], told_port(&[80])), vec!["http://192.168.1.20/"]);
+    }
+
+    #[test]
+    fn the_name_follows_the_numbers_and_needs_a_network() {
+        let number = "http://192.168.1.20:8080/".to_string();
+        assert_eq!(with_name(vec![number.clone()], Some("scope"), 8080), vec![number.clone(), "http://scope.local:8080/".into()]);
+        assert_eq!(with_name(vec![number.clone()], None, 8080), vec![number]);
+        assert!(with_name(Vec::new(), Some("scope"), 8080).is_empty());
     }
 
     #[test]
