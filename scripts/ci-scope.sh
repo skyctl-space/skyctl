@@ -24,8 +24,9 @@
 set -eu
 files="$(cat)"
 
+# windows/ is the Windows app, a workspace of its own that no Linux job builds (windows-app.yml checks it)
 # the files a Rust test or the build reads that look like documents: the API description (test `openapi`)
-lowrisk='^(docs/|relay/|assets/brand/|\.github/ISSUE_TEMPLATE/|[^/]+\.md$|mkdocs\.yml$|LICENSE|\.github/(pull_request_template\.md|FUNDING\.yml)$|scripts/(ci-scope|test-ci-scope|test-ci-test-parts|local-playwright|local-ci|test-local-ci)\.sh$|scripts/check-ci-areas\.py$|scripts/(check-licences\.mjs|licences\.json)$)'
+lowrisk='^(docs/|windows/|scripts/windows-(app-check\.sh|latest-json\.py)$|relay/|assets/brand/|\.github/ISSUE_TEMPLATE/|[^/]+\.md$|mkdocs\.yml$|LICENSE|\.github/(pull_request_template\.md|FUNDING\.yml)$|scripts/(ci-scope|test-ci-scope|test-ci-test-parts|local-playwright|local-ci|test-local-ci)\.sh$|scripts/check-ci-areas\.py$|scripts/(check-licences\.mjs|licences\.json)$)'
 webonly='^web/'
 packaging='^(packaging/|vendor/|scripts/(build-deb|test-skyctl-remote|test-skyctl-wifi|fetch-vendor-sdks|update-vendor-sdks|fetch-sky-pack|fetch-skyview|update-skyview-pin|test-fetch-skyview|fetch-sky-colour|smoke-colour)\.sh$|scripts/build-colour-deb\.py$|Cargo\.(toml|lock)$|crates/[^/]+/(Cargo\.toml|build\.rs)$|crates/wifi-helper/|\.github/workflows/(ci|release)\.yml$)'
 

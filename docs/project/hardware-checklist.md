@@ -613,3 +613,14 @@ Rows for what 0.33.0 changed that the sections above do not cover.
 - [ ] **The drive after Power off** ([#1146](https://github.com/skyctl-space/skyctl/pull/1146)): check an exFAT drive clean, record, Power off from the page, plug it into a computer: no "not properly unmounted" warning.
 - [ ] **Guiding Assistant on a real mount** ([#1129](https://github.com/skyctl-space/skyctl/pull/1129)): measure for a few minutes and run the backlash test, supervised: nothing moves while measuring, Stop motion ends it, the recommended values make guiding no worse.
 - [ ] **Several boxes** ([#1126](https://github.com/skyctl-space/skyctl/pull/1126), [#1152](https://github.com/skyctl-space/skyctl/pull/1152), `SKYCTL_FLEET=1`): pair two real boxes to watch and to manage, over the LAN and on an iPad's Safari; a night started on the other box runs there, and ending the key stops the access.
+
+## Release 0.33.1: built and tested on simulators only
+
+Rows for what 0.33.1 changed that the sections above do not cover.
+
+- [ ] **Darks per lane** ([#1161](https://github.com/skyctl-space/skyctl/pull/1161)): on a sunny session with the real camera, set a prominence recording, cap on, *Take the missing darks*: one master per exposure, exposure and gain are put back, Stop keeps the finished ones. Record: each lane's stack notes its own dark, and the live view's dark follows the lane.
+- [ ] **One message for a lane without a dark** ([#1159](https://github.com/skyctl-space/skyctl/pull/1159)): record a long prominence run without the second dark: the status bar says it once, not after every stack.
+- [ ] **Short darks and flats at another gain** ([#1161](https://github.com/skyctl-space/skyctl/pull/1161)): with real data, a stack that used the nearest dark under 2 ms, and one that used a flat taken at another gain, show no pattern, ring or level step that the exact master would not have.
+- [ ] **Fleet Manage** ([#1157](https://github.com/skyctl-space/skyctl/pull/1157), `SKYCTL_FLEET=1`): with two real boxes, a night started from the other box's page with *switch off at the end* leaves the box on; Abort reaches it; ending the key is said on the page.
+- [ ] **Windows** ([#1162](https://github.com/skyctl-space/skyctl/pull/1162), experimental, a volunteer): on a Windows PC the server starts and serves the page; a Sky-Watcher EQ6 connects over its `COM` port; pulling the cable ends in an error, not a hang.
+- [ ] **Celestron probe** ([#1163](https://github.com/skyctl-space/skyctl/pull/1163), a volunteer): run `celestron-probe.exe` on a NexStar 6SE, indoors or at night, a hand near the power switch: the report is written, the movements are tiny, and it holds no place or serial number.
