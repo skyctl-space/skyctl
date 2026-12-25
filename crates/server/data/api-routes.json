@@ -1377,7 +1377,7 @@
  {
   "method": "DELETE",
   "path": "/api/sky/colour",
-  "tag": "destructive",
+  "tag": "settings",
   "summary": "Removes the downloaded colour sky picture (Windows).",
   "description": "409 while recording or downloading, 501 on Linux. Answers the state."
  },

@@ -19321,9 +19321,9 @@
         },
         "summary": "Removes the downloaded colour sky picture (Windows).",
         "tags": [
-          "destructive"
+          "settings"
         ],
-        "x-safety": "destructive",
+        "x-safety": "settings",
         "x-skyctl-public": false,
         "x-skyctl-role": "device"
       },
