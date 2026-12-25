@@ -8008,10 +8008,14 @@
   "windows.bluetooth": "Las monturas por Bluetooth no funcionan en Windows: conecta la montura con un cable USB.",
   "windows.battery": "Detenerse por batería baja y apagar no están disponibles en Windows: configúralo en las opciones de energía de Windows.",
   "windows.clock": "Windows ajusta el reloj y la zona horaria de este equipo: cámbialos en la Configuración de Windows.",
-  "windows.eject": "Usa «Quitar hardware de forma segura» en la barra de tareas de Windows.",
   "windows.hostname": "Cambia el nombre del equipo en la Configuración de Windows.",
   "windows.power_off": "No disponible en Windows: usa las opciones de energía de Windows.",
   "windows.remote": "El acceso remoto aún no está disponible en Windows.",
   "windows.secure": "La dirección segura aún no está disponible en Windows.",
-  "windows.solver": "El solucionador de placas no está disponible en Windows."
+  "windows.solver": "El solucionador de placas no está disponible en Windows.",
+  "windows.eject_fixed": "Este es uno de los discos del propio ordenador: no hay nada que desconectar.",
+  "srv.storage.eject_fixed": "este es uno de los discos del propio ordenador, no una unidad para desconectar",
+  "srv.storage.eject_open": "todavía hay archivos abiertos en la unidad: ciérralos (una ventana del Explorador, un visor, otro programa) e inténtalo de nuevo",
+  "srv.storage.eject_refused": "Windows no soltó la unidad (motivo {code}): inténtalo de nuevo o usa «Quitar hardware de forma segura» en la barra de tareas",
+  "srv.storage.eject_failed": "no se pudo expulsar la unidad: {why}"
 }

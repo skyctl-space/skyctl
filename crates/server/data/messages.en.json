@@ -1299,5 +1299,9 @@
   "run.done_skipped_moon": "The run is done: {done} of {targets} targets have frames. {target} was skipped with no frames: the Moon was too close.",
   "run.done_skipped_window": "The run is done: {done} of {targets} targets have frames. {target} was skipped with no frames: its time was over.",
   "run.done_skipped_other": "The run is done: {done} of {targets} targets have frames. {target} was skipped with no frames: Logs says why.",
-  "run.done_skipped_many": "The run is done: {done} of {targets} targets have frames. No frames of: {names}. Logs says why."
+  "run.done_skipped_many": "The run is done: {done} of {targets} targets have frames. No frames of: {names}. Logs says why.",
+  "storage.eject_fixed": "this is one of the computer's own disks, not a drive to unplug",
+  "storage.eject_open": "files on the drive are still open: close them (an Explorer window, a viewer, another program) and try again",
+  "storage.eject_refused": "Windows did not let go of the drive (reason {code}): try again, or use Safely Remove Hardware in the taskbar",
+  "storage.eject_failed": "could not eject the drive: {why}"
 }

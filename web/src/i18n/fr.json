@@ -8008,10 +8008,14 @@
   "windows.bluetooth": "Les montures en Bluetooth ne fonctionnent pas sous Windows : branchez la monture avec un câble USB.",
   "windows.battery": "L'arrêt sur batterie faible et l'extinction ne sont pas disponibles sur Windows : réglez-les dans les options d'alimentation de Windows.",
   "windows.clock": "Windows règle l'horloge et le fuseau horaire de cet ordinateur : modifiez-les dans les Paramètres de Windows.",
-  "windows.eject": "Utilisez « Retirer le périphérique en toute sécurité » dans la barre des tâches de Windows.",
   "windows.hostname": "Renommez l'ordinateur dans les Paramètres de Windows.",
   "windows.power_off": "Non disponible sur Windows : utilisez les options d'alimentation de Windows.",
   "windows.remote": "L'accès à distance n'est pas encore disponible sur Windows.",
   "windows.secure": "L'adresse sécurisée n'est pas encore disponible sur Windows.",
-  "windows.solver": "La résolution astrométrique n'est pas disponible sur Windows."
+  "windows.solver": "La résolution astrométrique n'est pas disponible sur Windows.",
+  "windows.eject_fixed": "C'est un des disques de l'ordinateur lui-même : il n'y a rien à débrancher.",
+  "srv.storage.eject_fixed": "c'est un des disques de l'ordinateur lui-même, pas un disque à débrancher",
+  "srv.storage.eject_open": "des fichiers du disque sont encore ouverts : fermez-les (une fenêtre de l'Explorateur, une visionneuse, un autre programme) et réessayez",
+  "srv.storage.eject_refused": "Windows n'a pas libéré le disque (motif {code}) : réessayez, ou utilisez « Retirer le périphérique en toute sécurité » dans la barre des tâches",
+  "srv.storage.eject_failed": "impossible d'éjecter le disque : {why}"
 }

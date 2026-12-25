@@ -618,10 +618,12 @@ impl Storage {
     /// Safely removes a drive: flushes it, unmounts it and (where possible) powers the port down. `mount_point` must
     /// be one of `candidates()`. Returns a message for the user.
     pub fn eject(&self, mount_point: &Path) -> Result<String, String> {
-        if cfg!(windows) {
-            return Err("use Safely Remove Hardware in the Windows taskbar".into());
-        }
         self.forget_snapshot();
+        #[cfg(windows)]
+        if !is_removable_mount(mount_point) {
+            return Err(crate::msg::keyed("storage.eject_fixed", &[]));
+        }
+        #[cfg(not(windows))]
         if !is_removable_mount(mount_point) {
             return Err("that is one of the computer's own disks, not a drive to unplug".into());
         }
@@ -633,6 +635,9 @@ impl Storage {
             .clone();
         // flush this filesystem only
         sync_filesystem(&m.point);
+        #[cfg(windows)]
+        return crate::platform::storage::eject(&m.point);
+        #[cfg_attr(windows, allow(unreachable_code))]
         let run = |prog: &str, args: &[&str]| -> Result<(), String> {
             let o = std::process::Command::new(prog).args(args).output().map_err(|e| format!("{prog}: {e}"))?;
             if o.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&o.stderr).trim().to_string()) }

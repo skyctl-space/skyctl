@@ -7018,12 +7018,12 @@
   "windows.bluetooth": "Bluetooth mounts do not work on Windows: connect the mount with a USB cable.",
   "windows.battery": "Stopping on a low battery and powering off are not available on Windows: set them in Windows' power settings.",
   "windows.clock": "Windows sets this computer's clock and time zone: change them in Windows Settings.",
-  "windows.eject": "Use Safely Remove Hardware in the Windows taskbar.",
   "windows.hostname": "Rename the computer in Windows Settings.",
   "windows.power_off": "Not available on Windows: use Windows' power settings.",
   "windows.remote": "Remote access is not available on Windows yet.",
   "windows.secure": "The Secure address is not available on Windows yet.",
   "windows.solver": "The plate solver is not available on Windows.",
+  "windows.eject_fixed": "This is one of the computer's own disks: there is nothing to unplug.",
   "wifi.address_auto": "Automatic",
   "wifi.address_dns": "DNS servers",
   "wifi.address_dns_hint": "Separated by commas or spaces. The gateway is often one too.",
@@ -7927,5 +7927,9 @@
   "mosaic.every_frame": "{panel}: every frame, by stars found",
   "mosaic.files_note": "Every frame’s header names its panel and the mosaic, so a stacker groups them; nothing is stitched here.",
   "mosaic.status_bar": "{plan}: panel {n} of {total}. {state}",
-  "mosaic.bar_plain": "{n} {target} · {panel} of {of} · {done} of {total}"
+  "mosaic.bar_plain": "{n} {target} · {panel} of {of} · {done} of {total}",
+  "srv.storage.eject_fixed": "this is one of the computer's own disks, not a drive to unplug",
+  "srv.storage.eject_open": "files on the drive are still open: close them (an Explorer window, a viewer, another program) and try again",
+  "srv.storage.eject_refused": "Windows did not let go of the drive (reason {code}): try again, or use Safely Remove Hardware in the taskbar",
+  "srv.storage.eject_failed": "could not eject the drive: {why}"
 }

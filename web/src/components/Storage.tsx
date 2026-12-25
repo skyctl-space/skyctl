@@ -125,9 +125,13 @@ export function StorageSettings({ status, deepSky }: { status: Status | null; /*
     <div>
       <div className="store-main">
         <span><b>{cur.label}</b>{cur.available ? <span className="muted">{' '}{tx('storage.free_free_2', { free: gb(cur.free) })}</span> : null}{cur.link_mbps != null ? <b className="tag">{cur.link_mbps >= 5000 ? tx('storage.usb_3') : tx('storage.usb_2')}</b> : null}</span>
-        {canEject && <button type="button" className="small" disabled={busy || onWindows(status)} aria-describedby="eject-what" onClick={() => run(async () => { const r = await api<{ message: string }>('POST', '/storage/eject', { mount_point: cur.mount_point }); setEjected(r.message); await load() })}>{tx('storage.eject_drive')}</button>}
+        {canEject && <button type="button" className="small" disabled={busy} aria-describedby="eject-what" onClick={() => run(async () => { const r = await api<{ message: string }>('POST', '/storage/eject', { mount_point: cur.mount_point }); setEjected(r.message); await load() })}>{tx('storage.eject_drive')}</button>}
       </div>
-      {canEject && <div className="hint-text" id="eject-what">{onWindows(status) ? tx('windows.eject') : busy ? tx('storage.eject_is_off_while_a') : tx('storage.eject_flushes_and_unmounts_the')}</div>}
+      {canEject && <div className="hint-text" id="eject-what">{busy ? tx('storage.eject_is_off_while_a') : tx('storage.eject_flushes_and_unmounts_the')}</div>}
+      {onWindows(status) && cur.fixed && cur.available && <>
+        <button type="button" className="small" disabled aria-describedby="eject-fixed">{tx('storage.eject_drive')}</button>
+        <div className="hint-text gate-why" id="eject-fixed">{tx('windows.eject_fixed')}</div>
+      </>}
       {ejected && !cur.available && <div className="hint-text" role="status">{rich('storage.safe_to_unplug_ejected_storage', { ejected: ejected.replace(/^Safe to remove the drive\.|^Unmounted: safe to remove the drive\./, '').trim() })}</div>}
       {cur.available ? (
         <>
