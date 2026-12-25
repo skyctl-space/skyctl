@@ -15,13 +15,22 @@ use axum::response::{IntoResponse, Response};
 
 use crate::api::AppState;
 
+/// Where the package's sky data is: `/opt/skyctl/sky` (the `.deb`), and on Windows `sky\` beside the program (the installer's).
+pub(crate) fn packaged_dir() -> PathBuf {
+    #[cfg(windows)]
+    if let Some(d) = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join("sky"))) {
+        return d;
+    }
+    PathBuf::from("/opt/skyctl/sky")
+}
+
 /// The folders a version's folder is looked for in: `SKYCTL_SKYVIEW_DIR` (a local build, tests), the package's folder, then `sky/skyview` in the state folder.
 pub fn default_dirs(state_dir: &std::path::Path) -> Vec<PathBuf> {
     let mut v = Vec::new();
     if let Some(d) = std::env::var_os("SKYCTL_SKYVIEW_DIR").filter(|d| !d.is_empty()) {
         v.push(PathBuf::from(d));
     }
-    v.push(PathBuf::from("/opt/skyctl/sky/skyview"));
+    v.push(packaged_dir().join("skyview"));
     v.push(state_dir.join("sky").join("skyview"));
     v
 }
@@ -32,7 +41,7 @@ pub fn colour_dirs(state_dir: &std::path::Path) -> Vec<PathBuf> {
     if let Some(d) = std::env::var_os("SKYCTL_SKY_COLOUR_DIR").filter(|d| !d.is_empty()) {
         v.push(PathBuf::from(d));
     }
-    v.push(PathBuf::from("/opt/skyctl/sky/colour"));
+    v.push(packaged_dir().join("colour"));
     v.push(state_dir.join("sky").join("colour"));
     v
 }
@@ -43,7 +52,7 @@ pub fn deep_dirs(state_dir: &std::path::Path) -> Vec<PathBuf> {
     if let Some(d) = std::env::var_os("SKYCTL_SKY_DEEP_DIR").filter(|d| !d.is_empty()) {
         v.push(PathBuf::from(d));
     }
-    v.push(PathBuf::from("/opt/skyctl/sky/deep"));
+    v.push(packaged_dir().join("deep"));
     v.push(state_dir.join("sky").join("deep"));
     v
 }
@@ -123,7 +132,7 @@ fn numbered(n: &str, prefix: &str, max: usize) -> bool {
 
 /// What the colour folder holds that a person's browser may ask for: the tiles `Norder<n>/Dir<n>/Npix<n>.webp` (HiPS layout), the folder's `manifest.json`
 /// and `properties`, and its data licence. Anything else is `404` (the unpacked archive is checked as a whole by sha256 when the package is built).
-fn colour_path(parts: &[&str]) -> Option<(String, &'static str)> {
+pub(crate) fn colour_path(parts: &[&str]) -> Option<(String, &'static str)> {
     match parts {
         ["manifest.json"] => Some(("manifest.json".into(), "application/json")),
         ["properties"] => Some(("properties".into(), "text/plain; charset=utf-8")),

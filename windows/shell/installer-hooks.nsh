@@ -12,6 +12,8 @@
 
 !macro NSIS_HOOK_PREINSTALL
   !insertmacro SKYCTL_REFUSE_WHILE_RUNNING
+  ; the sky map's base data is the installer's alone: an update leaves no file or version folder of an earlier one behind
+  RMDir /r "$INSTDIR\sky"
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL
@@ -32,7 +34,29 @@
   ${EndIf}
 !macroend
 
+; The colour sky picture (Linux: the package skyctl-sky-colour, ADR 0089) is optional here: a person running the installer is asked; a silent or
+; passive install (/S, the updater) asks and downloads nothing, and Settings, Sky has a Download button. The server itself downloads it, into its
+; state folder (which updates keep), in a console window that shows the progress and can be closed to skip. A failure never fails the installation.
+!macro SKYCTL_OFFER_SKY_COLOUR
+  ${IfNot} ${Silent}
+  ${AndIf} $PassiveMode <> 1
+    nsExec::Exec '"$INSTDIR\skyctl-server.exe" --sky-colour-installed'
+    Pop $R0
+    ${If} $R0 != 0
+      MessageBox MB_YESNO|MB_ICONQUESTION "Also download the colour sky picture (about 80 MB)?$\r$\n$\r$\nThe sky map shows it when you zoom in; it is for non-commercial use. You can also download it later in Settings, Sky." /SD IDNO IDNO skyctl_no_colour
+      ClearErrors
+      ExecWait '"$INSTDIR\skyctl-server.exe" --fetch-sky-colour' $R0
+      ${If} ${Errors}
+      ${OrIf} $R0 != 0
+        MessageBox MB_OK|MB_ICONINFORMATION "The colour sky picture was not downloaded. SkyCtl is installed; you can download the picture later in Settings, Sky." /SD IDOK
+      ${EndIf}
+      skyctl_no_colour:
+    ${EndIf}
+  ${EndIf}
+!macroend
+
 !macro NSIS_HOOK_POSTINSTALL
+  !insertmacro SKYCTL_OFFER_SKY_COLOUR
   !insertmacro SKYCTL_OFFER_RUNTIME "$WINDIR\WinSxS\amd64_microsoft.vc90.crt_*" "https://download.microsoft.com/download/5/D/8/5D8C65CB-C849-4025-8E95-C3966CAFD8AE/vcredist_x64.exe" "Only for a ZWO filter wheel (EFW) or rotator (CAA): Microsoft's Visual C++ 2008 Redistributable (x64) is not installed, and SkyCtl may not include it.$\r$\n$\r$\nOpen Microsoft's download now? You run it yourself and accept Microsoft's terms; it asks for an administrator. Microsoft no longer supports this 2008 runtime."
   !insertmacro SKYCTL_OFFER_RUNTIME "$WINDIR\Sysnative\vcomp140.dll" "https://aka.ms/vc14/vc_redist.x64.exe" "Only for an SVBONY camera: Microsoft's Visual C++ Redistributable (x64, 2015 or later) is not installed, and SkyCtl may not include it.$\r$\n$\r$\nOpen Microsoft's download now? You run it yourself and accept Microsoft's terms; it asks for an administrator."
 !macroend

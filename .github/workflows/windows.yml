@@ -115,4 +115,4 @@ jobs:
       # memory sizing and the priorities. The rest of the server's tests are platform neutral and run on Linux.
       - name: The server's tests of the Windows components
         run: |
-          cargo test --target x86_64-pc-windows-gnu --no-fail-fast -p skyctl-server --bin skyctl-server -- platform:: storage:: memory:: threadprio:: servertz:: stack_backlog lane_calibration unsupported:: windows_address winnet::
+          cargo test --target x86_64-pc-windows-gnu --no-fail-fast -p skyctl-server --bin skyctl-server -- platform:: storage:: memory:: threadprio:: servertz:: stack_backlog lane_calibration unsupported:: skycolour:: windows_address winnet::

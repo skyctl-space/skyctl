@@ -85,3 +85,39 @@ test('Settings, Box greys what Windows does itself', async ({ page }) => {
   await expect(box.getByTestId('reach-list')).toContainText(ADDRESS)
   await expect(box).not.toContainText('.local')
 })
+
+test('Settings, Sky downloads the colour picture, shows the progress, can cancel, and removes it', async ({ page }) => {
+  const total = 83_667_928
+  let state = { available: true, installed: null as string | null, latest: false, version: '0.1.0-beta.5', total_bytes: total, done_bytes: 0, phase: 'idle', paused: false, error: null as unknown }
+  const calls: string[] = []
+  await page.route('**/api/sky/colour**', async (route) => {
+    const r = route.request()
+    const path = new URL(r.url()).pathname.replace('/api/sky/colour', '')
+    if (r.method() !== 'GET') calls.push(`${r.method()} ${path}`)
+    if (path === '/download') state = { ...state, phase: 'downloading', done_bytes: 20_000_000, error: null }
+    if (path === '/cancel') state = { ...state, phase: 'idle', done_bytes: 0 }
+    if (r.method() === 'DELETE') state = { ...state, installed: null, latest: false }
+    await route.fulfill({ json: state })
+  })
+  await page.goto('/#settings/sky')
+  const box = page.getByTestId('sky-colour-download')
+  const download = box.getByRole('button', { name: 'Download the colour picture (84 MB)' })
+  await expect(box.getByTestId('sky-colour-missing')).toContainText('84 MB')
+  await expect(page.getByText('sudo apt install')).toHaveCount(0)
+  await download.click()
+  await expect(box.getByTestId('sky-colour-progress')).toHaveText('Downloading: 20 of 84 MB')
+  await box.getByRole('button', { name: 'Cancel' }).click()
+  await expect(box.getByTestId('sky-colour-progress')).toHaveCount(0)
+
+  await download.click()
+  await expect(box.getByTestId('sky-colour-progress')).toBeVisible()
+  state = { ...state, phase: 'idle', installed: state.version, latest: true }
+  await expect(box.getByTestId('sky-colour-ready')).toContainText(state.version)
+  await box.getByRole('button', { name: 'Remove the colour picture' }).click()
+  await expect(box.getByTestId('sky-colour-missing')).toBeVisible()
+
+  state = { ...state, error: { key: 'error.sky.colour_download', params: {}, text: 'the colour sky picture could not be downloaded' } }
+  await page.reload()
+  await expect(box.getByRole('alert')).toContainText('could not be downloaded')
+  expect(calls).toEqual(['POST /download', 'POST /cancel', 'POST /download', 'DELETE '])
+})

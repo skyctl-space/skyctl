@@ -60,13 +60,17 @@ jobs:
           TAG=$(python3 -I scripts/build-colour-deb.py --print tag)
           ASSET=$(python3 -I scripts/build-colour-deb.py --print asset)
           [ -f "dist/$ASSET" ] || { echo "dist/$ASSET was not built (the colour pack must be fetched in a release build)"; exit 1; }
+          # the same files as a zip for the Windows app, which downloads it from this release (fails when it differs from the pin in the manifest)
+          COLOUR="$(scripts/fetch-sky-colour.sh)"
+          ZIP="$(python3 -I scripts/build-colour-deb.py --src "$(dirname "$COLOUR")" --zip --out dist)"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "release $TAG exists: not touched (the picture did not change)"
+            echo "release $TAG exists: its assets are not replaced (the picture did not change)"
+            gh release view "$TAG" --json assets -q '.assets[].name' | grep -qxF "$(basename "$ZIP")" || gh release upload "$TAG" "$ZIP"
             # the build is reproducible: this run's file is the same as the published one, a difference is worth a look but never replaces a published asset
             mkdir -p published && gh release download "$TAG" --pattern "$ASSET" --dir published --clobber
             if [ "$(sha256sum "dist/$ASSET" | cut -d' ' -f1)" != "$(sha256sum "published/$ASSET" | cut -d' ' -f1)" ]; then echo "::warning::$ASSET built now differs from the published one (the published one stays)"; fi
           else
-            gh release create "$TAG" "dist/$ASSET" --target "$GITHUB_SHA" --latest=false \
+            gh release create "$TAG" "dist/$ASSET" "$ZIP" --target "$GITHUB_SHA" --latest=false \
               --title "SkyCtl colour sky picture $TAG" \
               --notes "The package skyctl-sky-colour: the DSS2 colour pictures of the sky map, apart from the app so that an app update does not download them again. Installed by apt (the app depends on it): sudo apt install skyctl-sky-colour. Made by scripts/build-colour-deb.py from the pinned pack in vendor/sky-colour-manifest.json (docs/adr/0089). For non-commercial use."
           fi

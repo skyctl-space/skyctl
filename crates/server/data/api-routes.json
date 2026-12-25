@@ -1355,6 +1355,34 @@
  },
  {
   "method": "GET",
+  "path": "/api/sky/colour",
+  "tag": "read",
+  "summary": "The download of the colour sky picture on Windows.",
+  "description": "`{available}` is false on Linux (the package `skyctl-sky-colour` holds the picture). On Windows also `installed` (version or null), `latest` (the version this app names is installed), `version`, `total_bytes`, `done_bytes`, `phase` (`idle`, `downloading`, `unpacking`), `paused` (a recording runs) and `error` `{key, params, text}` or null."
+ },
+ {
+  "method": "POST",
+  "path": "/api/sky/colour/download",
+  "tag": "settings",
+  "summary": "Downloads the colour sky picture (Windows).",
+  "description": "From this project's GitHub release, checked against a pinned size and sha256, unpacked into the state folder. 409 while recording, 501 on Linux. Answers the state; progress is read with `GET /api/sky/colour`."
+ },
+ {
+  "method": "POST",
+  "path": "/api/sky/colour/cancel",
+  "tag": "settings",
+  "summary": "Cancels the download of the colour sky picture.",
+  "description": "Nothing partial is kept. Answers the state."
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/sky/colour",
+  "tag": "destructive",
+  "summary": "Removes the downloaded colour sky picture (Windows).",
+  "description": "409 while recording or downloading, 501 on Linux. Answers the state."
+ },
+ {
+  "method": "GET",
   "path": "/api/sky/framing",
   "remote": "manage",
   "tag": "read",

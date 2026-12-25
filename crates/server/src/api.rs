@@ -51,6 +51,8 @@ pub struct Options {
     pub skyview_dirs: Vec<PathBuf>,
     /// Where the DSS2 colour tiles' version folders are looked for (`/sky/colour/<version>/...`), see `skyview::colour_dirs`.
     pub colour_dirs: Vec<PathBuf>,
+    /// The download of the colour sky picture (`skycolour.rs`, Windows only). The default has no folder: it offers nothing.
+    pub colour: std::sync::Arc<crate::skycolour::SkyColour>,
     /// Where the deep star pack's version folders are looked for (`/sky/deep/<version>/...`), see `skyview::deep_dirs`.
     pub deep_dirs: Vec<PathBuf>,
     /// The runners of the deep-sky night that sit beside the engine (`night.rs`): the filter plan.
@@ -86,7 +88,7 @@ impl std::fmt::Debug for Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Options { ws_ping_interval: WS_PING_INTERVAL, ws_missed_pings: WS_MISSED_PINGS, test_routes: false, sky: Default::default(), skyview_dirs: Vec::new(), colour_dirs: Vec::new(), deep_dirs: Vec::new(), night: Default::default(), downloads: Default::default(), wifi: Default::default(), plans: Default::default(), secure: Default::default(), notify: Default::default(), screens: Default::default(), cooler_history: Default::default(), fleet: false, windows: cfg!(windows), reach: Default::default() }
+        Options { ws_ping_interval: WS_PING_INTERVAL, ws_missed_pings: WS_MISSED_PINGS, test_routes: false, sky: Default::default(), skyview_dirs: Vec::new(), colour_dirs: Vec::new(), colour: Default::default(), deep_dirs: Vec::new(), night: Default::default(), downloads: Default::default(), wifi: Default::default(), plans: Default::default(), secure: Default::default(), notify: Default::default(), screens: Default::default(), cooler_history: Default::default(), fleet: false, windows: cfg!(windows), reach: Default::default() }
     }
 }
 
@@ -352,6 +354,9 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/sky/objects/:id", get(crate::skyapi::object))
         .route("/api/sky/visibility", get(crate::skyapi::visibility))
         .route("/api/sky/setup", get(crate::skyapi::setup))
+        .route("/api/sky/colour", get(crate::skycolour::get).delete(crate::skycolour::remove))
+        .route("/api/sky/colour/download", post(crate::skycolour::download_start))
+        .route("/api/sky/colour/cancel", post(crate::skycolour::download_cancel))
         .route("/api/helper/planet", get(crate::recommend_api::get_route))
         .route("/api/helper/planet/test", post(crate::recommend_api::test_route))
         .route("/api/helper/planet/stop", post(|| crate::recommend_api::stop_route()))

@@ -12,7 +12,7 @@ on:
     workflows: [Release]
     types: [completed]
   pull_request:
-    paths: ["windows/**", "crates/windiag/**", "scripts/windows-diag-check.py", "scripts/windows-app-check.sh", "scripts/windows-ctrl-c.ps1", "scripts/windows-latest-json.py", "scripts/windows-updater-key-check.py", "scripts/fetch-windows-vendor-dlls.py", ".github/workflows/windows-app.yml"]
+    paths: ["windows/**", "crates/windiag/**", "scripts/windows-diag-check.py", "scripts/windows-app-check.sh", "scripts/windows-ctrl-c.ps1", "scripts/windows-latest-json.py", "scripts/windows-updater-key-check.py", "scripts/fetch-windows-vendor-dlls.py", "scripts/fetch-sky-pack.sh", "scripts/fetch-sky-deep.sh", "scripts/fetch-skyview.sh", "vendor/sky*-manifest.json", "crates/server/src/sky*.rs", ".github/workflows/windows-app.yml"]
   workflow_dispatch:
     inputs:
       tag:
@@ -82,6 +82,10 @@ jobs:
       - run: cd web && npm ci && npm run build
       - run: scripts/build-windows.sh
       - name: Gather
+        env:
+          # a release also verifies skyview's build provenance, as the Linux release does (issue #657)
+          SKYCTL_SKYVIEW_ATTEST: ${{ needs.plan.outputs.tag != '' && '1' || '' }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p out/bin out/notices
           cp target/x86_64-pc-windows-gnu/release/skyctl-server.exe target/x86_64-pc-windows-gnu/release/skyctl-stack.exe out/bin/
@@ -89,6 +93,14 @@ jobs:
           cp LICENSE NOTICE.md out/notices/
           # the makers' Windows libraries (ZWO, Player One's wheel), checked by hash; not in the repository (ADR 0043)
           python3 -I scripts/fetch-windows-vendor-dlls.py out/lib out/notices
+          # the sky map's base data with its licence texts, the same pinned files the Linux package puts in /opt/skyctl/sky (the colour picture
+          # is not in the installer: it is downloaded on request, ADR 0089)
+          PACK="$(scripts/fetch-sky-pack.sh)"; DEEP="$(scripts/fetch-sky-deep.sh)"; VIEW="$(scripts/fetch-skyview.sh)"
+          mkdir -p out/sky/pack out/sky/deep out/sky/skyview
+          cp -R "$PACK"/. out/sky/pack/
+          cp -R "$DEEP" "out/sky/deep/$(basename "$DEEP")"; rm -f out/sky/deep/*/.pinned
+          cp -R "$VIEW" "out/sky/skyview/$(basename "$VIEW")"
+          node web/scripts/precompress.mjs out/sky/skyview
       - uses: actions/upload-artifact@v4
         with:
           name: windows-app-server
@@ -166,6 +178,9 @@ jobs:
             python -I ../../scripts/windows-updater-key-check.py "$PUBKEY" "../../out/$NAME.sig"
           fi
       - name: Install it and check it
+        env:
+          # a release's picture is published by the Release workflow that ran before this one; a pull request that bumps its pin has none yet
+          SKYCTL_COLOUR_REQUIRED: ${{ needs.plan.outputs.tag != '' && '1' || '' }}
         run: scripts/windows-app-check.sh "out/SkyCtl-Windows-experimental_${VERSION}_x64-setup.exe"
       - uses: actions/upload-artifact@v4
         if: always()
