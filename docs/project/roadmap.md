@@ -89,24 +89,24 @@ The state of each item, who owes what and the decisions log are in the [plan to 
 
 Decided with the owner on 2026-12-12 by going through the board one issue at a time. 1.0 is the Sun workflow on the owner's kit (Raspberry Pi 5, ZWO AM3, Player One Apollo-M MINI, Lunt 50) running a whole session with every claim in the manual seen on real hardware, plus the Moon, planets and eclipse support built and rehearsed as far as the simulators and the owner's sessions allow. Everything else ships labelled as tried by a contributor or not yet tried on real hardware.
 
-**Gates** (the milestone *1.0* on GitHub): the bugs and checks that must be closed.
+**Gates** (the milestone *1.0* on GitHub): the bugs and checks that must be closed. On 2026-12-25 two are open, #155 and #129; #96, #280 and #283 are closed (#280 by the owner on 2026-12-24 after two fully automatic real flips on 2026-12-23 and 2026-12-24).
 
-- Detection: #96, a false position accepted when the picture goes dark.
-- The meridian flip landing the Sun in the frame: #280 (learn the mount's pointing offset per pier side, and search after a flip when none is known). The flip itself was checked against the logs of a real flip on 2026-12-12 (#80).
+- Detection: #96, a false position accepted when the picture goes dark (closed).
+- The meridian flip landing the Sun in the frame: #280 (learn the mount's pointing offset per pier side, and search after a flip when none is known). The flip itself was checked against the logs of a real flip on 2026-12-12 (#80). Closed 2026-12-24: the app now learns the offset, aims with it and re-centres; the offset itself has not gone away.
 - Finishing safely: #155, mount home and the Pi powered off after a recording that finishes by itself (the cooler step could not be tried on the Apollo-M MINI, which has no cooler; it can now be tried on the ASI533MC, a cooled camera).
 - The Moon: one real session (#129) covering guiding, the Moon's radius and phase, the lunar rate (#216, the rate after a reconnect) and the false dark picture (#217).
-- #283, three layout defects of the Record tab on a phone.
+- #283, three layout defects of the Record tab on a phone (closed).
 
-**Wanted for 1.0** (the label `wanted-for-1.0`, may slip to 1.1): the image turn-over after a flip (#81), seeing per frame and burst (#122), the scale from a star drift (#125), Sync from a Moon feature (#218), colour stacking on a real colour camera (#369), the stacker's speed while the camera streams (#90), the EAF temperature log (#153), the ASI533MC frame rate (#227), Baily's beads (#134), the ephemeris precision (#144), and the saved tracking rate for Sky-Watcher and OnStep (#368).
+**Wanted for 1.0** (the label `wanted-for-1.0`, may slip to 1.1). Open on 2026-12-25: the stacker's speed while the camera streams (#90), the ASI533MC frame rate (#227), the saved tracking rate for Sky-Watcher and OnStep (#368), the Moon outline on a partial Moon (#772) and planet guiding's own range (#773). Closed: the image turn-over after a flip (#81), seeing per frame and burst (#122), the scale from a star drift (#125), Sync from a Moon feature (#218), colour stacking on a real colour camera (#369), the EAF temperature log (#153), Baily's beads (#134) and the ephemeris precision (#144).
 
-**Not gates.** The eclipse support (#141) ships as built and rehearsed on the simulators; the eclipse of 2027-02-06 is its real test. The translations (#335 to #339) are 1.1. Plate solving (#225), the HAE69C flip and Sync (#106, #156), the manual's real-session screenshots (#110) and the hardware checks that depend on a contributor's gear (#365 to #367) are listed as not yet verified.
+**Not gates.** The eclipse support (#141) ships as built and rehearsed on the simulators; the eclipse of 2027-02-06 is its real test. The translations (#335 to #339) are 1.1. Plate solving (#225), the HAE69C flip and Sync (#106, #156; Go to, a Sync after a Go to and guiding ran on it on 2026-12-23, the flip has not), the manual's real-session screenshots (#110) and the hardware checks that depend on a contributor's gear (#365 to #367) are listed as not yet verified.
 
 Closed as verified or as a bug to open if it shows: the Sun model and shadow-proof detection (#79), the Dec slide (#82), the tracking rate after a Go to (#89), the optics radius (#101), the AM3's pier side (#102, the mount does not report it), planet guiding (#154) and the slew pad and Go to cards (#226).
 
 ## Known limitations
 
 - Colour (Bayer) recordings are stacked as three planes by a bilinear demosaic ([ADR 0041](../adr/0041-stack-colour-recordings-as-three-planes.md)); the first colour burst on a real camera has not been stacked here yet.
-- RustFlare runs on a Raspberry Pi and on an x86-64 Linux computer only. A Windows or macOS port is not planned: the notes are in [Windows and macOS port](windows-and-macos-port.md), for a volunteer.
+- SkyCtl runs on a Raspberry Pi and on an x86-64 Linux computer; a Windows app is **experimental** since 0.34.0 and not yet run on real hardware ([Windows](../guide/windows.md)); a macOS port is not planned (notes in [Windows and macOS port](windows-and-macos-port.md)).
 - The day-of-year solar radius model is good to ≈ 0.1 %: fine for tracking, not for astrometry. The Moon's limb fit is right for a nearly full Moon; with a terminator it takes the lit part for the disc.
 - Limb fitting needs some limb in view; thresholds assume the sky is darker than the disc.
 - By default there is no authentication; keep the Pi on a trusted network, or set a password (not encrypted over plain http: use a trusted network; [Phone setup](../guide/phone-setup.md)).
@@ -118,7 +118,7 @@ Closed as verified or as a bug to open if it shows: the Sun model and shadow-pro
 
 - **M1 Hardware-verified field use**: Go to Sun, Bluetooth and USB mount links, USB 3 capture path (done and verified); safe eject, USB recovery, flats, guider on a real sky, H-alpha tracking (built; see [hardware-checklist.md](hardware-checklist.md)).
 - **M2 UI for the telescope**: overlays, one control scale, phone layout, file manager, user guide, datasheets (built); real iPhone check and the second UI review (open).
-- **M3 More gear** (last): ASI174MM and colour cameras (built, USB 3 and colour not yet measured), the iOptron driver (built, partly verified), EAF/autofocus (open).
+- **M3 More gear** (last): ASI174MM and colour cameras (built, USB 3 and colour not yet measured), the iOptron driver (built; Go to, guiding and the stop confirmation run on a real HAE69C, the flip not), EAF/autofocus (open).
 - **M4 Workflows and release**: flats (done), coronagraph, auth (the HTTPS part was removed 2026-12-14), signed apt repository, performance audit (first pass done).
 
 ## Reading the project board

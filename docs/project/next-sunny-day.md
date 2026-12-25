@@ -41,7 +41,7 @@ If the Sun is out as well: the tracker analysis time on the Pi (`GET /api/debug/
 
 ## If time allows
 
-- With the iOptron HAE69C: Go to Sun after the time and place were sent (Aim > Mount time and place), then Calibrate and Hold position (guide pulses `:ZS` `:ZQ` `:ZE` `:ZC` are not yet tried on it); see the [checklist](hardware-checklist.md).
+- With the iOptron HAE69C (Moon and planets only, #106): guiding by timed pulses and Go to ran on 2026-12-23; what is left is a meridian pass and flip, park, and STOP during a Go to; see the [checklist](hardware-checklist.md).
 - The Moon profile on the real Moon (Go to Moon, the outline against the disc, the flip target) and a planet in a small frame; the ASI533MC Pro's cooler and colour histogram if the camera is at hand (see *Still to check with light and sky* in the checklist).
 
 - A Go to Sun from the other side of the meridian and the image rotation (#81).

@@ -1,6 +1,6 @@
 # 0030. Confirm our own stops, never interfere with another controller
 
-- Status: Accepted (mock ports and simulators only; real HAE69C check pending, issue #255)
+- Status: Accepted. On the real HAE69C (night of 2026-12-23, local) the confirmation ran for about 80 slew pad stops at 8x, none needed a resend; the resend, a STOP during a Go to and a lost cable are still unchecked ([the note](../reference/ioptron-hae69c-stop-behaviour.md#on-the-real-mount-night-of-2026-12-23-local))
 - Date: 2026-12-07
 
 ## Context
