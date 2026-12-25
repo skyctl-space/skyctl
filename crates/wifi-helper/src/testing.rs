@@ -31,6 +31,30 @@ pub struct World {
     pub no_builtin: bool,
     /// `nft` and `dnsmasq` are not installed.
     pub missing_tools: bool,
+    /// `nmcli device set ap0 autoconnect no` was given for the `ap0` that exists.
+    pub ap0_no_autoconnect: bool,
+    /// Another saved network NetworkManager joins on an idle `ap0` (as on the owner's Pi, 2026-12-25); a client brought up beside it crashes the firmware.
+    pub spare_network: bool,
+    /// The next client `up` crashes the firmware whatever `ap0` does, and the radio is away this long.
+    pub crash_next_client_up: Option<u64>,
+    /// The radio is not there before this (monotonic ms).
+    pub radio_back_at: u64,
+    /// How many times the firmware crashed.
+    pub crashes: u32,
+}
+
+/// The network of [`World::spare_network`].
+pub const SPARE_NETWORK: &str = "netplan-home";
+
+impl World {
+    /// The firmware traps: every interface and connection is gone, the radio is back after `away_ms`.
+    fn crash(&mut self, now: u64, away_ms: u64) {
+        self.crashes += 1;
+        self.radio_back_at = now + away_ms;
+        self.ap0 = false;
+        self.active.clear();
+        self.client_channel = None;
+    }
 }
 
 pub struct Fake {
@@ -66,6 +90,11 @@ impl Fake {
                 raspi_config: false,
                 no_builtin: false,
                 missing_tools: false,
+                ap0_no_autoconnect: false,
+                spare_network: false,
+                crash_next_client_up: None,
+                radio_back_at: 0,
+                crashes: 0,
             }),
             mono: Cell::new(1_000_000),
             boot: RefCell::new("boot-1".into()),
@@ -120,6 +149,7 @@ impl Fake {
         w.services.clear();
         w.nft_table = false;
         w.client_channel = None;
+        w.radio_back_at = 0;
         drop(w);
         self.mono.set(5_000);
         let n = self.boot.borrow().len();
@@ -164,6 +194,11 @@ impl Runner for Fake {
             return out(1, "", "injected failure");
         }
         let a: Vec<&str> = args.to_vec();
+        let now = self.mono.get();
+        let gone = now < w.radio_back_at;
+        if gone && prog == "iw" && a.first() == Some(&"dev") {
+            return if a.len() == 1 { out(0, "", "") } else { out(237, "", "No such device (-19)") };
+        }
         match (prog, a.as_slice()) {
             ("iw", ["dev"]) => {
                 // while the hotspot sits on the radio itself, `iw` says the interface is an access point
@@ -188,6 +223,7 @@ impl Runner for Fake {
                     return out(1, "", "File exists");
                 }
                 w.ap0 = true;
+                w.ap0_no_autoconnect = false;
                 w.ap0_delay.set(2);
                 out(0, "", "")
             }
@@ -204,6 +240,9 @@ impl Runner for Fake {
             ("nmcli", ["-t", "-f", "DEVICE,TYPE,STATE", "device"]) => {
                 if !w.nm_running {
                     return out(8, "", "NetworkManager is not running");
+                }
+                if gone {
+                    return out(0, if w.ethernet { "eth0:ethernet:connected\n" } else { "eth0:ethernet:unavailable\n" }, "");
                 }
                 let wl = if w.active.iter().any(|(_, d)| d == "wlan0") { "connected" } else { "disconnected" };
                 let mut s = format!("wlan0:wifi:{wl}\n");
@@ -232,7 +271,14 @@ impl Runner for Fake {
                 }
                 out(0, &s, "")
             }
+            ("nmcli", ["device", "set", "ap0", "autoconnect", "no"]) => {
+                w.ap0_no_autoconnect = true;
+                out(0, "", "")
+            }
             ("nmcli", ["connection", "reload"]) => {
+                if w.spare_network && w.ap0 && !w.ap0_no_autoconnect && !w.active.iter().any(|(_, d)| d == "ap0") {
+                    w.active.push((SPARE_NETWORK.into(), "ap0".into()));
+                }
                 if w.nm_running {
                     out(0, "", "")
                 } else {
@@ -256,6 +302,20 @@ impl Runner for Fake {
                         if c == 60 {
                             return out(4, "", "Frequency 5300 (primary) not allowed for AP mode, flags: NO-IR RADAR");
                         }
+                    }
+                }
+                if gone {
+                    return out(4, "", "Error: Connection activation failed: device is not available");
+                }
+                if dev == "ap0" && w.active.iter().any(|(n, d)| n == SPARE_NETWORK && d == "ap0") {
+                    w.crash(now, 500);
+                    return out(4, "", "Error: Connection activation failed: The base network connection was interrupted");
+                }
+                if dev == "wlan0" && !text.contains("mode=ap") {
+                    let beside = w.active.iter().any(|(n, d)| n == SPARE_NETWORK && d == "ap0");
+                    if let Some(away) = w.crash_next_client_up.take().or(beside.then_some(500)) {
+                        w.crash(now, away);
+                        return out(4, "", "Error: Connection activation failed: the Wi-Fi network could not be found");
                     }
                 }
                 w.active.retain(|(_, d)| d != &dev);

@@ -83,16 +83,34 @@ pub fn ensure_ap0(ctx: &Ctx, radio: &Radio) -> Result<bool> {
         created = true;
     }
     for _ in 0..20 {
-        if devices(ctx).iter().any(|(d, _, s)| d == AP_IFACE && s == "disconnected") {
-            return Ok(created);
-        }
         // an already active ap0 is fine too
-        if devices(ctx).iter().any(|(d, _, s)| d == AP_IFACE && s == "connected") {
+        if devices(ctx).iter().any(|(d, _, s)| d == AP_IFACE && (s == "disconnected" || s == "connected")) {
+            // NetworkManager must never join a network on `ap0` by itself: a second client on the one radio crashed the Pi's Wi-Fi firmware
+            let _ = ctx.run("nmcli", &["device", "set", AP_IFACE, "autoconnect", "no"], None);
             return Ok(created);
         }
         ctx.clock.sleep_ms(500);
     }
     Err(HelperError::new("ap0_not_ready", "NetworkManager did not list the virtual hotspot interface in time"))
+}
+
+/// How long a radio may take to be back after its firmware restarted (measured on the Pi: under a second, NetworkManager a few more).
+pub const RADIO_WAIT_MS: u64 = 15_000;
+
+/// Waits for the managed radio to exist and be usable by NetworkManager again (it disappears for a moment when its firmware restarts).
+pub fn wait_for_radio(ctx: &Ctx) -> Option<Radio> {
+    let start = ctx.clock.mono_ms();
+    loop {
+        if let Some(r) = crate::radio::managed_radio(ctx) {
+            if devices(ctx).iter().any(|(d, _, s)| d == &r.iface && s != "unavailable" && s != "unmanaged") {
+                return Some(r);
+            }
+        }
+        if ctx.clock.mono_ms().saturating_sub(start) >= RADIO_WAIT_MS {
+            return None;
+        }
+        ctx.clock.sleep_ms(1000);
+    }
 }
 
 pub fn remove_ap0(ctx: &Ctx) {

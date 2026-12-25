@@ -331,7 +331,7 @@ export function WifiPage({ c }: { c: Ctx }) {
             <>
               <h3 className="subhead">{t('wifi.hotspot_now')}</h3>
               <p data-testid="wifi-hotspot-state" data-on={hot ? 'on' : waiting ? 'waiting' : 'off'} role="status">
-                {waiting ? (waiting.reason === 'channel' ? t('wifi.hotspot_state_waiting_channel', { channel: waiting.channel ?? 0 }) : waiting.reason === 'client' ? t('wifi.hotspot_state_waiting_client') : t('wifi.hotspot_state_waiting_failed', { channel: waiting.channel ?? 0 })) : hot ? (hot.rescue ? t('wifi.hotspot_state_rescue') : hotMin ? t('wifi.hotspot_state_left', hotMin) : t('wifi.hotspot_state_until_off')) : t('wifi.hotspot_state_off')}
+                {waiting ? (waiting.reason === 'restore' ? t('wifi.hotspot_state_waiting_restore') : waiting.reason === 'channel' ? t('wifi.hotspot_state_waiting_channel', { channel: waiting.channel ?? 0 }) : waiting.reason === 'client' ? t('wifi.hotspot_state_waiting_client') : t('wifi.hotspot_state_waiting_failed', { channel: waiting.channel ?? 0 })) : hot ? (hot.rescue ? t('wifi.hotspot_state_rescue') : hotMin ? t('wifi.hotspot_state_left', hotMin) : t('wifi.hotspot_state_until_off')) : t('wifi.hotspot_state_off')}
               </p>
               {!hot && !waiting && <HotspotOn why={hotspotOnWhy} busy={busy != null} onOn={(minutes) => void act('hotspot-on', () => wifiPost('hotspot/on', minutes ? { minutes } : {}))} />}
               {(hot || waiting) && (

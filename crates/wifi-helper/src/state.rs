@@ -88,9 +88,11 @@ pub enum Waiting {
     Failed,
     /// The network did not come back while the hotspot was on: the radio is left to it for a moment.
     Client,
+    /// It was on (or starts by itself) and did not start, after a change went back or at boot: tried until it is back.
+    Restore,
 }
 
-/// A dual-mode hotspot the follower took down and will bring back: the person did not turn it off.
+/// A hotspot that is off for now and that the follower will bring back: the person did not turn it off.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Suspended {
     pub boot_id: String,

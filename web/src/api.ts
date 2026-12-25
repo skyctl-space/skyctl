@@ -142,7 +142,7 @@ export interface LanePick { match: string; differs: string[]; exposure_us: numbe
 export interface LaneCalibration { lane: string | null; exposure_us: number | null; gain: number | null; dark: LanePick; flat: LanePick }
 
 /** A dual-mode hotspot that is off for now and comes back by itself (the network is on a channel it cannot use, say). */
-export interface HotspotWaiting { reason: 'channel' | 'failed' | 'client'; channel: number | null }
+export interface HotspotWaiting { reason: 'channel' | 'failed' | 'client' | 'restore'; channel: number | null }
 
 export interface Status {
   /** What the stacks of the running (or last) recording got from the library, per lane. */

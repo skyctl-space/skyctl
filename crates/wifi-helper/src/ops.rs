@@ -17,6 +17,9 @@ pub use follow::{follow, tick, Memo, Tick};
 
 pub const RESCUE_AFTER_MS: u64 = 90_000;
 pub const RESCUE_MINUTES: u32 = 30;
+/// How often an apply tries the dual hotspot, and for how long it may still begin another try (the app waits 150 s for an apply).
+const HOTSPOT_TRIES: u32 = 3;
+const HOTSPOT_TRY_MS: u64 = 60_000;
 
 // ---------------------------------------------------------------------------------------------------------------------------------
 // the lock and the entry point
@@ -342,7 +345,20 @@ fn begin_change(ctx: &Ctx, id: &str, summary: &str, names: &[String], minutes: u
     }
     ctx.step("lkg")?;
     let mut manifest = take_lkg(&ctx.paths, names, active_connections(ctx))?;
-    if let Some(h) = st.hotspot.clone() {
+    // a hotspot that waits to come back was on as far as the person knows: a way back brings it back too
+    let on = st.hotspot.clone().or_else(|| {
+        st.suspended.as_ref().filter(|w| w.boot_id == ctx.clock.boot_id()).map(|w| HotspotRun {
+            boot_id: w.boot_id.clone(),
+            iface: AP_IFACE.into(),
+            profile: w.profile.clone(),
+            deadline_ms: w.deadline_ms,
+            rescue: w.rescue,
+            previous: None,
+            channel: w.channel,
+            rechannelled: 0,
+        })
+    });
+    if let Some(h) = on {
         let now = ctx.clock.mono_ms();
         manifest.hotspot_minutes_left = h.deadline_ms.map(|d| (d.saturating_sub(now) / 60_000 + 1) as u32);
         manifest.hotspot = Some(h);
@@ -495,9 +511,39 @@ fn bring_up(ctx: &Ctx, eff: &Eff, radio: &Radio, hotspot_minutes: Option<u32>) -
         Mode::Both => {
             let c = eff.client.as_ref().unwrap();
             let h = eff.hotspot.as_ref().unwrap();
+            // the client may move to another band: the access point is off the one radio while it does
+            if ap0_exists(ctx) {
+                if let Some(run) = load_state(&ctx.paths).hotspot {
+                    nm_down(ctx, &run.profile);
+                }
+                stop_dhcp(ctx);
+                remove_ap0(ctx);
+            }
             ctx.step("up-client")?;
-            nm_up(ctx, &c.profile, None)?;
-            start_hotspot_dual(ctx, radio, eff, h, hotspot_minutes, false)?;
+            let start = ctx.clock.mono_ms();
+            if let Err(e) = nm_up(ctx, &c.profile, None) {
+                // a roam or a busy radio: once more before the change is given up
+                ctx.log(&format!("the network did not join at the first try: {}", e.code));
+                ctx.clock.sleep_ms(5000);
+                wait_for_radio(ctx);
+                nm_up(ctx, &c.profile, None)?;
+            }
+            // the access point can fail to come up while the network roams or the radio restarts: tried again, not the whole change undone
+            for attempt in 1.. {
+                let Err(e) = start_hotspot_dual(ctx, radio, eff, h, hotspot_minutes, false) else { break };
+                let transient = matches!(e.code, "command_failed" | "ap0_not_ready" | "client_not_up");
+                if !transient || attempt >= HOTSPOT_TRIES || ctx.clock.mono_ms().saturating_sub(start) >= HOTSPOT_TRY_MS {
+                    return Err(e);
+                }
+                ctx.log(&format!("the hotspot did not start yet ({}); trying again", e.code));
+                remove_ap0(ctx);
+                ctx.clock.sleep_ms(5000);
+                wait_for_radio(ctx);
+                // a trial's profile does not join by itself after the radio restarted
+                if !active_connections(ctx).iter().any(|(n, _)| n == &c.profile) {
+                    let _ = nm_up(ctx, &c.profile, None);
+                }
+            }
         }
     }
     Ok(())
@@ -524,6 +570,16 @@ fn start_hotspot_dual(ctx: &Ctx, radio: &Radio, eff: &Eff, h: &HotspotEff, minut
             return Err(HelperError::new("ap_channel_not_allowed", why));
         }
     }
+    // the profile first: a reload while `ap0` is free made NetworkManager join a saved network on it, and the hotspot brought up on top of that
+    // crashed the radio's firmware (seen at an apply, 2026-12-25)
+    let wanted = hotspot_file(h, eff.mode, radio, Some(ch));
+    let current = read_profile(ctx, &h.profile);
+    let in_trial = load_state(&ctx.paths).trial.is_some();
+    let on_disk = if in_trial { trial_form(&wanted) } else { wanted };
+    if current.as_deref() != Some(on_disk.as_str()) {
+        write_profile(ctx, &h.profile, &on_disk)?;
+        nm_reload(ctx)?;
+    }
     ctx.step("ap0")?;
     let created = ensure_ap0(ctx, radio)?;
     if created {
@@ -532,14 +588,6 @@ fn start_hotspot_dual(ctx: &Ctx, radio: &Radio, eff: &Eff, h: &HotspotEff, minut
             t.created_ap0 = true;
             save_state(&ctx.paths, &st)?;
         }
-    }
-    let wanted = hotspot_file(h, eff.mode, radio, Some(ch));
-    let current = read_profile(ctx, &h.profile);
-    let in_trial = load_state(&ctx.paths).trial.is_some();
-    let on_disk = if in_trial { trial_form(&wanted) } else { wanted };
-    if current.as_deref() != Some(on_disk.as_str()) {
-        write_profile(ctx, &h.profile, &on_disk)?;
-        nm_reload(ctx)?;
     }
     ctx.step("forward-drop")?;
     install_forward_drop(ctx, AP_IFACE)?;
@@ -598,6 +646,9 @@ fn stop_hotspot_run(ctx: &Ctx, rejoin: bool) -> Result<()> {
         nm_down(ctx, &r.profile);
     }
     stop_dhcp(ctx);
+    if run.as_ref().is_some_and(|r| r.iface == AP_IFACE) {
+        remove_ap0(ctx); // an idle `ap0` is a second Wi-Fi device NetworkManager may join a network with
+    }
     if let Some(r) = &run {
         if rejoin && r.iface != AP_IFACE {
             if let Some(p) = &r.previous {
@@ -691,13 +742,22 @@ fn do_revert(ctx: &Ctx, by: &str, nm_running: bool) -> Result<bool> {
         }
     };
     ctx.step("revert-stop")?;
-    // the access point first, then its DHCP and the forwarding drop
+    let boot = ctx.clock.boot_id();
+    let was_on = manifest.as_ref().and_then(|m| m.hotspot.clone()).filter(|h| h.boot_id == boot);
+    let deadline = was_on.as_ref().and(manifest.as_ref().and_then(|m| m.hotspot_minutes_left)).map(|m| ctx.clock.mono_ms() + m as u64 * 60_000);
+    // the radio's name before anything moves (it may be gone for a moment later)
+    let iface = if nm_running { radio::managed_radio(ctx).map(|r| r.iface) } else { None };
+    // the access point first, then its DHCP and the forwarding drop, then `ap0` itself: while the client's profile is put back, nothing but the
+    // client may use the one radio (an idle `ap0` was joined by NetworkManager to another saved network and the firmware crashed, 2026-12-25)
     if nm_running {
         if let Some(h) = &st.hotspot {
             nm_down(ctx, &h.profile);
         }
     }
     stop_dhcp(ctx);
+    if nm_running {
+        remove_ap0(ctx);
+    }
     cancel(ctx, HOTSPOT_TIMER);
     if let Some(m) = &manifest {
         for n in &m.files {
@@ -719,13 +779,11 @@ fn do_revert(ctx: &Ctx, by: &str, nm_running: bool) -> Result<bool> {
         if nm_running {
             ctx.step("revert-reload")?;
             let _ = nm_reload(ctx);
-            if trial.created_ap0 {
-                remove_ap0(ctx);
-            }
             for (name, dev) in &m.active {
-                // a hotspot that was running comes back through the hotspot's own path below (DHCP, forwarding drop, state, expiry), not as a bare connection
-                if !dev.is_empty() && dev != "--" && name != keyfile::HOTSPOT_PROFILE && name != keyfile::HOTSPOT_RADIO_PROFILE {
-                    let _ = nm_up(ctx, name, None);
+                // only what was on the Wi-Fi radio: the helper changes nothing else. A hotspot comes back through its own path below.
+                let on_radio = iface.as_ref().map_or_else(|| dev.starts_with("wl"), |i| i == dev);
+                if on_radio && name != keyfile::HOTSPOT_PROFILE && name != keyfile::HOTSPOT_RADIO_PROFILE {
+                    reconnect(ctx, name);
                 }
             }
         }
@@ -734,26 +792,73 @@ fn do_revert(ctx: &Ctx, by: &str, nm_running: bool) -> Result<bool> {
     let mut st = load_state(&ctx.paths);
     st.trial = None;
     st.hotspot = None;
-    st.suspended = None;
+    // written before it is tried: whatever happens next, the hotspot that was on is not forgotten
+    st.suspended = was_on.as_ref().filter(|_| nm_running).map(|h| Suspended {
+        boot_id: boot.clone(),
+        profile: h.profile.clone(),
+        deadline_ms: deadline,
+        rescue: h.rescue,
+        reason: Waiting::Restore,
+        channel: h.channel,
+        since_ms: ctx.clock.mono_ms(),
+    });
     st.last = Some(LastEvent { kind: "reverted".into(), by: by.to_string(), trial_id: trial.id });
     save_state(&ctx.paths, &st)?;
     cancel(ctx, REVERT_TIMER);
     drop_lkg(&ctx.paths);
     if nm_running {
-        if let Some(m) = &manifest {
-            if let Some(prev) = &m.hotspot {
-                if prev.boot_id == ctx.clock.boot_id() {
-                    let cfg = load_config(&ctx.paths);
-                    if let Err(e) = hotspot_up(ctx, &cfg, m.hotspot_minutes_left, prev.rescue) {
-                        ctx.log(&format!("the hotspot that was on could not be started again: {}", e.code));
-                    }
-                }
+        match &st.suspended {
+            Some(w) => restore_now(ctx, w),
+            // what the saved configuration starts by itself comes back
+            None => {
+                let _ = start_by_config(ctx);
             }
         }
-        // what the saved configuration starts by itself comes back
-        let _ = start_by_config(ctx);
     }
     Ok(true)
+}
+
+/// A network that was joined is joined again. NetworkManager may answer "activation failed" (exit 4) while the radio is busy or restarting.
+fn reconnect(ctx: &Ctx, name: &str) {
+    for attempt in 0..3 {
+        if attempt > 0 {
+            ctx.clock.sleep_ms(5000);
+        }
+        if wait_for_radio(ctx).is_none() {
+            continue;
+        }
+        // it may have joined by itself in the meantime
+        if attempt > 0 && active_connections(ctx).iter().any(|(n, _)| n == name) {
+            return;
+        }
+        match nm_up(ctx, name, None) {
+            Ok(()) => return,
+            Err(e) => ctx.log(&format!("the network could not be joined again yet: {}", e.code)),
+        }
+    }
+}
+
+/// Starts the waiting hotspot the way it was: the rescue's own profile on the radio, else the saved hotspot. Success clears the waiting.
+fn restore_hotspot(ctx: &Ctx, cfg: &Config, w: &Suspended) -> Result<()> {
+    let minutes = w.deadline_ms.map(|d| (d.saturating_sub(ctx.clock.mono_ms()) / 60_000).max(1) as u32);
+    if w.profile == keyfile::HOTSPOT_RADIO_PROFILE {
+        hotspot_on_radio_fallback(ctx, cfg, minutes, w.rescue)
+    } else {
+        hotspot_up(ctx, cfg, minutes, w.rescue)
+    }
+}
+
+/// One try at once, when the radio is back; the follower goes on trying until it is.
+fn restore_now(ctx: &Ctx, w: &Suspended) {
+    let cfg = load_config(&ctx.paths);
+    let r = match wait_for_radio(ctx) {
+        Some(_) => restore_hotspot(ctx, &cfg, w),
+        None => Err(HelperError::new("no_radio", "the radio is not back yet")),
+    };
+    if let Err(e) = r {
+        ctx.log(&format!("wifi_ap_waiting: the hotspot that was on did not start yet ({}); it is tried again until it does", e.code));
+        start_follower(ctx);
+    }
 }
 
 /// The boot check, before NetworkManager reads its files: a trial left from another boot is "not kept". The hotspot of the last boot is not running now.
@@ -814,7 +919,26 @@ fn prewait_start(ctx: &Ctx) {
     }
 }
 
+/// A hotspot that should start by itself and does not (the radio not ready, NetworkManager refusing) waits and is tried again.
 fn start_by_config(ctx: &Ctx) -> Result<Value> {
+    let r = try_start_by_config(ctx);
+    let Err(e) = &r else { return r };
+    if e.code == "crashed" {
+        return r;
+    }
+    let cfg = load_config(&ctx.paths);
+    let mut st = load_state(&ctx.paths);
+    let (Some(h), None) = (&cfg.hotspot, &st.hotspot) else { return r };
+    ctx.log(&format!("wifi_ap_waiting: the hotspot did not start ({}); it is tried again until it does", e.code));
+    let rescue = !(matches!(cfg.mode, Mode::Hotspot | Mode::Both) || h.start_rule == StartRule::Boot);
+    let deadline_ms = rescue.then(|| ctx.clock.mono_ms() + RESCUE_MINUTES as u64 * 60_000);
+    st.suspended = Some(Suspended { boot_id: ctx.clock.boot_id(), profile: h.profile.clone(), deadline_ms, rescue, reason: Waiting::Restore, channel: None, since_ms: ctx.clock.mono_ms() });
+    save_state(&ctx.paths, &st)?;
+    start_follower(ctx);
+    Ok(json!({"ok": true, "started": false, "waiting": true}))
+}
+
+fn try_start_by_config(ctx: &Ctx) -> Result<Value> {
     let cfg = load_config(&ctx.paths);
     let st = load_state(&ctx.paths);
     if st.trial.as_ref().map(|t| t.boot_id == ctx.clock.boot_id()).unwrap_or(false) || st.hotspot.is_some() {

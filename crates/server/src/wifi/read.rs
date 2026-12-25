@@ -50,6 +50,7 @@ fn waiting_word(w: Waiting) -> &'static str {
         Waiting::Channel => "channel",
         Waiting::Failed => "failed",
         Waiting::Client => "client",
+        Waiting::Restore => "restore",
     }
 }
 
