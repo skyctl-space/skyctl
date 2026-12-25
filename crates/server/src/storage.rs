@@ -1267,9 +1267,11 @@ mod tests {
         assert!(!m[0].read_only && m[1].read_only);
         let stale = Mount { device: "/dev/does-not-exist-sdz9".into(), point: "/media/x/GONE".into(), fstype: "vfat".into(), read_only: false };
         assert!(drive_trouble(&stale).unwrap().contains("unplugged without being ejected"));
-        let ro = Mount { device: "/dev/null".into(), point: "/media/x/DIRTY".into(), fstype: "vfat".into(), read_only: true };
+        // (a device that exists: /dev/null, which Windows does not have; its drives are not below /dev/ at all)
+        let there = if cfg!(windows) { "//?/Volume{0}/" } else { "/dev/null" };
+        let ro = Mount { device: there.into(), point: "/media/x/DIRTY".into(), fstype: "vfat".into(), read_only: true };
         assert!(drive_trouble(&ro).unwrap().contains(if cfg!(windows) { "write-protect" } else { "fsck.vfat" }));
-        let fine = Mount { device: "/dev/null".into(), point: "/media/x/OK".into(), fstype: "vfat".into(), read_only: false };
+        let fine = Mount { device: there.into(), point: "/media/x/OK".into(), fstype: "vfat".into(), read_only: false };
         assert_eq!(drive_trouble(&fine), None);
     }
 
