@@ -133,7 +133,9 @@ impl Engine {
         // Analysis (statistics, histogram, Sun location, tracking) runs at ~10 Hz regardless of the camera's
         // frame rate: it is far more than guiding needs, and it keeps fast cameras free for recording.
         let mut mean = self.cam.last_mean;
-        if now.duration_since(self.cam.last_analysis) >= analysis_gap(self.out.status.perf.analysis_ms, frame.width as u64 * frame.height as u64) {
+        // A triggered exposure is always analysed: there is no next frame, and this block is what keeps it (Save, Plate solve) and measures it.
+        let triggered = self.cam.expose_pending && !spoiled;
+        if triggered || now.duration_since(self.cam.last_analysis) >= analysis_gap(self.out.status.perf.analysis_ms, frame.width as u64 * frame.height as u64) {
             self.cam.last_analysis = now;
             let t_an = self.now();
             let t_st = self.now();

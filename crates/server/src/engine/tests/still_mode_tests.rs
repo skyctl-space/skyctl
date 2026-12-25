@@ -116,3 +116,23 @@ async fn a_reconnected_mount_does_not_show_the_old_position() {
     until(&h, 30.0, "the new mount's position", |s| ra(s) == Some(15.8)).await;
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A short exposure that arrives sooner after another frame than frames are analysed (100 ms) is still the picture: it is the only one there
+/// will be, and Save, Plate solve and the histogram read it. Lost after a turn of the filter wheel now and then, and every time here.
+#[tokio::test]
+async fn a_short_exposure_right_after_another_is_still_kept() {
+    let _turn = crate::engine::real_time_turn().await;
+    let (h, dir) = still_camera("quick").await;
+    h.call(Command::SetControl { id: CTRL_EXPOSURE_US.into(), value: 1_000.0 }).await.unwrap();
+    let analysed = |h: &Handle| h.status.borrow().camera.as_ref().map_or(0, |c| c.frames);
+    for round in 1..=5 {
+        h.call(Command::SetManualExposure { enabled: true }).await.unwrap(); // forgets the picture before
+        let n = analysed(&h);
+        h.call(Command::Expose).await.unwrap();
+        until(&h, 10.0, "the exposure is over", |s| s.camera.as_ref().is_some_and(|c| !c.exposing)).await;
+        let s = h.status.borrow().clone();
+        assert!(s.camera.as_ref().is_some_and(|c| c.picture_ready), "exposure {round}: no picture was kept");
+        assert!(analysed(&h) > n, "exposure {round}: the picture was not measured");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
