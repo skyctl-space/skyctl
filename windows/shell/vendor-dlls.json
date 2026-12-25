@@ -1,5 +1,5 @@
 {
-  "_comment": "The makers' Windows libraries the installer ships in lib\\ (ADR 0043: ZWO, MIT; Player One, its own licence; not ToupTek or QHY). Binaries are not in the repository: scripts/fetch-windows-vendor-dlls.py takes each from the project's vendor release when it is uploaded there, else from the maker's own download, and either way only a file with this sha256 is used. A maker's new SDK changes the hash and fails the Windows installer build (never the Linux release): check the new file, then update here.",
+  "_comment": "The makers' Windows libraries the installer ships in lib\\ (ADR 0043 and its Windows addendum: ZWO, Player One, ToupTek, QHY, SVBONY). Binaries are not in the repository: scripts/fetch-windows-vendor-dlls.py takes each from the project's vendor release when it is uploaded there, else from its download (the maker's own; SVBONY, which has no public download, a third party's copy), and either way only a file with this sha256 is used. A maker's new SDK changes the hash, or removes the old download, and fails the Windows installer build (never the Linux release): check the new file, then update here.",
   "release": "vendor-sdks-2026-12",
   "files": [
     { "file": "ASICamera2.dll", "vendor": "ZWO", "version": "ASI camera SDK 1.42", "sha256": "7cca322c572b4712473168af7d4dbd1456bd975813dfa238e54b58eecc191218",
@@ -11,6 +11,14 @@
     { "file": "CAA_SRC.dll", "vendor": "ZWO", "version": "CAA SDK 1.6.1", "sha256": "dbb69cddd26a97ca48fe41d917aa2b73be0fb5e4217855da724a5669116072e4",
       "url": "https://dl.zwoastro.com/software?app=DeveloperCaaSdk&platform=windows86&region=Overseas", "path": ["CAA_SDK_V1.6.1/CAA_Windows_SDK_V1.6.1.zip", "CAA_Windows_SDK_V1.6.1/lib/x64/Release/CAA_SRC.dll"] },
     { "file": "PlayerOnePW.dll", "vendor": "Player One", "version": "filter wheel SDK 1.2.3", "sha256": "d0dcfe794c1f7b0964dbe75b29f0c32b6dced438b6064a576eba9f19b9c652f0",
-      "url": "https://player-one-astronomy.com/download/softwares/PlayerOne_FilterWheel_SDK_Windows_V1.2.3.zip", "path": ["lib/x64/PlayerOnePW.dll"], "licence": "license.txt" }
+      "url": "https://player-one-astronomy.com/download/softwares/PlayerOne_FilterWheel_SDK_Windows_V1.2.3.zip", "path": ["lib/x64/PlayerOnePW.dll"], "licence": "license.txt", "licence_as": "PlayerOne-FilterWheel-SDK-LICENSE.txt" },
+    { "file": "PlayerOneCamera.dll", "vendor": "Player One", "version": "camera SDK 3.11.0", "sha256": "001e8d22dfa41c5209bf7302f99599a018ea328cf8cdaedc72fcaf0c27d14ed1",
+      "url": "https://player-one-astronomy.com/download/softwares/PlayerOne_Camera_SDK_Windows_V3.11.0.zip", "path": ["lib/x64/PlayerOneCamera.dll"], "licence": "license.txt", "licence_as": "PlayerOne-Camera-SDK-LICENSE.txt" },
+    { "file": "toupcam.dll", "vendor": "ToupTek", "version": "Toupcam SDK 60.32549.20260908", "sha256": "116608225d4c16b72d1943ad11f7f9bc6f136e92c382085b7495a5fd295f9eaf",
+      "url": "https://www.touptek-astro.com/dl_software/toupcamsdk.20260908.zip", "path": ["win/x64/toupcam.dll"] },
+    { "file": "qhyccd.dll", "vendor": "QHY", "version": "camera SDK 26.07.28", "sha256": "3bba995dc586cdd6b1bd4de4387f845823ccf0da589a5030262cfdbf9ccba2b3",
+      "url": "https://www.qhyccd.com/file/repository/publish/SDK/260728/sdk_win64_26.07.28.zip", "path": ["sdk_win64_26.07.28/x64/qhyccd.dll"] },
+    { "file": "SVBCameraSDK.dll", "vendor": "SVBONY", "version": "camera SDK (SharpAstro/SVBony.SDK 7dd8e89)", "sha256": "f447654e22f5feb4d707591610d1f29f183607e15a64787c4eb6b74e4f19e546",
+      "url": "https://raw.githubusercontent.com/SharpAstro/SVBony.SDK/7dd8e892eecc46f03f720a83418e01f3d026190f/lib/win-x64/SVBCameraSDK.dll", "path": [] }
   ]
 }

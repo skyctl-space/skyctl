@@ -15,6 +15,44 @@ fn say(line: String) {
     let _ = std::io::stdout().flush();
 }
 
+/// `--diag-libraries` (Windows): one line for each maker's library, `library <dll>: loaded ...` or `library <dll>: NOT LOADED: <why>`.
+#[cfg(windows)]
+pub fn libraries() {
+    let line = |dll: &str, error: Option<String>| match error {
+        None => say(format!("library {dll}: loaded")),
+        Some(e) => say(format!("library {dll}: NOT LOADED: {e}")),
+    };
+    #[cfg(feature = "asi")]
+    line("ASICamera2.dll", skyctl_camera::asi::sdk_error());
+    #[cfg(feature = "playerone")]
+    line("PlayerOneCamera.dll", skyctl_camera::playerone::sdk_error());
+    #[cfg(feature = "toupcam")]
+    line("toupcam.dll", skyctl_camera::toupcam::sdk_error());
+    #[cfg(feature = "qhy")]
+    line("qhyccd.dll", skyctl_camera::qhy::sdk_error());
+    #[cfg(feature = "svbony")]
+    line("SVBCameraSDK.dll", skyctl_camera::svbony::sdk_error());
+    #[cfg(feature = "efw")]
+    line("EFW_filter.dll", skyctl_filterwheel::efw::sdk_error());
+    #[cfg(feature = "playerone-wheel")]
+    line("PlayerOnePW.dll", skyctl_filterwheel::playerone::sdk_error());
+    #[cfg(feature = "eaf")]
+    line("EAF_focuser.dll", skyctl_focuser::eaf::sdk_error());
+    #[cfg(feature = "caa")]
+    line("CAA_SRC.dll", skyctl_rotator::caa::sdk_error());
+}
+
+/// The USB devices present: from `sys` on Linux, from Windows itself there.
+fn bus_devices(sys: &std::path::Path) -> Vec<crate::sdkcheck::UsbDevice> {
+    #[cfg(windows)]
+    {
+        let _ = sys;
+        crate::platform::devices::usb_devices()
+    }
+    #[cfg(not(windows))]
+    crate::sdkcheck::usb_devices(sys)
+}
+
 /// Runs the test and returns the process exit code: 0 when every camera that was found could be opened and gave frames.
 pub fn run() -> i32 {
     say(format!("diag-cameras version={} os={} arch={}", env!("CARGO_PKG_VERSION"), std::env::consts::OS, std::env::consts::ARCH));
@@ -72,7 +110,7 @@ pub fn run() -> i32 {
                     skyctl_core::vendorlib::origin_note(p.as_deref().unwrap_or(""))
                 )),
             }
-            let on_bus = crate::sdkcheck::usb_devices(std::path::Path::new("/sys/bus/usb/devices")).iter().any(|d| d.vendor == crate::sdkcheck::TOUPTEK);
+            let on_bus = bus_devices(std::path::Path::new("/sys/bus/usb/devices")).iter().any(|d| d.vendor == crate::sdkcheck::TOUPTEK);
             if st.error.is_some() && on_bus {
                 say("driver toupcam: PROBLEM: a ToupTek device (USB vendor 0547) is plugged in but libtoupcam could not be loaded, so no ToupTek camera or filter wheel can be listed (the line above says why and what to do)".to_string());
                 problems += 1;
@@ -92,7 +130,7 @@ pub fn run() -> i32 {
                     skyctl_core::vendorlib::origin_note(p.as_deref().unwrap_or(""))
                 )),
             }
-            let on_bus = crate::sdkcheck::usb_devices(&skyctl_camera::qhy::usb_sysfs()).iter().any(|d| d.vendor == crate::sdkcheck::QHY);
+            let on_bus = bus_devices(&skyctl_camera::qhy::usb_sysfs()).iter().any(|d| d.vendor == crate::sdkcheck::QHY);
             say(format!("driver qhy: a QHY device (USB vendor 1618) is {} on the USB bus; the SDK is started only when one is", if on_bus { "ON" } else { "not" }));
             if st.error.is_some() && on_bus {
                 say("driver qhy: PROBLEM: a QHY device (USB vendor 1618) is plugged in but libqhyccd could not be loaded, so no QHY camera can be listed (the line above says why and what to do)".to_string());
@@ -115,7 +153,7 @@ pub fn run() -> i32 {
                     skyctl_core::vendorlib::origin_note(p.as_deref().unwrap_or(""))
                 )),
             }
-            let on_bus = skyctl_camera::svbony::svbony_usb_present();
+            let on_bus = if cfg!(windows) { bus_devices(std::path::Path::new("")).iter().any(|d| d.vendor == crate::sdkcheck::SVBONY) } else { skyctl_camera::svbony::svbony_usb_present() };
             if st.error.is_some() && on_bus {
                 say("driver svbony: PROBLEM: an SVBONY device (USB vendor f266) is plugged in but libSVBCameraSDK could not be loaded, so no SVBONY camera can be listed (the line above says why and what to do)".to_string());
                 problems += 1;

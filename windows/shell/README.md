@@ -39,15 +39,20 @@ download the new installer and run it after quitting SkyCtl.
 
 Cameras, mounts and drivers
 ---------------------------
-- Install the camera maker's Windows driver (for example ZWO's, from ZWO) as for any capture program.
-- ZWO's libraries (camera, filter wheel, EAF focuser, CAA rotator) and Player One's filter wheel library are included, in the
-  lib folder where SkyCtl is installed; their licences are in the notices folder.
-- ZWO's filter wheel (EFW) and rotator (CAA) libraries also need Microsoft's "Visual C++ 2008 Redistributable (x64)". It is
-  NOT included: if SkyCtl says one of them needs it, download it from Microsoft and install it. Cameras and the EAF do not.
-- SVBONY cameras: SVBONY's library is NOT included. Put their 64-bit SVBCameraSDK.dll in the lib folder, install SVBONY's
-  camera driver and the Microsoft Visual C++ Redistributable (x64). Never run with a real camera.
-- Player One, ToupTek and QHY cameras do not work on Windows yet.
-- A mount connects by USB serial (a COM port). Bluetooth mounts do not work.
+- The makers' camera, filter wheel, focuser and rotator libraries are included (ZWO, Player One, ToupTek, QHY, SVBONY), in the
+  lib folder where SkyCtl is installed; licences and notices are in the notices folder. NO DEVICE HAS BEEN TRIED with them.
+- You install the maker's Windows DRIVER yourself, from the maker's website, before plugging the device in:
+    ZWO         ZWO camera driver
+    Player One  Player One camera driver
+    ToupTek     ToupTek camera driver (it comes with ToupSky)
+    QHY         QHY's "QHYCCD camera driver" package
+    SVBONY      SVBONY camera driver
+- You install Microsoft's runtimes yourself where SkyCtl says one is needed (they are NOT included):
+    "Visual C++ 2008 Redistributable (x64)"        ZWO filter wheel (EFW) and rotator (CAA)
+    "Visual C++ 2015-2022 Redistributable (x64)"   SVBONY cameras
+- Mounts and serial accessories (Gemini focuser and flip-flat, QHY Q-Focuser and CFW3) connect over USB serial (a COM port);
+  Windows may need the cable's driver (for example CH340, FTDI or Prolific, from its maker). Bluetooth mounts do not work.
+- What works and what does not, device by device: https://github.com/skyctl-space/skyctl/blob/main/docs/guide/windows.md
 
 Limits
 ------

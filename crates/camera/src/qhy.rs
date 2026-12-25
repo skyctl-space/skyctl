@@ -340,6 +340,9 @@ fn candidate_names(over: Option<String>) -> Vec<String> {
 
 pub(crate) fn candidates_in(over: Option<String>, dirs: &[PathBuf]) -> Vec<String> {
     let over = over.filter(|p| !p.trim().is_empty());
+    if cfg!(windows) {
+        return skyctl_core::vendorlib::candidates(over, dirs, &["qhyccd.dll"], &["qhyccd.dll"]);
+    }
     let system: &[&str] = if cfg!(target_os = "macos") { &["libqhyccd.dylib"] } else { &["libqhyccd.so.20", "libqhyccd.so"] };
     skyctl_core::vendorlib::candidates(over, dirs, &["libqhyccd.so"], system)
 }
@@ -369,6 +372,10 @@ impl Api {
                     }
                 }
             }
+        }
+        if cfg!(windows) {
+            let tried: Vec<(String, String)> = names.iter().map(|n| (n.clone(), first.clone())).collect();
+            return Err(skyctl_core::vendorlib::windows_load_error("QHY's camera library", "qhyccd.dll", "QHY's SDK for 64-bit Windows", "SKYCTL_QHY_LIB", None, &tried, |p| std::path::Path::new(p).is_file()));
         }
         Err(format!("{INSTALL_HINT} ({first})"))
     }
@@ -1664,6 +1671,7 @@ mod tests {
         d
     }
 
+    #[cfg(not(windows))] // pins the Unix library names
     #[test]
     fn override_first_then_the_bundled_copy_then_the_system_names() {
         let d = tmp("bundled");

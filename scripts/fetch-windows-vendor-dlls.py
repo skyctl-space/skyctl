@@ -4,7 +4,7 @@
 Usage: fetch-windows-vendor-dlls.py <lib folder> <notices folder>
 
 Each file comes from the project's vendor release when it is there (assets named windows-x64-<file>), else from the maker's own download
-(a zip, or a zip in a zip). Only a file with the manifest's sha256 is written.
+(a zip, or a zip in a zip; an empty path: the download is the file). Only a file with the manifest's sha256 is written.
 """
 import hashlib
 import io
@@ -52,8 +52,10 @@ def main(lib, notices):
         print(f"{f['file']} ({f['version']}) from {where}")
         if "licence" in f:
             text = zipfile.ZipFile(io.BytesIO(download(f["url"]))).read(f["licence"])
-            (notices / "PlayerOne-FilterWheel-SDK-LICENSE.txt").write_bytes(text)
+            (notices / f["licence_as"]).write_bytes(text)
     shutil.copy(ROOT / "vendor/zwo/LICENSE-ZWO-SDK.txt", notices / "LICENSE-ZWO-SDK.txt")
+    for vendor, name in (("toupcam", "NOTICE-TOUPTEK-SDK.txt"), ("qhy", "NOTICE-QHY-SDK.txt")):
+        shutil.copy(ROOT / "vendor" / vendor / name, notices / name)
 
 
 if __name__ == "__main__":

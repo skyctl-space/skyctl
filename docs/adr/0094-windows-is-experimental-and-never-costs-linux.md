@@ -18,7 +18,8 @@ SkyCtl is developed and tested on Linux: a Raspberry Pi and x86-64 Linux compute
 6. **What Windows does itself is left to Windows** (network, clock, power, drives): the box is a PC or laptop that someone sits at, not a headless one.
 7. **Distributed unsigned**; no code-signing certificate is bought. An updater, if the Windows app gets one, uses its own update key and never installs during a recording.
 8. **Hardware checks wait for a volunteer.** The first path is a Sky-Watcher EQ6 over a serial (`COM`) port.
-9. **Player One cameras are off on Windows**: the wrapper crate (`playerone-sdk-sys`) does not build there. The `playerone` feature does nothing on Windows, and the log says why at start.
+9. **Player One cameras load the maker's DLL at run time on Windows** (amended 2026-12-24; before that they were off): the wrapper crate (`playerone-sdk-sys`) does not build there, so `crates/camera/src/playerone_dll.rs` does what the Linux driver does over `PlayerOneCamera.dll`, tested against a fake library. Linux keeps the wrapper crate.
+10. **The Windows installer carries every camera maker's library** (owner, 2026-12-24: ZWO, Player One, ToupTek, QHY and SVBONY; [ADR 0043](0043-bundle-zwo-sdk-libraries.md), addendum, says where each comes from and what is known about its licence). No camera has been tried with any of them.
 
 ## Alternatives considered
 

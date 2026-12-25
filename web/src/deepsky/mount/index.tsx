@@ -2,6 +2,7 @@ import { useSelection } from '../../shell/selection'
 import { usePlans } from '../plan/api'
 import { useState } from 'react'
 import { api, type Status } from '../../api'
+import { onWindows } from '../../platform'
 import { MountConnect, MountHeader, PointingOffset, SendHome } from '../../components/AimTab'
 import { InlineConfirm } from '../../components/InlineConfirm'
 import { named } from '../../fleet/scopeName'
@@ -49,7 +50,7 @@ function Park({ status, recording }: { status: Status; recording: boolean }) {
 function Mount({ c }: { c: PanelCtx }) {
   const act = useAction()
   const status = c.status
-  if (!status?.mount) return <MountConnect />
+  if (!status?.mount) return <MountConnect windows={onWindows(status)} />
   const m = status.mount
   const parked = m.park === 'parked' || m.park === 'parking'
   const recording = status.capture.state !== 'idle'

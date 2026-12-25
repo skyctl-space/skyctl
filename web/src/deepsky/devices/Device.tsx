@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { api, Status } from '../../api'
+import { onWindows } from '../../platform'
 import { MountConnect } from '../../components/AimTab'
 import { ErrorLine, ToneIcon, useAction, useAgainWhileEmpty } from '../../components/ui'
 import { t } from '../../i18n'
@@ -69,7 +70,7 @@ export function Device({ kind, status, readOnly, bare, noState, children }: { ki
           <button type="button" className="quiet" disabled={!!why} aria-describedby={why ? `ds-why-${kind.id}` : undefined} onClick={() => { void run(() => api('POST', kind.close)) }}>{t('deepsky.devices.disconnect')}</button>
           {why && <p id={`ds-why-${kind.id}`} className="gate-why hint-text" role="note">{why}</p>}
         </>
-      ) : kind.id === 'mount' ? <MountConnect /> : <Connect kind={kind} status={status} />)}
+      ) : kind.id === 'mount' ? <MountConnect windows={onWindows(status)} /> : <Connect kind={kind} status={status} />)}
       <ErrorLine error={err} />
       {children}
     </section>

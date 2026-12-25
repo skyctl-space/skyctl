@@ -207,7 +207,7 @@ impl FocuserDriver for GeminiDriver {
         Ok(ch340_ports()
             .into_iter()
             .map(|(path, label)| {
-                let name = if path.contains("/by-path/") { format!("Gemini EAF ({label})") } else { "Gemini EAF (serial port)".into() };
+                let name = if path.contains("/by-path/") || cfg!(windows) { format!("Gemini EAF ({label})") } else { "Gemini EAF (serial port)".into() };
                 FocuserInfo { driver: "gemini".into(), id: path, name }
             })
             .collect())

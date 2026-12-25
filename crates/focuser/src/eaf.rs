@@ -159,6 +159,9 @@ fn sdk() -> Result<Arc<Sdk>> {
     Ok(s)
 }
 
+/// Why libEAFFocuser could not be loaded, or `None` when it was. Loads it.
+pub fn sdk_error() -> Option<String> { sdk().err().map(|e| e.to_string()) }
+
 pub struct EafDriver;
 
 impl FocuserDriver for EafDriver {
