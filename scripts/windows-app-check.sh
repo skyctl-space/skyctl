@@ -121,8 +121,9 @@ sky() { curl -s "$B/api/sky/setup" | python -c "import sys,json; s=json.load(sys
 pack_ready() { [ "$(sky 's["pack"]["state"]')" = ready ]; }
 wait_for 60 "the sky data pack is read" pack_ready
 [ "$(sky 's["deep"]["state"]')" = ready ] || fail "the deep star pack is missing"
+# to a file: Windows' NUL counts as a terminal to curl, which then refuses binary output (and `/dev/null` is no path to it here)
 for f in "skyview/$VIEW/sky-view.js" "skyview/$VIEW/skyview_wasm_bg.wasm" "skyview/$VIEW/DejaVuSansMono.ttf" "pack/$PACK/manifest.json" "deep/$DEEP/manifest.json"; do
-  curl -sf "$B/sky/$f" >/dev/null || fail "the sky map's file is not served: $f"
+  curl -sSf -o served.bin "$B/sky/$f" || fail "the sky map's file is not served: $f"
 done
 [ "$(sky 's["colour"]["state"]')" = missing ] || fail "the colour picture should not be there yet"
 
