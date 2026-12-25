@@ -307,6 +307,15 @@ pub fn manifest_toupcam_version(manifest: &str, arch: &str) -> Option<String> {
 #[cfg_attr(windows, allow(dead_code))] // Linux's packaged versions; Windows reads windows/shell/vendor-dlls.json
 fn this_arch() -> &'static str { if cfg!(target_arch = "aarch64") { "arm64" } else { "amd64" } }
 
+/// The macOS that ZWO's EAF library needs, when this Mac is older than it; `None` everywhere else.
+pub fn eaf_needs_macos() -> Option<u32> {
+    #[cfg(feature = "eaf")]
+    if skyctl_focuser::eaf::needs_newer_macos().is_some() {
+        return Some(skyctl_focuser::eaf::MAC_MIN_MAJOR);
+    }
+    None
+}
+
 /// The state of the ToupTek SDK for the status. Never loads the library (only looks at what has been loaded).
 pub fn toupcam_info() -> ToupSdkInfo {
     #[cfg(not(windows))]
@@ -319,7 +328,7 @@ pub fn toupcam_info() -> ToupSdkInfo {
             return ToupSdkInfo { version: st.version.clone().or_else(packaged), loaded: true, bundled: skyctl_core::vendorlib::is_bundled(p, &skyctl_core::vendorlib::bundled_dirs()) };
         }
     }
-    let bundled = skyctl_core::vendorlib::bundled_dirs().iter().any(|d| d.join(if cfg!(windows) { "toupcam.dll" } else { "libtoupcam.so" }).is_file());
+    let bundled = skyctl_core::vendorlib::bundled_dirs().iter().any(|d| d.join(if cfg!(windows) { "toupcam.dll" } else if cfg!(target_os = "macos") { "libtoupcam.dylib" } else { "libtoupcam.so" }).is_file());
     ToupSdkInfo { version: packaged(), loaded: false, bundled }
 }
 
@@ -355,7 +364,7 @@ pub fn qhy_info() -> QhySdkInfo {
             return QhySdkInfo { version: st.version.clone().or_else(packaged), loaded: true, bundled: skyctl_core::vendorlib::is_bundled(p, &skyctl_core::vendorlib::bundled_dirs()) };
         }
     }
-    let bundled = skyctl_core::vendorlib::bundled_dirs().iter().any(|d| d.join(if cfg!(windows) { "qhyccd.dll" } else { "libqhyccd.so" }).is_file());
+    let bundled = skyctl_core::vendorlib::bundled_dirs().iter().any(|d| d.join(if cfg!(windows) { "qhyccd.dll" } else if cfg!(target_os = "macos") { "libqhyccd.dylib" } else { "libqhyccd.so" }).is_file());
     QhySdkInfo { version: packaged(), loaded: false, bundled }
 }
 
@@ -734,5 +743,44 @@ mod tests {
         assert!(problems(&[wheel.clone()], &ok, &ok, &ok, &ok).is_empty());
         let bad = SdkState::Failed("libPlayerOnePW.so: wrong ELF class".into());
         assert_eq!(problems(&[wheel], &ok, &ok, &ok, &bad)[0].kind, "cannot_load");
+    }
+}
+
+/// Run on a Mac with `SKYCTL_MAC_LIBS` naming a folder that `scripts/fetch-macos-vendor-libs.py` filled
+/// (`cargo test -p skyctl-server --features ... -- --ignored mac_libraries`): every maker's library loads through the driver's own loader, which
+/// looks up every function the driver calls. Nothing is enumerated or opened.
+#[cfg(all(test, target_os = "macos", feature = "asi", feature = "playerone", feature = "toupcam", feature = "qhy", feature = "svbony", feature = "efw", feature = "eaf", feature = "caa", feature = "playerone-wheel"))]
+mod mac_libraries {
+    #[test]
+    #[ignore = "needs the vendor libraries beside the test binary"]
+    fn mac_libraries_load_through_the_drivers() {
+        let from = std::path::PathBuf::from(std::env::var_os("SKYCTL_MAC_LIBS").expect("SKYCTL_MAC_LIBS: the folder the fetch script filled"));
+        // the drivers look beside the running binary: put the libraries there, as the app has them
+        let dirs = skyctl_core::vendorlib::bundled_dirs();
+        std::fs::create_dir_all(&dirs[0]).expect("a lib folder beside the test binary");
+        for f in std::fs::read_dir(&from).expect("SKYCTL_MAC_LIBS").flatten().filter(|f| f.path().extension().is_some_and(|e| e == "dylib")) {
+            std::fs::copy(f.path(), dirs[0].join(f.file_name())).expect("copying a library");
+        }
+        let results = [
+            ("asi", skyctl_camera::asi::sdk_error()),
+            ("playerone", skyctl_camera::playerone::sdk_error()),
+            ("toupcam", skyctl_camera::toupcam::sdk_error()),
+            ("qhy", skyctl_camera::qhy::sdk_error()),
+            ("svbony", skyctl_camera::svbony::sdk_error()),
+            ("efw", skyctl_filterwheel::efw::sdk_error()),
+            ("playerone wheel", skyctl_filterwheel::playerone::sdk_error()),
+            ("eaf", skyctl_focuser::eaf::sdk_error()),
+            ("caa", skyctl_rotator::caa::sdk_error()),
+        ];
+        let old = skyctl_focuser::eaf::needs_newer_macos();
+        for (name, error) in results {
+            match name {
+                // ZWO's EAF library is built for macOS 27: older Macs are told so instead
+                "eaf" if old.is_some() => assert_eq!(error.map(|e| e.contains("macOS 27")), Some(true)),
+                _ => assert_eq!(error, None, "{name}"),
+            }
+        }
+        // and the bundled copies are the ones that loaded
+        assert!(skyctl_camera::asi::sdk_status().path.is_some_and(|p| skyctl_core::vendorlib::is_bundled(&p, &dirs)));
     }
 }

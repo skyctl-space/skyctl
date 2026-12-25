@@ -219,13 +219,29 @@ pub fn usb_sysfs() -> PathBuf {
     std::env::var_os("SKYCTL_USB_SYSFS").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/sys/bus/usb/devices"))
 }
 
-/// True when a QHY device (USB vendor 1618) is on the bus. Without a bus listing (not Linux) it says yes, so the library is asked.
+/// True when a QHY device (USB vendor 1618) is on the bus. Without a bus listing (Windows) it says yes, so the library is asked.
 pub fn qhy_usb_present() -> bool {
-    let d = usb_sysfs();
-    if !d.is_dir() {
-        return true;
+    bus_now().is_none_or(|d| !d.is_empty())
+}
+
+/// The QHY devices on the bus now: from sysfs on Linux (or the folder of `SKYCTL_USB_SYSFS`), from the IOKit registry on a Mac. `None` where
+/// the bus cannot be listed.
+fn bus_now() -> Option<Vec<UsbId>> {
+    #[cfg(target_os = "macos")]
+    if std::env::var_os("SKYCTL_USB_SYSFS").is_none() {
+        return Some(mac_ids(&skyctl_core::macusb::devices()));
     }
-    !qhy_usb_devices(&d).is_empty()
+    let d = usb_sysfs();
+    d.is_dir().then(|| qhy_usb_devices(&d))
+}
+
+/// The registry's devices as the firmware step knows them: the socket is the name, and the registry entry (new at each enumeration) the device number.
+#[cfg(target_os = "macos")]
+fn mac_ids(devs: &[skyctl_core::macusb::MacUsbDevice]) -> Vec<UsbId> {
+    devs.iter()
+        .filter(|d| d.vendor == QHY_USB_VENDOR)
+        .map(|d| UsbId { name: format!("{:08x}", d.location), vendor: d.vendor, product: d.product, devnum: d.entry as u32 })
+        .collect()
 }
 
 /// The folders the firmware may be in, in the order they are tried: `SKYCTL_QHY_FIRMWARE`, the package's `qhy-firmware` (beside the binary, then in
@@ -664,8 +680,7 @@ fn ensure_ready(a: &Api) -> Result<Vec<(String, String)>> {
         return Ok(lock(&LISTING).clone());
     }
     let mut list = a.scan();
-    let bus = usb_sysfs();
-    let devs = if bus.is_dir() { qhy_usb_devices(&bus) } else { vec![] };
+    let devs = bus_now().unwrap_or_default();
     let waiting: Vec<UsbId> = loaders(&devs).into_iter().cloned().collect();
     if waiting.len() > list.len() {
         let eligible: Vec<&UsbId> = {

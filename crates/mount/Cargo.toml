@@ -7,8 +7,8 @@ license.workspace = true
 
 [features]
 default = []
-# Bluetooth LE transport for the ZWO mount over BlueZ/D-Bus (pure Rust, ADR 0015)
-ble = ["dep:zbus"]
+# Bluetooth LE transport for the ZWO mount: BlueZ over D-Bus (pure Rust, ADR 0015); CoreBluetooth on macOS
+ble = ["dep:zbus", "dep:btleplug", "dep:tokio", "dep:futures-util", "dep:uuid"]
 
 [dependencies]
 serde.workspace = true
@@ -17,4 +17,13 @@ skyctl-core.workspace = true
 # default-features = false: avoids the libudev dependency on Linux (no port enumeration;
 # the device path comes from configuration, e.g. /dev/ttyACM0 or /dev/serial/by-id/...).
 serialport = { version = "4", default-features = false }
+
+[target.'cfg(not(target_os = "macos"))'.dependencies]
 zbus = { version = "5", optional = true, default-features = true }
+
+# CoreBluetooth (ble/corebluetooth.rs); btleplug's async calls run on a small runtime of their own thread
+[target.'cfg(target_os = "macos")'.dependencies]
+btleplug = { version = "0.13", optional = true }
+tokio = { version = "1", features = ["rt-multi-thread", "time", "sync"], optional = true }
+futures-util = { version = "0.3", optional = true }
+uuid = { version = "1", optional = true }

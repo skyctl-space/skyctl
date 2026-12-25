@@ -1,7 +1,7 @@
 //! With `--features playerone`, make the binary able to find Player One's vendor library at run time.
 //!
 //! `playerone-sdk-sys` links `libPlayerOneCamera` but ships it as `libPlayerOneCamera.so` while the library's
-//! SONAME is `libPlayerOneCamera.so.3` (`.3.dylib` on macOS), and it sets no rpath. So we (1) add an rpath
+//! SONAME is `libPlayerOneCamera.so.3` and it sets no rpath (macOS does not link it: see `main`). So we (1) add an rpath
 //! relative to the executable, (2) point the linker at the right per-target folder (the sys crate uses the host
 //! OS, which breaks cross-compiling) and (3) copy the library next to the binary under its SONAME.
 //! See ADR 0006.
@@ -10,6 +10,14 @@ use std::path::{Path, PathBuf};
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
+    if std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "macos") {
+        // macOS kills a process that uses Bluetooth and does not say why it wants to: the bare binary carries its own Info.plist
+        // (an app bundle that starts it must declare the same key). The Player One library is loaded at run time there.
+        println!("cargo:rerun-if-changed=macos-info.plist");
+        let dir = std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR");
+        println!("cargo:rustc-link-arg-bins=-Wl,-sectcreate,__TEXT,__info_plist,{dir}/macos-info.plist");
+        return;
+    }
     if std::env::var_os("CARGO_FEATURE_PLAYERONE").is_none() {
         return;
     }
@@ -18,7 +26,6 @@ fn main() {
     let (subdir, src_name, dst_name, rpaths): (PathBuf, &str, &str, &[&str]) = match (os.as_str(), arch.as_str()) {
         ("linux", "aarch64") => ("linux/arm64".into(), "libPlayerOneCamera.so", "libPlayerOneCamera.so.3", &["$ORIGIN", "$ORIGIN/lib"]),
         ("linux", "x86_64") => ("linux/x64".into(), "libPlayerOneCamera.so", "libPlayerOneCamera.so.3", &["$ORIGIN", "$ORIGIN/lib"]),
-        ("macos", _) => ("mac".into(), "libPlayerOneCamera.dylib", "libPlayerOneCamera.3.dylib", &["@executable_path"]),
         _ => {
             println!("cargo:warning=Player One library is not available for {os}/{arch}");
             return;

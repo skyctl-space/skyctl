@@ -78,6 +78,9 @@ fn why(code: c_int) -> &'static str {
 
 impl Sdk {
     fn load() -> std::result::Result<Sdk, String> {
+        if let Some(why) = needs_newer_macos() {
+            return Err(why);
+        }
         // libEAFFocuser uses libudev without declaring it
         let udev = ["libudev.so.1", "libudev.so"].iter().find_map(|n| {
             #[cfg(unix)]
@@ -141,6 +144,37 @@ impl Sdk {
     fn check(&self, what: &str, code: c_int) -> Result<()> {
         if code == 0 { Ok(()) } else { Err(Error::Focuser(format!("{what}: {} (code {code})", why(code)))) }
     }
+}
+
+/// The oldest macOS ZWO's Apple silicon EAF library loads on (its build's minimum, SDK 1.8.5).
+pub const MAC_MIN_MAJOR: u32 = 27;
+
+/// On a Mac older than [`MAC_MIN_MAJOR`], why there is no EAF; `None` elsewhere, and when `SKYCTL_EAF_LIB` names another library.
+pub fn needs_newer_macos() -> Option<String> {
+    #[cfg(target_os = "macos")]
+    if std::env::var_os("SKYCTL_EAF_LIB").is_none() {
+        static MAJOR: std::sync::OnceLock<Option<u32>> = std::sync::OnceLock::new();
+        return too_old((*MAJOR.get_or_init(mac_major))?);
+    }
+    None
+}
+
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn too_old(major: u32) -> Option<String> {
+    (major < MAC_MIN_MAJOR).then(|| format!("ZWO's EAF library needs macOS {MAC_MIN_MAJOR} or later (this Mac runs macOS {major}): update macOS, or use another focuser"))
+}
+
+/// The major number of the running macOS (`kern.osproductversion`).
+#[cfg(target_os = "macos")]
+fn mac_major() -> Option<u32> {
+    let mut buf = [0u8; 32];
+    let mut len = buf.len();
+    // SAFETY: a NUL-terminated name, and a buffer with its length.
+    let rc = unsafe { libc::sysctlbyname(c"kern.osproductversion".as_ptr(), buf.as_mut_ptr().cast(), &mut len, std::ptr::null_mut(), 0) };
+    if rc != 0 {
+        return None;
+    }
+    std::str::from_utf8(&buf[..len.min(buf.len())]).ok()?.trim_end_matches('\0').split('.').next()?.parse().ok()
 }
 
 /// The library names to try: the override, the copy that ships with SkyCtl, then the system's.
@@ -294,6 +328,14 @@ impl Focuser for Eaf {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn an_older_mac_is_told_which_macos_the_eaf_needs() {
+        let why = super::too_old(26).expect("26 is too old");
+        assert!(why.contains("macOS 27") && why.contains("macOS 26"), "{why}");
+        assert_eq!(super::too_old(27), None);
+        assert_eq!(super::too_old(28), None);
+    }
+
     use super::*;
 
     #[cfg(windows)]

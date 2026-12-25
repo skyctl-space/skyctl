@@ -1022,8 +1022,7 @@ fn connect_device(transport: Option<&str>, device: Option<String>) -> Result<Opt
         "ble" => {
             let a = device.ok_or("Bluetooth needs the mount's address (scan first)")?;
             let a = a.strip_prefix(skyctl_mount::BLE_PREFIX).unwrap_or(&a).to_uppercase();
-            let ok = a.split(':').count() == 6 && a.split(':').all(|p| p.len() == 2 && p.bytes().all(|b| b.is_ascii_hexdigit()));
-            if !ok {
+            if !skyctl_mount::ble::is_address(&a) {
                 return Err(format!("not a Bluetooth address: {a:?}"));
             }
             Ok(Some(format!("{}{a}", skyctl_mount::BLE_PREFIX)))
@@ -1984,15 +1983,16 @@ async fn mount_detect(State(st): State<AppState>) -> Json<Value> {
 
 async fn mount_ports() -> Json<Value> {
     let mut ports: Vec<Value> = vec![];
-    #[cfg(windows)]
-    ports.extend(skyctl_core::serial::windows_ports().into_iter().map(|(path, label)| json!({ "path": path, "label": label })));
+    // Windows' `COM` ports and a Mac's `/dev/cu.*`: neither has `/dev/serial/by-id`
+    #[cfg(any(windows, target_os = "macos"))]
+    ports.extend(skyctl_core::serial::system_ports().into_iter().map(|(path, label)| json!({ "path": path, "label": label })));
     if let Ok(d) = std::fs::read_dir("/dev/serial/by-id") {
         for e in d.flatten() {
             let name = e.file_name().to_string_lossy().to_string();
             ports.push(json!({ "path": format!("/dev/serial/by-id/{name}"), "label": name }));
         }
     }
-    if ports.is_empty() {
+    if ports.is_empty() && cfg!(not(target_os = "macos")) {
         for pat in ["ttyACM", "ttyUSB"] {
             if let Ok(d) = std::fs::read_dir("/dev") {
                 for e in d.flatten() {

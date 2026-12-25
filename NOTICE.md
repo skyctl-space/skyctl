@@ -46,6 +46,19 @@ SVBONY camera SDK (libSVBCameraSDK), version 1.13.4, (c) SVBONY, used to drive S
 
 The Windows installer carries, in `lib\`, the makers' own 64-bit Windows libraries, unmodified, with the licence or notice texts in `notices\`: ZWO (MIT), Player One (camera and filter wheel, Player One's SDK licence), ToupTek (`toupcam.dll`, ToupTek SDK version 60.32549.20260908, (c) ToupTek: no licence text, see the ToupTek section), QHY (`qhyccd.dll` 26.07.28, (c) QHYCCD: no licence text, see the QHY section) and SVBONY (`SVBCameraSDK.dll`, (c) SVBONY: no licence text, taken from a third party's public copy, SharpAstro/SVBony.SDK). Sources, hashes, risk and how to remove a file: [ADR 0043](docs/adr/0043-bundle-zwo-sdk-libraries.md), addendum, and `windows/shell/vendor-dlls.json`.
 
+## Libraries for macOS (experimental, Apple silicon)
+
+The macOS app carries, in its `lib` folder, the libraries listed with their source, version, sha256 and licence status in [vendor/macos-libs.json](vendor/macos-libs.json), with the licence or notice texts beside them:
+
+- ZWO camera (1.42), EFW (1.8.6), EAF (1.8.5) and CAA (1.6.1): from ZWO's developer downloads, MIT. One change: in the camera library, the load path of libusb (ZWO's build names Homebrew's) is rewritten and the file signed ad hoc again.
+- Player One camera (3.11.0) and filter wheel (1.2.3): from Player One's download page, Player One's SDK licence, unmodified.
+- ToupTek (`libtoupcam.dylib`, SDK 60.32549.20260908, (c) ToupTek): from ToupTek's SDK download, unmodified; no licence text, see the ToupTek section.
+- QHY (`libqhyccd.dylib` 26.12.20 and its camera firmware, (c) QHYCCD): from INDI's `indi-3rdparty` (QHY publishes no macOS SDK), unmodified; **no licence from QHY**.
+- SVBONY (`libSVBCameraSDK.dylib` 1.13.4, (c) SVBONY): from INDI's `indi-3rdparty`, unmodified; **no licence from SVBONY**.
+- **libusb 1.0.30**, (c) the libusb authors, **LGPL-2.1-or-later**: a separate, replaceable dynamic library built from the unmodified release source, which is published beside it (`macos-libusb-1.0.30.tar.bz2` of the vendor release); licence text and build commands in [vendor/libusb/](vendor/libusb/NOTICE-LIBUSB.txt).
+
+The server also uses the Rust crate `btleplug` (MIT OR Apache-2.0 OR BSD-3-Clause) for CoreBluetooth.
+
 ## Sun and Moon positions (VSOP87 and ELP2000-82B)
 
 The eclipse support computes the Sun from **VSOP87** (Bretagnon P., Francou G., *Planetary theories in rectangular and spherical variables: VSOP87 solution*, Astronomy and Astrophysics 202, 309, 1988) and the Moon from **ELP2000-82B** (Chapront-Touze M., Chapront J., *The lunar ephemeris ELP 2000*, Astronomy and Astrophysics 124, 50, 1983; *ELP 2000-85*, A&A 190, 342, 1988). The numeric tables are as distributed by IMCCE (Observatoire de Paris, Bureau des longitudes), taken on 2026-12-14 from https://ftp.imcce.fr/pub/ephem/planets/vsop87/ and https://ftp.imcce.fr/pub/ephem/moon/elp82b/, truncated by amplitude (917 of 3538 VSOP87A terms for the Earth, 2282 of 37872 ELP2000-82B terms). Only the numbers were taken; the code that uses them is our own. They are in `crates/tracking/data/` with their credit, and acknowledged in More, Settings, *Help and records*, *Version and acknowledgements* ([ADR 0058](docs/adr/0058-the-sun-from-vsop87-and-the-moon-from-elp2000-82b.md)).
