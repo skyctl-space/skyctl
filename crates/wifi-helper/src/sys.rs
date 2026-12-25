@@ -152,6 +152,8 @@ pub struct Ctx<'a> {
     pub secrets: RefCell<Vec<String>>,
     pub logs: RefCell<Vec<String>>,
     pub echo: bool,
+    /// The follower's looks, every few seconds, are not written to the journal.
+    pub quiet: std::cell::Cell<bool>,
     pub crash_after: RefCell<Option<usize>>,
     /// How long dual mode waits for the client's channel (the start verb waits BEFORE it takes the lock and then sets this to 0).
     pub client_wait_ms: std::cell::Cell<u64>,
@@ -168,6 +170,7 @@ impl<'a> Ctx<'a> {
             secrets: RefCell::new(Vec::new()),
             logs: RefCell::new(Vec::new()),
             echo: false,
+            quiet: std::cell::Cell::new(false),
             crash_after: RefCell::new(None),
             client_wait_ms: std::cell::Cell::new(60_000),
             steps_done: RefCell::new(0),
@@ -212,7 +215,9 @@ impl<'a> Ctx<'a> {
     /// Runs a command and logs it (the arguments are never secret, see the module comment; redacted anyway).
     pub fn run(&self, prog: &str, args: &[&str], stdin: Option<&str>) -> Output {
         let o = self.runner.run(prog, args, stdin);
-        self.log(&format!("{prog} {} -> {}", args.join(" "), o.status));
+        if !self.quiet.get() {
+            self.log(&format!("{prog} {} -> {}", args.join(" "), o.status));
+        }
         o
     }
 

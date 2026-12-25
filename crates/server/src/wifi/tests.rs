@@ -64,7 +64,7 @@ impl Backend for Shared {
         self.0.answers.lock().unwrap().get(verb).cloned().unwrap_or_else(|| Ok(json!({"ok": true})))
     }
     fn view(&self) -> Option<WifiStatus> {
-        Some(WifiStatus { mode: "client".into(), ssid: Some("Made-Up Home".into()), hotspot_ssid: None, hotspot: None, trial: None, last: None })
+        Some(WifiStatus { mode: "client".into(), ssid: Some("Made-Up Home".into()), hotspot_ssid: None, hotspot: None, hotspot_waiting: None, trial: None, last: None })
     }
 }
 

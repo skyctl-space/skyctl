@@ -27,6 +27,7 @@ export interface WifiInfo {
   config?: WifiConfig
   trial?: WifiTrial | null
   hotspot?: WifiHotspotRun | null
+  hotspot_waiting?: import('../../api').HotspotWaiting | null
   last?: { kind: string; by: string } | null
 }
 export interface ScanNet { ssid: string; signal: number; security: string; channel: number; freq: string }

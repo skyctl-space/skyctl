@@ -3188,6 +3188,21 @@
       },
       "HotspotRun": {
         "properties": {
+          "channel": {
+            "description": "Dual mode: the channel it is on (the network's).",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "rechannelled": {
+            "description": "How many times it was moved to another channel since it started.",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
           "rescue": {
             "description": "It is the rescue hotspot (no connection was up after boot), not one the person asked for.",
             "type": "boolean"
@@ -3203,7 +3218,28 @@
           }
         },
         "required": [
+          "rechannelled",
           "rescue"
+        ],
+        "type": "object"
+      },
+      "HotspotWaiting": {
+        "properties": {
+          "channel": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "reason": {
+            "description": "`channel` (no hotspot is allowed there), `failed` (the radio would not start it), `client` (the network was lost: the radio is left to it).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
         ],
         "type": "object"
       },
@@ -7759,6 +7795,17 @@
               "string",
               "null"
             ]
+          },
+          "hotspot_waiting": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HotspotWaiting"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A dual-mode hotspot that is off for now and comes back by itself (the network is where it cannot be)."
           },
           "last": {
             "anyOf": [

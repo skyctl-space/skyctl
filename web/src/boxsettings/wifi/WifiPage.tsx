@@ -173,6 +173,8 @@ export function WifiPage({ c }: { c: Ctx }) {
 
   const trial = c.status?.wifi?.trial ?? info.trial ?? null
   const hot = c.status?.wifi?.hotspot ?? info.hotspot ?? null
+  // the hotspot that is off only until the network's channel allows it (dual mode)
+  const waiting = hot ? null : c.status?.wifi?.hotspot_waiting ?? info.hotspot_waiting ?? null
   const hasHotspot = !!info.config?.hotspot
   const recording = c.recording || !!info.recording
   // why every change is greyed, in the order the person can fix them (a recording ends, a trial is kept)
@@ -328,17 +330,17 @@ export function WifiPage({ c }: { c: Ctx }) {
           {hasHotspot && (
             <>
               <h3 className="subhead">{t('wifi.hotspot_now')}</h3>
-              <p data-testid="wifi-hotspot-state" data-on={hot ? 'on' : 'off'} role="status">
-                {hot ? (hot.rescue ? t('wifi.hotspot_state_rescue') : hotMin ? t('wifi.hotspot_state_left', hotMin) : t('wifi.hotspot_state_until_off')) : t('wifi.hotspot_state_off')}
+              <p data-testid="wifi-hotspot-state" data-on={hot ? 'on' : waiting ? 'waiting' : 'off'} role="status">
+                {waiting ? (waiting.reason === 'channel' ? t('wifi.hotspot_state_waiting_channel', { channel: waiting.channel ?? 0 }) : waiting.reason === 'client' ? t('wifi.hotspot_state_waiting_client') : t('wifi.hotspot_state_waiting_failed', { channel: waiting.channel ?? 0 })) : hot ? (hot.rescue ? t('wifi.hotspot_state_rescue') : hotMin ? t('wifi.hotspot_state_left', hotMin) : t('wifi.hotspot_state_until_off')) : t('wifi.hotspot_state_off')}
               </p>
-              {!hot && <HotspotOn why={hotspotOnWhy} busy={busy != null} onOn={(minutes) => void act('hotspot-on', () => wifiPost('hotspot/on', minutes ? { minutes } : {}))} />}
-              {hot && (
+              {!hot && !waiting && <HotspotOn why={hotspotOnWhy} busy={busy != null} onOn={(minutes) => void act('hotspot-on', () => wifiPost('hotspot/on', minutes ? { minutes } : {}))} />}
+              {(hot || waiting) && (
                 <div className="btnrow">
-                  {hot.seconds_left != null && <button type="button" data-testid="wifi-hotspot-extend" disabled={!!hotspotKeepWhy || busy != null} onClick={() => void act('extend', () => wifiPost('hotspot/extend', { minutes: 30 }))}>{t('wifi.hotspot_extend')}</button>}
+                  {hot?.seconds_left != null && <button type="button" data-testid="wifi-hotspot-extend" disabled={!!hotspotKeepWhy || busy != null} onClick={() => void act('extend', () => wifiPost('hotspot/extend', { minutes: 30 }))}>{t('wifi.hotspot_extend')}</button>}
                   <button type="button" data-testid="wifi-hotspot-off" disabled={!!hotspotKeepWhy || busy != null} onClick={() => void act('off', () => wifiPost('hotspot/off'))}>{t('wifi.hotspot_off')}</button>
                 </div>
               )}
-              {hotspotKeepWhy && hot && <p className="hint-text gate-why" role="note">{hotspotKeepWhy}</p>}
+              {hotspotKeepWhy && (hot || waiting) && <p className="hint-text gate-why" role="note">{hotspotKeepWhy}</p>}
               <div className="btnrow">
                 <button type="button" data-testid="wifi-reveal" disabled={busy != null} onClick={() => (secret ? setSecret(null) : void showPassword())}>{secret ? t('wifi.password_hide') : t('wifi.password_show')}</button>
                 <button type="button" data-testid="wifi-new-password" disabled={!!changeWhy || !!countryWhy || busy != null} aria-describedby={tag('wifi-why')} onClick={() => void newPassword()}>{t('wifi.password_new')}</button>

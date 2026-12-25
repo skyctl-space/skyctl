@@ -14,6 +14,8 @@ remove|deconfigure)
     # only the two boot-time units are disabled; a running hotspot or a trial in progress is left exactly as it is (removing the package changes no network)
     systemctl disable skyctl-wifi-boot.service >/dev/null 2>&1 || true
     systemctl disable skyctl-wifi-start.service >/dev/null 2>&1 || true
+    # the follower of the dual hotspot: its program goes away with the package
+    systemctl stop skyctl-wifi-follow.service >/dev/null 2>&1 || true
     ;;
 esac
 exit 0

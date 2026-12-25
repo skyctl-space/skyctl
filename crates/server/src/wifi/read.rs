@@ -2,10 +2,10 @@
 //! either) without starting anything. The helper keeps its deadlines on the monotonic clock under a boot id (never the wall clock): a deadline is
 //! read against the same clock, and one made under another boot is no deadline (the boot unit restores the last known good at every start).
 
-use super::{HotspotRun, Last, Trial, WifiStatus};
+use super::{HotspotRun, HotspotWaiting, Last, Trial, WifiStatus};
 use skyctl_core::text::{clean_text, TextLimit};
 use skyctl_wifi_helper::model::Mode;
-use skyctl_wifi_helper::state::{load_config, load_state};
+use skyctl_wifi_helper::state::{load_config, load_state, Waiting};
 use skyctl_wifi_helper::sys::Paths;
 
 /// The monotonic clock and the boot id, as the helper reads them.
@@ -45,6 +45,14 @@ fn mode_word(m: Mode) -> &'static str {
     }
 }
 
+fn waiting_word(w: Waiting) -> &'static str {
+    match w {
+        Waiting::Channel => "channel",
+        Waiting::Failed => "failed",
+        Waiting::Client => "client",
+    }
+}
+
 fn left(deadline_ms: u64, now: &Now) -> u64 {
     deadline_ms.saturating_sub(now.mono_ms) / 1000
 }
@@ -54,12 +62,17 @@ pub fn read_status(paths: &Paths, now: &Now) -> WifiStatus {
     let cfg = load_config(paths);
     let st = load_state(paths);
     let trial = st.trial.filter(|t| t.boot_id == now.boot_id).map(|t| Trial { seconds_left: left(t.deadline_ms, now), id: t.id, summary: clean_text(&t.summary, TextLimit::NOTE) });
-    let hotspot = st.hotspot.filter(|h| h.boot_id == now.boot_id).map(|h| HotspotRun { rescue: h.rescue, seconds_left: h.deadline_ms.map(|d| left(d, now)) });
+    let hotspot = st
+        .hotspot
+        .filter(|h| h.boot_id == now.boot_id)
+        .map(|h| HotspotRun { rescue: h.rescue, seconds_left: h.deadline_ms.map(|d| left(d, now)), channel: h.channel, rechannelled: h.rechannelled });
+    let hotspot_waiting = st.suspended.filter(|s| s.boot_id == now.boot_id).map(|s| HotspotWaiting { reason: waiting_word(s.reason).to_string(), channel: s.channel });
     WifiStatus {
         mode: mode_word(cfg.mode).to_string(),
         ssid: cfg.client.map(|c| clean_text(&c.ssid, SSID)).filter(|s| !s.is_empty()),
         hotspot_ssid: cfg.hotspot.map(|h| clean_text(&h.ssid, SSID)).filter(|s| !s.is_empty()),
         hotspot,
+        hotspot_waiting,
         trial,
         last: st.last.map(|l| Last { kind: clean_text(&l.kind, TextLimit::LABEL), by: clean_text(&l.by, TextLimit::LABEL) }),
     }

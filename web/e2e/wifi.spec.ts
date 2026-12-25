@@ -358,3 +358,17 @@ test('Keep says the network is not up yet: Keep anyway is offered and sends forc
   await page.getByTestId('wifi-keep').click()
   await expect(keepBanner(page)).toHaveCount(0)
 })
+
+test('a hotspot that waits for the network says why and can still be turned off', async ({ page }) => {
+  await page.route('**/api/wifi', async (r) => {
+    const real = await (await r.fetch()).json()
+    await r.fulfill({ json: { ...real, trial: null, hotspot: null, hotspot_waiting: { reason: 'channel', channel: 60 }, config: { mode: 'both', hotspot: { ssid: 'SkyCtl-sim' } } } })
+  })
+  await open(page)
+  await row(page, 'hotspot')
+  const state = page.getByTestId('wifi-hotspot-state')
+  await expect(state).toHaveAttribute('data-on', 'waiting')
+  await expect(state).toContainText('channel 60')
+  await expect(page.getByTestId('wifi-hotspot-off')).toBeVisible()
+  await expect(page.getByTestId('wifi-hotspot-on')).toHaveCount(0)
+})

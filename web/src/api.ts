@@ -141,6 +141,9 @@ export interface PolarRunStatus {
 export interface LanePick { match: string; differs: string[]; exposure_us: number | null; problem: 'differs' | 'missing' | 'pin_not_fitting' | 'pin_missing' | null }
 export interface LaneCalibration { lane: string | null; exposure_us: number | null; gain: number | null; dark: LanePick; flat: LanePick }
 
+/** A dual-mode hotspot that is off for now and comes back by itself (the network is on a channel it cannot use, say). */
+export interface HotspotWaiting { reason: 'channel' | 'failed' | 'client'; channel: number | null }
+
 export interface Status {
   /** What the stacks of the running (or last) recording got from the library, per lane. */
   calibration?: { lanes: LaneCalibration[] }
@@ -261,7 +264,7 @@ export interface Status {
   /** The box's Wi-Fi as the helper's state files say it (absent where Wi-Fi cannot be managed from here): what the status bar and the Settings list need every second (ADR 0081). */
   /** The Secure address (ADR 0085): absent while it is off and was never turned on. No key, no token, no address. */
   secure_address?: { enabled: boolean; state: 'off' | 'registering' | 'waiting_for_clock' | 'ordering' | 'issued' | 'renewing' | 'error' | 'rate_limited'; name: string | null; expires: string | null; production: boolean; last_error: { key: string; text: string } | null; https_port: number | null; retry_at?: string | null } | null
-  wifi?: { mode: 'client' | 'hotspot' | 'both' | 'off'; ssid: string | null; hotspot_ssid: string | null; hotspot: { rescue: boolean; seconds_left: number | null } | null; trial: { id: string; seconds_left: number; summary: string } | null; last: { kind: string; by: string } | null } | null
+  wifi?: { mode: 'client' | 'hotspot' | 'both' | 'off'; ssid: string | null; hotspot_ssid: string | null; hotspot: { rescue: boolean; seconds_left: number | null; channel?: number | null; rechannelled?: number } | null; hotspot_waiting?: HotspotWaiting | null; trial: { id: string; seconds_left: number; summary: string } | null; last: { kind: string; by: string } | null } | null
   /** A pairing code that is waiting, for the live "Phone connected" on the Add a device page (ADR 0065). */
   pairing?: { id: string; state: 'waiting' | 'used' | 'expired' | 'burned' } | null
   /** The filter plan of a night (several filters in turn): the step it is in and how far it is. */

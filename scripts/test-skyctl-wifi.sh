@@ -23,6 +23,11 @@ has "$pk/skyctl-wifi-start.service" '^After=.*NetworkManager.service' "the start
 hasnt "$pk/skyctl-wifi-dhcp.service" '^\[Install\]' "the hotspot's DHCP is started by the helper, never enabled"
 has "$pk/skyctl-wifi-dhcp.service" 'conf-file=/run/skyctl-wifi-dhcp/dnsmasq.conf' "the DHCP server reads the helper's own file"
 
+# the follower of the dual hotspot is started by the helper only; stopping it (removing the package) changes no network
+hasnt "$pk/skyctl-wifi-follow.service" '^\[Install\]' "the follower is started by the helper, never enabled"
+has "$pk/skyctl-wifi-follow.service" '^ExecStart=/usr/lib/skyctl/skyctl-wifi-helper follow$' "the follower runs the follow verb"
+has "$pk/prerm" 'systemctl stop skyctl-wifi-follow.service' "prerm does not stop the follower"
+
 # 3. the polkit rule lists exactly the app verbs of the helper (model.rs), the account, "start", and no system verb
 sed -n '/^pub const APP_VERBS/,/^\];/p' "$here/../crates/wifi-helper/src/model.rs" | grep -o '"[a-z-]*"' | tr -d '"' | sort > "$tmpd/app_verbs"
 sed -n '/^pub const SYSTEM_VERBS/,/;$/p' "$here/../crates/wifi-helper/src/model.rs" | grep -o '"[a-z-]*"' | tr -d '"' | sort > "$tmpd/sys_verbs"
@@ -64,7 +69,8 @@ cmp -s "$rule" "$tmpd/rule1" && cmp -s "$tm" "$tmpd/tm1" || { echo "FAIL: writin
 for s in postinst prerm postrm preinst; do
     f="$pk/$s"
     grep -v '^[[:space:]]*#' "$f" | grep -nE '(^|[^a-z-])(nmcli|iw|ip|rfkill|ifconfig|wpa_cli|dhclient)[[:space:]]|NetworkManager|networking' > "$tmpd/net" && { echo "FAIL: $s touches the network:"; cat "$tmpd/net"; fail=1; }
-    grep -v '^[[:space:]]*#' "$f" | grep -E 'systemctl[[:space:]]+(start|restart|reload|try-restart|reload-or-restart|stop|kill|mask)[[:space:]].*skyctl-wifi' > "$tmpd/st" && { echo "FAIL: $s starts or stops a Wi-Fi unit:"; cat "$tmpd/st"; fail=1; }
+    grep -v '^[[:space:]]*#' "$f" | grep -E 'systemctl[[:space:]]+(start|restart|reload|try-restart|reload-or-restart|stop|kill|mask)[[:space:]].*skyctl-wifi' \
+        | grep -v 'systemctl stop skyctl-wifi-follow\.service' > "$tmpd/st" && { echo "FAIL: $s starts or stops a Wi-Fi unit:"; cat "$tmpd/st"; fail=1; }
 done
 grep -v '^[[:space:]]*#' "$pk/postinst" | grep -E 'systemctl[[:space:]]+enable.*skyctl-wifi' | grep -vE 'skyctl-wifi-(boot|start)\.service' && { echo "FAIL: postinst enables a Wi-Fi unit other than the boot check and the start unit"; fail=1; }
 has "$pk/postinst" 'systemctl enable skyctl-wifi-boot.service' "the boot check is enabled"
@@ -76,7 +82,7 @@ hasnt "$pk/postrm" 'skyctl-wifi/\|/var/lib/skyctl-wifi' "postrm leaves the helpe
 
 # 5. the package carries the helper and its units, and needs iw
 cargo_toml="$here/../crates/server/Cargo.toml"
-for a in 'target/release/skyctl-wifi-helper", "usr/lib/skyctl/", "755"' 'skyctl-wifi@.service", "lib/systemd/system/", "644"' 'skyctl-wifi-boot.service' 'skyctl-wifi-start.service' 'skyctl-wifi-dhcp.service'; do
+for a in 'target/release/skyctl-wifi-helper", "usr/lib/skyctl/", "755"' 'skyctl-wifi@.service", "lib/systemd/system/", "644"' 'skyctl-wifi-boot.service' 'skyctl-wifi-start.service' 'skyctl-wifi-dhcp.service' 'skyctl-wifi-follow.service'; do
     has "$cargo_toml" "$a" "the package does not list $a"
 done
 grep -E '^depends = ' "$cargo_toml" | grep -q ', iw,' || { echo "FAIL: the package does not depend on iw"; fail=1; }

@@ -293,7 +293,7 @@ impl Runner for Fake {
                 w.timers.retain(|x| x.0 != name);
                 out(0, "", "")
             }
-            ("systemctl", ["restart", u]) | ("systemctl", ["start", u]) => {
+            ("systemctl", ["--no-block", "restart", u]) | ("systemctl", ["restart", u]) | ("systemctl", ["start", u]) => {
                 w.services.push(u.to_string());
                 out(0, "", "")
             }

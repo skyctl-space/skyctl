@@ -248,7 +248,8 @@ impl Backend for Sim {
             mode: s.cfg.mode.clone(),
             ssid: s.cfg.ssid.clone(),
             hotspot_ssid: s.cfg.hotspot_ssid.clone(),
-            hotspot: s.hotspot_until.map(|d| HotspotRun { rescue: false, seconds_left: d.map(|d| s.secs(d)) }),
+            hotspot_waiting: None,
+            hotspot: s.hotspot_until.map(|d| HotspotRun { rescue: false, seconds_left: d.map(|d| s.secs(d)), channel: None, rechannelled: 0 }),
             trial: s.trial.as_ref().map(|t| Trial { id: t.id.clone(), seconds_left: s.secs(t.deadline), summary: t.summary.clone() }),
             last: s.last.clone().map(|(kind, by)| Last { kind, by }),
         })

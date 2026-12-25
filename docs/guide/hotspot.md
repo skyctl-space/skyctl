@@ -17,6 +17,20 @@ Every change is a draft until **Apply**. Apply first says what will change and *
 !!! note "Status"
     The page is tested on the Wi-Fi simulator and in a desktop browser. It has not been tried on a real Pi and a real phone yet.
 
+## The hotspot and your network at once: one channel
+
+On a Raspberry Pi both run on the one radio, so the hotspot is on the same channel as your network. When the network changes channel (the box
+reaches another node of a mesh, or the router picks another one), the box restarts the hotspot there about half a minute later: phones drop
+for a few seconds and join again by themselves, and the box's own connection may pause for a few seconds too. A network that keeps moving is
+followed more slowly.
+
+Where no hotspot is allowed (a 5 GHz radar channel, such as 52 to 144), the box stays on your network, turns the hotspot off and says so in
+the status bar; the hotspot comes back by itself when the network is on an allowed channel. *Turn off now* ends the waiting. If the box loses
+your network for a minute while the hotspot is on, the hotspot steps aside for a minute so that the box can rejoin, then returns either way.
+If you need the hotspot without fail, tick *Lock this network to 2.4 GHz*.
+
+This part has not been tried on a real radio yet.
+
 On the iPhone: Settings > Wi-Fi > join the hotspot by the name set above (the page's own example is *SkyCtl-Aleph1*), then open `http://10.42.0.1` (or `http://10.42.0.1:8080`). `http://<pi-name>.local` usually works too.
 
 ## The older command, `skyctl-hotspot`, is gone

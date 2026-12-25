@@ -70,6 +70,37 @@ pub struct HotspotRun {
     pub rescue: bool,
     /// The client connection this radio had before the hotspot took it (without dual mode), to rejoin.
     pub previous: Option<String>,
+    /// Dual mode: the channel the hotspot was last started on, which follows the network's.
+    #[serde(default)]
+    pub channel: Option<u32>,
+    /// How many times the follower moved this hotspot to another channel.
+    #[serde(default)]
+    pub rechannelled: u32,
+}
+
+/// Why a hotspot that should be on is waiting.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum Waiting {
+    /// The network is on a channel where an access point is not allowed (radar, no-IR, disabled in this country).
+    Channel,
+    /// The radio refused to start it on the network's channel.
+    Failed,
+    /// The network did not come back while the hotspot was on: the radio is left to it for a moment.
+    Client,
+}
+
+/// A dual-mode hotspot the follower took down and will bring back: the person did not turn it off.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Suspended {
+    pub boot_id: String,
+    pub profile: String,
+    pub deadline_ms: Option<u64>,
+    pub rescue: bool,
+    pub reason: Waiting,
+    /// The channel the network was on (for `client`: the hotspot's own last channel).
+    pub channel: Option<u32>,
+    pub since_ms: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -85,6 +116,8 @@ pub struct LastEvent {
 pub struct State {
     pub trial: Option<Trial>,
     pub hotspot: Option<HotspotRun>,
+    #[serde(default)]
+    pub suspended: Option<Suspended>,
     pub last: Option<LastEvent>,
     /// The last idempotency id and the answer it got, so the same request twice is one change.
     pub last_request: Option<(String, serde_json::Value)>,

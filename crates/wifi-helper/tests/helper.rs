@@ -1118,3 +1118,222 @@ fn the_forwarding_drop_is_in_before_the_access_point_and_out_after_it() {
     let del = c[n..].iter().position(|l| l.starts_with("nft delete table")).unwrap();
     assert!(down < del, "the access point goes down before its drop is removed");
 }
+
+// ---- dual mode: the hotspot follows the network ------------------------------------------------------------------------------
+
+mod follow {
+    use super::*;
+    use skyctl_wifi_helper::ops::{tick, Memo, Tick};
+    use skyctl_wifi_helper::state::Waiting;
+
+    const HS: &str = "skyctl-hotspot-ap";
+
+    /// Dual mode kept: the network on channel 11, the hotspot beside it.
+    fn dual(tag: &str) -> T {
+        let x = t(tag);
+        x.fake.w.borrow_mut().phy_info.push_str("\t\t\t* 5220.0 MHz [44] (20.0 dBm)\n\t\t\t* 5785.0 MHz [157] (20.0 dBm)\n");
+        x.run("apply", json!({"id": "r1", "plan": both_plan(false)})).unwrap();
+        x.run("confirm", json!({})).unwrap();
+        x
+    }
+
+    /// One look every ten seconds for `secs`; the answers that were not "nothing to do".
+    fn looks(x: &T, memo: &mut Memo, secs: u64) -> Vec<Tick> {
+        let mut seen = vec![];
+        for _ in 0..=secs / 10 {
+            let ctx = x.ctx();
+            let r = tick(&ctx, memo).unwrap();
+            if r != Tick::Idle {
+                seen.push(r);
+            }
+            x.fake.mono.set(x.fake.mono.get() + 10_000);
+        }
+        seen
+    }
+
+    fn roam(x: &T, channel: u32, mhz: u32) {
+        x.fake.w.borrow_mut().client_channel = Some((channel, mhz));
+    }
+
+    fn hotspot_profile(x: &T) -> String {
+        x.nm(HS).unwrap()
+    }
+
+    fn client_calls(x: &T, from: usize) -> Vec<String> {
+        let net = net_name();
+        x.fake.calls()[from..].iter().filter(|c| c.contains(&net) || c.contains("wlan0 interface") || c.starts_with("nmcli connection down id skyctl-net")).filter(|c| !c.contains("interface add ap0")).cloned().collect()
+    }
+
+    fn ap_up(x: &T) -> bool {
+        x.fake.w.borrow().active.iter().any(|(n, _)| n == HS)
+    }
+
+    #[test]
+    fn a_dual_hotspot_starts_the_follower_and_it_looks_without_changing_anything() {
+        let x = dual("follow-start");
+        assert!(x.fake.called("systemctl --no-block restart skyctl-wifi-follow.service"));
+        assert_eq!(load_state(&x.paths()).hotspot.unwrap().channel, Some(11));
+        let before = x.fake.calls().len();
+        let mut memo = Memo::default();
+        assert!(looks(&x, &mut memo, 120).is_empty());
+        assert!(!x.fake.calls()[before..].iter().any(|c| c.starts_with("nmcli connection") && !c.contains("show")));
+    }
+
+    #[test]
+    fn a_roam_that_holds_moves_the_hotspot_and_band_and_leaves_the_network_alone() {
+        let x = dual("follow-roam");
+        let mut memo = Memo::default();
+        roam(&x, 157, 5785);
+        let before = x.fake.calls().len();
+        assert!(looks(&x, &mut memo, 20).is_empty(), "too soon");
+        assert_eq!(looks(&x, &mut memo, 10), vec![Tick::Moved(157)]);
+        let p = hotspot_profile(&x);
+        assert!(p.contains("channel=157\n") && p.contains("band=a\n"), "{p}");
+        let run = load_state(&x.paths()).hotspot.unwrap();
+        assert_eq!((run.channel, run.rechannelled), (Some(157), 1));
+        assert!(client_calls(&x, before).is_empty(), "{:?}", client_calls(&x, before));
+        assert!(ap_up(&x));
+        // and back: band bg again
+        roam(&x, 1, 2412);
+        assert_eq!(looks(&x, &mut memo, 40), vec![Tick::Moved(1)]);
+        assert!(hotspot_profile(&x).contains("band=bg\n"));
+    }
+
+    #[test]
+    fn a_passing_roam_changes_nothing() {
+        let x = dual("follow-flap");
+        let mut memo = Memo::default();
+        for _ in 0..6 {
+            roam(&x, 157, 5785);
+            assert!(looks(&x, &mut memo, 10).is_empty());
+            roam(&x, 44, 5220);
+            assert!(looks(&x, &mut memo, 10).is_empty());
+        }
+        roam(&x, 11, 2462);
+        assert!(looks(&x, &mut memo, 100).is_empty());
+    }
+
+    #[test]
+    fn a_network_that_moves_often_is_followed_more_slowly() {
+        let x = dual("follow-mesh");
+        let mut memo = Memo::default();
+        for (c, f) in [(1, 2412), (11, 2462), (1, 2412), (11, 2462)] {
+            roam(&x, c, f);
+            assert_eq!(looks(&x, &mut memo, 40), vec![Tick::Moved(c)]);
+        }
+        roam(&x, 44, 5220);
+        assert!(looks(&x, &mut memo, 200).is_empty());
+        assert_eq!(looks(&x, &mut memo, 100), vec![Tick::Moved(44)]);
+    }
+
+    #[test]
+    fn a_radar_channel_takes_the_hotspot_down_and_it_comes_back() {
+        let x = dual("follow-dfs");
+        let mut memo = Memo::default();
+        roam(&x, 60, 5300);
+        let before = x.fake.calls().len();
+        assert_eq!(looks(&x, &mut memo, 10), vec![Tick::Waits(Waiting::Channel)]);
+        assert!(!ap_up(&x) && !x.fake.w.borrow().ap0 && !x.fake.w.borrow().nft_table);
+        assert!(client_calls(&x, before).is_empty(), "{:?}", client_calls(&x, before));
+        let st = load_state(&x.paths());
+        assert!(st.hotspot.is_none());
+        assert_eq!(st.suspended.as_ref().map(|s| (s.reason, s.channel)), Some((Waiting::Channel, Some(60))));
+        let status = x.run("status", json!({})).unwrap();
+        assert_eq!(status["hotspot_waiting"], json!({"reason": "channel", "channel": 60}));
+        assert!(looks(&x, &mut memo, 300).is_empty());
+        roam(&x, 44, 5220);
+        assert_eq!(looks(&x, &mut memo, 30), vec![Tick::Back(44)]);
+        assert!(ap_up(&x) && x.fake.w.borrow().nft_table);
+        assert!(load_state(&x.paths()).suspended.is_none());
+    }
+
+    #[test]
+    fn turning_it_off_ends_the_waiting_too() {
+        let x = dual("follow-off");
+        let mut memo = Memo::default();
+        roam(&x, 60, 5300);
+        looks(&x, &mut memo, 10);
+        assert_eq!(x.run("hotspot-off", json!({})).unwrap()["was_on"], json!(true));
+        roam(&x, 44, 5220);
+        assert_eq!(looks(&x, &mut memo, 0), vec![Tick::Done]);
+        assert!(!ap_up(&x));
+    }
+
+    #[test]
+    fn nothing_happens_while_a_change_waits_for_keep() {
+        let x = dual("follow-trial");
+        x.run("password", json!({"id": "p1"})).unwrap();
+        assert!(x.trial_pending());
+        let mut memo = Memo::default();
+        roam(&x, 157, 5785);
+        let before = x.fake.calls().len();
+        assert!(looks(&x, &mut memo, 120).is_empty());
+        assert_eq!(x.fake.calls().len(), before);
+    }
+
+    #[test]
+    fn a_network_that_does_not_come_back_gets_the_radio_for_a_minute_once() {
+        let x = dual("follow-lost");
+        let mut memo = Memo::default();
+        x.fake.w.borrow_mut().active.retain(|(_, d)| d != "wlan0");
+        assert!(looks(&x, &mut memo, 50).is_empty());
+        assert_eq!(looks(&x, &mut memo, 10), vec![Tick::Waits(Waiting::Client)]);
+        assert!(!ap_up(&x));
+        // it did not come back: the hotspot returns on its own channel and stays
+        assert_eq!(looks(&x, &mut memo, 60), vec![Tick::Back(11)]);
+        assert!(ap_up(&x));
+        assert!(looks(&x, &mut memo, 300).is_empty());
+    }
+
+    #[test]
+    fn a_waiting_hotspot_returns_where_it_was_when_the_network_is_gone() {
+        let x = dual("follow-gone-dfs");
+        let mut memo = Memo::default();
+        roam(&x, 60, 5300);
+        looks(&x, &mut memo, 10);
+        x.fake.w.borrow_mut().active.retain(|(_, d)| d != "wlan0");
+        x.fake.w.borrow_mut().client_channel = None;
+        assert!(looks(&x, &mut memo, 40).is_empty());
+        assert_eq!(looks(&x, &mut memo, 20), vec![Tick::Back(11)]);
+        assert!(ap_up(&x) && hotspot_profile(&x).contains("channel=11\n"));
+    }
+
+    #[test]
+    fn a_hotspot_that_will_not_start_waits_and_is_tried_again() {
+        let x = dual("follow-fail");
+        let mut memo = Memo::default();
+        roam(&x, 157, 5785);
+        x.fake.fail("nmcli connection up id skyctl-hotspot-ap", Some(1));
+        assert_eq!(looks(&x, &mut memo, 30), vec![Tick::Waits(Waiting::Failed)]);
+        assert!(!ap_up(&x) && load_state(&x.paths()).suspended.is_some());
+        assert_eq!(looks(&x, &mut memo, 100), vec![Tick::Back(157)]);
+    }
+
+    #[test]
+    fn the_time_the_hotspot_was_given_still_ends_it() {
+        let x = dual("follow-time");
+        x.run("hotspot-off", json!({})).unwrap();
+        x.run("hotspot-on", json!({"minutes": 30})).unwrap();
+        let mut memo = Memo::default();
+        roam(&x, 60, 5300);
+        looks(&x, &mut memo, 10);
+        x.fake.mono.set(x.fake.mono.get() + 31 * 60_000);
+        assert_eq!(looks(&x, &mut memo, 0), vec![Tick::Done]);
+        assert!(load_state(&x.paths()).suspended.is_none());
+    }
+
+    #[test]
+    fn a_boot_with_the_network_on_a_radar_channel_waits() {
+        let x = dual("follow-boot");
+        x.fake.reboot();
+        x.fake.w.borrow_mut().active.push((net_name(), "wlan0".into()));
+        roam(&x, 60, 5300);
+        x.run_bare("boot").unwrap();
+        let r = x.run_bare("start").unwrap();
+        assert_eq!(r["waiting"], json!(true));
+        assert!(load_state(&x.paths()).suspended.is_some());
+        let mut memo = Memo::default();
+        roam(&x, 11, 2462);
+        assert_eq!(looks(&x, &mut memo, 30), vec![Tick::Back(11)]);
+    }
+}
