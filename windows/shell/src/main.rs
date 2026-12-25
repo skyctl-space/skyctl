@@ -3,7 +3,9 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod server;
+mod shlog;
 
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -26,7 +28,42 @@ struct Shell {
     update_item: Mutex<Option<MenuItem<Wry>>>,
 }
 
+/// The app's folder, `%LOCALAPPDATA%\app.skyctl.desktop`, known before Tauri is up so that the log starts with the first line.
+fn state_dir() -> PathBuf {
+    std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("app.skyctl.desktop")
+}
+
+fn server_exe() -> std::io::Result<PathBuf> {
+    let exe = std::env::current_exe()?;
+    Ok(exe.with_file_name(if cfg!(windows) { "skyctl-server.exe" } else { "skyctl-server" }))
+}
+
+/// The diagnostics zip at `out`. Works without the server: that is why it is the shell that makes it.
+fn diagnostics(state: &Path, out: &Path, version: &str) -> Result<(), String> {
+    let exe = server_exe().map_err(|e| e.to_string())?;
+    let options = skyctl_windiag::Options { state, server_exe: &exe, port: PORT, out, app_version: version, stamp: &shlog::stamp(), camera_test: true };
+    let made = skyctl_windiag::collect(&options);
+    shlog::log(&match &made {
+        Ok(()) => "diagnostics saved".to_string(),
+        Err(e) => format!("diagnostics: {e}"),
+    });
+    made
+}
+
 fn main() {
+    let context = tauri::generate_context!();
+    let version = context.config().version.clone().unwrap_or_else(|| "0.0.0".into());
+    shlog::start(&state_dir());
+    let args: Vec<String> = std::env::args().collect();
+    shlog::log(&format!("SkyCtl {version} started with {:?}", args.get(1..).unwrap_or_default()));
+    // `SkyCtl.exe --diagnostics <file.zip>`: the same file as the tray's menu, without a window (and beside a running app)
+    if let Some(i) = args.iter().position(|a| a == "--diagnostics") {
+        let out = args.get(i + 1).map(PathBuf::from);
+        std::process::exit(match out.map(|out| diagnostics(&state_dir(), &out, &version)) {
+            Some(Ok(())) => 0,
+            _ => 1,
+        });
+    }
     let app = tauri::Builder::default()
         // first: a second start hands its arguments to the running app and ends
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
@@ -47,7 +84,8 @@ fn main() {
                 let _ = window.hide();
             }
         })
-        .build(tauri::generate_context!())
+        .build(context)
+        .inspect_err(|e| shlog::log(&format!("SkyCtl could not start: {e}")))
         .expect("SkyCtl could not start");
     app.run(|_, _| {});
 }
@@ -59,6 +97,9 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         web: app.path().resource_dir()?.join("web"),
         state: app.path().app_local_data_dir()?,
         recordings: app.path().picture_dir()?.join("SkyCtl"),
+        version: app.package_info().version.to_string(),
+        watched: Default::default(),
+        stopping: Default::default(),
     };
     app.manage(Arc::new(Shell { server, turn: Mutex::new(()), splash: Mutex::new(None), update_item: Mutex::new(None) }));
     let handle = app.handle().clone();
@@ -172,9 +213,10 @@ fn open_in(app: AppHandle, visible: bool) {
                 }
             }
             Err(why) => {
+                shlog::log(&why);
                 // the splash may still be loading
                 std::thread::sleep(Duration::from_secs(1));
-                say(&app, &why);
+                say(&app, &format!("{why}. To report it: \"Save diagnostics...\" in the menu of the tray icon."));
                 show(&app);
             }
         }
@@ -197,7 +239,7 @@ fn watch(app: AppHandle) {
                 let s = shell(&app);
                 let _turn = s.turn.lock().unwrap();
                 if s.server.our_pid().is_none() {
-                    say(&app, "The SkyCtl server stopped. Choose \"Open SkyCtl\" in the tray menu to start it again.");
+                    say(&app, "The SkyCtl server stopped. Choose \"Open SkyCtl\" in the tray menu to start it again, or \"Save diagnostics...\" to report it.");
                 }
             }
         }
@@ -205,6 +247,7 @@ fn watch(app: AppHandle) {
 }
 
 fn info(app: &AppHandle, kind: MessageDialogKind, text: String) {
+    shlog::log(&format!("told the person: {text}"));
     app.dialog().message(text).title("SkyCtl").kind(kind).show(|_| {});
 }
 
@@ -265,6 +308,7 @@ fn check_for_update(app: &AppHandle, asked: bool) {
         }
         Ok(None) if asked => info(app, MessageDialogKind::Info, "This is the newest version.".into()),
         Err(e) if asked => info(app, MessageDialogKind::Warning, format!("Could not look for an update: {e}")),
+        Err(e) => shlog::log(&format!("could not look for an update: {e}")),
         _ => {}
     }
 }
@@ -307,6 +351,30 @@ fn install(app: &AppHandle, update: tauri_plugin_updater::Update) {
     }
 }
 
+/// Asks where, makes the zip and shows it in its folder.
+fn save_diagnostics(app: AppHandle, item: MenuItem<Wry>) {
+    let _ = item.set_enabled(false);
+    std::thread::spawn(move || {
+        let s = shell(&app);
+        let mut dialog = app.dialog().file().set_file_name(format!("skyctl-diag-{}.zip", shlog::stamp())).add_filter("Zip", &["zip"]);
+        if let Ok(desktop) = app.path().desktop_dir() {
+            dialog = dialog.set_directory(desktop);
+        }
+        if let Some(Ok(out)) = dialog.blocking_save_file().map(|f| f.into_path()) {
+            let _ = item.set_text("Saving diagnostics...");
+            match diagnostics(&s.server.state, &out, &s.server.version) {
+                Ok(()) => {
+                    let _ = tauri_plugin_opener::reveal_item_in_dir(&out);
+                    info(&app, MessageDialogKind::Info, format!("Saved to {}.\n\nAttach it to an issue on GitHub (github.com/skyctl-space/skyctl/issues) and say what was wrong. Your site, passwords, serial numbers and Windows account name are removed.", out.display()));
+                }
+                Err(e) => info(&app, MessageDialogKind::Error, format!("The diagnostics could not be saved: {e}")),
+            }
+        }
+        let _ = item.set_text("Save diagnostics...");
+        let _ = item.set_enabled(true);
+    });
+}
+
 fn tray(app: &AppHandle, updates: bool) -> tauri::Result<()> {
     let item = |id: &str, text: &str| MenuItem::with_id(app, id, text, true, None::<&str>);
     let autostart = CheckMenuItem::with_id(app, "autostart", "Start with Windows", true, app.autolaunch().is_enabled().unwrap_or(false), None::<&str>)?;
@@ -314,6 +382,8 @@ fn tray(app: &AppHandle, updates: bool) -> tauri::Result<()> {
     menu.append(&item("open", "Open SkyCtl")?)?;
     menu.append(&item("browser", "Open in the browser")?)?;
     menu.append(&item("logs", "Open the logs folder")?)?;
+    let diag = item("diag", "Save diagnostics...")?;
+    menu.append(&diag)?;
     menu.append(&PredefinedMenuItem::separator(app)?)?;
     menu.append(&autostart)?;
     if updates {
@@ -338,6 +408,7 @@ fn tray(app: &AppHandle, updates: bool) -> tauri::Result<()> {
             "logs" => {
                 let _ = tauri_plugin_opener::open_path(shell(app).server.state.clone(), None::<&str>);
             }
+            "diag" => save_diagnostics(app.clone(), diag.clone()),
             "autostart" => {
                 let a = app.autolaunch();
                 let on = a.is_enabled().unwrap_or(false);

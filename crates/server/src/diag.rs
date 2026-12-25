@@ -40,6 +40,10 @@ pub fn libraries() {
     line("EAF_focuser.dll", skyctl_focuser::eaf::sdk_error());
     #[cfg(feature = "caa")]
     line("CAA_SRC.dll", skyctl_rotator::caa::sdk_error());
+    // what Windows sees on the USB bus, and whether it has a driver for it (never a serial number)
+    for dev in crate::platform::devices::usb_devices() {
+        say(format!("usb device {:04x}:{:04x} \"{}\"{}", dev.vendor, dev.product_id, dev.product, if dev.no_driver { " NO DRIVER" } else { "" }));
+    }
 }
 
 /// The USB devices present: from `sys` on Linux, from Windows itself there.

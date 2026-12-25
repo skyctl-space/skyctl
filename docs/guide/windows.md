@@ -109,15 +109,32 @@ Gemini devices are offered on every CH340 port, because the adapter does not say
 | The web page, also from a phone or tablet on the same network | Works on the PC itself | A second device has not been tried |
 | Password, pairing a phone | Experimental | |
 | Choosing the recording folder or drive | Experimental | Recordings go to `Pictures\SkyCtl` unless you choose another |
-| Ejecting a drive | Not supported | Use *Safely Remove Hardware* in the taskbar |
+| Ejecting a drive | Experimental | *Eject drive* in Settings > Storage, [below](#ejecting-the-drive). Never tried with a real drive |
 | Wi-Fi and hotspot, computer name, clock and time zone | Not supported | Use Windows Settings |
 | Power off, stopping on a low battery | Not supported | Use Windows' power settings. Do not let the PC sleep while you record |
 | Remote access (Tailscale) and the Secure address | Not supported | |
 | Plate solving | Not supported | |
 | Deep sky (experimental on Linux, off by default) | Not supported | Its sky data is not in the Windows installer |
-| Diagnostics file and crash recorder | Not supported | Send `server.log` from `%LOCALAPPDATA%\app.skyctl.desktop` |
+| Diagnostics file and crash record | Experimental | [Below](#when-something-does-not-work-save-diagnostics) |
 | Updates | Experimental | The tray menu has *Check for updates* only in builds signed with the project's update key; otherwise download the new installer |
+
+## Ejecting the drive
+
+*Settings > Storage > Eject drive* removes the USB stick, USB disk or memory card that recordings are written to, as *Safely Remove Hardware* does, without administrator rights. Wait for the message that it is safe before you pull it.
+
+- It is off while a recording or stacking runs.
+- If a file on the drive is open (an Explorer window on it may be enough, or a viewer), Windows refuses and SkyCtl says so: close it and try again.
+- A disk inside the computer is never ejected (the button is greyed, with the reason).
+- A USB card reader may disappear together with its card: plug the reader in again to use it.
+
+## When something does not work: save diagnostics
+
+Choose **Save diagnostics...** in the menu of the SkyCtl icon near the clock (right click). It works also when the server did not start, hangs or crashed. It asks where to save **one zip file**: attach that to your report. The web page offers the same file in *Settings* (without the camera test).
+
+In the zip: SkyCtl's logs (also the previous ones) and what a server that died last said, with its exit code; the versions of SkyCtl and Windows; the `COM` ports and USB devices with their maker and product ids, and whether Windows has a driver; which makers' libraries load, and why one does not; what SkyCtl reports about cameras and the mount; its settings and recent mount commands. When the server is **not** running, it also tries each camera (a few seconds each, up to two minutes); to get that test, quit SkyCtl first and run `"%LOCALAPPDATA%\SkyCtl\SkyCtl.exe" --diagnostics "%USERPROFILE%\Desktop\diag.zip"` from a command prompt, or save from the tray when the server has failed.
+
+Removed before it is written: your site's coordinates and what would give the place away, passwords and tokens, device serial numbers, Bluetooth and network addresses, e-mail addresses, and the Windows account and computer names. Names you typed yourself (a session, a folder) stay: look inside before you send it.
 
 ## Telling us what happened
 
-Open an issue at <https://github.com/skyctl-space/skyctl/issues>, say "Windows", the Windows version and the devices, and attach `server.log`. Volunteers can follow the [volunteer checklist](../project/windows-volunteer-checklist.md).
+Open an issue at <https://github.com/skyctl-space/skyctl/issues>, say "Windows", what you did and the devices, and attach the diagnostics zip. Volunteers can follow the [volunteer checklist](../project/windows-volunteer-checklist.md).

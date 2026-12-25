@@ -4,6 +4,7 @@
 
 pub mod boot;
 pub mod devices;
+pub mod diag;
 pub mod memory;
 pub mod power;
 pub mod priority;

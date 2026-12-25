@@ -470,7 +470,7 @@ Setup track, slice 1 ([ADR 0060](../adr/0060-a-box-has-a-name-and-a-first-run-se
 | | body |
 |---|---|
 | `GET /api/storage`, `PUT /api/storage` | candidates and the current location; `{"path"}` selects |
-| `POST /api/storage/eject` | `{"mount_point"}`: flush, unmount and power off a removable drive; refused while capturing or writing |
+| `POST /api/storage/eject` | `{"mount_point"}`: flush, unmount and power off a removable drive; refused while capturing or writing. On Windows the drive is removed as "Safely Remove Hardware" does (refused while a file on it is open, and for the computer's own disks) |
 | `POST /api/catalog/refresh` | `{"path"?}`: rebuilds `catalog.json` in the recording folders under a day or folder (none: every day); returns `{folders}` |
 | `POST /api/catalog/export` | `{"path"}`: copies the dark and flat files a folder's catalog names into the folder (`calibration/`) and points the catalog at them; returns `{copied, bytes, missing}` |
 | `GET /api/tags` / `PUT /api/tags` | the tags in folder and file names, `{camera: [{full, tag}], setup: [...]}`; `PUT {scope: "camera"\|"setup", full, tag}` renames one (1 to 24 letters, digits and dashes, not used by another) |
@@ -497,9 +497,9 @@ Read-only except the snapshot and the switch. See [Debugging and logs](debugging
 | `GET /api/debug/events?n=` | the last `n` events (tracking lost/found, guiding, exposure, lanes, captures, flips), read from the log on the drive; each line has `seq` and `epoch` (the journal, `GET /api/events`) |
 | `GET /api/debug/mount?n=&skip_polls=1` | the last `n` commands sent to the mount and its replies |
 | `GET /api/debug/logs` | every file in the logs folders, newest first; drive files from `/files/<path>`, internal ones (`internal/...`) from `/api/debug/internal/<day>/<file>` |
-| `GET /api/diag` | the Send diagnostics page: whether the collector is installed, the progress of a collection, the newest file, whether the crash recorder runs and how many crashes it caught |
+| `GET /api/diag` | the Send diagnostics page: whether the collector is installed, the progress of a collection, the newest file, whether the crash recorder runs and how many crashes it caught. On Windows also `camera_test: false` (the server makes the file itself and cannot stop for the test) |
 | `POST /api/diag/collect` | starts making the diagnostic file (`{"camera_test":true}` stops the app for about a minute and starts it again; refused while recording) |
-| `GET /api/diag/download` | the newest diagnostic file (`.tgz`) |
+| `GET /api/diag/download` | the newest diagnostic file (`.tgz`; a `.zip` on Windows) |
 | `POST /api/debug/snapshot` | saves the latest full frame and a note; returns their URLs |
 | `PUT /api/debug/lost-frames` | `{"enabled"}`: keep the frame when tracking is lost (on by default) |
 

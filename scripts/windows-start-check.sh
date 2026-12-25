@@ -84,6 +84,13 @@ curl -sf "$A/files" >/dev/null || fail "the file manager does not answer"
 curl -sf "$A/hello" >/dev/null || fail "the server died"
 [ "$(value 's.get("error") or ""')" = "" ] || fail "the status holds an error: $(value 's.get("error")')"
 
+echo "== the web page's diagnostics file"
+curl -s "$A/diag" | grep -q '"available":true' || fail "diagnostics are not offered: $(curl -s "$A/diag")"
+call POST /diag/collect '{"camera_test":false}'
+for _ in $(seq 1 120); do curl -s "$A/diag" | grep -q '"name":"skyctl-diag-' && break; sleep 1; done
+curl -sf -o "$CFG/diag.zip" "$A/diag/download" || fail "no diagnostics file: $(curl -s "$A/diag")"
+python -I "$(dirname "$0")/windows-diag-check.py" "$CFG/diag.zip" --has summary.txt libraries.txt api/status.json settings.json README.txt --contains "summary.txt=answers on port $PORT" || fail "the diagnostics file"
+
 echo "== the stacker ends with the server"
 stackers() { tasklist //FI "IMAGENAME eq skyctl-stack.exe" 2>/dev/null | grep -c skyctl-stack; }
 [ "$(stackers)" -ge 1 ] || fail "no stacker process"

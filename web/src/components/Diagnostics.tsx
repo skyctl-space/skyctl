@@ -3,6 +3,7 @@ import { api, Status } from '../api'
 import { ErrorLine, Switch, useAction } from './ui'
 import { InlineConfirm } from './InlineConfirm'
 import { t, rich } from '../i18n'
+import { onWindows } from '../platform'
 
 type Diag = {
   available: boolean
@@ -11,11 +12,13 @@ type Diag = {
   file?: { name: string; bytes: number } | null
   recorder?: boolean
   crashes?: number
+  /** false on Windows: the server cannot stop itself to test the cameras. */
+  camera_test?: boolean
 }
 
 const kb = (b: number) => (b >= 1e6 ? t('diagnostics.b_mb', { b: (b / 1e6).toFixed(1) }) : t('diagnostics.value_kb', { value: Math.max(1, Math.round(b / 1e3)) }))
-/** "skyctl-diag-2026-12-08_143000.tgz" to "2026-12-08 14:30" (the name is local time). */
-const madeAt = (n: string) => n.replace(/^skyctl-diag-/, '').replace(/\.tgz$/, '').replace('_', ' ').replace(/(\d\d)(\d\d)(\d\d)$/, '$1:$2')
+/** "skyctl-diag-2026-12-08_143000.tgz" (a `.zip` on Windows) to "2026-12-08 14:30" (the name is local time). */
+const madeAt = (n: string) => n.replace(/^skyctl-diag-/, '').replace(/\.(tgz|zip)$/, '').replace('_', ' ').replace(/(\d\d)(\d\d)(\d\d)$/, '$1:$2')
 
 /** One button that makes the file we ask for when something does not work, and one that downloads it: no terminal needed. */
 /** `ask`: making the file is confirmed in place first (the deep-sky screen: the route is tagged as one that moves). */
@@ -29,6 +32,8 @@ export function Diagnostics({ status, ask }: { status: Status | null; ask?: bool
   const timer = useRef<number | undefined>(undefined)
   const recording = !!status && status.capture.state !== 'idle'
   const running = d?.progress?.state === 'running' || started
+  const noTest = d?.camera_test === false
+  const windows = onWindows(status)
 
   useEffect(() => {
     let live = true
@@ -50,7 +55,7 @@ export function Diagnostics({ status, ask }: { status: Status | null; ask?: bool
 
   const make = () => run(async () => {
     setStarted(true)
-    try { await api('POST', '/diag/collect', { camera_test: cameraTest && !recording }) } catch (e) { setStarted(false); throw e }
+    try { await api('POST', '/diag/collect', { camera_test: cameraTest && !recording && !noTest }) } catch (e) { setStarted(false); throw e }
   })
 
   if (d && !d.available) return <p className="hint-text">{d.reason ?? t('diagnostics.not_available_here')}</p>
@@ -58,10 +63,10 @@ export function Diagnostics({ status, ask }: { status: Status | null; ask?: bool
   return (
     <div className="diag">
       <p className="hint-text">
-        {rich('diagnostics.if_a_camera_or_a')}</p>
-      <Switch label={t('diagnostics.also_test_the_cameras_interrupts')} checked={cameraTest && !recording} disabled={recording || running} onChange={setCameraTest}
-        hint={t('diagnostics.the_app_stops_for_about')} />
-      {recording && <p className="hint-text">{t('diagnostics.a_recording_is_running_so')}</p>}
+        {rich(windows ? 'windows.diag_what' : 'diagnostics.if_a_camera_or_a')}</p>
+      <Switch label={t('diagnostics.also_test_the_cameras_interrupts')} checked={cameraTest && !recording && !noTest} disabled={recording || running || noTest} onChange={setCameraTest}
+        hint={t(noTest ? 'windows.diag_camera_test' : 'diagnostics.the_app_stops_for_about')} />
+      {recording && !noTest && <p className="hint-text">{t('diagnostics.a_recording_is_running_so')}</p>}
       {pending ? (
         <InlineConfirm label={t('confirm.diag_label')} action={t('confirm.diag_do')} text={t('confirm.diag_text')} onCancel={() => setPending(false)} onConfirm={() => { setPending(false); void make() }} />
       ) : <button type="button" className="primary wide" disabled={busy || running} onClick={() => (ask ? setPending(true) : void make())}>{running ? t('diagnostics.making_the_file') : t('diagnostics.make_the_diagnostic_file')}</button>}
@@ -70,7 +75,7 @@ export function Diagnostics({ status, ask }: { status: Status | null; ask?: bool
       {d?.file && !running && (
         <div className="diag-file">
           <a className="btn-link wide" href="/api/diag/download" download={d.file.name}>{t('diagnostics.download_name', { name: d.file.name })}</a>
-          <p className="hint-text">{t('diagnostics.made_name_the_computer_s', { name: madeAt(d.file.name), bytes: kb(d.file.bytes) })}</p>
+          <p className="hint-text">{t(windows ? 'windows.diag_made' : 'diagnostics.made_name_the_computer_s', { name: madeAt(d.file.name), bytes: kb(d.file.bytes) })}</p>
         </div>
       )}
       <p className="hint-text">

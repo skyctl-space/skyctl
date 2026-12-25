@@ -174,6 +174,7 @@ pub fn delete(root: &Path, rel: &str) -> Result<u64, String> {
         let _ = std::fs::remove_file(side);
     }
     let _ = std::fs::remove_file(skyctl_capture::sink::ready_marker_path(&p)); // the "complete" marker goes with its recording
+    crate::stack_api::forget_thumbs(root, &p); // and a stack's cached preview with its stack
     Ok(freed)
 }
 
@@ -217,6 +218,26 @@ mod tests {
         let c = ser_stats(&d.join("cut.ser"), 3).unwrap();
         assert!(!c.complete && c.frames_present == 5);
         std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn deleting_a_stack_or_a_folder_of_stacks_removes_the_cached_previews() {
+        let root = std::env::temp_dir().join(format!("skyctl-files-thumbs-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let stacks = root.join("stacks");
+        let all = ["2026-12-10/a.fits", "2026-12-10/b.fits", "2026-12-11/c.fits", "2026-12-11/d.fits"];
+        for rel in all {
+            for f in [stacks.join(rel), crate::stack_api::thumb_path(&stacks, rel)] {
+                std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+                std::fs::write(f, b"x").unwrap();
+            }
+        }
+        let thumb = |rel: &str| crate::stack_api::thumb_path(&stacks, rel).exists();
+        delete(&root, "stacks/2026-12-10/a.fits").unwrap();
+        assert!(!thumb("2026-12-10/a.fits") && thumb("2026-12-10/b.fits"));
+        delete(&root, "stacks/2026-12-11").unwrap();
+        assert!(!thumb("2026-12-11/c.fits") && !thumb("2026-12-11/d.fits") && thumb("2026-12-10/b.fits"));
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

@@ -1827,7 +1827,14 @@ async fn storage_eject(State(st): State<AppState>, Json(b): Json<EjectBody>) -> 
     let s = st.storage.clone();
     match tokio::task::spawn_blocking(move || s.eject(std::path::Path::new(&b.mount_point))).await {
         Ok(Ok(msg)) => Json(json!({ "message": msg })).into_response(),
-        Ok(Err(e)) => (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
+        Ok(Err(e)) => {
+            let mut v = json!({ "error": e });
+            if let Some((k, p)) = crate::msg::lookup(&e) {
+                v["error_key"] = json!(k);
+                v["error_params"] = Value::Object(p);
+            }
+            (StatusCode::BAD_REQUEST, Json(v)).into_response()
+        }
         Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e.to_string() }))).into_response(),
     }
 }

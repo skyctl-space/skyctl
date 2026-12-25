@@ -25,7 +25,7 @@ Note for each step: did it work, and if not, what did the screen say? A photo of
 1. **Start.** Start SkyCtl. If Windows Firewall asks, allow it on private networks. Open `http://localhost:8080` in the browser on that PC (the app may open it for you). Set up a password if it asks.
 2. **Without any hardware.** In the Camera tab open the simulated camera. In Record, make a short recording with "Video and stack". Do you see the recording and the stacked picture in the file list?
 3. **The camera.** Plug it in. Is it listed? If a message says Windows has no driver, or a library is missing, copy the message. Then open it: does the picture move? Note the frames per second shown, at full frame and with a small region.
-4. **Recording.** With the camera, record about 2000 frames to the PC's own disk, then to a USB drive if you have one. Were any frames dropped? Did the stack appear? Use "Safely Remove Hardware" before unplugging the drive.
+4. **Recording.** With the camera, record about 2000 frames to the PC's own disk, then to a USB drive if you have one. Were any frames dropped? Did the stack appear? Then use *Settings > Storage > Eject drive* before unplugging the drive (never tried on a real drive: wait for "Safe to unplug"). Also try it once with a file of the drive open in another program: does it refuse and say why? Does the drive really disappear from the taskbar's *Safely Remove Hardware* list after a successful eject?
 5. **The EQ6.** Switch the mount on **at home** (counterweight down, telescope towards the pole). Plug in the cable and close other programs that use it (Stellarium, EQMOD, NINA, SharpCap). In SkyCtl, connect the mount with **Find my mount**, or choose Sky-Watcher and the `COM` port.
    - Does it connect?
    - With the slew pad at a **low speed**: press and hold North, then release. Does it move, and stop when you let go? Same for South, East and West.
@@ -34,12 +34,13 @@ Note for each step: did it work, and if not, what did the screen say? A photo of
    - With the mount connected and still (not moving), pull the USB cable out. Within about 10 seconds, does SkyCtl say it lost the mount, and does the page stay responsive? Plug it back in: does SkyCtl find it again by itself?
 6. **The NexStar 6SE.** Follow the checks "Celestron mounts through the hand control" (C1 onwards) in the [hardware checklist](hardware-checklist.md), in order, at night or indoors. Start without aligning (C1), then align on the hand control before any Go to. Stop and switch the mount off if it does anything you did not expect. If the mount does not connect, also run `celestron-probe.exe` (release "celestron-probe" on the SkyCtl release page, read its `README.txt`) and send back `celestron-report.txt`.
 7. **While it records**, use the PC for something else (a browser, a video). Were frames dropped?
-8. **Close.** Stop any recording, then close SkyCtl. In the Task Manager, is any `skyctl` program still running?
+8. **Diagnostics.** In the menu of the SkyCtl icon near the clock choose *Save diagnostics...*, save the zip, open it and look: is anything private in it (your place, your name, a serial number)? Keep this file for your report.
+9. **Close.** Stop any recording, then close SkyCtl. In the Task Manager, is any `skyctl` program still running?
 
 ## What to send back
 
 - Your notes and photos, the Windows version (Settings > System > About), and the camera and cable models.
-- The log files: press Windows+R, type `%LOCALAPPDATA%\app.skyctl.desktop` (or "Open the logs folder" in the SkyCtl icon near the clock), press Enter, and send `server.log`, `stacker.log` and the `logs` folder. Look inside before you send: they can contain your observing site if you entered it.
+- The diagnostics zip of step 8 ("Save diagnostics..."). Make another right after anything that went wrong; if SkyCtl or its server crashed, the zip has the record.
 - `celestron-report.txt`, if you ran that tool.
 
 Send them to whoever gave you the download, or open an issue on GitHub with "Windows" in the title.

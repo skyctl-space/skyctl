@@ -63,12 +63,19 @@ Cameras, mounts and drivers
 Limits
 ------
 - Recording and stacking have only been run on the build machine with the simulated camera.
-- Wi-Fi and hotspot, the computer's name and clock, powering off, ejecting drives, remote access and the plate solver are not
+- Wi-Fi and hotspot, the computer's name and clock, powering off, remote access and the plate solver are not
   in the Windows version: use Windows' own settings.
+
+Ejecting a drive
+----------------
+Settings > Storage > "Eject drive" removes a USB stick, disk or card, without administrator rights. It refuses while a recording
+runs or while a file on the drive is open. Never tried with a real drive.
 
 Reports
 -------
-https://github.com/skyctl-space/skyctl/issues: say "Windows", the Windows version and the devices, and attach server.log.
+Choose "Save diagnostics..." in the menu of the tray icon (it works even when the server does not start) and attach the zip to an
+issue at https://github.com/skyctl-space/skyctl/issues: say "Windows" and what went wrong. Your site, passwords, serial numbers and
+Windows account name are removed from it.
 
 Uninstall
 ---------

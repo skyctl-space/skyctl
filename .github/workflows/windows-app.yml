@@ -12,7 +12,7 @@ on:
     workflows: [Release]
     types: [completed]
   pull_request:
-    paths: ["windows/**", "scripts/windows-app-check.sh", "scripts/windows-ctrl-c.ps1", "scripts/windows-latest-json.py", "scripts/windows-updater-key-check.py", "scripts/fetch-windows-vendor-dlls.py", ".github/workflows/windows-app.yml"]
+    paths: ["windows/**", "crates/windiag/**", "scripts/windows-diag-check.py", "scripts/windows-app-check.sh", "scripts/windows-ctrl-c.ps1", "scripts/windows-latest-json.py", "scripts/windows-updater-key-check.py", "scripts/fetch-windows-vendor-dlls.py", ".github/workflows/windows-app.yml"]
   workflow_dispatch:
     inputs:
       tag:
@@ -116,7 +116,7 @@ jobs:
           fetch-depth: 0
       - name: A release from before the app existed gets today's shell
         run: |
-          [ -f windows/shell/tauri.conf.json ] || git checkout "$GITHUB_SHA" -- windows/shell scripts/windows-app-check.sh scripts/windows-ctrl-c.ps1 scripts/windows-latest-json.py scripts/windows-updater-key-check.py
+          [ -f windows/shell/tauri.conf.json ] || git checkout "$GITHUB_SHA" -- windows/shell scripts/windows-app-check.sh scripts/windows-diag-check.py scripts/windows-ctrl-c.ps1 scripts/windows-latest-json.py scripts/windows-updater-key-check.py
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:

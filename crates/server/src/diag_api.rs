@@ -40,12 +40,21 @@ pub fn newest_bundle(d: &std::path::Path) -> Option<(String, u64)> {
     v.pop().map(|(_, n, l)| (n, l))
 }
 
+/// Windows: the app's folder, next to the settings.
+#[cfg(windows)]
+fn state_dir(st: &AppState) -> PathBuf {
+    st.storage.config_file().parent().map(|p| p.to_path_buf()).unwrap_or_default()
+}
+
 pub async fn get(State(_st): State<AppState>) -> Json<Value> {
+    #[cfg(windows)]
+    {
+        let state = state_dir(&_st);
+        return Json(tokio::task::spawn_blocking(move || crate::platform::diag::get(&state)).await.unwrap_or_else(|_| json!({ "available": false, "reason": "internal error" })));
+    }
+    #[cfg_attr(windows, allow(unreachable_code))]
     let d = dir();
     tokio::task::spawn_blocking(move || {
-        if cfg!(windows) {
-            return json!({ "available": false, "reason": "The crash recorder and the diagnostics file are not available on Windows. The logs are plain files: in the app.skyctl.desktop folder of your local AppData, and under logs in the capture folder." });
-        }
         if !unit_installed() {
             return json!({ "available": false, "reason": "This needs the installed package (the Debian package installs the collector). On a computer started from a build folder, run skyctl-diag in a terminal." });
         }
@@ -72,6 +81,17 @@ pub struct CollectBody {
 }
 
 pub async fn collect(State(st): State<AppState>, Json(b): Json<CollectBody>) -> Response {
+    // no camera test on Windows: the server cannot stop itself for it (the tray's file has it when the server is not running)
+    #[cfg(windows)]
+    {
+        let _ = b.camera_test;
+        return if crate::platform::diag::collect(state_dir(&st)) {
+            (StatusCode::ACCEPTED, Json(json!({ "started": true, "camera_test": false }))).into_response()
+        } else {
+            (StatusCode::CONFLICT, Json(json!({ "error": "A diagnostic file is already being made." }))).into_response()
+        };
+    }
+    #[cfg_attr(windows, allow(unreachable_code))]
     if !unit_installed() {
         return (StatusCode::BAD_REQUEST, Json(json!({ "error": "the diagnostic collector is not installed (it comes with the Debian package)" }))).into_response();
     }
@@ -91,14 +111,17 @@ pub async fn collect(State(st): State<AppState>, Json(b): Json<CollectBody>) -> 
 }
 
 pub async fn download(State(_st): State<AppState>) -> Response {
-    let d = dir();
-    let Some((name, _)) = newest_bundle(&d) else { return (StatusCode::NOT_FOUND, Json(json!({ "error": "no diagnostic file has been made yet" }))).into_response() };
+    #[cfg(not(windows))]
+    let (found, content_type) = { let d = dir(); (newest_bundle(&d).map(|(n, _)| (d.join("bundles").join(&n), n)), "application/gzip") };
+    #[cfg(windows)]
+    let (found, content_type) = (crate::platform::diag::newest(&state_dir(&_st)).map(|(p, n, _)| (p, n)), "application/zip");
+    let Some((path, name)) = found else { return (StatusCode::NOT_FOUND, Json(json!({ "error": "no diagnostic file has been made yet" }))).into_response() };
     // a few MB at most (the collector keeps it small), so it is read whole
-    match tokio::fs::read(d.join("bundles").join(&name)).await {
+    match tokio::fs::read(path).await {
         Ok(bytes) => {
             let body = Body::from(bytes);
             Response::builder()
-                .header(header::CONTENT_TYPE, "application/gzip")
+                .header(header::CONTENT_TYPE, content_type)
                 .header(header::CONTENT_DISPOSITION, format!("attachment; filename=\"{name}\""))
                 .body(body)
                 .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
