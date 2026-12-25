@@ -20,6 +20,9 @@ toupcam = ["dep:libloading", "dep:log"]
 # QHY cameras: libqhyccd (bundled in the package, ADR 0055) is dlopen-ed at run time. Never run on a real QHY camera.
 qhy = ["dep:libloading", "dep:log"]
 
+# SVBONY cameras: libSVBCameraSDK is dlopen-ed at run time. Never run on a real SVBONY camera.
+svbony = ["dep:libloading", "dep:log"]
+
 [dependencies]
 skyctl-core.workspace = true
 libloading = { version = "0.8", optional = true }

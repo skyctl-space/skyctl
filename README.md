@@ -123,7 +123,7 @@ It is open source (MIT), written in Rust (server) and React (interface), has a d
 ## What you need
 
 - **A computer for the telescope:** a **Raspberry Pi 5** (a Pi 4 works; 8 GB is best if you stack) with the official power supply and cooling, **or** an **x86-64 Linux computer** (a mini PC, an old laptop, a virtual machine) with Debian 12 or Ubuntu 22.04 or newer.
-- **A camera:** Player One, ZWO ASI or ToupTek (USB 3 for full speed); QHY cameras are supported but **untested** (not yet run on a real QHY camera: a tester is wanted, see [Hardware](docs/reference/hardware.md#qhy-cameras)). The built-in simulators let you try everything without one.
+- **A camera:** Player One, ZWO ASI or ToupTek (USB 3 for full speed); SVBONY cameras are supported but **untested** and need SVBONY's library installed; QHY cameras are supported but **untested** (not yet run on a real QHY camera: a tester is wanted, see [Hardware](docs/reference/hardware.md#qhy-cameras)). The built-in simulators let you try everything without one.
 - **A mount** (optional, for tracking): ZWO AM3 family (USB or Bluetooth), iOptron CEM70 and HAE69C, OnStep controllers, or Sky-Watcher.
 - **A focuser** (optional): ZWO EAF, or Gemini.
 - **A drive for the recordings:** a USB stick or SSD (not the Pi's SD card).

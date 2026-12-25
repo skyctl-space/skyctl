@@ -51,7 +51,7 @@ fi
 # --features qhy: QHY cameras, loads libqhyccd (bundled in /opt/skyctl/lib with the firmware in /opt/skyctl/lib/qhy-firmware, ADR 0055) at run time
 # --features playerone-wheel: Player One filter wheels, loads libPlayerOnePW (bundled in /opt/skyctl/lib, ADR 0043) at run time
 # --features playerone: Player One camera support (bundles the vendor library, see ADR 0006)
-cargo zigbuild --release -p skyctl-server --features playerone,playerone-wheel,asi,eaf,efw,caa,ble,toupcam,qhy --target "$TARGET.$GLIBC"
+cargo zigbuild --release -p skyctl-server --features playerone,playerone-wheel,asi,eaf,efw,caa,ble,toupcam,qhy,svbony --target "$TARGET.$GLIBC"
 # the stacker: no native dependencies, a separate low-priority program (docs/project/proposal-onboard-stacking.md)
 cargo zigbuild --release -p skyctl-stack --target "$TARGET.$GLIBC"
 # the Wi-Fi helper (ADR 0081): a root helper, std and serde only, started as skyctl-wifi@<verb>.service
