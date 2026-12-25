@@ -78,6 +78,8 @@ pub(super) trait GuideAlgorithm {
     fn set_params(&mut self, params: GuideParams);
     /// The large-error centring mode (the flip's): a move made the picture go the wrong way, the guider sends nothing more.
     fn wrong_way(&self) -> bool;
+    /// The large-error centring mode is moving the target back now (it has not handed over).
+    fn centring(&self) -> bool;
     /// What the centring mode did, for the journal (taken once).
     fn take_centre_events(&mut self) -> Vec<skyctl_tracking::guiding::CentreEvent>;
     /// The calibration the centring's moves measured (`Guider::centring_calibration`).
@@ -111,6 +113,7 @@ impl GuideAlgorithm for SolarGuider {
     fn take_backoffs(&mut self) -> Vec<skyctl_tracking::guiding::GuideBackoff> { self.0.take_backoffs() }
     fn set_params(&mut self, params: GuideParams) { self.0.set_params(params) }
     fn wrong_way(&self) -> bool { self.0.wrong_way() }
+    fn centring(&self) -> bool { self.0.centring() }
     fn take_centre_events(&mut self) -> Vec<skyctl_tracking::guiding::CentreEvent> { self.0.take_centre_events() }
     fn centring_calibration(&self) -> Option<Calibration> { self.0.centring_calibration() }
 }

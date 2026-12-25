@@ -1,0 +1,213 @@
+name: Windows app (experimental)
+
+# The Windows installer (the Tauri shell in windows/shell/ around the server, ADR 0094; docs/project/windows-app.md). A workflow of its own on
+# purpose: it runs AFTER the Release workflow and only ADDS assets to that release, so a failure here never blocks or fails the Linux release.
+#
+#   after a release (tag v*)   build, check on a Windows runner, attach the installer (and, with the update key, latest.json)
+#   a pull request that changes the app   the same build and check, plus a rehearsal with a throwaway update key; nothing is published
+#   by hand                    the same; with a tag, attaches to that release (also how a failed run is repeated)
+
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  pull_request:
+    paths: ["windows/**", "scripts/windows-app-check.sh", "scripts/windows-latest-json.py", ".github/workflows/windows-app.yml"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build and attach to (empty: build the chosen branch, attach nothing)"
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  TAURI_CLI: "@tauri-apps/cli@2.13.1"
+
+concurrency:
+  group: windows-app-${{ github.event.workflow_run.head_branch || inputs.tag || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  plan:
+    name: What to build
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && startsWith(github.event.workflow_run.head_branch, 'v'))
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.p.outputs.tag }}
+      ref: ${{ steps.p.outputs.ref }}
+    steps:
+      - id: p
+        env:
+          RELEASE_TAG: ${{ github.event.workflow_run.head_branch }}
+          INPUT_TAG: ${{ inputs.tag }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          tag=""
+          [ "$EVENT" = workflow_run ] && tag="$RELEASE_TAG"
+          [ "$EVENT" = workflow_dispatch ] && tag="$INPUT_TAG"
+          if [ -n "$tag" ]; then
+            printf '%s\n' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$' || { echo "not a release tag: $tag"; exit 1; }
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "ref=${tag:-$GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+
+  server:
+    name: Server and web UI (cross-built, as windows.yml checks them)
+    needs: plan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.ref }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-gnu
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: windows-cross
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.14.1
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-zigbuild
+      - run: cd web && npm ci && npm run build
+      - run: scripts/build-windows.sh
+      - name: Gather
+        run: |
+          mkdir -p out/bin out/notices
+          cp target/x86_64-pc-windows-gnu/release/skyctl-server.exe target/x86_64-pc-windows-gnu/release/skyctl-stack.exe out/bin/
+          cp -R web/dist out/web
+          cp LICENSE NOTICE.md out/notices/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-app-server
+          path: out
+          retention-days: 7
+
+  installer:
+    name: Installer, built and checked on a Windows runner
+    needs: [plan, server]
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    env:
+      # the updater's key, only where something is published (a pull request never sees it)
+      SIGNING_KEY: ${{ needs.plan.outputs.tag != '' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+      SIGNING_PASSWORD: ${{ needs.plan.outputs.tag != '' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+      PUBKEY: ${{ vars.SKYCTL_UPDATER_PUBKEY }}
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.ref }}
+          fetch-depth: 0
+      - name: A release from before the app existed gets today's shell
+        run: |
+          [ -f windows/shell/tauri.conf.json ] || git checkout "$GITHUB_SHA" -- windows/shell scripts/windows-app-check.sh scripts/windows-latest-json.py
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: windows/shell
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-app-server
+          path: windows/shell/stage
+      - name: The shell's own tests
+        run: cargo test --locked --manifest-path windows/shell/Cargo.toml -p skyctl-shell-logic
+      - name: Name the sidecars as Tauri wants them, and stamp the version
+        run: |
+          cd windows/shell
+          T="$(rustc -vV | sed -n 's/^host: //p')"
+          mv stage/bin/skyctl-server.exe "stage/bin/skyctl-server-$T.exe"
+          mv stage/bin/skyctl-stack.exe "stage/bin/skyctl-stack-$T.exe"
+          VERSION="$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version = "\(.*\)"/\1/p}' ../../Cargo.toml | head -1)"
+          TAG="${{ needs.plan.outputs.tag }}"
+          [ -z "$TAG" ] || [ "v$VERSION" = "$TAG" ] || { echo "tag $TAG does not match Cargo.toml version $VERSION"; exit 1; }
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "{\"version\":\"$VERSION\"}" > version.conf.json
+      - name: Build the installer (with updater artifacts only when the update key is set)
+        run: |
+          cd windows/shell
+          conf=(--config version.conf.json)
+          if [ -n "$SIGNING_KEY" ]; then
+            [ -n "$PUBKEY" ] || { echo "the secret TAURI_SIGNING_PRIVATE_KEY is set but the variable SKYCTL_UPDATER_PUBKEY is not"; exit 1; }
+            python -I -c 'import json,os; json.dump({"bundle":{"createUpdaterArtifacts":True},"plugins":{"updater":{"pubkey":os.environ["PUBKEY"].strip(),"endpoints":["https://github.com/"+os.environ["GITHUB_REPOSITORY"]+"/releases/latest/download/latest.json"],"windows":{"installMode":"passive"}}}}, open("updater.conf.json","w"))'
+            conf+=(--config updater.conf.json)
+            export TAURI_SIGNING_PRIVATE_KEY="$SIGNING_KEY" TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$SIGNING_PASSWORD"
+          else
+            echo "::notice::no update key: this installer never updates itself (docs/project/windows-app.md)"
+          fi
+          npx --yes "$TAURI_CLI" build "${conf[@]}" -- --locked
+          mkdir -p ../../out
+          NAME="SkyCtl-Windows-experimental_${VERSION}_x64-setup.exe"
+          cp "target/release/bundle/nsis/SkyCtl_${VERSION}_x64-setup.exe" "../../out/$NAME"
+          cp README.md ../../out/SkyCtl-Windows-README.txt
+          if [ -n "$SIGNING_KEY" ]; then
+            cp "target/release/bundle/nsis/SkyCtl_${VERSION}_x64-setup.exe.sig" "../../out/$NAME.sig"
+            python -I ../../scripts/windows-latest-json.py "$VERSION" "../../out/$NAME.sig" \
+              "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/$NAME" ../../out/latest.json
+          fi
+      - name: Install it and check it
+        run: scripts/windows-app-check.sh "out/SkyCtl-Windows-experimental_${VERSION}_x64-setup.exe"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-app-screen
+          path: screen.png
+          if-no-files-found: ignore
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-app-installer
+          path: out
+          retention-days: 14
+      # what the release will do once the owner has set the key, tried with a key made here and thrown away with the runner
+      - name: Rehearsal with a throwaway update key (pull requests; nothing of it is kept)
+        if: needs.plan.outputs.tag == ''
+        run: |
+          cd windows/shell
+          D="$(mktemp -d)"
+          npx --yes "$TAURI_CLI" signer generate --ci -w "$D/throwaway.key" >/dev/null
+          PUBKEY="$(cat "$D/throwaway.key.pub")" python -I -c 'import json,os; json.dump({"bundle":{"createUpdaterArtifacts":True},"plugins":{"updater":{"pubkey":os.environ["PUBKEY"].strip(),"endpoints":["https://github.com/skyctl-space/skyctl/releases/latest/download/latest.json"],"windows":{"installMode":"passive"}}}}, open("updater.conf.json","w"))'
+          TAURI_SIGNING_PRIVATE_KEY="$(cat "$D/throwaway.key")" TAURI_SIGNING_PRIVATE_KEY_PASSWORD="" \
+            npx --yes "$TAURI_CLI" build --config version.conf.json --config updater.conf.json -- --locked
+          rm -rf "$D"
+          SETUP="target/release/bundle/nsis/SkyCtl_${VERSION}_x64-setup.exe"
+          test -s "$SETUP.sig"
+          python -I ../../scripts/windows-latest-json.py "$VERSION" "$SETUP.sig" "https://example.invalid/setup.exe" rehearsal-latest.json
+          cat rehearsal-latest.json
+          cd ../.. && scripts/windows-app-check.sh "windows/shell/$SETUP"
+
+  publish:
+    name: Attach to the release (not blocking the Linux release)
+    needs: [plan, installer]
+    if: needs.plan.outputs.tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-app-installer
+          path: out
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          # latest.json last: it names the installer, which must be there first
+          gh release upload "$TAG" out/SkyCtl-* --repo "$GITHUB_REPOSITORY" --clobber
+          if [ -f out/latest.json ]; then gh release upload "$TAG" out/latest.json --repo "$GITHUB_REPOSITORY" --clobber; fi
