@@ -1,6 +1,6 @@
 # 20. iOptron mount driver
 
-Date: 2026-11-26. Status: accepted. A real HAE69C has been connected (see Consequences); guiding and Go to Sun are not yet verified.
+Date: 2026-11-26. Status: accepted. A real HAE69C has been connected (see Consequences); Go to and guiding by timed pulses ran on it on a night of Moon and planets (2026-12-23); the meridian flip is not verified, and Go to Sun is not wanted on that mount (#106).
 
 ## Context
 

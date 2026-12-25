@@ -1,6 +1,6 @@
 # iOptron HAE69C: stops that may not take, and what SkyCtl does about it
 
-Read this before changing `stop()` in `crates/mount/src/ioptron.rs`, `crates/server/src/stopwatch.rs` or `verify_our_stop` in `engine.rs`. Decision: [ADR 0030](../adr/0030-confirm-our-own-stops-never-interfere.md). Issue: #255. Status: **built and tested on mock ports and the simulator only; not yet run on the real mount.**
+Read this before changing `stop()` in `crates/mount/src/ioptron.rs`, `crates/server/src/stopwatch.rs` or `verify_our_stop` in `engine.rs`. Decision: [ADR 0030](../adr/0030-confirm-our-own-stops-never-interfere.md). Issue: #255. Status: built 2026-12-07; **the confirmation ran on the real mount on the night of 2026-12-23 (local) and no stop was missed, so the resend path has never run** (see *On the real mount* below).
 
 ## What was observed
 
@@ -20,6 +20,23 @@ Two more facts:
 
 * **`:ZS00000#` cut a pulse short badly.** A long guide pulse ended early with `:ZS00000#` moved the picture about four times too far: the mount did not stop when told. Since then `guide_for` sends the pulse with its real length and the mount ends it itself (the guider, and since #253 the calibration, do this). `Mount::pulse_guide` (PR 22b, not called by anything yet) sends the same timed command with a length per axis; more than 99,999 ms is refused, never shortened.
 * **The owner reports** (2026-12-07) that with ASIAIR, slew commands sent to the HAE69C sometimes do not stop and he pulls the power. This was not seen with SkyCtl, but it is the same mount.
+
+## On the real mount, night of 2026-12-23 (local)
+
+Source: the Pi's event journal and mount command log (`events.jsonl`, `mount.jsonl`), read on 2026-12-25. The HAE69C was connected over USB for about 6 h 10 min (Moon, Saturn and Jupiter; 0.32.0, then a local build of main).
+
+| What | Count | Result |
+|---|---|---|
+| Stops of ours (slew pad releases, `:qR#`/`:qD#`, all at the pad speed `:SR3#`, 8x) | about 80 | every one answered `1`, in 301 to 321 ms (median 312) |
+| `mount_stop_confirmed` | 121 | `latency_ms` 335 to 719 (median 376), `retries` 0 every time |
+| `mount_stop_retry`, `mount_stop_unconfirmed` | 0 | |
+| `mount_moving_not_ours` while the HAE69C was connected | 0 | |
+| A full stop series (`:Q#`, `:qR#`, `:qD#`) | 1 | answered in 312, 309 and 319 ms; the mount was not slewing |
+| Go tos (and Search home) | 6 (and 1) | each ended by itself; none was stopped by us |
+
+In the mount log the status digit of `:GLS#` read 2 (slewing) during a pad press, and the first read after each stop (0.1 to 0.4 s later) read 1 (tracking); every later "slewing" read inside the 5 s window followed a new pad press of ours.
+
+What this shows: the confirmation runs on the real mount, a stop at 8x takes effect before the next read, and the normal latency is about 0.4 s, not the 0.7 to 1.5 s expected below (the pad's release sends one axis stop, not the three commands). What it does not show: anything about the hypothesis. No stop was missed, so the resend has never run; no STOP was pressed during a Go to (a fast slew, the case the ASIAIR report is about), no faster pad speed was stopped, and no cable was pulled. Those stay on the checklist.
 
 ## Hypothesis (NOT proven)
 
@@ -47,6 +64,6 @@ Only after **a stop that SkyCtl sent itself**: the Stop button (`POST /api/mount
 * `GET /api/debug/mount` (or `logs/<date>/mount.jsonl`): every command and reply with milliseconds. A retry shows as a second `:Q#` at least 700 ms after the stop, between the `:GLS#` reads.
 * A normal stop on the HAE69C should show `latency_ms` around 700 to 1500 and `retries` 0: the three stop commands take about 0.7 s and the state is read after that.
 
-## What to measure on the real mount (next night, with the slew pad, #226)
+## What is still to measure on the real mount (#226)
 
 See the row in [hardware-checklist.md](../project/hardware-checklist.md). In short: slew at each speed and release; press STOP during a slew; pull the cable mid-slew (the stop cannot reach the mount: expect `mount_stop_unconfirmed` or a lost-contact message, and know what the mount does by itself); then read the events. The question to answer: does a stop answered `1` ever leave the mount slewing, and does one `:Q#` 700 ms later end it? If `retries` is always 0 over many stops, record that here and keep the code as it is.
