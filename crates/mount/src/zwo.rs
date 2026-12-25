@@ -85,6 +85,8 @@ pub struct Zwo<P: Read + Write + Send> {
     model: String,
     device: String,
     tracking: bool,
+    /// The last `:GU#` said alt-az (`Z`).
+    alt_az: bool,
     /// Transport kind (`usb`/`ble`) and, for links that can drop, a flag the transport clears when it is lost.
     link_kind: &'static str,
     link_alive: Option<Arc<AtomicBool>>,
@@ -153,7 +155,7 @@ impl<P: Read + Write + Send> Zwo<P> {
             Ok(flags) => !flags.contains(&b'n'),
             Err(_) => false,
         };
-        Ok(Zwo { port, model, device: device.into(), tracking, link_kind, link_alive, place_unreadable: false, last_flags: None,
+        Ok(Zwo { port, model, device: device.into(), tracking, alt_az: false, link_kind, link_alive, place_unreadable: false, last_flags: None,
             last_move_cmd: None, last_stop_cmd: None, pulse_open: false, timed: None, watch: None, stuck: 0, notes: Vec::new(), active_polls: 0, runaway_tries: 0, last_not_ours: None, own_slew: None })
     }
 
@@ -326,10 +328,11 @@ impl<P: Read + Write + Send> Mount for Zwo<P> {
         let slewing = !has(b'N') && !parked;
         let at_home = has(b'H');
         self.tracking = !has(b'n');
+        self.alt_az = has(b'Z');
         self.last_flags = Some(String::from_utf8_lossy(&flags).trim_end_matches('#').to_string());
         self.runaway_guard(guide_active_flag(&flags), Some(slewing), Instant::now());
 
-        Ok(MountState { tracking: Some(self.tracking), slewing: Some(slewing), at_home: Some(at_home), park, alt_az: Some(has(b'Z')) })
+        Ok(MountState { tracking: Some(self.tracking), slewing: Some(slewing), at_home: Some(at_home), park, alt_az: Some(self.alt_az) })
     }
 
     /// Pointing from `:GAST#`, whose reply is `<date&time&offset>#<RA&Dec>#<flags>#` (read-only query).
@@ -501,7 +504,7 @@ impl<P: Read + Write + Send> Mount for Zwo<P> {
     }
 
     /// Positive axis 1 is `:Mge#` (east) and positive axis 2 is `:Mgn#` (north) below.
-    fn guide_sky_signs(&self) -> Option<(f64, f64)> { Some((1.0, 1.0)) }
+    fn guide_sky_signs(&self) -> Option<(f64, f64)> { (!self.alt_az).then_some((1.0, 1.0)) } // in alt-az the axes are azimuth and altitude, not east and north
 
     fn guide(&mut self, a1: RadPerSec, a2: RadPerSec) -> Result<()> {
         let moving = !(a1.is_zero() && a2.is_zero());

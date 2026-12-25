@@ -1291,6 +1291,9 @@ pub async fn start(State(st): State<AppState>, bound: Option<axum::extract::Exte
     if status.camera.is_none() {
         return refuse(StatusCode::BAD_REQUEST, "error.run.needs_camera", &[]);
     }
+    if status.mount.as_ref().is_some_and(|m| m.alt_az == Some(true)) {
+        return refuse(StatusCode::CONFLICT, "error.alt_az_field_rotation", &[]);
+    }
     if !body.unpark && status.mount.as_ref().is_some_and(|m| m.park == Some(skyctl_core::ParkState::Parked)) {
         return refuse(StatusCode::CONFLICT, "error.run.mount_parked", &[]);
     }

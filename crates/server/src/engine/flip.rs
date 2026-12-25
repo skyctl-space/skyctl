@@ -195,7 +195,8 @@ impl Engine {
     /// Unattended flip: shortly before the meridian record the pointing and the Sun's place, after it (or as soon as the
     /// mount stops tracking by itself) stop the capture, send the mount to the recorded position and re-centre.
     pub(super) fn step_auto_flip(&mut self) {
-        if !self.flip.auto.enabled || self.flip.last_auto_check.elapsed() < Duration::from_secs(1) {
+        // an alt-az mount has no meridian flip: a saved "automatic flip" waits until the mount is equatorial again
+        if !self.flip.auto.enabled || self.alt_az() || self.flip.last_auto_check.elapsed() < Duration::from_secs(1) {
             return;
         }
         self.flip.last_auto_check = self.now();

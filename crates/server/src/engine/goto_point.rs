@@ -164,7 +164,8 @@ impl Engine {
         let Some(limits) = setup.limits else { return Ok(()) };
         let name = setup.name.clone();
         let lst = skyctl_tracking::solar::local_sidereal_hours(now, site.longitude);
-        let from = match self.mnt.pointing {
+        // the way there is modelled as two equatorial axes turning together: an alt-az mount takes another, so only its target is judged
+        let from = match self.mnt.pointing.filter(|_| !self.alt_az()) {
             Some(((pra, pdec), at)) if at.elapsed() < Duration::from_secs(10) => Some((hour_angle_wrapped(lst, pra), pdec)),
             _ => None,
         };

@@ -105,6 +105,18 @@ pub fn plan_restore(saved: Option<Side>, now: Option<Side>, flipped_since: bool)
     }
 }
 
+/// `plan_restore` with the mount's frame: a calibration made in alt-az mode (`Calibration::altaz`) holds only on a mount in alt-az mode, whatever
+/// side of the meridian (there is no pier side and nothing turns the picture over), and one made otherwise never on it. Both equatorial: the
+/// pier-side rule as before.
+pub fn plan_restore_framed(saved_altaz: bool, now_altaz: bool, saved: Option<Side>, now: Option<Side>, flipped_since: bool) -> Restore {
+    match (saved_altaz, now_altaz) {
+        (true, true) => Restore::AsSaved,
+        (true, false) => Restore::Refuse("it was made with the mount in alt-az mode and the mount is not in alt-az mode now".into()),
+        (false, true) => Restore::Refuse("it was not made with the mount in alt-az mode (or by an older version), and the mount is in alt-az mode now".into()),
+        (false, false) => plan_restore(saved, now, flipped_since),
+    }
+}
+
 /// What was known about the set-up when the calibration was made or last checked (`calcheck`). All unknown in a file from an older version.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Stamp {
@@ -134,6 +146,7 @@ pub fn forget(file: &Path) -> Result<(), String> {
 pub struct Saved { pub cal: Calibration, pub at: i64, pub side: Option<Side>, pub stamp: Stamp }
 
 pub fn save(file: &Path, ctx: &Context, cal: &Calibration, now_unix: i64, side: Option<Side>) -> Result<(), String> {
+    let side = side.filter(|_| cal.altaz.is_none()); // an alt-az mount has no side of the pier
     let stamp = crate::config::read(file).remove(KEY).and_then(|v| v.get("stamp").cloned());
     crate::config::set(file, KEY, json!({ "context": ctx, "calibration": cal, "at": now_unix, "side": side, "stamp": stamp }))
 }
@@ -154,10 +167,10 @@ pub struct Restored { pub cal: Option<Calibration>, pub at: i64, pub plan: Resto
 
 /// Looks the saved calibration up and decides what to do with it (`plan_restore`). A turned-over calibration is saved again at once with the
 /// side it now holds for, so the next start finds it as it is. `flip_turned_unix`: when the last meridian flip that turned the mount over finished.
-pub fn restore(file: &Path, ctx: &Context, now_unix: i64, side_now: Option<Side>, flip_turned_unix: Option<i64>, dec_follows_pier: bool) -> Option<Restored> {
+pub fn restore(file: &Path, ctx: &Context, now_unix: i64, altaz_now: bool, side_now: Option<Side>, flip_turned_unix: Option<i64>, dec_follows_pier: bool) -> Option<Restored> {
     let s = load(file, ctx, now_unix)?;
     let flipped_since = flip_turned_unix.is_some_and(|t| t >= s.at);
-    let plan = plan_restore(s.side, side_now, flipped_since);
+    let plan = plan_restore_framed(s.cal.altaz.is_some(), altaz_now, s.side, side_now, flipped_since);
     let cal = match &plan {
         Restore::AsSaved => Some(s.cal),
         Restore::TurnedOver => skyctl_tracking::flip::flipped_calibration(&s.cal, dec_follows_pier).inspect(|c| { let _ = save(file, ctx, c, s.at, side_now); }),
@@ -180,12 +193,35 @@ mod tests {
 
     fn cal() -> Calibration {
         let (p, s) = (Vec2::new(-0.78, 0.63), Vec2::new(0.65, 0.76));
-        Calibration { primary_dir: p, secondary_dir: s, img_to_axes: Mat2::from_cols(p, s).invert().unwrap(), rate: [54.0, 56.7] }
+        Calibration { primary_dir: p, secondary_dir: s, img_to_axes: Mat2::from_cols(p, s).invert().unwrap(), rate: [54.0, 56.7], altaz: None }
     }
     fn file(name: &str) -> std::path::PathBuf {
         let f = std::env::temp_dir().join(format!("skyctl-calstore-{name}-{}.json", std::process::id()));
         let _ = std::fs::remove_file(&f);
         f
+    }
+
+    #[test]
+    fn an_altaz_calibration_is_restored_after_the_transit_as_it_was_and_never_on_an_equatorial_mount() {
+        use skyctl_tracking::AltAzCal;
+        let f = file("altaz");
+        let ctx = Context::new("cam", Some(1000.0), Some(2.9), 1, "Simulated mount");
+        let altaz = Calibration { altaz: Some(AltAzCal { altitude_deg: Some(40.0) }), ..cal() };
+        save(&f, &ctx, &altaz, 1_000, Some(Side::East)).unwrap();
+        assert_eq!(load(&f, &ctx, 1_100).unwrap().side, None, "no side of the pier is kept for an alt-az mount");
+        // after the transit (any side, or none): as saved, never turned over, also with a flip on record
+        for side in [Some(Side::West), Some(Side::East), None] {
+            let r = restore(&f, &ctx, 1_100, true, side, Some(1_050), false).unwrap();
+            assert_eq!((r.plan, r.cal), (Restore::AsSaved, Some(altaz)));
+        }
+        let r = restore(&f, &ctx, 1_100, false, Some(Side::East), None, false).unwrap();
+        assert!(matches!(r.plan, Restore::Refuse(_)) && r.cal.is_none());
+        // and an equatorial one is not used on a mount in alt-az mode; it is written as before alt-az calibrations existed
+        assert!(!serde_json::to_string(&cal()).unwrap().contains("altaz"));
+        save(&f, &ctx, &cal(), 1_000, Some(Side::East)).unwrap();
+        let r = restore(&f, &ctx, 1_100, true, None, None, false).unwrap();
+        assert!(matches!(r.plan, Restore::Refuse(_)) && r.cal.is_none());
+        let _ = std::fs::remove_file(&f);
     }
 
     #[test]
@@ -302,11 +338,11 @@ mod tests {
         let ctx = Context::new("cam", Some(1000.0), Some(3.0), 1, "ZWO AM3 on /dev/ttyUSB0");
         save(&f, &ctx, &cal(), 1_000, Some(Side::East)).unwrap();
         for dec_pier in [false, true] {
-            let r = restore(&f, &ctx, 1_100, Some(Side::East), None, dec_pier).unwrap();
+            let r = restore(&f, &ctx, 1_100, false, Some(Side::East), None, dec_pier).unwrap();
             assert_eq!((r.plan, r.cal), (Restore::AsSaved, Some(cal())));
         }
         // a flip on record from before the save changes nothing either
-        let r = restore(&f, &ctx, 1_100, Some(Side::East), Some(500), true).unwrap();
+        let r = restore(&f, &ctx, 1_100, false, Some(Side::East), Some(500), true).unwrap();
         assert_eq!(r.cal, Some(cal()));
     }
 
@@ -318,20 +354,20 @@ mod tests {
         save(&f, &ctx, &cal(), 1_000, Some(East)).unwrap();
         let turned = skyctl_tracking::flip::flipped_calibration(&cal(), false).unwrap();
         // the flip finished after the save, the Pi restarted past the meridian
-        let r = restore(&f, &ctx, 1_500, Some(West), Some(1_200), false).unwrap();
+        let r = restore(&f, &ctx, 1_500, false, Some(West), Some(1_200), false).unwrap();
         assert_eq!(r.plan, Restore::TurnedOver);
         assert_eq!(r.cal, Some(turned));
         assert_ne!(r.cal, Some(cal()), "the pre-flip orientation came back");
         // saved again for the new side: the next start takes it as it is
-        let r = restore(&f, &ctx, 1_600, Some(West), Some(1_200), false).unwrap();
+        let r = restore(&f, &ctx, 1_600, false, Some(West), Some(1_200), false).unwrap();
         assert_eq!((r.plan, r.cal), (Restore::AsSaved, Some(turned)));
         // no flip on record: the calibration of the other side is refused
         save(&f, &ctx, &cal(), 1_000, Some(East)).unwrap();
-        let r = restore(&f, &ctx, 1_500, Some(West), None, false).unwrap();
+        let r = restore(&f, &ctx, 1_500, false, Some(West), None, false).unwrap();
         assert!(matches!(r.plan, Restore::Refuse(_)) && r.cal.is_none());
-        let r = restore(&f, &ctx, 1_500, Some(West), Some(900), false).unwrap();
+        let r = restore(&f, &ctx, 1_500, false, Some(West), Some(900), false).unwrap();
         assert!(r.cal.is_none(), "a flip from before the calibration was saved explains nothing");
         // the side cannot be told: refused too, whatever the flips
-        assert!(restore(&f, &ctx, 1_500, None, Some(1_200), false).unwrap().cal.is_none());
+        assert!(restore(&f, &ctx, 1_500, false, None, Some(1_200), false).unwrap().cal.is_none());
     }
 }

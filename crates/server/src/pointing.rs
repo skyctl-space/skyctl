@@ -240,7 +240,7 @@ mod tests {
                 let turn = if side == Side::West { -1.0 } else { 1.0 }; // the picture turned half a turn
                 let (ex, ny) = (Vec2::new(0.8 * turn, 0.6 * turn), Vec2::new(-0.6 * turn, 0.8 * turn));
                 let dec_cmd = if follows && side == Side::West { -1.0 } else { 1.0 };
-                let cal = Calibration { primary_dir: ex, secondary_dir: ny * dec_cmd, img_to_axes: skyctl_core::Mat2::from_cols(ex, ny * dec_cmd).invert().unwrap(), rate: [10.0, 10.0] };
+                let cal = Calibration { primary_dir: ex, secondary_dir: ny * dec_cmd, img_to_axes: skyctl_core::Mat2::from_cols(ex, ny * dec_cmd).invert().unwrap(), rate: [10.0, 10.0], altaz: None };
                 // the object is framed 0.18 degrees east and 0.03 north of the axis
                 let (e, n) = (0.18, 0.03);
                 let d_img = ex * (-k * e) + ny * (-k * n);
@@ -560,7 +560,7 @@ mod tests {
     fn the_real_am3_numbers_of_2026_12_13_give_the_offset_measured_with_the_sun_centred() {
         // west calibration measured after the flip, 0.78 arcsec/px (1172.5 mm, 4.5 um); the Sun 379 px right and 726 px below the frame centre
         let (p, q) = (Vec2::new(-0.391, -0.921), Vec2::new(-0.813, 0.583));
-        let cal = Calibration { primary_dir: p, secondary_dir: q, img_to_axes: skyctl_core::Mat2::from_cols(p, q).invert().unwrap(), rate: [1.0, 1.0] };
+        let cal = Calibration { primary_dir: p, secondary_dir: q, img_to_axes: skyctl_core::Mat2::from_cols(p, q).invert().unwrap(), rate: [1.0, 1.0], altaz: None };
         // c = img_to_axes * d = (-830.5, -66.7); k = 3600 / 0.78 = 4615 px per degree: east = 830.5 / 4615 = +0.180; north = 66.7 / 4615 * (-1 on the west side) = -0.0145
         let (e, n) = off_centre_correction(Vec2::new(379.0, 726.0), &cal, 0.78, (1.0, 1.0), true, Side::West).unwrap();
         assert!((e - 0.180).abs() < 0.002 && (n + 0.0145).abs() < 0.002, "({e}, {n})");

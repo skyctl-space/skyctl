@@ -21,7 +21,7 @@ pub fn flipped_position(p: Vec2, width: f64, height: f64) -> Vec2 {
 pub fn flipped_calibration(c: &Calibration, dec_follows_pier: bool) -> Option<Calibration> {
     let p = Vec2::new(-c.primary_dir.x, -c.primary_dir.y);
     let s = if dec_follows_pier { c.secondary_dir } else { Vec2::new(-c.secondary_dir.x, -c.secondary_dir.y) };
-    Some(Calibration { primary_dir: p, secondary_dir: s, img_to_axes: Mat2::from_cols(p, s).invert()?, rate: c.rate })
+    Some(Calibration { primary_dir: p, secondary_dir: s, img_to_axes: Mat2::from_cols(p, s).invert()?, rate: c.rate, altaz: c.altaz })
 }
 
 /// Which orientation the image has after the flip, decided from where the Sun actually appears: the mount may or may
@@ -250,7 +250,7 @@ mod tests {
         // stayed (about 7 degrees); 2026-12-13 the secondary pushed the Sun the wrong way when it had been reversed too
         let p = Vec2::new(0.31, 0.95);
         let s = Vec2::new(-0.82, 0.58);
-        let c = Calibration { primary_dir: p, secondary_dir: s, img_to_axes: Mat2::from_cols(p, s).invert().unwrap(), rate: [16.0, 14.0] };
+        let c = Calibration { primary_dir: p, secondary_dir: s, img_to_axes: Mat2::from_cols(p, s).invert().unwrap(), rate: [16.0, 14.0], altaz: None };
         let both = flipped_calibration(&c, false).unwrap();
         assert_eq!((both.primary_dir.x, both.secondary_dir.x), (-0.31, 0.82));
         let ra_only = flipped_calibration(&c, true).unwrap();

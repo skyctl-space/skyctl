@@ -48,11 +48,24 @@ The detector under it is brightness-independent: dim frames are brightened after
 
 **The mount ends a guide command by itself after 3 seconds** (the AM3 takes `:Mge3000#`-style timed pulses). The calibrator therefore re-issues its move every 2.5 s; before 2026-11-22 it held one command for 4 s and under-read the rates by a quarter.
 
-**When to recalibrate.** Redo it after rotating the camera or diagonal, after a **meridian flip** (the directions turn over: the real mount's image rotated by about 209 degrees), and, in alt-az mode, periodically. Disconnecting the mount discards it.
+**When to recalibrate.** Redo it after rotating the camera or diagonal, after a **meridian flip** (the directions turn over: the real mount's image rotated by about 209 degrees). In alt-az mode see below. Disconnecting the mount discards it.
 
 **Timed pulses (`Mount::pulse_guide`, stage 1 PR 22b).** A required driver method that sends a guide pulse the mount ends by itself (signed milliseconds per axis, one guide rate): ZWO `:Mg<dir><ms>#` in chunks of at most 3000 ms, iOptron and OnStep what `guide_for` sends (OnStep refuses over 2500 ms, iOptron over 99,999 ms), the simulator moves the image exactly, Sky-Watcher answers `Unsupported` (its board has not been measured). A driver never falls back to an open-ended move. Nothing calls it yet: the solar guider keeps `guide` and `guide_for`. See [the ZWO protocol note](../project/zwo-ble-protocol.md) section 8b.
 
 **ZWO AM3 notes.** The AM3 has a single guide rate (0.1–0.9× sidereal), so both axes guide at the same speed; calibration uses 0.5×. Measured on the real mount: about 15–19 px/s per 1× on the primary axis and 8–14 on the secondary at 0.78″/px.
+
+### Alt-az mounts
+
+A mount that says it is in alt-az mode (`status.mount.alt_az`: a ZWO AM3/AM5 or OnStep set up that way) is handled as follows. An equatorial mount is handled exactly as before.
+
+- **Calibration.** The two directions stay put in the picture all night (the camera is fixed to the tube and there is no pier side), so a calibration is saved with no side, comes back after the meridian as it was and is never turned over. It is not used on an equatorial mount, and an equatorial calibration (or one an older version saved) is not used in alt-az mode: calibrate again.
+- **Azimuth gain.** An azimuth turn moves the sky by cos(altitude) of itself. The calibration keeps the altitude it was made at (`altaz.altitude_deg`, needs the site) and the guider scales the azimuth rate by cos(altitude now) / cos(altitude then).
+- **Zenith.** Above 80 degrees of altitude no calibration is started and guiding sends nothing (a status-bar message says so); it goes on below 79.5 degrees. The guider events are `guiding_zenith_pause` and `guiding_zenith_resume`.
+- **The meridian.** The altitude axis turns round there, where the gears' play shows as a short stall or jump. The calibrator clears the play before it measures the altitude axis (on the Moon it always did), and the report gives it (`backlash_px`). There is no backlash compensation in the solar guider.
+- **No meridian flip** (automatic or by hand), **no pointing offset** (it is kept per side of the pier), and the path of a Go to is not judged against the setup's limits (the target still is).
+- **No long exposures.** The field turns while they run, so star guiding, the Guiding Assistant and deep-sky runs are refused. Short planetary and solar videos are fine; the field turns by some 16 degrees an hour on the meridian at 45 degrees of altitude (latitude 40), which a time-lapse or a mosaic would show.
+
+Tested on the simulator only (`SKYCTL_SIM_MOUNT_ALTAZ=1`, `scripts/sim/altaz-planet.sh`).
 
 ## Guiding
 

@@ -68,6 +68,8 @@ pub(super) trait GuideAlgorithm {
     fn set_hold(&mut self, hold: bool, budget: Option<Duration>);
     fn set_sparse(&mut self, sparse: bool);
     fn set_drift(&mut self, drift: Option<Vec2>);
+    /// `Guider::set_primary_gain` (alt-az; 1 otherwise).
+    fn set_primary_gain(&mut self, gain: f64);
     fn reset_samples(&mut self);
     /// The rest of a pulse just started, for a mount that takes its length in the command.
     fn pulse_remaining(&self, now: Instant) -> Option<Duration>;
@@ -107,6 +109,7 @@ impl GuideAlgorithm for SolarGuider {
     fn set_hold(&mut self, hold: bool, budget: Option<Duration>) { self.0.set_hold(hold, budget) }
     fn set_sparse(&mut self, sparse: bool) { self.0.set_sparse(sparse) }
     fn set_drift(&mut self, drift: Option<Vec2>) { self.0.set_drift(drift) }
+    fn set_primary_gain(&mut self, gain: f64) { self.0.set_primary_gain(gain) }
     fn reset_samples(&mut self) { self.0.reset_samples() }
     fn pulse_remaining(&self, now: Instant) -> Option<Duration> { self.0.pulse_remaining(now) }
     fn take_boosts(&mut self) -> Vec<skyctl_tracking::guiding::GuideBoost> { self.0.take_boosts() }
@@ -203,7 +206,24 @@ impl Engine {
         let margin = if self.profile.is_sun() { 0.0 } else if self.profile == Profile::Planet { radius.map_or(0.08 * min_dim, |r| (r * 1.15).clamp(0.08 * min_dim, 0.3 * min_dim)) } else { 0.08 * min_dim };
         let mut c = Calibrator::for_field(CalField { width: w, height: h, radius, px_per_sec_1x, edge_margin: margin });
         c.moon = self.profile == Profile::Moon;
+        c.alt_az = self.alt_az();
         c
+    }
+
+    /// Whether guiding waits because an alt-az mount's target is too close to the zenith, said once each way (journal and status bar).
+    fn zenith_pause(&mut self, altitude: Option<f64>) -> bool {
+        use skyctl_tracking::{ALTAZ_ZENITH_DEG, ALTAZ_ZENITH_RESUME_DEG};
+        let guiding = matches!(self.guide.state, GuideState::Guiding(_));
+        let limit = if self.guide.zenith_held { ALTAZ_ZENITH_RESUME_DEG } else { ALTAZ_ZENITH_DEG };
+        let held = guiding && altitude.is_some_and(|a| a > limit);
+        if held != self.guide.zenith_held {
+            self.guide.zenith_held = held;
+            if guiding {
+                self.event(if held { "guiding_zenith_pause" } else { "guiding_zenith_resume" }, json!({ "altitude_deg": altitude }));
+                self.notice_key(if held { "warning" } else { "info" }, if held { "notice.guide.zenith_paused" } else { "notice.guide.zenith_resumed" }, &[("limit", format!("{ALTAZ_ZENITH_DEG:.0}"))]);
+            }
+        }
+        held
     }
 
     /// Feeds the one Sun model with a measurement (or `None`) and publishes its estimate. A cloud, a shadow or an eclipse makes
@@ -352,7 +372,11 @@ impl Engine {
         let mut diverged = false;
         let mut wrong_way = false;
         let (hold, budget) = self.guide_hold_plan(now);
-        if let GuideState::Guiding(g) = &mut self.guide.state { g.set_hold(hold, budget); }
+        // alt-az only (both are None / false on any other mount): the keyhole, and the azimuth rate at this altitude
+        let altitude = self.altaz_altitude();
+        let zenith = self.zenith_pause(altitude);
+        let gain = self.guide.calibration.map_or(1.0, |c| c.primary_gain_at(altitude));
+        if let GuideState::Guiding(g) = &mut self.guide.state { g.set_hold(hold || zenith, budget); g.set_primary_gain(gain); }
         // the other ways dead reckoning ends (guiding resumed, given up) are caught here
         self.guide.gdiag.dead_reckoning(now, self.guide.dead.is_some());
         let mut rejected = None;
@@ -406,7 +430,9 @@ impl Engine {
                 match action {
                     CalAction::None => {}
                     CalAction::Guide(g) => cmd = Some(g),
-                    CalAction::Done(cal) => {
+                    CalAction::Done(mut cal) => {
+                        // alt-az: the calibration keeps its frame and the altitude it was made at
+                        cal.altaz = self.alt_az().then(|| skyctl_tracking::AltAzCal { altitude_deg: self.altaz_altitude() });
                         let mut ev = serde_json::to_value(cal).unwrap_or(json!({}));
                         if let (Some(o), Ok(Value::Object(r))) = (ev.as_object_mut(), serde_json::to_value(&report)) { o.extend(r); }
                         if let Some(o) = ev.as_object_mut() {
@@ -420,7 +446,7 @@ impl Engine {
                         self.guide.calibration = Some(cal);
                         self.guide.cal_restored_from = None;
                         self.guide.cal_check = None;
-                        self.guide.cal_side = self.mount_meridian().and_then(|v| crate::calstore::Side::from_hour_angle_checked(v.0));
+                        self.guide.cal_side = self.mount_meridian().filter(|_| !self.alt_az()).and_then(|v| crate::calstore::Side::from_hour_angle_checked(v.0));
                         self.guide.cal_generation += 1;
                         if let Some(ctx) = self.cal_context() {
                             let now = chrono::Utc::now().timestamp();
@@ -560,17 +586,23 @@ impl Engine {
         if self.guide.cal_restore_tried.as_ref() == Some(&ctx) { return; }
         // a mount at home or parked points at nothing: its hour angle says nothing about the side of the pier the picture was made on (a mount
         // sent home after a flip read "east" and refused the calibration of the west side); wait until it points somewhere, then judge once
-        if self.out.status.mount.as_ref().is_some_and(|m| !crate::calstore::side_can_be_judged(m.at_home, matches!(m.park, Some(ParkState::Parked)))) { return; }
+        // (an alt-az mount has no side of the pier: nothing to wait for, and nothing to judge)
+        let alt_az = self.alt_az();
+        if !alt_az && self.out.status.mount.as_ref().is_some_and(|m| !crate::calstore::side_can_be_judged(m.at_home, matches!(m.park, Some(ParkState::Parked)))) { return; }
         // the mount's side comes from its hour angle (issue #304): wait a little for its first position (the site is needed too)
         let waited = *self.guide.cal_restore_since.get_or_insert_with(Instant::now);
         let ha = self.mount_meridian().map(|v| v.0);
         let slewing = self.out.status.mount.as_ref().is_some_and(|m| m.slewing == Some(true));
         // the side the mount was SENT to by a Go to or a flip, else (at rest) its hour angle: a slewing mount's hour angle is on the way (judge_side)
         let side_now = match crate::calstore::judge_side(self.mnt.sync_ha_ref, ha, slewing) {
+            _ if alt_az => None,
             crate::calstore::Judged::Wait => return,
             crate::calstore::Judged::Side(s) => s,
         };
-        if side_now.is_none() && ha.is_none() && self.site_time.site.is_some() && waited.elapsed() < Duration::from_secs(20) { return; }
+        if !alt_az && side_now.is_none() && ha.is_none() && self.site_time.site.is_some() && waited.elapsed() < Duration::from_secs(20) { return; }
+        // a mount that has not said yet which frame it is in is waited for when the saved calibration is an alt-az one
+        if self.mnt.state.alt_az.is_none() && waited.elapsed() < Duration::from_secs(20)
+            && crate::calstore::load(self.storage.config_file(), &ctx, chrono::Utc::now().timestamp()).is_some_and(|s| s.cal.altaz.is_some()) { return; }
         // a rotator may open a little after the mount: wait for it, to say whether it turned since the calibration
         if self.out.status.rotator.is_none() && waited.elapsed() < Duration::from_secs(20)
             && crate::calstore::load(self.storage.config_file(), &ctx, chrono::Utc::now().timestamp()).is_some_and(|s| s.stamp.rotator_deg.is_some()) { return; }
@@ -580,7 +612,7 @@ impl Engine {
         let flip_turned = crate::config::read(self.storage.config_file()).get("last_flip")
             .filter(|f| f.get("turned_over").and_then(Value::as_bool) == Some(true)).and_then(|f| f.get("finished_unix")?.as_i64());
         let dec_pier = self.mnt.mount.dec_guide_follows_pier();
-        let Some(r) = crate::calstore::restore(self.storage.config_file(), &ctx, now, side_now, flip_turned, dec_pier) else { return };
+        let Some(r) = crate::calstore::restore(self.storage.config_file(), &ctx, now, alt_az, side_now, flip_turned, dec_pier) else { return };
         let when = chrono::DateTime::from_timestamp(r.at, 0).map(|d| d.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M").to_string()).unwrap_or_default();
         let verdict = crate::calcheck::judge(&r.stamp, r.at, now, &super::cooler_restore::boot_id(), self.out.status.rotator.as_ref().map(|r| r.angle_deg));
         match (r.cal, r.plan) {
@@ -731,6 +763,13 @@ impl Engine {
         }
         if need_cal && self.guide.calibration.is_none() {
             return Err(crate::msg::keyed("error.calibrate_first", &[]));
+        }
+        // alt-az: a calibration from the other frame says nothing about these axes, and none is made in the keyhole
+        if need_cal && self.guide.calibration.is_some_and(|c| c.altaz.is_some() != self.alt_az()) {
+            return Err(crate::msg::keyed("error.guide.calibration_other_frame", &[]));
+        }
+        if !need_cal && self.altaz_altitude().is_some_and(|a| a > skyctl_tracking::ALTAZ_ZENITH_DEG) {
+            return Err(crate::msg::keyed("error.guide.zenith", &[("limit", format!("{:.0}", skyctl_tracking::ALTAZ_ZENITH_DEG))]));
         }
         if !matches!(self.guide.state, GuideState::Off) || self.star.active() {
             return Err(crate::msg::keyed("error.already_calibrating_guiding", &[]));
