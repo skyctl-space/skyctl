@@ -8,6 +8,7 @@ nav:
       - Getting started: guide/getting-started.md
       - The first minutes (setup): guide/first-run.md
       - A Linux computer, mini PC or laptop: guide/linux-computer.md
+      - Windows (experimental): guide/windows.md
       - What it does: guide/features.md
       - The screen: guide/screen.md
       - Guided walkthrough: guide/walkthrough.md

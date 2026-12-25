@@ -31,9 +31,20 @@ echo "== install (silent, per user)"
 wait_for 60 "installed files" test -f "$APP"
 for f in SkyCtl.exe skyctl-server.exe skyctl-stack.exe web/index.html notices/LICENSE; do [ -f "$DIR/$f" ] || fail "not installed: $f"; done
 
-for f in lib/ASICamera2.dll lib/EFW_filter.dll lib/EAF_focuser.dll lib/CAA_SRC.dll lib/PlayerOnePW.dll notices/LICENSE-ZWO-SDK.txt notices/PlayerOne-FilterWheel-SDK-LICENSE.txt; do
+for f in lib/ASICamera2.dll lib/EFW_filter.dll lib/EAF_focuser.dll lib/CAA_SRC.dll lib/PlayerOnePW.dll lib/PlayerOneCamera.dll lib/toupcam.dll lib/qhyccd.dll lib/SVBCameraSDK.dll \
+  notices/LICENSE-ZWO-SDK.txt notices/PlayerOne-FilterWheel-SDK-LICENSE.txt notices/PlayerOne-Camera-SDK-LICENSE.txt notices/NOTICE-TOUPTEK-SDK.txt notices/NOTICE-QHY-SDK.txt; do
   [ -f "$DIR/$f" ] || fail "not installed: $f"
 done
+
+echo "== every maker's library loads (no device)"
+"$DIR/skyctl-server.exe" --diag-libraries > libraries.txt 2>&1 || { cat libraries.txt; fail "--diag-libraries failed"; }
+cat libraries.txt
+# SVBONY's also needs the Visual C++ runtime for x64 (VCOMP140.DLL), which this runner has
+for f in ASICamera2 EAF_focuser PlayerOnePW PlayerOneCamera toupcam qhyccd SVBCameraSDK; do
+  grep -q "^library $f.dll: loaded" libraries.txt || fail "$f.dll did not load"
+done
+# EFW and CAA need the Visual C++ 2008 runtime, which this installer does not carry: whether this computer has it is only reported
+for f in EFW_filter CAA_SRC; do grep -q "^library $f.dll: " libraries.txt || fail "no word on $f.dll"; done
 
 post() { curl -sf -X "${3:-POST}" -H 'content-type: application/json' -H "Origin: $B" -d "${2:-{\}}" "$B/api$1" >/dev/null || fail "$1 failed"; }
 value() { curl -s "$B/api/status" | python -c "import sys,json; s=json.load(sys.stdin); print($1)" 2>/dev/null | tr -d '\r'; }
@@ -59,7 +70,6 @@ echo "== the makers' libraries"
 grep -E "library|SDK" "$STATE/server.log" || true
 grep -q "ZWO SDK .* loaded from .*ASICamera2.dll (bundled" "$STATE/server.log" || fail "the ZWO camera library did not load from lib"
 grep -q "ZWO EAF library loaded from .*(bundled" "$STATE/server.log" || fail "the ZWO focuser library did not load from lib"
-# EFW and CAA need the Visual C++ 2008 runtime, which this installer does not carry: whether this computer has it is only reported
 
 echo "== stopping as the app does, while it records: the recording is written out whole"
 post /capture/sequence '{"name":"cut","frames":100000,"format":"ser"}'

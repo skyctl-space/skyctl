@@ -6,6 +6,14 @@ mod sdkguard;
 pub mod stamped;
 #[cfg(all(feature = "playerone", not(windows)))]
 pub mod playerone;
+// Windows loads Player One's DLL at run time (ADR 0094). Test builds elsewhere compile that path too (with `asi`, for libloading: the
+// `playerone` feature links the maker's library, which a developer's computer may not be able to run), to test it against a fake library.
+#[cfg(all(feature = "playerone", windows))]
+#[path = "playerone_dll.rs"]
+pub mod playerone;
+#[cfg(all(test, not(windows), feature = "asi"))]
+#[allow(dead_code)] // only its tests run here
+mod playerone_dll;
 #[cfg(feature = "asi")]
 pub mod asi;
 #[cfg(feature = "toupcam")]
@@ -16,10 +24,6 @@ pub mod qhy;
 pub mod svbony;
 
 use skyctl_core::{sim::SimSky, CameraDriver};
-
-/// Why Player One cameras are not offered on Windows (said in the log at start and by `--diag-cameras`).
-#[cfg(windows)]
-pub const PLAYERONE_UNAVAILABLE: &str = "Player One cameras are not supported on Windows yet: the wrapper crate for the maker's SDK does not build there";
 
 /// What to call a camera on the screen and in the logs: its model. The serial number stays out of the screen, the folder names and the logs; only when
 /// two cameras of the same model are plugged in, the last four characters of the serial tell them apart ("Apollo-M MINI (...1109)").
@@ -47,7 +51,7 @@ mod name_tests {
 /// All drivers compiled into this build.
 pub fn drivers(sky: SimSky) -> Vec<Box<dyn CameraDriver>> {
     let mut v: Vec<Box<dyn CameraDriver>> = Vec::new();
-    #[cfg(all(feature = "playerone", not(windows)))]
+    #[cfg(feature = "playerone")]
     v.push(Box::new(playerone::PlayerOneDriver));
     #[cfg(feature = "asi")]
     v.push(Box::new(asi::AsiDriver));

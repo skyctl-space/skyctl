@@ -8005,6 +8005,7 @@
   "fleet.start_no_power_off": "{name} queda encendido al final: un inicio desde la página de otro equipo nunca lo apaga.",
   "plan.run.ask.end_power_off": "Después el equipo se apaga.",
   "srv.error.fleet.off": "la opción de varios telescopios de este equipo está desactivada (SKYCTL_FLEET): las claves de las páginas de otros equipos no funcionan hasta que se active de nuevo",
+  "windows.bluetooth": "Las monturas por Bluetooth no funcionan en Windows: conecta la montura con un cable USB.",
   "windows.battery": "Detenerse por batería baja y apagar no están disponibles en Windows: configúralo en las opciones de energía de Windows.",
   "windows.clock": "Windows ajusta el reloj y la zona horaria de este equipo: cámbialos en la Configuración de Windows.",
   "windows.eject": "Usa «Quitar hardware de forma segura» en la barra de tareas de Windows.",

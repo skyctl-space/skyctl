@@ -1,0 +1,105 @@
+# SkyCtl on Windows (experimental)
+
+SkyCtl is made and tested on Linux (a Raspberry Pi and x86-64 computers). There is also an **experimental Windows app** for Windows 10 or 11, 64-bit. **No camera, mount or other device has ever been tried with it on Windows.** Do not rely on it for an event you cannot repeat. Installing it is described in the README that comes with the download (`SkyCtl-Windows-README.txt`).
+
+## What to expect
+
+- **No promise of parity or testing.** A feature of the Linux version may be missing, or present and broken, on Windows. Windows is only improved as far as somebody takes it on ([why](../adr/0094-windows-is-experimental-and-never-costs-linux.md)).
+- **What has been checked:** on an automatic Windows build machine, with no equipment, the installed app records and stacks on the simulated camera, stops cleanly, and loads the makers' libraries listed below.
+
+The words used here:
+
+- **Works:** checked on the Windows build machine. That is never a check with a real device.
+- **Experimental:** built and included, never tried on Windows with real equipment.
+- **Not supported:** not there.
+
+## What you install yourself
+
+| For | Install |
+|---|---|
+| Any camera | The maker's Windows **camera driver**, from the maker's website, before you plug the camera in (ZWO, Player One, ToupTek with ToupSky, QHY's camera driver package, SVBONY) |
+| ZWO filter wheel or rotator, SVBONY cameras | A Microsoft runtime, [see below](#the-microsoft-runtimes) |
+| Mounts and accessories on a serial cable | The cable's driver (CH340, FTDI, Prolific ...) if Windows does not bring it |
+| A phone or tablet as the screen | Nothing; allow SkyCtl on private networks when Windows Firewall asks |
+
+The makers' libraries themselves (the `.dll` files) come with the installer, in the `lib` folder.
+
+## The Microsoft runtimes
+
+Two kinds of device need a Microsoft runtime that **SkyCtl does not include**. Microsoft allows only licensed Visual Studio users to redistribute it ([Microsoft's page](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist): "Redistribution is permitted only for licensed Visual Studio users"), so you get it from Microsoft and accept Microsoft's terms yourself.
+
+| Only if you have | Install | From Microsoft |
+|---|---|---|
+| A ZWO filter wheel (EFW) or rotator (CAA) | Visual C++ 2008 Redistributable (x64). Microsoft no longer supports it | [vcredist_x64.exe](https://download.microsoft.com/download/5/D/8/5D8C65CB-C849-4025-8E95-C3966CAFD8AE/vcredist_x64.exe) |
+| An SVBONY camera | Visual C++ Redistributable (x64), 2015 or later (many computers have it) | [vc_redist.x64.exe](https://aka.ms/vc14/vc_redist.x64.exe) |
+
+- When you run the SkyCtl installer by hand and one is missing, it says so and offers to open Microsoft's download. A silent install or an update asks nothing.
+- SkyCtl itself installs for your user only and asks for no administrator password. **Microsoft's runtime installer does ask for one**, so a computer where you are not an administrator needs somebody who is, for these devices only.
+- **Without the runtime** SkyCtl runs and everything else works. The wheel, rotator or SVBONY camera is not listed, and the status bar says that the maker's library would not load and which runtime to install. Install it, then quit and start SkyCtl again.
+
+## Cameras
+
+| Maker | State | Note |
+|---|---|---|
+| Simulated camera | Works | |
+| ZWO ASI | Experimental | Library loads |
+| Player One | Experimental | Library loads. Windows has its own code for these cameras, tested only against a stand-in library |
+| ToupTek and compatible brands | Experimental | Library loads |
+| QHY | Experimental | Library loads. The camera firmware comes from QHY's driver package, not from SkyCtl |
+| SVBONY | Experimental | Library loads. The library is a copy published by a third party, not by SVBONY |
+| Webcams and other makers | Not supported | |
+
+## Mounts
+
+A mount connects over a serial (`COM`) port: its USB socket or a serial cable.
+
+| Mount | State |
+|---|---|
+| Simulated mount | Works |
+| ZWO AM3 / AM5 over USB | Experimental |
+| iOptron (CEM70 series, HAE69C) | Experimental |
+| OnStep and OnStepX controllers | Experimental |
+| Sky-Watcher (EQ6 and others) | Experimental |
+| Any mount over Bluetooth | Not supported |
+| Celestron, through the hand control (NexStar, SLT, CPC, Evolution; equatorial models even less certain) | Experimental: Go to, the slew pad and tracking; **no guiding**. Connect to the hand control's `COM` port and align on the hand control first. It has never moved a real Celestron mount |
+| Mounts not listed | Not supported |
+| ST4 guide cable | Not supported (as on Linux) |
+
+## Filter wheels, focusers, rotators, flat panels
+
+| Device | How it connects | State |
+|---|---|---|
+| ZWO EFW filter wheel | ZWO's library | Experimental; needs Visual C++ 2008 |
+| Player One filter wheel | Player One's library | Experimental |
+| ToupTek filter wheel | ToupTek's library | Experimental |
+| QHY wheel on the camera's port | through the QHY camera | Experimental |
+| QHY CFW3 on its own cable | `COM` port | Experimental. Not listed on its own unless its adapter names itself QHY: set `SKYCTL_QHY_CFW3_PORT=COM5` (your port) |
+| ZWO EAF focuser | ZWO's library | Experimental |
+| Gemini focuser | `COM` port (CH340) | Experimental |
+| QHY Q-Focuser | `COM` port | Experimental. Set `SKYCTL_QHY_FOCUSER_PORT=COM5` if it is not listed |
+| ZWO CAA rotator | ZWO's library | Experimental; needs Visual C++ 2008 |
+| Gemini flip-flat | `COM` port (CH340) | Experimental |
+
+Gemini devices are offered on every CH340 port, because the adapter does not say what is behind it: pick the right `COM` number.
+
+## Features
+
+| Feature | State | On Windows |
+|---|---|---|
+| Recording (SER, FITS) and stacking | Works | Checked with the simulated camera only |
+| Sun, Moon and planet tracking and guiding, meridian flip, focus, calibration frames, cooler | Experimental | The same code as on Linux; never run with a device on Windows |
+| The web page, also from a phone or tablet on the same network | Works on the PC itself | A second device has not been tried |
+| Password, pairing a phone | Experimental | |
+| Choosing the recording folder or drive | Experimental | Recordings go to `Pictures\SkyCtl` unless you choose another |
+| Ejecting a drive | Not supported | Use *Safely Remove Hardware* in the taskbar |
+| Wi-Fi and hotspot, computer name, clock and time zone | Not supported | Use Windows Settings |
+| Power off, stopping on a low battery | Not supported | Use Windows' power settings. Do not let the PC sleep while you record |
+| Remote access (Tailscale) and the Secure address | Not supported | |
+| Plate solving | Not supported | |
+| Deep sky (experimental on Linux, off by default) | Not supported | Its sky data is not in the Windows installer |
+| Diagnostics file and crash recorder | Not supported | Send `server.log` from `%LOCALAPPDATA%\app.skyctl.desktop` |
+| Updates | Experimental | The tray menu has *Check for updates* only in builds signed with the project's update key; otherwise download the new installer |
+
+## Telling us what happened
+
+Open an issue at <https://github.com/skyctl-space/skyctl/issues>, say "Windows", the Windows version and the devices, and attach `server.log`. Volunteers can follow the [volunteer checklist](../project/windows-volunteer-checklist.md).

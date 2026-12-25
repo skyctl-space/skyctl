@@ -6,6 +6,7 @@ import { openCard, useCard } from '../pictureCard'
 import { DeviceCard, portLabel } from './DeviceCard'
 import { InlineConfirm } from './InlineConfirm'
 import { useDatasheet } from '../datasheet'
+import { onWindows } from '../platform'
 import { isSun, noun, profileForTarget, profileOf, PROFILES } from '../profile'
 import { Term } from './Term'
 import { locate, SiteChoices } from './SiteHelp'
@@ -15,7 +16,8 @@ import { mountClockSummary, placeText, sendReason, spanWords, timeText } from '.
 
 type Port = { path: string; label: string; driver?: string; model?: string }
 
-export function MountConnect() {
+/** `windows`: the server runs on Windows, where there is no Bluetooth (ADR 0094). */
+export function MountConnect({ windows = false }: { windows?: boolean }) {
   const [drivers, setDrivers] = useState<string[]>([])
   const [driver, setDriver] = useSetting('mount.driver', 'zwo')
   const [device, setDevice] = useSetting('mount.device', '')
@@ -52,7 +54,7 @@ export function MountConnect() {
     } catch (e) { reportError(e as Error, t('aimtab.looking_for_the_mount')) } finally { setProbing(false) }
   }
   useEffect(() => { void scan() }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  const ble = driver === 'zwo' && transport === 'ble'
+  const ble = driver === 'zwo' && transport === 'ble' && !windows
   // a mount that was used before and is plugged in again: one button, the form behind "Change mount" (nothing is chosen for anyone: only what the app already remembers)
   const known = !ble && driver !== 'simulator' ? ports.find((p) => p.path === device && p.driver === driver && p.model) : undefined
   const connect = () => run(() => api('POST', '/mount/connect', ble ? { driver, transport: 'ble', device: bleAddr } : { driver, device: driver === 'simulator' ? null : device }))
@@ -72,13 +74,14 @@ export function MountConnect() {
         {driver === 'zwo' && (
           <div className="field">
             <label htmlFor="mount-transport">{t('aimtab.connection')}</label>
-            <select id="mount-transport" value={transport} onChange={(e) => setTransport(e.target.value as 'usb' | 'ble')}>
+            <select id="mount-transport" value={windows ? 'usb' : transport} aria-describedby={windows ? 'mount-ble-why' : undefined} onChange={(e) => setTransport(e.target.value as 'usb' | 'ble')}>
               <option value="usb">{t('aimtab.usb_cable')}</option>
-              <option value="ble">{t('aimtab.bluetooth')}</option>
+              <option value="ble" disabled={windows}>{t('aimtab.bluetooth')}</option>
             </select>
           </div>
         )}
       </div>
+      {driver === 'zwo' && windows && <p className="hint-text gate-why" id="mount-ble-why" role="note">{t('windows.bluetooth')}</p>}
       {ble && (
         <div className="field">
           <div className="btnrow tight">
@@ -680,7 +683,7 @@ export function AimTab({ status, openMore, focus, onClockOpen }: { status: Statu
   const flipShown = useFlipShown(status)
   if (!status) return <MountConnect />
   // no mount: the connect form first, then the controls that need one, greyed with their reason (ADR 0021)
-  if (!m) return <MountConnect />
+  if (!m) return <MountConnect windows={onWindows(status)} />
   const parked = m.park === 'parked' || m.park === 'parking'
   const homeOff = parked || status.capture.state !== 'idle'
   if (flipShown) return <FlipAim status={status} /> // a flip that runs, ended badly or needs you: the six steps first

@@ -7015,6 +7015,7 @@
   "vocab.keep_video": "Keep video",
   "vocab.stack_only": "Stack only",
   "vocab.video_stack": "Video + stack",
+  "windows.bluetooth": "Bluetooth mounts do not work on Windows: connect the mount with a USB cable.",
   "windows.battery": "Stopping on a low battery and powering off are not available on Windows: set them in Windows' power settings.",
   "windows.clock": "Windows sets this computer's clock and time zone: change them in Windows Settings.",
   "windows.eject": "Use Safely Remove Hardware in the Windows taskbar.",

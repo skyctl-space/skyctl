@@ -177,7 +177,7 @@ impl FlatCoverDriver for GeminiCoverDriver {
         Ok(skyctl_focuser::gemini::ch340_ports()
             .into_iter()
             .map(|(path, label)| {
-                let name = if path.contains("/by-path/") { format!("Gemini flip-flat ({label})") } else { "Gemini flip-flat (serial port)".into() };
+                let name = if path.contains("/by-path/") || cfg!(windows) { format!("Gemini flip-flat ({label})") } else { "Gemini flip-flat (serial port)".into() };
                 FlatCoverInfo { driver: "gemini".into(), id: path, name }
             })
             .collect())

@@ -8005,6 +8005,7 @@
   "fleet.start_no_power_off": "{name} reste allumé à la fin : un démarrage depuis la page d’un autre boîtier ne l’éteint jamais.",
   "plan.run.ask.end_power_off": "Ensuite le boîtier s’éteint.",
   "srv.error.fleet.off": "l’option plusieurs télescopes de ce boîtier est désactivée (SKYCTL_FLEET) : les clés des pages d’autres boîtiers ne fonctionnent pas tant qu’elle n’est pas réactivée",
+  "windows.bluetooth": "Les montures en Bluetooth ne fonctionnent pas sous Windows : branchez la monture avec un câble USB.",
   "windows.battery": "L'arrêt sur batterie faible et l'extinction ne sont pas disponibles sur Windows : réglez-les dans les options d'alimentation de Windows.",
   "windows.clock": "Windows règle l'horloge et le fuseau horaire de cet ordinateur : modifiez-les dans les Paramètres de Windows.",
   "windows.eject": "Utilisez « Retirer le périphérique en toute sécurité » dans la barre des tâches de Windows.",

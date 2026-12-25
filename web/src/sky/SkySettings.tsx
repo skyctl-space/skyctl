@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { onWindows } from '../platform'
 import { t } from '../i18n'
 import type { Ctx } from '../boxsettings/registry'
 import { Segmented } from '../components/ui'
@@ -92,7 +93,7 @@ export function SkyPage({ c }: { c: Ctx }) {
             {credits.m.notice && <p className="hint-text">{credits.m.notice}</p>}
           </>
         )}
-        {colour.s === 'missing' && <p className="hint-text" role="status" data-testid="sky-colour-missing">{t('settings.sky_colour_missing')}</p>}
+        {colour.s === 'missing' && !onWindows(c.status) && <p className="hint-text" role="status" data-testid="sky-colour-missing">{t('settings.sky_colour_missing')}</p>}
         {colour.s === 'ready' && <p className="hint-text" data-testid="sky-colour-ready">{t('settings.sky_colour_ready', { version: colour.v })}</p>}
         <p className="hint-text">{t('settings.sky_disclaimer')}</p>
         {credits.s === 'ok' && <p className="hint-text">{t('settings.sky_component', { version: credits.v })}</p>}

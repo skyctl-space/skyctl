@@ -75,6 +75,7 @@ fn why(code: c_int) -> &'static str {
         5 => "the wheel was not found (unplugged?)",
         6 => "the wheel is turning",
         7 => "invalid pointer",
+        8 if cfg!(windows) => "the operation failed (the wheel was unplugged, or it was asked too often)",
         8 => "the operation failed (the wheel was unplugged, or it was asked too often; is the udev rule installed?)",
         9 => "firmware error: the filter and the hole may not be lined up; Player One's software can reset the wheel",
         _ => "unknown error",
@@ -161,7 +162,7 @@ impl Sdk {
         macro_rules! sym {
             ($n:literal, $t:ty) => {
                 // SAFETY: the signatures match PlayerOnePW.h.
-                *unsafe { lib.get::<$t>(concat!($n, "\0").as_bytes()) }.map_err(|e| format!("libPlayerOnePW is missing {}: {e}", $n))?
+                *unsafe { lib.get::<$t>(concat!($n, "\0").as_bytes()) }.map_err(|e| format!("{} is missing {}: {e}", if cfg!(windows) { "PlayerOnePW.dll" } else { "libPlayerOnePW" }, $n))?
             };
         }
         let api = Api {

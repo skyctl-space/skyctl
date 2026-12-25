@@ -64,6 +64,7 @@ fn why(code: c_int) -> &'static str {
         1 => "invalid index",
         2 => "invalid id",
         3 => "invalid value",
+        4 if cfg!(windows) => "the wheel could not be opened or was unplugged (is it plugged in, and is another program using it?)",
         4 => "the wheel could not be opened or was unplugged (is the udev rule installed, and is it plugged in?)",
         5 => "the wheel is turning",
         6 => "the wheel is in an error state",
@@ -110,7 +111,7 @@ fn is_not_found(name: &str, e: &str) -> bool {
 /// The message for a failed load: the install hint (with every path tried) when no candidate exists, otherwise what the loader said for each.
 fn load_error(tried: &[(String, String)]) -> String {
     if cfg!(windows) {
-        return skyctl_core::vendorlib::windows_load_error("ZWO's filter wheel library", "EFW_filter.dll", "ZWO's EFW SDK for Windows", "SKYCTL_EFW_LIB", Some("the Microsoft Visual C++ 2008 Redistributable (x64)"), tried, |p| std::path::Path::new(p).is_file());
+        return skyctl_core::vendorlib::windows_load_error("ZWO's filter wheel library", "EFW_filter.dll", "ZWO's EFW SDK for Windows", "SKYCTL_EFW_LIB", Some("the Microsoft Visual C++ 2008 Redistributable (x64), from https://download.microsoft.com/download/5/D/8/5D8C65CB-C849-4025-8E95-C3966CAFD8AE/vcredist_x64.exe"), tried, |p| std::path::Path::new(p).is_file());
     }
     let all = tried.iter().map(|(n, e)| format!("{n}: {e}")).collect::<Vec<_>>().join("; ");
     if tried.iter().all(|(n, e)| is_not_found(n, e)) {
@@ -154,7 +155,7 @@ impl Sdk {
         macro_rules! sym {
             ($n:literal, $t:ty) => {
                 // SAFETY: the signatures match EFW_filter.h.
-                *unsafe { lib.get::<$t>(concat!($n, "\0").as_bytes()) }.map_err(|e| format!("libEFWFilter is missing {}: {e}", $n))?
+                *unsafe { lib.get::<$t>(concat!($n, "\0").as_bytes()) }.map_err(|e| format!("{} is missing {}: {e}", if cfg!(windows) { "EFW_filter.dll" } else { "libEFWFilter" }, $n))?
             };
         }
         let api = Api {
@@ -479,7 +480,7 @@ mod tests {
         assert!(matches!(open_wheel(s.clone(), "9"), Err(Error::NotFound(_))));
         assert!(matches!(open_wheel(s.clone(), "x"), Err(Error::NotFound(_))));
         let e = open_wheel(s.clone(), "0").err().unwrap().to_string();
-        assert!(e.contains("udev rule") && e.contains("code 4"), "{e}");
+        assert!(e.contains(if cfg!(windows) { "plugged in" } else { "udev rule" }) && e.contains("code 4"), "{e}");
         with(|f| {
             f.removed = false;
             f.wheels[0].2 = 0;

@@ -152,6 +152,7 @@ pub(crate) fn code_text(c: i32) -> &'static str {
         0x8007_0057 => "invalid argument (value out of range?)",
         0x8000_4003 => "invalid pointer",
         0x8000_4005 => "generic failure",
+        0x8007_0005 if cfg!(windows) => "permission denied (is another program using the camera?)",
         0x8007_0005 => "permission denied (is the udev rule of libtoupcam installed?)",
         0x8001_010e => "called from the wrong thread",
         0x8007_001f => "device not functioning (cable, USB port, power?)",
@@ -173,6 +174,31 @@ fn cstr(a: &[c_char]) -> String {
 
 // ------------------------------------------------------------------ the real library
 
+/// The character of the SDK's model names, device ids and version: `wchar_t` in toupcam.h on Windows ("we always use UNICODE"), `char` elsewhere.
+#[cfg(windows)]
+type Tchar = u16;
+#[cfg(not(windows))]
+type Tchar = c_char;
+
+#[cfg(windows)]
+fn tstr(a: &[Tchar]) -> String {
+    let n = a.iter().position(|c| *c == 0).unwrap_or(a.len());
+    String::from_utf16_lossy(&a[..n]).trim().to_string()
+}
+#[cfg(not(windows))]
+fn tstr(a: &[Tchar]) -> String { cstr(a) }
+
+/// A NUL-terminated copy of `s` in the SDK's characters; `None` when it holds a NUL.
+fn to_tchars(s: &str) -> Option<Vec<Tchar>> {
+    if s.contains('\0') {
+        return None;
+    }
+    #[cfg(windows)]
+    return Some(s.encode_utf16().chain([0]).collect());
+    #[cfg(not(windows))]
+    Some(s.bytes().chain([0]).map(|b| b as c_char).collect())
+}
+
 #[repr(C)]
 #[derive(Clone, Copy)]
 struct RawResolution {
@@ -182,7 +208,7 @@ struct RawResolution {
 
 #[repr(C)]
 struct RawModelV2 {
-    name: *const c_char,
+    name: *const Tchar,
     flag: u64,
     maxspeed: c_uint,
     preview: c_uint,
@@ -197,8 +223,8 @@ struct RawModelV2 {
 #[repr(C)]
 #[derive(Clone, Copy)]
 struct RawDeviceV2 {
-    displayname: [c_char; 64],
-    id: [c_char; 64],
+    displayname: [Tchar; 64],
+    id: [Tchar; 64],
     model: *const RawModelV2,
 }
 
@@ -215,7 +241,7 @@ struct RawFrameInfoV2 {
 type Handle = *mut c_void;
 type EventCb = unsafe extern "C" fn(c_uint, *mut c_void);
 type FnEnum = unsafe extern "C" fn(*mut RawDeviceV2) -> c_uint;
-type FnOpen = unsafe extern "C" fn(*const c_char) -> Handle;
+type FnOpen = unsafe extern "C" fn(*const Tchar) -> Handle;
 type FnClose = unsafe extern "C" fn(Handle);
 type FnPutOpt = unsafe extern "C" fn(Handle, c_uint, c_int) -> c_int;
 type FnSerial = unsafe extern "C" fn(Handle, *mut c_char) -> c_int;
@@ -287,6 +313,9 @@ fn candidate_names(over: Option<String>) -> Vec<String> {
 
 fn candidates_in(over: Option<String>, dirs: &[std::path::PathBuf]) -> Vec<String> {
     let over = over.filter(|p| !p.trim().is_empty());
+    if cfg!(windows) {
+        return skyctl_core::vendorlib::candidates(over, dirs, &["toupcam.dll"], &["toupcam.dll"]);
+    }
     let system: &[&str] = if cfg!(target_os = "macos") { &["libtoupcam.dylib"] } else { &["libtoupcam.so", "libtoupcam.so.60", "libtoupcam.so.57", "libtoupcam.so.1"] };
     skyctl_core::vendorlib::candidates(over, dirs, &["libtoupcam.so"], system)
 }
@@ -309,22 +338,31 @@ impl RealSdk {
                 }
             }
         }
+        if cfg!(windows) {
+            let tried: Vec<(String, String)> = names.iter().map(|n| (n.clone(), first.clone())).collect();
+            return Err(skyctl_core::vendorlib::windows_load_error("ToupTek's camera library", "toupcam.dll", "ToupTek's SDK (toupcamsdk, win/x64)", "SKYCTL_TOUPCAM_LIB", None, &tried, |p| std::path::Path::new(p).is_file()));
+        }
         Err(format!("{INSTALL_HINT} ({first})"))
     }
 
     fn bind(lib: Library, name: &str) -> std::result::Result<RealSdk, String> {
-        type FnVersion = unsafe extern "C" fn() -> *const c_char;
-        // SAFETY: `const char* Toupcam_Version()` in toupcam.h, a static string.
+        type FnVersion = unsafe extern "C" fn() -> *const Tchar;
+        // SAFETY: `const char* Toupcam_Version()` (`const wchar_t*` on Windows) in toupcam.h, a static string.
         let version = unsafe { lib.get::<FnVersion>(b"Toupcam_Version\0") }.ok().and_then(|f| {
             let p = unsafe { f() };
-            (!p.is_null()).then(|| unsafe { std::ffi::CStr::from_ptr(p) }.to_string_lossy().trim().to_string()).filter(|v| !v.is_empty())
+            if p.is_null() {
+                return None;
+            }
+            // SAFETY: NUL-terminated (a version string of a few dozen characters).
+            let len = (0..64).take_while(|i| unsafe { *p.add(*i) } != 0).count();
+            Some(tstr(unsafe { std::slice::from_raw_parts(p, len) })).filter(|v| !v.is_empty())
         });
         let path = loaded_path("toupcam").unwrap_or_else(|| name.to_string());
         macro_rules! sym {
             ($n:literal, $t:ty) => {
-                // SAFETY: the signatures match toupcam.h (Linux: char strings, no stdcall).
+                // SAFETY: the signatures match toupcam.h (the strings are `Tchar`; `__stdcall` on 64-bit Windows is the one C convention).
                 *unsafe { lib.get::<$t>(concat!($n, "\0").as_bytes()) }
-                    .map_err(|e| format!("libtoupcam is missing {} (too old?): {e}", $n))?
+                    .map_err(|e| format!("{} is missing {} (too old?): {e}", if cfg!(windows) { "toupcam.dll" } else { "libtoupcam" }, $n))?
             };
         }
         Ok(RealSdk {
@@ -369,8 +407,8 @@ impl Sdk for RealSdk {
                 // SAFETY: the SDK documents `model` as valid for the whole process.
                 let m = unsafe { d.model.as_ref() };
                 Dev {
-                    display: cstr(&d.displayname),
-                    id: cstr(&d.id),
+                    display: tstr(&d.displayname),
+                    id: tstr(&d.id),
                     flag: m.map_or(0, |m| m.flag),
                     pixel_um: m.map_or(0.0, |m| m.xpixsz as f64),
                     max_w: m.map_or(0, |m| m.res[0].width),
@@ -380,7 +418,7 @@ impl Sdk for RealSdk {
             .collect()
     }
     fn open(&self, id: &str) -> std::result::Result<usize, i32> {
-        let c = std::ffi::CString::new(id).map_err(|_| 0x8007_0057u32 as i32)?;
+        let c = to_tchars(id).ok_or(0x8007_0057u32 as i32)?;
         let h = unsafe { (self.open)(c.as_ptr()) };
         if h.is_null() { Err(0x8000_4005u32 as i32) } else { Ok(h as usize) }
     }
@@ -905,6 +943,7 @@ impl skyctl_core::FilterWheel for ToupWheel {
 
 #[cfg(test)]
 mod name_tests {
+    #[cfg(not(windows))] // pins the Unix library names
     #[test]
     fn the_override_comes_first_and_linux_never_tries_the_macos_name() {
         let n = super::candidate_names(Some("/opt/sdk/libtoupcam.so".into()));
@@ -916,6 +955,7 @@ mod name_tests {
         assert_eq!(super::candidate_names(Some("  ".into()))[0], if cfg!(target_os = "macos") { "libtoupcam.dylib" } else { "libtoupcam.so" }, "a blank override is none");
     }
 
+    #[cfg(not(windows))] // pins the Unix library names
     #[test]
     fn override_first_then_the_bundled_copy_then_the_system_names() {
         let d = std::env::temp_dir().join(format!("rf-toupcam-bundled-{}", std::process::id()));

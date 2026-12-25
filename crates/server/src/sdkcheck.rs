@@ -283,9 +283,19 @@ pub struct ToupSdkInfo {
 }
 
 /// The manifest of the vendor libraries, compiled in so the About block can name the packaged ToupTek version without a file to read at run time.
+#[cfg_attr(windows, allow(dead_code))] // Linux's packaged versions; Windows reads windows/shell/vendor-dlls.json
 const MANIFEST: &str = include_str!("../../../vendor/sdk-manifest.json");
 
+/// The version of the DLL the Windows installer ships for `file` (`windows/shell/vendor-dlls.json`, compiled in): the version after "SDK ".
+#[cfg(windows)]
+fn windows_dll_version(file: &str) -> Option<String> {
+    let m: serde_json::Value = serde_json::from_str(include_str!("../../../windows/shell/vendor-dlls.json")).ok()?;
+    let v = m["files"].as_array()?.iter().find(|f| f["file"] == file)?["version"].as_str()?;
+    v.rsplit(' ').next().map(String::from)
+}
+
 /// The ToupTek SDK version the manifest lists for `arch` (`arm64` or `amd64`).
+#[cfg_attr(windows, allow(dead_code))] // Linux's packaged versions; Windows reads windows/shell/vendor-dlls.json
 pub fn manifest_toupcam_version(manifest: &str, arch: &str) -> Option<String> {
     let m: serde_json::Value = serde_json::from_str(manifest).ok()?;
     m["files"].as_array()?.iter()
@@ -294,18 +304,22 @@ pub fn manifest_toupcam_version(manifest: &str, arch: &str) -> Option<String> {
 }
 
 /// What this machine's build would package: `arm64` on aarch64, `amd64` on x86-64.
+#[cfg_attr(windows, allow(dead_code))] // Linux's packaged versions; Windows reads windows/shell/vendor-dlls.json
 fn this_arch() -> &'static str { if cfg!(target_arch = "aarch64") { "arm64" } else { "amd64" } }
 
 /// The state of the ToupTek SDK for the status. Never loads the library (only looks at what has been loaded).
 pub fn toupcam_info() -> ToupSdkInfo {
+    #[cfg(not(windows))]
     let packaged = || skyctl_core::vendorlib::installed_sdk_version(&skyctl_core::vendorlib::bundled_dirs(), "toupcam").or_else(|| manifest_toupcam_version(MANIFEST, this_arch()));
+    #[cfg(windows)]
+    let packaged = || windows_dll_version("toupcam.dll");
     #[cfg(feature = "toupcam")]
     if let Some(st) = skyctl_camera::toupcam::sdk_status_if_loaded() {
         if let (None, Some(p)) = (&st.error, &st.path) {
             return ToupSdkInfo { version: st.version.clone().or_else(packaged), loaded: true, bundled: skyctl_core::vendorlib::is_bundled(p, &skyctl_core::vendorlib::bundled_dirs()) };
         }
     }
-    let bundled = skyctl_core::vendorlib::bundled_dirs().iter().any(|d| d.join("libtoupcam.so").is_file());
+    let bundled = skyctl_core::vendorlib::bundled_dirs().iter().any(|d| d.join(if cfg!(windows) { "toupcam.dll" } else { "libtoupcam.so" }).is_file());
     ToupSdkInfo { version: packaged(), loaded: false, bundled }
 }
 
@@ -321,6 +335,7 @@ pub struct QhySdkInfo {
 }
 
 /// The SDK version the manifest lists for `vendor`, the installed file name `file` and `arch`.
+#[cfg_attr(windows, allow(dead_code))] // Linux's packaged versions; Windows reads windows/shell/vendor-dlls.json
 pub fn manifest_sdk_version(manifest: &str, vendor: &str, file: &str, arch: &str) -> Option<String> {
     let m: serde_json::Value = serde_json::from_str(manifest).ok()?;
     m["files"].as_array()?.iter()
@@ -330,14 +345,17 @@ pub fn manifest_sdk_version(manifest: &str, vendor: &str, file: &str, arch: &str
 
 /// The state of the QHY SDK for the status. Never loads the library.
 pub fn qhy_info() -> QhySdkInfo {
+    #[cfg(not(windows))]
     let packaged = || skyctl_core::vendorlib::installed_sdk_version(&skyctl_core::vendorlib::bundled_dirs(), "qhy").or_else(|| manifest_sdk_version(MANIFEST, "QHY", "libqhyccd.so", this_arch()));
+    #[cfg(windows)]
+    let packaged = || windows_dll_version("qhyccd.dll");
     #[cfg(feature = "qhy")]
     if let Some(st) = skyctl_camera::qhy::sdk_status_if_loaded() {
         if let (None, Some(p)) = (&st.error, &st.path) {
             return QhySdkInfo { version: st.version.clone().or_else(packaged), loaded: true, bundled: skyctl_core::vendorlib::is_bundled(p, &skyctl_core::vendorlib::bundled_dirs()) };
         }
     }
-    let bundled = skyctl_core::vendorlib::bundled_dirs().iter().any(|d| d.join("libqhyccd.so").is_file());
+    let bundled = skyctl_core::vendorlib::bundled_dirs().iter().any(|d| d.join(if cfg!(windows) { "qhyccd.dll" } else { "libqhyccd.so" }).is_file());
     QhySdkInfo { version: packaged(), loaded: false, bundled }
 }
 
@@ -376,10 +394,22 @@ fn svbony_state() -> SdkState {
     SdkState::Loaded
 }
 
+/// The states of the makers' libraries as `windows_problems` needs them.
+#[cfg(any(windows, test))]
+pub struct WindowsSdks {
+    pub zwo: SdkState,
+    pub efw: SdkState,
+    pub poa_camera: SdkState,
+    pub poa_wheel: SdkState,
+    pub toup: SdkState,
+    pub qhy: SdkState,
+    pub svbony: SdkState,
+}
+
 /// The same on Windows, where the first thing that goes wrong is that the maker's driver is not installed, and where the library's own
 /// message already says where to put it.
 #[cfg(any(windows, test))]
-pub fn windows_problems(devices: &[UsbDevice], zwo: &SdkState, efw: &SdkState, poa_wheel: &SdkState, svbony: &SdkState) -> Vec<SdkProblem> {
+pub fn windows_problems(devices: &[UsbDevice], sdk: &WindowsSdks) -> Vec<SdkProblem> {
     let names = |ds: &[&UsbDevice]| ds.iter().map(|d| d.product.trim()).filter(|p| !p.is_empty()).collect::<Vec<_>>().join(", ");
     let named = |what: &str, product: &str| if product.is_empty() { what.to_string() } else { format!("{what} ({product})") };
     let problem = |driver: &str, vendor: &str, product: String, kind: &str, text: String, detail: String| SdkProblem { driver: driver.into(), vendor: vendor.into(), product, kind: kind.into(), text, detail };
@@ -395,36 +425,37 @@ pub fn windows_problems(devices: &[UsbDevice], zwo: &SdkState, efw: &SdkState, p
     };
     // ZWO's focusers and rotators are HID devices with no library shown here, and their names say which they are
     let accessory = |d: &UsbDevice| ["eaf", "caa"].iter().any(|n| d.product.to_lowercase().contains(n));
-    let cameras: Vec<&UsbDevice> = devices.iter().filter(|d| d.vendor == ZWO && !is_efw(d) && !accessory(d)).collect();
-    let wheels: Vec<&UsbDevice> = devices.iter().filter(|d| d.vendor == ZWO && is_efw(d)).collect();
+    let of = |keep: &dyn Fn(&UsbDevice) -> bool| devices.iter().filter(|d| keep(d)).collect::<Vec<_>>();
     let mut out = Vec::new();
-    let (without, with): (Vec<&UsbDevice>, Vec<&UsbDevice>) = cameras.into_iter().partition(|d| d.no_driver);
-    if !without.is_empty() {
-        let product = names(&without);
-        let what = named("A ZWO camera", &product);
-        out.push(problem("asi", "ZWO", product, "no_driver", format!("{what} is plugged in, but Windows has no driver for it"), format!("Install ZWO's camera driver for Windows (from ZWO's website, under Software), then unplug {what} and plug it in again.")));
-    }
-    out.extend(library("asi", "ZWO", "A ZWO camera", &with, zwo));
-    out.extend(library("efw", "ZWO", "A ZWO filter wheel", &wheels, efw));
-    let poa: Vec<&UsbDevice> = devices.iter().filter(|d| is_poa_wheel(d)).collect();
-    out.extend(library("playerone", "Player One", "A Player One filter wheel", &poa, poa_wheel));
-    // SVBONY's library is not shipped: its own message says where to put it
-    let svb: Vec<&UsbDevice> = devices.iter().filter(|d| d.vendor == SVBONY).collect();
-    out.extend(library("svbony", "SVBONY", "An SVBONY camera", &svb, svbony));
-    // makers whose devices are not used on Windows yet: say so, rather than list nothing
-    for (driver, maker, ds) in [
-        ("playerone", "Player One", devices.iter().filter(|d| d.vendor == PLAYER_ONE && !is_poa_wheel(d)).collect::<Vec<_>>()),
-        ("toupcam", "ToupTek", devices.iter().filter(|d| d.vendor == TOUPTEK).collect()),
-        ("qhy", "QHY", devices.iter().filter(|d| d.vendor == QHY).collect()),
+    // one maker's camera library each: a device Windows has no driver for is said before anything about the library
+    for (driver, vendor, noun, ds, state) in [
+        ("asi", "ZWO", "A ZWO camera", of(&|d| d.vendor == ZWO && !is_efw(d) && !accessory(d)), &sdk.zwo),
+        ("playerone", "Player One", "A Player One camera", of(&|d| d.vendor == PLAYER_ONE && !is_poa_wheel(d)), &sdk.poa_camera),
+        ("toupcam", "ToupTek", "A ToupTek device", of(&|d| d.vendor == TOUPTEK), &sdk.toup),
+        ("qhy", "QHY", "A QHY camera", of(&|d| d.vendor == QHY), &sdk.qhy),
+        ("svbony", "SVBONY", "An SVBONY camera", of(&|d| d.vendor == SVBONY), &sdk.svbony),
     ] {
-        if ds.is_empty() {
-            continue;
+        let (without, with): (Vec<&UsbDevice>, Vec<&UsbDevice>) = ds.into_iter().partition(|d| d.no_driver);
+        if !without.is_empty() {
+            let product = names(&without);
+            let what = named(noun, &product);
+            out.push(problem(driver, vendor, product, "no_driver", format!("{what} is plugged in, but Windows has no driver for it"), format!("Install {vendor}'s camera driver for Windows (from {vendor}'s website), then unplug {what} and plug it in again.")));
         }
-        let product = names(&ds);
-        let what = named(&format!("A {maker} device"), &product);
-        out.push(problem(driver, maker, product, "not_supported", format!("{what} is plugged in, but SkyCtl on Windows does not support {maker} cameras yet"), "Use a ZWO camera, or SkyCtl on Linux. Nothing is wrong with the device.".to_string()));
+        out.extend(library(driver, vendor, noun, &with, state));
     }
+    out.extend(library("efw", "ZWO", "A ZWO filter wheel", &of(&|d| d.vendor == ZWO && is_efw(d)), &sdk.efw));
+    out.extend(library("playerone", "Player One", "A Player One filter wheel", &of(&|d| is_poa_wheel(d)), &sdk.poa_wheel));
     out
+}
+
+/// Player One's camera library: loaded at run time only on Windows (Linux links it through `playerone-sdk-sys`).
+#[cfg(windows)]
+fn poa_camera_state() -> SdkState {
+    #[cfg(feature = "playerone")]
+    if let Some(e) = skyctl_camera::playerone::sdk_error() {
+        return SdkState::Failed(e);
+    }
+    SdkState::Loaded
 }
 
 /// Starts the thread that looks at the bus every 5 s and returns what it publishes.
@@ -435,9 +466,17 @@ pub fn spawn() -> Arc<Mutex<Vec<SdkProblem>>> {
         #[cfg(windows)]
         {
             let devices = crate::platform::devices::usb_devices();
-            // SVBONY's library is loaded only when one of its devices is on the bus
-            let svbony = if devices.iter().any(|d| d.vendor == SVBONY) { svbony_state() } else { SdkState::Loaded };
-            let found = windows_problems(&devices, &zwo_state(), &efw_state(), &poa_wheel_state(), &svbony);
+            // a library is loaded only when one of its maker's devices is on the bus
+            let ask = |vendor: u16, state: fn() -> SdkState| if devices.iter().any(|d| d.vendor == vendor) { state() } else { SdkState::Loaded };
+            let found = windows_problems(&devices, &WindowsSdks {
+                zwo: ask(ZWO, zwo_state),
+                efw: ask(ZWO, efw_state),
+                poa_camera: ask(PLAYER_ONE, poa_camera_state),
+                poa_wheel: ask(PLAYER_ONE, poa_wheel_state),
+                toup: ask(TOUPTEK, toup_state),
+                qhy: ask(QHY, qhy_state),
+                svbony: ask(SVBONY, svbony_state),
+            });
             if let Ok(mut g) = out.lock() {
                 if *g != found {
                     *g = found;
@@ -476,17 +515,24 @@ mod tests {
     fn windows_says_whether_the_driver_or_the_library_is_what_is_missing() {
         assert_eq!(ids_of(r"USB\VID_03C3&PID_715A&REV_0000"), Some((0x03c3, 0x715a)));
         assert_eq!(ids_of(r"USB\ROOT_HUB30"), None);
-        let ok = SdkState::Loaded;
-        let missing = SdkState::Failed("ZWO's camera library (ASICamera2.dll) was not found: put it in lib".into());
+        let failed = |why: &str| SdkState::Failed(why.into());
+        let all = |zwo: SdkState| WindowsSdks { zwo, efw: SdkState::Loaded, poa_camera: SdkState::Loaded, poa_wheel: SdkState::Loaded, toup: SdkState::Loaded, qhy: SdkState::Loaded, svbony: SdkState::Loaded };
+        let missing = || failed("ZWO's camera library (ASICamera2.dll) was not found: put it in lib");
         let camera = |no_driver| UsbDevice { no_driver, ..dev(ZWO, "ASI715MC") };
-        let p = windows_problems(&[camera(true)], &missing, &ok, &ok, &ok);
+        let p = windows_problems(&[camera(true)], &all(missing()));
         assert_eq!((p.len(), p[0].kind.as_str()), (1, "no_driver"), "{p:?}");
         assert!(p[0].detail.contains("ZWO's camera driver") && !p[0].detail.contains("sudo"), "{p:?}");
-        let p = windows_problems(&[camera(false)], &missing, &ok, &ok, &ok);
+        let p = windows_problems(&[camera(false)], &all(missing()));
         assert!(p[0].kind == "missing" && p[0].detail.contains("ASICamera2.dll"), "{p:?}");
-        assert!(windows_problems(&[camera(false), dev(ZWO, "ZWO EAF"), dev(ZWO, "CAA")], &ok, &ok, &ok, &ok).is_empty());
-        let p = windows_problems(&[dev(QHY, ""), dev(TOUPTEK, "USB2.0 Camera"), dev(PLAYER_ONE, "Mars-C")], &ok, &ok, &ok, &ok);
-        assert!(p.len() == 3 && p.iter().all(|p| p.kind == "not_supported" && !p.detail.contains("sudo")), "{p:?}");
+        assert!(windows_problems(&[camera(false), dev(ZWO, "ZWO EAF"), dev(ZWO, "CAA")], &all(SdkState::Loaded)).is_empty());
+        // the other makers: each says its own library, and a device without a driver says that
+        let devices = [dev(QHY, ""), dev(TOUPTEK, "USB2.0 Camera"), dev(PLAYER_ONE, "Mars-C"), dev(SVBONY, "SV305")];
+        assert!(windows_problems(&devices, &all(SdkState::Loaded)).is_empty());
+        let broken = WindowsSdks { poa_camera: failed("X was not found"), toup: failed("Y was not found"), qhy: failed("Z could not be loaded"), svbony: failed("W was not found"), ..all(SdkState::Loaded) };
+        let p = windows_problems(&devices, &broken);
+        assert_eq!(p.iter().map(|p| (p.driver.as_str(), p.kind.as_str())).collect::<Vec<_>>(), [("playerone", "missing"), ("toupcam", "missing"), ("qhy", "cannot_load"), ("svbony", "missing")], "{p:?}");
+        let p = windows_problems(&[UsbDevice { no_driver: true, ..dev(QHY, "") }], &all(SdkState::Loaded));
+        assert_eq!((p[0].driver.as_str(), p[0].kind.as_str()), ("qhy", "no_driver"), "{p:?}");
     }
 
     fn dev(vendor: u16, product: &str) -> UsbDevice {

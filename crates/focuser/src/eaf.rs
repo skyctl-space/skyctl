@@ -64,6 +64,7 @@ fn why(code: c_int) -> &'static str {
         1 => "invalid index",
         2 => "invalid id",
         3 => "invalid value",
+        4 if cfg!(windows) => "the focuser could not be opened (is it plugged in, and is another program using it?)",
         4 => "the focuser could not be opened (is the udev rule for it installed, and is it plugged in?)",
         5 => "the focuser is moving",
         6 => "the focuser is in an error state",
@@ -107,7 +108,7 @@ impl Sdk {
         macro_rules! sym {
             ($n:literal, $t:ty) => {
                 // SAFETY: the signatures match EAF_focuser.h.
-                *unsafe { lib.get::<$t>(concat!($n, "\0").as_bytes()) }.map_err(|e| format!("libEAFFocuser is missing {}: {e}", $n))?
+                *unsafe { lib.get::<$t>(concat!($n, "\0").as_bytes()) }.map_err(|e| format!("{} is missing {}: {e}", if cfg!(windows) { "EAF_focuser.dll" } else { "libEAFFocuser" }, $n))?
             };
         }
         Ok(Sdk {
@@ -158,6 +159,9 @@ fn sdk() -> Result<Arc<Sdk>> {
     *g = Some(s.clone());
     Ok(s)
 }
+
+/// Why libEAFFocuser could not be loaded, or `None` when it was. Loads it.
+pub fn sdk_error() -> Option<String> { sdk().err().map(|e| e.to_string()) }
 
 pub struct EafDriver;
 

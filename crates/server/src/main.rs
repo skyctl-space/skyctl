@@ -181,6 +181,10 @@ struct Args {
     /// `skyctl-diag` with the app stopped; it runs in its own process, so a crashing camera library cannot take the app with it.
     #[arg(long)]
     diag_cameras: bool,
+    /// Windows: load every maker's library once, say for each whether it loaded and from where, and exit. Nothing is listed or opened.
+    #[cfg(windows)]
+    #[arg(long)]
+    diag_libraries: bool,
     /// The folder of the access files (`auth.json`, `reset-code.json`, `audit/`). Default: the folder of the settings file (`/var/lib/skyctl` in the package).
     #[arg(long, env = "SKYCTL_STATE_DIR")]
     state_dir: Option<PathBuf>,
@@ -203,7 +207,7 @@ fn main() -> std::io::Result<()> {
 async fn run() -> std::io::Result<()> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info,zbus=warn,tracing=warn")).init();
     #[cfg(windows)]
-    log::warn!("Windows build (experimental, not tested on real devices). {}", skyctl_camera::PLAYERONE_UNAVAILABLE);
+    log::warn!("Windows build (experimental, not tested on real devices).");
     #[cfg(windows)]
     platform::priority::raise_server_process();
     // Frames are several MB. With glibc's defaults each one is a fresh mmap that is page-faulted in and unmapped again
@@ -216,6 +220,11 @@ async fn run() -> std::io::Result<()> {
     let args = Args::parse();
     if args.diag_cameras {
         std::process::exit(diag::run());
+    }
+    #[cfg(windows)]
+    if args.diag_libraries {
+        diag::libraries();
+        return Ok(());
     }
     if args.reset_password || args.reset_from_boot_file.is_some() {
         // the box's own account commands: they read no settings and start no engine (run as root, by a person or by `skyctl-reset.service`)
