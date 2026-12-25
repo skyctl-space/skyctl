@@ -87,6 +87,25 @@
           "LICENSE-PLAYERONE-SDK.txt"
         ]
       ]
+    },
+    {
+      "slug": "svbony",
+      "vendor": "SVBONY",
+      "name": "skyctl-driver-svbony",
+      "primary": "libSVBCameraSDK.so",
+      "package_revision": 1,
+      "package_min": "1.13.4-1",
+      "summary": "SVBONY's camera library (libSVBCameraSDK)",
+      "depends": "libc6 (>= 2.35), libstdc++6, libgcc-s1, libusb-1.0-0",
+      "files": [
+        "libSVBCameraSDK.so"
+      ],
+      "docs": [
+        [
+          "vendor/svbony/NOTICE-SVBONY-SDK.txt",
+          "NOTICE-SVBONY-SDK.txt"
+        ]
+      ]
     }
   ],
   "files": [
@@ -312,6 +331,34 @@
       "origin_file": "lib/firmware/qhy/* of sdk_linux64_26.07.28.tar.gz",
       "source": "https://www.qhyccd.com/file/repository/publish/SDK/260728/sdk_linux64_26.07.28.tar.gz",
       "licence": "QHY's SDK carries no licence text (none in the tarball, the headers, the download or developer pages; checked 2026-12-14). INDI's Debian packaging claims CC BY 3.0, Copyright 2015 QHY CCD, with no QHY source. Bundled on the owner's decision of 2026-12-14, an email to QHY drafted and not sent; this entry and one packaging line are the removal path (ADR 0055, vendor/qhy/NOTICE-QHY-SDK.txt)",
+      "packaged": true
+    },
+    {
+      "vendor": "SVBONY",
+      "product": "Camera SDK",
+      "sdk_version": "1.13.4",
+      "arch": "arm64",
+      "file": "libSVBCameraSDK.so",
+      "asset": "svbony-arm64-libSVBCameraSDK.so",
+      "size": 5265352,
+      "sha256": "d8c6c1848d4cc95de6594449f43ee339693dfe52a8341bc857a3fe183d16e0e3",
+      "origin_file": "libSVBCameraSDK_armv8.bin",
+      "source": "https://github.com/indilib/indi-3rdparty (libsvbony/, commit 74fe3d4dd2d39ac49342e9a20a1ec859a7f16441)",
+      "licence": "SVBONY's SDK carries no licence or redistribution text (none found on the download page, in the header or in INDI's folder; checked 2026-12-24). Bundled on the owner's decision of 2026-12-24; this entry, the package entry and the app's Depends are the removal path (ADR 0043 addendum, vendor/svbony/NOTICE-SVBONY-SDK.txt)",
+      "packaged": true
+    },
+    {
+      "vendor": "SVBONY",
+      "product": "Camera SDK",
+      "sdk_version": "1.13.4",
+      "arch": "amd64",
+      "file": "libSVBCameraSDK.so",
+      "asset": "svbony-amd64-libSVBCameraSDK.so",
+      "size": 5458304,
+      "sha256": "371bcf7f515b4d273c461a41fd494e079637d74ee5f7a26238b022979d4613e4",
+      "origin_file": "libSVBCameraSDK_amd64.bin",
+      "source": "https://github.com/indilib/indi-3rdparty (libsvbony/, commit 74fe3d4dd2d39ac49342e9a20a1ec859a7f16441)",
+      "licence": "SVBONY's SDK carries no licence or redistribution text (none found on the download page, in the header or in INDI's folder; checked 2026-12-24). Bundled on the owner's decision of 2026-12-24; this entry, the package entry and the app's Depends are the removal path (ADR 0043 addendum, vendor/svbony/NOTICE-SVBONY-SDK.txt)",
       "packaged": true
     }
   ]

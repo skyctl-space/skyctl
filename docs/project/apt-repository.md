@@ -115,6 +115,7 @@ The vendors' closed-source libraries are packages of their own, one per vendor, 
 | `skyctl-driver-toupcam` | `libtoupcam.so` | `60.33015.20261024-2` |
 | `skyctl-driver-qhy` | `libqhyccd.so`, `qhy-firmware/` (111 files) | `26.07.28-2` |
 | `skyctl-driver-playerone` | `libPlayerOnePW.so` (the filter wheel; the camera library comes through the `playerone-sdk-sys` crate and stays in the app) | `1.2.3-2` |
+| `skyctl-driver-svbony` | `libSVBCameraSDK.so` | `1.13.4-1` |
 
 - **Architecture per CPU** (`arm64`, `amd64`): the libraries are native. Each has its own `Packages` entry in `binary-arm64` and `binary-amd64` and its file in `pool/main/<arch>/skyctl-driver-<vendor>_<version>_<arch>.deb`.
 - **Version** = the SDK version of the package's primary file (`vendor/sdk-manifest.json`, `packages[].primary`) plus `-<package_revision>`. A new SDK version of the primary file restarts the revision at 1; a change of another file of the package, or of the packaging, raises the revision. The app's `Depends` is `>= <package_min>` (the same manifest entry: the first version whose ABI the app's code needs; it moves only when the code needs a newer SDK), and `scripts/build-deb.sh` fails when `crates/server/Cargo.toml` and the manifest disagree.
