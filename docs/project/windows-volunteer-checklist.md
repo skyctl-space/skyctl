@@ -1,6 +1,6 @@
 # Trying SkyCtl on Windows with an EQ6 and a NexStar 6SE
 
-Thank you for trying this. **The Windows version is experimental: it has only been run on simulators, never with a real camera or mount on Windows** ([ADR 0094](../adr/0094-windows-is-experimental-and-never-costs-linux.md)). Something will probably not work. That is what we want to learn. No programming is needed.
+Thank you for trying this. **The Windows version is experimental** ([ADR 0094](../adr/0094-windows-is-experimental-and-never-costs-linux.md)). On real hardware only one PC with two cameras (a Player One Apollo-M MINI and a ZWO ASI462MM) and one mount (a ZWO AM3 over USB) has been tried, **never an EQ6 or a 6SE** ([first trial](2026-12-25-windows-first-hardware-trial.md)). Something will probably not work. That is what we want to learn. No programming is needed.
 
 ## Safety first
 
@@ -13,7 +13,7 @@ Thank you for trying this. **The Windows version is experimental: it has only be
 - A PC with Windows 10 or 11, 64-bit, with a USB port for each device.
 - SkyCtl for Windows: `SkyCtl-Windows-experimental_<version>_x64-setup.exe` from the [releases page](https://github.com/skyctl-space/skyctl/releases), 0.34.0 or newer ([how to install it](../guide/windows.md#install-it)). Windows warns that the publisher is unknown: "More info", then "Run anyway". Only do that for a file from that page.
 - **EQ6:** a USB cable to the mount if it has a USB port (EQ6-R). Older EQ6: an "EQDirect" cable to the hand controller's socket on the mount, or the SynScan hand controller's cable with the hand controller in **PC Direct Mode**.
-- **Camera (if you have one):** ZWO, Player One, ToupTek, QHY or SVBONY. SkyCtl brings the makers' libraries; **you install the maker's Windows camera driver yourself** from the maker's website (ZWO's, Player One's, ToupTek's with ToupSky, QHY's camera driver package, SVBONY's) before you plug it in. None of them has been tried on Windows.
+- **Camera (if you have one):** ZWO, Player One, ToupTek, QHY or SVBONY. SkyCtl brings the makers' libraries; **you install the maker's Windows camera driver yourself** from the maker's website (ZWO's, Player One's, ToupTek's with ToupSky, QHY's camera driver package, SVBONY's) before you plug it in. Only a Player One Apollo-M MINI and a ZWO ASI462MM have been tried on Windows, on a PC that already had their drivers.
 - **Microsoft runtimes**, only for a ZWO filter wheel or rotator, or an SVBONY camera: the installer offers Microsoft's download when one is missing ([details](../guide/windows.md#the-microsoft-runtimes)). Tell us whether it offered it, and whether the device appeared afterwards.
 - What is supported, device by device: [SkyCtl on Windows](../guide/windows.md).
 - **NexStar 6SE:** the USB cable to the hand control (NexStar+), or Celestron's RS-232 cable and a USB-serial adapter. SkyCtl's Celestron driver **has never moved a real mount** and does not guide.
@@ -25,7 +25,7 @@ Note for each step: did it work, and if not, what did the screen say? A photo of
 1. **Start.** Start SkyCtl. If Windows Firewall asks, allow it on private networks. Open `http://localhost:8080` in the browser on that PC (the app may open it for you). Set up a password if it asks.
 2. **Without any hardware.** In the Camera tab open the simulated camera. In Record, make a short recording with "Video and stack". Do you see the recording and the stacked picture in the file list?
 3. **The camera.** Plug it in. Is it listed? If a message says Windows has no driver, or a library is missing, copy the message. Then open it: does the picture move? Note the frames per second shown, at full frame and with a small region.
-4. **Recording.** With the camera, record about 2000 frames to the PC's own disk, then to a USB drive if you have one. Were any frames dropped? Did the stack appear? Then use *Settings > Storage > Eject drive* before unplugging the drive (never tried on a real drive: wait for "Safe to unplug"). Also try it once with a file of the drive open in another program: does it refuse and say why? Does the drive really disappear from the taskbar's *Safely Remove Hardware* list after a successful eject?
+4. **Recording.** With the camera, record about 2000 frames to the PC's own disk, then to a USB drive if you have one. Were any frames dropped? Did the stack appear? Then use *Settings > Storage > Eject drive* before unplugging the drive (tried once, on one drive; wait for "Safe to remove the drive"). Also try it once with a file of the drive open in another program: does it refuse and say why? Does the drive really disappear from the taskbar's *Safely Remove Hardware* list after a successful eject?
 5. **The EQ6.** Switch the mount on **at home** (counterweight down, telescope towards the pole). Plug in the cable and close other programs that use it (Stellarium, EQMOD, NINA, SharpCap). In SkyCtl, connect the mount with **Find my mount**, or choose Sky-Watcher and the `COM` port.
    - Does it connect?
    - With the slew pad at a **low speed**: press and hold North, then release. Does it move, and stop when you let go? Same for South, East and West.

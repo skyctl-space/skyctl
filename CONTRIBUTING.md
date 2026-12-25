@@ -22,7 +22,7 @@ Patches are welcome, especially **support for more cameras and mounts**. This is
 
 Things that are built and tested on the simulators but not on a real device carry the `hardware-verification` label and a row in [docs/project/hardware-checklist.md](docs/project/hardware-checklist.md). A report of "I ran step N on this equipment and saw X" is a real contribution. Logs from `GET /api/debug/events` and `GET /api/debug/mount` make such reports far more useful.
 
-On Windows (experimental, no device tried): the [volunteer checklist](docs/project/windows-volunteer-checklist.md) says what to try and what to send back.
+On Windows (experimental; two cameras and one mount on one PC tried): the [volunteer checklist](docs/project/windows-volunteer-checklist.md) says what to try and what to send back.
 
 ## Safety
 
