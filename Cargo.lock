@@ -2174,7 +2174,7 @@ checksum = "33f4fe9184a62d842c9ef383018f3306d8ba224fd9d836f56d7288308847c256"
 
 [[package]]
 name = "skyctl-access"
-version = "0.34.0"
+version = "0.35.0"
 dependencies = [
  "argon2",
  "base64 0.22.1",
@@ -2188,7 +2188,7 @@ dependencies = [
 
 [[package]]
 name = "skyctl-camera"
-version = "0.34.0"
+version = "0.35.0"
 dependencies = [
  "libloading",
  "log",
@@ -2198,7 +2198,7 @@ dependencies = [
 
 [[package]]
 name = "skyctl-capture"
-version = "0.34.0"
+version = "0.35.0"
 dependencies = [
  "libc",
  "log",
@@ -2209,7 +2209,7 @@ dependencies = [
 
 [[package]]
 name = "skyctl-core"
-version = "0.34.0"
+version = "0.35.0"
 dependencies = [
  "libc",
  "log",
@@ -2221,7 +2221,7 @@ dependencies = [
 
 [[package]]
 name = "skyctl-cover"
-version = "0.34.0"
+version = "0.35.0"
 dependencies = [
  "serialport",
  "skyctl-core",
@@ -2230,7 +2230,7 @@ dependencies = [
 
 [[package]]
 name = "skyctl-filterwheel"
-version = "0.34.0"
+version = "0.35.0"
 dependencies = [
  "libloading",
  "log",
@@ -2240,7 +2240,7 @@ dependencies = [
 
 [[package]]
 name = "skyctl-focuser"
-version = "0.34.0"
+version = "0.35.0"
 dependencies = [
  "libloading",
  "log",
@@ -2251,7 +2251,7 @@ dependencies = [
 
 [[package]]
 name = "skyctl-mount"
-version = "0.34.0"
+version = "0.35.0"
 dependencies = [
  "chrono",
  "serde",
@@ -2262,7 +2262,7 @@ dependencies = [
 
 [[package]]
 name = "skyctl-ring"
-version = "0.34.0"
+version = "0.35.0"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
@@ -2270,7 +2270,7 @@ dependencies = [
 
 [[package]]
 name = "skyctl-rotator"
-version = "0.34.0"
+version = "0.35.0"
 dependencies = [
  "libloading",
  "log",
@@ -2279,7 +2279,7 @@ dependencies = [
 
 [[package]]
 name = "skyctl-server"
-version = "0.34.0"
+version = "0.35.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -2335,7 +2335,7 @@ dependencies = [
 
 [[package]]
 name = "skyctl-sky"
-version = "0.34.0"
+version = "0.35.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -2346,7 +2346,7 @@ dependencies = [
 
 [[package]]
 name = "skyctl-stack"
-version = "0.34.0"
+version = "0.35.0"
 dependencies = [
  "chrono",
  "libc",
@@ -2361,7 +2361,7 @@ dependencies = [
 
 [[package]]
 name = "skyctl-tracking"
-version = "0.34.0"
+version = "0.35.0"
 dependencies = [
  "schemars",
  "serde",
@@ -2371,7 +2371,7 @@ dependencies = [
 
 [[package]]
 name = "skyctl-wifi-helper"
-version = "0.34.0"
+version = "0.35.0"
 dependencies = [
  "libc",
  "serde",
