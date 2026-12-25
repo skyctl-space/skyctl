@@ -1,0 +1,18 @@
+# The Windows diagnostics zip and the server's crash record (ADR 0094). Used by the Windows app's shell (tray "Save diagnostics...", which must
+# work when the server is dead) and by the server on Windows (the web page's diagnostics button). Plain `std`, so the scrubbing is tested on
+# every system; nothing of the Linux package depends on it (the server's dependency is for Windows only).
+[package]
+name = "skyctl-windiag"
+version = "0.0.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[dependencies]
+regex = "1"
+serde_json = "1"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+# the COM ports and their USB ids (no libudev needed: Windows only)
+[target.'cfg(windows)'.dependencies]
+serialport = { version = "4", default-features = false }

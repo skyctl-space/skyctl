@@ -23,9 +23,10 @@ tauri-plugin-updater = "2"
 serde_json = "1"
 ureq = { version = "2", default-features = false }
 skyctl-shell-logic = { path = "logic" }
+skyctl-windiag = { path = "../../crates/windiag" }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Console", "Win32_System_Threading"] }
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_System_Console", "Win32_System_SystemInformation", "Win32_System_Threading"] }
 
 [profile.release]
 lto = "thin"

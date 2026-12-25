@@ -3,10 +3,14 @@
 
 use std::fs::File;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
+
+use crate::shlog::{log, stamp};
 
 /// The server's default port for the person's own computer (it also tries 80, for phones).
 pub const PORT: u16 = 8080;
@@ -20,6 +24,11 @@ pub struct Server {
     pub state: PathBuf,
     /// The default folder of recordings (a folder chosen in the app's Settings wins).
     pub recordings: PathBuf,
+    pub version: String,
+    /// The server process whose end is being waited for.
+    pub watched: Arc<Mutex<Option<u32>>>,
+    /// Set while this app asks the server to stop: that end is not a crash.
+    pub stopping: Arc<AtomicBool>,
 }
 
 impl Server {
@@ -57,13 +66,61 @@ impl Server {
         os::image_of(pid).filter(|p| os::same_file(p, &self.exe)).map(|_| pid)
     }
 
+    /// Records what a server that ended by itself last said.
+    fn record(&self, exit: Option<u32>) {
+        match skyctl_windiag::record_crash(&self.state, &stamp(), exit, &self.version) {
+            Ok(p) => log(&format!("crash recorded in {}", p.display())),
+            Err(e) => log(&format!("the crash could not be recorded: {e}")),
+        }
+    }
+
+    /// Waits, in a thread, for the server `pid` to end (with `child`, when this app started it) and keeps a record when nobody asked it to.
+    fn watch_exit(&self, pid: u32, child: Option<Child>) {
+        {
+            let mut watched = self.watched.lock().unwrap();
+            if *watched == Some(pid) {
+                return;
+            }
+            *watched = Some(pid);
+        }
+        let s = Server {
+            exe: self.exe.clone(),
+            web: self.web.clone(),
+            state: self.state.clone(),
+            recordings: self.recordings.clone(),
+            version: self.version.clone(),
+            watched: self.watched.clone(),
+            stopping: self.stopping.clone(),
+        };
+        std::thread::spawn(move || {
+            let exit = match child {
+                Some(mut c) => c.wait().ok().and_then(|s| s.code()).map(|c| c as u32),
+                None => os::wait_exit(pid),
+            };
+            let asked = s.stopping.load(Ordering::SeqCst);
+            log(&format!("the server (pid {pid}) ended, exit code {}{}", skyctl_windiag::exit_text(exit), if asked { ", as asked" } else { "" }));
+            if !asked && (exit != Some(0) || !skyctl_windiag::stopped_cleanly(&s.state)) {
+                s.record(exit);
+                // recorded once: the next start must not record it again
+                if std::fs::read_to_string(s.pid_file()).is_ok_and(|t| t.trim() == pid.to_string()) {
+                    let _ = std::fs::remove_file(s.pid_file());
+                }
+            }
+        });
+    }
+
     /// Attaches to a running server or starts one, and waits until it answers.
     pub fn ensure(&self) -> Result<(), String> {
+        self.stopping.store(false, Ordering::SeqCst);
         if Self::answering() {
+            if let Some(pid) = self.our_pid() {
+                self.watch_exit(pid, None);
+            }
             return Ok(());
         }
-        if self.our_pid().is_none() {
-            self.start()?;
+        match self.our_pid() {
+            Some(pid) => self.watch_exit(pid, None),
+            None => self.start().inspect_err(|e| log(e))?,
         }
         let t = Instant::now();
         while t.elapsed() < Duration::from_secs(60) {
@@ -82,27 +139,43 @@ impl Server {
         let fail = |what: &str, e: std::io::Error| format!("{what}: {e}");
         std::fs::create_dir_all(&self.state).map_err(|e| fail("cannot make the settings folder", e))?;
         std::fs::create_dir_all(&self.recordings).map_err(|e| fail("cannot make the recordings folder", e))?;
-        let log = self.log_file();
-        let _ = std::fs::rename(&log, self.state.join("server.log.1"));
-        let out = File::create(&log).map_err(|e| fail("cannot write the server's log", e))?;
+        // a pid file left behind and a log with no clean stop: the last server died while nobody was watching
+        if self.pid_file().exists() && !skyctl_windiag::stopped_cleanly(&self.state) {
+            self.record(None);
+        }
+        let _ = std::fs::remove_file(self.pid_file());
+        for (from, to) in [("server.log.2", "server.log.3"), ("server.log.1", "server.log.2"), ("server.log", "server.log.1")] {
+            let _ = std::fs::rename(self.state.join(from), self.state.join(to));
+        }
+        let out = File::create(self.log_file()).map_err(|e| fail("cannot write the server's log", e))?;
         let mut c = Command::new(&self.exe);
         c.arg("--web-dir").arg(&self.web)
             .arg("--config-file").arg(self.state.join("skyctl.json"))
             .arg("--data-dir").arg(&self.recordings)
             .current_dir(&self.state)
+            .env("RUST_BACKTRACE", "1")
             .stdin(Stdio::null())
             .stderr(out.try_clone().map_err(|e| fail("log", e))?)
             .stdout(out);
         os::prepare(&mut c);
         let child = c.spawn().map_err(|e| fail("cannot start the server", e))?;
-        std::fs::write(self.pid_file(), child.id().to_string()).map_err(|e| fail("cannot write the pid file", e))?;
+        let pid = child.id();
+        std::fs::write(self.pid_file(), pid.to_string()).map_err(|e| fail("cannot write the pid file", e))?;
+        log(&format!("started the server, pid {pid}"));
+        self.watch_exit(pid, Some(child));
         Ok(())
     }
 
     /// Asks the server to stop as Ctrl+C does (it flushes and puts the devices back) and waits for it. The caller has checked that it is idle.
     pub fn stop(&self) -> Result<(), String> {
         let Some(pid) = self.our_pid() else { return Ok(()) };
-        os::interrupt_and_wait(pid, STOP_WAIT)?;
+        log(&format!("asking the server (pid {pid}) to stop"));
+        self.stopping.store(true, Ordering::SeqCst);
+        if let Err(e) = os::interrupt_and_wait(pid, STOP_WAIT) {
+            self.stopping.store(false, Ordering::SeqCst);
+            log(&e);
+            return Err(e);
+        }
         let _ = std::fs::remove_file(self.pid_file());
         Ok(())
     }
@@ -118,7 +191,8 @@ mod os {
     use windows_sys::Win32::Foundation::{CloseHandle, WAIT_OBJECT_0};
     use windows_sys::Win32::System::Console::{AttachConsole, FreeConsole, GenerateConsoleCtrlEvent, SetConsoleCtrlHandler, CTRL_C_EVENT};
     use windows_sys::Win32::System::Threading::{
-        OpenProcess, QueryFullProcessImageNameW, WaitForSingleObject, CREATE_NO_WINDOW, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
+        GetExitCodeProcess, OpenProcess, QueryFullProcessImageNameW, WaitForSingleObject, CREATE_NO_WINDOW, INFINITE, PROCESS_QUERY_LIMITED_INFORMATION,
+        PROCESS_SYNCHRONIZE,
     };
 
     pub fn prepare(c: &mut Command) {
@@ -146,6 +220,21 @@ mod os {
     pub fn same_file(a: &Path, b: &Path) -> bool {
         let norm = |p: &Path| p.canonicalize().map(|p| p.to_string_lossy().to_lowercase()).ok();
         norm(a).is_some() && norm(a) == norm(b)
+    }
+
+    /// Blocks until the process ends; its exit code.
+    pub fn wait_exit(pid: u32) -> Option<u32> {
+        // SAFETY: the handle is checked and closed here.
+        unsafe {
+            let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE, 0, pid);
+            if h.is_null() {
+                return None;
+            }
+            let mut code = 0;
+            let ok = WaitForSingleObject(h, INFINITE) == WAIT_OBJECT_0 && GetExitCodeProcess(h, &mut code) != 0;
+            CloseHandle(h);
+            ok.then_some(code)
+        }
     }
 
     pub fn interrupt_and_wait(pid: u32, wait: Duration) -> Result<(), String> {
@@ -183,6 +272,13 @@ mod os {
     use std::time::{Duration, Instant};
 
     pub fn prepare(_: &mut Command) {}
+
+    pub fn wait_exit(pid: u32) -> Option<u32> {
+        while image_of(pid).is_some() {
+            std::thread::sleep(Duration::from_secs(1));
+        }
+        None
+    }
 
     pub fn image_of(pid: u32) -> Option<PathBuf> {
         let out = Command::new("ps").args(["-p", &pid.to_string(), "-o", "comm="]).output().ok()?;

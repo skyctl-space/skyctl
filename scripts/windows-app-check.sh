@@ -126,6 +126,25 @@ up || fail "the server died with the app"
 sleep 6
 up && [ "$(cat "$STATE/server.pid")" = "$pid" ] && [ "$(count skyctl-server.exe)" = 1 ] || fail "did not attach to the running server"
 
+echo "== diagnostics: with the server running, after it was killed (crash record and camera test), and nothing private in them"
+curl -sf -X PUT -H 'content-type: application/json' -H "Origin: $B" -d '{"latitude":9.93457,"longitude":-84.08123}' "$B/api/site" >/dev/null || fail "could not set a site"
+sleep 2
+# rm first: a zip of an earlier run must not pass the check
+rm -f diag-up.zip diag-dead.zip
+"$APP" --diagnostics "$(cygpath -w "$PWD")\diag-up.zip" || fail "--diagnostics failed"
+# runneradmin is this runner's account: it may stand nowhere, neither in a path nor alone in a path's short form
+python -I scripts/windows-diag-check.py diag-up.zip --has summary.txt ports.txt libraries.txt camera-test.txt settings.json api/status.json api/cameras.json logs/server.log logs/shell.log README.txt \
+  --contains "libraries.txt=library ASICamera2.dll: loaded" "summary.txt=answers on port 8080" "camera-test.txt=the server is running" "logs/shell.log=started the server" \
+  --absent 9.93457 84.08123 'Users\runneradmin' 'Users\\runneradmin' "$(cat "$STATE/local-read-token")" "$COMPUTERNAME" || fail "the diagnostics zip (server running)"
+taskkill /F /IM skyctl-server.exe >/dev/null || fail "could not kill the server"
+wait_for 20 "a crash record" bash -c "ls '$STATE'/crashes/crash-*.txt >/dev/null 2>&1"
+"$APP" --diagnostics "$(cygpath -w "$PWD")\diag-dead.zip" || fail "--diagnostics failed with the server dead"
+python -I scripts/windows-diag-check.py diag-dead.zip --has summary.txt libraries.txt camera-test.txt logs/server.log \
+  --contains "summary.txt=does not answer" "camera-test.txt=diag-cameras done" "crashes/=ended unexpectedly" "logs/shell.log=crash recorded" \
+  --absent 9.93457 84.08123 'Users\runneradmin' 'Users\\runneradmin' "$COMPUTERNAME" || fail "the diagnostics zip (server dead)"
+"$APP" >/dev/null 2>&1 &
+wait_for 90 "the server answers again" up
+
 echo "== quit stops the server cleanly, with a password set (the status is read with the box's own token)"
 curl -sf -X PUT -H 'content-type: application/json' -H "Origin: $B" -d '{"new":"windows-runner-check"}' "$B/api/auth/password" >/dev/null || fail "could not set a password"
 [ "$(curl -s -o /dev/null -w '%{http_code}' "$B/api/status")" = 401 ] || fail "the status is not protected"

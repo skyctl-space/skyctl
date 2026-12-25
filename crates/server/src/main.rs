@@ -355,6 +355,8 @@ async fn run() -> std::io::Result<()> {
         log::info!("SkyCtl listening on http://{}", l.local_addr()?);
     }
     boxinfo::set_ports(bound.ports());
+    #[cfg(windows)]
+    platform::diag::set_port(bound.ports().into_iter().find(|p| *p == listen::PORT_LEGACY).unwrap_or_else(|| bound.visible_port()));
     announce::start(std::sync::Arc::new(announce::Avahi::default()), announce_info(&config_file, bound.visible_port(), journal.box_id(), auth_word));
     // the remote listener (ADR 0069): loopback only, for `tailscale serve`; it never takes the box down (a taken port is a log line)
     let remote_listener = match remote::parse_bind(&args.remote_bind) {
