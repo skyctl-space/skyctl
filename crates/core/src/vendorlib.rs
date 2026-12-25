@@ -63,6 +63,21 @@ pub fn installed_sdk_version(dirs: &[PathBuf], slug: &str) -> Option<String> {
     None
 }
 
+/// What to say when a maker's library did not load on Windows, from what the loader said for each name tried: it is another
+/// architecture's file, or the file is there and something it needs is not (Windows says "the specified module could not be found" for
+/// that too), or it is not there at all. `redistributable` names what the maker's DLL is known to need beside Windows itself.
+pub fn windows_load_error(what: &str, dll: &str, from: &str, var: &str, redistributable: Option<&str>, tried: &[(String, String)], exists: impl Fn(&str) -> bool) -> String {
+    let all = tried.iter().map(|(n, e)| format!("{n}: {e}")).collect::<Vec<_>>().join("; ");
+    if tried.iter().any(|(_, e)| e.contains("os error 193")) {
+        return format!("{what} ({dll}) was found but is not a 64-bit library: use the x64 copy from {from} (tried {all})");
+    }
+    if tried.iter().any(|(n, _)| exists(n)) {
+        let need = redistributable.map_or_else(|| "a Windows component it needs is missing".to_string(), |r| format!("it needs {r}: install it"));
+        return format!("{what} ({dll}) was found but could not be loaded: {need} (tried {all})");
+    }
+    format!("{what} ({dll}) was not found: put the 64-bit {dll} from {from} in the lib folder next to skyctl-server.exe, or set {var} to it, then restart SkyCtl (tried {all})")
+}
+
 /// True when `path` lies in one of the bundled folders.
 pub fn is_bundled(path: &str, dirs: &[PathBuf]) -> bool {
     dirs.iter().any(|d| Path::new(path).starts_with(d))
@@ -136,6 +151,18 @@ mod tests {
         let c = candidates(None, &[d.clone(), PathBuf::from("/nonexistent/lib")], &["libX.so"], &["libX.so"]);
         assert_eq!(c, vec!["libX.so".to_string()]);
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_windows_load_failure_says_which_of_three_things_it_is() {
+        let t = |e: &str| vec![("C:\\sky\\lib\\X.dll".to_string(), e.to_string())];
+        let say = |e: &str, there: bool, need: Option<&str>| windows_load_error("ZWO's X library", "X.dll", "ZWO's X SDK", "SKYCTL_X_LIB", need, &t(e), |_| there);
+        let missing = say("LoadLibraryExW failed: The specified module could not be found. (os error 126)", false, None);
+        assert!(missing.contains("was not found") && missing.contains("lib folder") && missing.contains("SKYCTL_X_LIB"), "{missing}");
+        let dependency = say("The specified module could not be found. (os error 126)", true, Some("the Visual C++ 2008 Redistributable (x64)"));
+        assert!(dependency.contains("could not be loaded") && dependency.contains("2008") && !dependency.contains("not found:"), "{dependency}");
+        let wrong = say("X.dll is not a valid Win32 application. (os error 193)", true, None);
+        assert!(wrong.contains("not a 64-bit library"), "{wrong}");
     }
 
     #[test]

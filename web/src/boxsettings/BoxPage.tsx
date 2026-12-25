@@ -9,6 +9,7 @@ import { openWizard } from '../setup/state'
 import type { BoxInfo } from '../setup/types'
 import { closeSettings } from './route'
 import type { Ctx } from './registry'
+import { onWindows } from '../platform'
 
 /**
  * The box (ADR 0060, 0061, 0063): its name, its mode, how to reach it, its time zone and clock, its number, and the first-run setup (Finish setup while
@@ -44,6 +45,8 @@ export function BoxPage({ c }: { c: Ctx }) {
   useEffect(() => { if (!dirty && status?.box?.name) setName(status.box.name) }, [status?.box?.name, dirty])
 
   const recording = c.recording
+  // the computer's name, clock and time zone are set in Windows itself
+  const windows = onWindows(status)
   const saveName = () => rename.run(async () => {
     const b = await api<BoxInfo>('PUT', '/box', { name: name.trim() })
     setBox(b); setName(b.name); setDirty(false); setSaved(true)
@@ -112,15 +115,17 @@ export function BoxPage({ c }: { c: Ctx }) {
       {box?.hostname !== undefined && box?.hostname !== null && (
         <>
           <Field label={t('settings.box_host')} hint={t('settings.box_host_hint', { host: `${hostName || box.hostname}.local` })}>
-            {(id) => <input id={id} value={host} autoComplete="off" autoCapitalize="none" spellCheck={false} data-testid="box-host" disabled={recording} aria-describedby={recording ? whyRec : undefined} onChange={(e) => { setHost(e.target.value); setHostDirty(true) }} />}
+            {(id) => <input id={id} value={host} autoComplete="off" autoCapitalize="none" spellCheck={false} data-testid="box-host" disabled={recording || windows} aria-describedby={recording ? whyRec : undefined} onChange={(e) => { setHost(e.target.value); setHostDirty(true) }} />}
           </Field>
-          <button type="button" data-testid="box-host-save" disabled={hostAct.busy || recording || !hostDirty || hostName === '' || hostName === box.hostname} aria-describedby={recording ? whyRec : undefined} onClick={saveHost}>{t('settings.box_host_save')}</button>
+          <button type="button" data-testid="box-host-save" disabled={hostAct.busy || recording || windows || !hostDirty || hostName === '' || hostName === box.hostname} aria-describedby={recording ? whyRec : undefined} onClick={saveHost}>{t('settings.box_host_save')}</button>
+          {windows && <p className="hint-text gate-why" role="note">{t('windows.hostname')}</p>}
           <ErrorLine error={hostAct.err} />
         </>
       )}
       {recording && <p className="hint-text gate-why" id={whyRec} role="note">{t('settings.box_recording')}</p>}
 
       <h2 className="subhead">{t('settings.box_time')}</h2>
+      {windows && <p className="hint-text gate-why" role="note">{t('windows.clock')}</p>}
       <dl className="settings-facts">
         <div><dt>{t('settings.box_zone')}</dt><dd data-testid="box-zone">{boxZone ?? t('settings.box_zone_unknown')}</dd></div>
         <div><dt>{t('settings.box_clock')}</dt><dd>{ntp === true ? t('moretab.synchronised_to_a_time_server') : ntp === false ? t('settings.box_clock_manual') : t('moretab.clock_unknown')}</dd></div>
@@ -128,14 +133,14 @@ export function BoxPage({ c }: { c: Ctx }) {
       {zoneOff && (
         <>
           <p className="hint-text">{t('setup.zone_differs', { box_tz: boxZone ?? '', phone_tz: phone ?? '' })}</p>
-          <button type="button" data-testid="box-zone-set" disabled={zone.busy || recording} aria-describedby={recording ? whyRec : undefined} onClick={() => zone.run(() => api('PUT', '/box/timezone', { tz: phone }))}>{t('setup.zone_use_phone')}</button>
+          <button type="button" data-testid="box-zone-set" disabled={zone.busy || recording || windows} aria-describedby={recording ? whyRec : undefined} onClick={() => zone.run(() => api('PUT', '/box/timezone', { tz: phone }))}>{t('setup.zone_use_phone')}</button>
           <ErrorLine error={zone.err} />
         </>
       )}
       {ntp === false && drift !== null && Math.abs(drift) > 2 && (
         <>
           <p className="hint-text">{t('setup.clock_differs', { seconds: Math.round(Math.abs(drift)) })}</p>
-          <button type="button" data-testid="box-clock-set" disabled={clock.busy || recording} aria-describedby={recording ? whyRec : undefined} onClick={() => clock.run(() => api('PUT', '/box/clock', { unix_ms: Date.now() }))}>{t('setup.clock_use_phone')}</button>
+          <button type="button" data-testid="box-clock-set" disabled={clock.busy || recording || windows} aria-describedby={recording ? whyRec : undefined} onClick={() => clock.run(() => api('PUT', '/box/clock', { unix_ms: Date.now() }))}>{t('setup.clock_use_phone')}</button>
           <ErrorLine error={clock.err} />
         </>
       )}

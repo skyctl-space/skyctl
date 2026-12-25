@@ -2,6 +2,17 @@
 
 Everything below was built and tested on the simulators; each item needs the real device. The version on the Pi is shown at the right of the status bar (or `dpkg -s skyctl`); the software at the time of writing is `0.8.2`. Tick off an item, then close its GitHub issue.
 
+## Windows (experimental, simulators only)
+
+For a volunteer without programming experience: [windows-volunteer-checklist.md](windows-volunteer-checklist.md). Further, for somebody who can measure:
+
+- [ ] ZWO camera on Windows against the same camera on Linux: sustained frame rate at full frame and at a planetary region; a burst of several GB to a USB 3 drive and to the internal disk (no drops, the files whole after "Safely Remove Hardware"); Defender's real-time scan on and off
+- [ ] A guiding session on a serial mount from Windows: pulse timing (the AM3's 3 second rule, the stuck-pulse check)
+- [ ] A USB serial adapter pulled in the middle of a command: the engine heartbeat stays within its deadline ([ADR 0052](../adr/0052-no-device-call-may-block-the-engine-without-a-deadline.md)); plugged back into another socket, the mount is found under its new `COM` number
+- [ ] ZWO EFW, EAF and CAA with ZWO's Windows libraries (`EFW_filter.dll` and `CAA_SRC.dll` need the Visual C++ 2008 Redistributable); Gemini devices on their CH340 ports
+- [ ] The "Windows has no driver" message with a ZWO camera before its driver is installed
+- [ ] A recording with the laptop left alone: it stays awake; an eject and a re-plug under another drive letter is followed
+
 ## Controls on the picture ([ADR 0028](../adr/0028-controls-on-the-picture.md))
 
 - [ ] **Slew** pad on a real mount (HAE69C, AM3, OnStep): hold N, S, E, W on a phone, release stops each move; closing the pad while held stops it; STOP; the speed list is the mount's; the arrow keys on a computer (only with the pad open; see the next item)

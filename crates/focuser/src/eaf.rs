@@ -96,6 +96,10 @@ impl Sdk {
                 Err(e) => last = format!("{n}: {e}"),
             }
         }
+        if cfg!(windows) {
+            let tried: Vec<(String, String)> = names.iter().map(|n| (n.clone(), last.clone())).collect();
+            return Err(skyctl_core::vendorlib::windows_load_error("ZWO's focuser library", "EAF_focuser.dll", "ZWO's EAF SDK for Windows", "SKYCTL_EAF_LIB", None, &tried, |p| std::path::Path::new(p).is_file()));
+        }
         Err(format!("{INSTALL_HINT} ({last})"))
     }
 

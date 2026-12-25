@@ -119,7 +119,8 @@ fn candidate_names(over: Option<String>) -> Vec<String> {
 
 fn candidates_in(over: Option<String>, dirs: &[std::path::PathBuf]) -> Vec<String> {
     if cfg!(windows) {
-        return skyctl_core::vendorlib::candidates(over, dirs, &["CAA.dll"], &["CAA.dll"]);
+        // ZWO's Windows SDK 1.6.1 names it CAA_SRC.dll
+        return skyctl_core::vendorlib::candidates(over, dirs, &["CAA_SRC.dll", "CAA.dll"], &["CAA_SRC.dll", "CAA.dll"]);
     }
     let system: &[&str] = if cfg!(target_os = "macos") { &["libCAA.dylib", "libCAA.so", "libCAA.so.1"] } else { &["libCAA.so", "libCAA.so.1"] };
     skyctl_core::vendorlib::candidates(over, dirs, &["libCAA.so"], system)
@@ -134,6 +135,9 @@ fn is_not_found(name: &str, e: &str) -> bool {
 
 /// The message for a failed load: the install hint (with every path tried) when no candidate exists, otherwise what the loader said for each.
 fn load_error(tried: &[(String, String)]) -> String {
+    if cfg!(windows) {
+        return skyctl_core::vendorlib::windows_load_error("ZWO's rotator library", "CAA_SRC.dll", "ZWO's CAA SDK for Windows", "SKYCTL_CAA_LIB", Some("the Microsoft Visual C++ 2008 Redistributable (x64)"), tried, |p| std::path::Path::new(p).is_file());
+    }
     let all = tried.iter().map(|(n, e)| format!("{n}: {e}")).collect::<Vec<_>>().join("; ");
     if tried.iter().all(|(n, e)| is_not_found(n, e)) {
         format!("{INSTALL_HINT} (tried {all})")
@@ -659,9 +663,9 @@ mod tests {
     fn on_windows_the_override_leads_and_the_dll_is_looked_for_beside_the_app() {
         let d = std::env::temp_dir().join(format!("skyctl-dll-CAA-{}", std::process::id()));
         std::fs::create_dir_all(&d).unwrap();
-        std::fs::write(d.join("CAA.dll"), b"x").unwrap();
+        std::fs::write(d.join("CAA_SRC.dll"), b"x").unwrap();
         let c = candidates_in(Some("over.dll".into()), &[d.clone()]);
-        assert_eq!(c, vec!["over.dll".to_string(), d.join("CAA.dll").to_string_lossy().into_owned(), "CAA.dll".to_string()]);
+        assert_eq!(c, vec!["over.dll".to_string(), d.join("CAA_SRC.dll").to_string_lossy().into_owned(), "CAA_SRC.dll".to_string(), "CAA.dll".to_string()]);
         let _ = std::fs::remove_dir_all(&d);
     }
 

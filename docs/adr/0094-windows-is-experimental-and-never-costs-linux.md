@@ -1,6 +1,6 @@
 # 0094. Windows is experimental and never costs Linux anything
 
-- Status: Accepted (stage 0: it builds; nothing has been run on a Windows computer with a device)
+- Status: Accepted (stages 1 and 2 are built: recording and stacking checked on a Windows runner with the simulators; nothing has been run on a Windows computer with a device)
 - Date: 2026-12-24
 - Related: [0017](0017-no-updater.md), [0068](0068-the-engine-is-split-by-moves-first.md), the plan and the inventory in [windows-support-proposal-2026-12-24.md](../project/windows-support-proposal-2026-12-24.md)
 

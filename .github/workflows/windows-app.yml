@@ -12,7 +12,7 @@ on:
     workflows: [Release]
     types: [completed]
   pull_request:
-    paths: ["windows/**", "scripts/windows-app-check.sh", "scripts/windows-latest-json.py", ".github/workflows/windows-app.yml"]
+    paths: ["windows/**", "scripts/windows-app-check.sh", "scripts/windows-ctrl-c.ps1", "scripts/windows-latest-json.py", "scripts/fetch-windows-vendor-dlls.py", ".github/workflows/windows-app.yml"]
   workflow_dispatch:
     inputs:
       tag:
@@ -87,6 +87,8 @@ jobs:
           cp target/x86_64-pc-windows-gnu/release/skyctl-server.exe target/x86_64-pc-windows-gnu/release/skyctl-stack.exe out/bin/
           cp -R web/dist out/web
           cp LICENSE NOTICE.md out/notices/
+          # the makers' Windows libraries (ZWO, Player One's wheel), checked by hash; not in the repository (ADR 0043)
+          python3 -I scripts/fetch-windows-vendor-dlls.py out/lib out/notices
       - uses: actions/upload-artifact@v4
         with:
           name: windows-app-server
@@ -114,7 +116,7 @@ jobs:
           fetch-depth: 0
       - name: A release from before the app existed gets today's shell
         run: |
-          [ -f windows/shell/tauri.conf.json ] || git checkout "$GITHUB_SHA" -- windows/shell scripts/windows-app-check.sh scripts/windows-latest-json.py
+          [ -f windows/shell/tauri.conf.json ] || git checkout "$GITHUB_SHA" -- windows/shell scripts/windows-app-check.sh scripts/windows-ctrl-c.ps1 scripts/windows-latest-json.py
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:

@@ -500,7 +500,7 @@ impl Engine {
             }
         }
         if matches!(a.mode, AfterMode::StackOnly | AfterMode::BestFrames) && !self.capture.bridge.connected() {
-            return Err(crate::msg::keyed("error.no_stacker", &[]));
+            return Err(crate::msg::keyed(if cfg!(windows) { "error.no_stacker_windows" } else { "error.no_stacker" }, &[]));
         }
         crate::config::set(self.storage.config_file(), "after_burst", a.to_json())?;
         self.after.state = a;

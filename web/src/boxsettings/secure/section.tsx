@@ -2,6 +2,7 @@ import { t } from '../../i18n'
 import { registerSection, type Ctx, type Summary } from '../registry'
 import { secureAddress, type SecureInfo } from './api'
 import { SecurePage } from './SecurePage'
+import { onWindows } from '../../platform'
 
 /**
  * Settings > Secure address (ADR 0085, slice H5, ADR 0056): a trusted https name for the box. The list's line comes from `status.secure_address`
@@ -34,6 +35,6 @@ export function registerSecureSection(): void {
     // nothing here disturbs a recording: it works with the network and the certificate, not the camera or the mount
     safeDuringRecording: true, danger: true, minRole: 'admin',
     keywords: ['https', 'secure', 'address', 'certificate', 'safari', 'iphone', 'ipad', 'slow', 'qr', 'name', 'skyctl.link', 'lets encrypt'],
-    render: (c) => <SecurePage c={c} />,
+    render: (c) => onWindows(c.status) ? <p className="hint-text gate-why" role="note">{t('windows.secure')}</p> : <SecurePage c={c} />,
   })
 }

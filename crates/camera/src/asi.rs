@@ -258,6 +258,9 @@ fn is_not_found(name: &str, e: &str) -> bool {
 
 /// The message for a failed load: the install hint when no candidate exists at all, otherwise what the loader said for every candidate.
 fn load_error(tried: &[(String, String)]) -> String {
+    if cfg!(windows) {
+        return skyctl_core::vendorlib::windows_load_error("ZWO's camera library", "ASICamera2.dll", "ZWO's ASI camera SDK for Windows", "SKYCTL_ASI_LIB", None, tried, |p| std::path::Path::new(p).is_file());
+    }
     let all = tried.iter().map(|(n, e)| format!("{n}: {e}")).collect::<Vec<_>>().join("; ");
     if tried.iter().all(|(n, e)| is_not_found(n, e)) {
         format!("{INSTALL_HINT} (tried {all})")
@@ -1067,6 +1070,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    #[cfg(not(windows))] // pins the Linux wording; Windows' is tested in skyctl_core::vendorlib
     #[test]
     fn every_candidates_error_is_reported() {
         let dir = std::env::temp_dir().join(format!("rf-asi-{}", std::process::id()));

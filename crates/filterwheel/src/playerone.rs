@@ -116,6 +116,9 @@ fn is_not_found(name: &str, e: &str) -> bool {
 
 /// The message for a failed load: the install hint (with every path tried) when no candidate exists, otherwise what the loader said for each.
 fn load_error(tried: &[(String, String)]) -> String {
+    if cfg!(windows) {
+        return skyctl_core::vendorlib::windows_load_error("Player One's filter wheel library", "PlayerOnePW.dll", "Player One's filter wheel SDK for Windows", "SKYCTL_PLAYERONE_WHEEL_LIB", None, tried, |p| std::path::Path::new(p).is_file());
+    }
     let all = tried.iter().map(|(n, e)| format!("{n}: {e}")).collect::<Vec<_>>().join("; ");
     if tried.iter().all(|(n, e)| is_not_found(n, e)) {
         format!("{INSTALL_HINT} (tried {all})")

@@ -6,7 +6,7 @@ Stage 3 of the [Windows proposal](windows-support-proposal-2026-12-24.md), under
 
 `windows/shell/` is a thin Tauri 2 app with **its own Cargo workspace**, outside `crates/*`, so nothing on Linux compiles it.
 
-- It ships `skyctl-server.exe` and `skyctl-stack.exe` (the GNU cross-build that `windows.yml` checks) and the web UI. It passes the server `--web-dir`, `--config-file` (in `%LOCALAPPDATA%\app.skyctl.desktop`) and `--data-dir` (`Pictures\SkyCtl`). The stacker is the server's to start, not the shell's.
+- It ships `skyctl-server.exe` and `skyctl-stack.exe` (the GNU cross-build that `windows.yml` checks), the web UI, and in `lib\` the makers' Windows libraries named in `windows/shell/vendor-dlls.json` (ZWO's four and Player One's filter wheel, ADR 0043; not ToupTek or QHY), with their licences in `notices\`. The Visual C++ 2008 runtime that `EFW_filter.dll` and `CAA_SRC.dll` need is not shipped. `scripts/fetch-windows-vendor-dlls.py` takes each library from the vendor release when it has it (asset `windows-x64-<file>`), else from the maker's download, pinned by sha256; to make the build independent of the makers' sites, upload them there once: `gh release upload vendor-sdks-2026-12 windows-x64-*.dll`. It passes the server `--web-dir`, `--config-file` (in `%LOCALAPPDATA%\app.skyctl.desktop`) and `--data-dir` (`Pictures\SkyCtl`). The stacker is the server's to start, not the shell's.
 - The window shows `http://localhost:8080`. There is no capability file, so the page has no Tauri API. Links that lead elsewhere open in the browser.
 - The server is **not** tied to the app: if the app dies, the server goes on, and the next start attaches to it.
 - Quit and update ask `GET /api/status` (with the box's `local-read-token` when a password is set) and refuse while the server works (`logic/src/lib.rs`; an answer that cannot be read counts as busy). A test checks every field it reads against `docs/reference/openapi.json`. The server is stopped with Ctrl+C on its own hidden console, which is the server's ordinary clean stop.
@@ -22,11 +22,11 @@ Deviations from the proposal: the server is started with `std::process` and not 
 gh workflow run windows-app.yml --repo skyctl-space/skyctl -f tag=vX.Y.Z
 ```
 
-For a tag from before the app existed, the server and the web UI come from the tag and the shell from the branch the workflow runs on. A dry run that attaches nothing: leave `tag` empty.
+The app can only be built for a release whose server records on Windows (the first one after 0.33.1): the check of the installed app records and stacks, and older tags have neither that nor the library list. A dry run that attaches nothing: leave `tag` empty.
 
 Assets: `SkyCtl-Windows-experimental_<version>_x64-setup.exe`, `SkyCtl-Windows-README.txt`, and with the update key also `….exe.sig` and `latest.json`.
 
-On a Mac or Linux the shell can be type-checked and its decisions tested (`cargo test --workspace` in `windows/shell`; `cargo check` needs placeholder files in `stage/`), but the installer is built only on a Windows runner.
+On a Mac or Linux the shell can be type-checked and its decisions tested (`cargo test --workspace` in `windows/shell`; `cargo check` needs placeholder files in `stage/`, `stage/lib/` included), but the installer is built only on a Windows runner.
 
 ## The update key (the owner's)
 

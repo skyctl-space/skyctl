@@ -5649,7 +5649,7 @@
             "type": "string"
           },
           "kind": {
-            "description": "`missing` (no library found) or `cannot_load` (a library is there and could not be loaded).",
+            "description": "`missing` (no library found), `cannot_load` (a library is there and could not be loaded); on Windows also `no_driver` (Windows has no driver for the device) and `not_supported` (SkyCtl does not use this maker's devices on Windows yet).",
             "type": "string"
           },
           "product": {
@@ -7114,6 +7114,10 @@
             ],
             "description": "The plan's run while its executor works (`POST /api/run`, `planrun.rs`): where it is and what it waits for; absent when none ran since the start."
           },
+          "platform": {
+            "description": "The system the server runs on: `linux`, `windows` (experimental) or `macos` (development). On Windows the page greys what is left to Windows itself or not built there, with the reason.",
+            "type": "string"
+          },
           "polar": {
             "description": "The polar alignment run (PA-3): its state, the pictures, the turn, the measurement, the live value and the cross-hair, all in keys and numbers. Absent while no run exists. The shape is in `docs/reference/api.md`."
           },
@@ -7431,6 +7435,7 @@
           "notices",
           "optics",
           "perf",
+          "platform",
           "power",
           "power_off_available",
           "profile",

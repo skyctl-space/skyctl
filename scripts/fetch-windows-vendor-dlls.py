@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""The makers' Windows libraries for the installer (windows/shell/vendor-dlls.json), with their licence texts.
+
+Usage: fetch-windows-vendor-dlls.py <lib folder> <notices folder>
+
+Each file comes from the project's vendor release when it is there (assets named windows-x64-<file>), else from the maker's own download
+(a zip, or a zip in a zip). Only a file with the manifest's sha256 is written.
+"""
+import hashlib
+import io
+import json
+import pathlib
+import shutil
+import sys
+import urllib.request
+import zipfile
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+REPO = "skyctl-space/skyctl"
+
+
+def get(url):
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "skyctl-build"}), timeout=600) as r:
+        return r.read()
+
+
+def main(lib, notices):
+    manifest = json.loads((ROOT / "windows/shell/vendor-dlls.json").read_text())
+    lib, notices = pathlib.Path(lib), pathlib.Path(notices)
+    lib.mkdir(parents=True, exist_ok=True)
+    notices.mkdir(parents=True, exist_ok=True)
+    downloads = {}
+
+    def download(url):
+        if url not in downloads:
+            downloads[url] = get(url)
+        return downloads[url]
+
+    for f in manifest["files"]:
+        try:
+            data = get(f"https://github.com/{REPO}/releases/download/{manifest['release']}/windows-x64-{f['file']}")
+            where = "the vendor release"
+        except OSError:
+            data = download(f["url"])
+            for member in f["path"]:
+                data = zipfile.ZipFile(io.BytesIO(data)).read(member)
+            where = "the maker's download"
+        found = hashlib.sha256(data).hexdigest()
+        if found != f["sha256"]:
+            sys.exit(f"{f['file']}: sha256 {found}, expected {f['sha256']} ({f['version']}, from {where}): not used")
+        (lib / f["file"]).write_bytes(data)
+        print(f"{f['file']} ({f['version']}) from {where}")
+        if "licence" in f:
+            text = zipfile.ZipFile(io.BytesIO(download(f["url"]))).read(f["licence"])
+            (notices / "PlayerOne-FilterWheel-SDK-LICENSE.txt").write_bytes(text)
+    shutil.copy(ROOT / "vendor/zwo/LICENSE-ZWO-SDK.txt", notices / "LICENSE-ZWO-SDK.txt")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 3:
+        sys.exit(__doc__)
+    main(sys.argv[1], sys.argv[2])

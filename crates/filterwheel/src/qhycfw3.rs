@@ -183,6 +183,8 @@ impl FilterWheelDriver for QhyCfw3Driver {
     }
 
     fn open(&self, id: &str) -> Result<Box<dyn FilterWheel>> {
+        // Windows: a replugged USB adapter may have another COM number (no change elsewhere)
+        let id = &*skyctl_core::serial::resolve(id);
         let port = skyctl_core::serial::open_simple(id, baud(), REPLY_TIMEOUT).map_err(|e| Error::Camera(format!("opening {id}: {e}")))?;
         let w = QhyCfw3::new(port, id)?;
         Ok(Box::new(w))

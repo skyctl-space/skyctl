@@ -18,7 +18,8 @@ pub struct SdkProblem {
     pub vendor: String,
     /// The product string the device reports (`ASI715MC`), or empty.
     pub product: String,
-    /// `missing` (no library found) or `cannot_load` (a library is there and could not be loaded).
+    /// `missing` (no library found), `cannot_load` (a library is there and could not be loaded); on Windows also `no_driver` (Windows has no
+    /// driver for the device) and `not_supported` (SkyCtl does not use this maker's devices on Windows yet).
     pub kind: String,
     /// One line, for the status bar.
     pub text: String,
@@ -33,6 +34,16 @@ pub struct UsbDevice {
     /// The USB product id (`f001` for a Player One filter wheel), 0 when it could not be read.
     pub product_id: u16,
     pub product: String,
+    /// Windows has no driver for it (never set on Linux, which needs none for these).
+    pub no_driver: bool,
+}
+
+/// The vendor and product ids of a Windows hardware id (`USB\VID_03C3&PID_715A&REV_0000`).
+#[cfg(any(windows, test))]
+pub fn ids_of(hardware_id: &str) -> Option<(u16, u16)> {
+    let id = hardware_id.to_ascii_uppercase();
+    let hex = |tag: &str| id.split_once(tag).and_then(|(_, rest)| u16::from_str_radix(rest.get(..4)?, 16).ok());
+    Some((hex("VID_")?, hex("PID_")?))
 }
 
 /// Every USB device below `dir` (`/sys/bus/usb/devices`): its vendor id and product string. Interfaces (`1-2:1.0`) have no `idVendor` and are skipped.
@@ -43,7 +54,7 @@ pub fn usb_devices(dir: &Path) -> Vec<UsbDevice> {
         let Some(vendor) = std::fs::read_to_string(p.join("idVendor")).ok().and_then(|v| u16::from_str_radix(v.trim(), 16).ok()) else { continue };
         let product = std::fs::read_to_string(p.join("product")).map(|s| s.trim().to_string()).unwrap_or_default();
         let product_id = std::fs::read_to_string(p.join("idProduct")).ok().and_then(|v| u16::from_str_radix(v.trim(), 16).ok()).unwrap_or(0);
-        out.push(UsbDevice { vendor, product_id, product });
+        out.push(UsbDevice { vendor, product_id, product, no_driver: false });
     }
     out
 }
@@ -365,12 +376,77 @@ fn svbony_state() -> SdkState {
     SdkState::Loaded
 }
 
+/// The same on Windows, where the first thing that goes wrong is that the maker's driver is not installed, and where the library's own
+/// message already says where to put it.
+#[cfg(any(windows, test))]
+pub fn windows_problems(devices: &[UsbDevice], zwo: &SdkState, efw: &SdkState, poa_wheel: &SdkState, svbony: &SdkState) -> Vec<SdkProblem> {
+    let names = |ds: &[&UsbDevice]| ds.iter().map(|d| d.product.trim()).filter(|p| !p.is_empty()).collect::<Vec<_>>().join(", ");
+    let named = |what: &str, product: &str| if product.is_empty() { what.to_string() } else { format!("{what} ({product})") };
+    let problem = |driver: &str, vendor: &str, product: String, kind: &str, text: String, detail: String| SdkProblem { driver: driver.into(), vendor: vendor.into(), product, kind: kind.into(), text, detail };
+    let library = |driver: &str, vendor: &str, what: &str, ds: &[&UsbDevice], state: &SdkState| -> Option<SdkProblem> {
+        let SdkState::Failed(why) = state else { return None };
+        if ds.is_empty() {
+            return None;
+        }
+        let product = names(ds);
+        let what = named(what, &product);
+        let (kind, said) = if why.contains("not found") { ("missing", "is not there") } else { ("cannot_load", "would not load") };
+        Some(problem(driver, vendor, product, kind, format!("{what} is plugged in, but {vendor}'s library {said}"), why.clone()))
+    };
+    // ZWO's focusers and rotators are HID devices with no library shown here, and their names say which they are
+    let accessory = |d: &UsbDevice| ["eaf", "caa"].iter().any(|n| d.product.to_lowercase().contains(n));
+    let cameras: Vec<&UsbDevice> = devices.iter().filter(|d| d.vendor == ZWO && !is_efw(d) && !accessory(d)).collect();
+    let wheels: Vec<&UsbDevice> = devices.iter().filter(|d| d.vendor == ZWO && is_efw(d)).collect();
+    let mut out = Vec::new();
+    let (without, with): (Vec<&UsbDevice>, Vec<&UsbDevice>) = cameras.into_iter().partition(|d| d.no_driver);
+    if !without.is_empty() {
+        let product = names(&without);
+        let what = named("A ZWO camera", &product);
+        out.push(problem("asi", "ZWO", product, "no_driver", format!("{what} is plugged in, but Windows has no driver for it"), format!("Install ZWO's camera driver for Windows (from ZWO's website, under Software), then unplug {what} and plug it in again.")));
+    }
+    out.extend(library("asi", "ZWO", "A ZWO camera", &with, zwo));
+    out.extend(library("efw", "ZWO", "A ZWO filter wheel", &wheels, efw));
+    let poa: Vec<&UsbDevice> = devices.iter().filter(|d| is_poa_wheel(d)).collect();
+    out.extend(library("playerone", "Player One", "A Player One filter wheel", &poa, poa_wheel));
+    // SVBONY's library is not shipped: its own message says where to put it
+    let svb: Vec<&UsbDevice> = devices.iter().filter(|d| d.vendor == SVBONY).collect();
+    out.extend(library("svbony", "SVBONY", "An SVBONY camera", &svb, svbony));
+    // makers whose devices are not used on Windows yet: say so, rather than list nothing
+    for (driver, maker, ds) in [
+        ("playerone", "Player One", devices.iter().filter(|d| d.vendor == PLAYER_ONE && !is_poa_wheel(d)).collect::<Vec<_>>()),
+        ("toupcam", "ToupTek", devices.iter().filter(|d| d.vendor == TOUPTEK).collect()),
+        ("qhy", "QHY", devices.iter().filter(|d| d.vendor == QHY).collect()),
+    ] {
+        if ds.is_empty() {
+            continue;
+        }
+        let product = names(&ds);
+        let what = named(&format!("A {maker} device"), &product);
+        out.push(problem(driver, maker, product, "not_supported", format!("{what} is plugged in, but SkyCtl on Windows does not support {maker} cameras yet"), "Use a ZWO camera, or SkyCtl on Linux. Nothing is wrong with the device.".to_string()));
+    }
+    out
+}
+
 /// Starts the thread that looks at the bus every 5 s and returns what it publishes.
 pub fn spawn() -> Arc<Mutex<Vec<SdkProblem>>> {
     let shared: Arc<Mutex<Vec<SdkProblem>>> = Arc::new(Mutex::new(vec![]));
     let out = shared.clone();
     let _ = std::thread::Builder::new().name("sdkcheck".into()).spawn(move || loop {
+        #[cfg(windows)]
+        {
+            let devices = crate::platform::devices::usb_devices();
+            // SVBONY's library is loaded only when one of its devices is on the bus
+            let svbony = if devices.iter().any(|d| d.vendor == SVBONY) { svbony_state() } else { SdkState::Loaded };
+            let found = windows_problems(&devices, &zwo_state(), &efw_state(), &poa_wheel_state(), &svbony);
+            if let Ok(mut g) = out.lock() {
+                if *g != found {
+                    *g = found;
+                }
+            }
+        }
+        #[cfg(not(windows))]
         let dir = Path::new("/sys/bus/usb/devices");
+        #[cfg(not(windows))]
         if dir.is_dir() {
             let devices = usb_devices(dir);
             let mut found = problems(&devices, &zwo_state(), &efw_state(), &toup_state(), &poa_wheel_state());
@@ -396,8 +472,25 @@ pub fn spawn() -> Arc<Mutex<Vec<SdkProblem>>> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn windows_says_whether_the_driver_or_the_library_is_what_is_missing() {
+        assert_eq!(ids_of(r"USB\VID_03C3&PID_715A&REV_0000"), Some((0x03c3, 0x715a)));
+        assert_eq!(ids_of(r"USB\ROOT_HUB30"), None);
+        let ok = SdkState::Loaded;
+        let missing = SdkState::Failed("ZWO's camera library (ASICamera2.dll) was not found: put it in lib".into());
+        let camera = |no_driver| UsbDevice { no_driver, ..dev(ZWO, "ASI715MC") };
+        let p = windows_problems(&[camera(true)], &missing, &ok, &ok, &ok);
+        assert_eq!((p.len(), p[0].kind.as_str()), (1, "no_driver"), "{p:?}");
+        assert!(p[0].detail.contains("ZWO's camera driver") && !p[0].detail.contains("sudo"), "{p:?}");
+        let p = windows_problems(&[camera(false)], &missing, &ok, &ok, &ok);
+        assert!(p[0].kind == "missing" && p[0].detail.contains("ASICamera2.dll"), "{p:?}");
+        assert!(windows_problems(&[camera(false), dev(ZWO, "ZWO EAF"), dev(ZWO, "CAA")], &ok, &ok, &ok, &ok).is_empty());
+        let p = windows_problems(&[dev(QHY, ""), dev(TOUPTEK, "USB2.0 Camera"), dev(PLAYER_ONE, "Mars-C")], &ok, &ok, &ok, &ok);
+        assert!(p.len() == 3 && p.iter().all(|p| p.kind == "not_supported" && !p.detail.contains("sudo")), "{p:?}");
+    }
+
     fn dev(vendor: u16, product: &str) -> UsbDevice {
-        UsbDevice { vendor, product_id: 0, product: product.into() }
+        UsbDevice { vendor, product_id: 0, product: product.into(), no_driver: false }
     }
 
     #[test]
@@ -467,7 +560,7 @@ mod tests {
         std::fs::write(d.join("usb2/idVendor"), "1d6b\n").unwrap(); // a root hub with no product string
         let mut found = usb_devices(&d);
         found.sort_by_key(|x| x.vendor);
-        assert_eq!(found, vec![UsbDevice { vendor: 0x03c3, product_id: 0x0715, product: "ASI715MC".into() }, dev(0x1d6b, "")]);
+        assert_eq!(found, vec![UsbDevice { vendor: 0x03c3, product_id: 0x0715, product: "ASI715MC".into(), no_driver: false }, dev(0x1d6b, "")]);
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -582,15 +675,15 @@ mod tests {
     fn a_player_one_filter_wheel_without_its_library_is_said_and_a_player_one_camera_is_not() {
         let ok = SdkState::Loaded;
         let missing = SdkState::Failed("Player One's filter wheel library (libPlayerOnePW.so) was not found (tried libPlayerOnePW.so: cannot open shared object file)".into());
-        let wheel = UsbDevice { vendor: PLAYER_ONE, product_id: 0xf001, product: String::new() };
+        let wheel = UsbDevice { vendor: PLAYER_ONE, product_id: 0xf001, product: String::new(), no_driver: false };
         let p = problems(&[wheel.clone(), dev(0x1d6b, "hub")], &ok, &ok, &ok, &missing);
         assert_eq!(p.len(), 1);
         assert_eq!((p[0].driver.as_str(), p[0].vendor.as_str(), p[0].kind.as_str()), ("playerone", "Player One", "missing"));
         assert!(p[0].text.starts_with("A Player One filter wheel is plugged in") && p[0].detail.contains("SKYCTL_PLAYERONE_WHEEL_LIB") && p[0].detail.contains("/opt/skyctl/lib"), "{:?}", p[0]);
         // a camera of the same maker (its library is linked in): nothing
-        assert!(problems(&[UsbDevice { vendor: PLAYER_ONE, product_id: 0x0001, product: "Poseidon-C Pro".into() }], &ok, &ok, &ok, &missing).is_empty());
+        assert!(problems(&[UsbDevice { vendor: PLAYER_ONE, product_id: 0x0001, product: "Poseidon-C Pro".into(), no_driver: false }], &ok, &ok, &ok, &missing).is_empty());
         // recognised by its name when the product id is not read
-        assert_eq!(problems(&[UsbDevice { vendor: PLAYER_ONE, product_id: 0, product: "Phoenix Wheel".into() }], &ok, &ok, &ok, &missing).len(), 1);
+        assert_eq!(problems(&[UsbDevice { vendor: PLAYER_ONE, product_id: 0, product: "Phoenix Wheel".into(), no_driver: false }], &ok, &ok, &ok, &missing).len(), 1);
         // loaded: nothing; would not load: said differently
         assert!(problems(&[wheel.clone()], &ok, &ok, &ok, &ok).is_empty());
         let bad = SdkState::Failed("libPlayerOnePW.so: wrong ELF class".into());

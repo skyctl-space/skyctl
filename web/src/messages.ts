@@ -128,7 +128,7 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
   for (const p of status.camera_sdk ?? []) {
     // ToupTek's cameras and wheels share one library: name what is on the bus
     const what = p.driver === 'efw' || p.driver === 'playerone' ? tx('messages.filter_wheel') : p.driver === 'toupcam' ? (/filter ?wheel/i.test(p.product) ? (p.product.split(', ').some((x) => !/filter ?wheel/i.test(x)) ? tx('messages.camera_or_filter_wheel') : tx('messages.filter_wheel')) : 'camera') : 'camera'
-    out.push({ id: `sdk.${p.driver}`, sig: `${p.kind}|${p.product}`, severity: 'bad', text: p.kind === 'missing' ? tx('messages.vendor_what_found_its_sdk', { vendor: p.vendor, what }) : tx('messages.vendor_what_found_its_sdk_2', { vendor: p.vendor, what }), detail: p.detail, action: { label: tx('messages.camera'), go: 'camera' } })
+    out.push({ id: `sdk.${p.driver}`, sig: `${p.kind}|${p.product}`, severity: 'bad', text: tx(p.kind === 'missing' ? 'messages.vendor_what_found_its_sdk' : p.kind === 'no_driver' ? 'messages.vendor_what_found_no_driver' : p.kind === 'not_supported' ? 'messages.vendor_what_found_not_supported' : 'messages.vendor_what_found_its_sdk_2', { vendor: p.vendor, what }), detail: p.detail, action: { label: tx('messages.camera'), go: 'camera' } })
   }
   if (status.auto_flip?.message && (status.auto_flip.stage === 'flipping' || status.auto_flip.stage === 'done')) out.push({ id: 'flip', sig: status.auto_flip.stage, severity: 'warn', text: status.auto_flip.message }) // an active flip explains everything else
   const off = offFraming(status)

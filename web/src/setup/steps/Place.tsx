@@ -7,6 +7,7 @@ import { fmtNumber, t } from '../../i18n'
 import { formatDm, parseCoord } from '../coords'
 import { hopUrl, pageReachable } from '../location'
 import type { StepProps } from '../types'
+import { onWindows } from '../../platform'
 
 /** What the phone's own clock says the time zone is (null where the browser does not say). */
 export const phoneZone = (): string | null => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || null } catch { return null } }
@@ -28,13 +29,15 @@ export function TimeLines({ status }: { status: Status }) {
   const zone = useAction()
   const clock = useAction()
   const why = useId()
+  const windows = onWindows(status)
   if (!zoneOff && !clockOff) return null
   return (
     <div data-testid="setup-time">
+      {windows && <p className="hint-text gate-why" role="note">{t('windows.clock')}</p>}
       {zoneOff && (
         <div className="wiz-time" data-testid="setup-zone">
           <p>{t('setup.zone_differs', { box_tz: box ?? '', phone_tz: phone ?? '' })}</p>
-          <button type="button" disabled={zone.busy || recording} aria-describedby={recording ? why : undefined} onClick={() => zone.run(() => api('PUT', '/box/timezone', { tz: phone }))}>{t('setup.zone_use_phone')}</button>
+          <button type="button" disabled={zone.busy || recording || windows} aria-describedby={recording ? why : undefined} onClick={() => zone.run(() => api('PUT', '/box/timezone', { tz: phone }))}>{t('setup.zone_use_phone')}</button>
           {recording && <p className="hint-text gate-why" id={why} role="note">{t('setup.zone_recording')}</p>}
           <ErrorLine error={zone.err} />
         </div>
@@ -42,7 +45,7 @@ export function TimeLines({ status }: { status: Status }) {
       {clockOff && (
         <div className="wiz-time" data-testid="setup-clock">
           <p>{t('setup.clock_differs', { seconds: fmtNumber(Math.round(Math.abs(drift ?? 0))) })}</p>
-          <button type="button" disabled={clock.busy || recording} aria-describedby={recording ? why : undefined} onClick={() => clock.run(() => api('PUT', '/box/clock', { unix_ms: Date.now() }))}>{t('setup.clock_use_phone')}</button>
+          <button type="button" disabled={clock.busy || recording || windows} aria-describedby={recording ? why : undefined} onClick={() => clock.run(() => api('PUT', '/box/clock', { unix_ms: Date.now() }))}>{t('setup.clock_use_phone')}</button>
           <ErrorLine error={clock.err} />
         </div>
       )}

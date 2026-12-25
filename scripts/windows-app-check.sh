@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The Windows app on a Windows runner (Git Bash): installs the built installer silently and checks what can be checked without a person:
-# the sidecar serves the web UI, the server outlives the window app, a running server is never overwritten by an installer, and "quit"
+# the makers' libraries are installed and load, a recording is made and stacked, a stop while recording writes it out, the sidecar serves
+# the web UI, the server outlives the window app, a running server is never overwritten by an installer, and "quit"
 # stops it cleanly (also with a password set). The tray menu, the dialogs and a real update cannot be clicked here.
 # Usage: scripts/windows-app-check.sh <SkyCtl setup.exe>
 set -u
@@ -29,6 +30,61 @@ echo "== install (silent, per user)"
 "$SETUP" /S || fail "the installer failed"
 wait_for 60 "installed files" test -f "$APP"
 for f in SkyCtl.exe skyctl-server.exe skyctl-stack.exe web/index.html notices/LICENSE; do [ -f "$DIR/$f" ] || fail "not installed: $f"; done
+
+for f in lib/ASICamera2.dll lib/EFW_filter.dll lib/EAF_focuser.dll lib/CAA_SRC.dll lib/PlayerOnePW.dll notices/LICENSE-ZWO-SDK.txt notices/PlayerOne-FilterWheel-SDK-LICENSE.txt; do
+  [ -f "$DIR/$f" ] || fail "not installed: $f"
+done
+
+post() { curl -sf -X "${3:-POST}" -H 'content-type: application/json' -H "Origin: $B" -d "${2:-{\}}" "$B/api$1" >/dev/null || fail "$1 failed"; }
+value() { curl -s "$B/api/status" | python -c "import sys,json; s=json.load(sys.stdin); print($1)" 2>/dev/null | tr -d '\r'; }
+is() { [ "$(value "bool($1)")" = True ]; }
+RECORDINGS="$(cygpath -u "$USERPROFILE")/Pictures/SkyCtl"
+rm -rf "$RECORDINGS"
+count_files() { find "$RECORDINGS" -name "$1" 2>/dev/null | wc -l | tr -d ' '; }
+
+echo "== the installed app records and stacks on the simulators"
+"$APP" >/dev/null 2>&1 &
+wait_for 90 "the server answers" up
+curl -sf "$B/api/cameras" >/dev/null; curl -sf "$B/api/focusers" >/dev/null; curl -sf "$B/api/filter-wheels" >/dev/null; curl -sf "$B/api/rotators" >/dev/null
+sleep 3
+post /camera/open '{"driver":"simulator","id":"sim0"}'
+wait_for 30 "frames" is '(s.get("camera") or {}).get("fps", 0) > 0'
+wait_for 30 "the stacker" is 's["after_burst"]["stacker_connected"]'
+post /capture/after-burst '{"mode":"video_stack","stack_keep_percent":50}' PUT
+post /capture/bursts '{"name":"app","frames":24,"interval_s":3,"bursts":2,"format":"ser"}'
+wait_for 90 "two stacks" bash -c "[ \$(find '$RECORDINGS' -name 'stack_*_app_*.fits' 2>/dev/null | wc -l) = 2 ]"
+[ "$(count_files '*_app_*.ser')" = 2 ] || fail "expected two videos in $RECORDINGS"
+wait_for 60 "idle" is 's["capture"]["state"] == "idle" and s["after_burst"]["stacking"] == 0'
+echo "== the makers' libraries"
+grep -E "library|SDK" "$STATE/server.log" || true
+grep -q "ZWO SDK .* loaded from .*ASICamera2.dll (bundled" "$STATE/server.log" || fail "the ZWO camera library did not load from lib"
+grep -q "ZWO EAF library loaded from .*(bundled" "$STATE/server.log" || fail "the ZWO focuser library did not load from lib"
+# EFW and CAA need the Visual C++ 2008 runtime, which this installer does not carry: whether this computer has it is only reported
+
+echo "== stopping as the app does, while it records: the recording is written out whole"
+post /capture/sequence '{"name":"cut","frames":100000,"format":"ser"}'
+sleep 6
+is 's["capture"]["state"] != "idle"' || fail "the long recording is not running"
+STOP_PID="$(cat "$STATE/server.pid")" powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w scripts/windows-ctrl-c.ps1)" || fail "could not send Ctrl+C"
+wait_for 170 "the server stops" down
+wait_for 20 "the processes end" gone skyctl-server.exe
+wait_for 20 "the stacker ends" gone skyctl-stack.exe
+grep -q "shutdown: the engine stopped" "$STATE/server.log" || fail "the engine did not stop cleanly"
+python - "$(cygpath -w "$RECORDINGS")" <<'PY' || fail "the interrupted recording is not whole"
+import pathlib, struct, sys
+ser = [p for p in pathlib.Path(sys.argv[1]).rglob("*_cut*.ser")]
+assert len(ser) == 1, ser
+b = ser[0].read_bytes()
+width, height, depth, frames = struct.unpack_from("<4I", b, 26)
+frame = width * height * (2 if depth > 8 else 1)
+print(f"  {ser[0].name}: {frames} frames of {width}x{height}, {len(b)} bytes")
+assert frames > 0 and len(b) == 178 + frames * (frame + 8), "the header and the file do not agree"
+assert ser[0].with_name(ser[0].name + ".ready").exists(), "no .ready marker"
+PY
+taskkill /F /IM SkyCtl.exe >/dev/null 2>&1
+wait_for 20 "the app ends" gone SkyCtl.exe
+# from nothing again: this server would start the cut recording again by itself (and "quit" below would rightly be refused)
+rm -rf "$STATE"
 
 echo "== the app starts the server, which serves the web UI"
 "$APP" >/dev/null 2>&1 &
