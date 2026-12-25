@@ -19,6 +19,7 @@ The first time the experimental Windows app ([ADR 0094](../adr/0094-windows-is-e
 - **Stacking:** with *video + stack* the bursts were stacked from disk after recording (4 stacks, 25 percent of the frames kept).
 - **Files:** the file list, the archive download (tar), deleting.
 - **Diagnostics from the web page:** the zip was made. It was checked: no user name, computer name, addresses or coordinates.
+- **Diagnostics from the tray:** *Save diagnostics...* worked on the PC (the content of that zip was not checked by us).
 - **ZWO camera (ASI462MM):** detected and opened; two SER bursts of 250 frames with no dropped frames, stacked from disk afterwards; binning 2 and back; a half-size region and back; a 2 s still saved as FITS; a snapshot; deleting. It ran at about 10 fps at full frame 16-bit and 40 fps at the half-size region, about 43 MB/s: apparently a **USB 2 link**. A USB 2 cable was used first and it was reconnected; which cable and port were in use for these figures is not confirmed, so this says nothing about USB 3 speed.
 - **Libraries:** all nine makers' libraries load (loading only; cameras of two makers were tried).
 
@@ -38,4 +39,4 @@ The first time the experimental Windows app ([ADR 0094](../adr/0094-windows-is-e
 
 ## Not tried
 
-With the mount: guiding, tracking with a camera, the meridian flip, park and sync. Bluetooth is not supported on Windows. Any other mount; any filter wheel, focuser, rotator or flat panel; ejecting a drive; *Save diagnostics* from the tray; a camera of any other maker, or another model; a camera on a PC without its maker's driver. Also: a USB drive for the recordings.
+With the mount: guiding, tracking with a camera, the meridian flip, park and sync. Bluetooth is not supported on Windows. Any other mount; any filter wheel, focuser, rotator or flat panel; ejecting a drive; a camera of any other maker, or another model; a camera on a PC without its maker's driver. Also: a USB drive for the recordings.

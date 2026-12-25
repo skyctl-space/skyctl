@@ -116,7 +116,7 @@ Gemini devices are offered on every CH340 port, because the adapter does not say
 | Remote access (Tailscale) and the Secure address | Not supported | |
 | Plate solving | Not supported | |
 | Deep sky (experimental on Linux, off by default) | Not supported | Its sky data is not in the Windows installer |
-| Diagnostics file and crash record | Experimental | [Below](#when-something-does-not-work-save-diagnostics). The web page's file has been made once on a real PC; the tray's has not |
+| Diagnostics file and crash record | Experimental | [Below](#when-something-does-not-work-save-diagnostics). Saving it from the web page and from the tray has worked on one PC |
 | Updates | Experimental | The tray menu has *Check for updates* only in builds signed with the project's update key; otherwise download the new installer |
 
 ## Ejecting the drive
