@@ -164,7 +164,6 @@ fn the_options_still_work_for_colour_global_clipped_ranked_and_a_smaller_keep() 
     }
 }
 
-#[cfg(unix)] // no ring on Windows yet
 #[test]
 fn the_ring_and_the_ser_file_give_the_same_colour_stack() {
     for bayer in [Bayer::Rggb, Bayer::Bggr] {

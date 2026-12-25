@@ -1,5 +1,4 @@
 use super::*;
-use std::os::fd::AsFd;
 
 fn geo() -> Geometry { Geometry { width: 8, height: 4, bits: 16, format: 0 } } // 64-byte frames
 
@@ -83,7 +82,7 @@ fn an_uncommitted_slot_is_invisible_and_a_new_producer_carries_on_numbering() {
     let mut c = ring.attach_consumer("reader", true, true).unwrap();
     assert_eq!(ring.newest(), 3, "the half-written frame was never committed");
     // a second process maps the same memory and becomes the producer
-    let ring2 = Ring::from_fd(fd.as_fd()).unwrap();
+    let ring2 = Ring::from_handle(&fd).unwrap();
     let mut p2 = ring2.become_producer();
     assert_eq!(p2.push(&frame(4), meta(4)).unwrap(), 4, "numbering continues from the committed frames");
     for i in 1..=4 {
@@ -124,9 +123,9 @@ fn consumers_are_listed_with_their_names_and_cursors() {
 fn a_foreign_or_damaged_memory_is_refused() {
     let (_ring, fd) = Ring::create(geo(), 4).unwrap();
     // zero the magic through a second mapping
-    let ring2 = Ring::from_fd(fd.as_fd()).unwrap();
+    let ring2 = Ring::from_handle(&fd).unwrap();
     unsafe { std::ptr::write(ring2.map.ptr() as *mut u64, 0); }
-    assert!(matches!(Ring::from_fd(fd.as_fd()), Err(Error::BadRing(_))));
+    assert!(matches!(Ring::from_handle(&fd), Err(Error::BadRing(_))));
 }
 
 /// A producer thread and a consumer thread on two separate mappings of the same memory, thousands of frames, nothing lost, duplicated,
@@ -135,7 +134,7 @@ fn a_foreign_or_damaged_memory_is_refused() {
 fn a_producer_and_a_consumer_on_separate_mappings_agree_on_every_frame() {
     let (ring, fd) = Ring::create(Geometry { width: 256, height: 16, bits: 16, format: 0 }, 16).unwrap(); // 8 KB frames, 16 slots
     let total = 20_000u64;
-    let consumer_ring = Ring::from_fd(fd.as_fd()).unwrap();
+    let consumer_ring = Ring::from_handle(&fd).unwrap();
     let mut c = consumer_ring.attach_consumer("reader", true, false).unwrap();
     let reader = std::thread::spawn(move || {
         let mut expect = 1u64;

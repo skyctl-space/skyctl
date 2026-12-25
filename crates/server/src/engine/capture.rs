@@ -180,13 +180,6 @@ pub(super) fn reference_lane(specs: &[LaneSpec]) -> usize {
 /// How far (degrees) the mount may be from the last named Go to for a picture still to carry its name: framing nudges stay inside, another target does not.
 const GOTO_NAME_RADIUS_DEG: f64 = 1.0;
 
-/// What to say when the recorder's writer takes no more frames. On Windows the sink's own reason is given: there is no frame ring there yet,
-/// so a recording ends here at its first frame.
-fn writer_stopped(sink: &skyctl_capture::FrameSink) -> String {
-    let own = if cfg!(windows) { sink.error() } else { None };
-    own.unwrap_or_else(|| "the disk writer stopped unexpectedly".into())
-}
-
 impl Engine {
     /// How long the frame wait may last: a second, shorter (never under 250 ms, see the comment where it is used) while a pad lease runs, so that
     /// a lease that runs out is noticed within a quarter of a second even while a long exposure is waited for.
@@ -612,10 +605,7 @@ impl Engine {
         let CapPhase::Capturing { stem, started, taken } = &mut job.phase else { unreachable!() };
         if job.drop_when_full {
             match job.sink.try_push(frame) {
-                None => {
-                    let why = writer_stopped(&job.sink);
-                    return self.fail_capture(job, why);
-                }
+                None => return self.fail_capture(job, "the disk writer stopped unexpectedly".into()),
                 Some(false) => {
                     self.out.status.capture.dropped = job.sink.dropped();
                     #[cfg(test)] scenarios::fate_capture("dropped: buffer full", &job.lanes, job.burst_no, *taken);
@@ -624,8 +614,7 @@ impl Engine {
                 Some(true) => {}
             }
         } else if !job.sink.push(frame) {
-            let why = writer_stopped(&job.sink);
-            return self.fail_capture(job, why);
+            return self.fail_capture(job, "the disk writer stopped unexpectedly".into());
         }
         *taken += 1;
         #[cfg(test)] scenarios::fate_capture("pushed", &job.lanes, job.burst_no, *taken);

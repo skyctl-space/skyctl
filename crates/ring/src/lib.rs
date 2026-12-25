@@ -20,8 +20,8 @@
 
 #[cfg_attr(windows, path = "map_windows.rs")]
 mod map;
-// Windows has no ring yet (stage 0 of docs/project/windows-support-proposal-2026-12-24.md): the named-pipe link comes with it.
-#[cfg(unix)]
+// Messages and the ring's handle go between the two programs over a Unix socket, or a named pipe on Windows; the calls are the same.
+#[cfg_attr(windows, path = "ipc_windows.rs")]
 pub mod ipc;
 
 use map::Mapping;
@@ -181,6 +181,14 @@ impl Ring {
             std::ptr::write(std::ptr::addr_of_mut!((*h).format), geometry.format);
         }
         Ok((Ring { map: Arc::new(map), slot_stride, n_slots: n_slots as u64, slot_payload, geometry, epoch }, fd))
+    }
+
+    /// `from_fd` for a handle that is owned here (on either system).
+    pub fn from_handle(handle: &RingHandle) -> Result<Ring, Error> {
+        #[cfg(unix)]
+        return Ring::from_fd(std::os::fd::AsFd::as_fd(handle));
+        #[cfg(windows)]
+        return Ring::from_fd(std::os::windows::io::AsHandle::as_handle(handle));
     }
 
     /// Maps a ring from a descriptor received from another process (or kept from an earlier run).
@@ -347,11 +355,27 @@ impl Ring {
 }
 
 fn process_exists(pid: u32) -> bool {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Foundation::{CloseHandle, ERROR_ACCESS_DENIED, STILL_ACTIVE};
+        use windows_sys::Win32::System::Threading::{GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+        // SAFETY: the handle is checked and closed here.
+        unsafe {
+            let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if h.is_null() {
+                return std::io::Error::last_os_error().raw_os_error() == Some(ERROR_ACCESS_DENIED as i32);
+            }
+            let mut code = 0u32;
+            let ok = GetExitCodeProcess(h, &mut code);
+            CloseHandle(h);
+            ok == 0 || code == STILL_ACTIVE as u32
+        }
+    }
     #[cfg(unix)]
     unsafe {
         libc::kill(pid as i32, 0) == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
     }
-    #[cfg(not(unix))]
+    #[cfg(not(any(unix, windows)))]
     { let _ = pid; true }
 }
 
@@ -545,5 +569,5 @@ impl Drop for Consumer {
     }
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests;

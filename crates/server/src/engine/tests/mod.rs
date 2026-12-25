@@ -1,9 +1,9 @@
 mod dark_tests;
 #[cfg(test)]
 mod stack_left_tests;
-#[cfg(all(test, unix))] // the stacker link is a Unix socket
+#[cfg(test)]
 mod stack_backlog_tests;
-#[cfg(all(test, unix))] // the stacker link is a Unix socket
+#[cfg(test)]
 mod lane_calibration_tests;
 #[cfg(test)]
 mod dark_series_tests;

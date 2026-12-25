@@ -305,8 +305,7 @@ fn local_aligner_measures_the_displacement_at_each_point() {
 
 fn as_u16(frames: &[Vec<f32>]) -> Vec<Vec<u16>> { frames.iter().map(|f| f.iter().map(|&v| v.clamp(0.0, 65535.0) as u16).collect()).collect() }
 
-#[cfg(unix)] // no ring on Windows yet
-fn to_ring(frames: &[Vec<u16>], slots: usize) -> (skyctl_ring::Ring, std::os::fd::OwnedFd) {
+fn to_ring(frames: &[Vec<u16>], slots: usize) -> (skyctl_ring::Ring, skyctl_ring::RingHandle) {
     let (ring, fd) = skyctl_ring::Ring::create(skyctl_ring::Geometry { width: W as u32, height: H as u32, bits: 16, format: 0 }, slots).unwrap();
     let mut p = ring.become_producer();
     for (i, f) in frames.iter().enumerate() {
@@ -316,7 +315,6 @@ fn to_ring(frames: &[Vec<u16>], slots: usize) -> (skyctl_ring::Ring, std::os::fd
     (ring, fd)
 }
 
-#[cfg(unix)] // no ring on Windows yet
 #[test]
 fn a_stack_from_memory_or_from_the_ring_is_the_same_computation_as_from_the_file() {
     use skyctl_stack::source::{MemFrames, RingFrames};
@@ -346,7 +344,6 @@ fn a_stack_from_memory_or_from_the_ring_is_the_same_computation_as_from_the_file
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-#[cfg(unix)] // no ring on Windows yet
 #[test]
 fn a_ring_frame_overwritten_before_or_during_the_stack_is_an_error_and_never_a_silent_gap() {
     use skyctl_stack::source::RingFrames;

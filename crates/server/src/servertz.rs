@@ -32,6 +32,10 @@ pub fn name_from_timezone_file(text: &str) -> Option<String> {
     (!l.is_empty() && !l.contains(' ')).then(|| l.to_string())
 }
 
+#[cfg(windows)]
+fn read_name() -> Option<String> { iana_time_zone::get_timezone().ok() }
+
+#[cfg(not(windows))]
 fn read_name() -> Option<String> {
     if let Ok(t) = std::fs::read_link("/etc/localtime") {
         if let Some(n) = name_from_link(&t.to_string_lossy()) {

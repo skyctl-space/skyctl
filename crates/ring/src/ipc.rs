@@ -1,9 +1,34 @@
 //! Sending a ring's file descriptor to another process over a unix socket (SCM_RIGHTS), and length-prefixed messages around it.
+//! Windows has the same calls over a named pipe (`ipc_windows.rs`).
 //! The recorder (which owns the ring) and the stacker (which reads bursts from it) use this; either can restart and reconnect.
 
 use std::io::{self, Read, Write};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
-use std::os::unix::net::UnixStream;
+use std::os::unix::net::{UnixListener, UnixStream};
+
+/// The connection between the two programs, and a descriptor as it is passed to `send`.
+pub type Stream = UnixStream;
+pub type RawRingHandle = RawFd;
+
+pub fn raw(handle: &crate::RingHandle) -> RawRingHandle { handle.as_raw_fd() }
+
+/// Connects to the recorder listening at `path`.
+pub fn connect(path: &std::path::Path) -> io::Result<Stream> { UnixStream::connect(path) }
+
+/// Ends the connection for every clone of the stream: a blocked `recv` returns.
+pub fn shutdown(sock: &Stream) { let _ = sock.shutdown(std::net::Shutdown::Both); }
+
+/// Where the stacker connects.
+pub struct Listener(UnixListener);
+
+impl Listener {
+    /// Listens at `path`, replacing what an earlier run left there.
+    pub fn bind(path: &std::path::Path) -> io::Result<Listener> {
+        let _ = std::fs::remove_file(path);
+        UnixListener::bind(path).map(Listener)
+    }
+    pub fn accept(&self) -> io::Result<Stream> { self.0.accept().map(|(s, _)| s) }
+}
 
 /// The largest message accepted (a guard against a corrupt stream).
 pub const MAX_MESSAGE: usize = 1 << 20;
@@ -114,31 +139,5 @@ pub fn send_text(sock: &UnixStream, text: &str, fd: Option<RawFd>) -> io::Result
 fn _assert_traits(_: &dyn Read, _: &dyn Write) {}
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::{Geometry, Ring};
-
-    #[test]
-    fn a_ring_travels_to_another_mapping_with_its_messages_in_order() {
-        let g = Geometry { width: 16, height: 8, bits: 16, format: 0 };
-        let (ring, fd) = Ring::create(g, 4).unwrap();
-        let (a, b) = UnixStream::pair().unwrap();
-        send(&a, b"hello", None).unwrap();
-        send(&a, b"ring", Some(std::os::fd::AsRawFd::as_raw_fd(&fd))).unwrap();
-        send(&a, &vec![7u8; 5_000], None).unwrap();
-        let mut rx = Receiver::new(b);
-        assert_eq!(rx.recv().unwrap().unwrap(), b"hello");
-        // (a descriptor may already have been received along with the bytes that follow: what matters is that it is there by the time
-        // its own message has been read)
-        assert_eq!(rx.recv().unwrap().unwrap(), b"ring");
-        let got = rx.take_fd().expect("the descriptor arrived with its message");
-        assert_eq!(rx.recv().unwrap().unwrap().len(), 5_000);
-        // the other side maps the same memory
-        let other = Ring::from_fd(std::os::fd::AsFd::as_fd(&got)).unwrap();
-        let mut p = ring.become_producer();
-        p.push(&vec![9u8; ring.frame_bytes()], Default::default()).unwrap();
-        assert_eq!(other.newest(), 1);
-        drop(a);
-        assert!(rx.recv().unwrap().is_none(), "a closed connection reads as the end");
-    }
-}
+#[path = "ipc_tests.rs"]
+mod tests;

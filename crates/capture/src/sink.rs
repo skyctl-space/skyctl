@@ -724,9 +724,18 @@ fn flush_filesystem(dir: &std::path::Path) {
     #[cfg(unix)]
     // SAFETY: sync(2) has no preconditions.
     unsafe { libc::sync() };
-    // Unreachable for now (there is no frame ring on Windows, so nothing records there); stage 1 flushes the burst's files.
-    #[cfg(windows)]
-    log::warn!("a burst was not flushed to the drive: not available on Windows yet");
+}
+
+/// Windows has no `syncfs`, and flushing a whole volume needs administrator rights, so the burst's own files are flushed to the drive: those
+/// in `dir` whose names start with `prefix` (all of them for a folder of frames). A flush there needs a handle opened for writing.
+#[cfg(windows)]
+fn flush_files(dir: &std::path::Path, prefix: &str) {
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    for e in rd.flatten().filter(|e| e.file_name().to_string_lossy().starts_with(prefix) && e.path().is_file()) {
+        if let Err(err) = std::fs::OpenOptions::new().write(true).open(e.path()).and_then(|f| f.sync_all()) {
+            log::warn!("could not write {} out to the drive: {err}", e.path().display());
+        }
+    }
 }
 
 /// A frame as the writer sees it: its bytes read in place from the ring (no copy) and what is needed to write it.
@@ -826,6 +835,8 @@ impl Active {
             Format::Ser => self.spec.stem.parent().map(|p| p.to_path_buf()).unwrap_or_default(),
         };
         flush_filesystem(&dir);
+        #[cfg(windows)]
+        flush_files(&dir, &if self.spec.format == Format::Ser { self.spec.stem.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default() } else { String::new() });
         if self.spec.format == Format::Fits {
             skyctl_core::durable::sync_dir(&dir); // the frames' renames, once for the burst (on a drive that cannot, logged once)
         }

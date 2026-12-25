@@ -63,9 +63,11 @@ fn with_nonces<R>(f: impl FnOnce(&mut Nonces) -> R) -> R {
 
 /// 128 random bits as 32 hexadecimal characters, from the system's random source.
 fn random_nonce() -> Option<String> {
-    use std::io::Read;
     let mut b = [0u8; 16];
-    std::fs::File::open("/dev/urandom").ok()?.read_exact(&mut b).ok()?;
+    #[cfg(not(windows))]
+    std::io::Read::read_exact(&mut std::fs::File::open("/dev/urandom").ok()?, &mut b).ok()?;
+    #[cfg(windows)]
+    ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), &mut b).ok()?;
     Some(b.iter().map(|x| format!("{x:02x}")).collect())
 }
 

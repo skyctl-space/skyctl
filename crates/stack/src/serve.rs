@@ -11,11 +11,10 @@ use crate::session;
 use crate::source::RingFrames;
 use crate::telemetry::{Counters, Log};
 use crate::watch::{read_recorder, Config};
-use skyctl_ring::ipc::{self, Receiver};
+use skyctl_ring::ipc::{self, Receiver, Stream};
 use skyctl_ring::Ring;
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -33,7 +32,7 @@ pub fn run(state_dir: &Path, log: &(dyn Fn(&str) + Sync)) {
     let tlog = Log::new(state_dir, true);
     let mut cals: Option<(String, CalSet)> = None;
     loop {
-        match UnixStream::connect(socket_path(state_dir)) {
+        match ipc::connect(&socket_path(state_dir)) {
             Ok(sock) => {
                 CONNECTED.store(true, Ordering::Relaxed);
                 log("connected to the recorder");
@@ -50,7 +49,7 @@ pub fn run(state_dir: &Path, log: &(dyn Fn(&str) + Sync)) {
     }
 }
 
-fn connection(state_dir: &Path, sock: UnixStream, tlog: &Log, cals: &mut Option<(String, CalSet)>, log: &(dyn Fn(&str) + Sync)) -> String {
+fn connection(state_dir: &Path, sock: Stream, tlog: &Log, cals: &mut Option<(String, CalSet)>, log: &(dyn Fn(&str) + Sync)) -> String {
     let Ok(tx) = sock.try_clone() else { return "cannot clone the socket".into() };
     let mut rx = Receiver::new(sock);
     let say = |v: Value| ipc::send_text(&tx, &v.to_string(), None);
@@ -69,7 +68,7 @@ fn connection(state_dir: &Path, sock: UnixStream, tlog: &Log, cals: &mut Option<
             "ring" => {
                 let no = v["ring"].as_u64().unwrap_or(0);
                 if let Some(fd) = rx.take_fd() {
-                    match Ring::from_fd(std::os::fd::AsFd::as_fd(&fd)) {
+                    match Ring::from_handle(&fd) {
                         Ok(r) => {
                             rings.insert(no, r);
                             // Only the newest ring is stacked from (the recorder hands over bursts of its current ring only, one at a time here).
@@ -191,8 +190,7 @@ fn resolve(root: &Path, p: &str) -> PathBuf {
 mod tests {
     use super::*;
     use skyctl_ring::{Geometry, Ring};
-    use std::os::fd::AsRawFd;
-    use std::os::unix::net::UnixListener;
+    use skyctl_ring::ipc::Listener;
 
     fn frame(w: usize, h: usize, k: usize) -> Vec<u8> {
         // a bright disc with texture and a little noise, shifted a pixel per frame
@@ -217,12 +215,12 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("data")).unwrap();
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
-        std::fs::write(dir.join("capture.state"), format!(r#"{{"state":"idle","busy":false,"next_in_s":null,"dir":"{}","updated":{now}}}"#, dir.join("data").display())).unwrap();
+        std::fs::write(dir.join("capture.state"), json!({ "state": "idle", "busy": false, "next_in_s": null, "dir": dir.join("data"), "updated": now }).to_string()).unwrap();
         std::fs::write(dir.join("stack.json"), r#"{"threads":1,"keep_percent":50}"#).unwrap();
-        let listener = UnixListener::bind(socket_path(&dir)).unwrap();
+        let listener = Listener::bind(&socket_path(&dir)).unwrap();
         let d2 = dir.clone();
         std::thread::spawn(move || run(&d2, &|_| {}));
-        let (conn, _) = listener.accept().unwrap();
+        let conn = listener.accept().unwrap();
         let mut rx = Receiver::new(conn.try_clone().unwrap());
         let hello: Value = serde_json::from_slice(&rx.recv().unwrap().unwrap()).unwrap();
         assert_eq!(hello["t"], "hello");
@@ -233,7 +231,7 @@ mod tests {
         for k in 0..12 {
             p.push(&frame(w, h, k), Default::default()).unwrap();
         }
-        ipc::send_text(&conn, r#"{"t":"ring","ring":1}"#, Some(fd.as_raw_fd())).unwrap();
+        ipc::send_text(&conn, r#"{"t":"ring","ring":1}"#, Some(ipc::raw(&fd))).unwrap();
         ipc::send_text(&conn, r#"{"t":"burst","ring":1,"id":7,"first":1,"count":12,"stem":"2026-01-01/b.ser","keep_percent":50,"exposure_us":1000,"gain":100}"#, None).unwrap();
         let done: Value = serde_json::from_slice(&rx.recv().unwrap().unwrap()).unwrap();
         assert_eq!(done["t"], "done");

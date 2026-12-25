@@ -142,8 +142,9 @@ mod stack_best;
 mod guidecadence;
 mod threadprio;
 mod thumbs;
-#[cfg_attr(windows, path = "stackbridge_windows.rs")]
 mod stackbridge;
+#[cfg(windows)]
+mod platform;
 mod status;
 mod storage;
 mod sunmodel;
@@ -162,13 +163,16 @@ struct Args {
     #[arg(long, env = "SKYCTL_BIND")]
     bind: Option<String>,
     /// Default capture directory. A location chosen in the web UI (saved in --config-file) takes precedence.
-    #[arg(long, default_value = "data", env = "SKYCTL_DATA_DIR")]
+    #[cfg_attr(not(windows), arg(long, default_value = "data", env = "SKYCTL_DATA_DIR"))]
+    #[cfg_attr(windows, arg(long, default_value_os_t = platform::default_data_dir(), env = "SKYCTL_DATA_DIR"))]
     data_dir: PathBuf,
     /// Where settings chosen in the web UI are saved.
-    #[arg(long, default_value = "skyctl.json", env = "SKYCTL_CONFIG")]
+    #[cfg_attr(not(windows), arg(long, default_value = "skyctl.json", env = "SKYCTL_CONFIG"))]
+    #[cfg_attr(windows, arg(long, default_value_os_t = platform::default_config_file(), env = "SKYCTL_CONFIG"))]
     config_file: PathBuf,
     /// Built web UI (web/dist).
-    #[arg(long, default_value = "web/dist", env = "SKYCTL_WEB_DIR")]
+    #[cfg_attr(not(windows), arg(long, default_value = "web/dist", env = "SKYCTL_WEB_DIR"))]
+    #[cfg_attr(windows, arg(long, default_value_os_t = platform::default_web_dir(), env = "SKYCTL_WEB_DIR"))]
     web_dir: PathBuf,
     /// Where the remote listener is: the loopback address that `tailscale serve` forwards to (ADR 0069). Only a loopback address is accepted; `off` turns it off.
     #[arg(long, env = "SKYCTL_REMOTE_BIND", default_value = remote::DEFAULT_BIND)]
@@ -200,6 +204,8 @@ async fn run() -> std::io::Result<()> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info,zbus=warn,tracing=warn")).init();
     #[cfg(windows)]
     log::warn!("Windows build (experimental, not tested on real devices). {}", skyctl_camera::PLAYERONE_UNAVAILABLE);
+    #[cfg(windows)]
+    platform::priority::raise_server_process();
     // Frames are several MB. With glibc's defaults each one is a fresh mmap that is page-faulted in and unmapped again
     // (hundreds of MB/s of kernel work). Keeping big blocks on the heap lets freed frame buffers be reused as they are.
     #[cfg(target_os = "linux")]
@@ -225,6 +231,11 @@ async fn run() -> std::io::Result<()> {
     }
 
     let config_file = args.config_file.clone();
+    // Windows: the settings are in the person's AppData, which nothing made yet (the package makes /var/lib/skyctl on Linux)
+    #[cfg(windows)]
+    if let Some(dir) = config_file.parent().filter(|d| !d.as_os_str().is_empty()) {
+        std::fs::create_dir_all(dir)?;
+    }
     let storage = std::sync::Arc::new(storage::Storage::load(args.config_file, args.data_dir));
     // an existing box never sees the first-run setup (ADR 0060): decided before the engine writes anything of its own
     boxinfo::migrate(storage.config_file());

@@ -3,11 +3,9 @@
 //! the burst jobs; back come the finished stacks. A broken link is reported as an event, never silently dropped: the engine falls back
 //! to writing the raw video of every burst that was waiting for a stack.
 
-use skyctl_ring::ipc::{self, Receiver};
+use skyctl_ring::ipc::{self, Listener, RawRingHandle, Receiver, Stream};
 use skyctl_ring::RingHandle;
 use serde_json::Value;
-use std::os::fd::{AsRawFd, RawFd};
-use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -20,7 +18,7 @@ pub enum Event {
 }
 
 struct Shared {
-    conn: Mutex<Option<(u64, UnixStream)>>,
+    conn: Mutex<Option<(u64, Stream)>>,
     events: Mutex<Vec<Event>>,
     generation: AtomicU64,
     /// The stacker's process id, from its `hello` (0 until it says), for reading its memory.
@@ -36,16 +34,19 @@ impl Bridge {
     /// Starts listening. If the socket cannot be made the bridge simply never connects (the recorder works without a stacker).
     pub fn start(path: &Path) -> Bridge {
         let shared = Arc::new(Shared { conn: Mutex::new(None), events: Mutex::new(Vec::new()), generation: AtomicU64::new(0), pid: AtomicU32::new(0) });
-        let _ = std::fs::remove_file(path);
-        match UnixListener::bind(path) {
+        match Listener::bind(path) {
             Ok(listener) => {
                 let sh = shared.clone();
                 let _ = std::thread::Builder::new().name("stack-bridge".into()).spawn(move || {
-                    for stream in listener.incoming().flatten() {
+                    loop {
+                        let Ok(stream) = listener.accept() else {
+                            std::thread::sleep(std::time::Duration::from_millis(100));
+                            continue;
+                        };
                         let gen = sh.generation.fetch_add(1, Ordering::Relaxed) + 1;
                         let Ok(reader) = stream.try_clone() else { continue };
                         if let Some((_, old)) = sh.conn.lock().unwrap().replace((gen, stream)) {
-                            let _ = old.shutdown(std::net::Shutdown::Both);
+                            ipc::shutdown(&old);
                         }
                         sh.events.lock().unwrap().push(Event::Connected);
                         let sh2 = sh.clone();
@@ -78,7 +79,7 @@ impl Bridge {
 
     pub fn connected(&self) -> bool { self.shared.conn.lock().unwrap().is_some() }
 
-    fn send(&self, body: &Value, fd: Option<RawFd>) -> bool {
+    fn send(&self, body: &Value, fd: Option<RawRingHandle>) -> bool {
         let c = self.shared.conn.lock().unwrap();
         match c.as_ref() {
             Some((_, s)) => ipc::send_text(s, &body.to_string(), fd).is_ok(),
@@ -86,7 +87,7 @@ impl Bridge {
         }
     }
 
-    pub fn send_ring(&self, ring_no: u64, fd: &RingHandle) -> bool { self.send(&serde_json::json!({ "t": "ring", "ring": ring_no }), Some(fd.as_raw_fd())) }
+    pub fn send_ring(&self, ring_no: u64, fd: &RingHandle) -> bool { self.send(&serde_json::json!({ "t": "ring", "ring": ring_no }), Some(ipc::raw(fd))) }
     /// Tells the stacker it may unmap a ring: its recording is over. A ring the stacker still maps keeps its shared memory resident (up to
     /// several GB) after the recorder has let go of it.
     pub fn release_ring(&self, ring_no: u64) -> bool { self.send(&serde_json::json!({ "t": "release", "ring": ring_no }), None) }

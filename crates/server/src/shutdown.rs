@@ -65,6 +65,22 @@ pub async fn signal() {
             (Err(e), _) | (_, Err(e)) => log::warn!("cannot listen for SIGTERM: {e}; Ctrl-C only"),
         }
     }
+    // Windows: Ctrl-C, Ctrl-Break (what a program that started the server can send), the console window closed, signing out and shutting
+    // down. After the last three Windows ends the process within a few seconds whatever it is still doing.
+    #[cfg(windows)]
+    {
+        use tokio::signal::windows;
+        if let (Ok(mut c), Ok(mut brk), Ok(mut close), Ok(mut off), Ok(mut down)) = (windows::ctrl_c(), windows::ctrl_break(), windows::ctrl_close(), windows::ctrl_logoff(), windows::ctrl_shutdown()) {
+            tokio::select! {
+                _ = c.recv() => log::info!("Ctrl-C received"),
+                _ = brk.recv() => log::info!("Ctrl-Break received"),
+                _ = close.recv() => log::info!("the console window is closing"),
+                _ = off.recv() => log::info!("signing out"),
+                _ = down.recv() => log::info!("Windows is shutting down"),
+            }
+            return;
+        }
+    }
     let _ = tokio::signal::ctrl_c().await;
 }
 
