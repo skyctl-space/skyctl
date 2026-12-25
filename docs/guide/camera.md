@@ -134,7 +134,7 @@ A QHY camera (USB vendor `1618`) is listed under its model name (`QHY5III585C`, 
 
 ## SVBONY cameras (supported, untested)
 
-An SVBONY camera (USB vendor `f266`; SV305 and later, not the SV105 or SV205 webcams) is listed under its model name (the Linux package ships SVBONY's library, [Hardware](../reference/hardware.md#svbony-cameras)). It opens with exposure, gain, offset, *Frame speed*, 8 or 16 bits and a region; a mono camera can bin; a cooled one has the Cooler section (switch, target, power; no fan switch). **This has never run on a real SVBONY camera**: if something does not work, open an issue and say which model it was.
+An SVBONY camera (USB vendor `f266`; SV305 and later, not the SV105 or SV205 webcams) is listed under its model name (the Linux package and the experimental [Windows installer](windows.md) ship SVBONY's library, [Hardware](../reference/hardware.md#svbony-cameras)). It opens with exposure, gain, offset, *Frame speed*, 8 or 16 bits and a region; a mono camera can bin; a cooled one has the Cooler section (switch, target, power; no fan switch). SVBONY support is experimental. **This has never run on a real SVBONY camera**: if something does not work, open an issue and say which model it was.
 
 ## Colour cameras
 

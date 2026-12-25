@@ -2,6 +2,10 @@
 
 What SkyCtl supports. Verification state is given per device; the open checks are in the [hardware checklist](../project/hardware-checklist.md).
 
+**Platforms.** This page describes Linux (a Raspberry Pi or an x86-64 computer), where every "verified" and "tried" below was done. The experimental Windows app builds in the same cameras and serial mounts, but **no device has been tried with it on Windows**, there is no Bluetooth, and there is no promise of parity or testing: device by device in [SkyCtl on Windows](../guide/windows.md).
+
+**Experimental** on every platform: [Celestron mounts](#celestron-mounts) (Go to and tracking, no guiding) and [SVBONY cameras](#svbony-cameras), neither ever run on real equipment in SkyCtl.
+
 ## Player One cameras
 
 Player One cameras are **not** V4L2/UVC devices. SkyCtl drives them through Player One's userspace library
@@ -72,7 +76,7 @@ The gain is libtoupcam's own unit, a percentage: 100 is ×1 and 5000 is ×50, un
 
 ## SVBONY cameras
 
-!!! warning "Supported, untested"
+!!! warning "Experimental, untested"
     Built from SVBONY's header (SDK 1.13.4) and from how INDI's driver behaves, and tested against a fake library. **Never run on a real SVBONY camera.** A report is welcome: the model and the output of `skyctl-server --diag-cameras` with the app stopped.
 
 Driver name `svbony` (build with `--features svbony`). The library `libSVBCameraSDK` is **loaded at run time**. **The Linux package ships it** (SDK 1.13.4, arm64 and amd64, the package `skyctl-driver-svbony`; SVBONY states no licence, [ADR 0043](../adr/0043-bundle-zwo-sdk-libraries.md), addendum for SVBONY). Search order: `SKYCTL_SVBONY_LIB` (a full path), the bundled folder (`lib/` beside the binary, then `/opt/skyctl/lib`), then the system's `libSVBCameraSDK.so` or `.so.1`. On Windows (experimental) the installer ships SVBONY's 64-bit `SVBCameraSDK.dll` in `lib\` (a third party's copy, [ADR 0043](../adr/0043-bundle-zwo-sdk-libraries.md), addendum), and it needs the Microsoft Visual C++ Redistributable and SVBONY's camera driver. A camera on the bus (USB vendor `f266`) without the library is said in the status bar (Linux). SkyCtl's udev rule covers the vendor id and raises `usbfs_memory_mb` to 200.
@@ -159,7 +163,7 @@ The mount can also be connected over **Bluetooth** (Aim tab: Connection > Blueto
 
 ## Celestron mounts
 
-Driver name `celestron` (Aim tab > Mount). **It has never moved a real Celestron mount**: written from Celestron's NexStar Communication Protocol and the NexStar AUX command set, tested against a fake hand control. One NexStar 6SE has been *read* with `tools/celestron-probe` (2026-12-24, nothing moved): the USB cable of the NexStar+ hand control (Prolific PL2303GL, `067B:23A3`) works on Windows; hand control 5.36, model code 11 (the protocol's "4/5 SE", so the code does not say the size), motor firmware 5.20; replies take about 5 to 75 ms, and about 285 ms through the pass-through to a motor. It talks to the mount **through the hand control**: a NexStar+ hand control has a mini-USB socket (a Prolific USB-serial chip inside); an older NexStar hand control needs Celestron's RS-232 cable and a USB-serial adapter. The mount's AUX port, WiFi and SkyPortal are not used. 9600 baud; hand control version 2.3 or newer (Sync needs 4.10).
+Driver name `celestron` (Aim tab > Mount). **Experimental: it has never moved a real Celestron mount**: written from Celestron's NexStar Communication Protocol and the NexStar AUX command set, tested against a fake hand control. One NexStar 6SE has been *read* with `tools/celestron-probe` (2026-12-24, nothing moved): the USB cable of the NexStar+ hand control (Prolific PL2303GL, `067B:23A3`) works on Windows; hand control 5.36, model code 11 (the protocol's "4/5 SE", so the code does not say the size), motor firmware 5.20; replies take about 5 to 75 ms, and about 285 ms through the pass-through to a motor. It talks to the mount **through the hand control**: a NexStar+ hand control has a mini-USB socket (a Prolific USB-serial chip inside); an older NexStar hand control needs Celestron's RS-232 cable and a USB-serial adapter. The mount's AUX port, WiFi and SkyPortal are not used. 9600 baud; hand control version 2.3 or newer (Sync needs 4.10).
 
 - **Models:** alt-az (NexStar 4, 5, 6 and 8 SE, SLT, CPC, Evolution) and, with the same commands and **even less certain**, the equatorial ones (AVX, CGEM, CGX, CGE Pro, Advanced GT). Which it is comes from the hand control's tracking mode.
 - **Align on the hand control first.** Until then SkyCtl connects and the pad works, but Go to and Sync are refused and no position is shown. An aligned mount keeps the time and place it was aligned with: SkyCtl does not overwrite them.

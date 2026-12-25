@@ -1,5 +1,7 @@
 # Field networking
 
+*Linux only: the experimental Windows app does not manage Wi-Fi or a hotspot ([what is supported](windows.md#features)).*
+
 ## In the app: Settings, Wi-Fi
 
 Open the gear in the header, then **Wi-Fi** (or **More**, the **Setup** group, **Wi-Fi**, then *Open the Wi-Fi settings*). It is for the Admin: with a password set, sign in first. It needs the Wi-Fi helper that the package installs; on a box without it the page says *Not available here* and changes nothing.

@@ -2,6 +2,8 @@
 
 An update restarts the service, so do not update in the middle of an observation. Your settings and captures are kept.
 
+This page is for Linux. The experimental Windows app updates [its own way](windows.md#updating).
+
 ## With a downloaded package
 
 Each release has a package for the Raspberry Pi (arm64) and one for an x86-64 Linux computer (amd64), and a checksum file, on the [releases page](https://github.com/skyctl-space/skyctl/releases). Download both, check, install:

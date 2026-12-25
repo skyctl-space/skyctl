@@ -50,6 +50,7 @@ Frames are captured at camera speed into a **RAM buffer** and written to disk by
 
 Choose where captures go in **Settings > Storage** (*Save to*): detected USB drives are listed with free space and the recording time left at the current frame rate. The choice is saved.
 
+- **On Windows (experimental)** recordings go to `Pictures\SkyCtl` unless you choose another folder, and ejecting is not supported: use *Safely Remove Hardware* ([Windows](../guide/windows.md)). The rest of this section describes Linux.
 - **The Pi's own SD card** is offered in the Storage panel as *Internal storage (SD card)* (*Keep this much free*). Use it for a short, fast event or for the stack-only and best-frames modes, not for long full-rate recordings: it writes at roughly 30 to 90 MB/s, so the RAM buffer fills in seconds. A **reserve** (8 GB by default, 2 to 100 GB, *Keep this much free* in the panel) is always kept free for the system, its logs and settings: a recording will not start without it and stops cleanly before it would use it, counting the frames still in memory that have yet to be written (`PUT /api/storage/reserve`).
 - A removed drive is **never silently replaced by the SD card**: captures refuse to start until it is back, and a running capture stops cleanly and keeps its frames.
 - Capturing stops (cleanly) when less than 50 MB is free; starting needs 200 MB.

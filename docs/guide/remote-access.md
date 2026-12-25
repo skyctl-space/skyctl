@@ -1,5 +1,7 @@
 # Remote access with Tailscale
 
+*Linux only: remote access is not in the experimental Windows app ([what is supported](windows.md#features)).*
+
 Away from home, the box is reached through **Tailscale**: a private network ("tailnet") of your own devices. The box is never opened to the internet: no port is forwarded on your router, and nothing is exposed through a third-party service. SkyCtl does not install, sign in or serve anything until you tap the button for it, and it never turns on Tailscale **Funnel** (the feature that makes a machine reachable by anyone on the internet).
 
 !!! note "Tested remotely on a real box"

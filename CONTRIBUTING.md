@@ -22,6 +22,8 @@ Patches are welcome, especially **support for more cameras and mounts**. This is
 
 Things that are built and tested on the simulators but not on a real device carry the `hardware-verification` label and a row in [docs/project/hardware-checklist.md](docs/project/hardware-checklist.md). A report of "I ran step N on this equipment and saw X" is a real contribution. Logs from `GET /api/debug/events` and `GET /api/debug/mount` make such reports far more useful.
 
+On Windows (experimental, no device tried): the [volunteer checklist](docs/project/windows-volunteer-checklist.md) says what to try and what to send back.
+
 ## Safety
 
 The software moves a real mount and points a camera at the Sun. It does not protect your eyes or your sensor: use a proper solar filter, stay at the scope with cables clear, and read the disclaimers in the README.

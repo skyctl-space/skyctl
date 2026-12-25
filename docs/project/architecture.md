@@ -17,12 +17,12 @@ Crates:
 | Crate | Role |
 |---|---|
 | `skyctl-core` | `Frame`, `Camera`/`CameraDriver`/`Mount` traits, `Vec2`/`Mat2`, `SimSky` |
-| `skyctl-camera` | `simulator` (mono, colour, cooled colour; scenes for the Sun, a flat, the Moon and a planet); `playerone` (feature); `asi` (feature, loads `libASICamera2` at run time) |
+| `skyctl-camera` | `simulator` (mono, colour, cooled colour; scenes for the Sun, a flat, the Moon and a planet); `playerone` (feature); `asi`, `toupcam`, `qhy` and `svbony` (features, each loads its maker's library at run time; SVBONY is experimental) |
 | `skyctl-focuser` | `eaf` (feature `eaf`: ZWO EAF, a HID device, loads `libEAFFocuser` at run time), `gemini` (serial, the Gemini Astro focuser: the MyFocuserPro2 protocol), `simulator` (blurs the simulated camera away from its best position, 4300 steps); see [ADR 0025](../adr/0025-focuser-and-the-focus-tab.md) |
 | `skyctl-filterwheel` | filter wheel drivers (ZWO EFW, Player One, QHY CFW3 over USB) behind `FilterWheelDriver` / `FilterWheel`; a simulator |
 | `skyctl-cover` | flat cover drivers (a motorised cap, with or without a flat light) behind `FlatCoverDriver` / `FlatCover`; a simulator |
 | `skyctl-rotator` | `caa` (feature `caa`: ZWO CAA camera rotator, a HID device, loads `libCAA` at run time), `simulator` (90 degrees a second; an unlisted second one and one that can be unplugged, for the tests) |
-| `skyctl-mount` | `zwo` (serial and Bluetooth, feature `ble`), `ioptron` (serial), `onstep` (serial; OnStep controllers such as the ML Astro SAL), `skywatcher` (serial: Sky-Watcher motor controllers), `simulator`; `detect` asks a serial port which of them answers |
+| `skyctl-mount` | `zwo` (serial and Bluetooth, feature `ble`), `ioptron` (serial), `onstep` (serial; OnStep controllers such as the ML Astro SAL), `skywatcher` (serial: Sky-Watcher motor controllers), `celestron` (serial, through the hand control; experimental, tracking only), `simulator`; `detect` asks a serial port which of them answers |
 | `skyctl-sky` | sky maths for the planetarium: apparent place, alt/az, rise, transit and set, twilight, the dark window, separation; pure, no I/O |
 | `skyctl-access` | who may use the box: the password, sessions, tokens, pairing, rate limits, reset and the audit log (ADRs 0064 to 0067); no HTTP, no engine |
 | `skyctl-wifi-helper` | the root helper that changes the box's Wi-Fi through NetworkManager, with confirm or revert (ADR 0081) |
@@ -35,6 +35,10 @@ Crates:
 The engine loop: *apply commands → take the newest frame from the camera thread → (at ~10 Hz) statistics, Sun location, tracker, guider/calibrator → preview (throttled) → capture job (the frame is moved into the RAM buffer) → throttled status publish*.
 Anything that needs the hardware goes through the engine, so there is exactly one place where camera, mount and jobs interact.
 Rationale and alternatives: [ADR 0004](../adr/0004-engine-actor-and-transport.md), [ADR 0005](../adr/0005-hardware-abstraction.md), [ADR 0012](../adr/0012-burst-capture-and-ram-buffer.md).
+
+## Platforms
+
+Linux (arm64 and amd64) is the platform SkyCtl is made and tested on. Windows is **experimental** and never costs Linux ([ADR 0094](../adr/0094-windows-is-experimental-and-never-costs-linux.md)); what works there is in [SkyCtl on Windows](../guide/windows.md). The same server and stacker are cross-built for `x86_64-pc-windows-gnu`; what differs lives in `crates/server/src/platform/` and in `*_windows.rs` files, and what Windows lacks is reported as not available. `windows/shell/`, a Tauri app with its own workspace, starts the server, shows its page in a window, lives in the tray and installs signed updates when the person says so ([The Windows app](windows-app.md)).
 
 ## Where the Sun is, and who may move the mount
 

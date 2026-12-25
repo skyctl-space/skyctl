@@ -1,5 +1,8 @@
 # Installation guide
 
+!!! note "Windows"
+    This page is for Linux, which is what SkyCtl is made and tested on. There is also an **experimental** Windows app, never tried with a device on Windows: [how to install it](windows.md#install-it).
+
 From a blank memory card to the SkyCtl screen on your phone, about twenty minutes. You do this once. Everything runs on a computer at the telescope, usually a **Raspberry Pi**; you control it from a phone, tablet or computer on the same network.
 
 ## Choose your path

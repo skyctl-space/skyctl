@@ -19,7 +19,7 @@
   <sub>One cycle of a prominence recording, straight from a SkyCtl session in H-alpha (colour added for display): the disc lane (left) and the long-exposure lane with the coronagraph mask (right).</sub>
 </p>
 
-**SkyCtl is a small observatory computer for the Sun, the Moon and the planets.** It lives next to the telescope, on a Raspberry Pi or an x86 mini PC or laptop, and you run it from the browser on your phone: find the target, centre it, hold it there, record, and look at the result, without a keyboard or a Windows PC at the scope. It began as a solar tool and the Sun is still the best-supported target.
+**SkyCtl is a small observatory computer for the Sun, the Moon and the planets.** It lives next to the telescope, on a Raspberry Pi or an x86 mini PC or laptop, and you run it from the browser on your phone: find the target, centre it, hold it there, record, and look at the result, without a keyboard or a laptop at the scope. It began as a solar tool and the Sun is still the best-supported target.
 
 > **SkyCtl was called RustFlare up to version 0.24.** It is the same program under a new name, and the new name is why the repository, the package and the commands changed (`skyctl`, `skyctl-diag`, ...). Settings, calibration and recordings are kept. Since 0.27 the old package name, commands and `RUSTFLARE_*` settings are no longer accepted: a box still on 0.24 or older installs SkyCtl 0.26 first, see [Moving from RustFlare](docs/guide/updating.md#coming-from-rustflare-024-or-older). It is not the earlier Tauri prototype of the same name that the `skyctl-space` organization once had (a different code base under another licence). <!-- rustflare-legacy -->
 
@@ -123,8 +123,9 @@ It is open source (MIT), written in Rust (server) and React (interface), has a d
 ## What you need
 
 - **A computer for the telescope:** a **Raspberry Pi 5** (a Pi 4 works; 8 GB is best if you stack) with the official power supply and cooling, **or** an **x86-64 Linux computer** (a mini PC, an old laptop, a virtual machine) with Debian 12 or Ubuntu 22.04 or newer.
-- **A camera:** Player One, ZWO ASI or ToupTek (USB 3 for full speed); SVBONY cameras are supported but **untested**; QHY cameras are supported but **untested** (not yet run on a real QHY camera: a tester is wanted, see [Hardware](docs/reference/hardware.md#qhy-cameras)). The built-in simulators let you try everything without one.
-- **A mount** (optional, for tracking): ZWO AM3 family (USB or Bluetooth), iOptron CEM70 and HAE69C, OnStep controllers, Sky-Watcher, or Celestron (through the hand control; not yet tried on a real mount).
+- **Or Windows 10 or 11 (64-bit), experimental:** no device has been tried with SkyCtl on Windows, and there is no promise of parity or testing ([SkyCtl on Windows](docs/guide/windows.md)).
+- **A camera:** Player One, ZWO ASI or ToupTek (USB 3 for full speed); SVBONY cameras are **experimental**, never run on a real one; QHY cameras are supported but **untested** (not yet run on a real QHY camera: a tester is wanted, see [Hardware](docs/reference/hardware.md#qhy-cameras)). The built-in simulators let you try everything without one.
+- **A mount** (optional, for tracking): ZWO AM3 family (USB or Bluetooth), iOptron CEM70 and HAE69C, OnStep controllers, Sky-Watcher, or Celestron (**experimental**, through the hand control: Go to and tracking, no guiding, not yet tried on a real mount).
 - **A focuser** (optional): ZWO EAF, or Gemini.
 - **A drive for the recordings:** a USB stick or SSD (not the Pi's SD card).
 - **A phone, tablet or computer** on the same network, or the Pi's own field hotspot.
@@ -137,6 +138,7 @@ A package for the **Raspberry Pi** (arm64) and for an **x86-64 Linux computer** 
 
 - **From a blank card to the screen on your phone:** the [Installation guide](docs/guide/install.md), with a path for a Raspberry Pi and one for a mini PC, laptop or virtual machine.
 - **Connect from a phone** (the Home Screen app, a password): [Phone setup](docs/guide/phone-setup.md).
+- **Windows (experimental):** an installer on the [releases page](https://github.com/skyctl-space/skyctl/releases), from 0.34.0. It is unsigned and untried with any device: read [how to install it and what is supported](docs/guide/windows.md) first.
 - **The user guide:** [docs/index.md](docs/index.md), published at <https://skyctl.app/skyctl/manual/>.
 
 ## Status
@@ -152,6 +154,8 @@ Developed against a Raspberry Pi 5, a Player One Apollo-M MINI, a ZWO ASI174MM M
 | iOptron HAE69C over USB: connect (model code `0066`), slews, home, search home, tracking, the mount's site and time | **Verified on a real mount**: slews, Send home, Search home, tracking, site and time (replies take 300 to 600 ms). Guiding and Go to Sun after a time sync are still to be checked |
 | ZWO ASI174MM Mini: open, controls, frames | **Verified on the Pi on a USB 2 port** (8.7 fps at 16-bit); the USB 3 frame rate is not measured |
 | x86-64 Linux package (mini PC, laptop, virtual machine) | Built, installed in clean Debian 12, Ubuntu 22.04 and 24.04 containers and smoke-tested there; **nothing with a camera or mount has run on an x86 computer yet** |
+| Windows app | **Experimental**: recording and stacking checked on a build machine with the simulated camera only; **no device tried** ([what is supported](docs/guide/windows.md)) |
+| Celestron mounts; SVBONY cameras | **Experimental**: tested against stand-ins only (one NexStar 6SE has been read, never moved) |
 | ZWO ASI533MC Pro cooler (run on 2026-12-17: cooling, changes, switch-off) | **Verified on a real camera**, simulators otherwise; the fan and anti-dew switches are not confirmed |
 | ZWO ASI fan and anti-dew; ASI colour cameras; the Moon and Planet profiles; optical setups on a real telescope | Built and tested on the simulators (and a fake SDK); **waiting for the real device** |
 
@@ -182,6 +186,6 @@ By default there is **no password** and the server can slew a mount: use a trust
 
 Based on ideas and code from [Vidoxide](https://github.com/GreatAttractor/vidoxide) (MIT), see [NOTICE.md](NOTICE.md).
 
-The package includes ToupTek's SDK (libtoupcam, version 60.33015.20261024, (c) ToupTek), used to drive ToupTek and compatible cameras. ZWO's and Player One's SDK libraries ship with it under their own licences ([NOTICE.md](NOTICE.md), [ADR 0043](docs/adr/0043-bundle-zwo-sdk-libraries.md)).
+The package includes SVBONY's camera SDK (no licence stated, see [NOTICE.md](NOTICE.md)). The package includes ToupTek's SDK (libtoupcam, version 60.33015.20261024, (c) ToupTek), used to drive ToupTek and compatible cameras. ZWO's and Player One's SDK libraries ship with it under their own licences ([NOTICE.md](NOTICE.md), [ADR 0043](docs/adr/0043-bundle-zwo-sdk-libraries.md)).
 
 The package includes QHY's SDK (libqhyccd, version 26.07.28, (c) QHYCCD) and QHY's camera firmware, used to drive QHY cameras. QHY's SDK has no licence text; see [NOTICE.md](NOTICE.md) and [ADR 0055](docs/adr/0055-qhy-cameras-filter-wheels-and-focuser.md). It also includes SVBONY's camera SDK (libSVBCameraSDK 1.13.4, (c) SVBONY), which has no licence text either ([ADR 0043](docs/adr/0043-bundle-zwo-sdk-libraries.md), addendum).

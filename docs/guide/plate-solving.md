@@ -1,5 +1,7 @@
 # Plate solving: where is the telescope really pointing?
 
+*Not in the experimental Windows app ([what is supported](windows.md#features)).*
+
 A Go to sends the mount to a position it computes from its own model, and the model is only as good as the polar alignment and the last sync. **Plate solving** checks the result against the sky itself: it takes the picture on the screen, recognises the stars in it, and works out exactly where the telescope points. SkyCtl then tells you how far the mount is from that, and you decide what to do: **Sync** the mount to the real position, or **Sync and go to** the Moon or a planet.
 
 Nothing moves by itself. The **Solve** icon in the rail is there for the Moon, Planet and Other profiles (the Sun has no stars to solve with, and it has its own sync).
