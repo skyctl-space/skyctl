@@ -19,7 +19,7 @@ The words used here:
 2. **Unknown publisher.** The installer is not code signed, so Windows warns you. The browser may ask you to *Keep* the file. SmartScreen shows *Windows protected your PC*: choose *More info*, then *Run anyway*. If Windows 11's *Smart App Control* blocks it there is no *Run anyway*: an unsigned program only runs with Smart App Control off, which is your decision, and Windows may not let you turn it on again without a reset.
 3. **Run it.** It installs for your user only, with no administrator password. If WebView2 is missing, the installer downloads it (needs internet).
 4. **Drivers and runtimes.** Install the maker's Windows camera driver before you plug the camera in ([below](#what-you-install-yourself)). The installer offers Microsoft's download if a [runtime](#the-microsoft-runtimes) is missing; only some devices need one.
-5. **Start SkyCtl.** Its window shows the same page as on Linux. When Windows Firewall asks about `skyctl-server`, allow it on **private** networks if a phone or tablet should reach it, at `http://<the computer's address>:8080`.
+5. **Start SkyCtl.** Its window shows the same page as on Linux. When Windows Firewall asks about `skyctl-server`, tick **Private networks** only and leave **Public networks** unticked (check both boxes before you allow: they may not be set that way when the question appears). The page is then open to phones and tablets on your own network or hotspot, at `http://<the computer's address>:8080`, and not to others on a café or hotel network. If a phone cannot connect, Windows may have your home Wi-Fi marked as *Public*: change that network to *Private* in Windows' network settings. On the computer itself SkyCtl works whatever you answer.
 
 Closing the window does not stop SkyCtl: it stays in the tray near the clock. *Quit SkyCtl* there stops it, and is refused while a recording, a run, a flip or a Go to is going on. *Start with Windows* is off unless you turn it on. Quit SkyCtl before you shut Windows down or restart it.
 
@@ -38,7 +38,7 @@ To remove it: quit SkyCtl, then *Windows Settings > Apps*. Settings and recordin
 | Any camera | The maker's Windows **camera driver**, from the maker's website, before you plug the camera in (ZWO, Player One, ToupTek with ToupSky, QHY's camera driver package, SVBONY) |
 | ZWO filter wheel or rotator, SVBONY cameras | A Microsoft runtime, [see below](#the-microsoft-runtimes) |
 | Mounts and accessories on a serial cable | The cable's driver (CH340, FTDI, Prolific ...) if Windows does not bring it |
-| A phone or tablet as the screen | Nothing; allow SkyCtl on private networks when Windows Firewall asks |
+| A phone or tablet as the screen | Nothing; when Windows Firewall asks, allow **private** networks only, not public |
 
 The makers' libraries themselves (the `.dll` files) come with the installer, in the `lib` folder.
 
