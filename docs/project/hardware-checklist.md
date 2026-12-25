@@ -2,9 +2,9 @@
 
 Everything below was built and tested on the simulators; each item needs the real device. The version on the Pi is shown at the right of the status bar (or `dpkg -s skyctl`); the software at the time of writing is `0.8.2`. Tick off an item, then close its GitHub issue.
 
-## Windows (experimental; one camera and one mount on one PC tried)
+## Windows (experimental; two cameras and one mount on one PC tried)
 
-Tried on 2026-12-25 on one Windows 10 PC with one Player One Apollo-M MINI and, separately, a ZWO AM3 over USB (slew pad, Go to Sun, Stop, Send home; no guiding, flip, park or sync) ([report](2026-12-25-windows-first-hardware-trial.md)).
+Tried on 2026-12-25 on one Windows 10 PC with a Player One Apollo-M MINI, a ZWO ASI462MM and, separately, a ZWO AM3 over USB (slew pad, Go to Sun, Stop, Send home; no guiding, flip, park or sync) ([report](2026-12-25-windows-first-hardware-trial.md)).
 
 For a volunteer without programming experience: [windows-volunteer-checklist.md](windows-volunteer-checklist.md). Further, for somebody who can measure:
 
@@ -13,7 +13,7 @@ For a volunteer without programming experience: [windows-volunteer-checklist.md]
 - [ ] A USB serial adapter pulled in the middle of a command: the engine heartbeat stays within its deadline ([ADR 0052](../adr/0052-no-device-call-may-block-the-engine-without-a-deadline.md)); plugged back into another socket, the mount is found under its new `COM` number
 - [ ] ZWO EFW, EAF and CAA with ZWO's Windows libraries (`EFW_filter.dll` and `CAA_SRC.dll` need the Visual C++ 2008 Redistributable); Gemini devices on their CH340 ports
 - [ ] The "Windows has no driver" message with a ZWO camera before its driver is installed
-- [ ] Player One on Windows: the one *timeout waiting for frame* about 4 minutes after opening the camera (2026-12-25, it reconnected by itself, cause unknown): does it come back over a longer session?
+- [ ] A camera on Windows before its maker's driver is installed (tried only with ZWO's and Player One's already there), and the ZWO ASI462MM's rate on a confirmed USB 3 port
 - [ ] A recording with the laptop left alone: it stays awake; an eject and a re-plug under another drive letter is followed
 
 ## Controls on the picture ([ADR 0028](../adr/0028-controls-on-the-picture.md))

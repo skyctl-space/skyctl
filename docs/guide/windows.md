@@ -1,11 +1,11 @@
 # SkyCtl on Windows (experimental)
 
-SkyCtl is made and tested on Linux (a Raspberry Pi and x86-64 computers). There is also an **experimental Windows app** for Windows 10 or 11, 64-bit. **Only one camera (a Player One Apollo-M MINI) and one mount (a ZWO AM3 over USB) on one PC have been tried with it** ([what happened](../project/2026-12-25-windows-first-hardware-trial.md), 2026-12-25). Do not rely on it for an event you cannot repeat. [How to install it](#install-it) is below.
+SkyCtl is made and tested on Linux (a Raspberry Pi and x86-64 computers). There is also an **experimental Windows app** for Windows 10 or 11, 64-bit. **Only two cameras (a Player One Apollo-M MINI and a ZWO ASI462MM) and one mount (a ZWO AM3 over USB) on one PC have been tried with it** ([what happened](../project/2026-12-25-windows-first-hardware-trial.md), 2026-12-25). Do not rely on it for an event you cannot repeat. [How to install it](#install-it) is below.
 
 ## What to expect
 
 - **No promise of parity or testing.** A feature of the Linux version may be missing, or present and broken, on Windows. Windows is only improved as far as somebody takes it on ([why](../adr/0094-windows-is-experimental-and-never-costs-linux.md)).
-- **What has been checked:** on an automatic Windows build machine, with no equipment, the installed app records and stacks on the simulated camera, stops cleanly, and loads the makers' libraries listed below. On one Windows 10 PC, installing, updating from 0.34.0 to 0.35.0, live view and recording with that one camera, stacking from disk, and moving that one mount (slew pad, Go to Sun, Stop, Send home) have worked.
+- **What has been checked:** on an automatic Windows build machine, with no equipment, the installed app records and stacks on the simulated camera, stops cleanly, and loads the makers' libraries listed below. On one Windows 10 PC, installing, updating from 0.34.0 to 0.35.0, live view and recording with those two cameras, stacking from disk, and moving that one mount (slew pad, Go to Sun, Stop, Send home) have worked.
 
 The words used here:
 
@@ -61,8 +61,8 @@ Two kinds of device need a Microsoft runtime that **SkyCtl does not include**. M
 | Maker | State | Note |
 |---|---|---|
 | Simulated camera | Works | |
-| ZWO ASI | Experimental | Library loads |
-| Player One | Tried with one camera, the Apollo-M MINI | Live view, binning, stills and SER recording. One unexplained frame timeout, after which it reconnected by itself. Other models: not tried |
+| ZWO ASI | Tried with one camera, the ASI462MM | Live view, binning, region, FITS still and SER recording, with ZWO's driver already installed. Apparently on a USB 2 link (about 10 fps full frame 16-bit). Other models: not tried |
+| Player One | Tried with one camera, the Apollo-M MINI | Live view, binning, stills and SER recording, with Player One's driver already installed. Other models: not tried |
 | ToupTek and compatible brands | Experimental | Library loads |
 | QHY | Experimental | Library loads. The camera firmware comes from QHY's driver package, not from SkyCtl |
 | SVBONY | Experimental | Library loads. The library is a copy published by a third party, not by SVBONY |
@@ -105,7 +105,7 @@ Gemini devices are offered on every CH340 port, because the adapter does not say
 
 | Feature | State | On Windows |
 |---|---|---|
-| Recording (SER, FITS) and stacking | Works | SER bursts, a FITS still and stacking from disk tried with one Apollo-M MINI on one PC |
+| Recording (SER, FITS) and stacking | Works | SER bursts, a FITS still and stacking from disk tried with an Apollo-M MINI and an ASI462MM on one PC |
 | Sun, Moon and planet tracking and guiding, meridian flip, focus, calibration frames, cooler | Experimental | The same code as on Linux; guiding, the meridian flip, tracking with a camera and a cooled camera have not been tried on Windows |
 | The web page, also from a phone or tablet on the same network | Tried | Windows must have the network marked *Private* ([Install it](#install-it), step 5) |
 | Password, pairing a phone | Experimental | |

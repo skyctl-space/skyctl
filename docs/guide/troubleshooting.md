@@ -176,7 +176,7 @@ Use **Eject drive** (Settings > Storage) to avoid all of this.
 
 ## On Windows
 
-The Windows app is experimental: only one camera and one mount on one PC have been tried with it ([what is supported](windows.md)).
+The Windows app is experimental: only two cameras and one mount on one PC have been tried with it ([what is supported](windows.md)).
 
 - **Windows warns about an unknown publisher:** the installer is not signed ([Install it](windows.md#install-it)).
 - **A camera is not listed:** install the maker's Windows camera driver from the maker's website, then plug the camera in again.

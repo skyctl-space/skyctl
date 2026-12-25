@@ -2,7 +2,7 @@
 
 What SkyCtl supports. Verification state is given per device; the open checks are in the [hardware checklist](../project/hardware-checklist.md).
 
-**Platforms.** This page describes Linux (a Raspberry Pi or an x86-64 computer), where every "verified" and "tried" below was done. The experimental Windows app builds in the same cameras and serial mounts, but **on Windows only one camera (a Player One Apollo-M MINI) and one mount (a ZWO AM3 over USB), on one PC, have been tried** ([trial](../project/2026-12-25-windows-first-hardware-trial.md)), there is no Bluetooth, and there is no promise of parity or testing: device by device in [SkyCtl on Windows](../guide/windows.md).
+**Platforms.** This page describes Linux (a Raspberry Pi or an x86-64 computer), where every "verified" and "tried" below was done. The experimental Windows app builds in the same cameras and serial mounts, but **on Windows only two cameras (a Player One Apollo-M MINI and a ZWO ASI462MM) and one mount (a ZWO AM3 over USB), on one PC, have been tried** ([trial](../project/2026-12-25-windows-first-hardware-trial.md)), there is no Bluetooth, and there is no promise of parity or testing: device by device in [SkyCtl on Windows](../guide/windows.md).
 
 **Experimental** on every platform: [Celestron mounts](#celestron-mounts) (Go to and tracking, no guiding) and [SVBONY cameras](#svbony-cameras), neither ever run on real equipment in SkyCtl.
 

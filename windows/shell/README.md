@@ -3,7 +3,7 @@ SkyCtl for Windows (experimental)
 
 This is EXPERIMENTAL and HARDLY TESTED ON REAL HARDWARE. SkyCtl is developed and tested on Linux (a Raspberry Pi and x86-64 Linux
 computers). The Windows app is checked automatically on a build machine, with the simulated camera and mount. On real hardware
-only one PC with one camera (a Player One Apollo-M MINI) and one mount (a ZWO AM3 over USB: no guiding or flip) has been tried: no
+only one PC with two cameras (a Player One Apollo-M MINI and a ZWO ASI462MM) and one mount (a ZWO AM3 over USB: no guiding or flip) has been tried: no
 filter wheel, focuser, rotator or flat panel, no drive eject, no other camera or mount. Do not rely on it for an event you cannot repeat.
 
 Needs: Windows 10 or 11, 64 bit (x64).
@@ -41,7 +41,7 @@ download the new installer and run it after quitting SkyCtl.
 Cameras, mounts and drivers
 ---------------------------
 - The makers' camera, filter wheel, focuser and rotator libraries are included (ZWO, Player One, ToupTek, QHY, SVBONY), in the
-  lib folder where SkyCtl is installed; licences and notices are in the notices folder. Only Player One's camera library has been used with a device.
+  lib folder where SkyCtl is installed; licences and notices are in the notices folder. Only Player One's and ZWO's camera libraries have been used with a device.
 - You install the maker's Windows DRIVER yourself, from the maker's website, before plugging the device in:
     ZWO         ZWO camera driver
     Player One  Player One camera driver
@@ -63,7 +63,7 @@ Cameras, mounts and drivers
 
 Limits
 ------
-- On real hardware, recording and stacking have only been run with one Player One camera on one PC.
+- On real hardware, recording and stacking have only been run with one Player One and one ZWO camera on one PC.
 - Wi-Fi and hotspot, the computer's name and clock, powering off, remote access and the plate solver are not
   in the Windows version: use Windows' own settings.
 
