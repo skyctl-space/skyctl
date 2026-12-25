@@ -1,0 +1,9 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/sky/colour/cancel with a body of keys []",
+  "route": "POST /api/sky/colour/cancel",
+  "shape": {
+    "available": "bool"
+  },
+  "status": 200
+}

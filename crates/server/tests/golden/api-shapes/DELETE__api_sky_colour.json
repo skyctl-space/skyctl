@@ -1,0 +1,11 @@
+{
+  "content_type": "application/json",
+  "request": "DELETE /api/sky/colour",
+  "route": "DELETE /api/sky/colour",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "params": {}
+  },
+  "status": 501
+}
