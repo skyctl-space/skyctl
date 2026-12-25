@@ -6,6 +6,7 @@ pub mod boot;
 pub mod devices;
 pub mod diag;
 pub mod memory;
+pub mod network;
 pub mod power;
 pub mod priority;
 pub mod stacker;
@@ -65,6 +66,13 @@ mod tests {
         assert!(id.len() == 32 && boot::boot_id() == id, "{id:?}");
 
         power::keep_awake("a test").unwrap();
+
+        let adapters = network::adapters();
+        assert!(adapters.iter().any(|a| a.if_type == 24 && a.addresses.iter().any(|(ip, p)| ip.is_loopback() && *p == 8)), "the loopback adapter: {}", adapters.len());
+        // a runner has a network and a firewall with Windows' own rules; both are read as any person could
+        assert!(!network::profiles().is_empty(), "the network list");
+        let firewall = network::firewall().expect("the firewall's rules");
+        assert!(firewall.rules.iter().any(|r| r.allow), "{}", firewall.rules.len());
 
         let (size, free) = storage::space(&std::env::temp_dir()).unwrap();
         assert!(free > 0 && free <= size);

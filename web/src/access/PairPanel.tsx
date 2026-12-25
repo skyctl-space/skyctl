@@ -24,7 +24,7 @@ const grouped = (code: string): string => code.replace(/^(\d{3})(\d{3})$/, '$1 $
  * another box's page, and then what that page may do here: watch, or watch and run this box's nights. The code is never put in the page's address or in a log.
  */
 export function PairPanel({ status, onSetPassword, large }: { status?: Status | null; /** no password yet: the way to set one (a code has nothing to pair with) */ onSetPassword?: () => void; /** the wizard on a computer: the QR code is shown at once and bigger */ large?: boolean }) {
-  const { open, hasPassword } = useAuth()
+  const { open, hasPassword, hello } = useAuth()
   const [pairing, setPairing] = useState<Pairing | null>(null)
   const [state, setState] = useState<PairState>('waiting')
   const [device, setDevice] = useState<string | null>(null)
@@ -95,7 +95,8 @@ export function PairPanel({ status, onSetPassword, large }: { status?: Status | 
     )
   }
   const dead = shown !== 'waiting'
-  const host = window.location.host
+  // the Windows app's window is `localhost`: the box puts its number in the code, and the words below say the same
+  const host = hello?.platform === 'windows' && pairing ? new URL(pairing.qr_url).host : window.location.host
   return (
     <div className="pair-panel" data-testid="pair-panel" data-state={shown}>
       <ErrorLine error={err} />

@@ -172,12 +172,13 @@ export function StorageSettings({ status, deepSky }: { status: Status | null; /*
           </div>
         </>
       )}
-      <Field label={tx('storage.or_a_folder_on_this')} hint={tx('storage.folder_the_service_may_write')}>
+      <Field label={tx('storage.or_a_folder_on_this')} hint={tx(onWindows(status) ? 'windows.storage_folder' : 'storage.folder_the_service_may_write')}>
         {(id) => <input id={id} type="text" inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder={own?.path ?? ''} value={folder} onChange={(e) => setFolder(e.target.value)} />}
       </Field>
-      <button type="button" className="wide" disabled={!folder.trim().startsWith('/') || busy} onClick={() => run(async () => { await api('PUT', '/storage', { path: folder.trim() }); setFolder(''); await load() })}>{tx('storage.use_this_folder')}</button>
-      <Switch label={tx('storage.write_recordings_directly_to_the')} checked={!!status?.capture.direct_io?.wanted} disabled={busy} onChange={(v) => run(async () => { await api('PUT', '/capture/direct-io', { enabled: v }) })}
+      <button type="button" className="wide" disabled={!(onWindows(status) ? /^([a-z]:[\\/]|\\\\)/i : /^\//).test(folder.trim()) || busy} onClick={() => run(async () => { await api('PUT', '/storage', { path: folder.trim() }); setFolder(''); await load() })}>{tx('storage.use_this_folder')}</button>
+      <Switch label={tx('storage.write_recordings_directly_to_the')} checked={!!status?.capture.direct_io?.wanted} disabled={busy || onWindows(status)} describedBy={onWindows(status) ? 'why-direct-io' : undefined} onChange={(v) => run(async () => { await api('PUT', '/capture/direct-io', { enabled: v }) })}
         hint={tx('storage.try_it_if_recordings_drop')} />
+      {onWindows(status) && <div className="hint-text gate-why" id="why-direct-io" role="note">{tx('windows.direct_io')}</div>}
       {status?.capture.direct_io?.problem && <div className="warn-text" role="status">{tx('storage.not_used_for_the_last', { problem: status.capture.direct_io.problem })}</div>}
       <div className="hint-text">{rich('storage.captures_go_in_a_skyctl')}</div>
       <ErrorLine error={err} />

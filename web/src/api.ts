@@ -1,3 +1,4 @@
+import type { PhoneBlockedInfo } from './platform'
 import { useEffect, useState } from 'react'
 import { Params, t, tr } from './i18n'
 import { journalClosed, journalMessage, journalOpened } from './journal'
@@ -297,6 +298,8 @@ export interface Status {
   server_tz?: { name: string; utc_offset_s: number } | null
   /** The system the server runs on (`linux`, `windows`, `macos`). */
   platform?: string
+  /** Windows only: a phone or tablet cannot reach the box as things are */
+  phone_blocked?: PhoneBlockedInfo | null
   /** The box's id, name and mode (ADR 0060, 0061); set from the settings by the HTTP side. */
   box?: { id: string; name: string; mode: string; unavailable_mode?: string } | null
   /** The optical setup in use, the camera and the mount, for the deep-sky top bar. */

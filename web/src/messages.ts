@@ -191,6 +191,9 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
     out.push({ id: 'network.wifi_waiting', sig: `${hw.reason}|${channel}`, severity: 'warn', text, detail: hw.reason === 'restore' ? tx('messages.wifi_waiting_restore_detail') : tx('messages.wifi_waiting_detail'), action: { label: tx('messages.wifi_open'), go: 'wifi' } })
   }
   if (status.wifi?.hotspot?.rescue) out.push({ id: 'network.wifi_rescue', sig: 'rescue', severity: 'info', text: tx('messages.wifi_rescue'), detail: tx('messages.wifi_rescue_detail'), action: { label: tx('messages.wifi_open'), go: 'wifi' } })
+  // Windows keeps phones and tablets out: calm, because the computer itself works, and gone by itself once Windows is set right
+  const pb = status.phone_blocked
+  if (pb) out.push({ id: 'network.phone_blocked', sig: `${pb.reason}|${pb.network}`, severity: 'warn', text: tx('windows.blocked_short'), detail: tx(pb.reason === 'public' ? 'windows.blocked_public' : 'windows.blocked_firewall'), action: { label: tx('messages.wifi_open'), go: 'wifi' } })
   const ut = status.usb_trouble
   if (ut && Date.now() / 1000 - ut.last_at < 3600 && (ut.camera_drops_hour > 0 || ut.drive_losses_hour > 0)) {
     const parts = [

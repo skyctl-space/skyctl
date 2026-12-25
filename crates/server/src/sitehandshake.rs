@@ -128,7 +128,7 @@ fn hostname() -> Option<String> {
 }
 
 /// The address this box uses to reach the local network (nothing is sent: a UDP socket is only connected to learn the route).
-fn local_ip() -> Option<Ipv4Addr> {
+pub(crate) fn local_ip() -> Option<Ipv4Addr> {
     let s = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
     s.connect("192.0.2.1:9").ok()?;
     match s.local_addr().ok()?.ip() {
@@ -182,7 +182,13 @@ pub async fn handshake(headers: HeaderMap) -> Response {
     let Some(nonce) = random_nonce() else { return refusal(StatusCode::INTERNAL_SERVER_ERROR, "error.site.handshake_unavailable") };
     with_nonces(|n| n.issue(Instant::now(), nonce.clone()));
     let host = headers.get(header::HOST).and_then(|v| v.to_str().ok());
-    let urls = return_urls(host, hostname().as_deref(), local_ip(), port_of(host, 8080));
+    let port = port_of(host, 8080);
+    // Windows: a phone is sent back to the computer's number, never to a `.local` name or to the app window's own `localhost`
+    let urls = if cfg!(windows) {
+        return_urls(host.filter(|h| !crate::boxinfo::is_loopback_host(h)), None, local_ip(), port)
+    } else {
+        return_urls(host, hostname().as_deref(), local_ip(), port)
+    };
     ([(header::CACHE_CONTROL, "no-store")], Json(json!({ "nonce": nonce, "expires_in": TTL.as_secs(), "return_urls": urls }))).into_response()
 }
 

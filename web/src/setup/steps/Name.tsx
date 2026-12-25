@@ -2,13 +2,27 @@ import { useEffect, useId, useState } from 'react'
 import { api } from '../../api'
 import { ErrorLine, Field, Switch, useAction } from '../../components/ui'
 import { t } from '../../i18n'
+import { onWindows, type PhoneBlockedInfo } from '../../platform'
+import { PhoneBlocked } from '../../components/PhoneBlocked'
 import { addressAfterRename, hostFromName, isDefaultHost } from '../host'
 import type { StepProps } from '../types'
 
 export const NAME_MAX = 40
 
 /** How the box can be reached, for this step and for the Box page: by name, by address, by number. */
-export function Reach({ addresses, boxId }: { addresses: string[]; boxId: string | undefined }) {
+export function Reach({ addresses, boxId, windows, blocked }: { addresses: string[]; boxId: string | undefined; blocked?: PhoneBlockedInfo | null; /** the box runs on Windows: no `.local` name, and the box's numbers instead of the window's own `localhost` */ windows?: boolean }) {
+  if (windows) {
+    return (
+      <>
+        <PhoneBlocked blocked={blocked} />
+        <dl className="settings-facts" data-testid="reach-list">
+          {addresses.map((a) => <div key={a}><dt>{t('setup.by_address')}</dt><dd><a href={a}>{a}</a></dd></div>)}
+          {boxId && <div><dt>{t('setup.box_number')}</dt><dd>{boxId}</dd></div>}
+        </dl>
+        <p className="hint-text">{t(addresses.length ? 'windows.reach' : 'windows.no_address')}</p>
+      </>
+    )
+  }
   const here = `${window.location.protocol}//${window.location.host}/`
   const byName = addresses.find((a) => a.includes('.local'))
   const byAddress = here.includes('.local') ? null : here
@@ -31,6 +45,9 @@ export function Name({ status, box, save, go, progress, rerun }: StepProps) {
   const host = box?.hostname ?? null
   // on by default only where the host name is the factory one; otherwise the person opts in
   const [useHost, setUseHost] = useState(isDefaultHost(host))
+  // Windows names the computer itself: offered greyed, with the reason, and never asked of the box
+  const windows = onWindows(status)
+  const whyHost = useId()
   const { err, busy, run } = useAction()
   const [moving, setMoving] = useState<string | null>(null)
   const nameId = useId()
@@ -41,7 +58,7 @@ export function Name({ status, box, save, go, progress, rerun }: StepProps) {
   useEffect(() => { if (!touched && status.box?.name) setName(status.box.name) }, [status.box?.name, touched])
   const next = () => run(async () => {
     await save({ name: name.trim() }, 'mode')
-    if (useHost && hostOk) {
+    if (useHost && hostOk && !windows) {
       try {
         const r = await api<{ hostname: string; mdns_name: string }>('PUT', '/box/hostname', { hostname: newHost })
         const to = addressAfterRename(new URL(window.location.href), r.mdns_name)
@@ -64,11 +81,12 @@ export function Name({ status, box, save, go, progress, rerun }: StepProps) {
         </Field>
         {empty && <p className="hint-text gate-why" id={`${nameId}-why`} role="note">{t('setup.name_empty')}</p>}
         {host && (
-          <Switch checked={useHost && hostOk} disabled={!hostOk} onChange={setUseHost} label={t('setup.use_as_host')}
-            hint={hostOk ? t('setup.host_hint', { host: `${newHost}.local`, old_host: `${host}.local` }) : t('setup.host_same', { host: `${host}.local` })} />
+          <Switch checked={useHost && hostOk && !windows} disabled={!hostOk || windows} describedBy={windows ? whyHost : undefined} onChange={setUseHost} label={t('setup.use_as_host')}
+            hint={windows ? undefined : hostOk ? t('setup.host_hint', { host: `${newHost}.local`, old_host: `${host}.local` }) : t('setup.host_same', { host: `${host}.local` })} />
         )}
+        {host && windows && <p className="hint-text gate-why" id={whyHost} role="note">{t('windows.hostname')}</p>}
         <h4 className="wiz-sub">{t('setup.other_ways')}</h4>
-        <Reach addresses={box?.addresses ?? []} boxId={box?.box_id ?? status.box?.id} />
+        <Reach addresses={box?.addresses ?? []} boxId={box?.box_id ?? status.box?.id} windows={windows} blocked={status.phone_blocked} />
         {moving && <p className="hint-text" role="status">{t('setup.changing_host', { host: moving })}</p>}
         <ErrorLine error={err} />
       </div>

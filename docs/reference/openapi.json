@@ -4378,6 +4378,24 @@
         ],
         "type": "object"
       },
+      "PhoneBlocked": {
+        "description": "Why a phone or tablet cannot reach the box.",
+        "properties": {
+          "network": {
+            "description": "The network's name, as Windows has it.",
+            "type": "string"
+          },
+          "reason": {
+            "description": "`public`: Windows marks the network Public and SkyCtl is not let in there. `firewall`: the firewall does not let it in on this network.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "network",
+          "reason"
+        ],
+        "type": "object"
+      },
       "PiPower": {
         "description": "A Raspberry Pi's own account of its supply.",
         "properties": {
@@ -7138,6 +7156,17 @@
           },
           "perf": {
             "$ref": "#/components/schemas/PerfStatus"
+          },
+          "phone_blocked": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PhoneBlocked"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Windows only: a phone or tablet cannot reach the box as things are (the network is Public, or the firewall keeps them out). Set by the HTTP side."
           },
           "plan_run": {
             "anyOf": [

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { copyText } from '../../clipboard'
 import { Disclosure } from '../../components/ui'
 import { t, tr } from '../../i18n'
+import { PhoneBlocked } from '../../components/PhoneBlocked'
 import { getNetwork, type NetInterface, type NetRoute, type NetWifi, type NetworkInfo } from './api'
 
 const REFRESH_MS = 10_000
@@ -70,6 +71,7 @@ function InterfaceRow({ n, say }: { n: NetInterface; say: (m: string) => void })
       <p className="net-head"><b>{n.name}</b> <span>{kindWord(n.kind)}</span> <span className="net-state" data-up={n.up ? 'up' : 'down'}>{n.up ? t('wifi.net_up') : t('wifi.net_down')}</span></p>
       {n.wifi && <p className="hint-text" data-testid={`net-wifi-${n.name}`}>{wifiWords(n.wifi).join(' · ')}</p>}
       {facts.length > 0 && <p className="hint-text">{facts.join(' · ')}</p>}
+      {n.category && <p className="hint-text" data-testid={`net-category-${n.category}`}>{n.category === 'public' ? t('windows.net_public') : n.category === 'private' ? t('windows.net_private') : t('windows.net_domain')}</p>}
       {n.addresses.map((a) => (
         <p key={`${a.address}/${a.prefix}`} className="net-addr"><Copyable text={a.address} shown={`${a.address}/${a.prefix}`} say={say} /></p>
       ))}
@@ -118,6 +120,14 @@ export function NetworkStatus() {
         {info && !info.available && <p className="hint-text gate-why" role="note" data-testid="net-unavailable">{tr(info.reason?.key, null, info.reason?.text ?? t('wifi.net_error'))}</p>}
         {info?.available && (
           <>
+            <PhoneBlocked blocked={info.phone_blocked} />
+            {info.phone_urls && (
+              <div data-testid="net-phone">
+                <h3 className="subhead">{t('windows.net_phone')}</h3>
+                {info.phone_urls.map((u) => <p key={u} className="net-addr"><Copyable text={u} shown={u} say={setSaid} /></p>)}
+                {info.phone_urls.length === 0 && <p className="hint-text">{t('windows.no_address')}</p>}
+              </div>
+            )}
             <p className="hint-text">{t('wifi.net_hint')}</p>
             <ul className="net-list" aria-label={t('wifi.net_title')}>
               {up.map((n) => <InterfaceRow key={n.name} n={n} say={setSaid} />)}

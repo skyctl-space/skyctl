@@ -968,7 +968,7 @@ fn other_disk_candidate(m: &Mount, mounts: &[Mount]) -> Info {
     let mut i = describe(if dir.is_dir() { &dir } else { &parent }, Some(&m.point), mounts);
     i.path = dir.display().to_string();
     i.label = format!("Internal disk {}", m.point.display());
-    if !dir.is_dir() && i.problem.as_deref().is_some_and(|p| p.starts_with("not writable")) {
+    if !cfg!(windows) && !dir.is_dir() && i.problem.as_deref().is_some_and(|p| p.starts_with("not writable")) {
         let user = service_user();
         i.problem = Some(format!("make the folder first: sudo install -d -o {user} -g {user} {}", dir.display()));
     }

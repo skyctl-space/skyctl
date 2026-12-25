@@ -30,7 +30,7 @@ export function probeRemote(): void {
 }
 
 function summary(c: Ctx): Summary {
-  void c
+  if (onWindows(c.status)) return { text: t('windows.remote') }
   if (!last) return { text: t('remote.summary_unknown') }
   if (!last.password_set) return { text: t('remote.summary_needs_password') }
   const ts = last.tailscale

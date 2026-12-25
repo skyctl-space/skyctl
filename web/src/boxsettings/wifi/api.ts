@@ -1,3 +1,4 @@
+import type { PhoneBlockedInfo } from '../../platform'
 import { tr } from '../../i18n'
 
 /** `GET /api/wifi` and `POST /api/wifi/<what>` (ADR 0081): the box's Wi-Fi, asked of the root helper. Admin only; no answer ever carries a network's password. */
@@ -99,7 +100,7 @@ export async function wifiPost(what: string, body?: unknown): Promise<WifiResult
 export type NetKind = 'ethernet' | 'wifi' | 'hotspot' | 'usb_gadget' | 'bridge' | 'virtual' | 'other'
 export interface NetAddress { family: string; address: string; prefix: number; scope?: string }
 export interface NetWifi { phy?: string; mode?: string; role?: string; connected?: boolean; ssid?: string | null; frequency_mhz?: number | null; channel?: number | null; band?: string | null; signal_dbm?: number | null; rx_mbps?: number | null; tx_mbps?: number | null }
-export interface NetInterface { name: string; kind: NetKind; up: boolean; state?: string; carrier?: boolean | null; speed_mbps?: number | null; mtu?: number | null; addressing?: string | null; addresses: NetAddress[]; wifi?: NetWifi }
+export interface NetInterface { name: string; kind: NetKind; up: boolean; state?: string; carrier?: boolean | null; speed_mbps?: number | null; mtu?: number | null; addressing?: string | null; addresses: NetAddress[]; wifi?: NetWifi; /** Windows only: how Windows marks this network */ category?: 'public' | 'private' | 'domain' | null }
 export interface NetRoute { family: string; destination: string; gateway: string | null; interface: string; metric?: number | null; source?: string | null }
 export interface NetworkInfo {
   available: boolean
@@ -110,6 +111,9 @@ export interface NetworkInfo {
   default_route_v6?: NetRoute | null
   routes?: NetRoute[]
   dns?: string[]
+  /** Windows only: what to type on a phone or tablet, and why it would not get in */
+  phone_urls?: string[]
+  phone_blocked?: PhoneBlockedInfo | null
 }
 
 /** `null` when the box did not answer or is not an Admin's to read (the page keeps what it showed). */

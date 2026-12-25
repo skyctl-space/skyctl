@@ -141,6 +141,7 @@ mod stack_api;
 mod stack_best;
 mod guidecadence;
 mod threadprio;
+mod unsupported;
 mod thumbs;
 mod stackbridge;
 #[cfg(windows)]
@@ -292,7 +293,7 @@ async fn run() -> std::io::Result<()> {
     // a password to import ONCE (the variable only: a flag would show in `ps`): hashed into the password file, ignored from then on
     access.import_env_password(&std::env::var("SKYCTL_PASSWORD").unwrap_or_default());
     match access.state() {
-        skyctl_access::store::State::Open => log::warn!("the box has no password: everyone on the network may use it (set one in Settings, Security)"),
+        skyctl_access::store::State::Open => log::warn!("the box has no password, so everyone on the network may use it (set one in Settings, Security)"),
         skyctl_access::store::State::Password => log::info!("password protection is on"),
         skyctl_access::store::State::Locked(why) => log::error!("{why}: nobody can sign in until the password is reset at the box (sudo skyctl-server --reset-password)"),
     }
@@ -339,6 +340,8 @@ async fn run() -> std::io::Result<()> {
         prologue_task = Some(tokio::spawn(async move { runcheck::prologue(&rig, &store, &p, &runcheck::Config::default()).await; }));
     }
     let (tls_secure, tls_access) = (state.opts.secure.clone(), state.access.clone());
+    #[cfg(windows)]
+    let reach = state.opts.reach.clone();
     let app = api::router(state, args.web_dir);
     // SIGTERM (systemctl stop and restart, apt) and Ctrl-C end the same way: the engine's shutdown() runs once the servers are down
     let shutdown = async move {
@@ -358,9 +361,13 @@ async fn run() -> std::io::Result<()> {
     boxinfo::set_ports(bound.ports());
     #[cfg(windows)]
     platform::diag::set_port(bound.ports().into_iter().find(|p| *p == listen::PORT_LEGACY).unwrap_or_else(|| bound.visible_port()));
+    #[cfg(windows)]
+    platform::network::watch(reach, bound.ports().into_iter().find(|p| *p == listen::PORT_LEGACY).unwrap_or_else(|| bound.visible_port()));
     announce::start(std::sync::Arc::new(announce::Avahi::default()), announce_info(&config_file, bound.visible_port(), journal.box_id(), auth_word));
     // the remote listener (ADR 0069): loopback only, for `tailscale serve`; it never takes the box down (a taken port is a log line)
-    let remote_listener = match remote::parse_bind(&args.remote_bind) {
+    // none on Windows (ADR 0094): remote access is not available there, so nothing listens for it
+    let remote_bind = if cfg!(windows) { "off" } else { args.remote_bind.as_str() };
+    let remote_listener = match remote::parse_bind(remote_bind) {
         Ok(Some(a)) => match tokio::net::TcpListener::bind(a).await {
             Ok(l) => {
                 log::info!("remote listener on http://{} (for tailscale serve; every request needs a session, a token or a mapped tailnet login)", l.local_addr()?);

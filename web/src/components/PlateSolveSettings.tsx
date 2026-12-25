@@ -41,7 +41,7 @@ export function PlateSolveSettings({ status }: { status: Status | null }) {
         <label><span>{t('platesolvesettings.longest_focal_length_mm')}</span><input type="number" inputMode="decimal" min={100} max={20000} step={100} value={fl} onChange={(e) => setFl(e.target.value)} aria-label={t('platesolvesettings.longest_focal_length_for_plate')} /></label>
         <label><span>{t('platesolvesettings.storage_for_index_files_gb')}</span><input type="number" inputMode="decimal" min={0.1} max={200} step={1} value={st} onChange={(e) => setSt(e.target.value)} aria-label={t('platesolvesettings.storage_for_plate_solving_index')} /></label>
       </div>
-      <div className="btnrow"><button type="button" disabled={!dirty || !valid || busy} onClick={() => void save()}>{t('platesolvesettings.save')}</button></div>
+      <div className="btnrow"><button type="button" disabled={!dirty || !valid || busy || onWindows(status)} onClick={() => void save()}>{t('platesolvesettings.save')}</button></div>
       <p className="hint-text" role="status">
         {rich('platesolvesettings.at_max_focal_length_mm', { max_focal_length_mm: sv.settings.max_focal_length_mm, field_arcmin: sv.plan.field_arcmin.toFixed(1), bytes: gb(sv.plan.bytes) })}{sv.plan.series.length ? t('platesolvesettings.index_series', { series: sv.plan.series.map(band).join(', ') }) : t('platesolvesettings.nothing_fits')}).
         {sv.plan.limited && <>{' '}{rich('platesolvesettings.the_storage_limit_leaves_out', { recommended_bytes: gb(sv.plan.recommended_bytes) })}</>}

@@ -17,6 +17,7 @@ export function rememberSecure(info: SecureInfo): void {
 
 function summary(c: Ctx): Summary {
   void last
+  if (onWindows(c.status)) return { text: t('windows.secure') }
   const s = c.status?.secure_address
   if (!s || !s.enabled) return { text: t('secure.summary_off') }
   if (s.state === 'rate_limited') return { text: t('secure.summary_limited'), tone: 'warn' }

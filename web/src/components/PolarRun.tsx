@@ -1,3 +1,4 @@
+import { onWindows } from '../platform'
 import { useEffect, useRef, useState } from 'react'
 import { api, KeyedNote, PolarErr, PolarRunStatus, PolarSaved, PolarSavedResult, PolarState, Status } from '../api'
 import { ErrorLine, useAction } from './ui'
@@ -268,7 +269,7 @@ function Start({ status }: { status: Status }) {
     mode === 'hand' ? { id: 'mount', ok: true, text: t('polarrun.chk_mount_hand') } : { id: 'mount', ok: mountOk, text: t(!m ? 'polarrun.chk_mount_no' : m.alt_az ? 'polarrun.chk_mount_altaz' : 'polarrun.chk_mount_ok') },
     { id: 'camera', ok: !!cam, text: t(cam ? 'polarrun.chk_camera_ok' : 'polarrun.chk_camera_no') },
     { id: 'still', ok: stillOk || !cam, text: t(stillOk ? 'polarrun.chk_frames_ok' : 'polarrun.chk_frames_no') },
-    { id: 'solver', ok: solverOk, text: solverOk ? t('polarrun.chk_solver_ok') : status.solver?.reason ?? t('polarrun.chk_solver_no') },
+    { id: 'solver', ok: solverOk, text: solverOk ? t('polarrun.chk_solver_ok') : (onWindows(status) ? t('windows.solver') : status.solver?.reason ?? t('polarrun.chk_solver_no')) },
   ]
   if (mode === 'box' && m && siteOk) items.push({ id: 'arc', ok: !refusal, text: refusal ? tr(refusal.key, refusal.params, refusal.text) : t('polarrun.chk_arc_ok') })
   const firstWhy = items.find((i) => !i.ok)?.text ?? null

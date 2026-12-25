@@ -16,6 +16,7 @@ pub mod helper;
 pub mod netinfo;
 pub mod read;
 pub mod routes;
+pub mod winnet;
 pub mod sim;
 #[cfg(all(test, unix))] // the fake `systemctl` is a shell script
 mod tests;

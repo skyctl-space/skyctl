@@ -111,10 +111,10 @@ export function BoxPage({ c }: { c: Ctx }) {
       <p className="hint-text">{t(offered ? 'settings.box_mode_hint_offered' : 'settings.box_mode_hint')}</p>
 
       <h2 className="subhead">{t('settings.box_reach')}</h2>
-      <Reach addresses={box?.addresses ?? []} boxId={undefined} />
+      <Reach addresses={box?.addresses ?? []} boxId={undefined} windows={windows} blocked={status?.phone_blocked} />
       {box?.hostname !== undefined && box?.hostname !== null && (
         <>
-          <Field label={t('settings.box_host')} hint={t('settings.box_host_hint', { host: `${hostName || box.hostname}.local` })}>
+          <Field label={t('settings.box_host')} hint={windows ? undefined : t('settings.box_host_hint', { host: `${hostName || box.hostname}.local` })}>
             {(id) => <input id={id} value={host} autoComplete="off" autoCapitalize="none" spellCheck={false} data-testid="box-host" disabled={recording || windows} aria-describedby={recording ? whyRec : undefined} onChange={(e) => { setHost(e.target.value); setHostDirty(true) }} />}
           </Field>
           <button type="button" data-testid="box-host-save" disabled={hostAct.busy || recording || windows || !hostDirty || hostName === '' || hostName === box.hostname} aria-describedby={recording ? whyRec : undefined} onClick={saveHost}>{t('settings.box_host_save')}</button>

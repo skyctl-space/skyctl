@@ -18,7 +18,7 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-const SSID: TextLimit = TextLimit { chars: 32, bytes: 128 };
+pub(super) const SSID: TextLimit = TextLimit { chars: 32, bytes: 128 };
 
 /// One address as `getifaddrs` gives it.
 #[derive(Clone, Debug, PartialEq)]
@@ -288,7 +288,7 @@ fn band_of(mhz: u32) -> Option<&'static str> {
 
 // ---- the answer ----------------------------------------------------------------------------------------------------------------------
 
-fn v4_scope(a: &Ipv4Addr) -> &'static str {
+pub(super) fn v4_scope(a: &Ipv4Addr) -> &'static str {
     if a.is_loopback() {
         "host"
     } else if a.is_link_local() {
@@ -298,7 +298,7 @@ fn v4_scope(a: &Ipv4Addr) -> &'static str {
     }
 }
 
-fn v6_is_link_local(a: &Ipv6Addr) -> bool {
+pub(super) fn v6_is_link_local(a: &Ipv6Addr) -> bool {
     (a.segments()[0] & 0xffc0) == 0xfe80
 }
 
