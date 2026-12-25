@@ -123,7 +123,7 @@ It is open source (MIT), written in Rust (server) and React (interface), has a d
 ## What you need
 
 - **A computer for the telescope:** a **Raspberry Pi 5** (a Pi 4 works; 8 GB is best if you stack) with the official power supply and cooling, **or** an **x86-64 Linux computer** (a mini PC, an old laptop, a virtual machine) with Debian 12 or Ubuntu 22.04 or newer.
-- **Or Windows 10 or 11 (64-bit), experimental:** on real hardware only one camera on one PC has been tried, no mount, and there is no promise of parity or testing ([SkyCtl on Windows](docs/guide/windows.md)).
+- **Or Windows 10 or 11 (64-bit), experimental:** on real hardware only one camera and one mount on one PC have been tried, and there is no promise of parity or testing ([SkyCtl on Windows](docs/guide/windows.md)).
 - **A camera:** Player One, ZWO ASI or ToupTek (USB 3 for full speed); SVBONY cameras are **experimental**, never run on a real one; QHY cameras are supported but **untested** (not yet run on a real QHY camera: a tester is wanted, see [Hardware](docs/reference/hardware.md#qhy-cameras)). The built-in simulators let you try everything without one.
 - **A mount** (optional, for tracking): ZWO AM3 family (USB or Bluetooth), iOptron CEM70 and HAE69C, OnStep controllers, Sky-Watcher, or Celestron (**experimental**, through the hand control: Go to and tracking, no guiding, not yet tried on a real mount).
 - **A focuser** (optional): ZWO EAF, or Gemini.
@@ -138,7 +138,7 @@ A package for the **Raspberry Pi** (arm64) and for an **x86-64 Linux computer** 
 
 - **From a blank card to the screen on your phone:** the [Installation guide](docs/guide/install.md), with a path for a Raspberry Pi and one for a mini PC, laptop or virtual machine.
 - **Connect from a phone** (the Home Screen app, a password): [Phone setup](docs/guide/phone-setup.md).
-- **Windows (experimental):** an installer on the [releases page](https://github.com/skyctl-space/skyctl/releases), from 0.34.0. It is unsigned and has been tried with only one camera on one PC: read [how to install it and what is supported](docs/guide/windows.md) first.
+- **Windows (experimental):** an installer on the [releases page](https://github.com/skyctl-space/skyctl/releases), from 0.34.0. It is unsigned and has been tried with only one camera and one mount on one PC: read [how to install it and what is supported](docs/guide/windows.md) first.
 - **The user guide:** [docs/index.md](docs/index.md), published at <https://skyctl.app/skyctl/manual/>.
 
 ## Status
@@ -154,7 +154,7 @@ Developed against a Raspberry Pi 5, a Player One Apollo-M MINI, a ZWO ASI174MM M
 | iOptron HAE69C over USB: connect (model code `0066`), slews, home, search home, tracking, the mount's site and time | **Verified on a real mount**: slews, Send home, Search home, tracking, site and time (replies take 300 to 600 ms). Guiding and Go to Sun after a time sync are still to be checked |
 | ZWO ASI174MM Mini: open, controls, frames | **Verified on the Pi on a USB 2 port** (8.7 fps at 16-bit); the USB 3 frame rate is not measured |
 | x86-64 Linux package (mini PC, laptop, virtual machine) | Built, installed in clean Debian 12, Ubuntu 22.04 and 24.04 containers and smoke-tested there; **nothing with a camera or mount has run on an x86 computer yet** |
-| Windows app | **Experimental**: tried on one Windows 10 PC with one camera (Player One Apollo-M MINI): install, update, live view, recording, stacking from disk. **No mount or other device tried** ([what is supported](docs/guide/windows.md), [trial](docs/project/2026-12-25-windows-first-hardware-trial.md)) |
+| Windows app | **Experimental**: tried on one Windows 10 PC with one camera (Player One Apollo-M MINI) and one mount (ZWO AM3 over USB): install, update, live view, recording, stacking from disk, slew pad, Go to Sun, Stop, Send home. **No guiding, flip or other device tried** ([what is supported](docs/guide/windows.md), [trial](docs/project/2026-12-25-windows-first-hardware-trial.md)) |
 | Celestron mounts; SVBONY cameras | **Experimental**: tested against stand-ins only (one NexStar 6SE has been read, never moved) |
 | ZWO ASI533MC Pro cooler (run on 2026-12-17: cooling, changes, switch-off) | **Verified on a real camera**, simulators otherwise; the fan and anti-dew switches are not confirmed |
 | ZWO ASI fan and anti-dew; ASI colour cameras; the Moon and Planet profiles; optical setups on a real telescope | Built and tested on the simulators (and a fake SDK); **waiting for the real device** |

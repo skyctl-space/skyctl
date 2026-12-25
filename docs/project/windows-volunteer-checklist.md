@@ -1,6 +1,6 @@
 # Trying SkyCtl on Windows with an EQ6 and a NexStar 6SE
 
-Thank you for trying this. **The Windows version is experimental** ([ADR 0094](../adr/0094-windows-is-experimental-and-never-costs-linux.md)). On real hardware only one PC with one camera (a Player One Apollo-M MINI) has been tried, and **no mount** ([first trial](2026-12-25-windows-first-hardware-trial.md)). Something will probably not work. That is what we want to learn. No programming is needed.
+Thank you for trying this. **The Windows version is experimental** ([ADR 0094](../adr/0094-windows-is-experimental-and-never-costs-linux.md)). On real hardware only one PC with one camera (a Player One Apollo-M MINI) and one mount (a ZWO AM3 over USB) has been tried, **never an EQ6 or a 6SE** ([first trial](2026-12-25-windows-first-hardware-trial.md)). Something will probably not work. That is what we want to learn. No programming is needed.
 
 ## Safety first
 

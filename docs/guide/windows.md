@@ -1,11 +1,11 @@
 # SkyCtl on Windows (experimental)
 
-SkyCtl is made and tested on Linux (a Raspberry Pi and x86-64 computers). There is also an **experimental Windows app** for Windows 10 or 11, 64-bit. **Only one camera (a Player One Apollo-M MINI) on one PC has been tried with it, and no mount** ([what happened](../project/2026-12-25-windows-first-hardware-trial.md), 2026-12-25). Do not rely on it for an event you cannot repeat. [How to install it](#install-it) is below.
+SkyCtl is made and tested on Linux (a Raspberry Pi and x86-64 computers). There is also an **experimental Windows app** for Windows 10 or 11, 64-bit. **Only one camera (a Player One Apollo-M MINI) and one mount (a ZWO AM3 over USB) on one PC have been tried with it** ([what happened](../project/2026-12-25-windows-first-hardware-trial.md), 2026-12-25). Do not rely on it for an event you cannot repeat. [How to install it](#install-it) is below.
 
 ## What to expect
 
 - **No promise of parity or testing.** A feature of the Linux version may be missing, or present and broken, on Windows. Windows is only improved as far as somebody takes it on ([why](../adr/0094-windows-is-experimental-and-never-costs-linux.md)).
-- **What has been checked:** on an automatic Windows build machine, with no equipment, the installed app records and stacks on the simulated camera, stops cleanly, and loads the makers' libraries listed below. On one Windows 10 PC, installing, updating from 0.34.0 to 0.35.0, live view and recording with that one camera, and stacking from disk have worked.
+- **What has been checked:** on an automatic Windows build machine, with no equipment, the installed app records and stacks on the simulated camera, stops cleanly, and loads the makers' libraries listed below. On one Windows 10 PC, installing, updating from 0.34.0 to 0.35.0, live view and recording with that one camera, stacking from disk, and moving that one mount (slew pad, Go to Sun, Stop, Send home) have worked.
 
 The words used here:
 
@@ -75,7 +75,7 @@ A mount connects over a serial (`COM`) port: its USB socket or a serial cable.
 | Mount | State |
 |---|---|
 | Simulated mount | Works |
-| ZWO AM3 / AM5 over USB | Experimental |
+| ZWO AM3 / AM5 over USB | AM3 tried once: connect, slew pad, Go to Sun, Stop, Send home. No guiding, flip, park or sync, and pointing not checked with a camera. AM5: not tried |
 | iOptron (CEM70 series, HAE69C) | Experimental |
 | OnStep and OnStepX controllers | Experimental |
 | Sky-Watcher (EQ6 and others) | Experimental |
@@ -106,7 +106,7 @@ Gemini devices are offered on every CH340 port, because the adapter does not say
 | Feature | State | On Windows |
 |---|---|---|
 | Recording (SER, FITS) and stacking | Works | SER bursts, a FITS still and stacking from disk tried with one Apollo-M MINI on one PC |
-| Sun, Moon and planet tracking and guiding, meridian flip, focus, calibration frames, cooler | Experimental | The same code as on Linux; no mount or cooled camera has been tried on Windows |
+| Sun, Moon and planet tracking and guiding, meridian flip, focus, calibration frames, cooler | Experimental | The same code as on Linux; guiding, the meridian flip, tracking with a camera and a cooled camera have not been tried on Windows |
 | The web page, also from a phone or tablet on the same network | Tried | Windows must have the network marked *Private* ([Install it](#install-it), step 5) |
 | Password, pairing a phone | Experimental | |
 | Choosing the recording folder or drive | Experimental | Recordings go to `Pictures\SkyCtl` unless you choose another |

@@ -2,9 +2,9 @@
 
 Everything below was built and tested on the simulators; each item needs the real device. The version on the Pi is shown at the right of the status bar (or `dpkg -s skyctl`); the software at the time of writing is `0.8.2`. Tick off an item, then close its GitHub issue.
 
-## Windows (experimental; one camera on one PC tried)
+## Windows (experimental; one camera and one mount on one PC tried)
 
-Tried on 2026-12-25 on one Windows 10 PC with one Player One Apollo-M MINI, no mount ([report](2026-12-25-windows-first-hardware-trial.md)).
+Tried on 2026-12-25 on one Windows 10 PC with one Player One Apollo-M MINI and, separately, a ZWO AM3 over USB (slew pad, Go to Sun, Stop, Send home; no guiding, flip, park or sync) ([report](2026-12-25-windows-first-hardware-trial.md)).
 
 For a volunteer without programming experience: [windows-volunteer-checklist.md](windows-volunteer-checklist.md). Further, for somebody who can measure:
 

@@ -3,8 +3,8 @@ SkyCtl for Windows (experimental)
 
 This is EXPERIMENTAL and HARDLY TESTED ON REAL HARDWARE. SkyCtl is developed and tested on Linux (a Raspberry Pi and x86-64 Linux
 computers). The Windows app is checked automatically on a build machine, with the simulated camera and mount. On real hardware
-only one PC with one camera (a Player One Apollo-M MINI) has been tried: no mount, filter wheel, focuser, rotator or flat panel,
-no drive eject and no other maker's camera. Do not rely on it for an event you cannot repeat.
+only one PC with one camera (a Player One Apollo-M MINI) and one mount (a ZWO AM3 over USB: no guiding or flip) has been tried: no
+filter wheel, focuser, rotator or flat panel, no drive eject, no other camera or mount. Do not rely on it for an event you cannot repeat.
 
 Needs: Windows 10 or 11, 64 bit (x64).
 
