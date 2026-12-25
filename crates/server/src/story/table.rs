@@ -190,7 +190,7 @@ pub(super) const QUIET: &[&str] = &[
     "guide_assistant_backlash", "guide_assistant_measured", "guide_backlash_adjusted", "guide_centring", "guide_correction", "guide_frames_late_during_stack", "guide_mass_changed", "guide_params_set", "guide_response", "guide_settings",
     "guide_star_replaced", "guide_stars_reselected", "guiding_backoff", "guiding_held_wrong_radius", "guiding_pulse_forced_during_capture", "job",
     "lane", "memory", "motion_intent_bounded_found", "motion_intent_other_mount", "motion_intent_recovered", "motion_intent_write_failed",
-    "mount_goto_speed", "mount_goto_speed_loaded", "mount_home_changed", "mount_position_untrusted", "mount_rate_at_connect", "mount_rate_from_record",
+    "mount_goto_speed", "mount_goto_speed_loaded", "mount_home_changed", "mount_position_untrusted", "mount_rate_at_connect", "mount_rate_from_record", "mount_reconnect_discarded", "mount_reconnect_failed",
     "mount_stop_confirmed", "mount_stop_retry", "mount_tracking_changed", "pointing_offset_cleared", "polar_point", "polar_run",
     "polar_saved_failed", "polar_turn_done", "polar_turn_refused", "polar_turn_start_failed", "polar_turn_started", "polar_turn_stop_error",
     "polar_turn_stopped", "polar_turn_tracking_not_restored", "port_fallback", "position_trusted_after_sync", "rehearsal_end", "rehearsal_start",

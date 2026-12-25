@@ -421,6 +421,7 @@ impl Engine {
             self.notice_key("warning", "notice.the_mount_came_back_but_it_may", &[]);
         }
         self.mnt.mount.attach(m);
+        self.mnt.reconnect_log = Default::default(); // connected: what the automatic attempts counted starts over
         self.mnt.intent.mount_info = self.mnt.mount.info();
         self.load_park_record();
         self.load_goto_speed();

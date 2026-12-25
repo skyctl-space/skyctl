@@ -212,6 +212,7 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
             poll_failures: 0,
             pending: None,
             connecting: None,
+            reconnect_log: Default::default(),
             link_was_lost: false,
             sync_ha_ref: None,
             position_synced_at: None,

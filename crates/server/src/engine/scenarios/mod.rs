@@ -19,6 +19,7 @@ mod mount_stop;
 mod pointing_reset;
 mod polar_run;
 mod polar_turn;
+mod reconnect_visible;
 mod refusals;
 
 pub(super) use harness::{camera_hook, wrap_camera};
