@@ -150,6 +150,12 @@ next start of the hotspot (off and on, or a reboot). Every 10 s it reads its sta
 - A hotspot that waits is kept in `state.json` (`suspended`), with its end time and its rescue mark. *Turn off now*, a new *Apply* or
   *Go back* end the waiting. A boot with the network on a radar channel now waits too, instead of failing.
 - While a change waits for Keep the follower does nothing. It takes the helper's lock only around a change, and reads the state again under it.
+- **A way back, or a boot, whose hotspot does not start** (amended 2026-12-25) leaves it waiting with the reason `restore`, and the follower tries
+  it until it starts, the person turns it off or its time is up: on `ap0` as above, or on the radio itself about once a minute. Seen on the
+  owner's Pi 5 (CYW43455): after a change went back, NetworkManager joined another saved network on the idle `ap0` while the helper brought the
+  client up on `wlan0`, the radio's firmware trapped, and the hotspot was lost. So the helper removes `ap0` before the profiles are put back,
+  sets `autoconnect no` on every `ap0` it makes, and reconnects only what was on the Wi-Fi radio, more than once if NetworkManager says it
+  failed. The cause is read from that journal; the fix has run against the fake radio only, not on a real one.
 - The status (`status.wifi.hotspot_waiting`) puts a line in the status bar and on the Wi-Fi page. The server writes the three events into the
   app's event journal; systemd's journal has them from the helper.
 

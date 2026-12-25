@@ -1337,3 +1337,143 @@ mod follow {
         assert_eq!(looks(&x, &mut memo, 30), vec![Tick::Back(11)]);
     }
 }
+
+// ---- a way back brings the hotspot back (the owner's Pi, 2026-12-25) ------------------------------------------------------------
+
+mod a_way_back {
+    use super::*;
+    use skyctl_wifi_helper::ops::{tick, Memo, Tick};
+    use skyctl_wifi_helper::state::{Suspended, Waiting};
+
+    /// Dual mode, kept: the box on its network locked to 2.4 GHz, the hotspot on `ap0`; then the lock is taken off and applied, not kept.
+    fn unlock_not_kept(tag: &str) -> T {
+        let x = t(tag);
+        x.run("apply", json!({"id": "r1", "plan": both_plan(true)})).unwrap();
+        x.run("confirm", json!({"force": true})).unwrap();
+        x.fake.w.borrow_mut().spare_network = true;
+        x.run("apply", json!({"id": "r2", "plan": both_plan(false)})).unwrap();
+        assert!(x.trial_pending());
+        x
+    }
+
+    fn hotspot_is_on(x: &T) -> bool {
+        let st = load_state(&x.paths());
+        let w = x.fake.w.borrow();
+        st.hotspot.is_some() && st.suspended.is_none() && w.ap0 && w.active.iter().any(|(_, d)| d == "ap0") && w.services.iter().any(|s| s == "skyctl-wifi-dhcp.service")
+    }
+
+    fn waiting(x: &T) -> Option<Waiting> {
+        load_state(&x.paths()).suspended.map(|s: Suspended| s.reason)
+    }
+
+    #[test]
+    fn nothing_else_uses_the_radio_while_the_network_is_put_back() {
+        let x = unlock_not_kept("back-clean");
+        let before = x.fake.calls().len();
+        x.fire_revert_timer().unwrap();
+        assert_eq!(x.fake.w.borrow().crashes, 0, "a second client beside the network crashes the radio");
+        assert!(hotspot_is_on(&x));
+        assert!(x.fake.w.borrow().active.iter().any(|(n, d)| n == &net_name() && d == "wlan0"));
+        let calls = x.fake.calls().split_off(before);
+        let gone = calls.iter().position(|c| c == "iw dev ap0 del").expect("ap0 is removed");
+        let reload = calls.iter().position(|c| c == "nmcli connection reload").unwrap();
+        assert!(gone < reload, "before NetworkManager reads the profiles again");
+    }
+
+    #[test]
+    fn a_firmware_crash_during_the_way_back_still_ends_with_the_network_and_the_hotspot() {
+        let x = unlock_not_kept("back-crash");
+        x.fake.w.borrow_mut().crash_next_client_up = Some(8_000);
+        x.fire_revert_timer().unwrap();
+        assert_eq!(x.fake.w.borrow().crashes, 1);
+        assert!(x.fake.w.borrow().active.iter().any(|(n, _)| n == &net_name()), "the client's exit 4 is tried again");
+        assert!(hotspot_is_on(&x));
+    }
+
+    #[test]
+    fn a_radio_that_stays_away_is_said_and_the_hotspot_comes_back_with_it() {
+        let x = unlock_not_kept("back-late");
+        x.fake.w.borrow_mut().crash_next_client_up = Some(600_000);
+        x.fire_revert_timer().unwrap();
+        assert!(!x.trial_pending());
+        assert_eq!(waiting(&x), Some(Waiting::Restore));
+        assert!(x.fake.w.borrow().services.iter().any(|s| s == "skyctl-wifi-follow.service"));
+        let mut memo = Memo::default();
+        let ctx = x.ctx();
+        for _ in 0..100 {
+            tick(&ctx, &mut memo).unwrap();
+            x.fake.mono.set(x.fake.mono.get() + 10_000);
+        }
+        assert!(hotspot_is_on(&x), "{:?}", load_state(&x.paths()).suspended);
+    }
+
+    #[test]
+    fn a_hotspot_that_keeps_failing_is_tried_until_it_starts() {
+        let x = unlock_not_kept("back-fails");
+        x.fake.fail("nmcli connection up id skyctl-hotspot-ap", None);
+        x.fire_revert_timer().unwrap();
+        assert_eq!(waiting(&x), Some(Waiting::Restore));
+        let mut memo = Memo::default();
+        let ctx = x.ctx();
+        for _ in 0..60 {
+            tick(&ctx, &mut memo).unwrap();
+            x.fake.mono.set(x.fake.mono.get() + 10_000);
+        }
+        assert_eq!(waiting(&x), Some(Waiting::Restore), "still said, still waiting");
+        x.fake.clear_fail();
+        for _ in 0..20 {
+            tick(&ctx, &mut memo).unwrap();
+            x.fake.mono.set(x.fake.mono.get() + 10_000);
+        }
+        assert!(hotspot_is_on(&x));
+    }
+
+    #[test]
+    fn a_waiting_hotspot_can_be_turned_off() {
+        let x = unlock_not_kept("back-off");
+        x.fake.fail("nmcli connection up id skyctl-hotspot-ap", None);
+        x.fire_revert_timer().unwrap();
+        x.run("hotspot-off", json!({})).unwrap();
+        assert_eq!(waiting(&x), None);
+        assert_eq!(tick(&x.ctx(), &mut Memo::default()).unwrap(), Tick::Done);
+    }
+
+    #[test]
+    fn a_hotspot_on_the_radio_itself_is_tried_until_it_starts_too() {
+        let x = t("back-radio");
+        x.run("apply", json!({"id": "r1", "plan": {"mode": "hotspot", "hotspot": {"ssid": "SkyCtl-box", "password": HOTSPOT_PW}}})).unwrap();
+        x.run("confirm", json!({"force": true})).unwrap();
+        x.run("apply", json!({"id": "r2", "plan": home_plan()})).ok();
+        assert!(x.trial_pending());
+        x.fake.fail("nmcli connection up id skyctl-hotspot-ap", None);
+        x.fire_revert_timer().unwrap();
+        assert_eq!(waiting(&x), Some(Waiting::Restore));
+        let mut memo = Memo::default();
+        let ctx = x.ctx();
+        assert_eq!(tick(&ctx, &mut memo).unwrap(), Tick::Waits(Waiting::Restore));
+        x.fake.clear_fail();
+        x.fake.mono.set(x.fake.mono.get() + 61_000);
+        assert!(matches!(tick(&ctx, &mut memo).unwrap(), Tick::Back(_)));
+        assert!(load_state(&x.paths()).hotspot.is_some() && waiting(&x).is_none());
+    }
+
+    #[test]
+    fn a_reboot_during_the_trial_tries_a_hotspot_that_does_not_start_at_boot() {
+        let x = unlock_not_kept("back-boot");
+        x.fake.reboot();
+        x.run_bare("boot").unwrap();
+        x.fake.w.borrow_mut().active.push((net_name(), "wlan0".into()));
+        x.fake.w.borrow_mut().client_channel = Some((11, 2462));
+        x.fake.fail("nmcli connection up id skyctl-hotspot-ap", Some(1));
+        let r = x.run_bare("start").unwrap();
+        assert_eq!(r["waiting"], true);
+        assert_eq!(waiting(&x), Some(Waiting::Restore));
+        let mut memo = Memo::default();
+        let ctx = x.ctx();
+        for _ in 0..20 {
+            tick(&ctx, &mut memo).unwrap();
+            x.fake.mono.set(x.fake.mono.get() + 10_000);
+        }
+        assert!(hotspot_is_on(&x));
+    }
+}

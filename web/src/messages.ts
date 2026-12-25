@@ -187,8 +187,8 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
   const hw = status.wifi?.hotspot_waiting
   if (hw) {
     const channel = hw.channel ?? 0
-    const text = hw.reason === 'channel' ? tx('messages.wifi_waiting_channel', { channel }) : hw.reason === 'client' ? tx('messages.wifi_waiting_client') : tx('messages.wifi_waiting_failed', { channel })
-    out.push({ id: 'network.wifi_waiting', sig: `${hw.reason}|${channel}`, severity: 'warn', text, detail: tx('messages.wifi_waiting_detail'), action: { label: tx('messages.wifi_open'), go: 'wifi' } })
+    const text = hw.reason === 'restore' ? tx('messages.wifi_waiting_restore') : hw.reason === 'channel' ? tx('messages.wifi_waiting_channel', { channel }) : hw.reason === 'client' ? tx('messages.wifi_waiting_client') : tx('messages.wifi_waiting_failed', { channel })
+    out.push({ id: 'network.wifi_waiting', sig: `${hw.reason}|${channel}`, severity: 'warn', text, detail: hw.reason === 'restore' ? tx('messages.wifi_waiting_restore_detail') : tx('messages.wifi_waiting_detail'), action: { label: tx('messages.wifi_open'), go: 'wifi' } })
   }
   if (status.wifi?.hotspot?.rescue) out.push({ id: 'network.wifi_rescue', sig: 'rescue', severity: 'info', text: tx('messages.wifi_rescue'), detail: tx('messages.wifi_rescue_detail'), action: { label: tx('messages.wifi_open'), go: 'wifi' } })
   const ut = status.usb_trouble

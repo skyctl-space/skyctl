@@ -94,6 +94,13 @@ fn tick_quietly(ctx: &Ctx, memo: &mut Memo) -> Result<Tick> {
         memo.gone_since = None;
         return Ok(Tick::Idle);
     }
+    // a hotspot that sits on the radio itself and did not start again: there is no channel to follow, only the trying
+    let on_radio = |w: &Suspended| w.reason == Waiting::Restore && (l.cfg.mode != Mode::Both || w.profile == keyfile::HOTSPOT_RADIO_PROFILE);
+    if let (None, Some(w)) = (&l.run, &l.wait) {
+        if on_radio(w) {
+            return retry_on_radio(ctx, memo, w);
+        }
+    }
     let dual_up = l.run.as_ref().is_some_and(|r| r.iface == AP_IFACE);
     if l.cfg.mode != Mode::Both || !(dual_up || (l.run.is_none() && l.wait.is_some())) {
         return Ok(Tick::Done);
@@ -174,6 +181,32 @@ fn tick_quietly(ctx: &Ctx, memo: &mut Memo) -> Result<Tick> {
     put_up(ctx, memo, &radio, ch)
 }
 
+/// The waiting hotspot on the radio itself, tried until it starts, the person turns it off or its time is up.
+fn retry_on_radio(ctx: &Ctx, memo: &mut Memo, w: &Suspended) -> Result<Tick> {
+    let now = ctx.clock.mono_ms();
+    let expired = w.deadline_ms.is_some_and(|d| now >= d);
+    if !expired && (now < memo.retry_after || radio::managed_radio(ctx).is_none()) {
+        return Ok(Tick::Idle);
+    }
+    let _lock = Lock::take(ctx)?;
+    ctx.quiet.set(false);
+    let mut st = load_state(&ctx.paths);
+    let Some(w) = st.suspended.clone().filter(|s| s.reason == Waiting::Restore && st.hotspot.is_none() && st.trial.is_none()) else { return Ok(Tick::Idle) };
+    if expired {
+        st.suspended = None;
+        save_state(&ctx.paths, &st)?;
+        return Ok(Tick::Done);
+    }
+    memo.retry_after = now + RETRY_MS;
+    if let Err(e) = restore_hotspot(ctx, &load_config(&ctx.paths), &w) {
+        ctx.log(&format!("wifi_ap_waiting: the hotspot did not start yet: {}", e.code));
+        return Ok(Tick::Waits(Waiting::Restore));
+    }
+    ctx.log("wifi_ap_resumed: the hotspot is on again");
+    let channel = load_state(&ctx.paths).hotspot.and_then(|h| h.channel).unwrap_or(0);
+    Ok(Tick::Back(channel))
+}
+
 fn profile_channel(ctx: &Ctx, profile: &str) -> Option<u32> {
     read_profile(ctx, profile).and_then(|t| keyfile::get(&t, "wifi", "channel")).and_then(|c| c.parse().ok())
 }
@@ -194,6 +227,7 @@ fn take_down(ctx: &Ctx, reason: Waiting, channel: Option<u32>) -> Result<bool> {
         Waiting::Channel => "wifi_ap_waiting: the network is on a channel where a hotspot is not allowed; the hotspot is off until it moves",
         Waiting::Client => "wifi_ap_waiting: the network did not come back; the hotspot leaves it the radio for a minute",
         Waiting::Failed => "wifi_ap_waiting: the hotspot would not start on the network's channel",
+        Waiting::Restore => "wifi_ap_waiting: the hotspot did not start again yet",
     });
     drop_ap(ctx, &run.profile);
     let mut st = load_state(&ctx.paths);
@@ -250,7 +284,13 @@ fn put_up(ctx: &Ctx, memo: &mut Memo, radio: &Radio, ch: u32) -> Result<Tick> {
         ctx.log(&format!("wifi_ap_waiting: the hotspot did not start on channel {ch}: {}", e.code));
         memo.retry_after = now + RETRY_MS;
         drop_ap(ctx, &profile);
-        let reason = if e.code == "ap_channel_not_allowed" { Waiting::Channel } else { Waiting::Failed };
+        // a hotspot that is still not back from a change that went back keeps saying so
+        let restoring = l.wait.as_ref().is_some_and(|w| w.reason == Waiting::Restore);
+        let reason = match e.code {
+            "ap_channel_not_allowed" => Waiting::Channel,
+            _ if restoring => Waiting::Restore,
+            _ => Waiting::Failed,
+        };
         let mut st = load_state(&ctx.paths);
         st.hotspot = None;
         st.suspended = Some(Suspended { boot_id: ctx.clock.boot_id(), profile, deadline_ms: deadline, rescue, reason, channel: Some(ch), since_ms: now });
