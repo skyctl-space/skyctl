@@ -49,6 +49,7 @@ fi
 # --features ble: Bluetooth mount link over BlueZ/D-Bus (pure Rust zbus, bluez is a Recommends), ADR 0015
 # --features toupcam: ToupTek cameras and EFW filter wheels, loads libtoupcam (bundled in /opt/skyctl/lib, ADR 0043 addendum) at run time, ADR 0038
 # --features qhy: QHY cameras, loads libqhyccd (bundled in /opt/skyctl/lib with the firmware in /opt/skyctl/lib/qhy-firmware, ADR 0055) at run time
+# --features svbony: SVBONY cameras, loads libSVBCameraSDK (bundled in /opt/skyctl/lib, ADR 0043 addendum) at run time
 # --features playerone-wheel: Player One filter wheels, loads libPlayerOnePW (bundled in /opt/skyctl/lib, ADR 0043) at run time
 # --features playerone: Player One camera support (bundles the vendor library, see ADR 0006)
 cargo zigbuild --release -p skyctl-server --features playerone,playerone-wheel,asi,eaf,efw,caa,ble,toupcam,qhy,svbony --target "$TARGET.$GLIBC"

@@ -580,15 +580,16 @@ jobs:
             dpkg-deb -f "$deb" Breaks | grep -q "skyctl (<< "
             ls -l "$deb"
           done
-          if [ "$(ls contents-*.txt | wc -l)" -lt 4 ] || grep -q PARTIAL-BUNDLE contents-*.txt; then
+          if [ "$(ls contents-*.txt | wc -l)" -lt 5 ] || grep -q PARTIAL-BUNDLE contents-*.txt; then
             [ "${{ github.event_name }}" = pull_request ] || { echo "a driver package is missing or incomplete"; exit 1; }
             echo "::warning::driver packages built with an INCOMPLETE set of vendor libraries or not at all: some assets are not in the vendor release yet (pull request only)"
           else
-            for f in libASICamera2.so libEFWFilter.so libEAFFocuser.so libCAA.so libPlayerOnePW.so libtoupcam.so libqhyccd.so qhy-firmware/QHY5III585.img; do grep -q "opt/skyctl/lib/$f" contents-*.txt; done
+            for f in libASICamera2.so libEFWFilter.so libEAFFocuser.so libCAA.so libPlayerOnePW.so libtoupcam.so libqhyccd.so libSVBCameraSDK.so qhy-firmware/QHY5III585.img; do grep -q "opt/skyctl/lib/$f" contents-*.txt; done
             grep -q "usr/share/doc/skyctl-driver-zwo/LICENSE-ZWO-SDK.txt" contents-zwo.txt
             grep -q "usr/share/doc/skyctl-driver-playerone/LICENSE-PLAYERONE-SDK.txt" contents-playerone.txt
             grep -q "usr/share/doc/skyctl-driver-toupcam/NOTICE-TOUPTEK-SDK.txt" contents-toupcam.txt
             grep -q "usr/share/doc/skyctl-driver-qhy/NOTICE-QHY-SDK.txt" contents-qhy.txt
+            grep -q "usr/share/doc/skyctl-driver-svbony/NOTICE-SVBONY-SDK.txt" contents-svbony.txt
           fi
           grep -q "^Depends:.*skyctl-sky-colour (>= " <(dpkg-deb -f dist/skyctl_*_arm64.deb)
           ls -l dist/skyctl_*_arm64.deb
@@ -711,7 +712,7 @@ jobs:
         run: |
           # a stand-in for such a build: an app that owns every library, at a version no bound of `Breaks` can name without breaking the released 0.31.0
           W=$(mktemp -d); mkdir -p "$W/DEBIAN" "$W/opt/skyctl/lib/qhy-firmware"
-          for f in libASICamera2.so libEFWFilter.so libEAFFocuser.so libCAA.so libPlayerOnePW.so libtoupcam.so libqhyccd.so; do echo stand-in > "$W/opt/skyctl/lib/$f"; done
+          for f in libASICamera2.so libEFWFilter.so libEAFFocuser.so libCAA.so libPlayerOnePW.so libtoupcam.so libqhyccd.so libSVBCameraSDK.so; do echo stand-in > "$W/opt/skyctl/lib/$f"; done
           echo stand-in > "$W/opt/skyctl/lib/qhy-firmware/QHY5III585.img"
           echo stand-in > "$W/opt/skyctl/stand-in-app"   # a file of its own, as the app has: dpkg drops a package whose every file was taken over
           printf 'Package: skyctl\nVersion: 0.31.0+dev202612221404.57aab9a\nArchitecture: amd64\nMaintainer: ci <ci@example.org>\nDescription: stand-in for a local build from before the split\n' > "$W/DEBIAN/control"
@@ -723,13 +724,13 @@ jobs:
             dpkg -S /opt/skyctl/lib/libASICamera2.so | grep -q "skyctl-driver-zwo"
           fi
           # back to a clean box for the next step
-          dpkg --purge skyctl-driver-zwo skyctl-driver-toupcam skyctl-driver-qhy skyctl-driver-playerone skyctl >/dev/null
+          dpkg --purge skyctl-driver-zwo skyctl-driver-toupcam skyctl-driver-qhy skyctl-driver-playerone skyctl-driver-svbony skyctl >/dev/null
       - name: The split packages take the files over from the 0.30.0 layout (a file moves from one package to another on an upgrade)
         run: |
           # a stand-in for the 0.30.0 package: it owns files where the pictures and the vendor libraries were, as that release's package did
           W=$(mktemp -d); mkdir -p "$W/DEBIAN" "$W/opt/skyctl/sky/colour/0.1.0-beta.5" "$W/opt/skyctl/lib/qhy-firmware"
           echo stand-in > "$W/opt/skyctl/sky/colour/0.1.0-beta.5/manifest.json"
-          for f in libASICamera2.so libEFWFilter.so libEAFFocuser.so libCAA.so libPlayerOnePW.so libtoupcam.so libqhyccd.so; do echo stand-in > "$W/opt/skyctl/lib/$f"; done
+          for f in libASICamera2.so libEFWFilter.so libEAFFocuser.so libCAA.so libPlayerOnePW.so libtoupcam.so libqhyccd.so libSVBCameraSDK.so; do echo stand-in > "$W/opt/skyctl/lib/$f"; done
           echo stand-in > "$W/opt/skyctl/lib/qhy-firmware/QHY5III585.img"
           printf 'Package: skyctl\nVersion: 0.30.0-1\nArchitecture: amd64\nMaintainer: ci <ci@example.org>\nDescription: stand-in for the 0.30.0 package\n' > "$W/DEBIAN/control"
           dpkg-deb -Zgzip -b "$W" /tmp/skyctl-0.30.0-stand-in.deb >/dev/null
@@ -747,7 +748,7 @@ jobs:
           dpkg -s skyctl | grep -E '^(Package|Version|Architecture):'
           # the app is a newer version than the stand-in, and every package it depends on came with it
           dpkg -l 'skyctl*' | grep '^ii'
-          test "$(dpkg -l 'skyctl-driver-*' | grep -c '^ii')" = 4
+          test "$(dpkg -l 'skyctl-driver-*' | grep -c '^ii')" = 5
           test -x /opt/skyctl/skyctl-server && test -x /usr/bin/skyctl-stack
           test -e /opt/skyctl/libPlayerOneCamera.so.3
           test -e /usr/share/skyctl/10-cpu-pinning.conf.example
@@ -769,6 +770,7 @@ jobs:
           dpkg -L skyctl-driver-playerone | grep -q "/usr/share/doc/skyctl-driver-playerone/LICENSE-PLAYERONE-SDK.txt"
           dpkg -L skyctl-driver-toupcam | grep -q "/usr/share/doc/skyctl-driver-toupcam/NOTICE-TOUPTEK-SDK.txt"
           dpkg -L skyctl-driver-qhy | grep -q "/usr/share/doc/skyctl-driver-qhy/NOTICE-QHY-SDK.txt"
+          dpkg -L skyctl-driver-svbony | grep -q "/usr/share/doc/skyctl-driver-svbony/NOTICE-SVBONY-SDK.txt"
           # the app's package owns none of them (they are the drivers')
           if dpkg -L skyctl | grep -q "^/opt/skyctl/lib/"; then echo "the app's package still owns vendor libraries"; exit 1; fi
           # the SDK version the About block names comes from the installed driver package
@@ -777,7 +779,7 @@ jobs:
             echo "::warning::a driver package was built with an incomplete set of vendor libraries (pull request only); the bundled-library checks are skipped"
             exit 0
           fi
-          for f in libASICamera2.so libEFWFilter.so libEAFFocuser.so libCAA.so libPlayerOnePW.so libtoupcam.so libqhyccd.so; do test -s /opt/skyctl/lib/$f; done
+          for f in libASICamera2.so libEFWFilter.so libEAFFocuser.so libCAA.so libPlayerOnePW.so libtoupcam.so libqhyccd.so libSVBCameraSDK.so; do test -s /opt/skyctl/lib/$f; done
           test -s /opt/skyctl/lib/qhy-firmware/QHY5III585.img
           test "$(ls /opt/skyctl/lib/qhy-firmware | wc -l)" -ge 100
           # no distro libasi here: the only copy the app can find is the bundled one
@@ -786,6 +788,7 @@ jobs:
           grep -q "driver asi: ZWO SDK .* loaded from /opt/skyctl/lib/libASICamera2.so (bundled with SkyCtl)" diag.log
           grep -q "driver toupcam: ToupTek SDK 60\.[0-9]*\.[0-9]* loaded from /opt/skyctl/lib/libtoupcam.so (bundled with SkyCtl)" diag.log
           grep -q "driver qhy: QHY SDK 26\.[0-9]*\.[0-9]* .*loaded from /opt/skyctl/lib/libqhyccd.so (bundled with SkyCtl)" diag.log
+          grep -q "driver svbony: SVBONY SDK .* loaded from /opt/skyctl/lib/libSVBCameraSDK.so (bundled with SkyCtl)" diag.log
           # the libraries' own dependencies (libusb, libstdc++) are all there
           for f in /opt/skyctl/lib/*.so; do ldd "$f" | grep -i "not found" && exit 1 || true; done
           # the order of the loaders is untouched: a driver package updated alone is found where it always was

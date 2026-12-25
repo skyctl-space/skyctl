@@ -24,7 +24,7 @@ use std::time::{Duration, Instant};
 const DRIVER: &str = "svbony";
 /// On Windows the loader cannot tell a missing file from a missing dependency (both are "module not found"), so one message names all the causes.
 const WINDOWS_HINT: &str = "SVBONY camera SDK (SVBCameraSDK.dll) not found or could not be loaded. Put SVBONY's 64-bit SVBCameraSDK.dll next to the program (or in a lib folder beside it, or name it in SKYCTL_SVBONY_LIB), install the Microsoft Visual C++ Redistributable for x64 (the DLL needs VCOMP140.DLL) and SVBONY's Windows camera driver";
-const INSTALL_HINT: &str = "SVBONY camera SDK (libSVBCameraSDK) not found. Install it (the package libsvbony of the INDI drivers, or SVBONY's SDK from svbony.com) or set SKYCTL_SVBONY_LIB to the path of the library, then restart the app: sudo systemctl restart skyctl";
+const INSTALL_HINT: &str = "SVBONY camera SDK (libSVBCameraSDK) not found: the copy that ships with SkyCtl (/opt/skyctl/lib) is missing. Reinstall skyctl-driver-svbony, install the package libsvbony of the INDI drivers or SVBONY's SDK from svbony.com, or set SKYCTL_SVBONY_LIB to the path of the library, then restart the app: sudo systemctl restart skyctl";
 
 // SVB_CONTROL_TYPE (SVBCameraSDK.h, counted from the enum)
 const SVB_GAIN: c_int = 0;

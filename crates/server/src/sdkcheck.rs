@@ -344,8 +344,8 @@ pub fn qhy_info() -> QhySdkInfo {
 /// USB vendor id f266: SVBONY's cameras (the id of INDI's udev rule).
 pub(crate) const SVBONY: u16 = 0xf266;
 
-/// How to get libSVBCameraSDK: the package does not ship it.
-const SVBONY_STEPS: &str = "Install SVBONY's library: on Ubuntu the package libsvbony of the INDI drivers (sudo apt install software-properties-common && sudo add-apt-repository ppa:mutlaqja/ppa && sudo apt update && sudo apt install libsvbony); on Debian, Raspberry Pi OS or any other system download SVBONY's SDK (svbony.com, Downloads), copy its libSVBCameraSDK.so for this computer to /usr/local/lib and run sudo ldconfig, or leave the file where it is and name it in the service: sudo systemctl edit skyctl, then add [Service] and Environment=SKYCTL_SVBONY_LIB=/full/path/libSVBCameraSDK.so. Then: sudo systemctl restart skyctl";
+/// How to get libSVBCameraSDK when the package's own copy is not there (the package ships it, the owner's decision of 2026-12-24, ADR 0043 addendum).
+const SVBONY_STEPS: &str = "SkyCtl's package skyctl-driver-svbony ships SVBONY's library in /opt/skyctl/lib, so this build has none for this computer or it was removed: reinstall it (sudo apt install --reinstall skyctl-driver-svbony). Or install INDI's package libsvbony, or SVBONY's SDK (copy its libSVBCameraSDK.so to /usr/local/lib and run sudo ldconfig), or set SKYCTL_SVBONY_LIB in the service (sudo systemctl edit skyctl). Then: sudo systemctl restart skyctl";
 
 /// An SVBONY device (USB vendor f266) on the bus while libSVBCameraSDK is missing or would not load.
 pub(crate) fn svbony_problems(devices: &[UsbDevice], svbony: &SdkState) -> Vec<SdkProblem> {

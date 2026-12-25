@@ -1,0 +1,12 @@
+SVBONY camera SDK (libSVBCameraSDK), version 1.13.4
+Copyright SVBONY. libSVBCameraSDK.so is SVBONY's, shipped unmodified and used by SkyCtl to drive SVBONY cameras. SkyCtl changes nothing in it.
+
+SVBONY's SDK carries no licence or redistribution text that we could find: none on the download page, in the header, or in the INDI project's folder that
+redistributes the library. SkyCtl ships it on the owner's decision of 2026-12-24; SVBONY has not been asked. If SVBONY asks for the file to be removed,
+remove the SVBONY entries of vendor/sdk-manifest.json (the files and the package) and skyctl-driver-svbony from the app's Depends (docs/adr/0043, addendum).
+
+The library contains code of other projects: this software is based in part on the work of the Independent JPEG Group; it also contains libpng and zlib.
+
+Source of these copies: https://github.com/indilib/indi-3rdparty, libsvbony/, commit 74fe3d4dd2d39ac49342e9a20a1ec859a7f16441
+  libSVBCameraSDK_armv8.bin  sha256 d8c6c1848d4cc95de6594449f43ee339693dfe52a8341bc857a3fe183d16e0e3
+  libSVBCameraSDK_amd64.bin  sha256 371bcf7f515b4d273c461a41fd494e079637d74ee5f7a26238b022979d4613e4
