@@ -184,6 +184,23 @@ pub async fn stack_config_put(State(st): State<AppState>, Json(patch): Json<Valu
     Json(cfg).into_response()
 }
 
+/// Where the small PNG of `stacks/<rel>` is cached: `stacks/.thumbs/<rel, its folders joined by __>.png`.
+pub fn thumb_path(stacks: &Path, rel: &str) -> PathBuf { stacks.join(".thumbs").join(format!("{}.png", rel.replace('/', "__"))) }
+
+/// Removes the cached previews of what was just deleted below the capture folder `root`: of one stack, or of every stack of a folder of
+/// `stacks/`. Anything outside `stacks/` has none. A cache: a failure is not an error.
+pub fn forget_thumbs(root: &Path, deleted: &Path) {
+    let stacks = root.join("stacks");
+    let Ok(rel) = deleted.strip_prefix(&stacks) else { return };
+    let rel = rel.components().map(|c| c.as_os_str().to_string_lossy()).collect::<Vec<_>>().join("/");
+    if rel.is_empty() || rel.starts_with(".thumbs") { return }
+    let _ = std::fs::remove_file(thumb_path(&stacks, &rel));
+    let below = format!("{}__", rel.replace('/', "__"));
+    for e in std::fs::read_dir(stacks.join(".thumbs")).into_iter().flatten().flatten() {
+        if e.file_name().to_string_lossy().starts_with(&below) { let _ = std::fs::remove_file(e.path()); }
+    }
+}
+
 /// A small PNG of a finished stack (display only), made on first request and kept in `stacks/.thumbs/`.
 pub async fn stack_thumb(State(st): State<AppState>, UrlPath(rel): UrlPath<String>) -> Response {
     if !clean_relative(&rel) || !rel.ends_with(".fits") {
@@ -194,7 +211,7 @@ pub async fn stack_thumb(State(st): State<AppState>, UrlPath(rel): UrlPath<Strin
         return StatusCode::NOT_FOUND.into_response();
     }
     let root = st.storage.dir().join("stacks");
-    let (fits, thumb) = (root.join(&rel), root.join(".thumbs").join(format!("{}.png", rel.replace('/', "__"))));
+    let (fits, thumb) = (root.join(&rel), thumb_path(&root, &rel));
     let made = tokio::task::spawn_blocking(move || -> Result<PathBuf, String> {
         let newer = |a: &Path, b: &Path| matches!((std::fs::metadata(a).and_then(|m| m.modified()), std::fs::metadata(b).and_then(|m| m.modified())), (Ok(x), Ok(y)) if x >= y);
         if !(thumb.exists() && newer(&thumb, &fits)) {
@@ -257,7 +274,9 @@ pub async fn stack_restack(State(st): State<AppState>, Json(b): Json<RestackBody
         skyctl_stack::session::write_manifest(&root.join("stacks"), &keep).map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, format!("could not save the list of stacks: {e}")))?;
         let mut removed = 0;
         for e in &mine {
-            if std::fs::remove_file(root.join("stacks").join(&e.output)).is_ok() {
+            let fits = root.join("stacks").join(&e.output);
+            if std::fs::remove_file(&fits).is_ok() {
+                forget_thumbs(&root, &fits);
                 removed += 1;
             }
         }
