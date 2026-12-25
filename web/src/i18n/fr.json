@@ -8013,12 +8013,12 @@
   "windows.remote": "L'accès à distance n'est pas encore disponible sur Windows.",
   "windows.secure": "L'adresse sécurisée n'est pas encore disponible sur Windows.",
   "windows.solver": "La résolution astrométrique n'est pas disponible sur Windows.",
-  "windows.eject_fixed": "C'est un des disques de l'ordinateur lui-même : il n'y a rien à débrancher.",
-  "windows.diag_what": "Si une caméra ou une monture est introuvable, ou si l'application plante, ceci crée <b>un fichier zip</b> avec ce qu'il faut pour comprendre pourquoi : les journaux, ce que Windows voit sur l'USB et les ports COM, et les bibliothèques des fabricants qui se chargent. Votre site, les mots de passe, les numéros de série et le nom de votre compte Windows sont retirés. Téléchargez-le et joignez-le à un ticket GitHub. Le menu de l'icône de la zone de notification (Save diagnostics) crée le même fichier quand cette page ne fonctionne pas.",
-  "windows.diag_camera_test": "Pas depuis cette page sous Windows : le menu de la zone de notification (Save diagnostics) teste les caméras quand le serveur ne démarre pas.",
+  "windows.eject_fixed": "C'est un des disques de l'ordinateur lui-même : il n'y a rien à débrancher.",
+  "windows.diag_what": "Si une caméra ou une monture est introuvable, ou si l'application plante, ceci crée <b>un fichier zip</b> avec ce qu'il faut pour comprendre pourquoi : les journaux, ce que Windows voit sur l'USB et les ports COM, et les bibliothèques des fabricants qui se chargent. Votre site, les mots de passe, les numéros de série et le nom de votre compte Windows sont retirés. Téléchargez-le et joignez-le à un ticket GitHub. Le menu de l'icône de la zone de notification (Save diagnostics) crée le même fichier quand cette page ne fonctionne pas.",
+  "windows.diag_camera_test": "Pas depuis cette page sous Windows : le menu de la zone de notification (Save diagnostics) teste les caméras quand le serveur ne démarre pas.",
   "windows.diag_made": "Créé {name} (heure locale de l'ordinateur), {bytes}. Joignez ce fichier à un ticket GitHub.",
   "srv.storage.eject_fixed": "c'est un des disques de l'ordinateur lui-même, pas un disque à débrancher",
-  "srv.storage.eject_open": "des fichiers du disque sont encore ouverts : fermez-les (une fenêtre de l'Explorateur, une visionneuse, un autre programme) et réessayez",
-  "srv.storage.eject_refused": "Windows n'a pas libéré le disque (motif {code}) : réessayez, ou utilisez « Retirer le périphérique en toute sécurité » dans la barre des tâches",
-  "srv.storage.eject_failed": "impossible d'éjecter le disque : {why}"
+  "srv.storage.eject_open": "des fichiers du disque sont encore ouverts : fermez-les (une fenêtre de l'Explorateur, une visionneuse, un autre programme) et réessayez",
+  "srv.storage.eject_refused": "Windows n'a pas libéré le disque (motif {code}) : réessayez, ou utilisez « Retirer le périphérique en toute sécurité » dans la barre des tâches",
+  "srv.storage.eject_failed": "impossible d'éjecter le disque : {why}"
 }
