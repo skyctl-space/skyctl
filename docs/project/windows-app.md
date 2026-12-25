@@ -52,7 +52,7 @@ Installs made **before** the key was set have no updater: install the next versi
 
 ## Untested
 
-The tray menu, the dialogs, "Start with Windows", a real update from one version to the next, downloads of files through the window, an end of the Windows session, WebView2 missing, and anything with a real device.
+The tray menu apart from *Check for updates*, the dialogs, "Start with Windows", downloads of files through the window, an end of the Windows session, WebView2 missing, and any device other than one Player One Apollo-M MINI on one PC. A real update (0.34.0 to 0.35.0) worked there ([first trial with real hardware](2026-12-25-windows-first-hardware-trial.md)).
 
 ## Diagnostics
 

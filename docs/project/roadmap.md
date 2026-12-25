@@ -106,7 +106,7 @@ Closed as verified or as a bug to open if it shows: the Sun model and shadow-pro
 ## Known limitations
 
 - Colour (Bayer) recordings are stacked as three planes by a bilinear demosaic ([ADR 0041](../adr/0041-stack-colour-recordings-as-three-planes.md)); the first colour burst on a real camera has not been stacked here yet.
-- SkyCtl runs on a Raspberry Pi and on an x86-64 Linux computer; a Windows app is **experimental** since 0.34.0 and not yet run on real hardware ([Windows](../guide/windows.md)); a macOS port is not planned (notes in [Windows and macOS port](windows-and-macos-port.md)).
+- SkyCtl runs on a Raspberry Pi and on an x86-64 Linux computer; a Windows app is **experimental** since 0.34.0, tried on real hardware with only one camera on one PC and no mount ([Windows](../guide/windows.md), [trial](2026-12-25-windows-first-hardware-trial.md)); a macOS port is not planned (notes in [Windows and macOS port](windows-and-macos-port.md)).
 - The day-of-year solar radius model is good to ≈ 0.1 %: fine for tracking, not for astrometry. The Moon's limb fit is right for a nearly full Moon; with a terminator it takes the lit part for the disc.
 - Limb fitting needs some limb in view; thresholds assume the sky is darker than the disc.
 - By default there is no authentication; keep the Pi on a trusted network, or set a password (not encrypted over plain http: use a trusted network; [Phone setup](../guide/phone-setup.md)).

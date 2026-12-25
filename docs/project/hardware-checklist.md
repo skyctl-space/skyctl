@@ -2,7 +2,9 @@
 
 Everything below was built and tested on the simulators; each item needs the real device. The version on the Pi is shown at the right of the status bar (or `dpkg -s skyctl`); the software at the time of writing is `0.8.2`. Tick off an item, then close its GitHub issue.
 
-## Windows (experimental, simulators only)
+## Windows (experimental; one camera on one PC tried)
+
+Tried on 2026-12-25 on one Windows 10 PC with one Player One Apollo-M MINI, no mount ([report](2026-12-25-windows-first-hardware-trial.md)).
 
 For a volunteer without programming experience: [windows-volunteer-checklist.md](windows-volunteer-checklist.md). Further, for somebody who can measure:
 
@@ -11,6 +13,7 @@ For a volunteer without programming experience: [windows-volunteer-checklist.md]
 - [ ] A USB serial adapter pulled in the middle of a command: the engine heartbeat stays within its deadline ([ADR 0052](../adr/0052-no-device-call-may-block-the-engine-without-a-deadline.md)); plugged back into another socket, the mount is found under its new `COM` number
 - [ ] ZWO EFW, EAF and CAA with ZWO's Windows libraries (`EFW_filter.dll` and `CAA_SRC.dll` need the Visual C++ 2008 Redistributable); Gemini devices on their CH340 ports
 - [ ] The "Windows has no driver" message with a ZWO camera before its driver is installed
+- [ ] Player One on Windows: the one *timeout waiting for frame* about 4 minutes after opening the camera (2026-12-25, it reconnected by itself, cause unknown): does it come back over a longer session?
 - [ ] A recording with the laptop left alone: it stays awake; an eject and a re-plug under another drive letter is followed
 
 ## Controls on the picture ([ADR 0028](../adr/0028-controls-on-the-picture.md))
@@ -650,7 +653,7 @@ Rows for what 0.33.1 changed that the sections above do not cover.
 - [ ] **One message for a lane without a dark** ([#1159](https://github.com/skyctl-space/skyctl/pull/1159)): record a long prominence run without the second dark: the status bar says it once, not after every stack.
 - [ ] **Short darks and flats at another gain** ([#1161](https://github.com/skyctl-space/skyctl/pull/1161)): with real data, a stack that used the nearest dark under 2 ms, and one that used a flat taken at another gain, show no pattern, ring or level step that the exact master would not have.
 - [ ] **Fleet Manage** ([#1157](https://github.com/skyctl-space/skyctl/pull/1157), `SKYCTL_FLEET=1`): with two real boxes, a night started from the other box's page with *switch off at the end* leaves the box on; Abort reaches it; ending the key is said on the page.
-- [ ] **Windows** ([#1162](https://github.com/skyctl-space/skyctl/pull/1162), experimental, a volunteer): on a Windows PC the server starts and serves the page; a Sky-Watcher EQ6 connects over its `COM` port; pulling the cable ends in an error, not a hang.
+- [ ] **Windows** ([#1162](https://github.com/skyctl-space/skyctl/pull/1162), experimental, a volunteer): on a Windows PC the server starts and serves the page (seen on one PC, 2026-12-25); a Sky-Watcher EQ6 connects over its `COM` port; pulling the cable ends in an error, not a hang.
 - [ ] **Celestron probe** ([#1163](https://github.com/skyctl-space/skyctl/pull/1163), a volunteer): run `celestron-probe.exe` on a NexStar 6SE, indoors or at night, a hand near the power switch: the report is written, the movements are tiny, and it holds no place or serial number.
 
 ## Alt-az mounts (2026-12-24; simulators only)
@@ -695,5 +698,5 @@ Rows for what 0.34.0 changed that the sections above do not cover. SVBONY, alt-a
 - [ ] **The SVBONY package** ([#1170](https://github.com/skyctl-space/skyctl/pull/1170)): on a box running 0.33.1, `sudo apt update && sudo apt dist-upgrade` brings `skyctl-driver-svbony`; the app starts and the other makers' cameras are listed as before.
 - [ ] **Meridian flip, centring before the framing check** ([#1166](https://github.com/skyctl-space/skyctl/pull/1166)): a supervised flip with a calibration: the centring finishes, the framing check follows, and no full calibration is measured where the centring's moves give one.
 - [ ] **Short still exposures** ([#1176](https://github.com/skyctl-space/skyctl/pull/1176)): on a real camera, take many short stills in a row (under 100 ms), also while the filter wheel turns: each one gives a new picture.
-- [ ] **Windows installer from the release** ([#1165](https://github.com/skyctl-space/skyctl/pull/1165), [#1175](https://github.com/skyctl-space/skyctl/pull/1175), experimental, a volunteer): download it from the release page, install past the unknown publisher warning, record on the simulated camera, *Quit SkyCtl*.
-- [ ] **Windows update** (from 0.34.0 to the next release): *Check for updates* offers it, refuses while a recording runs, installs on the person's click, and settings and recordings stay.
+- [ ] **Windows installer from the release** ([#1165](https://github.com/skyctl-space/skyctl/pull/1165), [#1175](https://github.com/skyctl-space/skyctl/pull/1175), experimental, a volunteer): download it from the release page, install past the unknown publisher warning, record on the simulated camera, *Quit SkyCtl*. 2026-12-25: 0.34.0 installed on one PC and recorded with a real camera; *Quit SkyCtl* not reported.
+- [ ] **Windows update** (from 0.34.0 to the next release): *Check for updates* offers it, refuses while a recording runs, installs on the person's click, and settings and recordings stay. 2026-12-25: 0.34.0 to 0.35.0 worked first time from the tray on one PC; the refusal during a recording, and settings and recordings staying, were not reported.

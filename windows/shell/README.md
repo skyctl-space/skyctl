@@ -1,9 +1,10 @@
 SkyCtl for Windows (experimental)
 =================================
 
-This is EXPERIMENTAL and UNTESTED ON REAL HARDWARE. SkyCtl is developed and tested on Linux (a Raspberry Pi and x86-64 Linux
-computers). The Windows app is checked automatically on a build machine, with the simulated camera and mount only: no camera,
-mount, drive or maker's driver has been tried with it. Do not rely on it for an event you cannot repeat.
+This is EXPERIMENTAL and HARDLY TESTED ON REAL HARDWARE. SkyCtl is developed and tested on Linux (a Raspberry Pi and x86-64 Linux
+computers). The Windows app is checked automatically on a build machine, with the simulated camera and mount. On real hardware
+only one PC with one camera (a Player One Apollo-M MINI) has been tried: no mount, filter wheel, focuser, rotator or flat panel,
+no drive eject and no other maker's camera. Do not rely on it for an event you cannot repeat.
 
 Needs: Windows 10 or 11, 64 bit (x64).
 
@@ -20,8 +21,8 @@ Install
 
 Use
 ---
-- The SkyCtl window shows the same page as on the Linux box. A phone on the same network opens http://<computer-name>.local:8080
-  (or the computer's address).
+- The SkyCtl window shows the same page as on the Linux box. A phone on the same network opens
+  http://<the computer's address>:8080.
 - Closing the window does NOT stop SkyCtl: it stays in the tray (near the clock). Click the icon to open it again.
 - "Quit SkyCtl" in the tray menu stops it. It is refused while a recording, a run, a flip or a Go to is going on.
 - "Start with Windows" in the tray menu is off unless you turn it on.
@@ -40,7 +41,7 @@ download the new installer and run it after quitting SkyCtl.
 Cameras, mounts and drivers
 ---------------------------
 - The makers' camera, filter wheel, focuser and rotator libraries are included (ZWO, Player One, ToupTek, QHY, SVBONY), in the
-  lib folder where SkyCtl is installed; licences and notices are in the notices folder. NO DEVICE HAS BEEN TRIED with them.
+  lib folder where SkyCtl is installed; licences and notices are in the notices folder. Only Player One's camera library has been used with a device.
 - You install the maker's Windows DRIVER yourself, from the maker's website, before plugging the device in:
     ZWO         ZWO camera driver
     Player One  Player One camera driver
@@ -62,7 +63,7 @@ Cameras, mounts and drivers
 
 Limits
 ------
-- Recording and stacking have only been run on the build machine with the simulated camera.
+- On real hardware, recording and stacking have only been run with one Player One camera on one PC.
 - Wi-Fi and hotspot, the computer's name and clock, powering off, remote access and the plate solver are not
   in the Windows version: use Windows' own settings.
 

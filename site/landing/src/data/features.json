@@ -1467,7 +1467,7 @@
       "id": "windows-app-experimental",
       "group": "software",
       "name": "Windows app (experimental)",
-      "benefit": "For Windows 10 or 11. No device has been tried with it, and no parity or testing is promised.",
+      "benefit": "For Windows 10 or 11. Only one camera on one PC has been tried, no mount, and no parity or testing is promised.",
       "hook": "The same server in a tray app; what works is listed device by device.",
       "docs": [
         "docs/guide/windows.md",
