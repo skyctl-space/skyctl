@@ -92,7 +92,7 @@ pub fn run() -> i32 {
             }
             if st.error.is_none() && list.is_empty() && skyctl_camera::asi::zwo_usb_present() {
                 say(format!(
-                    "driver asi: a ZWO device is on the USB bus but SDK {} lists 0 cameras: the SDK may be too old for this model (newer cameras are unknown to an old SDK); if this is not the copy bundled with SkyCtl (/opt/skyctl/lib), remove it or unset SKYCTL_ASI_LIB",
+                    "driver asi: a ZWO device is on the USB bus but SDK {} lists 0 cameras: the SDK may be too old for this model (newer cameras are unknown to an old SDK); if this is not the copy bundled with SkyCtl, remove it or unset SKYCTL_ASI_LIB",
                     st.version.as_deref().unwrap_or("(version unknown)")
                 ));
                 problems += 1;

@@ -84,6 +84,7 @@ fn why(code: c_int) -> &'static str {
         1 => "invalid index",
         2 => "invalid id",
         3 => "invalid value",
+        4 if cfg!(windows) => "the rotator could not be opened (is it plugged in, and is another program using it?)",
         4 => "the rotator could not be opened or was unplugged (is the udev rule installed, and is it plugged in?)",
         5 => "the rotator is moving",
         6 => "the rotator is in an error state",
@@ -136,7 +137,7 @@ fn is_not_found(name: &str, e: &str) -> bool {
 /// The message for a failed load: the install hint (with every path tried) when no candidate exists, otherwise what the loader said for each.
 fn load_error(tried: &[(String, String)]) -> String {
     if cfg!(windows) {
-        return skyctl_core::vendorlib::windows_load_error("ZWO's rotator library", "CAA_SRC.dll", "ZWO's CAA SDK for Windows", "SKYCTL_CAA_LIB", Some("the Microsoft Visual C++ 2008 Redistributable (x64)"), tried, |p| std::path::Path::new(p).is_file());
+        return skyctl_core::vendorlib::windows_load_error("ZWO's rotator library", "CAA_SRC.dll", "ZWO's CAA SDK for Windows", "SKYCTL_CAA_LIB", Some("the Microsoft Visual C++ 2008 Redistributable (x64), from https://download.microsoft.com/download/5/D/8/5D8C65CB-C849-4025-8E95-C3966CAFD8AE/vcredist_x64.exe"), tried, |p| std::path::Path::new(p).is_file());
     }
     let all = tried.iter().map(|(n, e)| format!("{n}: {e}")).collect::<Vec<_>>().join("; ");
     if tried.iter().all(|(n, e)| is_not_found(n, e)) {
@@ -180,7 +181,7 @@ impl Sdk {
         macro_rules! sym {
             ($n:literal, $t:ty) => {
                 // SAFETY: the signatures match CAA_API.h.
-                *unsafe { lib.get::<$t>(concat!($n, "\0").as_bytes()) }.map_err(|e| format!("libCAA is missing {}: {e}", $n))?
+                *unsafe { lib.get::<$t>(concat!($n, "\0").as_bytes()) }.map_err(|e| format!("{} is missing {}: {e}", if cfg!(windows) { "CAA_SRC.dll" } else { "libCAA" }, $n))?
             };
         }
         macro_rules! opt {

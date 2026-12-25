@@ -152,6 +152,7 @@ pub(crate) fn code_text(c: i32) -> &'static str {
         0x8007_0057 => "invalid argument (value out of range?)",
         0x8000_4003 => "invalid pointer",
         0x8000_4005 => "generic failure",
+        0x8007_0005 if cfg!(windows) => "permission denied (is another program using the camera?)",
         0x8007_0005 => "permission denied (is the udev rule of libtoupcam installed?)",
         0x8001_010e => "called from the wrong thread",
         0x8007_001f => "device not functioning (cable, USB port, power?)",
@@ -361,7 +362,7 @@ impl RealSdk {
             ($n:literal, $t:ty) => {
                 // SAFETY: the signatures match toupcam.h (the strings are `Tchar`; `__stdcall` on 64-bit Windows is the one C convention).
                 *unsafe { lib.get::<$t>(concat!($n, "\0").as_bytes()) }
-                    .map_err(|e| format!("libtoupcam is missing {} (too old?): {e}", $n))?
+                    .map_err(|e| format!("{} is missing {} (too old?): {e}", if cfg!(windows) { "toupcam.dll" } else { "libtoupcam" }, $n))?
             };
         }
         Ok(RealSdk {

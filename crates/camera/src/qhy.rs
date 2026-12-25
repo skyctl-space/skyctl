@@ -384,7 +384,7 @@ impl Api {
         macro_rules! sym {
             ($n:literal, $t:ty) => {
                 // SAFETY: the signatures match qhyccd.h (SDK 26.07.28); `STDCALL` is empty on Linux.
-                *unsafe { lib.get::<$t>(concat!($n, "\0").as_bytes()) }.map_err(|e| format!("libqhyccd is missing {} (too old?): {e}", $n))?
+                *unsafe { lib.get::<$t>(concat!($n, "\0").as_bytes()) }.map_err(|e| format!("{} is missing {} (too old?): {e}", if cfg!(windows) { "qhyccd.dll" } else { "libqhyccd" }, $n))?
             };
         }
         macro_rules! opt {

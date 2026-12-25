@@ -14,7 +14,7 @@ Thank you for trying this. **The Windows version is experimental: it has only be
 - SkyCtl for Windows: the download named on the SkyCtl release page. Windows warns that the publisher is unknown: "More info", then "Run anyway". Only do that for a file from that page.
 - **EQ6:** a USB cable to the mount if it has a USB port (EQ6-R). Older EQ6: an "EQDirect" cable to the hand controller's socket on the mount, or the SynScan hand controller's cable with the hand controller in **PC Direct Mode**.
 - **Camera (if you have one):** ZWO, Player One, ToupTek, QHY or SVBONY. SkyCtl brings the makers' libraries; **you install the maker's Windows camera driver yourself** from the maker's website (ZWO's, Player One's, ToupTek's with ToupSky, QHY's camera driver package, SVBONY's) before you plug it in. None of them has been tried on Windows.
-- **Microsoft runtimes**, only if you have these devices (download from Microsoft): "Visual C++ 2008 Redistributable (x64)" for a ZWO filter wheel or rotator; "Visual C++ 2015-2022 Redistributable (x64)" for an SVBONY camera.
+- **Microsoft runtimes**, only for a ZWO filter wheel or rotator, or an SVBONY camera: the installer offers Microsoft's download when one is missing ([details](../guide/windows.md#the-microsoft-runtimes)). Tell us whether it offered it, and whether the device appeared afterwards.
 - What is supported, device by device: [SkyCtl on Windows](../guide/windows.md).
 - **NexStar 6SE:** SkyCtl cannot drive it yet. Instead run the separate test tool, step 6.
 

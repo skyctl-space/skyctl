@@ -18,12 +18,24 @@ The words used here:
 | For | Install |
 |---|---|
 | Any camera | The maker's Windows **camera driver**, from the maker's website, before you plug the camera in (ZWO, Player One, ToupTek with ToupSky, QHY's camera driver package, SVBONY) |
-| ZWO filter wheel (EFW), ZWO rotator (CAA) | Microsoft **Visual C++ 2008 Redistributable (x64)** |
-| SVBONY cameras | Microsoft **Visual C++ 2015-2022 Redistributable (x64)** |
+| ZWO filter wheel or rotator, SVBONY cameras | A Microsoft runtime, [see below](#the-microsoft-runtimes) |
 | Mounts and accessories on a serial cable | The cable's driver (CH340, FTDI, Prolific ...) if Windows does not bring it |
 | A phone or tablet as the screen | Nothing; allow SkyCtl on private networks when Windows Firewall asks |
 
 The makers' libraries themselves (the `.dll` files) come with the installer, in the `lib` folder.
+
+## The Microsoft runtimes
+
+Two kinds of device need a Microsoft runtime that **SkyCtl does not include**. Microsoft allows only licensed Visual Studio users to redistribute it ([Microsoft's page](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist): "Redistribution is permitted only for licensed Visual Studio users"), so you get it from Microsoft and accept Microsoft's terms yourself.
+
+| Only if you have | Install | From Microsoft |
+|---|---|---|
+| A ZWO filter wheel (EFW) or rotator (CAA) | Visual C++ 2008 Redistributable (x64). Microsoft no longer supports it | [vcredist_x64.exe](https://download.microsoft.com/download/5/D/8/5D8C65CB-C849-4025-8E95-C3966CAFD8AE/vcredist_x64.exe) |
+| An SVBONY camera | Visual C++ Redistributable (x64), 2015 or later (many computers have it) | [vc_redist.x64.exe](https://aka.ms/vc14/vc_redist.x64.exe) |
+
+- When you run the SkyCtl installer by hand and one is missing, it says so and offers to open Microsoft's download. A silent install or an update asks nothing.
+- SkyCtl itself installs for your user only and asks for no administrator password. **Microsoft's runtime installer does ask for one**, so a computer where you are not an administrator needs somebody who is, for these devices only.
+- **Without the runtime** SkyCtl runs and everything else works. The wheel, rotator or SVBONY camera is not listed, and the status bar says that the maker's library would not load and which runtime to install. Install it, then quit and start SkyCtl again.
 
 ## Cameras
 
