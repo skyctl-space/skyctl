@@ -7,11 +7,14 @@ Each file comes from the project's vendor release when it is there (assets named
 (a zip, or a zip in a zip; an empty path: the download is the file). Only a file with the manifest's sha256 is written.
 """
 import hashlib
+import http.client
 import io
 import json
 import pathlib
 import shutil
 import sys
+import time
+import urllib.error
 import urllib.request
 import zipfile
 
@@ -20,8 +23,19 @@ REPO = "skyctl-space/skyctl"
 
 
 def get(url):
-    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "skyctl-build"}), timeout=600) as r:
-        return r.read()
+    """The bytes at url. A maker's server may drop a long download (ToupTek's SDK is 300 MB): tried 4 times. A refusal (404) is not retried."""
+    for attempt in range(1, 5):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "skyctl-build"}), timeout=600) as r:
+                return r.read()
+        except urllib.error.HTTPError as e:
+            if e.code < 500 or attempt == 4:
+                raise
+        except (OSError, http.client.HTTPException):
+            if attempt == 4:
+                raise
+        print(f"{url}: attempt {attempt} failed, trying again", file=sys.stderr)
+        time.sleep(20 * attempt)
 
 
 def main(lib, notices):
