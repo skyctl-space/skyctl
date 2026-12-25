@@ -182,6 +182,6 @@ The Windows app is experimental and no device has been tried with it on Windows:
 - **A camera is not listed:** install the maker's Windows camera driver from the maker's website, then plug the camera in again.
 - **A ZWO filter wheel or rotator, or an SVBONY camera, is not listed** and the status bar says a library would not load: install the [Microsoft runtime](windows.md#the-microsoft-runtimes) it names, then quit and start SkyCtl again.
 - **A mount or serial accessory is not found:** check that Windows shows a `COM` port for it (Device Manager; the cable may need its maker's driver) and that no other program holds the port. Bluetooth mounts are not supported.
-- **A phone cannot open the page:** allow `skyctl-server` on private networks in Windows Firewall, and use `http://<the computer's address>:8080`. A second device has not been tried.
+- **A phone cannot open the page:** allow `skyctl-server` on **private** networks (not public) in Windows Firewall, check that Windows has your Wi-Fi marked as *Private*, and use `http://<the computer's address>:8080`. A second device has not been tried.
 - **SkyCtl is still running after closing the window:** that is meant. Quit it from the tray icon.
 - **Reporting it:** there is no diagnostics file on Windows. Attach `server.log` from `%LOCALAPPDATA%\app.skyctl.desktop` to an issue ([what to say](windows.md#telling-us-what-happened)).

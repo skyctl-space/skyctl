@@ -16,7 +16,7 @@ Install
    - if Windows 11 "Smart App Control" blocks it, there is no "Run anyway": Smart App Control has to be off for an unsigned program
      to run. Turning it off is your decision, and Windows may not let you turn it on again without a reset.
 3. It installs for your user only (no administrator password). If WebView2 is missing, the installer downloads it (needs internet).
-4. When Windows Firewall asks about skyctl-server, allow it on PRIVATE networks if a phone or tablet should reach it.
+4. When Windows Firewall asks about skyctl-server, tick PRIVATE networks only and leave PUBLIC unticked (check both boxes: they may not be set that way). This lets a phone or tablet on your own network reach it. If it cannot, set your Wi-Fi to "Private" in Windows' network settings.
 
 Use
 ---
