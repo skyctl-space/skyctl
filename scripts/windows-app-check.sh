@@ -83,7 +83,8 @@ assert ser[0].with_name(ser[0].name + ".ready").exists(), "no .ready marker"
 PY
 taskkill /F /IM SkyCtl.exe >/dev/null 2>&1
 wait_for 20 "the app ends" gone SkyCtl.exe
-rm -f "$STATE/server.pid"
+# from nothing again: this server would start the cut recording again by itself (and "quit" below would rightly be refused)
+rm -rf "$STATE"
 
 echo "== the app starts the server, which serves the web UI"
 "$APP" >/dev/null 2>&1 &
