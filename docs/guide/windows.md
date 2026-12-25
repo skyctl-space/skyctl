@@ -110,7 +110,7 @@ Gemini devices are offered on every CH340 port, because the adapter does not say
 | The web page, also from a phone or tablet on the same network | Tried | Windows must have the network marked *Private* ([Install it](#install-it), step 5) |
 | Password, pairing a phone | Experimental | |
 | Choosing the recording folder or drive | Experimental | Recordings go to `Pictures\SkyCtl` unless you choose another |
-| Ejecting a drive | Experimental | *Eject drive* in Settings > Storage, [below](#ejecting-the-drive). Never tried with a real drive |
+| Ejecting a drive | Experimental | *Eject drive* in Settings > Storage, [below](#ejecting-the-drive). One removable exFAT drive ejected on one PC; the refusals and re-plugging have not been tried |
 | Wi-Fi and hotspot, computer name, clock and time zone | Not supported | Use Windows Settings |
 | Power off, stopping on a low battery | Not supported | Use Windows' power settings. Do not let the PC sleep while you record |
 | Remote access (Tailscale) and the Secure address | Not supported | |

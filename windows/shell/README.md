@@ -4,7 +4,7 @@ SkyCtl for Windows (experimental)
 This is EXPERIMENTAL and HARDLY TESTED ON REAL HARDWARE. SkyCtl is developed and tested on Linux (a Raspberry Pi and x86-64 Linux
 computers). The Windows app is checked automatically on a build machine, with the simulated camera and mount. On real hardware
 only one PC with two cameras (a Player One Apollo-M MINI and a ZWO ASI462MM) and one mount (a ZWO AM3 over USB: no guiding or flip) has been tried: no
-filter wheel, focuser, rotator or flat panel, no drive eject, no other camera or mount. Do not rely on it for an event you cannot repeat.
+filter wheel, focuser, rotator or flat panel, no other camera or mount. Do not rely on it for an event you cannot repeat.
 
 Needs: Windows 10 or 11, 64 bit (x64).
 
@@ -70,7 +70,7 @@ Limits
 Ejecting a drive
 ----------------
 Settings > Storage > "Eject drive" removes a USB stick, disk or card, without administrator rights. It refuses while a recording
-runs or while a file on the drive is open. Never tried with a real drive.
+runs or while a file on the drive is open. One removable drive has been ejected this way on one PC; the refusals have not been tried.
 
 Reports
 -------

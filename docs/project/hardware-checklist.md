@@ -4,7 +4,7 @@ Everything below was built and tested on the simulators; each item needs the rea
 
 ## Windows (experimental; two cameras and one mount on one PC tried)
 
-Tried on 2026-12-25 on one Windows 10 PC with a Player One Apollo-M MINI, a ZWO ASI462MM and, separately, a ZWO AM3 over USB (slew pad, Go to Sun, Stop, Send home; no guiding, flip, park or sync) ([report](2026-12-25-windows-first-hardware-trial.md)).
+Tried on 2026-12-25 on one Windows 10 PC with a Player One Apollo-M MINI, a ZWO ASI462MM and, separately, a ZWO AM3 over USB (slew pad, Go to Sun, Stop, Send home; no guiding, flip, park or sync) and the eject of one removable exFAT drive ([report](2026-12-25-windows-first-hardware-trial.md)).
 
 For a volunteer without programming experience: [windows-volunteer-checklist.md](windows-volunteer-checklist.md). Further, for somebody who can measure:
 
@@ -14,6 +14,7 @@ For a volunteer without programming experience: [windows-volunteer-checklist.md]
 - [ ] ZWO EFW, EAF and CAA with ZWO's Windows libraries (`EFW_filter.dll` and `CAA_SRC.dll` need the Visual C++ 2008 Redistributable); Gemini devices on their CH340 ports
 - [ ] The "Windows has no driver" message with a ZWO camera before its driver is installed
 - [ ] A camera on Windows before its maker's driver is installed (tried only with ZWO's and Player One's already there), and the ZWO ASI462MM's rate on a confirmed USB 3 port
+- [ ] *Eject drive* on Windows: refused while recording and while another program holds a file on the drive; the drive is found again when plugged back in (the eject itself worked on 2026-12-25, one exFAT drive)
 - [ ] A recording with the laptop left alone: it stays awake; an eject and a re-plug under another drive letter is followed
 
 ## Controls on the picture ([ADR 0028](../adr/0028-controls-on-the-picture.md))

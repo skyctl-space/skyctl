@@ -30,6 +30,10 @@ The first time the experimental Windows app ([ADR 0094](../adr/0094-windows-is-e
 - **Go to Sun:** a turn of about 113 degrees finished with tracking on; the mount's own reading was 0.1 arcmin from the computed Sun. There was no camera on it, so **the optical pointing was not checked**.
 - **Stop:** *Send home*, then *Stop* partway: accepted in 0.4 s, and the owner watched it halt. *Send home* again reached home (the owner confirmed).
 
+## The capture drive and ejecting it
+
+A removable exFAT drive (`D:`). The capture folder an older version had made on it was picked up and used, as designed. Ejected through the web API: *Safe to remove the drive* came back in 1.3 s, SkyCtl reported the drive as not mounted, and the owner saw `D:` disappear from Windows. **The refusals were not tried** (while recording, or while another program holds a file open), nor was plugging the drive back in.
+
 ## What did not work, or needs a note
 
 - **Windows Firewall and a *Public* network.** The firewall question was answered with private networks only. The Wi-Fi was marked *Public*, so phones and other computers could not connect (timeouts on ports 80 and 8080) until it was set to *Private*. Detecting this and warning about it is being worked on.
@@ -39,4 +43,4 @@ The first time the experimental Windows app ([ADR 0094](../adr/0094-windows-is-e
 
 ## Not tried
 
-With the mount: guiding, tracking with a camera, the meridian flip, park and sync. Bluetooth is not supported on Windows. Any other mount; any filter wheel, focuser, rotator or flat panel; ejecting a drive; a camera of any other maker, or another model; a camera on a PC without its maker's driver. Also: a USB drive for the recordings.
+With the mount: guiding, tracking with a camera, the meridian flip, park and sync. Bluetooth is not supported on Windows. Any other mount; any filter wheel, focuser, rotator or flat panel; a refused eject or re-plugging the drive after one; a camera of any other maker, or another model; a camera on a PC without its maker's driver. Also: how fast a recording to a USB drive goes.
