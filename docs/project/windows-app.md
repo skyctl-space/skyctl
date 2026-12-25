@@ -53,3 +53,7 @@ Installs made **before** the key was set have no updater: install the next versi
 ## Untested
 
 The tray menu, the dialogs, "Start with Windows", a real update from one version to the next, downloads of files through the window, an end of the Windows session, WebView2 missing, and anything with a real device.
+
+## Diagnostics
+
+`crates/windiag` makes the zip and keeps the crash records (`crashes\` in the app's folder, the last 10). The shell uses it for the tray's *Save diagnostics...* and `SkyCtl.exe --diagnostics <file.zip>`, so that it works with the server dead; the server uses it for the web page (`platform/diag.rs`). Its scrubbing is tested on every system (`cargo test -p skyctl-windiag`); it follows `scripts/skyctl-diag`, so a new rule there belongs here too. The shell waits for the server process to end and records an exit nobody asked for, and keeps `shell.log` and the last four `server.log` files.
