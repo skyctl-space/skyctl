@@ -1,0 +1,18 @@
+# A stand-alone diagnostic tool, deliberately outside the SkyCtl workspace (the empty [workspace] below): the product build never sees it.
+[package]
+name = "svbony-probe"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[workspace]
+
+[dependencies]
+# the app's own SVBONY driver: what this tool reports is what the app would do with the camera
+skyctl-camera = { path = "../../crates/camera", features = ["svbony"] }
+skyctl-core = { path = "../../crates/core" }
+log = "0.4"
+
+[profile.release]
+strip = true

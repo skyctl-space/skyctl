@@ -44,6 +44,8 @@ Cameras, mounts and drivers
   lib folder where SkyCtl is installed; their licences are in the notices folder.
 - ZWO's filter wheel (EFW) and rotator (CAA) libraries also need Microsoft's "Visual C++ 2008 Redistributable (x64)". It is
   NOT included: if SkyCtl says one of them needs it, download it from Microsoft and install it. Cameras and the EAF do not.
+- SVBONY cameras: SVBONY's library is NOT included. Put their 64-bit SVBCameraSDK.dll in the lib folder, install SVBONY's
+  camera driver and the Microsoft Visual C++ Redistributable (x64). Never run with a real camera.
 - Player One, ToupTek and QHY cameras do not work on Windows yet.
 - A mount connects by USB serial (a COM port). Bluetooth mounts do not work.
 

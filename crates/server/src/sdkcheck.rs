@@ -341,10 +341,45 @@ pub fn qhy_info() -> QhySdkInfo {
     QhySdkInfo { version: packaged(), loaded: false, bundled }
 }
 
+/// USB vendor id f266: SVBONY's cameras (the id of INDI's udev rule).
+pub(crate) const SVBONY: u16 = 0xf266;
+
+/// How to get libSVBCameraSDK: the package does not ship it.
+const SVBONY_STEPS: &str = "Install SVBONY's library: on Ubuntu the package libsvbony of the INDI drivers (sudo apt install software-properties-common && sudo add-apt-repository ppa:mutlaqja/ppa && sudo apt update && sudo apt install libsvbony); on Debian, Raspberry Pi OS or any other system download SVBONY's SDK (svbony.com, Downloads), copy its libSVBCameraSDK.so for this computer to /usr/local/lib and run sudo ldconfig, or leave the file where it is and name it in the service: sudo systemctl edit skyctl, then add [Service] and Environment=SKYCTL_SVBONY_LIB=/full/path/libSVBCameraSDK.so. Then: sudo systemctl restart skyctl";
+
+/// An SVBONY device (USB vendor f266) on the bus while libSVBCameraSDK is missing or would not load.
+pub(crate) fn svbony_problems(devices: &[UsbDevice], svbony: &SdkState) -> Vec<SdkProblem> {
+    let found: Vec<&UsbDevice> = devices.iter().filter(|d| d.vendor == SVBONY).collect();
+    let (SdkState::Failed(why), false) = (svbony, found.is_empty()) else { return vec![] };
+    let product = found.iter().map(|d| d.product.trim()).filter(|p| !p.is_empty()).collect::<Vec<_>>().join(", ");
+    let what = if product.is_empty() { "An SVBONY camera (USB vendor f266)".to_string() } else { format!("An SVBONY camera (USB vendor f266: {product})") };
+    let (kind, text, detail) = if why.contains("not found") {
+        ("missing", format!("{what} is plugged in, but the SVBONY SDK (libSVBCameraSDK) is not installed"), format!("{what} is on the USB bus, but the SVBONY library (libSVBCameraSDK) was not found, so it cannot be listed or used. {SVBONY_STEPS}"))
+    } else {
+        ("cannot_load", format!("{what} is plugged in, but the SVBONY SDK (libSVBCameraSDK) would not load"), format!("{what} is on the USB bus, but the SVBONY library (libSVBCameraSDK) could not be loaded: {why}. A library for another architecture, or a missing libusb-1.0-0 or libstdc++6, are the usual reasons. {SVBONY_STEPS}"))
+    };
+    vec![SdkProblem { driver: "svbony".into(), vendor: "SVBONY".into(), product, kind: kind.into(), text, detail }]
+}
+
+/// The state of SVBONY's `libSVBCameraSDK`. Only asked while an SVBONY device is on the bus.
+#[cfg(feature = "svbony")]
+fn svbony_state() -> SdkState {
+    match skyctl_camera::svbony::sdk_error() {
+        None => SdkState::Loaded,
+        Some(e) => SdkState::Failed(e),
+    }
+}
+
+/// Without the `svbony` feature the app has no SVBONY driver: nothing to say.
+#[cfg(not(feature = "svbony"))]
+fn svbony_state() -> SdkState {
+    SdkState::Loaded
+}
+
 /// The same on Windows, where the first thing that goes wrong is that the maker's driver is not installed, and where the library's own
 /// message already says where to put it.
 #[cfg(any(windows, test))]
-pub fn windows_problems(devices: &[UsbDevice], zwo: &SdkState, efw: &SdkState, poa_wheel: &SdkState) -> Vec<SdkProblem> {
+pub fn windows_problems(devices: &[UsbDevice], zwo: &SdkState, efw: &SdkState, poa_wheel: &SdkState, svbony: &SdkState) -> Vec<SdkProblem> {
     let names = |ds: &[&UsbDevice]| ds.iter().map(|d| d.product.trim()).filter(|p| !p.is_empty()).collect::<Vec<_>>().join(", ");
     let named = |what: &str, product: &str| if product.is_empty() { what.to_string() } else { format!("{what} ({product})") };
     let problem = |driver: &str, vendor: &str, product: String, kind: &str, text: String, detail: String| SdkProblem { driver: driver.into(), vendor: vendor.into(), product, kind: kind.into(), text, detail };
@@ -355,7 +390,7 @@ pub fn windows_problems(devices: &[UsbDevice], zwo: &SdkState, efw: &SdkState, p
         }
         let product = names(ds);
         let what = named(what, &product);
-        let (kind, said) = if why.contains("was not found") { ("missing", "is not there") } else { ("cannot_load", "would not load") };
+        let (kind, said) = if why.contains("not found") { ("missing", "is not there") } else { ("cannot_load", "would not load") };
         Some(problem(driver, vendor, product, kind, format!("{what} is plugged in, but {vendor}'s library {said}"), why.clone()))
     };
     // ZWO's focusers and rotators are HID devices with no library shown here, and their names say which they are
@@ -373,6 +408,9 @@ pub fn windows_problems(devices: &[UsbDevice], zwo: &SdkState, efw: &SdkState, p
     out.extend(library("efw", "ZWO", "A ZWO filter wheel", &wheels, efw));
     let poa: Vec<&UsbDevice> = devices.iter().filter(|d| is_poa_wheel(d)).collect();
     out.extend(library("playerone", "Player One", "A Player One filter wheel", &poa, poa_wheel));
+    // SVBONY's library is not shipped: its own message says where to put it
+    let svb: Vec<&UsbDevice> = devices.iter().filter(|d| d.vendor == SVBONY).collect();
+    out.extend(library("svbony", "SVBONY", "An SVBONY camera", &svb, svbony));
     // makers whose devices are not used on Windows yet: say so, rather than list nothing
     for (driver, maker, ds) in [
         ("playerone", "Player One", devices.iter().filter(|d| d.vendor == PLAYER_ONE && !is_poa_wheel(d)).collect::<Vec<_>>()),
@@ -397,7 +435,9 @@ pub fn spawn() -> Arc<Mutex<Vec<SdkProblem>>> {
         #[cfg(windows)]
         {
             let devices = crate::platform::devices::usb_devices();
-            let found = windows_problems(&devices, &zwo_state(), &efw_state(), &poa_wheel_state());
+            // SVBONY's library is loaded only when one of its devices is on the bus
+            let svbony = if devices.iter().any(|d| d.vendor == SVBONY) { svbony_state() } else { SdkState::Loaded };
+            let found = windows_problems(&devices, &zwo_state(), &efw_state(), &poa_wheel_state(), &svbony);
             if let Ok(mut g) = out.lock() {
                 if *g != found {
                     *g = found;
@@ -413,6 +453,9 @@ pub fn spawn() -> Arc<Mutex<Vec<SdkProblem>>> {
             // asked only when a QHY device is on the bus: the library is not loaded for a computer that has none
             if devices.iter().any(|d| d.vendor == QHY) {
                 found.extend(qhy_problems(&devices, &qhy_state()));
+            }
+            if devices.iter().any(|d| d.vendor == SVBONY) {
+                found.extend(svbony_problems(&devices, &svbony_state()));
             }
             if let Ok(mut g) = out.lock() {
                 if *g != found {
@@ -436,18 +479,29 @@ mod tests {
         let ok = SdkState::Loaded;
         let missing = SdkState::Failed("ZWO's camera library (ASICamera2.dll) was not found: put it in lib".into());
         let camera = |no_driver| UsbDevice { no_driver, ..dev(ZWO, "ASI715MC") };
-        let p = windows_problems(&[camera(true)], &missing, &ok, &ok);
+        let p = windows_problems(&[camera(true)], &missing, &ok, &ok, &ok);
         assert_eq!((p.len(), p[0].kind.as_str()), (1, "no_driver"), "{p:?}");
         assert!(p[0].detail.contains("ZWO's camera driver") && !p[0].detail.contains("sudo"), "{p:?}");
-        let p = windows_problems(&[camera(false)], &missing, &ok, &ok);
+        let p = windows_problems(&[camera(false)], &missing, &ok, &ok, &ok);
         assert!(p[0].kind == "missing" && p[0].detail.contains("ASICamera2.dll"), "{p:?}");
-        assert!(windows_problems(&[camera(false), dev(ZWO, "ZWO EAF"), dev(ZWO, "CAA")], &ok, &ok, &ok).is_empty());
-        let p = windows_problems(&[dev(QHY, ""), dev(TOUPTEK, "USB2.0 Camera"), dev(PLAYER_ONE, "Mars-C")], &ok, &ok, &ok);
+        assert!(windows_problems(&[camera(false), dev(ZWO, "ZWO EAF"), dev(ZWO, "CAA")], &ok, &ok, &ok, &ok).is_empty());
+        let p = windows_problems(&[dev(QHY, ""), dev(TOUPTEK, "USB2.0 Camera"), dev(PLAYER_ONE, "Mars-C")], &ok, &ok, &ok, &ok);
         assert!(p.len() == 3 && p.iter().all(|p| p.kind == "not_supported" && !p.detail.contains("sudo")), "{p:?}");
     }
 
     fn dev(vendor: u16, product: &str) -> UsbDevice {
         UsbDevice { vendor, product_id: 0, product: product.into(), no_driver: false }
+    }
+
+    #[test]
+    fn an_svbony_camera_without_its_library_is_said_and_without_one_nothing_is() {
+        let missing = SdkState::Failed("SVBONY camera SDK (libSVBCameraSDK) not found. ...".into());
+        let p = svbony_problems(&[dev(0x1d6b, "hub"), dev(SVBONY, "SV705C")], &missing);
+        assert_eq!((p.len(), p[0].driver.as_str(), p[0].kind.as_str(), p[0].product.as_str()), (1, "svbony", "missing", "SV705C"));
+        assert!(p[0].detail.contains("SKYCTL_SVBONY_LIB"), "{:?}", p[0]);
+        assert!(svbony_problems(&[dev(0x1d6b, "hub")], &missing).is_empty());
+        assert!(svbony_problems(&[dev(SVBONY, "SV705C")], &SdkState::Loaded).is_empty());
+        assert_eq!(svbony_problems(&[dev(SVBONY, "")], &SdkState::Failed("wrong ELF class".into()))[0].kind, "cannot_load");
     }
 
     #[test]

@@ -658,6 +658,7 @@
   "colourcontrol.the_sensor_s_own_colours": "Los colores propios del sensor, sin balance.",
   "colourcontrol.white_balance": "Balance de blancos",
   "control.exposure_us": "Exposición",
+  "control.frame_speed": "Velocidad de cuadros",
   "control.gain": "Gain",
   "control.high_bit_depth": "Salida de 16 bits",
   "control.offset": "Offset",

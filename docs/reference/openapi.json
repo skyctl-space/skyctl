@@ -5614,7 +5614,7 @@
             "type": "string"
           },
           "kind": {
-            "description": "`missing` (no library found) or `cannot_load` (a library is there and could not be loaded).",
+            "description": "`missing` (no library found), `cannot_load` (a library is there and could not be loaded); on Windows also `no_driver` (Windows has no driver for the device) and `not_supported` (SkyCtl does not use this maker's devices on Windows yet).",
             "type": "string"
           },
           "product": {

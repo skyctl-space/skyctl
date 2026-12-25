@@ -9,8 +9,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TARGET=x86_64-pc-windows-gnu
-# No playerone (the maker's wrapper crate does not build for Windows), no ble (no BlueZ), no toupcam and qhy (off at first).
-FEATURES=skyctl-server/asi,skyctl-server/eaf,skyctl-server/efw,skyctl-server/caa,skyctl-server/playerone-wheel
+# svbony: SVBCameraSDK.dll is not shipped, the person puts it beside the program. No playerone (the maker's wrapper crate does not build for Windows), no ble (no BlueZ), no toupcam and qhy (off at first).
+FEATURES=skyctl-server/asi,skyctl-server/eaf,skyctl-server/efw,skyctl-server/caa,skyctl-server/playerone-wheel,skyctl-server/svbony
 
 case "${1:-build}" in
   check) cargo-zigbuild check --workspace --all-targets --target "$TARGET" --features "$FEATURES" ;;

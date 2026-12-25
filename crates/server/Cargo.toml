@@ -17,6 +17,8 @@ asi = ["skyctl-camera/asi"]
 toupcam = ["skyctl-camera/toupcam", "skyctl-filterwheel/toupcam"]
 # QHY cameras: libqhyccd (bundled in the package with its firmware, ADR 0055) is loaded at run time. Never run on a real QHY camera.
 qhy = ["skyctl-camera/qhy", "skyctl-filterwheel/qhy"]
+# SVBONY cameras: libSVBCameraSDK is loaded at run time. Never run on a real SVBONY camera.
+svbony = ["skyctl-camera/svbony"]
 eaf = ["skyctl-focuser/eaf"]
 # ZWO EFW filter wheels: libEFWFilter (libasi package) is loaded at run time
 efw = ["skyctl-filterwheel/efw"]

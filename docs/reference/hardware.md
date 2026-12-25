@@ -70,6 +70,15 @@ The gain is libtoupcam's own unit, a percentage: 100 is ×1 and 5000 is ×50, un
 !!! note "Status: tried on one ToupTek 290M (2026-12-10)"
     Written from `toupcam.h` (SDK 60) and INDI's `indi_toupbase`, then tried on a mono ToupTek camera sold as a 290M (libtoupcam: `GPCMOS02000KMA`, SDK 60.32226) on an x86-64 mini PC: it streams 1920 × 1080; exposure, gain, offset and 8/16-bit apply and read back; a SER recording is right. The camera is USB 2 only (37 MB/s: 9 fps at 16 bits, 18 at 8). libtoupcam names it by its model code (`GPCMOS02000KMA`), which appears in the list, the folder names and the file headers. See the [device trial](../project/2026-12-10-device-trial.md) and the [hardware checklist](../project/hardware-checklist.md).
 
+## SVBONY cameras
+
+!!! warning "Supported, untested"
+    Built from SVBONY's header (SDK 1.13.4) and from how INDI's driver behaves, and tested against a fake library. **Never run on a real SVBONY camera.** A report is welcome: the model and the output of `skyctl-server --diag-cameras` with the app stopped.
+
+Driver name `svbony` (build with `--features svbony`). The library `libSVBCameraSDK` is **loaded at run time**. **The package does not ship it yet**: install INDI's `libsvbony` (Ubuntu: `sudo add-apt-repository ppa:mutlaqja/ppa && sudo apt install libsvbony`) or SVBONY's SDK. Search order: `SKYCTL_SVBONY_LIB` (a full path), the bundled folder (`lib/` beside the binary, then `/opt/skyctl/lib`), then the system's `libSVBCameraSDK.so` or `.so.1`. On Windows (experimental) the file is SVBONY's 64-bit `SVBCameraSDK.dll`, beside the program or in `lib\`, and it needs the Microsoft Visual C++ Redistributable and SVBONY's camera driver. A camera on the bus (USB vendor `f266`) without the library is said in the status bar (Linux). SkyCtl's udev rule covers the vendor id and raises `usbfs_memory_mb` to 200.
+
+**What it does:** listing, exposure, gain, offset (the SDK's black level), *Frame speed*, 8 and 16 bits raw, a region (width a multiple of 8, even height and corner), binning (mono cameras only), the colour pattern, the temperature, and for a cooled camera the cooler (switch, target in whole degrees, power; the SDK has no fan or heater control). At every open the camera's saved settings are restored to the defaults and the SDK's auto-save is switched off. A cooled camera stays in soft-trigger mode (one trigger per frame) because changing the mode stops its fan; other cameras stream. After the capture restarts (a settings change) a frame the camera held back is thrown away; no frame for the exposure plus 7 s restarts the capture once, then it is an error. The camera's ST4 port is not used (guide through the mount). SVBONY's UVC cameras (SV105, SV205) are not covered.
+
 ## QHY cameras
 
 !!! warning "Supported, untested"
