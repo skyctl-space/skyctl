@@ -38,4 +38,6 @@ A first useful step costs little: a `windows-latest` job in CI (build only, allo
 
 ## macOS
 
+**Superseded** by the checked inventory and staged plan in [macos-support-proposal-2026-12-25.md](macos-support-proposal-2026-12-25.md). The note of 2026-12-11:
+
 Much of the code is already POSIX (the ring, `libc`, Unix sockets), so a macOS port is roughly half the work of Windows; vendor SDKs for the Mac exist (ZWO, Player One, ToupTek), and the vendored ZWO download already carries the macOS files. The service split (launchd instead of systemd), the awake lock (IOKit) and the packaging (a `.pkg` or Homebrew) are the new parts. The same warning applies: no Mac hardware is used for testing here except the development machine, which has no cameras.
