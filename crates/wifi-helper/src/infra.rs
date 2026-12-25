@@ -11,6 +11,8 @@ pub const HOTSPOT_TIMER: &str = "skyctl-wifi-hotspot";
 /// Not "skyctl-wifi-start": a transient unit cannot have the name of a packaged one (systemd refuses it).
 pub const RESCUE_TIMER: &str = "skyctl-wifi-rescue";
 pub const DHCP_UNIT: &str = "skyctl-wifi-dhcp.service";
+/// The follower of dual mode (`follow`): runs while there is a dual hotspot, up or waiting.
+pub const FOLLOW_UNIT: &str = "skyctl-wifi-follow.service";
 pub const NFT_TABLE: &str = "skyctl_wifi";
 
 pub fn active_connections(ctx: &Ctx) -> Vec<(String, String)> {

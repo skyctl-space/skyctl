@@ -12,6 +12,9 @@ use crate::sys::{write_atomic, Ctx};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 
+mod follow;
+pub use follow::{follow, tick, Memo, Tick};
+
 pub const RESCUE_AFTER_MS: u64 = 90_000;
 pub const RESCUE_MINUTES: u32 = 30;
 
@@ -214,6 +217,14 @@ fn resolve(ctx: &Ctx, plan: &Plan, old: &Config, radio: &Radio) -> Result<Eff> {
     })
 }
 
+fn band_of(channel: u32) -> &'static str {
+    if channel > 14 {
+        "a"
+    } else {
+        "bg"
+    }
+}
+
 /// The hotspot's keyfile for the mode: in dual mode on the virtual `ap0` (bound by name, the channel of the client), else on the radio (bound by its permanent MAC).
 fn hotspot_file(h: &HotspotEff, mode: Mode, radio: &Radio, channel: Option<u32>) -> String {
     let dual = mode == Mode::Both;
@@ -221,7 +232,10 @@ fn hotspot_file(h: &HotspotEff, mode: Mode, radio: &Radio, channel: Option<u32>)
         name: &h.profile,
         ssid: &h.ssid,
         psk: &h.psk,
-        band: if dual && channel.map(|c| c > 14).unwrap_or(false) { "a" } else { &h.band },
+        band: match channel {
+            Some(c) if dual => band_of(c),
+            _ => &h.band,
+        },
         channel,
         autoconnect: false,
         radio: if dual { KfRadio { mac: None, iface: Some(AP_IFACE) } } else { KfRadio { mac: radio.mac.as_deref(), iface: None } },
@@ -533,7 +547,21 @@ fn start_hotspot_dual(ctx: &Ctx, radio: &Radio, eff: &Eff, h: &HotspotEff, minut
     nm_up(ctx, &h.profile, Some(AP_IFACE))?;
     ctx.step("dhcp")?;
     start_dhcp(ctx, AP_IFACE)?;
-    record_hotspot(ctx, AP_IFACE, &h.profile, minutes, rescue, None)
+    record_hotspot(ctx, AP_IFACE, &h.profile, minutes, rescue, None)?;
+    let mut st = load_state(&ctx.paths);
+    if let Some(run) = st.hotspot.as_mut() {
+        run.channel = Some(ch);
+        save_state(&ctx.paths, &st)?;
+    }
+    start_follower(ctx);
+    Ok(())
+}
+
+/// The process that keeps the dual hotspot on the network's channel. A restart, so that one that is just ending is replaced.
+fn start_follower(ctx: &Ctx) {
+    if !ctx.run("systemctl", &["--no-block", "restart", FOLLOW_UNIT], None).ok() {
+        ctx.log("the follower could not be started: the hotspot stays on its channel when the network moves");
+    }
 }
 
 fn start_hotspot_on_radio(ctx: &Ctx, radio: &Radio, profile: &str, minutes: Option<u32>, rescue: bool) -> Result<()> {
@@ -549,7 +577,8 @@ fn record_hotspot(ctx: &Ctx, iface: &str, profile: &str, minutes: Option<u32>, r
     let mut st = load_state(&ctx.paths);
     let prev = previous.or_else(|| st.hotspot.as_ref().and_then(|h| h.previous.clone()));
     let deadline = minutes.map(|m| ctx.clock.mono_ms() + m as u64 * 60_000);
-    st.hotspot = Some(HotspotRun { boot_id: ctx.clock.boot_id(), iface: iface.into(), profile: profile.into(), deadline_ms: deadline, rescue, previous: prev });
+    st.hotspot = Some(HotspotRun { boot_id: ctx.clock.boot_id(), iface: iface.into(), profile: profile.into(), deadline_ms: deadline, rescue, previous: prev, channel: None, rechannelled: 0 });
+    st.suspended = None;
     save_state(&ctx.paths, &st)?;
     match minutes {
         Some(m) => schedule(ctx, HOTSPOT_TIMER, m as u64 * 60, "hotspot-expire")?,
@@ -562,6 +591,7 @@ fn record_hotspot(ctx: &Ctx, iface: &str, profile: &str, minutes: Option<u32>, r
 fn stop_hotspot_run(ctx: &Ctx, rejoin: bool) -> Result<()> {
     let mut st = load_state(&ctx.paths);
     let run = st.hotspot.take();
+    st.suspended = None; // whoever stops the hotspot also stops the waiting for it
     cancel(ctx, HOTSPOT_TIMER);
     // the access point goes down first, then its DHCP and the forwarding drop (never a moment with the hotspot up and unguarded)
     if let Some(r) = &run {
@@ -704,6 +734,7 @@ fn do_revert(ctx: &Ctx, by: &str, nm_running: bool) -> Result<bool> {
     let mut st = load_state(&ctx.paths);
     st.trial = None;
     st.hotspot = None;
+    st.suspended = None;
     st.last = Some(LastEvent { kind: "reverted".into(), by: by.to_string(), trial_id: trial.id });
     save_state(&ctx.paths, &st)?;
     cancel(ctx, REVERT_TIMER);
@@ -739,6 +770,10 @@ fn boot(ctx: &Ctx) -> Result<Value> {
     let mut st = load_state(&ctx.paths);
     if st.hotspot.as_ref().map(|h| h.boot_id != ctx.clock.boot_id()).unwrap_or(false) {
         st.hotspot = None;
+        save_state(&ctx.paths, &st)?;
+    }
+    if st.suspended.as_ref().map(|s| s.boot_id != ctx.clock.boot_id()).unwrap_or(false) {
+        st.suspended = None;
         save_state(&ctx.paths, &st)?;
     }
     Ok(json!({"ok": true, "reverted_at_boot": reverted}))
@@ -794,6 +829,15 @@ fn start_by_config(ctx: &Ctx) -> Result<Value> {
                 ctx.log("the network is not in range: the hotspot takes the radio (rescue)");
                 hotspot_on_radio_fallback(ctx, &cfg, Some(RESCUE_MINUTES), true)?;
                 return Ok(json!({"ok": true, "started": true, "rescue": true}));
+            }
+            // dual mode with the network on a channel no hotspot may use: it waits, and the follower starts it when the channel allows
+            Err(e) if e.code == "ap_channel_not_allowed" && cfg.mode == Mode::Both => {
+                let channel = radio::managed_radio(ctx).and_then(|r| radio::client_channel(ctx, &r)).map(|c| c.0);
+                let mut st = load_state(&ctx.paths);
+                st.suspended = Some(Suspended { boot_id: ctx.clock.boot_id(), profile: h.profile.clone(), deadline_ms: None, rescue: false, reason: Waiting::Channel, channel, since_ms: ctx.clock.mono_ms() });
+                save_state(&ctx.paths, &st)?;
+                start_follower(ctx);
+                return Ok(json!({"ok": true, "started": false, "waiting": true}));
             }
             Err(e) => return Err(e),
         }
@@ -869,14 +913,23 @@ fn hotspot_on_verb(ctx: &Ctx, minutes: Option<u32>, req_id: Option<String>) -> R
 }
 
 fn hotspot_off(ctx: &Ctx, _expired: bool) -> Result<Value> {
-    let had = load_state(&ctx.paths).hotspot.is_some();
+    let st = load_state(&ctx.paths);
+    let had = st.hotspot.is_some() || st.suspended.is_some();
     stop_hotspot_run(ctx, true)?;
     Ok(json!({"ok": true, "was_on": had}))
 }
 
 fn hotspot_expire(ctx: &Ctx) -> Result<Value> {
-    let st = load_state(&ctx.paths);
-    let Some(run) = st.hotspot.clone() else { return Ok(json!({"ok": true, "expired": false})) };
+    let mut st = load_state(&ctx.paths);
+    let Some(run) = st.hotspot.clone() else {
+        // a waiting hotspot's time runs out too
+        let due = st.suspended.as_ref().and_then(|s| s.deadline_ms).is_some_and(|d| ctx.clock.mono_ms() >= d);
+        if due {
+            st.suspended = None;
+            save_state(&ctx.paths, &st)?;
+        }
+        return Ok(json!({"ok": true, "expired": due}));
+    };
     let due = run.boot_id != ctx.clock.boot_id() || run.deadline_ms.map(|d| ctx.clock.mono_ms() >= d).unwrap_or(false);
     if !due {
         return Ok(json!({"ok": true, "expired": false}));
@@ -1134,6 +1187,7 @@ fn status(ctx: &Ctx) -> Result<Value> {
         "config": cfg,
         "trial": st.trial.as_ref().map(|t| json!({"id": t.id, "seconds_left": seconds_left(ctx, t), "summary": t.summary})),
         "hotspot": st.hotspot.as_ref().map(|h| json!({"on": true, "iface": h.iface, "rescue": h.rescue, "seconds_left": h.deadline_ms.map(|d| d.saturating_sub(ctx.clock.mono_ms()) / 1000)})),
+        "hotspot_waiting": st.suspended.as_ref().filter(|s| s.boot_id == ctx.clock.boot_id()).map(|s| json!({"reason": s.reason, "channel": s.channel})),
         "last": st.last,
         "adoptable": adoptable(ctx).into_iter().map(|(n, s)| json!({"profile": n, "ssid": s})).collect::<Vec<_>>(),
     }))

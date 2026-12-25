@@ -184,6 +184,12 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
     const left = { minutes: Math.floor(wt.seconds_left / 60), seconds: String(wt.seconds_left % 60).padStart(2, '0') }
     out.push({ id: 'network.wifi_trial', sig: wt.id, severity: 'warn', fixed: true, text: tx('messages.wifi_keep', left), detail: tx('messages.wifi_keep_detail'), action: { label: tx('messages.wifi_open'), go: 'wifi' } })
   }
+  const hw = status.wifi?.hotspot_waiting
+  if (hw) {
+    const channel = hw.channel ?? 0
+    const text = hw.reason === 'channel' ? tx('messages.wifi_waiting_channel', { channel }) : hw.reason === 'client' ? tx('messages.wifi_waiting_client') : tx('messages.wifi_waiting_failed', { channel })
+    out.push({ id: 'network.wifi_waiting', sig: `${hw.reason}|${channel}`, severity: 'warn', text, detail: tx('messages.wifi_waiting_detail'), action: { label: tx('messages.wifi_open'), go: 'wifi' } })
+  }
   if (status.wifi?.hotspot?.rescue) out.push({ id: 'network.wifi_rescue', sig: 'rescue', severity: 'info', text: tx('messages.wifi_rescue'), detail: tx('messages.wifi_rescue_detail'), action: { label: tx('messages.wifi_open'), go: 'wifi' } })
   const ut = status.usb_trouble
   if (ut && Date.now() / 1000 - ut.last_at < 3600 && (ut.camera_drops_hour > 0 || ut.drive_losses_hour > 0)) {

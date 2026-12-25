@@ -111,11 +111,8 @@ What the design does on one radio, from those facts:
   person turns dual mode on. When the client sits on a DFS channel, *Both* is greyed with the reason in words: "Your network uses 5 GHz
   channel 60, where a hotspot is not allowed (radar channel). Lock this network to 2.4 GHz to use both at once." (Decision 15.)
 - **The hotspot's channel is set to the client's** when the helper brings it up (`802-11-wireless.channel` and `band` from `iw dev wlan0
-  info`), as measured. **When the client changes channel** (a roam, the router moving), the helper sees it (it polls `iw dev` every 10 s
-  while dual mode runs, or NetworkManager's device change) and restarts the hotspot on the new channel; the phones rejoin by themselves
-  (a few seconds' gap, journal event `wifi_ap_rechannelled`). If the new channel is not allowed for an AP, the hotspot stays down,
-  the client keeps its connection, and the status bar says why. The rule is: **the base-station connection always wins**; the hotspot
-  follows or waits. (Unverified on hardware: a hardware row.)
+  info`), as measured. **When the client changes channel** (a roam, the router moving), the follower moves the hotspot (3.6). The rule is:
+  **the base-station connection always wins**; the hotspot follows or waits.
 - **Activation waits for `ap0`** to appear in NetworkManager as `disconnected` (up to 10 s, then an error with the reason), never
   activates at once.
 - **The error text is ours**, not NetworkManager's: the helper reads the supplicant's reason (`not allowed for AP mode`, `NO-IR`,
@@ -131,6 +128,44 @@ What the design does on one radio, from those facts:
   used while the mount is on Bluetooth, and the page says so.)
 - **Scanning while serving** is limited (an OpenWrt user reports that a `brcmfmac` survey ends the multi-interface state): in
   same-radio mode *Change network* warns that the hotspot's phones drop for a few seconds.
+
+### 3.6 Following the network's channel (built 2026-12-25)
+
+**The follower** is `skyctl-wifi-helper follow`, run by `skyctl-wifi-follow.service`. The helper (re)starts it each time it starts a hotspot
+beside a network; it ends by itself when there is no dual hotspot, up or waiting. It is never enabled, so after an upgrade it starts with the
+next start of the hotspot (off and on, or a reboot). Every 10 s it reads its state files, `iw dev`, `iw dev wlan0 info` and
+`nmcli device`; these looks are not logged.
+
+| The network | The follower |
+|---|---|
+| Same channel as the hotspot | nothing |
+| Another allowed channel, held 30 s | restarts the hotspot there, band and channel (`wifi_ap_rechannelled`); the client's profile and connection are not touched |
+| After 4 moves within 10 minutes | the next move needs the channel to hold 5 minutes |
+| A channel no AP may use (radar, no-IR, disabled), held 10 s | takes the hotspot down and removes `ap0` (`wifi_ap_waiting`); brings it back after 30 s on an allowed channel (`wifi_ap_resumed`) |
+| The hotspot will not start | waits, tries again after a minute |
+| Not joined for 60 s | takes the hotspot down once so the radio is the client's; after 60 s more it puts it back on its old channel, joined or not |
+| Not joined for 60 s while the hotspot waits (for any reason) | puts it back on its last channel: a box with no network keeps a way in |
+| Not joined, for less | nothing: no channel, no decision |
+
+- A hotspot that waits is kept in `state.json` (`suspended`), with its end time and its rescue mark. *Turn off now*, a new *Apply* or
+  *Go back* end the waiting. A boot with the network on a radar channel now waits too, instead of failing.
+- While a change waits for Keep the follower does nothing. It takes the helper's lock only around a change, and reads the state again under it.
+- The status (`status.wifi.hotspot_waiting`) puts a line in the status bar and on the Wi-Fi page. The server writes the three events into the
+  app's event journal; systemd's journal has them from the helper.
+
+**What the radio does when the client wants to move while the AP is up.** The combination says `#channels <= 1`; what `brcmfmac` and its
+firmware do about it is mostly **unproven**. Seen once, in the log of the owner's Pi 5 on 2026-12-25, during an *Apply*:
+
+- With the AP up (the network had been locked to 2.4 GHz until that change), the client associated on 5 GHz channel 157: the radio did not
+  refuse the move. Whether the AP was still beaconing then, and where, is not in the log.
+- Restarting the AP dropped the client: the kernel logged `brcmf_cfg80211_stop_ap: setting AP mode failed -52`, the client disconnected
+  (`locally_generated=1`) and was joined again **3 s later**. So a move of the hotspot may cost the network a few seconds. It happens only
+  when the channel has changed and held, and this is why moves are debounced and counted.
+
+Not known, and on the hardware checklist: whether the firmware refuses some moves while the AP is up (then the client stays on a weaker access
+point and nothing is seen to change); whether the firmware moves the AP along with the client by itself (then the restart is redundant);
+whether `iw dev wlan0 info` names a channel while the client is between two access points; and whether removing `ap0` disturbs the client. Not
+built: noticing an AP that vanished with no change of channel (the firmware crash of issue 7092).
 
 ### 3.3 NetworkManager details that matter
 

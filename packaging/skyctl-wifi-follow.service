@@ -1,0 +1,16 @@
+[Unit]
+Description=SkyCtl Wi-Fi: keep the hotspot on the channel of the network the box is joined to
+Documentation=https://github.com/skyctl-space/skyctl
+After=NetworkManager.service
+# the helper restarts it with every start of a dual hotspot
+StartLimitIntervalSec=0
+
+[Service]
+# Started by the Wi-Fi helper with a hotspot that runs beside a network (dual mode), never enabled; it ends by itself when there is none (ADR 0081).
+Type=simple
+ExecStart=/usr/lib/skyctl/skyctl-wifi-helper follow
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes

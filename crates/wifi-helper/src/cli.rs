@@ -34,6 +34,11 @@ pub fn main() {
     } else {
         (None, None)
     };
+    if verb == "follow" {
+        // runs until there is no dual hotspot left to follow; it takes the lock itself, only around a change
+        ops::follow(&ctx);
+        std::process::exit(0);
+    }
     let result = ops::run_verb(&ctx, &verb, req.as_ref());
     finish(&ctx, if app_verb { owner } else { None }, result);
 }

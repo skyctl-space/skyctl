@@ -138,6 +138,7 @@ assets = [
   ["../../packaging/skyctl-wifi-boot.service", "lib/systemd/system/", "644"],
   ["../../packaging/skyctl-wifi-start.service", "lib/systemd/system/", "644"],
   ["../../packaging/skyctl-wifi-dhcp.service", "lib/systemd/system/", "644"],
+  ["../../packaging/skyctl-wifi-follow.service", "lib/systemd/system/", "644"],
   ["../../scripts/skyctl-diag", "usr/bin/", "755"],
   ["../../packaging/skyctl-diag-watch.service", "lib/systemd/system/", "644"],
   ["../../packaging/skyctl-diag-collect.service", "lib/systemd/system/", "644"],

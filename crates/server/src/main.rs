@@ -311,6 +311,7 @@ async fn run() -> std::io::Result<()> {
         opts.secure = securename::SecureName::open(&state_dir, std::sync::Arc::new(securename::SystemHost { wifi: opts.wifi.clone() }), Some(journal.clone()), securename::Config::from_env());
     }
     let _secure_task = opts.secure.spawn();
+    wifi::watch(opts.wifi.clone(), journal.clone());
     opts.notify = std::sync::Arc::new(notify::Notify::open(&state_dir));
     notify::watch(opts.notify.clone(), handle.status.clone(), handle.journal.clone(), config_file.clone(), opts.night.clone());
     // the persistent run (S3): what a power cut left of a night is read, its frames are counted once and it is decided whether it can go on; the

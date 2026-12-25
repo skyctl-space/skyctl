@@ -12,7 +12,7 @@ pub const APP_VERBS: &[&str] = &[
     "status", "plan", "apply", "confirm", "revert", "scan", "hotspot-on", "hotspot-off", "hotspot-extend", "password", "reveal", "country", "unblock",
     "adopt", "own-names",
 ];
-pub const SYSTEM_VERBS: &[&str] = &["boot", "start", "revert-timer", "hotspot-expire", "revert-files"];
+pub const SYSTEM_VERBS: &[&str] = &["boot", "start", "revert-timer", "hotspot-expire", "revert-files", "follow"];
 
 pub fn is_verb(v: &str) -> bool {
     APP_VERBS.contains(&v) || SYSTEM_VERBS.contains(&v)

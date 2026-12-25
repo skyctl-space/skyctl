@@ -72,6 +72,9 @@ pub struct WifiStatus {
     pub hotspot_ssid: Option<String>,
     /// The hotspot while it runs.
     pub hotspot: Option<HotspotRun>,
+    /// A dual-mode hotspot that is off for now and comes back by itself (the network is where it cannot be).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hotspot_waiting: Option<HotspotWaiting>,
     /// A change waiting for Keep: it goes back by itself when the seconds run out (or at a reboot).
     pub trial: Option<Trial>,
     /// How the last change ended.
@@ -84,6 +87,19 @@ pub struct HotspotRun {
     pub rescue: bool,
     /// Seconds until it turns itself off; `null` when it runs until turned off.
     pub seconds_left: Option<u64>,
+    /// Dual mode: the channel it is on (the network's).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub channel: Option<u32>,
+    /// How many times it was moved to another channel since it started.
+    #[serde(skip_serializing_if = "never")]
+    pub rechannelled: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
+pub struct HotspotWaiting {
+    /// `channel` (no hotspot is allowed there), `failed` (the radio would not start it), `client` (the network was lost: the radio is left to it).
+    pub reason: String,
+    pub channel: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
@@ -246,6 +262,60 @@ impl Wifi {
         if let Ok(mut g) = self.read.lock() {
             *g = None;
         }
+    }
+}
+
+fn never(moves: &u32) -> bool {
+    *moves == 0
+}
+
+/// What a follower's change (dual mode) is, for the journal: the event and its detail.
+fn follow_event(before: &WifiStatus, now: &WifiStatus) -> Option<(&'static str, Value)> {
+    let channel = now.hotspot.as_ref().and_then(|h| h.channel);
+    match (&before.hotspot, &before.hotspot_waiting, &now.hotspot, &now.hotspot_waiting) {
+        (Some(a), _, Some(b), _) if b.rechannelled > a.rechannelled => Some(("wifi_ap_rechannelled", serde_json::json!({"from": a.channel, "channel": channel}))),
+        (_, None, None, Some(w)) => Some(("wifi_ap_waiting", serde_json::json!({"reason": w.reason, "channel": w.channel}))),
+        (None, Some(_), Some(_), None) => Some(("wifi_ap_resumed", serde_json::json!({"channel": channel}))),
+        _ => None,
+    }
+}
+
+/// Writes the hotspot's moves into the event journal (the helper is one-shot and root: it has only its state file and systemd's journal).
+pub fn watch(wifi: std::sync::Arc<Wifi>, journal: std::sync::Arc<crate::journal::Journal>) {
+    if wifi.unavailable().is_some() {
+        return;
+    }
+    tokio::spawn(async move {
+        let mut last: Option<WifiStatus> = None;
+        let mut every = tokio::time::interval(Duration::from_secs(5));
+        loop {
+            every.tick().await;
+            let now = wifi.status_view();
+            if let (Some(a), Some(b)) = (&last, &now) {
+                if let Some((event, detail)) = follow_event(a, b) {
+                    journal.append(serde_json::json!({ "t": chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true), "event": event, "detail": detail }));
+                }
+            }
+            last = now;
+        }
+    });
+}
+
+#[cfg(test)]
+mod follow_tests {
+    use super::*;
+
+    #[test]
+    fn a_move_a_wait_and_a_return_are_events() {
+        let none = WifiStatus { mode: "both".into(), ssid: None, hotspot_ssid: None, hotspot: None, hotspot_waiting: None, trial: None, last: None };
+        let on = |channel, rechannelled| WifiStatus { hotspot: Some(HotspotRun { rescue: false, seconds_left: None, channel: Some(channel), rechannelled }), ..none.clone() };
+        let waits = WifiStatus { hotspot_waiting: Some(HotspotWaiting { reason: "channel".into(), channel: Some(60) }), ..none.clone() };
+        let name = |a: &WifiStatus, b: &WifiStatus| follow_event(a, b).map(|e| e.0);
+        assert_eq!(name(&on(11, 0), &on(157, 1)), Some("wifi_ap_rechannelled"));
+        assert_eq!(name(&on(157, 1), &waits), Some("wifi_ap_waiting"));
+        assert_eq!(name(&waits, &on(44, 0)), Some("wifi_ap_resumed"));
+        assert_eq!(name(&on(44, 0), &on(44, 0)), None);
+        assert_eq!(name(&on(44, 0), &none), None, "turned off by the person");
     }
 }
 
