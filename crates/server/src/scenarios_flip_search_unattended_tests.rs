@@ -284,6 +284,14 @@ async fn a_search_that_fails_asks_and_keep_waiting_looks_again() {
 /// side the mount was on (`turned` false) and after a flip that turned the picture over (`turned` true: the RA guide direction reverses, the Dec one
 /// does not). The error is given as parts along the two picture axes (right ascension, declination).
 async fn an_ra_only_go_to_then_centring_brings_the_sun_back(turned: bool, ra_px: f64, dec_px: f64) -> (Rig, u64, Value) {
+    ra_only_flip(turned, ra_px, dec_px, false).await
+}
+
+const RA_RATE_AFTER_FLIP: f64 = 1.45;
+
+/// `early`: the framing check can pass while the centring still has moves to make (a 200 px tolerance: after the long declination move about
+/// 40 px are left, and the move for them with its settle takes longer than the check's 4 s).
+async fn ra_only_flip(turned: bool, ra_px: f64, dec_px: f64, early: bool) -> (Rig, u64, Value) {
     let r = start().await;
     skyctl_mount::simulator::set_sim_dec_follows_pier(&r.sky);
     r.up().await;
@@ -295,21 +303,30 @@ async fn an_ra_only_go_to_then_centring_brings_the_sun_back(turned: bool, ra_px:
     let turn = if turned { -1.0 } else { 1.0 };
     let pre = centre + r.sky.offset();
     let framing = if turned { Vec2::new(fw - pre.x, fh - pre.y) } else { pre };
-    // where the Sun lands after the flip's Go to, and how the simulated mount's Go to then moves it (the oriented model: it follows the guide axes)
+    // where the Sun lands after the flip's Go to: the simulated mount's Go to puts it there (the oriented model, along the axes before the flip)
     let d = framing + p * (ra_px * turn) + q * (dec_px * turn) - centre;
-    let dt = d * turn;
-    let (e, n) = (-(dt.x * p.x + dt.y * p.y) / k, -(dt.x * q.x + dt.y * q.y) / k);
+    let (e, n) = (-(d.x * p.x + d.y * p.y) / k, -(d.x * q.x + d.y * q.y) / k);
     skyctl_mount::simulator::set_sim_goto_error_oriented(&r.sky, e, n, k);
     r.until(30.0, "the target is held", |s| s.tracking.as_ref().is_some_and(|t| !t.lost)).await;
+    if early {
+        r.h.call(Command::TestFlipFraming { limit_s: 360.0, ask_s: 60.0, tolerance_px: 200.0, cloud_patience_s: 900.0 }).await.unwrap();
+    }
     r.h.call(Command::StartGuiding { center: false }).await.unwrap();
+    // The simulated sky drifts 15 px/s while the mount is not tracking, which it is not during the slew: the right ascension error the centring
+    // then saw was `ra_px` and 13 px more for each second left of the slew, so it moved with the machine's load (100 px asked, up to 127 seen, and
+    // over 150 the flip makes a Go to). A sky that stands still gives the error asked for.
+    if turned { r.sky.set_still(); }
     r.h.call(Command::StartFlip { record_only: false, restore: false }).await.unwrap();
     r.until(15.0, "the flip slews", |s| s.flip.as_ref().is_some_and(|f| f.phase == "slewing")).await;
-    if turned { r.sky.set_guide_turn(-1.0, 1.0); r.sky.nudge(framing + p * (-ra_px) + q * (-dec_px) - centre - r.sky.offset()); }
+    // A turned-over flip, with the right ascension axis 1.45 times the calibrated rate (the AM3, 2026-12-23): see the calibration test for why.
+    // The Sun is not moved again here: a second jump, made whenever the test saw the slew, reached the Sun model late on a loaded machine and the
+    // flip made a Go to from a position still on its way.
+    if turned { r.sky.set_guide_turn(-RA_RATE_AFTER_FLIP, 1.0); }
     let l = r.finished(240.0).await;
     assert!(l["result"].as_str().unwrap().starts_with("done"), "{l}");
     assert_eq!(l["turned_over"], json!(turned), "{l}");
     // (the flip judges the guider's average against its 30 px; the record is one look at the finish)
-    assert!(l["framing"]["error_px"].as_f64().unwrap() <= 40.0, "{l}");
+    assert!(l["framing"]["error_px"].as_f64().unwrap() <= if early { 200.0 } else { 40.0 }, "{l}");
     assert!(!r.events(since, "guide_centring").iter().any(|e| e["detail"]["what"] == json!("wrong_way")));
     for nudge in r.events(since, "flip_nudge") {
         assert_eq!(nudge["detail"]["ra_only"], json!(true), "{nudge}");
@@ -336,13 +353,28 @@ async fn a_dec_follows_pier_mount_makes_no_go_to_for_a_declination_error() {
 }
 
 /// The centring after a flip that turned the picture over measures both axes: the calibration is taken from its moves, no calibration run follows.
+/// The numbers keep clear of what the fit refuses. Each axis must have moved 100 px (`CENTRE_CAL_MIN_PX`): the right ascension error is 135 px,
+/// still under the 150 px a Go to is made for. The two axes must not have run in the same proportion in every move: the first move runs both
+/// for 2 s, and with equal rates the long one ran them about 1 to 4, at the limit, so a loaded run fell on either side; the faster right ascension
+/// axis makes it about 1 to 7.
 #[tokio::test]
 async fn the_post_flip_calibration_is_taken_from_the_centring_moves() {
-    let (r, since, l) = an_ra_only_go_to_then_centring_brings_the_sun_back(true, 100.0, 400.0).await;
+    let (r, since, l) = an_ra_only_go_to_then_centring_brings_the_sun_back(true, 135.0, 400.0).await;
     assert_eq!(r.events(since, "flip_calibration_from_centring").len(), 1, "{:?}", r.events(since, "guide_centring"));
     assert!(r.events(since, "calibration_started").is_empty(), "no full calibration");
     assert!(r.events(since, "flip_calibration_from_centring_dropped").is_empty());
     assert_eq!(r.h.status.borrow().guiding.state, "guiding");
+    assert!(l["calibration"].as_str().unwrap().contains("measured again"), "{l}");
+}
+
+/// The framing within its tolerance for 4 s while the centring still has a move to make: the flip waits for the centring to hand over, so that
+/// the calibration from its moves is not skipped for a full one. (On a real flip: an error between the guider's hand-over, 20 px, and the
+/// tolerance, 30 px.)
+#[tokio::test]
+async fn the_flip_waits_for_the_centring_to_hand_over_before_it_takes_its_calibration() {
+    let (r, since, l) = ra_only_flip(true, 135.0, 400.0, true).await;
+    assert_eq!(r.events(since, "flip_calibration_from_centring").len(), 1, "{:?}", r.events(since, "guide_centring"));
+    assert!(r.events(since, "calibration_started").is_empty(), "no full calibration");
     assert!(l["calibration"].as_str().unwrap().contains("measured again"), "{l}");
 }
 

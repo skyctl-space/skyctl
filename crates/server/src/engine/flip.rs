@@ -139,6 +139,9 @@ pub(super) const FLIP_FAST_CENTRE_ABOVE_PX: f64 = 300.0;
 /// The same after an RA-only Go to (a mount whose Dec guide command follows the pier): what is left is mostly declination, often under
 /// `FLIP_FAST_CENTRE_ABOVE_PX`, and routine guiding would walk it back at a few pixels a second.
 pub(super) const FLIP_FAST_AFTER_NUDGE_PX: f64 = 80.0;
+/// The framing is within its tolerance but the centring still has a move to make (it hands over at 20 px, the tolerance is 30): the calibration
+/// from its moves is taken at the hand-over, so the check waits for it, at most this long (one longest move, 30 s, and its judgement).
+const FLIP_HANDOVER_WAIT_S: u64 = 40;
 
 /// The mean of the positions seen over the last `span_s` seconds, once they cover that long and every one is within `spread_px` of the mean.
 pub(super) fn steady_position(seen: &[(Instant, Vec2)], span_s: f64, spread_px: f64) -> Option<Vec2> {
@@ -954,7 +957,9 @@ impl Engine {
                 if small {
                     self.flip.ask = None;
                     let t = *f.good_since.get_or_insert_with(Instant::now);
-                    if t.elapsed() >= Duration::from_secs(4) {
+                    let handing_over = phase == "centring" && f.was_guiding && t.elapsed() < Duration::from_secs(FLIP_HANDOVER_WAIT_S)
+                        && matches!(&self.guide.state, GuideState::Guiding(g) if g.centring());
+                    if t.elapsed() >= Duration::from_secs(4) && !handing_over {
                         let turned = f.centre.map(|c| c.1).unwrap_or(false);
                         if phase == "centring" && f.was_guiding {
                             // the centring's own long moves measured both axes: use that, and hold the framing on it; a full calibration when they did not
