@@ -60,8 +60,8 @@ test('Settings, Wi-Fi shows the network read only, with what to type on a phone 
   const wifi = page.getByTestId('wifi-page')
   await expect(wifi.getByTestId('wifi-unavailable')).toContainText('Windows manages')
   const net = wifi.getByTestId('wifi-netstatus')
-  // closed on a phone, open on a wide screen
-  if (!(await net.getByTestId('net-phone').isVisible())) await net.getByText('Network status').click()
+  // closed on a phone, open on a wide screen (the component's own rule)
+  if ((page.viewportSize()?.width ?? 1280) < 700) await net.getByText('Network status').click()
   await expect(net.getByTestId('net-phone')).toContainText(ADDRESS)
   await expect(net.getByTestId('net-category-public')).toBeVisible()
   await expect(net.getByTestId('phone-blocked-public')).toContainText('Private network')
