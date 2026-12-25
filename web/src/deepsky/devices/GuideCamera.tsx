@@ -108,7 +108,7 @@ export function GuideCameraDevice({ status }: { status: Status }) {
   )
 }
 
-/** The guide picture: `/guide.jpg` read about as often as the loop makes one, only while a guide camera is connected, the page is shown and the panel is on screen. Read only. */
+/** The guide picture: `/guide.jpg` read about as often as the loop makes one (every second until the first), only while a guide camera is connected, the page is shown and the panel is on screen. Read only. */
 export function GuidePicture({ g }: { g: GuideCameraStatus }) {
   const [url, setUrl] = useState<string | null>(null)
   const last = useRef<string | null>(null)
@@ -128,7 +128,8 @@ export function GuidePicture({ g }: { g: GuideCameraStatus }) {
           }
         }
       } catch { /* the next turn tries again */ }
-      if (live) timer = setTimeout(tick, period)
+      // before the first picture the loop's period is no guide: the next one may be long after it was made
+      if (live) timer = setTimeout(tick, last.current ? period : 1000)
     }
     void tick()
     return () => { live = false; clearTimeout(timer) }
