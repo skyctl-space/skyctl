@@ -7063,6 +7063,7 @@
   "windows.direct_io": "Not available on Windows.",
   "windows.forgot_hint": "On this computer, open a Command Prompt and run this command:",
   "windows.reach": "A phone or tablet on the same network opens this address. If it cannot connect, allow SkyCtl on private networks in Windows Firewall.",
+  "windows.reach_name": "By name works from another computer. A phone may need the number instead (not tried with phones).",
   "windows.no_address": "This computer is not on a network: connect it to one, or turn on its Mobile hotspot, to use SkyCtl from a phone.",
   "windows.bluetooth": "Bluetooth mounts do not work on Windows: connect the mount with a USB cable.",
   "windows.battery": "Stopping on a low battery and powering off are not available on Windows: set them in Windows' power settings.",

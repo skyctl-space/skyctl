@@ -8053,6 +8053,7 @@
   "windows.direct_io": "Non disponible sous Windows.",
   "windows.forgot_hint": "Sur cet ordinateur, ouvrez une invite de commandes et exécutez cette commande :",
   "windows.reach": "Un téléphone ou une tablette sur le même réseau ouvre cette adresse. S'il ne peut pas se connecter, autorisez SkyCtl sur les réseaux privés dans le Pare-feu Windows.",
+  "windows.reach_name": "Par son nom, cela fonctionne depuis un autre ordinateur. Un téléphone peut avoir besoin du numéro (pas essayé avec des téléphones).",
   "windows.no_address": "Cet ordinateur n'est sur aucun réseau : connectez-le à un réseau, ou activez son point d'accès sans fil mobile, pour utiliser SkyCtl depuis un téléphone.",
   "windows.bluetooth": "Les montures en Bluetooth ne fonctionnent pas sous Windows : branchez la monture avec un câble USB.",
   "windows.battery": "L'arrêt sur batterie faible et l'extinction ne sont pas disponibles sur Windows : réglez-les dans les options d'alimentation de Windows.",

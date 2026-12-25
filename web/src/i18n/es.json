@@ -8053,6 +8053,7 @@
   "windows.direct_io": "No está disponible en Windows.",
   "windows.forgot_hint": "En este equipo, abre un símbolo del sistema y ejecuta este comando:",
   "windows.reach": "Un teléfono o tableta en la misma red abre esta dirección. Si no puede conectarse, permite SkyCtl en redes privadas en el Firewall de Windows.",
+  "windows.reach_name": "Por nombre funciona desde otro ordenador. Un teléfono puede necesitar el número (no se ha probado con teléfonos).",
   "windows.no_address": "Este equipo no está en ninguna red: conéctalo a una, o activa su zona con cobertura inalámbrica móvil, para usar SkyCtl desde un teléfono.",
   "windows.bluetooth": "Las monturas por Bluetooth no funcionan en Windows: conecta la montura con un cable USB.",
   "windows.battery": "Detenerse por batería baja y apagar no están disponibles en Windows: configúralo en las opciones de energía de Windows.",

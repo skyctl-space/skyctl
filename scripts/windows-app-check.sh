@@ -122,7 +122,7 @@ pack_ready() { [ "$(sky 's["pack"]["state"]')" = ready ]; }
 wait_for 60 "the sky data pack is read" pack_ready
 [ "$(sky 's["deep"]["state"]')" = ready ] || fail "the deep star pack is missing"
 for f in "skyview/$VIEW/sky-view.js" "skyview/$VIEW/skyview_wasm_bg.wasm" "skyview/$VIEW/DejaVuSansMono.ttf" "pack/$PACK/manifest.json" "deep/$DEEP/manifest.json"; do
-  curl -sf -o /dev/null "$B/sky/$f" || fail "the sky map's file is not served: $f"
+  curl -sf "$B/sky/$f" >/dev/null || fail "the sky map's file is not served: $f"
 done
 [ "$(sky 's["colour"]["state"]')" = missing ] || fail "the colour picture should not be there yet"
 
@@ -134,7 +134,7 @@ if curl -sfIL -m 30 "$URL" >/dev/null; then
   "$DIR/skyctl-server.exe" --fetch-sky-colour || fail "--fetch-sky-colour failed"
   "$DIR/skyctl-server.exe" --sky-colour-installed || fail "it does not say the picture is installed"
   [ "$(sky 's["colour"]["state"]')" = ready ] || fail "the server does not find the colour picture"
-  curl -sf -o /dev/null "$B/sky/colour/$(sky 's["colour"]["version"]')/manifest.json" || fail "the colour picture is not served"
+  curl -sf "$B/sky/colour/$(sky 's["colour"]["version"]')/manifest.json" >/dev/null || fail "the colour picture is not served"
   curl -sf -X DELETE -H "Origin: $B" "$B/api/sky/colour" >/dev/null || fail "could not remove the colour picture"
   [ "$(sky 's["colour"]["state"]')" = missing ] || fail "the colour picture was not removed"
   post /sky/colour/download

@@ -121,7 +121,7 @@ Gemini devices are offered on every CH340 port, because the adapter does not say
 | Choosing the recording folder or drive | Experimental | Recordings go to `Pictures\SkyCtl` unless you choose another |
 | Ejecting a drive | Experimental | *Eject drive* in Settings > Storage, [below](#ejecting-the-drive). One removable exFAT drive ejected on one PC; the refusals and re-plugging have not been tried |
 | Wi-Fi and hotspot, computer name, clock and time zone | Not supported | Use Windows Settings |
-| Reaching it by a `.local` name | Not offered | Windows may answer to the computer's `.local` name; SkyCtl shows the computer's number on the network instead (first-run setup, *Settings > Box*, *Settings > Wi-Fi* and the pairing code) |
+| Reaching it by a `.local` name | Experimental | `http://<computer-name>.local:8080` worked from another computer on the same network (one PC). SkyCtl shows it beside the computer's number (first-run setup, *Settings > Box*, *Settings > Wi-Fi*). A phone may need the number: phones are untested, and the pairing code uses the number |
 | The network now, and whether a phone can get in | Experimental | *Settings > Wi-Fi > Network status* (read only). A warning when the network is marked Public or the firewall keeps phones out, [below](#a-phone-cannot-connect) |
 | Writing recordings directly to the drive | Not supported | |
 | Power off, stopping on a low battery | Not supported | Use Windows' power settings. Do not let the PC sleep while you record |
