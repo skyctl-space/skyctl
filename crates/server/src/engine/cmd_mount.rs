@@ -378,6 +378,7 @@ impl Engine {
         Err(crate::msg::keyed("error.say_learn_or_clear", &[]))
     }
     pub(super) fn cmd_start_flip(&mut self, record_only: bool, restore: bool) -> Reply {
+        if self.alt_az() { return Err(crate::msg::keyed("error.flip.alt_az", &[])); }
         // the automatic flip does not wait for the writer to empty its buffer (it has paused the recording); a person's flip does
         if !(self.flip.is_auto && matches!(self.capture.job, Job::Idle)) { self.require_idle()?; }
         self.require_not_parked()?;
@@ -455,6 +456,7 @@ impl Engine {
         if !(1.0..=60.0).contains(&record_min) || !(0.0..=60.0).contains(&flip_min) {
             return Err(crate::msg::keyed("error.record_1_to_60_minutes_before", &[]));
         }
+        if enabled && self.alt_az() { return Err(crate::msg::keyed("error.flip.alt_az", &[])); }
         self.flip.auto = AutoFlip { enabled, record_min, flip_min };
         if !enabled { self.flip.auto_pre = None; }
         self.flip.auto_done = false;

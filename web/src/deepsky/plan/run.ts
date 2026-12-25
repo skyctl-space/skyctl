@@ -69,6 +69,7 @@ export function startWhy(status: Status | null, doc: PlanDoc | null, lockedBy: s
   if (activeRun(status) || status?.filter_plan?.phase === 'running') return t('plan.run.why.running')
   if (lockedBy) return t('plan.run.why.locked')
   if (status && status.capture.state !== 'idle') return t('plan.run.why.recording')
+  if (status?.mount?.alt_az) return t('plan.run.why.alt_az')
   if (!status?.camera) return managed ? t('fleet.why_no_camera', { name: managed.name }) : t('plan.run.why.no_camera')
   if (!doc.form.targets.some((x) => x.enabled !== false && activeBlocks(x).length > 0)) return t('plan.run.why.no_target')
   if (!check) return t('plan.run.why.checking')

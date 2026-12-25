@@ -56,6 +56,8 @@ pub enum Refused {
     PlanGone,
     PlanChanged,
     NeedsCamera,
+    /// The mount is in alt-az mode: a deep-sky run does not go on with it.
+    FieldRotation,
     /// The Guiding Assistant is running.
     Assistant,
     Busy,
@@ -72,6 +74,7 @@ impl Refused {
             Refused::PlanGone => "error.run.plan_gone",
             Refused::PlanChanged => "error.run.plan_changed",
             Refused::NeedsCamera => "error.run.needs_camera",
+            Refused::FieldRotation => "error.alt_az_field_rotation",
             Refused::Assistant => "error.guide.assistant_running",
             Refused::Busy => "error.night.plan_running",
             Refused::PlanLocked(_) => "error.plan.running",
@@ -158,6 +161,9 @@ async fn take_up(st: AppState, run_id: &str, how: How, end: bool, bound: bool) -
     }
     if !end && st.engine.status_now().camera.is_none() {
         return Err(Refused::NeedsCamera);
+    }
+    if !end && st.engine.status_now().mount.is_some_and(|m| m.alt_az == Some(true)) {
+        return Err(Refused::FieldRotation);
     }
     if !end && st.engine.status_now().guide.is_some_and(|g| g.assistant.is_some()) {
         return Err(Refused::Assistant);

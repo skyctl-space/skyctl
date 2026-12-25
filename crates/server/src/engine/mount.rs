@@ -63,6 +63,25 @@ impl Engine {
         }
     }
 
+    /// The mount says it is in alt-az mode (`MountState::alt_az`); a mount that does not say counts as equatorial.
+    pub(super) fn alt_az(&self) -> bool { self.mnt.state.alt_az == Some(true) }
+
+    /// Altitude (degrees) of where an alt-az mount points (of the target while its position is not read). None on any other mount, or with no site.
+    pub(super) fn altaz_altitude(&self) -> Option<f64> {
+        if !self.alt_az() { return None; }
+        let st = self.site_time.site?;
+        let now = skyctl_core::clock::sky_now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+        let (ra, dec) = self.mnt.pointing.filter(|(_, at)| at.elapsed() <= Duration::from_secs(60)).map(|p| p.0)
+            .or_else(|| self.target_equatorial(self.target_body(), now))?;
+        Some(skyctl_tracking::solar::alt_az(ra, dec, now, st.latitude, st.longitude).0)
+    }
+
+    /// Long exposures (star guiding, deep-sky runs) need an equatorial mount: an alt-az one turns the field while they run.
+    pub(super) fn require_no_field_rotation(&self) -> Result<(), String> {
+        if self.alt_az() { return Err(crate::msg::keyed("error.alt_az_field_rotation", &[])); }
+        Ok(())
+    }
+
     /// The mount's own hour angle (hours) and minutes to its meridian from its last reading of where it points, when that is recent.
     pub(super) fn mount_meridian(&self) -> Option<(f64, f64)> {
         let ((ra, _), at) = self.mnt.pointing?;

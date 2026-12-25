@@ -57,6 +57,7 @@ impl Engine {
     /// its first side, which is why the current hour angle is not used first.
     pub(super) fn pointing_side(&self) -> Option<crate::calstore::Side> {
         use crate::calstore::Side;
+        if self.alt_az() { return None; }
         crate::calstore::pointing_side_of(self.mnt.sync_ha_ref, self.mount_meridian().map(|v| v.0))
     }
 
@@ -64,6 +65,7 @@ impl Engine {
     pub(super) fn with_pointing_offset(&mut self, pos: (f64, f64), now_unix: f64) -> ((f64, f64), Option<crate::pointing::Used>) {
         use crate::calstore::Side;
         let Some(site) = self.site_time.site else { return (pos, None) };
+        if self.alt_az() { self.pointing.used = None; return (pos, None); } // the learned offsets are kept per side of the pier
         let ha = hour_angle_wrapped(skyctl_tracking::solar::local_sidereal_hours(now_unix, site.longitude), pos.0);
         let Some(side) = Side::from_hour_angle_checked(ha) else { return (pos, None) };
         match self.pointing.store.offset_for(side, chrono::Utc::now().timestamp()) { // the age of what was learned is the real clock's
@@ -80,7 +82,7 @@ impl Engine {
 
     /// After a Go to or a flip: in a few seconds, if the object has not been learned from yet, the screen asks the owner to centre it and say so.
     pub(super) fn arm_pointing_prompt(&mut self) {
-        if self.target_body().is_some() {
+        if self.target_body().is_some() && !self.alt_az() {
             self.pointing.prompt_after = Some(self.now() + Duration::from_secs(POINTING_PROMPT_AFTER_S));
         }
     }
@@ -108,6 +110,7 @@ impl Engine {
     pub(super) fn pointing_ready(&self, force: bool, now: Instant) -> Result<Readiness, String> {
         if self.site_time.site.is_none() { return Err(crate::msg::keyed("error.set_your_site_first_more_site", &[])); }
         if !self.mnt.mount.connected() { return Err(crate::msg::keyed("error.no_mount_connected", &[])); }
+        if self.alt_az() { return Err(crate::msg::keyed("error.pointing.alt_az", &[])); }
         let moving = self.mnt.state.slewing == Some(true) || self.goto.state.is_some() || self.flip.state.is_some() || self.guide.pulse.running()
             || self.guide.pulse.settling(now) || now < self.pad.manual_slew_until || matches!(self.guide.state, GuideState::Calibrating(_));
         if moving { return Err(crate::msg::keyed("error.the_mount_is_moving_learn_it", &[])); }

@@ -640,3 +640,14 @@ Rows for what 0.33.1 changed that the sections above do not cover.
 - [ ] **Fleet Manage** ([#1157](https://github.com/skyctl-space/skyctl/pull/1157), `SKYCTL_FLEET=1`): with two real boxes, a night started from the other box's page with *switch off at the end* leaves the box on; Abort reaches it; ending the key is said on the page.
 - [ ] **Windows** ([#1162](https://github.com/skyctl-space/skyctl/pull/1162), experimental, a volunteer): on a Windows PC the server starts and serves the page; a Sky-Watcher EQ6 connects over its `COM` port; pulling the cable ends in an error, not a hang.
 - [ ] **Celestron probe** ([#1163](https://github.com/skyctl-space/skyctl/pull/1163), a volunteer): run `celestron-probe.exe` on a NexStar 6SE, indoors or at night, a hand near the power switch: the report is written, the movements are tiny, and it holds no place or serial number.
+
+## Alt-az mounts (2026-12-24; simulators only)
+
+For a ZWO AM3 or AM5 set up in alt-az mode (the Celestron rows are in their own section). Full-aperture solar filter for anything with the Sun.
+
+- [ ] **The chip and the refusals**: the Aim tab shows *Alt-az*; *Flip and re-centre* and *Flip automatically* are greyed with *Alt-az mount: no meridian flip*.
+- [ ] **Calibrate, then guide across the meridian** for 30 minutes on the Sun or a planet: note a stall or a jump near the highest point (the gears' play on the altitude axis), and the error before and after.
+- [ ] **Azimuth gain**: calibrate low (about 30 degrees), guide again when the target is above 60: the corrections neither lag nor swing.
+- [ ] **A restart after the meridian**: the calibration comes back as it was, not turned over.
+- [ ] **The pad and the Go to** still go where they did.
+

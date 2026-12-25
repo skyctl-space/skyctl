@@ -155,7 +155,20 @@ pub fn set_sim_clock(clock: SimClock) {
     *PENDING_CLOCK.lock().unwrap_or_else(|e| e.into_inner()) = Some(clock);
 }
 
+/// Test hook: the simulated mounts of these skies are alt-az ones. `SKYCTL_SIM_MOUNT_ALTAZ=1` does the same for every simulated mount of the
+/// server; `SKYCTL_SIM_ALTAZ_BACKLASH_PX` sets the altitude gears' play (15 px).
+static ALT_AZ: std::sync::Mutex<Vec<u64>> = std::sync::Mutex::new(Vec::new());
+
+/// Makes the simulated mount of this `sky` an alt-az one (call before it is connected).
+pub fn set_sim_alt_az(sky: &SimSky) {
+    ALT_AZ.lock().unwrap_or_else(|e| e.into_inner()).push(sky.id());
+}
+
+const SIM_ALTAZ_BACKLASH_PX: f64 = 15.0;
+
 pub struct SimMount {
+    /// In alt-az mode: the altitude gears' play in pixels. None: equatorial.
+    alt_az: Option<f64>,
     clock: SimClock,
     sky: SimSky,
     tracking: bool,
@@ -183,7 +196,22 @@ impl SimMount {
         // a newly connected simulated mount finds the simulated Sun at the frame centre: the shared sky drifts 15 px/s while nothing tracks,
         // so after a slow stretch (a long wait, a loaded CI runner) the Sun would otherwise be out of the frame for whatever runs next
         sky.recentre();
-        SimMount { clock: SimClock::default(), sky, tracking: false, guide: [0.0; 2], slew: [0.0; 2], goto_until: None, pointing: (15.8, -19.9), at_home: false, truth: None, parked_from: None, advanced_at: std::time::Instant::now() }
+        let alt_az = (std::env::var("SKYCTL_SIM_MOUNT_ALTAZ").is_ok_and(|v| v == "1") || ALT_AZ.lock().unwrap_or_else(|e| e.into_inner()).contains(&sky.id()))
+            .then(|| std::env::var("SKYCTL_SIM_ALTAZ_BACKLASH_PX").ok().and_then(|v| v.parse().ok()).unwrap_or(SIM_ALTAZ_BACKLASH_PX));
+        sky.set_alt_az(None);
+        SimMount { alt_az, clock: SimClock::default(), sky, tracking: false, guide: [0.0; 2], slew: [0.0; 2], goto_until: None, pointing: (15.8, -19.9), at_home: false, truth: None, parked_from: None, advanced_at: std::time::Instant::now() }
+    }
+    /// In alt-az mode, puts the axes of the sky as they are where the mount points now: without a site (none sent yet) the gain is 1 and the
+    /// altitude axis does not move.
+    fn apply_alt_az(&self) {
+        let Some(backlash_px) = self.alt_az else { return };
+        let (mut primary_gain, mut secondary_track) = (1.0, 0.0);
+        if let (Some(lat), Some(lon)) = (self.clock.latitude_deg, self.clock.longitude_east_deg) {
+            let (alt, az) = sim_alt_az(self.pointing, (self.sky_unix() + self.clock.time_offset_s) as f64, lat, lon);
+            primary_gain = alt.to_radians().cos().max(0.05);
+            secondary_track = lat.to_radians().cos() * az.to_radians().sin(); // how fast the altitude rises, in sidereal rates: falling past the meridian
+        }
+        self.sky.set_alt_az(Some(skyctl_core::sim::SimAltAz { primary_gain, secondary_track, backlash_px }));
     }
     fn take_hook(&mut self) {
         if let Some(c) = PENDING_CLOCK.lock().unwrap_or_else(|e| e.into_inner()).take() {
@@ -223,7 +251,8 @@ impl Mount for SimMount {
     fn info(&self) -> String { "Simulated mount".into() }
 
     fn state(&mut self) -> Result<MountState> {
-        Ok(MountState { tracking: Some(self.tracking), slewing: Some(self.goto_until.is_some_and(|t| std::time::Instant::now() < t)), at_home: Some(self.at_home && !self.goto_until.is_some_and(|t| std::time::Instant::now() < t)), park: Some(match self.parked_from { None => ParkState::Unparked, Some(t) if std::time::Instant::now() < t => ParkState::Parking, Some(_) => ParkState::Parked }), alt_az: Some(false) })
+        self.apply_alt_az();
+        Ok(MountState { tracking: Some(self.tracking), slewing: Some(self.goto_until.is_some_and(|t| std::time::Instant::now() < t)), at_home: Some(self.at_home && !self.goto_until.is_some_and(|t| std::time::Instant::now() < t)), park: Some(match self.parked_from { None => ParkState::Unparked, Some(t) if std::time::Instant::now() < t => ParkState::Parking, Some(_) => ParkState::Parked }), alt_az: Some(self.alt_az.is_some()) })
     }
 
     fn can_set_site_time(&self) -> bool { true }
@@ -275,7 +304,7 @@ impl Mount for SimMount {
 
     fn dec_guide_follows_pier(&self) -> bool { DEC_FOLLOWS_PIER.lock().unwrap_or_else(|e| e.into_inner()).contains(&self.sky.id()) }
 
-    fn guide_sky_signs(&self) -> Option<(f64, f64)> { ORIENTED.lock().unwrap_or_else(|e| e.into_inner()).contains(&self.sky.id()).then_some((1.0, 1.0)) }
+    fn guide_sky_signs(&self) -> Option<(f64, f64)> { (self.alt_az.is_none() && ORIENTED.lock().unwrap_or_else(|e| e.into_inner()).contains(&self.sky.id())).then_some((1.0, 1.0)) }
 
     fn goto_equatorial(&mut self, ra: f64, dec: f64) -> Result<()> {
         self.advance();
@@ -371,6 +400,16 @@ fn take_truth(sky: &SimSky) -> Option<(f64, f64, f64)> {
     let mut l = PENDING_TRUTH.lock().unwrap_or_else(|e| e.into_inner());
     let i = l.iter().position(|(id, _)| *id == sky.id())?;
     Some(l.remove(i).1)
+}
+
+/// (altitude, azimuth from north through east), degrees, of (RA hours, Dec degrees): the simulator needs no more than a tenth of a degree.
+fn sim_alt_az(pos: (f64, f64), unix: f64, latitude_deg: f64, longitude_east_deg: f64) -> (f64, f64) {
+    let gmst_deg = 280.460_618_37 + 360.985_647_366_29 * (unix / 86400.0 + 2_440_587.5 - 2_451_545.0);
+    let ha = (gmst_deg + longitude_east_deg - pos.0 * 15.0).to_radians();
+    let (dec, lat) = (pos.1.to_radians(), latitude_deg.to_radians());
+    let alt = (lat.sin() * dec.sin() + lat.cos() * dec.cos() * ha.cos()).clamp(-1.0, 1.0).asin();
+    let az = (-dec.cos() * ha.sin()).atan2(dec.sin() * lat.cos() - dec.cos() * lat.sin() * ha.cos());
+    (alt.to_degrees(), az.to_degrees().rem_euclid(360.0))
 }
 
 fn now_unix() -> i64 {

@@ -25,6 +25,16 @@ pub const SIM_BEST_FOCUS: i64 = 4300;
 const SIM_BLUR_PER_STEP: f64 = 1.0 / 40.0;
 
 
+/// How the simulated mount's axes answer in alt-az mode (`SimSky::set_alt_az`): the azimuth axis moves the picture by cos(altitude) of its turn,
+/// the altitude axis' tracking motor runs at `secondary_track` (multiples of sidereal, signed: it turns round at the meridian) and its gears
+/// have `backlash_px` of play. The field does not rotate (the guider holds a centre, which a turn about it does not move).
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct SimAltAz {
+    pub primary_gain: f64,
+    pub secondary_track: f64,
+    pub backlash_px: f64,
+}
+
 #[derive(Debug)]
 struct State {
     offset: Vec2,
@@ -43,6 +53,23 @@ struct State {
     no_drift: bool,
     /// Tests only: no drift at all, also while not tracking (during a slew), see `set_still`.
     still: bool,
+    alt_az: Option<SimAltAz>,
+    /// Where the altitude gears sit in their play, 0 to `backlash_px`.
+    play: f64,
+}
+
+impl State {
+    /// The picture's motion (px) along each axis for `secs` seconds of the commanded rates `[primary, secondary]` (multiples of sidereal).
+    fn moved(&mut self, rate: [f64; 2], secs: f64) -> (f64, f64) {
+        let Some(a) = self.alt_az else { return (rate[0] * secs * PX_PER_SIDEREAL, rate[1] * secs * PX_PER_SIDEREAL) };
+        // the altitude motor runs at tracking plus command; what the gears pass on, less the sky's own motion, moves the picture
+        let track = if self.tracking { a.secondary_track } else { 0.0 };
+        let motor = (track + rate[1]) * secs * PX_PER_SIDEREAL;
+        let play = a.backlash_px.max(0.0);
+        let at = self.play + motor;
+        self.play = at.clamp(0.0, play);
+        (rate[0] * secs * PX_PER_SIDEREAL * a.primary_gain, (at - self.play) - track * secs * PX_PER_SIDEREAL)
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -78,6 +105,8 @@ impl SimSky {
             focus: None,
             no_drift: false,
             still: false,
+            alt_az: None,
+            play: 0.0,
         })), NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
     }
 
@@ -86,9 +115,18 @@ impl SimSky {
         let dt = now.duration_since(s.last).as_secs_f64();
         s.last = now;
         let (p, q) = axis_dirs();
-        let mut v = if s.still { Vec2::default() } else if !s.tracking { FREE_DRIFT } else if s.no_drift { Vec2::default() } else { TRACKING_DRIFT };
-        v = v + p * (s.turn[0] * s.axis_rate[0] * PX_PER_SIDEREAL) + q * (s.turn[1] * s.axis_rate[1] * PX_PER_SIDEREAL);
-        s.offset = s.offset + v * dt;
+        let v = if s.still { Vec2::default() } else if !s.tracking { FREE_DRIFT } else if s.no_drift { Vec2::default() } else { TRACKING_DRIFT };
+        let rate = s.axis_rate;
+        let (a, b) = s.moved(rate, dt);
+        s.offset = s.offset + v * dt + p * (s.turn[0] * a) + q * (s.turn[1] * b);
+    }
+
+    /// The simulated mount's axes in alt-az mode (`None`: equatorial, the default).
+    pub fn set_alt_az(&self, alt_az: Option<SimAltAz>) {
+        let mut s = self.0.lock().unwrap();
+        Self::advance(&mut s);
+        if s.alt_az.is_none() { s.play = alt_az.map_or(0.0, |a| a.backlash_px / 2.0); }
+        s.alt_az = alt_az;
     }
 
     /// Tests only: the tracking of this sky does not drift.
@@ -119,7 +157,12 @@ impl SimSky {
         let mut s = self.0.lock().unwrap();
         Self::advance(&mut s);
         let (p, q) = axis_dirs();
-        s.offset = s.offset + p * (s.turn[0] * primary_sidereal_s * PX_PER_SIDEREAL) + q * (s.turn[1] * secondary_sidereal_s * PX_PER_SIDEREAL);
+        // the pulse is a second of its own length at its own rate (the tracking's share of it is in `advance`)
+        let track = s.alt_az.map(|a| a.secondary_track);
+        if let Some(a) = s.alt_az.as_mut() { a.secondary_track = 0.0; }
+        let (a, b) = s.moved([primary_sidereal_s, secondary_sidereal_s], 1.0);
+        if let (Some(a), Some(t)) = (s.alt_az.as_mut(), track) { a.secondary_track = t; }
+        s.offset = s.offset + p * (s.turn[0] * a) + q * (s.turn[1] * b);
     }
 
     /// Tests only: the picture after a meridian flip, as a real mount shows it: the guide axes move it the other way round (`-1`), the declination

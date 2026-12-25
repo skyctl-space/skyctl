@@ -195,6 +195,20 @@
         ],
         "type": "object"
       },
+      "AltAzCal": {
+        "description": "What an alt-az calibration remembers (`Calibration::altaz`).",
+        "properties": {
+          "altitude_deg": {
+            "description": "Altitude of the target when the calibration was made, degrees; `None` when it was not known (no site).",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "AutoFlipStatus": {
         "properties": {
           "clock": {
@@ -386,6 +400,17 @@
       },
       "Calibration": {
         "properties": {
+          "altaz": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AltAzCal"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set only for a calibration made on a mount in alt-az mode (absent from the JSON otherwise). It marks the frame the axes belong to, so such a calibration is never used on an equatorial mount or the other way round, and keeps the altitude the azimuth rate was measured at."
+          },
           "img_to_axes": {
             "$ref": "#/components/schemas/Mat2"
           },

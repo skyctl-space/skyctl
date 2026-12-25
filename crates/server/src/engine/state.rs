@@ -539,6 +539,8 @@ pub(super) struct GuideUnit {
     pub(super) forced: bool,
     /// "Centre and hold" is still bringing the target to the middle: those pulses are not recording corrections and are never held.
     pub(super) centring: bool,
+    /// Guiding sends nothing because an alt-az mount's target is too close to the zenith (`ALTAZ_ZENITH_DEG`).
+    pub(super) zenith_held: bool,
     /// The flip's large-error centring stopped because a move made the picture go the wrong way (the `guide_centring` event): the flip ends with it.
     pub(super) centring_wrong_way: Option<serde_json::Value>,
     pub(super) cal_generation: u32,
