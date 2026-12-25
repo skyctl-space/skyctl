@@ -17,6 +17,9 @@ pub use follow::{follow, tick, Memo, Tick};
 
 pub const RESCUE_AFTER_MS: u64 = 90_000;
 pub const RESCUE_MINUTES: u32 = 30;
+/// How often an apply tries the dual hotspot, and for how long it may still begin another try (the app waits 150 s for an apply).
+const HOTSPOT_TRIES: u32 = 3;
+const HOTSPOT_TRY_MS: u64 = 60_000;
 
 // ---------------------------------------------------------------------------------------------------------------------------------
 // the lock and the entry point
@@ -517,8 +520,30 @@ fn bring_up(ctx: &Ctx, eff: &Eff, radio: &Radio, hotspot_minutes: Option<u32>) -
                 remove_ap0(ctx);
             }
             ctx.step("up-client")?;
-            nm_up(ctx, &c.profile, None)?;
-            start_hotspot_dual(ctx, radio, eff, h, hotspot_minutes, false)?;
+            let start = ctx.clock.mono_ms();
+            if let Err(e) = nm_up(ctx, &c.profile, None) {
+                // a roam or a busy radio: once more before the change is given up
+                ctx.log(&format!("the network did not join at the first try: {}", e.code));
+                ctx.clock.sleep_ms(5000);
+                wait_for_radio(ctx);
+                nm_up(ctx, &c.profile, None)?;
+            }
+            // the access point can fail to come up while the network roams or the radio restarts: tried again, not the whole change undone
+            for attempt in 1.. {
+                let Err(e) = start_hotspot_dual(ctx, radio, eff, h, hotspot_minutes, false) else { break };
+                let transient = matches!(e.code, "command_failed" | "ap0_not_ready" | "client_not_up");
+                if !transient || attempt >= HOTSPOT_TRIES || ctx.clock.mono_ms().saturating_sub(start) >= HOTSPOT_TRY_MS {
+                    return Err(e);
+                }
+                ctx.log(&format!("the hotspot did not start yet ({}); trying again", e.code));
+                remove_ap0(ctx);
+                ctx.clock.sleep_ms(5000);
+                wait_for_radio(ctx);
+                // a trial's profile does not join by itself after the radio restarted
+                if !active_connections(ctx).iter().any(|(n, _)| n == &c.profile) {
+                    let _ = nm_up(ctx, &c.profile, None);
+                }
+            }
         }
     }
     Ok(())
@@ -545,6 +570,16 @@ fn start_hotspot_dual(ctx: &Ctx, radio: &Radio, eff: &Eff, h: &HotspotEff, minut
             return Err(HelperError::new("ap_channel_not_allowed", why));
         }
     }
+    // the profile first: a reload while `ap0` is free made NetworkManager join a saved network on it, and the hotspot brought up on top of that
+    // crashed the radio's firmware (seen at an apply, 2026-12-25)
+    let wanted = hotspot_file(h, eff.mode, radio, Some(ch));
+    let current = read_profile(ctx, &h.profile);
+    let in_trial = load_state(&ctx.paths).trial.is_some();
+    let on_disk = if in_trial { trial_form(&wanted) } else { wanted };
+    if current.as_deref() != Some(on_disk.as_str()) {
+        write_profile(ctx, &h.profile, &on_disk)?;
+        nm_reload(ctx)?;
+    }
     ctx.step("ap0")?;
     let created = ensure_ap0(ctx, radio)?;
     if created {
@@ -553,14 +588,6 @@ fn start_hotspot_dual(ctx: &Ctx, radio: &Radio, eff: &Eff, h: &HotspotEff, minut
             t.created_ap0 = true;
             save_state(&ctx.paths, &st)?;
         }
-    }
-    let wanted = hotspot_file(h, eff.mode, radio, Some(ch));
-    let current = read_profile(ctx, &h.profile);
-    let in_trial = load_state(&ctx.paths).trial.is_some();
-    let on_disk = if in_trial { trial_form(&wanted) } else { wanted };
-    if current.as_deref() != Some(on_disk.as_str()) {
-        write_profile(ctx, &h.profile, &on_disk)?;
-        nm_reload(ctx)?;
     }
     ctx.step("forward-drop")?;
     install_forward_drop(ctx, AP_IFACE)?;

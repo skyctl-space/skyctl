@@ -1391,6 +1391,29 @@ mod a_way_back {
     }
 
     #[test]
+    fn an_apply_tries_the_hotspot_again_instead_of_going_back() {
+        let x = t("apply-roam");
+        x.fake.w.borrow_mut().spare_network = true;
+        x.fake.fail("nmcli connection up id skyctl-hotspot-ap", Some(1));
+        x.fake.fail("nmcli connection up id", Some(0));
+        x.run("apply", json!({"id": "r1", "plan": both_plan(false)})).unwrap();
+        assert!(x.trial_pending() && hotspot_is_on(&x));
+        assert_eq!(x.fake.w.borrow().crashes, 0);
+        let calls = x.fake.calls();
+        let add = calls.iter().position(|c| c.starts_with("iw dev wlan0 interface add")).unwrap();
+        let up = calls.iter().position(|c| c.ends_with("ifname ap0")).unwrap();
+        assert!(!calls[add..up].iter().any(|c| c == "nmcli connection reload"), "no reload while ap0 is free");
+    }
+
+    #[test]
+    fn a_radio_crash_during_an_apply_is_ridden_out() {
+        let x = t("apply-crash");
+        x.fake.w.borrow_mut().crash_next_client_up = Some(3_000);
+        x.run("apply", json!({"id": "r1", "plan": both_plan(false)})).unwrap();
+        assert!(x.trial_pending() && hotspot_is_on(&x));
+    }
+
+    #[test]
     fn a_radio_that_stays_away_is_said_and_the_hotspot_comes_back_with_it() {
         let x = unlock_not_kept("back-late");
         x.fake.w.borrow_mut().crash_next_client_up = Some(600_000);

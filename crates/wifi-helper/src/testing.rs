@@ -307,6 +307,10 @@ impl Runner for Fake {
                 if gone {
                     return out(4, "", "Error: Connection activation failed: device is not available");
                 }
+                if dev == "ap0" && w.active.iter().any(|(n, d)| n == SPARE_NETWORK && d == "ap0") {
+                    w.crash(now, 500);
+                    return out(4, "", "Error: Connection activation failed: The base network connection was interrupted");
+                }
                 if dev == "wlan0" && !text.contains("mode=ap") {
                     let beside = w.active.iter().any(|(n, d)| n == SPARE_NETWORK && d == "ap0");
                     if let Some(away) = w.crash_next_client_up.take().or(beside.then_some(500)) {

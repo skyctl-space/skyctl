@@ -156,6 +156,9 @@ next start of the hotspot (off and on, or a reboot). Every 10 s it reads its sta
   client up on `wlan0`, the radio's firmware trapped, and the hotspot was lost. So the helper removes `ap0` before the profiles are put back,
   sets `autoconnect no` on every `ap0` it makes, and reconnects only what was on the Wi-Fi radio, more than once if NetworkManager says it
   failed. The cause is read from that journal; the fix has run against the fake radio only, not on a real one.
+  The same trap was seen at an apply the same day: a reload made while `ap0` was free let NetworkManager join a saved network on it. So the
+  hotspot's profile is written and reloaded before `ap0` is made, and an apply tries the client's `up` twice and the dual hotspot's up to three
+  times before it goes back.
 - The status (`status.wifi.hotspot_waiting`) puts a line in the status bar and on the Wi-Fi page. The server writes the three events into the
   app's event journal; systemd's journal has them from the helper.
 
