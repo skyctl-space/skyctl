@@ -2876,7 +2876,7 @@
   "srv.error.flip_answer_unknown": "la réponse doit être resume ou recentre",
   "srv.error.flip_nothing_asked": "le retournement n'attend aucune réponse",
   "srv.error.flip_nothing_to_answer": "le retournement n'attend pas votre réponse et il n'y a rien à abandonner maintenant",
-  "srv.error.no_stacker_windows": "cet enregistrement est réglé pour faire des empilements sans garder toute la vidéo, mais l'empileur ne tourne pas (skyctl-stack.exe doit être à côté de skyctl-server.exe ; voyez stacker.log dans le dossier SkyCtl d'AppData). Redémarrez SkyCtl, ou choisissez « Garder la vidéo » sous Enregistrer > Après chaque rafale.",
+  "srv.error.no_stacker_windows": "cet enregistrement est réglé pour faire des empilements sans garder toute la vidéo, mais l'empileur ne tourne pas (skyctl-stack.exe doit être à côté de skyctl-server.exe ; voyez stacker.log dans le dossier app.skyctl.desktop d'AppData local). Redémarrez SkyCtl, ou choisissez « Garder la vidéo » sous Enregistrer > Après chaque rafale.",
   "srv.error.power_off_cooler_on": "le refroidissement de la caméra est actif : le boîtier n'est pas éteint",
   "srv.error.remote.https_off": "les certificats HTTPS ne sont pas activés dans votre tailnet : activez-les dans la page DNS de la console d'administration de Tailscale, puis réessayez",
   "srv.error.secure_address.dns_propagation": "l'enregistrement DNS de l'adresse n'était pas visible à temps ; le boîtier réessaie dans quelques minutes",

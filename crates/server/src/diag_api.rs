@@ -44,7 +44,7 @@ pub async fn get(State(_st): State<AppState>) -> Json<Value> {
     let d = dir();
     tokio::task::spawn_blocking(move || {
         if cfg!(windows) {
-            return json!({ "available": false, "reason": "The crash recorder and the diagnostics file are not available on Windows. The logs are plain files: in the SkyCtl folder of your AppData, and under logs in the capture folder." });
+            return json!({ "available": false, "reason": "The crash recorder and the diagnostics file are not available on Windows. The logs are plain files: in the app.skyctl.desktop folder of your local AppData, and under logs in the capture folder." });
         }
         if !unit_installed() {
             return json!({ "available": false, "reason": "This needs the installed package (the Debian package installs the collector). On a computer started from a build folder, run skyctl-diag in a terminal." });

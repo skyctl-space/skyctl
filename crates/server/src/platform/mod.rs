@@ -12,8 +12,10 @@ pub mod storage;
 
 use std::path::{Path, PathBuf};
 
-/// `%LOCALAPPDATA%\SkyCtl`: the settings, the logs and the password file of the person who runs the app.
-pub fn app_dir() -> PathBuf { std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("SkyCtl")).unwrap_or_else(|| PathBuf::from(".")) }
+/// `%LOCALAPPDATA%\app.skyctl.desktop`: the settings, the logs and the password file of the person who runs the app. The same folder the
+/// Windows app gives the server (its identifier), so that `--reset-password` in a command prompt resets the app's password.
+/// (`%LOCALAPPDATA%\SkyCtl` is where the app is installed.)
+pub fn app_dir() -> PathBuf { std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("app.skyctl.desktop")).unwrap_or_else(|| PathBuf::from(".")) }
 
 pub fn default_config_file() -> PathBuf { app_dir().join("skyctl.json") }
 

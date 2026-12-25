@@ -40,15 +40,16 @@ download the new installer and run it after quitting SkyCtl.
 Cameras, mounts and drivers
 ---------------------------
 - Install the camera maker's Windows driver (for example ZWO's, from ZWO) as for any capture program.
-- The makers' libraries are NOT in this installer. SkyCtl looks for them (for ZWO: ASICamera2.dll, EFW_filter.dll,
-  EAF_focuser.dll, CAA.dll) in a folder named lib next to SkyCtl.exe (%LOCALAPPDATA%\SkyCtl\lib), and then where Windows looks.
+- ZWO's libraries (camera, filter wheel, EAF focuser, CAA rotator) and Player One's filter wheel library are included, in the
+  lib folder where SkyCtl is installed; their licences are in the notices folder.
+- ZWO's filter wheel (EFW) and rotator (CAA) libraries also need Microsoft's "Visual C++ 2008 Redistributable (x64)". It is
+  NOT included: if SkyCtl says one of them needs it, download it from Microsoft and install it. Cameras and the EAF do not.
 - Player One, ToupTek and QHY cameras do not work on Windows yet.
 - A mount connects by USB serial (a COM port). Bluetooth mounts do not work.
 
 Limits
 ------
-- Recording and stacking on Windows are still being built: until the release notes say they work, a recording is refused with its
-  reason.
+- Recording and stacking have only been run on the build machine with the simulated camera.
 - Wi-Fi and hotspot, the computer's name and clock, powering off, ejecting drives, remote access and the plate solver are not
   in the Windows version: use Windows' own settings.
 

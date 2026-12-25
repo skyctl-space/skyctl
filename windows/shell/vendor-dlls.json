@@ -1,0 +1,16 @@
+{
+  "_comment": "The makers' Windows libraries the installer ships in lib\\ (ADR 0043: ZWO, MIT; Player One, its own licence; not ToupTek or QHY). Binaries are not in the repository: scripts/fetch-windows-vendor-dlls.py takes each from the project's vendor release when it is uploaded there, else from the maker's own download, and either way only a file with this sha256 is used. A maker's new SDK changes the hash and fails the Windows installer build (never the Linux release): check the new file, then update here.",
+  "release": "vendor-sdks-2026-12",
+  "files": [
+    { "file": "ASICamera2.dll", "vendor": "ZWO", "version": "ASI camera SDK 1.42", "sha256": "7cca322c572b4712473168af7d4dbd1456bd975813dfa238e54b58eecc191218",
+      "url": "https://dl.zwoastro.com/software?app=DeveloperCameraSdk&platform=windows86&region=Overseas", "path": ["ASI_Camera_SDK/ASI_Windows_SDK_V1.42.zip", "ASI SDK/lib/x64/ASICamera2.dll"] },
+    { "file": "EFW_filter.dll", "vendor": "ZWO", "version": "EFW SDK 1.8.6", "sha256": "a5940369c38670ddae4218529405d3327af1b250f8ef7632882c05ef1654032d",
+      "url": "https://dl.zwoastro.com/software?app=DeveloperEfwSdk&platform=windows86&region=Overseas", "path": ["EFW_SDK_V1.8.6/EFW_Windows_SDK_V1.8.6.zip", "EFW_Windows_SDK_V1.8.6/lib/x64/Release/EFW_filter.dll"] },
+    { "file": "EAF_focuser.dll", "vendor": "ZWO", "version": "EAF SDK 1.8.5", "sha256": "f27d2fa8b95085fe51640e49b5aa390ac0e6f1533373a93dcb0149d75f272a78",
+      "url": "https://dl.zwoastro.com/software?app=DeveloperEafSdk&platform=windows86&region=Overseas", "path": ["EAF_SDK_V1.8.5/EAF_Windows_SDK_V1.8.5.zip", "EAF_Windows_SDK_V1.8.5/lib/Windows/x64/Release/EAF_focuser.dll"] },
+    { "file": "CAA_SRC.dll", "vendor": "ZWO", "version": "CAA SDK 1.6.1", "sha256": "dbb69cddd26a97ca48fe41d917aa2b73be0fb5e4217855da724a5669116072e4",
+      "url": "https://dl.zwoastro.com/software?app=DeveloperCaaSdk&platform=windows86&region=Overseas", "path": ["CAA_SDK_V1.6.1/CAA_Windows_SDK_V1.6.1.zip", "CAA_Windows_SDK_V1.6.1/lib/x64/Release/CAA_SRC.dll"] },
+    { "file": "PlayerOnePW.dll", "vendor": "Player One", "version": "filter wheel SDK 1.2.3", "sha256": "d0dcfe794c1f7b0964dbe75b29f0c32b6dced438b6064a576eba9f19b9c652f0",
+      "url": "https://player-one-astronomy.com/download/softwares/PlayerOne_FilterWheel_SDK_Windows_V1.2.3.zip", "path": ["lib/x64/PlayerOnePW.dll"], "licence": "license.txt" }
+  ]
+}

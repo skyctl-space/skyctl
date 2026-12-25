@@ -13,7 +13,7 @@ Thank you for trying this. **The Windows version is experimental: it has only be
 - A PC with Windows 10 or 11, 64-bit, with a USB port for each device.
 - SkyCtl for Windows: the download named on the SkyCtl release page. Windows warns that the publisher is unknown: "More info", then "Run anyway". Only do that for a file from that page.
 - **EQ6:** a USB cable to the mount if it has a USB port (EQ6-R). Older EQ6: an "EQDirect" cable to the hand controller's socket on the mount, or the SynScan hand controller's cable with the hand controller in **PC Direct Mode**.
-- **Camera (if you have one):** a ZWO camera, with ZWO's own camera driver installed (from ZWO's website, or with ASIStudio). Player One, ToupTek and QHY cameras do not work on Windows yet. A ZWO filter wheel also needs Microsoft's "Visual C++ 2008 Redistributable (x64)".
+- **Camera (if you have one):** a ZWO camera, with ZWO's own camera driver installed (from ZWO's website, or with ASIStudio). Player One, ToupTek and QHY cameras do not work on Windows yet. SkyCtl brings ZWO's libraries with it. A ZWO filter wheel or rotator also needs Microsoft's "Visual C++ 2008 Redistributable (x64)", which you would download from Microsoft.
 - **NexStar 6SE:** SkyCtl cannot drive it yet. Instead run the separate test tool, step 6.
 
 ## Steps
@@ -37,7 +37,7 @@ Note for each step: did it work, and if not, what did the screen say? A photo of
 ## What to send back
 
 - Your notes and photos, the Windows version (Settings > System > About), and the camera and cable models.
-- The log files: press Windows+R, type `%LOCALAPPDATA%\SkyCtl`, press Enter, and send the `logs` folder and `stacker.log`. Look inside before you send: they can contain your observing site if you entered it.
+- The log files: press Windows+R, type `%LOCALAPPDATA%\app.skyctl.desktop` (or "Open the logs folder" in the SkyCtl icon near the clock), press Enter, and send `server.log`, `stacker.log` and the `logs` folder. Look inside before you send: they can contain your observing site if you entered it.
 - `celestron-report.txt`.
 
 Send them to whoever gave you the download, or open an issue on GitHub with "Windows" in the title.

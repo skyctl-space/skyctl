@@ -156,7 +156,7 @@
   "error.no_rehearsal_is_running": "no rehearsal is running",
   "error.no_sequence_is_waiting_to_be": "no sequence is waiting to be resumed",
   "error.no_stacker": "this recording is set to make stacks and not keep all the video, but the stacker is not running (systemctl status skyctl-stack). Start it, or choose \"Keep the video\" under Record > After each burst.",
-  "error.no_stacker_windows": "this recording is set to make stacks and not keep all the video, but the stacker is not running (skyctl-stack.exe must be next to skyctl-server.exe; see stacker.log in the SkyCtl folder of your AppData). Restart SkyCtl, or choose \"Keep the video\" under Record > After each burst.",
+  "error.no_stacker_windows": "this recording is set to make stacks and not keep all the video, but the stacker is not running (skyctl-stack.exe must be next to skyctl-server.exe; see stacker.log in the app.skyctl.desktop folder of your local AppData). Restart SkyCtl, or choose \"Keep the video\" under Record > After each burst.",
   "error.no_sun_found_in_the_frame": "no Sun found in the frame: the disc position is needed for the composite",
   "error.not_while_a_dark_or_flat_is_being_taken": "a dark or flat is being taken: its exposure, gain, offset and bit depth are held until it is done (wait for it, or stop it)",
   "error.not_while_capturing_flats": "not while capturing flats",
