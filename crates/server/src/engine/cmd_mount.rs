@@ -555,6 +555,11 @@ impl Engine {
         }
         // a real mount is opened on a thread of its own (`step_mount_connect` finishes it and answers): the engine keeps turning meanwhile
         if let Some(open) = self.mount_opener(&driver, device.as_deref()) {
+            if self.mnt.pending.is_some() {
+                // the automatic attempt goes on on its own thread until it ends; what it brings is closed there (and logged)
+                log::info!("a mount connection was asked for while an automatic Bluetooth attempt was running: that attempt is given up");
+                self.event("mount_reconnect_discarded", json!({ "driver": "bluetooth", "why": "a connection the person asked for replaced it" }));
+            }
             self.disconnect_mount();
             let (tx, rx) = std::sync::mpsc::channel();
             std::thread::Builder::new().name("mount-connect".into()).spawn(move || { let _ = tx.send(open()); }).map_err(|e| e.to_string())?;

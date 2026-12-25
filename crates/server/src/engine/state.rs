@@ -74,6 +74,8 @@ pub(super) struct MountUnit {
     pub(super) pending: Option<Receiver<Result<Box<dyn Mount>, String>>>,
     /// A connection the person asked for, still being opened on its own thread.
     pub(super) connecting: Option<MountConnecting>,
+    /// What the automatic reconnect tried since the mount was last connected (told rate-limited: `reconnect_log.rs`).
+    pub(super) reconnect_log: super::reconnect_log::ReconnectLog,
     /// The mount's link was lost (a power cycle, a re-plug): what was learned about its pointing may belong to a model it no longer has (#612).
     pub(super) link_was_lost: bool,
     /// The mount's hour angle (hours) when we last positioned it (a Go to or a sync): a sync is refused once the mount has tracked across the meridian since.

@@ -22,6 +22,17 @@ use tokio::sync::{oneshot, watch};
 
 pub type Reply = Result<Value, String>;
 
+/// ", after N failed attempts in M s" for the reconnect line, or nothing.
+fn after_failures_text(after: Option<(u32, u64)>) -> String {
+    after.map(|(n, s)| format!(", after {n} failed attempts in {s} s")).unwrap_or_default()
+}
+
+/// The detail of `mount_reconnected`: the driver, and how many automatic attempts failed before and for how long.
+fn reconnected_detail(driver: &str, after: Option<(u32, u64)>) -> Value {
+    let (failed, waited) = after.unwrap_or((0, 0));
+    json!({ "driver": driver, "failed_attempts": failed, "waited_s": waited })
+}
+
 mod solve;
 mod wheel;
 mod rotator;
@@ -60,6 +71,7 @@ mod motion;
 mod mount_port;
 use mount_port::Mounted;
 mod mount;
+mod reconnect_log;
 mod sun;
 mod eclipse;
 mod guide;
@@ -916,43 +928,32 @@ impl Engine {
     /// Reconnects the remembered camera / mount (they may take a while to appear after boot or a USB hiccup).
     /// Never switches on mount tracking.
     fn auto_connect_tick(&mut self) {
-        let Some(until) = self.cam.auto_until else { return };
+        // a Bluetooth attempt that finished is taken at once, every turn (it waited up to 20 s behind the retry gate below, and on 2026-12-25 a connected
+        // AM3 was thrown away in that wait when the owner pressed Connect), and also once the retries are over: a mount left in the channel holds its one link
+        let mut changed = self.take_auto_mount_result();
+        let Some(until) = self.cam.auto_until else {
+            if changed { self.publish(); }
+            return;
+        };
         if !self.cam.startup.enabled {
             self.cam.auto_until = None;
+            if changed { self.publish(); }
             return;
         }
         // Looking for the remembered camera and mount goes on after the first minutes, only more slowly: a device that lost its power or was plugged in
         // later (the camera ran out of battery on 2026-11-29) is picked up when it is back, without anyone opening the app and pressing Connect.
         let patient = self.now() > until;
         if self.cam.last_auto_try.elapsed() < Duration::from_secs(if patient { 20 } else { 5 }) {
+            if changed { self.publish(); }
             return;
         }
         self.cam.last_auto_try = self.now();
-        let mut changed = false;
         if !self.cam.camera.is_open() && !self.cam.camera_gave_up {
             if let Some((driver, id)) = self.cam.startup.camera.clone() {
                 match self.open_camera(&driver, &id) {
                     Ok(()) => { log::info!("reconnected camera {driver}/{id}"); changed = true; }
                     Err(e) => log::debug!("auto camera {driver}/{id}: {e}"),
                 }
-            }
-        }
-        if let Some(rx) = &self.mnt.pending {
-            match rx.try_recv() {
-                Ok(Ok(m)) => {
-                    self.mnt.pending = None;
-                    if !self.mnt.mount.connected() && self.cam.startup.mount.is_some() && self.mnt.connecting.is_none() {
-                        self.adopt_mount(m);
-                        log::info!("reconnected mount over Bluetooth ({})", self.connected_summary());
-                        self.event("mount_reconnected", json!({ "driver": "bluetooth" }));
-                        self.say_tracking_is_off_after_reconnect();
-                        self.clear_lost_mount_message();
-                        changed = true;
-                    }
-                }
-                Ok(Err(e)) => { self.mnt.pending = None; log::debug!("auto mount (Bluetooth): {e}"); }
-                Err(TryRecvError::Empty) => {}
-                Err(TryRecvError::Disconnected) => self.mnt.pending = None,
             }
         }
         if !self.mnt.mount.connected() && self.mnt.pending.is_none() && self.mnt.connecting.is_none() {
@@ -963,13 +964,28 @@ impl Engine {
                     let (sky, dev) = (self.cam.sky.clone(), device.clone());
                     let opts = skyctl_mount::ConnectOptions { ble_token: crate::config::read(self.storage.config_file()).get("zwo_ble_token").and_then(|v| v.as_str()).map(String::from) };
                     let spawned = std::thread::Builder::new().name("ble-connect".into()).spawn(move || {
-                        let _ = tx.send(skyctl_mount::connect_with(&driver, dev.as_deref(), &sky, &opts).map_err(|e| e.to_string()));
+                        let res = skyctl_mount::connect_with(&driver, dev.as_deref(), &sky, &opts).map_err(|e| e.to_string());
+                        if let Err(std::sync::mpsc::SendError(res)) = tx.send(res) {
+                            // nobody waits any more (a Connect of the person's own replaced this attempt): say what is thrown away, the mount is closed here
+                            match res {
+                                Ok(_) => log::info!("an automatic Bluetooth connection to the mount finished after it was given up: closed again"),
+                                Err(e) => log::info!("an automatic Bluetooth connection to the mount failed after it was given up: {}", reconnect_log::without_addresses(&e)),
+                            }
+                        }
                     });
                     if spawned.is_ok() { self.mnt.pending = Some(rx); }
                 } else {
+                let before = self.mnt.reconnect_log.so_far(self.now()); // connecting starts the count over
                 match self.connect_mount(&driver, device.as_deref()) {
-                    Ok(()) => { log::info!("reconnected mount {driver} {device:?} ({})", self.connected_summary()); self.event("mount_reconnected", json!({ "driver": driver })); self.say_tracking_is_off_after_reconnect(); self.clear_lost_mount_message(); changed = true; }
-                    Err(e) => log::debug!("auto mount {driver}: {e}"),
+                    Ok(()) => {
+                        let after = before;
+                        log::info!("reconnected mount {driver} {device:?} ({}){}", self.connected_summary(), after_failures_text(after));
+                        self.event("mount_reconnected", reconnected_detail(&driver, after));
+                        self.say_tracking_is_off_after_reconnect();
+                        self.clear_lost_mount_message();
+                        changed = true;
+                    }
+                    Err(e) => self.auto_mount_failed(&driver, &e),
                 }
                 }
             }
@@ -981,6 +997,61 @@ impl Engine {
         if changed {
             self.publish();
         }
+    }
+
+    /// Takes the answer of an automatic Bluetooth attempt, if one came: adopts the mount when it is still wanted, says why when it is not. True when a mount was adopted.
+    fn take_auto_mount_result(&mut self) -> bool {
+        let Some(rx) = &self.mnt.pending else { return false };
+        match rx.try_recv() {
+            Ok(Ok(m)) => {
+                self.mnt.pending = None;
+                let why_not = if self.mnt.mount.connected() {
+                    Some("a mount is already connected")
+                } else if self.mnt.connecting.is_some() {
+                    Some("a connection the person asked for is being opened")
+                } else if self.cam.startup.mount.is_none() || !self.cam.startup.enabled {
+                    Some("reconnecting at startup is off or no mount is remembered")
+                } else {
+                    None
+                };
+                if let Some(why) = why_not {
+                    log::info!("an automatic Bluetooth connection to the mount finished but is not used ({why}): closed again");
+                    self.event("mount_reconnect_discarded", json!({ "driver": "bluetooth", "why": why }));
+                    drop(m);
+                    return false;
+                }
+                let after = self.mnt.reconnect_log.succeeded(self.now());
+                self.adopt_mount(m);
+                log::info!("reconnected mount over Bluetooth ({}){}", self.connected_summary(), after_failures_text(after));
+                self.event("mount_reconnected", reconnected_detail("bluetooth", after));
+                self.say_tracking_is_off_after_reconnect();
+                self.clear_lost_mount_message();
+                true
+            }
+            Ok(Err(e)) => {
+                self.mnt.pending = None;
+                self.auto_mount_failed("bluetooth", &e);
+                false
+            }
+            Err(TryRecvError::Empty) => false,
+            Err(TryRecvError::Disconnected) => {
+                self.mnt.pending = None;
+                false
+            }
+        }
+    }
+
+    /// One automatic mount attempt failed: a debug line always, a warning and the event `mount_reconnect_failed` at the first failure and then at most every 5 minutes.
+    fn auto_mount_failed(&mut self, driver: &str, e: &str) {
+        log::debug!("auto mount {driver}: {}", reconnect_log::without_addresses(e));
+        let Some(r) = self.mnt.reconnect_log.failed(self.now(), e) else { return };
+        if r.failures == 1 {
+            log::warn!("automatic mount reconnect ({driver}) failed, still trying: {}", r.reasons_text());
+        } else {
+            log::warn!("automatic mount reconnect ({driver}): {} more attempts failed, {} in {} s since the first, still trying: {}", r.new_failures, r.failures, r.since_s, r.reasons_text());
+        }
+        let reasons: Vec<Value> = r.reasons.iter().map(|(why, n)| json!({ "error": why, "count": n })).collect();
+        self.event("mount_reconnect_failed", json!({ "driver": driver, "failures": r.failures, "new_failures": r.new_failures, "since_s": r.since_s, "reasons": reasons, "other": r.other }));
     }
 
     /// The focuser must not turn while frames are being taken (the focus would change under them).
