@@ -93,9 +93,10 @@ test('the guide picture is asked for only while a guide camera is connected, and
   await page.request.post('/api/guide-camera/connect', { data: { driver: 'simulator-guide', id: (await (await page.request.get('/api/guide-camera/list')).json()).find((d: { driver: string }) => d.driver === 'simulator-guide').id } })
   await expect.poll(() => pictures).toBeGreaterThan(0)
   await panel(page, 'guiding').getByTestId('ds-guide-more').locator('summary').click()
+  // the first picture takes a whole exposure of the loop (4 s on the simulator): wait for the server to have one, then for the page to show it
+  await expect.poll(async () => (await page.request.get('/guide.jpg')).status(), { timeout: 30_000 }).toBe(200)
   await expect(panel(page, 'guiding').getByTestId('ds-guide-picture')).toBeVisible()
   await expect(panel(page, 'guiding')).toContainText('Stars: not counted yet')
-  expect((await page.request.get('/guide.jpg')).status()).toBe(200)
   // it drops: the notice says so and the capture is untouched; it comes back by itself
   await page.request.post('/api/debug/sim-guide-camera-drop')
   // The bar shows ONE message, the newest first, and the camera is found again about 5 s after it dropped: "back" then covers "stopped answering" and a
