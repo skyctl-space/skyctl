@@ -12,7 +12,7 @@ on:
     workflows: [Release]
     types: [completed]
   pull_request:
-    paths: ["windows/**", "scripts/windows-app-check.sh", "scripts/windows-ctrl-c.ps1", "scripts/windows-latest-json.py", "scripts/fetch-windows-vendor-dlls.py", ".github/workflows/windows-app.yml"]
+    paths: ["windows/**", "scripts/windows-app-check.sh", "scripts/windows-ctrl-c.ps1", "scripts/windows-latest-json.py", "scripts/windows-updater-key-check.py", "scripts/fetch-windows-vendor-dlls.py", ".github/workflows/windows-app.yml"]
   workflow_dispatch:
     inputs:
       tag:
@@ -116,7 +116,7 @@ jobs:
           fetch-depth: 0
       - name: A release from before the app existed gets today's shell
         run: |
-          [ -f windows/shell/tauri.conf.json ] || git checkout "$GITHUB_SHA" -- windows/shell scripts/windows-app-check.sh scripts/windows-ctrl-c.ps1 scripts/windows-latest-json.py
+          [ -f windows/shell/tauri.conf.json ] || git checkout "$GITHUB_SHA" -- windows/shell scripts/windows-app-check.sh scripts/windows-ctrl-c.ps1 scripts/windows-latest-json.py scripts/windows-updater-key-check.py
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -162,6 +162,8 @@ jobs:
             cp "target/release/bundle/nsis/SkyCtl_${VERSION}_x64-setup.exe.sig" "../../out/$NAME.sig"
             python -I ../../scripts/windows-latest-json.py "$VERSION" "../../out/$NAME.sig" \
               "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/$NAME" ../../out/latest.json
+            # a secret and a variable from two different keys would publish an app that refuses every update, for good
+            python -I ../../scripts/windows-updater-key-check.py "$PUBKEY" "../../out/$NAME.sig"
           fi
       - name: Install it and check it
         run: scripts/windows-app-check.sh "out/SkyCtl-Windows-experimental_${VERSION}_x64-setup.exe"
@@ -187,9 +189,10 @@ jobs:
           PUBKEY="$(cat "$D/throwaway.key.pub")" python -I -c 'import json,os; json.dump({"bundle":{"createUpdaterArtifacts":True},"plugins":{"updater":{"pubkey":os.environ["PUBKEY"].strip(),"endpoints":["https://github.com/skyctl-space/skyctl/releases/latest/download/latest.json"],"windows":{"installMode":"passive"}}}}, open("updater.conf.json","w"))'
           TAURI_SIGNING_PRIVATE_KEY="$(cat "$D/throwaway.key")" TAURI_SIGNING_PRIVATE_KEY_PASSWORD="" \
             npx --yes "$TAURI_CLI" build --config version.conf.json --config updater.conf.json -- --locked
-          rm -rf "$D"
           SETUP="target/release/bundle/nsis/SkyCtl_${VERSION}_x64-setup.exe"
           test -s "$SETUP.sig"
+          python -I ../../scripts/windows-updater-key-check.py "$(cat "$D/throwaway.key.pub")" "$SETUP.sig"
+          rm -rf "$D"
           python -I ../../scripts/windows-latest-json.py "$VERSION" "$SETUP.sig" "https://example.invalid/setup.exe" rehearsal-latest.json
           cat rehearsal-latest.json
           cd ../.. && scripts/windows-app-check.sh "windows/shell/$SETUP"

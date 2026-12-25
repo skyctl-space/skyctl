@@ -687,3 +687,12 @@ The EQ6 is covered by the `skywatcher` driver (an EQDIR or USB cable into the mo
 
 - [ ] **An equatorial Celestron** (AVX, CGEM, CGX; nobody has one yet): tracking on and off, the rate buttons, the pad, a Go to, calibration and guiding, and a meridian flip, each supervised.
 
+## Release 0.34.0: built and tested on simulators only
+
+Rows for what 0.34.0 changed that the sections above do not cover. SVBONY, alt-az, Celestron and Windows have their own sections.
+
+- [ ] **The SVBONY package** ([#1170](https://github.com/skyctl-space/skyctl/pull/1170)): on a box running 0.33.1, `sudo apt update && sudo apt dist-upgrade` brings `skyctl-driver-svbony`; the app starts and the other makers' cameras are listed as before.
+- [ ] **Meridian flip, centring before the framing check** ([#1166](https://github.com/skyctl-space/skyctl/pull/1166)): a supervised flip with a calibration: the centring finishes, the framing check follows, and no full calibration is measured where the centring's moves give one.
+- [ ] **Short still exposures** ([#1176](https://github.com/skyctl-space/skyctl/pull/1176)): on a real camera, take many short stills in a row (under 100 ms), also while the filter wheel turns: each one gives a new picture.
+- [ ] **Windows installer from the release** ([#1165](https://github.com/skyctl-space/skyctl/pull/1165), [#1175](https://github.com/skyctl-space/skyctl/pull/1175), experimental, a volunteer): download it from the release page, install past the unknown publisher warning, record on the simulated camera, *Quit SkyCtl*.
+- [ ] **Windows update** (from 0.34.0 to the next release): *Check for updates* offers it, refuses while a recording runs, installs on the person's click, and settings and recordings stay.
