@@ -87,7 +87,7 @@ into
 https://github.com/skyctl-space/skyctl/releases/download/v<ver>/skyctl_<ver>-1_<arch>.deb
 ```
 
-(a 302 first, a 301 after a soak). The signed `Packages` files keep their normal `Filename: pool/main/<arch>/...` and their SHA-256, so apt checks whatever the redirect serves. The rule holds only while every release tag is `v<ver>` and every package is `<ver>-1` (release.yml checks the first and builds the second); the workflow step *Check that every package of the index is a release asset* fails the run, before anything is published, when a `Filename` does not follow that shape or a release asset answers neither 200 nor 302.
+(a 302 first, a 301 after a soak). The signed `Packages` files keep their normal `Filename: pool/main/<arch>/...` and their SHA-256, so apt checks whatever the redirect serves. The rule holds only while every release tag is `v<ver>` and every package file is `skyctl_<ver>-1_<arch>.deb` (for a beta `<ver>` is `1.0.0-beta1` in both, although the version inside the package is `1.0.0~beta1-1`: [development.md](development.md#cutting-a-beta); release.yml checks the first and builds the second); the workflow step *Check that every package of the index is a release asset* fails the run, before anything is published, when a `Filename` does not follow that shape or a release asset answers neither 200 nor 302.
 
 ## The colour sky picture package (`skyctl-sky-colour`, ADR 0089)
 

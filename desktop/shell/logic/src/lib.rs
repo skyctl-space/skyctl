@@ -182,3 +182,27 @@ mod tests {
         }
     }
 }
+
+/// The updater installs what is GREATER, as SemVer, than what runs (tauri-plugin-updater's default; the shell sets no comparator of its own).
+#[cfg(test)]
+mod version_order {
+    use semver::Version;
+
+    fn v(s: &str) -> Version { Version::parse(s).unwrap() }
+
+    #[test]
+    fn a_beta_and_then_the_final_release_are_each_offered() {
+        let order = ["0.37.0", "1.0.0-alpha1", "1.0.0-beta1", "1.0.0-beta2", "1.0.0-beta9", "1.0.0-rc1", "1.0.0", "1.0.1-beta1"];
+        for (i, running) in order.iter().enumerate() {
+            for offered in &order[i + 1..] {
+                assert!(v(offered) > v(running), "{offered} is offered to {running}");
+            }
+        }
+    }
+
+    #[test]
+    fn why_there_is_no_tenth_beta() {
+        // scripts/version.py refuses it
+        assert!(v("1.0.0-beta10") < v("1.0.0-beta2"));
+    }
+}
