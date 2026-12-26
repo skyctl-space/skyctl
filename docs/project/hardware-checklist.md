@@ -58,7 +58,8 @@ For a volunteer without programming experience: [windows-volunteer-checklist.md]
 
 - [ ] **Before the setting can come back:** confirm the format of the `:Xn04` speed field on a real board: the documentation of the motor controller's advanced set (Sky-Watcher / Synta, GSS, INDI's EQMod and the Wave's firmware notes), or Sky-Watcher's support. Nothing is to be sent from the setting until that is written down.
 - [ ] **The first real trial of any Go to speed, only after the format is confirmed:** with a hand on the power switch, the mount at a safe position (a few degrees from home, the counterweight shaft down), the tube removed or at least the counterweight-down half clear of everything; a Go to a target 5 degrees away at a LOW speed first; watch `/api/debug/mount` for the `:Xn04` sent and the counts after 1 s, 2 s and at the stop. Cut the power at the first sign that the mount does not stop at the target. Do not try a higher speed after a surprise.
-- [ ] A Go to and Send home on 0.27.0-equivalent behaviour (speed field 0) on a real Wave 150i with the same precautions: the line sent is `:X104` + the target + sixteen zeros, and the mount stops at the target.
+- [x] Send home with the speed field 0 on a real Wave 150i: confirmed by the reporter on 0.37.0 (2026-12-26, firmware 3.66, advanced set, mount unloaded): from 0.13 and 3.14 degrees in RA it sent `:X104` + sixteen zeros plus the target of 0 and stopped there with no overshoot.
+- [ ] The same for a Go to to another target, including one across the meridian ([#677](https://github.com/skyctl-space/skyctl/issues/677)), not yet tried on the real mount.
 
 ## Delete a day folder (issue #513)
 
