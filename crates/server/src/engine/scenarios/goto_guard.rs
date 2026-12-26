@@ -153,6 +153,21 @@ async fn a_check_only_never_moves() {
     s.discard();
 }
 
+/// Issue #677: a flip is said by `check_only` where the driver knows it, next to the sky distance, and is left out where it does not.
+#[tokio::test]
+async fn a_check_only_says_the_flip_and_the_axis_turn_where_the_mount_knows_them() {
+    let s = started("goto-guard-flip", 11.0).await;
+    let mut r = req(point(point_from_sun(40.0)));
+    r.check_only = true;
+    let v = s.ok(Command::MountGotoSky(Box::new(r.clone()))).await;
+    assert!(v.get("flip").is_none() && v.get("axis_turn").is_none(), "the simulator does not know: {v}");
+    *s.switches.preview.lock().unwrap() = Some(skyctl_core::GotoPreview { ra_axis_deg: 177.04, dec_axis_deg: 119.96, flip: true });
+    let v = s.ok(Command::MountGotoSky(Box::new(r))).await;
+    assert_eq!((v["flip"].as_bool(), v["axis_turn"]["ra_deg"].as_f64(), v["axis_turn"]["dec_deg"].as_f64()), (Some(true), Some(177.0), Some(120.0)), "{v}");
+    assert_eq!(v["would"], "go", "{v}");
+    s.discard();
+}
+
 /// The name of a Go to a coordinate is in `status.goto.name`.
 #[tokio::test]
 async fn the_name_of_a_point_is_in_the_goto_status() {

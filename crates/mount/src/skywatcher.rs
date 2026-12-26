@@ -30,7 +30,7 @@
 //! So the pad stops at 400x on that board (mount type 0x45, [`top_speed`]); other boards keep 800x.
 
 use crate::ioptron::Port;
-use skyctl_core::{Axis, Error, GotoSpeed, LinkInfo, Mount, MountState, ParkState, RadPerSec, Result, SiteTime, SlewSpeed, TrackingRate, SIDEREAL_RATE};
+use skyctl_core::{Axis, Error, GotoPreview, GotoSpeed, LinkInfo, Mount, MountState, ParkState, RadPerSec, Result, SiteTime, SlewSpeed, TrackingRate, SIDEREAL_RATE};
 use std::io::{Read, Write};
 use std::time::{Duration, Instant};
 
@@ -52,6 +52,8 @@ const ADVANCED_FROM: u32 = 0x03_2200;
 /// How far past level the counterweight shaft may end after a Go to (issue #677): the RA axis angle from home is at most 90 degrees plus this.
 /// Beyond it the other pose is taken (the mount flips); a few degrees keep a target near the meridian from flipping, as tracking runs on past it.
 const COUNTERWEIGHT_MARGIN_DEG: f64 = 5.0;
+/// A Dec axis this near count 0 has the telescope at the pole, on neither side of the pier.
+const POLE_DEG: f64 = 0.5;
 /// Targets lower than this above the horizon are refused (the driver does not point a mount at the ground).
 const MIN_ALTITUDE_DEG: f64 = 5.0;
 const SIDEREAL_DAY_S: f64 = 86_164.090_65;
@@ -122,6 +124,8 @@ pub struct SkyWatcher<P: Port> {
     pad: [bool; 2],
     /// The advanced command set, when the board takes it.
     adv: Option<Advanced>,
+    /// Each axis' counts as last read, for `goto_preview`, which sends nothing.
+    seen: [Option<i64>; 2],
 }
 
 /// What the advanced command set needs: the resolution factor of each axis (`:Xn0002` / `:an`, at least 1, as GSS) and the shift that makes
@@ -330,7 +334,7 @@ impl<P: Port> SkyWatcher<P> {
         }
         let adv = if takes_advanced(&v) { Some(Self::line_up(&mut port, cpr)?) } else { None };
         let top = top_speed(&v);
-        let mut m = SkyWatcher { port, device: device.into(), model, top, cpr, timer_hz, ratio, ha0_hours: HOME_HA_HOURS, dec0_deg: 90.0, site: None, clock: None, tracking: false, rate: TrackingRate::Sidereal, guide_ra: 0.0, guide_dec: false, pad: [false; 2], adv };
+        let mut m = SkyWatcher { port, device: device.into(), model, top, cpr, timer_hz, ratio, ha0_hours: HOME_HA_HOURS, dec0_deg: 90.0, site: None, clock: None, tracking: false, rate: TrackingRate::Sidereal, guide_ra: 0.0, guide_dec: false, pad: [false; 2], adv, seen: [None; 2] };
         for ch in [1u8, 2] {
             let s = m.status(ch)?;
             if !s.initialised {
@@ -371,6 +375,12 @@ impl<P: Port> SkyWatcher<P> {
 
     /// Counts from home, in the classic units (`:an` per revolution) on either command set.
     fn counts(&mut self, ch: u8) -> Result<i64> {
+        let c = self.ask_counts(ch)?;
+        self.seen[ch as usize - 1] = Some(c);
+        Ok(c)
+    }
+
+    fn ask_counts(&mut self, ch: u8) -> Result<i64> {
         if let Some(a) = self.adv {
             let i = ch as usize - 1;
             let r = talk(&mut self.port, 'X', ch, "0003")?;
@@ -618,6 +628,17 @@ impl<P: Port> Mount for SkyWatcher<P> {
             self.goto_axis(ch, from, to)?;
         }
         Ok(())
+    }
+
+    /// From the same choice of pose as the Go to (`counts_for`) and the counts last read. The Go to reads them afresh, so a target right at the
+    /// counterweight margin may still go the other way a moment later.
+    fn goto_preview(&self, ra_hours: f64, dec_deg: f64) -> Option<GotoPreview> {
+        let now = (self.seen[0]?, self.seen[1]?);
+        let (t1, t2) = self.counts_for(ra_hours, dec_deg, now).ok()?;
+        let (d1, d2) = (self.deg_per_count(1), self.deg_per_count(2));
+        // at the pole (Dec axis at zero, as at home) the telescope is on neither side, so leaving or reaching it is no flip
+        let side = |c: i64| if (c as f64 * d2).abs() < POLE_DEG { 0 } else { c.signum() };
+        Some(GotoPreview { ra_axis_deg: (t1 - now.0).abs() as f64 * d1, dec_axis_deg: (t2 - now.1).abs() as f64 * d2, flip: side(now.1) * side(t2) < 0 })
     }
 
     /// Makes where the mount points now the given place, by moving the model's two offsets: nothing moves.
@@ -988,6 +1009,38 @@ mod tests {
         let ha = -6.0 + 100.0 / 15.0;
         let (c1, _) = m.counts_for((lst - ha).rem_euclid(24.0), 40.0, (c0, 0)).unwrap();
         assert!((c1 as f64 * deg + 80.0).abs() < 0.1, "{}", c1 as f64 * deg);
+    }
+
+    /// Issue #677, as seen on a real Wave 150i: 3 degrees past the meridian the Go to stays, 6 degrees past it flips, and the sky distance (2.6 degrees
+    /// between the two) says nothing about the half turn of the RA axis. The preview sends nothing.
+    #[test]
+    fn the_preview_tells_a_flip_and_the_axis_turn_and_sends_nothing() {
+        let deg: f64 = 360.0 / 9_024_000.0;
+        let (c1, c2) = ((92.7 / deg).round() as i64, (-60.0 / deg).round() as i64);
+        let mut m = mount(&format!("={}\r={}\r", enc_pos(c1), enc_pos(c2)));
+        site(&mut m);
+        let lst = m.lst_hours().unwrap();
+        assert_eq!(m.goto_preview((lst - 0.4).rem_euclid(24.0), 30.0), None, "nothing was read yet");
+        m.counts(1).unwrap();
+        m.counts(2).unwrap();
+        m.port.written.clear();
+        let past = m.goto_preview((lst - 0.4).rem_euclid(24.0), 30.0).unwrap();
+        assert!(past.flip && (past.ra_axis_deg - 177.0).abs() < 0.5 && (past.dec_axis_deg - 120.0).abs() < 0.5, "{past:?}");
+        let near = m.goto_preview((lst - 0.2).rem_euclid(24.0), 30.0).unwrap();
+        assert!(!near.flip && near.ra_axis_deg < 1.0, "{near:?}");
+        assert_eq!(m.port.written, "");
+    }
+
+    #[test]
+    fn leaving_home_is_not_a_flip() {
+        let mut m = mount(&format!("={}\r={}\r", enc_pos(0), enc_pos(0)));
+        site(&mut m);
+        let lst = m.lst_hours().unwrap();
+        m.counts(1).unwrap();
+        m.counts(2).unwrap();
+        for ha in [-3.0, 3.0] {
+            assert!(!m.goto_preview((lst - ha).rem_euclid(24.0), 30.0).unwrap().flip);
+        }
     }
 
     #[test]

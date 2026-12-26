@@ -79,6 +79,17 @@ pub struct GotoSpeed {
     pub applies: bool,
 }
 
+/// What a Go to would do to the mount's own axes, where the driver knows it before sending anything (`Mount::goto_preview`).
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct GotoPreview {
+    /// How far the right-ascension axis would turn, degrees (never negative). Not the distance on the sky: across the meridian it is near 180.
+    pub ra_axis_deg: f64,
+    /// How far the declination axis would turn, degrees (never negative).
+    pub dec_axis_deg: f64,
+    /// The telescope would end on the other side of the pier (a meridian flip).
+    pub flip: bool,
+}
+
 /// What the mount itself says it is doing. Fields are `None` when the driver cannot tell. The mount can be
 /// changed from outside (its own buttons, another app), so this is read back, never assumed.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Serialize, schemars::JsonSchema)]
@@ -164,6 +175,9 @@ pub trait Mount: Send {
     fn can_set_site_time(&self) -> bool { false }
     /// Starts a GoTo slew to equatorial coordinates of date (RA in hours, Dec in degrees). Moves the mount.
     fn goto_equatorial(&mut self, _ra_hours: f64, _dec_deg: f64) -> Result<()> { Err(crate::Error::Unsupported("goto".into())) }
+    /// What [`Mount::goto_equatorial`] to these coordinates would do to the axes. SENDS NOTHING: it works from what the driver last read. `None`: not
+    /// known (the mount chooses the side of the pier itself, or nothing was read yet). Only a driver that chooses the pose itself overrides it.
+    fn goto_preview(&self, _ra_hours: f64, _dec_deg: f64) -> Option<GotoPreview> { None }
     /// Tells the mount that where it points now is these equatorial coordinates of date (RA hours, Dec degrees): its pointing model is corrected there, so that later
     /// GoTos land closer. A sync moves nothing. The caller has the object centred on the optical axis, and the mount on the right side of the pier for it.
     fn sync_equatorial(&mut self, _ra_hours: f64, _dec_deg: f64) -> Result<()> { Err(crate::Error::Unsupported("sync".into())) }

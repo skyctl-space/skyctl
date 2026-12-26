@@ -5023,6 +5023,7 @@
   "sky.ask.timed_out": "Go to {name} was not started: the question closed after {seconds} s without an answer. Nothing was sent to the mount.",
   "sky.ask.trackoff": "Tracking is off now. This Go to switches it on.",
   "sky.ask.turn": "The telescope will turn {deg}° to {name}, at right ascension {ra}, declination {dec}, and then follow it. Check that the telescope and the cables can move freely.",
+  "sky.ask.turn_flip": "The mount will flip to the other side of the pier: the right ascension axis turns {deg}° to {name}, at right ascension {ra}, declination {dec}, and then follows it. Check that the telescope and the cables can move freely.",
   "sky.ask.turn_unknown": "The telescope will turn to {name}, at right ascension {ra}, declination {dec}, and then follow it. Check that the telescope and the cables can move freely.",
   "sky.ask.user": "These are your own coordinates, not the catalogue's: check them.",
   "sky.back": "Camera",

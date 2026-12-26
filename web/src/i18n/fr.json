@@ -4521,6 +4521,7 @@
   "sky.ask.timed_out": "Aller à {name} n'a pas démarré : la question s'est fermée après {seconds} s sans réponse. Rien n'a été envoyé à la monture.",
   "sky.ask.trackoff": "Le suivi est coupé. Cet Aller à l'active.",
   "sky.ask.turn": "Le télescope va tourner de {deg}° vers {name}, à l'ascension droite {ra}, déclinaison {dec}, puis le suivre. Vérifiez que le télescope et les câbles peuvent bouger librement.",
+  "sky.ask.turn_flip": "La monture va faire un retournement au méridien : l'axe d'ascension droite tourne de {deg}° vers {name}, à l'ascension droite {ra}, déclinaison {dec}, puis le suit. Vérifiez que le télescope et les câbles peuvent bouger librement.",
   "sky.ask.turn_unknown": "Le télescope va tourner vers {name}, à l'ascension droite {ra}, déclinaison {dec}, puis le suivre. Vérifiez que le télescope et les câbles peuvent bouger librement.",
   "sky.ask.user": "Ce sont vos propres coordonnées, pas celles du catalogue : vérifiez-les.",
   "sky.goto.moving": "La monture bouge déjà. Arrêtez-la avec le bouton rouge en bas, puis redemandez.",
