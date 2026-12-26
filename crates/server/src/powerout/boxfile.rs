@@ -10,8 +10,10 @@ use std::path::{Path, PathBuf};
 pub const DEFAULT_PATH: &str = "/usr/share/nightbase/box.json";
 /// Where Nightbase links each port's PWM channel, by the port's id.
 pub const POWER_DIR: &str = "/run/nightbase/power";
-/// What each port does at power-on.
-pub const BOOT_CONFIG: &str = "/etc/nightbase/power.toml";
+/// What each port does at power-on: the real file, in a folder the `power` group may write (a temporary file there, then a rename).
+pub const BOOT_CONFIG: &str = "/etc/nightbase/power/power.toml";
+/// Where an older Nightbase kept it; a newer one leaves a symlink here to `BOOT_CONFIG`, which is never replaced.
+pub const BOOT_CONFIG_OLD: &str = "/etc/nightbase/power.toml";
 /// More ports than this are not a box we know: the file is refused (Nightbase's schema says the same).
 const MAX_PORTS: usize = 16;
 
