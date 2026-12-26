@@ -3267,6 +3267,7 @@
   "srv.notice.meridian_flip_retry": "Le retournement au méridien n'a pas retourné la monture (essai {try} sur {tries}). Nouvel essai dans {minutes} minutes.",
   "srv.notice.mount_stopped_tracking": "La monture a cessé de suivre d'elle-même : {reason}.",
   "srv.notice.pi_power_off_failed": "Le Pi n'a pas pu être éteint : {reason}",
+  "srv.notice.power_off_cancelled_the_mount_link_was_lost": "La liaison avec la monture a été perdue avant qu'elle ne soit à l'origine ou parquée : l'ordinateur n'a pas été éteint. Vérifiez la monture et parquez-la, puis réactivez « Éteindre le Pi » si vous le souhaitez toujours.",
   "srv.notice.pi_powers_off_countdown": "L'enregistrement est terminé, la monture est à l'origine et le stacking est fait : le Pi s'éteint dans {seconds} s. Désactivez « Éteindre le Pi » (onglet Prise) pour annuler.",
   "srv.notice.power_is_back_the_computer_will": "Le courant est revenu : l'ordinateur ne sera pas éteint.",
   "srv.notice.remote.funnel_on": "Tailscale Funnel est activé pour cet ordinateur : n'importe qui sur Internet peut l'atteindre. SkyCtl ne l'active jamais ; désactivez-le avec la commande tailscale funnel 443 off",

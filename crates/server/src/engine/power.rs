@@ -73,6 +73,16 @@ impl Engine {
         }
     }
 
+    /// The mount's link was lost while the power-off waited for it to reach home or park: the power-off is cancelled, with a notice and a journal event.
+    fn power_off_cancel_mount_lost(&mut self) {
+        if self.power.off.take().is_some() {
+            self.event("power_off_cancelled", json!({ "why": "mount_link_lost" }));
+            self.notice_key("error", "notice.power_off_cancelled_the_mount_link_was_lost", &[]);
+            self.out.status.power_off = None;
+            self.publish();
+        }
+    }
+
     /// A recording finished by itself: if powering off is armed, the mount goes home (once, if the recording was not already asked to), and the Pi waits
     /// for it and for the stacking, then counts down. Not with the camera's cooler on.
     pub(super) fn power_off_after_capture(&mut self, home_done: bool) {
@@ -129,7 +139,13 @@ impl Engine {
         match phase {
             PowerOffPhase::Armed => {}
             PowerOffPhase::WaitingMount => {
-                let home = !self.mnt.mount.connected() || self.out.status.mount.as_ref().is_some_and(|m| m.at_home == Some(true) || matches!(m.park, Some(ParkState::Parked)));
+                // WaitingMount is only entered with a connected mount (power_off_after_capture), so a mount that is not connected now lost its link
+                // while we waited: it may not be home or parked, and a computer powered off with the mount tracking is what nobody wants.
+                if !self.mnt.mount.connected() {
+                    self.power_off_cancel_mount_lost();
+                    return;
+                }
+                let home = self.out.status.mount.as_ref().is_some_and(|m| m.at_home == Some(true) || matches!(m.park, Some(ParkState::Parked)));
                 if home {
                     if let Some(p) = self.power.off.as_mut() { p.phase = PowerOffPhase::WaitingStacker; p.since = now; }
                 } else if now.duration_since(since) > POWER_OFF_MOUNT_WAIT {
