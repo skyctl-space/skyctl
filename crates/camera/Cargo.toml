@@ -28,7 +28,7 @@ skyctl-core.workspace = true
 libloading = { version = "0.8", optional = true }
 log = { workspace = true, optional = true }
 
-# Player One's wrapper crate does not build for Windows (its build.rs panics there): there the `playerone` feature loads
-# PlayerOneCamera.dll at run time instead (src/playerone_dll.rs, ADR 0094).
-[target.'cfg(not(windows))'.dependencies]
+# Player One's wrapper crate does not build for Windows (its build.rs panics there), and its macOS library is old and cannot be found at run
+# time (a bare install name): on both, the `playerone` feature loads the maker's library at run time instead (src/playerone_dll.rs).
+[target.'cfg(not(any(windows, target_os = "macos")))'.dependencies]
 playerone-sdk = { version = "0.2.3", optional = true }

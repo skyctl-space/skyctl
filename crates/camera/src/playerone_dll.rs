@@ -1,4 +1,4 @@
-//! Player One cameras on Windows, through `PlayerOneCamera.dll` loaded at run time (ADR 0094).
+//! Player One cameras on Windows and macOS, through the maker's library (`PlayerOneCamera.dll`, `libPlayerOneCamera.dylib`) loaded at run time (ADR 0094).
 //!
 //! Linux uses `playerone.rs`, over the `playerone-sdk` crate. That crate does not build for Windows, so this is a second path, written
 //! from `PlayerOneCamera.h` of the SDK 3.11.0: it does what `playerone.rs` does, call for call (continuous mode, "is a picture ready"
@@ -14,6 +14,8 @@ use std::time::{Duration, Instant};
 
 const DRIVER: &str = "playerone";
 const DLL: &str = if cfg!(windows) { "PlayerOneCamera.dll" } else { "libPlayerOneCamera.so" };
+/// The system's names, tried after the override and the bundled copy (on a Mac `candidates` finds the bundled `.dylib` itself).
+const SYSTEM: &[&str] = if cfg!(target_os = "macos") { &["libPlayerOneCamera.dylib", "libPlayerOneCamera.3.dylib"] } else { &[DLL] };
 
 const OK: c_int = 0;
 const FALSE: c_int = 0;
@@ -30,7 +32,7 @@ const COOLER_POWER: c_int = 16;
 const TARGET_TEMP: c_int = 17;
 const COOLER: c_int = 18;
 
-/// `POAConfigValue`: `long` is 4 bytes on Windows; the union is 8 bytes (the double) on every platform.
+/// `POAConfigValue`: `long` is 4 bytes on Windows and 8 on macOS; the union is 8 bytes (the double) on every platform.
 #[repr(C)]
 #[derive(Clone, Copy)]
 union Value {
@@ -155,7 +157,7 @@ fn text(p: *const c_char) -> Option<String> {
 }
 
 fn candidate_names(over: Option<String>) -> Vec<String> {
-    skyctl_core::vendorlib::candidates(over.filter(|p| !p.trim().is_empty()), &skyctl_core::vendorlib::bundled_dirs(), &[DLL], &[DLL])
+    skyctl_core::vendorlib::candidates(over.filter(|p| !p.trim().is_empty()), &skyctl_core::vendorlib::bundled_dirs(), &[DLL], SYSTEM)
 }
 
 impl Api {
@@ -167,6 +169,10 @@ impl Api {
                 Ok(l) => return Self::bind(l, n),
                 Err(e) => tried.push((n.clone(), e.to_string())),
             }
+        }
+        if !cfg!(windows) {
+            let all = tried.iter().map(|(n, e)| format!("{n}: {e}")).collect::<Vec<_>>().join("; ");
+            return Err(format!("Player One's camera library (libPlayerOneCamera) was not found or did not load: set SKYCTL_PLAYERONE_LIB to it (tried {all})"));
         }
         Err(skyctl_core::vendorlib::windows_load_error("Player One's camera library", DLL, "Player One's camera SDK for Windows", "SKYCTL_PLAYERONE_LIB", None, &tried, |p| std::path::Path::new(p).is_file()))
     }

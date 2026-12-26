@@ -44,7 +44,7 @@ pub fn set_nonblocking(port: &serialport::TTYPort) -> std::io::Result<()> {
 }
 
 /// One serial port as far as the choice of a port needs it (what Windows says about it).
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "macos", test))]
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PortFacts {
     /// `COM3`.
@@ -58,7 +58,7 @@ pub struct PortFacts {
 /// The port to open for `wanted`, given the ports there are now and what `wanted` was when it was last there: itself while it exists,
 /// else the one port with the same USB ids and serial number (an adapter without a serial number: the one port with the same ids).
 /// Never a guess between two.
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "macos", test))]
 pub fn same_device(wanted: &str, before: Option<&(u16, u16, Option<String>)>, now: &[PortFacts]) -> String {
     if now.iter().any(|p| p.name.eq_ignore_ascii_case(wanted)) {
         return wanted.to_string();
@@ -72,7 +72,7 @@ pub fn same_device(wanted: &str, before: Option<&(u16, u16, Option<String>)>, no
 }
 
 /// The `(path, label)` of the ports that could be one device of a maker: a needle (lower case) in what it calls itself, or its USB ids.
-#[cfg(any(windows, test))]
+#[cfg(any(windows, target_os = "macos", test))]
 pub fn pick_ports(ports: &[PortFacts], needles: &[&str], ids: &[(u16, Option<u16>)]) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = ports.iter().filter(|p| {
         let words = p.words.to_lowercase();
@@ -82,9 +82,9 @@ pub fn pick_ports(ports: &[PortFacts], needles: &[&str], ids: &[(u16, Option<u16
     out
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 fn ports_now() -> Vec<PortFacts> {
-    serialport::available_ports().unwrap_or_default().into_iter().map(|p| match p.port_type {
+    serialport::available_ports().unwrap_or_default().into_iter().filter(|p| usable(&p.port_name)).map(|p| match p.port_type {
         serialport::SerialPortType::UsbPort(u) => PortFacts {
             name: p.port_name,
             words: [u.manufacturer, u.product].into_iter().flatten().collect::<Vec<_>>().join(" "),
@@ -94,13 +94,32 @@ fn ports_now() -> Vec<PortFacts> {
     }).collect()
 }
 
+/// Whether a listed port is one to offer. A Mac lists every adapter twice, and only the `cu.` one may be opened: opening `tty.` waits for a
+/// carrier signal that no mount or focuser sends. Its Bluetooth and debug ports are not devices either.
+#[cfg(any(target_os = "macos", test))]
+fn mac_port(name: &str) -> bool {
+    name.strip_prefix("/dev/cu.").is_some_and(|n| !n.starts_with("Bluetooth") && !n.starts_with("debug") && n != "wlan-debug")
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+fn usable(name: &str) -> bool {
+    #[cfg(target_os = "macos")]
+    return mac_port(name);
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = name;
+        true
+    }
+}
+
 /// The path to open for a saved port. Unix paths under `/dev/serial/by-id` already follow their device: unchanged.
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn resolve(path: &str) -> std::borrow::Cow<'_, str> { std::borrow::Cow::Borrowed(path) }
 
-/// Windows numbers a port (`COMn`) by the adapter and often by the socket it is in: what each port was is remembered while the program
-/// runs, so that an adapter plugged in again is found under its new number.
-#[cfg(windows)]
+/// Windows numbers a port (`COMn`) by the adapter and often by the socket it is in, and a Mac may name one by its socket
+/// (`/dev/cu.usbmodem1101`): what each port was is remembered while the program runs, so that an adapter plugged in again is found under its
+/// new name.
+#[cfg(any(windows, target_os = "macos"))]
 pub fn resolve(path: &str) -> std::borrow::Cow<'_, str> {
     type Seen = std::collections::HashMap<String, (u16, u16, Option<String>)>;
     static SEEN: std::sync::Mutex<Option<Seen>> = std::sync::Mutex::new(None);
@@ -116,12 +135,14 @@ pub fn resolve(path: &str) -> std::borrow::Cow<'_, str> {
     std::borrow::Cow::Owned(found)
 }
 
-/// Windows only: the serial ports there are (`COMn`), as (path, what the USB device calls itself). Unix lists `/dev/serial/by-id` instead.
-#[cfg(windows)]
-pub fn windows_ports() -> Vec<(String, String)> {
+/// Windows and macOS: the serial ports there are (`COMn`, `/dev/cu.*`), as (path, what the USB device calls itself). Linux lists
+/// `/dev/serial/by-id` instead.
+#[cfg(any(windows, target_os = "macos"))]
+pub fn system_ports() -> Vec<(String, String)> {
     serialport::available_ports()
         .unwrap_or_default()
         .into_iter()
+        .filter(|p| usable(&p.port_name))
         .map(|p| {
             let label = match &p.port_type {
                 serialport::SerialPortType::UsbPort(u) => match &u.product {
@@ -181,7 +202,7 @@ pub fn usb_ids_of_tty(sys_tty: &std::path::Path, tty: &str) -> Option<(u16, u16)
 /// The `(path, label)` of the serial ports under `by_id` (`/dev/serial/by-id`) that could be one device of a maker: a link whose name contains one of `needles` (lower case,
 /// compared without case: `qhy`), or whose USB ids (read under `sys_tty`) are in `ids`. A port is listed once. Nothing is opened: the driver confirms the device in `open`.
 pub fn usb_serial_ports(by_id: &std::path::Path, sys_tty: &std::path::Path, needles: &[&str], ids: &[(u16, Option<u16>)]) -> Vec<(String, String)> {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     if by_id == std::path::Path::new("/dev/serial/by-id") {
         return pick_ports(&ports_now(), needles, ids);
     }
@@ -235,6 +256,16 @@ mod port_tests {
 
 #[cfg(all(test, unix))]
 mod tests {
+    #[test]
+    fn a_mac_offers_the_call_out_device_of_each_adapter_only() {
+        assert!(super::mac_port("/dev/cu.usbmodem1101"));
+        assert!(super::mac_port("/dev/cu.usbserial-110"));
+        assert!(!super::mac_port("/dev/tty.usbserial-110"), "opening it waits for a carrier");
+        assert!(!super::mac_port("/dev/cu.Bluetooth-Incoming-Port"));
+        assert!(!super::mac_port("/dev/cu.debug-console"));
+        assert!(!super::mac_port("/dev/cu.wlan-debug"));
+    }
+
     use super::*;
     use serialport::{SerialPort, TTYPort};
     use std::io::{ErrorKind, Read, Write};

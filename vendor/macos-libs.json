@@ -1,0 +1,143 @@
+{
+  "_comment": "The libraries the macOS app carries in its lib folder, Apple silicon only (ADR 0043, macOS addendum). Binaries are not in the repository: they are assets of the release named here (never changed or removed, only added), fetched by scripts/fetch-macos-vendor-libs.py, which uses only a file with this sha256. source/source_path say where each came from. No click-through licence was accepted and no form filled. None has been run with a device.",
+  "repo": "skyctl-space/skyctl",
+  "release": "vendor-sdks-2026-12",
+  "files": [
+    {
+      "file": "libASICamera2.dylib",
+      "asset": "macos-arm64-libASICamera2.dylib",
+      "vendor": "ZWO",
+      "version": "1.42",
+      "sha256": "c3932b187064b3b34649b288abea314742dd92513862eca265b6eb1c25dff61f",
+      "size": 3530608,
+      "min_macos": "11.0",
+      "source": "https://dl.zwoastro.com/software?app=DeveloperCameraSdk&platform=macIntel&region=Overseas",
+      "source_path": "ASI_linux_mac_SDK_V1.42.tar.bz2: lib/mac_arm64/libASICamera2.dylib.1.42 (sha256 657b45f81c2cc0ee3c8be6123ec046a3734c4186261aa538331d3b72a4baf2d5 as ZWO ships it)",
+      "licence": "MIT (the SDK's license.txt; vendor/zwo/LICENSE-ZWO-SDK.txt): redistribution granted",
+      "changes": "ZWO's file names Homebrew's libusb by its absolute path: that one load path is rewritten (install_name_tool -change /opt/homebrew/opt/libusb/lib/libusb-1.0.0.dylib @rpath/libusb-1.0.0.dylib) and the file is signed ad hoc again"
+    },
+    {
+      "file": "libEFWFilter.dylib",
+      "asset": "macos-arm64-libEFWFilter.dylib",
+      "vendor": "ZWO",
+      "version": "1.8.6",
+      "sha256": "52f04a61310d7ab0e6f5351b8e3b3765cfa1aea5d2f1920e8fcb9b14489cf1dc",
+      "size": 138928,
+      "min_macos": "11.0",
+      "source": "https://dl.zwoastro.com/software?app=DeveloperEfwSdk&platform=macIntel&region=Overseas",
+      "source_path": "EFW_Linux_macOS_SDK_V1.8.6.tar.bz2: lib/Mac_arm64/libEFWFilter.dylib.1.8.6",
+      "licence": "MIT (the SDK's license.txt; vendor/zwo/LICENSE-ZWO-SDK.txt): redistribution granted"
+    },
+    {
+      "file": "libEAFFocuser.dylib",
+      "asset": "macos-arm64-libEAFFocuser.dylib",
+      "vendor": "ZWO",
+      "version": "1.8.5",
+      "sha256": "5b8de8abb71f18289c085a6238785b5d1e194832d8156309f6acb4fc512bc26d",
+      "size": 637888,
+      "min_macos": "27.0",
+      "source": "https://dl.zwoastro.com/software?app=DeveloperEafSdk&platform=macIntel&region=Overseas",
+      "source_path": "EAF_Linux_macOS_SDK_V1.8.5.tar.bz2: lib/Mac_arm64/libEAFFocuser.dylib.1.8.5",
+      "licence": "MIT (the SDK's license.txt; vendor/zwo/LICENSE-ZWO-SDK.txt): redistribution granted"
+    },
+    {
+      "file": "libCAA.dylib",
+      "asset": "macos-arm64-libCAA.dylib",
+      "vendor": "ZWO",
+      "version": "1.6.1",
+      "sha256": "5d5f77dcb3df47924cbefc9980a19901a661fb0626dcf5d1cadb2f568002c338",
+      "size": 170064,
+      "min_macos": "11.0",
+      "source": "https://dl.zwoastro.com/software?app=DeveloperCaaSdk&platform=macIntel&region=Overseas",
+      "source_path": "CAA_Linux_macOS_SDK_V1.6.1.tar.bz2: lib/Mac_arm64/libCAA.dylib.1.6.1",
+      "licence": "MIT (the SDK's license.txt; vendor/zwo/LICENSE-ZWO-SDK.txt): redistribution granted"
+    },
+    {
+      "file": "libPlayerOneCamera.dylib",
+      "asset": "macos-arm64-libPlayerOneCamera.dylib",
+      "vendor": "Player One",
+      "version": "3.11.0",
+      "sha256": "f716f9a253310a627bd776b506ec71e656702a62988e24a93ca92e5b5d347333",
+      "size": 928887,
+      "min_macos": "11.0",
+      "source": "https://player-one-astronomy.com/download/softwares/PlayerOne_Camera_SDK_MacOS_V3.11.0.tar.gz",
+      "source_path": "lib/libPlayerOneCamera.3.11.0.dylib (universal)",
+      "licence": "Player One's SDK licence (use and develop without restriction, notice kept): redistribution granted (packaging/licenses/PlayerOne-SDK-LICENSE.txt, the same text)"
+    },
+    {
+      "file": "libPlayerOnePW.dylib",
+      "asset": "macos-arm64-libPlayerOnePW.dylib",
+      "vendor": "Player One",
+      "version": "1.2.3",
+      "sha256": "f4fbb460a5350021eeb0aa8dc78ebaa2a0ed6eabc89060fc6c62227ed9892ab4",
+      "size": 279475,
+      "min_macos": "11.0",
+      "source": "https://player-one-astronomy.com/download/softwares/PlayerOne_FilterWheel_SDK_MacOS_V1.2.3.tar.gz",
+      "source_path": "lib/libPlayerOnePW.1.2.3.dylib (universal)",
+      "licence": "Player One's SDK licence (use and develop without restriction, notice kept): redistribution granted (vendor/playerone/LICENSE-PLAYERONE-SDK.txt, the same text)"
+    },
+    {
+      "file": "libtoupcam.dylib",
+      "asset": "macos-arm64-libtoupcam.dylib",
+      "vendor": "ToupTek",
+      "version": "60.32549.20260908",
+      "sha256": "9e728a1d0919bb47c72ad85e74f9d5a4c603917bd16998bb55258bf862a3a5a1",
+      "size": 45260016,
+      "min_macos": "11.0",
+      "source": "https://www.touptek-astro.com/dl_software/toupcamsdk.20260908.zip",
+      "source_path": "mac/libtoupcam.dylib (universal)",
+      "licence": "no licence text; ToupTek support wrote on 2026-12-14 that no licence is required (vendor/toupcam/NOTICE-TOUPTEK-SDK.txt). ToupTek has not been asked about this macOS file by name",
+      "sdk_slug": "toupcam"
+    },
+    {
+      "file": "libqhyccd.dylib",
+      "asset": "macos-arm64-libqhyccd.dylib",
+      "vendor": "QHY",
+      "version": "26.12.20",
+      "sha256": "9fc66261e294d5b5acdb4e2ba180f713ce676344cd96e22ea65a49cc39215876",
+      "size": 15947184,
+      "min_macos": "15.0",
+      "source": "https://raw.githubusercontent.com/indilib/indi-3rdparty/683fe3e71ec652ee9d6d84677b3ccc1de9a4378f/libqhy/mac_arm64/libqhyccd.bin",
+      "source_path": "INDI's indi-3rdparty (QHY publishes no macOS SDK)",
+      "licence": "NO licence from QHY (ADR 0055): redistributed by the owner's decision",
+      "sdk_slug": "qhy"
+    },
+    {
+      "file": "libSVBCameraSDK.dylib",
+      "asset": "macos-arm64-libSVBCameraSDK.dylib",
+      "vendor": "SVBONY",
+      "version": "1.13.4",
+      "sha256": "924e394ef96b358f7235066bd191f56a81f927bcd0be4653e767ad61a4ef8ced",
+      "size": 10468504,
+      "min_macos": "14.0",
+      "source": "https://raw.githubusercontent.com/indilib/indi-3rdparty/683fe3e71ec652ee9d6d84677b3ccc1de9a4378f/libsvbony/libSVBCameraSDK_mac64.bin",
+      "source_path": "INDI's indi-3rdparty (universal)",
+      "licence": "NO licence from SVBONY (ADR 0043 addendum): redistributed by the owner's decision"
+    },
+    {
+      "file": "libusb-1.0.0.dylib",
+      "asset": "macos-arm64-libusb-1.0.0.dylib",
+      "vendor": "libusb",
+      "version": "1.0.30",
+      "sha256": "b80df4c5b4c75612c55065237dfc23cd7c0798ebc2c76635ebf2a4468adfcc02",
+      "size": 161680,
+      "min_macos": "15.0",
+      "source": "https://github.com/libusb/libusb/releases/download/v1.0.30/libusb-1.0.30.tar.bz2",
+      "source_path": "built from source (vendor/libusb/NOTICE-LIBUSB.txt)",
+      "licence": "LGPL-2.1-or-later: separate dynamic library, licence text and source published"
+    }
+  ],
+  "qhy_firmware": {
+    "asset": "macos-arm64-qhy-firmware.tar",
+    "sha256": "dfd2085d4df8f3a8b9e51a02414ff06343334ad6aeeeaa4277a24c1a1e26df12",
+    "size": 12826624,
+    "version": "26.12.20",
+    "source": "https://raw.githubusercontent.com/indilib/indi-3rdparty/683fe3e71ec652ee9d6d84677b3ccc1de9a4378f/libqhy/firmware/",
+    "licence": "NO licence from QHY (ADR 0055)"
+  },
+  "libusb_source": {
+    "asset": "macos-libusb-1.0.30.tar.bz2",
+    "sha256": "fea36f34f9156400209595e300840767ab1a385ede1dc7ee893015aea9c6dbaf",
+    "size": 656112
+  }
+}

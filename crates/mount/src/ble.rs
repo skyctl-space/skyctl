@@ -2,8 +2,8 @@
 //!
 //! The mount's BLE link is a serial-over-GATT bridge: commands are written to one characteristic, replies come
 //! back as notifications on the same one. [`BleTransport`] turns that into `Read + Write` so [`crate::zwo::Zwo`]
-//! runs unchanged. The platform part (BlueZ over D-Bus, feature `ble`) is behind the small [`Gatt`] trait, which
-//! is also what the unit tests fake.
+//! runs unchanged. The platform part (feature `ble`: BlueZ over D-Bus on Linux, CoreBluetooth on macOS) is behind the
+//! small [`Gatt`] trait, which is also what the unit tests fake.
 
 use skyctl_core::{Error, Result};
 use std::collections::VecDeque;
@@ -12,8 +12,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-#[cfg(feature = "ble")]
+#[cfg(all(feature = "ble", not(target_os = "macos")))]
 pub mod bluez;
+#[cfg(all(feature = "ble", not(target_os = "macos")))]
+pub use bluez::{scan as platform_scan, BluezGatt as PlatformGatt};
+#[cfg(all(feature = "ble", target_os = "macos"))]
+pub mod corebluetooth;
+#[cfg(all(feature = "ble", target_os = "macos"))]
+pub use corebluetooth::{scan as platform_scan, CoreBluetoothGatt as PlatformGatt};
 
 /// GATT service / characteristic of the control channel.
 pub const SERVICE_UUID: &str = "000000ff-0000-1000-8000-00805f9b34fb";
@@ -50,6 +56,13 @@ pub fn resolve_token(env: Option<&str>, setting: Option<&str>) -> Result<String>
                 .into(),
         )),
     }
+}
+
+/// Whether `a` can name a Bluetooth device here: an address (`AA:BB:CC:DD:EE:FF`), and on macOS also the identifier that macOS gives in
+/// its place (`8-4-4-4-12` hex digits), as a scan lists it there.
+pub fn is_address(a: &str) -> bool {
+    let groups = |sep: char, lens: &[usize]| a.split(sep).map(str::len).eq(lens.iter().copied()) && a.split(sep).all(|p| p.bytes().all(|b| b.is_ascii_hexdigit()));
+    groups(':', &[2; 6]) || (cfg!(target_os = "macos") && groups('-', &[8, 4, 4, 4, 12]))
 }
 
 /// What a platform GATT backend provides once connected, notifications enabled.
@@ -173,8 +186,8 @@ impl<G: Gatt> Drop for BleTransport<G> {
 
 /// Opens the BLE link to the mount at `address` and starts the session. Blocking; bounded by timeouts.
 #[cfg(feature = "ble")]
-pub fn open(address: &str, token: &str) -> Result<(BleTransport<bluez::BluezGatt>, Arc<AtomicBool>)> {
-    let gatt = bluez::BluezGatt::connect(address, Duration::from_secs(20))?;
+pub fn open(address: &str, token: &str) -> Result<(BleTransport<PlatformGatt>, Arc<AtomicBool>)> {
+    let gatt = PlatformGatt::connect(address, Duration::from_secs(20))?;
     let mut t = BleTransport::new(gatt, READ_TIMEOUT);
     t.open_session(token)?;
     let alive = t.alive_flag();
@@ -188,7 +201,7 @@ pub fn open(_address: &str, _token: &str) -> Result<(BleTransport<NoBackend>, Ar
 
 /// Nearby mounts. Blocking for about `duration`.
 #[cfg(feature = "ble")]
-pub fn scan(duration: Duration) -> Result<Vec<BleDevice>> { bluez::scan(duration) }
+pub fn scan(duration: Duration) -> Result<Vec<BleDevice>> { platform_scan(duration) }
 
 #[cfg(not(feature = "ble"))]
 pub fn scan(_duration: Duration) -> Result<Vec<BleDevice>> {
@@ -356,6 +369,16 @@ mod tests {
         assert_eq!(resolve_token(None, Some("456")).unwrap(), "456");
         assert!(resolve_token(Some(""), None).unwrap_err().to_string().contains("zwo-ble-protocol.md"));
         assert!(resolve_token(None, Some("12x")).is_err());
+    }
+
+    #[test]
+    fn what_names_a_device() {
+        assert!(is_address("AA:BB:CC:DD:EE:01"));
+        assert!(!is_address("AA:BB:CC:DD:EE"));
+        assert!(!is_address("/dev/ttyACM0"));
+        // macOS gives an identifier where Linux gives an address
+        assert_eq!(is_address("00000000-1111-2222-3333-444444444444"), cfg!(target_os = "macos"));
+        assert!(!is_address("00000000-1111-2222-3333"));
     }
 
     #[test]

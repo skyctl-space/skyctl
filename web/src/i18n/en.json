@@ -2691,6 +2691,7 @@
   "focuserpanel.autofocus_judges_the_picture_open": "Autofocus judges the picture: open the camera first.",
   "focuserpanel.autofocus_point_step_of_of": "Autofocus, point {step} of {of}",
   "focuserpanel.autofocus_stopped": "Autofocus stopped",
+  "focuserpanel.zwo_eaf_needs_macos": "ZWO EAF: not available, its library needs macOS {version} or later.",
   "focuserpanel.available_focusers": "Available focusers",
   "focuserpanel.backlash": "Backlash",
   "focuserpanel.beep_when_it_moves": "Beep when it moves",

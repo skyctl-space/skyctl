@@ -149,13 +149,13 @@ pub struct GeminiDriver;
 /// A CH340 has no serial number, so two of them (a focuser and a flip-flat, say) claim the same `/dev/serial/by-id` name and udev gives it to only one
 /// (seen 2026-12-10). When there are more CH340 ports than such names, each port is offered by its place on the bus (`/dev/serial/by-path`) instead.
 pub fn ch340_ports() -> Vec<(String, String)> {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     return skyctl_core::serial::usb_serial_ports(std::path::Path::new("/dev/serial/by-id"), std::path::Path::new("/sys/class/tty"), &[], &[(0x1a86, None)]);
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "macos")))]
     ch340_ports_sysfs()
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 fn ch340_ports_sysfs() -> Vec<(String, String)> {
     let links = |dir: &str| -> Vec<(String, String)> {
         let Ok(d) = std::fs::read_dir(dir) else { return vec![] };
@@ -179,7 +179,7 @@ fn ch340_ports_sysfs() -> Vec<(String, String)> {
 }
 
 /// From the `(name, tty)` links of `/dev/serial/by-id` and the CH340 ones of `/dev/serial/by-path`, the `(path, label)` of each CH340 port once.
-#[cfg_attr(windows, allow(dead_code))]
+#[cfg_attr(any(windows, target_os = "macos"), allow(dead_code))]
 fn choose_ports(by_id: Vec<(String, String)>, by_path: Vec<(String, String)>) -> Vec<(String, String)> {
     let ids: Vec<(String, String)> = by_id.into_iter().filter(|(n, _)| { let l = n.to_lowercase(); l.contains("1a86") || l.contains("ch34") }).collect();
     // `usbv2-` duplicates the `usb-` links on newer udev: one link a port
@@ -207,7 +207,7 @@ impl FocuserDriver for GeminiDriver {
         Ok(ch340_ports()
             .into_iter()
             .map(|(path, label)| {
-                let name = if path.contains("/by-path/") || cfg!(windows) { format!("Gemini EAF ({label})") } else { "Gemini EAF (serial port)".into() };
+                let name = if path.contains("/by-path/") || cfg!(any(windows, target_os = "macos")) { format!("Gemini EAF ({label})") } else { "Gemini EAF (serial port)".into() };
                 FocuserInfo { driver: "gemini".into(), id: path, name }
             })
             .collect())

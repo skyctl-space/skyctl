@@ -15,6 +15,8 @@ pub mod geom;
 pub mod mount;
 pub mod rotator;
 pub mod serial;
+#[cfg(target_os = "macos")]
+pub mod macusb;
 pub mod sim;
 pub mod text;
 pub mod vendorlib;

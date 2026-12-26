@@ -105,7 +105,8 @@ fn candidates_in(over: Option<String>, dirs: &[std::path::PathBuf]) -> Vec<Strin
     if cfg!(windows) {
         return skyctl_core::vendorlib::candidates(over, dirs, &["PlayerOnePW.dll"], &["PlayerOnePW.dll"]);
     }
-    skyctl_core::vendorlib::candidates(over, dirs, &["libPlayerOnePW.so"], &["libPlayerOnePW.so", "libPlayerOnePW.so.1"])
+    let system: &[&str] = if cfg!(target_os = "macos") { &["libPlayerOnePW.dylib", "libPlayerOnePW.1.dylib"] } else { &["libPlayerOnePW.so", "libPlayerOnePW.so.1"] };
+    skyctl_core::vendorlib::candidates(over, dirs, &["libPlayerOnePW.so"], system)
 }
 
 /// True when the loader's words say that the file itself does not exist (as opposed to one that exists and cannot be loaded).
@@ -559,7 +560,8 @@ mod tests {
         assert!(e.contains("could not be loaded") && !e.contains("was not found"), "{e}");
         let c = candidate_names(Some("/x/libPlayerOnePW.so".into()));
         assert_eq!(c[0], "/x/libPlayerOnePW.so");
-        assert!(c.iter().any(|n| n == "libPlayerOnePW.so") && c.iter().any(|n| n == "libPlayerOnePW.so.1"));
+        let system: [&str; 2] = if cfg!(target_os = "macos") { ["libPlayerOnePW.dylib", "libPlayerOnePW.1.dylib"] } else { ["libPlayerOnePW.so", "libPlayerOnePW.so.1"] };
+        assert!(system.iter().all(|s| c.iter().any(|n| n == s)), "{c:?}");
     }
 
     #[cfg(not(windows))] // the names of the Unix libraries; the Windows one is pinned below
@@ -571,7 +573,7 @@ mod tests {
         let c = candidates_in(Some("/x/over.so".into()), &[d.clone()]);
         assert_eq!(c[0], "/x/over.so");
         assert_eq!(c[1], d.join("libPlayerOnePW.so").to_string_lossy());
-        assert_eq!(c[2], "libPlayerOnePW.so");
+        assert_eq!(c[2], if cfg!(target_os = "macos") { "libPlayerOnePW.dylib" } else { "libPlayerOnePW.so" });
         let _ = std::fs::remove_dir_all(&d);
     }
 

@@ -714,3 +714,14 @@ Nothing below has been done with a device on a Mac (Apple silicon, macOS 15 or n
 - **An 8 GB Mac:** the buffer's size before a recording and the low-memory notice, against Activity Monitor.
 - **Drives:** *Eject* refused while a recording runs and while another program holds a file open; the drive plugged in again is found under its UUID.
 - **Network:** a phone on the same Wi-Fi reaches `http://<name>.local:8080`; with the macOS firewall on and SkyCtl refused, the warning appears.
+
+## macOS devices (2026-12-25; loaded on a Mac, never run with a device)
+
+Apple silicon, macOS 15 or later. Nothing below has been tried with hardware.
+
+- Each camera maker (ZWO, Player One, ToupTek, QHY, SVBONY): listed, opens, live view at full frame and a region, unplug and re-plug. Note whether macOS asks for anything.
+- A blank QHY camera: the firmware upload (`OSXInitQHYCCDFirmware` with `lib/qhy-firmware`) brings it up as a camera.
+- ZWO EFW and CAA; ZWO EAF on macOS 27, and on an older macOS the Focuser panel says why there is none; Player One, ToupTek and QHY wheels.
+- Serial: a ZWO, iOptron, OnStep, Sky-Watcher or Celestron mount on `/dev/cu.*` (no `/dev/tty.*` is offered); the QHY focuser, the Gemini focuser and flat panel (CH340: which adapters need the maker's driver); a re-plug into another USB socket is found again; a cable pulled in the middle of a command (ADR 0052).
+- Bluetooth ZWO mount: the permission question (from the app, and from a binary started in Terminal), scan, connect, a slew and STOP, the link lost and found again. A mount saved on a Pi must be scanned for again (macOS gives an identifier, not the address).
+
