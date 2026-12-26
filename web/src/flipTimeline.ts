@@ -146,7 +146,7 @@ export function flipTimeline(s: Status | null, m: FlipMemory, now: number): Time
   if (!view && a?.enabled && ft && mins != null) {
     // past the meridian the flip is still to come (the server may say 'waiting' for a minute before 'recorded'): the overlay stays until it runs
     // a mount at home or parked is past nothing (ADR 0037): no "starts any moment" over a mount that stands still
-    const stands = mins <= 0 && (s.mount?.at_home === true || s.mount?.park === 'parked')
+    const stands = mins <= 0 && (s.mount?.at_home === true || s.mount?.park === 'parked' || s.mount?.power_on_doubt === 'position')
     if (a.stage === 'recorded' || a.stage === 'flipping' || (a.stage === 'waiting' && !stands && mins <= Math.max(NEAR_MIN, a.record_min + 1) && mins > -NEAR_MIN)) view = 'armed'
   }
   if (!view) return null

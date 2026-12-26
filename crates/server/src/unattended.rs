@@ -223,7 +223,8 @@ pub async fn chain(st: AppState, run_id: String, limits: Limits) -> Result<(), R
     f.mount_link_up = m.link_up;
     f.mount_slewing = m.slewing == Some(true) || status.goto.is_some();
     let parked_by_run = entries.iter().any(|e| e.k == "motion_done" && matches!(e.text("kind"), Some("park" | "home")));
-    f.mount_home_or_parked = (m.park == Some(skyctl_core::ParkState::Parked) || m.at_home == Some(true)) && !parked_by_run;
+    // a position in doubt (switched on again who knows where, issue #600) is a lost position, whatever parked or home say
+    f.mount_home_or_parked = m.power_on_doubt == Some("position") || ((m.park == Some(skyctl_core::ParkState::Parked) || m.at_home == Some(true)) && !parked_by_run);
     if let Err(r) = check(&Facts { solve_offset_deg: Some(0.0), ..f.clone() }, &limits) {
         if !matches!(r, Refusal::TooCloseToSun | Refusal::TooLow | Refusal::SlewTooLong) {
             return refuse(r);

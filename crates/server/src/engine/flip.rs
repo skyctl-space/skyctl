@@ -187,8 +187,10 @@ pub(super) const FLIP_RETRY_S: u64 = 120;
 pub(super) const FLIP_ATTEMPTS: u32 = 3;
 
 impl Engine {
-    /// False for a mount known to be at home or parked ([`crate::calstore::side_can_be_judged`]); true when it does not say.
+    /// False for a mount known to be at home or parked ([`crate::calstore::side_can_be_judged`]), and for one whose position is in doubt (its hour
+    /// angle says nothing, issue #600); true when it does not say.
     pub(super) fn mount_side_can_be_judged(&self) -> bool {
+        if self.mnt.power_on_doubt == PowerOnDoubt::Position { return false; }
         self.out.status.mount.as_ref().is_none_or(|m| crate::calstore::side_can_be_judged(m.at_home, matches!(m.park, Some(ParkState::Parked))))
     }
 
