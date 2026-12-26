@@ -16,11 +16,24 @@ The words used here:
 
 ## Install it
 
+!!! warning "First install your camera's Windows driver"
+    SkyCtl does not include it. Install it **before you plug the camera in**, and before you install SkyCtl, from the maker's own site:
+
+    | Camera | Maker's download page | What to take |
+    |---|---|---|
+    | ZWO ASI | [ZWO camera driver](https://www.zwoastro.com/software/camera-driver/) | The native camera driver (ZWO says Windows needs it) |
+    | Player One | [Player One software](https://player-one-astronomy.com/service/software/) | The camera native driver (Player One says Windows needs it) |
+    | ToupTek and compatible brands | [ToupTek downloads](https://www.touptek-astro.com/downloads/) | The Windows driver, which comes with ToupSky (not checked on a PC) |
+    | QHY | [QHY downloads](https://www.qhyccd.com/download/) | The All-in-One pack or the camera driver; it also brings the camera firmware (not checked on a PC) |
+    | SVBONY | [SVBONY software and drivers](https://www.svbony.com/downloads/software-driver) | The driver for your model; which item of that page a camera needs under SkyCtl is not confirmed |
+
+    Only the ZWO and Player One drivers have been used with SkyCtl, with one camera each. The pages were checked on 2026-12-26.
+
 1. **Download** `SkyCtl-Windows_<version>_x64-setup.exe` from the [releases page](https://github.com/skyctl-space/skyctl/releases) (version 0.34.0 or newer), with `SkyCtl-Windows-README.txt` beside it. The Windows files are added after a release is published, once the Windows build has passed its check: if they are not there yet, look again later.
 2. **Unknown publisher.** The installer is not code signed, so Windows warns you. The browser may ask you to *Keep* the file. SmartScreen shows *Windows protected your PC*: choose *More info*, then *Run anyway*. If Windows 11's *Smart App Control* blocks it there is no *Run anyway*: an unsigned program only runs with Smart App Control off, which is your decision, and Windows may not let you turn it on again without a reset.
 3. **Run it.** It installs for your user only, with no administrator password. If WebView2 is missing, the installer downloads it (needs internet).
 4. **The colour sky picture.** At the end the installer asks *Also download the colour sky picture (about 80 MB)?* It is what the sky map shows when you zoom in, for non-commercial use. It needs internet; a window shows the progress, and closing it skips the download. A failed or skipped download never fails the installation. A silent install and an update ask and download nothing: get it in *Settings > Sky* ([below](#the-sky-map)).
-5. **Drivers and runtimes.** Install the maker's Windows camera driver before you plug the camera in ([below](#what-you-install-yourself)). The installer offers Microsoft's download if a [runtime](#the-microsoft-runtimes) is missing (this has worked on one PC); only some devices need one.
+5. **Runtimes.** The installer offers Microsoft's download if a [runtime](#the-microsoft-runtimes) is missing (this has worked on one PC); only some devices need one.
 6. **Start SkyCtl.** Its window shows the same page as on Linux. When Windows Firewall asks about `skyctl-server`, tick **Private networks** only and leave **Public networks** unticked (check both boxes before you allow: they may not be set that way when the question appears). The page is then open to phones and tablets on your own network or hotspot, at `http://<the computer's address>:8080`, and not to others on a café or hotel network. If a phone cannot connect, Windows may have your home Wi-Fi marked as *Public*: change that network to *Private* in Windows' network settings. On the computer itself SkyCtl works whatever you answer.
 
 Closing the window does not stop SkyCtl: it stays in the tray near the clock. *Quit SkyCtl* there stops it, and is refused while a recording, a run, a flip or a Go to is going on. *Start with Windows* is off unless you turn it on. Quit SkyCtl before you shut Windows down or restart it.
@@ -45,7 +58,7 @@ The **colour sky picture** is a separate download of about 80 MB, from this proj
 
 | For | Install |
 |---|---|
-| Any camera | The maker's Windows **camera driver**, from the maker's website, before you plug the camera in (ZWO, Player One, ToupTek with ToupSky, QHY's camera driver package, SVBONY) |
+| Any camera | The maker's Windows **camera driver**, before you plug the camera in: [links](#install-it) |
 | ZWO filter wheel or rotator, SVBONY cameras | A Microsoft runtime, [see below](#the-microsoft-runtimes) |
 | Mounts and accessories on a serial cable | The cable's driver (CH340, FTDI, Prolific ...) if Windows does not bring it |
 | A phone or tablet as the screen | Nothing; when Windows Firewall asks, allow **private** networks only, not public |

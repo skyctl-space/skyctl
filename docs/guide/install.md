@@ -1,7 +1,15 @@
 # Installation guide
 
-!!! note "Windows"
-    This page is for Linux, which is what SkyCtl is made and tested on. There is also a Windows app, tried on Windows with only two cameras and one mount on one PC: [how to install it](windows.md#install-it). There is an app for [Apple silicon Macs](macos.md) too.
+SkyCtl installs on four kinds of computer. Pick the one that will be at the telescope:
+
+| Computer | How to install it |
+|---|---|
+| **Raspberry Pi** | This page, path A |
+| **Linux computer** (x86-64: mini PC, laptop, virtual machine) | This page, path B |
+| **Mac** (Apple silicon, macOS 15 or newer) | [SkyCtl on macOS](macos.md#install-it) |
+| **Windows** 10 or 11, 64-bit (only two cameras and one mount on one PC tried) | [SkyCtl on Windows](windows.md#install-it). **First install your camera maker's Windows driver** ([links](windows.md#install-it)) |
+
+The rest of this page is for Linux, which is what SkyCtl is made and tested on.
 
 From a blank memory card to the SkyCtl screen on your phone, about twenty minutes. You do this once. Everything runs on a computer at the telescope, usually a **Raspberry Pi**; you control it from a phone, tablet or computer on the same network.
 
@@ -76,14 +84,7 @@ echo "deb [signed-by=/usr/share/keyrings/skyctl-archive-keyring.gpg arch=$(dpkg 
 sudo apt update && sudo apt install skyctl
 ```
 
-**Or from a downloaded package** (for a Pi with no internet of its own, or to pick a version). Download the `.deb` and `SHA256SUMS` from the [releases page](https://github.com/skyctl-space/skyctl/releases/latest) on your computer, copy them to the Pi with `scp`, and on the Pi:
-
-```sh
-sha256sum -c SHA256SUMS --ignore-missing     # must print OK for the package
-sudo apt install ./skyctl_*_$(dpkg --print-architecture).deb
-```
-
-(The release has a package for each architecture: the Pi's is `arm64`, a normal PC's is `amd64`; the command above picks yours.)
+**Or from downloaded packages** (for a Pi with no internet of its own, or to pick a version). `skyctl` depends on packages of its own for the camera libraries and the colour sky pictures, so all of them go in one `apt install` command: [With a downloaded package](updating.md#with-a-downloaded-package) says which files to get.
 
 The package installs the recorder and the stacker as services that start by themselves at every boot, the camera and mount permissions, and the helper commands `skyctl-check`, `skyctl-user` and `skyctl-diag` (collects what we need to find a problem: [Sending us diagnostics](sending-diagnostics.md)). If you installed as a normal user, the services run as that user so they can write to the drives the desktop mounts for you.
 
@@ -124,6 +125,6 @@ At a dark site with no Wi-Fi, use the Pi's own hotspot: [Field networking](hotsp
 
 ## Updating, and when something is wrong
 
-- Update with `sudo apt update && sudo apt install skyctl` (or the `apt install ./...deb` command with a newer package), with the Pi idle: [Updating](updating.md). Your settings and recordings stay.
+- Update with `sudo apt update && sudo apt install skyctl` (or, with [downloaded packages](updating.md#with-a-downloaded-package), newer ones), with the Pi idle: [Updating](updating.md). Your settings and recordings stay.
 - The address does not open: check `systemctl status skyctl` on the Pi, and see [Troubleshooting](troubleshooting.md). The log is `journalctl -u skyctl -e`.
 - Remove it with `sudo apt remove skyctl`; `sudo apt purge skyctl` also deletes `/etc/default/skyctl` (the password and addresses you set there). Your settings, what is in `/var/lib/skyctl`, and the recordings on your drive, are deliberately kept either way.
