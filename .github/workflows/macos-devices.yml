@@ -3,27 +3,14 @@ name: macOS devices (experimental)
 # The device side of the macOS build (ADR 0043, macOS addendum): the makers' libraries, the drivers and the Bluetooth backend on Apple silicon.
 # Apart from ci.yml on purpose: nothing here is part of "CI passed" and nothing here blocks a merge or a release. No device is connected to a
 # runner: the libraries are loaded and their functions looked up, nothing more.
+#
+# It runs for releases only (the owner's direction of 2026-12-25: hosted macOS runners are scarce): a release tag, or a run by hand. Between
+# releases run it by hand after changing a driver, a vendor library or the Bluetooth backend. The repository variable MAC_RUNNER, when set,
+# names the runner to use instead of GitHub's `macos-latest`.
 
 on:
   push:
     tags: ["v*"]
-  pull_request:
-    paths:
-      - ".github/workflows/macos-devices.yml"
-      - "vendor/macos-libs.json"
-      - "scripts/fetch-macos-vendor-libs.py"
-      - "crates/camera/**"
-      - "crates/filterwheel/**"
-      - "crates/focuser/**"
-      - "crates/rotator/**"
-      - "crates/cover/**"
-      - "crates/mount/**"
-      - "crates/core/src/macusb.rs"
-      - "crates/core/src/serial.rs"
-      - "crates/core/src/vendorlib.rs"
-      - "crates/server/build.rs"
-  schedule:
-    - cron: "17 5 * * *"
   workflow_dispatch:
 
 env:
@@ -31,12 +18,12 @@ env:
 
 concurrency:
   group: macos-devices-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 jobs:
   devices:
     name: Drivers and vendor libraries on macOS (not blocking)
-    runs-on: macos-latest
+    runs-on: ${{ vars.MAC_RUNNER || 'macos-latest' }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable

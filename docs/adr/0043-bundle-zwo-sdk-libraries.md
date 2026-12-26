@@ -153,5 +153,5 @@ The owner approved macOS support with "full hardware and SDK parity, even if not
 - **libusb** is a new obligation (LGPL-2.1): dynamic and replaceable, with its licence text, and the exact source published on the same release.
 - **ToupTek:** the maker's own macOS file; the written reply of 2026-12-14 did not name it. Asking is open.
 - **Removal:** delete the entry from `vendor/macos-libs.json` (and delete the release asset by hand).
-- **Not verified:** none of these libraries has been run with a device on a Mac. What was checked: each loads through its driver's loader and has every function the driver calls (`.github/workflows/macos-devices.yml`).
+- **Not verified:** none of these libraries has been run with a device on a Mac. What was checked: each loads through its driver's loader and has every function the driver calls (`.github/workflows/macos-devices.yml`, which runs on release tags and by hand only; the repository variable `MAC_RUNNER` can name its runner).
 
