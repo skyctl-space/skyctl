@@ -902,6 +902,84 @@ mod tests {
         let _ = std::fs::remove_dir_all(&r.dir);
     }
 
+    /// Every file on the capture drive (logs, snapshots, the session log), as text.
+    fn drive_text(dir: &std::path::Path) -> String {
+        let mut out = String::new();
+        for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                out.push_str(&drive_text(&p));
+            } else if let Ok(b) = std::fs::read(&p) {
+                out.push_str(&String::from_utf8_lossy(&b));
+            }
+        }
+        out
+    }
+
+    /// An observation list and a person's own objects are personal data: none of their names or notes is in what the debugging routes answer or
+    /// in anything written on the capture drive.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn the_debug_snapshot_holds_no_list_or_object() {
+        let r = rig("private");
+        let (s, _, o) = send(&r.app, "POST", "/api/sky/user-objects", Some("0"), json!({ "name": "Zqxname field", "ra_deg": 49.5, "dec_deg": 18.0, "note": "Zqxnote1" })).await;
+        assert_eq!(s, StatusCode::CREATED, "{o}");
+        let (s, _, l) = send(&r.app, "POST", "/api/sky/lists", None, json!({ "name": "Zqxlist", "items": [ { "ref": "dso:NGC 224", "note": "Zqxnote2" }, { "ref": o["object"]["id"] } ] })).await;
+        assert_eq!(s, StatusCode::CREATED, "{l}");
+        let (s, ..) = send(&r.app, "POST", "/api/debug/snapshot", None, Value::Null).await;
+        assert!(s.is_success() || s == StatusCode::CONFLICT || s.is_client_error(), "{s}");
+        let mut seen = String::new();
+        for (m, p) in [("GET", "/api/status"), ("GET", "/api/debug/state"), ("GET", "/api/debug/events?since=0"), ("GET", "/api/events?since=0")] {
+            let (_, _, _, t) = call(&r.app, m, p, None, vec![]).await;
+            seen.push_str(&t);
+        }
+        seen.push_str(&drive_text(&r.dir.join("data")));
+        assert!(!seen.contains("Zqx"), "a list or object reached a debugging answer or the drive");
+        let _ = std::fs::remove_dir_all(&r.dir);
+    }
+
+    /// No export holds the site or a value worked out from it: the place is set to unusual digits and every format is searched for them.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn no_export_format_contains_the_site() {
+        let r = rig("nosite");
+        r.h.call(crate::engine::Command::SetSite { latitude: 47.913579, longitude: 8.246813 }).await.unwrap();
+        let (_, _, o) = send(&r.app, "POST", "/api/sky/user-objects", Some("0"), json!({ "name": "Own", "ra_deg": 49.5, "dec_deg": 18.0 })).await;
+        let (_, _, l) = send(&r.app, "POST", "/api/sky/lists", None, json!({ "name": "L", "items": [ { "ref": "dso:NGC 224" }, { "ref": o["object"]["id"] } ] })).await;
+        let lid = l["id"].as_str().unwrap().to_string();
+        let night = (chrono::Local::now() + chrono::Duration::days(1)).format("%Y-%m-%d").to_string();
+        let (_, _, p) = send(&r.app, "POST", "/api/plans", None, json!({ "name": "P", "night": night })).await;
+        let pid = p["id"].as_str().unwrap().to_string();
+        let (s, _, _) = send(&r.app, "POST", &format!("/api/plans/{pid}/targets"), Some("1"), json!({ "object_id": "dso:NGC 224" })).await;
+        assert_eq!(s, StatusCode::OK);
+        // the box knows its place before anything is exported (the plan's check works it out)
+        let t0 = std::time::Instant::now();
+        loop {
+            let (_, _, c) = send(&r.app, "GET", &format!("/api/plans/{pid}/check"), None, Value::Null).await;
+            if c["sky_checked"] == json!(true) {
+                break;
+            }
+            assert!(t0.elapsed().as_secs_f64() < 30.0 * crate::engine::test_slack(), "never checked: {c}");
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        let digits = ["47.913", "913579", "8.2468", "246813"];
+        for uri in [
+            format!("/api/sky/lists/{lid}/export?format=csv"),
+            format!("/api/sky/lists/{lid}/export?format=json"),
+            format!("/api/plans/{pid}/export"),
+            format!("/api/plans/{pid}/export?as=list&format=csv"),
+            format!("/api/plans/{pid}/export?as=list&format=json"),
+        ] {
+            let (s, _, _, text) = call(&r.app, "GET", &uri, None, vec![]).await;
+            assert_eq!(s, StatusCode::OK, "{uri}");
+            for d in digits {
+                assert!(!text.contains(d), "{uri} holds {d}: {text}");
+            }
+            for word in ["\"rise", "\"transit", "\"set\"", "\"alt_deg\"", "best_time", "\"site", "latitude", "longitude"] {
+                assert!(!text.contains(word), "{uri} holds {word}: {text}");
+            }
+        }
+        let _ = std::fs::remove_dir_all(&r.dir);
+    }
+
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn a_plan_id_that_is_not_a_uuid_is_a_404_and_touches_no_file() {
         let r = rig("paths");

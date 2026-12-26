@@ -383,14 +383,17 @@ fn read_file<T: for<'de> Deserialize<'de>>(path: &Path) -> Load<T> {
     };
     let v: Value = match serde_json::from_slice(&bytes) {
         Ok(v) => v,
-        Err(e) => return Load::Bad(e.to_string()),
+        Err(e) => return Load::Bad(json_error(&e)),
     };
     match v.get("version").and_then(|x| x.as_u64()) {
         Some(n) if n as u32 > VERSION => Load::Newer,
-        Some(_) => serde_json::from_value(v).map_or_else(|e| Load::Bad(e.to_string()), Load::Ok),
+        Some(_) => serde_json::from_value(v).map_or_else(|e| Load::Bad(json_error(&e)), Load::Ok),
         None => Load::Bad("no version".into()),
     }
 }
+
+/// How many files set aside a folder keeps (the newest); an older one goes when another is set aside.
+pub(crate) const MAX_SET_ASIDE: usize = 5;
 
 pub(crate) fn set_aside(path: &Path) {
     let stamp = chrono::Utc::now().timestamp();
@@ -398,6 +401,43 @@ pub(crate) fn set_aside(path: &Path) {
     if std::fs::rename(path, &to).is_err() {
         let _ = std::fs::remove_file(path);
     }
+    if let Some(dir) = path.parent() {
+        prune_set_aside(dir, MAX_SET_ASIDE);
+    }
+}
+
+/// Keeps the `keep` newest `<name>.damaged-<unix time>` files of `dir` (by the time in the name, then the name) and removes the others, so a file
+/// that breaks again at every start cannot fill the disk. Only plain files of that shape are ever removed.
+pub(crate) fn prune_set_aside(dir: &Path, keep: usize) {
+    let mut found: Vec<(i64, String, PathBuf)> = std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().to_string();
+            let (_, stamp) = name.rsplit_once(".damaged-")?;
+            let t = stamp.parse::<i64>().ok()?;
+            Some((t, name, e.path()))
+        })
+        .collect();
+    found.sort();
+    let over = found.len().saturating_sub(keep);
+    for (_, _, p) in found.into_iter().take(over) {
+        let _ = std::fs::remove_file(p);
+    }
+}
+
+/// Why a file is not JSON of the right shape, for the log: the kind of error and where, never a piece of the file (a name or a note in a
+/// person's list is personal data and the log may reach the capture drive or a diagnostics file).
+pub(crate) fn json_error(e: &serde_json::Error) -> String {
+    let kind = match e.classify() {
+        serde_json::error::Category::Io => "cannot be read",
+        serde_json::error::Category::Syntax => "not JSON",
+        serde_json::error::Category::Data => "wrong shape",
+        serde_json::error::Category::Eof => "cut short",
+    };
+    if e.line() > 0 { format!("{kind} (line {}, column {})", e.line(), e.column()) } else { kind.to_string() }
 }
 
 /// Reads `path`, else its `.bak`; a file that is neither is set aside. Returns the value and what to report.
@@ -1209,5 +1249,54 @@ mod tests {
         assert_eq!(s.objects().1.len(), 1);
         assert_eq!(s.objects_rev(), r);
         let _ = std::fs::remove_file(&d);
+    }
+
+    #[test]
+    fn a_folder_keeps_at_most_five_files_set_aside_and_the_newest() {
+        let d = tmp("aside");
+        std::fs::create_dir_all(&d).unwrap();
+        for t in [100, 300, 200, 600, 500, 400, 700] {
+            std::fs::write(d.join(format!("a.json.damaged-{t}")), b"x").unwrap();
+        }
+        // what is not a file set aside is never touched
+        std::fs::write(d.join("keep.json"), b"x").unwrap();
+        std::fs::write(d.join("odd.damaged-notatime"), b"x").unwrap();
+        std::fs::create_dir_all(d.join("dir.damaged-1")).unwrap();
+        prune_set_aside(&d, MAX_SET_ASIDE);
+        let mut names: Vec<String> = std::fs::read_dir(&d).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
+        names.sort();
+        assert_eq!(
+            names,
+            ["a.json.damaged-300", "a.json.damaged-400", "a.json.damaged-500", "a.json.damaged-600", "a.json.damaged-700", "dir.damaged-1", "keep.json", "odd.damaged-notatime"]
+        );
+        // a store that finds a broken file at every start keeps no more than five of them
+        let s = SkyStore::open(&d.join("sky")).unlimited();
+        s.create_object(&obj("o"), Some(0)).unwrap();
+        drop(s);
+        let lists = d.join("sky");
+        for i in 0..8 {
+            std::fs::write(lists.join("user-objects.json"), b"{ broken").unwrap();
+            std::fs::write(lists.join(format!("user-objects.json.damaged-{}", 10 + i)), b"old").unwrap();
+            let _ = SkyStore::open(&lists);
+        }
+        let aside = std::fs::read_dir(&lists).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().contains(".damaged-")).count();
+        assert_eq!(aside, MAX_SET_ASIDE);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn why_a_file_is_damaged_never_quotes_what_it_holds() {
+        let d = tmp("why");
+        std::fs::create_dir_all(&d).unwrap();
+        let p = d.join("user-objects.json");
+        // a name where a number belongs, and text that is not JSON
+        for body in [&br#"{"version": 1, "rev": "Zqxmarker secret place", "objects": []}"#[..], &b"Zqxmarker secret place"[..]] {
+            std::fs::write(&p, body).unwrap();
+            match read_file::<ObjectsFile>(&p) {
+                Load::Bad(why) => assert!(!why.contains("Zqx") && !why.contains("secret"), "{why}"),
+                _ => panic!("read as good"),
+            }
+        }
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

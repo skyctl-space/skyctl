@@ -573,7 +573,7 @@ pub struct PlanDoc {
 impl PlanDoc {
     /// Reads a plan file. The schema version is looked at first, on the bare JSON, so a newer plan is refused whatever else it holds.
     pub fn parse(bytes: &[u8]) -> Result<PlanDoc, DocError> {
-        let v: Value = serde_json::from_slice(bytes).map_err(|e| DocError::Damaged(e.to_string()))?;
+        let v: Value = serde_json::from_slice(bytes).map_err(|e| DocError::Damaged(crate::skystore::json_error(&e)))?;
         let obj = v.as_object().ok_or_else(|| DocError::Damaged("not a JSON object".into()))?;
         let found = obj.get("schema_version").and_then(Value::as_u64).ok_or_else(|| DocError::Damaged("no schema_version".into()))?;
         if found == 0 {
@@ -585,7 +585,7 @@ impl PlanDoc {
         if obj.get("kind").and_then(Value::as_str) != Some(KIND) {
             return Err(DocError::Damaged("not a sequence document".into()));
         }
-        serde_json::from_value(v).map_err(|e| DocError::Damaged(e.to_string()))
+        serde_json::from_value(v).map_err(|e| DocError::Damaged(crate::skystore::json_error(&e)))
     }
 
     pub fn to_vec(&self) -> Vec<u8> {

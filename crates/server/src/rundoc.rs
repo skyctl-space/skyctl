@@ -92,7 +92,7 @@ impl Document {
 
     /// Reads a document. The schema version is looked at first, on the bare JSON, so a newer document is refused whatever else it holds.
     pub fn parse(bytes: &[u8]) -> Result<Document, DocError> {
-        let v: Value = serde_json::from_slice(bytes).map_err(|e| DocError::Damaged(e.to_string()))?;
+        let v: Value = serde_json::from_slice(bytes).map_err(|e| DocError::Damaged(crate::skystore::json_error(&e)))?;
         let obj = v.as_object().ok_or_else(|| DocError::Damaged("not a JSON object".into()))?;
         let found = obj
             .get("schema_version")
@@ -104,7 +104,7 @@ impl Document {
         if found > SCHEMA_VERSION as u64 {
             return Err(DocError::Newer { found, known: SCHEMA_VERSION });
         }
-        serde_json::from_value(v).map_err(|e| DocError::Damaged(e.to_string()))
+        serde_json::from_value(v).map_err(|e| DocError::Damaged(crate::skystore::json_error(&e)))
     }
 
     pub fn to_vec(&self) -> Vec<u8> {

@@ -29,8 +29,8 @@
 //! person's own objects the items name by `user:<uuid>`, and only those are read (an object no item names is ignored). A `version` newer than 1 is refused.
 //!
 //! **Export**: CSV `name,ra_deg,dec_deg,type,magnitude,note,id` (UTF-8, no byte order mark, CRLF; the positions of the catalogue's objects are filled in when
-//! the pack is there and no recording runs), or the JSON above. A text cell that begins with `=`, `+`, `-`, `@`, a tab or a carriage return is written with an
-//! apostrophe in front (and the import takes one off again); numbers are written as numbers. No export has the site, a time or a position of the mount.
+//! the pack is there and no recording runs), or the JSON above. A text cell that begins (after any spaces) with `=`, `+`, `-`, `@`, a tab or a carriage
+//! return is written with an apostrophe in front (and the import takes one off again); numbers are written as numbers. No export has the site, a time or a position of the mount.
 //! The file name is made from the list's id, never from its name.
 
 use crate::api::{error_body, AppState};
@@ -511,10 +511,24 @@ impl<'a> Builder<'a> {
     }
 }
 
-/// A text cell: one apostrophe in front of what a spreadsheet would run is taken off (the export puts it there), then cleaned.
+/// The first characters a spreadsheet runs as a formula, looked for after any spaces at the front of a cell.
+const FORMULA_START: [char; 6] = ['=', '+', '-', '@', '\t', '\r'];
+
+/// Whether a spreadsheet would run this text: its first character after optional spaces starts a formula.
+fn runs_as_formula(s: &str) -> bool {
+    s.trim_start_matches(' ').starts_with(FORMULA_START)
+}
+
+/// Whether the export puts an apostrophe in front of this text: what a spreadsheet would run, also behind apostrophes that are already there (the
+/// import takes exactly one apostrophe off such a cell, so a text that began with apostrophes comes back as it was).
+fn needs_guard(s: &str) -> bool {
+    runs_as_formula(s.trim_start_matches('\''))
+}
+
+/// A text cell: the one apostrophe the export put in front is taken off, then the text is cleaned.
 fn text_cell(s: &str, limit: TextLimit) -> String {
     let s = match s.strip_prefix('\'') {
-        Some(rest) if rest.starts_with(['=', '+', '-', '@', '\t', '\r']) => rest,
+        Some(rest) if needs_guard(rest) => rest,
         _ => s,
     };
     clean_text(s, limit)
@@ -783,7 +797,7 @@ pub fn report(p: &Plan, format: &str, name: &str, dry_run: bool, pack: &str) -> 
 
 /// A text cell for a spreadsheet: an apostrophe in front of what it would run, quotes where the format needs them.
 fn csv_text(s: &str) -> String {
-    let guarded = if s.starts_with(['=', '+', '-', '@', '\t', '\r']) { format!("'{s}") } else { s.to_string() };
+    let guarded = if needs_guard(s) { format!("'{s}") } else { s.to_string() };
     if guarded.contains([',', '"', '\r', '\n']) { format!("\"{}\"", guarded.replace('"', "\"\"")) } else { guarded }
 }
 
@@ -1026,6 +1040,47 @@ mod tests {
 
     fn plan(csv: &str, create: bool, unit: Option<RaUnit>) -> Result<Plan, FileErr> {
         plan_csv(csv.as_bytes(), None, &[], &opts(create, unit))
+    }
+
+    /// Property test (a fixed seed, so a failure repeats): whatever text a row holds, no text cell of the export starts a formula, also after
+    /// spaces, and the import gives back exactly the text that was stored.
+    #[test]
+    fn no_exported_text_cell_starts_a_formula() {
+        const PIECES: [&str; 20] = ["=", "+", "-", "@", "\t", "\r", "\n", " ", "  ", "'", "\"", ",", "M 31", "HYPERLINK(\"x\")", "1+1", "-5.39", "é", "星", ";", "|"];
+        let mut seed: u64 = 0x9e37_79b9_7f4a_7c15;
+        let mut next = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        for _ in 0..5000 {
+            let mut texts: Vec<String> = Vec::new();
+            for _ in 0..3 {
+                let n = (next() % 6) as usize;
+                texts.push((0..n).map(|_| PIECES[(next() % PIECES.len() as u64) as usize]).collect());
+            }
+            let row = ExportRow { name: texts[0].clone(), ra_deg: Some(10.0), dec_deg: Some(-5.391), kind: texts[2].clone(), mag: None, note: texts[1].clone(), id: "dso:M 31".into() };
+            let csv = export_csv(&[row]);
+            let rec = read_csv(&csv).unwrap();
+            assert_eq!(rec.len(), 2, "{csv:?}");
+            let cells = &rec[1].cells;
+            assert_eq!(cells.len(), 7, "{csv:?}");
+            for (i, cell) in cells.iter().enumerate() {
+                if i == 1 || i == 2 {
+                    assert!(cell.parse::<f64>().is_ok(), "a number column is a plain number: {cell:?}");
+                    continue;
+                }
+                assert!(!runs_as_formula(cell), "an unguarded cell {cell:?} from {texts:?} in {csv:?}");
+            }
+            // the round trip: what the import makes of a cell is what was stored (stored text is always cleaned)
+            for (cell, text) in [(&cells[0], &texts[0]), (&cells[5], &texts[1])] {
+                assert_eq!(text_cell(cell, TextLimit::NOTE), clean_text(text, TextLimit::NOTE), "{text:?} came back as {cell:?}");
+                let stored = clean_text(text, TextLimit::NOTE);
+                let again = export_csv(&[ExportRow { name: stored.clone(), ra_deg: None, dec_deg: None, kind: String::new(), mag: None, note: String::new(), id: String::new() }]);
+                assert_eq!(text_cell(&read_csv(&again).unwrap()[1].cells[0], TextLimit::NOTE), stored, "exact round trip of {stored:?}");
+            }
+        }
     }
 
     #[test]
