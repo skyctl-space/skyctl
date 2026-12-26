@@ -22,6 +22,8 @@ const REPLY_TIMEOUT: Duration = Duration::from_millis(1_500);
 /// Many OnStep boards (a Mega, a Teensy, an ESP32 behind a USB-serial chip) reset when the port is opened and need a moment to boot before
 /// they answer; the first command is sent after this.
 const BOOT_WAIT: Duration = Duration::from_millis(1_500);
+/// After a lone `#`: time for the controller to throw away a half-received command, and for its answer to a garbled one to arrive before we drain.
+const RESYNC_WAIT: Duration = Duration::from_millis(60);
 /// The longest a guide pulse is asked for; the engine re-issues, so this is only a safety bound.
 const GUIDE_PULSE_MS: u32 = 2_500;
 
@@ -102,8 +104,8 @@ pub fn probe(device: &str) -> Option<String> {
     for baud in BAUDS {
         let mut port = skyctl_core::serial::open_simple(device, baud, REPLY_TIMEOUT).ok()?;
         std::thread::sleep(BOOT_WAIT);
-        if let Ok(r) = send(&mut port, ":GVP#", Reply::Hash) {
-            if is_onstep(&String::from_utf8_lossy(&r)) {
+        if let Ok(r) = identify(&mut port) {
+            if is_onstep(&r) {
                 let v = send(&mut port, ":GVN#", Reply::Hash).ok().map(|v| String::from_utf8_lossy(&v).trim().to_string()).unwrap_or_default();
                 let hw = read_hardware(&mut port);
                 let base = if v.is_empty() { "OnStep".to_string() } else { format!("OnStep {v}") };
@@ -144,6 +146,32 @@ fn read_hardware<T: Port>(port: &mut T) -> String {
     hardware_label(&pinmap, &description)
 }
 
+/// Asks `:GVP#` the way that survives what an earlier baud rate left in the controller's input: first a lone `#` (OnStep ignores it, and it ends any
+/// half-received command, so the next one starts clean), a short wait, then everything that arrived is thrown away (`send_raw` does that before it
+/// writes). If the answer is not OnStep's (a stray `0`, noise, a timeout) it is asked once more the same way before the caller moves on. Issue #1227:
+/// a SAL-33 answered the first `:GVP#` at 9600 with `0`, then `On-Step#` for the next.
+fn identify<T: Port>(port: &mut T) -> Result<String> {
+    let mut last = Err(Error::Mount("no answer".into()));
+    for _ in 0..2 {
+        let _ = port.write_all(b"#");
+        let _ = port.flush();
+        std::thread::sleep(RESYNC_WAIT);
+        port.discard_input();
+        match send(port, ":GVP#", Reply::Hash) {
+            Ok(r) => {
+                let text = String::from_utf8_lossy(&r).to_string();
+                if is_onstep(&text) {
+                    return Ok(text);
+                }
+                last = Ok(text);
+            }
+            // a timeout on the second try must not hide what the first one said (it names the wrong port better than "no reply")
+            Err(e) => if last.is_err() { last = Err(e) },
+        }
+    }
+    last
+}
+
 fn is_onstep(product: &str) -> bool {
     product.trim().to_ascii_lowercase().starts_with("on-step") || product.trim().to_ascii_lowercase().starts_with("onstep")
 }
@@ -151,8 +179,7 @@ fn is_onstep(product: &str) -> bool {
 impl<P: Port> OnStep<P> {
     /// Asks `:GVP#` first and fails if nothing answers or something else does (wrong port, wrong baud rate, another kind of mount).
     pub fn new(mut port: P, device: &str) -> Result<Self> {
-        let product = send(&mut port, ":GVP#", Reply::Hash).map_err(|e| Error::Mount(format!("{e}: is this an OnStep controller's serial port?")))?;
-        let product = String::from_utf8_lossy(&product).to_string();
+        let product = identify(&mut port).map_err(|e| Error::Mount(format!("{e}: is this an OnStep controller's serial port?")))?;
         if !is_onstep(&product) {
             return Err(Error::Mount(format!("an OnStep controller answers :GVP# with its product name (On-Step), this answered {product:?}")));
         }
@@ -319,6 +346,12 @@ impl<P: Port> Mount for OnStep<P> {
         Ok(())
     }
 
+    /// The rate from `:GU#` (OnStepX `Status.command.cpp`, confirmed on a real SAL-33, 10.27j): `(` lunar, `O` solar, neither sidereal. The firmware
+    /// writes the flag only when it is not correcting refraction itself (`r` or `t` present) and has `k` for the King rate: then the rate is not known.
+    fn tracking_rate(&mut self) -> Result<Option<TrackingRate>> {
+        Ok(rate_from_status(&self.get(":GU#")?))
+    }
+
     fn set_tracking_rate(&mut self, rate: TrackingRate) -> Result<()> {
         self.cmd(match rate {
             TrackingRate::Sidereal => ":TQ#",
@@ -421,6 +454,19 @@ fn send_raw<T: Port>(dev: &mut T, cmd: &str, reply: Reply) -> Result<Vec<u8>> {
 }
 
 // ----------------------------------------------------------------------------------------------------------------------- numbers and text
+
+/// The tracking rate in the `:GU#` characters; `None` when the firmware does not say (refraction or OnTrack on, or the King rate).
+fn rate_from_status(s: &str) -> Option<TrackingRate> {
+    if s.contains(['r', 't', 'k']) {
+        None
+    } else if s.contains('(') {
+        Some(TrackingRate::Lunar)
+    } else if s.contains('O') {
+        Some(TrackingRate::Solar)
+    } else {
+        Some(TrackingRate::Sidereal)
+    }
+}
 
 /// The `:GU#` status characters as a mount state.
 fn parse_status(s: &str) -> MountState {
@@ -546,7 +592,7 @@ mod tests {
     fn identifies_the_controller_first_and_reads_the_state_without_changing_it() {
         let m = mount("");
         assert_eq!(m.info(), "OnStep 4.24o on mock");
-        assert_eq!(m.port.written, ":GVP#:GVN#:GVC#:GVH#:GU#");
+        assert_eq!(m.port.written, "#:GVP#:GVN#:GVC#:GVH#:GU#");
         assert!(!m.tracking);
     }
 
@@ -598,7 +644,7 @@ mod tests {
         let mut m = mount("06:15.5#+89*59#");
         let (ra, dec) = m.equatorial().unwrap().unwrap();
         assert!((ra - (6.0 + 15.5 / 60.0)).abs() < 1e-9 && (dec - 89.98333).abs() < 1e-4, "{ra} {dec}");
-        assert_eq!(m.port.written, ":GVP#:GVN#:GVC#:GVH#:GU#:GR#:GD#");
+        assert_eq!(m.port.written, "#:GVP#:GVN#:GVC#:GVH#:GU#:GR#:GD#");
     }
 
     #[test]
@@ -633,6 +679,47 @@ mod tests {
         assert!(m.sync_equatorial(1.0, 1.0).unwrap_err().to_string().contains("without saying why"));
         let mut m = mount("11what#");
         assert!(m.sync_equatorial(1.0, 1.0).unwrap_err().to_string().contains("answered the sync"));
+    }
+
+    /// The replies of a real ML Astro SAL-33 (OnStepX 10.27j) to `:GU#` with each rate selected (issue #368).
+    #[test]
+    fn the_tracking_rate_is_read_from_the_status_flags() {
+        for (gu, rate, tracking) in [
+            ("NpaEW290", TrackingRate::Sidereal, true),
+            ("Np(aEW290", TrackingRate::Lunar, true),
+            ("NpOaEW290", TrackingRate::Solar, true),
+            ("nNpOaEW290", TrackingRate::Solar, false),
+        ] {
+            let mut m = mount_with("nNpAH", &format!("{gu}#{gu}#"));
+            assert_eq!(m.tracking_rate().unwrap(), Some(rate), "{gu}");
+            assert_eq!(m.state().unwrap().tracking, Some(tracking), "{gu}");
+        }
+        // refraction on (`r`) or the King rate (`k`): the firmware leaves the rate out, so it is not guessed
+        assert_eq!(rate_from_status("NpraEW290"), None);
+        assert_eq!(rate_from_status("Npk"), None);
+    }
+
+    #[test]
+    fn a_stray_zero_before_the_answer_does_not_fail_the_connection() {
+        // the first :GVP# is answered with a lone `0#` (what is left of an earlier baud rate), the second properly
+        let m = OnStep::new(Mock { stale: VecDeque::new(), written: String::new(), replies: "0#On-Step#10.27j#MLAStro_SAL-33#SAL-XB1#nNpAH#".bytes().collect() }, "mock").unwrap();
+        assert_eq!(m.info(), "OnStep 10.27j ML Astro SAL (SAL-XB1) on mock");
+        // each attempt starts with a lone `#`
+        assert!(m.port.written.starts_with("#:GVP##:GVP#:GVN#"), "{}", m.port.written);
+    }
+
+    #[test]
+    fn garbage_left_in_the_input_is_thrown_away_and_a_silent_first_try_is_asked_again() {
+        // bytes that were already waiting (the 115200 attempt's leftovers) are drained, not read as the answer
+        let m = OnStep::new(Mock { stale: "\0\u{1}0".bytes().collect(), written: String::new(), replies: "On-Step#10.27j###nNpAH#".bytes().collect() }, "mock").unwrap();
+        assert!(m.info().starts_with("OnStep 10.27j"));
+        // nothing answers the first time (timeout), the second time it does
+        let mut port = Mock { stale: VecDeque::new(), written: String::new(), replies: VecDeque::new() };
+        assert!(identify(&mut port).is_err());
+        assert_eq!(port.written, "#:GVP##:GVP#");
+        // something else answers both times: refused, with what it said
+        let e = OnStep::new(Mock { stale: VecDeque::new(), written: String::new(), replies: "0#0#".bytes().collect() }, "mock").err().unwrap().to_string();
+        assert!(e.contains("this answered"), "{e}");
     }
 
     #[test]
