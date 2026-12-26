@@ -124,6 +124,7 @@ It is open source (MIT), written in Rust (server) and React (interface), has a d
 
 - **A computer for the telescope:** a **Raspberry Pi 5** (a Pi 4 works; 8 GB is best if you stack) with the official power supply and cooling, **or** an **x86-64 Linux computer** (a mini PC, an old laptop, a virtual machine) with Debian 12 or Ubuntu 22.04 or newer.
 - **Or Windows 10 or 11 (64-bit), experimental:** on real hardware only two cameras and one mount on one PC have been tried, and there is no promise of parity or testing ([SkyCtl on Windows](docs/guide/windows.md)).
+- **Or an Apple silicon Mac with macOS 15 or newer, experimental:** no camera or mount has been tried, and there is no promise of parity or testing ([SkyCtl on macOS](docs/guide/macos.md)).
 - **A camera:** Player One, ZWO ASI or ToupTek (USB 3 for full speed); SVBONY cameras are **experimental**, never run on a real one; QHY cameras are supported but **untested** (not yet run on a real QHY camera: a tester is wanted, see [Hardware](docs/reference/hardware.md#qhy-cameras)). The built-in simulators let you try everything without one.
 - **A mount** (optional, for tracking): ZWO AM3 family (USB or Bluetooth), iOptron CEM70 and HAE69C, OnStep controllers, Sky-Watcher, or Celestron (**experimental**, through the hand control: Go to and tracking, no guiding, not yet tried on a real mount).
 - **A focuser** (optional): ZWO EAF, or Gemini.

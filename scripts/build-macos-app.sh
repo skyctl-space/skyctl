@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Builds the macOS app (experimental, ADR 0094): the server and the stacker, the web page, the makers' libraries and the sky data, in the
+# Tauri shell of desktop/shell/. On an Apple silicon Mac only; signed ad hoc (no Apple developer account).
+#
+#   scripts/build-macos-app.sh                      SkyCtl.app
+#   scripts/build-macos-app.sh --bundles app,dmg    also the .dmg (on a CI runner: it mounts a volume while it is made)
+#
+# Further arguments go to `tauri build` (the release workflow adds `--config` files). Needs: the Rust toolchain, Node, the Command Line Tools.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+[ "$(uname -s)-$(uname -m)" = Darwin-arm64 ] || { echo "the macOS app is built on an Apple silicon Mac" >&2; exit 2; }
+export MACOSX_DEPLOYMENT_TARGET=15.0
+TAURI_CLI="${TAURI_CLI:-@tauri-apps/cli@2.13.1}"
+FEATURES=skyctl-server/asi,skyctl-server/eaf,skyctl-server/efw,skyctl-server/caa,skyctl-server/playerone,skyctl-server/playerone-wheel,skyctl-server/toupcam,skyctl-server/qhy,skyctl-server/svbony,skyctl-server/ble
+[ $# -gt 0 ] || set -- --bundles app
+
+(cd web && { [ -d node_modules ] || npm ci; } && npm run build)
+cargo build --release -p skyctl-server -p skyctl-stack --features "$FEATURES"
+OUT="${CARGO_TARGET_DIR:-target}/release"
+
+STAGE=desktop/shell/stage
+rm -rf "$STAGE"
+mkdir -p "$STAGE/bin" "$STAGE/notices" "$STAGE/sky/pack" "$STAGE/sky/deep" "$STAGE/sky/skyview"
+for b in skyctl-server skyctl-stack; do cp "$OUT/$b" "$STAGE/bin/$b-aarch64-apple-darwin"; done
+cp -R web/dist "$STAGE/web"
+cp LICENSE NOTICE.md "$STAGE/notices/"
+# the makers' libraries and libusb, checked by hash; not in the repository (ADR 0043)
+python3 -I scripts/fetch-macos-vendor-libs.py "$STAGE/lib" "$STAGE/notices"
+# code on Apple silicon must be signed to load: a library that has no valid signature gets an ad-hoc one
+find "$STAGE/lib" -name '*.dylib' -type f | while read -r lib; do codesign --verify "$lib" 2>/dev/null || codesign --force --sign - "$lib"; done
+# the sky map's base data with its licence texts, the same pinned files the Linux package puts in /opt/skyctl/sky (the colour picture is
+# downloaded on request, ADR 0089)
+PACK="$(scripts/fetch-sky-pack.sh)"; DEEP="$(scripts/fetch-sky-deep.sh)"; VIEW="$(scripts/fetch-skyview.sh)"
+cp -R "$PACK"/. "$STAGE/sky/pack/"
+cp -R "$DEEP" "$STAGE/sky/deep/$(basename "$DEEP")"; rm -f "$STAGE"/sky/deep/*/.pinned
+cp -R "$VIEW" "$STAGE/sky/skyview/$(basename "$VIEW")"
+node web/scripts/precompress.mjs "$STAGE/sky/skyview"
+
+VERSION="$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version = "\(.*\)"/\1/p;}' Cargo.toml | head -1)"
+cd desktop/shell
+echo "{\"version\":\"$VERSION\"}" > version.conf.json
+# CI=true: the .dmg is made without arranging its window with the Finder
+CI=true npx --yes "$TAURI_CLI" build --config version.conf.json "$@" -- --locked
+APP="${CARGO_TARGET_DIR:-target}/release/bundle/macos/SkyCtl.app"
+codesign --verify --deep --strict "$APP"
+echo "built desktop/shell: $APP (version $VERSION)"

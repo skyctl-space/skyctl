@@ -9,6 +9,7 @@ nav:
       - The first minutes (setup): guide/first-run.md
       - A Linux computer, mini PC or laptop: guide/linux-computer.md
       - Windows (experimental): guide/windows.md
+      - macOS (experimental): guide/macos.md
       - What it does: guide/features.md
       - The screen: guide/screen.md
       - Guided walkthrough: guide/walkthrough.md
@@ -97,6 +98,7 @@ nav:
       - Sky-Watcher Wave 150i trials 2026-12-09 and 10: project/2026-12-10-skywatcher-wave-150i-trial.md
       - Cameras, filter wheel, focuser and flip-flat trial 2026-12-10: project/2026-12-10-device-trial.md
       - Windows app, first trial with real hardware 2026-12-25: project/2026-12-25-windows-first-hardware-trial.md
+      - The macOS app: project/macos-app.md
       - Proposal, use profiles (Sun, Moon, planets): project/proposal-use-profiles.md
       - Field report 2026-11-22: project/field-report-2026-11-22.md
       - Proposal, on-board stacker: project/proposal-onboard-stacking.md

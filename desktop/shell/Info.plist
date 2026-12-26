@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- merged by Tauri into the macOS app's Info.plist -->
+<plist version="1.0">
+<dict>
+  <key>NSBluetoothAlwaysUsageDescription</key>
+  <string>SkyCtl uses Bluetooth to control a ZWO mount.</string>
+  <key>NSLocalNetworkUsageDescription</key>
+  <string>SkyCtl serves its page to phones and computers on your network.</string>
+  <key>NSRemovableVolumesUsageDescription</key>
+  <string>SkyCtl records to the drive you choose.</string>
+  <key>NSAppSleepDisabled</key>
+  <true/>
+</dict>
+</plist>

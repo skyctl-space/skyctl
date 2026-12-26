@@ -264,14 +264,17 @@ mod os {
     }
 }
 
-/// Only so that the shell type-checks and can be run by a developer on Linux or macOS; no such build is published.
+/// macOS (and, so that the shell type-checks and can be run by a developer, Linux).
 #[cfg(not(windows))]
 mod os {
     use std::path::{Path, PathBuf};
     use std::process::Command;
     use std::time::{Duration, Instant};
 
-    pub fn prepare(_: &mut Command) {}
+    pub fn prepare(c: &mut Command) {
+        // a process group of its own: a signal to the app (a terminal's Ctrl+C) is not the server's
+        std::os::unix::process::CommandExt::process_group(c, 0);
+    }
 
     pub fn wait_exit(pid: u32) -> Option<u32> {
         while image_of(pid).is_some() {
@@ -287,7 +290,12 @@ mod os {
     }
 
     pub fn same_file(a: &Path, b: &Path) -> bool {
-        a.file_name() == b.file_name()
+        // macOS's `ps -o comm=` gives the whole path; Linux's only the name
+        if cfg!(target_os = "macos") {
+            a.canonicalize().is_ok_and(|a| b.canonicalize().is_ok_and(|b| a == b))
+        } else {
+            a.file_name() == b.file_name()
+        }
     }
 
     pub fn interrupt_and_wait(pid: u32, wait: Duration) -> Result<(), String> {
