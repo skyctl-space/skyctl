@@ -26,7 +26,7 @@ SkyCtl is developed and tested on Linux: a Raspberry Pi and x86-64 Linux compute
 The owner approved the [macOS plan](../project/macos-support-proposal-2026-12-25.md). Points 1 to 4, 6, 7 and 8 hold for macOS as written, with macOS's own parts:
 
 - **Its components** are `crates/server/src/platform/macos/`; the shared-code changes are M1 to M9 of the plan. A system that is neither Linux, Windows nor macOS gets "not available", never a development fallback.
-- **Its checks** are a workflow of their own (`.github/workflows/macos.yml`), outside `CI passed`, on a macOS runner: a Linux runner cannot type-check a macOS build. Built natively (point 5 is for Windows).
+- **Its checks** are a workflow of their own (`.github/workflows/macos.yml`), outside `CI passed`, on a macOS runner, **for releases only** (a release tag or a run by hand; the owner, 2026-12-25: macOS runners are scarce). The repository variable `MAC_RUNNER` can name a self-hosted Mac instead of GitHub's. A Linux runner cannot type-check a macOS build, so a change that breaks it shows at the next release unless somebody builds on a Mac or runs the workflow by hand. Built natively (point 5 is for Windows).
 - **Apple silicon only, macOS 15 or newer** (what ZWO's and QHY's camera libraries need). ZWO's EAF library needs macOS 27: on older Macs the focuser says so.
 - **Signed ad hoc, not notarized**, for now (no Apple developer account): the first open needs *Open Anyway* in System Settings, and macOS may ask for its permissions again after an update.
 - **The stacker** is a child of the server, which ends with the server (a pipe) and ends itself over the service's memory limit, counting what it allocated: macOS has neither `MemoryMax` nor job objects.
