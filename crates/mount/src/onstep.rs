@@ -2,8 +2,8 @@
 //! command set.
 //!
 //! Source: the OnStepX command reference (`docs/COMMAND_REFERENCE.md` in the hjd1964/OnStepX repository, generated from the firmware's command handlers),
-//! written from that document and tested against a mock port. **Never tried on a real OnStep mount** (see docs/project/hardware-checklist.md): the baud
-//! rate (9600 first, then 115200) and the guide rate are the things to check first. Read in the OnStepX source on 2026-11-30 (not run): the longitude is
+//! written from that document and tested against a mock port. **Tried on one real mount for connecting, moving and Go to only** (docs/reference/hardware.md; see docs/project/hardware-checklist.md): 9600 baud
+//! worked on it (115200 is tried second); the guide rate is the thing to check next. Read in the OnStepX source on 2026-11-30 (not run): the longitude is
 //! west positive (`LAST = gast - longitude` in `Site.cpp`), `:SG` takes the hours to add to local time to get UT (`sHH:MM`, MM 00, 30 or 45), `:Mgd<ms>#`
 //! takes the time as a 16-bit number of milliseconds, and `:CM#` answers `N/A#` or `En#` (the Go to refusal codes) where `:CS#` answers nothing.
 //!
