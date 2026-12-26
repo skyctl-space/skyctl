@@ -1,6 +1,6 @@
 # Hardware verification checklist
 
-Everything below was built and tested on the simulators; each item needs the real device. The version on the Pi is shown at the right of the status bar (or `dpkg -s skyctl`); the software at the time of writing is `0.8.2`. Tick off an item, then close its GitHub issue.
+Everything below was built and tested on the simulators; each item needs the real device. The version on the Pi is shown at the right of the status bar (or `dpkg -s skyctl`); the latest release on 2026-12-26 is `0.37.0`. Tick off an item, then close its GitHub issue.
 
 ## Windows (two cameras and one mount on one PC tried)
 
@@ -60,6 +60,9 @@ For a volunteer without programming experience: [windows-volunteer-checklist.md]
 - [ ] **The first real trial of any Go to speed, only after the format is confirmed:** with a hand on the power switch, the mount at a safe position (a few degrees from home, the counterweight shaft down), the tube removed or at least the counterweight-down half clear of everything; a Go to a target 5 degrees away at a LOW speed first; watch `/api/debug/mount` for the `:Xn04` sent and the counts after 1 s, 2 s and at the stop. Cut the power at the first sign that the mount does not stop at the target. Do not try a higher speed after a surprise.
 - [x] Send home with the speed field 0 on a real Wave 150i: confirmed by the reporter on 0.37.0 (2026-12-26, firmware 3.66, advanced set, mount unloaded): from 0.13 and 3.14 degrees in RA it sent `:X104` + sixteen zeros plus the target of 0 and stopped there with no overshoot.
 - [x] Go to across the meridian keeps the counterweight down on a real Wave 150i: confirmed by the reporter on 0.37.0 (2026-12-26, unloaded, hour angles +3, -3, -1 and +1 h at Dec +30, [#677](https://github.com/skyctl-space/skyctl/issues/677)); RA stayed within 76 degrees of home and Send home returned both axes to 0.
+- [ ] Go to on a real Sky-Watcher within 5 degrees past the meridian, and after a Sync (unloaded first, [#677](https://github.com/skyctl-space/skyctl/issues/677)).
+- [x] Switched off and on away from home, on a real Wave 150i: Home and Go to are refused, the pad works, and Home is accepted after the at-home confirmation: confirmed by the reporter on 0.37.0 (2026-12-26, unloaded, [#600](https://github.com/skyctl-space/skyctl/issues/600)). The Sync path was not checked (no camera).
+- [ ] While the position is in doubt the screen does not say "At home", and the notices clear once confirmed ([#1218](https://github.com/skyctl-space/skyctl/pull/1218), mock mount only).
 - [ ] Still not tried on the real mount: targets within 5 degrees past the meridian (the margin itself), a loaded mount, and a Go to after a Sync.
 
 ## Delete a day folder (issue #513)
@@ -708,6 +711,8 @@ Rows for what 0.34.0 changed that the sections above do not cover. SVBONY, alt-a
 ## macOS devices (2026-12-25; to check)
 
 Apple silicon, macOS 15 or later.
+
+First use by the owner on a real Mac (2026-12-26): a camera, a ZWO mount over Bluetooth (Go to Sun) and a high-speed recording worked. Which camera maker rows, STOP, the link lost and found, throughput and drop counts were not recorded, so the items of this section and the next stay open.
 
 - Each camera maker (ZWO, Player One, ToupTek, QHY, SVBONY): listed, opens, live view at full frame and a region, unplug and re-plug. Note whether macOS asks for anything.
 - A blank QHY camera: the firmware upload (`OSXInitQHYCCDFirmware` with `lib/qhy-firmware`) brings it up as a camera.
