@@ -329,6 +329,23 @@ test.describe('P2c: failures say what to do', () => {
     await expect(page.locator('.sbar-btn')).not.toContainText('SDK', { timeout: 10_000 })
   })
 
+  test('a ZWO focuser on the USB bus whose HID interface no kernel driver holds is said, with the command that gives it back (issue #1204)', async ({ page }) => {
+    const sdk = { on: true }
+    await page.routeWebSocket(/\/api\/ws/, (ws) => {
+      const server = ws.connectToServer()
+      server.onMessage((m) => { try { const s = JSON.parse(String(m)); s.notices = []; s.error = null; s.camera_sdk = sdk.on ? [{ driver: 'eaf', vendor: 'ZWO', product: 'ZWO EFF', kind: 'hid_unbound', text: 'x', detail: 'ZWO EAF focuser (ZWO EFF, USB 03c3:1f10) is on the USB bus, but its HID interface 1-2.3:1.0 is held by no kernel driver. Unplug it and plug it in again, or: echo 1-2.3:1.0 | sudo tee /sys/bus/usb/drivers/usbhid/bind.' }] : []; ws.send(JSON.stringify(s)) } catch { ws.send(m) } })
+      ws.onMessage((m) => server.send(m))
+    })
+    await page.goto('/')
+    await page.evaluate(() => localStorage.removeItem('rf.msgGone'))
+    await page.reload()
+    await expect(page.locator('.sbar-btn')).toContainText('ZWO focuser found: no kernel driver holds it')
+    await page.locator('.sbar-btn').click()
+    await expect(page.locator('.sbar-pop')).toContainText('/sys/bus/usb/drivers/usbhid/bind')
+    sdk.on = false // given back to the kernel: the message goes
+    await expect(page.locator('.sbar-btn')).not.toContainText('kernel driver', { timeout: 10_000 })
+  })
+
   for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) test(`the status bar shows that it opens (${vp.width} px), and every message offers the same Dismiss`, async ({ page }) => {
     const sent = { notices: false }
     await page.routeWebSocket(/\/api\/ws/, (ws) => {
