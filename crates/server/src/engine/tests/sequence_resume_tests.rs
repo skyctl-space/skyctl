@@ -393,7 +393,8 @@ async fn three_openings_without_a_picture_stop_the_reconnecting_and_a_manual_ope
     }
     assert_eq!(gave_up_notices(&h), 1);
     let text = h.status.borrow().notices.iter().find(|n| n.text.contains("not reconnected any more")).unwrap().text.clone();
-    assert!(text.contains("usbfs_memory_mb") && text.contains("dmesg") && text.contains("simulated drop"), "{text}");
+    assert!(text.contains("simulated drop") && text.contains("any hub") && text.contains("Camera tab"), "{text}");
+    assert_eq!(text.contains("usbfs_memory_mb"), cfg!(target_os = "linux"), "{text}");
     // it stays closed (the reconnecting looks every 5 s at first)
     tokio::time::sleep(Duration::from_secs(8)).await;
     assert!(h.status.borrow().camera.is_none(), "no reconnecting after it gave up");

@@ -40,9 +40,9 @@ const DRIVER: &str = "qhy";
 /// USB vendor id of QHY's cameras, in the loader state and as cameras.
 pub const QHY_USB_VENDOR: u16 = 0x1618;
 
-const INSTALL_HINT: &str = "QHY SDK (libqhyccd) not found. The SkyCtl package ships it in /opt/skyctl/lib (a package built without it, a developer build or another CPU architecture has none): \
+const INSTALL_HINT: &str = if cfg!(target_os = "linux") { "QHY SDK (libqhyccd) not found. The SkyCtl package ships it in /opt/skyctl/lib (a package built without it, a developer build or another CPU architecture has none): \
 install INDI's libqhy package (on Ubuntu: sudo add-apt-repository ppa:mutlaqja/ppa && sudo apt install libqhy), or download QHY's SDK for Linux (qhyccd.com, Downloads), copy its libqhyccd.so.20 for this computer \
-to /usr/local/lib and run sudo ldconfig, or set SKYCTL_QHY_LIB to the full path of the file, then restart the app: sudo systemctl restart skyctl. Do NOT run the install.sh of QHY's SDK (it replaces the system's fxload)";
+to /usr/local/lib and run sudo ldconfig, or set SKYCTL_QHY_LIB to the full path of the file, then restart the app: sudo systemctl restart skyctl. Do NOT run the install.sh of QHY's SDK (it replaces the system's fxload)" } else { "QHY SDK (libqhyccd) not found: SkyCtl ships it with the app, so this build has none for this computer (a developer build, or an architecture QHY's SDK does not cover). Reinstall SkyCtl, or set SKYCTL_QHY_LIB to the full path of the library, then restart SkyCtl." };
 
 const OK: u32 = 0;
 const ERR: u32 = 0xFFFF_FFFF;

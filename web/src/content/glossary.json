@@ -42,7 +42,7 @@
   {
     "id": "usb3",
     "term": "USB 3",
-    "short": "The fast USB link (the blue ports on a Raspberry Pi). A large camera on USB 2 runs at about a quarter of its speed."
+    "short": "The fast USB link (the USB 3 ports; on a Raspberry Pi, the blue ones). A large camera on USB 2 runs at about a quarter of its speed."
   },
   {
     "id": "ser",

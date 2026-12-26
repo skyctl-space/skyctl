@@ -919,7 +919,7 @@ fn drive_trouble(m: &Mount) -> Option<String> {
         return Some(format!("{} is read-only: check the drive's write-protect switch, or check it with Disk Utility (First Aid). Drives formatted NTFS can only be read on a Mac.", m.point.display()));
     }
     if m.read_only && !matches!(m.fstype.as_str(), "iso9660" | "squashfs" | "erofs") {
-        return Some(format!("{} is mounted read-only: the filesystem has errors, usually after the drive was pulled without ejecting. Nothing can be recorded to it until it is checked: unmount it and run `sudo fsck.vfat -a {}` (or `fsck -fy`) on the Pi, then plug it in again.", m.point.display(), if m.device.is_empty() { "<device>" } else { &m.device }));
+        return Some(format!("{} is mounted read-only: the filesystem has errors, usually after the drive was pulled without ejecting. Nothing can be recorded to it until it is checked: unmount it and {check}, then plug it in again.", m.point.display(), check = if cfg!(target_os = "linux") { format!("run `sudo fsck.vfat -a {}` (or `fsck -fy`) on this computer", if m.device.is_empty() { "<device>" } else { &m.device }) } else { "check it with the system's disk tool (First Aid in Disk Utility on a Mac, chkdsk on Windows)".to_string() }));
     }
     None
 }

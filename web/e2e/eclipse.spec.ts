@@ -141,7 +141,7 @@ test.describe('an eclipse in the live view (simulated Moon crossing the simulate
     await expect(page.locator('[data-moon="measured"]')).toHaveCount(1)
     await expect.poll(async () => ((await status(page)) as any).eclipse?.warning ?? '', { timeout: 10_000 }).toContain('the ephemeris says no eclipse is possible now')
     const chip = page.getByRole('button', { name: /Eclipse \d+% covered/ })
-    await expect(chip).toHaveAttribute('title', /Is the Pi's clock and the site right/)
+    await expect(chip).toHaveAttribute('title', /Is the box's clock and the site right/)
   })
 
   test('More, Eclipse: the mode switches the Moon off, and an eclipse starts the debug trace by itself and says so', async ({ page }) => {

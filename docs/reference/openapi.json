@@ -1105,7 +1105,7 @@
         "type": "object"
       },
       "ClockPlace": {
-        "description": "A site and a clock, either the mount's or the Pi's. Fields are `None` when unknown (not reported, or no site saved).",
+        "description": "A site and a clock, either the mount's or the box's. Fields are `None` when unknown (not reported, or no site saved).",
         "properties": {
           "latitude_deg": {
             "format": "double",
@@ -5928,12 +5928,12 @@
             ]
           },
           "read_at_unix": {
-            "description": "When the mount was last asked (Unix seconds, the Pi's clock).",
+            "description": "When the mount was last asked (Unix seconds, the box's clock).",
             "format": "int64",
             "type": "integer"
           },
           "time_diff_s": {
-            "description": "Mount clock minus the Pi's, seconds (positive: the mount is ahead). `None` when the mount reported no time.",
+            "description": "Mount clock minus the box's, seconds (positive: the mount is ahead). `None` when the mount reported no time.",
             "format": "double",
             "type": [
               "number",

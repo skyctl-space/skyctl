@@ -106,7 +106,7 @@ impl Engine {
             _ => "none",
         };
         let warning = match (state, fc) {
-            ("partial" | "annular" | "carried", Some(f)) if !f.possible => Some(format!("The picture shows the Moon across the Sun, but the ephemeris says no eclipse is possible now (the Moon is {:.1} degrees from the Sun). Is the Pi's clock and the site right? The Moon is drawn anyway.", f.separation_deg)),
+            ("partial" | "annular" | "carried", Some(f)) if !f.possible => Some(format!("The picture shows the Moon across the Sun, but the ephemeris says no eclipse is possible now (the Moon is {:.1} degrees from the Sun). Is the box's clock and the site right? The Moon is drawn anyway.", f.separation_deg)),
             _ => None,
         };
         self.out.status.eclipse = if state == "none" { None } else {
