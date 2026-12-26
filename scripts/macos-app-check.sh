@@ -26,7 +26,18 @@ for path in sorted(glob.glob(sys.argv[1] + "/skyctl*.ips"))[-3:]:
         print("  ", images[f["imageIndex"]].get("name"), f.get("symbol"), f.get("imageOffset"))
 PY
 }
-fail() { echo "FAIL: $1" >&2; crashes; echo "== server log"; cat "$STATE/server.log" 2>/dev/null; echo "== shell log"; cat "$STATE/shell.log" 2>/dev/null; pgrep -fl skyctl; exit 1; }
+# the same request against a server under the debugger, so that a crash shows its stack even where macOS writes no report
+backtrace() {
+  pkill -9 -x SkyCtl; pkill -9 -x skyctl-server; sleep 2
+  local d; d="$(mktemp -d)"
+  lldb --batch -o run -o 'thread backtrace all' -o quit -k 'thread backtrace all' -k quit -- "$BIN/skyctl-server" --bind 127.0.0.1:18099 --data-dir "$d/data" --config-file "$d/c.json" --remote-bind off >"$d/lldb.log" 2>&1 &
+  local pid=$!
+  for _ in $(seq 1 120); do curl -sf -m 2 http://127.0.0.1:18099/api/hello >/dev/null && break; sleep 1; done
+  curl -s -m 60 "http://127.0.0.1:18099/api/$1" | head -c 600; echo
+  sleep 5; pkill -INT -x skyctl-server; sleep 5; kill $pid 2>/dev/null
+  echo "== under lldb"; grep -vE '^\[.*(loaded from)' "$d/lldb.log" | tail -150
+}
+fail() { echo "FAIL: $1" >&2; crashes; [ -z "${2:-}" ] || backtrace "$2"; echo "== server log"; cat "$STATE/server.log" 2>/dev/null; echo "== shell log"; cat "$STATE/shell.log" 2>/dev/null; pgrep -fl skyctl; exit 1; }
 up() { curl -sf -m 3 "$B/api/hello" >/dev/null 2>&1; }
 down() { ! up; }
 wait_for() { # <seconds> <what> <command...>
@@ -79,8 +90,8 @@ curl -s "$B/api/status" | grep -q '"platform":"macos"' || fail "the server does 
 sleep 3
 # every list the page asks for, with the makers' libraries looking for devices (there is none here): none may take the server down
 for l in cameras focusers filter-wheels rotators mount/ports; do
-  curl -sf -m 60 "$B/api/$l" >/dev/null || fail "listing $l failed"
-  up || fail "the server ended while listing $l"
+  curl -sf -m 60 "$B/api/$l" >/dev/null || fail "listing $l failed" "$l"
+  up || fail "the server ended while listing $l" "$l"
 done
 post /camera/open '{"driver":"simulator","id":"sim0"}'
 wait_for 30 "frames" is '(s.get("camera") or {}).get("fps", 0) > 0'
