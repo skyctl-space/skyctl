@@ -1,6 +1,6 @@
-name: macOS (experimental)
+name: macOS
 
-# macOS support is experimental (ADR 0094). This workflow is apart from ci.yml on purpose: nothing here is part of "CI passed" and nothing
+# macOS (ADR 0094). This workflow is apart from ci.yml on purpose: nothing here is part of "CI passed" and nothing
 # here blocks a merge or a release. It runs for releases only (a release tag, or a run by hand): macOS runners are scarce, and a Linux runner
 # cannot type-check a macOS build (no Apple SDK), so check a change to the macOS code on a Mac or with a run by hand on the branch. Apple
 # silicon only. The repository variable MAC_RUNNER names another runner than GitHub's (unset: macos-latest).

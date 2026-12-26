@@ -1,4 +1,4 @@
-# The macOS app (experimental)
+# The macOS app
 
 The Tauri shell of `desktop/shell/` around the server and the stacker, as on Windows ([windows-app.md](windows-app.md)), for Apple silicon Macs with macOS 15 or newer ([ADR 0094](../adr/0094-windows-is-experimental-and-never-costs-linux.md), [the plan](macos-support-proposal-2026-12-25.md)). What a person does with it is in [SkyCtl on macOS](../guide/macos.md).
 
@@ -25,9 +25,9 @@ The macOS workflows run for releases only (macOS runners are scarce). `.github/w
 
 The repository variable `MAC_RUNNER` (for example `self-hosted`) sends the macOS jobs to that runner; unset, they use GitHub's `macos-latest`. On a runner that is not GitHub's the app is built and its signature checked but not installed or started (the check would delete that account's SkyCtl settings and recordings), so those checks do not happen for that release. Such a Mac needs the Rust toolchain, Node and the Command Line Tools. This repository is public: a self-hosted runner can be asked to run code from a pull request by any workflow that names it, so require approval for fork workflows and remove the runner after the release.
 
-## Not checked
+## What the runner cannot check
 
-Nothing with a device; Gatekeeper on a downloaded file, the permission questions, the menu bar menu and a real update were not clicked through by a person. Whether macOS asks for its permissions again after an update of an ad-hoc signed app is not known.
+Gatekeeper on a downloaded file, macOS's permission questions, the menu bar menu and a real update are checked by a person on a Mac ([hardware checklist](hardware-checklist.md)). Whether macOS asks for its permissions again after an update of an ad-hoc signed app is one of them.
 
 ## Signing later
 

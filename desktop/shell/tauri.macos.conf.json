@@ -5,7 +5,7 @@
       "app",
       "dmg"
     ],
-    "shortDescription": "SkyCtl solar and planetary imaging (experimental on macOS)",
+    "shortDescription": "SkyCtl solar and planetary imaging on macOS",
     "macOS": {
       "minimumSystemVersion": "15.0",
       "signingIdentity": "-",

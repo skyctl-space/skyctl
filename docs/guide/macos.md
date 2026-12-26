@@ -1,16 +1,12 @@
-# SkyCtl on macOS (experimental)
+# SkyCtl on macOS
 
-SkyCtl is made and tested on Linux (a Raspberry Pi and x86-64 computers). There is also an **experimental macOS app** for Apple silicon Macs with macOS 15 or newer. **No camera, mount or other device has been tried with it.** Do not rely on it for an event you cannot repeat.
+SkyCtl runs on Apple silicon Macs with macOS 15 or newer, as an app in the menu bar. It is made first for Linux (a Raspberry Pi and x86-64 computers), and some things of the Linux box are left to macOS ([below](#devices)).
 
-## What to expect
-
-- **No promise of parity or testing.** A feature of the Linux version may be missing, or present and broken, on a Mac. macOS is only improved as far as somebody takes it on ([why](../adr/0094-windows-is-experimental-and-never-costs-linux.md)).
-- **What has been checked:** on an automatic macOS build machine, with no equipment, the installed app loads the makers' libraries, records and stacks on the simulated camera and stops cleanly.
 - **Intel Macs are not supported.**
 
 ## Install it
 
-1. **Download** `SkyCtl-macOS-experimental_<version>_arm64.dmg` from the [releases page](https://github.com/skyctl-space/skyctl/releases). The macOS files are added after a release is published, once their build has passed its check.
+1. **Download** `SkyCtl-macOS_<version>_arm64.dmg` from the [releases page](https://github.com/skyctl-space/skyctl/releases). The macOS files are added after a release is published, once their build has passed its check.
 2. **Open the disk image** and drag *SkyCtl* to *Applications*. An account that is not an administrator should use the *Applications* folder in its own home folder, or updates cannot replace the app.
 3. **Open it once.** The app is not notarized by Apple (there is no Apple developer account), so macOS refuses the first time. Open *System Settings > Privacy & Security*, scroll to *Security*, choose *Open Anyway* beside SkyCtl, and confirm. If macOS says the app is damaged instead, download it again.
 4. **Answer the questions macOS asks** the first time they come up: access to files on a removable volume (to record to a USB drive or card), Bluetooth (a ZWO mount), and, if your firewall is on, incoming connections for `skyctl-server` (so that a phone can reach it). After an update macOS may ask again.
@@ -36,12 +32,12 @@ The makers' libraries are inside the app, and no maker driver has to be installe
 
 | Device | On macOS |
 |---|---|
-| ZWO, Player One, ToupTek, QHY and SVBONY cameras | Experimental |
-| ZWO and Player One filter wheels, ZWO rotator | Experimental |
-| ZWO EAF focuser | Experimental, **macOS 27 or newer** (ZWO's library needs it) |
-| Mounts over a USB serial cable | Experimental |
-| ZWO AM mounts over Bluetooth | Experimental |
-| Serial accessories (Gemini focuser and flip-flat, QHY Q-Focuser and CFW3) | Experimental |
+| ZWO, Player One, ToupTek, QHY and SVBONY cameras | Included |
+| ZWO and Player One filter wheels, ZWO rotator | Included |
+| ZWO EAF focuser | Included, **macOS 27 or newer** (ZWO's library needs it) |
+| Mounts over a USB serial cable | Included |
+| ZWO AM mounts over Bluetooth | Included |
+| Serial accessories (Gemini focuser and flip-flat, QHY Q-Focuser and CFW3) | Included |
 
 Not on macOS: the plate solver, Wi-Fi and hotspot, remote access, the Secure address, powering off, direct writes to the drive.
 

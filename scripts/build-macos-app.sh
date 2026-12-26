@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the macOS app (experimental, ADR 0094): the server and the stacker, the web page, the makers' libraries and the sky data, in the
+# Builds the macOS app (ADR 0094): the server and the stacker, the web page, the makers' libraries and the sky data, in the
 # Tauri shell of desktop/shell/. On an Apple silicon Mac only; signed ad hoc (no Apple developer account).
 #
 #   scripts/build-macos-app.sh                      SkyCtl.app
@@ -26,6 +26,8 @@ cp -R web/dist "$STAGE/web"
 cp LICENSE NOTICE.md "$STAGE/notices/"
 # the makers' libraries and libusb, checked by hash; not in the repository (ADR 0043)
 python3 -I scripts/fetch-macos-vendor-libs.py "$STAGE/lib" "$STAGE/notices"
+# libusb is built here (scripts/build-macos-libusb.sh says why) and replaces the fetched one
+scripts/build-macos-libusb.sh "$STAGE/lib"
 # code on Apple silicon must be signed to load: a library that has no valid signature gets an ad-hoc one
 find "$STAGE/lib" -name '*.dylib' -type f | while read -r lib; do codesign --verify "$lib" 2>/dev/null || codesign --force --sign - "$lib"; done
 # the sky map's base data with its licence texts, the same pinned files the Linux package puts in /opt/skyctl/sky (the colour picture is

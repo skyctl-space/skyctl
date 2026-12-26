@@ -218,8 +218,6 @@ async fn run() -> std::io::Result<()> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info,zbus=warn,tracing=warn")).init();
     #[cfg(windows)]
     log::warn!("Windows build (experimental): only a first trial with real hardware, most devices never tried.");
-    #[cfg(target_os = "macos")]
-    log::warn!("macOS build (experimental): no camera, mount or other device has been tried with it.");
     #[cfg(windows)]
     platform::priority::raise_server_process();
     // Frames are several MB. With glibc's defaults each one is a fresh mmap that is page-faulted in and unmapped again

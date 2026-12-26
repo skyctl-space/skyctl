@@ -1,4 +1,4 @@
-name: macOS devices (experimental)
+name: macOS devices
 
 # The device side of the macOS build (ADR 0043, macOS addendum): the makers' libraries, the drivers and the Bluetooth backend on Apple silicon.
 # Apart from ci.yml on purpose: nothing here is part of "CI passed" and nothing here blocks a merge or a release. No device is connected to a

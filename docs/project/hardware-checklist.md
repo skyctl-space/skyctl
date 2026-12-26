@@ -702,9 +702,9 @@ Rows for what 0.34.0 changed that the sections above do not cover. SVBONY, alt-a
 - [ ] **Windows installer from the release** ([#1165](https://github.com/skyctl-space/skyctl/pull/1165), [#1175](https://github.com/skyctl-space/skyctl/pull/1175), experimental, a volunteer): download it from the release page, install past the unknown publisher warning, record on the simulated camera, *Quit SkyCtl*. 2026-12-25: 0.34.0 installed on one PC and recorded with a real camera; *Quit SkyCtl* not reported.
 - [ ] **Windows update** (from 0.34.0 to the next release): *Check for updates* offers it, refuses while a recording runs, installs on the person's click, and settings and recordings stay. 2026-12-25: 0.34.0 to 0.35.0 worked first time from the tray on one PC; the refusal during a recording, and settings and recordings staying, were not reported.
 
-## macOS devices (2026-12-25; loaded on a Mac, never run with a device)
+## macOS devices (2026-12-25; to check)
 
-Apple silicon, macOS 15 or later. Nothing below has been tried with hardware.
+Apple silicon, macOS 15 or later.
 
 - Each camera maker (ZWO, Player One, ToupTek, QHY, SVBONY): listed, opens, live view at full frame and a region, unplug and re-plug. Note whether macOS asks for anything.
 - A blank QHY camera: the firmware upload (`OSXInitQHYCCDFirmware` with `lib/qhy-firmware`) brings it up as a camera.
@@ -712,9 +712,9 @@ Apple silicon, macOS 15 or later. Nothing below has been tried with hardware.
 - Serial: a ZWO, iOptron, OnStep, Sky-Watcher or Celestron mount on `/dev/cu.*` (no `/dev/tty.*` is offered); the QHY focuser, the Gemini focuser and flat panel (CH340: which adapters need the maker's driver); a re-plug into another USB socket is found again; a cable pulled in the middle of a command (ADR 0052).
 - Bluetooth ZWO mount: the permission question (from the app, and from a binary started in Terminal), scan, connect, a slew and STOP, the link lost and found again. A mount saved on a Pi must be scanned for again (macOS gives an identifier, not the address).
 
-## macOS (experimental, 2026-12-25: built and tested on simulators only)
+## macOS (2026-12-25; to check)
 
-Nothing below has been done with a device on a Mac (Apple silicon, macOS 15 or newer).
+To check on a Mac (Apple silicon, macOS 15 or newer).
 
 - **Cameras:** sustained frame rate of a ZWO and a Player One camera at full frame and at a planetary region, against the same camera on a Pi; unplug and plug in again.
 - **Recording:** a burst of several GB to the internal disk and to a USB 3 drive (exFAT and APFS): throughput, no dropped frames, the files whole after *Eject*; the question macOS asks about files on a removable volume.

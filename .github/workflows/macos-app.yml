@@ -1,4 +1,4 @@
-name: macOS app (experimental)
+name: macOS app
 
 # The macOS app (the Tauri shell in desktop/shell/ around the server, ADR 0094; docs/project/macos-app.md), Apple silicon only, signed ad hoc.
 # A workflow of its own on purpose, as the Windows one: it runs AFTER the Release workflow and only ADDS assets to that release.
@@ -115,7 +115,7 @@ jobs:
           scripts/build-macos-app.sh "${conf[@]}"
           B=desktop/shell/target/release/bundle
           mkdir -p out
-          NAME="SkyCtl-macOS-experimental_${VERSION}_arm64"
+          NAME="SkyCtl-macOS_${VERSION}_arm64"
           cp "$B"/dmg/SkyCtl_*.dmg "out/$NAME.dmg"
           if [ -n "$SIGNING_KEY" ]; then
             cp "$B/macos/SkyCtl.app.tar.gz" "out/$NAME.app.tar.gz"
@@ -126,7 +126,7 @@ jobs:
           fi
       - name: Install it and check it
         if: steps.has.outputs.yes
-        run: scripts/macos-app-check.sh "out/SkyCtl-macOS-experimental_${VERSION}_arm64.dmg"
+        run: scripts/macos-app-check.sh "out/SkyCtl-macOS_${VERSION}_arm64.dmg"
       - uses: actions/upload-artifact@v4
         if: steps.has.outputs.yes
         with:

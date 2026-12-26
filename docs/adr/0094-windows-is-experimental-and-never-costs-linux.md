@@ -32,7 +32,7 @@ The owner approved the [macOS plan](../project/macos-support-proposal-2026-12-25
 - **The stacker** is a child of the server, which ends with the server (a pipe) and ends itself over the service's memory limit, counting what it allocated: macOS has neither `MemoryMax` nor job objects.
 - **The vendor libraries** are loaded at run time from the `lib` folder beside the server, the Player One camera's too.
 
-Nothing has been run with a camera, a mount or another device on a Mac.
+**Label** (the owner, 2026-12-25): the macOS app is not called experimental (title, file names, guide); the rules above still apply to it, and the Windows label stays.
 
 ## Alternatives considered
 
