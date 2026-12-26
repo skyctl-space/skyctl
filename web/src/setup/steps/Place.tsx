@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react'
 import { api, Status } from '../../api'
-import { canLocate, locate } from '../../components/SiteHelp'
+import { canLocate, inMacApp, locate, needsSecurePage } from '../../components/SiteHelp'
 import { ErrorLine, Field, useAction } from '../../components/ui'
 import { isSheet } from '../../boxsettings/route'
 import { fmtNumber, t } from '../../i18n'
@@ -64,17 +64,18 @@ export function Place({ status, rerun, save, go, progress, ret, onRetDone }: Ste
   const [fieldErr, setFieldErr] = useState<{ lat?: string; lon?: string }>({})
   const [reach, setReach] = useState<boolean | null>(null)
   const secure = canLocate()
+  const macApp = inMacApp() // no way from this window: neither here nor through the location page (that is for a phone)
   const { err, busy, run } = useAction()
   const whyReach = useId(), whyNext = useId()
   const site = status.site
   const sheet = isSheet()
 
   useEffect(() => {
-    if (secure) return
+    if (secure || macApp) return
     let off = false
     pageReachable().then((ok) => { if (!off) setReach(ok) })
     return () => { off = true }
-  }, [secure])
+  }, [secure, macApp])
 
   // the phone came back from the location page: the box checks the nonce, then the person confirms the numbers (a URL alone never sets the site)
   useEffect(() => {
@@ -178,10 +179,11 @@ export function Place({ status, rerun, save, go, progress, ret, onRetDone }: Ste
         <p className="hint-text">{t(status.box?.mode === 'deepsky' ? 'setup.place_lead_ds' : 'setup.place_lead')}</p>
         {site && <p className="wiz-site" role="status" data-testid="setup-site">{t('setup.site_now', { latitude: site.latitude.toFixed(4), longitude: site.longitude.toFixed(4) })}</p>}
         <h4 className="wiz-sub">{t('setup.way_phone')}</h4>
-        <p className="hint-text">{secure ? t('setup.way_phone_secure') : t('setup.way_phone_hop')}</p>
-        <button type="button" data-testid="setup-use-phone" disabled={busy || (!secure && hopOff)} aria-describedby={!secure && hopOff ? whyReach : undefined} onClick={secure ? here : hop}>{t('setup.use_phone_location')}</button>
-        {!secure && hopOff && <p className="hint-text gate-why" id={whyReach} role="note">{t('setup.phone_cannot_reach')}</p>}
-        {!sheet && <p className="hint-text">{t('setup.desktop_far')}</p>}
+        {!macApp && <p className="hint-text">{secure ? t('setup.way_phone_secure') : t('setup.way_phone_hop')}</p>}
+        <button type="button" data-testid="setup-use-phone" disabled={busy || macApp || (!secure && hopOff)} aria-describedby={macApp || (!secure && hopOff) ? whyReach : undefined} onClick={secure ? here : hop}>{t('setup.use_phone_location')}</button>
+        {macApp && <p className="hint-text gate-why" id={whyReach} role="note">{needsSecurePage()}</p>}
+        {!macApp && !secure && hopOff && <p className="hint-text gate-why" id={whyReach} role="note">{t('setup.phone_cannot_reach')}</p>}
+        {!sheet && !macApp && <p className="hint-text">{t('setup.desktop_far')}</p>}
         <h4 className="wiz-sub">{t('setup.way_type')}</h4>
         <p className="hint-text">{t('setup.way_type_hint')}</p>
         <button type="button" data-testid="setup-type-it" onClick={() => setView('type')}>{t('setup.type_it')}</button>

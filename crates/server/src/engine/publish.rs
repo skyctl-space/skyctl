@@ -7,6 +7,7 @@ impl Engine {
         #[cfg(test)]
         crate::power::ntp_test::IN_PUBLISH.with(|c| c.set(true));
         self.beat();
+        self.tend_capture_folder();
         self.publish_error_keys();
         self.refresh_focuser_status(); // the active optical setup (and where it was in focus) may have changed
         self.refresh_optics();

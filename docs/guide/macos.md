@@ -17,7 +17,9 @@ Closing the window does not stop SkyCtl: it stays in the menu bar. *Quit SkyCtl*
 
 **A lost password:** in Terminal run `/Applications/SkyCtl.app/Contents/MacOS/skyctl-server --reset-password` and type the code it prints under *Forgot the password?*.
 
-**Where things are:** recordings in the `SkyCtl` folder of your Pictures (choose another folder or a drive in Settings); settings and logs in `~/Library/Application Support/app.skyctl.desktop` (*Open the logs folder* in the menu bar menu).
+**Where things are:** recordings in the `SkyCtl` folder of your Pictures (choose another folder or a drive in Settings); settings and logs in `~/Library/Application Support/app.skyctl.desktop` (*Open the logs folder* in the menu bar menu). If you delete or move the recordings folder while SkyCtl runs, it says so and makes it again, empty; a recording that was writing into it stops.
+
+**Your location:** the app's window cannot read the Mac's location, so *Use this device's location* is greyed there: type the latitude and longitude.
 
 ## The Mac itself
 
@@ -63,7 +65,7 @@ The makers' libraries are inside the app, and no maker driver has to be installe
 
 ## The sky map
 
-The map's data is in the app. The colour sky picture (about 80 MB, for non-commercial use) is downloaded in *Settings > Sky*.
+The map's data is in the app. The colour sky picture (about 80 MB, for non-commercial use) is downloaded in *Settings > Sky*; the first-run setup offers it too.
 
 ## Updating
 

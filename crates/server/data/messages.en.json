@@ -432,6 +432,7 @@
   "notice.the_recording_is_finished_but_the": "The recording is finished but the cooler could not be switched off: {e}",
   "notice.the_recording_is_finished_the_camera": "The recording is finished: the camera's cooler is switched off.",
   "notice.the_recording_stopped_before_its_next": "The recording stopped before its next burst: {why}",
+  "notice.the_capture_folder_was_made_again": "The capture folder was deleted or moved, so SkyCtl made it again, empty: {path}",
   "notice.the_recording_was_stopped_or_failed": "The recording was stopped or failed before it finished by itself: the cooler is left as it is.",
   "notice.the_rotator_has_not_said_it": "The rotator ({name}) has not said it arrived after {limit} s. Halt it, or disconnect it and connect it again.",
   "notice.the_rotator_stopped_answering_it_is": "The rotator ({name}) stopped answering ({e}). It is reconnected by itself when it is back.",

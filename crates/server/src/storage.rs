@@ -271,6 +271,33 @@ pub struct Storage {
     /// The folders that hold the box's own secrets (the state folder: `auth.json`, `audit/`, the settings): never chosen as the capture folder, never
     /// served or deleted through the file routes (review of #507, B2).
     protected: Mutex<Vec<PathBuf>>,
+    /// The capture folder as it went away while the program ran (see [`Storage::info`]).
+    gone: Mutex<Gone>,
+}
+
+#[derive(Default)]
+struct Gone {
+    /// How many times the folder was made again, and the one that the person has not been told about yet.
+    remade: u64,
+    unsaid: Option<PathBuf>,
+    /// The folder as the last `ensure_ready` found it: its path, `remade` then, and which folder on the disk it was.
+    ready: Option<(PathBuf, u64, Option<(u64, u64)>)>,
+    looked: Option<std::time::Instant>,
+}
+
+/// Which folder on the disk a path names now (device and inode): a folder deleted and made again under the same name is another one.
+/// Windows does not let a folder with an open file be deleted, and has no stable number here.
+fn folder_id(dir: &Path) -> Option<(u64, u64)> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        std::fs::metadata(dir).ok().map(|m| (m.dev(), m.ino()))
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = dir;
+        None
+    }
 }
 
 /// `p` made absolute and with every link resolved as far as it exists (the part that does not exist yet is added back as written).
@@ -344,7 +371,7 @@ impl Storage {
         if !dir.exists() && required_mount.is_none() {
             let _ = std::fs::create_dir_all(&dir);
         }
-        Storage { state: Mutex::new(State { dir, required_mount, uuid, rel, checked: None }), config_file, internal_dir, used_cache: Mutex::new(None), walking: Default::default(), snap: Mutex::new(None), snap_inflight: Default::default(), snap_gen: Default::default(), protected: Mutex::new(vec![]) }
+        Storage { state: Mutex::new(State { dir, required_mount, uuid, rel, checked: None }), config_file, internal_dir, used_cache: Mutex::new(None), walking: Default::default(), snap: Mutex::new(None), snap_inflight: Default::default(), snap_gen: Default::default(), protected: Mutex::new(vec![]), gone: Default::default() }
     }
 
     /// THE way to a file or folder of the capture folder named by a request: the relative name must be plain, the resolved path must stay under the
@@ -439,7 +466,12 @@ impl Storage {
         let mounts = read_mounts();
         let mut i = describe(&dir, required_mount.as_deref(), &mounts);
         let uuid = self.state.lock().unwrap().uuid.clone();
-        if !i.available && uuid.is_some_and(|u| restore_capture_folder(&dir, &u, &mounts, &uuid_of)) {
+        if !i.available && (uuid.is_some_and(|u| restore_capture_folder(&dir, &u, &mounts, &uuid_of)) || self.make_again(&dir, required_mount.as_deref(), &mounts)) {
+            log::warn!("storage: {} was deleted or moved: made it again, empty", dir.display());
+            let mut g = self.gone.lock().unwrap();
+            g.remade += 1;
+            g.unsaid = Some(dir.clone());
+            drop(g);
             i = describe(&dir, required_mount.as_deref(), &mounts);
         }
         // Windows gives a letter to whichever drive comes first: the saved folder is the saved drive's only
@@ -453,6 +485,32 @@ impl Storage {
         self.mark_internal(&mut i, &dir, &mounts);
         (i.folder_used, i.folder_used_age_s) = self.folder_used(&dir).unzip();
         i
+    }
+
+    /// A capture folder that was deleted or moved while the program ran is made again, as a restart would: on the computer's own disk, or the
+    /// default folder of a drive that is there. Never where a drive's folder would be while that drive is out.
+    fn make_again(&self, dir: &Path, required_mount: Option<&Path>, mounts: &[Mount]) -> bool {
+        let there = match required_mount {
+            None => removable_root(dir).is_none(),
+            Some(point) => mounts.iter().any(|m| m.point == point && !m.read_only) && canon_loose(dir) == canon_loose(&self.internal_dir),
+        };
+        there && matches!(dir.try_exists(), Ok(false)) && std::fs::create_dir_all(dir).is_ok()
+    }
+
+    /// For the engine's loop: looks at most every 2 s whether the folder is still there (making it again as [`Storage::info`] does), and
+    /// answers once with a folder that was made again, to tell the person.
+    pub fn tend(&self) -> Option<PathBuf> {
+        {
+            let mut g = self.gone.lock().unwrap();
+            if g.unsaid.is_none() && g.looked.is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(2)) {
+                return None;
+            }
+            g.looked = Some(std::time::Instant::now());
+        }
+        if !self.dir().is_dir() {
+            self.info();
+        }
+        self.gone.lock().unwrap().unsaid.take()
     }
 
     /// What the capture folder held when it was last counted, and how long ago (seconds). Never walks the folder: see `refresh_folder_used`.
@@ -590,6 +648,9 @@ impl Storage {
         }
         let dir = self.dir();
         writable(&dir).map_err(|e| format!("storage not writable: {e}{}", perm_hint_str(&e)))?;
+        let mut g = self.gone.lock().unwrap();
+        g.ready = Some((dir.clone(), g.remade, folder_id(&dir)));
+        drop(g);
         Ok(dir)
     }
 
@@ -600,6 +661,13 @@ impl Storage {
         if !i.available {
             return Some(format!("storage not available: {}", i.problem.unwrap_or_default()));
         }
+        // the folder is there but is not the one the recording started in: what is being written is in a deleted or moved folder
+        let dir = self.dir();
+        let g = self.gone.lock().unwrap();
+        if g.ready.as_ref().is_some_and(|(d, remade, id)| *d == dir && (*remade != g.remade || *id != folder_id(&dir))) {
+            return Some("the capture folder was deleted or moved while recording".into());
+        }
+        drop(g);
         guard(i.free, i.internal, i.reserve_bytes, pending)
     }
 
@@ -1009,7 +1077,7 @@ fn describe(dir: &Path, required_mount: Option<&Path>, mounts: &[Mount]) -> Info
     let exists = dir.is_dir();
     if problem.is_none() && !exists {
         // For a candidate the folder is simply created on selection; only flag a missing *current* dir.
-        problem = Some(format!("{} does not exist", dir.display()));
+        problem = Some(format!("{} does not exist (deleted or moved?): make it again, or choose another folder in Settings > Storage", dir.display()));
     }
     let probe = if exists { dir } else { required_mount.unwrap_or(dir) };
     let (total, free) = if problem.as_deref().is_some_and(|p| p.contains("not mounted")) { (None, None) } else { space(probe).unzip() };
@@ -1145,6 +1213,36 @@ mod tests {
         assert_eq!(max_file_bytes("vfat"), Some(4 * 1024 * 1024 * 1024 - 1));
         assert_eq!(max_file_bytes("exfat"), None);
         assert_eq!(max_file_bytes("ext4"), None);
+    }
+
+    /// The capture folder deleted while the program runs: the next use makes it again, and a recording that started in the old one is told to stop.
+    #[test]
+    fn a_deleted_capture_folder_is_made_again_and_stops_the_recording_in_it() {
+        let base = std::env::temp_dir().join(format!("skyctl-storage-gone-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        let dir = base.join("SkyCtl");
+        let st = Storage::load(base.join("cfg.json"), dir.clone());
+        st.ensure_ready().unwrap();
+        assert_eq!(st.running_problem(0), None);
+        assert_eq!(st.tend(), None);
+
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(st.running_problem(0).unwrap().contains("deleted or moved"));
+        assert!(dir.is_dir(), "made again");
+        assert_eq!(st.tend(), Some(dir.clone()), "said once");
+        assert_eq!(st.tend(), None);
+        assert!(st.ensure_ready().is_ok(), "the next recording starts");
+        assert_eq!(st.running_problem(0), None);
+
+        // moved away (the bin) and made again by somebody else before anybody looked: still another folder
+        #[cfg(unix)]
+        {
+            std::fs::rename(&dir, base.join("trash")).unwrap();
+            std::fs::create_dir_all(&dir).unwrap();
+            assert!(st.running_problem(0).unwrap().contains("deleted or moved"));
+        }
+        std::fs::remove_dir_all(&base).ok();
     }
 
     #[test]
