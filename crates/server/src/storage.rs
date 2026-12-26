@@ -672,7 +672,7 @@ impl Storage {
     }
 
     /// How many bytes a recording until Stop may still add before it must end, keeping the file whole: what is free less what is still in memory
-    /// (`pending`), two seconds of writing at `rate` bytes a second, the floor, and on the internal disk its reserve. `Err` when the drive is gone.
+    /// (`pending`), three seconds of writing at `rate` bytes a second, the floor, and on the internal disk its reserve. `Err` when the drive is gone.
     pub fn room_to_record(&self, pending: u64, rate: u64) -> Result<u64, String> {
         let i = self.info();
         if !i.available {
@@ -812,7 +812,7 @@ impl Storage {
 pub fn room(free: Option<u64>, internal: bool, reserve: u64, pending: u64, rate: u64) -> u64 {
     let Some(f) = free else { return u64::MAX };
     let keep = if internal { reserve + INTERNAL_MARGIN } else { 0 };
-    f.saturating_sub(keep + STOP_FREE_BYTES + pending + rate.saturating_mul(2))
+    f.saturating_sub(keep + STOP_FREE_BYTES + pending + rate.saturating_mul(3))
 }
 
 /// Should a running recording stop for lack of space? On a removable drive when under 50 MB would be left; on the internal disk when
@@ -1417,8 +1417,8 @@ mod tests {
     #[test]
     fn a_recording_until_stop_leaves_room_for_what_is_still_to_be_written() {
         const MB: u64 = 1_000_000;
-        // a removable drive: the floor, the frames in memory and two seconds of writing are not room to record into
-        assert_eq!(room(Some(2_000 * MB), false, 0, 500 * MB, 250 * MB), 2_000 * MB - STOP_FREE_BYTES - 500 * MB - 500 * MB);
+        // a removable drive: the floor, the frames in memory and three seconds of writing are not room to record into
+        assert_eq!(room(Some(2_000 * MB), false, 0, 500 * MB, 250 * MB), 2_000 * MB - STOP_FREE_BYTES - 500 * MB - 750 * MB);
         assert_eq!(room(Some(400 * MB), false, 0, 0, 250 * MB), 0);
         // the internal disk also keeps its reserve
         assert_eq!(room(Some(8_000 * MB), true, 8_000 * MB, 0, MB), 0);

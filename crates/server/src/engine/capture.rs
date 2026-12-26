@@ -644,7 +644,8 @@ impl Engine {
         if job.until_stopped {
             let running = started.elapsed().as_secs_f64();
             self.out.status.capture.running_s = Some(running);
-            if stop.is_none() && job.last_check.elapsed() >= Duration::from_millis(500) {
+            // asked on the first frame too: a drive that is nearly full could fill before the first interval is over
+            if stop.is_none() && (self.out.status.capture.space_left_s.is_none() || job.last_check.elapsed() >= Duration::from_secs(2)) {
                 job.last_check = now;
                 let fps = if running >= 3.0 { *taken as f64 / running } else { self.out.status.camera.as_ref().map_or(30.0, |c| c.fps.max(1.0)) };
                 // a frame on the drive: its bytes and the 8 of its time stamp at the end of the file
