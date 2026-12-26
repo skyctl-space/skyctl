@@ -83,7 +83,7 @@ The **Home** row (closed, with *Send home, Search home* as its summary) holds th
 
 ### Park
 
-**Park** is not Send home. Home is the mount's zero position. Park is the position you choose for your site (under the roof line, with the optics covered): the mount goes there, stops tracking and refuses every move until you **Unpark** it. A parked mount shows *Parked* on this tab, with an **Unpark** button; unparking moves nothing.
+**Park** is not Send home. Home is the mount's zero position. Park is the position you choose for your site (under the roof line, with the optics covered): the mount goes there, stops tracking and refuses every move until you **Unpark** it. A parked mount shows *Parked* on this tab, with an **Unpark** button; unparking moves nothing. If the link to a mount without absolute encoders (Sky-Watcher) is lost, SkyCtl forgets that it parked it, since it may have been switched on again somewhere else: check where it points before you trust it. A mount switched off and on while SkyCtl itself is not running cannot be noticed, and still shows *Parked*.
 
 *Park* and *Set park position* are on the deep-sky Mount panel and in the API. To set the position, point the telescope where it should rest and choose **Set park position**. A ZWO mount (AM3, AM5) keeps the position itself and goes Home on the way to it; for any other mount SkyCtl keeps it, moves the mount there with a Go to and switches tracking off. The forbidden positions of the optical setup and the distance from the Sun are checked first, and **STOP** gives a park up. Park has been tried on simulators only: the first time, stay at the mount with your hand on it.
 

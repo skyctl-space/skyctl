@@ -7361,6 +7361,7 @@
   "srv.story.parked": "Monture au repos.",
   "srv.story.unparked": "Monture sortie du repos.",
   "srv.story.park_cancelled": "Mise au repos annulée.",
+  "srv.story.park_forgotten": "La monture n'est plus considérée au repos : elle a pu être rallumée dans une autre position.",
   "srv.story.park_failed": "La mise au repos a échoué : {why}",
   "srv.story.park_position_set": "Position de repos définie.",
   "srv.story.mount_site_time_sync": "Lieu et heure envoyés à la monture.",

@@ -9,13 +9,15 @@ struct Script {
     homes: u32,
     syncs: u32,
     gotos: u32,
+    /// Behaves as a mount with absolute encoders.
+    absolute: bool,
 }
 
 struct PowerOnMount(Arc<Mutex<Script>>);
 
 impl Mount for PowerOnMount {
     fn info(&self) -> String { "Mock Sky-Watcher".into() }
-    fn position_starts_at_power_on(&self) -> bool { true }
+    fn position_starts_at_power_on(&self) -> bool { !self.0.lock().unwrap().absolute }
     fn state(&mut self) -> skyctl_core::Result<MountState> {
         if self.0.lock().unwrap().dead { return Err(skyctl_core::Error::Mount("no answer".into())); }
         Ok(MountState { tracking: Some(false), slewing: Some(false), at_home: Some(true), ..Default::default() })
@@ -154,4 +156,45 @@ async fn a_sync_leaves_home_in_doubt_and_replaces_the_notice() {
     until(&h, 10.0, "trusted again", |s| s.mount.as_ref().is_some_and(|m| m.power_on_doubt.is_none())).await;
     assert!(!said(&h, "notice.the_mount_is_synced_home_still_goes"));
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A park kept by the box is a memory of where the mount was sent. A mount that may have been switched off and on again is not "parked" on the
+/// strength of it (the page, a run's end and an armed power off read that as safe), also after a restart of the app; one that knows where it is keeps it.
+#[tokio::test]
+async fn a_box_park_is_forgotten_when_a_lost_link_puts_the_position_in_doubt() {
+    for absolute in [false, true] {
+        let dir = std::env::temp_dir().join(format!("skyctl-power-on-doubt-park-{absolute}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let key = crate::calstore::mount_model("Mock Sky-Watcher");
+        crate::config::set(&dir.join("cfg.json"), "mount_park", serde_json::json!({ key.clone(): { "ha_hours": -6.0, "dec_deg": 40.0, "box_parked": true } })).unwrap();
+        let storage = Arc::new(Storage::load(dir.join("cfg.json"), dir.join("data")));
+        let (h, _jh) = spawn(storage, Arc::new(std::sync::atomic::AtomicBool::new(false)), Arc::new(preview::Demand::default()));
+        let mock = |name: String| {
+            let script = Arc::new(Mutex::new(Script { absolute, ..Default::default() }));
+            crate::stopwatch::test_support::put(&name, Box::new(PowerOnMount(script.clone())));
+            script
+        };
+        let parked = |h: &Handle| h.status.borrow().mount.as_ref().is_some_and(|m| m.park == Some(skyctl_core::ParkState::Parked));
+        let (a, b) = (format!("sw-park-{absolute}-1"), format!("sw-park-{absolute}-2"));
+        let first = mock(a.clone());
+        h.call(Command::ConnectMount { driver: a, device: None }).await.unwrap();
+        until(&h, 10.0, "the mount", |s| s.mount.is_some()).await;
+        assert!(parked(&h), "the box remembers its park");
+
+        first.lock().unwrap().dead = true;
+        until(&h, 30.0, "the link is lost", |s| s.mount.is_none()).await;
+        mock(b.clone());
+        h.call(Command::ConnectMount { driver: b, device: None }).await.unwrap();
+        until(&h, 10.0, "the mount is back", |s| s.mount.is_some()).await;
+
+        assert_eq!(parked(&h), absolute, "parked is only said where the position is still known");
+        let record = crate::config::read(&dir.join("cfg.json"))["mount_park"][&key].clone();
+        assert_eq!(record["box_parked"], serde_json::json!(absolute), "and so it stays after a restart");
+        assert_eq!(record["dec_deg"], serde_json::json!(40.0), "the park position is kept");
+        // nothing is moved by any of this, and Unpark stays harmless
+        h.call(Command::MountUnpark).await.unwrap();
+        assert!(!parked(&h));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

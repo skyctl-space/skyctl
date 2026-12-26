@@ -11,7 +11,7 @@ Home is a mount's zero position. Park is a resting position chosen for the site:
 
 - Three actions, each needing `confirm`: park, unpark, set park position. `Mount` has `native_park`, `park`, `unpark`, `set_park_position`, with no park as the default.
 - **A mount with its own park** (ZWO AM3 and AM5) is told to use it. As INDIGO's driver does, the mount is sent Home first and then `:hP#`. Setting the position stores where it points (`:Sp01#`).
-- **Every other mount is parked by the box** (the owner's decision, 2026-12-17): a Go to the hour angle and declination it keeps, then tracking off; the box remembers "parked", across a restart, and refuses moves.
+- **Every other mount is parked by the box** (the owner's decision, 2026-12-17): a Go to the hour angle and declination it keeps, then tracking off; the box remembers "parked", across a restart, and refuses moves. Addendum (issue #600): on a mount without absolute encoders, a lost link forgets this memory, since the mount may have been switched on somewhere else.
 - The box records the position (hour angle, declination) whenever it is set, for both kinds, and judges it before anything moves as a Go to's target is judged: the optical setup's forbidden positions (#430) and the Sun guard (no override). A mount's own park never set from SkyCtl has an unknown position: allowed only when the setup has no limits.
 - The horizon rule of a Go to is not applied: a park position may be low on purpose, and the telescope was there when it was set.
 - STOP gives up a park. A park that does not finish is reported and the mount is not called parked.
