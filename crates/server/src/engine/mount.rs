@@ -256,6 +256,7 @@ impl Engine {
                     let power_on = self.mnt.mount.position_starts_at_power_on();
                     if power_on { self.mnt.power_on_doubt = PowerOnDoubt::Position; }
                     self.event("mount_link_lost", json!({ "link": "usb_or_serial", "position_untrusted": power_on }));
+                    if power_on { self.forget_box_park(); } // while the mount can still be named
                     self.mnt.link_was_lost = true;
                     self.stop_guiding_quietly();
                     self.mnt.mount.detach();

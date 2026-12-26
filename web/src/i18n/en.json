@@ -7363,6 +7363,7 @@
   "srv.story.parked": "Mount parked.",
   "srv.story.unparked": "Mount unparked.",
   "srv.story.park_cancelled": "Parking cancelled.",
+  "srv.story.park_forgotten": "Mount no longer counted as parked: it may have been switched on somewhere else.",
   "srv.story.park_failed": "Parking failed: {why}",
   "srv.story.park_position_set": "Park position set.",
   "srv.story.mount_site_time_sync": "Site and time sent to the mount.",

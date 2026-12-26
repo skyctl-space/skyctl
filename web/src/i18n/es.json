@@ -7360,6 +7360,7 @@
   "srv.story.parked": "Montura aparcada.",
   "srv.story.unparked": "Montura desaparcada.",
   "srv.story.park_cancelled": "Aparcado cancelado.",
+  "srv.story.park_forgotten": "La montura ya no se da por aparcada: puede haberse encendido en otra posición.",
   "srv.story.park_failed": "Falló el aparcado: {why}",
   "srv.story.park_position_set": "Posición de aparcado fijada.",
   "srv.story.mount_site_time_sync": "Lugar y hora enviados a la montura.",

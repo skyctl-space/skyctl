@@ -67,6 +67,19 @@ impl Engine {
         crate::config::set(self.storage.config_file(), "mount_park", Value::Object(all)).map_err(|e| e.to_string())
     }
 
+    /// The position is in doubt (issue #600): a park under way is given up and a park the box remembers is forgotten, on disk too (the doubt does not
+    /// outlive a restart, so the memory must not either). "Parked" reads as safe (a run's end, an armed power off) and nobody knows where the mount is
+    /// now. The park position is kept; nothing is sent to the mount.
+    pub(super) fn forget_box_park(&mut self) {
+        self.cancel_park();
+        if !self.park.record.box_parked { return; }
+        self.park.record.box_parked = false;
+        if let Err(e) = self.save_park_record() {
+            log::warn!("could not record that the mount is no longer known to be parked: {e}");
+        }
+        self.event("park_forgotten", json!({ "why": "position_untrusted" }));
+    }
+
     /// What the box knows about a park, over what the mount says: a park of ours under way, and the box's own parked state.
     pub(super) fn overlay_park(&self, st: &mut MountState) {
         if self.park.op.is_some() {

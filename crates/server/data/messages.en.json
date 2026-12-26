@@ -1154,6 +1154,7 @@
   "story.parked": "Mount parked.",
   "story.unparked": "Mount unparked.",
   "story.park_cancelled": "Parking cancelled.",
+  "story.park_forgotten": "Mount no longer counted as parked: it may have been switched on somewhere else.",
   "story.park_failed": "Parking failed: {why}",
   "story.park_position_set": "Park position set.",
   "story.mount_site_time_sync": "Site and time sent to the mount.",

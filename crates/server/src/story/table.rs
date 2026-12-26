@@ -101,6 +101,7 @@ pub(super) const ROWS: &[Row] = &[
     r("parked", None, "story.parked", Lane::Mount, false, &[]),
     r("unparked", None, "story.unparked", Lane::Mount, false, &[]),
     r("park_cancelled", None, "story.park_cancelled", Lane::Mount, false, &[]),
+    r("park_forgotten", None, "story.park_forgotten", Lane::Mount, false, &[]),
     r("park_failed", None, "story.park_failed", Lane::Mount, true, &[P("why", "why", F::Text)]),
     r("park_position_set", None, "story.park_position_set", Lane::Mount, false, &[]),
     r("mount_site_time_sync", None, "story.mount_site_time_sync", Lane::Mount, false, &[]),
