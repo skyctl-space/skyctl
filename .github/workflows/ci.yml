@@ -122,7 +122,7 @@ jobs:
           list=""
           if [ "$areas" = all ]; then
             for k in 1 2 3 4; do
-              list="$list,$(shard solar-$k "solar app, phone, $k of 4" "--project=phone --project=secured-phone --project=wifi-phone --project=remote-phone --shard=$k/4")"
+              list="$list,$(shard solar-$k "solar app, phone, $k of 4" "--project=phone --project=secured-phone --project=wifi-phone --project=outputs-phone --project=remote-phone --shard=$k/4")"
             done
           fi
           case " $areas " in *" sky "*) list="$list,$(shard sky "sky sheet, phone" "--project=phone e2e/sky")";; esac

@@ -470,6 +470,14 @@ Setup track, slice 1 ([ADR 0060](../adr/0060-a-box-has-a-name-and-a-first-run-se
 
 `GET /api/focusers` lists focusers (a ZWO EAF, the simulator); `POST /api/focuser/open {driver, id}` and `/api/focuser/close`; `POST /api/focuser/move {to}` or `{by}`; `POST /api/focuser/halt`; `PUT /api/focuser/settings {max_step, backlash, reverse, beep, position}` (`position: 0` makes the present position the new zero). `POST /api/focuser/autofocus {span, points, bursts}` sweeps the focuser `span` steps (default 400, 20 to 5000) either side of where it is in `points` positions (default 9, 5 to 21), averaging `bursts` focus scores at each (default 2, 1 to 12), scores each with the focus assist (two bursts per position) and goes to the fitted peak, arriving from below; `POST /api/focuser/autofocus/stop` stops it where it is. `status.focuser.autofocus` has `state` (`running`, `done`, `failed`, `stopped`), `message`, `step`, `of`, the measured `points` (position, score, error) and `best`. Moves by hand are refused while it runs, and it stops itself if a recording starts, the camera closes or the focuser stops answering. Also: `POST /api/focuser/save-position``POST /api/focuser/save-position` remembers the present position for the active optical setup (`status.focuser.setup`, `setup_position`); it is never applied by itself. Moves and a new zero are refused with 400 while a recording runs.
 
+## Power outputs ([ADR 0095](../adr/0095-power-outputs-have-their-own-owner-thread.md), only where the box declares ports)
+
+| Route | What |
+|---|---|
+| `GET /api/power/outputs` | `{ports: [{id, number, name, role, on, duty, level, can_dim, available, boot_on, boot_duty, locked}], boot_known}`; an empty list on any other computer. The same object is `status.power_outputs` (absent there). |
+| `PUT /api/power/outputs/{id}` | `{on?, duty?}`. `duty` (1 to 100) below 100 only on a dew heater port that can dim. A mount's or camera's port cannot be switched off while recording, slewing, guiding, flipping or in a run: 409 `error.power.locked_*`. |
+| `PUT /api/power/outputs/{id}/config` | `{name?, role?, boot_on?, boot_duty?}`. `role` is `mount`, `camera`, `dew_heater`, `other` or `none`. The boot state goes to the box's own file ([box.md](box.md)). |
+
 ## Storage and captures
 
 | | body |

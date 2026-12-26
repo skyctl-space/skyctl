@@ -24,6 +24,7 @@ nav:
       - Record tab: guide/record.md
       - More tab: guide/more.md
       - Settings (the gear): guide/settings.md
+      - Power outputs (12 V ports): guide/power-outputs.md
       - Phone setup (Home Screen app, password): guide/phone-setup.md
       - Passwords, devices and roles: guide/passwords-and-devices.md
       - The Secure address (https name): guide/secure-address.md
@@ -46,6 +47,7 @@ nav:
       - How accurate the eclipse times are: reference/eclipse-accuracy.md
       - Configuration: reference/configuration.md
       - HTTP API: reference/api.md
+      - The box description: reference/box.md
       - Debugging and logs: reference/debugging.md
       - Performance: reference/performance.md
   - Developer and project:

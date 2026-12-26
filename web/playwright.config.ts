@@ -20,6 +20,9 @@ const remoteCommand = (p: number, dir: string) => `rm -rf ${dir} && mkdir -p ${d
 const deepSkyPort = Number(port) + 5
 // the Wi-Fi tests (wifi.spec.ts) have servers of their own: the Wi-Fi simulator (SKYCTL_WIFI_SIM=1, in memory, changes nothing on the machine) keeps state between calls
 const wifiPorts = { phone: Number(port) + 6, desktop: Number(port) + 7 }
+// the 12 V outputs tests (poweroutputs.spec.ts) have servers of their own: a simulated box with four ports (SKYCTL_POWER_SIM=1), which no other test server has
+const outputPorts = { phone: Number(port) + 11, desktop: Number(port) + 12 }
+const outputCommand = (p: number, dir: string) => `rm -rf ${dir} && mkdir -p ${dir} && SKYCTL_POWER_SIM=1 SKYCTL_REMOTE_BIND=off SKYCTL_TEST_NO_REMINDER=1 SKYCTL_TEST_ROUTES=1 "${process.env.SKYCTL_BIN ?? '../target/release/skyctl-server'}" --bind 127.0.0.1:${p} --web-dir dist --data-dir ${dir}/data --config-file ${dir}/cfg.json`
 // the fleet tests (fleet.spec.ts) have three servers of their own, all with the fleet on: the home box, one it manages and one it only watches
 const fleetPorts = [Number(port) + 8, Number(port) + 9, Number(port) + 10]
 const wifiCommand = (p: number, dir: string) => `rm -rf ${dir} && mkdir -p ${dir} && SKYCTL_WIFI_SIM=1 SKYCTL_REMOTE_BIND=off SKYCTL_TEST_NO_REMINDER=1 SKYCTL_TEST_ROUTES=1 "${process.env.SKYCTL_BIN ?? '../target/release/skyctl-server'}" --bind 127.0.0.1:${p} --web-dir dist --data-dir ${dir}/data --config-file ${dir}/cfg.json`
@@ -37,8 +40,8 @@ export default defineConfig({
     // the tests match English text: the browser says it speaks English (the page's language setting then follows it), whatever the machine's own language is
     locale: 'en-US' },
   projects: [
-    { name: 'phone', use: { ...devices['Pixel 7'] }, testIgnore: /fleet\.spec|security\.spec|remote\.spec|wifi\.spec|deepsky(-panels-[a-z]+)?\.spec/ },
-    { name: 'desktop', use: { viewport: { width: 1280, height: 800 } }, testIgnore: /fleet\.spec|security\.spec|remote\.spec|wifi\.spec|deepsky(-panels-[a-z]+)?\.spec/ },
+    { name: 'phone', use: { ...devices['Pixel 7'] }, testIgnore: /poweroutputs\.spec|fleet\.spec|security\.spec|remote\.spec|wifi\.spec|deepsky(-panels-[a-z]+)?\.spec/ },
+    { name: 'desktop', use: { viewport: { width: 1280, height: 800 } }, testIgnore: /poweroutputs\.spec|fleet\.spec|security\.spec|remote\.spec|wifi\.spec|deepsky(-panels-[a-z]+)?\.spec/ },
     { name: 'deepsky-phone', use: { ...devices['Pixel 7'], baseURL: `http://127.0.0.1:${deepSkyPort}` }, testMatch: /deepsky(-panels-[a-z]+)?\.spec/ },
     { name: 'deepsky-desktop', use: { viewport: { width: 1280, height: 800 }, baseURL: `http://127.0.0.1:${deepSkyPort}` }, testMatch: /deepsky(-panels-[a-z]+)?\.spec/ },
     { name: 'deepsky-fleet', use: { viewport: { width: 1280, height: 800 } }, testMatch: /fleet\.spec/ },
@@ -46,6 +49,8 @@ export default defineConfig({
     { name: 'secured-desktop', use: { viewport: { width: 1280, height: 800 }, baseURL: `http://127.0.0.1:${securedPorts.desktop}` }, testMatch: /security\.spec/ },
     { name: 'wifi-phone', use: { ...devices['Pixel 7'], baseURL: `http://127.0.0.1:${wifiPorts.phone}` }, testMatch: /wifi\.spec/ },
     { name: 'wifi-desktop', use: { viewport: { width: 1280, height: 800 }, baseURL: `http://127.0.0.1:${wifiPorts.desktop}` }, testMatch: /wifi\.spec/ },
+    { name: 'outputs-phone', use: { ...devices['Pixel 7'], baseURL: `http://127.0.0.1:${outputPorts.phone}` }, testMatch: /poweroutputs\.spec/ },
+    { name: 'outputs-desktop', use: { viewport: { width: 1280, height: 800 }, baseURL: `http://127.0.0.1:${outputPorts.desktop}` }, testMatch: /poweroutputs\.spec/ },
     { name: 'remote-phone', use: { ...devices['Pixel 7'], baseURL: `http://127.0.0.1:${remotePorts.phone}` }, testMatch: /remote\.spec/ },
     { name: 'remote-desktop', use: { viewport: { width: 1280, height: 800 }, baseURL: `http://127.0.0.1:${remotePorts.desktop}` }, testMatch: /remote\.spec/ },
   ],
@@ -79,6 +84,12 @@ export default defineConfig({
     })),
     ...[['.e2e-wifi-phone', wifiPorts.phone], ['.e2e-wifi-desktop', wifiPorts.desktop]].map(([dir, p]) => ({
       command: wifiCommand(p as number, dir as string),
+      url: `http://127.0.0.1:${p}/api/status`,
+      reuseExistingServer: false,
+      timeout: 20_000,
+    })),
+    ...[['.e2e-outputs-phone', outputPorts.phone], ['.e2e-outputs-desktop', outputPorts.desktop]].map(([dir, p]) => ({
+      command: outputCommand(p as number, dir as string),
       url: `http://127.0.0.1:${p}/api/status`,
       reuseExistingServer: false,
       timeout: 20_000,

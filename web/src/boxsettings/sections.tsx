@@ -1,5 +1,6 @@
 import { gb, StorageSettings } from '../components/Storage'
 import { PowerSettings } from '../components/PowerSettings'
+import { registerPowerOutputsSection } from './powerout/section'
 import { LANGUAGES, currentLanguage, t } from '../i18n'
 import { registerGroup, registerSection } from './registry'
 import { BoxPage } from './BoxPage'
@@ -84,6 +85,7 @@ export function registerSolarSections(): void {
       ? <><p><button type="button" data-testid="storage-manage-files" onClick={() => c.openFiles()}>{t('deepsky.review.manage')}</button></p><StorageSettings status={c.status} deepSky /></>
       : <StorageSettings status={c.status} />,
   })
+  registerPowerOutputsSection()
   registerSection({
     id: 'power', title: () => t('moretab.power_and_computer'), icon: 'power', group: 'place', order: 30, scope: 'box',
     // absent, not greyed, where the machine has nothing to show (a Pi 4 has no battery): the one exception of ADR 0021 that More already had

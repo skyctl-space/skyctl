@@ -2391,3 +2391,39 @@ h3.grp { margin: .8rem 0 .3rem; font-size: .95rem; }
    whole sentence is in the title (the strip is 58 px in every state, the picture never changes size) */
 .strip { grid-template-columns: minmax(0, 1fr); }
 .strip > .recbar { min-width: 0; max-width: 100%; }
+
+/* ---------- the 12 V outputs (ADR 0095): the card on the picture and Settings > Power outputs ---------- */
+.po-card { width: 16.5rem; max-width: 100%; }
+.po-head { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; border-bottom: 1px solid var(--line-soft); padding-bottom: .3rem; }
+.po-head h3 { margin: 0; font-size: .95rem; }
+.po-head span { color: var(--muted); font-size: .8rem; }
+.po-port { border-bottom: 1px solid var(--line-soft); padding: .2rem 0; }
+.po-port .switch { padding: 0; }
+.po-num { flex: none; width: 1.6rem; height: 1.6rem; border-radius: 50%; border: 1.5px solid var(--control-line); display: grid; place-items: center; font-size: .8rem; font-weight: 700; }
+.po-port .switch.is-disabled .po-num { color: var(--disabled-fg); }
+.po-why { margin: 0 0 .2rem 2.35rem; }
+.po-level { display: flex; align-items: center; gap: .4rem; }
+.po-level input[type=range] { flex: 1; min-width: 0; }
+.po-level button { flex: none; width: var(--tap); min-height: var(--tap); padding: 0; font-size: 1.1rem; }
+.po-level b { flex: none; width: 3.8em; white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
+.po-port .confirm { margin: .4rem 0; }
+.confirm p.confirm-more { font-weight: 400; color: var(--muted); }
+.po-intro { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); padding: .6rem .75rem; margin: 0 0 .75rem; }
+.po-intro p { margin: 0; }
+.po-split { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: .75rem; align-items: start; }
+.po-rows { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line-soft); border-radius: var(--radius); }
+.po-rows li + li { border-top: 1px solid var(--line-soft); }
+.po-row { width: 100%; display: flex; align-items: center; gap: .6rem; text-align: left; background: none; border: 0; border-left: 3px solid transparent; border-radius: 0; padding: .35rem .6rem; min-height: var(--tap); }
+.po-row[aria-pressed='true'] { background: var(--raised); border-left-color: var(--accent); }
+.po-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.po-row-main small { color: var(--muted); font-weight: 500; }
+.po-badge { flex: none; border: 1.5px solid var(--control-line); border-radius: 999px; padding: 0 .5rem; font-size: .75rem; font-weight: 700; text-transform: uppercase; color: var(--muted); font-variant-numeric: tabular-nums; }
+.po-badge.on { color: var(--ok); border-color: var(--ok); }
+.po-editor { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); padding: .1rem .75rem .5rem; }
+.po-editor h4 { margin: .6rem 0 0; text-transform: uppercase; color: var(--muted); font-size: .8rem; }
+.po-editor input[type=text] { width: 100%; }
+.po-editor .seg button { padding: 0 .35rem; font-size: .85rem; }
+/* a locked switch: dashed and empty, with the knob where it is */
+.po-port .switch.is-disabled input:checked + .sw-text + .sw-track { background: none; border-color: var(--control-line); }
+.po-port .switch.is-disabled input:checked + .sw-text + .sw-track .sw-knob { background: var(--disabled-fg); }
+.po-row:hover:not([aria-pressed="true"]) { border-left-color: transparent; }

@@ -3619,6 +3619,17 @@
         ],
         "type": "object"
       },
+      "Lock": {
+        "description": "Why a mount's or a camera's port cannot be switched off now.",
+        "enum": [
+          "recording",
+          "slewing",
+          "guiding",
+          "flip",
+          "run"
+        ],
+        "type": "string"
+      },
       "Mat2": {
         "description": "Row-major 2x2 matrix.",
         "properties": {
@@ -4835,6 +4846,86 @@
         ],
         "type": "object"
       },
+      "PortStatus": {
+        "description": "One port as the page and the API see it.",
+        "properties": {
+          "available": {
+            "description": "False when the box's channel for it cannot be read: `on` then says nothing.",
+            "type": "boolean"
+          },
+          "boot_duty": {
+            "format": "uint8",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "boot_on": {
+            "description": "What it does when the box gets power.",
+            "type": "boolean"
+          },
+          "can_dim": {
+            "type": "boolean"
+          },
+          "duty": {
+            "description": "Percent of full power while on (100 unless it is a dew heater that was turned down); 0 while off.",
+            "format": "uint8",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "id": {
+            "description": "The box's own id (`dc1`): what the routes take.",
+            "type": "string"
+          },
+          "level": {
+            "description": "The heater power it comes back on at.",
+            "format": "uint8",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "locked": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Lock"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it cannot be switched off or turned down now; null when it can."
+          },
+          "name": {
+            "description": "The name the person gave it; null: the page calls it \"Port {number}\".",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "number": {
+            "description": "1 for the first.",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "on": {
+            "type": "boolean"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          }
+        },
+        "required": [
+          "available",
+          "boot_duty",
+          "boot_on",
+          "can_dim",
+          "duty",
+          "id",
+          "level",
+          "number",
+          "on",
+          "role"
+        ],
+        "type": "object"
+      },
       "PowerOffStatus": {
         "description": "The Pi powering itself off after a recording that finished by itself.",
         "properties": {
@@ -4858,6 +4949,26 @@
         "required": [
           "message",
           "phase"
+        ],
+        "type": "object"
+      },
+      "PowerOutputsStatus": {
+        "description": "`status.power_outputs` and `GET /api/power/outputs`.",
+        "properties": {
+          "boot_known": {
+            "description": "False when the box's boot file cannot be read: the boot states shown are then not known.",
+            "type": "boolean"
+          },
+          "ports": {
+            "items": {
+              "$ref": "#/components/schemas/PortStatus"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "boot_known",
+          "ports"
         ],
         "type": "object"
       },
@@ -5374,6 +5485,17 @@
           "y"
         ],
         "type": "object"
+      },
+      "Role": {
+        "description": "What a port is used for. It decides what is locked while the telescope works, and which ports dim.",
+        "enum": [
+          "mount",
+          "camera",
+          "dew_heater",
+          "other",
+          "none"
+        ],
+        "type": "string"
       },
       "RotatorStatus": {
         "description": "An open rotator (a camera angle adjuster): where it is, in its own (mechanical) degrees and as a sky position angle. See ADR 0045.",
@@ -7279,6 +7401,17 @@
           "power_off_available": {
             "description": "The permission to power the Pi off is installed (the package's polkit rule): without it the switch is greyed with the reason.",
             "type": "boolean"
+          },
+          "power_outputs": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PowerOutputsStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The box's switched 12 V outputs (ADR 0095). Absent on a computer whose box declares none. Set by the HTTP side."
           },
           "profile": {
             "description": "What is being imaged (`sun_white`, `sun_ha`, `moon`, `planet`, `other`): the UI adapts its words and what it enables, the engine names the target in the FITS headers.",
@@ -17777,6 +17910,147 @@
           "destructive"
         ],
         "x-safety": "destructive",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/power/outputs": {
+      "get": {
+        "description": "`{ports: [{id, number, name, role, on, duty, level, can_dim, available, boot_on, boot_duty, locked}], boot_known}`, the same object as `status.power_outputs`. A computer whose box declares no power outputs answers an empty list. `role` is `mount`, `camera`, `dew_heater`, `other` or `none`; `locked` (`recording`, `slewing`, `guiding`, `flip`, `run`) says why a mount's or camera's port cannot be switched off now.",
+        "operationId": "get_api_power_outputs",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "The box's switched 12 V outputs.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/power/outputs/{id}": {
+      "put": {
+        "description": "Body `{on?, duty?}`; `duty` is 1 to 100, below 100 only for a port whose role is `dew_heater` and that can dim. A `mount` or `camera` port cannot be switched off while recording, slewing, guiding, flipping or in a run: 409 with the key `error.power.locked_*`. 404 `error.power.none` or `error.power.unknown_port`. Answers like `GET /api/power/outputs`.",
+        "operationId": "put_api_power_outputs_id",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Switches a 12 V port, or sets a dew heater's power. Switching off cuts the power of whatever is plugged in.",
+        "tags": [
+          "destructive"
+        ],
+        "x-safety": "destructive",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/power/outputs/{id}/config": {
+      "put": {
+        "description": "Body `{name?, role?, boot_on?, boot_duty?}`, any subset. The boot state is written to the box's own file and does not switch anything now. A port that stops being a dew heater is given full power. While the telescope works, a mount's or camera's port cannot be given another use (409). Answers like `GET /api/power/outputs`.",
+        "operationId": "put_api_power_outputs_id_config",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "A port's name, use and what it does when the computer gets power.",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings",
         "x-skyctl-public": false,
         "x-skyctl-role": "device"
       }

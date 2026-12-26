@@ -15,6 +15,7 @@ mod polarsaved;
 #[cfg(test)]
 mod polar_sim_tests;
 mod power;
+mod powerout;
 mod remote;
 mod securename;
 mod wifi;
@@ -317,6 +318,15 @@ async fn run() -> std::io::Result<()> {
     let mut opts = api::Options::from_env();
     opts.sky = std::sync::Arc::new(skyapi::Sky::new(skyapi::Sky::default_dirs(&state_dir)).with_store(skystore::SkyStore::open(&state_dir.join("sky"))));
     opts.sky.preload();
+    // the box's 12 V outputs, when it declares any (ADR 0095): a thread of their own, which reads the engine's status for the interlocks
+    {
+        let (status, night) = (handle.status.clone(), opts.night.clone());
+        opts.power = powerout::Power::from_env(&state_dir, &config_file, move || {
+            let mut s = status.borrow().clone();
+            night::stamp(&mut s, &night);
+            s
+        });
+    }
     opts.plans = std::sync::Arc::new(planstore::PlanStore::open(&state_dir.join("plans")));
     // the Secure address (ADR 0085): nothing is sent anywhere unless the person turned it on in Settings; the task never blocks the start
     // not on Windows or macOS yet (ADR 0094): the default says it is not available

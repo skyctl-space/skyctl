@@ -1794,6 +1794,27 @@
  },
  {
   "method": "GET",
+  "path": "/api/power/outputs",
+  "tag": "read",
+  "summary": "The box's switched 12 V outputs.",
+  "description": "`{ports: [{id, number, name, role, on, duty, level, can_dim, available, boot_on, boot_duty, locked}], boot_known}`, the same object as `status.power_outputs`. A computer whose box declares no power outputs answers an empty list. `role` is `mount`, `camera`, `dew_heater`, `other` or `none`; `locked` (`recording`, `slewing`, `guiding`, `flip`, `run`) says why a mount's or camera's port cannot be switched off now."
+ },
+ {
+  "method": "PUT",
+  "path": "/api/power/outputs/:id",
+  "tag": "destructive",
+  "summary": "Switches a 12 V port, or sets a dew heater's power. Switching off cuts the power of whatever is plugged in.",
+  "description": "Body `{on?, duty?}`; `duty` is 1 to 100, below 100 only for a port whose role is `dew_heater` and that can dim. A `mount` or `camera` port cannot be switched off while recording, slewing, guiding, flipping or in a run: 409 with the key `error.power.locked_*`. 404 `error.power.none` or `error.power.unknown_port`. Answers like `GET /api/power/outputs`."
+ },
+ {
+  "method": "PUT",
+  "path": "/api/power/outputs/:id/config",
+  "tag": "settings",
+  "summary": "A port's name, use and what it does when the computer gets power.",
+  "description": "Body `{name?, role?, boot_on?, boot_duty?}`, any subset. The boot state is written to the box's own file and does not switch anything now. A port that stops being a dew heater is given full power. While the telescope works, a mount's or camera's port cannot be given another use (409). Answers like `GET /api/power/outputs`."
+ },
+ {
+  "method": "GET",
   "path": "/api/wifi",
   "tag": "read",
   "min_role": "admin",

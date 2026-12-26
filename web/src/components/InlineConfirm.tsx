@@ -6,7 +6,7 @@ export const ARM_MS = 500
 export const ASK_MS = 8000
 
 /** The question in place of a button row (docs/project/deep-sky/shell.md, Actions and safety): it names the action, arms after 500 ms and times out after 8 s. */
-export function InlineConfirm({ label, text, action, onConfirm, onCancel }: { label: string; text: string; action: string; onConfirm: () => void; onCancel: () => void }) {
+export function InlineConfirm({ label, title, text, action, onConfirm, onCancel }: { label: string; /** A bold line above the question. */ title?: string; text: string; action: string; onConfirm: () => void; onCancel: () => void }) {
   const [armed, setArmed] = useState(false)
   const cancel = useRef(onCancel)
   cancel.current = onCancel
@@ -18,7 +18,8 @@ export function InlineConfirm({ label, text, action, onConfirm, onCancel }: { la
   }, [text])
   return (
     <div className="confirm" role="alertdialog" aria-label={label}>
-      <p>{text}</p>
+      {title && <p>{title}</p>}
+      <p className={title ? 'confirm-more' : undefined}>{text}</p>
       <div className="btnrow tight">
         <button type="button" className="grow" onClick={onCancel}>{t('confirm.cancel')}</button>
         <button type="button" className="danger grow" disabled={!armed} onClick={onConfirm}>{action}</button>
