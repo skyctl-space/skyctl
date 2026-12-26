@@ -15,6 +15,8 @@ for mode in light dark; do
   sleep 8
   hdiutil attach "$DMG" -readonly >/dev/null || exit 1
   sleep 3
+  # a permission prompt left by the app's check would cover the window
+  killall UserNotificationCenter 2>/dev/null
   open /Volumes/SkyCtl
   sleep 8
   screencapture -x "$2/dmg-window-$mode.png"
