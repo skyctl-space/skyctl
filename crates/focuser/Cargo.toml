@@ -17,3 +17,7 @@ serde_json.workspace = true
 serialport = { version = "4", default-features = false }
 libloading = { version = "0.8", optional = true }
 log = { workspace = true, optional = true }
+
+# the running macOS version, for ZWO's EAF library (eaf.rs)
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"

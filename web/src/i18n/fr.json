@@ -5873,6 +5873,7 @@
   "startuptext.reconnecting_mount": "Reconnexion de la monture {mount} ({link})… Le suivi de la monture n’est jamais activé automatiquement.",
   "startuptext.reconnecting_both": "Reconnexion de la caméra {camera} ({camera_link}) et de la monture {mount} ({mount_link})… Le suivi de la monture n’est jamais activé automatiquement.",
   "startuptext.reconnecting": "Reconnexion de la caméra et de la monture…",
+  "focuserpanel.zwo_eaf_needs_macos": "ZWO EAF : indisponible, sa bibliothèque exige macOS {version} ou une version plus récente.",
   "focuserpanel.available_focusers": "Focuseurs disponibles",
   "diagnostics.also_test_the_cameras_interrupts": "Tester aussi les caméras (une caméra en cours d’utilisation est interrompue)",
   "moretab.focal_with_multiplier": "{effective} mm ({focal} × {multiplier})",

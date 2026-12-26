@@ -1,0 +1,17 @@
+libusb 1.0.30 (libusb-1.0.0.dylib), https://libusb.info
+
+Copyright (c) the libusb authors. Licensed under the GNU Lesser General Public License, version 2.1 or later: the text is in COPYING-LIBUSB.txt
+beside this notice.
+
+The macOS app carries it because several camera makers' libraries need it and macOS has none of its own. It is a separate dynamic library that
+you may replace with your own build: put another libusb-1.0.0.dylib in the app's lib folder.
+
+Built by the SkyCtl project from the unmodified release source, for arm64 with a minimum of macOS 15:
+
+  MACOSX_DEPLOYMENT_TARGET=15.0 ./configure --prefix=/usr/local --disable-static CFLAGS="-O2 -arch arm64" && make
+  install_name_tool -id @rpath/libusb-1.0.0.dylib libusb/.libs/libusb-1.0.0.dylib && codesign -f -s - libusb/.libs/libusb-1.0.0.dylib
+
+The exact source is published with it: the asset macos-libusb-1.0.30.tar.bz2 (sha256
+fea36f34f9156400209595e300840767ab1a385ede1dc7ee893015aea9c6dbaf) of the release
+https://github.com/skyctl-space/skyctl/releases/tag/vendor-sdks-2026-12, the same file as
+https://github.com/libusb/libusb/releases/download/v1.0.30/libusb-1.0.30.tar.bz2. It stays available as long as the binary does.

@@ -6863,6 +6863,15 @@
             ],
             "description": "Downloads from the file manager that run or wait, and whether a capture slows them (`downloads.rs`). Absent when none. Set by the HTTP side."
           },
+          "eaf_needs_macos": {
+            "description": "macOS only: set on a Mac too old for ZWO's EAF library, to the macOS it needs (27); the Focuser panel then says so.",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "eclipse": {
             "anyOf": [
               {

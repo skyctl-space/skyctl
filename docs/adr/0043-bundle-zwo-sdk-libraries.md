@@ -142,3 +142,16 @@ The owner approved on 2026-12-24 that the public Windows installer (experimental
 **Risk:** a maker may object to the redistribution (most for QHY and SVBONY, where nothing grants it), and the SVBONY file's origin cannot be checked against a maker's copy: the hash only says it is the file that was looked at. **Removal:** delete the entry from `desktop/shell/vendor-dlls.json` (and its line in `scripts/windows-app-check.sh`); the next release's installer is built without it, SkyCtl says the library is missing and names the folder to put one in, and a release asset already published is deleted by hand.
 
 A maker that removes an old download (ToupTek's and QHY's file names carry a date) fails the Windows installer build, never the Linux release. Uploading the files once to the vendor release as `windows-x64-<file>` makes the build independent of those sites.
+
+## Addendum: macOS, Apple silicon (2026-12-25)
+
+The owner approved macOS support with "full hardware and SDK parity, even if not tested" ([proposal](../project/macos-support-proposal-2026-12-25.md)), accepting for QHY and SVBONY the same licence risk as on Linux and Windows. Every maker's library and libusb are pinned in `vendor/macos-libs.json` (source, path inside the download, version, sha256, licence, minimum macOS, what was changed), uploaded to the vendor release as `macos-arm64-<file>` (assets are only added, never replaced) and fetched by `scripts/fetch-macos-vendor-libs.py <lib folder> <notices folder>`. The app puts that `lib` folder beside the server, where `skyctl_core::vendorlib` already looks first; on macOS a bundled `X.dylib` is found under the driver's `X.so` name, and the bundled libusb is loaded before any library that needs it (their `@rpath/libusb-1.0.0.dylib` is then satisfied by it). No click-through licence was accepted and no form filled.
+
+- **Minimum versions:** QHY needs macOS 15, SVBONY 14, the rest 11; **ZWO's EAF library needs macOS 27** (older Macs are told so in the Focuser panel).
+- **The one modified file:** ZWO's camera library names Homebrew's libusb by absolute path; that load path is rewritten (MIT permits it) and the file signed ad hoc again.
+- **Player One's camera** is loaded at run time, as on Windows (`playerone_dll.rs`): the `playerone-sdk-sys` crate's macOS library is old and its install name cannot be found at run time. Linux keeps the crate.
+- **libusb** is a new obligation (LGPL-2.1): dynamic and replaceable, with its licence text, and the exact source published on the same release.
+- **ToupTek:** the maker's own macOS file; the written reply of 2026-12-14 did not name it. Asking is open.
+- **Removal:** delete the entry from `vendor/macos-libs.json` (and delete the release asset by hand).
+- **Not verified:** none of these libraries has been run with a device on a Mac. What was checked: each loads through its driver's loader and has every function the driver calls (`.github/workflows/macos-devices.yml`, which runs on release tags and by hand only; the repository variable `MAC_RUNNER` can name its runner).
+

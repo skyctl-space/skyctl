@@ -253,8 +253,12 @@ pub fn sdk_error() -> Option<String> {
     real().as_ref().err().cloned()
 }
 
-/// True when an SVBONY device (USB vendor f266) is on the bus (Linux: read from sysfs; elsewhere unknown, so false).
+/// True when an SVBONY device (USB vendor f266) is on the bus (Linux: read from sysfs; macOS: the IOKit registry; elsewhere unknown, so false).
 pub fn svbony_usb_present() -> bool {
+    #[cfg(target_os = "macos")]
+    if skyctl_core::macusb::present(0xf266) {
+        return true;
+    }
     std::fs::read_dir("/sys/bus/usb/devices").is_ok_and(|d| {
         d.flatten().any(|e| std::fs::read_to_string(e.path().join("idVendor")).is_ok_and(|v| v.trim().eq_ignore_ascii_case("f266")))
     })

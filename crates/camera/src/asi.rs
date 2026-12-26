@@ -223,8 +223,12 @@ pub fn sdk_status() -> SdkStatus {
     }
 }
 
-/// True when a ZWO device (USB vendor 03c3) is on the bus (Linux: read from sysfs; elsewhere unknown, so false).
+/// True when a ZWO device (USB vendor 03c3) is on the bus (Linux: read from sysfs; macOS: the IOKit registry; elsewhere unknown, so false).
 pub fn zwo_usb_present() -> bool {
+    #[cfg(target_os = "macos")]
+    if skyctl_core::macusb::present(0x03c3) {
+        return true;
+    }
     std::fs::read_dir("/sys/bus/usb/devices").is_ok_and(|d| {
         d.flatten().any(|e| std::fs::read_to_string(e.path().join("idVendor")).is_ok_and(|v| v.trim().eq_ignore_ascii_case("03c3")))
     })

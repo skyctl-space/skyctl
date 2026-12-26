@@ -52,7 +52,9 @@ export function FocuserPanel({ status, part }: { status: Status | null; /** 'adv
           <select id="foc-pick" value={sel} onChange={(e) => setSel(e.target.value)}>
             {list.length === 0 && <option value="">{t('focuserpanel.no_focusers_found')}</option>}
             {list.map((d) => <option key={d.driver + d.id} value={`${d.driver}|${d.id}`}>{d.name} [{d.driver}]</option>)}
+            {status?.eaf_needs_macos != null && <option value="eaf-unavailable" disabled>ZWO EAF [eaf]</option>}
           </select>
+          {status?.eaf_needs_macos != null && <p className="hint-text">{t('focuserpanel.zwo_eaf_needs_macos', { version: status.eaf_needs_macos })}</p>}
         </div>
         <div className="btnrow">
           <button type="button" onClick={rescan}>{t('focuserpanel.rescan')}</button>

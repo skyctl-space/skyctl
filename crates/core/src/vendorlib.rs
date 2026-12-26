@@ -34,18 +34,45 @@ pub fn bundled_dirs() -> Vec<PathBuf> {
 }
 
 /// The names to try in order: the override, every `file` that exists in a bundled `dir` (full paths), then the system `names`.
+///
+/// On a Mac each bundled `X.so` is looked for as `X.dylib` first (the drivers name Linux's files), and the bundled libusb is loaded here,
+/// before the library that needs it.
 pub fn candidates(over: Option<String>, dirs: &[PathBuf], files: &[&str], system: &[&str]) -> Vec<String> {
+    #[cfg(target_os = "macos")]
+    preload_libusb(dirs);
     let mut out: Vec<String> = over.into_iter().filter(|o| !o.is_empty()).collect();
     for d in dirs {
         for f in files {
-            let p = d.join(f);
-            if p.is_file() {
-                out.push(p.to_string_lossy().into_owned());
+            let dylib = f.strip_suffix(".so").filter(|_| cfg!(target_os = "macos")).map(|stem| format!("{stem}.dylib"));
+            for f in dylib.as_deref().into_iter().chain([*f]) {
+                let p = d.join(f);
+                if p.is_file() {
+                    out.push(p.to_string_lossy().into_owned());
+                }
             }
         }
     }
     out.extend(system.iter().map(|s| s.to_string()));
     out
+}
+
+/// The name of the libusb shipped beside the makers' libraries on a Mac, which has none of its own (LGPL-2.1, vendor/libusb/).
+pub const MAC_LIBUSB: &str = "libusb-1.0.0.dylib";
+
+/// Loads the bundled libusb once and keeps it, its symbols visible to all: several makers' libraries depend on `@rpath/libusb-1.0.0.dylib`,
+/// and the loader takes the copy that is already in the process for that name, wherever the binary's own rpaths point.
+#[cfg(target_os = "macos")]
+fn preload_libusb(dirs: &[PathBuf]) {
+    static DONE: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+    let Some(path) = dirs.iter().map(|d| d.join(MAC_LIBUSB)).find(|p| p.is_file()) else { return };
+    DONE.get_or_init(|| {
+        use std::os::unix::ffi::OsStrExt;
+        let Ok(c) = std::ffi::CString::new(path.as_os_str().as_bytes()) else { return };
+        // SAFETY: loading the libusb that ships with the app; the handle is never closed.
+        if unsafe { libc::dlopen(c.as_ptr(), libc::RTLD_NOW | libc::RTLD_GLOBAL) }.is_null() {
+            log::warn!("the bundled libusb ({}) could not be loaded: camera libraries that need it will not load", path.display());
+        }
+    });
 }
 
 /// The SDK version a vendor's driver package says it holds (ADR 0090): the first line of `<slug>.sdk-version` in a bundled folder (`toupcam`, `qhy`, ...). The driver packages are
@@ -143,6 +170,16 @@ mod tests {
         assert_eq!(candidates(Some(String::new()), &[], &["libX.so"], &["libX.so"]), vec!["libX.so".to_string()]);
         let _ = std::fs::remove_dir_all(&a);
         let _ = std::fs::remove_dir_all(&b);
+    }
+
+    #[test]
+    fn a_bundled_dylib_is_found_under_the_linux_name_on_a_mac_only() {
+        let d = tmp("dylib");
+        std::fs::write(d.join("libX.dylib"), b"x").unwrap();
+        let c = candidates(None, &[d.clone()], &["libX.so"], &["libX.dylib"]);
+        let want = if cfg!(target_os = "macos") { vec![d.join("libX.dylib").to_string_lossy().into_owned(), "libX.dylib".into()] } else { vec!["libX.dylib".to_string()] };
+        assert_eq!(c, want);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

@@ -1442,6 +1442,9 @@ pub struct Status {
     pub camera_gave_up: Option<CameraGaveUpStatus>,
     /// Cameras that are plugged in but cannot be used because the maker's library is not installed (or would not load), with what to do about it: said in the status bar instead of a camera that is silently not listed.
     pub camera_sdk: Vec<crate::sdkcheck::SdkProblem>,
+    /// macOS only: set on a Mac too old for ZWO's EAF library, to the macOS it needs (27); the Focuser panel then says so.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub eaf_needs_macos: Option<u32>,
     /// The ToupTek SDK (libtoupcam) as the About block acknowledges it: its version (the loaded library's, else the packaged one) and whether it is the bundled copy.
     pub toupcam_sdk: crate::sdkcheck::ToupSdkInfo,
     /// The QHY SDK (libqhyccd) as the About block acknowledges it (ADR 0055): its version (the loaded library's, else the packaged one) and whether it is the bundled copy.
@@ -1549,6 +1552,7 @@ impl Default for Status {
             downloads: None,
             camera_gave_up: None,
             camera_sdk: vec![],
+            eaf_needs_macos: crate::sdkcheck::eaf_needs_macos(),
             toupcam_sdk: crate::sdkcheck::toupcam_info(),
             qhy_sdk: crate::sdkcheck::qhy_info(),
             error: None,

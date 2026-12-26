@@ -1,0 +1,48 @@
+name: macOS devices (experimental)
+
+# The device side of the macOS build (ADR 0043, macOS addendum): the makers' libraries, the drivers and the Bluetooth backend on Apple silicon.
+# Apart from ci.yml on purpose: nothing here is part of "CI passed" and nothing here blocks a merge or a release. No device is connected to a
+# runner: the libraries are loaded and their functions looked up, nothing more.
+#
+# It runs for releases only (the owner's direction of 2026-12-25: hosted macOS runners are scarce): a release tag, or a run by hand. Between
+# releases run it by hand after changing a driver, a vendor library or the Bluetooth backend. The repository variable MAC_RUNNER, when set,
+# names the runner to use instead of GitHub's `macos-latest`.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+
+concurrency:
+  group: macos-devices-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: false
+
+jobs:
+  devices:
+    name: Drivers and vendor libraries on macOS (not blocking)
+    runs-on: ${{ vars.MAC_RUNNER || 'macos-latest' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: macos-devices
+      - name: Fetch the makers' libraries (pinned by sha256)
+        run: python3 -I scripts/fetch-macos-vendor-libs.py "$RUNNER_TEMP/mac-libs/lib" "$RUNNER_TEMP/mac-libs/notices"
+      - name: Driver tests, fake libraries included
+        run: |
+          cargo test --no-fail-fast -p skyctl-core -p skyctl-camera -p skyctl-mount -p skyctl-focuser -p skyctl-filterwheel -p skyctl-rotator -p skyctl-cover --features skyctl-camera/asi,skyctl-camera/playerone,skyctl-camera/toupcam,skyctl-camera/qhy,skyctl-camera/svbony,skyctl-filterwheel/toupcam,skyctl-filterwheel/qhy,skyctl-focuser/eaf,skyctl-filterwheel/efw,skyctl-filterwheel/playerone-wheel,skyctl-rotator/caa,skyctl-mount/ble
+      - name: Every library loads through its driver
+        env:
+          FEATURES: asi,eaf,efw,caa,playerone,playerone-wheel,toupcam,qhy,svbony,ble
+        run: SKYCTL_MAC_LIBS="$RUNNER_TEMP/mac-libs/lib" cargo test -p skyctl-server --features "$FEATURES" -- --ignored mac_libraries
+      - name: The server builds with every device and links no vendor library
+        env:
+          FEATURES: asi,eaf,efw,caa,playerone,playerone-wheel,toupcam,qhy,svbony,ble
+        run: |
+          cargo build --release -p skyctl-server --features "$FEATURES"
+          ./target/release/skyctl-server --help > /dev/null
+          if otool -L target/release/skyctl-server | tail -n +2 | grep -v -E '^\s*(/usr/lib|/System)/'; then echo "links a library macOS does not have"; exit 1; fi

@@ -100,6 +100,16 @@
       "source": "Player One header and licence text (vendor/playerone/LICENSE-PLAYERONE-SDK.txt); NOTICE.md"
     },
     {
+      "path": "vendor/libusb",
+      "licence": "LGPL-2.1-or-later",
+      "source": "libusb's licence text and the notice with its source and build commands (the macOS app's libusb, vendor/macos-libs.json); NOTICE.md, ADR 0043 addendum"
+    },
+    {
+      "path": "vendor/macos-libs.json",
+      "licence": "MIT",
+      "source": "SkyCtl's own list of the macOS libraries, each with vendor, version, source, sha256 and licence status (ADR 0043 addendum)"
+    },
+    {
       "path": "vendor/toupcam",
       "licence": "no licence text; acknowledgement asked by the maker",
       "source": "ToupTek header and notice (vendor/toupcam/NOTICE-TOUPTEK-SDK.txt); NOTICE.md, ADR 0043 addendum"

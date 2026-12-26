@@ -4,14 +4,14 @@
 pub mod simulator;
 mod sdkguard;
 pub mod stamped;
-#[cfg(all(feature = "playerone", not(windows)))]
+#[cfg(all(feature = "playerone", not(any(windows, target_os = "macos"))))]
 pub mod playerone;
-// Windows loads Player One's DLL at run time (ADR 0094). Test builds elsewhere compile that path too (with `asi`, for libloading: the
-// `playerone` feature links the maker's library, which a developer's computer may not be able to run), to test it against a fake library.
-#[cfg(all(feature = "playerone", windows))]
+// Windows and macOS load Player One's library at run time (ADR 0094). Test builds elsewhere compile that path too (with `asi`, for libloading:
+// the `playerone` feature links the maker's library, which a developer's computer may not be able to run), to test it against a fake library.
+#[cfg(all(feature = "playerone", any(windows, target_os = "macos")))]
 #[path = "playerone_dll.rs"]
 pub mod playerone;
-#[cfg(all(test, not(windows), feature = "asi"))]
+#[cfg(all(test, feature = "asi", not(windows), not(all(target_os = "macos", feature = "playerone"))))]
 #[allow(dead_code)] // only its tests run here
 mod playerone_dll;
 #[cfg(feature = "asi")]
