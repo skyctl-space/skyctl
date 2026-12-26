@@ -15,32 +15,35 @@ fn say(line: String) {
     let _ = std::io::stdout().flush();
 }
 
-/// `--diag-libraries` (Windows): one line for each maker's library, `library <dll>: loaded ...` or `library <dll>: NOT LOADED: <why>`.
-#[cfg(windows)]
+/// `--diag-libraries` (Windows and macOS): one line for each maker's library, `library <dll>: loaded ...` or `library <dll>: NOT LOADED: <why>`.
+#[cfg(any(windows, target_os = "macos"))]
 pub fn libraries() {
-    let line = |dll: &str, error: Option<String>| match error {
+    // the file's name on this system: `X.dll` on Windows, `libX.dylib` on a Mac
+    let name = |dll: &str, mac: &str| if cfg!(windows) { dll.to_string() } else { mac.to_string() };
+    let line = |dll: String, error: Option<String>| match error {
         None => say(format!("library {dll}: loaded")),
         Some(e) => say(format!("library {dll}: NOT LOADED: {e}")),
     };
     #[cfg(feature = "asi")]
-    line("ASICamera2.dll", skyctl_camera::asi::sdk_error());
+    line(name("ASICamera2.dll", "libASICamera2.dylib"), skyctl_camera::asi::sdk_error());
     #[cfg(feature = "playerone")]
-    line("PlayerOneCamera.dll", skyctl_camera::playerone::sdk_error());
+    line(name("PlayerOneCamera.dll", "libPlayerOneCamera.dylib"), skyctl_camera::playerone::sdk_error());
     #[cfg(feature = "toupcam")]
-    line("toupcam.dll", skyctl_camera::toupcam::sdk_error());
+    line(name("toupcam.dll", "libtoupcam.dylib"), skyctl_camera::toupcam::sdk_error());
     #[cfg(feature = "qhy")]
-    line("qhyccd.dll", skyctl_camera::qhy::sdk_error());
+    line(name("qhyccd.dll", "libqhyccd.dylib"), skyctl_camera::qhy::sdk_error());
     #[cfg(feature = "svbony")]
-    line("SVBCameraSDK.dll", skyctl_camera::svbony::sdk_error());
+    line(name("SVBCameraSDK.dll", "libSVBCameraSDK.dylib"), skyctl_camera::svbony::sdk_error());
     #[cfg(feature = "efw")]
-    line("EFW_filter.dll", skyctl_filterwheel::efw::sdk_error());
+    line(name("EFW_filter.dll", "libEFWFilter.dylib"), skyctl_filterwheel::efw::sdk_error());
     #[cfg(feature = "playerone-wheel")]
-    line("PlayerOnePW.dll", skyctl_filterwheel::playerone::sdk_error());
+    line(name("PlayerOnePW.dll", "libPlayerOnePW.dylib"), skyctl_filterwheel::playerone::sdk_error());
     #[cfg(feature = "eaf")]
-    line("EAF_focuser.dll", skyctl_focuser::eaf::sdk_error());
+    line(name("EAF_focuser.dll", "libEAFFocuser.dylib"), skyctl_focuser::eaf::sdk_error());
     #[cfg(feature = "caa")]
-    line("CAA_SRC.dll", skyctl_rotator::caa::sdk_error());
+    line(name("CAA_SRC.dll", "libCAA.dylib"), skyctl_rotator::caa::sdk_error());
     // what Windows sees on the USB bus, and whether it has a driver for it (never a serial number)
+    #[cfg(windows)]
     for dev in crate::platform::devices::usb_devices() {
         say(format!("usb device {:04x}:{:04x} \"{}\"{}", dev.vendor, dev.product_id, dev.product, if dev.no_driver { " NO DRIVER" } else { "" }));
     }

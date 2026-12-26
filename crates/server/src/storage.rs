@@ -61,13 +61,12 @@ fn read_mounts() -> Vec<Mount> {
 #[cfg(windows)]
 fn read_mounts() -> Vec<Mount> { crate::platform::storage::read_mounts() }
 
-/// Development fallback (macOS): treat entries of /Volumes as mounts.
-#[cfg(not(any(target_os = "linux", windows)))]
-fn read_mounts() -> Vec<Mount> {
-    std::fs::read_dir("/Volumes")
-        .map(|d| d.flatten().map(|e| Mount { device: String::new(), point: e.path(), fstype: "unknown".into(), read_only: false }).collect())
-        .unwrap_or_default()
-}
+#[cfg(target_os = "macos")]
+fn read_mounts() -> Vec<Mount> { crate::platform::storage::read_mounts() }
+
+/// Any other system says nothing about its drives.
+#[cfg(not(any(target_os = "linux", windows, target_os = "macos")))]
+fn read_mounts() -> Vec<Mount> { Vec::new() }
 
 /// A filesystem that is memory or the kernel's own, never a drive a person plugged in: on Ubuntu 26.04 `/tmp` is a tmpfs, and a folder below it
 /// was taken for a removable drive (the internal disk was not recognised, 14 tests failed, a drive "not mounted" could be reported for it).
@@ -186,7 +185,9 @@ fn uuid_of(device: &str) -> Option<String> {
 
 #[cfg(windows)]
 fn uuid_of(device: &str) -> Option<String> { crate::platform::storage::uuid_of(device) }
-#[cfg(not(any(target_os = "linux", windows)))]
+#[cfg(target_os = "macos")]
+fn uuid_of(device: &str) -> Option<String> { crate::platform::storage::uuid_of(device) }
+#[cfg(not(any(target_os = "linux", windows, target_os = "macos")))]
 fn uuid_of(_device: &str) -> Option<String> { None }
 
 /// Where the drive with `uuid` is mounted now, and the stored folder on it: (directory, mount point).
@@ -219,7 +220,12 @@ pub fn sync_filesystem(dir: &Path) {
             log::warn!("could not write out {}: {}", dir.display(), std::io::Error::last_os_error());
         }
     }
-    #[cfg(not(target_os = "linux"))]
+    // macOS: the full flush to the drive (`F_FULLFSYNC`, what `sync_all` does there) of the folder
+    #[cfg(target_os = "macos")]
+    if let Err(e) = std::fs::File::open(dir).and_then(|f| f.sync_all()) {
+        log::warn!("could not write out {}: {e}", dir.display());
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     let _ = dir;
 }
 
@@ -234,6 +240,7 @@ fn removable_root(path: &Path) -> Option<PathBuf> {
         "media" => if parts.len() >= 4 { 4 } else { 3 }, // /media/<user>/<LABEL> (a bare /media/<LABEL> has no user part)
         "run" if parts.get(2).and_then(|c| c.as_os_str().to_str()) == Some("media") => 5,
         "mnt" => 3,
+        "Volumes" if cfg!(target_os = "macos") => 3,
         _ => return None,
     };
     (parts.len() >= n).then(|| parts[..n].iter().collect())
@@ -291,10 +298,10 @@ pub fn canon_loose(p: &Path) -> PathBuf {
 impl Storage {
     /// Uses the saved choice in `config_file` if there is one, otherwise `default_dir`.
     pub fn load(config_file: PathBuf, default_dir: PathBuf) -> Storage {
-        // Tests only (compiled out of the real server): on macOS a path under /Volumes is read as a drive, and a drive's folder must exist, so a test whose
-        // TMPDIR is on an external disk made its data folder by hand or was refused ("storage not available: .../data does not exist").
-        #[cfg(all(test, not(target_os = "linux")))]
-        if default_dir.starts_with("/Volumes") { let _ = std::fs::create_dir_all(&default_dir); }
+        // macOS: an external disk is a mount under /Volumes, and a drive's folder is not made later (that guards an unplugged drive). The folder the
+        // program was started with is made now while its drive is there; where the drive is not there, /Volumes refuses it.
+        #[cfg(target_os = "macos")]
+        if default_dir.starts_with("/Volumes") && containing_mount(&default_dir, &read_mounts()).is_some() { let _ = std::fs::create_dir_all(&default_dir); }
         let internal_dir = default_dir.clone();
         let saved = crate::config::read(&config_file).get("data_dir").and_then(|v| v.as_str()).map(PathBuf::from);
         let (dir, from_saved) = match saved {
@@ -637,7 +644,9 @@ impl Storage {
         sync_filesystem(&m.point);
         #[cfg(windows)]
         return crate::platform::storage::eject(&m.point);
-        #[cfg_attr(windows, allow(unreachable_code))]
+        #[cfg(target_os = "macos")]
+        return crate::platform::storage::eject(&m.point);
+        #[cfg_attr(any(windows, target_os = "macos"), allow(unreachable_code))]
         let run = |prog: &str, args: &[&str]| -> Result<(), String> {
             let o = std::process::Command::new(prog).args(args).output().map_err(|e| format!("{prog}: {e}"))?;
             if o.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&o.stderr).trim().to_string()) }
@@ -763,7 +772,9 @@ fn perm_hint_str(e: &str) -> &'static str {
 }
 #[cfg(windows)]
 const PERM_HINT: &str = " (access denied: choose a folder your Windows account may write to)";
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+const PERM_HINT: &str = " (permission denied: choose a folder your account may write to; for a USB drive or a card, allow SkyCtl under System Settings > Privacy & Security > Files and Folders)";
+#[cfg(not(any(windows, target_os = "macos")))]
 const PERM_HINT: &str = " (permission denied: auto-mounted drives belong to your login user; run `sudo skyctl-user <your-login>` to run the service as that user)";
 
 /// The USB link speed of the drive behind `/dev/sdX1` in Mbit/s (Linux only).
@@ -835,6 +846,10 @@ fn drive_trouble(m: &Mount) -> Option<String> {
     if m.read_only {
         return Some(format!("{} is read-only: check the drive's write-protect switch, or let Windows check it (Properties > Tools > Check).", m.point.display()));
     }
+    #[cfg(target_os = "macos")]
+    if m.read_only {
+        return Some(format!("{} is read-only: check the drive's write-protect switch, or check it with Disk Utility (First Aid). Drives formatted NTFS can only be read on a Mac.", m.point.display()));
+    }
     if m.read_only && !matches!(m.fstype.as_str(), "iso9660" | "squashfs" | "erofs") {
         return Some(format!("{} is mounted read-only: the filesystem has errors, usually after the drive was pulled without ejecting. Nothing can be recorded to it until it is checked: unmount it and run `sudo fsck.vfat -a {}` (or `fsck -fy`) on the Pi, then plug it in again.", m.point.display(), if m.device.is_empty() { "<device>" } else { &m.device }));
     }
@@ -876,7 +891,7 @@ fn dir_bytes_until(dir: &Path, max_files: usize, stop: &dyn Fn() -> bool) -> Opt
 /// The calling thread gets the lowest scheduling priority (and, where the kernel has it, idle I/O priority) so that counting files never
 /// competes with the camera's writes.
 pub(crate) fn lower_thread_priority() {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     crate::platform::priority::background_thread();
     #[cfg(target_os = "linux")]
     unsafe {
@@ -968,7 +983,7 @@ fn other_disk_candidate(m: &Mount, mounts: &[Mount]) -> Info {
     let mut i = describe(if dir.is_dir() { &dir } else { &parent }, Some(&m.point), mounts);
     i.path = dir.display().to_string();
     i.label = format!("Internal disk {}", m.point.display());
-    if !cfg!(windows) && !dir.is_dir() && i.problem.as_deref().is_some_and(|p| p.starts_with("not writable")) {
+    if !cfg!(any(windows, target_os = "macos")) && !dir.is_dir() && i.problem.as_deref().is_some_and(|p| p.starts_with("not writable")) {
         let user = service_user();
         i.problem = Some(format!("make the folder first: sudo install -d -o {user} -g {user} {}", dir.display()));
     }
@@ -1275,7 +1290,7 @@ mod tests {
         // (a device that exists: /dev/null, which Windows does not have; its drives are not below /dev/ at all)
         let there = if cfg!(windows) { "//?/Volume{0}/" } else { "/dev/null" };
         let ro = Mount { device: there.into(), point: "/media/x/DIRTY".into(), fstype: "vfat".into(), read_only: true };
-        assert!(drive_trouble(&ro).unwrap().contains(if cfg!(windows) { "write-protect" } else { "fsck.vfat" }));
+        assert!(drive_trouble(&ro).unwrap().contains(if cfg!(windows) { "write-protect" } else if cfg!(target_os = "macos") { "Disk Utility" } else { "fsck.vfat" }));
         let fine = Mount { device: there.into(), point: "/media/x/OK".into(), fstype: "vfat".into(), read_only: false };
         assert_eq!(drive_trouble(&fine), None);
     }

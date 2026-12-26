@@ -180,11 +180,15 @@ pub fn sweep_fits(root: &Path, max_entries: usize) -> Sweep {
             left -= 1;
             let Ok(t) = e.file_type() else { continue };
             let p = e.path();
+            // macOS keeps its own things on a drive (`.Trashes`, `.Spotlight-V100`, `._name` beside every file on FAT and exFAT): not captures
+            let hidden = e.file_name().to_string_lossy().starts_with('.');
             if t.is_dir() {
-                stack.push(p);
+                if !hidden {
+                    stack.push(p);
+                }
                 continue;
             }
-            if !t.is_file() {
+            if !t.is_file() || e.file_name().to_string_lossy().starts_with("._") {
                 continue;
             }
             let name = e.file_name().to_string_lossy().to_lowercase();
@@ -212,6 +216,19 @@ pub fn sweep_fits(root: &Path, max_entries: usize) -> Sweep {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_a_mac_leaves_on_a_drive_is_not_swept() {
+        let d = std::env::temp_dir().join(format!("skyctl-sweep-mac-{}", std::process::id()));
+        std::fs::create_dir_all(d.join(".Trashes")).unwrap();
+        std::fs::write(d.join("._frame.fits"), b"AppleDouble").unwrap();
+        std::fs::write(d.join("._frame.fits.part"), b"AppleDouble").unwrap();
+        std::fs::write(d.join(".Trashes/old.fits.part"), b"thrown away").unwrap();
+        let s = sweep_fits(&d, 100);
+        assert_eq!((s.scanned, s.removed_parts.len(), s.short_files.len()), (0, 0, 0));
+        assert!(d.join("._frame.fits.part").exists() && d.join(".Trashes/old.fits.part").exists());
+        std::fs::remove_dir_all(&d).unwrap();
+    }
 
     fn dir(n: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("skyctl-durable-{n}-{}", std::process::id()));

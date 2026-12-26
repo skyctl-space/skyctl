@@ -1,0 +1,39 @@
+name: macOS (experimental)
+
+# macOS support is experimental (ADR 0094). This workflow is apart from ci.yml on purpose: nothing here is part of "CI passed" and nothing
+# here blocks a merge or a release. It runs for releases only (a release tag, or a run by hand): macOS runners are scarce, and a Linux runner
+# cannot type-check a macOS build (no Apple SDK), so check a change to the macOS code on a Mac or with a run by hand on the branch. Apple
+# silicon only. The repository variable MAC_RUNNER names another runner than GitHub's (unset: macos-latest).
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+  MACOSX_DEPLOYMENT_TARGET: "15.0"
+
+concurrency:
+  group: macos-${{ github.ref }}
+
+jobs:
+  macos:
+    name: On a macOS runner (not blocking)
+    runs-on: ${{ vars.MAC_RUNNER || 'macos-latest' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build the server and the stacker
+        run: cargo build --release -p skyctl-server -p skyctl-stack
+      - name: Record and stack on the simulators
+        run: scripts/smoke.sh ./target/release/skyctl-server "$RUNNER_TEMP/data-smoke"
+      - name: Unit tests of the crates
+        run: cargo test --no-fail-fast -p skyctl-core -p skyctl-ring -p skyctl-capture -p skyctl-stack -p skyctl-camera -p skyctl-mount -p skyctl-focuser -p skyctl-filterwheel -p skyctl-rotator -p skyctl-cover -p skyctl-access -p skyctl-sky -p skyctl-windiag
+      # The server's own tests of what has a macOS component; the rest are platform neutral and run on Linux.
+      - name: The server's tests of the macOS components
+        run: |
+          cargo test --no-fail-fast -p skyctl-server --bin skyctl-server -- platform:: storage:: memory:: threadprio:: servertz:: stack_backlog unsupported:: skycolour:: winnet::
+      - name: Drives, on FAT32 and exFAT disk images
+        run: cargo test -p skyctl-server --bin skyctl-server -- --ignored a_fat_and_an_exfat_volume

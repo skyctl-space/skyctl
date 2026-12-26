@@ -2,7 +2,7 @@ import { t } from '../../i18n'
 import { registerSection, type Ctx, type Summary } from '../registry'
 import { getRemote, type RemoteInfo } from './api'
 import { RemotePage } from './RemotePage'
-import { onWindows } from '../../platform'
+import { onDesktop, onMac } from '../../platform'
 
 /**
  * Settings > Remote access (ADR 0056, ADR 0069): registered so that it EXISTS only where it works. The section is hidden until the box has
@@ -30,7 +30,7 @@ export function probeRemote(): void {
 }
 
 function summary(c: Ctx): Summary {
-  if (onWindows(c.status)) return { text: t('windows.remote') }
+  if (onDesktop(c.status)) return { text: t(onMac(c.status) ? 'macos.remote' : 'windows.remote') }
   if (!last) return { text: t('remote.summary_unknown') }
   if (!last.password_set) return { text: t('remote.summary_needs_password') }
   const ts = last.tailscale
@@ -50,7 +50,7 @@ export function registerRemoteSection(): void {
     summary,
     // the page greys Install and Sign in while a recording runs (the box refuses them); the rest works
     safeDuringRecording: 'partly', danger: true, keywords: ['tailscale', 'tailnet', 'remote', 'away', 'internet', 'https', 'share', 'friend', 'vpn', 'qr'],
-    render: (c, nav) => onWindows(c.status) ? <p className="hint-text gate-why" role="note">{t('windows.remote')}</p> : <RemotePage c={c} nav={nav} />,
+    render: (c, nav) => onDesktop(c.status) ? <p className="hint-text gate-why" role="note">{t(onMac(c.status) ? 'macos.remote' : 'windows.remote')}</p> : <RemotePage c={c} nav={nav} />,
   })
 }
 

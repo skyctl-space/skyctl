@@ -80,11 +80,13 @@ sha2 = "0.10"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 x509-parser = "0.18"
 
+# Windows and macOS (experimental, ADR 0094): the diagnostics zip and the crash record, shared with the app's shell
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+skyctl-windiag = { path = "../windiag" }
+
 # Windows (experimental, ADR 0094): the box's components in src/platform/
 [target.'cfg(windows)'.dependencies]
 iana-time-zone = "0.1"
-# the diagnostics zip and the crash record, shared with the Windows app's shell
-skyctl-windiag = { path = "../windiag" }
 windows-sys = { version = "0.61", features = ["Win32_Devices_DeviceAndDriverInstallation", "Win32_Devices_Properties", "Win32_Foundation", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Diagnostics_Debug", "Win32_System_IO", "Win32_System_Ioctl", "Win32_System_JobObjects", "Win32_System_Power", "Win32_System_ProcessStatus", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_System_WindowsProgramming"] }
 # the network's category and the firewall's rules are read through COM, which windows-sys does not have (platform/network.rs)
 windows = { version = "0.62", features = ["Win32_NetworkManagement_WindowsFirewall", "Win32_Networking_NetworkListManager", "Win32_System_Com", "Win32_System_Ole", "Win32_System_Variant"] }

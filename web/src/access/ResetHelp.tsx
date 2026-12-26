@@ -6,8 +6,20 @@ import { useAuth } from './auth'
  * both do. Shown on the sign-in sheet ("Forgot the password?"), in the wizard's password step and on the Security page.
  */
 export function ResetHelp() {
-  // the Windows app (ADR 0094): no SSH, no sudo and no card to take out; the box says so before anybody has signed in
-  if (useAuth().hello?.platform === 'windows') {
+  // the Windows and macOS apps (ADR 0094): no SSH, no sudo and no card to take out; the box says so before anybody has signed in
+  const platform = useAuth().hello?.platform
+  if (platform === 'macos') {
+    return (
+      <div data-testid="reset-help">
+        <p>{t('access.forgot_intro')}</p>
+        <p className="hint-text">{t('macos.forgot_hint')}</p>
+        <pre className="auth-cmd" tabIndex={0}>/Applications/SkyCtl.app/Contents/MacOS/skyctl-server --reset-password</pre>
+        <p className="hint-text">{t('access.forgot_code_hint')}</p>
+        <p className="hint-text">{t('access.forgot_effect')}</p>
+      </div>
+    )
+  }
+  if (platform === 'windows') {
     return (
       <div data-testid="reset-help">
         <p>{t('access.forgot_intro')}</p>

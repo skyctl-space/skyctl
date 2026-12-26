@@ -21,9 +21,9 @@ const WINDOW_S: u64 = 900;
 
 /// The id of this boot of the computer (Linux), empty where there is none: two runs on the same boot have the same id, a reboot never does.
 pub(crate) fn boot_id() -> String {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     return crate::platform::boot::boot_id();
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "macos")))]
     std::fs::read_to_string("/proc/sys/kernel/random/boot_id").map(|s| s.trim().to_string()).unwrap_or_default()
 }
 

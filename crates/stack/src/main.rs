@@ -26,6 +26,9 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mode = args.first().cloned().unwrap_or_default();
     if mode == "watch" {
+        // macOS: the server is the service manager (it ends the stacker, and its memory limit is ours to keep)
+        #[cfg(target_os = "macos")]
+        skyctl_stack::guard::start();
         let (mut state_dir, mut root, mut once) = (PathBuf::from("/var/lib/skyctl"), None::<PathBuf>, false);
         let mut i = 1;
         while i < args.len() {

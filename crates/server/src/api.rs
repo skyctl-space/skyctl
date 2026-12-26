@@ -76,6 +76,8 @@ pub struct Options {
     /// The Windows app (ADR 0094): what it does not have is refused at the door (`unsupported.rs`), and its addresses are the network's numbers.
     /// On by itself on Windows and nowhere else.
     pub windows: bool,
+    /// The same on a Mac. On by itself on macOS (not in the tests, which drive a Linux box with fakes on any computer).
+    pub macos: bool,
     /// Whether a phone can get in (`wifi/winnet.rs`): filled by a task on Windows, empty everywhere else.
     pub reach: std::sync::Arc<crate::wifi::winnet::Reach>,
 }
@@ -88,11 +90,15 @@ impl std::fmt::Debug for Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Options { ws_ping_interval: WS_PING_INTERVAL, ws_missed_pings: WS_MISSED_PINGS, test_routes: false, sky: Default::default(), skyview_dirs: Vec::new(), colour_dirs: Vec::new(), colour: Default::default(), deep_dirs: Vec::new(), night: Default::default(), downloads: Default::default(), wifi: Default::default(), plans: Default::default(), secure: Default::default(), notify: Default::default(), screens: Default::default(), cooler_history: Default::default(), fleet: false, windows: cfg!(windows), reach: Default::default() }
+        Options { ws_ping_interval: WS_PING_INTERVAL, ws_missed_pings: WS_MISSED_PINGS, test_routes: false, sky: Default::default(), skyview_dirs: Vec::new(), colour_dirs: Vec::new(), colour: Default::default(), deep_dirs: Vec::new(), night: Default::default(), downloads: Default::default(), wifi: Default::default(), plans: Default::default(), secure: Default::default(), notify: Default::default(), screens: Default::default(), cooler_history: Default::default(), fleet: false, windows: cfg!(windows), macos: cfg!(all(target_os = "macos", not(test))), reach: Default::default() }
     }
 }
 
 impl Options {
+    /// The desktop system whose computer somebody sits at (`"windows"`, `"macos"`), `None` for a Linux box.
+    pub fn desktop(&self) -> Option<&'static str> { if self.windows { Some("windows") } else if self.macos { Some("macos") } else { None } }
+
+
     /// `SKYCTL_WS_PING_MS` (the ping interval, for tests), `SKYCTL_TEST_ROUTES=1` (the simulator-only routes).
     pub fn from_env() -> Self {
         let mut o = Options::default();
@@ -465,7 +471,7 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
     };
     app.fallback_service(spa)
         // innermost: what Windows does not have (ADR 0094), after the caller has been let in
-        .layer(axum::middleware::from_fn_with_state(state.opts.windows, crate::unsupported::layer))
+        .layer(axum::middleware::from_fn_with_state(state.opts.desktop(), crate::unsupported::layer))
         .layer(axum::middleware::from_fn(no_stale_pages))
         .layer(axum::middleware::from_fn_with_state(crate::idempotency::Store::default(), crate::idempotency::layer))
         // outside the idempotency layer: who is calling is decided before any stored answer can be replayed (ADR 0064, decision 8)

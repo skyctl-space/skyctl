@@ -96,7 +96,7 @@ export function PairPanel({ status, onSetPassword, large }: { status?: Status | 
   }
   const dead = shown !== 'waiting'
   // the Windows app's window is `localhost`: the box puts its number in the code, and the words below say the same
-  const host = hello?.platform === 'windows' && pairing ? new URL(pairing.qr_url).host : window.location.host
+  const host = (hello?.platform === 'windows' || hello?.platform === 'macos') && pairing ? new URL(pairing.qr_url).host : window.location.host
   return (
     <div className="pair-panel" data-testid="pair-panel" data-state={shown}>
       <ErrorLine error={err} />

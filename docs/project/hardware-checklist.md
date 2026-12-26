@@ -701,3 +701,16 @@ Rows for what 0.34.0 changed that the sections above do not cover. SVBONY, alt-a
 - [ ] **Short still exposures** ([#1176](https://github.com/skyctl-space/skyctl/pull/1176)): on a real camera, take many short stills in a row (under 100 ms), also while the filter wheel turns: each one gives a new picture.
 - [ ] **Windows installer from the release** ([#1165](https://github.com/skyctl-space/skyctl/pull/1165), [#1175](https://github.com/skyctl-space/skyctl/pull/1175), experimental, a volunteer): download it from the release page, install past the unknown publisher warning, record on the simulated camera, *Quit SkyCtl*. 2026-12-25: 0.34.0 installed on one PC and recorded with a real camera; *Quit SkyCtl* not reported.
 - [ ] **Windows update** (from 0.34.0 to the next release): *Check for updates* offers it, refuses while a recording runs, installs on the person's click, and settings and recordings stay. 2026-12-25: 0.34.0 to 0.35.0 worked first time from the tray on one PC; the refusal during a recording, and settings and recordings staying, were not reported.
+
+## macOS (experimental, 2026-12-25: built and tested on simulators only)
+
+Nothing below has been done with a device on a Mac (Apple silicon, macOS 15 or newer).
+
+- **Cameras:** sustained frame rate of a ZWO and a Player One camera at full frame and at a planetary region, against the same camera on a Pi; unplug and plug in again.
+- **Recording:** a burst of several GB to the internal disk and to a USB 3 drive (exFAT and APFS): throughput, no dropped frames, the files whole after *Eject*; the question macOS asks about files on a removable volume.
+- **Stacking:** from memory and from disk while recording; the stacker ends with the server (`ps`), and its memory in Activity Monitor against what the server reports.
+- **Mount over a USB serial cable:** found under *Detect*; a guiding session (pulse timing, the AM3's 3-second rule, the stuck-pulse check); the cable pulled mid-command (ADR 0052's deadline); plugged into another socket.
+- **Sleep:** the window hidden or closed during a recording (App Nap), `pmset -g assertions` shows the assertion, the lid closed on power with and without an external display, battery in Low Power Mode.
+- **An 8 GB Mac:** the buffer's size before a recording and the low-memory notice, against Activity Monitor.
+- **Drives:** *Eject* refused while a recording runs and while another program holds a file open; the drive plugged in again is found under its UUID.
+- **Network:** a phone on the same Wi-Fi reaches `http://<name>.local:8080`; with the macOS firewall on and SkyCtl refused, the warning appears.

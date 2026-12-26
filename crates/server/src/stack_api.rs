@@ -57,11 +57,11 @@ fn calibration_files(root: &Path) -> Vec<Value> {
     out
 }
 
-// Windows has no systemd: the server runs the stacker itself.
-#[cfg(windows)]
+// Windows and macOS have no systemd: the server runs the stacker itself.
+#[cfg(any(windows, target_os = "macos"))]
 pub(crate) use crate::platform::stacker::{service_state, spawn_watchdog};
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 pub(crate) fn service_state() -> String {
     match std::process::Command::new("systemctl").args(["is-active", "skyctl-stack"]).output() {
         Ok(o) => String::from_utf8_lossy(&o.stdout).trim().to_string(), // active | inactive | failed | activating
@@ -72,13 +72,13 @@ pub(crate) fn service_state() -> String {
 /// What the watchdog has done: how many times it started the stacker since it last saw it running, and why the last try failed.
 static RESTARTS: std::sync::Mutex<(u32, String)> = std::sync::Mutex::new((0, String::new()));
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 pub(crate) fn restarted(attempts: u32, error: String) { *RESTARTS.lock().unwrap() = (attempts, error); }
 
 /// Keeps the stacker service alive. systemd already restarts it after a crash (`Restart=on-failure`), but not after it was stopped, or
 /// after it failed too often: this starts it again, with a growing pause between tries, and says so in the log and in `/api/stack`
 /// (`restart`). It does nothing where there is no such unit (a development machine) and while the stacker is switched off in its settings.
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn spawn_watchdog(state_dir: PathBuf) {
     let has_unit = std::process::Command::new("systemctl").args(["cat", "skyctl-stack.service"]).output().map(|o| o.status.success()).unwrap_or(false);
     if !has_unit {

@@ -356,7 +356,7 @@ fn recording(st: &AppState) -> bool {
 /// Why this box does not download or remove the picture here and now.
 fn refused(st: &AppState) -> Option<Response> {
     let deny = |status, key| Some(crate::access_http::deny(status, key, &[]));
-    if !st.opts.windows || st.opts.colour.root.is_none() {
+    if st.opts.desktop().is_none() || st.opts.colour.root.is_none() {
         return deny(StatusCode::NOT_IMPLEMENTED, "error.sky.colour_linux");
     }
     if recording(st) {
@@ -366,7 +366,7 @@ fn refused(st: &AppState) -> Option<Response> {
 }
 
 fn answer(st: &AppState) -> Response {
-    let state = if st.opts.windows { st.opts.colour.state() } else { json!({ "available": false }) };
+    let state = if st.opts.desktop().is_some() { st.opts.colour.state() } else { json!({ "available": false }) };
     Json(state).into_response()
 }
 

@@ -3,7 +3,7 @@ import { api, Status } from '../api'
 import { ErrorLine, Switch, useAction } from './ui'
 import { InlineConfirm } from './InlineConfirm'
 import { t, rich } from '../i18n'
-import { onWindows } from '../platform'
+import { onDesktop, onMac } from '../platform'
 
 type Diag = {
   available: boolean
@@ -33,7 +33,8 @@ export function Diagnostics({ status, ask }: { status: Status | null; ask?: bool
   const recording = !!status && status.capture.state !== 'idle'
   const running = d?.progress?.state === 'running' || started
   const noTest = d?.camera_test === false
-  const windows = onWindows(status)
+  const desktop = onDesktop(status)
+  const mac = onMac(status)
 
   useEffect(() => {
     let live = true
@@ -63,9 +64,9 @@ export function Diagnostics({ status, ask }: { status: Status | null; ask?: bool
   return (
     <div className="diag">
       <p className="hint-text">
-        {rich(windows ? 'windows.diag_what' : 'diagnostics.if_a_camera_or_a')}</p>
+        {rich(desktop ? (mac ? 'macos.diag_what' : 'windows.diag_what') : 'diagnostics.if_a_camera_or_a')}</p>
       <Switch label={t('diagnostics.also_test_the_cameras_interrupts')} checked={cameraTest && !recording && !noTest} disabled={recording || running || noTest} onChange={setCameraTest}
-        hint={t(noTest ? 'windows.diag_camera_test' : 'diagnostics.the_app_stops_for_about')} />
+        hint={t(noTest ? (mac ? 'macos.diag_camera_test' : 'windows.diag_camera_test') : 'diagnostics.the_app_stops_for_about')} />
       {recording && !noTest && <p className="hint-text">{t('diagnostics.a_recording_is_running_so')}</p>}
       {pending ? (
         <InlineConfirm label={t('confirm.diag_label')} action={t('confirm.diag_do')} text={t('confirm.diag_text')} onCancel={() => setPending(false)} onConfirm={() => { setPending(false); void make() }} />
@@ -75,7 +76,7 @@ export function Diagnostics({ status, ask }: { status: Status | null; ask?: bool
       {d?.file && !running && (
         <div className="diag-file">
           <a className="btn-link wide" href="/api/diag/download" download={d.file.name}>{t('diagnostics.download_name', { name: d.file.name })}</a>
-          <p className="hint-text">{t(windows ? 'windows.diag_made' : 'diagnostics.made_name_the_computer_s', { name: madeAt(d.file.name), bytes: kb(d.file.bytes) })}</p>
+          <p className="hint-text">{t(desktop ? (mac ? 'macos.diag_made' : 'windows.diag_made') : 'diagnostics.made_name_the_computer_s', { name: madeAt(d.file.name), bytes: kb(d.file.bytes) })}</p>
         </div>
       )}
       <p className="hint-text">

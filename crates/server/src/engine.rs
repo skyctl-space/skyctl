@@ -837,7 +837,7 @@ impl Engine {
             self.hk.low_mem_noticed = Some(self.now());
             let f = |v: Option<u64>| v.map_or("unknown".to_string(), |v| format!("{v} MB"));
             // "the kernel" is Linux's word for who closes programs when memory runs out
-            let key = if cfg!(windows) { "notice.memory_is_running_low_windows" } else { "notice.memory_is_running_low" };
+            let key = if cfg!(windows) { "notice.memory_is_running_low_windows" } else if cfg!(target_os = "macos") { "notice.memory_is_running_low_macos" } else { "notice.memory_is_running_low" };
             self.notice_key("warning", key, &[("available", f(m.available_mb)), ("recorder", f(m.app_rss_mb)), ("stacker", f(m.stacker_rss_mb)), ("ring", f(m.ring_mb))]);
         }
     }
@@ -1340,9 +1340,9 @@ impl Engine {
 }
 
 /// Free memory in MB (Linux, Windows), for sizing the capture buffer.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 fn mem_available_mb() -> Option<u64> { crate::platform::memory::available_mb() }
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 fn mem_available_mb() -> Option<u64> {
     let t = std::fs::read_to_string("/proc/meminfo").ok()?;
     let kb: u64 = t.lines().find(|l| l.starts_with("MemAvailable:"))?.split_whitespace().nth(1)?.parse().ok()?;

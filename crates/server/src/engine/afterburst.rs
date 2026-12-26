@@ -119,7 +119,7 @@ impl Engine {
 
     pub(super) fn require_after_burst_ready(&self) -> Result<(), String> {
         if self.after.state.mode.defers() && !self.capture.bridge.connected() {
-            return Err(crate::msg::keyed(if cfg!(windows) { "error.no_stacker_windows" } else { "error.no_stacker" }, &[]));
+            return Err(crate::msg::keyed(if cfg!(windows) { "error.no_stacker_windows" } else if cfg!(target_os = "macos") { "error.no_stacker_macos" } else { "error.no_stacker" }, &[]));
         }
         Ok(())
     }
