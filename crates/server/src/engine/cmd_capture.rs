@@ -163,14 +163,22 @@ impl Engine {
         }
         Ok(json!({ "level": effective, "requested_level": requested, "level_adjusted": adjusted, "level_min": FLAT_LEVEL_MIN, "level_max": FLAT_LEVEL_MAX }))
     }
-    pub(super) fn cmd_capture_bursts(&mut self, name: Option<String>, frames: Option<u32>, seconds: Option<f64>, interval_s: Option<f64>, bursts: Option<u32>, format: Option<String>, on_full: Option<String>, home_when_done: bool, filter: Option<String>) -> Reply {
+    pub(super) fn cmd_capture_bursts(&mut self, name: Option<String>, frames: Option<u32>, seconds: Option<f64>, interval_s: Option<f64>, bursts: Option<u32>, format: Option<String>, on_full: Option<String>, home_when_done: bool, until_stopped: bool, filter: Option<String>) -> Reply {
         let start = self.plan.resume_start.take();
         let filter = filter.map(|f| self.canonical_filter(&f)).filter(|f| !f.is_empty());
-        let rs = ResumeSpec::Bursts { name: name.clone(), frames, seconds, interval_s, bursts, format: format.clone(), on_full: on_full.clone(), home_when_done, filter: filter.clone() };
+        // a recording until Stop never finishes by itself (only a full drive ends it), so nothing is done "when it finishes"
+        let home_when_done = home_when_done && !until_stopped;
+        let rs = ResumeSpec::Bursts { name: name.clone(), frames, seconds, interval_s, bursts, format: format.clone(), on_full: on_full.clone(), home_when_done, filter: filter.clone(), until_stopped };
+        if until_stopped && (frames.is_some() || seconds.is_some() || interval_s.is_some() || bursts.is_some()) {
+            return Err(crate::msg::keyed("error.until_stopped_takes_no_limit", &[]));
+        }
+        if until_stopped && !matches!(format.as_deref(), None | Some("ser")) {
+            return Err(crate::msg::keyed("error.until_stopped_is_ser_only", &[]));
+        }
         self.require_capture_ready()?;
         self.require_after_burst_ready()?;
         self.check_filters(&[filter.as_deref()], start.is_some())?;
-        if frames.is_none() && seconds.is_none() {
+        if frames.is_none() && seconds.is_none() && !until_stopped {
             return Err(crate::msg::keyed("error.give_a_frame_count_and_or", &[]));
         }
         if frames == Some(0) || seconds.is_some_and(|s| s <= 0.0) {
@@ -205,6 +213,7 @@ impl Engine {
         let cap = self.size_buffer(frame_bytes, burst_hint);
         let kind = if interval.is_some() { "burst" } else { "seq" };
         self.out.status.capture.stopped_early = None;
+        self.out.status.capture.full_stop = None;
         self.out.status.capture.frames_lost = None;
         self.event("capture_start", json!({ "kind": "sequence" }));
         self.plan.last_capture = Some(rs.clone());
@@ -232,6 +241,7 @@ impl Engine {
             warned_no_stacker: false,
             disc_track: Vec::new(),
             home_when_done,
+            until_stopped,
             bursts_done: 0,
             burst_time_sum: 0.0,
             resumed: start.as_ref().map(|r| (r.after, r.gap_s)),
@@ -247,6 +257,7 @@ impl Engine {
         self.out.status.capture.dropped = 0;
         self.reset_pulse_counts();
         self.set_capture(if interval.is_some() { "bursts" } else { "sequence" }, "starting", frames);
+        self.out.status.capture.until_stopped = until_stopped;
         self.out.status.capture.bursts_total = total_bursts;
         self.out.status.capture.interval_s = interval.map(|i| i.as_secs_f64());
         self.begin_plan(rs, total_bursts, None, start);
@@ -318,6 +329,7 @@ impl Engine {
         let total = cycles.map(|c| c * lanes.len() as u32);
         let n_lanes = lanes.len();
         self.out.status.capture.stopped_early = None;
+        self.out.status.capture.full_stop = None;
         self.out.status.capture.frames_lost = None;
         self.event("capture_start", json!({ "kind": "lanes" }));
         self.plan.last_capture = Some(rs.clone());
@@ -345,6 +357,7 @@ impl Engine {
             warned_no_stacker: false,
             disc_track: Vec::new(),
             home_when_done,
+            until_stopped: false,
             bursts_done: 0,
             burst_time_sum: 0.0,
             resumed: start.as_ref().map(|r| (r.after, r.gap_s)),

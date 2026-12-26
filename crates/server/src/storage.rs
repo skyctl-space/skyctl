@@ -671,6 +671,20 @@ impl Storage {
         guard(i.free, i.internal, i.reserve_bytes, pending)
     }
 
+    /// How many bytes a recording until Stop may still add before it must end, keeping the file whole: what is free less what is still in memory
+    /// (`pending`), three seconds of writing at `rate` bytes a second, the floor, and on the internal disk its reserve. `Err` when the drive is gone.
+    pub fn room_to_record(&self, pending: u64, rate: u64) -> Result<u64, String> {
+        let i = self.info();
+        if !i.available {
+            return Err(format!("storage not available: {}", i.problem.unwrap_or_default()));
+        }
+        #[cfg(test)]
+        if let Some(v) = crate::config::read(&self.config_file).get("test_room_bytes").and_then(|v| v.as_u64()) {
+            return Ok(v);
+        }
+        Ok(room(i.free, i.internal, i.reserve_bytes, pending, rate))
+    }
+
     /// Drives and other mounted volumes that could hold captures (target folder: `<mount>/skyctl`).
     pub fn candidates(&self) -> Vec<Info> {
         let mounts = read_mounts();
@@ -792,6 +806,13 @@ impl Storage {
         self.mark_internal(&mut i, &s.dir, &mounts);
         Ok(i)
     }
+}
+
+/// See `Storage::room_to_record`. A free space that cannot be read is taken as unlimited: the writer's own error then ends the recording.
+pub fn room(free: Option<u64>, internal: bool, reserve: u64, pending: u64, rate: u64) -> u64 {
+    let Some(f) = free else { return u64::MAX };
+    let keep = if internal { reserve + INTERNAL_MARGIN } else { 0 };
+    f.saturating_sub(keep + STOP_FREE_BYTES + pending + rate.saturating_mul(3))
 }
 
 /// Should a running recording stop for lack of space? On a removable drive when under 50 MB would be left; on the internal disk when
@@ -1391,6 +1412,17 @@ mod tests {
         assert!(drive_trouble(&ro).unwrap().contains(if cfg!(windows) { "write-protect" } else if cfg!(target_os = "macos") { "Disk Utility" } else { "fsck.vfat" }));
         let fine = Mount { device: there.into(), point: "/media/x/OK".into(), fstype: "vfat".into(), read_only: false };
         assert_eq!(drive_trouble(&fine), None);
+    }
+
+    #[test]
+    fn a_recording_until_stop_leaves_room_for_what_is_still_to_be_written() {
+        const MB: u64 = 1_000_000;
+        // a removable drive: the floor, the frames in memory and three seconds of writing are not room to record into
+        assert_eq!(room(Some(2_000 * MB), false, 0, 500 * MB, 250 * MB), 2_000 * MB - STOP_FREE_BYTES - 500 * MB - 750 * MB);
+        assert_eq!(room(Some(400 * MB), false, 0, 0, 250 * MB), 0);
+        // the internal disk also keeps its reserve
+        assert_eq!(room(Some(8_000 * MB), true, 8_000 * MB, 0, MB), 0);
+        assert_eq!(room(None, false, 0, 0, MB), u64::MAX);
     }
 
     #[test]

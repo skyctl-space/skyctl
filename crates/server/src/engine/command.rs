@@ -296,7 +296,7 @@ pub enum Command {
     /// `frames` / `seconds`: when a burst ends. `interval_s`: start-to-start spacing. `bursts`: None = until stopped.
     /// HDR bracketing: cycle through lanes (own exposure, own directory); `cycles` None = until stopped.
     CaptureLanes { name: Option<String>, kind: Option<String>, cycle_interval_s: Option<f64>, lanes: Vec<LaneSpec>, cycles: Option<u32>, format: Option<String>, on_full: Option<String>, home_when_done: bool },
-    CaptureBursts { name: Option<String>, frames: Option<u32>, seconds: Option<f64>, interval_s: Option<f64>, bursts: Option<u32>, format: Option<String>, on_full: Option<String>, home_when_done: bool, filter: Option<String> },
+    CaptureBursts { name: Option<String>, frames: Option<u32>, seconds: Option<f64>, interval_s: Option<f64>, bursts: Option<u32>, format: Option<String>, on_full: Option<String>, home_when_done: bool, /** one file from Start until Stop (no frames, seconds or interval) */ until_stopped: bool, filter: Option<String> },
     SetBuffer { mb: u64 },
     SetAfterBurst { patch: Value },
     /// Write recordings with O_DIRECT (skipping the page cache) instead of through it; see `skyctl_capture::set_direct_io`.

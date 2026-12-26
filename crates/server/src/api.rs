@@ -299,6 +299,7 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/stack/best", post(crate::stack_best::stack_best))
         .route("/api/stack/thumb/*path", get(crate::stack_api::stack_thumb))
         .route("/stream.mjpg", get(mjpeg))
+        .route("/api/preview/rate", get(preview_rate))
         .route("/snapshot.jpg", get(snapshot))
         .route("/files/*path", get(download))
         .route("/api/camera/manual-exposure", put(camera_manual_exposure))
@@ -1090,10 +1091,10 @@ async fn capture_single(s: State<AppState>, Json(b): Json<Single>) -> Res {
 }
 
 #[derive(Deserialize)]
-struct Sequence { name: Option<String>, frames: Option<u32>, seconds: Option<f64>, format: Option<String>, on_full: Option<String>, #[serde(default)] home_when_done: bool, filter: Option<String> }
+struct Sequence { name: Option<String>, frames: Option<u32>, seconds: Option<f64>, format: Option<String>, on_full: Option<String>, #[serde(default)] home_when_done: bool, filter: Option<String>, #[serde(default)] until_stopped: bool }
 async fn capture_sequence(s: State<AppState>, Json(b): Json<Sequence>) -> Res {
     let (st, frames, filter) = (s.0.clone(), b.frames, b.filter.clone());
-    let r = run(s, Command::CaptureBursts { name: b.name, frames: b.frames, seconds: b.seconds, interval_s: None, bursts: None, format: b.format, on_full: b.on_full, home_when_done: b.home_when_done, filter: b.filter }).await;
+    let r = run(s, Command::CaptureBursts { name: b.name, frames: b.frames, seconds: b.seconds, interval_s: None, bursts: None, format: b.format, on_full: b.on_full, home_when_done: b.home_when_done, until_stopped: b.until_stopped, filter: b.filter }).await;
     // the recording gets a run id, so that its frames are in Image history (`handrun.rs`)
     if r.status().is_success() {
         crate::handrun::watch(&st, frames, filter);
@@ -1111,7 +1112,7 @@ async fn capture_lanes(s: State<AppState>, Json(b): Json<LanesBody>) -> Res {
 #[derive(Deserialize)]
 struct Bursts { name: Option<String>, frames: Option<u32>, seconds: Option<f64>, interval_s: f64, bursts: Option<u32>, format: Option<String>, on_full: Option<String>, #[serde(default)] home_when_done: bool, filter: Option<String> }
 async fn capture_bursts(s: State<AppState>, Json(b): Json<Bursts>) -> Res {
-    run(s, Command::CaptureBursts { name: b.name, frames: b.frames, seconds: b.seconds, interval_s: Some(b.interval_s), bursts: b.bursts, format: b.format, on_full: b.on_full, home_when_done: b.home_when_done, filter: b.filter }).await
+    run(s, Command::CaptureBursts { name: b.name, frames: b.frames, seconds: b.seconds, interval_s: Some(b.interval_s), bursts: b.bursts, format: b.format, on_full: b.on_full, home_when_done: b.home_when_done, until_stopped: false, filter: b.filter }).await
 }
 
 async fn capture_after_burst(s: State<AppState>, Json(b): Json<serde_json::Value>) -> Res {
@@ -1230,7 +1231,7 @@ async fn mjpeg(State(st): State<AppState>, axum::Extension(who): axum::Extension
     // ?fps=N caps this viewer's frame rate (saves Wi-Fi bandwidth)
     let min_gap = q.get("fps").and_then(|v| v.parse::<f64>().ok()).filter(|f| *f >= 0.5).map(|f| Duration::from_secs_f64(1.0 / f.min(30.0)));
     let rx = st.engine.preview.clone();
-    let guard = st.demand.viewer();
+    let guard = (st.demand.viewer(), crate::viewrate::Counted::open(q.get("view").map(String::as_str)));
     let access = st.access.clone();
     let stream = futures_util::stream::unfold((rx, std::time::Instant::now() - Duration::from_secs(10), guard), move |(mut rx, mut last, guard)| {
         let (access, who) = (access.clone(), who.clone());
@@ -1254,6 +1255,7 @@ async fn mjpeg(State(st): State<AppState>, axum::Extension(who): axum::Extension
                 let mut chunk = format!("--{B}\r\nContent-Type: image/jpeg\r\nContent-Length: {}\r\n\r\n", j.len()).into_bytes();
                 chunk.extend_from_slice(&j);
                 chunk.extend_from_slice(b"\r\n");
+                guard.1.frame();
                 return Some((Ok::<_, std::convert::Infallible>(chunk), (rx, last, guard)));
             }
         }
@@ -1264,6 +1266,11 @@ async fn mjpeg(State(st): State<AppState>, axum::Extension(who): axum::Extension
         .header(header::CACHE_CONTROL, "no-store")
         .body(Body::from_stream(stream))
         .unwrap()
+}
+
+/// The frame rate one open live view is getting (`?view=`, the name it gave the stream): the stats on the picture show it.
+async fn preview_rate(axum::extract::Query(q): axum::extract::Query<std::collections::HashMap<String, String>>) -> Res {
+    Json(json!({ "fps": q.get("view").and_then(|v| crate::viewrate::rate(v)) })).into_response()
 }
 
 /// Serves a capture file from the *current* storage directory (it can change at run time).
@@ -2739,7 +2746,7 @@ mod calibration_plan_tests {
         h.call(crate::engine::Command::CaptureStop).await.unwrap();
         until(&h, "idle", |s| s.capture.state == "idle").await;
         // a recording: the plan waits for it
-        h.call(crate::engine::Command::CaptureBursts { name: Some("p".into()), frames: Some(100_000), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: None, home_when_done: false, filter: None }).await.unwrap();
+        h.call(crate::engine::Command::CaptureBursts { name: Some("p".into()), frames: Some(100_000), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: None, home_when_done: false, until_stopped: false, filter: None }).await.unwrap();
         until(&h, "a recording", |s| s.capture.state != "idle").await;
         let (s, v) = call(&app, "PUT", "/api/calibration/plan", json!({ "kind": "dark", "choice": "auto" })).await;
         assert_eq!(s, StatusCode::BAD_REQUEST, "{v}");
@@ -2828,7 +2835,7 @@ mod download_yield_tests {
         // recording: slowed, whole, a range and a resume still work
         h.call(crate::engine::Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await.unwrap();
         until(&h, "a frame", |s| s.camera.as_ref().is_some_and(|c| c.width > 0)).await;
-        h.call(crate::engine::Command::CaptureBursts { name: Some("dl".into()), frames: Some(100_000), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: None, home_when_done: false, filter: None }).await.unwrap();
+        h.call(crate::engine::Command::CaptureBursts { name: Some("dl".into()), frames: Some(100_000), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: None, home_when_done: false, until_stopped: false, filter: None }).await.unwrap();
         until(&h, "a recording", |s| s.capture.state != "idle").await;
         let t0 = std::time::Instant::now();
         let (code, got, mid) = read(&app, &gov, &path, None).await;

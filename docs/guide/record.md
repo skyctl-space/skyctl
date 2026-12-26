@@ -21,9 +21,19 @@ One form covers everything you record. Pick the kind at the top:
 
 *One cycle of a prominence recording, straight from a SkyCtl session in H-alpha (colour added for display): the disc lane (left) and the long-exposure lane with the coronagraph mask (right).*
 
-**Frames** and **or seconds** both stop a plain recording: it ends at whichever comes first. When a recording or a snap ends, the status bar says **Saved** with the file name, its size and **Open in Files**, for five minutes.
+**Stop after** (in *How much and how often*) says when a plain or prominence recording ends: **Frames**, **Seconds** or **Until Stop** (plain recordings only). The field that does not apply is greyed. When a recording or a snap ends, the status bar says **Saved** with the file name, its size and **Open in Files**, for five minutes.
 
 The file names and the day folders are in the **Pi's local time** (`seq_201747.ser` was started at 20:17:47 by the Pi's clock, in the folder of that local date, so an evening session stays in one folder; a recording that runs past midnight stays in the folder where it started). There is no `Z` and no offset in the name. Set the Pi's time zone (`sudo timedatectl set-timezone <Region/City>`); with none set the Pi is on UTC and the names are UTC without a `Z`. When the clock goes back an hour in autumn and the same second comes round again, the name gets `-2` (`seq_013000-2.ser`) instead of overwriting. Everything inside the files stays UTC (SER and FITS timestamps, `start_utc`, the log lines). Files made by an older version end in `Z` (`seq_051747Z.ser`, a UTC time in a UTC-dated folder): they are never renamed, and the file manager says under each one what time that was in your device's zone. In a folder with both kinds the file manager lists them by file time, not by name.
+
+### Recording until you press Stop
+
+For an ISS transit or an occultation, choose **Stop after: Until Stop**: one SER video from Start until you press **Stop**. Start a few seconds early and stop when it has passed. The sheet says how long the drive has room for at this frame size and rate. While it records, the bar and *This recording* show the time it has been running, the frames, the file's size and the space left as time; the bar's progress line is dashed, because there is no end.
+
+- It is video only: nothing is stacked from it, neither while it runs nor when it ends (*After each burst* is greyed). You can stack it later from [Files](#files-file-manager).
+- It is never repeated, it does not send the mount home or power the Pi off (it does not finish by itself), and it is not started again after a power cut or a restart of the app.
+- From **10 minutes** of room left a chip on the picture says *Drive full in 9 min* (amber; red from 2 minutes). When the drive is full it stops by itself, finishes the file and says so in the status bar and under *Last recording*.
+- On a FAT32 drive the video is split into `_part2`, `_part3`... files before 4 GB; keep them together.
+- If the power is cut while it records, the frames already on the drive open in other programs, but the time of each frame (stored at the end of the file) is lost, and so are the last seconds that had not reached the drive (usually under half a minute). The start time is kept in the file's header.
 
 ### Filters
 
@@ -68,7 +78,7 @@ A recording with lanes (prominence, HDR) stacks each lane with the dark and flat
 
 ## When will it end, and sending the mount home
 
-With a number of repeats or cycles set (or a single recording), the summary card shows **Ends about HH:MM (in 1 h 12 min)**, from the frame rate and exposures; while it records, the bar shows the same estimate from what has really happened. It is approximate: a recording that runs until you stop it has no end time.
+With a number of repeats or cycles set (or a single recording), the summary card shows **Ends about HH:MM (in 1 h 12 min)**, from the frame rate and exposures; while it records, the bar shows the same estimate from what has really happened. It is approximate: a recording that runs until you stop it has no end time (with **Until Stop** it shows the space left instead).
 
 **Send the mount home** (the first switch under *When the recording finishes by itself*, below the recording rows on the Record tab, off by default, needs the mount connected; it stays on while *Power off the Pi* is armed, because the Pi powers off only after the mount is home): when the recording ends by itself, guiding stops and the mount slews to its home position, which suits an unattended plan. Stopping the recording, pausing it, or an error never moves the mount, and it does nothing for a recording that runs until stopped. Keep the cables and counterweight clear.
 

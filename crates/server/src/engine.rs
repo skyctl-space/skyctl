@@ -735,7 +735,7 @@ impl Engine {
             Command::SetDarkApplied { enabled } => self.cmd_set_dark_applied(enabled),
             Command::CaptureProminence { name, factor } => self.cmd_capture_prominence(name, factor),
             Command::CaptureSingle { name, format } => self.cmd_capture_single(name, format),
-            Command::CaptureBursts { name, frames, seconds, interval_s, bursts, format, on_full, home_when_done, filter } => self.cmd_capture_bursts(name, frames, seconds, interval_s, bursts, format, on_full, home_when_done, filter),
+            Command::CaptureBursts { name, frames, seconds, interval_s, bursts, format, on_full, home_when_done, until_stopped, filter } => self.cmd_capture_bursts(name, frames, seconds, interval_s, bursts, format, on_full, home_when_done, until_stopped, filter),
             Command::CaptureLanes { name, kind, cycle_interval_s, lanes, cycles, format, on_full, home_when_done } => self.cmd_capture_lanes(name, kind, cycle_interval_s, lanes, cycles, format, on_full, home_when_done),
             Command::MountQuery { what } => self.cmd_mount_query(what),
             Command::SetDirectIo { enabled } => self.cmd_set_direct_io(enabled),

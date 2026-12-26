@@ -19,8 +19,10 @@ import { profileOf, why } from '../profile'
 import { setPlanProblem } from '../messages'
 import { bufferFrames } from '../buffer'
 import { FlipMark } from './FlipTimeline'
-import { t as tx, rich } from '../i18n'
+import { t as tx, rich, fmtNumber } from '../i18n'
 import { recStats } from '../recstats'
+import { clockText, fileSize, roomSeconds, roomTone, spanText, stopAfterOf, StopAfter } from '../untilStop'
+import { formatTime } from '../timeofday'
 
 const gb = (b: number) => (b >= 1e9 ? tx('recordtab.b_gb', { b: (b / 1e9).toFixed(1) }) : tx('recordtab.b_mb', { b: (b / 1e6).toFixed(0) }))
 
@@ -38,6 +40,7 @@ export function RecordTab({ status, goto, openFiles, toCamera, openCalibration }
   const [mask, setMask] = useSetting('capture.promvid_mask', false)
   const [home, setHome] = useSetting('capture.home_when_done', false)
   const [filter, setFilter] = useSetting('capture.filter', '')
+  const [stopSaved, setStopAfter] = useSetting('capture.stop_after', '')
   const [lanesJson, setLanesJson] = useSetting('capture.lanes', JSON.stringify(PRESETS['Partial phase']))
   const { err, run } = useAction()
   const [sheet, setSheet] = useState<SheetId | null>(null)
@@ -57,11 +60,15 @@ export function RecordTab({ status, goto, openFiles, toCamera, openCalibration }
   const lanes = parseLanes(lanesJson)
   const exp = cam.controls.find((x) => x.id === 'exposure_us')?.value
   const lanesMode = kind !== 'plain'
-  const repeating = every.trim() !== ''
+  const stopAfter = stopAfterOf(stopSaved, frames, seconds)
+  // one SER video from Start until Stop (a plain recording only; a prominence or HDR recording then stops after frames as before)
+  const until = kind === 'plain' && stopAfter === 'until'
+  const bySeconds = stopAfter === 'seconds'
+  const repeating = !until && every.trim() !== ''
 
   // planning aid: how big is one recording, does it fit in the RAM buffer, is the disk likely to keep up?
   const frameBytes = cam.width * cam.height * (cam.bits / 8)
-  const nFrames = kind === 'hdr' ? Math.max(...lanes.map((l) => parseInt(l.frames, 10) || 0)) : (n(frames) ?? (n(seconds) && cam.fps ? n(seconds)! * cam.fps : 0))
+  const nFrames = kind === 'hdr' ? Math.max(...lanes.map((l) => parseInt(l.frames, 10) || 0)) : until ? 0 : bySeconds ? (n(seconds) && cam.fps ? n(seconds)! * cam.fps : 0) : (n(frames) ?? 0)
   const burstBytes = nFrames * frameBytes
   // the RAM buffer a recording started now gets: the one the server sized for the running recording, or (idle) the same rule as the server's
   // `plan_buffer` (memory.rs): the setting, grown to two bursts when the burst is stacked from memory, never over what the free memory allows
@@ -72,7 +79,7 @@ export function RecordTab({ status, goto, openFiles, toCamera, openCalibration }
   const needMBs = frameBytes && cam.fps ? (frameBytes * cam.fps) / 1e6 : 0
   const driveMBs = c.drive_mb_s ?? 0
   const secsToFull = driveMBs > 0 && needMBs > driveMBs ? (bufFrames * frameBytes) / ((needMBs - driveMBs) * 1e6) : 0
-  const fullSpeedLimit = secsToFull > 0 && burstSecs > secsToFull ? { need: needMBs, drive: driveMBs, secs: secsToFull, fps: (driveMBs * 1e6) / frameBytes } : null
+  const fullSpeedLimit = secsToFull > 0 && (until || burstSecs > secsToFull) ? { need: needMBs, drive: driveMBs, secs: secsToFull, fps: (driveMBs * 1e6) / frameBytes } : null
 
   // when will it end? Needs a known count of repeats or cycles (or a single recording)
   const fps = cam.fps > 0 ? cam.fps : 30
@@ -90,7 +97,7 @@ export function RecordTab({ status, goto, openFiles, toCamera, openCalibration }
     const specs = kind === 'hdr'
       ? lanes.map((l) => ({ us: (parseFloat(l.exposure_ms) || 0) * 1000, frames: l.frames }))
       : [{ us: exp ?? 0, frames: frames }, { us: (exp ?? 0) * (parseFloat(factor) || 8), frames: frames }]
-    const cycle = specs.reduce((a, l) => a + laneSecs({ frames: l.frames, seconds }, l.us), 0)
+    const cycle = specs.reduce((a, l) => a + laneSecs({ frames: l.frames, seconds: kind === 'prominence' && !bySeconds ? '' : seconds }, l.us), 0)
     if (cycle > 0 && reps) planSecs = (reps - 1) * Math.max(every_s, cycle) + cycle
   }
 
@@ -100,16 +107,20 @@ export function RecordTab({ status, goto, openFiles, toCamera, openCalibration }
 
   // the plain words for each decision: the summary card and the rows say them, the sheets change them
   const lanesPerCycle = kind === 'hdr' ? lanes.length : 2
-  const perBurst = kind === 'hdr' ? tx('recordtab.length_lanes', { length: lanes.length }) : n(frames) == null && n(seconds) ? `${seconds.trim()} s` : tx('recordtab.frames_frames_kind', { frames: frames.trim() || '0', kind: kind === 'prominence' ? tx('recordtab.per_lane') : '' })
+  const perBurst = kind === 'hdr' ? tx('recordtab.length_lanes', { length: lanes.length }) : until ? tx('untilstop.until_you_press_stop') : bySeconds ? `${seconds.trim() || '0'} s` : tx('recordtab.frames_frames_kind', { frames: frames.trim() || '0', kind: kind === 'prominence' ? tx('recordtab.per_lane') : '' })
   const howOften = lanesMode
     ? `${every.trim() ? tx('recordtab.a_cycle_every_every_s', { every: every.trim() }) : tx('recordtab.cycles_back_to_back')}, ${reps ? tx('recordtab.reps_cycles', { reps }) : tx('recordtab.until_stopped')}`
-    : repeating ? `every ${every.trim()} s, ${reps ? tx('recordtab.reps_times', { reps }) : tx('recordtab.until_stopped')}` : 'once'
+    : until ? tx('untilstop.one_file') : repeating ? `every ${every.trim()} s, ${reps ? tx('recordtab.reps_times', { reps }) : tx('recordtab.until_stopped')}` : 'once'
   const kindName = kind === 'plain' ? tx('recordtab.sequence') : kind === 'prominence' ? tx('recordtab.prominence') : tx('recordtab.hdr_lanes_length', { length: lanes.length })
   const laneFilters = [...new Set(lanes.map((l) => l.filter?.trim()).filter(Boolean))].join(' / ')
   const filterText = kind === 'hdr' ? laneFilters : filter.trim()
-  const afterName = status.after_burst ? AFTER_MODE_NAME[status.after_burst.mode] : '—'
+  const afterName = until ? tx('untilstop.after_row', { video: AFTER_MODE_NAME.video }) : status.after_burst ? AFTER_MODE_NAME[status.after_burst.mode] : '—'
+  const fmt = until ? 'ser' : format
   const drive = storage?.current
   const open = (id: SheetId) => () => setSheet(id)
+  // until Stop: how long the drive has room for, and the data rate that fills it
+  const room = roomSeconds(drive, frameBytes, fps)
+  const roomLine = until && room != null && drive ? tx('untilstop.room_line', { rate: needMBs.toFixed(0), span: spanText(room), drive: drive.label }) : ''
   void lanesPerCycle
 
   const rows = (
@@ -117,9 +128,9 @@ export function RecordTab({ status, goto, openFiles, toCamera, openCalibration }
       <Row title={tx('recordtab.what_to_record')} value={`${kindName}${nm ? ` · ${nm}` : ''}${filterText ? ` · ${filterText}` : ''}`} tour="row-what" onClick={open('what')} />
       <Row title={tx('recordtab.how_much_and_how_often')} value={`${perBurst} · ${howOften}`} tour="row-amount" onClick={open('amount')} />
       <Row title={tx('calline.row_title')} value={rowValue(calLine.steps)} tour="row-calibration" onClick={openCalibration} />
-      <Row title={tx('recordtab.after_each_burst')} value={afterName} tour="after-burst" onClick={open('after')} />
+      <Row dim={until} title={tx('recordtab.after_each_burst')} value={afterName} tour="after-burst" onClick={open('after')} />
       <Row title={tx('recordtab.saving_to')} value={drive ? (drive.available ? `${drive.label} · ${drive.free != null ? tx('recordtab.free_gb_free', { free: (drive.free / 1e9).toFixed(drive.free >= 1e10 ? 0 : 1) }) : ''}` : tx('recordtab.label_not_available', { label: drive.label })) : '…'} tag={drive?.link_mbps != null && drive.link_mbps >= 5000 ? tx('recordtab.usb_3') : drive?.link_mbps != null ? tx('recordtab.usb_2') : undefined} onClick={open('saving')} />
-      <Row title={tx('recordtab.advanced')} value={`${format === 'ser' ? 'SER' : format.toUpperCase()} · ${onFull === 'wait' ? tx('recordtab.never_lose_frames_2') : tx('recordtab.keep_camera_speed_2')}${home ? tx('recordtab.mount_goes_home') : ''}${status.power_off ? tx('recordtab.pi_powers_off') : ''}`} onClick={open('advanced')} />
+      <Row title={tx('recordtab.advanced')} value={`${fmt.toUpperCase()} · ${onFull === 'wait' ? tx('recordtab.never_lose_frames_2') : tx('recordtab.keep_camera_speed_2')}${home && !until ? tx('recordtab.mount_goes_home') : ''}${status.power_off ? tx('recordtab.pi_powers_off') : ''}`} onClick={open('advanced')} />
       <Row title={tx('recordtab.single_frame_prominence_pair')} value={tx('recordtab.stills')} onClick={open('stills')} />
     </ul>
   )
@@ -165,10 +176,26 @@ export function RecordTab({ status, goto, openFiles, toCamera, openCalibration }
       ? [{ id: 'video', title: tx('recordtab.group_video'), cells: [cWrite, cMake, cBuffer, cDropped, cBurst] }, { id: 'stack', title: tx('recordtab.group_stack'), cells: [cStacking, cSaved, cFree] }]
       : [{ id: 'all', cells: [cMake, cMemory, cStacking, cSaved, cFree, cDropped] }]
   if (cSpacing) cellGroups[0].cells.push(cSpacing)
+  // one file until Stop: there is no burst and no goal, so the tiles count time and room instead
+  const untilNow = !!c.until_stopped
+  const runFor = c.running_s ?? 0
+  const written = c.done * (frameBytes + 8)
+  const left = c.space_left_s
+  const tone = roomTone(left)
+  const piling = bufPct >= 30 || (c.dropped ?? 0) > 0
+  const untilCells = [
+    cell('running', tx('untilstop.cell_running'), clockText(runFor), c.running_s != null ? tx('untilstop.cell_since', { time: formatTime(new Date(Date.now() - runFor * 1000)) }) : '', null),
+    cell('frames', tx('untilstop.cell_frames'), fmtNumber(c.done), tx('recordtab.cell_fps', { fps: cam.fps.toFixed(0) }), null),
+    cell('size', tx('untilstop.cell_size'), fileSize(written), drive?.max_file_bytes != null && written > drive.max_file_bytes ? tx('untilstop.cell_split') : tx('untilstop.one_file'), null),
+    // what the drive is really getting now (its link's estimate is not known on every computer)
+    cell('write', tx('recordtab.cell_writing'), c.disk_mb_s > 0 ? tx('recordtab.mb_s', { v: c.disk_mb_s.toFixed(0) }) : tx('recordtab.cell_idle'), tx(piling ? 'recordtab.cell_drive_too_slow' : 'recordtab.cell_drive_keeps_up'), !piling),
+    cDropped,
+    <div key="left" className={`cell ${tone === 'bad' ? 'bad' : tone === 'warn' ? 'low' : ''}`} data-cell="left"><span>{tx('untilstop.cell_left')}</span><b>{left != null ? spanText(left) : '—'}</b><small>{drive?.free != null ? tx(tone ? 'untilstop.cell_free_stops' : 'untilstop.cell_free', { size: fileSize(drive.free) }) : ''}</small></div>,
+  ]
   const thisRecording = (
     <section className="now sec" aria-label={tx('recordtab.this_recording')} data-testid="this-recording">
-      <div className="sec-head"><h2>{pausedForFlip ? tx('recordtab.this_recording_paused_flip') : tx('recordtab.this_recording')}</h2><span className="muted rs">{headRight}</span></div>
-      {cellGroups.map((g) => (
+      <div className="sec-head"><h2>{pausedForFlip ? tx('recordtab.this_recording_paused_flip') : tx('recordtab.this_recording')}</h2><span className="muted rs">{untilNow ? tx('untilstop.until_you_press_stop_lower') : headRight}</span></div>
+      {untilNow ? <div className="cells">{untilCells}</div> : cellGroups.map((g) => (
         <div key={g.id} className="cell-group" data-cell-group={g.id}>
           {g.title && <h3 className="cell-group-title">{g.title}</h3>}
           <div className="cells">{g.cells}</div>
@@ -186,7 +213,7 @@ export function RecordTab({ status, goto, openFiles, toCamera, openCalibration }
       {busy ? (
         <>
           {thisRecording}
-          <PowerOffControl status={status} home={home} setHome={setHome} running />
+          <PowerOffControl status={status} home={home} setHome={setHome} running until={untilNow} />
           <FileManagerButton status={status} onOpen={openFiles} />
           <h3 className="grp">{tx('recordtab.plan_next')}</h3>
           <div className="locked-line" role="status">{tx('recordtab.locked_while_recording_these_settings')}</div>
@@ -194,7 +221,19 @@ export function RecordTab({ status, goto, openFiles, toCamera, openCalibration }
         </>
       ) : (
         <>
+          {c.full_stop && (
+            <div className="last-rec" data-testid="last-recording">
+              <b>{tx('untilstop.last_recording')}</b>
+              <p>{rich('untilstop.last_full', { time: clockText(c.full_stop.seconds), frames: fmtNumber(c.full_stop.frames), size: fileSize(c.full_stop.bytes), file: c.full_stop.file })}</p>
+            </div>
+          )}
           <Section title={tx('recordtab.record')} error={err}>
+            {until && (
+              <div className="rec-summary plan">
+                <div>{rich('untilstop.start_will_record')}</div>
+                <div className="hint-text">{roomLine}{problem && <> <span className="plan-warn">{problem}</span></>}</div>
+              </div>
+            )}
             {nFrames > 0 && (
               <div className="rec-summary plan">
                 <div><span className="muted">{tx('recordtab.start_will_record')}</span> <b>{perBurst}, {howOften}</b></div>
@@ -205,7 +244,7 @@ export function RecordTab({ status, goto, openFiles, toCamera, openCalibration }
               </div>
             )}
             {rows}
-            <PowerOffControl status={status} home={home} setHome={setHome} />
+            <PowerOffControl status={status} home={home} setHome={setHome} until={until} />
           </Section>
           <FileManagerButton status={status} onOpen={openFiles} />
         </>
@@ -227,22 +266,35 @@ export function RecordTab({ status, goto, openFiles, toCamera, openCalibration }
       {sheet === 'amount' && (
         <Sheet title={tx('recordtab.how_much_and_how_often')} onClose={() => setSheet(null)}>
           {kind !== 'hdr' && (
-            <div className="grid2">
-              <Field label={kind === 'prominence' ? tx('recordtab.frames_per_lane') : tx('recordtab.frames')}>{(id) => <input id={id} inputMode="numeric" value={frames} onChange={(e) => setFrames(e.target.value)} />}</Field>
-              <Field label={tx('recordtab.or_seconds')}>{(id) => <input id={id} inputMode="decimal" value={seconds} onChange={(e) => setSeconds(e.target.value)} placeholder={tx('recordtab.stop_after')} />}</Field>
-            </div>
+            <>
+              <span className="seg-label" aria-hidden="true">{tx('untilstop.stop_after')}</span>
+              <Segmented<StopAfter> label={tx('untilstop.stop_after')} value={until ? 'until' : bySeconds ? 'seconds' : 'frames'} onChange={setStopAfter}
+                options={[{ id: 'frames', label: tx('untilstop.frames') }, { id: 'seconds', label: tx('untilstop.seconds') }, { id: 'until', label: tx('untilstop.until_stop'), off: kind === 'plain' ? null : tx('untilstop.only_plain') }]} />
+              {until && <p className="hint-text">{rich('untilstop.until_hint')}</p>}
+              <div className="grid2">
+                <Field label={kind === 'prominence' ? tx('recordtab.frames_per_lane') : tx('recordtab.frames')}>{(id) => <input id={id} inputMode="numeric" value={until ? '' : frames} placeholder="—" disabled={until || bySeconds} aria-describedby={until ? 'until-unused' : undefined} onChange={(e) => setFrames(e.target.value)} />}</Field>
+                <Field label={tx('recordtab.or_seconds')}>{(id) => <input id={id} inputMode="decimal" value={until ? '' : seconds} disabled={until || !bySeconds} aria-describedby={until ? 'until-unused' : undefined} onChange={(e) => setSeconds(e.target.value)} placeholder={bySeconds ? tx('recordtab.stop_after') : '—'} />}</Field>
+              </div>
+              {until && <p className="gate-why hint-text" id="until-unused" role="note">{tx('untilstop.not_used')}</p>}
+            </>
           )}
           <div className="grid2">
-            <Field label={lanesMode ? tx('recordtab.repeat_a_cycle_every_s') : tx('recordtab.repeat_every_s')}>{(id) => <input id={id} inputMode="decimal" value={every} onChange={(e) => setEvery(e.target.value)} placeholder={lanesMode ? tx('recordtab.back_to_back') : tx('recordtab.once_only')} />}</Field>
+            <Field label={lanesMode ? tx('recordtab.repeat_a_cycle_every_s') : tx('recordtab.repeat_every_s')}>{(id) => <input id={id} inputMode="decimal" value={until ? '' : every} disabled={until} aria-describedby={until ? 'until-once' : undefined} onChange={(e) => setEvery(e.target.value)} placeholder={lanesMode ? tx('recordtab.back_to_back') : tx('recordtab.once_only')} />}</Field>
             {(repeating || lanesMode) && <Field label={lanesMode ? tx('recordtab.number_of_cycles') : tx('recordtab.number_of_repeats')}>{(id) => <input id={id} inputMode="numeric" value={repeats} onChange={(e) => setRepeats(e.target.value)} placeholder={tx('recordtab.until_stopped')} />}</Field>}
           </div>
-          {!lanesMode && <p className="hint-text">{tx('recordtab.back_to_back_hint')}</p>}
+          {until ? <p className="gate-why hint-text" id="until-once" role="note">{tx('untilstop.never_repeated')}</p> : !lanesMode && <p className="hint-text">{tx('recordtab.back_to_back_hint')}</p>}
+          {until && room != null && drive && (
+            <div className="plan" data-testid="until-room">
+              <div>{rich('untilstop.about_room', { span: spanText(room), drive: drive.label })}</div>
+              <div className="hint-text">{tx(driveMBs > 0 ? 'untilstop.room_detail' : 'untilstop.room_detail_unknown', { width: cam.width, height: cam.height, bits: cam.bits, fps: cam.fps.toFixed(0), rate: needMBs.toFixed(0), writes: driveMBs.toFixed(0) })}{problem && <> <span className="plan-warn">{problem}</span></>}</div>
+            </div>
+          )}
           {nFrames > 0 && <p className="hint-text">{tx(lanesMode ? 'recordtab.largest_lane_frames' : repeating ? 'recordtab.each_repeat_frames' : 'recordtab.this_recording_frames', { nFrames: Math.round(nFrames), burstBytes: gb(burstBytes) })}{planSecs > 0 ? <>{' '}{rich('recordtab.ends_plansecs_if_started_now_2', { planSecs: endsText(planSecs) })}</> : (repeating || lanesMode) && !reps ? tx('recordtab.runs_until_you_stop_it') : ''}{problem && <> <span className="plan-warn">{problem}</span></>}</p>}
         </Sheet>
       )}
       {sheet === 'after' && (
         <Sheet title={tx('recordtab.after_each_burst')} onClose={() => setSheet(null)}>
-          <AfterBurst bare status={status} nFrames={nFrames} frameBytes={frameBytes} burstSecs={burstSecs} everySecs={every_s} bufFrames={bufFrames} onMoreStacking={() => { setSheet(null); goto('more', 'stacking') }} />
+          <AfterBurst bare until={until} status={status} nFrames={nFrames} frameBytes={frameBytes} burstSecs={burstSecs} everySecs={every_s} bufFrames={bufFrames} onMoreStacking={() => { setSheet(null); goto('more', 'stacking') }} />
         </Sheet>
       )}
       {sheet === 'saving' && (
@@ -252,7 +304,7 @@ export function RecordTab({ status, goto, openFiles, toCamera, openCalibration }
       )}
       {sheet === 'advanced' && (
         <Sheet title={tx('recordtab.advanced')} onClose={() => setSheet(null)}>
-          <Segmented label={tx('recordtab.file_format')} value={format} onChange={setFormat} options={lanesMode ? [{ id: 'ser', label: tx('recordtab.ser_video') }, { id: 'fits', label: 'FITS' }] : [{ id: 'ser', label: tx('recordtab.ser_video') }, { id: 'png', label: 'PNG' }, { id: 'fits', label: 'FITS' }]} />
+          <Segmented label={tx('recordtab.file_format')} value={fmt} onChange={setFormat} options={lanesMode ? [{ id: 'ser', label: tx('recordtab.ser_video') }, { id: 'fits', label: 'FITS' }] : [{ id: 'ser', label: tx('recordtab.ser_video') }, { id: 'png', label: 'PNG', off: until ? tx('untilstop.ser_only') : null }, { id: 'fits', label: 'FITS', off: until ? tx('untilstop.ser_only') : null }]} />
           <Segmented label={tx('recordtab.if_the_storage_cannot_keep')} value={onFull} onChange={setOnFull} options={[{ id: 'wait', label: tx('recordtab.never_lose_frames') }, { id: 'drop', label: tx('recordtab.keep_camera_speed') }]} />
         </Sheet>
       )}
@@ -276,10 +328,10 @@ function PlanSignal({ slowDriveSecs }: { slowDriveSecs: number | null }) {
   return null
 }
 
-function Row({ title, value, tag, tour, onClick }: { title: string; value: string; tag?: string; tour?: string; onClick: () => void }) {
+function Row({ title, value, tag, tour, dim, onClick }: { dim?: boolean; title: string; value: string; tag?: string; tour?: string; onClick: () => void }) {
   return (
     <li>
-      <button type="button" className="rec-row" data-tour={tour} onClick={onClick}>
+      <button type="button" className={dim ? 'rec-row dim' : 'rec-row'} data-tour={tour} onClick={onClick}>
         <span className="rr-t">{title}</span>
         <span className="rr-v">{tag && <b className="tag warn-text">{tag}</b>}{value}</span>
         <svg className="chev rr-chev" viewBox="0 0 12 12" width="14" height="14" aria-hidden="true"><path d="M4 2l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>

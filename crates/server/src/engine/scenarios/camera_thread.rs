@@ -17,7 +17,7 @@ async fn bursts_in(threaded: bool) -> String {
     let s = Scn::start_in_mode(if threaded { "camthread-bursts-on" } else { "camthread-bursts-off" }, threaded).await;
     s.ok(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await;
     s.first_picture().await;
-    s.ok(Command::CaptureBursts { name: Some("ledger".into()), frames: Some(4), seconds: None, interval_s: Some(1.0), bursts: Some(3), format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, filter: None }).await;
+    s.ok(Command::CaptureBursts { name: Some("ledger".into()), frames: Some(4), seconds: None, interval_s: Some(1.0), bursts: Some(3), format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, until_stopped: false, filter: None }).await;
     s.until(30.0, "the recording starts", |st| st.capture.state != "idle").await;
     s.until(120.0, "the three bursts are saved", |st| st.capture.state == "idle" && st.capture.last_file.is_some()).await;
     let rows = s.frames.rows();

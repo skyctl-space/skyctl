@@ -132,7 +132,7 @@ mod tests {
     fn plan(burst_no: u32, total: Option<u32>, interval: Option<f64>) -> Plan {
         Plan {
             version: VERSION,
-            spec: ResumeSpec::Bursts { name: Some("sun".into()), frames: Some(100), seconds: None, interval_s: interval, bursts: total, format: Some("ser".into()), on_full: None, home_when_done: false, filter: None },
+            spec: ResumeSpec::Bursts { name: Some("sun".into()), frames: Some(100), seconds: None, interval_s: interval, bursts: total, format: Some("ser".into()), on_full: None, home_when_done: false, filter: None, until_stopped: false },
             lanes_dir: None, burst_no, bursts_total: total, started_unix: 1_000, last_burst_unix: 1_100, alive_unix: 1_200, resumes: vec![],
         }
     }

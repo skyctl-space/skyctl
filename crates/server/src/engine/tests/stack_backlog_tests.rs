@@ -28,7 +28,7 @@ async fn bursts_do_not_wait_for_a_stacker_that_never_answers_and_no_raw_frame_is
     until(&h, "a frame", |s| s.camera.as_ref().is_some_and(|c| c.width > 0)).await;
     h.call(Command::SetBuffer { mb: 64 }).await.unwrap();
     h.call(Command::SetAfterBurst { patch: json!({ "mode": "stack_only" }) }).await.unwrap();
-    h.call(Command::CaptureBursts { name: Some("backlog".into()), frames: Some(10), seconds: None, interval_s: Some(0.5), bursts: Some(6), format: Some("ser".into()), on_full: None, home_when_done: false, filter: None }).await.unwrap();
+    h.call(Command::CaptureBursts { name: Some("backlog".into()), frames: Some(10), seconds: None, interval_s: Some(0.5), bursts: Some(6), format: Some("ser".into()), on_full: None, home_when_done: false, until_stopped: false, filter: None }).await.unwrap();
     until(&h, "the second burst", |s| s.capture.achieved_interval_s.is_some()).await;
     assert_eq!(h.status.borrow().capture.interval_s, Some(0.5));
     until(&h, "the recording ends", |s| s.capture.burst.is_none() && s.capture.state == "idle" || s.capture.phase.starts_with("stacking")).await;

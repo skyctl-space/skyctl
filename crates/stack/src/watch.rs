@@ -225,8 +225,9 @@ pub fn pending(root: &Path, out: &Path, failed: &HashSet<PathBuf>, include_unmar
         .into_iter()
         .filter(|p| !failed.contains(p) && !session::is_stacked(root, out, p) && !done.contains(session::rel_name(p, root).as_str()))
         .filter(|p| {
-            if skyctl_ready_marker(p).exists() {
-                return true;
+            if let Ok(marker) = std::fs::read_to_string(skyctl_ready_marker(p)) {
+                // a recording until Stop says it is video only (it may hold hundreds of thousands of frames)
+                return !marker.contains("\"stack\":false");
             }
             if !include_unmarked {
                 return false;

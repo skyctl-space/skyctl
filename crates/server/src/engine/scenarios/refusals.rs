@@ -183,7 +183,7 @@ async fn ensure(s: &Scn, want: &St, profile: &str, round: usize) {
     match want.act {
         Act::Nothing => {}
         Act::Recording => {
-            s.ok(Command::CaptureBursts { name: Some("matrix".into()), frames: Some(1_000_000), seconds: None, interval_s: None, bursts: Some(1), format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, filter: None }).await;
+            s.ok(Command::CaptureBursts { name: Some("matrix".into()), frames: Some(1_000_000), seconds: None, interval_s: None, bursts: Some(1), format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, until_stopped: false, filter: None }).await;
             s.until(30.0, "the recording runs", |st| st.capture.state == "sequence" && st.capture.done > 0).await;
         }
         Act::Flats => {

@@ -9,6 +9,7 @@ import { formatTime } from './timeofday'
 import { recoveryHeadline } from './deepsky/plan/recovery'
 import { grewOf } from './deepsky/limits/grew'
 import { isIos, secureAddress } from './boxsettings/secure/api'
+import { clockText, roomTone, spanText } from './untilStop'
 
 /**
  * The status bar's messages: advice or a warning about the equipment or the plan, short enough to read at arm's length, with the long form behind a tap.
@@ -135,6 +136,10 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
   if (status.auto_flip?.message && (status.auto_flip.stage === 'flipping' || status.auto_flip.stage === 'done')) out.push({ id: 'flip', sig: status.auto_flip.stage, severity: 'warn', text: status.auto_flip.message }) // an active flip explains everything else
   const off = offFraming(status)
   if (off) out.push({ id: 'flip.off_framing', sig: String(off.finished), severity: 'warn', text: tx('messages.flip_off_framing', { px: off.px }), detail: tx('messages.flip_off_framing_detail', { body: noun(profileOf(status)) }) })
+  if (c.until_stopped && roomTone(c.space_left_s)) out.push({ id: 'drive.filling', sig: roomTone(c.space_left_s)!, severity: roomTone(c.space_left_s)!, text: tx('untilstop.msg_filling', { span: spanText(c.space_left_s!) }) })
+  // the drive filled up and ended a recording until Stop: not a fault, but the person must know the recording is over
+  const fs = c.full_stop
+  if (fs) out.push({ id: 'recording.full', sig: fs.file, severity: 'warn', text: tx('untilstop.msg_full'), detail: tx('untilstop.msg_full_detail', { time: clockText(fs.seconds), file: fs.file }), action: { label: tx('messages.open_in_files'), go: 'files', path: fs.file.slice(0, Math.max(0, fs.file.lastIndexOf('/'))) } })
   if (c.stopped_early) out.push({ id: 'recording.early', sig: c.stopped_early, severity: 'bad', text: c.stopped_early })
   if (c.frames_lost) out.push({ id: 'frames.lost', sig: c.frames_lost, severity: 'bad', text: c.frames_lost })
   const p = profileOf(status)
@@ -169,7 +174,7 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
   // a run that a restart cut: what the box found, said on every screen (a phone has the card and the button too); it stays while the box waits for a person
   const rr = status.run_recovery
   if (rr) out.push({ id: 'runrecovery', sig: rr.phase, severity: rr.phase === 'waiting_for_resume' ? 'warn' : 'info', fixed: rr.phase === 'waiting_for_resume', text: recoveryHeadline(rr) })
-  if (saved) out.push({ id: 'recording.saved', sig: saved.file, severity: saved.early ? 'warn' : 'info', text: tx(saved.size != null ? (saved.early ? 'messages.saved_size_early' : 'messages.saved_size') : (saved.early ? 'messages.saved_early' : 'messages.saved'), { name: saved.name, size: saved.size != null ? sizeText(saved.size) : '' }), action: { label: tx(status.box?.mode === 'deepsky' ? 'messages.open_manage_files' : 'messages.open_in_files'), go: 'files', path: saved.dir } })
+  if (saved && !(fs && fs.file === saved.file)) out.push({ id: 'recording.saved', sig: saved.file, severity: saved.early ? 'warn' : 'info', text: tx(saved.size != null ? (saved.early ? 'messages.saved_size_early' : 'messages.saved_size') : (saved.early ? 'messages.saved_early' : 'messages.saved'), { name: saved.name, size: saved.size != null ? sizeText(saved.size) : '' }), action: { label: tx(status.box?.mode === 'deepsky' ? 'messages.open_manage_files' : 'messages.open_in_files'), go: 'files', path: saved.dir } })
   if (storage) {
     if (!storage.available) out.push({ id: 'drive.missing', sig: `${storage.label}|${storage.problem ?? ''}`, severity: 'bad', text: storage.problem ? tx('messages.drive_not_available_problem', { problem: storage.problem }) : tx('messages.drive_not_available'), action: { label: tx('messages.change'), go: 'storage' } })
     // good-to-know notes about the drive belong to planning a recording: they show while the Record tab is open

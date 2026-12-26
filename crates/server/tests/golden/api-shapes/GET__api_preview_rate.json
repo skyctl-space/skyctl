@@ -1,0 +1,9 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/preview/rate",
+  "route": "GET /api/preview/rate",
+  "shape": {
+    "fps": "null"
+  },
+  "status": 200
+}

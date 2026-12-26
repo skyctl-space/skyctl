@@ -1032,7 +1032,7 @@ fn burst_notes(dir: &std::path::Path) -> Vec<serde_json::Value> {
 }
 
 async fn capture_note(h: &Handle, dir: &std::path::Path, name: &str) -> serde_json::Value {
-    h.call(Command::CaptureBursts { name: Some(name.into()), frames: Some(3), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, filter: None }).await.unwrap();
+    h.call(Command::CaptureBursts { name: Some(name.into()), frames: Some(3), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, until_stopped: false, filter: None }).await.unwrap();
     wait_for(h, 30.0, "the burst is saved", |s| s.capture.state == "idle" && s.capture.last_file.is_some()).await;
     tokio::time::sleep(Duration::from_millis(500)).await;
     burst_notes(dir).into_iter().find(|n| n["name"] == name).unwrap_or_else(|| panic!("no note for {name}"))

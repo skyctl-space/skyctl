@@ -151,7 +151,7 @@ async fn the_read_mode_is_listed_changed_remembered_and_refused_while_recording(
     // not while a recording runs
     assert!(wait_size(&h, 1280, 960).await, "a recording starts only once a frame has arrived");
     // the start must be accepted (not swallowed) and the recording too long to end first; the refusal comes from the engine's own job state, the same call as for the binning
-    h.call(Command::CaptureBursts { name: None, frames: Some(1_000_000), seconds: None, interval_s: None, bursts: Some(1), format: None, on_full: None, home_when_done: false, filter: None }).await.expect("the recording starts");
+    h.call(Command::CaptureBursts { name: None, frames: Some(1_000_000), seconds: None, interval_s: None, bursts: Some(1), format: None, on_full: None, home_when_done: false, until_stopped: false, filter: None }).await.expect("the recording starts");
     let err = h.call(Command::SetReadMode { index: 0 }).await.unwrap_err();
     assert!(err.contains("capture is running"), "{err}");
     assert_eq!(h.status.borrow().camera.as_ref().unwrap().choices[0].value, 1);
@@ -198,7 +198,7 @@ async fn a_custom_region_is_rounded_applied_and_resets_tracking() {
     h.call(Command::SetRoi { fraction: Some(1.0), region: None }).await.unwrap();
     assert!(wait_size(&h, 1280, 960).await);
     // not while a capture runs
-    h.call(Command::CaptureBursts { name: None, frames: Some(2000), seconds: None, interval_s: None, bursts: Some(1), format: None, on_full: None, home_when_done: false, filter: None }).await.ok();
+    h.call(Command::CaptureBursts { name: None, frames: Some(2000), seconds: None, interval_s: None, bursts: Some(1), format: None, on_full: None, home_when_done: false, until_stopped: false, filter: None }).await.ok();
     let err = h.call(Command::SetRoi { fraction: None, region: r(0, 0, 640, 480) }).await.unwrap_err();
     assert!(err.contains("capture is running"), "{err}");
     let _ = std::fs::remove_dir_all(dir);

@@ -257,7 +257,7 @@ async fn pictures_after_a_go_to_carry_the_target_and_the_stacking_cards() {
         assert!(h.contains(c), "{c} missing in {h}");
     }
     assert!(!h.contains("SITE") && !h.contains("OBSGEO"), "no place in the file: {h}");
-    s.ok(Command::CaptureBursts { name: None, frames: Some(2), seconds: None, interval_s: None, bursts: None, format: Some("fits".into()), on_full: None, home_when_done: false, filter: None }).await;
+    s.ok(Command::CaptureBursts { name: None, frames: Some(2), seconds: None, interval_s: None, bursts: None, format: Some("fits".into()), on_full: None, home_when_done: false, until_stopped: false, filter: None }).await;
     s.until(30.0, "the sequence is written", |st| st.capture.state == "idle" && st.capture.stopping.is_none() && st.capture.last_file.as_ref().is_some_and(|f| f.contains("seq_"))).await;
     let folder = s.h.status.borrow().capture.last_file.clone().unwrap();
     let dir = s.dir.join("data").join(&folder);

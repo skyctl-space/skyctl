@@ -1,3 +1,4 @@
+import { roomTone } from './untilStop'
 import { Status, StorageInfo } from './api'
 import type { Hold } from './hold'
 import { t } from './i18n'
@@ -52,7 +53,7 @@ export function vitalsFor(status: Status, storage: StorageInfo | null | undefine
   else if (!storage.available || storage.free == null) out.push({ id: 'free', label: t('vitals.free'), value: '–', tone: 'bad', tab: 'record' })
   else {
     const gb = storage.free / 1e9
-    out.push({ id: 'free', label: t('vitals.free'), value: gb >= 1000 ? t('vitals.tb', { value: (gb / 1000).toFixed(1) }) : t('vitals.gb', { value: gb >= 10 ? Math.round(gb) : gb.toFixed(1) }), tone: gb < 5 ? 'bad' : gb < 20 ? 'warn' : 'ok', tab: 'record' })
+    out.push({ id: 'free', label: t('vitals.free'), value: gb >= 1000 ? t('vitals.tb', { value: (gb / 1000).toFixed(1) }) : t('vitals.gb', { value: gb >= 10 ? Math.round(gb) : gb.toFixed(1) }), tone: (c.until_stopped ? roomTone(c.space_left_s) : null) ?? (gb < 5 ? 'bad' : gb < 20 ? 'warn' : 'ok'), tab: 'record' })
   }
 
   // Flip

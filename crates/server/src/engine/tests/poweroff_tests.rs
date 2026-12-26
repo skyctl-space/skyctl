@@ -33,7 +33,7 @@ async fn record(h: &Handle) {
 }
 
 fn short_recording() -> Command {
-    Command::CaptureBursts { name: Some("poweroff".into()), frames: Some(5), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: None, home_when_done: false, filter: None }
+    Command::CaptureBursts { name: Some("poweroff".into()), frames: Some(5), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: None, home_when_done: false, until_stopped: false, filter: None }
 }
 
 /// A recording stopped while it waits for its next burst leaves no countdown behind: the stacker reads it from the state file and, with the
@@ -45,7 +45,7 @@ async fn a_recording_stopped_between_bursts_leaves_no_countdown() {
     h.call(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await.unwrap();
     let t0 = Instant::now();
     loop {
-        match h.call(Command::CaptureBursts { name: Some("gap".into()), frames: Some(5), seconds: None, interval_s: Some(30.0), bursts: None, format: Some("ser".into()), on_full: None, home_when_done: false, filter: None }).await {
+        match h.call(Command::CaptureBursts { name: Some("gap".into()), frames: Some(5), seconds: None, interval_s: Some(30.0), bursts: None, format: Some("ser".into()), on_full: None, home_when_done: false, until_stopped: false, filter: None }).await {
             Ok(_) => break,
             Err(e) if e.contains("no frame received yet") && t0.elapsed().as_secs() < 15 => tokio::time::sleep(Duration::from_millis(200)).await,
             Err(e) => panic!("starting the recording: {e}"),
@@ -147,7 +147,7 @@ async fn the_pi_powers_off_only_after_a_recording_that_finishes_by_itself() {
 
     // stopped by the owner: not powered off, and not armed any more
     h.call(Command::SetPowerOff { enabled: true }).await.unwrap();
-    h.call(Command::CaptureBursts { name: Some("stopme".into()), frames: Some(100_000), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, filter: None }).await.unwrap();
+    h.call(Command::CaptureBursts { name: Some("stopme".into()), frames: Some(100_000), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, until_stopped: false, filter: None }).await.unwrap();
     tokio::time::sleep(Duration::from_secs(1)).await;
     h.call(Command::CaptureStop).await.unwrap();
     until(&h, 10.0, "the recording is stopped", |s| s.capture.state == "idle").await;
@@ -193,7 +193,7 @@ async fn the_pi_powers_off_only_after_a_recording_that_finishes_by_itself() {
     h.call(off(18.0)).await.unwrap();
     until(&h, 10.0, "the cooler is on", |s| s.camera.as_ref().is_some_and(|c| c.cooler.on)).await;
     h.call(Command::SetCoolerOffWhenDone { enabled: true }).await.unwrap();
-    h.call(Command::CaptureBursts { name: Some("stopcool".into()), frames: Some(100_000), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, filter: None }).await.unwrap();
+    h.call(Command::CaptureBursts { name: Some("stopcool".into()), frames: Some(100_000), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, until_stopped: false, filter: None }).await.unwrap();
     tokio::time::sleep(Duration::from_secs(1)).await;
     h.call(Command::CaptureStop).await.unwrap();
     until(&h, 10.0, "stopped", |s| s.capture.state == "idle").await;

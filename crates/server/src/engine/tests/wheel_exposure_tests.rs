@@ -58,7 +58,7 @@ async fn a_recording_started_while_the_wheel_turns_has_no_frame_from_the_turn() 
     let (h, dir) = engine_in("record");
     ready(&h).await;
     let arrives = turn(&h).await;
-    h.call(Command::CaptureBursts { name: Some("turning".into()), frames: Some(5), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: Some("wait".into()), home_when_done: false, filter: None }).await.unwrap();
+    h.call(Command::CaptureBursts { name: Some("turning".into()), frames: Some(5), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: Some("wait".into()), home_when_done: false, until_stopped: false, filter: None }).await.unwrap();
     until(&h, 30.0, "the recording", |s| s.capture.state == "idle" && s.capture.last_file.is_some()).await;
     let mut times = vec![];
     let t0 = Instant::now();

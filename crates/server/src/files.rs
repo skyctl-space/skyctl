@@ -52,11 +52,14 @@ pub fn ser_stats(path: &Path, samples: u32) -> Result<SerStats, String> {
     }
     let bytes_pp = if depth > 8 { 2 } else { 1 };
     let frame_bytes = w as u64 * ht as u64 * bytes_pp;
-    let present = (len.saturating_sub(HEADER) / frame_bytes).min(frames as u64);
+    // a file cut short may declare fewer frames than it holds, more, or none at all (cut before the first checkpoint)
+    let by_size = len.saturating_sub(HEADER) / frame_bytes;
+    let present = if frames == 0 { by_size } else { by_size.min(frames as u64) };
     let complete = present == frames as u64;
     // timestamps live in a trailer after the frames: 8 bytes per frame, 100 ns ticks
     let ts_at = HEADER + frames as u64 * frame_bytes;
-    let (fps, duration_s) = if complete && len >= ts_at + 8 * frames as u64 && frames > 1 {
+    // the time stamps are there only in a finished file, which ends with them: a cut file longer than its count holds frames there
+    let (fps, duration_s) = if complete && len == ts_at + 8 * frames as u64 && frames > 1 {
         let mut t = [0u8; 8];
         let mut get = |i: u64| -> Option<u64> {
             f.seek(SeekFrom::Start(ts_at + 8 * i)).ok()?;
@@ -217,6 +220,17 @@ mod tests {
         std::fs::write(d.join("cut.ser"), b).unwrap();
         let c = ser_stats(&d.join("cut.ser"), 3).unwrap();
         assert!(!c.complete && c.frames_present == 5);
+        // power lost while recording: the header counts fewer frames than the file holds and there are no time stamps (frames are not read as such),
+        // or it was cut before the count was ever written
+        let mut b = std::fs::read(d.join("bright.ser")).unwrap();
+        b.truncate(HEADER as usize + 8 * 16 * 16 * 2);
+        b[38..42].copy_from_slice(&6u32.to_le_bytes());
+        std::fs::write(d.join("short.ser"), &b).unwrap();
+        let c = ser_stats(&d.join("short.ser"), 3).unwrap();
+        assert_eq!((c.frames_present, c.fps, c.duration_s), (6, None, None));
+        b[38..42].copy_from_slice(&0u32.to_le_bytes());
+        std::fs::write(d.join("zero.ser"), &b).unwrap();
+        assert_eq!(ser_stats(&d.join("zero.ser"), 3).unwrap().frames_present, 8);
         std::fs::remove_dir_all(&d).unwrap();
     }
 

@@ -26,6 +26,7 @@ import { FlipPill } from './FlipTimeline'
 import type { StorageInfo } from '../api'
 import type { TabId } from './StatusStrip'
 import { Stage } from './Stage'
+import { StatsPill } from './StatsPill'
 import { t as tx, rich } from '../i18n'
 
 /** Live image (MJPEG) with display filters, zoom/pan and a measurement overlay in frame-pixel coordinates. */
@@ -44,6 +45,8 @@ export function LiveView({ storage, goto, status, display, setDisplay, resetDisp
   // Safari drops the MJPEG connection while the page is in the background (the picture turns into a "?" icon): open it again when the page
   // comes back, when the network does, and after an error (with a growing pause, so a server that is down is not hammered)
   const [streamTry, setStreamTry] = useState(0)
+  // this page's name for its view, so the server can say what rate it is getting (the stats on the picture)
+  const [viewId] = useState(() => Math.random().toString(36).slice(2, 12))
   const errors = useRef(0)
   useEffect(() => {
     const reopen = () => { if (document.visibilityState !== 'hidden') setStreamTry((n) => n + 1) }
@@ -140,7 +143,7 @@ export function LiveView({ storage, goto, status, display, setDisplay, resetDisp
         <filter id="rf-tint-red" colorInterpolationFilters="sRGB"><feColorMatrix type="matrix" values={matrix(1, 0.12, 0.05)} /></filter>
       </svg>
       <div ref={inner} className="zoomed" style={{ transform: tx('liveview.translate_panx_px_pany_px', { panX: d.panX, panY: d.panY, zoom: d.zoom }) }}>
-        <img src={`/stream.mjpg?fps=${d.fps}${streamTry ? `&r=${streamTry}` : ''}`} alt={tx('liveview.live_view')} draggable={false} style={{ filter: cssFilter(d), transform: flipRot ? 'rotate(180deg)' : undefined }}
+        <img src={`/stream.mjpg?fps=${d.fps}&view=${viewId}${streamTry ? `&r=${streamTry}` : ''}`} alt={tx('liveview.live_view')} draggable={false} style={{ filter: cssFilter(d), transform: flipRot ? 'rotate(180deg)' : undefined }}
           onLoad={() => { errors.current = 0; force((n) => n + 1) }}
           onError={() => { window.clearTimeout(retryTimer.current); errors.current += 1; retryTimer.current = window.setTimeout(() => setStreamTry((n) => n + 1), Math.min(10000, 800 * 2 ** Math.min(errors.current, 4))) }} />
         <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio={tx('liveview.xmidymid_meet')} style={d.overlays ? undefined : { display: 'none' }}>
@@ -205,6 +208,7 @@ export function LiveView({ storage, goto, status, display, setDisplay, resetDisp
       {anchorPick && <div className="hint" role="status">{tx('liveview.tap_a_feature_sunspot_filament')}</div>}
     </div>
     </div>
+    {!selecting && status && <StatsPill status={status} view={viewId} />}
     {!selecting && cards}
     </div>
     </div>

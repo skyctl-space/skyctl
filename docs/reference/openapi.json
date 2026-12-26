@@ -866,6 +866,17 @@
               "null"
             ]
           },
+          "full_stop": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FullStopStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last recording until Stop ended because the drive was full: what was kept. Stays until the next recording starts."
+          },
           "home_when_done": {
             "description": "The running recording was started with \"send the mount home when it finishes by itself\": the screen says what will happen at the end.",
             "type": "boolean"
@@ -959,6 +970,21 @@
             "minimum": 0.0,
             "type": "integer"
           },
+          "running_s": {
+            "description": "A recording until Stop: how long it has been running, and how long the drive has room for at this rate (both seconds).",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "space_left_s": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
           "state": {
             "description": "\"idle\" | \"single\" | \"sequence\" | \"flats\"",
             "type": "string"
@@ -988,6 +1014,10 @@
               "integer",
               "null"
             ]
+          },
+          "until_stopped": {
+            "description": "The running recording is one file that goes on until Stop (no frame or time goal).",
+            "type": "boolean"
           }
         },
         "required": [
@@ -1003,7 +1033,8 @@
           "paused",
           "phase",
           "resumes",
-          "state"
+          "state",
+          "until_stopped"
         ],
         "type": "object"
       },
@@ -2718,6 +2749,36 @@
           "name",
           "position",
           "reverse"
+        ],
+        "type": "object"
+      },
+      "FullStopStatus": {
+        "description": "See `CaptureStatus::full_stop`.",
+        "properties": {
+          "bytes": {
+            "format": "uint64",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "file": {
+            "description": "The file, relative to the storage folder (on a FAT32 drive its first part).",
+            "type": "string"
+          },
+          "frames": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "seconds": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "bytes",
+          "file",
+          "frames",
+          "seconds"
         ],
         "type": "object"
       },
@@ -10112,7 +10173,7 @@
     },
     "/api/capture/sequence": {
       "post": {
-        "description": "Capture: sequence. Body: `{\"name\"?,\"frames\"?,\"seconds\"?,\"format\"?,\"filter\"?}` (`format`: `ser` (the default), `fits` (a folder with one FITS file per frame) or `png`; at least one limit; `filter`: a filter of the open wheel, turned to and read back before the first frame)",
+        "description": "Capture: sequence. Body: `{\"name\"?,\"frames\"?,\"seconds\"?,\"until_stopped\"?,\"format\"?,\"filter\"?}` (`format`: `ser` (the default), `fits` (a folder with one FITS file per frame) or `png`; at least one limit, or `until_stopped`: true for one SER video from the start until Stop (no `frames` or `seconds`, never stacked by itself, `home_when_done` ignored, not started again after a restart; a full drive ends it and keeps the file, `status.capture.full_stop`); `filter`: a filter of the open wheel, turned to and read back before the first frame)",
         "operationId": "post_api_capture_sequence",
         "requestBody": {
           "content": {
@@ -17790,6 +17851,39 @@
           "settings"
         ],
         "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/preview/rate": {
+      "get": {
+        "description": "`?view=<name>`: the frames per second the live view that opened `/stream.mjpg?view=<name>` is getting, over the last 3 s (`{\"fps\": 14.9}`, `null` when that view is not open or has just opened)",
+        "operationId": "get_api_preview_rate",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Preview: frame rate of one view",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
         "x-skyctl-public": false,
         "x-skyctl-role": "device"
       }

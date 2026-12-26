@@ -467,7 +467,7 @@ async fn the_automatic_flip_focuses_after_the_sun_is_framed_and_before_the_recor
     h.call(Command::SetAutoFlip { enabled: true, record_min: 5.0, flip_min: 1.0 }).await.unwrap();
     r.until(20.0, "the position is recorded", |s| s.auto_flip.stage == "recorded").await;
     let since = h.journal.head();
-    h.call(Command::CaptureBursts { name: Some("flipaf".into()), frames: Some(3), seconds: None, interval_s: Some(4.0), bursts: Some(500), format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, filter: None }).await.unwrap();
+    h.call(Command::CaptureBursts { name: Some("flipaf".into()), frames: Some(3), seconds: None, interval_s: Some(4.0), bursts: Some(500), format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, until_stopped: false, filter: None }).await.unwrap();
     r.until(20.0, "the recording runs", |s| s.capture.state != "idle").await;
     // past the meridian: the flip starts; the turned-over picture shows the Sun mirrored
     skyctl_mount::simulator::set_sim_pointing(&r.sky, (lst() - 3.0 / 60.0).rem_euclid(24.0), sdec);
@@ -519,7 +519,7 @@ async fn the_automatic_flip_slews_while_frames_are_still_being_written() {
     let since = h.journal.head();
     r.until(30.0, "the target is held", |s| s.tracking.as_ref().is_some_and(|t| !t.lost)).await;
     h.call(Command::StartGuiding { center: false }).await.unwrap();
-    h.call(Command::CaptureBursts { name: Some("drain".into()), frames: Some(3), seconds: None, interval_s: Some(4.0), bursts: Some(500), format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, filter: None }).await.unwrap();
+    h.call(Command::CaptureBursts { name: Some("drain".into()), frames: Some(3), seconds: None, interval_s: Some(4.0), bursts: Some(500), format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, until_stopped: false, filter: None }).await.unwrap();
     r.until(20.0, "the recording runs", |s| s.capture.state != "idle").await;
     h.call(Command::TestHoldDrain(true)).await.unwrap();
     skyctl_mount::simulator::set_sim_pointing(&r.sky, (lst() - 3.0 / 60.0).rem_euclid(24.0), sdec);

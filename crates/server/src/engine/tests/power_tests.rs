@@ -23,7 +23,7 @@ async fn recording(h: &Handle) {
     h.call(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await.unwrap();
     let t0 = Instant::now();
     loop {
-        match h.call(Command::CaptureBursts { name: Some("power".into()), frames: Some(100_000), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: None, home_when_done: false, filter: None }).await {
+        match h.call(Command::CaptureBursts { name: Some("power".into()), frames: Some(100_000), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: None, home_when_done: false, until_stopped: false, filter: None }).await {
             Ok(_) => return,
             Err(e) if e.contains("no frame received yet") && t0.elapsed().as_secs() < 15 => tokio::time::sleep(Duration::from_millis(200)).await,
             Err(e) => panic!("starting the recording: {e}"),

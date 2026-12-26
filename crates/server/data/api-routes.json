@@ -631,7 +631,7 @@
   "path": "/api/capture/sequence",
   "tag": "session",
   "summary": "Capture: sequence",
-  "description": "Capture: sequence. Body: `{\"name\"?,\"frames\"?,\"seconds\"?,\"format\"?,\"filter\"?}` (`format`: `ser` (the default), `fits` (a folder with one FITS file per frame) or `png`; at least one limit; `filter`: a filter of the open wheel, turned to and read back before the first frame)"
+  "description": "Capture: sequence. Body: `{\"name\"?,\"frames\"?,\"seconds\"?,\"until_stopped\"?,\"format\"?,\"filter\"?}` (`format`: `ser` (the default), `fits` (a folder with one FITS file per frame) or `png`; at least one limit, or `until_stopped`: true for one SER video from the start until Stop (no `frames` or `seconds`, never stacked by itself, `home_when_done` ignored, not started again after a restart; a full drive ends it and keeps the file, `status.capture.full_stop`); `filter`: a filter of the open wheel, turned to and read back before the first frame)"
  },
  {
   "method": "POST",
@@ -1547,6 +1547,13 @@
   "tag": "settings",
   "summary": "Saves user-interface settings.",
   "description": "Saves user-interface settings."
+ },
+ {
+  "method": "GET",
+  "path": "/api/preview/rate",
+  "tag": "read",
+  "summary": "Preview: frame rate of one view",
+  "description": "`?view=<name>`: the frames per second the live view that opened `/stream.mjpg?view=<name>` is getting, over the last 3 s (`{\"fps\": 14.9}`, `null` when that view is not open or has just opened)"
  },
  {
   "method": "GET",

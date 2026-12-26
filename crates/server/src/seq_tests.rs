@@ -469,7 +469,7 @@ async fn pause_of_a_recording_finishes_the_frame_first() {
     let r = rig("seq-pause-frame").await;
     r.h.call(Command::SetManualExposure { enabled: true }).await.unwrap();
     r.h.call(Command::SetControl { id: skyctl_core::camera::CTRL_EXPOSURE_US.into(), value: 4e6 }).await.unwrap();
-    r.h.call(Command::CaptureBursts { name: None, frames: Some(10), seconds: None, interval_s: None, bursts: None, format: Some("fits".into()), on_full: None, home_when_done: false, filter: None }).await.unwrap();
+    r.h.call(Command::CaptureBursts { name: None, frames: Some(10), seconds: None, interval_s: None, bursts: None, format: Some("fits".into()), on_full: None, home_when_done: false, until_stopped: false, filter: None }).await.unwrap();
     until(&r.h, 30, "recording", |s| s.capture.state == "sequence").await;
     let asked = Instant::now();
     let (s, v) = call(&r.app, "POST", "/api/capture/pause", json!({})).await;
