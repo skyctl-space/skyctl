@@ -133,6 +133,18 @@ jobs:
           name: macos-app
           path: out
           retention-days: 14
+      # what a person sees on opening the disk image, for a look by eye (runs without a tag)
+      - name: Screenshots of the disk image's window
+        if: steps.has.outputs.yes && needs.plan.outputs.tag == ''
+        continue-on-error: true
+        run: scripts/macos-dmg-screenshot.sh "out/SkyCtl-macOS_${VERSION}_arm64.dmg" shots
+      - uses: actions/upload-artifact@v4
+        if: steps.has.outputs.yes && needs.plan.outputs.tag == ''
+        with:
+          name: macos-dmg-window
+          path: shots
+          if-no-files-found: ignore
+          retention-days: 14
       # what the release will do with the update key, tried with a key made here and thrown away with the runner (runs without a tag)
       - name: Rehearsal with a throwaway update key (no tag; nothing of it is kept)
         if: steps.has.outputs.yes && needs.plan.outputs.tag == ''

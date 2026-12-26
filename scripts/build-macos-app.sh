@@ -3,7 +3,8 @@
 # Tauri shell of desktop/shell/. On an Apple silicon Mac only; signed ad hoc (no Apple developer account).
 #
 #   scripts/build-macos-app.sh                      SkyCtl.app
-#   scripts/build-macos-app.sh --bundles app,dmg    also the .dmg (on a CI runner: it mounts a volume while it is made)
+#   scripts/build-macos-app.sh --bundles app,dmg    also the .dmg (scripts/make-macos-dmg.sh, not Tauri's bundler; it mounts a volume
+#                                                   while it is made)
 #
 # Further arguments go to `tauri build` (the release workflow adds `--config` files). Needs: the Rust toolchain, Node, the Command Line Tools.
 set -euo pipefail
@@ -13,6 +14,18 @@ export MACOSX_DEPLOYMENT_TARGET=15.0
 TAURI_CLI="${TAURI_CLI:-@tauri-apps/cli@2.13.1}"
 FEATURES=skyctl-server/asi,skyctl-server/eaf,skyctl-server/efw,skyctl-server/caa,skyctl-server/playerone,skyctl-server/playerone-wheel,skyctl-server/toupcam,skyctl-server/qhy,skyctl-server/svbony,skyctl-server/ble
 [ $# -gt 0 ] || set -- --bundles app
+# "dmg" is taken out of what Tauri bundles: the disk image is made afterwards, from the finished app
+DMG=
+args=()
+prev=
+for a in "$@"; do
+  if [ "$prev" = --bundles ]; then
+    case ",$a," in *,dmg,*) DMG=1; a=app ;; esac
+  fi
+  args+=("$a")
+  prev="$a"
+done
+set -- "${args[@]}"
 
 (cd web && { [ -d node_modules ] || npm ci; } && npm run build)
 cargo build --release -p skyctl-server -p skyctl-stack --features "$FEATURES"
@@ -42,8 +55,12 @@ VERSION="$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version = "\(.*\)"/\1/p;}' 
 cd desktop/shell
 # CFBundleVersion takes digits and dots only, so a beta's "-betaN" is left out of it (scripts/version.py numeric)
 echo "{\"version\":\"$VERSION\",\"bundle\":{\"macOS\":{\"bundleVersion\":\"$(python3 -I ../../scripts/version.py numeric "$VERSION")\"}}}" > version.conf.json
-# CI=true: the .dmg is made without arranging its window with the Finder
-CI=true npx --yes "$TAURI_CLI" build --config version.conf.json "$@" -- --locked
+npx --yes "$TAURI_CLI" build --config version.conf.json "$@" -- --locked
 APP="${CARGO_TARGET_DIR:-target}/release/bundle/macos/SkyCtl.app"
 codesign --verify --deep --strict "$APP"
+if [ -n "$DMG" ]; then
+  D="${APP%/macos/SkyCtl.app}/dmg"
+  rm -f "$D"/SkyCtl_*.dmg
+  ../../scripts/make-macos-dmg.sh "$APP" "$D/SkyCtl_${VERSION}_aarch64.dmg"
+fi
 echo "built desktop/shell: $APP (version $VERSION)"

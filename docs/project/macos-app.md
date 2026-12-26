@@ -15,7 +15,9 @@ The Tauri shell of `desktop/shell/` around the server and the stacker, as on Win
 
 ## Build
 
-On an Apple silicon Mac, with Rust, Node and the Command Line Tools: `scripts/build-macos-app.sh` (the `.app`), or `--bundles app,dmg` (also the disk image, on a CI runner). Nothing needs an Apple developer account: the app is signed ad hoc.
+On an Apple silicon Mac, with Rust, Node and the Command Line Tools: `scripts/build-macos-app.sh` (the `.app`), or `--bundles app,dmg` (also the disk image). Nothing needs an Apple developer account: the app is signed ad hoc.
+
+The disk image's window (660 x 400, the app on the left, Applications on the right, the first-launch note in the background) is not made by Tauri's bundler, which asks the Finder to arrange it and cannot be relied on on a CI runner: `scripts/make-macos-dmg.sh` runs `dmgbuild` (pinned by hash in `scripts/macos-dmg-requirements.txt`), which writes the window's settings itself. The layout is `bundle.macOS.dmg` in `desktop/shell/tauri.macos.conf.json`, the pictures are `desktop/shell/dmg/background.png` and `background@2x.png` (joined into one two-resolution TIFF). A run of the workflow without a tag uploads screenshots of the opened window (`macos-dmg-window`).
 
 ## Releases
 
