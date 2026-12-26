@@ -144,7 +144,7 @@ There is also a separate switch, **Switch the camera's cooler off when the recor
 - It is armed for **one** recording (and switches itself off after a day): it is not remembered, so a forgotten switch never powers the Pi off a week later.
 - It does **not** power off when you press **Stop**, when the recording fails (a camera that drops, a full drive) or when a new recording starts during the countdown; it says so.
 - **A cooler that is on is switched off first**, at once, like the Camera tab's switch (the Pi does not wait for the sensor to warm). The mount then goes home.
-- The mount goes home first even if *Send the mount home* is off (a Pi that powers off with the mount tracking is not what anyone wants); a parked mount counts as home. If the mount has not reached home in 10 minutes, the Pi stays on.
+- The mount goes home first even if *Send the mount home* is off (a Pi that powers off with the mount tracking is not what anyone wants); a parked mount counts as home. If the mount has not reached home in 10 minutes, the Pi stays on. If the mount's link is lost while the Pi waits for it, the power-off is cancelled at once (the status bar says so, and the event log has `power_off_cancelled` with `why: mount_link_lost`): check the mount, park it, and arm the switch again. A computer with no mount connected when the recording finishes does not wait for one.
 - The Pi **cannot be switched on again from here**: use its power button (or the plug).
 - The switch needs the permission the package installs (a polkit rule for the recorder's account that allows powering off and nothing else: no reboot); without it the switch is greyed with the reason.
 

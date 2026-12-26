@@ -1,4 +1,30 @@
 use super::super::*;
+use skyctl_core::{Axis, RadPerSec, SlewSpeed};
+use std::sync::Mutex;
+
+/// A mock mount whose link can be cut and that reaches home only when it is told to.
+#[derive(Default)]
+struct Script { dead: bool, home: bool, reaches_home: bool }
+
+struct HomeMount(Arc<Mutex<Script>>);
+
+impl Mount for HomeMount {
+    fn info(&self) -> String { "Mock mount".into() }
+    fn state(&mut self) -> skyctl_core::Result<MountState> {
+        let s = self.0.lock().unwrap();
+        if s.dead { return Err(skyctl_core::Error::Mount("no answer".into())); }
+        Ok(MountState { tracking: Some(false), slewing: Some(false), at_home: Some(s.home), ..Default::default() })
+    }
+    fn goto_equatorial(&mut self, _ra: f64, _dec: f64) -> skyctl_core::Result<()> { Ok(()) }
+    fn go_home(&mut self) -> skyctl_core::Result<()> { let mut s = self.0.lock().unwrap(); if s.reaches_home { s.home = true; } Ok(()) }
+    fn set_tracking(&mut self, _enabled: bool) -> skyctl_core::Result<()> { Ok(()) }
+    fn set_tracking_rate(&mut self, _rate: TrackingRate) -> skyctl_core::Result<()> { Ok(()) }
+    fn guide(&mut self, _a1: RadPerSec, _a2: RadPerSec) -> skyctl_core::Result<()> { Ok(()) }
+    fn pulse_guide(&mut self, _a1_ms: i32, _a2_ms: i32, _rate: RadPerSec) -> skyctl_core::Result<()> { Err(skyctl_core::Error::Unsupported("pulse_guide".into())) }
+    fn slew(&mut self, _axis: Axis, _speed: SlewSpeed) -> skyctl_core::Result<()> { Ok(()) }
+    fn slewing_speed_supported(&self, _speed: RadPerSec) -> bool { true }
+    fn stop(&mut self) -> skyctl_core::Result<()> { Ok(()) }
+}
 
 fn engine(name: &str) -> (Handle, std::path::PathBuf) {
     let dir = std::env::temp_dir().join(format!("skyctl-poweroff-test-{name}-{}", std::process::id()));
@@ -198,5 +224,29 @@ async fn the_pi_powers_off_only_after_a_recording_that_finishes_by_itself() {
     h.call(Command::CaptureStop).await.unwrap();
     until(&h, 10.0, "stopped", |s| s.capture.state == "idle").await;
     assert!(cooler_on(&h) && !h.status.borrow().cooler_off_when_done, "left as it is, and disarmed");
+
+    // a mount that parks (reaches home) while the Pi waits: powered off as before
+    let script = Arc::new(Mutex::new(Script { reaches_home: true, ..Default::default() }));
+    crate::stopwatch::test_support::put("poweroff-mount-1", Box::new(HomeMount(script.clone())));
+    h.call(Command::ConnectMount { driver: "poweroff-mount-1".into(), device: None }).await.unwrap();
+    until(&h, 10.0, "the mount", |s| s.mount.is_some()).await;
+    h.call(Command::SetPowerOff { enabled: true }).await.unwrap();
+    record(&h).await;
+    until(&h, 30.0, "the power-off after the mount reached home", |s| s.power_off.is_none() && s.capture.state == "idle").await;
+    assert_eq!(calls(), start + 3, "powered off once the mount was home");
+    assert!(!h.status.borrow().notices.iter().any(|n| n.key.as_deref() == Some("notice.power_off_cancelled_the_mount_link_was_lost")));
+
+    // a mount that never gets home and whose link is lost while the Pi waits: the power-off is cancelled and says so
+    let script = Arc::new(Mutex::new(Script::default()));
+    crate::stopwatch::test_support::put("poweroff-mount-2", Box::new(HomeMount(script.clone())));
+    h.call(Command::ConnectMount { driver: "poweroff-mount-2".into(), device: None }).await.unwrap();
+    until(&h, 10.0, "the second mount", |s| s.mount.is_some()).await;
+    h.call(Command::SetPowerOff { enabled: true }).await.unwrap();
+    record(&h).await;
+    until(&h, 30.0, "waiting for the mount", |s| s.power_off.as_ref().is_some_and(|p| p.phase == "waiting_mount")).await;
+    script.lock().unwrap().dead = true;
+    until(&h, 60.0, "the power-off is cancelled", |s| s.power_off.is_none() && s.notices.iter().any(|n| n.key.as_deref() == Some("notice.power_off_cancelled_the_mount_link_was_lost"))).await;
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    assert_eq!(calls(), start + 3, "a lost mount link does not power the computer off");
     let _ = std::fs::remove_dir_all(dir);
 }

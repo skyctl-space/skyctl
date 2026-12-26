@@ -3262,6 +3262,7 @@
   "srv.notice.meridian_flip_retry": "El giro de meridiano no dio la vuelta a la montura (intento {try} de {tries}). Se reintentará en {minutes} minutos.",
   "srv.notice.mount_stopped_tracking": "La montura dejó de seguir por sí sola: {reason}.",
   "srv.notice.pi_power_off_failed": "No se pudo apagar el Pi: {reason}",
+  "srv.notice.power_off_cancelled_the_mount_link_was_lost": "Se perdió el enlace con la montura antes de que llegara al inicio o se estacionara, así que el ordenador no se apagó. Revisa la montura y estaciónala; luego activa de nuevo «Apagar el Pi» si aún lo quieres.",
   "srv.notice.pi_powers_off_countdown": "La grabación ha terminado, la montura está en inicio y el apilado está hecho: el Pi se apaga en {seconds} s. Desactiva «Apagar el Pi» (pestaña Grabar) para cancelar.",
   "srv.notice.power_is_back_the_computer_will": "Ha vuelto la corriente: el equipo no se apagará.",
   "srv.notice.remote.funnel_on": "Tailscale Funnel está activado para este equipo: cualquiera en internet puede llegar a él. SkyCtl nunca lo activa; desactívalo con el comando tailscale funnel 443 off",
