@@ -2,7 +2,7 @@
 
 The status bar at the bottom of the screen shows the last problem (tap it to read all of it, *Dismiss* removes it). Find it below.
 
-The fixes below are for Linux (a Pi or a computer). For the Windows app, start with [On Windows](#on-windows).
+The fixes below are for Linux (a Pi or a computer). For the desktop apps, start with [On Windows](#on-windows) or [On macOS](#on-macos).
 
 ## Camera
 
@@ -185,3 +185,16 @@ With the Windows app only two cameras and one mount on one PC have been tried wi
 - **A phone cannot open the page:** allow `skyctl-server` on **private** networks (not public) in Windows Firewall, check that Windows has your Wi-Fi marked as *Private*, and use `http://<the computer's address>:8080`.
 - **SkyCtl is still running after closing the window:** that is meant. Quit it from the tray icon.
 - **Reporting it:** choose *Save diagnostics...* in the tray menu and attach the zip to an issue ([diagnostics](windows.md#when-something-does-not-work-save-diagnostics), [what to say](windows.md#telling-us-what-happened)).
+
+## On macOS
+
+The macOS app is described in [SkyCtl on macOS](macos.md).
+
+- **macOS refuses to open the app:** it is not notarized. Use *Open Anyway* ([Install it](macos.md#install-it)).
+- **A camera is not listed:** no maker driver is needed. Unplug it and plug it in again, then restart SkyCtl.
+- **The ZWO EAF focuser is greyed:** it needs macOS 27 or newer.
+- **A mount or serial accessory is not found:** some USB serial cables need their maker's driver, and no other program may hold the port.
+- **A ZWO mount over Bluetooth is not found:** allow SkyCtl under *System Settings > Privacy & Security > Bluetooth*, close the ZWO phone app and press the mount's pairing button.
+- **A phone cannot open the page:** if the macOS firewall is on, allow incoming connections for `skyctl-server`; use `http://<the Mac's name>.local:8080`.
+- **SkyCtl is still running after closing the window:** that is meant. Quit it from the menu bar icon.
+- **Reporting it:** choose *Save diagnostics...* in the menu bar menu and attach the zip to an issue.

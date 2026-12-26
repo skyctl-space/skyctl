@@ -1,6 +1,6 @@
 # Deep sky: Targets, Frame, Night and the Monitor
 
-*Not in the Windows app: its sky data is not in the Windows installer ([what is supported](windows.md#features)).*
+*In the [Windows app](windows.md#features) deep sky has never been run with a device.*
 
 **Read this first.** The deep-sky screen is **off unless the box is started with `SKYCTL_DEEPSKY=1`**; without it you see the solar and planetary screen described in the rest of this guide. Everything below is **tested on the simulators only**: no part of it has run on a real deep-sky night yet. The sky map is the same one the [Sky sheet](sky.md) opens on the solar screen.
 

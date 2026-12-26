@@ -2,14 +2,14 @@
 
 What SkyCtl supports. Verification state is given per device; the open checks are in the [hardware checklist](../project/hardware-checklist.md).
 
-**Platforms.** This page describes Linux (a Raspberry Pi or an x86-64 computer), where every "verified" and "tried" below was done. The Windows app builds in the same cameras and serial mounts, but **on Windows only two cameras (a Player One Apollo-M MINI and a ZWO ASI462MM) and one mount (a ZWO AM3 over USB), on one PC, have been tried** ([trial](../project/2026-12-25-windows-first-hardware-trial.md)), there is no Bluetooth, and there is no promise of parity or testing: device by device in [SkyCtl on Windows](../guide/windows.md).
+**Platforms.** This page describes Linux (a Raspberry Pi or an x86-64 computer), where every "verified" and "tried" below was done. The Windows app builds in the same cameras and serial mounts, but **on Windows only two cameras (a Player One Apollo-M MINI and a ZWO ASI462MM) and one mount (a ZWO AM3 over USB), on one PC, have been tried** ([trial](../project/2026-12-25-windows-first-hardware-trial.md)), there is no Bluetooth, and there is no promise of parity or testing: device by device in [SkyCtl on Windows](../guide/windows.md). The macOS app (Apple silicon, macOS 15 or newer) builds in the same cameras and accessories, serial mounts and ZWO mounts over Bluetooth; the ZWO EAF focuser needs macOS 27: [SkyCtl on macOS](../guide/macos.md).
 
 **Experimental** on every platform: [Celestron mounts](#celestron-mounts) (Go to and tracking, no guiding) and [SVBONY cameras](#svbony-cameras), neither ever run on real equipment in SkyCtl.
 
 ## Player One cameras
 
 Player One cameras are **not** V4L2/UVC devices. SkyCtl drives them through Player One's userspace library
-`libPlayerOneCamera`, using the `playerone-sdk` crate, which **bundles the library for Linux x86-64 and arm64** (and macOS).
+`libPlayerOneCamera`, using the `playerone-sdk` crate, which **bundles the library for Linux x86-64 and arm64** (the Windows and macOS apps carry Player One's own library and load it at run time).
 No separate vendor SDK install is needed. The package includes the library and depends on `libusb-1.0-0` (installed automatically). When building from source use `--features playerone`; the build copies the library next to the binary, keep them together. See [ADR 0006](../adr/0006-playerone-via-vendor-sdk.md).
 
 Controls exposed: exposure (µs), gain, offset, 8/16-bit output. Colour cameras deliver raw Bayer data, see [Colour cameras](capture-formats.md#colour-cameras).

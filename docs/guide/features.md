@@ -1,6 +1,6 @@
 # What it does
 
-SkyCtl is a small observatory computer for the Sun, the Moon and the planets. It runs on a Raspberry Pi or an x86-64 Linux computer at the telescope (there is also a [Windows app](windows.md), which lacks some of what is below), and you use it from the browser of a phone, tablet or computer. This page lists what it does, in groups, with a link to the page that explains each one. Which cameras, mounts and focusers it drives is on the [Hardware](../reference/hardware.md) page; what has been tried on real equipment is in the [hardware checklist](../project/hardware-checklist.md). The [tour of the screen](screen.md) shows where everything is.
+SkyCtl is a small observatory computer for the Sun, the Moon and the planets. It runs on a Raspberry Pi or an x86-64 Linux computer at the telescope (there are also apps for [Windows](windows.md) and [macOS](macos.md), which lack some of what is below), and you use it from the browser of a phone, tablet or computer. This page lists what it does, in groups, with a link to the page that explains each one. Which cameras, mounts and focusers it drives is on the [Hardware](../reference/hardware.md) page; what has been tried on real equipment is in the [hardware checklist](../project/hardware-checklist.md). The [tour of the screen](screen.md) shows where everything is.
 
 ## Aim the telescope
 
