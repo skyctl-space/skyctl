@@ -127,7 +127,8 @@ fn download(part: &Path, pin: &Pin, ctl: &Control) -> Result<(), Fail> {
             return Ok(());
         }
         let mut c = curl();
-        c.args(["-f", "-L", "--proto", proto, "--connect-timeout", "20", "--speed-limit", "1000", "--speed-time", "60", "-C", "-", "--max-filesize"]).arg(pin.bytes.to_string());
+        // https only, also after a redirect (GitHub sends the download on to its file host once), and no long chain of them
+        c.args(["-f", "-L", "--proto", proto, "--proto-redir", proto, "--max-redirs", "3", "--connect-timeout", "20", "--speed-limit", "1000", "--speed-time", "60", "-C", "-", "--max-filesize"]).arg(pin.bytes.to_string());
         c.arg(if ctl.console { "--progress-bar" } else { "-sS" }).arg("-o").arg(part).arg(&pin.url).stdin(Stdio::null()).stdout(Stdio::null());
         if !ctl.console {
             c.stderr(Stdio::null());

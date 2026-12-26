@@ -232,6 +232,18 @@ mod tests {
         (st, serde_json::from_slice(&b).unwrap_or(Value::Null))
     }
 
+    /// The name of a Go to reaches the status (to every client, many times a second), the journal, the events and the FITS `OBJECT`: it is cleaned
+    /// and held to 120 characters, and a name that is nothing after cleaning is no name.
+    #[test]
+    fn a_goto_name_is_cleaned_and_capped() {
+        let long = format!("Field\u{202e}\u{7}\n{}", "x".repeat(500));
+        let n = clean_name(&long).unwrap();
+        assert_eq!(n.chars().count(), 120, "{n}");
+        assert!(n.starts_with("Field ") && !n.chars().any(|c| c.is_control() || c == '\u{202e}'), "{n:?}");
+        assert_eq!(clean_name("  \u{202e}\t\r\n "), None);
+        assert_eq!(clean_name("M 31").as_deref(), Some("M 31"));
+    }
+
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn the_server_resolves_an_id_and_ignores_the_coordinates_beside_it() {
         let r = rig("resolve");
