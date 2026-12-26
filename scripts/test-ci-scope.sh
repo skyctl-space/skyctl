@@ -19,7 +19,7 @@ scope "false false false" scripts/local-playwright.sh
 scope "false false false" relay/src/handler.ts relay/package-lock.json relay/test-vectors.json
 scope "false false false" ""
 # the Windows app is a workspace of its own that no Linux job builds (windows-app.yml checks it)
-scope "false false false" windows/shell/src/main.rs windows/shell/Cargo.lock scripts/windows-app-check.sh scripts/windows-latest-json.py scripts/windows-updater-key-check.py
+scope "false false false" desktop/shell/src/main.rs desktop/shell/Cargo.lock scripts/windows-app-check.sh scripts/windows-latest-json.py scripts/windows-updater-key-check.py
 # the API description is read by a Rust test: not a document
 scope "true true false" docs/reference/openapi.json
 scope "true true false" docs/guide/index.md docs/reference/openapi.json

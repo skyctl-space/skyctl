@@ -44,7 +44,7 @@ SVBONY camera SDK (libSVBCameraSDK), version 1.13.4, (c) SVBONY, used to drive S
 
 ## Libraries in the Windows installer (experimental)
 
-The Windows installer carries, in `lib\`, the makers' own 64-bit Windows libraries, unmodified, with the licence or notice texts in `notices\`: ZWO (MIT), Player One (camera and filter wheel, Player One's SDK licence), ToupTek (`toupcam.dll`, ToupTek SDK version 60.32549.20260908, (c) ToupTek: no licence text, see the ToupTek section), QHY (`qhyccd.dll` 26.07.28, (c) QHYCCD: no licence text, see the QHY section) and SVBONY (`SVBCameraSDK.dll`, (c) SVBONY: no licence text, taken from a third party's public copy, SharpAstro/SVBony.SDK). Sources, hashes, risk and how to remove a file: [ADR 0043](docs/adr/0043-bundle-zwo-sdk-libraries.md), addendum, and `windows/shell/vendor-dlls.json`.
+The Windows installer carries, in `lib\`, the makers' own 64-bit Windows libraries, unmodified, with the licence or notice texts in `notices\`: ZWO (MIT), Player One (camera and filter wheel, Player One's SDK licence), ToupTek (`toupcam.dll`, ToupTek SDK version 60.32549.20260908, (c) ToupTek: no licence text, see the ToupTek section), QHY (`qhyccd.dll` 26.07.28, (c) QHYCCD: no licence text, see the QHY section) and SVBONY (`SVBCameraSDK.dll`, (c) SVBONY: no licence text, taken from a third party's public copy, SharpAstro/SVBony.SDK). Sources, hashes, risk and how to remove a file: [ADR 0043](docs/adr/0043-bundle-zwo-sdk-libraries.md), addendum, and `desktop/shell/vendor-dlls.json`.
 
 ## Sun and Moon positions (VSOP87 and ELP2000-82B)
 

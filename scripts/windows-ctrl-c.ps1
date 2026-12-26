@@ -1,4 +1,4 @@
-# Sends Ctrl+C to the console of the process in $env:STOP_PID, the way the Windows app stops its server (windows/shell/src/server.rs).
+# Sends Ctrl+C to the console of the process in $env:STOP_PID, the way the Windows app stops its server (desktop/shell/src/server.rs).
 # For scripts/windows-app-check.sh.
 $ErrorActionPreference = 'Stop'
 Add-Type -Namespace Win32 -Name Console -MemberDefinition @'
