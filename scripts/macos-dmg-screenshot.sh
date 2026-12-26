@@ -6,7 +6,11 @@ set -u
 DMG="$1"
 mkdir -p "$2"
 for mode in light dark; do
-  if [ $mode = dark ]; then defaults write -g AppleInterfaceStyle Dark; else defaults delete -g AppleInterfaceStyle 2>/dev/null; fi
+  dark=false
+  [ $mode = dark ] && dark=true
+  # without the permission for System Events the second screenshot is the same as the first
+  osascript -e "with timeout of 30 seconds" -e "tell application \"System Events\" to tell appearance preferences to set dark mode to $dark" \
+    -e "end timeout" || echo "::warning::the appearance was not set to $mode"
   killall Finder Dock 2>/dev/null
   sleep 8
   hdiutil attach "$DMG" -readonly >/dev/null || exit 1

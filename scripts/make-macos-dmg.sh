@@ -9,7 +9,8 @@ OUT="$2"
 SHELL_DIR="$ROOT/desktop/shell"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
-python3 -m venv "$WORK/venv"
+# Python 3.10 or newer (dmgbuild's need); macOS's own /usr/bin/python3 is older
+"${PYTHON:-python3}" -m venv "$WORK/venv"
 "$WORK/venv/bin/pip" install --quiet --disable-pip-version-check --require-hashes -r "$ROOT/scripts/macos-dmg-requirements.txt"
 # one TIFF with both resolutions, so the picture is sharp on a Retina screen
 tiffutil -cathidpicheck "$SHELL_DIR/dmg/background.png" "$SHELL_DIR/dmg/background@2x.png" -out "$WORK/background.tiff"
