@@ -314,7 +314,7 @@ pub struct RunRecovery {
     /// What the cooler was asked and where it is, while the run cools.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cooler: Option<CoolerProgress>,
-    /// "Go back to the plan": the moment the box goes back to the plan's target by itself unless a person says Wait (`POST /api/run/{id}/wait`).
+    /// "Go back to the plan": the moment the computer goes back to the plan's target by itself unless a person says Wait (`POST /api/run/{id}/wait`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub grace_until_unix: Option<f64>,
 }
@@ -763,7 +763,7 @@ mod tests {
         }
         let n = carried_on("run_x", "power_cut", Some(95.0), 1.0);
         assert_eq!((n.cause_key.as_str(), n.message_key.as_str()), ("run.recovery.cause.power_cut", "run.carried_on"));
-        assert_eq!(n.message, "The box restarted (power cut) and the run carried on by itself: nothing had to move.");
+        assert_eq!(n.message, "The computer restarted (power cut) and the run carried on by itself: nothing had to move.");
         assert_eq!(n.message_params["cause"], "power cut");
     }
     use super::*;

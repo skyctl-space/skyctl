@@ -33,7 +33,7 @@
   "path": "/api/hello",
   "remote": "watch",
   "tag": "read",
-  "summary": "Who this box is, before signing in: box id, name, version, mode, setup step.",
+  "summary": "Who this computer is, before signing in: computer id, name, version, mode, setup step.",
   "description": "What a client needs before it signs in: `{box_id, name, version, api, mode, setup, auth, ports}`. No secret, no site, no serial number, no address list; open to any page (CORS `*`). `setup` is the next first-run step (`name`, `mode`, `location`, `done`).",
   "public": true
  },
@@ -41,15 +41,15 @@
   "method": "GET",
   "path": "/api/box",
   "tag": "read",
-  "summary": "The box's name, mode, setup step, host name and addresses.",
-  "description": "The box's identity and setup state: `{box_id, name, mode, setup: {step, done_at}, hostname, addresses, ports, version}`."
+  "summary": "The computer's name, mode, setup step, host name and addresses.",
+  "description": "The computer's identity and setup state: `{box_id, name, mode, setup: {step, done_at}, hostname, addresses, ports, version}`."
  },
  {
   "method": "PUT",
   "path": "/api/box",
   "tag": "settings",
-  "summary": "Names the box, sets its mode, moves the first-run setup forward.",
-  "description": "Body: `{name?, mode?, setup?: {step}}`, any subset, all or nothing. `name` is 1 to 40 characters (trimmed, no control characters). `mode` is `solar` or `deepsky` (`deepsky` while the box offers it, else a 400 with the key `error.box.mode_not_supported_yet`); a mode change is a 409 while a recording runs. `setup.step` moves only forward or to `done` (`name`, `mode`, `location`, `done`; `password` and `phone` are reserved). Answers like `GET /api/box`."
+  "summary": "Names the computer, sets its mode, moves the first-run setup forward.",
+  "description": "Body: `{name?, mode?, setup?: {step}}`, any subset, all or nothing. `name` is 1 to 40 characters (trimmed, no control characters). `mode` is `solar` or `deepsky` (`deepsky` while the computer offers it, else a 400 with the key `error.box.mode_not_supported_yet`); a mode change is a 409 while a recording runs. `setup.step` moves only forward or to `done` (`name`, `mode`, `location`, `done`; `password` and `phone` are reserved). Answers like `GET /api/box`."
  },
  {
   "method": "GET",
@@ -456,7 +456,7 @@
   "path": "/api/mount/park-position",
   "tag": "moves",
   "summary": "Makes where the mount points now the park position (needs confirm).",
-  "description": "Mount: set the park position. Body: `{\"confirm\":true}`. Nothing moves. The mount's own park position where it has one (a ZWO mount keeps one and may refuse before it has been homed), and the box's record of it. Refused with no site, while parked or moving, or in a forbidden zone of the optical setup"
+  "description": "Mount: set the park position. Body: `{\"confirm\":true}`. Nothing moves. The mount's own park position where it has one (a ZWO mount keeps one and may refuse before it has been homed), and the computer's record of it. Refused with no site, while parked or moving, or in a forbidden zone of the optical setup"
  },
  {
   "method": "POST",
@@ -497,7 +497,7 @@
   "method": "GET",
   "path": "/api/horizon",
   "tag": "read",
-  "summary": "The box's custom horizon (lowest altitude per azimuth).",
+  "summary": "The computer's custom horizon (lowest altitude per azimuth).",
   "description": "`{points: [{az_deg, alt_deg, name?}], max_points}`; an empty list when none is set. Used by planning, the sky's visibility, a plan's check and a plan run."
  },
  {
@@ -547,7 +547,7 @@
   "path": "/api/debug/sim-polar",
   "tag": "test",
   "summary": "Test hook: the simulated mount gets a real polar axis and the simulated plate solve is computed from it.",
-  "description": "Body `{\"alt_error_arcmin\", \"az_error_arcmin\", \"solve_noise_arcsec\"?, \"screw_alt_arcmin\"?, \"screw_az_arcmin\"?, \"latitude_deg\"?, \"longitude_east_deg\"?, \"aim_refracted_pole\"?, \"fail_solves\"?, \"enabled\"?}` (`fail_solves`: the next that many simulated solves find nothing; `alt_error_arcmin` and `az_error_arcmin` are required, the rest default to 0 and the box's site; `enabled: false` removes it). The axis is that many arcminutes on the sky too high and east of the TRUE pole (the pole the run aims at; `aim_refracted_pole: true` measures them from the refracted pole `/api/polar/measure` aims at by default); the screws are added to it, so changing them while the live loop runs moves the live value. While it is set the simulated mount's position follows an axis slew in real time (and drifts at the sidereal rate with tracking off), and the simulated plate solve answers where the camera looks, so three solves at three positions of the RA axis measure the injected error. Simulated mount and camera only. 409 without a site, 400 when a required value is missing or out of range. Test routes are served only with `SKYCTL_TEST_ROUTES=1`."
+  "description": "Body `{\"alt_error_arcmin\", \"az_error_arcmin\", \"solve_noise_arcsec\"?, \"screw_alt_arcmin\"?, \"screw_az_arcmin\"?, \"latitude_deg\"?, \"longitude_east_deg\"?, \"aim_refracted_pole\"?, \"fail_solves\"?, \"enabled\"?}` (`fail_solves`: the next that many simulated solves find nothing; `alt_error_arcmin` and `az_error_arcmin` are required, the rest default to 0 and the computer's site; `enabled: false` removes it). The axis is that many arcminutes on the sky too high and east of the TRUE pole (the pole the run aims at; `aim_refracted_pole: true` measures them from the refracted pole `/api/polar/measure` aims at by default); the screws are added to it, so changing them while the live loop runs moves the live value. While it is set the simulated mount's position follows an axis slew in real time (and drifts at the sidereal rate with tracking off), and the simulated plate solve answers where the camera looks, so three solves at three positions of the RA axis measure the injected error. Simulated mount and camera only. 409 without a site, 400 when a required value is missing or out of range. Test routes are served only with `SKYCTL_TEST_ROUTES=1`."
  },
  {
   "method": "POST",
@@ -919,7 +919,7 @@
   "path": "/api/profile",
   "tag": "settings",
   "summary": "Profile: set",
-  "description": "Profile: set. Body: `{id}`: what is imaged, one of `sun_white`, `sun_ha` (default), `moon`, `planet`, `deep_sky` (a deep-sky box: stars, no Sun assumptions, ADR 0087), `other`. Saved in the settings file, reported as `status.profile`, used for the FITS `OBJECT`, the target of the meridian flip and its tracking rate (`flip_target`), the expected size, the default name of an unnamed recording (`Moon`, the planet's name), which measurer finds the target (disc and limb for the Sun and Moon, the brightest small disc for a planet, none for `deep_sky` and `other`), the clipping rule (the planet: `camera.peak`) and by the UI for its words and its greyed controls; the API refuses nothing because of it"
+  "description": "Profile: set. Body: `{id}`: what is imaged, one of `sun_white`, `sun_ha` (default), `moon`, `planet`, `deep_sky` (a deep-sky computer: stars, no Sun assumptions, ADR 0087), `other`. Saved in the settings file, reported as `status.profile`, used for the FITS `OBJECT`, the target of the meridian flip and its tracking rate (`flip_target`), the expected size, the default name of an unnamed recording (`Moon`, the planet's name), which measurer finds the target (disc and limb for the Sun and Moon, the brightest small disc for a planet, none for `deep_sky` and `other`), the clipping rule (the planet: `camera.peak`) and by the UI for its words and its greyed controls; the API refuses nothing because of it"
  },
  {
   "method": "PUT",
@@ -1214,7 +1214,7 @@
   "tag": "read",
   "public": true,
   "summary": "The map's files, read-only: /sky/skyview/<version>/<file>, /sky/pack/<pack_version>/<file> and /sky/colour/<version>/<tile> and /sky/deep/<version>/<file>.",
-  "description": "Static files of the package (`/opt/skyctl/sky/skyview/<version>/`, pinned by sha256 in `vendor/skyview-manifest.json`): `skyview_wasm_bg.wasm` (`application/wasm`), `skyview_wasm.js`, `sky-view.js`, `sky-view.d.ts`, `DejaVuSansMono.ttf` and the licence texts. The version is in the path, so a file is served with `Cache-Control: public, max-age=31536000, immutable`; `X-Content-Type-Options: nosniff` and the page's Content-Security-Policy are on every answer. `/sky/pack/<pack_version>/<file>` (and `.../licenses/<file>`) is the data pack the box reads for its own sky routes, served to the map: only the version the pack's `manifest.json` names and only a file it lists (or the manifest) are answered, with the same caching and headers. `/sky/colour/<version>/Norder<n>/Dir<n>/Npix<n>.webp` (`image/webp`), `manifest.json`, `properties` and the data licence are the DSS2 colour tiles of the package (`/opt/skyctl/sky/colour/<version>/`, pinned by sha256 in `vendor/sky-colour-manifest.json`; a package built without them answers `404`; the box never downloads a tile). `/sky/deep/<version>/<file>` (and `.../licenses/<file>`) is the deep star pack (`/opt/skyctl/sky/deep/<version>/`, pinned by sha256 in `vendor/sky-deep-manifest.json`): only a file its `manifest.json` lists (or the manifest) is answered; a package built without it answers `404`. Nothing else is served under `/sky/`: any other path, an unknown version, a name with a dot at the front or a slash, a link or a folder is `404`. Not JSON."
+  "description": "Static files of the package (`/opt/skyctl/sky/skyview/<version>/`, pinned by sha256 in `vendor/skyview-manifest.json`): `skyview_wasm_bg.wasm` (`application/wasm`), `skyview_wasm.js`, `sky-view.js`, `sky-view.d.ts`, `DejaVuSansMono.ttf` and the licence texts. The version is in the path, so a file is served with `Cache-Control: public, max-age=31536000, immutable`; `X-Content-Type-Options: nosniff` and the page's Content-Security-Policy are on every answer. `/sky/pack/<pack_version>/<file>` (and `.../licenses/<file>`) is the data pack the computer reads for its own sky routes, served to the map: only the version the pack's `manifest.json` names and only a file it lists (or the manifest) are answered, with the same caching and headers. `/sky/colour/<version>/Norder<n>/Dir<n>/Npix<n>.webp` (`image/webp`), `manifest.json`, `properties` and the data licence are the DSS2 colour tiles of the package (`/opt/skyctl/sky/colour/<version>/`, pinned by sha256 in `vendor/sky-colour-manifest.json`; a package built without them answers `404`; the computer never downloads a tile). `/sky/deep/<version>/<file>` (and `.../licenses/<file>`) is the deep star pack (`/opt/skyctl/sky/deep/<version>/`, pinned by sha256 in `vendor/sky-deep-manifest.json`): only a file its `manifest.json` lists (or the manifest) is answered; a package built without it answers `404`. Nothing else is served under `/sky/`: any other path, an unknown version, a name with a dot at the front or a slash, a link or a folder is `404`. Not JSON."
  },
  {
   "method": "GET",
@@ -1222,15 +1222,15 @@
   "remote": "manage",
   "tag": "read",
   "summary": "Search the sky catalogue: deep-sky objects, named stars, the Sun, the Moon and the planets, best match first.",
-  "description": "Query `q` (at most 64 characters; empty gives no objects), `limit` (1 to 200, default 20), `kind` (a group `dso`, `star`, `body` or `user`, or a kind word such as `galaxy`). A designation, a name, a misspelling (3 to 32 characters) and a part of a name all find an object; an exact designation of the catalogue ranks before any of a person's own objects (ADR 0070, R7), then the brighter first. `{q, limit, objects: [{id, name, names, kind, group, source, epoch, ra_hours, dec_deg, mag, size_arcmin, pa_deg, constellation, match, copies_catalogue}], pack}`; the id is `dso:<primary designation>`, `star:<Hipparcos number>` or `body:<Name>`, and `user:<uuid>` is a person's own object (`/api/sky/user-objects`), found by the same search. Coordinates are J2000. No side effect. Worked out in the sky's own small pool: `429` with `Retry-After` when its queue is full, and while a high-rate video recording runs (see docs/reference/api.md) only an answer already worked out is served (`503` `error.sky.waits_for_recording` otherwise). `503` `error.sky.no_data` when the box has no sky pack."
+  "description": "Query `q` (at most 64 characters; empty gives no objects), `limit` (1 to 200, default 20), `kind` (a group `dso`, `star`, `body` or `user`, or a kind word such as `galaxy`). A designation, a name, a misspelling (3 to 32 characters) and a part of a name all find an object; an exact designation of the catalogue ranks before any of a person's own objects (ADR 0070, R7), then the brighter first. `{q, limit, objects: [{id, name, names, kind, group, source, epoch, ra_hours, dec_deg, mag, size_arcmin, pa_deg, constellation, match, copies_catalogue}], pack}`; the id is `dso:<primary designation>`, `star:<Hipparcos number>` or `body:<Name>`, and `user:<uuid>` is a person's own object (`/api/sky/user-objects`), found by the same search. Coordinates are J2000. No side effect. Worked out in the sky's own small pool: `429` with `Retry-After` when its queue is full, and while a high-rate video recording runs (see docs/reference/api.md) only an answer already worked out is served (`503` `error.sky.waits_for_recording` otherwise). `503` `error.sky.no_data` when the computer has no sky pack."
  },
  {
   "method": "GET",
   "path": "/api/sky/objects/:id",
   "remote": "manage",
   "tag": "read",
-  "summary": "One object of the sky with its coordinates and tonight's visibility for the box's site.",
-  "description": "`:id` is `dso:<designation>`, `star:<number>` or `body:<Name>` (URL-encode it); another designation that is exactly one object's (`dso:M 31`) finds it, and the answer's `object.id` is the one to keep; `user:<uuid>` is one of the person's own objects (`/api/sky/user-objects`; 404 when it is not there; `object.copies_catalogue` marks one named like a catalogue object). Query `t` (Unix seconds within 100 years of now, default now), `limit_deg` (0 to 89, default 30), `lat` and `lon` (both, east positive: for a place that is not the box's). `{object, visibility}`: `visibility` is the block of `GET /api/sky/visibility`, or null (with `visibility_reason: no_site`) when no site is set. The server resolves the object and its coordinates itself; a Go to by `object_id` is the engine's (ADR 0070). A body's coordinates are of date. No side effect; the same pool, cache and recording rule as the search."
+  "summary": "One object of the sky with its coordinates and tonight's visibility for the computer's site.",
+  "description": "`:id` is `dso:<designation>`, `star:<number>` or `body:<Name>` (URL-encode it); another designation that is exactly one object's (`dso:M 31`) finds it, and the answer's `object.id` is the one to keep; `user:<uuid>` is one of the person's own objects (`/api/sky/user-objects`; 404 when it is not there; `object.copies_catalogue` marks one named like a catalogue object). Query `t` (Unix seconds within 100 years of now, default now), `limit_deg` (0 to 89, default 30), `lat` and `lon` (both, east positive: for a place that is not the computer's). `{object, visibility}`: `visibility` is the block of `GET /api/sky/visibility`, or null (with `visibility_reason: no_site`) when no site is set. The server resolves the object and its coordinates itself; a Go to by `object_id` is the engine's (ADR 0070). A body's coordinates are of date. No side effect; the same pool, cache and recording rule as the search."
  },
  {
   "method": "GET",
@@ -1293,8 +1293,8 @@
   "method": "POST",
   "path": "/api/polar/start",
   "tag": "moves",
-  "summary": "Polar alignment: start the run (three pictures with the right-ascension axis turned between them, the fit, then the live adjustment on the box).",
-  "description": "Body `{mode?: \"box\"|\"hand\" (default box), direction: \"west\"|\"east\", step_deg?: 30 (8 to 60; the whole turn is twice it), tube_side?: \"west\"|\"east\" (within 5 degrees of the meridian), counterweight_down?: false (needed near the pole), margin_deg?: 5, confirm?: false}`. In `box` mode the box turns the mount about its right-ascension axis by an axis move at a slow speed (never a Go to, never a guide pulse) and `confirm: true` says the person was told the direction and the whole turn. It refuses, sending the mount nothing and changing nothing, with a keyed reason (`polar.check.*`, `polar.turn.*`, `polar.error.no_site`): no camera, not in Still mode, no solver, a recording or sequence, guiding, a Go to or flip, the meridian side, the limits of the active optical setup, the Sun. Answers `status.polar`. The run is on the box: closing the page does not stop it. While it is active every other command that moves the mount, takes a picture or solves is refused with `polar.run.busy`; Stop motion and Finish are never refused."
+  "summary": "Polar alignment: start the run (three pictures with the right-ascension axis turned between them, the fit, then the live adjustment on the computer).",
+  "description": "Body `{mode?: \"box\"|\"hand\" (default box), direction: \"west\"|\"east\", step_deg?: 30 (8 to 60; the whole turn is twice it), tube_side?: \"west\"|\"east\" (within 5 degrees of the meridian), counterweight_down?: false (needed near the pole), margin_deg?: 5, confirm?: false}`. In `box` mode the computer turns the mount about its right-ascension axis by an axis move at a slow speed (never a Go to, never a guide pulse) and `confirm: true` says the person was told the direction and the whole turn. It refuses, sending the mount nothing and changing nothing, with a keyed reason (`polar.check.*`, `polar.turn.*`, `polar.error.no_site`): no camera, not in Still mode, no solver, a recording or sequence, guiding, a Go to or flip, the meridian side, the limits of the active optical setup, the Sun. Answers `status.polar`. The run is on the computer: closing the page does not stop it. While it is active every other command that moves the mount, takes a picture or solves is refused with `polar.run.busy`; Stop motion and Finish are never refused."
  },
  {
   "method": "POST",
@@ -1307,7 +1307,7 @@
   "method": "POST",
   "path": "/api/polar/return",
   "tag": "moves",
-  "summary": "Polar alignment: the box turns the axis back to the first picture's place, the way it came.",
+  "summary": "Polar alignment: the computer turns the axis back to the first picture's place, the way it came.",
   "description": "Body `{confirm: true}` (names the direction and the angle). By the angle the turns made, not a fixed one. Only in `box` mode and after the measurement, a Stop motion, or while adjusting. Answers `status.polar`."
  },
  {
@@ -1342,8 +1342,8 @@
   "method": "GET",
   "path": "/api/polar/saved",
   "tag": "read",
-  "summary": "Polar alignment: what the box remembers for the optical setup in use, the settings of the last run and the last results.",
-  "description": "`{setup, settings {direction, step_deg} | null, last, results [{at_unix, at_utc, alt_arcmin, az_arcmin, total_arcmin, previous_total_arcmin | null, kind}]}`: `setup` is the active optical setup's name (null: the box default list); `results` are the newest first, at most 20; `kind` is `measured` (the value of the three pictures) or `live` (the last value of the live loop, not measured again); `at_utc` is UTC, `alt_arcmin` how far to raise the axis (negative: lower) and `az_arcmin` how far to move it toward the east (negative: west) at the end. No site coordinates are stored. A run saves its settings when it starts and a result when it ends (Finish). Read only; restoring the settings is the start screen loading them, it moves nothing."
+  "summary": "Polar alignment: what the computer remembers for the optical setup in use, the settings of the last run and the last results.",
+  "description": "`{setup, settings {direction, step_deg} | null, last, results [{at_unix, at_utc, alt_arcmin, az_arcmin, total_arcmin, previous_total_arcmin | null, kind}]}`: `setup` is the active optical setup's name (null: the computer default list); `results` are the newest first, at most 20; `kind` is `measured` (the value of the three pictures) or `live` (the last value of the live loop, not measured again); `at_utc` is UTC, `alt_arcmin` how far to raise the axis (negative: lower) and `az_arcmin` how far to move it toward the east (negative: west) at the end. No site coordinates are stored. A run saves its settings when it starts and a result when it ends (Finish). Read only; restoring the settings is the start screen loading them, it moves nothing."
  },
  {
   "method": "GET",
@@ -1351,7 +1351,7 @@
   "remote": "manage",
   "tag": "read",
   "summary": "What the sky is shown for: the site, the time, the field of view the optics give, the camera angle and its source, the profile.",
-  "description": "`{t, site {lat_deg, lon_deg} | null, lst_hours, profile, limit_deg, limit_source, field {width_deg, height_deg, diagonal_deg, scale_arcsec_px, focal_mm, pixel_um, binning, frame_px} | null, field_missing [focal_length, pixel_size, camera], angle {source: rotator | solve | none, angle_deg}, recording, pack {state: ready | missing | damaged | loading, version?, objects?}}`. Read from the status; it does no sky maths, starts nothing and answers during a recording. The field is the sensor's frame (after binning) at the effective focal length. `deep`: `{state: ready | missing, versions?}`, the deep star pack on the box."
+  "description": "`{t, site {lat_deg, lon_deg} | null, lst_hours, profile, limit_deg, limit_source, field {width_deg, height_deg, diagonal_deg, scale_arcsec_px, focal_mm, pixel_um, binning, frame_px} | null, field_missing [focal_length, pixel_size, camera], angle {source: rotator | solve | none, angle_deg}, recording, pack {state: ready | missing | damaged | loading, version?, objects?}}`. Read from the status; it does no sky maths, starts nothing and answers during a recording. The field is the sensor's frame (after binning) at the effective focal length. `deep`: `{state: ready | missing, versions?}`, the deep star pack on the computer."
  },
  {
   "method": "GET",
@@ -1403,7 +1403,7 @@
   "remote": "manage",
   "tag": "read",
   "summary": "One night's twilights, dark window and the Moon (no sky pack needed): the Tonight timeline.",
-  "description": "Query `date` (YYYY-MM-DD, the evening the night starts; default the night in progress or the next), `lat` and `lon` (both, for another place). `{site {lat_deg, lon_deg}, date, window {start, end}, twilight {sunset, civil, nautical, astronomical: {state, dusk, dawn}}, dark [{start, end}], moon {illuminated, phase, waxing, up [{start, end}]}}`; every time is `{t, t_local}` (Unix seconds and the box's local HH:MM). The same maths as `GET /api/sky/tonight` and the plan's check, without the catalogue: it answers on a box without the sky pack. `moon.up` are the stretches of the night the Moon is above the horizon. Without a site (and without `lat` and `lon`) the answer is `200 {site: null, reason_key: error.sky.no_site, dark: []}`. Worked out in the sky's own pool: `429` with `Retry-After` when its queue is full, `503` `error.sky.waits_for_recording` for what is not cached while a high-rate video recording runs. No side effect; nothing here touches the engine, a camera or the mount."
+  "description": "Query `date` (YYYY-MM-DD, the evening the night starts; default the night in progress or the next), `lat` and `lon` (both, for another place). `{site {lat_deg, lon_deg}, date, window {start, end}, twilight {sunset, civil, nautical, astronomical: {state, dusk, dawn}}, dark [{start, end}], moon {illuminated, phase, waxing, up [{start, end}]}}`; every time is `{t, t_local}` (Unix seconds and the computer's local HH:MM). The same maths as `GET /api/sky/tonight` and the plan's check, without the catalogue: it answers on a computer without the sky pack. `moon.up` are the stretches of the night the Moon is above the horizon. Without a site (and without `lat` and `lon`) the answer is `200 {site: null, reason_key: error.sky.no_site, dark: []}`. Worked out in the sky's own pool: `429` with `Retry-After` when its queue is full, `503` `error.sky.waits_for_recording` for what is not cached while a high-rate video recording runs. No side effect; nothing here touches the engine, a camera or the mount."
  },
  {
   "method": "GET",
@@ -1425,21 +1425,21 @@
   "path": "/api/sky/user-objects",
   "tag": "settings",
   "summary": "Add an object of your own (a name and a J2000 position).",
-  "description": "Body `{name, ra_deg (0 to <360), dec_deg (-90 to 90), epoch?: \"j2000\", kind?, size_arcmin?, mag?, note?, origin?, id?: \"user:<uuid>\"}` (an `id` that is free is kept: the page's Undo posts a deleted object back). `201` `{object, rev, dropped}` and the new `ETag`. 400 with a key for a name that is empty after cleaning, a position out of range or not finite, an unknown kind. 409 `error.sky.exists` for a taken id. Held in the box's memory and saved in its state folder (`sky/`), never on the capture drive; it never touches the engine or the mount. Text is cleaned (`clean_text`) before it is stored; an override field (`allow_near_sun`, `allow_below_horizon`, `near_sun_ticket`) is dropped and counted in `dropped` (R3). A body is JSON, 1 MiB at most. Every change needs `If-Match` with the revision read: `428` without, `409` with the current document when stale; `429` with `Retry-After` over 10 writes a second; `413` over a cap; `409` `error.sky.read_only` for a file of a newer version. No route here moves the mount (R5)."
+  "description": "Body `{name, ra_deg (0 to <360), dec_deg (-90 to 90), epoch?: \"j2000\", kind?, size_arcmin?, mag?, note?, origin?, id?: \"user:<uuid>\"}` (an `id` that is free is kept: the page's Undo posts a deleted object back). `201` `{object, rev, dropped}` and the new `ETag`. 400 with a key for a name that is empty after cleaning, a position out of range or not finite, an unknown kind. 409 `error.sky.exists` for a taken id. Held in the computer's memory and saved in its state folder (`sky/`), never on the capture drive; it never touches the engine or the mount. Text is cleaned (`clean_text`) before it is stored; an override field (`allow_near_sun`, `allow_below_horizon`, `near_sun_ticket`) is dropped and counted in `dropped` (R3). A body is JSON, 1 MiB at most. Every change needs `If-Match` with the revision read: `428` without, `409` with the current document when stale; `429` with `Retry-After` over 10 writes a second; `413` over a cap; `409` `error.sky.read_only` for a file of a newer version. No route here moves the mount (R5)."
  },
  {
   "method": "PUT",
   "path": "/api/sky/user-objects/:uuid",
   "tag": "settings",
   "summary": "Replace one of your objects.",
-  "description": "`:uuid` is the object's UUID (or `user:<uuid>`); the body is as for POST (the id cannot change). `{object, rev, dropped}`. `404` `error.sky.no_such_item` for an id that is not a UUID or not there; nothing on disk is opened by a name. Held in the box's memory and saved in its state folder (`sky/`), never on the capture drive; it never touches the engine or the mount. Text is cleaned (`clean_text`) before it is stored; an override field (`allow_near_sun`, `allow_below_horizon`, `near_sun_ticket`) is dropped and counted in `dropped` (R3). A body is JSON, 1 MiB at most. Every change needs `If-Match` with the revision read: `428` without, `409` with the current document when stale; `429` with `Retry-After` over 10 writes a second; `413` over a cap; `409` `error.sky.read_only` for a file of a newer version. No route here moves the mount (R5)."
+  "description": "`:uuid` is the object's UUID (or `user:<uuid>`); the body is as for POST (the id cannot change). `{object, rev, dropped}`. `404` `error.sky.no_such_item` for an id that is not a UUID or not there; nothing on disk is opened by a name. Held in the computer's memory and saved in its state folder (`sky/`), never on the capture drive; it never touches the engine or the mount. Text is cleaned (`clean_text`) before it is stored; an override field (`allow_near_sun`, `allow_below_horizon`, `near_sun_ticket`) is dropped and counted in `dropped` (R3). A body is JSON, 1 MiB at most. Every change needs `If-Match` with the revision read: `428` without, `409` with the current document when stale; `429` with `Retry-After` over 10 writes a second; `413` over a cap; `409` `error.sky.read_only` for a file of a newer version. No route here moves the mount (R5)."
  },
  {
   "method": "DELETE",
   "path": "/api/sky/user-objects/:uuid",
   "tag": "settings",
   "summary": "Remove one of your objects; the answer is the object, so Undo can post it back.",
-  "description": "`{object, rev}`. A list that names the object keeps its reference (the Go to for it then answers 404). Held in the box's memory and saved in its state folder (`sky/`), never on the capture drive; it never touches the engine or the mount. Text is cleaned (`clean_text`) before it is stored; an override field (`allow_near_sun`, `allow_below_horizon`, `near_sun_ticket`) is dropped and counted in `dropped` (R3). A body is JSON, 1 MiB at most. Every change needs `If-Match` with the revision read: `428` without, `409` with the current document when stale; `429` with `Retry-After` over 10 writes a second; `413` over a cap; `409` `error.sky.read_only` for a file of a newer version. No route here moves the mount (R5)."
+  "description": "`{object, rev}`. A list that names the object keeps its reference (the Go to for it then answers 404). Held in the computer's memory and saved in its state folder (`sky/`), never on the capture drive; it never touches the engine or the mount. Text is cleaned (`clean_text`) before it is stored; an override field (`allow_near_sun`, `allow_below_horizon`, `near_sun_ticket`) is dropped and counted in `dropped` (R3). A body is JSON, 1 MiB at most. Every change needs `If-Match` with the revision read: `428` without, `409` with the current document when stale; `429` with `Retry-After` over 10 writes a second; `413` over a cap; `409` `error.sky.read_only` for a file of a newer version. No route here moves the mount (R5)."
  },
  {
   "method": "GET",
@@ -1454,7 +1454,7 @@
   "path": "/api/sky/lists",
   "tag": "settings",
   "summary": "Make an observation list.",
-  "description": "Body `{name, items?: [{ref, note?}], next?, id?}`: `ref` is `dso:<designation>`, `star:<number>`, `body:<Name>` or `user:<uuid>`; the order is kept, a ref may be there once, notes are 500 characters, at most 5,000 items and a file of 2 MiB. `201` with the list `{id, name, rev, created_utc, changed_utc, items, next, dropped}` and its `ETag`. A free `id` is kept (Undo). A list never moves the mount: a Go to is one `POST /api/mount/goto` per confirmation (R5). Held in the box's memory and saved in its state folder (`sky/`), never on the capture drive; it never touches the engine or the mount. Text is cleaned (`clean_text`) before it is stored; an override field (`allow_near_sun`, `allow_below_horizon`, `near_sun_ticket`) is dropped and counted in `dropped` (R3). A body is JSON, 1 MiB at most. A new list needs no `If-Match`; `429` with `Retry-After` over 10 writes a second; `413` over a cap; `409` `error.sky.read_only` for a file of a newer version. No route here moves the mount (R5)."
+  "description": "Body `{name, items?: [{ref, note?}], next?, id?}`: `ref` is `dso:<designation>`, `star:<number>`, `body:<Name>` or `user:<uuid>`; the order is kept, a ref may be there once, notes are 500 characters, at most 5,000 items and a file of 2 MiB. `201` with the list `{id, name, rev, created_utc, changed_utc, items, next, dropped}` and its `ETag`. A free `id` is kept (Undo). A list never moves the mount: a Go to is one `POST /api/mount/goto` per confirmation (R5). Held in the computer's memory and saved in its state folder (`sky/`), never on the capture drive; it never touches the engine or the mount. Text is cleaned (`clean_text`) before it is stored; an override field (`allow_near_sun`, `allow_below_horizon`, `near_sun_ticket`) is dropped and counted in `dropped` (R3). A body is JSON, 1 MiB at most. A new list needs no `If-Match`; `429` with `Retry-After` over 10 writes a second; `413` over a cap; `409` `error.sky.read_only` for a file of a newer version. No route here moves the mount (R5)."
  },
  {
   "method": "GET",
@@ -1469,14 +1469,14 @@
   "path": "/api/sky/lists/:uuid",
   "tag": "settings",
   "summary": "Save a whole list (the name, the items in order, `next`).",
-  "description": "Body as for POST, plus `force: true` for \"save mine over theirs\" (then `If-Match` is not compared). Without `force`, `If-Match` is the revision read: `428` without, `409` `error.sky.stale` with `current` (the list as it is now) and its ETag when it is stale. Held in the box's memory and saved in its state folder (`sky/`), never on the capture drive; it never touches the engine or the mount. Text is cleaned (`clean_text`) before it is stored; an override field (`allow_near_sun`, `allow_below_horizon`, `near_sun_ticket`) is dropped and counted in `dropped` (R3). A body is JSON, 1 MiB at most. `429` with `Retry-After` over 10 writes a second; `413` over a cap; `409` `error.sky.read_only` for a file of a newer version. No route here moves the mount (R5)."
+  "description": "Body as for POST, plus `force: true` for \"save mine over theirs\" (then `If-Match` is not compared). Without `force`, `If-Match` is the revision read: `428` without, `409` `error.sky.stale` with `current` (the list as it is now) and its ETag when it is stale. Held in the computer's memory and saved in its state folder (`sky/`), never on the capture drive; it never touches the engine or the mount. Text is cleaned (`clean_text`) before it is stored; an override field (`allow_near_sun`, `allow_below_horizon`, `near_sun_ticket`) is dropped and counted in `dropped` (R3). A body is JSON, 1 MiB at most. `429` with `Retry-After` over 10 writes a second; `413` over a cap; `409` `error.sky.read_only` for a file of a newer version. No route here moves the mount (R5)."
  },
  {
   "method": "DELETE",
   "path": "/api/sky/lists/:uuid",
   "tag": "settings",
   "summary": "Delete a list; the answer is the list, so Undo can post it back with its id.",
-  "description": "The file and its backup are removed (there is no trash folder). `If-Match` is required. Held in the box's memory and saved in its state folder (`sky/`), never on the capture drive; it never touches the engine or the mount. Text is cleaned (`clean_text`) before it is stored; an override field (`allow_near_sun`, `allow_below_horizon`, `near_sun_ticket`) is dropped and counted in `dropped` (R3). A body is JSON, 1 MiB at most. Every change needs `If-Match` with the revision read: `428` without, `409` with the current document when stale; `429` with `Retry-After` over 10 writes a second; `413` over a cap; `409` `error.sky.read_only` for a file of a newer version. No route here moves the mount (R5)."
+  "description": "The file and its backup are removed (there is no trash folder). `If-Match` is required. Held in the computer's memory and saved in its state folder (`sky/`), never on the capture drive; it never touches the engine or the mount. Text is cleaned (`clean_text`) before it is stored; an override field (`allow_near_sun`, `allow_below_horizon`, `near_sun_ticket`) is dropped and counted in `dropped` (R3). A body is JSON, 1 MiB at most. Every change needs `If-Match` with the revision read: `428` without, `409` with the current document when stale; `429` with `Retry-After` over 10 writes a second; `413` over a cap; `409` `error.sky.read_only` for a file of a newer version. No route here moves the mount (R5)."
  },
  {
   "method": "PUT",
@@ -1594,28 +1594,28 @@
   "method": "PUT",
   "path": "/api/box/hostname",
   "tag": "settings",
-  "summary": "Renames the box on the network (its host name) to a unique name, with the person's consent.",
-  "description": "Renames the host name through systemd-hostnamed: `{\"hostname\": \"skyctl-1a2b\"}` (lower case letters, digits and hyphens, 1 to 63; left out, the default `skyctl-` and 4 characters of the box id). Refused with 409 while a recording runs, and for a host name the person chose (only a stock default such as `raspberrypi`, or a name another host on the network already holds, is renamed). Answer `{hostname, mdns_name}`; the old name stops answering, so the page reloads at the new one."
+  "summary": "Renames the computer on the network (its host name) to a unique name, with the person's consent.",
+  "description": "Renames the host name through systemd-hostnamed: `{\"hostname\": \"skyctl-1a2b\"}` (lower case letters, digits and hyphens, 1 to 63; left out, the default `skyctl-` and 4 characters of the computer id). Refused with 409 while a recording runs, and for a host name the person chose (only a stock default such as `raspberrypi`, or a name another host on the network already holds, is renamed). Answer `{hostname, mdns_name}`; the old name stops answering, so the page reloads at the new one."
  },
  {
   "method": "GET",
   "path": "/api/box/time",
   "tag": "read",
-  "summary": "The box's time zone, clock and whether the clock is synchronised, read now.",
+  "summary": "The computer's time zone, clock and whether the clock is synchronised, read now.",
   "description": "`{tz, utc_offset_s, unix_ms, ntp_synchronized}`, read now from the system (`tz` and `utc_offset_s` are null where the system names no zone, `ntp_synchronized` null where unknown)."
  },
  {
   "method": "PUT",
   "path": "/api/box/timezone",
   "tag": "settings",
-  "summary": "Sets the box's time zone (an IANA name such as Europe/Paris), for example from the phone's.",
+  "summary": "Sets the computer's time zone (an IANA name such as Europe/Paris), for example from the phone's.",
   "description": "`{\"tz\": \"Europe/Paris\"}`; the zone must be one the system lists (400 `error.box.timezone_unknown`) and no recording may run (409 `error.box.timezone_while_recording`); 403 `error.box.time_denied` when the polkit rule is missing. Answer `{tz}`; `status.server_tz` follows."
  },
  {
   "method": "PUT",
   "path": "/api/box/clock",
   "tag": "settings",
-  "summary": "Sets the box's clock from the phone, only when the box is not synchronised and nothing is running.",
+  "summary": "Sets the computer's clock from the phone, only when the computer is not synchronised and nothing is running.",
   "description": "`{\"unix_ms\": 1800000000000}`; refused with 409 `error.box.clock_synchronised` when the system clock is synchronised (NTP), 409 `error.box.clock_busy` while a recording, a sequence, the tracker or the guider runs, 400 `error.box.clock_invalid` for a time before 2024 or after 2099; 403 `error.box.time_denied` when the polkit rule is missing. Answer `{unix_ms}`."
  },
  {
@@ -1623,7 +1623,7 @@
   "path": "/api/site/handshake",
   "tag": "settings",
   "summary": "Starts the location hop: a single-use code (10 minutes) and the addresses the helper page may return to.",
-  "description": "`{nonce, expires_in: 600, return_urls: [..]}` (ADR 0062). The nonce is kept in memory only and lost at a restart. The return addresses are the one this request came in on, the box's .local name and its address on the network, each only if it is a private, link-local, tailnet, loopback or .local address."
+  "description": "`{nonce, expires_in: 600, return_urls: [..]}` (ADR 0062). The nonce is kept in memory only and lost at a restart. The return addresses are the one this request came in on, the computer's .local name and its address on the network, each only if it is a private, link-local, tailnet, loopback or .local address."
  },
  {
   "method": "POST",
@@ -1637,7 +1637,7 @@
   "path": "/api/auth/login",
   "tag": "security",
   "summary": "Sign in with the password: sets the session cookie.",
-  "description": "Body `{password, remember?, label?}`. Answers `{role: \"admin\", kind: \"session\", expires, id}` and sets the cookie `skyctl_session` (HttpOnly, SameSite=Lax, Path=/, Secure only on HTTPS; 30 days sliding with `remember`, else a browser session). 401 for a wrong password, 429 with `retry_after_s` (5 free tries per address, then 1, 2, 4 ... 60 s; 20 failures block the address 10 minutes), 409 while the box has no password.",
+  "description": "Body `{password, remember?, label?}`. Answers `{role: \"admin\", kind: \"session\", expires, id}` and sets the cookie `skyctl_session` (HttpOnly, SameSite=Lax, Path=/, Secure only on HTTPS; 30 days sliding with `remember`, else a browser session). 401 for a wrong password, 429 with `retry_after_s` (5 free tries per address, then 1, 2, 4 ... 60 s; 20 failures block the address 10 minutes), 409 while the computer has no password.",
   "public": true
  },
  {
@@ -1653,22 +1653,22 @@
   "path": "/api/auth/me",
   "tag": "read",
   "summary": "Who the caller is: role, kind (session, token, basic, open, loopback) and label.",
-  "description": "`{role, kind, label, id}`. An open box (no password) answers `{role: \"admin\", kind: \"open\"}`."
+  "description": "`{role, kind, label, id}`. An open computer (no password) answers `{role: \"admin\", kind: \"open\"}`."
  },
  {
   "method": "PUT",
   "path": "/api/auth/password",
   "tag": "security",
   "summary": "Set the first password, change it (admin, with the current one) or set it with a reset code.",
-  "description": "Body `{new, current?, reset_code?, remember?}`. At least 8 characters, not one of the 20 most common. An open box takes the first password from anyone and signs the caller in. With a password, an admin gives `current`: EVERY other session AND EVERY token ends (a token made with a stolen password must not survive; the MCP server and scripts need a new token), the session that made the change stays, and the answer is 200 `{role, kind, revoked: {sessions, tokens}}`. `reset_code` (from `sudo skyctl-server --reset-password`) works once within 15 minutes, ends every session and token too, and signs the caller in (200 like login, with `revoked`). Sockets and live views the ended credentials had opened are closed within a second. 401 for a wrong current password or code (counted by the rate limit).",
+  "description": "Body `{new, current?, reset_code?, remember?}`. At least 8 characters, not one of the 20 most common. An open computer takes the first password from anyone and signs the caller in. With a password, an admin gives `current`: EVERY other session AND EVERY token ends (a token made with a stolen password must not survive; the MCP server and scripts need a new token), the session that made the change stays, and the answer is 200 `{role, kind, revoked: {sessions, tokens}}`. `reset_code` (from `sudo skyctl-server --reset-password`) works once within 15 minutes, ends every session and token too, and signs the caller in (200 like login, with `revoked`). Sockets and live views the ended credentials had opened are closed within a second. 401 for a wrong current password or code (counted by the rate limit).",
   "public": true
  },
  {
   "method": "DELETE",
   "path": "/api/auth/password",
   "tag": "security",
-  "summary": "Remove the password (admin, with the current one): the box is open again.",
-  "description": "Body `{current}`. Every session and token ends and the box is open to everyone on the network again, with the reminder chip."
+  "summary": "Remove the password (admin, with the current one): the computer is open again.",
+  "description": "Body `{current}`. Every session and token ends and the computer is open to everyone on the network again, with the reminder chip."
  },
  {
   "method": "POST",
@@ -1683,7 +1683,7 @@
   "path": "/api/auth/pairing",
   "tag": "security",
   "summary": "Make a pairing grant: a 6-digit code and a QR secret for one new device (5 minutes, once).",
-  "description": "Body `{label?}` (role is always `device`). Answers `{id, code, qr_url, expires_at, expires_in, role}`. `qr_url` is `http://<host>/#pair=<id>.<secret>`: the secret travels in the fragment only. Five wrong codes burn it. Refused while the box has no password."
+  "description": "Body `{label?}` (role is always `device`). Answers `{id, code, qr_url, expires_at, expires_in, role}`. `qr_url` is `http://<host>/#pair=<id>.<secret>`: the secret travels in the fragment only. Five wrong codes burn it. Refused while the computer has no password."
  },
  {
   "method": "GET",
@@ -1746,7 +1746,7 @@
   "method": "GET",
   "path": "/api/security",
   "tag": "security",
-  "summary": "The page origins an admin allowed to call this box (CORS).",
+  "summary": "The page origins an admin allowed to call this computer (CORS).",
   "description": "`{allowed_origins: []}`."
  },
  {
@@ -1769,7 +1769,7 @@
    "tag": "read",
    "min_role": "admin",
    "summary": "Alerts to your phone: on or off, the server, the topic to subscribe to, the last result.",
-   "description": "Admin only (the topic is the secret: whoever knows it can read the alerts). `{enabled, server, default_server, topic, subscribe_url, app_url, token_set, repeat_after_minutes, sim, active, last}`; the access token is never returned (`token_set` says whether there is one). Answered `no-store`. Alerts leave the box to the configured server (ntfy by default)."
+   "description": "Admin only (the topic is the secret: whoever knows it can read the alerts). `{enabled, server, default_server, topic, subscribe_url, app_url, token_set, repeat_after_minutes, sim, active, last}`; the access token is never returned (`token_set` says whether there is one). Answered `no-store`. Alerts leave the computer to the configured server (ntfy by default)."
  },
  {
    "method": "PUT",
@@ -1783,7 +1783,7 @@
    "path": "/api/notify/test",
    "tag": "security",
    "summary": "Sends a test alert to the configured server now.",
-   "description": "No body. Sends one test alert whether or not alerts are on and answers `{ok: true}`, or 502 `error.notify.send_failed` with the code. Admin only and audited (`security.notify_tested`). With `SKYCTL_NOTIFY_SIM=1` nothing leaves the box."
+   "description": "No body. Sends one test alert whether or not alerts are on and answers `{ok: true}`, or 502 `error.notify.send_failed` with the code. Admin only and audited (`security.notify_tested`). With `SKYCTL_NOTIFY_SIM=1` nothing leaves the computer."
  },
  {
    "method": "POST",
@@ -1798,15 +1798,15 @@
   "tag": "read",
   "min_role": "admin",
   "summary": "Wi-Fi: whether it can be managed here and, if so, what the helper says (radio, country, saved networks, hotspot, a change waiting for Keep).",
-  "description": "Admin only (it names the saved networks). `{available, backend, recording, radio, other_radios, dual, country, client_channel, config, trial, hotspot, last, adoptable}` from the root helper's `status`; the radio's MAC address is left out and no password is ever in it. A box without the helper (a computer that does not run the package) answers 200 `{available: false, backend, reason: {key, text}}`: Wi-Fi is not available here. `status.wifi` carries the short form (mode, names, countdowns) for everyone."
+  "description": "Admin only (it names the saved networks). `{available, backend, recording, radio, other_radios, dual, country, client_channel, config, trial, hotspot, last, adoptable}` from the root helper's `status`; the radio's MAC address is left out and no password is ever in it. A computer without the helper (a computer that does not run the package) answers 200 `{available: false, backend, reason: {key, text}}`: Wi-Fi is not available here. `status.wifi` carries the short form (mode, names, countdowns) for everyone."
  },
  {
   "method": "GET",
   "path": "/api/network",
   "tag": "read",
   "min_role": "admin",
-  "summary": "The box's network interfaces that are up (Ethernet, Wi-Fi radios, the hotspot) with their addresses, the routes and the DNS servers.",
-  "description": "Admin only. `{available, backend, interfaces: [{name, kind: ethernet|wifi|hotspot|usb_gadget|bridge|virtual|other, up, state, carrier, speed_mbps, mtu, addressing: static|null, addresses: [{family, address, prefix, scope}], wifi?: {phy, mode: client|ap, role: client|hotspot|idle, connected, ssid, frequency_mhz, channel, band, signal_dbm, rx_mbps, tx_mbps}}], default_route, default_route_v6, routes: [{family, destination, gateway, interface, metric, source}], dns: [address]}`, read from the kernel and `iw`, never from the Wi-Fi helper. No MAC address, no key; IPv6 link-local addresses are left out. A box that cannot say (no helper, not Linux) answers 200 `{available: false, reason: {key, text}}`. `SKYCTL_WIFI_SIM=1` answers a fixed set of documentation addresses."
+  "summary": "The computer's network interfaces that are up (Ethernet, Wi-Fi radios, the hotspot) with their addresses, the routes and the DNS servers.",
+  "description": "Admin only. `{available, backend, interfaces: [{name, kind: ethernet|wifi|hotspot|usb_gadget|bridge|virtual|other, up, state, carrier, speed_mbps, mtu, addressing: static|null, addresses: [{family, address, prefix, scope}], wifi?: {phy, mode: client|ap, role: client|hotspot|idle, connected, ssid, frequency_mhz, channel, band, signal_dbm, rx_mbps, tx_mbps}}], default_route, default_route_v6, routes: [{family, destination, gateway, interface, metric, source}], dns: [address]}`, read from the kernel and `iw`, never from the Wi-Fi helper. No MAC address, no key; IPv6 link-local addresses are left out. A computer that cannot say (no helper, not Linux) answers 200 `{available: false, reason: {key, text}}`. `SKYCTL_WIFI_SIM=1` answers a fixed set of documentation addresses."
  },
  {
   "method": "POST",
@@ -1819,7 +1819,7 @@
   "method": "POST",
   "path": "/api/wifi/plan",
   "tag": "security",
-  "summary": "Wi-Fi: check a plan and say how to find the box afterwards, changing nothing.",
+  "summary": "Wi-Fi: check a plan and say how to find the computer afterwards, changing nothing.",
   "description": "Body `{plan: {mode: client|hotspot|both|off, lock_24?, network?: {ssid, password?, address?: {address, gateway, dns?}, autoconnect?, priority?}, hotspot?: {ssid, password?, band?: bg|a, start_rule?: manual|boot|no_known}, confirm_minutes?: 2|5|10, hotspot_minutes?, rescue?}}`. Answers `{find_me: [{kind, ssid, address}], confirm_minutes}`. 400 `error.wifi.invalid` names the field, never the value; 422 `error.wifi.would_lock_out` when the plan leaves no way in. Changes nothing, so it is allowed during a recording. Admin only."
  },
  {
@@ -1827,14 +1827,14 @@
   "path": "/api/wifi/apply",
   "tag": "security",
   "summary": "Wi-Fi: make a change that goes back by itself unless it is kept.",
-  "description": "Body as for `plan`. The helper keeps the last known good, applies, and goes back after `confirm_minutes` (default 5) unless `POST /api/wifi/confirm` (Keep) arrives from any device that reaches the box; a reboot during the trial counts as not kept. Answers `{changed, trial: {id, seconds_left}|null, find_me}`. 409 `error.wifi.trial_pending` while another change waits. Admin only (tag `security`: the root helper cannot tell who is calling, so the server decides) and audited; refused with 409 `error.wifi.refused_while_recording` while a recording runs. Passwords in the plan go to the helper's request file and nowhere else."
+  "description": "Body as for `plan`. The helper keeps the last known good, applies, and goes back after `confirm_minutes` (default 5) unless `POST /api/wifi/confirm` (Keep) arrives from any device that reaches the computer; a reboot during the trial counts as not kept. Answers `{changed, trial: {id, seconds_left}|null, find_me}`. 409 `error.wifi.trial_pending` while another change waits. Admin only (tag `security`: the root helper cannot tell who is calling, so the server decides) and audited; refused with 409 `error.wifi.refused_while_recording` while a recording runs. Passwords in the plan go to the helper's request file and nowhere else."
  },
  {
   "method": "POST",
   "path": "/api/wifi/confirm",
   "tag": "security",
   "summary": "Wi-Fi: Keep the change that waits (it becomes the last known good).",
-  "description": "Body `{trial_id?, force?}`. Answers `{kept: true}`. 409 `error.wifi.no_trial` when nothing waits, or the time has passed and the box went back; 409 `error.wifi.not_up` when a planned connection is not up yet (the change keeps waiting; the page then offers Keep anyway, which sends `force: true`). Allowed during a recording. Admin only and audited."
+  "description": "Body `{trial_id?, force?}`. Answers `{kept: true}`. 409 `error.wifi.no_trial` when nothing waits, or the time has passed and the computer went back; 409 `error.wifi.not_up` when a planned connection is not up yet (the change keeps waiting; the page then offers Keep anyway, which sends `force: true`). Allowed during a recording. Admin only and audited."
  },
  {
   "method": "POST",
@@ -1905,7 +1905,7 @@
   "tag": "read",
   "min_role": "admin",
   "summary": "The Secure address: its state, the name, when the certificate ends and the last error (ADR 0085).",
-  "description": "Admin only. `{available, enabled, production, state: off|registering|waiting_for_clock|ordering|issued|renewing|error|rate_limited, name, names, expires, renew_before_days, https: {listening, port}, last_error: {key, text}|null, retry_at, relay}`; `retry_at` is set only in the state `rate_limited` (Let's Encrypt's certificate limit was reached: the time the box tries again by itself, the authority's own when it names one, at most a week away; `POST /api/secure-address/issue` answers 409 `error.secure_address.rate_limit_wait` until then). `https` says whether the box serves `https://<name>` right now and on which port (443, or 8443 when 443 is not free); it listens only while a valid certificate for the name exists, never replaces the plain http ports and serves nothing otherwise. Never a key, a token, the box's address or a challenge value. `available: false` on a box with no state folder. `status.secure_address` carries `{enabled, state, name, expires, production, last_error, https_port, retry_at}` for everyone and is absent while it is off and was never turned on. Answered `no-store`."
+  "description": "Admin only. `{available, enabled, production, state: off|registering|waiting_for_clock|ordering|issued|renewing|error|rate_limited, name, names, expires, renew_before_days, https: {listening, port}, last_error: {key, text}|null, retry_at, relay}`; `retry_at` is set only in the state `rate_limited` (Let's Encrypt's certificate limit was reached: the time the computer tries again by itself, the authority's own when it names one, at most a week away; `POST /api/secure-address/issue` answers 409 `error.secure_address.rate_limit_wait` until then). `https` says whether the computer serves `https://<name>` right now and on which port (443, or 8443 when 443 is not free); it listens only while a valid certificate for the name exists, never replaces the plain http ports and serves nothing otherwise. Never a key, a token, the computer's address or a challenge value. `available: false` on a computer with no state folder. `status.secure_address` carries `{enabled, state, name, expires, production, last_error, https_port, retry_at}` for everyone and is absent while it is off and was never turned on. Answered `no-store`."
  },
  {
   "method": "PUT",
@@ -1919,14 +1919,14 @@
   "path": "/api/secure-address/issue",
   "tag": "security",
   "summary": "Order a certificate now (renew early), whatever the waiting time of an earlier failure.",
-  "description": "No body. 202 with the same answer as `GET`; the order runs in the background and `status.secure_address` follows it. 409 `error.secure_address.off` while it is off and `error.secure_address.too_soon` within ten minutes of the last request (the certificate authority limits how many certificates a name may get). Never while the box's clock cannot be believed: the state is then `waiting_for_clock`. Admin only and audited (`security.secure_address_issue_requested`)."
+  "description": "No body. 202 with the same answer as `GET`; the order runs in the background and `status.secure_address` follows it. 409 `error.secure_address.off` while it is off and `error.secure_address.too_soon` within ten minutes of the last request (the certificate authority limits how many certificates a name may get). Never while the computer's clock cannot be believed: the state is then `waiting_for_clock`. Admin only and audited (`security.secure_address_issue_requested`)."
  },
  {
   "method": "POST",
   "path": "/api/secure-address/forget",
   "tag": "security",
-  "summary": "Forget the Secure address: turn it off, tell the relay to forget the box, delete every key, account and certificate.",
-  "description": "No body. Answers the `GET` record plus `relay_told: bool` (false when the relay could not be reached or the clock was not trusted: the box forgets locally all the same, and the relay's record ends when its owner removes it). A later turn-on makes a new key and a new name. Admin only and audited (`security.secure_address_forgotten`)."
+  "summary": "Forget the Secure address: turn it off, tell the relay to forget the computer, delete every key, account and certificate.",
+  "description": "No body. Answers the `GET` record plus `relay_told: bool` (false when the relay could not be reached or the clock was not trusted: the computer forgets locally all the same, and the relay's record ends when its owner removes it). A later turn-on makes a new key and a new name. Admin only and audited (`security.secure_address_forgotten`)."
  },
  {
   "method": "GET",
@@ -1934,21 +1934,21 @@
   "tag": "read",
   "min_role": "admin",
   "summary": "Remote access: what Tailscale says (state, name, addresses, HTTPS, key expiry, served, funnel), the login table and the remote listener.",
-  "description": "Admin only (it shows the box's tailnet name and who may sign in). `{tailscale: {state, dns_name, ips, https, cert_domains, key_expiry, login, auth_url, serving, funnel, error?}, identities: {login: role}, listener: {bind, bound}, password_set, host_rename}`. `host_rename` says whether Settings, Box may rename the computer (a stock host name only). `state` is `not_installed`, `needs_login` (then `auth_url` is the sign-in page), `needs_machine_auth`, `stopped`, `starting`, `running`, `no_state` or `unknown` (then `error` says why). `serving` and `funnel` are null when `tailscale serve status` could not be read. SkyCtl reads Tailscale and never turns a funnel on. Read from the `tailscale` command on the box's PATH each time."
+  "description": "Admin only (it shows the computer's tailnet name and who may sign in). `{tailscale: {state, dns_name, ips, https, cert_domains, key_expiry, login, auth_url, serving, funnel, error?}, identities: {login: role}, listener: {bind, bound}, password_set, host_rename}`. `host_rename` says whether Settings, Computer may rename the computer (a stock host name only). `state` is `not_installed`, `needs_login` (then `auth_url` is the sign-in page), `needs_machine_auth`, `stopped`, `starting`, `running`, `no_state` or `unknown` (then `error` says why). `serving` and `funnel` are null when `tailscale serve status` could not be read. SkyCtl reads Tailscale and never turns a funnel on. Read from the `tailscale` command on the computer's PATH each time."
  },
  {
   "method": "PUT",
   "path": "/api/remote/identities",
   "tag": "security",
-  "summary": "Set which Tailscale logins may use the box, and as which role (the whole table).",
+  "summary": "Set which Tailscale logins may use the computer, and as which role (the whole table).",
   "description": "Body `{identities: {\"alice@example.test\": \"admin\", ...}}`, at most 50, role `device` or `admin`. Replaces the table. A login that is not in the table gets nothing, however it came (a tagged device has no login at all). Needs a password first (409 otherwise). A password reset empties the table. Answers `{identities}`; 400 for a login or a role that is not valid."
  },
  {
   "method": "POST",
   "path": "/api/remote/tailscale/:action",
   "tag": "security",
-  "summary": "Tailscale on the box: install, login, serve, unserve, logout (admin; the person's tap in Settings).",
-  "description": "`:action` is `install`, `login`, `serve`, `unserve` or `logout` (any other: 400 `error.remote.unknown_action`); no body. `install` adds Tailscale's signed apt source through the root helper `skyctl-remote` (a polkit rule lets the service account start only its two units) and lets the app drive Tailscale without root; it takes up to 15 minutes and answers `{installed, state}`; when it cannot (no internet, a system the helper is not pinned for, no helper) it answers 502/422/503 with `commands`, the lines to copy. `login` answers `{auth_url, state}` (the link to open on any device; `auth_url` is null when the box is already signed in). `serve` runs `tailscale serve --bg --https=443` towards the loopback listener and answers `{serving, url, funnel, warnings}` (409 `error.remote.https_off` when the tailnet has no HTTPS certificates, 409 `error.remote.not_signed_in`). `unserve` and `logout` undo them. `funnel` is never called; one found on is reported in `warnings`. `install` and `login` are refused with 409 `error.remote.refused_while_recording` while a recording runs."
+  "summary": "Tailscale on the computer: install, login, serve, unserve, logout (admin; the person's tap in Settings).",
+  "description": "`:action` is `install`, `login`, `serve`, `unserve` or `logout` (any other: 400 `error.remote.unknown_action`); no body. `install` adds Tailscale's signed apt source through the root helper `skyctl-remote` (a polkit rule lets the service account start only its two units) and lets the app drive Tailscale without root; it takes up to 15 minutes and answers `{installed, state}`; when it cannot (no internet, a system the helper is not pinned for, no helper) it answers 502/422/503 with `commands`, the lines to copy. `login` answers `{auth_url, state}` (the link to open on any device; `auth_url` is null when the computer is already signed in). `serve` runs `tailscale serve --bg --https=443` towards the loopback listener and answers `{serving, url, funnel, warnings}` (409 `error.remote.https_off` when the tailnet has no HTTPS certificates, 409 `error.remote.not_signed_in`). `unserve` and `logout` undo them. `funnel` is never called; one found on is reported in `warnings`. `install` and `login` are refused with 409 `error.remote.refused_while_recording` while a recording runs."
  },
  {
   "method": "GET",
@@ -1978,7 +1978,7 @@
   "remote": "manage",
   "tag": "settings",
   "summary": "Make a plan (empty, a copy, from an observation list, or from the old device setting).",
-  "description": "Body `{name, night?, id?, from_list?, from_plan?, from_device_plan?, form?}`; at most one of the four sources. `from_list` copies a list's items as targets with the plan's default blocks (an item that does not resolve is returned in `left_out`, never guessed); `from_plan` duplicates (new ids); `from_device_plan` is the page's old `capture-plan` setting and makes the blocks and choices with NO target; `form` is the form as the page edits it. `201` with the plan `{schema_version, kind, id, rev, name, night, created_utc, changed_utc, form, tree, ..., dropped, left_out}` and its `ETag`. A free `id` is kept (Undo of a delete). The server makes every target's object copy from the catalogue or your own objects (a name or position in the request is never read) and compiles the tree; a `tree` in the request is ignored. Text is cleaned (`clean_text`); an override field (`allow_near_sun`, `allow_below_horizon`, `near_sun_ticket`) is dropped and counted in `dropped`. At most 200 plans, 50 targets a plan, 12 blocks a target (`413`), a file of 2 MiB. `429` with `Retry-After` over 10 writes a second. A plan is a document: no route here moves the mount (ADR 0070 R5, ADR 0082). Held in the box's memory and saved in its state folder (`plans/`), never on the capture drive."
+  "description": "Body `{name, night?, id?, from_list?, from_plan?, from_device_plan?, form?}`; at most one of the four sources. `from_list` copies a list's items as targets with the plan's default blocks (an item that does not resolve is returned in `left_out`, never guessed); `from_plan` duplicates (new ids); `from_device_plan` is the page's old `capture-plan` setting and makes the blocks and choices with NO target; `form` is the form as the page edits it. `201` with the plan `{schema_version, kind, id, rev, name, night, created_utc, changed_utc, form, tree, ..., dropped, left_out}` and its `ETag`. A free `id` is kept (Undo of a delete). The server makes every target's object copy from the catalogue or your own objects (a name or position in the request is never read) and compiles the tree; a `tree` in the request is ignored. Text is cleaned (`clean_text`); an override field (`allow_near_sun`, `allow_below_horizon`, `near_sun_ticket`) is dropped and counted in `dropped`. At most 200 plans, 50 targets a plan, 12 blocks a target (`413`), a file of 2 MiB. `429` with `Retry-After` over 10 writes a second. A plan is a document: no route here moves the mount (ADR 0070 R5, ADR 0082). Held in the computer's memory and saved in its state folder (`plans/`), never on the capture drive."
  },
  {
   "method": "GET",
@@ -2026,7 +2026,7 @@
   "remote": "manage",
   "tag": "read",
   "summary": "Check a plan: validation, and the model night with the sky checks (dry run).",
-  "description": "`{plan_id, rev, night, blocking: [{target_id, key, params, text}], warnings, timeline, targets, dark, estimates, sky_checked, sky_note, totals}`. The structural checks always run (no target, a block-less target, start times going down along the order or two the same, autofocus every N frames not yet tried). When the box has its place (else `sky_checked` is false and `sky_note` says `plan.check.sky_no_site`) the **model night** of the plan is worked out, with `?night=YYYY-MM-DD` to try another night: `timeline` is the plan's night in words, one line `{t, t_utc, t_local, kind, target_id, node_id, key, params, text, guess}` a step (cool, wait for dark, wait for a start, tracking off at the flip limit, Go to and centre, autofocus, flip, a target's end and why, skipped with its reason, end of the plan); `targets` says what became of each (`status` off, imaged or skipped, `start`, `end`, `reason`, frames done and planned); `dark` is the dark time worked in; `estimates` are GUESSES (`centre_s` 180, `autofocus_s` 240, `flip_s` 300, `guess: true`). A start time is not-before and ends the target before it after its frame; a target starts only while the Sun is below the plan's limit, never below its minimum altitude. The sky checks (blocking: near the Sun, never up, no plate solver ready, no dark time left; warnings: a late start, a short window, a wait for the rise, an idle gap, a start in daylight, a start time already passed, the Moon near, a time lost to a clock change) are issues of the same answer. Worked out in the sky's own pool (`429` when its queue is full); **while a high-rate video recording runs only the structural checks and an answer already in the cache** (`sky_note` `plan.check.sky_waits_for_recording`). A blocking error will refuse Start; there is no \"start anyway\". No side effect; it touches no camera, no mount, no engine."
+  "description": "`{plan_id, rev, night, blocking: [{target_id, key, params, text}], warnings, timeline, targets, dark, estimates, sky_checked, sky_note, totals}`. The structural checks always run (no target, a block-less target, start times going down along the order or two the same, autofocus every N frames not yet tried). When the computer has its place (else `sky_checked` is false and `sky_note` says `plan.check.sky_no_site`) the **model night** of the plan is worked out, with `?night=YYYY-MM-DD` to try another night: `timeline` is the plan's night in words, one line `{t, t_utc, t_local, kind, target_id, node_id, key, params, text, guess}` a step (cool, wait for dark, wait for a start, tracking off at the flip limit, Go to and centre, autofocus, flip, a target's end and why, skipped with its reason, end of the plan); `targets` says what became of each (`status` off, imaged or skipped, `start`, `end`, `reason`, frames done and planned); `dark` is the dark time worked in; `estimates` are GUESSES (`centre_s` 180, `autofocus_s` 240, `flip_s` 300, `guess: true`). A start time is not-before and ends the target before it after its frame; a target starts only while the Sun is below the plan's limit, never below its minimum altitude. The sky checks (blocking: near the Sun, never up, no plate solver ready, no dark time left; warnings: a late start, a short window, a wait for the rise, an idle gap, a start in daylight, a start time already passed, the Moon near, a time lost to a clock change) are issues of the same answer. Worked out in the sky's own pool (`429` when its queue is full); **while a high-rate video recording runs only the structural checks and an answer already in the cache** (`sky_note` `plan.check.sky_waits_for_recording`). A blocking error will refuse Start; there is no \"start anyway\". No side effect; it touches no camera, no mount, no engine."
  },
  {
   "method": "GET",
@@ -2034,7 +2034,7 @@
   "remote": "manage",
   "tag": "read",
   "summary": "The kept light of each of a plan's targets across nights, beside its goal.",
-  "description": "`{plan_id, targets [{id, object_id, name, goal_h {filter: hours}, kept_s {filter: seconds}, left_out, unjudged, nights [{run_id, started, kept_s}]}]}`. Sums the frames of every run kept on the box whose target points at the same object (whatever plan it was), the run in progress included; frames without a filter are under `\"\"`. A mosaic target also has `panels [{id, label, enabled, kept_s {filter: seconds}, done}]`, the light per panel; `done`: it has reached `goal_h` in every filter. A frame the image history marks left out is counted in `left_out`, not in the seconds; a frame nobody has measured yet (`GET /api/run/:id/frames` measures them) counts as kept and is in `unjudged`. The box keeps a limited number of runs, so older nights drop out. Reads the runs' files; measures and moves nothing."
+  "description": "`{plan_id, targets [{id, object_id, name, goal_h {filter: hours}, kept_s {filter: seconds}, left_out, unjudged, nights [{run_id, started, kept_s}]}]}`. Sums the frames of every run kept on the computer whose target points at the same object (whatever plan it was), the run in progress included; frames without a filter are under `\"\"`. A mosaic target also has `panels [{id, label, enabled, kept_s {filter: seconds}, done}]`, the light per panel; `done`: it has reached `goal_h` in every filter. A frame the image history marks left out is counted in `left_out`, not in the seconds; a frame nobody has measured yet (`GET /api/run/:id/frames` measures them) counts as kept and is in `unjudged`. The computer keeps a limited number of runs, so older nights drop out. Reads the runs' files; measures and moves nothing."
  },
  {
   "method": "GET",
@@ -2057,7 +2057,7 @@
   "path": "/api/night/plan",
   "tag": "session",
   "summary": "Starts a plan: several filters in turn, N frames each, one folder per step, with optional sequencer nodes.",
-  "description": "Body `{name?, steps: [{filter?, frames, exposure_s?, gain?}], rounds?, format?, on_full?, home_when_done?}` (at most 12 steps, 100 rounds, 100000 frames a step, an exposure up to 3600 s). The steps are taken one after the other through the engine's own sequence command (the wheel is read back before the first frame; the format is `fits` unless said), `rounds` times (L R G B, L R G B: a cloud then costs every filter a little). A folder per step is named `<name>_<filter>`. Answers at once with `{steps_total, frames_total, rounds}`; the progress is `status.filter_plan` (`phase` running, done, stopped or failed; `step`, `filter`, `frames_done`, `frames_total`). The night's own limits: `end_when_sun_above_deg` (-30 to 0; -12 ends at the end of astronomical twilight; needs the site), `end_when_below_deg` (0 to 80, read from the mount's position; needs the site and a mount that reads) end the plan by itself (`phase` `ended`, the frames taken are kept, the step is stopped like a recording) and `then` (`none`, `home`, `park`) says where the mount goes after the plan is done or ended; never after Stop or a failure. A plan whose limit is already met is refused at the start. `409` while a plan or a recording runs. A restart of the server forgets the plan: the engine resumes the step that was cut off and the next ones are not started. Sequencer nodes (all optional; a plan without them runs as it did, each is refused with `400` and its reason when the box cannot do it): `steps[].disabled` (the step stays in the numbering and is skipped; `status.filter_plan.skipped` lists the step numbers; every step off is refused); `loop_for_s` (60 to 172800, instead of `rounds`, not both, with no `home_when_done`: after the last step another round starts while the time since the start has not passed, the round in progress is finished; `status.filter_plan.loop_ends_at_unix`, and `rounds`, `steps_total` and `frames_total` grow with each round; `rounds` is the loop for N iterations); `autofocus` `{every_frames` (1 to 10000), `span`, `points`, `exposure_s`, `then_finer}` (the star autofocus of `POST /api/night/autofocus` after every N frames, between frames, never after the last and never while a frame exposes; MOVES the focuser; needs a focuser, the long exposure mode and not the Sun, Moon or planet profiles; a sweep that fails is said in `status.filter_plan.autofocus` `{count, failed, best, best_hfr_px, message}` and the night goes on); `reconnect_camera` `{attempts` (1 to 5, default 3), `wait_s` (10 to 600, default 90)`}` (a camera that went away is brought back by the engine's own re-plug handling, asked for again by its driver and id when it is late, the engine's own resume of the cut recording is cancelled, the cooler setpoint, exposure, gain, filter and focuser position are put back, and the frames that are left are taken; never sends the mount anything; `status.filter_plan.reconnect`); `start_nodes` and `end_nodes` (lists of `{\"node\": \"cover_open\"}`, `{\"node\": \"cover_close\"}` or `{\"node\": \"panel_light\", \"on\", \"brightness\"?}` through the connected flat cover, the same commands as `POST /api/flat-cover/cap` and `/light`; the start nodes run before the first frame and a failure ends the plan before any frame, the end nodes run when the plan is done or ended by itself, before `then`, never after Stop or a failure; refused without a flat cover connected, without a light or with a brightness over the device's maximum; `status.filter_plan.actions[]` `{node, when, phase, message}`). Safety tags: the route stays `session`; the nodes that MOVE something are `autofocus` (focuser), the cover nodes (the cap) and `reconnect_camera` (nothing but the camera), none moves the mount."
+  "description": "Body `{name?, steps: [{filter?, frames, exposure_s?, gain?}], rounds?, format?, on_full?, home_when_done?}` (at most 12 steps, 100 rounds, 100000 frames a step, an exposure up to 3600 s). The steps are taken one after the other through the engine's own sequence command (the wheel is read back before the first frame; the format is `fits` unless said), `rounds` times (L R G B, L R G B: a cloud then costs every filter a little). A folder per step is named `<name>_<filter>`. Answers at once with `{steps_total, frames_total, rounds}`; the progress is `status.filter_plan` (`phase` running, done, stopped or failed; `step`, `filter`, `frames_done`, `frames_total`). The night's own limits: `end_when_sun_above_deg` (-30 to 0; -12 ends at the end of astronomical twilight; needs the site), `end_when_below_deg` (0 to 80, read from the mount's position; needs the site and a mount that reads) end the plan by itself (`phase` `ended`, the frames taken are kept, the step is stopped like a recording) and `then` (`none`, `home`, `park`) says where the mount goes after the plan is done or ended; never after Stop or a failure. A plan whose limit is already met is refused at the start. `409` while a plan or a recording runs. A restart of the server forgets the plan: the engine resumes the step that was cut off and the next ones are not started. Sequencer nodes (all optional; a plan without them runs as it did, each is refused with `400` and its reason when the computer cannot do it): `steps[].disabled` (the step stays in the numbering and is skipped; `status.filter_plan.skipped` lists the step numbers; every step off is refused); `loop_for_s` (60 to 172800, instead of `rounds`, not both, with no `home_when_done`: after the last step another round starts while the time since the start has not passed, the round in progress is finished; `status.filter_plan.loop_ends_at_unix`, and `rounds`, `steps_total` and `frames_total` grow with each round; `rounds` is the loop for N iterations); `autofocus` `{every_frames` (1 to 10000), `span`, `points`, `exposure_s`, `then_finer}` (the star autofocus of `POST /api/night/autofocus` after every N frames, between frames, never after the last and never while a frame exposes; MOVES the focuser; needs a focuser, the long exposure mode and not the Sun, Moon or planet profiles; a sweep that fails is said in `status.filter_plan.autofocus` `{count, failed, best, best_hfr_px, message}` and the night goes on); `reconnect_camera` `{attempts` (1 to 5, default 3), `wait_s` (10 to 600, default 90)`}` (a camera that went away is brought back by the engine's own re-plug handling, asked for again by its driver and id when it is late, the engine's own resume of the cut recording is cancelled, the cooler setpoint, exposure, gain, filter and focuser position are put back, and the frames that are left are taken; never sends the mount anything; `status.filter_plan.reconnect`); `start_nodes` and `end_nodes` (lists of `{\"node\": \"cover_open\"}`, `{\"node\": \"cover_close\"}` or `{\"node\": \"panel_light\", \"on\", \"brightness\"?}` through the connected flat cover, the same commands as `POST /api/flat-cover/cap` and `/light`; the start nodes run before the first frame and a failure ends the plan before any frame, the end nodes run when the plan is done or ended by itself, before `then`, never after Stop or a failure; refused without a flat cover connected, without a light or with a brightness over the device's maximum; `status.filter_plan.actions[]` `{node, when, phase, message}`). Safety tags: the route stays `session`; the nodes that MOVE something are `autofocus` (focuser), the cover nodes (the cap) and `reconnect_camera` (nothing but the camera), none moves the mount."
  },
  {
   "method": "GET",
@@ -2192,7 +2192,7 @@
   "remote": "manage",
   "tag": "moves",
   "summary": "Start a saved plan: the executor waits for its start times, goes to each target, centres, focuses and takes the frames. Ask first.",
-  "description": "Body `{plan_id, night?, preauth?}` (`preauth` is `wait_for_me`, the default: after an interruption nothing moves without a person, or `go_back_to_the_plan`: the box may go back to the plan's target by itself after a grace of 3 minutes, inside the limits of unattended-nights.md, at most 3 times a night; a person can say Wait with `POST /api/run/:id/wait`) (`night` is `YYYY-MM-DD`, the evening the night began on). Answers at once with `{run_id, plan_id, targets, frames}`; the run goes on in the background. It MOVES the mount (the server's own Go to, so the Sun guard and the limits of ADR 0070 hold; a re-centre by solving; the flip; the dither), the rotator, the focuser and, at the plan's end, parks or sends home as the plan says; the caller asks the person first. It never unparks (a parked mount is refused, `error.run.mount_parked`), never sends a cooler command unless the plan has a cooler target (`start.cool`), and switches it off at the end only when the plan says so and the run ended by itself. A wait for a start time or for the dark tracks where the mount is and moves nothing (past the plan's flip limit tracking is switched off). The run is journaled like a night plan's (`status.run_recovery` after a restart). `400` for a plan with a blocking structural issue, no camera, no target with frames, or a target the night runner refuses (`error.run.target_refused`); `404` no such plan; `409` while a night plan, a recording or a run of this plan is on (the plan is then locked: `error.plan.running`). Progress: `status.plan_run` `{run_id, plan_id, state, target_index, targets_total, target_id, waiting_for, waiting_until_unix, message}` and the night runner's step view in `status.filter_plan`. Stop: `POST /api/night/plan/stop` ends the run wherever it is (a wait, a Go to, a step)."
+  "description": "Body `{plan_id, night?, preauth?}` (`preauth` is `wait_for_me`, the default: after an interruption nothing moves without a person, or `go_back_to_the_plan`: the computer may go back to the plan's target by itself after a grace of 3 minutes, inside the limits of unattended-nights.md, at most 3 times a night; a person can say Wait with `POST /api/run/:id/wait`) (`night` is `YYYY-MM-DD`, the evening the night began on). Answers at once with `{run_id, plan_id, targets, frames}`; the run goes on in the background. It MOVES the mount (the server's own Go to, so the Sun guard and the limits of ADR 0070 hold; a re-centre by solving; the flip; the dither), the rotator, the focuser and, at the plan's end, parks or sends home as the plan says; the caller asks the person first. It never unparks (a parked mount is refused, `error.run.mount_parked`), never sends a cooler command unless the plan has a cooler target (`start.cool`), and switches it off at the end only when the plan says so and the run ended by itself. A wait for a start time or for the dark tracks where the mount is and moves nothing (past the plan's flip limit tracking is switched off). The run is journaled like a night plan's (`status.run_recovery` after a restart). `400` for a plan with a blocking structural issue, no camera, no target with frames, or a target the night runner refuses (`error.run.target_refused`); `404` no such plan; `409` while a night plan, a recording or a run of this plan is on (the plan is then locked: `error.plan.running`). Progress: `status.plan_run` `{run_id, plan_id, state, target_index, targets_total, target_id, waiting_for, waiting_until_unix, message}` and the night runner's step view in `status.filter_plan`. Stop: `POST /api/night/plan/stop` ends the run wherever it is (a wait, a Go to, a step)."
  },
  {
   "method": "POST",
@@ -2231,7 +2231,7 @@
   "path": "/api/run/:id/wait",
   "remote": "manage",
   "tag": "session",
-  "summary": "Say Wait during the grace of 'Go back to the plan': the box does not go back by itself.",
+  "summary": "Say Wait during the grace of 'Go back to the plan': the computer does not go back by itself.",
   "description": "Writes a `preauth_cancelled` line in the run's journal and sends nothing to a device. The run stays waiting for Resume (`POST /api/run/:id/resume`). `409` when the run is not the one that waits. The grace is `status.run_recovery.grace_until_unix`."
  },
  {
@@ -2255,7 +2255,7 @@
   "path": "/api/run/:id/autofocus",
   "tag": "moves",
   "summary": "Autofocus after the frame in progress of the live plan run, once (ask first: the focuser moves).",
-  "description": "No body. `:id` is the run id or `active`. The frame in progress is finished and kept, the sweep runs with the box's own settings, and the run goes on. One request is one sweep; it is dropped if the run is at another target by then. `409` when no plan run is going, there is no target in hand, the night is ending or no focuser is connected."
+  "description": "No body. `:id` is the run id or `active`. The frame in progress is finished and kept, the sweep runs with the computer's own settings, and the run goes on. One request is one sweep; it is dropped if the run is at another target by then. `409` when no plan run is going, there is no target in hand, the night is ending or no focuser is connected."
  },
  {
   "method": "POST",
@@ -2411,21 +2411,21 @@
   "method": "GET",
   "path": "/api/fleet/peers",
   "tag": "read",
-  "summary": "The other boxes this box's page may connect to (the fleet).",
-  "description": "`{peers: [{origin, box_id, name, scope_id}]}`: the boxes that were added, never a key. Only with `SKYCTL_FLEET=1` (ADR 0093); otherwise 404."
+  "summary": "The other computers this computer's page may connect to (the fleet).",
+  "description": "`{peers: [{origin, box_id, name, scope_id}]}`: the computers that were added, never a key. Only with `SKYCTL_FLEET=1` (ADR 0093); otherwise 404."
  },
  {
   "method": "POST",
   "path": "/api/fleet/peers",
   "tag": "security",
-  "summary": "Name another box: its origin is added to this page's Content-Security-Policy.",
-  "description": "Body `{origin, box_id?, name?, scope_id?}`: `http://name.local:port` or `https://...` of a box on the local network or tailnet (never a public address, never a wildcard, at most 8). The page sees it after a reload. Only with `SKYCTL_FLEET=1` (ADR 0093); otherwise 404."
+  "summary": "Name another computer: its origin is added to this page's Content-Security-Policy.",
+  "description": "Body `{origin, box_id?, name?, scope_id?}`: `http://name.local:port` or `https://...` of a computer on the local network or tailnet (never a public address, never a wildcard, at most 8). The page sees it after a reload. Only with `SKYCTL_FLEET=1` (ADR 0093); otherwise 404."
  },
  {
   "method": "DELETE",
   "path": "/api/fleet/peers",
   "tag": "security",
-  "summary": "Forget another box.",
+  "summary": "Forget another computer.",
   "description": "Body `{origin}`. Only with `SKYCTL_FLEET=1` (ADR 0093); otherwise 404."
  },
  {
@@ -2434,21 +2434,21 @@
   "remote": "watch",
   "tag": "session",
   "summary": "A fleet key ends itself.",
-  "description": "Revokes the calling token, only if it was made for another box's page. Such a token has the right `watch` and may call only `GET /api/hello`, `GET /api/glance`, `GET /snapshot.jpg` and this route (403 `error.fleet.watch_only` for anything else). Only with `SKYCTL_FLEET=1` (ADR 0093); otherwise 404."
+  "description": "Revokes the calling token, only if it was made for another computer's page. Such a token has the right `watch` and may call only `GET /api/hello`, `GET /api/glance`, `GET /snapshot.jpg` and this route (403 `error.fleet.watch_only` for anything else). Only with `SKYCTL_FLEET=1` (ADR 0093); otherwise 404."
  },
  {
   "method": "GET",
   "path": "/api/glance",
   "remote": "watch",
   "tag": "read",
-  "summary": "The little that the all-scopes screen shows of a box.",
+  "summary": "The little that the all-scopes screen shows of a computer.",
   "description": "`{box_id, name, version, scope, heads: [{id, role, camera, filter, temperature_c, capture, last_frame_unix}], events: {epoch, seq}, state, alerts, run, guide, mount, rig, focal_mm, drive, server_time_unix_ms}`. No site, serial number, path or address. `state` is `need`, `running`, `waiting`, `paused`, `recording` or `idle`. Only with `SKYCTL_FLEET=1` (ADR 0093); otherwise 404."
  },
  {
   "method": "GET",
   "path": "/api/boxes/nearby",
   "tag": "read",
-  "summary": "Boxes heard on the local network (mDNS).",
+  "summary": "Computers heard on the local network (mDNS).",
   "description": "`{available, boxes: [{box_id, name, version, mode, origin}]}`; `available` is false where `avahi-browse` is not installed. Only with `SKYCTL_FLEET=1` (ADR 0093); otherwise 404."
  }
 ]

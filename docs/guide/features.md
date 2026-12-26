@@ -45,7 +45,7 @@ SkyCtl is a small observatory computer for the Sun, the Moon and the planets. It
 - **Seeing per burst.** Each burst gets a seeing score and a wobble, the **Best bursts** button ranks them, and **Stack the best N** combines the best frames of the day. [Stacking](stacking.md#seeing-which-bursts-were-the-best-and-stacking-the-best-ones-together)
 - **The Files room.** A folder tree, stacks as thumbnails sorted by quality, checks on recordings (frame count, measured frame rate, *mostly dark*, *incomplete*), download of a file or a whole folder, bulk delete and re-stack. [Record](record.md#files-file-manager)
 
-## Look after the box
+## Look after the computer
 
 - **Settings** (the gear in the header): site and clock, storage, power, language, advanced and help. It always opens, also during a recording. [Settings](settings.md)
 - **Languages.** The interface is offered in English, Spanish and French (the translations are by machine and not yet reviewed). [Settings](settings.md#language), [Translating the interface](../project/translating.md)
@@ -55,7 +55,7 @@ SkyCtl is a small observatory computer for the Sun, the Moon and the planets. It
 
 ## Work with other tools
 
-- **A documented HTTP API** with an OpenAPI description served by the box and a safety tag on every operation. [API](../reference/api.md)
+- **A documented HTTP API** with an OpenAPI description served by the computer and a safety tag on every operation. [API](../reference/api.md)
 - **An event journal.** Every event has a position, so a page or script that was away asks for what it missed and knows whether anything was lost. [API](../reference/api.md)
 - **An MCP server** so assistants and scripts can read state and, with permission, act. [Agents](../reference/agents.md)
 - **Built-in simulators** for the camera and the mount (including a Moon, a planet and a cooled colour camera), so you can try everything with nothing connected.

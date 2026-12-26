@@ -74,7 +74,7 @@ sudo apt update && sudo apt full-upgrade -y
 ## 3. Install SkyCtl (both paths)
 
 !!! note "Already running RustFlare?" <!-- rustflare-legacy -->
-    Do not follow this page: [Coming from RustFlare](updating.md#coming-from-rustflare-024-or-older) says how to move your box. <!-- rustflare-legacy -->
+    Do not follow this page: [Coming from RustFlare](updating.md#coming-from-rustflare-024-or-older) says how to move your computer. <!-- rustflare-legacy -->
 
 **From the signed apt repository (recommended: later updates are one command).** On the Pi or the Linux computer (the architecture, arm64 or amd64, is filled in for you):
 
@@ -91,11 +91,11 @@ The package installs the recorder and the stacker as services that start by them
 Open `http://<host name>.local/` in a browser on any device on the same network (`http://<host name>.local:8080/` answers too, and so does the address with the port in an old bookmark). You should see the live view. Without a camera, open the **Camera** tab and choose the *Simulated solar camera* to look around.
 
 !!! warning
-    Out of the box there is **no password** and the server can move a mount. Do the next step before you use it anywhere that is not your own network.
+    Out of the computer there is **no password** and the server can move a mount. Do the next step before you use it anywhere that is not your own network.
 
 ## 4. A password, if you want one
 
-The service answers on plain HTTP on port 80 and on port 8080 (the same page; the package lets it use port 80, and if another web server already holds port 80 it serves on 8080 alone and the log says `port_fallback`). It announces itself on the network (avahi, `_skyctl._tcp` and `_http._tcp`), so `http://<host name>.local` finds it; a Pi that still has the stock host name `raspberrypi` can be given a unique one (`skyctl-` and four characters of its id) when you agree to it in the setup; a host name you chose yourself is never changed. If `SKYCTL_BIND` is set, only that address is used (an upgrade comments out the old default line `SKYCTL_BIND=0.0.0.0:8080` of `/etc/default/skyctl`, once, so an older box also answers on port 80; any other value you set is kept). Adding SkyCtl to the Home Screen of a phone is in [Phone setup](phone-setup.md). The page is not a secure page, so a browser will not share a phone's location: type the latitude and longitude.
+The service answers on plain HTTP on port 80 and on port 8080 (the same page; the package lets it use port 80, and if another web server already holds port 80 it serves on 8080 alone and the log says `port_fallback`). It announces itself on the network (avahi, `_skyctl._tcp` and `_http._tcp`), so `http://<host name>.local` finds it; a Pi that still has the stock host name `raspberrypi` can be given a unique one (`skyctl-` and four characters of its id) when you agree to it in the setup; a host name you chose yourself is never changed. If `SKYCTL_BIND` is set, only that address is used (an upgrade comments out the old default line `SKYCTL_BIND=0.0.0.0:8080` of `/etc/default/skyctl`, once, so an older computer also answers on port 80; any other value you set is kept). Adding SkyCtl to the Home Screen of a phone is in [Phone setup](phone-setup.md). The page is not a secure page, so a browser will not share a phone's location: type the latitude and longitude.
 
 To set a password, see [Phone setup, Password](phone-setup.md#password). On a plain http page the password is not encrypted: use it on a network you trust.
 

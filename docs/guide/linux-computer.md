@@ -1,6 +1,6 @@
 # A Linux computer, a mini PC, a laptop or a virtual machine
 
-SkyCtl runs on a Raspberry Pi, and equally on an **x86-64 Linux computer**: a mini PC (an Intel NUC or a similar small box), an old laptop, or a virtual machine. They install from the same signed apt repository; the package for them is the **amd64** one. This page is what differs from a Pi. Everything else (the screen, the profiles, tracking, recording) is the same.
+SkyCtl runs on a Raspberry Pi, and equally on an **x86-64 Linux computer**: a mini PC (an Intel NUC or a similar small computer), an old laptop, or a virtual machine. They install from the same signed apt repository; the package for them is the **amd64** one. This page is what differs from a Pi. Everything else (the screen, the profiles, tracking, recording) is the same.
 
 !!! note "Status"
     The amd64 package is built and installed in clean Debian and Ubuntu containers by the project's tests, which then run the end-to-end test on the simulators with the installed program. **Nothing with a camera, USB 3 or a mount has been tried on an x86 computer yet.** The first person to do so: please tell us how it went (the [hardware checklist](../project/hardware-checklist.md) says what to look at).
@@ -21,7 +21,7 @@ echo "deb [signed-by=/usr/share/keyrings/skyctl-archive-keyring.gpg arch=$(dpkg 
 sudo apt update && sudo apt install skyctl
 ```
 
-Then open `http://localhost:8080/` on the computer itself, or `http://<its name>.local/` from a phone on the same network (the package recommends `avahi-daemon`, which gives the `.local` name and lets SkyCtl announce itself; without it the box still answers at its address). A manual run of `skyctl-server` as a normal user cannot bind port 80: it serves on 8080 alone and logs `port_fallback`. The Home Screen app and the password are in [Phone setup](phone-setup.md); the rest of the [installation guide](install.md) applies from step 3 on.
+Then open `http://localhost:8080/` on the computer itself, or `http://<its name>.local/` from a phone on the same network (the package recommends `avahi-daemon`, which gives the `.local` name and lets SkyCtl announce itself; without it the computer still answers at its address). A manual run of `skyctl-server` as a normal user cannot bind port 80: it serves on 8080 alone and logs `port_fallback`. The Home Screen app and the password are in [Phone setup](phone-setup.md); the rest of the [installation guide](install.md) applies from step 3 on.
 
 ### The dependencies, by apt
 

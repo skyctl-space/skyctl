@@ -34,7 +34,7 @@ test('a 401 opens the sign-in sheet; a wrong password says how many tries are le
   await sheet(page).getByRole('button', { name: 'Sign in', exact: true }).click()
   await expect(sheet(page).getByTestId('signin-locked')).toContainText(/Too many tries from this phone\. Try again in 1:(2\d|30)\./)
   await expect(sheet(page).getByLabel('Password', { exact: true })).toBeDisabled()
-  await expect(sheet(page)).toContainText('The box itself is fine.')
+  await expect(sheet(page)).toContainText('The computer itself is fine.')
 })
 
 test('Forgot the password? says plainly what to do at the box', async ({ page }) => {
@@ -162,7 +162,7 @@ test('a locked box says so in the sign-in sheet, with the reset instructions and
   await fakeBox(page, { auth: 'password', me: null })
   await page.route('**/api/auth/me', (r) => json(r, { error: 'locked', key: 'error.access.locked' }, 401))
   await page.goto('/')
-  await expect(page.getByTestId('box-locked')).toContainText('This box is locked')
+  await expect(page.getByTestId('box-locked')).toContainText('This computer is locked')
   await expect(page.getByTestId('box-locked')).toContainText('sudo skyctl-server --reset-password')
   await expect(page.getByLabel('Password', { exact: true })).toHaveCount(0)
 })

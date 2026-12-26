@@ -82,7 +82,7 @@ pub enum State {
     Issued,
     Renewing,
     Error,
-    /// Let's Encrypt's weekly limit was reached: the box waits for it to reset (`retry_at`), it does not hammer.
+    /// Let's Encrypt's weekly limit was reached: the computer waits for it to reset (`retry_at`), it does not hammer.
     RateLimited,
 }
 
@@ -91,7 +91,7 @@ pub enum State {
 pub struct SecureAddressStatus {
     pub enabled: bool,
     pub state: State,
-    /// The name the relay gave the box, once registered.
+    /// The name the relay gave the computer, once registered.
     pub name: Option<String>,
     /// When the certificate in use ends (UTC, RFC 3339); absent without one.
     pub expires: Option<String>,
@@ -99,10 +99,10 @@ pub struct SecureAddressStatus {
     pub production: bool,
     /// The last failure (or what is waited for): a message key and its English text.
     pub last_error: Option<MsgRef>,
-    /// The port the box serves `https://<name>` on while it holds a valid certificate for the name (443, or 8443 when 443 is not free); absent when it does not
+    /// The port the computer serves `https://<name>` on while it holds a valid certificate for the name (443, or 8443 when 443 is not free); absent when it does not
     /// listen (no certificate, an expired one, one that does not match the name, or no port could be bound).
     pub https_port: Option<u16>,
-    /// While `state` is `rate_limited`: when the box tries again by itself (UTC, RFC 3339), the authority's own time when it named one.
+    /// While `state` is `rate_limited`: when the computer tries again by itself (UTC, RFC 3339), the authority's own time when it named one.
     pub retry_at: Option<String>,
 }
 

@@ -11,7 +11,7 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 :   The run stops on its own at the end of astronomical twilight, when the target sinks below the altitude you set, or at a clock time you choose, and can then switch the cooler off and send the mount home or park it. A limit that is already met when you press Start is refused, because the run would end at once.
 
 **Admin and device**
-:   The two roles on the box. An admin signs in with the password and can change the security settings. A device (a paired phone or tablet, or a token for a script) can do everything else but cannot change security. While the box has no password, everyone is an admin.
+:   The two roles on the computer. An admin signs in with the password and can change the security settings. A device (a paired phone or tablet, or a token for a script) can do everything else but cannot change security. While the computer has no password, everyone is an admin.
 
 **Aggressiveness**
 :   How hard the guider chases the measured position (in Guiding settings, on every profile, the Sun included). Gentle averages longer and ignores small jumps (wind, seeing); firm corrects sooner and smaller errors.
@@ -23,7 +23,7 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 :   A lens that lengthens the focal length, for example 2x. The real factor grows with the distance behind it to the camera.
 
 **Base station**
-:   The Wi-Fi network the box joins: your home router, or the Personal Hotspot of a phone.
+:   The Wi-Fi network the computer joins: your home router, or the Personal Hotspot of a phone.
 
 **Binning**
 :   The camera adds up neighbouring pixels (2×2, 4×4) into one: a smaller picture, more light in each pixel, a higher frame rate. A ZWO colour camera keeps its colour (it bins pixels of the same colour); darks and flats must be retaken.
@@ -80,7 +80,7 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 :   A motorised wheel of filters in front of the camera. A recording or each HDR lane can name its filter: the wheel turns to it before the first frame, and a flat is taken, and used, per filter.
 
 **Fixed address**
-:   A number the box keeps on one Wi-Fi network instead of taking whichever the network hands out. On a phone's Personal Hotspot it is the way to find the box, because its name often does not work there.
+:   A number the computer keeps on one Wi-Fi network instead of taking whichever the network hands out. On a phone's Personal Hotspot it is the way to find the computer, because its name often does not work there.
 
 **Flat**
 :   A frame of an evenly lit surface. It records vignetting and dust shadows so they can be divided out.
@@ -131,7 +131,7 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 :   A chart of how many pixels sit at each brightness: dark on the left, bright on the right.
 
 **Hotspot**
-:   The box's own Wi-Fi network. A phone or tablet joins it directly, with no router in between. A phone on it reaches only the box, not the internet.
+:   The computer's own Wi-Fi network. A phone or tablet joins it directly, with no router in between. A phone on it reaches only the computer, not the internet.
 
 **Image scale**
 :   How much sky each pixel covers, in arcseconds. It follows from the focal length, any Barlow and the pixel size.
@@ -176,7 +176,7 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 :   A saved description of your telescope train: focal length, Barlow or reducer, and the profile, flat and dark that go with it.
 
 **Pairing code**
-:   Six digits, or a QR code, that connect a phone or tablet to the box without the password. The code works once, for 5 minutes. Add a device, in Settings, Security, makes a new one.
+:   Six digits, or a QR code, that connect a phone or tablet to the computer without the password. The code works once, for 5 minutes. Add a device, in Settings, Security, makes a new one.
 
 **Pixel size**
 :   The size of one sensor pixel in micrometres. With the focal length it gives the image scale.
@@ -242,7 +242,7 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 :   Telling the mount that where it points now is where a known object is, with the object in the picture (centred, or on a ZWO mount anywhere in view). The mount's pointing model is corrected, so later Go to's land closer. It moves nothing.
 
 **Tailscale and tailnet**
-:   Tailscale links your own devices into a private network, your tailnet, over the internet. With it on, the box has a secure address that only the devices of your tailnet (and machines you share it with) can open. Settings, Remote access sets it up.
+:   Tailscale links your own devices into a private network, your tailnet, over the internet. With it on, the computer has a secure address that only the devices of your tailnet (and machines you share it with) can open. Settings, Remote access sets it up.
 
 **Tracking**
 :   The mount turning at the target's own speed so it stays in the frame instead of drifting out.

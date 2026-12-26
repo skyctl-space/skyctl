@@ -29,15 +29,15 @@ The [macOS app](../guide/macos.md) has no environment file and no service: it st
 | Variable | Meaning |
 |---|---|
 | `SKYCTL_BIND` | Address and port for plain HTTP. Not set (the default): port 80 and port 8080 on all interfaces, port 80 only if it can be bound (else 8080 alone, with a `port_fallback` line in the log and the journal). Set: ONLY that address |
-| `SKYCTL_DEEPSKY` | `1` shows the deep-sky screen and offers the Deep sky mode (Settings > Box). Any other value, or none, leaves it off |
-| `SKYCTL_FLEET` | `1` turns on the fleet (several boxes seen from one page, [ADR 0093](../adr/0093-a-fleet-of-independent-boxes-seen-from-one-page.md)): set it on every box that takes part. Not released; tested on simulators only |
+| `SKYCTL_DEEPSKY` | `1` shows the deep-sky screen and offers the Deep sky mode (Settings > Computer). Any other value, or none, leaves it off |
+| `SKYCTL_FLEET` | `1` turns on the fleet (several computers seen from one page, [ADR 0093](../adr/0093-a-fleet-of-independent-boxes-seen-from-one-page.md)): set it on every computer that takes part. Not released; tested on simulators only |
 | `SKYCTL_SECURE_BIND` | The address and port of the [Secure address](../guide/secure-address.md) listener (such as `0.0.0.0:443`), or `off` for none. Not set: port 443, or 8443 when 443 is taken |
 | `SKYCTL_REMOTE_BIND` | The loopback address and port of the listener that remote access (Tailscale) goes through, or `off`; see [Remote access](../guide/remote-access.md) |
 | `SKYCTL_DATA_DIR` | Default capture folder on the SD card. A drive chosen in the UI takes precedence |
-| `SKYCTL_PASSWORD` | A password to import ONCE as the box's password (it is hashed into `auth.json`; delete the line afterwards: the variable is ignored from then on). Passwords are set and changed in Settings, Security ([API](api.md#security-passwords-sessions-devices-tokens)). On a plain http page the password is not encrypted: use it on a network you trust |
+| `SKYCTL_PASSWORD` | A password to import ONCE as the computer's password (it is hashed into `auth.json`; delete the line afterwards: the variable is ignored from then on). Passwords are set and changed in Settings, Security ([API](api.md#security-passwords-sessions-devices-tokens)). On a plain http page the password is not encrypted: use it on a network you trust |
 | `SKYCTL_STATE_DIR` | The folder of `auth.json` (password, sessions, tokens), `reset-code.json` and `audit/` (default: the folder of the settings file, `/var/lib/skyctl`) |
-| `SKYCTL_ALLOWED_HOSTS` | More host names the box answers to, comma separated (it answers to its own name, `<name>.local`, `localhost` and any IP address; any other `Host` is refused: DNS rebinding) |
-| `SKYCTL_TEST_NO_REMINDER` | `1` on the browser tests' default server only: an open box says `reminder: false`, so the "No password" chip stays away |
+| `SKYCTL_ALLOWED_HOSTS` | More host names the computer answers to, comma separated (it answers to its own name, `<name>.local`, `localhost` and any IP address; any other `Host` is refused: DNS rebinding) |
+| `SKYCTL_TEST_NO_REMINDER` | `1` on the browser tests' default server only: an open computer says `reminder: false`, so the "No password" chip stays away |
 | `SKYCTL_CONFIG`, `SKYCTL_WEB_DIR` | The settings file and the folder of the web UI (the service runs in `/var/lib/skyctl`, so the default `skyctl.json` lands there; the package sets the web folder) |
 
 ### Names from before the rename

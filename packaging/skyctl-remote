@@ -104,7 +104,7 @@ do_signin() {
     command -v tailscale >/dev/null 2>&1 || { echo "skyctl-remote: tailscale is not installed" >&2; exit 68; }
     acct=$(service_account) || { echo "skyctl-remote: could not tell which account the service runs as" >&2; exit 65; }
     tailscale status --json 2>/dev/null | grep -Eq '"BackendState"[[:space:]]*:[[:space:]]*"NeedsLogin"' \
-        || { echo "skyctl-remote: this box is not signed out of Tailscale: nothing was changed" >&2; exit 69; }
+        || { echo "skyctl-remote: this computer is not signed out of Tailscale: nothing was changed" >&2; exit 69; }
     # waits for the person to approve the box (the app reads the link from `tailscale status`); gives up after 15 minutes
     tailscale up --operator="$acct" --timeout=15m || { echo "skyctl-remote: tailscale up did not finish" >&2; exit 66; }
     operator_kept "$acct" || { echo "skyctl-remote: tailscale did not keep the operator permission for $acct" >&2; exit 70; }

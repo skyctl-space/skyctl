@@ -327,17 +327,17 @@
   {
     "id": "pairing-code",
     "term": "Pairing code",
-    "short": "Six digits, or a QR code, that connect a phone or tablet to the box without the password. The code works once, for 5 minutes. Add a device, in Settings, Security, makes a new one."
+    "short": "Six digits, or a QR code, that connect a phone or tablet to the computer without the password. The code works once, for 5 minutes. Add a device, in Settings, Security, makes a new one."
   },
   {
     "id": "admin-and-device",
     "term": "Admin and device",
-    "short": "The two roles on the box. An admin signs in with the password and can change the security settings. A device (a paired phone or tablet, or a token for a script) can do everything else but cannot change security. While the box has no password, everyone is an admin."
+    "short": "The two roles on the computer. An admin signs in with the password and can change the security settings. A device (a paired phone or tablet, or a token for a script) can do everything else but cannot change security. While the computer has no password, everyone is an admin."
   },
   {
     "id": "tailscale",
     "term": "Tailscale and tailnet",
-    "short": "Tailscale links your own devices into a private network, your tailnet, over the internet. With it on, the box has a secure address that only the devices of your tailnet (and machines you share it with) can open. Settings, Remote access sets it up."
+    "short": "Tailscale links your own devices into a private network, your tailnet, over the internet. With it on, the computer has a secure address that only the devices of your tailnet (and machines you share it with) can open. Settings, Remote access sets it up."
   },
   {
     "id": "filter-plan",
@@ -392,17 +392,17 @@
   {
     "id": "hotspot",
     "term": "Hotspot",
-    "short": "The box's own Wi-Fi network. A phone or tablet joins it directly, with no router in between. A phone on it reaches only the box, not the internet."
+    "short": "The computer's own Wi-Fi network. A phone or tablet joins it directly, with no router in between. A phone on it reaches only the computer, not the internet."
   },
   {
     "id": "base-station",
     "term": "Base station",
-    "short": "The Wi-Fi network the box joins: your home router, or the Personal Hotspot of a phone."
+    "short": "The Wi-Fi network the computer joins: your home router, or the Personal Hotspot of a phone."
   },
   {
     "id": "fixed-address",
     "term": "Fixed address",
-    "short": "A number the box keeps on one Wi-Fi network instead of taking whichever the network hands out. On a phone's Personal Hotspot it is the way to find the box, because its name often does not work there."
+    "short": "A number the computer keeps on one Wi-Fi network instead of taking whichever the network hands out. On a phone's Personal Hotspot it is the way to find the computer, because its name often does not work there."
   },
   {
     "id": "guide-camera",

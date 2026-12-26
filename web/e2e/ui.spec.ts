@@ -1883,7 +1883,7 @@ test.describe('mount time and place (issue #104)', () => {
     const disc = page.locator('details.disc', { has: page.locator('.disc-title', { hasText: 'Mount time and place' }) })
     await expect(disc).toHaveAttribute('open', '')
     await expect(disc.locator('.disc-sum')).toContainText(/time differs by 3 min (11|12|13) s · place differs by 1110 km/) // the mount's clock is whole seconds
-    await expect(disc).toContainText("Go to sends the box's site and time")
+    await expect(disc).toContainText("Go to sends the computer's site and time")
     await expect(disc.locator('.clocktable')).toContainText('30.000° N')
     await expect(disc.locator('.clocktable')).toContainText('40.000° N')
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)).toBe(false)

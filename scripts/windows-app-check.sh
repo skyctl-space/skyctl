@@ -185,7 +185,7 @@ python -I scripts/windows-diag-check.py diag-dead.zip --has summary.txt librarie
 "$APP" >/dev/null 2>&1 &
 wait_for 90 "the server answers again" up
 
-echo "== quit stops the server cleanly, with a password set (the status is read with the box's own token)"
+echo "== quit stops the server cleanly, with a password set (the status is read with the computer's own token)"
 curl -sf -X PUT -H 'content-type: application/json' -H "Origin: $B" -d '{"new":"windows-runner-check"}' "$B/api/auth/password" >/dev/null || fail "could not set a password"
 [ "$(curl -s -o /dev/null -w '%{http_code}' "$B/api/status")" = 401 ] || fail "the status is not protected"
 "$APP" --quit

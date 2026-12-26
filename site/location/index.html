@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>SkyCtl: send this phone's location to your box</title>
+<title>SkyCtl: send this phone's location to your computer</title>
 <!--
   The location hop (ADR 0062). One file: no server code, no analytics, no cookies, no storage (localStorage, sessionStorage, IndexedDB are never
   touched), no third-party script, no map. It reads the address fragment (which the browser never sends to a server), asks the phone for its
-  position, and sends the person back to the box's own address with the position in the fragment of THAT address. It never sends the
-  coordinates, the nonce or the box's address anywhere. A change to this file is reviewed like a change to the box.
+  position, and sends the person back to the computer's own address with the position in the fragment of THAT address. It never sends the
+  coordinates, the nonce or the computer's address anywhere. A change to this file is reviewed like a change to the computer.
 
-  It is opened by the box's page as   .../location/#n=<nonce>&name=<box name>&r=<return url>&r=<return url>
+  It is opened by the computer's page as   .../location/#n=<nonce>&name=<computer name>&r=<return url>&r=<return url>
   and returns to                      <return url>#site=<lat>,<lon>,<accuracy m>&n=<nonce>
   The test is scripts/test-location-hop.mjs (it reads the rule between the RULE markers below).
 -->
@@ -30,8 +30,8 @@
 </style>
 </head>
 <body>
-<h1>Send this phone's location to <span id="boxname">your box</span></h1>
-<p id="intro">This page asks your phone where it is, then takes you back to your box with the position. It does not keep or send the position anywhere else.</p>
+<h1>Send this phone's location to <span id="boxname">your computer</span></h1>
+<p id="intro">This page asks your phone where it is, then takes you back to your computer with the position. It does not keep or send the position anywhere else.</p>
 <p id="err" role="alert" hidden></p>
 
 <div id="targets"></div>
@@ -39,10 +39,10 @@
 <div id="actions" hidden>
   <p>You will go to:</p>
   <div class="target" id="shown"></div>
-  <a class="go" id="back" href="#">Go back to the box</a>
+  <a class="go" id="back" href="#">Go back to the computer</a>
   <button class="plain" id="copy" type="button">Copy the numbers</button>
 </div>
-<p class="note">The coordinates go from the phone to this box only. The project page does not store or send them.</p>
+<p class="note">The coordinates go from the phone to this computer only. The project page does not store or send them.</p>
 
 <script>
 'use strict';
@@ -86,10 +86,10 @@ function returnUrlOk(s) {
   function fail(text) { const e = $('err'); e.textContent = text; e.hidden = false; }
 
   if (!/^[0-9a-f]{32}$/.test(nonce) || targets.length === 0) {
-    fail('This page has to be opened from your box. Go back to the box and tap the location button again, or type your latitude and longitude there.');
+    fail('This page has to be opened from your computer. Go back to the computer and tap the location button again, or type your latitude and longitude there.');
     return;
   }
-  if (!navigator.geolocation) { fail('This browser cannot tell where the phone is. Type the numbers on the box instead.'); return; }
+  if (!navigator.geolocation) { fail('This browser cannot tell where the phone is. Type the numbers on the computer instead.'); return; }
 
   let chosen = null;
   let position = null;
@@ -116,7 +116,7 @@ function returnUrlOk(s) {
       $('back').href = chosen + '#site=' + position + '&n=' + nonce;
       $('actions').hidden = false;
     }, function () {
-      fail('The phone did not give its location. Allow location for this page and try again, or type the numbers on the box.');
+      fail('The phone did not give its location. Allow location for this page and try again, or type the numbers on the computer.');
       document.querySelectorAll('#targets button').forEach((b) => { b.disabled = false; });
     }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
   }

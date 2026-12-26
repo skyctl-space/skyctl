@@ -1,5 +1,5 @@
 [Unit]
-Description=SkyCtl hotspot DHCP (no router; DNS only for the box's own secure names, and only when the Secure address is on)
+Description=SkyCtl hotspot DHCP (no router; DNS only for the computer's own secure names, and only when the Secure address is on)
 Documentation=https://github.com/skyctl-space/skyctl
 ConditionPathExists=/run/skyctl-wifi-dhcp/dnsmasq.conf
 StartLimitIntervalSec=120

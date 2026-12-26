@@ -126,7 +126,7 @@ impl Backend for Sim {
                 plan.validate().map_err(|e| HelperFail { code: e.code.into(), detail: e.detail, field: e.field })?;
                 let mode = serde_json::to_value(plan.mode).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default();
                 if mode == "client" && plan.network.is_none() && s.cfg.ssid.is_none() {
-                    return Err(fail("would_lock_out", "this would leave no way to reach the box"));
+                    return Err(fail("would_lock_out", "this would leave no way to reach the computer"));
                 }
                 let mut find_me = Vec::new();
                 if let Some(n) = &plan.network {

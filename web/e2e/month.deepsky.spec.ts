@@ -143,7 +143,7 @@ test('no place and a failed read are said, and Read again asks once more', async
     return route.continue()
   })
   await open(page)
-  await expect(pop(page).getByTestId('mo-no-site')).toContainText('Set the box\'s place')
+  await expect(pop(page).getByTestId('mo-no-site')).toContainText('Set the computer\'s place')
   await expect(pop(page).getByTestId('mo-next')).toBeDisabled()
   await page.keyboard.press('Escape')
   answer = 'refused'

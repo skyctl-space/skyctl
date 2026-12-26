@@ -5,7 +5,7 @@
 !!! note "Screenshot"
     The picture is from 2026-11-21 and is older than the tab. The tab is rows only, each a line that opens: *This session* first (Eclipse and Sequences), then *Setup* (Optical setup, Stacking, Plate solving), then one line that says the site and clock, storage, power, language, help and the version are in [Settings](settings.md) (the gear in the header). The picture's display settings are the Display card on the picture. The text below is current.
 
-What you set for an imaging session and leave alone. The section you opened last stays open. Switches and choices apply as soon as you touch them; fields with numbers (plate solving) have a **Save** button and say *Saved* when it worked. The tab holds session settings only (box-level settings are in [Settings](settings.md)); the phone's Auto-Lock tip is in [Settings, Help and records](settings.md#help-and-records).
+What you set for an imaging session and leave alone. The section you opened last stays open. Switches and choices apply as soon as you touch them; fields with numbers (plate solving) have a **Save** button and say *Saved* when it worked. The tab holds session settings only (settings of the computer itself are in [Settings](settings.md)); the phone's Auto-Lock tip is in [Settings, Help and records](settings.md#help-and-records).
 
 ## Optical setup
 
@@ -33,10 +33,10 @@ If you use more than one telescope, or one telescope with several reducers and B
 
 1. Type the telescope's model and your accessories (focuser motor, adapters, guiding, filter wheel, rotator, camera). You can give a link to a picture of your telescope: it is only written into the text for the assistant; SkyCtl never opens or stores it. If your assistant cannot open links, attach the picture to the chat.
 2. **Copy the prompt** ([the English text](../project/deep-sky/visual/drawing-prompt.txt)), paste it into any AI assistant, and paste its answer back. The text around the code block does no harm.
-3. The box checks the answer. Problems are listed in words; **Copy the problems** makes a message you send back to the assistant so it fixes them. With no problems you see the drawing and its parts, as a picture or as lines.
+3. The computer checks the answer. Problems are listed in words; **Copy the problems** makes a message you send back to the assistant so it fixes them. With no problems you see the drawing and its parts, as a picture or as lines.
 4. **Save the drawing** keeps it for this setup. **Reset to the built-in drawing** removes it at any time.
 
-The answer is data only (parts, millimetres and colour names from a fixed list), checked by the box: never a picture file, a web page or a program. In the red theme it is drawn in red only. A drawing never changes the focal length or anything else of the optics. The format: [drawing schema](../project/deep-sky/visual/drawing-schema-v1.md).
+The answer is data only (parts, millimetres and colour names from a fixed list), checked by the computer: never a picture file, a web page or a program. In the red theme it is drawn in red only. A drawing never changes the focal length or anything else of the optics. The format: [drawing schema](../project/deep-sky/visual/drawing-schema-v1.md).
 
 Nothing is created for you: an install that never saves a setup behaves as before.
 

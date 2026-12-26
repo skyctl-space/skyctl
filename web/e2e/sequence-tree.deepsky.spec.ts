@@ -64,7 +64,7 @@ test('the tree has the three areas and the whole night, a line a step, the targe
   await open(page)
   const tree = panel(page, 'sequence_tree')
   for (const a of ['start', 'targets', 'end', 'triggers']) await expect(tree.getByTestId(`seq-area-${a}`)).toBeVisible()
-  await expect(tree.getByTestId('seq-area-start')).toContainText('Unpark the mount, only if the box parked it')
+  await expect(tree.getByTestId('seq-area-start')).toContainText('Unpark the mount, only if the computer parked it')
   await expect(tree.getByTestId('seq-area-start')).toContainText('below the horizon')
   await expect(tree.getByTestId('seq-area-end')).toContainText('Park the mount')
   await expect(tree.getByTestId('seq-area-triggers')).toContainText('Meridian flip')

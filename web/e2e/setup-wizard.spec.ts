@@ -27,7 +27,7 @@ test('a new box opens the wizard at the welcome screen and walks name, mode and 
   await page.goto('/')
   await expect(wizard(page)).toBeVisible()
   await expect(page.getByTestId('setup-welcome')).toContainText('Welcome to SkyCtl')
-  await expect(page.getByTestId('setup-welcome')).toContainText('This box is new')
+  await expect(page.getByTestId('setup-welcome')).toContainText('This computer is new')
   await page.getByRole('button', { name: 'Start setup' }).click()
 
   // the name: empty greys Next with its reason
@@ -146,7 +146,7 @@ test('the phone comes back from the location page: a number the box did not issu
   await page.route('**/api/site/handshake/check', (r) => r.fulfill({ json: { ok: false } }))
   await page.goto('/?hop=1#site=12.5,-45.25,30&n=forged')
   await expect(page.getByTestId('setup-place')).toBeVisible()
-  await expect(page.getByRole('alert')).toContainText('not issued by this box')
+  await expect(page.getByRole('alert')).toContainText('not issued by this computer')
   await expect(page.getByTestId('setup-confirm')).toHaveCount(0)
   expect(new URL(page.url()).hash).toBe('') // the numbers are out of the address bar
   expect((await (await page.request.get('/api/status')).json()).site).toMatchObject({ latitude: 40, longitude: -105 })

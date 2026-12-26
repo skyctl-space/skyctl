@@ -44,7 +44,7 @@ pub const OWN_ZONE: &str = "skyctl.link";
 /// `<id>.skyctl.link`: one lower-case label (letters and digits, 1 to 32) under the zone and nothing else, so a request can never make the box answer for
 /// any other name.
 pub fn validate_own_name(field: &str, s: &str) -> Result<()> {
-    let bad = || HelperError::invalid(field, "a box name is <id>.skyctl.link: lower-case letters and digits");
+    let bad = || HelperError::invalid(field, "a computer name is <id>.skyctl.link: lower-case letters and digits");
     let id = s.strip_suffix(&format!(".{OWN_ZONE}")).ok_or_else(bad)?;
     if id.is_empty() || id.len() > 32 || !id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit()) {
         return Err(bad());
@@ -193,7 +193,7 @@ pub fn parse_cidr(field: &str, s: &str) -> Result<([u8; 4], u8)> {
 
 fn check_unicast(field: &str, a: [u8; 4]) -> Result<()> {
     if a[0] == 0 || a[0] == 127 || a[0] >= 224 || (a[0] == 169 && a[1] == 254) {
-        return Err(HelperError::invalid(field, "that address cannot be used by a box on a network"));
+        return Err(HelperError::invalid(field, "that address cannot be used by a computer on a network"));
     }
     Ok(())
 }
@@ -207,7 +207,7 @@ pub fn validate_address(field: &str, a: &AddressPlan) -> Result<()> {
         return Err(HelperError::invalid(&format!("{field}.gateway"), "the gateway is not on the same network as the address"));
     }
     if gw == addr {
-        return Err(HelperError::invalid(&format!("{field}.gateway"), "the gateway is the box's own address"));
+        return Err(HelperError::invalid(&format!("{field}.gateway"), "the gateway is the computer's own address"));
     }
     if a.dns.len() > 3 {
         return Err(HelperError::invalid(&format!("{field}.dns"), "at most three DNS servers"));

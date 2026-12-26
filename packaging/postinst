@@ -16,12 +16,12 @@ configure)
         tmp=$(mktemp "${f}.XXXXXX") || return 0
         if awk '
             /^[[:space:]]*SKYCTL_BIND[[:space:]]*=[[:space:]]*["'"'"']?0\.0\.0\.0:8080["'"'"']?[[:space:]]*$/ {
-                print "# commented out by the package: this was the old default; the box now answers on 80 and 8080 (ADR 0063); set SKYCTL_BIND to choose"
+                print "# commented out by the package: this was the old default; the computer now answers on 80 and 8080 (ADR 0063); set SKYCTL_BIND to choose"
                 print "#" $0
                 next
             }
             { print }' "$f" > "$tmp" && cat "$tmp" > "$f"; then
-            echo "skyctl: SKYCTL_BIND=0.0.0.0:8080 in $f was the old default and is commented out; the box now answers on port 80 and 8080 (set SKYCTL_BIND to choose)." >&2
+            echo "skyctl: SKYCTL_BIND=0.0.0.0:8080 in $f was the old default and is commented out; the computer now answers on port 80 and 8080 (set SKYCTL_BIND to choose)." >&2
         fi
         rm -f "$tmp"
         return 0

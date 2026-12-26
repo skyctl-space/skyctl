@@ -99,7 +99,7 @@ impl Firewall {
     }
 }
 
-/// Why a phone or tablet cannot reach the box.
+/// Why a phone or tablet cannot reach the computer.
 #[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
 pub struct PhoneBlocked {
     /// `public`: Windows marks the network Public and SkyCtl is not let in there. `firewall`: the firewall does not let it in on this network.

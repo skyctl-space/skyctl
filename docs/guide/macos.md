@@ -1,6 +1,6 @@
 # SkyCtl on macOS
 
-SkyCtl runs on Apple silicon Macs with macOS 15 or newer, as an app in the menu bar. It is made first for Linux (a Raspberry Pi and x86-64 computers), and some things of the Linux box are left to macOS ([below](#devices)).
+SkyCtl runs on Apple silicon Macs with macOS 15 or newer, as an app in the menu bar. It is made first for Linux (a Raspberry Pi and x86-64 computers), and some things of the Linux computer are left to macOS ([below](#devices)).
 
 - **Intel Macs are not supported.**
 

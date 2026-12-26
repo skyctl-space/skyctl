@@ -319,7 +319,7 @@ def api(path, timeout=10):
             return json.load(r)
     except Exception as e:  # noqa: BLE001
         why = str(e).replace(password, "<removed>") if password else str(e)
-        how = "signed in with the box's own read-only token" if header.startswith("Bearer sk_r_") else ("signed in with a token or the service password" if password else "no credential")
+        how = "signed in with the computer's own read-only token" if header.startswith("Bearer sk_r_") else ("signed in with a token or the service password" if password else "no credential")
         return {"api_error": f"could not read {base}{path} ({how}): {why}"}
 
 
@@ -891,7 +891,7 @@ def show_text(m):
     for s in m["sections"]:
         rows.append((s["id"], str(len(s["files"])), str(sum(f["size"] for f in s["files"])), str(sum(s["redaction"].values())), "included" if s["included"] else "left out: " + s.get("reason", "")))
     w = [max(len(r[i]) for r in rows) for i in range(5)]
-    out = [f"{m['schema']}  app {m['app_version']}  box {m.get('box_id') or '-'}  made {m['made']['local']} (local) / {m['made']['utc']}",
+    out = [f"{m['schema']}  app {m['app_version']}  computer {m.get('box_id') or '-'}  made {m['made']['local']} (local) / {m['made']['utc']}",
            f"size cap {m['max_bytes'] // (1024 * 1024)} MB" + ("  (STILL OVER THE CAP)" if m.get("over_cap") else "")]
     out += ["  ".join(c.ljust(w[i]) for i, c in enumerate(r)).rstrip() for r in rows]
     out.append("removed by rule: " + (", ".join(f"{k} {v}" for k, v in m["redaction"].items()) or "nothing"))

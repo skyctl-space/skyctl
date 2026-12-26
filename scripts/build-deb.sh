@@ -93,7 +93,7 @@ set -e
 if [ "$SKY_FETCH" = 0 ]; then
   cp -R "$SKY_DIR"/. "$SKY_STAGE"/
 elif [ "$SKY_FETCH" = 3 ] && [ -n "${SKYCTL_SKY_PACK_OPTIONAL:-}" ]; then
-  echo "WARNING: building WITHOUT the sky data pack (SKYCTL_SKY_PACK_OPTIONAL): the box will say 'no sky data yet'" >&2
+  echo "WARNING: building WITHOUT the sky data pack (SKYCTL_SKY_PACK_OPTIONAL): the computer will say 'no sky data yet'" >&2
   echo "This package was built without the sky data pack (its source was not reachable)." > "$SKY_STAGE/NOT-BUNDLED.txt"
 else
   echo "the sky data pack could not be fetched or verified (exit $SKY_FETCH): see scripts/fetch-sky-pack.sh" >&2

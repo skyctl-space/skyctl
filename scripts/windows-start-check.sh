@@ -50,7 +50,7 @@ echo "== the stacker is running and connected"
 wait_status 's["after_burst"]["stacker_connected"]'
 curl -s "$A/stack" | python -c 'import sys,json; s=json.load(sys.stdin); print("  service=%s" % s["service"]); sys.exit(s["service"] != "active")' || fail "the stacker is not reported active"
 
-echo "== what the box says about itself"
+echo "== what the computer says about itself"
 value '"  time zone=%s\n  memory=%s\n  guiding priority=%s\n  storage=%s" % (s.get("server_tz"), s.get("memory"), s["after_burst"].get("guiding_priority"), s.get("storage"))'
 curl -s "$A/storage"; echo
 
