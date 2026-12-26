@@ -129,7 +129,7 @@ The owner decided on 2026-12-24 to bundle SVBONY's `libSVBCameraSDK` (SDK 1.13.4
 
 ## Addendum: the Windows installer (2026-12-24)
 
-The owner approved on 2026-12-24 that the public Windows installer (experimental, [ADR 0094](0094-windows-is-experimental-and-never-costs-linux.md)) ships the libraries of every camera maker SkyCtl supports, so that the first Windows release works with as many cameras as possible. Each file is taken unmodified from the download below, pinned by sha256 in `windows/shell/vendor-dlls.json` and fetched when the installer is built; no binary is in the repository. No click-through licence was accepted, no form filled and nobody written to to get them.
+The owner approved on 2026-12-24 that the public Windows installer (experimental, [ADR 0094](0094-windows-is-experimental-and-never-costs-linux.md)) ships the libraries of every camera maker SkyCtl supports, so that the first Windows release works with as many cameras as possible. Each file is taken unmodified from the download below, pinned by sha256 in `desktop/shell/vendor-dlls.json` and fetched when the installer is built; no binary is in the repository. No click-through licence was accepted, no form filled and nobody written to to get them.
 
 | File | Version | From | Licence status |
 |---|---|---|---|
@@ -139,7 +139,7 @@ The owner approved on 2026-12-24 that the public Windows installer (experimental
 | `qhyccd.dll` | 26.07.28 | QHY's `sdk_win64_26.07.28.zip` (qhyccd.com) | **no licence text anywhere**, as for Linux ([ADR 0055](0055-qhy-cameras-filter-wheels-and-focuser.md)); QHY has not been asked |
 | `SVBCameraSDK.dll` | not stated by the source | **a third party's copy**: the GitHub repository SharpAstro/SVBony.SDK, `lib/win-x64`, commit `7dd8e892eecc46f03f720a83418e01f3d026190f` (SVBONY has no public download of its Windows SDK) | **no licence from SVBONY**; the repository's own licence is not one GitHub recognises and cannot license SVBONY's binary |
 
-**Risk:** a maker may object to the redistribution (most for QHY and SVBONY, where nothing grants it), and the SVBONY file's origin cannot be checked against a maker's copy: the hash only says it is the file that was looked at. **Removal:** delete the entry from `windows/shell/vendor-dlls.json` (and its line in `scripts/windows-app-check.sh`); the next release's installer is built without it, SkyCtl says the library is missing and names the folder to put one in, and a release asset already published is deleted by hand.
+**Risk:** a maker may object to the redistribution (most for QHY and SVBONY, where nothing grants it), and the SVBONY file's origin cannot be checked against a maker's copy: the hash only says it is the file that was looked at. **Removal:** delete the entry from `desktop/shell/vendor-dlls.json` (and its line in `scripts/windows-app-check.sh`); the next release's installer is built without it, SkyCtl says the library is missing and names the folder to put one in, and a release asset already published is deleted by hand.
 
 A maker that removes an old download (ToupTek's and QHY's file names carry a date) fails the Windows installer build, never the Linux release. Uploading the files once to the vendor release as `windows-x64-<file>` makes the build independent of those sites.
 
