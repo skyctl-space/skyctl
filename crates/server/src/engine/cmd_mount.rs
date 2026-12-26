@@ -122,6 +122,7 @@ impl Engine {
             }
             self.mnt.power_on_doubt = PowerOnDoubt::None;
             self.event("power_on_home_confirmed", json!({}));
+            self.drop_power_on_notices();
         }
         self.stop_guiding_quietly();
         self.pad.stop_watch.disarm();

@@ -588,7 +588,7 @@ impl Engine {
         // sent home after a flip read "east" and refused the calibration of the west side); wait until it points somewhere, then judge once
         // (an alt-az mount has no side of the pier: nothing to wait for, and nothing to judge)
         let alt_az = self.alt_az();
-        if !alt_az && self.out.status.mount.as_ref().is_some_and(|m| !crate::calstore::side_can_be_judged(m.at_home, matches!(m.park, Some(ParkState::Parked)))) { return; }
+        if !alt_az && !self.mount_side_can_be_judged() { return; }
         // the mount's side comes from its hour angle (issue #304): wait a little for its first position (the site is needed too)
         let waited = *self.guide.cal_restore_since.get_or_insert_with(Instant::now);
         let ha = self.mount_meridian().map(|v| v.0);

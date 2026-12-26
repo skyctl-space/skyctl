@@ -47,6 +47,8 @@ pub struct MountFacts {
     pub slewing: bool,
     pub parked: bool,
     pub at_home: bool,
+    /// The mount's position is in doubt (`status.mount.power_on_doubt` is `position`, issue #600).
+    pub position_untrusted: bool,
     /// Minutes to the meridian; negative past it.
     pub minutes_to_meridian: Option<f64>,
 }
@@ -139,7 +141,7 @@ pub struct Check {
     pub name: &'static str,
     /// `passed`, `failed`, `waiting` (goes on by itself) or `not_applicable`.
     pub state: &'static str,
-    /// The word for why, when it is not passed: `parked`, `at_home`, `not_tracking`, `moving`, `flip_due`, `not_connected`, `off_angle`, `cooling`...
+    /// The word for why, when it is not passed: `position_untrusted`, `parked`, `at_home`, `not_tracking`, `moving`, `flip_due`, `not_connected`, `off_angle`, `cooling`...
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<&'static str>,
 }
@@ -218,7 +220,7 @@ pub fn assess(run: &RunFacts, dev: &DeviceFacts, settled_s: f64, stop_ours: bool
         match &dev.mount {
             Some(m) if m.link_up => {
                 let flip_due = matches!((run.flip_limit_min, m.minutes_to_meridian), (Some(l), Some(t)) if t <= -l);
-                let why = if m.parked { Some("parked") } else if m.at_home { Some("at_home") } else if m.slewing { Some("moving") } else if !m.tracking { Some("not_tracking") } else if flip_due { Some("flip_due") } else { None };
+                let why = if m.position_untrusted { Some("position_untrusted") } else if m.parked { Some("parked") } else if m.at_home { Some("at_home") } else if m.slewing { Some("moving") } else if !m.tracking { Some("not_tracking") } else if flip_due { Some("flip_due") } else { None };
                 match why {
                     Some(w) => {
                         moves.push(Why::MountMustMove);
@@ -680,6 +682,7 @@ pub fn facts_of(st: &crate::status::Status) -> DeviceFacts {
             slewing: m.slewing == Some(true) || st.goto.is_some(),
             parked: m.park == Some(skyctl_core::ParkState::Parked),
             at_home: m.at_home == Some(true),
+            position_untrusted: m.power_on_doubt == Some("position"),
             minutes_to_meridian: m.pointing.as_ref().and_then(|p| p.minutes_to_meridian),
         }),
         rotator: st.rotator.as_ref().map(|r| RotatorFacts { angle_deg: r.angle_deg, moving: r.moving }),
@@ -780,7 +783,7 @@ mod tests {
     }
 
     fn good_mount() -> MountFacts {
-        MountFacts { link_up: true, tracking: true, slewing: false, parked: false, at_home: false, minutes_to_meridian: Some(60.0) }
+        MountFacts { link_up: true, tracking: true, slewing: false, parked: false, at_home: false, position_untrusted: false, minutes_to_meridian: Some(60.0) }
     }
 
     fn run_facts() -> RunFacts {
@@ -809,6 +812,7 @@ mod tests {
         let cases: Vec<(&str, Box<dyn Fn(&mut MountFacts)>)> = vec![
             ("parked", Box::new(|m| m.parked = true)),
             ("at_home", Box::new(|m| m.at_home = true)),
+            ("position_untrusted", Box::new(|m| m.position_untrusted = true)),
             ("not_tracking", Box::new(|m| m.tracking = false)),
             ("moving", Box::new(|m| m.slewing = true)),
             ("flip_due", Box::new(|m| m.minutes_to_meridian = Some(-11.0))),
@@ -926,7 +930,7 @@ mod tests {
             r.cooler_target_c = cool.map(|_| -10.0);
             if intent { r.open_motions = vec![OpenMotion { id: "x".into(), kind: "goto".into() }]; }
             let d = DeviceFacts {
-                mount: mount_up.then(|| MountFacts { link_up: true, tracking: track, slewing: slew, parked, at_home: home, minutes_to_meridian: mtm }),
+                mount: mount_up.then(|| MountFacts { link_up: true, tracking: track, slewing: slew, parked, at_home: home, position_untrusted: false, minutes_to_meridian: mtm }),
                 rotator: rot.map(|(a, m)| RotatorFacts { angle_deg: a, moving: m }),
                 cooler: cool.map(|(av, on, t)| CoolerFacts { available: av, on, target_c: on.then_some(-10.0), temp_c: Some(t) }),
             };

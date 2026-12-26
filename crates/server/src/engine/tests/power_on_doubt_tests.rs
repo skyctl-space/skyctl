@@ -7,6 +7,7 @@ use std::sync::Mutex;
 struct Script {
     dead: bool,
     homes: u32,
+    syncs: u32,
     gotos: u32,
 }
 
@@ -19,6 +20,8 @@ impl Mount for PowerOnMount {
         if self.0.lock().unwrap().dead { return Err(skyctl_core::Error::Mount("no answer".into())); }
         Ok(MountState { tracking: Some(false), slewing: Some(false), at_home: Some(true), ..Default::default() })
     }
+    fn can_sync(&self) -> bool { true }
+    fn sync_equatorial(&mut self, _ra: f64, _dec: f64) -> skyctl_core::Result<()> { self.0.lock().unwrap().syncs += 1; Ok(()) }
     fn can_set_site_time(&self) -> bool { true }
     fn set_site_time(&mut self, _st: &SiteTime) -> skyctl_core::Result<()> { Ok(()) }
     fn goto_equatorial(&mut self, _ra: f64, _dec: f64) -> skyctl_core::Result<()> { self.0.lock().unwrap().gotos += 1; Ok(()) }
@@ -40,6 +43,9 @@ async fn until<F: Fn(&Status) -> bool>(h: &Handle, secs: f64, what: &str, f: F) 
     }
     panic!("{what}: not within {secs} s");
 }
+
+fn at_home(h: &Handle) -> Option<bool> { h.status.borrow().mount.as_ref().and_then(|m| m.at_home) }
+fn said(h: &Handle, key: &str) -> bool { h.status.borrow().notices.iter().any(|n| n.key.as_deref() == Some(key)) }
 
 fn doubt(h: &Handle) -> Option<&'static str> { h.status.borrow().mount.as_ref().and_then(|m| m.power_on_doubt) }
 
@@ -71,6 +77,8 @@ async fn a_sky_watcher_that_lost_its_link_is_not_sent_home_or_to_a_target_on_its
     until(&h, 10.0, "the mount is back", |s| s.mount.is_some()).await;
     assert_eq!(doubt(&h), Some("position"), "the status says the position is not trusted");
     assert!(h.status.borrow().notices.iter().any(|n| n.key.as_deref() == Some("notice.the_mount_came_back_but_it_may")), "and a notice says what to do");
+    // the counts read home where it was switched on: that is not to be believed
+    assert_eq!(at_home(&h), None, "at home is not known while the doubt stands");
 
     // nothing that depends on where the mount thinks it points is sent
     let home = h.call(Command::MountHome { switched_on_at_home: false }).await;
@@ -85,7 +93,8 @@ async fn a_sky_watcher_that_lost_its_link_is_not_sent_home_or_to_a_target_on_its
     // the owner says it was switched on at home: Home goes, and the doubt is gone
     h.call(Command::MountHome { switched_on_at_home: true }).await.unwrap();
     assert_eq!(second.lock().unwrap().homes, 1);
-    until(&h, 10.0, "trusted again", |s| s.mount.as_ref().is_some_and(|m| m.power_on_doubt.is_none())).await;
+    until(&h, 10.0, "trusted again", |s| s.mount.as_ref().is_some_and(|m| m.power_on_doubt.is_none() && m.at_home == Some(true))).await;
+    assert!(!said(&h, "notice.the_mount_came_back_but_it_may"), "the notice that is no longer true is gone");
     h.call(Command::MountStop).await.unwrap();
     h.call(Command::MountGoto { target: "sun".into(), allow_unsynced_clock: true, allow_below_horizon: false }).await.unwrap();
     assert_eq!(second.lock().unwrap().gotos, 1, "a Go to is sent once the position is trusted");
@@ -104,5 +113,45 @@ async fn a_mount_with_absolute_encoders_is_trusted_after_a_lost_link() {
     until(&h, 10.0, "the mount", |s| s.mount.is_some()).await;
     assert_eq!(doubt(&h), None);
     h.call(Command::MountHome { switched_on_at_home: false }).await.unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// After a Sync a Go to is safe again, but the zero Home goes to is still the power-on spot: at home stays unknown, and the notice says only that.
+#[tokio::test]
+async fn a_sync_leaves_home_in_doubt_and_replaces_the_notice() {
+    let dir = std::env::temp_dir().join(format!("skyctl-power-on-doubt-sync-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let storage = Arc::new(Storage::load(dir.join("cfg.json"), dir.join("data")));
+    let (h, _jh) = spawn(storage, Arc::new(std::sync::atomic::AtomicBool::new(false)), Arc::new(preview::Demand::default()));
+    // a site with the Moon overhead, so that the sync is not refused for an object below the horizon
+    let now = chrono::Utc::now().timestamp() as f64;
+    let (ra, dec) = skyctl_tracking::bodies::equatorial(skyctl_tracking::bodies::Body::Moon, now, 0.0, 0.0);
+    let lon = ((ra - skyctl_tracking::solar::local_sidereal_hours(now, 0.0)) * 15.0 + 540.0).rem_euclid(360.0) - 180.0;
+    h.call(Command::SetSite { latitude: dec, longitude: lon }).await.unwrap();
+    h.call(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await.unwrap();
+    until(&h, 30.0, "the camera", |s| s.camera.is_some()).await;
+    let second = Arc::new(Mutex::new(Script::default()));
+    // lose the link and find the mount again
+    let first = Arc::new(Mutex::new(Script::default()));
+    crate::stopwatch::test_support::put("sw-sync-2", Box::new(PowerOnMount(first.clone())));
+    h.call(Command::ConnectMount { driver: "sw-sync-2".into(), device: None }).await.unwrap();
+    first.lock().unwrap().dead = true;
+    until(&h, 30.0, "the link is lost", |s| s.mount.is_none()).await;
+    crate::stopwatch::test_support::put("sw-sync-3", Box::new(PowerOnMount(second.clone())));
+    h.call(Command::ConnectMount { driver: "sw-sync-3".into(), device: None }).await.unwrap();
+    until(&h, 10.0, "the mount is back", |s| s.mount.is_some()).await;
+    assert_eq!(doubt(&h), Some("position"));
+
+    h.call(Command::MountSync { target: "moon".into(), allow_unsynced_clock: true, centred: true }).await.unwrap();
+    assert_eq!(second.lock().unwrap().syncs, 1);
+    until(&h, 10.0, "home is what is left in doubt", |s| s.mount.as_ref().is_some_and(|m| m.power_on_doubt == Some("home"))).await;
+    assert_eq!(at_home(&h), None);
+    assert!(!said(&h, "notice.the_mount_came_back_but_it_may"));
+    assert!(said(&h, "notice.the_mount_is_synced_home_still_goes"));
+
+    h.call(Command::MountHome { switched_on_at_home: true }).await.unwrap();
+    until(&h, 10.0, "trusted again", |s| s.mount.as_ref().is_some_and(|m| m.power_on_doubt.is_none())).await;
+    assert!(!said(&h, "notice.the_mount_is_synced_home_still_goes"));
     let _ = std::fs::remove_dir_all(&dir);
 }

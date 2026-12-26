@@ -1058,7 +1058,7 @@
             "type": "string"
           },
           "reason": {
-            "description": "The word for why, when it is not passed: `parked`, `at_home`, `not_tracking`, `moving`, `flip_due`, `not_connected`, `off_angle`, `cooling`...",
+            "description": "The word for why, when it is not passed: `position_untrusted`, `parked`, `at_home`, `not_tracking`, `moving`, `flip_due`, `not_connected`, `off_angle`, `cooling`...",
             "type": [
               "string",
               "null"
@@ -3707,6 +3707,7 @@
             ]
           },
           "at_home": {
+            "description": "Null when the mount does not say, and while `power_on_doubt` is set (issue #600).",
             "type": [
               "boolean",
               "null"
