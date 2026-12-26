@@ -1,6 +1,6 @@
 # The Secure address
 
-*Linux only: the Secure address is not in the Windows app ([what is supported](windows.md#features)).*
+*Linux only: the Secure address is not in the [Windows](windows.md#features) and [macOS](macos.md#features) apps.*
 
 !!! note "Tested on simulators only"
     The Secure address was built and tested against stand-ins for the project's name service and for the certificate authority. It has not yet been run on a real box with a real phone. The places where this page says *not checked yet* are the ones to watch on the first real try.

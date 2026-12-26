@@ -19,7 +19,7 @@
   <sub>One cycle of a prominence recording, straight from a SkyCtl session in H-alpha (colour added for display): the disc lane (left) and the long-exposure lane with the coronagraph mask (right).</sub>
 </p>
 
-**SkyCtl is a small observatory computer for the Sun, the Moon and the planets.** It lives next to the telescope, on a Raspberry Pi or an x86 mini PC or laptop, and you run it from the browser on your phone: find the target, centre it, hold it there, record, and look at the result, without a keyboard or a laptop at the scope. It began as a solar tool and the Sun is still the best-supported target.
+**SkyCtl is a small observatory computer for the Sun, the Moon and the planets.** It lives next to the telescope, on a Raspberry Pi or an x86 mini PC or laptop (there are apps for Windows and Apple silicon Macs too), and you run it from the browser on your phone: find the target, centre it, hold it there, record, and look at the result, without a keyboard or a laptop at the scope. It began as a solar tool and the Sun is still the best-supported target.
 
 > **SkyCtl was called RustFlare up to version 0.24.** It is the same program under a new name, and the new name is why the repository, the package and the commands changed (`skyctl`, `skyctl-diag`, ...). Settings, calibration and recordings are kept. Since 0.27 the old package name, commands and `RUSTFLARE_*` settings are no longer accepted: a box still on 0.24 or older installs SkyCtl 0.26 first, see [Moving from RustFlare](docs/guide/updating.md#coming-from-rustflare-024-or-older). It is not the earlier Tauri prototype of the same name that the `skyctl-space` organization once had (a different code base under another licence). <!-- rustflare-legacy -->
 
@@ -139,6 +139,7 @@ A package for the **Raspberry Pi** (arm64) and for an **x86-64 Linux computer** 
 
 - **From a blank card to the screen on your phone:** the [Installation guide](docs/guide/install.md), with a path for a Raspberry Pi and one for a mini PC, laptop or virtual machine.
 - **Connect from a phone** (the Home Screen app, a password): [Phone setup](docs/guide/phone-setup.md).
+- **macOS:** a disk image for Apple silicon Macs (macOS 15 or newer) on the [releases page](https://github.com/skyctl-space/skyctl/releases), from 0.37.0. It is not notarised by Apple: read [how to install it and what is supported](docs/guide/macos.md) first.
 - **Windows:** an installer on the [releases page](https://github.com/skyctl-space/skyctl/releases), from 0.34.0. It is unsigned and has been tried with only two cameras and one mount on one PC: read [how to install it and what is supported](docs/guide/windows.md) first.
 - **The user guide:** [docs/index.md](docs/index.md), published at <https://skyctl.app/skyctl/manual/>.
 
@@ -156,6 +157,7 @@ Developed against a Raspberry Pi 5, a Player One Apollo-M MINI, a ZWO ASI174MM M
 | ZWO ASI174MM Mini: open, controls, frames | **Verified on the Pi on a USB 2 port** (8.7 fps at 16-bit); the USB 3 frame rate is not measured |
 | x86-64 Linux package (mini PC, laptop, virtual machine) | Built, installed in clean Debian 12, Ubuntu 22.04 and 24.04 containers and smoke-tested there; **nothing with a camera or mount has run on an x86 computer yet** |
 | Windows app | Tried on one Windows 10 PC with two cameras (Player One Apollo-M MINI, ZWO ASI462MM) and one mount (ZWO AM3 over USB): install, update, live view, recording, stacking from disk, slew pad, Go to Sun, Stop, Send home. **No guiding, flip or other device tried** ([what is supported](docs/guide/windows.md), [trial](docs/project/2026-12-25-windows-first-hardware-trial.md)) |
+| macOS app | For Apple silicon Macs with macOS 15 or newer; the ZWO EAF focuser needs macOS 27 ([what is supported](docs/guide/macos.md)) |
 | Celestron mounts; SVBONY cameras | **Experimental**: tested against stand-ins only (one NexStar 6SE has been read, never moved) |
 | ZWO ASI533MC Pro cooler (run on 2026-12-17: cooling, changes, switch-off) | **Verified on a real camera**, simulators otherwise; the fan and anti-dew switches are not confirmed |
 | ZWO ASI fan and anti-dew; ASI colour cameras; the Moon and Planet profiles; optical setups on a real telescope | Built and tested on the simulators (and a fake SDK); **waiting for the real device** |

@@ -18,6 +18,10 @@
 
 The [Windows app](../guide/windows.md) has no environment file and no service: it starts the server itself. Settings (`skyctl.json`), `server.log`, `stacker.log` and the logs are in `%LOCALAPPDATA%\app.skyctl.desktop`; recordings go to `Pictures\SkyCtl` unless you choose another folder. The paths in the table above and the helper commands below are Linux only. The `SKYCTL_*` names that pick a serial port (for example `SKYCTL_QHY_CFW3_PORT`) are read from your Windows environment variables.
 
+## On macOS
+
+The [macOS app](../guide/macos.md) has no environment file and no service: it starts the server itself. Settings (`skyctl.json`), `server.log`, `stacker.log` and the logs are in `~/Library/Application Support/app.skyctl.desktop`; recordings go to `Pictures/SkyCtl` unless you choose another folder. The paths in the table above and the helper commands below are Linux only.
+
 ## The environment file
 
 `/etc/default/skyctl` is read by the service. Restart after editing: `sudo systemctl restart skyctl`. A package upgrade keeps your edits.

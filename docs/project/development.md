@@ -263,6 +263,10 @@ What a person reads is [SkyCtl on Windows](../guide/windows.md): a change to wha
 
 **The installer** is the Tauri shell in `desktop/shell/` (its own Cargo workspace), built only on a Windows runner by `windows-app.yml`: after each successful Release, on a pull request that changes the app, and by hand. It installs the built app and records and stacks on the simulators, then attaches the installer and its README to the release. It is apart from `release.yml`, so a Windows failure never blocks the Linux release. It is not code signed. **The update key** (Tauri's own signature, not Windows code signing) is two repository secrets and one variable; how to make, back up and set it is in [The Windows app](windows-app.md#the-update-key-the-owners). Never commit the private key. Volunteers follow the [volunteer checklist](windows-volunteer-checklist.md).
 
+## macOS
+
+The components are in `crates/server/src/platform/macos/` ([ADR 0094](../adr/0094-windows-is-experimental-and-never-costs-linux.md)); a change to what works there changes [SkyCtl on macOS](../guide/macos.md). The app is built with `scripts/build-macos-app.sh` on an Apple silicon Mac ([The macOS app](macos-app.md)). The macOS workflows run for releases and by hand only and are not part of `CI passed`. The makers' libraries are not in the repository: `vendor/macos-libs.json` pins each, `scripts/fetch-macos-vendor-libs.py` fetches and checks them.
+
 ## Releasing
 
 1. Bump `version` under `[workspace.package]` in `Cargo.toml` (and `Cargo.lock`, and `"version"` in `docs/reference/openapi.json`: `UPDATE_OPENAPI=1 cargo test -p skyctl-server openapi`), and write the release notes in `docs/release-notes/vX.Y.Z.md`: all in one pull request "Release X.Y.Z". `release.yml` uses that file as the release's notes when it exists and GitHub's generated list when it does not.

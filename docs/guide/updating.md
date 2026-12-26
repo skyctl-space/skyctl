@@ -2,7 +2,7 @@
 
 An update restarts the service, so do not update in the middle of an observation. Your settings and captures are kept.
 
-This page is for Linux. The Windows app updates [its own way](windows.md#updating).
+This page is for Linux. The desktop apps update their own way: [Windows](windows.md#updating), [macOS](macos.md#updating).
 
 ## With a downloaded package
 

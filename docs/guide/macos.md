@@ -28,18 +28,38 @@ Closing the window does not stop SkyCtl: it stays in the menu bar. *Quit SkyCtl*
 
 ## Devices
 
-The makers' libraries are inside the app, and no maker driver has to be installed, except that some USB serial cables (Prolific, some CH34x) need their maker's driver.
+The makers' libraries are inside the app, and no maker driver has to be installed, except that some USB serial cables (Prolific, some CH34x) need their maker's driver. **Included** means the driver is built in; **Not supported** means it is not there. Which models each driver knows, and what was verified on Linux, is on the [Hardware](../reference/hardware.md) page. Serial ports are listed as `/dev/cu.*`.
 
 | Device | On macOS |
 |---|---|
-| ZWO, Player One, ToupTek, QHY and SVBONY cameras | Included |
-| ZWO and Player One filter wheels, ZWO rotator | Included |
-| ZWO EAF focuser | Included, **macOS 27 or newer** (ZWO's library needs it) |
-| Mounts over a USB serial cable | Included |
-| ZWO AM mounts over Bluetooth | Included |
-| Serial accessories (Gemini focuser and flip-flat, QHY Q-Focuser and CFW3) | Included |
+| Simulated camera and mount | Included |
+| ZWO ASI, Player One, ToupTek (and compatible), QHY and SVBONY cameras | Included, QHY's camera firmware too. Cooler, fan and anti-dew as on Linux |
+| Webcams and other makers | Not supported |
+| ZWO, Player One, ToupTek and QHY filter wheels | Included (a QHY CFW3 on its own cable over its serial port) |
+| ZWO EAF focuser | Included, **macOS 27 or newer** (ZWO's library needs it; on an older Mac the Focuser panel says so) |
+| Gemini focuser, QHY Q-Focuser | Included, over a serial port |
+| ZWO CAA rotator | Included |
+| Gemini flip-flat | Included, over a serial port |
+| ZWO AM3 and AM5, iOptron (CEM70 series, HAE69C), OnStep, Sky-Watcher mounts over a USB serial cable | Included |
+| Celestron through the hand control | Included, **no guiding**; it has never moved a real mount on any system |
+| ZWO AM mounts over Bluetooth | Included; macOS asks for Bluetooth permission |
+| ST4 guide cable | Not supported (as on Linux) |
 
-Not on macOS: the plate solver, Wi-Fi and hotspot, remote access, the Secure address, powering off, direct writes to the drive.
+## Features
+
+| Feature | On macOS |
+|---|---|
+| Recording (SER, FITS) and stacking | Included |
+| Sun, Moon and planet tracking and guiding, meridian flip, focus, calibration frames, cooler | Included: the same code as on Linux |
+| The web page from a phone or tablet on the same network, password, pairing a phone | Included |
+| Recording folder or drive, *Eject drive* | Included |
+| Deep sky (experimental on Linux, off by default) | Included |
+| The sky map, diagnostics, updates | Included (below) |
+| Plate solving | Not supported |
+| Wi-Fi and hotspot, computer name, clock and time zone | Not supported: use System Settings |
+| Power off, stopping on a low battery | Not supported |
+| Remote access (Tailscale) and the Secure address | Not supported |
+| Writing recordings directly to the drive | Not supported |
 
 ## The sky map
 

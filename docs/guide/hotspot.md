@@ -1,6 +1,6 @@
 # Field networking
 
-*Linux only: the Windows app does not manage Wi-Fi or a hotspot ([what is supported](windows.md#features)).*
+*Linux only: the [Windows](windows.md#features) and [macOS](macos.md#features) apps do not manage Wi-Fi or a hotspot.*
 
 ## In the app: Settings, Wi-Fi
 

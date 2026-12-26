@@ -1,6 +1,6 @@
 # Settings
 
-*In the Windows app some of this is not supported (Wi-Fi, computer name, clock and time zone, power, remote access): see [what is supported](windows.md#features).*
+*In the [Windows](windows.md#features) and [macOS](macos.md#features) apps some of this is not supported (Wi-Fi, computer name, clock and time zone, power off and battery stop, remote access).*
 
 The **gear** at the top right of every screen opens Settings: the things that belong to the box (the computer and what it is attached to) rather than to one imaging session. The things you set for a session (optical setup, stacking, plate solving, eclipse, sequences) stay in the [More tab](more.md).
 

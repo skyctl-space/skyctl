@@ -89,11 +89,11 @@ The state of each item, who owes what and the decisions log are in the [plan to 
 
 Decided with the owner on 2026-12-12 by going through the board one issue at a time. 1.0 is the Sun workflow on the owner's kit (Raspberry Pi 5, ZWO AM3, Player One Apollo-M MINI, Lunt 50) running a whole session with every claim in the manual seen on real hardware, plus the Moon, planets and eclipse support built and rehearsed as far as the simulators and the owner's sessions allow. Everything else ships labelled as tried by a contributor or not yet tried on real hardware.
 
-**Gates** (the milestone *1.0* on GitHub): the bugs and checks that must be closed. On 2026-12-25 two are open, #155 and #129; #96, #280 and #283 are closed (#280 by the owner on 2026-12-24 after two fully automatic real flips on 2026-12-23 and 2026-12-24).
+**Gates** (the milestone *1.0* on GitHub): the bugs and checks that must be closed. On 2026-12-25 one is open, #129; #96, #155, #280 and #283 are closed (#280 by the owner on 2026-12-24 after two fully automatic real flips on 2026-12-23 and 2026-12-24).
 
 - Detection: #96, a false position accepted when the picture goes dark (closed).
 - The meridian flip landing the Sun in the frame: #280 (learn the mount's pointing offset per pier side, and search after a flip when none is known). The flip itself was checked against the logs of a real flip on 2026-12-12 (#80). Closed 2026-12-24: the app now learns the offset, aims with it and re-centres; the offset itself has not gone away.
-- Finishing safely: #155, mount home and the Pi powered off after a recording that finishes by itself (the cooler step could not be tried on the Apollo-M MINI, which has no cooler; it can now be tried on the ASI533MC, a cooled camera).
+- Finishing safely: #155, mount home and the Pi powered off after a recording that finishes by itself (closed 2026-12-25: the owner verified the shutdown after a recording; the cooler step is not claimed).
 - The Moon: one real session (#129) covering guiding, the Moon's radius and phase, the lunar rate (#216, the rate after a reconnect) and the false dark picture (#217).
 - #283, three layout defects of the Record tab on a phone (closed).
 
