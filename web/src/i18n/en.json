@@ -7523,6 +7523,8 @@
   "focuserpanel.autofocus_kept": "Autofocus kept the starting position",
   "focuserpanel.after_the_flip": "(after the flip)",
   "srv.story.autofocus_end.kept": "Autofocus kept the starting position: {message}",
+  "srv.story.capture_stopped_full": "The drive was full: the recording until Stop ended after {frames} frames; the file is kept.",
+  "srv.story.until_stop_not_resumed": "A recording until Stop was cut off and is not started again.",
   "targets.moon_lit": "{pct} % lit",
   "targets.ends": "ends {time}",
   "targets.fits_after": "after {target}: {a} to {b}",

@@ -1266,6 +1266,8 @@
   "notice.flip_autofocus_not_started": "Focus after the flip could not start; the recording goes on without it.",
   "error.flip_autofocus_span": "the sweep must be 20 to 5000 steps either side",
   "story.autofocus_end.kept": "Autofocus kept the starting position: {message}",
+  "story.capture_stopped_full": "The drive was full: the recording until Stop ended after {frames} frames; the file is kept.",
+  "story.until_stop_not_resumed": "A recording until Stop was cut off and is not started again.",
   "night.plan_moon_bright": "The plan ended: the Moon is {pct}% lit, over the limit of {max}%",
   "night.plan_moon_up": "The plan ended: the Moon rose, and the target is imaged only with the Moon down",
   "night.plan_high": "The plan ended: the target rose to {alt} degrees, over its maximum of {max}",

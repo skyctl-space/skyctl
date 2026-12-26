@@ -7545,6 +7545,8 @@
   "focuserpanel.autofocus_kept": "La mise au point automatique a gardé la position de départ",
   "focuserpanel.after_the_flip": "(après le retournement)",
   "srv.story.autofocus_end.kept": "La mise au point automatique a gardé la position de départ : {message}",
+  "srv.story.capture_stopped_full": "Le disque était plein : l'enregistrement jusqu'à l'arrêt s'est terminé après {frames} images ; le fichier est conservé.",
+  "srv.story.until_stop_not_resumed": "Un enregistrement jusqu'à l'arrêt a été coupé et n'est pas relancé.",
   "targets.moon_lit": "éclairée à {pct} %",
   "targets.ends": "finit à {time}",
   "targets.fits_after": "après {target} : {a} à {b}",

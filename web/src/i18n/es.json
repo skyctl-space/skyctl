@@ -7545,6 +7545,8 @@
   "focuserpanel.autofocus_kept": "El autoenfoque se quedó en la posición de partida",
   "focuserpanel.after_the_flip": "(tras el giro)",
   "srv.story.autofocus_end.kept": "El autoenfoque se quedó en la posición de partida: {message}",
+  "srv.story.capture_stopped_full": "La unidad se llenó: la grabación hasta Detener terminó tras {frames} fotogramas; el archivo se conserva.",
+  "srv.story.until_stop_not_resumed": "Una grabación hasta Detener se cortó y no se vuelve a iniciar.",
   "targets.moon_lit": "iluminada al {pct} %",
   "targets.ends": "termina {time}",
   "targets.fits_after": "después de {target}: {a} a {b}",

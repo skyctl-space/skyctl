@@ -13,6 +13,8 @@ pub(super) const ROWS: &[Row] = &[
     r("capture_resumed", None, "story.capture_resumed", Lane::Run, false, &[]),
     r("capture_stop_waiting", None, "story.capture_stop_waiting", Lane::Run, false, &[P("frames", "writing_frames", F::Text)]),
     r("sequence_interrupted", None, "story.sequence_interrupted", Lane::Run, false, &[P("burst", "burst", F::Text), P("of", "of", F::Text)]),
+    r("capture_stopped_full", None, "story.capture_stopped_full", Lane::Run, true, &[P("frames", "frames", F::Text)]),
+    r("until_stop_not_resumed", None, "story.until_stop_not_resumed", Lane::Run, true, &[]),
     r("sequence_resumed", None, "story.sequence_resumed", Lane::Run, false, &[P("burst", "burst", F::Text), P("of", "of", F::Text)]),
     r("sequence_resume_failed", None, "story.sequence_resume_failed", Lane::Run, true, &[P("why", "why", F::Text)]),
     r("sequence_resume_refused", None, "story.sequence_resume_refused", Lane::Run, true, &[P("why", "why", F::Text)]),
