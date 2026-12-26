@@ -276,7 +276,7 @@ button, .live, .live *, .pad, .tabs { -webkit-user-select: none; user-select: no
 .dev-img.is-line { padding: 8px 6px; opacity: .85; }
 .dev-hero { display: block; width: min(100%, 22rem); aspect-ratio: 25 / 18; object-fit: contain; margin: .25rem auto .75rem; background: radial-gradient(70% 70% at 50% 45%, var(--raised), transparent 75%); }
 .dev-main { display: flex; flex-direction: column; min-width: 0; flex: 1; }
-.dev-main b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dev-main b { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
 .dev-facts { color: var(--muted); font-size: .88rem; }
 .devcard .chev { flex: none; color: var(--muted); transition: transform .15s; }
 .devcard[open] .chev { transform: rotate(180deg); }
