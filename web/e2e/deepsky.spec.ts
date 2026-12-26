@@ -20,8 +20,8 @@ test.afterEach(async ({ page }) => {
 
 const PHONE = ['glance', 'live', 'run', 'alerts', 'more'] // no Scopes while there is one scope (K9)
 const WIDE = ['monitor', 'plan', 'frame', 'sequence', 'review', 'equipment', 'logs']
-/** Registered, not built: not drawn (docs/project/deep-sky/panels.md, status coming soon). */
-const UNBUILT = ['target_planner', 'framing_numbers', 'safety', 'flip', 'ready', 'topology', 'guide_log', 'roof', 'power_box', 'connect', 'uploads', 'saved_targets', 'decision_log']
+/** Designed, later than the first release, so not registered (docs/project/deep-sky/panels.md, status not started). */
+const REMOVED = ['target_planner', 'safety', 'flip', 'ready', 'topology', 'guide_log', 'roof', 'power_box', 'connect', 'uploads', 'saved_targets', 'decision_log']
 const panel = (page: Page, id: string) => page.locator(`[data-panel="ds.${id}"]`)
 
 /** The document is as big as the window and nothing sticks out of it. */
@@ -50,7 +50,7 @@ test('the screen is fixed in every place, at phone, tablet and laptop sizes, in 
   await page.evaluate(() => localStorage.removeItem('rf-lang'))
 })
 
-test('each workspace has its panels, and a placeholder says what will be there', async ({ page }, info) => {
+test('each workspace has its panels', async ({ page }, info) => {
   test.skip(info.project.name.includes('phone'), 'the phone has destinations, not workspaces')
   for (const [ws, ids] of Object.entries({
     plan: ['targets', 'object'], frame: ['framing', 'framing_card', 'last_solve', 'mount'], // the Rotator card is absent without a rotator (deepsky-panels-mount.spec.ts)
@@ -67,10 +67,10 @@ test('each workspace has its panels, and a placeholder says what will be there',
     if (ws === 'logs') for (const id of ['mount_log', 'audit', 'diagnostics']) await expect(panel(page, id)).toHaveCount(0)
     if (ws === 'monitor') await expect(panel(page, 'live_stack')).toHaveCount(0)
   }
-  // a panel that is registered and not built is never drawn, on any workspace (it is still in the kit)
+  // the designed panels that are not in this release are on no workspace
   for (const ws of ['plan', 'frame', 'sequence', 'monitor', 'review', 'equipment', 'logs']) {
     await page.getByTestId(`ds-nav-${ws}`).click()
-    for (const id of UNBUILT) await expect(panel(page, id), `${ws} ${id}`).toHaveCount(0)
+    for (const id of REMOVED) await expect(panel(page, id), `${ws} ${id}`).toHaveCount(0)
     await expect(page.getByTestId('deepsky')).not.toContainText('Coming soon')
   }
 })
@@ -106,6 +106,34 @@ test('a panel is collapsed, floated, hidden and brought back from its menu, and 
   await expect(guiding).not.toHaveClass(/strip/)
 })
 
+test('a saved layout that names a panel which no longer exists still loads', async ({ page }, info) => {
+  test.skip(info.project.name.includes('phone'), 'no docking on a phone')
+  const one = {
+    preset: 'default',
+    changes: {
+      monitor: { 'ds.flip': { region: 'float', x: 40, y: 40 }, 'ds.safety': { hidden: false }, 'ds.guiding': { collapsed: true } },
+      equipment: { 'ds.ready': { region: 'main' }, 'ds.roof': { collapsed: false } },
+      sequence: { 'ds.decision_log': { region: 'right', stack: 'ds.inspector' } },
+    },
+    tabs: { 'sequence/ds.inspector': 'ds.decision_log' },
+  }
+  const layouts = { layoutVersion: 1, classes: { laptop: one, desktop: one, 'tablet-landscape': one } }
+  await page.evaluate((value) => new Promise<void>((ok) => {
+    const open = indexedDB.open('skyctl')
+    open.onsuccess = () => { const tx = open.result.transaction('device', 'readwrite'); tx.objectStore('device').put(value, 'layouts'); tx.oncomplete = () => { open.result.close(); ok() } }
+  }), layouts)
+  await page.reload()
+  await page.getByTestId('ds-nav-monitor').click()
+  // the saved choice for a panel that is there still applies
+  await expect(panel(page, 'guiding')).toHaveClass(/strip/)
+  await expect(panel(page, 'live_view')).toBeVisible()
+  await expect(panel(page, 'flip')).toHaveCount(0)
+  await page.getByTestId('ds-nav-sequence').click()
+  await expect(panel(page, 'inspector')).toBeVisible()
+  await page.getByTestId('ds-nav-equipment').click()
+  await expect(panel(page, 'devices')).toBeVisible()
+})
+
 test('Stop motion is there on every size and stops the mount without asking', async ({ page }) => {
   const sent = page.waitForRequest((r) => r.url().endsWith('/api/mount/stop') && r.method() === 'POST')
   await page.getByTestId('ds-stop-motion').click()
@@ -116,7 +144,7 @@ test('Stop motion is there on every size and stops the mount without asking', as
 test('the kit page shows the components and every panel', async ({ page }) => {
   await page.goto('/#kit')
   await expect(page.getByTestId('kit')).toBeVisible()
-  await expect(panel(page, 'fleet')).toBeAttached()
+  for (const id of ['devices', ...REMOVED]) await expect(panel(page, id)).toHaveCount(id === 'devices' ? 1 : 0)
   await page.goto('/#kit/panel/ds.guiding')
   await expect(page.getByTestId('kit').locator('[data-panel]')).toHaveCount(1)
 })

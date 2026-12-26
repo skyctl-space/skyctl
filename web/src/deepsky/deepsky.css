@@ -1,6 +1,4 @@
 /* What the deep-sky panels' own bodies need; the frame and the slots are the shell's (../shell/shell.css). */
-.soon p { margin: 0 0 6px; }
-.soon-tag { flex: none; align-self: flex-start; margin: 0; display: inline-block; font-size: var(--font-small); font-weight: 700; padding: 2px 10px; border: 1px dashed var(--control-line); border-radius: 999px; }
 .pf-body > .ds-picture { flex: 1; min-height: 0; width: 100%; object-fit: contain; background: #000; }
 .phone-screen .ds-picture { flex: none; width: 100%; aspect-ratio: 4 / 3; object-fit: contain; background: #000; }
 .ds-run-text { font-weight: 700; }

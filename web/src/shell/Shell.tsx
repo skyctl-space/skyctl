@@ -2,7 +2,7 @@ import { ReactNode, useEffect, useState } from 'react'
 import { t } from '../i18n'
 import type { Status } from '../api'
 import { PanelBody, PanelMenu, SummaryBadge } from './PanelFrame'
-import { builtPanels, panelById, runBarSlot } from './registry'
+import { allPanels, panelById, runBarSlot } from './registry'
 import { Workspace } from './Workspace'
 import { PanelHelp, startTopic } from './PanelHelp'
 import { trackHelpTopic } from './helpTopics'
@@ -156,8 +156,8 @@ function PhoneScreen({ dest, ctx, without = [] }: { dest: Destination; ctx: Omit
     </section>
   )
   let list: PanelSpec[]
-  if (dest === 'glance') list = builtPanels().filter((s) => s.phone.kind === 'glance').sort((a, b) => order(a) - order(b))
-  else list = builtPanels().filter(on)
+  if (dest === 'glance') list = allPanels().filter((s) => s.phone.kind === 'glance').sort((a, b) => order(a) - order(b))
+  else list = allPanels().filter(on)
   list = list.filter((s) => !without.includes(s.id))
   if (dest === 'more') {
     const open = more ? panelById(more.id) : undefined

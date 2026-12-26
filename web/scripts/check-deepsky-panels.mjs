@@ -1,12 +1,18 @@
 // Every panel registered in web/src/deepsky/panels.tsx has one row in docs/project/deep-sky/panels.md with a status, and a panel the list calls built or
-// waiting is registered: the list is how we know what is ready. A registered panel is never "not started" (it says at least "Coming soon" on screen).
+// is registered: the list is how we know what is ready. A registered panel is on simulators or on hardware; one still to come is "not started" and not
+// registered.
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
-const STATUS = ['not started', 'coming soon', 'on simulators', 'on hardware']
-const registered = [...readFileSync(join(root, 'web/src/deepsky/panels.tsx'), 'utf8').matchAll(/^\s*panel\('([a-z_]+)'/gm)].map((m) => `ds.${m[1]}`)
+const STATUS = ['not started', 'on simulators', 'on hardware']
+const source = (f) => readFileSync(join(root, f), 'utf8')
+const registered = [
+  ...[...source('web/src/deepsky/panels.tsx').matchAll(/^\s*panel\('([a-z_]+)'/gm)].map((m) => `ds.${m[1]}`),
+  // the fleet's own panel is registered only when the box says the fleet is on
+  ...[...source('web/src/fleet/register.tsx').matchAll(/registerPanel\(\{ id: '(ds\.[a-z_]+)'/g)].map((m) => m[1]),
+]
 const listed = new Map()
 const problems = []
 for (const line of readFileSync(join(root, 'docs/project/deep-sky/panels.md'), 'utf8').split('\n')) {
@@ -26,8 +32,8 @@ for (const [id, status] of listed) if (!registered.includes(id) && status !== 'n
 // the "?" of the header: a built panel (on simulators or on hardware) has its help text, one key each, and the run bar and the Check have theirs
 const en = JSON.parse(readFileSync(join(root, 'web/src/i18n/en.json'), 'utf8'))
 for (const [id, status] of listed) {
-  if (!registered.includes(id) || (status !== 'on simulators' && status !== 'on hardware')) continue
-  if (!en[`help.panel.${id.slice(3)}`]) problems.push(`${id}: built, and no help text help.panel.${id.slice(3)} in en.json (the "?" of the header)`)
+  if (!registered.includes(id)) continue
+  if (!en[`help.panel.${id.slice(3)}`]) problems.push(`${id}: registered, and no help text help.panel.${id.slice(3)} in en.json (the "?" of the header)`)
 }
 for (const k of ['runbar', 'check']) if (!en[`help.panel.${k}`]) problems.push(`help.panel.${k} is missing from en.json`)
 if (problems.length) {

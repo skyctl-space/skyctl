@@ -20,13 +20,13 @@ No calendar estimates: none has been measured. Panel status lives in [panels.md]
 
 The open items carry the label [`deep-sky-release-1`](https://github.com/skyctl-space/skyctl/labels/deep-sky-release-1).
 
-**Not in it, for later:** step timeouts; darks at the end of the night; more FITS cards; a rotator cable guard; refusing an AM5 in alt-az mode; a read-only SMB share of the capture drive (off by default); the rebuilt task sheets (after 0.32.0). Managing several telescopes ([multiscope](multiscope/README.md)) is being built now behind `SKYCTL_FLEET` and ships after this release; the multi-head mount is a design on paper.
+**Not in it, for later:** the panels designed but not built (Meridian flip card, Safety and weather, Target planner, Ready, Topology and sync group, Guide log, Roof or dome, Switches and power box, Connect equipment, Uploads, Saved targets and import, Decision log; the flip itself is in the run); step timeouts; darks at the end of the night; more FITS cards; a rotator cable guard; refusing an AM5 in alt-az mode; a read-only SMB share of the capture drive (off by default); the rebuilt task sheets (after 0.32.0). Managing several telescopes ([multiscope](multiscope/README.md)) is being built now behind `SKYCTL_FLEET` and ships after this release; the multi-head mount is a design on paper.
 
 ## Stages
 
 | Stage | What | Needs from the server or engine | Can run in parallel with |
 |---|---|---|---|
-| 1. Shell and placeholders | Slots, densities, size classes, registry, every panel registered (real or *Coming soon*), Settings sections, the mode choice on first run; Live view and Stop motion real | `SKYCTL_DEEPSKY` gating of the mode only | 2 |
+| 1. Shell and placeholders | Slots, densities, size classes, registry, every panel registered (the ones not built were taken out of the registry on 2026-12-26), Settings sections, the mode choice on first run; Live view and Stop motion real | `SKYCTL_DEEPSKY` gating of the mode only | 2 |
 | 2. An unguided night by hand | Target name in folders and FITS headers (merged), sequence from Still mode (merged, #515), longer presets, faint-object stretch, FITS sequences; plate solve checked on real stars ([#225](https://github.com/skyctl-space/skyctl/issues/225)) | engine | 1 |
 | 3. Aiming | solve, sync, re-centre loop on coordinates; Park and Set park position ([#718](https://github.com/skyctl-space/skyctl/issues/718), safe path [#430](https://github.com/skyctl-space/skyctl/issues/430)); Mount, Last solve, Target card, planner | new routes and engine | 4 |
 | 3b. Polar alignment | [three-point polar alignment](polar-alignment.md): the pure fit, a simulator with a polar axis, the engine operation, the task sheet | a new engine operation; needs stage 3 (solve on real stars, safe moves). The pure fit and the simulator can start early | 4 |
@@ -54,12 +54,12 @@ On a clear night, with the owner:
 ## Working in parallel
 
 * One agent owns `web/src/shell/`. Others add panels as registrations; they do not edit the shell for one feature.
-* A panel with no backend yet is *coming soon*; a panel may be built against a fixture before its route exists, and stays *coming soon* until it works against the simulators.
+* A panel with no backend yet is not registered (*not started* in panels.md); it may be built against a fixture before its route exists, and is registered once it works against the simulators.
 * The engine split's move window ([ADR 0068](../../adr/0068-the-engine-is-split-by-moves-first.md)) is closed (2026-12-16); engine work follows the normal review rules.
 * A new route goes in `api-routes.json` with its tag, the OpenAPI file and `docs/reference/api.md`.
 
 ## Keeping status current
 
 * The pull request that changes a panel changes its row in [panels.md](panels.md) (status, missing backend). A test fails if a registered panel is not listed with a status.
-* Status words: `not started` (not in the registry on main), `coming soon` (registered placeholder), `on simulators` (works without hardware; say what is partial), `on hardware` (verified on a real device, with the evidence linked).
+* Status words: `not started` (not in the registry on main), `on simulators` (works without hardware; say what is partial), `on hardware` (verified on a real device, with the evidence linked).
 * User-facing behaviour also updates `docs/guide/`.

@@ -1,5 +1,5 @@
-// The fleet's panel and its alerts list, registered only when the box says the fleet is on (`status.fleet`, ADR 0093): with it off they stay unbuilt and are
-// never drawn.
+// The fleet's panel and its alerts list, registered only when the box says the fleet is on (`status.fleet`, ADR 0093): with it off neither the panel nor the list
+// of every box exists.
 import { panelById, registerPanel } from '../shell/registry'
 import { registerHelp } from '../shell/helpTopics'
 import { FleetAlerts, FleetScreen } from './Screen'

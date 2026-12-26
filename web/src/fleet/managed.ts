@@ -17,7 +17,7 @@ const asked = typeof window === 'undefined' ? null : new URLSearchParams(window.
 export const managed: Peer | null = asked ? loadPeers().find((p) => p.box_id === asked && p.rights === 'manage' && !!p.token) ?? null : null
 
 /** Panels that act by hand or show this box's own camera and files: not drawn while another box is managed (the server refuses them anyway). */
-export const HOME_ONLY_PANELS = ['ds.live_view', 'ds.mount', 'ds.rotator', 'ds.last_solve', 'ds.uploads', 'ds.review_files', 'ds.decision_log']
+export const HOME_ONLY_PANELS = ['ds.live_view', 'ds.mount', 'ds.rotator', 'ds.last_solve', 'ds.review_files']
 
 /** The address of this page on the same screen, for a box (null: this box). */
 export function scopeHref(boxId: string | null, hash: string = window.location.hash): string {
