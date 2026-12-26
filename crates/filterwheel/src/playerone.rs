@@ -22,7 +22,7 @@ use std::os::raw::{c_char, c_int};
 use std::sync::{Arc, Mutex, OnceLock};
 
 const DRIVER: &str = "playerone";
-const INSTALL_HINT: &str = "Player One's filter wheel library (libPlayerOnePW.so) was not found: the copy that ships with SkyCtl (/opt/skyctl/lib) is missing, so this build has none for this computer (a developer build, or an architecture Player One's SDK does not cover). Reinstall the package, or download Player One's filter wheel SDK (player-one-astronomy.com, Software, SDK), copy lib/x64 (or lib/arm64 on a Raspberry Pi) libPlayerOnePW.so.1.2.3 to /usr/local/lib as libPlayerOnePW.so and run sudo ldconfig, or set SKYCTL_PLAYERONE_WHEEL_LIB to the library's path, then restart the app";
+const INSTALL_HINT: &str = if cfg!(target_os = "linux") { "Player One's filter wheel library (libPlayerOnePW.so) was not found: the copy that ships with SkyCtl (/opt/skyctl/lib) is missing, so this build has none for this computer (a developer build, or an architecture Player One's SDK does not cover). Reinstall the package, or download Player One's filter wheel SDK (player-one-astronomy.com, Software, SDK), copy lib/x64 (or lib/arm64 on a Raspberry Pi) libPlayerOnePW.so.1.2.3 to /usr/local/lib as libPlayerOnePW.so and run sudo ldconfig, or set SKYCTL_PLAYERONE_WHEEL_LIB to the library's path, then restart the app" } else { "Player One's filter wheel library (libPlayerOnePW) was not found: SkyCtl ships it with the app, so this build has none for this computer (a developer build, or an architecture Player One's SDK does not cover). Reinstall SkyCtl, or set SKYCTL_PLAYERONE_WHEEL_LIB to the library's path, then restart SkyCtl." };
 
 /// `PWProperties` (136 bytes): name, handle, number of positions, serial number, reserved.
 #[repr(C)]
@@ -76,7 +76,7 @@ fn why(code: c_int) -> &'static str {
         6 => "the wheel is turning",
         7 => "invalid pointer",
         8 if cfg!(windows) => "the operation failed (the wheel was unplugged, or it was asked too often)",
-        8 => "the operation failed (the wheel was unplugged, or it was asked too often; is the udev rule installed?)",
+        8 => if cfg!(target_os = "linux") { "the operation failed (the wheel was unplugged, or it was asked too often; is the udev rule installed?)" } else { "the operation failed (the wheel was unplugged, or it was asked too often)" },
         9 => "firmware error: the filter and the hole may not be lined up; Player One's software can reset the wheel",
         _ => "unknown error",
     }

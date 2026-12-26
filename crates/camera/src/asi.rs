@@ -18,12 +18,12 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 const DRIVER: &str = "asi";
-const INSTALL_HINT: &str = "ZWO ASI SDK (libASICamera2) not found: the copy that ships with SkyCtl (/opt/skyctl/lib) is missing, so this build has none for this computer (a developer build, or an architecture ZWO's SDK does not cover), and no system copy exists. \
+const INSTALL_HINT: &str = if cfg!(target_os = "linux") { "ZWO ASI SDK (libASICamera2) not found: the copy that ships with SkyCtl (/opt/skyctl/lib) is missing, so this build has none for this computer (a developer build, or an architecture ZWO's SDK does not cover), and no system copy exists. \
 Install the package `libasi` (it is in the section that is off by default: Ubuntu \"multiverse\", Debian \"non-free\"). \
 Ubuntu: sudo apt install software-properties-common && sudo add-apt-repository multiverse && sudo apt update && sudo apt install libasi. \
 Debian 12: sudo sed -i -E '/^deb /{/non-free( |$)/!s/$/ non-free/}' /etc/apt/sources.list && sudo apt update && sudo apt install libasi. \
 Debian 13: sudo sed -i 's/^Components: .*/Components: main contrib non-free non-free-firmware/' /etc/apt/sources.list.d/debian.sources && sudo apt update && sudo apt install libasi. \
-Or set SKYCTL_ASI_LIB to the path of ZWO's libASICamera2.so. Then restart the app: sudo systemctl restart skyctl";
+Or set SKYCTL_ASI_LIB to the path of ZWO's libASICamera2.so. Then restart the app: sudo systemctl restart skyctl" } else { "ZWO ASI SDK (libASICamera2) not found: SkyCtl ships it with the app, so this build has none for this computer (a developer build, or an architecture ZWO's SDK does not cover). Reinstall SkyCtl, or set SKYCTL_ASI_LIB to the path of ZWO's libASICamera2 library, then restart SkyCtl." };
 
 // ASI_CONTROL_TYPE values (ASICamera2.h)
 const ASI_GAIN: c_int = 0;

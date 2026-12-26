@@ -148,8 +148,10 @@ impl Engine {
         self.seq_give_up("error", "the camera opened but sent no picture, so it was not reconnected".into());
         self.out.status.error = Some(crate::msg::keyed("error.camera_error", &[("e", e.to_string())]));
         self.notice("error", format!(
-            "The camera opened {tries} times in a row but sent no picture ({e}), so it is not reconnected any more.{} Check the USB cable, the port and any hub; on Linux a frame over 8 MiB also needs usbfs_memory_mb raised. The kernel log (dmesg) says what the USB link did. Open the camera again (Camera tab) to try again.",
+            "The camera opened {tries} times in a row but sent no picture ({e}), so it is not reconnected any more.{} Check the USB cable, the port and any hub.{} Open the camera again (Camera tab) to try again.",
             if stopped.is_empty() { String::new() } else { format!(" Stopped with it: {}.", stopped.join(", ")) },
+            // the Linux-only tuning is said only where it applies
+            if cfg!(target_os = "linux") { " On Linux, a frame over 8 MiB also needs usbfs_memory_mb raised, and the kernel log (dmesg) says what the USB link did." } else { "" },
         ));
         self.publish();
     }

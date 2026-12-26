@@ -14,7 +14,7 @@ test.describe('the colour sky picture package', () => {
     const asked: string[] = []
     page.on('request', (r) => { if (r.url().includes('/sky/colour/')) asked.push(r.url()) })
     await page.goto('/#settings/sky')
-    await expect(page.getByTestId('sky-colour-missing')).toHaveText('The colour sky picture is not installed: sudo apt install skyctl-sky-colour')
+    await expect(page.getByTestId('sky-colour-missing')).toHaveText('The colour sky picture is not installed. On Linux: sudo apt install skyctl-sky-colour. On Mac and Windows, reinstall SkyCtl.')
     await expect(page.getByTestId('sky-colour-ready')).toHaveCount(0)
     // an absent package is not a failure: no error is raised and nothing is asked of the box for it
     await expect(page.locator('.toast, [role="alert"]')).toHaveCount(0)

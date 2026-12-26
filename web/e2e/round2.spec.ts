@@ -253,7 +253,7 @@ test.describe('notes chip and mount time words (P1b, P2d)', () => {
     await page.getByTestId('goto-launch-btn').click()
     await page.getByRole('button', { name: 'Go to Sun' }).click()
     const dialog = page.getByRole('alertdialog', { name: 'Go to the Sun' })
-    await expect(dialog).toContainText("Go to sends the Pi's site and time")
+    await expect(dialog).toContainText("Go to sends the box's site and time")
     await expect(dialog).toContainText('clock')
     // Cancel first, the destructive action last
     const names = await dialog.getByRole('button').allInnerTexts()

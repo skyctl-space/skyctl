@@ -4,7 +4,7 @@ use skyctl_core::MountSiteTime;
 use serde::Serialize;
 use std::time::Duration;
 
-/// The mount's clock may differ from the Pi's by this many seconds before it is called different. A Go to Sun is computed from the
+/// The mount's clock may differ from the box's by this many seconds before it is called different. A Go to Sun is computed from the
 /// time the mount holds; a few seconds of Sun motion is a few arc-seconds, far inside the frame.
 pub const TIME_TOLERANCE_S: f64 = 5.0;
 /// The mount's site may differ from the saved site by this many degrees (about 5.5 km) before it is called different. A place error
@@ -13,7 +13,7 @@ pub const PLACE_TOLERANCE_DEG: f64 = 0.05;
 /// How often the engine asks the mount for its site and clock. Each iOptron command can take 300 ms, so not with every 2 s poll.
 pub const READ_INTERVAL: Duration = Duration::from_secs(30);
 
-/// A site and a clock, either the mount's or the Pi's. Fields are `None` when unknown (not reported, or no site saved).
+/// A site and a clock, either the mount's or the box's. Fields are `None` when unknown (not reported, or no site saved).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, schemars::JsonSchema)]
 pub struct ClockPlace {
     pub latitude_deg: Option<f64>,
@@ -24,11 +24,11 @@ pub struct ClockPlace {
 
 #[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
 pub struct SiteTimeStatus {
-    /// When the mount was last asked (Unix seconds, the Pi's clock).
+    /// When the mount was last asked (Unix seconds, the box's clock).
     pub read_at_unix: i64,
     pub mount: ClockPlace,
     pub pi: ClockPlace,
-    /// Mount clock minus the Pi's, seconds (positive: the mount is ahead). `None` when the mount reported no time.
+    /// Mount clock minus the box's, seconds (positive: the mount is ahead). `None` when the mount reported no time.
     pub time_diff_s: Option<f64>,
     /// Angular distance between the two sites, degrees. `None` when either is unknown.
     pub place_diff_deg: Option<f64>,
@@ -58,7 +58,7 @@ fn words(secs: f64) -> String {
     }
 }
 
-/// Compares what the mount holds with the Pi's saved site and clock. `pi_unix` is the Pi's clock when the mount was read.
+/// Compares what the mount holds with the box's saved site and clock. `pi_unix` is the box's clock when the mount was read.
 pub fn compare(mount: MountSiteTime, pi_site: Option<(f64, f64)>, pi_unix: f64, pi_offset_minutes: i32, read_at_unix: i64) -> SiteTimeStatus {
     let time_diff_s = mount.unix_secs.map(|t| t as f64 - pi_unix);
     let place_diff_deg = match (mount.latitude_deg, mount.longitude_east_deg, pi_site) {
@@ -70,7 +70,7 @@ pub fn compare(mount: MountSiteTime, pi_site: Option<(f64, f64)>, pi_unix: f64, 
     let ok = time_ok != Some(false) && place_ok != Some(false);
     let mut parts: Vec<String> = Vec::new();
     if let (Some(d), Some(false)) = (time_diff_s, time_ok) {
-        parts.push(format!("the mount's clock is {} {} the Pi's", words(d), if d > 0.0 { "ahead of" } else { "behind" }));
+        parts.push(format!("the mount's clock is {} {} the box's", words(d), if d > 0.0 { "ahead of" } else { "behind" }));
     }
     if let (Some(d), Some(false)) = (place_diff_deg, place_ok) {
         parts.push(format!("the mount's place is {d:.2} degrees from the saved site"));
@@ -84,7 +84,7 @@ pub fn compare(mount: MountSiteTime, pi_site: Option<(f64, f64)>, pi_unix: f64, 
         if mount.unix_secs.is_none() { notes.push("the mount does not report its clock"); }
         if mount.latitude_deg.is_none() || mount.longitude_east_deg.is_none() { notes.push("the mount does not report its place"); }
         else if pi_site.is_none() { notes.push("no site is saved to compare its place with"); }
-        if notes.is_empty() { "The mount's clock and place match the Pi's.".into() } else { format!("Nothing differs, but {}.", notes.join(" and ")) }
+        if notes.is_empty() { "The mount's clock and place match the box's.".into() } else { format!("Nothing differs, but {}.", notes.join(" and ")) }
     };
     SiteTimeStatus {
         read_at_unix,

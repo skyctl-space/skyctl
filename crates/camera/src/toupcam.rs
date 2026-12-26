@@ -23,8 +23,7 @@ use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 const DRIVER: &str = "toupcam";
-const INSTALL_HINT: &str =
-    "ToupTek SDK (libtoupcam) not found. The SkyCtl package ships it in /opt/skyctl/lib (a package built without it, a developer build or another CPU architecture has none): install the libtoupcam package of the INDI drivers (on Ubuntu: sudo add-apt-repository ppa:mutlaqja/ppa && sudo apt install libtoupcam), or download ToupTek's SDK (toupcamsdk, linux/x64 or linux/arm64/glibc) and set SKYCTL_TOUPCAM_LIB to the full path of its libtoupcam.so, then restart the app: sudo systemctl restart skyctl";
+const INSTALL_HINT: &str = if cfg!(target_os = "linux") { "ToupTek SDK (libtoupcam) not found. The SkyCtl package ships it in /opt/skyctl/lib (a package built without it, a developer build or another CPU architecture has none): install the libtoupcam package of the INDI drivers (on Ubuntu: sudo add-apt-repository ppa:mutlaqja/ppa && sudo apt install libtoupcam), or download ToupTek's SDK (toupcamsdk, linux/x64 or linux/arm64/glibc) and set SKYCTL_TOUPCAM_LIB to the full path of its libtoupcam.so, then restart the app: sudo systemctl restart skyctl" } else { "ToupTek SDK (libtoupcam) not found: SkyCtl ships it with the app, so this build has none for this computer (a developer build, or an architecture ToupTek's SDK does not cover). Reinstall SkyCtl, or set SKYCTL_TOUPCAM_LIB to the full path of the library, then restart SkyCtl." };
 
 pub(crate) const TOUPCAM_MAX: usize = 128;
 // TOUPCAM_FLAG_xxx (toupcam.h)
@@ -153,7 +152,7 @@ pub(crate) fn code_text(c: i32) -> &'static str {
         0x8000_4003 => "invalid pointer",
         0x8000_4005 => "generic failure",
         0x8007_0005 if cfg!(windows) => "permission denied (is another program using the camera?)",
-        0x8007_0005 => "permission denied (is the udev rule of libtoupcam installed?)",
+        0x8007_0005 => if cfg!(target_os = "linux") { "permission denied (is the udev rule of libtoupcam installed?)" } else { "permission denied (is another program using the camera?)" },
         0x8001_010e => "called from the wrong thread",
         0x8007_001f => "device not functioning (cable, USB port, power?)",
         0x8007_00aa => "busy (is another program using it?)",

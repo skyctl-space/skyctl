@@ -10,7 +10,7 @@ use skyctl_core::{Error, Focuser, FocuserDriver, FocuserInfo, FocuserSettings, F
 use std::os::raw::{c_char, c_float, c_int, c_uchar};
 use std::sync::{Arc, Mutex};
 
-const INSTALL_HINT: &str = "ZWO's EAF library (libEAFFocuser.so) was not found: the copy that ships with SkyCtl (/opt/skyctl/lib) is missing, so this build has none for this computer (a developer build, or an architecture ZWO's SDK does not cover). Install the libasi package or set SKYCTL_EAF_LIB to the library's path";
+const INSTALL_HINT: &str = if cfg!(target_os = "linux") { "ZWO's EAF library (libEAFFocuser.so) was not found: the copy that ships with SkyCtl (/opt/skyctl/lib) is missing, so this build has none for this computer (a developer build, or an architecture ZWO's SDK does not cover). Install the libasi package or set SKYCTL_EAF_LIB to the library's path" } else { "ZWO's EAF library (libEAFFocuser) was not found: SkyCtl ships it with the app, so this build has none for this computer (a developer build, or an architecture ZWO's SDK does not cover). Reinstall SkyCtl, or set SKYCTL_EAF_LIB to the library's path, then restart SkyCtl." };
 
 #[repr(C)]
 struct EafInfo {
@@ -65,7 +65,7 @@ fn why(code: c_int) -> &'static str {
         2 => "invalid id",
         3 => "invalid value",
         4 if cfg!(windows) => "the focuser could not be opened (is it plugged in, and is another program using it?)",
-        4 => "the focuser could not be opened (is the udev rule for it installed, and is it plugged in?)",
+        4 => if cfg!(target_os = "linux") { "the focuser could not be opened (is the udev rule for it installed, and is it plugged in?)" } else { "the focuser could not be opened (is it plugged in?)" },
         5 => "the focuser is moving",
         6 => "the focuser is in an error state",
         7 => "general error",

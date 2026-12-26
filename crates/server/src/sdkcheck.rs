@@ -68,11 +68,11 @@ pub enum SdkState {
     Failed(String),
 }
 
-const STEPS: &str = "SkyCtl's package skyctl-driver-zwo ships ZWO's libraries in /opt/skyctl/lib, so this build has none for this computer or they were removed: reinstall it (sudo apt install --reinstall skyctl-driver-zwo), or, for a developer build, install the package libasi, which is in a section of the archive that is off by default (Ubuntu: multiverse, Debian: non-free). \
+const STEPS: &str = if cfg!(target_os = "linux") { "SkyCtl's package skyctl-driver-zwo ships ZWO's libraries in /opt/skyctl/lib, so this build has none for this computer or they were removed: reinstall it (sudo apt install --reinstall skyctl-driver-zwo), or, for a developer build, install the package libasi, which is in a section of the archive that is off by default (Ubuntu: multiverse, Debian: non-free). \
 Ubuntu: sudo apt install software-properties-common && sudo add-apt-repository multiverse && sudo apt update && sudo apt install libasi. \
 Debian 12: sudo sed -i -E '/^deb /{/non-free( |$)/!s/$/ non-free/}' /etc/apt/sources.list && sudo apt update && sudo apt install libasi. \
 Debian 13: sudo sed -i 's/^Components: .*/Components: main contrib non-free non-free-firmware/' /etc/apt/sources.list.d/debian.sources && sudo apt update && sudo apt install libasi. \
-Or set SKYCTL_ASI_LIB (SKYCTL_EFW_LIB) to ZWO's library. Then: sudo systemctl restart skyctl. (An old copy of the SDK put in /usr/lib by hand is not used first any more, but a copy named by SKYCTL_ASI_LIB is: unset it if it is too old for a recent camera.)";
+Or set SKYCTL_ASI_LIB (SKYCTL_EFW_LIB) to ZWO's library. Then: sudo systemctl restart skyctl. (An old copy of the SDK put in /usr/lib by hand is not used first any more, but a copy named by SKYCTL_ASI_LIB is: unset it if it is too old for a recent camera.)" } else { "SkyCtl ships ZWO's libraries with the app, so this build has none for this computer or they were removed: reinstall SkyCtl. Or set SKYCTL_ASI_LIB (SKYCTL_EFW_LIB) to ZWO's library, then restart SkyCtl." };
 
 /// USB vendor id 0547. ToupTek's cameras and EFW use it (a 290M answers `0547:1368` "USB2.0 Camera", the EFW `0547:bf10` "FILTERWHEEL", both
 /// made by "TT"), but it was first Anchor Chips', now Cypress's: a Cypress EZ-USB development board has it too, which is why the message says
@@ -81,10 +81,10 @@ pub(crate) const TOUPTEK: u16 = 0x0547;
 
 /// How to get libtoupcam when the package's own copy is not there. The package ships it (ToupTek support allowed it, 2026-12-14: ADR 0043, addendum), so a package for
 /// this computer has it and this build lacks it (built without it, another CPU architecture, removed).
-const TOUPTEK_STEPS: &str = "SkyCtl's package skyctl-driver-toupcam ships ToupTek's library in /opt/skyctl/lib, so this build has none for this computer or it was removed: reinstall it (sudo apt install --reinstall skyctl-driver-toupcam). \
+const TOUPTEK_STEPS: &str = if cfg!(target_os = "linux") { "SkyCtl's package skyctl-driver-toupcam ships ToupTek's library in /opt/skyctl/lib, so this build has none for this computer or it was removed: reinstall it (sudo apt install --reinstall skyctl-driver-toupcam). \
 Or on Ubuntu: install the package libtoupcam of the INDI drivers: sudo apt install software-properties-common && sudo add-apt-repository ppa:mutlaqja/ppa && sudo apt update && sudo apt install libtoupcam. \
 Debian, Raspberry Pi OS or any other system: download ToupTek's SDK (toupcamsdk, from touptek-astro.com), copy its libtoupcam.so for this computer (linux/x64, or linux/arm64 on a Raspberry Pi) to /usr/local/lib and run sudo ldconfig, and install the udev rule that comes with it (99-toupcam.rules, in /etc/udev/rules.d); or leave the file where it is and name it in the service: sudo systemctl edit skyctl, then add [Service] and Environment=SKYCTL_TOUPCAM_LIB=/full/path/libtoupcam.so. \
-Then: sudo systemctl restart skyctl.";
+Then: sudo systemctl restart skyctl." } else { "SkyCtl ships ToupTek's library with the app, so this build has none for this computer or it was removed: reinstall SkyCtl. Or set SKYCTL_TOUPCAM_LIB to ToupTek's library, then restart SkyCtl." };
 
 /// A ToupTek device that is a filter wheel (the EFW reports "FILTERWHEEL").
 fn is_toup_wheel(d: &UsbDevice) -> bool {
@@ -119,17 +119,17 @@ fn poa_wheel_problems(devices: &[UsbDevice], sdk: &SdkState) -> Vec<SdkProblem> 
     vec![SdkProblem { driver: "playerone".into(), vendor: "Player One".into(), product, kind: kind.into(), text, detail }]
 }
 
-const POA_STEPS: &str = "SkyCtl's package skyctl-driver-playerone ships Player One's filter wheel library in /opt/skyctl/lib, so this build has none for this computer or it was removed: reinstall it (sudo apt install --reinstall skyctl-driver-playerone). Or download Player One's filter wheel SDK (player-one-astronomy.com, Software, SDK), copy lib/x64 (lib/arm64 on a Raspberry Pi) libPlayerOnePW.so.1.2.3 to /usr/local/lib as libPlayerOnePW.so and run sudo ldconfig, or set SKYCTL_PLAYERONE_WHEEL_LIB to the file (sudo systemctl edit skyctl, then [Service] and Environment=SKYCTL_PLAYERONE_WHEEL_LIB=/full/path/libPlayerOnePW.so). Then: sudo systemctl restart skyctl.";
+const POA_STEPS: &str = if cfg!(target_os = "linux") { "SkyCtl's package skyctl-driver-playerone ships Player One's filter wheel library in /opt/skyctl/lib, so this build has none for this computer or it was removed: reinstall it (sudo apt install --reinstall skyctl-driver-playerone). Or download Player One's filter wheel SDK (player-one-astronomy.com, Software, SDK), copy lib/x64 (lib/arm64 on a Raspberry Pi) libPlayerOnePW.so.1.2.3 to /usr/local/lib as libPlayerOnePW.so and run sudo ldconfig, or set SKYCTL_PLAYERONE_WHEEL_LIB to the file (sudo systemctl edit skyctl, then [Service] and Environment=SKYCTL_PLAYERONE_WHEEL_LIB=/full/path/libPlayerOnePW.so). Then: sudo systemctl restart skyctl." } else { "SkyCtl ships Player One's filter wheel library with the app, so this build has none for this computer or it was removed: reinstall SkyCtl. Or set SKYCTL_PLAYERONE_WHEEL_LIB to the library's file, then restart SkyCtl." };
 
 /// USB vendor id 1618: QHY's cameras, in the loader state (before the firmware is uploaded) and running.
 pub(crate) const QHY: u16 = 0x1618;
 
 /// How to get libqhyccd when the package's own copy is not there. The package ships it (the owner's decision of 2026-12-14, ADR 0055), so a package for this
 /// computer has it and this build lacks it (built without it, another CPU architecture, removed).
-const QHY_STEPS: &str = "SkyCtl's package skyctl-driver-qhy ships QHY's library and firmware in /opt/skyctl/lib, so this build has none for this computer or it was removed: reinstall it (sudo apt install --reinstall skyctl-driver-qhy). \
+const QHY_STEPS: &str = if cfg!(target_os = "linux") { "SkyCtl's package skyctl-driver-qhy ships QHY's library and firmware in /opt/skyctl/lib, so this build has none for this computer or it was removed: reinstall it (sudo apt install --reinstall skyctl-driver-qhy). \
 Or on Ubuntu: install the package libqhy of the INDI drivers: sudo apt install software-properties-common && sudo add-apt-repository ppa:mutlaqja/ppa && sudo apt update && sudo apt install libqhy. \
 Debian, Raspberry Pi OS or any other system: download QHY's SDK for Linux (qhyccd.com, Downloads), copy its libqhyccd.so.20 for this computer to /usr/local/lib and run sudo ldconfig (do NOT run the install.sh of that SDK: it replaces the system's fxload), or leave the file where it is and name it in the service: sudo systemctl edit skyctl, then add [Service] and Environment=SKYCTL_QHY_LIB=/full/path/libqhyccd.so.20. \
-Then: sudo systemctl restart skyctl.";
+Then: sudo systemctl restart skyctl." } else { "SkyCtl ships QHY's library and firmware with the app, so this build has none for this computer or it was removed: reinstall SkyCtl. Or set SKYCTL_QHY_LIB to QHY's library, then restart SkyCtl." };
 
 /// A QHY device (USB vendor 1618) on the bus while libqhyccd is missing or would not load: one message for all of them.
 pub(crate) fn qhy_problems(devices: &[UsbDevice], qhy: &SdkState) -> Vec<SdkProblem> {
@@ -372,7 +372,7 @@ pub fn qhy_info() -> QhySdkInfo {
 pub(crate) const SVBONY: u16 = 0xf266;
 
 /// How to get libSVBCameraSDK when the package's own copy is not there (the package ships it, the owner's decision of 2026-12-24, ADR 0043 addendum).
-const SVBONY_STEPS: &str = "SkyCtl's package skyctl-driver-svbony ships SVBONY's library in /opt/skyctl/lib, so this build has none for this computer or it was removed: reinstall it (sudo apt install --reinstall skyctl-driver-svbony). Or install INDI's package libsvbony, or SVBONY's SDK (copy its libSVBCameraSDK.so to /usr/local/lib and run sudo ldconfig), or set SKYCTL_SVBONY_LIB in the service (sudo systemctl edit skyctl). Then: sudo systemctl restart skyctl";
+const SVBONY_STEPS: &str = if cfg!(target_os = "linux") { "SkyCtl's package skyctl-driver-svbony ships SVBONY's library in /opt/skyctl/lib, so this build has none for this computer or it was removed: reinstall it (sudo apt install --reinstall skyctl-driver-svbony). Or install INDI's package libsvbony, or SVBONY's SDK (copy its libSVBCameraSDK.so to /usr/local/lib and run sudo ldconfig), or set SKYCTL_SVBONY_LIB in the service (sudo systemctl edit skyctl). Then: sudo systemctl restart skyctl" } else { "SkyCtl ships SVBONY's library with the app, so this build has none for this computer or it was removed: reinstall SkyCtl. Or set SKYCTL_SVBONY_LIB to the library, then restart SkyCtl." };
 
 /// An SVBONY device (USB vendor f266) on the bus while libSVBCameraSDK is missing or would not load.
 pub(crate) fn svbony_problems(devices: &[UsbDevice], svbony: &SdkState) -> Vec<SdkProblem> {
@@ -565,7 +565,7 @@ mod tests {
         let p = zwo_problems(&[dev(0x1d6b, "xHCI Host Controller"), dev(ZWO, "ASI715MC")], &missing, &SdkState::Loaded);
         assert_eq!(p.len(), 1);
         assert_eq!((p[0].driver.as_str(), p[0].kind.as_str(), p[0].product.as_str()), ("asi", "missing", "ASI715MC"));
-        assert!(p[0].text.contains("ASI715MC") && p[0].detail.contains("/opt/skyctl/lib") && p[0].detail.contains("multiverse") && p[0].detail.contains("non-free") && p[0].detail.contains("systemctl restart"), "{:?}", p[0]);
+        assert!(p[0].text.contains("ASI715MC") && p[0].detail.contains("SkyCtl") && (!cfg!(target_os = "linux") || (p[0].detail.contains("/opt/skyctl/lib") && p[0].detail.contains("multiverse") && p[0].detail.contains("non-free") && p[0].detail.contains("systemctl restart"))), "{:?}", p[0]);
         // no ZWO device: a machine without a ZWO camera is not told about a library it does not need
         assert!(zwo_problems(&[dev(0x1d6b, "hub")], &missing, &SdkState::Loaded).is_empty());
         // the library loaded: nothing to say
@@ -589,7 +589,7 @@ mod tests {
         let p = zwo_problems(&[dev(ZWO, "EFW")], &SdkState::Loaded, &missing);
         assert_eq!(p.len(), 1);
         assert_eq!((p[0].driver.as_str(), p[0].kind.as_str(), p[0].product.as_str()), ("efw", "missing", "EFW"));
-        assert!(p[0].text.contains("filter wheel") && p[0].detail.contains("libEFWFilter") && p[0].detail.contains("multiverse"), "{:?}", p[0]);
+        assert!(p[0].text.contains("filter wheel") && p[0].detail.contains("libEFWFilter") && (!cfg!(target_os = "linux") || p[0].detail.contains("multiverse")), "{:?}", p[0]);
         // a wheel and a camera, both libraries missing: two messages
         let both = SdkState::Failed("ZWO ASI SDK (libASICamera2) not found".into());
         let p = zwo_problems(&[dev(ZWO, "ASI533MC Pro"), dev(ZWO, "EFW")], &both, &missing);
@@ -681,7 +681,7 @@ mod tests {
         assert_eq!((p[0].driver.as_str(), p[0].vendor.as_str(), p[0].kind.as_str(), p[0].product.as_str()), ("qhy", "QHY", "missing", "QHY5III585C"));
         assert!(p[0].text.contains("USB vendor 1618") && p[0].text.contains("not installed"), "{:?}", p[0]);
         for need in ["/opt/skyctl/lib", "ppa:mutlaqja/ppa", "libqhy", "SKYCTL_QHY_LIB", "install.sh", "systemctl restart"] {
-            assert!(p[0].detail.contains(need), "{need} in {:?}", p[0].detail);
+            assert!(!cfg!(target_os = "linux") || p[0].detail.contains(need), "{need} in {:?}", p[0].detail);
         }
         // a library there that would not load says why
         let bad = SdkState::Failed("libqhyccd.so: wrong ELF class: ELFCLASS32".into());
@@ -710,7 +710,7 @@ mod tests {
         assert_eq!((p[0].driver.as_str(), p[0].vendor.as_str(), p[0].kind.as_str()), ("toupcam", "ToupTek", "missing"));
         assert_eq!(p[0].product, "USB2.0 Camera, FILTERWHEEL");
         assert!(p[0].text.contains("ToupTek camera or filter wheel (USB vendor 0547") && p[0].text.contains("libtoupcam"), "{}", p[0].text);
-        assert!(p[0].detail.contains("ppa:mutlaqja/ppa") && p[0].detail.contains("SKYCTL_TOUPCAM_LIB") && p[0].detail.contains("99-toupcam.rules") && p[0].detail.contains("systemctl restart"), "{}", p[0].detail);
+        assert!(p[0].detail.contains("SKYCTL_TOUPCAM_LIB") && (!cfg!(target_os = "linux") || (p[0].detail.contains("ppa:mutlaqja/ppa") && p[0].detail.contains("99-toupcam.rules") && p[0].detail.contains("systemctl restart"))), "{}", p[0].detail);
         // the wheel alone is called a wheel
         assert!(problems(&[dev(TOUPTEK, "FILTERWHEEL")], &ok, &ok, &missing, &SdkState::Loaded)[0].text.starts_with("A ToupTek filter wheel"));
         // a library there that would not load says why
@@ -734,7 +734,7 @@ mod tests {
         let p = problems(&[wheel.clone(), dev(0x1d6b, "hub")], &ok, &ok, &ok, &missing);
         assert_eq!(p.len(), 1);
         assert_eq!((p[0].driver.as_str(), p[0].vendor.as_str(), p[0].kind.as_str()), ("playerone", "Player One", "missing"));
-        assert!(p[0].text.starts_with("A Player One filter wheel is plugged in") && p[0].detail.contains("SKYCTL_PLAYERONE_WHEEL_LIB") && p[0].detail.contains("/opt/skyctl/lib"), "{:?}", p[0]);
+        assert!(p[0].text.starts_with("A Player One filter wheel is plugged in") && p[0].detail.contains("SKYCTL_PLAYERONE_WHEEL_LIB") && (!cfg!(target_os = "linux") || p[0].detail.contains("/opt/skyctl/lib")), "{:?}", p[0]);
         // a camera of the same maker (its library is linked in): nothing
         assert!(problems(&[UsbDevice { vendor: PLAYER_ONE, product_id: 0x0001, product: "Poseidon-C Pro".into(), no_driver: false }], &ok, &ok, &ok, &missing).is_empty());
         // recognised by its name when the product id is not read

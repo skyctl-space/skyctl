@@ -16,7 +16,7 @@ use std::os::raw::{c_char, c_int};
 use std::sync::{Arc, Mutex, OnceLock};
 
 const DRIVER: &str = "efw";
-const INSTALL_HINT: &str = "ZWO's filter wheel library (libEFWFilter.so) was not found: the copy that ships with SkyCtl (/opt/skyctl/lib) is missing, so this build has none for this computer (a developer build, or an architecture ZWO's SDK does not cover). Install the package libasi (Ubuntu: multiverse, Debian: non-free) or set SKYCTL_EFW_LIB to the library's path, then restart the app";
+const INSTALL_HINT: &str = if cfg!(target_os = "linux") { "ZWO's filter wheel library (libEFWFilter.so) was not found: the copy that ships with SkyCtl (/opt/skyctl/lib) is missing, so this build has none for this computer (a developer build, or an architecture ZWO's SDK does not cover). Install the package libasi (Ubuntu: multiverse, Debian: non-free) or set SKYCTL_EFW_LIB to the library's path, then restart the app" } else { "ZWO's filter wheel library (libEFWFilter) was not found: SkyCtl ships it with the app, so this build has none for this computer (a developer build, or an architecture ZWO's SDK does not cover). Reinstall SkyCtl, or set SKYCTL_EFW_LIB to the library's path, then restart SkyCtl." };
 
 #[repr(C)]
 struct EfwInfo {
@@ -65,7 +65,7 @@ fn why(code: c_int) -> &'static str {
         2 => "invalid id",
         3 => "invalid value",
         4 if cfg!(windows) => "the wheel could not be opened or was unplugged (is it plugged in, and is another program using it?)",
-        4 => "the wheel could not be opened or was unplugged (is the udev rule installed, and is it plugged in?)",
+        4 => if cfg!(target_os = "linux") { "the wheel could not be opened or was unplugged (is the udev rule installed, and is it plugged in?)" } else { "the wheel could not be opened or was unplugged (is it plugged in?)" },
         5 => "the wheel is turning",
         6 => "the wheel is in an error state",
         7 => "general error",

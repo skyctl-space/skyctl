@@ -251,7 +251,7 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 :   An optional setting (Aim, Meridian flip, off by default): after a flip that turned the mount over, recordings are rotated 180 degrees back, so the whole session keeps one orientation. Turning costs processing time on every frame and may lower the frame rate on a big sensor. The live view can turn with them.
 
 **USB 3**
-:   The fast USB link (the blue ports on a Raspberry Pi). A large camera on USB 2 runs at about a quarter of its speed.
+:   The fast USB link (the USB 3 ports; on a Raspberry Pi, the blue ones). A large camera on USB 2 runs at about a quarter of its speed.
 
 **White light**
 :   The Sun's ordinary visible surface (sunspots and granulation), seen through a safe full-aperture solar filter.
