@@ -53,6 +53,9 @@ echo "== install from the disk image"
 MOUNT="$(mktemp -d)"
 hdiutil attach "$DMG" -nobrowse -readonly -mountpoint "$MOUNT" >/dev/null || fail "the disk image does not attach"
 mkdir -p "$HOME/Applications" && cp -R "$MOUNT/SkyCtl.app" "$APP" || fail "no SkyCtl.app in the disk image"
+for f in .DS_Store .background.tiff Applications; do
+  [ -e "$MOUNT/$f" ] || fail "the disk image's window is not laid out: no $f"
+done
 hdiutil detach "$MOUNT" >/dev/null
 codesign --verify --deep --strict "$APP" || fail "the app's signature does not verify"
 for f in MacOS/SkyCtl MacOS/skyctl-server MacOS/skyctl-stack Resources/lib/libusb-1.0.0.dylib Resources/web/index.html Resources/notices/LICENSE Resources/sky/pack/manifest.json; do
