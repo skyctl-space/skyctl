@@ -10,7 +10,23 @@ STATE="$HOME/Library/Application Support/app.skyctl.desktop"
 RECORDINGS="$HOME/Pictures/SkyCtl"
 APP="$HOME/Applications/SkyCtl.app"
 BIN="$APP/Contents/MacOS"
-fail() { echo "FAIL: $1" >&2; echo "== server log"; cat "$STATE/server.log" 2>/dev/null; echo "== shell log"; cat "$STATE/shell.log" 2>/dev/null; pgrep -fl skyctl; exit 1; }
+# the faulting thread of the crash reports macOS wrote for our programs (they take a few seconds to appear)
+crashes() {
+  sleep 8
+  python3 -I - "$HOME/Library/Logs/DiagnosticReports" <<'PY'
+import glob, json, sys
+for path in sorted(glob.glob(sys.argv[1] + "/skyctl*.ips"))[-3:]:
+    text = open(path).read()
+    r = json.loads(text[text.index("\n") + 1:])
+    print("== crash:", path.rsplit("/", 1)[-1], r.get("exception"), r.get("termination"), r.get("asi"))
+    images = r.get("usedImages", [])
+    t = r["threads"][r.get("faultingThread", 0)]
+    print("thread:", t.get("name"))
+    for f in t["frames"][:30]:
+        print("  ", images[f["imageIndex"]].get("name"), f.get("symbol"), f.get("imageOffset"))
+PY
+}
+fail() { echo "FAIL: $1" >&2; crashes; echo "== server log"; cat "$STATE/server.log" 2>/dev/null; echo "== shell log"; cat "$STATE/shell.log" 2>/dev/null; pgrep -fl skyctl; exit 1; }
 up() { curl -sf -m 3 "$B/api/hello" >/dev/null 2>&1; }
 down() { ! up; }
 wait_for() { # <seconds> <what> <command...>
@@ -61,6 +77,11 @@ open -a "$APP" || fail "the app does not open"
 wait_for 90 "the server answers" up
 curl -s "$B/api/status" | grep -q '"platform":"macos"' || fail "the server does not say it is on macOS"
 sleep 3
+# every list the page asks for, with the makers' libraries looking for devices (there is none here): none may take the server down
+for l in cameras focusers filter-wheels rotators mount/ports; do
+  curl -sf -m 60 "$B/api/$l" >/dev/null || fail "listing $l failed"
+  up || fail "the server ended while listing $l"
+done
 post /camera/open '{"driver":"simulator","id":"sim0"}'
 wait_for 30 "frames" is '(s.get("camera") or {}).get("fps", 0) > 0'
 wait_for 30 "the stacker" is 's["after_burst"]["stacker_connected"]'
