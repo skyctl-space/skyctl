@@ -1464,6 +1464,16 @@
       ]
     },
     {
+      "id": "macos-app",
+      "group": "software",
+      "name": "macOS app",
+      "benefit": "A menu bar app for Apple silicon Macs, macOS 15 or newer. A ZWO EAF focuser needs macOS 27.",
+      "hook": "The same server in a Tauri shell, with the camera makers' libraries inside; not notarised by Apple.",
+      "docs": [
+        "docs/guide/macos.md"
+      ]
+    },
+    {
       "id": "windows-app-experimental",
       "group": "software",
       "name": "Windows app (experimental)",
