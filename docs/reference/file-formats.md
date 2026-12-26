@@ -80,6 +80,7 @@ FITS images from `skyctl-stack` (mono, or colour with three planes, below): 32-b
 |---|---|
 | `STACKED`, `NFRAMES`, `KEEPFRAC` | frames averaged, frames in the recording, fraction kept (best first) |
 | `ALIGNED`, `SIGCLIP` | phase-correlation alignment on; sigma clip (0 = off) |
+| `MULTIPT`, `ALIGNPTS` | multi-point alignment used; number of alignment points (0 = global alignment) |
 | `FLATCORR`, `DARKCORR` | a master flat / dark was applied (T or F) |
 | `ORIGFILE` | the source recording's file name |
 | `DATE-OBS`, `DATE-END` | UTC: the start of the first frame's exposure, and the end of the last frame's exposure. For a recording made before the stamps were fixed the stacker moves the first stamp back by the exposure (the comment of the card says so); see [What time a file carries](../guide/record.md#what-time-a-file-carries) |

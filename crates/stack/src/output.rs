@@ -45,6 +45,8 @@ pub fn write_fits(target: &Path, s: &Stacked, source: &Path, opts: &Options, flo
         ("NFRAMES".into(), r.frames.to_string(), "frames in the recording".into()),
         ("KEEPFRAC".into(), format!("{:.3}", opts.keep), "fraction kept, best first".into()),
         ("ALIGNED".into(), flag(opts.align), "phase-correlation alignment".into()),
+        ("MULTIPT".into(), flag(r.aps > 0), "multi-point alignment used".into()),
+        ("ALIGNPTS".into(), r.aps.to_string(), "alignment points (0 = global alignment)".into()),
         ("SIGCLIP".into(), format!("{:.1}", opts.clip), "sigma clip (0 = off)".into()),
         ("FLATCORR".into(), flag(r.flat_applied), "master flat applied".into()),
         ("DARKCORR".into(), flag(r.dark_applied), "master dark applied".into()),
