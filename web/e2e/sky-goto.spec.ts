@@ -58,6 +58,15 @@ test.describe('Sky sheet: Go to', () => {
   })
   test.afterEach(async ({ page }) => { await page.unrouteAll({ behavior: 'ignoreErrors' }) })
 
+  test('a Go to that flips says so and gives the turn of the axis, not the distance on the sky (#677)', async ({ page }) => {
+    await mockGoto(page, () => ({ status: 200, body: { ...ok, turn_deg: 2.6, flip: true, axis_turn: { ra_deg: 177, dec_deg: 120 } } }))
+    await openCard(page)
+    await page.getByTestId('sky-goto').click()
+    await expect(page.getByTestId('sky-ask-turn')).toContainText('will flip to the other side of the pier: the right ascension axis turns 177° to M 33')
+    await expect(page.getByTestId('sky-ask-turn')).not.toContainText('3°')
+    await page.getByTestId('sky-ask-cancel').click()
+  })
+
   test('Go to asks first (check_only), shows the answer in words, Cancel sits on Go to, the second press sends confirm and the sheet stays open', async ({ page }) => {
     const sent = await mockGoto(page, (b) => b.confirm ? { status: 200, body: { target: 'point', name: 'M 33' } } : { status: 200, body: ok })
     let moving = false

@@ -41,6 +41,8 @@ pub(super) struct MountSwitches {
     pub drag_dec: AtomicBool,
     /// PA-2: the mount says it slews, whatever it does.
     pub report_slewing: AtomicBool,
+    /// What the mount says a Go to would do to its axes (a driver that chooses the pose itself); unset, the wrapped mount's answer.
+    pub preview: std::sync::Mutex<Option<skyctl_core::GotoPreview>>,
 }
 
 /// Wraps any mount; every COMMAND that moves or changes it is written to the ledger (the reads are not: they are periodic and only their
@@ -62,6 +64,7 @@ impl Mount for RecMount {
     fn goto_equatorial(&mut self, ra: f64, dec: f64) -> skyctl_core::Result<()> { self.ledger.push("goto"); self.inner.goto_equatorial(ra, dec) }
     fn sync_equatorial(&mut self, ra: f64, dec: f64) -> skyctl_core::Result<()> { self.ledger.push("sync"); self.inner.sync_equatorial(ra, dec) }
     fn can_sync(&self) -> bool { self.inner.can_sync() }
+    fn goto_preview(&self, ra: f64, dec: f64) -> Option<skyctl_core::GotoPreview> { self.switches.preview.lock().unwrap().or_else(|| self.inner.goto_preview(ra, dec)) }
     fn dec_guide_follows_pier(&self) -> bool { self.inner.dec_guide_follows_pier() }
     fn link(&self) -> Option<skyctl_core::LinkInfo> { self.inner.link() }
     fn state(&mut self) -> skyctl_core::Result<MountState> {

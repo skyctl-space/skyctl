@@ -170,6 +170,9 @@ export function GotoFoot({ id, name, why, status, vis, toAim, openSite, offset, 
     const sunDown = vis ? vis.sun.alt_deg < 0 : null
     const alt = Math.round(a.alt_deg)
     const turn = a.turn_deg != null ? Math.round(a.turn_deg) : null
+    // a flip: the sky distance can be a few degrees while the RA axis turns half a circle, so the axis' turn is what is said
+    const turnText = a.flip && a.axis_turn ? t('sky.ask.turn_flip', { name: nm, deg: Math.round(a.axis_turn.ra_deg), ra: co.ra, dec: co.dec })
+      : turn != null ? t('sky.ask.turn', { name: nm, deg: turn, ra: co.ra, dec: co.dec }) : t('sky.ask.turn_unknown', { name: nm, ra: co.ra, dec: co.dec })
     const labelled = `sky-ask-head`
     const refuse = a.would === 'refuse'
     const hint = hintFor(a.reason_key)
@@ -200,14 +203,14 @@ export function GotoFoot({ id, name, why, status, vis, toAim, openSite, offset, 
             ) : null}
             {!refuse && (
               <>
-                <p>{turn != null ? t('sky.ask.turn', { name: nm, deg: turn, ra: co.ra, dec: co.dec }) : t('sky.ask.turn_unknown', { name: nm, ra: co.ra, dec: co.dec })}</p>
+                <p data-testid="sky-ask-turn">{turnText}</p>
                 <p data-testid="sky-ask-facts">{facts}</p>
                 {a.kind === 'trackoff' && <p>{t('sky.ask.trackoff')}</p>}
                 {a.kind === 'leave' && <p>{t('sky.ask.leave')}</p>}
                 {a.kind === 'user' && <p>{t('sky.ask.user')}</p>}
               </>
             )}
-            {sunKind && <p>{t('sky.ask.turn', { name: nm, deg: turn ?? 0, ra: co.ra, dec: co.dec })}</p>}
+            {sunKind && <p>{turnText}</p>}
             {sunKind && a.near_sun && <p data-testid="sky-ask-facts">{t('sky.ask.facts_near', { alt })}</p>}
           </div>
         </div>

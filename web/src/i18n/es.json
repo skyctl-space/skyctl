@@ -4521,6 +4521,7 @@
   "sky.ask.timed_out": "Ir a {name} no se inició: la pregunta se cerró tras {seconds} s sin respuesta. No se envió nada a la montura.",
   "sky.ask.trackoff": "El seguimiento está apagado. Este Ir a lo enciende.",
   "sky.ask.turn": "El telescopio girará {deg}° hasta {name}, en ascensión recta {ra}, declinación {dec}, y luego lo seguirá. Comprueba que el telescopio y los cables se mueven libremente.",
+  "sky.ask.turn_flip": "La montura hará un volteo de meridiano: el eje de ascensión recta gira {deg}° hasta {name}, en ascensión recta {ra}, declinación {dec}, y luego lo seguirá. Comprueba que el telescopio y los cables se mueven libremente.",
   "sky.ask.turn_unknown": "El telescopio girará hasta {name}, en ascensión recta {ra}, declinación {dec}, y luego lo seguirá. Comprueba que el telescopio y los cables se mueven libremente.",
   "sky.ask.user": "Son tus propias coordenadas, no las del catálogo: compruébalas.",
   "sky.goto.moving": "La montura ya se está moviendo. Párala con el botón rojo de abajo y vuelve a preguntar.",

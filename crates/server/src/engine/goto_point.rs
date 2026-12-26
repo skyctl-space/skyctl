@@ -261,6 +261,15 @@ impl Engine {
         if let Some(((pra, pdec), _)) = self.mnt.pointing {
             out["turn_deg"] = json!(r(skyctl_tracking::solar::angular_separation_deg(pra, pdec, j.ra, j.dec), 1e1));
         }
+        // what the axes would do, where the driver chooses the pose (turn_deg is the distance on the sky, which does not show a flip). The same
+        // learned offset as the Go to adds, and its record of which one was used is put back: a check changes nothing
+        let used = self.pointing.used;
+        let ((ra, dec), _) = self.with_pointing_offset((j.ra, j.dec), j.now);
+        self.pointing.used = used;
+        if let Some(p) = self.mnt.mount.goto_preview(ra, dec) {
+            out["flip"] = json!(p.flip);
+            out["axis_turn"] = json!({ "ra_deg": r(p.ra_axis_deg, 1e1), "dec_deg": r(p.dec_axis_deg, 1e1) });
+        }
         let refuse = |out: &mut Value, kind: &str, text: &str| {
             let (key, params) = crate::msg::lookup(text).map(|(k, p)| (k, Value::Object(p))).unwrap_or_default();
             out["would"] = json!("refuse");

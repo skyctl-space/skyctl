@@ -93,7 +93,11 @@ export interface GotoCheck {
   alt_deg: number
   below_limit?: boolean
   ends_tracking_on?: boolean
+  /** The distance on the sky from where the mount points to the target, not what the axes turn. */
   turn_deg?: number
+  /** Only where the server knows it before the move (a mount whose pose the box chooses): a meridian flip, and each axis' turn. */
+  flip?: boolean
+  axis_turn?: { ra_deg: number; dec_deg: number }
   near_sun?: { ticket: string; expires_s: number; separation_deg: number }
 }
 
