@@ -283,19 +283,19 @@ pub struct ToupSdkInfo {
 }
 
 /// The manifest of the vendor libraries, compiled in so the About block can name the packaged ToupTek version without a file to read at run time.
-#[cfg_attr(windows, allow(dead_code))] // Linux's packaged versions; Windows reads windows/shell/vendor-dlls.json
+#[cfg_attr(windows, allow(dead_code))] // Linux's packaged versions; Windows reads desktop/shell/vendor-dlls.json
 const MANIFEST: &str = include_str!("../../../vendor/sdk-manifest.json");
 
-/// The version of the DLL the Windows installer ships for `file` (`windows/shell/vendor-dlls.json`, compiled in): the version after "SDK ".
+/// The version of the DLL the Windows installer ships for `file` (`desktop/shell/vendor-dlls.json`, compiled in): the version after "SDK ".
 #[cfg(windows)]
 fn windows_dll_version(file: &str) -> Option<String> {
-    let m: serde_json::Value = serde_json::from_str(include_str!("../../../windows/shell/vendor-dlls.json")).ok()?;
+    let m: serde_json::Value = serde_json::from_str(include_str!("../../../desktop/shell/vendor-dlls.json")).ok()?;
     let v = m["files"].as_array()?.iter().find(|f| f["file"] == file)?["version"].as_str()?;
     v.rsplit(' ').next().map(String::from)
 }
 
 /// The ToupTek SDK version the manifest lists for `arch` (`arm64` or `amd64`).
-#[cfg_attr(windows, allow(dead_code))] // Linux's packaged versions; Windows reads windows/shell/vendor-dlls.json
+#[cfg_attr(windows, allow(dead_code))] // Linux's packaged versions; Windows reads desktop/shell/vendor-dlls.json
 pub fn manifest_toupcam_version(manifest: &str, arch: &str) -> Option<String> {
     let m: serde_json::Value = serde_json::from_str(manifest).ok()?;
     m["files"].as_array()?.iter()
@@ -304,7 +304,7 @@ pub fn manifest_toupcam_version(manifest: &str, arch: &str) -> Option<String> {
 }
 
 /// What this machine's build would package: `arm64` on aarch64, `amd64` on x86-64.
-#[cfg_attr(windows, allow(dead_code))] // Linux's packaged versions; Windows reads windows/shell/vendor-dlls.json
+#[cfg_attr(windows, allow(dead_code))] // Linux's packaged versions; Windows reads desktop/shell/vendor-dlls.json
 fn this_arch() -> &'static str { if cfg!(target_arch = "aarch64") { "arm64" } else { "amd64" } }
 
 /// The state of the ToupTek SDK for the status. Never loads the library (only looks at what has been loaded).
@@ -335,7 +335,7 @@ pub struct QhySdkInfo {
 }
 
 /// The SDK version the manifest lists for `vendor`, the installed file name `file` and `arch`.
-#[cfg_attr(windows, allow(dead_code))] // Linux's packaged versions; Windows reads windows/shell/vendor-dlls.json
+#[cfg_attr(windows, allow(dead_code))] // Linux's packaged versions; Windows reads desktop/shell/vendor-dlls.json
 pub fn manifest_sdk_version(manifest: &str, vendor: &str, file: &str, arch: &str) -> Option<String> {
     let m: serde_json::Value = serde_json::from_str(manifest).ok()?;
     m["files"].as_array()?.iter()

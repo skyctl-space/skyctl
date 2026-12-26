@@ -1,6 +1,6 @@
 name: Windows app (experimental)
 
-# The Windows installer (the Tauri shell in windows/shell/ around the server, ADR 0094; docs/project/windows-app.md). A workflow of its own on
+# The Windows installer (the Tauri shell in desktop/shell/ around the server, ADR 0094; docs/project/windows-app.md). A workflow of its own on
 # purpose: it runs AFTER the Release workflow and only ADDS assets to that release, so a failure here never blocks or fails the Linux release.
 #
 #   after a release (tag v*)   build, check on a Windows runner, attach the installer (and, with the update key, latest.json)
@@ -12,7 +12,7 @@ on:
     workflows: [Release]
     types: [completed]
   pull_request:
-    paths: ["windows/**", "crates/windiag/**", "scripts/windows-diag-check.py", "scripts/windows-app-check.sh", "scripts/windows-ctrl-c.ps1", "scripts/windows-latest-json.py", "scripts/windows-updater-key-check.py", "scripts/fetch-windows-vendor-dlls.py", "scripts/fetch-sky-pack.sh", "scripts/fetch-sky-deep.sh", "scripts/fetch-skyview.sh", "vendor/sky*-manifest.json", "crates/server/src/sky*.rs", ".github/workflows/windows-app.yml"]
+    paths: ["desktop/**", "crates/windiag/**", "scripts/windows-diag-check.py", "scripts/windows-app-check.sh", "scripts/windows-ctrl-c.ps1", "scripts/windows-latest-json.py", "scripts/windows-updater-key-check.py", "scripts/fetch-windows-vendor-dlls.py", "scripts/fetch-sky-pack.sh", "scripts/fetch-sky-deep.sh", "scripts/fetch-skyview.sh", "vendor/sky*-manifest.json", "crates/server/src/sky*.rs", ".github/workflows/windows-app.yml"]
   workflow_dispatch:
     inputs:
       tag:
@@ -128,23 +128,23 @@ jobs:
           fetch-depth: 0
       - name: A release from before the app existed gets today's shell
         run: |
-          [ -f windows/shell/tauri.conf.json ] || git checkout "$GITHUB_SHA" -- windows/shell scripts/windows-app-check.sh scripts/windows-diag-check.py scripts/windows-ctrl-c.ps1 scripts/windows-latest-json.py scripts/windows-updater-key-check.py
+          [ -f desktop/shell/tauri.conf.json ] || git checkout "$GITHUB_SHA" -- desktop/shell scripts/windows-app-check.sh scripts/windows-diag-check.py scripts/windows-ctrl-c.ps1 scripts/windows-latest-json.py scripts/windows-updater-key-check.py
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: windows/shell
+          workspaces: desktop/shell
       - uses: actions/setup-node@v4
         with:
           node-version: 20
       - uses: actions/download-artifact@v4
         with:
           name: windows-app-server
-          path: windows/shell/stage
+          path: desktop/shell/stage
       - name: The shell's own tests
-        run: cargo test --locked --manifest-path windows/shell/Cargo.toml -p skyctl-shell-logic
+        run: cargo test --locked --manifest-path desktop/shell/Cargo.toml -p skyctl-shell-logic
       - name: Name the sidecars as Tauri wants them, and stamp the version
         run: |
-          cd windows/shell
+          cd desktop/shell
           T="$(rustc -vV | sed -n 's/^host: //p')"
           mv stage/bin/skyctl-server.exe "stage/bin/skyctl-server-$T.exe"
           mv stage/bin/skyctl-stack.exe "stage/bin/skyctl-stack-$T.exe"
@@ -155,7 +155,7 @@ jobs:
           echo "{\"version\":\"$VERSION\"}" > version.conf.json
       - name: Build the installer (with updater artifacts only when the update key is set)
         run: |
-          cd windows/shell
+          cd desktop/shell
           conf=(--config version.conf.json)
           if [ -n "$SIGNING_KEY" ]; then
             [ -n "$PUBKEY" ] || { echo "the secret TAURI_SIGNING_PRIVATE_KEY is set but the variable SKYCTL_UPDATER_PUBKEY is not"; exit 1; }
@@ -198,7 +198,7 @@ jobs:
       - name: Rehearsal with a throwaway update key (pull requests; nothing of it is kept)
         if: needs.plan.outputs.tag == ''
         run: |
-          cd windows/shell
+          cd desktop/shell
           D="$(mktemp -d)"
           npx --yes "$TAURI_CLI" signer generate --ci -w "$D/throwaway.key" >/dev/null
           PUBKEY="$(cat "$D/throwaway.key.pub")" python -I -c 'import json,os; json.dump({"bundle":{"createUpdaterArtifacts":True},"plugins":{"updater":{"pubkey":os.environ["PUBKEY"].strip(),"endpoints":["https://github.com/skyctl-space/skyctl/releases/latest/download/latest.json"],"windows":{"installMode":"passive"}}}}, open("updater.conf.json","w"))'
@@ -210,7 +210,7 @@ jobs:
           rm -rf "$D"
           python -I ../../scripts/windows-latest-json.py "$VERSION" "$SETUP.sig" "https://example.invalid/setup.exe" rehearsal-latest.json
           cat rehearsal-latest.json
-          cd ../.. && scripts/windows-app-check.sh "windows/shell/$SETUP"
+          cd ../.. && scripts/windows-app-check.sh "desktop/shell/$SETUP"
 
   publish:
     name: Attach to the release (not blocking the Linux release)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The makers' Windows libraries for the installer (windows/shell/vendor-dlls.json), with their licence texts.
+"""The makers' Windows libraries for the installer (desktop/shell/vendor-dlls.json), with their licence texts.
 
 Usage: fetch-windows-vendor-dlls.py <lib folder> <notices folder>
 
@@ -39,7 +39,7 @@ def get(url):
 
 
 def main(lib, notices):
-    manifest = json.loads((ROOT / "windows/shell/vendor-dlls.json").read_text())
+    manifest = json.loads((ROOT / "desktop/shell/vendor-dlls.json").read_text())
     lib, notices = pathlib.Path(lib), pathlib.Path(notices)
     lib.mkdir(parents=True, exist_ok=True)
     notices.mkdir(parents=True, exist_ok=True)
