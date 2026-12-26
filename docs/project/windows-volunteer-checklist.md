@@ -1,6 +1,6 @@
 # Trying SkyCtl on Windows with an EQ6 and a NexStar 6SE
 
-Thank you for trying this. **The Windows version is experimental** ([ADR 0094](../adr/0094-windows-is-experimental-and-never-costs-linux.md)). On real hardware only one PC with two cameras (a Player One Apollo-M MINI and a ZWO ASI462MM) and one mount (a ZWO AM3 over USB) has been tried, **never an EQ6 or a 6SE** ([first trial](2026-12-25-windows-first-hardware-trial.md)). Something will probably not work. That is what we want to learn. No programming is needed.
+Thank you for trying this. **The Windows version has had little testing** ([ADR 0094](../adr/0094-windows-is-experimental-and-never-costs-linux.md)). On real hardware only one PC with two cameras (a Player One Apollo-M MINI and a ZWO ASI462MM) and one mount (a ZWO AM3 over USB) has been tried, **never an EQ6 or a 6SE** ([first trial](2026-12-25-windows-first-hardware-trial.md)). Something will probably not work. That is what we want to learn. No programming is needed.
 
 ## Safety first
 
@@ -11,7 +11,7 @@ Thank you for trying this. **The Windows version is experimental** ([ADR 0094](.
 ## What you need
 
 - A PC with Windows 10 or 11, 64-bit, with a USB port for each device.
-- SkyCtl for Windows: `SkyCtl-Windows-experimental_<version>_x64-setup.exe` from the [releases page](https://github.com/skyctl-space/skyctl/releases), 0.34.0 or newer ([how to install it](../guide/windows.md#install-it)). Windows warns that the publisher is unknown: "More info", then "Run anyway". Only do that for a file from that page.
+- SkyCtl for Windows: `SkyCtl-Windows_<version>_x64-setup.exe` from the [releases page](https://github.com/skyctl-space/skyctl/releases), 0.34.0 or newer ([how to install it](../guide/windows.md#install-it)). Windows warns that the publisher is unknown: "More info", then "Run anyway". Only do that for a file from that page.
 - **EQ6:** a USB cable to the mount if it has a USB port (EQ6-R). Older EQ6: an "EQDirect" cable to the hand controller's socket on the mount, or the SynScan hand controller's cable with the hand controller in **PC Direct Mode**.
 - **Camera (if you have one):** ZWO, Player One, ToupTek, QHY or SVBONY. SkyCtl brings the makers' libraries; **you install the maker's Windows camera driver yourself** from the maker's website (ZWO's, Player One's, ToupTek's with ToupSky, QHY's camera driver package, SVBONY's) before you plug it in. Only a Player One Apollo-M MINI and a ZWO ASI462MM have been tried on Windows, on a PC that already had their drivers.
 - **Microsoft runtimes**, only for a ZWO filter wheel or rotator, or an SVBONY camera: the installer offers Microsoft's download when one is missing ([details](../guide/windows.md#the-microsoft-runtimes)). Tell us whether it offered it, and whether the device appeared afterwards.

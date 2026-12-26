@@ -1,7 +1,7 @@
 import { expect, Page, test } from '@playwright/test'
 import { resetSimulators } from './reset'
 
-// What the page shows when the box runs on Windows (experimental, ADR 0094). The box under test runs on whatever this machine is, so its answers are
+// What the page shows when the box runs on Windows (ADR 0094). The box under test runs on whatever this machine is, so its answers are
 // rewritten on the way: the status says `windows` and the box's addresses are numbers, as the Windows server answers them.
 const post = (page: Page, path: string, body: unknown = {}) => page.request.post(`/api${path}`, { data: body })
 const ADDRESS = 'http://192.168.1.20:8080/'

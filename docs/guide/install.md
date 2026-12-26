@@ -1,7 +1,7 @@
 # Installation guide
 
 !!! note "Windows"
-    This page is for Linux, which is what SkyCtl is made and tested on. There is also an **experimental** Windows app, tried on Windows with only two cameras and one mount on one PC: [how to install it](windows.md#install-it). There is an app for [Apple silicon Macs](macos.md) too.
+    This page is for Linux, which is what SkyCtl is made and tested on. There is also a Windows app, tried on Windows with only two cameras and one mount on one PC: [how to install it](windows.md#install-it). There is an app for [Apple silicon Macs](macos.md) too.
 
 From a blank memory card to the SkyCtl screen on your phone, about twenty minutes. You do this once. Everything runs on a computer at the telescope, usually a **Raspberry Pi**; you control it from a phone, tablet or computer on the same network.
 

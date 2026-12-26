@@ -42,11 +42,11 @@ QHY SDK (libqhyccd), version 26.07.28, (c) QHYCCD, used to drive QHY cameras. Th
 
 SVBONY camera SDK (libSVBCameraSDK), version 1.13.4, (c) SVBONY, used to drive SVBONY cameras. The library ships unmodified in the package `skyctl-driver-svbony` (`/opt/skyctl/lib/libSVBCameraSDK.so`, the notice as `/usr/share/doc/skyctl-driver-svbony/NOTICE-SVBONY-SDK.txt`, source `vendor/svbony/NOTICE-SVBONY-SDK.txt`), taken from INDI's `indi-3rdparty` (`libsvbony`, commit `74fe3d4d`). **SVBONY's SDK has no licence or redistribution text that we could find.** The owner decided on 2026-12-24 to ship it anyway; SVBONY has not been asked. The risk and how to remove it are in [ADR 0043](docs/adr/0043-bundle-zwo-sdk-libraries.md), addendum. The library contains libjpeg (this software is based in part on the work of the Independent JPEG Group), libpng and zlib.
 
-## Libraries in the Windows installer (experimental)
+## Libraries in the Windows installer
 
 The Windows installer carries, in `lib\`, the makers' own 64-bit Windows libraries, unmodified, with the licence or notice texts in `notices\`: ZWO (MIT), Player One (camera and filter wheel, Player One's SDK licence), ToupTek (`toupcam.dll`, ToupTek SDK version 60.32549.20260908, (c) ToupTek: no licence text, see the ToupTek section), QHY (`qhyccd.dll` 26.07.28, (c) QHYCCD: no licence text, see the QHY section) and SVBONY (`SVBCameraSDK.dll`, (c) SVBONY: no licence text, taken from a third party's public copy, SharpAstro/SVBony.SDK). Sources, hashes, risk and how to remove a file: [ADR 0043](docs/adr/0043-bundle-zwo-sdk-libraries.md), addendum, and `desktop/shell/vendor-dlls.json`.
 
-## Libraries for macOS (experimental, Apple silicon)
+## Libraries for macOS (Apple silicon)
 
 The macOS app carries, in its `lib` folder, the libraries listed with their source, version, sha256 and licence status in [vendor/macos-libs.json](vendor/macos-libs.json), with the licence or notice texts beside them:
 

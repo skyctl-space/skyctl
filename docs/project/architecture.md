@@ -38,7 +38,7 @@ Rationale and alternatives: [ADR 0004](../adr/0004-engine-actor-and-transport.md
 
 ## Platforms
 
-Linux (arm64 and amd64) is the platform SkyCtl is made and tested on. Windows is **experimental** and never costs Linux ([ADR 0094](../adr/0094-windows-is-experimental-and-never-costs-linux.md)); what works there is in [SkyCtl on Windows](../guide/windows.md). The same server and stacker are cross-built for `x86_64-pc-windows-gnu`; what differs lives in `crates/server/src/platform/` and in `*_windows.rs` files, and what Windows lacks is reported as not available. `desktop/shell/`, a Tauri app with its own workspace, starts the server, shows its page in a window, lives in the tray and installs signed updates when the person says so ([The Windows app](windows-app.md)).
+Linux (arm64 and amd64) is the platform SkyCtl is made and tested on. Windows never costs Linux ([ADR 0094](../adr/0094-windows-is-experimental-and-never-costs-linux.md)); what works there is in [SkyCtl on Windows](../guide/windows.md). The same server and stacker are cross-built for `x86_64-pc-windows-gnu`; what differs lives in `crates/server/src/platform/` and in `*_windows.rs` files, and what Windows lacks is reported as not available. `desktop/shell/`, a Tauri app with its own workspace, starts the server, shows its page in a window, lives in the tray and installs signed updates when the person says so ([The Windows app](windows-app.md)).
 
 ## Where the Sun is, and who may move the mount
 

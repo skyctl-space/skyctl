@@ -1,6 +1,6 @@
-# SkyCtl on Windows (experimental)
+# SkyCtl on Windows
 
-SkyCtl is made and tested on Linux (a Raspberry Pi and x86-64 computers). There is also an **experimental Windows app** for Windows 10 or 11, 64-bit. **Only two cameras (a Player One Apollo-M MINI and a ZWO ASI462MM) and one mount (a ZWO AM3 over USB) on one PC have been tried with it** ([what happened](../project/2026-12-25-windows-first-hardware-trial.md), 2026-12-25). Do not rely on it for an event you cannot repeat. [How to install it](#install-it) is below.
+SkyCtl is made and tested on Linux (a Raspberry Pi and x86-64 computers). There is also a **Windows app** for Windows 10 or 11, 64-bit. **Only two cameras (a Player One Apollo-M MINI and a ZWO ASI462MM) and one mount (a ZWO AM3 over USB) on one PC have been tried with it** ([what happened](../project/2026-12-25-windows-first-hardware-trial.md), 2026-12-25). Do not rely on it for an event you cannot repeat. [How to install it](#install-it) is below.
 
 ## What to expect
 
@@ -11,12 +11,12 @@ The words used here:
 
 - **Works:** checked on the Windows build machine. That alone is not a check with a real device.
 - **Tried:** seen working on one real PC, with one real device where one is needed.
-- **Experimental:** built and included, not tried on Windows with real equipment.
+- **Included:** built and included, not tried on Windows with real equipment.
 - **Not supported:** not there.
 
 ## Install it
 
-1. **Download** `SkyCtl-Windows-experimental_<version>_x64-setup.exe` from the [releases page](https://github.com/skyctl-space/skyctl/releases) (version 0.34.0 or newer), with `SkyCtl-Windows-README.txt` beside it. The Windows files are added after a release is published, once the Windows build has passed its check: if they are not there yet, look again later.
+1. **Download** `SkyCtl-Windows_<version>_x64-setup.exe` from the [releases page](https://github.com/skyctl-space/skyctl/releases) (version 0.34.0 or newer), with `SkyCtl-Windows-README.txt` beside it. The Windows files are added after a release is published, once the Windows build has passed its check: if they are not there yet, look again later.
 2. **Unknown publisher.** The installer is not code signed, so Windows warns you. The browser may ask you to *Keep* the file. SmartScreen shows *Windows protected your PC*: choose *More info*, then *Run anyway*. If Windows 11's *Smart App Control* blocks it there is no *Run anyway*: an unsigned program only runs with Smart App Control off, which is your decision, and Windows may not let you turn it on again without a reset.
 3. **Run it.** It installs for your user only, with no administrator password. If WebView2 is missing, the installer downloads it (needs internet).
 4. **The colour sky picture.** At the end the installer asks *Also download the colour sky picture (about 80 MB)?* It is what the sky map shows when you zoom in, for non-commercial use. It needs internet; a window shows the progress, and closing it skips the download. A failed or skipped download never fails the installation. A silent install and an update ask and download nothing: get it in *Settings > Sky* ([below](#the-sky-map)).
@@ -72,9 +72,9 @@ Two kinds of device need a Microsoft runtime that **SkyCtl does not include**. M
 | Simulated camera | Works | |
 | ZWO ASI | Tried with one camera, the ASI462MM | Live view, binning, region, FITS still and SER recording, with ZWO's driver already installed. Apparently on a USB 2 link (about 10 fps full frame 16-bit). Other models: not tried |
 | Player One | Tried with one camera, the Apollo-M MINI | Live view, binning, stills and SER recording, with Player One's driver already installed. Other models: not tried |
-| ToupTek and compatible brands | Experimental | Library loads |
-| QHY | Experimental | Library loads. The camera firmware comes from QHY's driver package, not from SkyCtl |
-| SVBONY | Experimental | Library loads. The library is a copy published by a third party, not by SVBONY |
+| ToupTek and compatible brands | Included | Library loads |
+| QHY | Included | Library loads. The camera firmware comes from QHY's driver package, not from SkyCtl |
+| SVBONY | Included | Library loads. The library is a copy published by a third party, not by SVBONY |
 | Webcams and other makers | Not supported | |
 
 ## Mounts
@@ -85,11 +85,11 @@ A mount connects over a serial (`COM`) port: its USB socket or a serial cable.
 |---|---|
 | Simulated mount | Works |
 | ZWO AM3 / AM5 over USB | AM3 tried once: connect, slew pad, Go to Sun, Stop, Send home. No guiding, flip, park or sync, and pointing not checked with a camera. AM5: not tried |
-| iOptron (CEM70 series, HAE69C) | Experimental |
-| OnStep and OnStepX controllers | Experimental |
-| Sky-Watcher (EQ6 and others) | Experimental |
+| iOptron (CEM70 series, HAE69C) | Included |
+| OnStep and OnStepX controllers | Included |
+| Sky-Watcher (EQ6 and others) | Included |
 | Any mount over Bluetooth | Not supported |
-| Celestron, through the hand control (NexStar, SLT, CPC, Evolution; equatorial models even less certain) | Experimental: Go to, the slew pad and tracking; **no guiding**. Connect to the hand control's `COM` port and align on the hand control first. It has never moved a real Celestron mount |
+| Celestron, through the hand control (NexStar, SLT, CPC, Evolution; equatorial models even less certain) | Included: Go to, the slew pad and tracking; **no guiding**. Connect to the hand control's `COM` port and align on the hand control first. It has never moved a real Celestron mount |
 | Mounts not listed | Not supported |
 | ST4 guide cable | Not supported (as on Linux) |
 
@@ -97,16 +97,16 @@ A mount connects over a serial (`COM`) port: its USB socket or a serial cable.
 
 | Device | How it connects | State |
 |---|---|---|
-| ZWO EFW filter wheel | ZWO's library | Experimental; needs Visual C++ 2008 |
-| Player One filter wheel | Player One's library | Experimental |
-| ToupTek filter wheel | ToupTek's library | Experimental |
-| QHY wheel on the camera's port | through the QHY camera | Experimental |
-| QHY CFW3 on its own cable | `COM` port | Experimental. Not listed on its own unless its adapter names itself QHY: set `SKYCTL_QHY_CFW3_PORT=COM5` (your port) |
-| ZWO EAF focuser | ZWO's library | Experimental |
-| Gemini focuser | `COM` port (CH340) | Experimental |
-| QHY Q-Focuser | `COM` port | Experimental. Set `SKYCTL_QHY_FOCUSER_PORT=COM5` if it is not listed |
-| ZWO CAA rotator | ZWO's library | Experimental; needs Visual C++ 2008 |
-| Gemini flip-flat | `COM` port (CH340) | Experimental |
+| ZWO EFW filter wheel | ZWO's library | Included; needs Visual C++ 2008 |
+| Player One filter wheel | Player One's library | Included |
+| ToupTek filter wheel | ToupTek's library | Included |
+| QHY wheel on the camera's port | through the QHY camera | Included |
+| QHY CFW3 on its own cable | `COM` port | Included. Not listed on its own unless its adapter names itself QHY: set `SKYCTL_QHY_CFW3_PORT=COM5` (your port) |
+| ZWO EAF focuser | ZWO's library | Included |
+| Gemini focuser | `COM` port (CH340) | Included |
+| QHY Q-Focuser | `COM` port | Included. Set `SKYCTL_QHY_FOCUSER_PORT=COM5` if it is not listed |
+| ZWO CAA rotator | ZWO's library | Included; needs Visual C++ 2008 |
+| Gemini flip-flat | `COM` port (CH340) | Included |
 
 Gemini devices are offered on every CH340 port, because the adapter does not say what is behind it: pick the right `COM` number.
 
@@ -115,22 +115,22 @@ Gemini devices are offered on every CH340 port, because the adapter does not say
 | Feature | State | On Windows |
 |---|---|---|
 | Recording (SER, FITS) and stacking | Works | SER bursts, a FITS still and stacking from disk tried with an Apollo-M MINI and an ASI462MM on one PC |
-| Sun, Moon and planet tracking and guiding, meridian flip, focus, calibration frames, cooler | Experimental | The same code as on Linux; guiding, the meridian flip, tracking with a camera and a cooled camera have not been tried on Windows |
+| Sun, Moon and planet tracking and guiding, meridian flip, focus, calibration frames, cooler | Included | The same code as on Linux; guiding, the meridian flip, tracking with a camera and a cooled camera have not been tried on Windows |
 | The web page, also from a phone or tablet on the same network | Tried | Windows must have the network marked *Private* ([Install it](#install-it), step 5) |
-| Password, pairing a phone | Experimental | |
-| Choosing the recording folder or drive | Experimental | Recordings go to `Pictures\SkyCtl` unless you choose another |
-| Ejecting a drive | Experimental | *Eject drive* in Settings > Storage, [below](#ejecting-the-drive). One removable exFAT drive ejected on one PC; the refusals and re-plugging have not been tried |
+| Password, pairing a phone | Included | |
+| Choosing the recording folder or drive | Included | Recordings go to `Pictures\SkyCtl` unless you choose another |
+| Ejecting a drive | Included | *Eject drive* in Settings > Storage, [below](#ejecting-the-drive). One removable exFAT drive ejected on one PC; the refusals and re-plugging have not been tried |
 | Wi-Fi and hotspot, computer name, clock and time zone | Not supported | Use Windows Settings |
-| Reaching it by a `.local` name | Experimental | `http://<computer-name>.local:8080` worked from another computer on the same network (one PC). SkyCtl shows it beside the computer's number (first-run setup, *Settings > Box*, *Settings > Wi-Fi*). A phone may need the number: phones are untested, and the pairing code uses the number |
-| The network now, and whether a phone can get in | Experimental | *Settings > Wi-Fi > Network status* (read only). A warning when the network is marked Public or the firewall keeps phones out, [below](#a-phone-cannot-connect) |
+| Reaching it by a `.local` name | Included | `http://<computer-name>.local:8080` worked from another computer on the same network (one PC). SkyCtl shows it beside the computer's number (first-run setup, *Settings > Box*, *Settings > Wi-Fi*). A phone may need the number: phones are untested, and the pairing code uses the number |
+| The network now, and whether a phone can get in | Included | *Settings > Wi-Fi > Network status* (read only). A warning when the network is marked Public or the firewall keeps phones out, [below](#a-phone-cannot-connect) |
 | Writing recordings directly to the drive | Not supported | |
 | Power off, stopping on a low battery | Not supported | Use Windows' power settings. Do not let the PC sleep while you record |
 | Remote access (Tailscale) and the Secure address | Not supported | |
 | Plate solving | Not supported | |
-| The sky map | Experimental | Its data is in the installer; the colour picture is a [separate download](#the-sky-map) |
-| Deep sky (experimental on Linux, off by default) | Experimental | Never run with a device on Windows |
-| Diagnostics file and crash record | Experimental | [Below](#when-something-does-not-work-save-diagnostics). Saving it from the web page and from the tray has worked on one PC |
-| Updates | Experimental | The tray menu has *Check for updates* only in builds signed with the project's update key; otherwise download the new installer |
+| The sky map | Included | Its data is in the installer; the colour picture is a [separate download](#the-sky-map) |
+| Deep sky (experimental on Linux, off by default) | Included | Never run with a device on Windows |
+| Diagnostics file and crash record | Included | [Below](#when-something-does-not-work-save-diagnostics). Saving it from the web page and from the tray has worked on one PC |
+| Updates | Included | The tray menu has *Check for updates* only in builds signed with the project's update key; otherwise download the new installer |
 
 ## A phone cannot connect
 

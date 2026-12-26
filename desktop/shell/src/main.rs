@@ -1,4 +1,4 @@
-//! SkyCtl for Windows (experimental) and macOS: a window on the server's own web page, a tray (menu bar) icon, one instance, and updates
+//! SkyCtl for Windows and macOS: a window on the server's own web page, a tray (menu bar) icon, one instance, and updates
 //! installed only on the person's click while the server is idle. It holds no app logic, and the page gets no Tauri API (there is no capability file).
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
@@ -438,7 +438,7 @@ fn tray(app: &AppHandle, updates: bool) -> tauri::Result<()> {
     menu.append(&PredefinedMenuItem::separator(app)?)?;
     menu.append(&item("quit", "Quit SkyCtl")?)?;
     let mut tray = TrayIconBuilder::with_id("main")
-        .tooltip(if cfg!(target_os = "macos") { "SkyCtl" } else { "SkyCtl (experimental on Windows)" })
+        .tooltip("SkyCtl")
         .menu(&menu)
         // a menu bar icon opens its menu on a click, a Windows tray icon opens the window
         .show_menu_on_left_click(cfg!(target_os = "macos"))

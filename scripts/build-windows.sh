@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Cross-builds the Windows (experimental) server and stacker from macOS or Linux, or only checks that they still build. ADR 0094.
+# Cross-builds the Windows server and stacker from macOS or Linux, or only checks that they still build. ADR 0094.
 #
 #   scripts/build-windows.sh           release skyctl-server.exe and skyctl-stack.exe (x86_64-pc-windows-gnu)
 #   scripts/build-windows.sh check     type-check the whole workspace, tests included, for Windows (what CI runs on a pull request)

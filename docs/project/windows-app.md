@@ -1,4 +1,4 @@
-# The Windows app (experimental)
+# The Windows app
 
 Stage 3 of the [Windows proposal](windows-support-proposal-2026-12-24.md), under [ADR 0094](../adr/0094-windows-is-experimental-and-never-costs-linux.md). What the person reads is [desktop/shell/README.md](../../desktop/shell/README.md), attached to each release as `SkyCtl-Windows-README.txt`.
 
@@ -24,7 +24,7 @@ gh workflow run windows-app.yml --repo skyctl-space/skyctl -f tag=vX.Y.Z
 
 The app can only be built for a release whose server records on Windows (the first one after 0.33.1): the check of the installed app records and stacks, and older tags have neither that nor the library list. A dry run that attaches nothing: leave `tag` empty.
 
-Assets: `SkyCtl-Windows-experimental_<version>_x64-setup.exe`, `SkyCtl-Windows-README.txt`, and with the update key also `….exe.sig` and `latest.json`. Before they are published, `scripts/windows-updater-key-check.py` checks that the signature was made by the key of `SKYCTL_UPDATER_PUBKEY`.
+Assets: `SkyCtl-Windows_<version>_x64-setup.exe`, `SkyCtl-Windows-README.txt`, and with the update key also `….exe.sig` and `latest.json`. Before they are published, `scripts/windows-updater-key-check.py` checks that the signature was made by the key of `SKYCTL_UPDATER_PUBKEY`.
 
 On a Mac or Linux the shell can be type-checked and its decisions tested (`cargo test --workspace` in `desktop/shell`; `cargo check` needs placeholder files in `stage/`, `stage/lib/` included), but the installer is built only on a Windows runner.
 

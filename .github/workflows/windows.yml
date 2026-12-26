@@ -1,6 +1,6 @@
-name: Windows (experimental)
+name: Windows
 
-# Windows support is experimental (ADR 0094). This workflow is apart from ci.yml on purpose: nothing here is part of "CI passed" and nothing
+# Windows (ADR 0094). This workflow is apart from ci.yml on purpose: nothing here is part of "CI passed" and nothing
 # here blocks a merge or a release.
 #
 #   a pull request that touches Rust      the cross-check on a Linux runner (the Windows build, tests included, still type-checks)

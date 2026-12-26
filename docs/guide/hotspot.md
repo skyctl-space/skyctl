@@ -1,6 +1,6 @@
 # Field networking
 
-*Linux only: the experimental Windows app does not manage Wi-Fi or a hotspot ([what is supported](windows.md#features)).*
+*Linux only: the Windows app does not manage Wi-Fi or a hotspot ([what is supported](windows.md#features)).*
 
 ## In the app: Settings, Wi-Fi
 

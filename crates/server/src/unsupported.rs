@@ -1,4 +1,4 @@
-//! What the Windows and macOS apps (ADR 0094, experimental) do not have, refused at the door: one table of the routes that change something the
+//! What the Windows and macOS apps (ADR 0094) do not have, refused at the door: one table of the routes that change something the
 //! system does itself (the computer's name, clock, network, power) or that is not built there, each answered with a keyed reason before its handler
 //! runs. So no handler ever reaches D-Bus, systemd or the Linux helpers there. The page greys the same controls (`web/src/platform.ts`).
 //!

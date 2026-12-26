@@ -2,7 +2,7 @@
 
 An update restarts the service, so do not update in the middle of an observation. Your settings and captures are kept.
 
-This page is for Linux. The experimental Windows app updates [its own way](windows.md#updating).
+This page is for Linux. The Windows app updates [its own way](windows.md#updating).
 
 ## With a downloaded package
 

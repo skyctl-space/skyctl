@@ -1,6 +1,6 @@
 # Getting started
 
-SkyCtl runs on a computer at the telescope: a **Raspberry Pi**, or an **x86-64 Linux computer** (a mini PC, a laptop, a virtual machine: see [A Linux computer](linux-computer.md)). You install it once, then control it from a phone or computer browser on the same network. The rest of this page is for Linux. There is also an **experimental** app for Windows 10 or 11, with no device ever tried on Windows and no promise of parity or testing: see [SkyCtl on Windows](windows.md). Apple silicon Macs have an app too: [SkyCtl on macOS](macos.md).
+SkyCtl runs on a computer at the telescope: a **Raspberry Pi**, or an **x86-64 Linux computer** (a mini PC, a laptop, a virtual machine: see [A Linux computer](linux-computer.md)). You install it once, then control it from a phone or computer browser on the same network. The rest of this page is for Linux. There is also an app for Windows 10 or 11, with no device ever tried on Windows and no promise of parity or testing: see [SkyCtl on Windows](windows.md). Apple silicon Macs have an app too: [SkyCtl on macOS](macos.md).
 
 ## What you need
 
