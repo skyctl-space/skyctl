@@ -300,7 +300,7 @@ pub async fn start(st: &AppState, exposure_s: f64, target: Option<(String, Strin
     let night = &st.opts.night;
     let Some(dirs) = night.runs.lock().unwrap_or_else(|e| e.into_inner()).clone() else { return Err(refuse("error.a_live_stack_needs_the_capture_drive", &[])) };
     st.engine.call(Command::SetControl { id: "exposure_us".into(), value: exposure_s * 1e6 }).await?;
-    st.engine.call(Command::CaptureBursts { name: Some("live_stack".into()), frames: Some(FRAMES_UNTIL_STOPPED), seconds: None, interval_s: None, bursts: None, format: Some("fits".into()), on_full: None, home_when_done: false, filter: None }).await?;
+    st.engine.call(Command::CaptureBursts { name: Some("live_stack".into()), frames: Some(FRAMES_UNTIL_STOPPED), seconds: None, interval_s: None, bursts: None, format: Some("fits".into()), on_full: None, home_when_done: false, until_stopped: false, filter: None }).await?;
     let session = {
         let mut g = shared.lock();
         g.session += 1;

@@ -3,7 +3,7 @@ use super::*;
 /// What was recording, to start it again after an automatic meridian flip paused it.
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) enum ResumeSpec {
-    Bursts { name: Option<String>, frames: Option<u32>, seconds: Option<f64>, interval_s: Option<f64>, bursts: Option<u32>, format: Option<String>, on_full: Option<String>, home_when_done: bool, #[serde(default)] filter: Option<String> },
+    Bursts { name: Option<String>, frames: Option<u32>, seconds: Option<f64>, interval_s: Option<f64>, bursts: Option<u32>, format: Option<String>, on_full: Option<String>, home_when_done: bool, #[serde(default)] filter: Option<String>, /** one file until Stop: not started again after a restart */ #[serde(default)] until_stopped: bool },
     Lanes { name: Option<String>, kind: Option<String>, cycle_interval_s: Option<f64>, lanes: Vec<LaneSpec>, cycles: Option<u32>, format: Option<String>, on_full: Option<String>, home_when_done: bool },
 }
 
@@ -63,7 +63,7 @@ impl Engine {
             Some(format!("{base}{suffix}"))
         };
         match spec {
-            ResumeSpec::Bursts { name, frames, seconds, interval_s, bursts, format, on_full, home_when_done, filter } => Command::CaptureBursts { name: more(name), frames, seconds, interval_s, bursts, format, on_full, home_when_done, filter },
+            ResumeSpec::Bursts { name, frames, seconds, interval_s, bursts, format, on_full, home_when_done, filter, until_stopped } => Command::CaptureBursts { name: more(name), frames, seconds, interval_s, bursts, format, on_full, home_when_done, filter, until_stopped },
             ResumeSpec::Lanes { name, kind, cycle_interval_s, lanes, cycles, format, on_full, home_when_done } => Command::CaptureLanes { name: more(name), kind, cycle_interval_s, lanes, cycles, format, on_full, home_when_done },
         }
     }
@@ -188,7 +188,12 @@ impl Engine {
             crate::seqplan::Loaded::Ignored(why) => self.notice_key("warning", "notice.it_was_ignored_no_sequence_was", &[("why", why.to_string())]),
             crate::seqplan::Loaded::Plan(plan) => {
                 let what = Self::plan_what(&plan);
-                if !self.plan.seq_on {
+                if matches!(plan.spec, ResumeSpec::Bursts { until_stopped: true, .. }) {
+                    // a recording "until Stop" is one file: after a restart or a power cut it is over, and what it wrote stays
+                    crate::seqplan::clear(&self.plan_file());
+                    self.event("until_stop_not_resumed", json!({ "after": "restart" }));
+                    self.notice_key("warning", "notice.until_stop_recording_not_resumed", &[]);
+                } else if !self.plan.seq_on {
                     crate::seqplan::clear(&self.plan_file());
                     self.notice_key("info", "notice.was_running_when_the_app_ended", &[("what", what.to_string())]);
                 } else if let Some(why) = plan.refusal(unix_now(), self.plan.seq_window_min as u64 * 60) {

@@ -144,7 +144,9 @@ impl Ser {
         for (k, p) in self.parts.iter().enumerate() {
             if rem < p.frames {
                 let off = self.stamp_offset[k] + rem as u64 * 8;
-                if p.file.metadata().ok()?.len() < off + 8 * (p.frames - rem) as u64 {
+                // the time stamps follow the last frame of a finished file, and nothing follows them: a file cut short (power lost) may be longer
+                // than its header's count and hold frames where the stamps would be
+                if p.file.metadata().ok()?.len() != self.stamp_offset[k] + 8 * p.frames as u64 {
                     return None;
                 }
                 let mut b = [0u8; 8];

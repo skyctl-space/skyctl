@@ -67,6 +67,8 @@ pub(super) struct CaptureJob {
     pub(super) disc_track: Vec<[f32; 3]>,
     /// Send the mount home when this recording finishes by itself (not when stopped, paused or failed).
     pub(super) home_when_done: bool,
+    /// One file until Stop: no frame or time goal, no stack of it; a full drive ends it cleanly (`full_stop`).
+    pub(super) until_stopped: bool,
     /// Bursts finished so far and their total time, to estimate when the recording will end.
     pub(super) bursts_done: u32,
     pub(super) burst_time_sum: f64,
@@ -229,6 +231,9 @@ impl Engine {
     pub(super) fn capture_eta(&self) -> Option<f64> {
         let Job::Capture(job) = &self.capture.job else { return None };
         let total = job.total_bursts?;
+        if job.until_stopped {
+            return None;
+        }
         let now = self.now();
         let fps = self.out.status.camera.as_ref().map_or(30.0, |c| c.fps.max(1.0));
         let spec_burst = || match (job.burst_seconds, job.burst_frames) {
@@ -315,6 +320,9 @@ impl Engine {
         self.out.status.capture.done = 0;
         self.out.status.capture.total = total;
         self.out.status.capture.file = None;
+        self.out.status.capture.until_stopped = false;
+        self.out.status.capture.running_s = None;
+        self.out.status.capture.space_left_s = None;
         self.out.status.capture.burst = None;
         self.out.status.capture.bursts_total = None;
         self.out.status.capture.next_in_s = None;
@@ -328,6 +336,9 @@ impl Engine {
         c.state = "idle";
         c.phase = note.into();
         c.file = None;
+        c.until_stopped = false;
+        c.running_s = None;
+        c.space_left_s = None;
         c.next_in_s = None; // a stop during the wait between bursts left the countdown running in the state file: the stacker read "next burst in 1 s" for ever
         if file.is_some() {
             c.last_file = file;
@@ -544,8 +555,9 @@ impl Engine {
                 wcs: None,
                 ..self.fits_setup()
             };
-            let spec = BurstSpec { stem: stem.clone(), format: job.format, instrument, max_file_bytes: job.max_file, fits_meta };
-            if self.plan_burst(&mut job) {
+            let spec = BurstSpec { stem: stem.clone(), format: job.format, instrument, max_file_bytes: job.max_file, fits_meta, no_stack: job.until_stopped };
+            // a recording until Stop is video only: nothing is stacked from it, and no `.ready` stack marker asks the stacker to
+            if !job.until_stopped && self.plan_burst(&mut job) {
                 job.sink.begin_deferred(spec);
             } else if job.cur.is_some() {
                 job.sink.begin_kept(spec); // written as usual, but kept in the ring for the stacker
@@ -628,11 +640,30 @@ impl Engine {
         }
 
         let mut stop: Option<String> = job.sink.error().map(|e| format!("writing failed: {e}"));
-        if stop.is_none() && job.last_check.elapsed() >= Duration::from_secs(2) {
+        let mut full = false;
+        if job.until_stopped {
+            let running = started.elapsed().as_secs_f64();
+            self.out.status.capture.running_s = Some(running);
+            if stop.is_none() && job.last_check.elapsed() >= Duration::from_millis(500) {
+                job.last_check = now;
+                let fps = if running >= 3.0 { *taken as f64 / running } else { self.out.status.camera.as_ref().map_or(30.0, |c| c.fps.max(1.0)) };
+                // a frame on the drive: its bytes and the 8 of its time stamp at the end of the file
+                let rate = (fps * (frame_bytes + 8) as f64).max(1.0);
+                let pending = job.sink.queued() as u64 * frame_bytes + *taken as u64 * 8;
+                match self.storage.room_to_record(pending, rate as u64) {
+                    Ok(room) => {
+                        full = room == 0;
+                        self.out.status.capture.space_left_s = Some(room as f64 / rate);
+                    }
+                    Err(why) => stop = Some(why),
+                }
+            }
+        } else if stop.is_none() && job.last_check.elapsed() >= Duration::from_secs(2) {
             job.last_check = now;
             stop = self.storage.running_problem(job.sink.queued() as u64 * frame_bytes);
         }
         let burst_done = stop.is_some()
+            || full
             || job.burst_frames.is_some_and(|n| *taken >= n)
             || job.burst_seconds.is_some_and(|sec| started.elapsed().as_secs_f64() >= sec);
         if !burst_done {
@@ -664,7 +695,7 @@ impl Engine {
             json!({ "name": job.name, "burst": job.burst_no, "of": job.total_bursts, "frames": taken,
                     "format": match job.format { Format::Png => "png", Format::Fits => "fits", Format::Ser => "ser" },
                     "dropped_frames": dropped,
-                    "duration_s": started.elapsed().as_secs_f64(), "stopped_early": stop,
+                    "duration_s": started.elapsed().as_secs_f64(), "stopped_early": stop.clone().or_else(|| full.then(|| "drive full".into())),
                     "resumed_after": job.resumed.map(|r| r.0), "gap_s": job.resumed.map(|r| r.1),
                     "flip_rotation": job.flip_rotation,
                     "filter": self.current_filter(), "filter_turn_s": job.turn_s,
@@ -681,9 +712,17 @@ impl Engine {
             self.out.status.error = Some(crate::msg::keyed("error.recording_stopped_frames_in_this_burst", &[("why", why.to_string()), ("taken", taken.to_string())]));
             return self.fail_capture_keep(job);
         }
+        if full {
+            // the expected end of a recording until Stop: the file is finished like any other, and the screen says why it ended
+            let file = format!("{}.ser", rel(&self.data_dir(), &stem));
+            let seconds = started.elapsed().as_secs_f64();
+            let bytes = taken as u64 * (frame_bytes + 8);
+            self.event("capture_stopped_full", json!({ "frames": taken, "seconds": seconds, "file": file }));
+            self.out.status.capture.full_stop = Some(crate::status::FullStopStatus { seconds, frames: taken, bytes, file });
+        }
         job.bursts_done += 1;
         job.burst_time_sum += started.elapsed().as_secs_f64();
-        let last = (job.interval.is_none() && job.lanes.is_none()) || job.total_bursts.is_some_and(|t| job.burst_no >= t);
+        let last = full || (job.interval.is_none() && job.lanes.is_none()) || job.total_bursts.is_some_and(|t| job.burst_no >= t);
         if last {
             self.clear_plan(); // finished by itself: nothing is left to resume
             self.restore_lanes(&job);
@@ -700,7 +739,9 @@ impl Engine {
             if home {
                 self.home_after_capture();
             }
-            self.power_off_after_capture(home);
+            if !full {
+                self.power_off_after_capture(home); // a full drive is not the end the person asked for: an armed power-off stays armed
+            }
             return Job::Idle;
         }
         let next_at = if let Some(l) = &job.lanes {

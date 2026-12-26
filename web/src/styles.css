@@ -2351,3 +2351,43 @@ h3.grp { margin: .8rem 0 .3rem; font-size: .95rem; }
    whole sentence is in the title (the strip is 58 px in every state, the picture never changes size) */
 .strip { grid-template-columns: minmax(0, 1fr); }
 .strip > .recbar { min-width: 0; max-width: 100%; }
+
+/* a recording until Stop: no end to fill towards (a dashed line), the room left in its tile, and what the last one kept */
+.recbar .rec-prog.endless { height: 0; border-top: 3px dashed var(--control-line); }
+.now .cell.low { border-color: var(--warn); }
+.now .cell.low > b { color: var(--warn); }
+.rec-rows .rec-row.dim { opacity: .55; }
+.seg-label { display: block; font-size: .85rem; font-weight: 700; margin-bottom: .25rem; }
+.last-rec { border: 1.5px solid var(--line); border-radius: var(--radius); background: var(--surface); padding: .5rem .75rem; margin-bottom: .6rem; }
+.last-rec p { margin: .25rem 0 0; font-size: .9rem; overflow-wrap: anywhere; }
+
+/* the stats on the picture: top right, one line folded, a small table opened. It steps below the chips (StatsPill places it) */
+.stats { position: absolute; right: 6px; top: 6px; z-index: 4; width: max-content; max-width: calc(100% - 12px); border: 1px solid rgba(255, 255, 255, .28); border-radius: 999px; background: rgba(0, 0, 0, .62); color: #f1ece9; font-size: .8rem; font-variant-numeric: tabular-nums; cursor: default; }
+.stats.open { z-index: 12; border-radius: var(--radius); min-width: min(17rem, calc(100% - 12px)); background: rgba(0, 0, 0, .86); }
+.stats .st-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; width: 100%; min-height: 34px; padding: 0 .75rem; border: 0; border-radius: inherit; background: none; color: inherit; font-weight: 500; white-space: nowrap; }
+.stats .st-head::after { content: ''; position: absolute; inset: -5px 0; } /* 44 px to tap, 34 px of picture */
+.stats.open .st-head::after { display: none; }
+.stats.open .st-head { min-height: var(--tap); }
+.st-line { display: flex; align-items: center; overflow: hidden; }
+.st-line > span { padding: 0 .55rem; white-space: nowrap; }
+.st-line > span + span { border-left: 1px solid rgba(255, 255, 255, .22); }
+.st-line i { font-style: normal; font-size: .68rem; font-weight: 700; color: #c9c0bb; text-transform: uppercase; }
+.st-line b, .st-grid b { font-weight: 750; }
+.st-dim { color: #c9c0bb; }
+.st-title { font-size: .72rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #c9c0bb; }
+.st-grid { margin: 0; padding: 0 .75rem .55rem; display: grid; gap: .2rem; }
+.st-row { display: flex; justify-content: space-between; gap: 1rem; align-items: baseline; }
+.st-row dt { font-size: .68rem; font-weight: 700; text-transform: uppercase; color: #c9c0bb; }
+.st-row dd { margin: 0; text-align: right; white-space: nowrap; display: flex; gap: .25rem; align-items: baseline; }
+.stats.behind { border-color: var(--warn); }
+.stats .st-warn, .stats .st-row.warn dt, .stats .st-row.warn dd { color: var(--warn); }
+.stats .st-warn .tone-icon, .stats .st-row .tone-icon { margin-right: .25rem; align-self: center; }
+.live-main:has(> .stats) { position: relative; }
+:root[data-theme='day'] .stats, :root[data-theme='day'] .stats button { color: #fff; }
+:root[data-theme='day'] .stats { --warn: #ffd04d; }
+:root[data-theme='red'] .stats { background: var(--bg); border-color: var(--line); color: var(--fg); }
+:root[data-theme='red'] .stats .st-dim, :root[data-theme='red'] .st-line i, :root[data-theme='red'] .st-title, :root[data-theme='red'] .st-row dt { color: var(--muted); }
+:root[data-theme='red'] .st-line > span + span { border-left-color: var(--line); }
+:root[data-theme='red'] .stats.behind { border-style: double; border-width: 3px; }
+/* a phone keeps the frame size in the picture's top left corner: with the pill there, the corner below is free */
+@media (max-width: 699px), (max-height: 520px) { .live-main:has(> .stats) .hud[data-testid='size-label'] { top: auto; bottom: .3rem; } }

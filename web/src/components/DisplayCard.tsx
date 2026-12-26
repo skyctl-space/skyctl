@@ -7,6 +7,7 @@ import { Why } from './Profile'
 import { PictureCard } from './PictureCard'
 import { useCard } from '../pictureCard'
 import { t } from '../i18n'
+import { useStatsPref } from '../statsPref'
 
 /** How the picture is shown (display only: recordings are untouched). Opened from the picture's rail; it used to be a row in More. */
 function DisplaySettings({ d, set, reset, status }: { d: Display; set: (p: Partial<Display>) => void; reset: () => void; status: Status | null }) {
@@ -15,8 +16,10 @@ function DisplaySettings({ d, set, reset, status }: { d: Display; set: (p: Parti
   const noCorona = why(prof, 'corona')
   const noCircle = why(prof, 'edgeCircle')
   const Nn = noun(prof)[0].toUpperCase() + noun(prof).slice(1)
+  const [stats, setStats] = useStatsPref()
   return (
     <div>
+      <div data-tour="stats-switch"><Switch label={t('stats.switch')} checked={stats.on} onChange={(on) => setStats({ on })} hint={t('stats.switch_hint')} /></div>
       <h2 className="subhead">{t('displaycard.image')}</h2>
       <Switch label={t('displaycard.auto_stretch')} checked={stretch} onChange={setStretch} hint={t('displaycard.brightens_dim_16_bit_frames')} />
       <Switch label={t('displaycard.prominence_view_software_coronagraph')} checked={!!status?.coronagraph?.enabled} disabled={!status?.sun || !!noCorona} describedBy="why-corona" onChange={(on) => api('PUT', '/coronagraph', { enabled: on, scale: status?.coronagraph?.scale ?? 1.03 }).catch((e) => reportError(e, t('displaycard.prominence_view')))} hint={status?.sun ? t('displaycard.blacks_out_the_sun_disc') : t('displaycard.needs_the_sun_in_view')} />

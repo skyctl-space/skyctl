@@ -91,7 +91,7 @@ async fn a_guide_camera_that_drops_never_stops_a_recording_and_comes_back_by_its
     until(&h, 20.0, "a main frame", |s| s.camera.as_ref().is_some_and(|c| c.width > 0)).await;
     connect_guide(&h).await;
     until(&h, 20.0, "guide frames", |s| s.guide_camera.as_ref().is_some_and(|g| g.frames >= 2)).await;
-    h.call(Command::CaptureBursts { name: Some("guidedrop".into()), frames: Some(100_000), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, filter: None }).await.unwrap();
+    h.call(Command::CaptureBursts { name: Some("guidedrop".into()), frames: Some(100_000), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, until_stopped: false, filter: None }).await.unwrap();
     until(&h, 20.0, "recording", |s| s.capture.state != "idle" && s.capture.done >= 3).await;
     let before = h.status.borrow().capture.done;
     h.call(Command::SimGuideCameraDrop).await.unwrap();

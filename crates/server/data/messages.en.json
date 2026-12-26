@@ -1333,8 +1333,11 @@
   "error.macos.power_off": "SkyCtl does not power off a Mac: use the Mac's own settings",
   "error.macos.battery": "stopping on a low battery and powering off are not available on macOS: use the Mac's battery settings",
   "error.macos.direct_io": "direct writes to the drive are not available on macOS",
+  "error.until_stopped_is_ser_only": "a recording until Stop is one SER video: choose the SER format",
+  "error.until_stopped_takes_no_limit": "a recording until Stop takes no frames, seconds, repeats or interval",
   "error.wifi.macos": "macOS manages this Mac's network: use System Settings > Wi-Fi",
   "notice.memory_is_running_low_macos": "Memory is running low: {available} free; the recorder holds {recorder}, the stacker {stacker}, the frame buffer {ring}. macOS may slow everything down, or the stacker or the recorder may stop. Stop the recording and start it again to give memory back, or lower the RAM buffer in Settings, Advanced.",
+  "notice.until_stop_recording_not_resumed": "A recording until Stop was running when the app ended. It is not started again; the file written so far is kept.",
   "storage.eject_done": "Safe to remove the drive.",
   "storage.eject_refused_macos": "macOS did not let go of the drive: close what uses it (a Finder window, a viewer) and try again, or eject it in the Finder",
   "storage.eject_open_by_macos": "files on the drive are still open in {who}: close them and try again"

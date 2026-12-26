@@ -18,7 +18,7 @@ const gb = (b: number) => (b >= 1e9 ? t('afterburst.b_gb', { b: (b / 1e9).toFixe
  * What happens to each burst once it is captured. The plan line says what it costs on disk and whether the stacker can keep up
  * with the gaps between bursts; a mode that cannot be honoured is never quiet (the status bar says so, until dismissed).
  */
-export function AfterBurst({ bare, status, nFrames, frameBytes, burstSecs, everySecs, bufFrames, onMoreStacking }: { bare?: boolean; status: Status; nFrames: number; frameBytes: number; burstSecs: number; everySecs: number; bufFrames: number; onMoreStacking?: () => void }) {
+export function AfterBurst({ bare, until, status, nFrames, frameBytes, burstSecs, everySecs, bufFrames, onMoreStacking }: { bare?: boolean; /** the recording runs until Stop: video only */ until?: boolean; status: Status; nFrames: number; frameBytes: number; burstSecs: number; everySecs: number; bufFrames: number; onMoreStacking?: () => void }) {
   const a: AfterBurstState | undefined = status.after_burst
   const { err, run } = useAction()
   const [stackInfo, reloadStack] = useStackInfo()
@@ -32,7 +32,7 @@ export function AfterBurst({ bare, status, nFrames, frameBytes, burstSecs, every
   if (!a) return null
   const cam = status.camera
   const set = (patch: Record<string, unknown>) => run(() => api('PUT', '/capture/after-burst', patch))
-  const stacking = a.mode !== 'video'
+  const stacking = !until && a.mode !== 'video'
   const rawFrac = a.mode === 'video' || a.mode === 'video_stack' ? 1 : a.mode === 'best_frames' ? a.raw_keep_percent / 100 : 0
   // a colour stack is three float planes, a mono one plane (ADR 0041)
   const stackBytes = stacking && cam ? cam.width * cam.height * 4 * (cam.bayer ? 3 : 1) : 0
@@ -45,11 +45,12 @@ export function AfterBurst({ bare, status, nFrames, frameBytes, burstSecs, every
     <>
       <div className="mode-cards" role="group" aria-label={t('afterburst.after_each_burst')}>
         {MODES.map((m) => (
-          <button key={m.id} type="button" className="mode-card" aria-pressed={a.mode === m.id} onClick={() => set({ mode: m.id })}>
+          <button key={m.id} type="button" className="mode-card" aria-pressed={until ? m.id === 'video' : a.mode === m.id} disabled={until && m.id !== 'video'} aria-describedby={until && m.id !== 'video' ? 'after-until' : undefined} onClick={() => set({ mode: m.id })}>
             <b>{m.title}</b><span>{m.text}</span>{m.warn && <em className="mode-warn">{m.warn}</em>}
           </button>
         ))}
       </div>
+      {until && <div className="gate-why hint-text" role="note" id="after-until">{t('untilstop.no_stacking')}</div>}
       {stacking && sc && !sc.enabled && <div className="gate-why hint-text" role="note">{t('afterburst.stacking_is_switched_off_stacker')}</div>}
       {stacking && (
         <div className="grid2">

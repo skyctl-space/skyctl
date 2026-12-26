@@ -256,7 +256,7 @@ async fn a_refused_start_changes_nothing() {
     s.ok(Command::SetManualExposure { enabled: true }).await;
     // a recording is running
     s.ok(Command::SetManualExposure { enabled: false }).await;
-    s.ok(Command::CaptureBursts { name: None, frames: Some(1_000_000), seconds: None, interval_s: None, bursts: Some(1), format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, filter: None }).await;
+    s.ok(Command::CaptureBursts { name: None, frames: Some(1_000_000), seconds: None, interval_s: None, bursts: Some(1), format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, until_stopped: false, filter: None }).await;
     s.until(20.0, "a recording runs", |st| st.capture.state != "idle").await;
     assert_eq!(key_of(&s.cmd(go(start(8.0, Mode::Box))).await.unwrap_err()), "polar.check.not_still");
     s.ok(Command::CaptureStop).await;
@@ -279,7 +279,7 @@ async fn a_refused_start_changes_nothing() {
 async fn nothing_else_takes_the_mount_during_a_run() {
     let (s, _g, _) = ready("polar-run-busy", -15.0, -20.0, 10.0, 5.0, 0.0).await;
     s.ok(go(start(8.0, Mode::Box))).await;
-    let bursts = Command::CaptureBursts { name: None, frames: Some(2), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: None, home_when_done: false, filter: None };
+    let bursts = Command::CaptureBursts { name: None, frames: Some(2), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: None, home_when_done: false, until_stopped: false, filter: None };
     until_state(&s, 40.0, "turning", "turning").await;
     for c in [bursts, Command::MountGoto { target: "jupiter".into(), allow_unsynced_clock: true, allow_below_horizon: true }, Command::MountSlew { axis: skyctl_core::Axis::Primary, speed: 8.0, lease_ms: Some(5000), renew: false },
         Command::MountHome { switched_on_at_home: false }, Command::PlateSolve { blind: false }, Command::Expose, Command::SetManualExposure { enabled: false }, go(start(8.0, Mode::Box))] {

@@ -37,7 +37,7 @@ async fn open(h: &Handle) {
 
 /// A burst of 1 s every 3 s, 100 of them, 40 frames at most.
 fn bursts(name: &str) -> Command {
-    Command::CaptureBursts { name: Some(name.into()), frames: None, seconds: Some(1.0), interval_s: Some(3.0), bursts: Some(100), format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, filter: None }
+    Command::CaptureBursts { name: Some(name.into()), frames: None, seconds: Some(1.0), interval_s: Some(3.0), bursts: Some(100), format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, until_stopped: false, filter: None }
 }
 
 async fn start(h: &Handle, cmd: impl Fn() -> Command) {
@@ -75,7 +75,7 @@ fn a_plan(burst_no: u32, alive_ago_s: u64, resumes: Vec<u64>) -> crate::seqplan:
     let now = unix_now();
     crate::seqplan::Plan {
         version: crate::seqplan::new_version(),
-        spec: ResumeSpec::Bursts { name: Some("restartrun".into()), frames: None, seconds: Some(1.0), interval_s: Some(3.0), bursts: Some(100), format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, filter: None },
+        spec: ResumeSpec::Bursts { name: Some("restartrun".into()), frames: None, seconds: Some(1.0), interval_s: Some(3.0), bursts: Some(100), format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, filter: None, until_stopped: false },
         lanes_dir: None, burst_no, bursts_total: Some(100), started_unix: now - 600, last_burst_unix: now - alive_ago_s, alive_unix: now - alive_ago_s, resumes,
     }
 }
@@ -149,7 +149,7 @@ async fn a_recording_through_a_filter_is_refused_without_a_wheel_or_with_a_filte
     let _turn = crate::engine::real_time_turn().await; // at most two real-time tests at once (docs/project/development.md, Flaky tests)
     let (h, _dir) = engine_in("filter-refuse", |_| {});
     open(&h).await;
-    let go = |f: &str| Command::CaptureBursts { name: None, frames: Some(3), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, filter: Some(f.into()) };
+    let go = |f: &str| Command::CaptureBursts { name: None, frames: Some(3), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, until_stopped: false, filter: Some(f.into()) };
     let e = h.call(go("Ha")).await.unwrap_err();
     assert!(e.contains("no filter wheel is connected"), "{e}");
     open_wheel_named(&h).await;
@@ -165,7 +165,7 @@ async fn a_sequence_turns_the_wheel_before_its_first_frame_and_says_so_in_the_no
     open(&h).await;
     open_wheel_named(&h).await;
     // the wheel is at slot 1 (L); the recording asks for OIII, two slots away (0.8 s on the simulated wheel)
-    start(&h, || Command::CaptureBursts { name: Some("moonrun".into()), frames: Some(3), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, filter: Some("oiii".into()) }).await;
+    start(&h, || Command::CaptureBursts { name: Some("moonrun".into()), frames: Some(3), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, until_stopped: false, filter: Some("oiii".into()) }).await;
     until(&h, 30.0, "done", |s| s.capture.state == "idle" && s.capture.last_file.is_some() || s.capture.state == "idle" && s.capture.phase.contains("captured")).await;
     tokio::time::sleep(Duration::from_millis(500)).await;
     let n = all_notes(&dir);
@@ -484,7 +484,7 @@ fn a_single_take_plan(name: &str, alive_ago_s: u64) -> crate::seqplan::Plan {
     let now = unix_now();
     crate::seqplan::Plan {
         version: crate::seqplan::new_version(),
-        spec: ResumeSpec::Bursts { name: Some(name.into()), frames: Some(1_000_000), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, filter: None },
+        spec: ResumeSpec::Bursts { name: Some(name.into()), frames: Some(1_000_000), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, filter: None, until_stopped: false },
         lanes_dir: None, burst_no: 0, bursts_total: None, started_unix: now - 600, last_burst_unix: now - alive_ago_s, alive_unix: now - alive_ago_s, resumes: vec![],
     }
 }
@@ -505,7 +505,7 @@ async fn a_restart_in_a_night_plan_step_does_not_take_the_step_again() {
     assert!(plan_on_file(&dir).is_none() && !crate::seqplan::path(&dir.join("cfg.json")).exists(), "the recording plan is gone");
     assert!(!crate::seqplan::night_mark(&dir.join("cfg.json")).exists(), "the mark is gone: the next start is clean");
     // a recording made after that is an ordinary one again
-    start(&h, || Command::CaptureBursts { name: Some("after".into()), frames: Some(2), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, filter: None }).await;
+    start(&h, || Command::CaptureBursts { name: Some("after".into()), frames: Some(2), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, until_stopped: false, filter: None }).await;
     until(&h, 30.0, "taken", |s| s.capture.state == "idle" && s.capture.last_file.is_some()).await;
     assert!(h.status.borrow().capture.last_resume.is_none(), "nothing was resumed");
     let _ = std::fs::remove_dir_all(&dir);

@@ -108,7 +108,7 @@ async fn stop_works_while_the_buffer_drains_and_answers_when_idle() {
     assert!(h.call(Command::CaptureStop).await.unwrap_err().contains("nothing is being captured"));
     let t0 = Instant::now();
     loop {
-        match h.call(Command::CaptureBursts { name: Some("stopdrain".into()), frames: Some(100_000), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: None, home_when_done: false, filter: None }).await {
+        match h.call(Command::CaptureBursts { name: Some("stopdrain".into()), frames: Some(100_000), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: None, home_when_done: false, until_stopped: false, filter: None }).await {
             Ok(_) => break,
             Err(e) if e.contains("no frame received yet") && t0.elapsed().as_secs() < 15 => tokio::time::sleep(Duration::from_millis(200)).await,
             Err(e) => panic!("{e}"),
@@ -338,7 +338,7 @@ async fn the_plan_decides_which_master_the_recorder_applies() {
     assert_eq!((lib["dark"]["match"].as_str(), lib["plan"]["dark"].clone(), lib["plan"]["flat"].clone()), (Some("exact"), json!("auto"), json!("auto")));
 
     // a recording: its catalog follows the plan (the call site of the recording's catalog)
-    start_when_ready(&h, || Command::CaptureBursts { name: Some("plan".into()), frames: Some(5), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: None, home_when_done: false, filter: None }).await;
+    start_when_ready(&h, || Command::CaptureBursts { name: Some("plan".into()), frames: Some(5), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: None, home_when_done: false, until_stopped: false, filter: None }).await;
     until(&h, 60.0, "the burst", |s| s.capture.state == "idle" && s.capture.last_file.is_some()).await;
     let catalog = || -> Value {
         let p = walk(&dir.join("data")).into_iter().find(|p| p.file_name().is_some_and(|n| n == "catalog.json")).expect("a catalog.json");

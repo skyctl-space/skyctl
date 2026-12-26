@@ -9,8 +9,9 @@ import { clockNote, clockShort, sendReason } from '../mountclock'
 import { RecordGlyph } from './RecordButton'
 import { ModeSwitch, useExposureProgress } from './LongExposure'
 import { useExposureMode } from '../exposureMode'
-import { t as tx } from '../i18n'
+import { t as tx, fmtNumber } from '../i18n'
 import { openSettings } from '../boxsettings/route'
+import { clockText, fileSize, roomTone, spanText } from '../untilStop'
 
 export type TabId = 'camera' | 'focus' | 'aim' | 'track' | 'record' | 'more'
 
@@ -50,6 +51,9 @@ export function chipsFor(status: Status | null): ChipSpec[] {
   if (pw?.pi?.undervoltage_now) chips.push({ key: 'undervoltage', tone: 'warn', label: pw.pi.input_v != null ? tx('statusstrip.under_voltage_input_v_v', { input_v: pw.pi.input_v.toFixed(2) }) : tx('statusstrip.under_voltage'), tab: 'more', settings: 'power', title: tx('statusstrip.the_power_supply_is_too') })
   if (pw?.battery && !pw.battery.charging && !pw.battery.on_ac && pw.battery.percent <= 15) chips.push({ key: 'battery', tone: pw.battery.percent <= 10 ? 'bad' : 'warn', label: tx('statusstrip.battery_percent', { percent: Math.round(pw.battery.percent) }), tab: 'more', settings: 'power', title: pw.settings.low_battery_stop ? tx('statusstrip.not_charging_a_recording_is', { low_battery_percent: pw.settings.low_battery_percent }) : tx('statusstrip.not_charging_the_stop_at') })
   // a sequence that was cut off starts again by itself: say so while it waits (the recording bar has the Cancel)
+  // a recording until Stop: the drive is about to be full (amber from 10 minutes, red from 2); it stops by itself and keeps the file
+  const room = status.capture.until_stopped ? roomTone(status.capture.space_left_s) : null
+  if (room) chips.push({ key: room === 'bad' ? 'drive_full_now' : 'drive_full', tone: room, label: tx('untilstop.chip', { span: spanText(status.capture.space_left_s!) }), tab: 'record', title: tx('untilstop.chip_title') })
   const rp = status.capture.resume_pending
   if (rp) chips.push({ key: 'resume', tone: 'info', label: resumeText(rp), tab: 'record', title: `The sequence carries on with burst ${rp.burst}${rp.bursts_total ? tx('statusstrip.of_bursts_total', { bursts_total: rp.bursts_total }) : ''}, same name and folder. Cancel it on the recording bar, or switch it off in More, Sequences.` })
   if (pw?.awake_held) chips.push({ key: 'awake', tone: 'info', label: tx('statusstrip.kept_awake'), tab: 'more', settings: 'power', title: tx('statusstrip.the_computer_is_being_kept') })
@@ -88,14 +92,15 @@ export function notesFor(status: Status | null): NoteSpec[] {
 }
 
 /** How big the quick recording is, so one tap's consequence is visible: "· 100 frames" or "· 30 s". */
-const quickSize = (r: ReturnType<typeof savedRecipe>) => (r.kind === 'hdr' ? '' : r.frames?.trim() ? tx('statusstrip.frames_frames', { frames: r.frames.trim() }) : r.seconds?.trim() ? ` · ${r.seconds.trim()} s` : '')
+const quickSize = (r: ReturnType<typeof savedRecipe>) => (r.kind === 'hdr' ? '' : r.kind === 'plain' && r.stopAfter === 'until' ? ` · ${tx('untilstop.until_stop_short')}` : r.stopAfter === 'seconds' ? (r.seconds?.trim() ? ` · ${r.seconds.trim()} s` : '') : r.frames?.trim() ? tx('statusstrip.frames_frames', { frames: r.frames.trim() }) : r.seconds?.trim() ? ` · ${r.seconds.trim()} s` : '')
 
 /** What happens to the frames, said where you press Start: the after-burst mode (same names as the cards), and a stacker that is not there. */
 function keepText(status: Status, storage?: StorageInfo | null): { text: string; warn: boolean } {
   // a drive that needs attention first: the one short reason (the status bar has the rest)
   if (storage && !storage.available) return { text: tx('statusstrip.drive_not_available_see_the'), warn: true }
   const a = status.after_burst
-  if (!a || a.mode === 'video') return { text: AFTER_MODE_NAME.video, warn: false }
+  const r = savedRecipe()
+  if (!a || a.mode === 'video' || (r.kind === 'plain' && r.stopAfter === 'until')) return { text: AFTER_MODE_NAME.video, warn: false }
   if (!a.stacker_connected) return { text: tx('statusstrip.stacker_off_saves_video'), warn: true }
   return { text: AFTER_MODE_NAME[a.mode], warn: a.mode === 'stack_only' }
 }
@@ -248,6 +253,12 @@ export function StatusStrip({ status, storage, goto, onStop, hide = [], clockOpe
   )
 }
 
+/** A screen with room for the longer recording line (not a phone). */
+const wideQuery = () => window.matchMedia('(min-width: 900px)')
+function useWide() {
+  return useSyncExternalStore((l) => { const q = wideQuery(); q.addEventListener('change', l); return () => q.removeEventListener('change', l) }, () => wideQuery().matches)
+}
+
 /** The bar's share of the whole plan: the bursts done plus the fraction of this one, when the number of bursts is known; else the frames of this run. */
 function planFraction(c: Status['capture']): number | null {
   if (c.bursts_total && c.burst != null) return Math.min(1, (c.burst - 1 + (c.total ? c.done / c.total : 0)) / c.bursts_total)
@@ -300,6 +311,7 @@ export function FullRecStop({ status, onStop }: { status: Status; onStop: () => 
  */
 function RecBar({ status, onStop }: { status: Status; onStop: () => void }) {
   const c = status.capture
+  const wide = useWide()
   const [asking, setAsking] = useState(false)
   const [fullOpen, setFullOpen] = useState(false)
   useAskTimeout(asking, () => setAsking(false))
@@ -346,7 +358,7 @@ function RecBar({ status, onStop }: { status: Status; onStop: () => void }) {
   }
   const confirms = stopAsks(status)
   const fraction = planFraction(c)
-  const { main, rest } = recLines(status)
+  const { main, rest } = recLines(status, wide)
   const full = rest ? `${main} · ${rest}` : main
   return (
     <div className="recbar">
@@ -356,6 +368,7 @@ function RecBar({ status, onStop }: { status: Status; onStop: () => void }) {
         {rest && <small data-testid="rec-rest">{rest}</small>}
       </button>
       {fullOpen && <div className="rec-why" role="note" data-testid="rec-full">{full}</div>}
+      {c.until_stopped && <span className="rec-prog endless" aria-hidden="true" />}
       {c.total != null && <progress className="rec-prog" max={c.total} value={c.done} aria-label={tx('statusstrip.frames_captured')} />}
       {['sequence', 'bursts'].includes(c.state) && <button type="button" onClick={pause}>{tx('statusstrip.pause')}</button>}
     </div>
@@ -368,8 +381,21 @@ function RecBar({ status, onStop }: { status: Status; onStop: () => void }) {
  * it read as if the whole job were done). The second line carries the rest, most useful first, so a bar too narrow for it loses the end, which matters least:
  * the stacker, when the recording ends, what happens then.
  */
-function recLines(status: Status): { main: string; rest: string } {
+function recLines(status: Status, wide: boolean): { main: string; rest: string } {
   const c = status.capture
+  if (c.until_stopped) {
+    const cam = status.camera
+    const size = fileSize(c.done * ((cam ? cam.width * cam.height * (cam.bits / 8) : 0) + 8))
+    const frames = fmtNumber(c.done)
+    const time = tx('untilstop.bar_recording', { time: clockText(c.running_s ?? 0) })
+    const left = c.space_left_s
+    const low = !!roomTone(left)
+    const full = left != null ? tx(low ? 'untilstop.bar_full_in' : 'untilstop.bar_left', { span: spanText(left) }) : ''
+    const tail = low ? full : tx('untilstop.until_you_press_stop_lower')
+    return wide
+      ? { main: tx('untilstop.bar_wide', { recording: time, frames }), rest: [tx('untilstop.bar_in_one_file', { size }), full, tx('untilstop.until_you_press_stop_lower')].filter(Boolean).join(' · ') }
+      : { main: time, rest: [tx('untilstop.bar_frames', { frames }), size, tail].join(' · ') }
+  }
   const between = c.next_in_s != null
   const nextIn = c.next_in_s != null ? c.next_in_s.toFixed(0) : ''
   let main: string

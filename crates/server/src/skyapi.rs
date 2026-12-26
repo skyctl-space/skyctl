@@ -1288,7 +1288,7 @@ mod tests {
     }
 
     fn bursts() -> crate::engine::Command {
-        crate::engine::Command::CaptureBursts { name: Some("sky".into()), frames: Some(1_000_000), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: None, home_when_done: false, filter: None }
+        crate::engine::Command::CaptureBursts { name: Some("sky".into()), frames: Some(1_000_000), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: None, home_when_done: false, until_stopped: false, filter: None }
     }
 
     /// Long exposures do not hold the sky: a recording in Still mode (short or long), a Video recording with exposures of a second or more, and a

@@ -61,6 +61,7 @@ mod layout;
 mod logs;
 mod memory;
 mod ratemeter;
+mod viewrate;
 mod msg;
 mod preview;
 mod security;

@@ -195,7 +195,7 @@ async fn the_calibration_returns_the_target_and_the_session_log_survives_a_recor
 
     // a recording runs: the session log still gets its line a second, with the tracker's position
     let n0 = session_lines(&dir).len();
-    h.call(Command::CaptureBursts { name: Some("slog".into()), frames: Some(100_000), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, filter: None }).await.unwrap();
+    h.call(Command::CaptureBursts { name: Some("slog".into()), frames: Some(100_000), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, until_stopped: false, filter: None }).await.unwrap();
     // the log gets a line a second (the file is flushed every few lines): wait for three lines of the recording instead of timing six seconds
     let t_rec = Instant::now();
     loop {
@@ -246,7 +246,7 @@ async fn pausing_corrections_while_recording_sends_them_between_bursts_and_the_s
     h.call(Command::SetSessionLog { enabled: true, frame_every_s: None }).await.unwrap();
     h.call(Command::StartGuiding { center: false }).await.unwrap();
     // a push off the target now and then makes the guider work; bursts of 3 s every 12 s
-    h.call(Command::CaptureBursts { name: Some("pause".into()), frames: None, seconds: Some(3.0), interval_s: Some(12.0), bursts: None, format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, filter: None }).await.unwrap();
+    h.call(Command::CaptureBursts { name: Some("pause".into()), frames: None, seconds: Some(3.0), interval_s: Some(12.0), bursts: None, format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, until_stopped: false, filter: None }).await.unwrap();
     // push the Sun 25 px off the target every 6 s (at any moment of a burst or a gap) until a correction has been sent between bursts
     let t0 = Instant::now();
     let mut n = 0u32;

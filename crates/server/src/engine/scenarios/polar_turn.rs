@@ -176,7 +176,7 @@ async fn nothing_else_takes_the_mount_during_a_turn_and_a_recording_blocks_one()
     s.first_picture().await;
     let a = s.h.journal.head();
     s.ok(req(Direction::East, 20.0)).await;
-    let bursts = Command::CaptureBursts { name: None, frames: Some(2), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: None, home_when_done: false, filter: None };
+    let bursts = Command::CaptureBursts { name: None, frames: Some(2), seconds: None, interval_s: None, bursts: None, format: Some("ser".into()), on_full: None, home_when_done: false, until_stopped: false, filter: None };
     for c in [bursts, Command::MountGoto { target: "jupiter".into(), allow_unsynced_clock: true, allow_below_horizon: true }, Command::MountSlew { axis: skyctl_core::Axis::Primary, speed: 8.0, lease_ms: Some(5000), renew: false }, Command::MountHome { switched_on_at_home: false }] {
         let e = s.cmd(c).await.unwrap_err();
         assert_eq!(key_of(&e), "polar.turn.busy", "{e}");
@@ -186,7 +186,7 @@ async fn nothing_else_takes_the_mount_during_a_turn_and_a_recording_blocks_one()
     s.ok(Command::MountStop).await;
     s.until_event(15.0, "polar_turn_stopped", a).await;
     // a recording running refuses the turn
-    s.ok(Command::CaptureBursts { name: None, frames: Some(1_000_000), seconds: None, interval_s: None, bursts: Some(1), format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, filter: None }).await;
+    s.ok(Command::CaptureBursts { name: None, frames: Some(1_000_000), seconds: None, interval_s: None, bursts: Some(1), format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, until_stopped: false, filter: None }).await;
     s.until(20.0, "a recording runs", |st| st.capture.state != "idle").await;
     let n = slews(&s);
     let e = s.cmd(req(Direction::East, 6.0)).await.unwrap_err();

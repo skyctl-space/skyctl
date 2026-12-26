@@ -37,6 +37,8 @@ pub struct BurstSpec {
     pub max_file_bytes: Option<u64>,
     /// FITS header values (only used for `Format::Fits`).
     pub fits_meta: FitsMeta,
+    /// The `.ready` marker says the recording is not to be stacked by itself (a recording until Stop is video only).
+    pub no_stack: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -846,7 +848,7 @@ impl Active {
             Format::Png | Format::Fits => self.spec.stem.clone(),
         };
         if self.frames > 0 {
-            write_ready_marker(&path, self.frames, self.parts.max(1)); // a burst that lost every frame has no file to mark
+            write_ready_marker(&path, self.frames, self.parts.max(1), self.spec.no_stack); // a burst that lost every frame has no file to mark
         }
         Ok((Finished { path, frames: self.frames, parts: self.parts.max(1), dropped: self.dropped, skipped: false }, rate))
     }
@@ -861,9 +863,9 @@ pub fn ready_marker_path(recording: &std::path::Path) -> PathBuf {
     PathBuf::from(name)
 }
 
-fn write_ready_marker(path: &std::path::Path, frames: u32, parts: u32) {
+fn write_ready_marker(path: &std::path::Path, frames: u32, parts: u32, no_stack: bool) {
     let marker = ready_marker_path(path);
-    let text = format!("{{\"frames\":{frames},\"parts\":{parts}}}\n");
+    let text = format!("{{\"frames\":{frames},\"parts\":{parts}{}}}\n", if no_stack { ",\"stack\":false" } else { "" });
     if let Err(e) = std::fs::write(&marker, text) {
         log::warn!("could not write {}: {e}", marker.display()); // not fatal: the recording itself is safe
     }
@@ -924,7 +926,7 @@ mod tests {
     fn buffers_then_writes_a_ser_burst() {
         let dir = tmp("ser");
         let sink = FrameSink::new(8);
-        sink.begin(BurstSpec { stem: dir.join("b1"), format: Format::Ser, instrument: "cam".into(), max_file_bytes: None, fits_meta: Default::default() });
+        sink.begin(BurstSpec { stem: dir.join("b1"), format: Format::Ser, instrument: "cam".into(), max_file_bytes: None, fits_meta: Default::default(), no_stack: false });
         for _ in 0..20 { assert!(sink.push(frame())); } // more than the 8-frame buffer: push blocks, never drops
         sink.end();
         wait_done(&sink);
@@ -947,7 +949,7 @@ mod tests {
         let sink = FrameSink::new(4);
         // limit fits header + 3 frames per file
         let max = 178 + 3 * (32 + 8);
-        sink.begin(BurstSpec { stem: dir.join("b"), format: Format::Ser, instrument: "cam".into(), max_file_bytes: Some(max), fits_meta: Default::default() });
+        sink.begin(BurstSpec { stem: dir.join("b"), format: Format::Ser, instrument: "cam".into(), max_file_bytes: Some(max), fits_meta: Default::default(), no_stack: false });
         for _ in 0..8 { sink.push(frame()); }
         sink.end();
         wait_done(&sink);
@@ -971,7 +973,7 @@ mod tests {
         assert_eq!(f.bayer, Some(skyctl_core::BayerPattern::Bggr));
         let dir = tmp("turned");
         let sink = FrameSink::new(4);
-        sink.begin(BurstSpec { stem: dir.join("b"), format: Format::Ser, instrument: "cam".into(), max_file_bytes: None, fits_meta: Default::default() });
+        sink.begin(BurstSpec { stem: dir.join("b"), format: Format::Ser, instrument: "cam".into(), max_file_bytes: None, fits_meta: Default::default(), no_stack: false });
         assert!(sink.push(f.clone()));
         sink.end();
         wait_done(&sink);
@@ -979,7 +981,7 @@ mod tests {
         assert_eq!(u32::from_le_bytes(bytes[18..22].try_into().unwrap()), 11, "SER colour id: BGGR, not the original RGGB (8)");
         let px: Vec<u16> = bytes[178..178 + 32].chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
         assert_eq!(px, vec![16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]);
-        sink.begin(BurstSpec { stem: dir.join("f"), format: Format::Fits, instrument: "cam".into(), max_file_bytes: None, fits_meta: Default::default() });
+        sink.begin(BurstSpec { stem: dir.join("f"), format: Format::Fits, instrument: "cam".into(), max_file_bytes: None, fits_meta: Default::default(), no_stack: false });
         assert!(sink.push(f));
         sink.end();
         sink.close();
@@ -997,7 +999,7 @@ mod tests {
     fn png_burst_makes_a_folder_of_numbered_files() {
         let dir = tmp("png");
         let sink = FrameSink::new(4);
-        sink.begin(BurstSpec { stem: dir.join("burst"), format: Format::Png, instrument: "cam".into(), max_file_bytes: None, fits_meta: Default::default() });
+        sink.begin(BurstSpec { stem: dir.join("burst"), format: Format::Png, instrument: "cam".into(), max_file_bytes: None, fits_meta: Default::default(), no_stack: false });
         for _ in 0..5 { sink.push(frame()); }
         sink.end();
         wait_done(&sink);
@@ -1013,7 +1015,7 @@ mod tests {
         let dir = tmp("err");
         let blocker = dir.join("file");
         std::fs::write(&blocker, b"x").unwrap();
-        sink.begin(BurstSpec { stem: blocker.join("sub/b"), format: Format::Ser, instrument: "cam".into(), max_file_bytes: None, fits_meta: Default::default() });
+        sink.begin(BurstSpec { stem: blocker.join("sub/b"), format: Format::Ser, instrument: "cam".into(), max_file_bytes: None, fits_meta: Default::default(), no_stack: false });
         for _ in 0..50 { sink.push(frame()); } // would hang forever if the writer stopped consuming
         sink.end();
         for _ in 0..200 { if sink.queued() == 0 { break; } std::thread::sleep(Duration::from_millis(10)); }
@@ -1026,7 +1028,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("rf-fits-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let sink = FrameSink::new(4);
-        sink.begin(BurstSpec { stem: dir.join("b"), format: Format::Fits, instrument: "cam".into(), max_file_bytes: None, fits_meta: FitsMeta { exposure_us: Some(1000.0), ..Default::default() } });
+        sink.begin(BurstSpec { stem: dir.join("b"), format: Format::Fits, instrument: "cam".into(), max_file_bytes: None, fits_meta: FitsMeta { exposure_us: Some(1000.0), ..Default::default() }, no_stack: false });
         for _ in 0..3 {
             assert!(sink.push(Frame::new(4, 4, skyctl_core::PixelFormat::Mono16, vec![0; 32])));
         }
@@ -1045,7 +1047,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         // no Begin message: the writer discards frames but a tiny queue still fills while it is parked
         let sink = FrameSink::new(2);
-        sink.begin(BurstSpec { stem: dir.join("b"), format: Format::Ser, instrument: "cam".into(), max_file_bytes: None, fits_meta: Default::default() });
+        sink.begin(BurstSpec { stem: dir.join("b"), format: Format::Ser, instrument: "cam".into(), max_file_bytes: None, fits_meta: Default::default(), no_stack: false });
         let big = || Frame::new(512, 512, skyctl_core::PixelFormat::Mono16, vec![0; 512 * 512 * 2]);
         let mut dropped = 0;
         for _ in 0..200 {
@@ -1066,7 +1068,7 @@ mod tests {
         let dir = tmp("bursts");
         let sink = FrameSink::new(4); // small ring: the writer is held back and released many times
         for b in 0..3u8 {
-            sink.begin(BurstSpec { stem: dir.join(format!("b{b}")), format: Format::Ser, instrument: "cam".into(), max_file_bytes: None, fits_meta: Default::default() });
+            sink.begin(BurstSpec { stem: dir.join(format!("b{b}")), format: Format::Ser, instrument: "cam".into(), max_file_bytes: None, fits_meta: Default::default(), no_stack: false });
             for i in 0..10u8 { assert!(sink.push(numbered(b * 10 + i))); }
             sink.end();
         }
@@ -1092,7 +1094,7 @@ mod tests {
     fn in_drop_mode_the_camera_side_never_waits_and_every_frame_is_either_written_or_counted_dropped() {
         let dir = tmp("dropmode");
         let sink = FrameSink::with_policy(3, true);
-        sink.begin(BurstSpec { stem: dir.join("b"), format: Format::Ser, instrument: "cam".into(), max_file_bytes: None, fits_meta: Default::default() });
+        sink.begin(BurstSpec { stem: dir.join("b"), format: Format::Ser, instrument: "cam".into(), max_file_bytes: None, fits_meta: Default::default(), no_stack: false });
         // every pixel of frame i is i + 1: a torn frame would show as a mix of values (frames made first, so only the pushes are timed)
         let frames: Vec<Frame> = (0..300u16).map(|i| {
             let mut data = vec![0u8; 256 * 256 * 2];
@@ -1131,7 +1133,7 @@ mod tests {
     fn a_frame_of_another_size_in_the_middle_of_a_recording_is_refused_with_a_reason() {
         let dir = tmp("geom");
         let sink = FrameSink::new(4);
-        sink.begin(BurstSpec { stem: dir.join("b"), format: Format::Ser, instrument: "cam".into(), max_file_bytes: None, fits_meta: Default::default() });
+        sink.begin(BurstSpec { stem: dir.join("b"), format: Format::Ser, instrument: "cam".into(), max_file_bytes: None, fits_meta: Default::default(), no_stack: false });
         assert!(sink.push(frame()));
         assert!(!sink.push(Frame::new(8, 8, PixelFormat::Mono16, vec![0; 128])));
         assert!(sink.error().unwrap().contains("frame size changed"), "{:?}", sink.error());
@@ -1147,7 +1149,7 @@ mod tests {
         let sink = FrameSink::new(200); // all bursts fit: the writer sees later bursts before it has finished the earlier ones
         let n = 40usize;
         for b in 0..n {
-            sink.begin(BurstSpec { stem: dir.join(format!("b{b:02}")), format: Format::Ser, instrument: "cam".into(), max_file_bytes: None, fits_meta: Default::default() });
+            sink.begin(BurstSpec { stem: dir.join(format!("b{b:02}")), format: Format::Ser, instrument: "cam".into(), max_file_bytes: None, fits_meta: Default::default(), no_stack: false });
             for i in 0..3u8 { assert!(sink.push(numbered(b as u8 * 3 + i))); }
             sink.end();
         }
@@ -1184,7 +1186,7 @@ mod tests {
         sink.shared.pause.store(true, Ordering::Relaxed); // the writer is stalled while the camera keeps going
         let per = [7usize, 12, 5, 9]; // bursts of different sizes; 33 frames in all
         for (b, n) in per.iter().enumerate() {
-            sink.begin(BurstSpec { stem: dir.join(format!("b{b}")), format: Format::Ser, instrument: "cam".into(), max_file_bytes: None, fits_meta: Default::default() });
+            sink.begin(BurstSpec { stem: dir.join(format!("b{b}")), format: Format::Ser, instrument: "cam".into(), max_file_bytes: None, fits_meta: Default::default(), no_stack: false });
             for i in 0..*n { assert_eq!(sink.try_push(numbered((b * 20 + i) as u8)), Some(true)); }
             sink.end();
         }
@@ -1213,7 +1215,7 @@ mod tests {
     }
 
     fn spec(dir: &std::path::Path, name: &str) -> BurstSpec {
-        BurstSpec { stem: dir.join(name), format: Format::Ser, instrument: "cam".into(), max_file_bytes: None, fits_meta: Default::default() }
+        BurstSpec { stem: dir.join(name), format: Format::Ser, instrument: "cam".into(), max_file_bytes: None, fits_meta: Default::default(), no_stack: false }
     }
 
     fn wait_for(sink: &FrameSink, n: usize) -> Vec<Finished> {

@@ -390,6 +390,27 @@ pub struct CaptureStatus {
     pub calibration: Option<CalibrationProgress>,
     /// The lanes of the recording that is running (null when it has none or nothing runs).
     pub lanes: Option<Vec<RunningLane>>,
+    /// The running recording is one file that goes on until Stop (no frame or time goal).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub until_stopped: bool,
+    /// A recording until Stop: how long it has been running, and how long the drive has room for at this rate (both seconds).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub running_s: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub space_left_s: Option<f64>,
+    /// The last recording until Stop ended because the drive was full: what was kept. Stays until the next recording starts.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub full_stop: Option<FullStopStatus>,
+}
+
+/// See `CaptureStatus::full_stop`.
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct FullStopStatus {
+    pub seconds: f64,
+    pub frames: u32,
+    pub bytes: u64,
+    /// The file, relative to the storage folder (on a FAT32 drive its first part).
+    pub file: String,
 }
 
 /// Progress of a dark or flat run (the sheet "Darks and flats" reads it instead of guessing from the English `phase`).
@@ -1521,7 +1542,7 @@ impl Default for Status {
             eclipse: None,
             tracking: None,
             guiding: GuidingStatus { state: "off", calibration: None, calibration_from: None, calibration_refused: None, calibration_unchecked: false, target: None, error_px: None, held: false, dead_reckoning: false, pulses_capturing: 0, pulses_between: 0, pulses_held: 0, pulses_forced: 0, correction_held: false, last_forced: None },
-            capture: CaptureStatus { state: "idle", phase: String::new(), done: 0, total: None, file: None, last_file: None, burst: None, bursts_total: None, next_in_s: None, interval_s: None, achieved_interval_s: None, dropped: 0, buffer_queued: 0, buffer_capacity: 0, buffer_mb: 1024, drive_mb_s: None, drive_link_mbps: None, ram_available_mb: None, disk_mb_s: 0.0, paused: false, paused_reason: None, stopped_early: None, frames_lost: None, eta_s: None, home_when_done: false, direct_io: DirectIoStatus::default(), stopping: None, plan: None, resumes: 0, last_resume: None, resume_pending: None, auto_resume: AutoResumeStatus::default(), calibration: None, lanes: None },
+            capture: CaptureStatus { state: "idle", phase: String::new(), done: 0, total: None, file: None, last_file: None, burst: None, bursts_total: None, next_in_s: None, interval_s: None, achieved_interval_s: None, dropped: 0, buffer_queued: 0, buffer_capacity: 0, buffer_mb: 1024, drive_mb_s: None, drive_link_mbps: None, ram_available_mb: None, disk_mb_s: 0.0, paused: false, paused_reason: None, stopped_early: None, frames_lost: None, eta_s: None, home_when_done: false, direct_io: DirectIoStatus::default(), stopping: None, plan: None, resumes: 0, last_resume: None, resume_pending: None, auto_resume: AutoResumeStatus::default(), calibration: None, lanes: None, until_stopped: false, running_s: None, space_left_s: None, full_stop: None },
             after_burst: AfterBurstStatus::default(),
             memory: Default::default(),
             notices: Vec::new(),

@@ -768,6 +768,7 @@ async fn take_inner(engine: &Handle, night: &Night, req: &PlanRequest, flat: &Fl
         format: Some(req.format.clone().unwrap_or_else(|| "fits".into())),
         on_full: req.on_full.clone(),
         home_when_done,
+        until_stopped: false,
         filter: step.filter.clone(),
     };
     if let Err(e) = engine.call(start).await { return Took::Failed(0, plain(e)); }

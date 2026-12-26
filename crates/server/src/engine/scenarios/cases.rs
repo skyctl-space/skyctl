@@ -87,7 +87,7 @@ async fn scenarios_bursts() {
     let mut s = Scn::start("bursts").await;
     s.ok(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await;
     s.first_picture().await;
-    s.ok(Command::CaptureBursts { name: Some("scenario".into()), frames: Some(3), seconds: None, interval_s: Some(1.0), bursts: Some(3), format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, filter: None }).await;
+    s.ok(Command::CaptureBursts { name: Some("scenario".into()), frames: Some(3), seconds: None, interval_s: Some(1.0), bursts: Some(3), format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, until_stopped: false, filter: None }).await;
     s.until(30.0, "the recording starts", |st| st.capture.state != "idle").await;
     s.checkpoint("recording");
     s.until(120.0, "the three bursts are saved", |st| st.capture.state == "idle" && st.capture.last_file.is_some()).await;
@@ -131,7 +131,7 @@ async fn scenarios_camera_drop() {
     s.first_picture().await;
     s.ok(Command::StartTracking { mode: "sun_disc".into(), x: None, y: None, radius: None }).await;
     s.until(20.0, "tracking", |st| st.tracking.is_some()).await;
-    s.ok(Command::CaptureBursts { name: Some("drop".into()), frames: Some(1_000_000), seconds: None, interval_s: None, bursts: Some(1), format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, filter: None }).await;
+    s.ok(Command::CaptureBursts { name: Some("drop".into()), frames: Some(1_000_000), seconds: None, interval_s: None, bursts: Some(1), format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, until_stopped: false, filter: None }).await;
     s.until(20.0, "the recording runs", |st| st.capture.state != "idle" && st.capture.done > 2).await;
     s.checkpoint("recording");
     s.ok(Command::SimCameraDrop).await;
@@ -459,7 +459,7 @@ async fn scenarios_ledger_bursts() {
     s.frames_golden();
     s.ok(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await;
     s.first_picture().await;
-    s.ok(Command::CaptureBursts { name: Some("ledger".into()), frames: Some(4), seconds: None, interval_s: Some(1.0), bursts: Some(3), format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, filter: None }).await;
+    s.ok(Command::CaptureBursts { name: Some("ledger".into()), frames: Some(4), seconds: None, interval_s: Some(1.0), bursts: Some(3), format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, until_stopped: false, filter: None }).await;
     s.until(30.0, "the recording starts", |st| st.capture.state != "idle").await;
     s.until(120.0, "the three bursts are saved", |st| st.capture.state == "idle" && st.capture.last_file.is_some()).await;
     s.finish().await;
