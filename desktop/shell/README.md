@@ -1,16 +1,14 @@
-SkyCtl for Windows (experimental)
-=================================
+SkyCtl for Windows
+==================
 
-This is EXPERIMENTAL and HARDLY TESTED ON REAL HARDWARE. SkyCtl is developed and tested on Linux (a Raspberry Pi and x86-64 Linux
-computers). The Windows app is checked automatically on a build machine, with the simulated camera and mount. On real hardware
-only one PC with two cameras (a Player One Apollo-M MINI and a ZWO ASI462MM) and one mount (a ZWO AM3 over USB: no guiding or flip) has been tried: no
-filter wheel, focuser, rotator or flat panel, no other camera or mount. Do not rely on it for an event you cannot repeat.
+SkyCtl is made first for Linux (a Raspberry Pi and x86-64 Linux computers). On real hardware the Windows app has been tried on one PC with
+two cameras (a Player One Apollo-M MINI and a ZWO ASI462MM) and one mount (a ZWO AM3 over USB: no guiding or flip).
 
 Needs: Windows 10 or 11, 64 bit (x64).
 
 Install
 -------
-1. Download SkyCtl-Windows-experimental_<version>_x64-setup.exe from the release page on GitHub.
+1. Download SkyCtl-Windows_<version>_x64-setup.exe from the release page on GitHub.
 2. The installer is NOT code signed, so Windows warns about an "unknown publisher":
    - the browser may ask you to "Keep" the file;
    - SmartScreen shows "Windows protected your PC": choose "More info", then "Run anyway";

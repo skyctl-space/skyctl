@@ -26,7 +26,7 @@ Files on the capture drive are listed by `GET /api/debug/logs` and fetched from 
 
 *The page looks fine but nothing moves.* `GET /api/status` has `engine_stalled_s`: not null means the engine thread has not turned for more than 5 s (a device call that does not return, such as a write to a USB serial adapter that vanished), and every other value is that old; the status bar says "The engine has not answered for N s". The log (`journalctl -u skyctl`) has one error line at the first sight and, when the engine turns again, a warning with the length and the event `engine_stalled` in `events.jsonl`. `dmesg` says which adapter went. Serial ports are opened non-blocking with a timeout, so a vanished serial adapter should end in the "stopped answering" notice instead; vendor SDK calls are the remaining way to stall ([ADR 0052](../adr/0052-no-device-call-may-block-the-engine-without-a-deadline.md)).
 
-On the experimental [Windows app](../guide/windows.md) the logs are under `%LOCALAPPDATA%\app.skyctl.desktop` (`server.log`, `stacker.log`), there is no journal, no crash recorder and no diagnostics file.
+On the [Windows app](../guide/windows.md) the logs are under `%LOCALAPPDATA%\app.skyctl.desktop` (`server.log`, `stacker.log`), there is no journal, no crash recorder and no diagnostics file.
 
 ## Reading them
 

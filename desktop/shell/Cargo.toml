@@ -1,4 +1,4 @@
-# The Windows app: a thin Tauri shell around the server (ADR 0094, stage 3 of docs/project/windows-support-proposal-2026-12-24.md).
+# The Windows and macOS app: a thin Tauri shell around the server (ADR 0094, stage 3 of docs/project/windows-support-proposal-2026-12-24.md).
 # A workspace of its own on purpose, outside `members = ["crates/*"]`: `cargo test --workspace` on Linux never compiles Tauri.
 [workspace]
 members = ["logic"]

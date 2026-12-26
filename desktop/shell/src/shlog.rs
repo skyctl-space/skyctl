@@ -20,9 +20,11 @@ pub fn stamp() -> String {
         };
         format!("{:04}-{:02}-{:02}_{:02}{:02}{:02}", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond)
     }
-    // the developer's build on Linux or macOS: seconds since 1970 will do
     #[cfg(not(windows))]
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0).to_string()
+    {
+        let local = std::process::Command::new("date").arg("+%Y-%m-%d_%H%M%S").output().ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).filter(|s| !s.is_empty());
+        local.unwrap_or_else(|| std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0).to_string())
+    }
 }
 
 /// Starts the log in `dir`; a full one becomes `shell.log.1`. A panic of the app is written there too.

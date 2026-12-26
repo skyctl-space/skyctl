@@ -1,0 +1,34 @@
+# The macOS app
+
+The Tauri shell of `desktop/shell/` around the server and the stacker, as on Windows ([windows-app.md](windows-app.md)), for Apple silicon Macs with macOS 15 or newer ([ADR 0094](../adr/0094-windows-is-experimental-and-never-costs-linux.md), [the plan](macos-support-proposal-2026-12-25.md)). What a person does with it is in [SkyCtl on macOS](../guide/macos.md).
+
+## What is in the bundle
+
+| In `SkyCtl.app/Contents` | What |
+|---|---|
+| `MacOS/SkyCtl` | the shell: window, menu bar icon, one instance, updates |
+| `MacOS/skyctl-server`, `MacOS/skyctl-stack` | the server and the stacker it runs |
+| `Resources/lib/` | the makers' libraries, `libusb`, QHY's firmware (`vendor/macos-libs.json`, [ADR 0043](../adr/0043-bundle-zwo-sdk-libraries.md)); `vendorlib` looks there when the program is in `Contents/MacOS` (code signing refuses data files under `MacOS`) |
+| `Resources/web`, `Resources/sky`, `Resources/notices` | the web page, the sky map's base data, the licence texts |
+
+`tauri.macos.conf.json` is merged over `tauri.conf.json` on a Mac; `Info.plist` adds the texts of macOS's permission questions and turns App Nap off.
+
+## Build
+
+On an Apple silicon Mac, with Rust, Node and the Command Line Tools: `scripts/build-macos-app.sh` (the `.app`), or `--bundles app,dmg` (also the disk image, on a CI runner). Nothing needs an Apple developer account: the app is signed ad hoc.
+
+## Releases
+
+The macOS workflows run for releases only (macOS runners are scarce). `.github/workflows/macos-app.yml` runs after the Release workflow (or by hand), installs the `.dmg` on a macOS runner and checks it (`scripts/macos-app-check.sh`), and attaches `SkyCtl-macOS-experimental_<version>_arm64.dmg` to the release. With the update key (the same `TAURI_SIGNING_PRIVATE_KEY` and `SKYCTL_UPDATER_PUBKEY` as the Windows app) it also attaches the `.app.tar.gz`, its signature and `latest-macos.json`. A failure there never blocks the Linux or Windows release.
+
+## A self-hosted Mac as the runner
+
+The repository variable `MAC_RUNNER` (for example `self-hosted`) sends the macOS jobs to that runner; unset, they use GitHub's `macos-latest`. On a runner that is not GitHub's the app is built and its signature checked but not installed or started (the check would delete that account's SkyCtl settings and recordings), so those checks do not happen for that release. Such a Mac needs the Rust toolchain, Node and the Command Line Tools. This repository is public: a self-hosted runner can be asked to run code from a pull request by any workflow that names it, so require approval for fork workflows and remove the runner after the release.
+
+## What the runner cannot check
+
+Gatekeeper on a downloaded file, macOS's permission questions, the menu bar menu and a real update are checked by a person on a Mac ([hardware checklist](hardware-checklist.md)). Whether macOS asks for its permissions again after an update of an ad-hoc signed app is one of them.
+
+## Signing later
+
+With an Apple Developer ID the bundle would be signed with the hardened runtime and notarized: set `signingIdentity` and `hardenedRuntime` in `tauri.macos.conf.json`, add the `disable-library-validation` entitlement (the `SKYCTL_*_LIB` overrides) and give the workflow the certificate and the App Store Connect key as secrets.

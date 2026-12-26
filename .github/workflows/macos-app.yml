@@ -1,0 +1,169 @@
+name: macOS app
+
+# The macOS app (the Tauri shell in desktop/shell/ around the server, ADR 0094; docs/project/macos-app.md), Apple silicon only, signed ad hoc.
+# A workflow of its own on purpose, as the Windows one: it runs AFTER the Release workflow and only ADDS assets to that release.
+#
+#   after a release (tag v*)   build, install it on the runner and check it, attach the .dmg (and, with the update key, latest-macos.json)
+#   by hand                    the same build and check of any branch, plus a rehearsal with a throwaway update key; with a tag, attaches to
+#                              that release (also how a failed run is repeated)
+#
+# No pull request runs: macOS runners are scarce.
+#
+# The Windows app reads latest.json and the macOS app latest-macos.json: neither workflow can break the other's updates.
+
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build and attach to (empty: build the chosen branch, attach nothing)"
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  TAURI_CLI: "@tauri-apps/cli@2.13.1"
+
+concurrency:
+  group: macos-app-${{ github.event.workflow_run.head_branch || inputs.tag || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: What to build
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && startsWith(github.event.workflow_run.head_branch, 'v'))
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.p.outputs.tag }}
+      ref: ${{ steps.p.outputs.ref }}
+    steps:
+      - id: p
+        env:
+          RELEASE_TAG: ${{ github.event.workflow_run.head_branch }}
+          INPUT_TAG: ${{ inputs.tag }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          tag=""
+          [ "$EVENT" = workflow_run ] && tag="$RELEASE_TAG"
+          [ "$EVENT" = workflow_dispatch ] && tag="$INPUT_TAG"
+          if [ -n "$tag" ]; then
+            printf '%s\n' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$' || { echo "not a release tag: $tag"; exit 1; }
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "ref=${tag:-$GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+
+  app:
+    name: The app, built, installed and checked on a macOS runner
+    needs: plan
+    runs-on: ${{ vars.MAC_RUNNER || 'macos-latest' }}
+    timeout-minutes: 90
+    env:
+      # the updater's key, only where something is published
+      SIGNING_KEY: ${{ needs.plan.outputs.tag != '' && secrets.TAURI_SIGNING_PRIVATE_KEY || '' }}
+      SIGNING_PASSWORD: ${{ needs.plan.outputs.tag != '' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
+      PUBKEY: ${{ vars.SKYCTL_UPDATER_PUBKEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.ref }}
+          fetch-depth: 0
+      - name: A release from before the macOS app has none
+        id: has
+        run: |
+          if [ -f desktop/shell/tauri.macos.conf.json ]; then echo yes=true >> "$GITHUB_OUTPUT"; else echo "::notice::this version has no macOS app"; fi
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.has.outputs.yes
+      - uses: Swatinem/rust-cache@v2
+        if: steps.has.outputs.yes
+        with:
+          workspaces: |
+            .
+            desktop/shell
+      - uses: actions/setup-node@v4
+        if: steps.has.outputs.yes
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: The shell's own tests
+        if: steps.has.outputs.yes
+        run: cargo test --locked --manifest-path desktop/shell/Cargo.toml -p skyctl-shell-logic
+      - name: Build the app and the disk image (with updater artifacts only when the update key is set)
+        if: steps.has.outputs.yes
+        env:
+          # a release also verifies skyview's build provenance, as the Linux release does (issue #657)
+          SKYCTL_SKYVIEW_ATTEST: ${{ needs.plan.outputs.tag != '' && '1' || '' }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version = "\(.*\)"/\1/p;}' Cargo.toml | head -1)"
+          TAG="${{ needs.plan.outputs.tag }}"
+          [ -z "$TAG" ] || [ "v$VERSION" = "$TAG" ] || { echo "tag $TAG does not match Cargo.toml version $VERSION"; exit 1; }
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          conf=(--bundles app,dmg)
+          if [ -n "$SIGNING_KEY" ]; then
+            [ -n "$PUBKEY" ] || { echo "the secret TAURI_SIGNING_PRIVATE_KEY is set but the variable SKYCTL_UPDATER_PUBKEY is not"; exit 1; }
+            python3 -I -c 'import json,os; json.dump({"bundle":{"createUpdaterArtifacts":True},"plugins":{"updater":{"pubkey":os.environ["PUBKEY"].strip(),"endpoints":["https://github.com/"+os.environ["GITHUB_REPOSITORY"]+"/releases/latest/download/latest-macos.json"]}}}, open("desktop/shell/updater.conf.json","w"))'
+            conf+=(--config updater.conf.json)
+            export TAURI_SIGNING_PRIVATE_KEY="$SIGNING_KEY" TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$SIGNING_PASSWORD"
+          else
+            echo "::notice::no update key: this app never updates itself (docs/project/macos-app.md)"
+          fi
+          scripts/build-macos-app.sh "${conf[@]}"
+          B=desktop/shell/target/release/bundle
+          mkdir -p out
+          NAME="SkyCtl-macOS_${VERSION}_arm64"
+          cp "$B"/dmg/SkyCtl_*.dmg "out/$NAME.dmg"
+          if [ -n "$SIGNING_KEY" ]; then
+            cp "$B/macos/SkyCtl.app.tar.gz" "out/$NAME.app.tar.gz"
+            cp "$B/macos/SkyCtl.app.tar.gz.sig" "out/$NAME.app.tar.gz.sig"
+            python3 -I scripts/macos-latest-json.py "$VERSION" "out/$NAME.app.tar.gz.sig" \
+              "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/$NAME.app.tar.gz" out/latest-macos.json
+            python3 -I scripts/windows-updater-key-check.py "$PUBKEY" "out/$NAME.app.tar.gz.sig"
+          fi
+      - name: Install it and check it
+        if: steps.has.outputs.yes
+        run: scripts/macos-app-check.sh "out/SkyCtl-macOS_${VERSION}_arm64.dmg"
+      - uses: actions/upload-artifact@v4
+        if: steps.has.outputs.yes
+        with:
+          name: macos-app
+          path: out
+          retention-days: 14
+      # what the release will do with the update key, tried with a key made here and thrown away with the runner (runs without a tag)
+      - name: Rehearsal with a throwaway update key (no tag; nothing of it is kept)
+        if: steps.has.outputs.yes && needs.plan.outputs.tag == ''
+        run: |
+          D="$(mktemp -d)"
+          cd desktop/shell
+          npx --yes "$TAURI_CLI" signer generate --ci -w "$D/throwaway.key" >/dev/null
+          PUBKEY="$(cat "$D/throwaway.key.pub")" python3 -I -c 'import json,os; json.dump({"bundle":{"createUpdaterArtifacts":True},"plugins":{"updater":{"pubkey":os.environ["PUBKEY"].strip(),"endpoints":["https://github.com/skyctl-space/skyctl/releases/latest/download/latest-macos.json"]}}}, open("updater.conf.json","w"))'
+          TAURI_SIGNING_PRIVATE_KEY="$(cat "$D/throwaway.key")" TAURI_SIGNING_PRIVATE_KEY_PASSWORD="" \
+            npx --yes "$TAURI_CLI" build --bundles app --config version.conf.json --config updater.conf.json -- --locked
+          SIG=target/release/bundle/macos/SkyCtl.app.tar.gz.sig
+          test -s "$SIG"
+          python3 -I ../../scripts/windows-updater-key-check.py "$(cat "$D/throwaway.key.pub")" "$SIG"
+          rm -rf "$D"
+
+  publish:
+    name: Attach to the release (not blocking the Linux release)
+    needs: [plan, app]
+    if: needs.plan.outputs.tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: macos-app
+          path: out
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          # latest-macos.json last: it names the archive, which must be there first
+          gh release upload "$TAG" out/SkyCtl-* --repo "$GITHUB_REPOSITORY" --clobber
+          if [ -f out/latest-macos.json ]; then gh release upload "$TAG" out/latest-macos.json --repo "$GITHUB_REPOSITORY" --clobber; fi

@@ -6,9 +6,9 @@ beside this notice.
 The macOS app carries it because several camera makers' libraries need it and macOS has none of its own. It is a separate dynamic library that
 you may replace with your own build: put another libusb-1.0.0.dylib in the app's lib folder.
 
-Built by the SkyCtl project from the unmodified release source, for arm64 with a minimum of macOS 15:
+Built by the SkyCtl project from the unmodified release source, for arm64 with a minimum of macOS 15 (scripts/build-macos-libusb.sh):
 
-  MACOSX_DEPLOYMENT_TARGET=15.0 ./configure --prefix=/usr/local --disable-static CFLAGS="-O2 -arch arm64" && make
+  MACOSX_DEPLOYMENT_TARGET=15.0 ./configure --prefix=/usr/local --disable-static CFLAGS="-O2 -arch arm64" ac_cv_func_pipe2=no && make
   install_name_tool -id @rpath/libusb-1.0.0.dylib libusb/.libs/libusb-1.0.0.dylib && codesign -f -s - libusb/.libs/libusb-1.0.0.dylib
 
 The exact source is published with it: the asset macos-libusb-1.0.30.tar.bz2 (sha256

@@ -7189,7 +7189,7 @@
             "description": "The plan's run while its executor works (`POST /api/run`, `planrun.rs`): where it is and what it waits for; absent when none ran since the start."
           },
           "platform": {
-            "description": "The system the server runs on: `linux`, `windows` (experimental) or `macos` (development). On Windows the page greys what is left to Windows itself or not built there, with the reason.",
+            "description": "The system the server runs on: `linux`, `windows` or `macos`. On Windows the page greys what is left to Windows itself or not built there, with the reason.",
             "type": "string"
           },
           "polar": {

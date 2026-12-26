@@ -1387,7 +1387,7 @@ pub struct Status {
     /// The box's id, name and mode (ADR 0060, 0061). Set by the HTTP side from the settings (`boxinfo.rs`), never by the engine.
     #[serde(rename = "box")]
     pub box_info: Option<crate::boxinfo::BoxStatus>,
-    /// The system the server runs on: `linux`, `windows` (experimental) or `macos` (development). On Windows the page greys what is left to
+    /// The system the server runs on: `linux`, `windows` or `macos`. On Windows the page greys what is left to
     /// Windows itself or not built there, with the reason.
     pub platform: &'static str,
     /// Windows only: a phone or tablet cannot reach the box as things are (the network is Public, or the firewall keeps them out). Set by the HTTP side.

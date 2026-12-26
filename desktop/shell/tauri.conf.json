@@ -11,7 +11,7 @@
     "publisher": "SkyCtl",
     "homepage": "https://skyctl.app",
     "license": "MIT",
-    "shortDescription": "SkyCtl solar and planetary imaging (experimental on Windows)",
+    "shortDescription": "SkyCtl solar and planetary imaging on Windows",
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"],
     "externalBin": ["stage/bin/skyctl-server", "stage/bin/skyctl-stack"],
     "resources": { "stage/web": "web", "stage/notices": "notices", "stage/lib": "lib", "stage/sky": "sky" },

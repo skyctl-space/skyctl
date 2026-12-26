@@ -2,7 +2,7 @@
 
 The status bar at the bottom of the screen shows the last problem (tap it to read all of it, *Dismiss* removes it). Find it below.
 
-The fixes below are for Linux (a Pi or a computer). For the experimental Windows app, start with [On Windows](#on-windows).
+The fixes below are for Linux (a Pi or a computer). For the Windows app, start with [On Windows](#on-windows).
 
 ## Camera
 
@@ -176,7 +176,7 @@ Use **Eject drive** (Settings > Storage) to avoid all of this.
 
 ## On Windows
 
-The Windows app is experimental: only two cameras and one mount on one PC have been tried with it ([what is supported](windows.md)).
+With the Windows app only two cameras and one mount on one PC have been tried with it ([what is supported](windows.md)).
 
 - **Windows warns about an unknown publisher:** the installer is not signed ([Install it](windows.md#install-it)).
 - **A camera is not listed:** install the maker's Windows camera driver from the maker's website, then plug the camera in again.

@@ -4,7 +4,7 @@
 
 *One cycle of a prominence recording, straight from a SkyCtl session in H-alpha (colour added for display): the disc lane (left) and the long-exposure lane with the coronagraph mask (right).*
 
-SkyCtl is headless solar and planetary imaging for a Raspberry Pi or an x86-64 Linux computer (a mini PC, a laptop, a virtual machine) (planetary includes the Moon; the Sun is the best-supported target). There is also an [experimental Windows app](guide/windows.md), tried on Windows with only two cameras and one mount on one PC. SkyCtl runs next to your telescope and you control it from the web browser on your phone: live view, Go to the Sun, Moon or a planet, tracking and guiding, and recording in SER, FITS or PNG.
+SkyCtl is headless solar and planetary imaging for a Raspberry Pi or an x86-64 Linux computer (a mini PC, a laptop, a virtual machine) (planetary includes the Moon; the Sun is the best-supported target). There is also a [Windows app](guide/windows.md), tried on Windows with only two cameras and one mount on one PC. SkyCtl runs next to your telescope and you control it from the web browser on your phone: live view, Go to the Sun, Moon or a planet, tracking and guiding, and recording in SER, FITS or PNG.
 
 !!! note "Formerly RustFlare" <!-- rustflare-legacy -->
     SkyCtl was called RustFlare up to version 0.24. If you installed the old package, [Moving from RustFlare](guide/updating.md#coming-from-rustflare-024-or-older) says what to do once; your settings and recordings are kept. The project's new home on GitHub is the `skyctl-space` organization. GitHub redirects the old repository address, but the old manual address (`ddompe.github.io/rustflare`) stops working after the move: update a bookmark to the address of this manual. <!-- rustflare-legacy -->
@@ -17,7 +17,7 @@ For the person using the app at the telescope. Task by task, in plain language. 
 
 - [Getting started](guide/getting-started.md): install on the Pi and connect from the phone
 - [A Linux computer, a mini PC, a laptop or a virtual machine](guide/linux-computer.md): what differs from a Pi
-- [SkyCtl on Windows (experimental)](guide/windows.md): installing it, and what is and is not supported
+- [SkyCtl on Windows](guide/windows.md): installing it, and what is and is not supported
 - [What it does](guide/features.md): the full list of features
 - [The screen](guide/screen.md): the live view, the rail, the vitals strip, overlays, the Start strip and **Hide controls**
 - [The first minutes (setup)](guide/first-run.md), the [guided walkthrough](guide/walkthrough.md) and the [glossary](guide/glossary.md)

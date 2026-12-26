@@ -250,7 +250,7 @@ Re-record with `RECORD_GOLDENS=1 cargo test -p skyctl-server api_shapes` or `...
 
 **The old name.** SkyCtl was called RustFlare up to 0.24 (ADR 0059). The compatibility (the `RUSTFLARE_*` names, the copy of `rustflare.json`, the `rustflare-*` command links, the transitional package, the old hotspot profile, the `postinst` migration and the CI job that tested it) was removed in 0.27. What is left says the old name on purpose, each place marked `rustflare-legacy` (a line, a block between `rustflare-legacy:begin` and `rustflare-legacy:end`, or a file): the capture folder `<mount>/rustflare` that a drive keeps (`storage::capture_folder`, for good), a `preinst` that refuses to install over a RustFlare 0.24 or older, the historical ADRs and reports, and the lines of the manual that say where an old box goes. `scripts/rename-to-skyctl.sh --check` lists anything else that still says it.
 
-## Windows (experimental)
+## Windows
 
 [ADR 0094](../adr/0094-windows-is-experimental-and-never-costs-linux.md) is the policy. From macOS or Linux, with zig, `cargo-zigbuild` and `rustup target add x86_64-pc-windows-gnu`:
 

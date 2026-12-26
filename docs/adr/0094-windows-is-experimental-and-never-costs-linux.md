@@ -32,8 +32,6 @@ The owner approved the [macOS plan](../project/macos-support-proposal-2026-12-25
 - **The stacker** is a child of the server, which ends with the server (a pipe) and ends itself over the service's memory limit, counting what it allocated: macOS has neither `MemoryMax` nor job objects.
 - **The vendor libraries** are loaded at run time from the `lib` folder beside the server, the Player One camera's too.
 
-Nothing has been run with a camera, a mount or another device on a Mac.
-
 ## Alternatives considered
 
 - **Windows jobs inside `ci.yml` and `CI passed`** - every Linux pull request would wait for, and could be stopped by, a platform that is not promised.
@@ -45,3 +43,7 @@ Nothing has been run with a camera, a mount or another device on a Mac.
 - A change that breaks the Windows build shows as a red, non-blocking check; somebody has to look at it.
 - Contributors write `cfg(windows)` branches or stand-ins when they add a Unix-only call to shared code, or the cross-check turns red.
 - Compiling and linking say little about behaviour: a serial port's deadline (ADR 0052) is unproven on Windows until the volunteer pulls a cable.
+
+## Note (2026-12-25): no "Experimental" label
+
+The owner dropped the "Experimental" label for both the Windows and the macOS app (app and installer text, asset file names, workflows, guide). The decision above is otherwise unchanged: no promise of parity or testing, Linux never pays for them, and their checks block nothing. This file keeps its name and title so that links to it hold.

@@ -10,6 +10,6 @@ with open(sig_file, encoding="utf-8") as f:
     signature = f.read().strip()
 with open(out, "w", encoding="utf-8") as f:
     json.dump({"version": version, "pub_date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-               "notes": "SkyCtl " + version + " for Windows (experimental)",
+               "notes": "SkyCtl " + version + " for Windows",
                "platforms": {"windows-x86_64": {"signature": signature, "url": url}}}, f, indent=1)
     f.write("\n")

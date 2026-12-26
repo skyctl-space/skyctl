@@ -19,6 +19,12 @@ pub fn bundled_dirs_for(exe: Option<&Path>, fixed: &Path) -> Vec<PathBuf> {
     let mut v: Vec<PathBuf> = Vec::new();
     if let Some(d) = exe.and_then(|e| e.parent()) {
         v.push(d.join("lib"));
+        // a macOS app bundle keeps them in `Contents/Resources/lib`: code signing refuses data files beside the program (QHY's firmware)
+        if cfg!(target_os = "macos") && d.ends_with("Contents/MacOS") {
+            if let Some(contents) = d.parent() {
+                v.push(contents.join("Resources").join("lib"));
+            }
+        }
     }
     if !v.iter().any(|d| d == fixed) {
         v.push(fixed.to_path_buf());
@@ -144,6 +150,12 @@ mod tests {
         let d = bundled_dirs_for(Some(Path::new("/home/me/build/skyctl-server")), Path::new("/opt/skyctl/lib"));
         assert_eq!(d, vec![PathBuf::from("/home/me/build/lib"), PathBuf::from("/opt/skyctl/lib")]);
         assert_eq!(bundled_dirs_for(None, Path::new("/x")), vec![PathBuf::from("/x")]);
+    }
+
+    #[test]
+    fn in_a_mac_app_the_libraries_are_in_its_resources() {
+        let d = bundled_dirs_for(Some(Path::new("/Applications/SkyCtl.app/Contents/MacOS/skyctl-server")), Path::new("/opt/skyctl/lib"));
+        assert_eq!(d.contains(&PathBuf::from("/Applications/SkyCtl.app/Contents/Resources/lib")), cfg!(target_os = "macos"), "{d:?}");
     }
 
     #[test]

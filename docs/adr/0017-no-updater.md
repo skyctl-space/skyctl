@@ -25,3 +25,7 @@ Nothing on the Pi checks for or installs updates by itself.
 ## Addendum 2026-12-24: the Windows app offers updates
 
 This ADR is about the Linux box, where nothing changes. The experimental Windows app ([windows-app.md](../project/windows-app.md), [ADR 0094](0094-windows-is-experimental-and-never-costs-linux.md)) uses Tauri's updater: it looks at most once a day, installs only on the person's click while the server is idle, and accepts only an installer signed with the project's update key. A build made without the key has no updater.
+
+## Addendum 2026-12-25: the macOS app offers updates the same way
+
+The experimental macOS app ([macos-app.md](../project/macos-app.md)) uses the same updater with the same rules and the same update key; it reads its own file, `latest-macos.json`, so that neither app's release can break the other's updates.

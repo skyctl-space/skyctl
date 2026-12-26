@@ -1,4 +1,4 @@
-name: Windows app (experimental)
+name: Windows app
 
 # The Windows installer (the Tauri shell in desktop/shell/ around the server, ADR 0094; docs/project/windows-app.md). A workflow of its own on
 # purpose: it runs AFTER the Release workflow and only ADDS assets to that release, so a failure here never blocks or fails the Linux release.
@@ -167,7 +167,7 @@ jobs:
           fi
           npx --yes "$TAURI_CLI" build "${conf[@]}" -- --locked
           mkdir -p ../../out
-          NAME="SkyCtl-Windows-experimental_${VERSION}_x64-setup.exe"
+          NAME="SkyCtl-Windows_${VERSION}_x64-setup.exe"
           cp "target/release/bundle/nsis/SkyCtl_${VERSION}_x64-setup.exe" "../../out/$NAME"
           cp README.md ../../out/SkyCtl-Windows-README.txt
           if [ -n "$SIGNING_KEY" ]; then
@@ -181,7 +181,7 @@ jobs:
         env:
           # a release's picture is published by the Release workflow that ran before this one; a pull request that bumps its pin has none yet
           SKYCTL_COLOUR_REQUIRED: ${{ needs.plan.outputs.tag != '' && '1' || '' }}
-        run: scripts/windows-app-check.sh "out/SkyCtl-Windows-experimental_${VERSION}_x64-setup.exe"
+        run: scripts/windows-app-check.sh "out/SkyCtl-Windows_${VERSION}_x64-setup.exe"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
