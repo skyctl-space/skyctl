@@ -182,10 +182,10 @@ pub fn has_lid() -> bool {
     std::fs::read_dir("/proc/acpi/button/lid").map(|mut d| d.next().is_some()).unwrap_or(false)
 }
 
-#[cfg(windows)]
-fn can_sleep() -> bool { true } // a PC can: the request that keeps it awake costs nothing where it cannot
+#[cfg(any(windows, target_os = "macos"))]
+fn can_sleep() -> bool { true } // a PC or a Mac can: the request that keeps it awake costs nothing where it cannot
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 fn can_sleep() -> bool {
     std::process::Command::new("busctl")
         .args(["--system", "call", "org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager", "CanSuspend"])
@@ -380,7 +380,9 @@ pub fn want_awake(mode: &str, busy: bool, can_sleep: bool, has_lid: bool) -> boo
 pub enum AwakeLock {
     #[cfg(windows)]
     Windows { _request: crate::platform::power::AwakeRequest },
-    #[cfg(unix)]
+    #[cfg(target_os = "macos")]
+    MacOs { _request: crate::platform::power::AwakeRequest },
+    #[cfg(all(unix, not(target_os = "macos")))]
     Held { _fd: zbus::zvariant::OwnedFd, _conn: zbus::blocking::Connection },
     /// What a simulated machine holds: it must not depend on the real machine's D-Bus.
     Fake,
@@ -395,7 +397,10 @@ impl AwakeLock {
     #[cfg(windows)]
     pub fn take(why: &str) -> Result<AwakeLock, String> { crate::platform::power::keep_awake(why).map(|r| AwakeLock::Windows { _request: r }) }
 
-    #[cfg(unix)]
+    #[cfg(target_os = "macos")]
+    pub fn take(why: &str) -> Result<AwakeLock, String> { crate::platform::power::keep_awake(why).map(|r| AwakeLock::MacOs { _request: r }) }
+
+    #[cfg(all(unix, not(target_os = "macos")))]
     pub fn take(why: &str) -> Result<AwakeLock, String> {
         let conn = zbus::blocking::Connection::system().map_err(|e| format!("no system bus: {e}"))?;
         let reply = conn

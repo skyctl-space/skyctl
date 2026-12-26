@@ -21,6 +21,11 @@ pub(crate) fn packaged_dir() -> PathBuf {
     if let Some(d) = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join("sky"))) {
         return d;
     }
+    // macOS: in the app bundle's `Contents/Resources/sky`, else beside the program
+    #[cfg(target_os = "macos")]
+    if let Some(d) = crate::platform::shipped("sky") {
+        return d;
+    }
     PathBuf::from("/opt/skyctl/sky")
 }
 

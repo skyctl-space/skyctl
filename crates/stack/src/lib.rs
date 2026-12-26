@@ -6,6 +6,8 @@ pub mod colour;
 pub mod disc;
 pub mod fft2;
 pub mod fits;
+#[cfg(target_os = "macos")]
+pub mod guard;
 pub mod image;
 pub mod live;
 pub mod master;

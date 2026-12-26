@@ -42,7 +42,7 @@ fn busy() -> bool { STATUS.get().is_some_and(|rx| high_rate(&rx.borrow())) }
 
 /// The calling thread gets the lowest CPU priority and, on Linux, the idle disk class. Never an error.
 fn lowest_priority() {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     crate::platform::priority::background_thread();
     #[cfg(target_os = "linux")]
     {

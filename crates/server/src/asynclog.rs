@@ -23,7 +23,7 @@ pub struct AsyncLog {
 
 /// Lowest CPU priority for the calling thread (Linux: nice is per thread).
 fn be_nice() {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     crate::platform::priority::background_thread();
     #[cfg(target_os = "linux")]
     unsafe {

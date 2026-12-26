@@ -712,3 +712,15 @@ Apple silicon, macOS 15 or later. Nothing below has been tried with hardware.
 - Serial: a ZWO, iOptron, OnStep, Sky-Watcher or Celestron mount on `/dev/cu.*` (no `/dev/tty.*` is offered); the QHY focuser, the Gemini focuser and flat panel (CH340: which adapters need the maker's driver); a re-plug into another USB socket is found again; a cable pulled in the middle of a command (ADR 0052).
 - Bluetooth ZWO mount: the permission question (from the app, and from a binary started in Terminal), scan, connect, a slew and STOP, the link lost and found again. A mount saved on a Pi must be scanned for again (macOS gives an identifier, not the address).
 
+## macOS (experimental, 2026-12-25: built and tested on simulators only)
+
+Nothing below has been done with a device on a Mac (Apple silicon, macOS 15 or newer).
+
+- **Cameras:** sustained frame rate of a ZWO and a Player One camera at full frame and at a planetary region, against the same camera on a Pi; unplug and plug in again.
+- **Recording:** a burst of several GB to the internal disk and to a USB 3 drive (exFAT and APFS): throughput, no dropped frames, the files whole after *Eject*; the question macOS asks about files on a removable volume.
+- **Stacking:** from memory and from disk while recording; the stacker ends with the server (`ps`), and its memory in Activity Monitor against what the server reports.
+- **Mount over a USB serial cable:** found under *Detect*; a guiding session (pulse timing, the AM3's 3-second rule, the stuck-pulse check); the cable pulled mid-command (ADR 0052's deadline); plugged into another socket.
+- **Sleep:** the window hidden or closed during a recording (App Nap), `pmset -g assertions` shows the assertion, the lid closed on power with and without an external display, battery in Low Power Mode.
+- **An 8 GB Mac:** the buffer's size before a recording and the low-memory notice, against Activity Monitor.
+- **Drives:** *Eject* refused while a recording runs and while another program holds a file open; the drive plugged in again is found under its UUID.
+- **Network:** a phone on the same Wi-Fi reaches `http://<name>.local:8080`; with the macOS firewall on and SkyCtl refused, the warning appears.

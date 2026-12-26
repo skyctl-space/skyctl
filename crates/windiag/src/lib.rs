@@ -1,7 +1,7 @@
-//! One zip with what is needed to find out why something does not work on Windows, made by the app's shell (also when the server does not
+//! One zip with what is needed to find out why something does not work on Windows or macOS, made by the app's shell (also when the server does not
 //! start, hangs or has crashed) or by the server (the web page's button). Everything in it passes [`redact::Redactor`].
 //!
-//! `state` is the app's folder (`%LOCALAPPDATA%\app.skyctl.desktop`): the settings, the logs, the pid file and the crash records. Files that
+//! `state` is the app's folder (`%LOCALAPPDATA%\app.skyctl.desktop`, on a Mac `~/Library/Application Support/app.skyctl.desktop`): the settings, the logs, the pid file and the crash records. Files that
 //! hold secrets (the password file, the reset code, the audit log, the read token) are never put in.
 
 pub mod redact;
@@ -190,7 +190,12 @@ fn run(mut c: Command, wait: Duration) -> String {
     format!("{text}\n----- {how}\n")
 }
 
-fn windows_version() -> String {
+fn system_version() -> String {
+    if cfg!(target_os = "macos") {
+        let mut c = Command::new("/usr/bin/sw_vers");
+        c.arg("-productVersion");
+        return format!("macOS {}", run(c, Duration::from_secs(10)).lines().next().unwrap_or("unknown").trim());
+    }
     if !cfg!(windows) {
         return format!("not Windows ({})", std::env::consts::OS);
     }
@@ -199,16 +204,18 @@ fn windows_version() -> String {
     run(c, Duration::from_secs(10)).lines().find(|l| l.contains('[')).unwrap_or("unknown").trim().to_string()
 }
 
-/// The serial (`COM`) ports with the USB ids behind them. Never the serial number.
+/// The serial (`COM`, `/dev/cu.*`) ports with the USB ids behind them. Never the serial number.
 fn ports() -> String {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     {
         use serialport::SerialPortType as T;
         return match serialport::available_ports() {
             Err(e) => format!("the ports could not be listed: {e}\n"),
-            Ok(p) if p.is_empty() => "no serial (COM) port: a mount or an accessory is not plugged in, or its cable's driver is missing\n".into(),
+            Ok(p) if p.is_empty() => "no serial port: a mount or an accessory is not plugged in, or its cable's driver is missing\n".into(),
             Ok(p) => p
                 .into_iter()
+                // a Mac lists every adapter twice: only the call-out device is ever opened
+                .filter(|p| !p.port_name.starts_with("/dev/tty."))
                 .map(|p| match p.port_type {
                     T::UsbPort(u) => format!("{}  USB {:04x}:{:04x}  maker \"{}\"  product \"{}\"\n", p.port_name, u.vid, u.pid, u.manufacturer.unwrap_or_default(), u.product.unwrap_or_default()),
                     T::BluetoothPort => format!("{}  Bluetooth\n", p.port_name),
@@ -218,8 +225,8 @@ fn ports() -> String {
                 .collect(),
         };
     }
-    #[cfg(not(windows))]
-    "the COM ports are listed on Windows only\n".into()
+    #[cfg(not(any(windows, target_os = "macos")))]
+    "the serial ports are listed on Windows and macOS only\n".into()
 }
 
 /// The app's answers that go in, by file name.
@@ -228,9 +235,17 @@ const ANSWERS: &[(&str, &str)] = &[("status", "/api/status"), ("cameras", "/api/
 /// Makes the zip at `o.out`. A part that cannot be read says so inside; only the zip itself failing is an error.
 pub fn collect(o: &Options) -> Result<(), String> {
     let mut r = Redactor::new();
-    for v in ["USERNAME", "COMPUTERNAME", "USERDOMAIN"] {
+    for v in ["USERNAME", "COMPUTERNAME", "USERDOMAIN", "USER", "LOGNAME"] {
         if let Ok(n) = std::env::var(v) {
             r.name(&n);
+        }
+    }
+    #[cfg(target_os = "macos")]
+    for key in ["ComputerName", "LocalHostName"] {
+        let mut c = Command::new("/usr/sbin/scutil");
+        c.args(["--get", key]);
+        if let Some(n) = run(c, Duration::from_secs(10)).lines().next() {
+            r.name(n);
         }
     }
     let token = std::fs::read_to_string(o.state.join("local-read-token")).ok().map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
@@ -254,11 +269,12 @@ pub fn collect(o: &Options) -> Result<(), String> {
 
     let mut files: Vec<(String, String)> = Vec::new();
     let mut summary = format!(
-        "SkyCtl diagnostics (Windows)\nmade: {} (local time)\napp version: {}\nserver version: {}\nsystem: {} ({})\nserver: {}\ncrashes recorded: {}\n",
+        "SkyCtl diagnostics ({})\nmade: {} (local time)\napp version: {}\nserver version: {}\nsystem: {} ({})\nserver: {}\ncrashes recorded: {}\n",
+        if cfg!(target_os = "macos") { "macOS" } else { "Windows" },
         o.stamp,
         o.app_version,
         hello.as_ref().ok().and_then(|v| v["version"].as_str()).unwrap_or("unknown (no answer)"),
-        windows_version(),
+        system_version(),
         std::env::consts::ARCH,
         match &hello {
             Ok(_) if answering => format!("answers on port {}", o.port),
@@ -320,7 +336,7 @@ pub fn collect(o: &Options) -> Result<(), String> {
     }
     files.push((
         "README.txt".into(),
-        "Attach this zip to an issue at https://github.com/skyctl-space/skyctl/issues and say what was wrong.\nRemoved before it was written: the site's coordinates and what would give the place away, passwords and tokens, device serial numbers, Bluetooth and network addresses, e-mail addresses, the Windows account and computer names. Look inside before you send it: a name you typed yourself (a session, a folder) is still there.\n".into(),
+        "Attach this zip to an issue at https://github.com/skyctl-space/skyctl/issues and say what was wrong.\nRemoved before it was written: the site's coordinates and what would give the place away, passwords and tokens, device serial numbers, Bluetooth and network addresses, e-mail addresses, the account and computer names. Look inside before you send it: a name you typed yourself (a session, a folder) is still there.\n".into(),
     ));
     write_zip(o.out, &files).map_err(|e| format!("could not write {}: {e}", o.out.display()))
 }

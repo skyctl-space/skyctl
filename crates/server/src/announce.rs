@@ -231,7 +231,7 @@ impl Avahi {
 impl Publisher for Avahi {
     fn available(&self) -> bool {
         // Windows has no avahi and no system bus: asking would only fail ("unable to open shared memory")
-        !cfg!(windows) && zbus::blocking::Connection::system().ok().and_then(|c| owner_of(&c)).is_some()
+        !cfg!(any(windows, target_os = "macos")) && zbus::blocking::Connection::system().ok().and_then(|c| owner_of(&c)).is_some()
     }
 
     fn publish(&self, info: &Info) -> Result<String, String> {

@@ -1587,7 +1587,7 @@ pub async fn pairing_create(State(st): State<AppState>, Extension(conn): Extensi
         Err(_) => return deny(StatusCode::TOO_MANY_REQUESTS, "error.access.pairing_too_many", &[]),
     };
     acc.record("security.pairing_made", who.actor().as_ref(), Some(&conn.address), json!({ "pairing": made.id, "label": label, "page_rights": page_rights }));
-    let host = if st.opts.windows && (conn.host.is_empty() || crate::boxinfo::is_loopback_host(&conn.host)) {
+    let host = if st.opts.desktop().is_some() && (conn.host.is_empty() || crate::boxinfo::is_loopback_host(&conn.host)) {
         // the Windows app's window is `localhost`, which a phone cannot open; its number, because a phone may not find a `.local` name
         crate::boxinfo::lan_host().unwrap_or_else(|| conn.host.clone())
     } else if conn.host.is_empty() {
@@ -1859,7 +1859,7 @@ pub async fn audit_get(State(st): State<AppState>, Query(q): Query<HashMap<Strin
 
 // (last in the file on purpose: the message-key test reads the text after a call that passes a variable key)
 /// The message of a password file that cannot be read says how to reset it, which is not the same on Windows.
-fn locked_key() -> &'static str { if cfg!(windows) { "error.access.locked_windows" } else { "error.access.locked" } }
+fn locked_key() -> &'static str { if cfg!(windows) { "error.access.locked_windows" } else if cfg!(all(target_os = "macos", not(test))) { "error.access.locked_macos" } else { "error.access.locked" } }
 
 pub(crate) fn deny(status: StatusCode, key: &str, params: &[(&str, String)]) -> Response {
     let text = crate::msg::keyed(key, params);

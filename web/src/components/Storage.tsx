@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api, Status, StorageInfo, reportError } from '../api'
 import { ErrorLine, Field, Switch, useAction } from './ui'
 import { t as tx, rich } from '../i18n'
-import { onWindows } from '../platform'
+import { onWindows, onDesktop, onMac } from '../platform'
 
 export const gb = (b: number | null) => (b == null ? '?' : b >= 1e12 ? tx('storage.b_tb', { b: (b / 1e12).toFixed(2) }) : tx('storage.b_gb', { b: (b / 1e9).toFixed(b >= 1e10 ? 0 : 1) }))
 
@@ -128,9 +128,9 @@ export function StorageSettings({ status, deepSky }: { status: Status | null; /*
         {canEject && <button type="button" className="small" disabled={busy} aria-describedby="eject-what" onClick={() => run(async () => { const r = await api<{ message: string }>('POST', '/storage/eject', { mount_point: cur.mount_point }); setEjected(r.message); await load() })}>{tx('storage.eject_drive')}</button>}
       </div>
       {canEject && <div className="hint-text" id="eject-what">{busy ? tx('storage.eject_is_off_while_a') : tx('storage.eject_flushes_and_unmounts_the')}</div>}
-      {onWindows(status) && cur.fixed && cur.available && <>
+      {onDesktop(status) && cur.fixed && cur.available && <>
         <button type="button" className="small" disabled aria-describedby="eject-fixed">{tx('storage.eject_drive')}</button>
-        <div className="hint-text gate-why" id="eject-fixed">{tx('windows.eject_fixed')}</div>
+        <div className="hint-text gate-why" id="eject-fixed">{tx(onMac(status) ? 'macos.eject_fixed' : 'windows.eject_fixed')}</div>
       </>}
       {ejected && !cur.available && <div className="hint-text" role="status">{rich('storage.safe_to_unplug_ejected_storage', { ejected: ejected.replace(/^Safe to remove the drive\.|^Unmounted: safe to remove the drive\./, '').trim() })}</div>}
       {cur.available ? (
@@ -172,13 +172,13 @@ export function StorageSettings({ status, deepSky }: { status: Status | null; /*
           </div>
         </>
       )}
-      <Field label={tx('storage.or_a_folder_on_this')} hint={tx(onWindows(status) ? 'windows.storage_folder' : 'storage.folder_the_service_may_write')}>
+      <Field label={tx('storage.or_a_folder_on_this')} hint={tx(onDesktop(status) ? (onMac(status) ? 'macos.storage_folder' : 'windows.storage_folder') : 'storage.folder_the_service_may_write')}>
         {(id) => <input id={id} type="text" inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} placeholder={own?.path ?? ''} value={folder} onChange={(e) => setFolder(e.target.value)} />}
       </Field>
       <button type="button" className="wide" disabled={!(onWindows(status) ? /^([a-z]:[\\/]|\\\\)/i : /^\//).test(folder.trim()) || busy} onClick={() => run(async () => { await api('PUT', '/storage', { path: folder.trim() }); setFolder(''); await load() })}>{tx('storage.use_this_folder')}</button>
-      <Switch label={tx('storage.write_recordings_directly_to_the')} checked={!!status?.capture.direct_io?.wanted} disabled={busy || onWindows(status)} describedBy={onWindows(status) ? 'why-direct-io' : undefined} onChange={(v) => run(async () => { await api('PUT', '/capture/direct-io', { enabled: v }) })}
+      <Switch label={tx('storage.write_recordings_directly_to_the')} checked={!!status?.capture.direct_io?.wanted} disabled={busy || onDesktop(status)} describedBy={onDesktop(status) ? 'why-direct-io' : undefined} onChange={(v) => run(async () => { await api('PUT', '/capture/direct-io', { enabled: v }) })}
         hint={tx('storage.try_it_if_recordings_drop')} />
-      {onWindows(status) && <div className="hint-text gate-why" id="why-direct-io" role="note">{tx('windows.direct_io')}</div>}
+      {onDesktop(status) && <div className="hint-text gate-why" id="why-direct-io" role="note">{tx(onMac(status) ? 'macos.direct_io' : 'windows.direct_io')}</div>}
       {status?.capture.direct_io?.problem && <div className="warn-text" role="status">{tx('storage.not_used_for_the_last', { problem: status.capture.direct_io.problem })}</div>}
       <div className="hint-text">{rich('storage.captures_go_in_a_skyctl')}</div>
       <ErrorLine error={err} />

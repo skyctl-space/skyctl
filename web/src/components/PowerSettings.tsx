@@ -1,7 +1,7 @@
 import { api, Status } from '../api'
 import { ErrorLine, Segmented, Switch, ToneIcon, useAction } from './ui'
 import { t, rich } from '../i18n'
-import { onWindows } from '../platform'
+import { onDesktop, onMac } from '../platform'
 
 type KeepAwake = 'recording' | 'always' | 'never'
 
@@ -59,7 +59,7 @@ export function PowerSettings({ status }: { status: Status | null }) {
           {p.low_battery_action && <p className="hint-text" role="status">{p.low_battery_action === 'poweroff' ? t('powersettings.the_recording_was_stopped_and') : t('powersettings.the_recording_was_stopped_and_2')}</p>}
         </div>
       )}
-      {onWindows(status) && <p className="hint-text gate-why" role="note">{t('windows.battery')}</p>}
+      {onDesktop(status) && <p className="hint-text gate-why" role="note">{t(onMac(status) ? 'macos.battery' : 'windows.battery')}</p>}
       {canSleep && (
         <div role="group" aria-label={t('powersettings.keep_the_computer_awake')}>
           <Segmented<KeepAwake> label={t('powersettings.keep_the_computer_awake')} value={p.settings.keep_awake} onChange={(v) => void set({ keep_awake: v })}

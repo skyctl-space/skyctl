@@ -454,7 +454,7 @@ fn full(st: &AppState, b: &BoxSettings) -> Value {
     let id = st.engine.journal.box_id();
     let host = hostname();
     let ports = ports();
-    let addresses: Vec<String> = if st.opts.windows {
+    let addresses: Vec<String> = if st.opts.desktop().is_some() {
         phone_urls()
     } else {
         host.iter().flat_map(|h| ports.iter().map(move |p| if *p == 80 { format!("http://{h}.local/") } else { format!("http://{h}.local:{p}/") })).collect()
@@ -485,9 +485,9 @@ pub async fn hello(State(st): State<AppState>) -> Response {
         "auth": st.access.auth_word(),
         "ports": ports(),
     });
-    // the sign-in sheet has no status to read, and its words about a lost password differ on Windows
-    if st.opts.windows {
-        body["platform"] = json!("windows");
+    // the sign-in sheet has no status to read, and its words about a lost password differ on Windows and macOS
+    if let Some(system) = st.opts.desktop() {
+        body["platform"] = json!(system);
     }
     // only with the fleet on (ADR 0093): another box's page tells "switched off" from "the key is gone" by it
     if st.access.fleet() {

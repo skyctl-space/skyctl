@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from 'react'
 import { api } from '../../api'
 import { ErrorLine, Field, Switch, useAction } from '../../components/ui'
 import { t } from '../../i18n'
-import { onWindows, type PhoneBlockedInfo } from '../../platform'
+import { type PhoneBlockedInfo, onDesktop, onMac } from '../../platform'
 import { PhoneBlocked } from '../../components/PhoneBlocked'
 import { addressAfterRename, hostFromName, isDefaultHost } from '../host'
 import type { StepProps } from '../types'
@@ -10,8 +10,8 @@ import type { StepProps } from '../types'
 export const NAME_MAX = 40
 
 /** How the box can be reached, for this step and for the Box page: by name, by address, by number. */
-export function Reach({ addresses, boxId, windows, blocked }: { addresses: string[]; boxId: string | undefined; blocked?: PhoneBlockedInfo | null; /** the box runs on Windows: the box's numbers and name instead of the window's own `localhost` */ windows?: boolean }) {
-  if (windows) {
+export function Reach({ addresses, boxId, desktop, mac, blocked }: { addresses: string[]; boxId: string | undefined; blocked?: PhoneBlockedInfo | null; /** the box is a Windows or Mac app: the box's numbers and name instead of the window's own `localhost` */ desktop?: boolean; mac?: boolean }) {
+  if (desktop) {
     const isName = (a: string) => new URL(a).hostname.endsWith('.local')
     return (
       <>
@@ -20,8 +20,8 @@ export function Reach({ addresses, boxId, windows, blocked }: { addresses: strin
           {addresses.map((a) => <div key={a}><dt>{t(isName(a) ? 'setup.by_name' : 'setup.by_address')}</dt><dd><a href={a}>{a}</a></dd></div>)}
           {boxId && <div><dt>{t('setup.box_number')}</dt><dd>{boxId}</dd></div>}
         </dl>
-        <p className="hint-text">{t(addresses.length ? 'windows.reach' : 'windows.no_address')}</p>
-        {addresses.some(isName) && <p className="hint-text">{t('windows.reach_name')}</p>}
+        <p className="hint-text">{t(addresses.length ? (mac ? 'macos.reach' : 'windows.reach') : (mac ? 'macos.no_address' : 'windows.no_address'))}</p>
+        {addresses.some(isName) && <p className="hint-text">{t(mac ? 'macos.reach_name' : 'windows.reach_name')}</p>}
       </>
     )
   }
@@ -47,8 +47,9 @@ export function Name({ status, box, save, go, progress, rerun }: StepProps) {
   const host = box?.hostname ?? null
   // on by default only where the host name is the factory one; otherwise the person opts in
   const [useHost, setUseHost] = useState(isDefaultHost(host))
-  // Windows names the computer itself: offered greyed, with the reason, and never asked of the box
-  const windows = onWindows(status)
+  // Windows and macOS name the computer themselves: offered greyed, with the reason, and never asked of the box
+  const desktop = onDesktop(status)
+  const mac = onMac(status)
   const whyHost = useId()
   const { err, busy, run } = useAction()
   const [moving, setMoving] = useState<string | null>(null)
@@ -60,7 +61,7 @@ export function Name({ status, box, save, go, progress, rerun }: StepProps) {
   useEffect(() => { if (!touched && status.box?.name) setName(status.box.name) }, [status.box?.name, touched])
   const next = () => run(async () => {
     await save({ name: name.trim() }, 'mode')
-    if (useHost && hostOk && !windows) {
+    if (useHost && hostOk && !desktop) {
       try {
         const r = await api<{ hostname: string; mdns_name: string }>('PUT', '/box/hostname', { hostname: newHost })
         const to = addressAfterRename(new URL(window.location.href), r.mdns_name)
@@ -83,12 +84,12 @@ export function Name({ status, box, save, go, progress, rerun }: StepProps) {
         </Field>
         {empty && <p className="hint-text gate-why" id={`${nameId}-why`} role="note">{t('setup.name_empty')}</p>}
         {host && (
-          <Switch checked={useHost && hostOk && !windows} disabled={!hostOk || windows} describedBy={windows ? whyHost : undefined} onChange={setUseHost} label={t('setup.use_as_host')}
-            hint={windows ? undefined : hostOk ? t('setup.host_hint', { host: `${newHost}.local`, old_host: `${host}.local` }) : t('setup.host_same', { host: `${host}.local` })} />
+          <Switch checked={useHost && hostOk && !desktop} disabled={!hostOk || desktop} describedBy={desktop ? whyHost : undefined} onChange={setUseHost} label={t('setup.use_as_host')}
+            hint={desktop ? undefined : hostOk ? t('setup.host_hint', { host: `${newHost}.local`, old_host: `${host}.local` }) : t('setup.host_same', { host: `${host}.local` })} />
         )}
-        {host && windows && <p className="hint-text gate-why" id={whyHost} role="note">{t('windows.hostname')}</p>}
+        {host && desktop && <p className="hint-text gate-why" id={whyHost} role="note">{t(mac ? 'macos.hostname' : 'windows.hostname')}</p>}
         <h4 className="wiz-sub">{t('setup.other_ways')}</h4>
-        <Reach addresses={box?.addresses ?? []} boxId={box?.box_id ?? status.box?.id} windows={windows} blocked={status.phone_blocked} />
+        <Reach addresses={box?.addresses ?? []} boxId={box?.box_id ?? status.box?.id} desktop={desktop} mac={mac} blocked={status.phone_blocked} />
         {moving && <p className="hint-text" role="status">{t('setup.changing_host', { host: moving })}</p>}
         <ErrorLine error={err} />
       </div>

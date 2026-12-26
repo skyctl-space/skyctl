@@ -46,8 +46,8 @@ pub fn may_offer(current: &str, mdns_held: Option<&str>) -> bool {
 
 /// Whether Settings, Box can rename this computer now (what the Remote access page's advice depends on, #734): the same rule as the rename itself.
 pub fn offered_now() -> bool {
-    if cfg!(windows) {
-        return false; // renamed in Windows itself (`unsupported.rs`)
+    if cfg!(any(windows, target_os = "macos")) {
+        return false; // renamed in Windows or macOS itself (`unsupported.rs`)
     }
     match crate::boxinfo::hostname() {
         Some(h) => may_offer(&h, crate::announce::mdns_name().as_deref()),

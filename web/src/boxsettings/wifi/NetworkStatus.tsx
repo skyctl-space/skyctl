@@ -84,7 +84,7 @@ function InterfaceRow({ n, say }: { n: NetInterface; say: (m: string) => void })
  * Internet goes out, the routes and the DNS servers. Collapsed on a phone, open on a wide screen, and remembered nowhere. It reads on opening and every 10
  * seconds, only while it is open and the page is visible; closed, it asks nothing.
  */
-export function NetworkStatus() {
+export function NetworkStatus({ mac = false }: { mac?: boolean }) {
   const narrow = typeof window !== 'undefined' && window.matchMedia('(max-width: 699px)').matches
   const [open, setOpen] = useState(!narrow)
   const [info, setInfo] = useState<NetworkInfo | null>(null)
@@ -125,8 +125,8 @@ export function NetworkStatus() {
               <div data-testid="net-phone">
                 <h3 className="subhead">{t('windows.net_phone')}</h3>
                 {info.phone_urls.map((u) => <p key={u} className="net-addr"><Copyable text={u} shown={u} say={setSaid} /></p>)}
-                {info.phone_urls.length === 0 && <p className="hint-text">{t('windows.no_address')}</p>}
-                {info.phone_urls.some((u) => new URL(u).hostname.endsWith('.local')) && <p className="hint-text">{t('windows.reach_name')}</p>}
+                {info.phone_urls.length === 0 && <p className="hint-text">{t(mac ? 'macos.no_address' : 'windows.no_address')}</p>}
+                {info.phone_urls.some((u) => new URL(u).hostname.endsWith('.local')) && <p className="hint-text">{t(mac ? 'macos.reach_name' : 'windows.reach_name')}</p>}
               </div>
             )}
             <p className="hint-text">{t('wifi.net_hint')}</p>

@@ -40,19 +40,19 @@ pub fn newest_bundle(d: &std::path::Path) -> Option<(String, u64)> {
     v.pop().map(|(_, n, l)| (n, l))
 }
 
-/// Windows: the app's folder, next to the settings.
-#[cfg(windows)]
+/// Windows and macOS (not in the tests, which drive the Linux collector's fakes on any computer): the app's folder, next to the settings.
+#[cfg(any(windows, all(target_os = "macos", not(test))))]
 fn state_dir(st: &AppState) -> PathBuf {
     st.storage.config_file().parent().map(|p| p.to_path_buf()).unwrap_or_default()
 }
 
 pub async fn get(State(_st): State<AppState>) -> Json<Value> {
-    #[cfg(windows)]
+    #[cfg(any(windows, all(target_os = "macos", not(test))))]
     {
         let state = state_dir(&_st);
         return Json(tokio::task::spawn_blocking(move || crate::platform::diag::get(&state)).await.unwrap_or_else(|_| json!({ "available": false, "reason": "internal error" })));
     }
-    #[cfg_attr(windows, allow(unreachable_code))]
+    #[cfg_attr(any(windows, all(target_os = "macos", not(test))), allow(unreachable_code))]
     let d = dir();
     tokio::task::spawn_blocking(move || {
         if !unit_installed() {
@@ -82,7 +82,7 @@ pub struct CollectBody {
 
 pub async fn collect(State(st): State<AppState>, Json(b): Json<CollectBody>) -> Response {
     // no camera test on Windows: the server cannot stop itself for it (the tray's file has it when the server is not running)
-    #[cfg(windows)]
+    #[cfg(any(windows, all(target_os = "macos", not(test))))]
     {
         let _ = b.camera_test;
         return if crate::platform::diag::collect(state_dir(&st)) {
@@ -91,7 +91,7 @@ pub async fn collect(State(st): State<AppState>, Json(b): Json<CollectBody>) -> 
             (StatusCode::CONFLICT, Json(json!({ "error": "A diagnostic file is already being made." }))).into_response()
         };
     }
-    #[cfg_attr(windows, allow(unreachable_code))]
+    #[cfg_attr(any(windows, all(target_os = "macos", not(test))), allow(unreachable_code))]
     if !unit_installed() {
         return (StatusCode::BAD_REQUEST, Json(json!({ "error": "the diagnostic collector is not installed (it comes with the Debian package)" }))).into_response();
     }
@@ -111,9 +111,9 @@ pub async fn collect(State(st): State<AppState>, Json(b): Json<CollectBody>) -> 
 }
 
 pub async fn download(State(_st): State<AppState>) -> Response {
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, all(target_os = "macos", not(test)))))]
     let (found, content_type) = { let d = dir(); (newest_bundle(&d).map(|(n, _)| (d.join("bundles").join(&n), n)), "application/gzip") };
-    #[cfg(windows)]
+    #[cfg(any(windows, all(target_os = "macos", not(test))))]
     let (found, content_type) = (crate::platform::diag::newest(&state_dir(&_st)).map(|(p, n, _)| (p, n)), "application/zip");
     let Some((path, name)) = found else { return (StatusCode::NOT_FOUND, Json(json!({ "error": "no diagnostic file has been made yet" }))).into_response() };
     // a few MB at most (the collector keeps it small), so it is read whole

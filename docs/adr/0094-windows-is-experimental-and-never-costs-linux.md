@@ -1,4 +1,4 @@
-# 0094. Windows is experimental and never costs Linux anything
+# 0094. Windows and macOS are experimental and never cost Linux anything
 
 - Status: Accepted (stages 1 and 2 are built: recording and stacking checked on a Windows runner with the simulators; nothing has been run on a Windows computer with a device)
 - Date: 2026-12-24
@@ -20,6 +20,19 @@ SkyCtl is developed and tested on Linux: a Raspberry Pi and x86-64 Linux compute
 8. **Hardware checks wait for a volunteer.** The first path is a Sky-Watcher EQ6 over a serial (`COM`) port.
 9. **Player One cameras load the maker's DLL at run time on Windows** (amended 2026-12-24; before that they were off): the wrapper crate (`playerone-sdk-sys`) does not build there, so `crates/camera/src/playerone_dll.rs` does what the Linux driver does over `PlayerOneCamera.dll`, tested against a fake library. Linux keeps the wrapper crate.
 10. **The Windows installer carries every camera maker's library** (owner, 2026-12-24: ZWO, Player One, ToupTek, QHY and SVBONY; [ADR 0043](0043-bundle-zwo-sdk-libraries.md), addendum, says where each comes from and what is known about its licence). No camera has been tried with any of them.
+
+## Amendment (2026-12-25): macOS, under the same rules
+
+The owner approved the [macOS plan](../project/macos-support-proposal-2026-12-25.md). Points 1 to 4, 6, 7 and 8 hold for macOS as written, with macOS's own parts:
+
+- **Its components** are `crates/server/src/platform/macos/`; the shared-code changes are M1 to M9 of the plan. A system that is neither Linux, Windows nor macOS gets "not available", never a development fallback.
+- **Its checks** are a workflow of their own (`.github/workflows/macos.yml`), outside `CI passed`, on a macOS runner, **for releases only** (a release tag or a run by hand; the owner, 2026-12-25: macOS runners are scarce). The repository variable `MAC_RUNNER` can name a self-hosted Mac instead of GitHub's. A Linux runner cannot type-check a macOS build, so a change that breaks it shows at the next release unless somebody builds on a Mac or runs the workflow by hand. Built natively (point 5 is for Windows).
+- **Apple silicon only, macOS 15 or newer** (what ZWO's and QHY's camera libraries need). ZWO's EAF library needs macOS 27: on older Macs the focuser says so.
+- **Signed ad hoc, not notarized**, for now (no Apple developer account): the first open needs *Open Anyway* in System Settings, and macOS may ask for its permissions again after an update.
+- **The stacker** is a child of the server, which ends with the server (a pipe) and ends itself over the service's memory limit, counting what it allocated: macOS has neither `MemoryMax` nor job objects.
+- **The vendor libraries** are loaded at run time from the `lib` folder beside the server, the Player One camera's too.
+
+Nothing has been run with a camera, a mount or another device on a Mac.
 
 ## Alternatives considered
 
