@@ -43,7 +43,7 @@ Home presents SkyCtl as open-source automation for astrophotography (the owner's
 | `/moon/` | The Moon | dark, silver-blue |
 | `/planetary/` | Planets | dark, gold |
 | `/deep-sky/` | Coming, not available | dark, lavender |
-| `/install/` | Install, Raspberry Pi and Linux tabs; try it without hardware | dark |
+| `/install/` | Install: Raspberry Pi, Linux computer, macOS, Windows (`#pi`, `#linux`, `#macos`, `#windows`; the visitor's system is preselected); try it without hardware | dark |
 | `/hardware/` | What you need: kinds of gear, a link to the manual's list | dark |
 | `/404.html` | "RustFlare is now SkyCtl", migration and rollback commands; `noindex` | dark |
 

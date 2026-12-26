@@ -1,4 +1,4 @@
-/* Three small enhancements, no libraries: copy buttons on command blocks, the group chips of the feature list, and the Raspberry Pi / Linux tabs. */
+/* Three small enhancements, no libraries: copy buttons on command blocks, the group chips of the feature list, and the four install choices. */
 /* The contact form: POST the fields as multipart FormData, say what happened in the page. Without this script the form posts normally. */
 (function () {
   var f = document.getElementById('contact-form');
@@ -55,6 +55,7 @@
   if (chips.length && /^#(?!g-|apart|coming)./.test(location.hash)) { var t = document.getElementById(location.hash.slice(1)); if (t) t.scrollIntoView(); }
   var tabs = document.querySelectorAll('[data-tab]');
   if (!tabs.length) return;
+  var names = Array.prototype.map.call(tabs, function (t) { return t.getAttribute('data-tab'); });
   function show(name) {
     document.querySelectorAll('[data-panel]').forEach(function (p) { p.hidden = p.getAttribute('data-panel') !== name; });
     tabs.forEach(function (t) {
@@ -62,8 +63,21 @@
       if (on) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current');
     });
   }
+  // The visitor's own system is only a first guess: an address with #pi, #linux, #macos or #windows wins.
+  function guess() {
+    var ua = navigator.userAgent;
+    if (/Windows/.test(ua)) return 'windows';
+    if (/Macintosh/.test(ua) && !(navigator.maxTouchPoints > 1)) return 'macos'; // an iPad also says Macintosh
+    if (/Linux x86_64/.test(ua) && !/Android/.test(ua)) return 'linux';
+    return 'pi'; // phones, tablets and everything else
+  }
+  function fromHash() {
+    var n = location.hash.slice(1);
+    return names.indexOf(n) >= 0 ? n : '';
+  }
   tabs.forEach(function (t) {
     t.addEventListener('click', function (e) { e.preventDefault(); var n = t.getAttribute('data-tab'); show(n); history.replaceState(null, '', '#' + n); });
   });
-  show(location.hash === '#linux' ? 'linux' : 'pi');
+  window.addEventListener('hashchange', function () { var n = fromHash(); if (n) show(n); });
+  show(fromHash() || guess());
 })();

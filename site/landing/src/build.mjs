@@ -52,26 +52,70 @@ const aptLines = (apt = APT) => `curl -fsSL https://${apt}/skyctl.gpg | sudo tee
 echo "deb [signed-by=/usr/share/keyrings/skyctl-archive-keyring.gpg arch=$(dpkg --print-architecture)] https://${apt} stable main" | sudo tee /etc/apt/sources.list.d/skyctl.list
 sudo apt update && sudo apt install skyctl`;
 
-const openStep = `<li><div><h3>Open it on your phone</h3><p>On the same Wi-Fi, open ${live('0.26', ic('http://astropi.local/'), ic('http://astropi.local:8080/'))} (your own name in place of astropi${live('0.26', '; if that does not open, add :8080')}). ${live('0.26', 'The first time, a short setup sheet asks you to name the box, check the time and say where you are. ')}No camera plugged in yet? Choose the simulated solar camera in the Camera tab and look around.</p><p>SkyCtl starts without a password. Set one in Settings before you use it on a network that is not yours.</p></div></li>`;
-const aptStep = `<li><div><h3>Install SkyCtl</h3>${cmd(aptLines())}<p>Updating later is the last line again. A box set up earlier with a ${ic('skyctl.space')} line keeps working; to use the new address, put the line above in its place.</p><p>Still using ${ic('https://skyctl-space.github.io/skyctl')}? ${ic('apt update')} fails on that address. Run this once (if your file is ${ic('skyctl.sources')}, put that name in the command):</p>${cmd("sudo sed -i 's#https://skyctl-space.github.io/skyctl#https://apt.skyctl.app#' /etc/apt/sources.list.d/skyctl.list && sudo apt update")}</div></li>`;
-const installSection = (hl = 'h3') => `
-<div class="tabs" role="group" aria-label="Choose your computer"><a class="chip" href="#pi" data-tab="pi" aria-current="page">Raspberry Pi</a><a class="chip" href="#linux" data-tab="linux">Linux computer</a></div>
-<div id="pi" data-panel="pi">
-<${hl} class="ph2">On a Raspberry Pi</${hl}>
+const openPiLinux = (first) => `<li><div><h3>Open it</h3><p>${first} From a phone or computer on the same Wi-Fi, open ${live('0.26', ic('http://astropi.local/'), ic('http://astropi.local:8080/'))} (your own name in place of astropi${live('0.26', '; if that does not open, add :8080')}). ${live('0.26', 'The first time, a short setup sheet asks you to name the box, check the time and say where you are. ')}No camera plugged in yet? Choose the simulated solar camera in the Camera tab and look around.</p><p>SkyCtl starts without a password. Set one in Settings before you use it on a network that is not yours.</p></div></li>`;
+const aptStep = `<li><div><h3>Download and install SkyCtl</h3><p>These lines add SkyCtl’s signed apt repository and install the package. It starts by itself, now and at every boot.</p>${cmd(aptLines())}<p><a class="lk" href="${MANUAL}guide/updating/#with-a-downloaded-package">Install from downloaded packages instead</a></p></div></li>`;
+const aptUpdate = `<li><div><h3>Update</h3><p>With nothing recording, run:</p>${cmd('sudo apt update && sudo apt install skyctl')}<p>Your settings and recordings are kept. A box set up earlier with a ${ic('skyctl.space')} line keeps working; to use the new address, use the repository line above in its place.</p><p>Still using ${ic('https://skyctl-space.github.io/skyctl')}? ${ic('apt update')} fails on that address. Run this once (if your file is ${ic('skyctl.sources')}, put that name in the command):</p>${cmd("sudo sed -i 's#https://skyctl-space.github.io/skyctl#https://apt.skyctl.app#' /etc/apt/sources.list.d/skyctl.list && sudo apt update")}</div></li>`;
+const appUpdate = (menu, without) => `<li><div><h3>Update</h3><p>SkyCtl looks once a day, and the ${menu} menu has <em>Check for updates</em>. It installs only when you say yes and nothing is running. If there is no such menu item, ${without}.</p></div></li>`;
+const download = (href, label, note) => `<p class="actions dl"><a class="btn" href="${href}">${label}</a></p><p>${note}</p>`;
+const needLine = (t) => `<p class="need"><strong>You need:</strong> ${t}</p>`;
+const manualLine = (href, text) => `<p class="more"><a class="lk" href="${MANUAL}${href}">${text}</a></p>`;
+// The makers' own download pages for their Windows camera drivers (checked 2026-12-26).
+const WIN_DRIVERS = [
+  ['ZWO', 'https://www.zwoastro.com/software/camera-driver/', 'the camera driver'],
+  ['Player One', 'https://player-one-astronomy.com/service/software/', 'the camera native driver'],
+  ['ToupTek', 'https://www.touptek-astro.com/downloads/', 'the Windows driver, which comes with ToupSky'],
+  ['QHY', 'https://www.qhyccd.com/download/', 'the camera driver package, which also brings the camera firmware'],
+  ['SVBONY', 'https://www.svbony.com/downloads/software-driver', 'the camera driver for your model'],
+];
+const CHOICES = [['pi', 'Raspberry Pi'], ['linux', 'Linux computer'], ['macos', 'macOS'], ['windows', 'Windows']];
+// Four equal choices. Plain links to the four sections: without the script every section shows, one after the other.
+const installSection = (hl = 'h3') => {
+  const panel = (id, title, inner) => `
+<div id="${id}" class="panel" data-panel="${id}">
+<${hl} class="ph2">${title}</${hl}>
+${inner}
+</div>`;
+  return `
+<nav class="tabs choose" aria-label="Choose your computer">${CHOICES.map(([id, label]) => `<a class="chip" href="#${id}" data-tab="${id}">${label}</a>`).join('')}</nav>
+${panel('pi', 'On a Raspberry Pi', `${needLine(`a Raspberry Pi 5 (a Pi 4 works) with its official power supply and cooling, a microSD card of 32 GB or more, a USB stick or SSD for the recordings, and another computer to prepare the card. About half an hour.`)}
 <ol class="steps">
-<li><div><h3>Prepare the card</h3><p>In Raspberry Pi Imager choose your Pi and Raspberry Pi OS (64-bit). Under <em>Edit settings</em>, give it a name such as ${ic('astropi')}, a user and password, your Wi-Fi, and turn SSH on.</p></div></li>
+<li><div><h3>Prepare the card</h3>${download('https://www.raspberrypi.com/software/', 'Get Raspberry Pi Imager', `In Imager choose your Pi and Raspberry Pi OS (64-bit). Under <em>Edit settings</em>, give it a name such as ${ic('astropi')}, a user and password, your Wi-Fi and Wi-Fi country, and turn SSH on.`)}</div></li>
 <li><div><h3>Log in and update once</h3>${cmd('ssh <user>@astropi.local\nsudo apt update && sudo apt full-upgrade -y')}</div></li>
 ${aptStep}
-${openStep}
-</ol></div>
-<div id="linux" data-panel="linux">
-<${hl} class="ph2">On a Linux computer</${hl}>
-<p class="mu" style="margin-top:8px;max-width:44em">A mini PC or an old laptop that stays at the telescope, running Debian or Ubuntu.</p>
+${openPiLinux('The Pi needs no screen of its own.')}
+${aptUpdate}
+</ol>
+${manualLine('guide/install/', 'The long version, with the drive, the field hotspot and troubleshooting')}`)}
+${panel('linux', 'On a Linux computer', `${needLine(`an x86-64 mini PC, old laptop or virtual machine that stays at the telescope, with Debian 12 or newer or Ubuntu 22.04 or newer. The package is tested in clean containers with the simulators; no camera or mount has been tried on an x86 computer yet.`)}
 <ol class="steps">
-<li><div><h3>Prepare the computer</h3><p>Put it on your network, give it a name such as ${ic('astropi')}, and update it once.</p>${cmd('sudo apt update && sudo apt full-upgrade -y\nsudo apt install avahi-daemon bluez')}</div></li>
+<li><div><h3>Prepare the computer</h3><p>Put it on your network, give it a name such as ${ic('astropi')}, and update it once.</p>${cmd('sudo apt update && sudo apt full-upgrade -y\nsudo apt install avahi-daemon bluez')}<p>${ic('avahi-daemon')} gives the ${ic('.local')} address, ${ic('bluez')} is for a Bluetooth mount.</p></div></li>
 ${aptStep}
-${openStep}
-</ol></div>`;
+${openPiLinux(`On the computer itself, open ${ic('http://localhost:8080/')}.`)}
+${aptUpdate}
+</ol>
+${manualLine('guide/linux-computer/', 'What differs from a Raspberry Pi: firewall, laptop battery, virtual machines')}`)}
+${panel('macos', 'On a Mac', `${needLine(`an Apple silicon Mac with macOS 15 or newer. Intel Macs are not supported. A ZWO EAF focuser needs macOS 27. The camera makers’ libraries are inside the app.`)}
+<ol class="steps">
+<li><div><h3>Download</h3>${download(`${REPO}/releases/latest`, 'Download for macOS', `Take ${ic('SkyCtl-macOS_<version>_arm64.dmg')}. The macOS files are added a little after a release is published.`)}</div></li>
+<li><div><h3>Install</h3><p>Open the disk image and drag <em>SkyCtl</em> to <em>Applications</em>. With an account that is not an administrator, use the <em>Applications</em> folder in your home folder, so that updates can replace the app.</p></div></li>
+<li><div><h3>Open it the first time</h3><p>SkyCtl is not notarised by Apple, so macOS refuses to open it. Open <em>System Settings &gt; Privacy &amp; Security</em>, scroll to <em>Security</em>, choose <em>Open Anyway</em> beside SkyCtl, and confirm. If macOS says the app is damaged instead, download it again.</p><p>Allow what macOS asks for: removable volumes (to record to a USB drive), Bluetooth (a ZWO mount) and, with the firewall on, incoming connections for ${ic('skyctl-server')}.</p></div></li>
+<li><div><h3>Use it here or from a phone</h3><p>On the Mac the screen is in SkyCtl’s own window. A phone or tablet on the same network opens ${ic('http://<the Mac’s name>.local:8080')} (the name is in <em>System Settings &gt; General &gt; Sharing</em>). Closing the window leaves SkyCtl running in the menu bar.</p></div></li>
+${appUpdate('menu bar', 'download the new disk image, quit SkyCtl and replace the app')}
+</ol>
+<p class="mu">Not on a Mac: plate solving, Wi-Fi and hotspot setup, power off and remote access.</p>
+${manualLine('guide/macos/', 'What is and is not supported on macOS')}`)}
+${panel('windows', 'On Windows', `${needLine(`Windows 10 or 11, 64-bit. Only two cameras and one mount on one PC have been tried with it, and there is no promise that it does what the Linux version does. Do not rely on it for an event you cannot repeat.`)}
+<div class="warn"><p><strong>First install your camera’s Windows driver</strong>, before you plug the camera in and before you install SkyCtl. SkyCtl does not include it.</p></div>
+<ol class="steps">
+<li><div><h3>Install the camera driver</h3><p>Get it from the maker’s own site:</p><ul class="drivers">${WIN_DRIVERS.map(([maker, url, what]) => `<li><a class="lk" href="${url}">${maker}</a>: ${what}</li>`).join('')}</ul><p>With SkyCtl, only the ZWO and Player One drivers have been used, with one camera each.</p></div></li>
+<li><div><h3>Download SkyCtl</h3>${download(`${REPO}/releases/latest`, 'Download for Windows', `Take ${ic('SkyCtl-Windows_<version>_x64-setup.exe')}. The Windows files are added a little after a release is published.`)}</div></li>
+<li><div><h3>Install it</h3><p>The installer is not code signed, so Windows warns you. The browser may ask you to <em>Keep</em> the file. On <em>Windows protected your PC</em>, choose <em>More info</em>, then <em>Run anyway</em>. If Smart App Control blocks it, there is no <em>Run anyway</em>: <a class="lk" href="${MANUAL}guide/windows/#install-it">read this first</a>. It installs for your user only, with no administrator password.</p><p>A ZWO filter wheel or rotator, or an SVBONY camera, also needs a Microsoft Visual C++ redistributable: <a class="lk" href="${MANUAL}guide/windows/#the-microsoft-runtimes">which one, and where to get it</a>. The installer offers the download when it is missing.</p></div></li>
+<li><div><h3>Start it and let the phone in</h3><p>Start SkyCtl. When Windows Firewall asks about ${ic('skyctl-server')}, tick <em>Private networks</em> only and leave <em>Public networks</em> unticked.</p></div></li>
+<li><div><h3>Use it here or from a phone</h3><p>On the computer the screen is in SkyCtl’s own window. A phone or tablet on the same network opens ${ic('http://<the computer’s address>:8080')}. If it cannot connect, set that network to <em>Private</em> in Windows’ network settings. Closing the window leaves SkyCtl running near the clock.</p></div></li>
+${appUpdate('tray', 'quit SkyCtl, download the new installer and run it')}
+</ol>
+${manualLine('guide/windows/', 'What is and is not supported on Windows')}`)}`;
+};
 
 /* ---------- the feature list: ONE data file, src/data/features.json ---------- */
 const FEATURES = JSON.parse(fs.readFileSync(path.join(here, 'data', 'features.json'), 'utf8'));
@@ -244,7 +288,7 @@ const forYou = `<ul class="ifs">
 <li>${tick}<span><strong>If you would like to try before you buy anything.</strong> A practice Sun comes with SkyCtl, so you can press every button indoors first.</span></li>
 <li>${tick}<span><strong>If you image the Sun, the Moon or the planets.</strong> That is what SkyCtl does best today. Deep sky is a preview.</span></li>
 </ul>
-<p class="aside">You never have to program. You do follow an install guide once, on a Raspberry Pi or a small Linux computer.</p>`;
+<p class="aside">You never have to program. You do follow an install guide once, for a Raspberry Pi, a Linux computer, a Mac or a Windows PC.</p>`;
 
 const promAlt = 'A screenshot of SkyCtl in the Prominence view. The Sun\'s disc is blacked out and only a thin bright arc of its edge shows, with a small bright prominence on it. A dashed blue line follows the edge, red target rings are centred on the view, and a card reads Guiding, 14.9 pixels error (averaged). A strip under the picture shows the recording\'s buffer at 0 % and no dropped frames.';
 const promShot = `<figure class="prom"><picture><source type="image/avif" srcset="${heroSets('section-prominence').set('avif')}" sizes="(min-width:900px) 680px, 100vw"><source type="image/webp" srcset="${heroSets('section-prominence').set('webp')}" sizes="(min-width:900px) 680px, 100vw"><img src="/img/section-prominence-640.jpg" srcset="${heroSets('section-prominence').set('jpg')}" sizes="(min-width:900px) 680px, 100vw" width="${heroSets('section-prominence').last.width}" height="${heroSets('section-prominence').last.height}" alt="${esc(promAlt)}" loading="lazy" decoding="async"></picture><figcaption class="cap"><strong>The Prominence view.</strong> The Prominence button blacks out the Sun\'s disc on the screen so you can set the exposure for the edge, where the prominences are. It changes only what you see. Here the guider is still holding the Sun while a recording runs. ${PRACTICE}</figcaption></figure>`;
@@ -273,12 +317,12 @@ ${flowItem(flowArt.phone, 'Your phone', 'shows the live picture and every contro
 ${flowItem(pic('hero', 'A finished picture of the Sun', '(min-width:900px) 240px, 80vw', { cls: 'crop-ha' }), 'Your picture', 'recorded, stacked and ready to download.')}
 </ol>`;
 
-const HOME_DESC = 'Open-source software for a Raspberry Pi or a small Linux computer at your telescope. It aims the mount, guides on the Sun or the target itself, records raw frames and stacks them. You drive it from a phone.';
+const HOME_DESC = 'Open-source software for the computer at your telescope: a Raspberry Pi, Linux, macOS or Windows. It aims the mount, guides on the Sun or the target itself, records raw frames and stacks them. You drive it from a phone.';
 pages.push({ path: '/', file: 'index.html', cur: '', title: 'SkyCtl: the Sun and the deep sky from a Raspberry Pi',
   desc: HOME_DESC,
   jsonld: { '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: 'SkyCtl', applicationCategory: 'MultimediaApplication', operatingSystem: 'Linux, macOS, Windows', license: 'https://opensource.org/licenses/MIT', url: cfg.siteOrigin + '/', codeRepository: REPO, description: 'Open-source software that automates an astrophotography session: it runs the camera and the mount from a phone, has a documented HTTP API, and records raw data.' },
   body: `<section class="hero2"><div class="w"><h1>The Sun and the deep sky, from a Raspberry Pi and your phone.</h1>
-<p class="lead">SkyCtl is open-source software for a Raspberry Pi or a small Linux computer at your telescope. It aims the mount, holds the target by what the camera sees, records raw frames and stacks them, while you watch from any phone. It is open source (MIT), native on Linux, and tested on simulators before it meets your telescope.</p>
+<p class="lead">SkyCtl is open-source software for the computer at your telescope: a Raspberry Pi or another Linux computer, with apps for Apple silicon Macs and Windows too. It aims the mount, holds the target by what the camera sees, records raw frames and stacks them, while you watch from any phone. It is open source (MIT), native on Linux, and tested on simulators before it meets your telescope.</p>
 <div class="halves"><div class="half"><a class="hpic" href="/solar/" tabindex="-1" aria-hidden="true">${pic('hero', heroAlt, '(min-width:900px) 40vw, 100vw', { cls: 'crop-ha', eager: true })}</a><h2>The Sun</h2><p>White light and hydrogen-alpha. At noon there are no stars, so SkyCtl guides on the disc itself, through passing cloud. The best-proven mode.</p><div class="actions"><a class="btn" href="/solar/">The Sun with SkyCtl</a></div></div>
 <div class="half"><a class="hpic" href="/deep-sky/" tabindex="-1" aria-hidden="true">${pic('skymap-demo', 'The sky map: a dark map of the stars around Orion, with constellation lines and a small rectangle showing where a telescope points', '(min-width:900px) 40vw, 100vw', { eager: true })}</a><h2>The deep sky</h2><p>A sky map, search and Go to, long exposures and plate solving, as a preview. Guiding on stars and a plan for the whole night are being built and have not yet had a real night.</p><div class="actions"><a class="btn" href="/deep-sky/">The deep sky with SkyCtl</a></div></div></div>
 <p class="mu halves-more">The Moon and the planets are in too: <a class="lk" href="/moon/">the Moon</a>, <a class="lk" href="/planetary/">Jupiter, Saturn and Mars</a>. A young project: <a class="lk" href="${MANUAL}project/hardware-checklist/">what has run on real equipment</a>.</p>
@@ -301,7 +345,7 @@ ${sec('for-you', 'Is SkyCtl for you?', `${forYou}${more('/hardware/', 'What you 
 ${sec('sky', 'The sky map', `<p class="body">A map of the night sky that comes with SkyCtl. It is the first piece of the deep-sky mode to be built, and it also works when you image the Sun, the Moon or the planets. You can try it in your browser now, with no telescope and nothing to install.</p><div class="actions" style="margin-top:22px"><a class="btn" href="${cfg.siteOrigin}/skyview/">Open the live demo</a><a class="ghost" href="${MANUAL}guide/sky/">The sky guide, in the manual</a></div><ul class="points"><li><strong>Search any object.</strong> By number or by name: Messier, NGC and IC objects, named stars, and the Sun, the Moon and the planets. </li><li><strong>What is up tonight, and when.</strong> Each object says whether it is above the horizon now, when it is highest and when it sets. On the deep-sky profile a Tonight list shows what stays high enough, for long enough, in the dark.</li><li><strong>A Sun guard before every Go to.</strong> Go to an object asks the box what it would do, shows you, and only then moves the mount. A target within 15 degrees of the Sun needs you to confirm that a solar filter covers the telescope.</li><li><strong>Go to a catalogue object</strong> from its card on the map or from the search. Tapping the map only selects; the card’s Go to is the only thing that moves the mount.</li><li><strong>Observation lists.</strong> Keep ordered lists with notes and your own objects by coordinates, on the box, and import or export them as CSV or JSON.</li><li><strong>Your sensor’s field on the map.</strong> The card works out the frame your optics give and whether the object fits it. The map can draw the camera’s field and where the mount points.</li><li><strong>The Moon and the planets, as pictures, with their phase.</strong> Saturn’s rings open as much as they really are.</li><li><strong>Colour sky imagery</strong> behind the stars, from the Digitized Sky Survey.</li></ul><figure class="prom"><picture><source type="image/avif" srcset="/img/skymap-demo-640.avif 640w, /img/skymap-demo-960.avif 960w, /img/skymap-demo-1430.avif 1430w" sizes="(min-width:900px) 680px, 100vw"><source type="image/webp" srcset="/img/skymap-demo-640.webp 640w, /img/skymap-demo-960.webp 960w, /img/skymap-demo-1430.webp 1430w" sizes="(min-width:900px) 680px, 100vw"><img src="/img/skymap-demo-640.jpg" srcset="/img/skymap-demo-640.jpg 640w, /img/skymap-demo-960.jpg 960w, /img/skymap-demo-1430.jpg 1430w" sizes="(min-width:900px) 680px, 100vw" width="1430" height="894" alt="The sky map demo in a browser: a dark map of the stars around Orion, with constellation lines, star names, purple ellipses for galaxies and nebulae, a faint colour photograph of the sky behind them, and a small yellow rectangle with a green cross marking where a telescope points, on the Orion Nebula. A search box and a Layers button are at the top, and a bar of tabs at the bottom." loading="lazy" decoding="async"></picture><figcaption class="cap"><strong>The sky map, in the live demo.</strong> Orion at an example site, with the sensor’s field drawn on the Orion Nebula. Search, Layers and the lists are on the screen; the demo never touches a telescope.</figcaption></figure><div class="depths"><p class="depth"><strong>In the box today.</strong> The Sky sheet has the map, search, Tonight, Go to with the Sun guard, lists and framing, on every profile. It is new: most of it has run on the simulators only. The deep-sky mode is a preview that whoever runs the box switches on; it is not finished.</p><p class="depth"><strong>Coming.</strong> The map inside the deep-sky Frame screen, with the field following your telescope while you frame a target.</p><p class="depth" id="sky-credits"><strong>Credits.</strong> The code is MIT. The sky data keeps its own licences. Stars: ESA, the Hipparcos and Tycho-2 catalogues (CC BY-NC 3.0 IGO). Deep-sky objects: OpenNGC (CC BY-SA 4.0). Star names: IAU Working Group on Star Names. Constellation figures: d3-celestial (BSD-3-Clause). Sky pictures: the Digitized Sky Survey, STScI/NASA, colour version by CDS, Strasbourg. <strong>The star data and the sky pictures are for non-commercial use.</strong> <a class="lk" href="${REPO}/blob/main/NOTICE.md">Full credits and licences</a></p></div>`)}
 <section class="sec tech" id="inside"><div class="w"><h2>Built for people who care how it works</h2><p>The design is simple to state, and all of it is open.</p>${facts}<div class="actions" style="margin-top:32px"><a class="btn" href="/tinkerers/">For tinkerers</a><a class="ghost" href="${REPO}">The code on GitHub</a></div></div></section>
 ${sec('how', 'Three things and a cable', `${flow}${more('/hardware/', 'What you need')}`, 'band')}
-${cta('Install it this evening.', `One package for a Raspberry Pi or a Linux computer, and updates come by apt. ${tryLine}`)}`,
+${cta('Install it this evening.', `Choose a Raspberry Pi, a Linux computer, a Mac or a Windows PC. ${tryLine}`)}`,
 });
 
 /* HOW IT WORKS */
@@ -327,7 +371,7 @@ ${cta('Your turn.', `Check <a class="lk" href="/hardware/">what you need</a>, th
 /* MODE PAGES */
 const benefits = (rows) => `<ol class="reasons three">${rows.map(([t, d]) => `<li><h3>${t}</h3><p>${d}</p></li>`).join('')}</ol>`;
 const needs = (rows, note = '') => `<ul class="needs">${rows.map((r) => `<li>${tick}<span>${r}</span></li>`).join('')}</ul><p class="aside">${note}The makes SkyCtl works with are on the <a class="lk" href="/hardware/">what you need</a> page.</p>`;
-const BOX = 'A Raspberry Pi or a small Linux computer for SkyCtl, and your phone.';
+const BOX = 'A Raspberry Pi, a Linux computer, an Apple silicon Mac or a Windows PC for SkyCtl, and your phone.';
 
 pages.push({ path: '/solar/', file: 'solar/index.html', cur: 'solar', mode: 'solar', title: 'The Sun with SkyCtl: white light, hydrogen-alpha and eclipses',
   desc: 'SkyCtl follows the Sun itself, through passing cloud, so you can record for hours from your phone. White light, hydrogen-alpha and eclipses.',
@@ -492,15 +536,13 @@ ${cmd(`git clone ${REPO} && cd skyctl\ncd web && npm install && npm run build &&
 <div class="actions" style="margin-top:22px"><a class="btn" href="${MANUAL}project/hardware-checklist/">The hardware checklist</a><a class="ghost" href="${REPO}/issues">Open an issue</a></div></div></section>` });
 
 /* INSTALL */
-pages.push({ path: '/install/', file: 'install/index.html', cur: 'install', title: 'Install SkyCtl on a Raspberry Pi or a Linux computer',
-  desc: 'Install SkyCtl with three commands on a Raspberry Pi or a small Linux computer, then open it on your phone.',
-  body: `<section class="sec"><div class="w read"><h1>Install SkyCtl</h1><p class="lead" style="margin-top:20px">You need a Raspberry Pi 5 (64-bit Raspberry Pi OS) or an x86-64 computer with Debian 12, Ubuntu 22.04 or Ubuntu 24.04, and about half an hour. Not sure you have the right gear? See <a class="lk" href="/hardware/">what you need</a>.</p>${installSection('h2')}
-<p class="more">Want the long version with the drive, the field hotspot and troubleshooting? <a class="lk" href="${MANUAL}guide/install/">The installation guide</a> has it, and <a class="lk" href="${MANUAL}guide/getting-started/">Getting started</a> walks through a first session. Coming from a version before 0.25? <a class="lk" href="/404.html">Read the move notes</a>.</p></div></section>
+pages.push({ path: '/install/', file: 'install/index.html', cur: 'install', title: 'Install SkyCtl: Raspberry Pi, Linux, macOS or Windows',
+  desc: 'Install SkyCtl on a Raspberry Pi, a Linux computer, a Mac with Apple silicon or a Windows PC, then open it on that computer or your phone.',
+  body: `<section class="sec"><div class="w read"><h1>Install SkyCtl</h1><p class="lead" style="margin-top:20px">SkyCtl runs on the computer at your telescope, and your phone can be its screen. Choose that computer. Not sure you have the right gear? See <a class="lk" href="/hardware/">what you need</a>.</p>${installSection('h2')}
+<p class="more">New to SkyCtl? <a class="lk" href="${MANUAL}guide/getting-started/">Getting started</a> walks through a first session. Coming from a version before 0.25? <a class="lk" href="/404.html">Read the move notes</a>.</p></div></section>
 <section class="sec band" id="try"><div class="w read"><h2>Try it without hardware</h2><p>An installed SkyCtl always lists a simulated camera and a simulated mount, so you can learn the screen indoors. To run it from the source on any computer:</p>
 ${cmd(`git clone ${REPO} && cd skyctl\ncd web && npm install && npm run build && cd ..\ncargo run --release -p skyctl-server        # http://localhost:8080`)}</div></section>
-<section class="sec" id="macos"><div class="w read"><h2>macOS</h2><p>There is a menu bar app for <strong>Apple silicon Macs with macOS 15 or newer</strong>, with the camera libraries inside. A ZWO EAF focuser needs macOS 27. Intel Macs are not supported.</p><p style="margin-top:14px">The disk image (${ic('SkyCtl-macOS_<version>_arm64.dmg')}), from version 0.37.0, is in the files of the <a class="lk" href="${REPO}/releases/latest">latest release</a>. It is not notarised by Apple, so macOS refuses to open it the first time: choose <em>Open Anyway</em> in System Settings, Privacy &amp; Security.</p><p class="more"><a class="lk" href="${MANUAL}guide/macos/">How to install it, and what is and is not supported</a></p></div></section>
-<section class="sec" id="windows"><div class="w read"><h2>Windows</h2><p>There is a Windows app for Windows 10 or 11, 64-bit. <strong>Only two cameras and one mount on one PC have been tried with it</strong>, and there is no promise that it does what the Linux version does, or that it is tested. Do not rely on it for an event you cannot repeat.</p><p style="margin-top:14px">The installer, from version 0.34.0, is in the files of the <a class="lk" href="${REPO}/releases">releases page</a>. It is not signed, so Windows warns about an unknown publisher.</p><p class="more"><a class="lk" href="${MANUAL}guide/windows/">How to install it, and what is and is not supported</a></p></div></section>
-<section class="sec" id="report"><div class="w read"><h2>Something not working?</h2><p>Run ${ic('skyctl-diag')} on the computer. It gathers what we need into one file and tells you what is in it. Then <a class="lk" href="${REPO}/issues/new">tell us on GitHub</a>.</p></div></section>` });
+<section class="sec" id="report"><div class="w read"><h2>Something not working?</h2><p>Gather what we need into one file: on a Raspberry Pi or Linux run ${ic('skyctl-diag')}; on macOS or Windows choose <em>Save diagnostics...</em> in the SkyCtl menu in the menu bar or near the clock. Then <a class="lk" href="${REPO}/issues/new">tell us on GitHub</a>.</p></div></section>` });
 
 /* WHAT YOU NEED (hardware): kinds of gear, never models. The manual holds the list. */
 const gear = (art, t, d) => `<li><span class="art">${art}</span><strong>${t}</strong><span>${d}</span></li>`;
@@ -516,7 +558,7 @@ ${gear(gearArt.extras, 'Extras, if you have them', 'Electronic focusers, filter 
 ${gear(gearArt.phone, 'Your phone', 'Or a tablet or laptop. Anything with a browser.')}
 </ul>
 <p class="more">Looking for your exact model? <a class="lk" href="${HW_DOC}">The manual lists the devices</a> and says which ones have been tried on a real telescope. SkyCtl builds on the makers’ latest SDKs. If your hardware does not work, <a class="lk" href="${REPO}/issues/new/choose">open a bug on GitHub</a>: every report helps. Want a feature that isn’t supported? <a class="lk" href="${REPO}/issues/new/choose">Open a feature request!</a></p>
-<p class="aside">No hardware yet? SkyCtl comes with simulators for every device, and they run on any Linux computer. <a class="lk" href="/install/#try">Try it without hardware</a>.</p></div></section>
+<p class="aside">No hardware yet? SkyCtl comes with simulators for every device, and they come with every install. <a class="lk" href="/install/#try">Try it without hardware</a>.</p></div></section>
 ${cta('Got the gear?', `Install SkyCtl. ${tryLine}`)}` });
 
 /* CONTACT: a small form to a form service; the address of the maintainer is never in the page or the repository. */

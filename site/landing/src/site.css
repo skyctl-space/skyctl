@@ -185,6 +185,17 @@ figure.wide figcaption{margin-top:10px}
 /* steps and tabs */
 .tabs{display:flex;gap:8px;margin:26px 0 8px;flex-wrap:wrap}
 .ph2{font-size:1.6rem;margin:18px 0 0}
+.panel{scroll-margin-top:130px} /* a link to one of the four lands with the choices still in sight */
+.choose{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.choose .chip{justify-content:center;text-align:center;padding:0 8px;min-height:52px}
+@media (min-width:640px){.choose{grid-template-columns:repeat(4,minmax(0,1fr))}.panel{scroll-margin-top:80px}}
+.need{margin:10px 0 18px;max-width:44em;color:var(--mu)}
+.need strong{color:var(--ink);font-weight:600}
+.warn{margin:0 0 20px;padding:16px 18px;border:1px solid var(--rule);border-left:4px solid var(--ac);background:var(--band);border-radius:6px;max-width:44em}
+.panel .ph2{margin-top:30px}
+.drivers{margin:8px 0;padding-left:20px}
+.drivers li{padding:6px 0}
+.dl{margin:4px 0 12px}
 .steps{list-style:none;margin:0;padding:0;counter-reset:s}
 .steps>li{counter-increment:s;display:grid;grid-template-columns:44px minmax(0,1fr);gap:0 14px;padding:22px 0;border-top:1px solid var(--rule)}
 .steps>li::before{content:counter(s);font-family:var(--serif);font-size:2rem;line-height:1;color:var(--ac)}
