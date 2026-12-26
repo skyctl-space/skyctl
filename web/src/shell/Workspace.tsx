@@ -6,7 +6,7 @@ import { Term } from '../components/Term'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { t } from '../i18n'
 import { PanelBody, PanelMenu, SummaryBadge, type MenuItem } from './PanelFrame'
-import { mapOnlyFoot, panelById, runBarSlot, toolbarFor, toolbarSlotFor } from './registry'
+import { mapOnlyFoot, panelById, runBarSlot, toolbarSlotFor } from './registry'
 import { resolve, rightRange, type LayoutApi, type Placed } from './layout'
 import type { PanelCtx, PlaceId, Region } from './types'
 
@@ -31,7 +31,6 @@ export function Workspace({ place, ctx, layout, cover, instead, without }: { pla
   const shown = placed.filter((p) => !p.hidden)
   const hidden = placed.filter((p) => p.hidden)
   const floating = shown.filter((p) => p.region === 'float')
-  const tools = toolbarFor(place)
   const Slot = toolbarSlotFor(place)
   // the right region beside the main area: its width is a layout setting with twins in the menu; a workspace may hide it (*Map only*)
   const beside = ctx.size !== 'phone' && !(ctx.size === 'tablet' && ctx.orientation === 'portrait')
@@ -147,12 +146,10 @@ export function Workspace({ place, ctx, layout, cover, instead, without }: { pla
   const RunBar = runBarSlot()
   return (
     <div className="ws">
-      {!instead && (tools.length > 0 || Slot || colButton) && (
+      {!instead && (Slot || colButton) && (
         <div className="ws-tools" role="toolbar" aria-label={t('shell.toolbar')} data-scrolls="">
           {Slot && <Slot />}
-          {tools.map((k) => <button key={k} type="button" disabled aria-describedby="ws-tools-why">{t(k)}</button>)}
           {colButton && <button type="button" className="ws-column" data-testid="ws-column" aria-pressed={!shut} title={t('shell.column_hint')} onClick={() => setCol(shut ? 'open' : 'shut')}>{t('shell.column')}</button>}
-          {tools.length > 0 && <span id="ws-tools-why" className="hint-text" data-why="">{t('shell.coming_soon')}</span>}
         </div>
       )}
       {instead ? <div className="ws-docks one">{instead}</div> : <div ref={docks} className={`ws-docks${columnOn ? '' : ' one'}`} data-map-only={mapOnly ? '' : undefined} data-covered={cover ? '' : undefined}

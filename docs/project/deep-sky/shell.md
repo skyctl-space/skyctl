@@ -49,7 +49,7 @@ With one known scope there is no fleet chrome. Safe-area insets go to the top ba
 
 Required: `id` (`ds.name`, stable for ever), `title`, `icon`, `workspaces` (with a default dock per size class), `minRole`, `data`, `actions`, `phone` (a Glance card, a screen, or a sentence why not), `state` (ready, empty with a next step, grey with a reason, busy with step, progress and Cancel), `render`. The frame passes the panel its context, including the **workspace it is drawn in** (`PanelCtx.workspace`), so one panel placed in several workspaces can tune itself (the sky map's view profiles, [sky-map.md](sky-map.md)) without the shell naming it. Optional: `minSize`, `canHide`, `canUndock`, `summary`; **[later]** selection, `glanceCard`, map `layers`, `lifecycle`, `requires`, versioning. The frame also shows *error* (the panel stopped, Reload) and *stale*.
 
-**Not built, not drawn** (owner's decision of 2026-12-21): a panel that is registered with no behaviour carries `unbuilt: true`; `panelsIn` and the phone's lists skip it, `#kit` still shows it. No screen has a "Coming soon" frame, strip or button.
+**Not built, not registered** (2026-12-26, after the owner's decision of 2026-12-21 that nothing unbuilt is drawn): a panel is registered only when it has behaviour, so `render` is always real. The designed ones that wait are rows of [panels.md](panels.md) with status *not started*. No screen has a "Coming soon" frame, strip or button. A saved layout that names a panel which is not registered loads, and the name is ignored.
 
 Patterns, so no panel invents its own:
 
@@ -100,4 +100,4 @@ One box connection per scope; panels read status slices, journal, resources and 
 
 ## Enforcement
 
-`#kit` renders every registered panel with fixtures, built or not (a panel that is not built is registered with `unbuilt` and never drawn on a workspace, the phone or *More*, owner's decision of 2026-12-21); a test keeps the registry and [panels.md](panels.md) in step. Still to build **[later]**: the full harness (sizes, themes, states, tap sizes, no scroll, no undeclared reads), lint rules for raw network, storage and dialogs, and screenshot baselines. Until then these are review items.
+`#kit` renders every registered panel with fixtures; a test keeps the registry and [panels.md](panels.md) in step. Still to build **[later]**: the full harness (sizes, themes, states, tap sizes, no scroll, no undeclared reads), lint rules for raw network, storage and dialogs, and screenshot baselines. Until then these are review items.

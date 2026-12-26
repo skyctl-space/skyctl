@@ -74,8 +74,6 @@ export interface PanelExtensions {
   /** the card's name by what it shows (the rig's name, the chosen device); the title names the panel everywhere else */
   heading?: (c: PanelCtx) => ReactNode
   canUndock?: boolean
-  /** registered but not built: it is in `#kit` and in panels.md, and never drawn (no placement, no phone card, no More entry) until it has behaviour */
-  unbuilt?: boolean
   /** the width (px) this panel needs in the main area for what it docks (the map panel's rail: 880); where the column beside it would leave less, the column starts hidden behind the toolbar's *Column* button (ADR 0084, a width rule and not a device rule) */
   needsWidth?: (workspace: PlaceId) => number
   /** the panel's own entries of its header menu, above the layout ones */
