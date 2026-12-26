@@ -47,7 +47,7 @@ nav:
       - How accurate the eclipse times are: reference/eclipse-accuracy.md
       - Configuration: reference/configuration.md
       - HTTP API: reference/api.md
-      - The box description: reference/box.md
+      - The computer description: reference/box.md
       - Debugging and logs: reference/debugging.md
       - Performance: reference/performance.md
   - Developer and project:

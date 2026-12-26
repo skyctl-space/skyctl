@@ -1,4 +1,4 @@
-# The box description and the power files
+# The computer description and the power files
 
 What SkyCtl uses from the operating system of a computer with 12 V ports ([ADR 0095](../adr/0095-power-outputs-have-their-own-owner-thread.md)). The contract is Nightbase's ([layer contract](https://github.com/skyctl-space/nightbase/blob/main/docs/layer-contract.md), [power](https://github.com/skyctl-space/nightbase/blob/main/docs/power.md)); this page says what SkyCtl takes of it. A computer without the description file has no power outputs in SkyCtl.
 
@@ -8,7 +8,7 @@ What SkyCtl uses from the operating system of a computer with 12 V ports ([ADR 0
 
 ## The port folders
 
-`/run/nightbase/power/<id>`, the port's PWM channel. To switch on or dim, SkyCtl writes the box's `period_ns`, a `duty_cycle` of the wanted part of it and `enable` 1; to switch off, `enable` 0 and `duty_cycle` 0. It reads the three files back every two seconds. Nothing is written when SkyCtl starts or stops.
+`/run/nightbase/power/<id>`, the port's PWM channel. To switch on or dim, SkyCtl writes the computer's `period_ns`, a `duty_cycle` of the wanted part of it and `enable` 1; to switch off, `enable` 0 and `duty_cycle` 0. It reads the three files back every two seconds. Nothing is written when SkyCtl starts or stops.
 
 ## `/etc/nightbase/power.toml`
 

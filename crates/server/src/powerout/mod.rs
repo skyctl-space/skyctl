@@ -23,7 +23,7 @@ use std::time::Duration;
 const CONFIG_KEY: &str = "power_outputs";
 /// The longest name a port is given.
 const NAME_CHARS: usize = 40;
-/// How often the outputs are read again: another program (the box's own command line) may switch them.
+/// How often the outputs are read again: another program (the computer's own command line) may switch them.
 const REFRESH: Duration = Duration::from_secs(2);
 
 /// What a port is used for. It decides what is locked while the telescope works, and which ports dim.
@@ -101,14 +101,14 @@ struct Saved {
     role: Role,
     /// The heater power it was last on at, percent.
     level: Option<u8>,
-    /// The heater power it starts at when set on at power-on (the box's file holds none while it is off).
+    /// The heater power it starts at when set on at power-on (the computer's file holds none while it is off).
     boot_level: Option<u8>,
 }
 
 /// One port as the page and the API see it.
 #[derive(Debug, Clone, PartialEq, Serialize, schemars::JsonSchema)]
 pub struct PortStatus {
-    /// The box's own id (`dc1`): what the routes take.
+    /// The computer's own id (`dc1`): what the routes take.
     pub id: String,
     /// 1 for the first.
     pub number: u32,
@@ -121,9 +121,9 @@ pub struct PortStatus {
     /// The heater power it comes back on at.
     pub level: u8,
     pub can_dim: bool,
-    /// False when the box's channel for it cannot be read: `on` then says nothing.
+    /// False when the computer's channel for it cannot be read: `on` then says nothing.
     pub available: bool,
-    /// What it does when the box gets power.
+    /// What it does when the computer gets power.
     pub boot_on: bool,
     pub boot_duty: u8,
     /// Why it cannot be switched off or turned down now; null when it can.
@@ -134,7 +134,7 @@ pub struct PortStatus {
 #[derive(Debug, Clone, PartialEq, Serialize, schemars::JsonSchema)]
 pub struct PowerOutputsStatus {
     pub ports: Vec<PortStatus>,
-    /// False when the box's boot file cannot be read: the boot states shown are then not known.
+    /// False when the computer's boot file cannot be read: the boot states shown are then not known.
     pub boot_known: bool,
 }
 
@@ -348,7 +348,7 @@ struct Inner {
 }
 
 impl Power {
-    /// What this computer has: a simulated box (`SKYCTL_POWER_SIM=1`, four ports), or the box its description declares (`SKYCTL_BOX_FILE`, default
+    /// What this computer has: a simulated box (`SKYCTL_POWER_SIM=1`, four ports), or the computer its description declares (`SKYCTL_BOX_FILE`, default
     /// `/usr/share/nightbase/box.json`), or none.
     pub fn from_env(state_dir: &Path, config_file: &Path, status: impl Fn() -> Status + Send + 'static) -> Power {
         if std::env::var("SKYCTL_POWER_SIM").is_ok_and(|v| v == "1" || v.eq_ignore_ascii_case("true")) {

@@ -4850,7 +4850,7 @@
         "description": "One port as the page and the API see it.",
         "properties": {
           "available": {
-            "description": "False when the box's channel for it cannot be read: `on` then says nothing.",
+            "description": "False when the computer's channel for it cannot be read: `on` then says nothing.",
             "type": "boolean"
           },
           "boot_duty": {
@@ -4859,7 +4859,7 @@
             "type": "integer"
           },
           "boot_on": {
-            "description": "What it does when the box gets power.",
+            "description": "What it does when the computer gets power.",
             "type": "boolean"
           },
           "can_dim": {
@@ -4872,7 +4872,7 @@
             "type": "integer"
           },
           "id": {
-            "description": "The box's own id (`dc1`): what the routes take.",
+            "description": "The computer's own id (`dc1`): what the routes take.",
             "type": "string"
           },
           "level": {
@@ -4956,7 +4956,7 @@
         "description": "`status.power_outputs` and `GET /api/power/outputs`.",
         "properties": {
           "boot_known": {
-            "description": "False when the box's boot file cannot be read: the boot states shown are then not known.",
+            "description": "False when the computer's boot file cannot be read: the boot states shown are then not known.",
             "type": "boolean"
           },
           "ports": {
@@ -7411,7 +7411,7 @@
                 "type": "null"
               }
             ],
-            "description": "The box's switched 12 V outputs (ADR 0095). Absent on a computer whose box declares none. Set by the HTTP side."
+            "description": "The computer's switched 12 V outputs (ADR 0095). Absent on a computer that declares none. Set by the HTTP side."
           },
           "profile": {
             "description": "What is being imaged (`sun_white`, `sun_ha`, `moon`, `planet`, `other`): the UI adapts its words and what it enables, the engine names the target in the FITS headers.",
@@ -17916,7 +17916,7 @@
     },
     "/api/power/outputs": {
       "get": {
-        "description": "`{ports: [{id, number, name, role, on, duty, level, can_dim, available, boot_on, boot_duty, locked}], boot_known}`, the same object as `status.power_outputs`. A computer whose box declares no power outputs answers an empty list. `role` is `mount`, `camera`, `dew_heater`, `other` or `none`; `locked` (`recording`, `slewing`, `guiding`, `flip`, `run`) says why a mount's or camera's port cannot be switched off now.",
+        "description": "`{ports: [{id, number, name, role, on, duty, level, can_dim, available, boot_on, boot_duty, locked}], boot_known}`, the same object as `status.power_outputs`. A computer that declares no power outputs answers an empty list. `role` is `mount`, `camera`, `dew_heater`, `other` or `none`; `locked` (`recording`, `slewing`, `guiding`, `flip`, `run`) says why a mount's or camera's port cannot be switched off now.",
         "operationId": "get_api_power_outputs",
         "responses": {
           "200": {
@@ -17938,7 +17938,7 @@
             "description": "Refused: the reason is in `error`."
           }
         },
-        "summary": "The box's switched 12 V outputs.",
+        "summary": "The computer's switched 12 V outputs.",
         "tags": [
           "read"
         ],
@@ -18003,7 +18003,7 @@
     },
     "/api/power/outputs/{id}/config": {
       "put": {
-        "description": "Body `{name?, role?, boot_on?, boot_duty?}`, any subset. The boot state is written to the box's own file and does not switch anything now. A port that stops being a dew heater is given full power. While the telescope works, a mount's or camera's port cannot be given another use (409). Answers like `GET /api/power/outputs`.",
+        "description": "Body `{name?, role?, boot_on?, boot_duty?}`, any subset. The boot state is written to the computer's own file and does not switch anything now. A port that stops being a dew heater is given full power. While the telescope works, a mount's or camera's port cannot be given another use (409). Answers like `GET /api/power/outputs`.",
         "operationId": "put_api_power_outputs_id_config",
         "parameters": [
           {
