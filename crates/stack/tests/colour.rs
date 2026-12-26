@@ -324,6 +324,7 @@ fn a_colour_stack_is_a_three_plane_fits_with_its_cards_and_is_measured_graded_an
     assert_eq!((card("NAXIS").as_deref(), card("NAXIS3").as_deref(), card("BAYERPAT").as_deref(), card("COLORTYP").as_deref()), (Some("3"), Some("3"), Some("BGGR"), Some("RGB")));
     assert_eq!((card("DEMOSAIC").as_deref(), card("WBALANCE").as_deref()), (Some("bilinear"), Some("F")));
     assert!(card("STKLEVEL").is_some() && card("STACKED").is_some() && card("DARKCORR").is_some());
+    assert!(card("MULTIPT").is_some() && card("ALIGNPTS").is_some() && card("KEEPFRAC").is_some());
     let (w, h, planes, _) = fits::read_planes(&file).unwrap();
     assert_eq!((w, h, planes.len()), (W, H, 3));
     assert!(core_mean(&planes[R]) > core_mean(&planes[G]) && core_mean(&planes[G]) > core_mean(&planes[B]));
