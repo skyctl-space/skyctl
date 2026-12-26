@@ -146,9 +146,9 @@ fn lower_priority() {
         libc::setpriority(libc::PRIO_PROCESS, tid, 10);
     }
 }
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 fn lower_priority() { crate::platform::priority::below_normal_thread() }
-#[cfg(not(any(target_os = "linux", windows)))]
+#[cfg(not(any(target_os = "linux", windows, target_os = "macos")))]
 fn lower_priority() {}
 
 #[derive(Clone)]

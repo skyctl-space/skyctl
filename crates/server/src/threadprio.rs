@@ -45,12 +45,12 @@ pub fn raise_this_thread(nice: i32) -> Result<i32, String> {
             Ok(libc::getpriority(libc::PRIO_PROCESS, tid))
         }
     }
-    // Windows has levels, not nice values: the thread gets the highest of the ordinary ones and reports the value that was asked for
-    #[cfg(windows)]
+    // Windows has levels and macOS classes, not nice values: the thread gets the highest of the ordinary ones and reports the value that was asked for
+    #[cfg(any(windows, target_os = "macos"))]
     {
         crate::platform::priority::raise_this_thread().map(|()| nice)
     }
-    #[cfg(not(any(target_os = "linux", windows)))]
+    #[cfg(not(any(target_os = "linux", windows, target_os = "macos")))]
     {
         let _ = nice;
         Err("thread priorities are set on Linux only".into())
@@ -86,9 +86,9 @@ mod tests {
         let r = std::thread::spawn(|| raise_this_thread(GUIDING_NICE)).join().unwrap();
         #[cfg(target_os = "linux")]
         match r { Ok(n) => assert!(n <= 0 || n <= GUIDING_NICE), Err(e) => assert!(e.contains("refused")) }
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "macos"))]
         assert_eq!(r, Ok(GUIDING_NICE));
-        #[cfg(not(any(target_os = "linux", windows)))]
+        #[cfg(not(any(target_os = "linux", windows, target_os = "macos")))]
         assert!(r.is_err());
     }
 

@@ -1,9 +1,9 @@
-//! What the Windows app (ADR 0094, experimental) does not have, refused at the door: one table of the routes that change something Windows does
-//! itself (the computer's name, clock, network, power) or that is not built there, each answered with a keyed reason before its handler runs. So no
-//! handler ever reaches D-Bus, systemd or the Linux helpers on Windows. The page greys the same controls (`web/src/platform.ts`).
+//! What the Windows and macOS apps (ADR 0094, experimental) do not have, refused at the door: one table of the routes that change something the
+//! system does itself (the computer's name, clock, network, power) or that is not built there, each answered with a keyed reason before its handler
+//! runs. So no handler ever reaches D-Bus, systemd or the Linux helpers there. The page greys the same controls (`web/src/platform.ts`).
 //!
-//! The layer sits inside the access layer (who may call is decided first). It is on when [`crate::api::Options::windows`] is, which is the default
-//! on a Windows build and nowhere else; the test turns it on to run on every system.
+//! The layer sits inside the access layer (who may call is decided first). It is on when [`crate::api::Options::desktop`] names a system, which it
+//! does by default on a Windows or macOS build and nowhere else; the tests turn it on to run on every system.
 
 use axum::body::Body;
 use axum::extract::{Request, State};
@@ -23,20 +23,21 @@ struct Route {
     method: &'static str,
     /// As in `api-routes.json`: a segment that begins with `:` matches anything.
     path: &'static str,
-    key: &'static str,
+    /// The message on Windows and on macOS.
+    keys: [&'static str; 2],
     status: u16,
     when: When,
 }
 
-const fn always(method: &'static str, path: &'static str, key: &'static str) -> Route {
-    Route { method, path, key, status: 501, when: When::Always }
+const fn always(method: &'static str, path: &'static str, keys: [&'static str; 2]) -> Route {
+    Route { method, path, keys, status: 501, when: When::Always }
 }
 /// The Wi-Fi routes answer 503 ("not available on this box"), as they do on a Linux box without the helper.
 const fn wifi(path: &'static str) -> Route {
-    Route { method: "POST", path, key: "error.wifi.windows", status: 503, when: When::Always }
+    Route { method: "POST", path, keys: ["error.wifi.windows", "error.wifi.macos"], status: 503, when: When::Always }
 }
-const fn asks(method: &'static str, path: &'static str, key: &'static str, f: fn(&Value) -> bool) -> Route {
-    Route { method, path, key, status: 501, when: When::Asks(f) }
+const fn asks(method: &'static str, path: &'static str, keys: [&'static str; 2], f: fn(&Value) -> bool) -> Route {
+    Route { method, path, keys, status: 501, when: When::Asks(f) }
 }
 
 fn enables(v: &Value) -> bool {
@@ -50,14 +51,14 @@ fn starts(v: &Value) -> bool {
 }
 
 const ROUTES: &[Route] = &[
-    always("PUT", "/api/box/hostname", "error.windows.hostname"),
-    always("PUT", "/api/box/timezone", "error.windows.clock"),
-    always("PUT", "/api/box/clock", "error.windows.clock"),
-    always("PUT", "/api/remote/identities", "error.windows.remote"),
-    always("POST", "/api/remote/tailscale/:action", "error.windows.remote"),
-    always("PUT", "/api/secure-address", "error.windows.secure"),
-    always("POST", "/api/secure-address/issue", "error.windows.secure"),
-    always("POST", "/api/secure-address/forget", "error.windows.secure"),
+    always("PUT", "/api/box/hostname", ["error.windows.hostname", "error.macos.hostname"]),
+    always("PUT", "/api/box/timezone", ["error.windows.clock", "error.macos.clock"]),
+    always("PUT", "/api/box/clock", ["error.windows.clock", "error.macos.clock"]),
+    always("PUT", "/api/remote/identities", ["error.windows.remote", "error.macos.remote"]),
+    always("POST", "/api/remote/tailscale/:action", ["error.windows.remote", "error.macos.remote"]),
+    always("PUT", "/api/secure-address", ["error.windows.secure", "error.macos.secure"]),
+    always("POST", "/api/secure-address/issue", ["error.windows.secure", "error.macos.secure"]),
+    always("POST", "/api/secure-address/forget", ["error.windows.secure", "error.macos.secure"]),
     wifi("/api/wifi/scan"),
     wifi("/api/wifi/plan"),
     wifi("/api/wifi/apply"),
@@ -71,10 +72,10 @@ const ROUTES: &[Route] = &[
     wifi("/api/wifi/country"),
     wifi("/api/wifi/unblock"),
     wifi("/api/wifi/adopt"),
-    asks("PUT", "/api/power-off-when-done", "error.windows.power_off", enables),
-    asks("PUT", "/api/power", "error.windows.battery", enables_a_stop_or_a_power_off),
-    asks("PUT", "/api/capture/direct-io", "error.windows.direct_io", enables),
-    asks("POST", "/api/solver/download", "error.the_solver_is_not_on_windows", starts),
+    asks("PUT", "/api/power-off-when-done", ["error.windows.power_off", "error.macos.power_off"], enables),
+    asks("PUT", "/api/power", ["error.windows.battery", "error.macos.battery"], enables_a_stop_or_a_power_off),
+    asks("PUT", "/api/capture/direct-io", ["error.windows.direct_io", "error.macos.direct_io"], enables),
+    asks("POST", "/api/solver/download", ["error.the_solver_is_not_on_windows", "error.the_solver_is_not_on_macos"], starts),
 ];
 
 /// The most of a body that is read to decide (the bodies of these routes are a few fields).
@@ -95,19 +96,23 @@ fn route(method: &Method, path: &str) -> Option<&'static Route> {
     ROUTES.iter().find(|r| r.method == method.as_str() && matches(r.path, path))
 }
 
-fn refusal(r: &Route) -> Response {
-    crate::access_http::deny(StatusCode::from_u16(r.status).unwrap_or(StatusCode::NOT_IMPLEMENTED), r.key, &[])
+impl Route {
+    fn key(&self, system: &str) -> &'static str { self.keys[usize::from(system == "macos")] }
 }
 
-pub async fn layer(State(on): State<bool>, req: Request, next: Next) -> Response {
-    let Some(r) = on.then(|| route(req.method(), req.uri().path())).flatten() else { return next.run(req).await };
+fn refusal(r: &Route, system: &str) -> Response {
+    crate::access_http::deny(StatusCode::from_u16(r.status).unwrap_or(StatusCode::NOT_IMPLEMENTED), r.key(system), &[])
+}
+
+pub async fn layer(State(on): State<Option<&'static str>>, req: Request, next: Next) -> Response {
+    let Some((r, system)) = on.and_then(|s| Some((route(req.method(), req.uri().path())?, s))) else { return next.run(req).await };
     match r.when {
-        When::Always => refusal(r),
+        When::Always => refusal(r, system),
         When::Asks(asks) => {
             let (parts, body) = req.into_parts();
             let Ok(bytes) = axum::body::to_bytes(body, MAX_BODY).await else { return StatusCode::PAYLOAD_TOO_LARGE.into_response() };
             if serde_json::from_slice::<Value>(&bytes).is_ok_and(|v| asks(&v)) {
-                return refusal(r);
+                return refusal(r, system);
             }
             next.run(Request::from_parts(parts, Body::from(bytes))).await
         }
@@ -142,7 +147,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let storage = std::sync::Arc::new(crate::storage::Storage::load(dir.join("cfg.json"), dir.join("data")));
         let (h, t) = crate::engine::spawn(storage.clone(), Default::default(), Default::default());
-        let opts = crate::api::Options { windows, ..Default::default() };
+        let opts = crate::api::Options { windows, macos: false, ..Default::default() };
         let reach = opts.reach.clone();
         let app = crate::api::router(crate::api::AppState { engine: h, storage, stretch: Default::default(), demand: Default::default(), access: crate::access_http::Access::temp(), opts }, dir.clone());
         (app, dir, std::sync::Arc::new(t), reach)
@@ -168,8 +173,9 @@ mod tests {
             assert!(listed, "{} {} is not a route", r.method, r.path);
             let path = r.path.replace(":action", "install");
             let (status, v) = call(&app, r.method, &path, asking(r.path)).await;
-            assert_eq!((status, v["key"].as_str()), (r.status, Some(r.key)), "{} {path}: {v}", r.method);
-            assert_eq!(v["error"], catalog[r.key], "{} {path}", r.method);
+            assert_eq!((status, v["key"].as_str()), (r.status, Some(r.key("windows"))), "{} {path}: {v}", r.method);
+            assert_eq!(v["error"], catalog[r.key("windows")], "{} {path}", r.method);
+            assert!(catalog[r.key("macos")].as_str().is_some_and(|t| !t.contains("Windows")), "{} {path}: the Mac's words", r.method);
         }
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -211,6 +217,21 @@ mod tests {
         assert_eq!(v["phone_blocked"]["reason"], "public");
         let (_, v) = call(&app, "GET", "/api/network", "").await;
         assert_eq!(v["phone_blocked"]["network"], "Sim Home");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn a_mac_refuses_the_same_routes_with_its_own_words() {
+        let dir = std::env::temp_dir().join(format!("skyctl-unsupported-mac-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let storage = std::sync::Arc::new(crate::storage::Storage::load(dir.join("cfg.json"), dir.join("data")));
+        let (h, _t) = crate::engine::spawn(storage.clone(), Default::default(), Default::default());
+        let opts = crate::api::Options { windows: false, macos: true, ..Default::default() };
+        let app = crate::api::router(crate::api::AppState { engine: h, storage, stretch: Default::default(), demand: Default::default(), access: crate::access_http::Access::temp(), opts }, dir.clone());
+        let (status, v) = call(&app, "PUT", "/api/box/hostname", r#"{"hostname":"a"}"#).await;
+        assert_eq!((status, v["key"].as_str()), (501, Some("error.macos.hostname")), "{v}");
+        let (_, v) = call(&app, "GET", "/api/hello", "").await;
+        assert_eq!(v["platform"], "macos");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

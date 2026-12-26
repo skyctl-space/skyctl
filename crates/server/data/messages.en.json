@@ -1321,5 +1321,20 @@
   "storage.eject_fixed": "this is one of the computer's own disks, not a drive to unplug",
   "storage.eject_open": "files on the drive are still open: close them (an Explorer window, a viewer, another program) and try again",
   "storage.eject_refused": "Windows did not let go of the drive (reason {code}): try again, or use Safely Remove Hardware in the taskbar",
-  "storage.eject_failed": "could not eject the drive: {why}"
+  "storage.eject_failed": "could not eject the drive: {why}",
+  "error.access.locked_macos": "the access file cannot be read, so nobody can sign in: reset the password at this Mac (in Terminal: /Applications/SkyCtl.app/Contents/MacOS/skyctl-server --reset-password)",
+  "error.no_stacker_macos": "this recording is set to make stacks and not keep all the video, but the stacker is not running (skyctl-stack must be next to skyctl-server; see stacker.log in Library/Application Support/app.skyctl.desktop). Restart SkyCtl, or choose \"Keep the video\" under Record > After each burst.",
+  "error.the_solver_is_not_on_macos": "the plate solver is not available on macOS",
+  "error.macos.hostname": "macOS names this computer: rename it in System Settings > General > Sharing",
+  "error.macos.clock": "macOS sets this Mac's clock and time zone: change them in System Settings > General > Date & Time",
+  "error.macos.remote": "remote access is not available on macOS yet",
+  "error.macos.secure": "the Secure address is not available on macOS yet",
+  "error.macos.power_off": "SkyCtl does not power off a Mac: use the Mac's own settings",
+  "error.macos.battery": "stopping on a low battery and powering off are not available on macOS: use the Mac's battery settings",
+  "error.macos.direct_io": "direct writes to the drive are not available on macOS",
+  "error.wifi.macos": "macOS manages this Mac's network: use System Settings > Wi-Fi",
+  "notice.memory_is_running_low_macos": "Memory is running low: {available} free; the recorder holds {recorder}, the stacker {stacker}, the frame buffer {ring}. macOS may slow everything down, or the stacker or the recorder may stop. Stop the recording and start it again to give memory back, or lower the RAM buffer in Settings, Advanced.",
+  "storage.eject_done": "Safe to remove the drive.",
+  "storage.eject_refused_macos": "macOS did not let go of the drive: close what uses it (a Finder window, a viewer) and try again, or eject it in the Finder",
+  "storage.eject_open_by_macos": "files on the drive are still open in {who}: close them and try again"
 }

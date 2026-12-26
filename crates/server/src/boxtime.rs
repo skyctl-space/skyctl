@@ -198,8 +198,8 @@ pub async fn put_clock(State(st): State<AppState>, body: Body<ClockBody>) -> Res
 
 /// `GET /api/box/time`: the zone, the clock and whether it is synchronised, read now (`status.server_tz` and `status.clock` carry the same at their own pace).
 pub async fn get_time(State(st): State<AppState>) -> Response {
-    // Windows has no timedated: the status's own reading is all there is
-    let live = if st.opts.windows { None } else { tokio::task::spawn_blocking(|| timedate().ntp_synchronized().ok()).await.ok().flatten() };
+    // Windows and macOS have no timedated: the status's own reading is all there is
+    let live = if st.opts.desktop().is_some() { None } else { tokio::task::spawn_blocking(|| timedate().ntp_synchronized().ok()).await.ok().flatten() };
     let ntp = live.or(st.engine.status_now().clock.ntp_synchronized);
     let tz = crate::servertz::current();
     Json(json!({

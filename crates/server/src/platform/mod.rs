@@ -1,35 +1,54 @@
-//! The Windows components of the box (ADR 0094, docs/project/windows-support-proposal-2026-12-24.md): what the server asks of the system,
-//! answered the way the Linux code answers it from `/proc`, `/sys`, systemd and libc. Compiled for Windows only; the decisions stay in the
-//! shared modules, which have the tests.
+//! The components of the box for the desktop systems, Windows and macOS (ADR 0094): what the server asks of the system, answered the way the
+//! Linux code answers it from `/proc`, `/sys`, systemd and libc. Each system has its own; the decisions stay in the shared modules, which have
+//! the tests. The diagnostics file is made the same way on both (`diag.rs`).
 
-pub mod boot;
-pub mod devices;
 pub mod diag;
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(target_os = "macos")]
+pub use macos::*;
+
+#[cfg(windows)]
+pub mod boot;
+#[cfg(windows)]
+pub mod devices;
+#[cfg(windows)]
 pub mod memory;
+#[cfg(windows)]
 pub mod network;
+#[cfg(windows)]
 pub mod power;
+#[cfg(windows)]
 pub mod priority;
+#[cfg(windows)]
 pub mod stacker;
+#[cfg(windows)]
 pub mod storage;
 
+#[cfg(windows)]
 use std::path::{Path, PathBuf};
 
+#[cfg(windows)]
 /// `%LOCALAPPDATA%\app.skyctl.desktop`: the settings, the logs and the password file of the person who runs the app. The same folder the
 /// Windows app gives the server (its identifier), so that `--reset-password` in a command prompt resets the app's password.
 /// (`%LOCALAPPDATA%\SkyCtl` is where the app is installed.)
 pub fn app_dir() -> PathBuf { std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("app.skyctl.desktop")).unwrap_or_else(|| PathBuf::from(".")) }
 
+#[cfg(windows)]
 pub fn default_config_file() -> PathBuf { app_dir().join("skyctl.json") }
 
+#[cfg(windows)]
 /// Recordings go to the person's Pictures until they choose a folder or a drive in Settings.
 pub fn default_data_dir() -> PathBuf { std::env::var_os("USERPROFILE").map(|d| PathBuf::from(d).join("Pictures").join("SkyCtl")).unwrap_or_else(|| PathBuf::from("data")) }
 
+#[cfg(windows)]
 /// The web page next to the program (`web\`), or the repository's build when run from a checkout.
 pub fn default_web_dir() -> PathBuf {
     let beside = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join("web")));
     beside.filter(|d| d.join("index.html").exists()).unwrap_or_else(|| PathBuf::from("web/dist"))
 }
 
+#[cfg(windows)]
 /// `canonicalize` answers with the `\\?\C:\...` spelling, which the drive list and the person do not use.
 pub fn plain(path: &Path) -> PathBuf {
     let s = path.to_string_lossy();
@@ -39,13 +58,14 @@ pub fn plain(path: &Path) -> PathBuf {
     }
 }
 
+#[cfg(windows)]
 /// A terminated UTF-16 string for the system's calls.
 pub(crate) fn wide(s: impl AsRef<std::ffi::OsStr>) -> Vec<u16> {
     use std::os::windows::ffi::OsStrExt;
     s.as_ref().encode_wide().chain(Some(0)).collect()
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
     use super::*;
 

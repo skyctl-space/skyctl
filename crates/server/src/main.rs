@@ -145,7 +145,7 @@ mod threadprio;
 mod unsupported;
 mod thumbs;
 mod stackbridge;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 mod platform;
 mod status;
 mod storage;
@@ -165,16 +165,16 @@ struct Args {
     #[arg(long, env = "SKYCTL_BIND")]
     bind: Option<String>,
     /// Default capture directory. A location chosen in the web UI (saved in --config-file) takes precedence.
-    #[cfg_attr(not(windows), arg(long, default_value = "data", env = "SKYCTL_DATA_DIR"))]
-    #[cfg_attr(windows, arg(long, default_value_os_t = platform::default_data_dir(), env = "SKYCTL_DATA_DIR"))]
+    #[cfg_attr(not(any(windows, target_os = "macos")), arg(long, default_value = "data", env = "SKYCTL_DATA_DIR"))]
+    #[cfg_attr(any(windows, target_os = "macos"), arg(long, default_value_os_t = platform::default_data_dir(), env = "SKYCTL_DATA_DIR"))]
     data_dir: PathBuf,
     /// Where settings chosen in the web UI are saved.
-    #[cfg_attr(not(windows), arg(long, default_value = "skyctl.json", env = "SKYCTL_CONFIG"))]
-    #[cfg_attr(windows, arg(long, default_value_os_t = platform::default_config_file(), env = "SKYCTL_CONFIG"))]
+    #[cfg_attr(not(any(windows, target_os = "macos")), arg(long, default_value = "skyctl.json", env = "SKYCTL_CONFIG"))]
+    #[cfg_attr(any(windows, target_os = "macos"), arg(long, default_value_os_t = platform::default_config_file(), env = "SKYCTL_CONFIG"))]
     config_file: PathBuf,
     /// Built web UI (web/dist).
-    #[cfg_attr(not(windows), arg(long, default_value = "web/dist", env = "SKYCTL_WEB_DIR"))]
-    #[cfg_attr(windows, arg(long, default_value_os_t = platform::default_web_dir(), env = "SKYCTL_WEB_DIR"))]
+    #[cfg_attr(not(any(windows, target_os = "macos")), arg(long, default_value = "web/dist", env = "SKYCTL_WEB_DIR"))]
+    #[cfg_attr(any(windows, target_os = "macos"), arg(long, default_value_os_t = platform::default_web_dir(), env = "SKYCTL_WEB_DIR"))]
     web_dir: PathBuf,
     /// Where the remote listener is: the loopback address that `tailscale serve` forwards to (ADR 0069). Only a loopback address is accepted; `off` turns it off.
     #[arg(long, env = "SKYCTL_REMOTE_BIND", default_value = remote::DEFAULT_BIND)]
@@ -183,8 +183,8 @@ struct Args {
     /// `skyctl-diag` with the app stopped; it runs in its own process, so a crashing camera library cannot take the app with it.
     #[arg(long)]
     diag_cameras: bool,
-    /// Windows: load every maker's library once, say for each whether it loaded and from where, and exit. Nothing is listed or opened.
-    #[cfg(windows)]
+    /// Windows and macOS: load every maker's library once, say for each whether it loaded and from where, and exit. Nothing is listed or opened.
+    #[cfg(any(windows, target_os = "macos"))]
     #[arg(long)]
     diag_libraries: bool,
     /// Windows: download the colour sky picture into the state folder and exit (what the installer offers).
@@ -218,6 +218,8 @@ async fn run() -> std::io::Result<()> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info,zbus=warn,tracing=warn")).init();
     #[cfg(windows)]
     log::warn!("Windows build (experimental): only a first trial with real hardware, most devices never tried.");
+    #[cfg(target_os = "macos")]
+    log::warn!("macOS build (experimental): no camera, mount or other device has been tried with it.");
     #[cfg(windows)]
     platform::priority::raise_server_process();
     // Frames are several MB. With glibc's defaults each one is a fresh mmap that is page-faulted in and unmapped again
@@ -231,7 +233,7 @@ async fn run() -> std::io::Result<()> {
     if args.diag_cameras {
         std::process::exit(diag::run());
     }
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     if args.diag_libraries {
         diag::libraries();
         return Ok(());
@@ -244,9 +246,9 @@ async fn run() -> std::io::Result<()> {
     if args.reset_password || args.reset_from_boot_file.is_some() {
         // the box's own account commands: they read no settings and start no engine (run as root, by a person or by `skyctl-reset.service`)
         // the folder the box's own settings name (the unit loads /etc/default/skyctl; `sudo` does not, so it is read here), else /var/lib/skyctl
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, target_os = "macos")))]
         let state = access_cli::reset_state_dir(args.state_dir.as_deref(), std::path::Path::new("/etc/default/skyctl"));
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "macos"))]
         let state = args.state_dir.clone().unwrap_or_else(platform::app_dir);
         std::process::exit(match &args.reset_from_boot_file {
             Some(f) => access_cli::reset_from_boot_file(f, &state),
@@ -258,8 +260,8 @@ async fn run() -> std::io::Result<()> {
     }
 
     let config_file = args.config_file.clone();
-    // Windows: the settings are in the person's AppData, which nothing made yet (the package makes /var/lib/skyctl on Linux)
-    #[cfg(windows)]
+    // Windows and macOS: the settings are in the person's own folder, which nothing made yet (the package makes /var/lib/skyctl on Linux)
+    #[cfg(any(windows, target_os = "macos"))]
     if let Some(dir) = config_file.parent().filter(|d| !d.as_os_str().is_empty()) {
         std::fs::create_dir_all(dir)?;
     }
@@ -320,8 +322,8 @@ async fn run() -> std::io::Result<()> {
     opts.sky.preload();
     opts.plans = std::sync::Arc::new(planstore::PlanStore::open(&state_dir.join("plans")));
     // the Secure address (ADR 0085): nothing is sent anywhere unless the person turned it on in Settings; the task never blocks the start
-    // not on Windows yet (ADR 0094): the default says it is not available
-    #[cfg(not(windows))]
+    // not on Windows or macOS yet (ADR 0094): the default says it is not available
+    #[cfg(not(any(windows, target_os = "macos")))]
     {
         opts.secure = securename::SecureName::open(&state_dir, std::sync::Arc::new(securename::SystemHost { wifi: opts.wifi.clone() }), Some(journal.clone()), securename::Config::from_env());
     }
@@ -355,7 +357,7 @@ async fn run() -> std::io::Result<()> {
         prologue_task = Some(tokio::spawn(async move { runcheck::prologue(&rig, &store, &p, &runcheck::Config::default()).await; }));
     }
     let (tls_secure, tls_access) = (state.opts.secure.clone(), state.access.clone());
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     let reach = state.opts.reach.clone();
     let app = api::router(state, args.web_dir);
     // SIGTERM (systemctl stop and restart, apt) and Ctrl-C end the same way: the engine's shutdown() runs once the servers are down
@@ -374,14 +376,14 @@ async fn run() -> std::io::Result<()> {
         log::info!("SkyCtl listening on http://{}", l.local_addr()?);
     }
     boxinfo::set_ports(bound.ports());
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     platform::diag::set_port(bound.ports().into_iter().find(|p| *p == listen::PORT_LEGACY).unwrap_or_else(|| bound.visible_port()));
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     platform::network::watch(reach, bound.ports().into_iter().find(|p| *p == listen::PORT_LEGACY).unwrap_or_else(|| bound.visible_port()));
     announce::start(std::sync::Arc::new(announce::Avahi::default()), announce_info(&config_file, bound.visible_port(), journal.box_id(), auth_word));
     // the remote listener (ADR 0069): loopback only, for `tailscale serve`; it never takes the box down (a taken port is a log line)
-    // none on Windows (ADR 0094): remote access is not available there, so nothing listens for it
-    let remote_bind = if cfg!(windows) { "off" } else { args.remote_bind.as_str() };
+    // none on Windows or macOS (ADR 0094): remote access is not available there, so nothing listens for it
+    let remote_bind = if cfg!(any(windows, target_os = "macos")) { "off" } else { args.remote_bind.as_str() };
     let remote_listener = match remote::parse_bind(remote_bind) {
         Ok(Some(a)) => match tokio::net::TcpListener::bind(a).await {
             Ok(l) => {

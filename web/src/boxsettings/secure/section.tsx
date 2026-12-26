@@ -2,7 +2,7 @@ import { t } from '../../i18n'
 import { registerSection, type Ctx, type Summary } from '../registry'
 import { secureAddress, type SecureInfo } from './api'
 import { SecurePage } from './SecurePage'
-import { onWindows } from '../../platform'
+import { onDesktop, onMac } from '../../platform'
 
 /**
  * Settings > Secure address (ADR 0085, slice H5, ADR 0056): a trusted https name for the box. The list's line comes from `status.secure_address`
@@ -17,7 +17,7 @@ export function rememberSecure(info: SecureInfo): void {
 
 function summary(c: Ctx): Summary {
   void last
-  if (onWindows(c.status)) return { text: t('windows.secure') }
+  if (onDesktop(c.status)) return { text: t(onMac(c.status) ? 'macos.secure' : 'windows.secure') }
   const s = c.status?.secure_address
   if (!s || !s.enabled) return { text: t('secure.summary_off') }
   if (s.state === 'rate_limited') return { text: t('secure.summary_limited'), tone: 'warn' }
@@ -36,6 +36,6 @@ export function registerSecureSection(): void {
     // nothing here disturbs a recording: it works with the network and the certificate, not the camera or the mount
     safeDuringRecording: true, danger: true, minRole: 'admin',
     keywords: ['https', 'secure', 'address', 'certificate', 'safari', 'iphone', 'ipad', 'slow', 'qr', 'name', 'skyctl.link', 'lets encrypt'],
-    render: (c) => onWindows(c.status) ? <p className="hint-text gate-why" role="note">{t('windows.secure')}</p> : <SecurePage c={c} />,
+    render: (c) => onDesktop(c.status) ? <p className="hint-text gate-why" role="note">{t(onMac(c.status) ? 'macos.secure' : 'windows.secure')}</p> : <SecurePage c={c} />,
   })
 }

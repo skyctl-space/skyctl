@@ -1,0 +1,70 @@
+name: macOS (experimental)
+
+# macOS support is experimental (ADR 0094). This workflow is apart from ci.yml on purpose: nothing here is part of "CI passed" and nothing
+# here blocks a merge or a release. A Linux runner cannot type-check a macOS build (no Apple SDK), so everything runs on a macOS runner:
+# the label `macos`, or a change to the macOS files, the nightly run, a tag, a run by hand. Apple silicon only.
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+  MACOSX_DEPLOYMENT_TARGET: "15.0"
+
+concurrency:
+  group: macos-${{ github.ref }}-${{ github.event_name }}${{ (github.event.action == 'labeled' && github.event.label.name != 'macos') && format('-label-{0}', github.run_id) || '' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  scope:
+    name: Which macOS checks are needed
+    if: github.event.action != 'labeled' || github.event.label.name == 'macos'
+    runs-on: ubuntu-latest
+    outputs:
+      runner: ${{ steps.s.outputs.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: s
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          LABELLED: ${{ contains(github.event.pull_request.labels.*.name, 'macos') }}
+        run: |
+          if [ "$EVENT" != pull_request ] || [ "$LABELLED" = true ]; then
+            echo runner=true >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          git fetch --no-tags origin "$BASE_REF"
+          files="$(git diff --name-only "origin/$BASE_REF...HEAD")"
+          runner=false
+          if echo "$files" | grep -Eq '(macos|^crates/server/src/platform/.*|^crates/ring/src/map\.rs|^crates/stack/src/guard\.rs|^crates/windiag/.*)'; then runner=true; fi
+          echo "runner=$runner" >> "$GITHUB_OUTPUT"
+
+  macos:
+    name: On a macOS runner (not blocking)
+    needs: scope
+    if: needs.scope.outputs.runner == 'true'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build the server and the stacker
+        run: cargo build --release -p skyctl-server -p skyctl-stack
+      - name: Record and stack on the simulators
+        run: scripts/smoke.sh ./target/release/skyctl-server "$RUNNER_TEMP/data-smoke"
+      - name: Unit tests of the crates
+        run: cargo test --no-fail-fast -p skyctl-core -p skyctl-ring -p skyctl-capture -p skyctl-stack -p skyctl-camera -p skyctl-mount -p skyctl-focuser -p skyctl-filterwheel -p skyctl-rotator -p skyctl-cover -p skyctl-access -p skyctl-sky -p skyctl-windiag
+      # The server's own tests of what has a macOS component; the rest are platform neutral and run on Linux.
+      - name: The server's tests of the macOS components
+        run: |
+          cargo test --no-fail-fast -p skyctl-server --bin skyctl-server -- platform:: storage:: memory:: threadprio:: servertz:: stack_backlog unsupported:: skycolour:: winnet::
+      - name: Drives, on FAT32 and exFAT disk images
+        run: cargo test -p skyctl-server --bin skyctl-server -- --ignored a_fat_and_an_exfat_volume

@@ -1,8 +1,8 @@
-//! The shared memory itself: creation, mapping, and nothing else. Linux uses `memfd_create`; other Unixes an unlinked temporary file
-//! (for development: the ring then lives on disk).
+//! The shared memory itself: creation, mapping, and nothing else. Linux uses `memfd_create`; macOS POSIX shared memory, unlinked at once
+//! (memory, never the disk; its size can be set once only); other Unixes an unlinked temporary file (the ring then lives on disk).
 
 use std::os::fd::{AsRawFd, BorrowedFd, OwnedFd, RawFd};
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 use std::os::fd::FromRawFd;
 
 pub struct Mapping {
@@ -57,7 +57,22 @@ fn create_fd() -> std::io::Result<OwnedFd> {
     Ok(unsafe { OwnedFd::from_raw_fd(fd) })
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_os = "macos")]
+fn create_fd() -> std::io::Result<OwnedFd> {
+    static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    // at most 31 bytes; the name exists only between these two calls
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0);
+    let name = std::ffi::CString::new(format!("/sk-{}-{}-{nanos:x}", std::process::id(), COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed))).map_err(std::io::Error::other)?;
+    // SAFETY: a terminated name; the descriptor is owned at once. `shm_open` sets close-on-exec itself.
+    unsafe {
+        let fd = libc::shm_open(name.as_ptr(), libc::O_CREAT | libc::O_EXCL | libc::O_RDWR, 0o600 as libc::c_uint);
+        if fd < 0 { return Err(std::io::Error::last_os_error()); }
+        libc::shm_unlink(name.as_ptr());
+        Ok(OwnedFd::from_raw_fd(fd))
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 fn create_fd() -> std::io::Result<OwnedFd> {
     static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let path = std::env::temp_dir().join(format!("skyctl-ring-{}-{}-{}", std::process::id(), COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0)));

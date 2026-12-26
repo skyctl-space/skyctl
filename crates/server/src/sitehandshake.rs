@@ -183,8 +183,8 @@ pub async fn handshake(headers: HeaderMap) -> Response {
     with_nonces(|n| n.issue(Instant::now(), nonce.clone()));
     let host = headers.get(header::HOST).and_then(|v| v.to_str().ok());
     let port = port_of(host, 8080);
-    // Windows: a phone is sent back to the computer's number, never to a `.local` name or to the app window's own `localhost`
-    let urls = if cfg!(windows) {
+    // Windows and macOS: a phone is sent back to the computer's number, never to a `.local` name or to the app window's own `localhost`
+    let urls = if cfg!(any(windows, target_os = "macos")) {
         return_urls(host.filter(|h| !crate::boxinfo::is_loopback_host(h)), None, local_ip(), port)
     } else {
         return_urls(host, hostname().as_deref(), local_ip(), port)

@@ -500,7 +500,7 @@ impl Engine {
             }
         }
         if matches!(a.mode, AfterMode::StackOnly | AfterMode::BestFrames) && !self.capture.bridge.connected() {
-            return Err(crate::msg::keyed(if cfg!(windows) { "error.no_stacker_windows" } else { "error.no_stacker" }, &[]));
+            return Err(crate::msg::keyed(if cfg!(windows) { "error.no_stacker_windows" } else if cfg!(target_os = "macos") { "error.no_stacker_macos" } else { "error.no_stacker" }, &[]));
         }
         crate::config::set(self.storage.config_file(), "after_burst", a.to_json())?;
         self.after.state = a;
@@ -620,7 +620,7 @@ impl Engine {
     }
     pub(super) fn cmd_power_off_after_run(&mut self) -> Reply {
         if !power_off_available() {
-            return Err(crate::msg::keyed(if cfg!(windows) { "error.windows.power_off" } else { "error.powering_the_pi_off_needs_the" }, &[]));
+            return Err(crate::msg::keyed(if cfg!(windows) { "error.windows.power_off" } else if cfg!(target_os = "macos") { "error.macos.power_off" } else { "error.powering_the_pi_off_needs_the" }, &[]));
         }
         if self.out.status.camera.as_ref().is_some_and(|c| c.cooler.available && c.cooler.on) {
             return Err(crate::msg::keyed("error.power_off_cooler_on", &[]));
@@ -636,7 +636,7 @@ impl Engine {
     pub(super) fn cmd_set_power_off(&mut self, enabled: bool) -> Reply {
         if enabled {
             if !power_off_available() {
-                return Err(crate::msg::keyed(if cfg!(windows) { "error.windows.power_off" } else { "error.powering_the_pi_off_needs_the" }, &[]));
+                return Err(crate::msg::keyed(if cfg!(windows) { "error.windows.power_off" } else if cfg!(target_os = "macos") { "error.macos.power_off" } else { "error.powering_the_pi_off_needs_the" }, &[]));
             }
             let now = self.now();
             self.power.off = Some(PowerOff { armed_at: now, phase: PowerOffPhase::Armed, since: now, countdown_until: None });

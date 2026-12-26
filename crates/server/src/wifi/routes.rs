@@ -26,12 +26,15 @@ use skyctl_wifi_helper::model::{validate_country, validate_id, validate_passphra
 
 const MAX_BODY: usize = 16 * 1024;
 
-/// `GET /api/network` on Windows: the adapters that are up, `phone_urls` (what to type on a phone or tablet) and `phone_blocked` when it will not get in.
+/// `GET /api/network` on Windows and macOS: the adapters that are up, `phone_urls` (what to type on a phone or tablet) and `phone_blocked` when it will not get in.
 async fn windows_network(backend: &str, blocked: Option<super::winnet::PhoneBlocked>) -> Response {
     let read = tokio::task::spawn_blocking(|| {
         #[cfg(windows)]
         let (adapters, profiles) = (crate::platform::network::adapters(), crate::platform::network::profiles());
-        #[cfg(not(windows))]
+        // macOS says nothing of a network's category
+        #[cfg(target_os = "macos")]
+        let (adapters, profiles) = (crate::platform::network::adapters(), Default::default());
+        #[cfg(not(any(windows, target_os = "macos")))]
         let (adapters, profiles) = (Vec::new(), Default::default());
         let mut v = super::winnet::answer(&adapters, &profiles);
         v["phone_urls"] = json!(crate::boxinfo::phone_urls());
@@ -305,7 +308,7 @@ pub async fn network(State(st): State<AppState>) -> Response {
     let wifi = st.opts.wifi.clone();
     let reason = |key: &str| no_store(Json(json!({ "available": false, "backend": wifi.backend_name(), "reason": { "key": key, "text": crate::msg::render(key, &[]) } })).into_response());
     // Windows manages the network itself (the changes are refused), and what it is now can still be read
-    if st.opts.windows && wifi.backend_name() != "sim" {
+    if st.opts.desktop().is_some() && wifi.backend_name() != "sim" {
         return windows_network(wifi.backend_name(), st.opts.reach.get()).await;
     }
     if wifi.backend_name() != "sim" {

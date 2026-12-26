@@ -4,7 +4,7 @@ import { PairPanel } from '../../access/PairPanel'
 import { Segmented, useAction, ErrorLine } from '../../components/ui'
 import { t } from '../../i18n'
 import { PhoneBlocked } from '../../components/PhoneBlocked'
-import { isLoopback, onWindows } from '../../platform'
+import { isLoopback, onDesktop } from '../../platform'
 import type { StepProps } from '../types'
 
 /**
@@ -20,7 +20,7 @@ export function PhoneStep({ status, box, save, go, progress }: StepProps) {
   const act = useAction()
   const boxName = status.box?.name ?? ''
   // the Windows app's window is `localhost`, which a phone cannot open: its number on the network instead
-  const phoneHost = onWindows(status) && isLoopback(window.location.hostname) && box?.addresses[0] ? new URL(box.addresses[0]).host : window.location.host
+  const phoneHost = onDesktop(status) && isLoopback(window.location.hostname) && box?.addresses[0] ? new URL(box.addresses[0]).host : window.location.host
   const steps = kind === 'iphone'
     ? [t('access.home_iphone_1'), t('access.home_iphone_2'), t('access.home_iphone_3')]
     : [t('access.home_android_1'), t('access.home_android_2'), t('access.home_android_3')]
