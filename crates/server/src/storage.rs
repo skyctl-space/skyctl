@@ -87,9 +87,17 @@ fn internal_label(mounts: &[Mount]) -> &'static str {
     if root_is_sd_card(mounts) { "Internal storage (SD card)" } else { "Internal storage" }
 }
 
-/// Whether the system's own disk is an SD card (`/dev/mmcblk...`), as on a Raspberry Pi.
+/// Whether the system's own disk is an SD card, as on a Raspberry Pi.
 fn root_is_sd_card(mounts: &[Mount]) -> bool {
-    mounts.iter().find(|m| m.point == Path::new("/")).is_some_and(|m| m.device.starts_with("/dev/mmcblk"))
+    root_is_sd_card_in(mounts, Path::new("/sys"))
+}
+
+/// An eMMC is `/dev/mmcblk...` too: the kernel says which it is in `block/mmcblkN/device/type` (`MMC` soldered flash, `SD` a card). When it does not
+/// say, it is taken for a card.
+fn root_is_sd_card_in(mounts: &[Mount], sys: &Path) -> bool {
+    let Some(rest) = mounts.iter().find(|m| m.point == Path::new("/")).and_then(|m| m.device.strip_prefix("/dev/mmcblk")) else { return false };
+    let number: String = rest.chars().take_while(char::is_ascii_digit).collect();
+    !std::fs::read_to_string(sys.join(format!("block/mmcblk{number}/device/type"))).is_ok_and(|t| t.trim() == "MMC")
 }
 
 pub fn max_file_bytes(fstype: &str) -> Option<u64> {
@@ -1323,6 +1331,20 @@ mod tests {
         assert_eq!(dir_bytes(&d, 100), 1234);
         assert!(dir_bytes(&d, 1) <= 1000);
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_emmc_is_not_taken_for_an_sd_card() {
+        let sys = std::env::temp_dir().join(format!("skyctl-mmc-{}", std::process::id()));
+        for (disk, kind) in [("mmcblk0", "MMC\n"), ("mmcblk1", "SD\n")] {
+            std::fs::create_dir_all(sys.join("block").join(disk).join("device")).unwrap();
+            std::fs::write(sys.join("block").join(disk).join("device/type"), kind).unwrap();
+        }
+        let root = |d: &str| [Mount { device: d.into(), point: "/".into(), fstype: "ext4".into(), read_only: false }];
+        assert!(!root_is_sd_card_in(&root("/dev/mmcblk0p7"), &sys));
+        assert!(root_is_sd_card_in(&root("/dev/mmcblk1p2"), &sys));
+        assert!(root_is_sd_card_in(&root("/dev/mmcblk2p2"), &sys), "a kernel that does not say: a card, as before");
+        std::fs::remove_dir_all(sys).ok();
     }
 
     #[test]
