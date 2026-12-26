@@ -62,13 +62,13 @@ impl Unavailable {
     }
 }
 
-/// Where the box's Wi-Fi is, for the status (`status.wifi`) and for the status bar: read from the helper's own state files, never from a command.
-/// Absent from the status on a box where Wi-Fi control is not available.
+/// Where the computer's Wi-Fi is, for the status (`status.wifi`) and for the status bar: read from the helper's own state files, never from a command.
+/// Absent from the status on a computer where Wi-Fi control is not available.
 #[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
 pub struct WifiStatus {
     /// What the person chose: `client`, `hotspot`, `both` or `off`.
     pub mode: String,
-    /// The base station the box is set to join (its saved name), if any.
+    /// The base station the computer is set to join (its saved name), if any.
     pub ssid: Option<String>,
     /// The name of the hotspot that is made, if any.
     pub hotspot_ssid: Option<String>,
@@ -142,7 +142,7 @@ impl Backend for Absent {
         Some(self.0)
     }
     fn call(&self, _verb: &str, _body: Value) -> Result<Value, HelperFail> {
-        Err(HelperFail::new("helper_unavailable", "this box has no Wi-Fi helper"))
+        Err(HelperFail::new("helper_unavailable", "this computer has no Wi-Fi helper"))
     }
     fn view(&self) -> Option<WifiStatus> {
         None

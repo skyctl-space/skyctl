@@ -143,7 +143,7 @@ test('no place: the panel says where to set it; a failed read says so and Read a
     return route.continue()
   })
   const p = await open(page)
-  await expect(p.getByTestId('tn-no-site')).toContainText('Set the box\'s place')
+  await expect(p.getByTestId('tn-no-site')).toContainText('Set the computer\'s place')
   // a second read (a recording starts) is refused with the box's words, and the button asks again
   step = 'refused'
   await page.goto('/#kit/panel/ds.tonight')

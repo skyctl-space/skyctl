@@ -13,12 +13,12 @@ Choose the **direction** (the page proposes the one that turns away from the mer
 
 ## Who turns the mount
 
-- **The box turns it.** Pressing **Start** asks first: the mount will turn slowly about its right-ascension axis, so many degrees in two steps. Nothing else moves. **Stop motion** is on the screen the whole time and stops the turn at once. A run never turns the mount without that tap.
+- **The computer turns it.** Pressing **Start** asks first: the mount will turn slowly about its right-ascension axis, so many degrees in two steps. Nothing else moves. **Stop motion** is on the screen the whole time and stops the turn at once. A run never turns the mount without that tap.
 - **I turn it.** Nothing moves. After each picture the screen says how far to turn the axis by hand (or with the pad), and you press **I turned it**.
 
 ## The run
 
-*Point 1 of 3* is the mount where it stands; the box takes a picture and solves it (up to three tries, the last with a longer exposure), turns, and does it again. The list shows each point as waiting, in progress or solved. A failure (the mount did not turn, the declination moved, a limit was reached, the link was lost, the stop was not confirmed, no picture could be solved) is written as a sentence with what to do, and nothing goes on by itself: **Try again**, **Return** (turns back by the angle the turns made, after a confirmation) or **Finish**.
+*Point 1 of 3* is the mount where it stands; the computer takes a picture and solves it (up to three tries, the last with a longer exposure), turns, and does it again. The list shows each point as waiting, in progress or solved. A failure (the mount did not turn, the declination moved, a limit was reached, the link was lost, the stop was not confirmed, no picture could be solved) is written as a sentence with what to do, and nothing goes on by itself: **Try again**, **Return** (turns back by the angle the turns made, after a confirmation) or **Finish**.
 
 ## Adjusting
 
@@ -30,8 +30,8 @@ Buttons: **Pause updates** (they also stop by themselves after 15 minutes withou
 
 After the screws are turned the mount's learned pointing is out of date: solve and sync again, and calibrate the guiding again.
 
-## What the box remembers
+## What the computer remembers
 
-When a run ends with a value (**Finish**, or **Return**), SkyCtl keeps it: the time (UTC), how far the axis was to raise and to move, and the total error in arcminutes. Nothing about where the site is. The results belong to the optical setup in use (without one, to the box), at most 20 of them. When you start again, the screen says **Last alignment: 2.0′ off the pole, 3 days ago** and lists the last four before it, each marked *measured* or *last live value (not measured again)*. The direction and the turn between pictures are those of the last run: change them as you like.
+When a run ends with a value (**Finish**, or **Return**), SkyCtl keeps it: the time (UTC), how far the axis was to raise and to move, and the total error in arcminutes. Nothing about where the site is. The results belong to the optical setup in use (without one, to the computer), at most 20 of them. When you start again, the screen says **Last alignment: 2.0′ off the pole, 3 days ago** and lists the last four before it, each marked *measured* or *last live value (not measured again)*. The direction and the turn between pictures are those of the last run: change them as you like.
 
-A saved result says nothing about a mount that has been moved since, and the screws cannot be turned back to it: use it as a guide to how well the last night went, not as a state to return to. The total of the last result is also the "before this run" figure of the next one, even after the box was restarted.
+A saved result says nothing about a mount that has been moved since, and the screws cannot be turned back to it: use it as a guide to how well the last night went, not as a state to return to. The total of the last result is also the "before this run" figure of the next one, even after the computer was restarted.

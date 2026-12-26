@@ -10,8 +10,8 @@
     "schema": { "const": "skyctl.diag/1" },
     "tool": { "const": "skyctl-diag" },
     "app_version": { "type": "string" },
-    "box_id": { "type": ["string", "null"], "description": "The random id of the box (ADR 0054), or null when the settings file could not be read. Not a serial number." },
-    "node_role": { "type": "string", "description": "box today; a guide Pi or a fleet node later." },
+    "box_id": { "type": ["string", "null"], "description": "The random id of the computer (ADR 0054), or null when the settings file could not be read. Not a serial number." },
+    "node_role": { "type": "string", "description": "box (this computer) today; a guide Pi or a fleet node later." },
     "made": {
       "type": "object",
       "required": ["local", "utc"],

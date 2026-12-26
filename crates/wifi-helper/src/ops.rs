@@ -286,7 +286,7 @@ fn check_plan(ctx: &Ctx, plan: &Plan, old: &Config) -> Result<Checked> {
         }
     }
     if !way_in_remains(&eff, ethernet_up(ctx)) {
-        return Err(HelperError::new("would_lock_out", "this would leave no way to reach the box (no network, no hotspot, no Ethernet)"));
+        return Err(HelperError::new("would_lock_out", "this would leave no way to reach the computer (no network, no hotspot, no Ethernet)"));
     }
     let mut find_me = Vec::new();
     if let Some(c) = &eff.client {
@@ -674,7 +674,7 @@ fn confirm(ctx: &Ctx, req: Option<&Request>) -> Result<Value> {
     if trial.boot_id != ctx.clock.boot_id() || ctx.clock.mono_ms() >= trial.deadline_ms {
         // too late: the way back is already due, and a late Keep must not win a race with it
         revert_verb(ctx, "timer".into(), true)?;
-        return Err(HelperError::new("no_trial", "the time to keep this change has passed; the box went back"));
+        return Err(HelperError::new("no_trial", "the time to keep this change has passed; the computer went back"));
     }
     let force = req.and_then(|r| r.force).unwrap_or(false);
     if !force {

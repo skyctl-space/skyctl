@@ -54,7 +54,7 @@ test('a second box is added with its code, watched, and a revoked key is said', 
   await sheet.getByRole('button', { name: 'Next' }).click()
   // the page reloads so that its policy names the box, and the sheet comes back at the code
   await expect(sheet.getByText('dome-nuc at')).toBeVisible()
-  await expect(sheet.getByTestId('fleet-access')).toContainText('chosen on that box')
+  await expect(sheet.getByTestId('fleet-access')).toContainText('chosen on that computer')
   const code = (await (await owner.post('/api/auth/pairing', { data: { label: 'all scopes' } })).json()).code as string
   await sheet.getByLabel('Code').fill(code)
   await sheet.getByRole('button', { name: 'Pair' }).click()
@@ -109,7 +109,7 @@ test('a second box is added with its code, watched, and a revoked key is said', 
   const tokens = (await (await owner.get('/api/auth/tokens')).json()) as { id: string }[]
   for (const tk of tokens) await owner.delete(`/api/auth/tokens/${tk.id}`)
   await page.reload()
-  await expect(page.getByTestId('fleet-card').filter({ hasText: 'dome-nuc' })).toContainText('The key for this box has ended')
+  await expect(page.getByTestId('fleet-card').filter({ hasText: 'dome-nuc' })).toContainText('The key for this computer has ended')
 
   // everything sent to B was a read or the pairing
   expect(toB.filter((r) => !/^(GET \/(api\/hello|api\/glance|snapshot\.jpg)|POST \/api\/auth\/pair$|DELETE \/api\/fleet\/key$)/.test(r))).toEqual([])
@@ -238,7 +238,7 @@ test('with Manage, the other box’s night is run from this page, and nothing el
   await expect(page.getByTestId('scope-pane')).toHaveCount(2)
   await shot(page, 'manage-side-by-side')
   const home = page.waitForResponse((r) => r.url() === `${A}/api/mount/stop`)
-  await page.getByTestId('scope-pane').filter({ hasText: 'This box' }).getByRole('button', { name: 'Stop motion on' }).click()
+  await page.getByTestId('scope-pane').filter({ hasText: 'This computer' }).getByRole('button', { name: 'Stop motion on' }).click()
   await home
   expect(errors).toEqual([])
   expect(violations).toEqual([])

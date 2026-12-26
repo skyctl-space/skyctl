@@ -91,7 +91,7 @@ pub struct FakeRelay {
 impl FakeRelay {
     /// The id of the only box registered.
     pub fn only_id(&self) -> String {
-        self.state.lock().unwrap().boxes.keys().next().cloned().expect("a box is registered")
+        self.state.lock().unwrap().boxes.keys().next().cloned().expect("a computer is registered")
     }
 }
 

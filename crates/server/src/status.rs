@@ -137,11 +137,11 @@ pub struct ParkPosition {
 /// Park on the connected mount.
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 pub struct ParkStatus {
-    /// `mount`: the mount parks itself. `box`: the box keeps the position, goes there and switches tracking off (and remembers it is parked).
+    /// `mount`: the mount parks itself. `box`: the computer keeps the position, goes there and switches tracking off (and remembers it is parked).
     pub kind: &'static str,
     /// Why park cannot be used now: `alt_az` (the mount is in altazimuth mode). None: it can.
     pub unavailable: Option<&'static str>,
-    /// The park position the box knows: what was set here. None with `kind: "mount"` means the mount's own, unknown to the box; with `"box"`, none is set.
+    /// The park position the computer knows: what was set here. None with `kind: "mount"` means the mount's own, unknown to the computer; with `"box"`, none is set.
     pub position: Option<ParkPosition>,
 }
 
@@ -173,7 +173,7 @@ pub struct MountStatus {
     /// Null when the mount does not say, and while `power_on_doubt` is set (issue #600).
     pub at_home: Option<bool>,
     pub park: Option<skyctl_core::ParkState>,
-    /// What park is on this mount (ADR 0074): whose it is, the position the box knows and why it cannot park, if it cannot.
+    /// What park is on this mount (ADR 0074): whose it is, the position the computer knows and why it cannot park, if it cannot.
     pub park_info: ParkStatus,
     pub alt_az: Option<bool>,
     /// `usb` or `ble`, and whether that link is alive (a Bluetooth link can drop; the engine then drops the mount).
@@ -1404,18 +1404,18 @@ pub struct Status {
     pub epoch: String,
     /// The server's clock when this status was sent (Unix ms): the page uses it to see a jump, never to show a time.
     pub server_time_unix_ms: i64,
-    /// The box's own time zone (IANA name and the UTC offset now), where the system names it, else null. File and folder names are in this local time (ADR 0031). Set by the HTTP side.
+    /// The computer's own time zone (IANA name and the UTC offset now), where the system names it, else null. File and folder names are in this local time (ADR 0031). Set by the HTTP side.
     pub server_tz: Option<crate::servertz::ServerTz>,
-    /// The box's id, name and mode (ADR 0060, 0061). Set by the HTTP side from the settings (`boxinfo.rs`), never by the engine.
+    /// The computer's id, name and mode (ADR 0060, 0061). Set by the HTTP side from the settings (`boxinfo.rs`), never by the engine.
     #[serde(rename = "box")]
     pub box_info: Option<crate::boxinfo::BoxStatus>,
     /// The system the server runs on: `linux`, `windows` or `macos`. On Windows the page greys what is left to
     /// Windows itself or not built there, with the reason.
     pub platform: &'static str,
-    /// Windows only: a phone or tablet cannot reach the box as things are (the network is Public, or the firewall keeps them out). Set by the HTTP side.
+    /// Windows only: a phone or tablet cannot reach the computer as things are (the network is Public, or the firewall keeps them out). Set by the HTTP side.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub phone_blocked: Option<crate::wifi::winnet::PhoneBlocked>,
-    /// Where the first-run setup stands (the next step to show; `done` once finished): the box keeps it, so every client resumes at the same place. Set by the HTTP side.
+    /// Where the first-run setup stands (the next step to show; `done` once finished): the computer keeps it, so every client resumes at the same place. Set by the HTTP side.
     pub setup: Option<crate::boxinfo::SetupStatus>,
     /// Whether sign-in is needed: `mode` is `open` (no password, everyone is an admin: the page shows the reminder) or `password` (ADR 0064). The same for every caller; a caller's own role is `GET /api/auth/me`. Set by the HTTP side.
     pub access: Option<crate::access_http::AccessStatus>,
@@ -1427,7 +1427,7 @@ pub struct Status {
     /// The filter plan of the night (`POST /api/night/plan`): the step it is in and how far it is. Set by the HTTP side.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub filter_plan: Option<crate::night::PlanStatus>,
-    /// What the box found and did after a restart that cut a deep-sky run (`runcheck.rs`); absent when no run was interrupted.
+    /// What the computer found and did after a restart that cut a deep-sky run (`runcheck.rs`); absent when no run was interrupted.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub run_recovery: Option<crate::runcheck::RunRecovery>,
     /// The run took itself up again after a restart because nothing had to move (`runcheck.rs`); absent otherwise. Set by the HTTP side.
@@ -1442,7 +1442,7 @@ pub struct Status {
     /// The plan's run while its executor works (`POST /api/run`, `planrun.rs`): where it is and what it waits for; absent when none ran since the start.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plan_run: Option<crate::planrun::ExecStatus>,
-    /// The running night was started or resumed from another box's page (ADR 0093, Manage): from which, and when. Set by the HTTP side.
+    /// The running night was started or resumed from another computer's page (ADR 0093, Manage): from which, and when. Set by the HTTP side.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub remote_run: Option<crate::access_http::RemoteRun>,
     /// The re-centre loop on a catalogue object (`POST /api/night/recentre`): where it is and the offsets it measured. Set by the HTTP side.
@@ -1451,7 +1451,7 @@ pub struct Status {
     /// Downloads from the file manager that run or wait, and whether a capture slows them (`downloads.rs`). Absent when none. Set by the HTTP side.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub downloads: Option<crate::downloads::DownloadsStatus>,
-    /// The box's Wi-Fi as the root helper keeps it (ADR 0081): the mode, the base station and hotspot names, the hotspot's countdown, the change that waits for Keep and how the last one ended. Absent on a box where Wi-Fi control is not available. Set by the HTTP side.
+    /// The computer's Wi-Fi as the root helper keeps it (ADR 0081): the mode, the base station and hotspot names, the hotspot's countdown, the change that waits for Keep and how the last one ended. Absent on a computer where Wi-Fi control is not available. Set by the HTTP side.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub wifi: Option<crate::wifi::WifiStatus>,
     /// The Secure address (ADR 0085): the name, the state (off, registering, waiting for the clock, ordering, issued, renewing, error), when the certificate ends and the last error's key. Never a key or a token. Absent while it is off and was never turned on. Set by the HTTP side.

@@ -97,11 +97,11 @@ test('a blocking error and a warning are told apart and written in the box\'s wo
 
 test('the sky\'s part says when it waits: for the box\'s place, or for the recording; no times are made up', async ({ page }) => {
   await planWithTargets(page, ['Alpha Field'])
-  let note: unknown = { key: 'plan.check.sky_no_site', params: {}, text: 'Set the box\'s place (Settings, Site) to check the times, the Moon and the Sun.' }
+  let note: unknown = { key: 'plan.check.sky_no_site', params: {}, text: 'Set the computer\'s place (Settings, Site) to check the times, the Moon and the Sun.' }
   await stubCheck(page, () => ({ sky_checked: false, sky_note: note, estimates: undefined }))
   const p = await open(page)
   await expect(p.getByTestId('dry-run')).toHaveAttribute('data-check', 'structure')
-  await expect(p.getByTestId('dry-sky-note')).toContainText('Set the box\'s place (Settings, Site)')
+  await expect(p.getByTestId('dry-sky-note')).toContainText('Set the computer\'s place (Settings, Site)')
   await expect(p.getByTestId('dry-line')).toHaveCount(0)
   await expect(p.getByTestId('dry-empty')).toHaveCount(0)
   await expect(p.getByTestId('dry-clean')).toHaveCount(0)

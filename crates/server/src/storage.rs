@@ -388,7 +388,7 @@ impl Storage {
     pub fn capture_path(&self, rel: &str) -> Result<PathBuf, String> {
         let p = if rel.is_empty() { self.dir() } else { crate::files::resolve(&self.dir(), rel)? };
         if self.is_protected(&p) {
-            return Err("this belongs to the box itself and is not a capture".into());
+            return Err("this belongs to the computer itself and is not a capture".into());
         }
         Ok(p)
     }
@@ -774,7 +774,7 @@ impl Storage {
             return Err("path must not contain ..".into());
         }
         if self.is_protected(path) {
-            return Err("this folder holds the box's own settings and passwords: choose another".into());
+            return Err("this folder holds the computer's own settings and passwords: choose another".into());
         }
         if !admin {
             let want = canon_loose(path);

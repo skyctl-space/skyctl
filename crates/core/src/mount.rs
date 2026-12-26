@@ -49,7 +49,7 @@ pub enum TrackingRate {
     Lunar,
 }
 
-/// Park state: as the mount reports it, or, for a mount with no park of its own, as the box keeps it (`status.mount.park_info.kind`). Park is not
+/// Park state: as the mount reports it, or, for a mount with no park of its own, as the computer keeps it (`status.mount.park_info.kind`). Park is not
 /// Home (ADR 0074): a parked mount does not track and refuses moves until it is unparked.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "lowercase")]

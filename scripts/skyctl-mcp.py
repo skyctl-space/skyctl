@@ -26,7 +26,7 @@ A tool that is not offered cannot be called either. The tools carry MCP annotati
 a call. With any tag beyond read and debug allowed, and an address that is not this computer, a credential is required (or the server refuses to start).
 
 The credential is a TOKEN (Settings, Security, For scripts and the MCP server: a value that starts `sk_d_`, a device that can do everything but change
-security), read from --token-file or the SKYCTL_TOKEN environment variable and sent as `Authorization: Bearer`. The box's password still works for one more
+security), read from --token-file or the SKYCTL_TOKEN environment variable and sent as `Authorization: Bearer`. The computer's password still works for one more
 release (HTTP Basic, --password-file or SKYCTL_PASSWORD) and is what a token replaces: it stops being accepted in the release after 0.27.
 
 Resources: the status, the recent events, the mount conversation, the API description. Prompts: "why did the recording stop", "is guiding holding",

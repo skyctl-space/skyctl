@@ -190,6 +190,6 @@ test('Polar alignment: "I turn it" moves nothing, says so, and has no Go there b
   await expect(body.getByTestId('polar-hand-note')).toContainText('Nothing moves from here')
   await expect(body.getByRole('button', { name: 'Go there' })).toHaveCount(0)
   // the choice can be undone while nothing is kept
-  await body.getByRole('button', { name: 'The box turns it' }).click()
+  await body.getByRole('button', { name: 'The computer turns it' }).click()
   await expect(body.getByTestId('polar-hand-note')).toHaveCount(0)
 })

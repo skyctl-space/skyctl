@@ -85,7 +85,7 @@ On Windows the installer carries the same pack, deep stars and skyview component
 
 ## skyview (MIT, the sky map component in `/opt/skyctl/sky/skyview/<version>/`)
 
-The sky map is skyview (<https://github.com/skyctl-space/skyview>), Copyright (c) 2026 The SkyCtl contributors, MIT licence: its WebAssembly module, its JavaScript and its type file are served by the box at `/sky/skyview/<version>/`, pinned by sha256 in `vendor/skyview-manifest.json` (fetched by `scripts/fetch-skyview.sh`) and shown with their version in More > About. Its text is drawn with DejaVu Sans Mono (Bitstream Vera licence, `DejaVu-LICENSE.txt` beside the files). The licence texts of the component and of its Rust dependencies (`LICENSE`, `THIRD_PARTY_LICENSES.md`) are installed with it. The data pack is separate (the section above).
+The sky map is skyview (<https://github.com/skyctl-space/skyview>), Copyright (c) 2026 The SkyCtl contributors, MIT licence: its WebAssembly module, its JavaScript and its type file are served by the computer at `/sky/skyview/<version>/`, pinned by sha256 in `vendor/skyview-manifest.json` (fetched by `scripts/fetch-skyview.sh`) and shown with their version in More > About. Its text is drawn with DejaVu Sans Mono (Bitstream Vera licence, `DejaVu-LICENSE.txt` beside the files). The licence texts of the component and of its Rust dependencies (`LICENSE`, `THIRD_PARTY_LICENSES.md`) are installed with it. The data pack is separate (the section above).
 
 The positions of the Sun, the Moon and the planets, and the sky maths (`crates/sky`), are SkyCtl's own and MIT.
 

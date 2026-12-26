@@ -1,5 +1,5 @@
 [Unit]
-Description=SkyCtl Wi-Fi: keep the hotspot on the channel of the network the box is joined to
+Description=SkyCtl Wi-Fi: keep the hotspot on the channel of the network the computer is joined to
 Documentation=https://github.com/skyctl-space/skyctl
 After=NetworkManager.service
 # the helper restarts it with every start of a dual hotspot

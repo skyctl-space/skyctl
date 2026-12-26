@@ -101,7 +101,7 @@ impl Backend for Real {
             return Err(HelperFail::new("not_a_verb", "not a verb of the Wi-Fi helper"));
         };
         if let Some(why) = self.unavailable() {
-            return Err(HelperFail::new(if why == Unavailable::NoHelper { "helper_unavailable" } else { "no_request_dir" }, "the Wi-Fi helper cannot be reached on this box"));
+            return Err(HelperFail::new(if why == Unavailable::NoHelper { "helper_unavailable" } else { "no_request_dir" }, "the Wi-Fi helper cannot be reached on this computer"));
         }
         let Value::Object(mut req) = body else {
             return Err(HelperFail::new("invalid", "the request is not an object"));

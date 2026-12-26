@@ -104,7 +104,7 @@ pub fn reset_password(state: &Path) -> i32 {
             let audit = Audit::open(&audit_dir(state));
             audit.append("security.reset_code_issued", None, None, json!({ "valid_minutes": reset::LIFETIME_S / 60 }));
             println!("Reset code: {code}");
-            println!("Valid for {} minutes, usable once. Open the box's page, choose \"Forgot the password?\" and type it with a new password.", reset::LIFETIME_S / 60);
+            println!("Valid for {} minutes, usable once. Open the computer's page, choose \"Forgot the password?\" and type it with a new password.", reset::LIFETIME_S / 60);
             0
         }
         Err(e) => {

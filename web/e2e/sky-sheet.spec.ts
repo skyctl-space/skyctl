@@ -273,7 +273,7 @@ test.describe('Sky sheet', () => {
     await expect(stop).not.toHaveAttribute('aria-disabled', 'true')
     lost()
     await expect(stop).toHaveAttribute('aria-disabled', 'true')
-    await expect(page.getByTestId('sky-strip')).toContainText('No connection to the box')
+    await expect(page.getByTestId('sky-strip')).toContainText('No connection to the computer')
     await stop.click({ force: true })
     expect(stops).toEqual([])
   })

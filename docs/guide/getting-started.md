@@ -22,7 +22,7 @@ That is the whole install: the package creates the service, starts it and enable
 
 ## First connection from the phone
 
-A box that was never set up opens a short [setup](first-run.md) first: its name, what you image and where you observe.
+A computer that was never set up opens a short [setup](first-run.md) first: its name, what you image and where you observe.
 
 1. Join the same Wi-Fi as the Pi.
 2. Open `http://<pi-name>.local/` in the browser (`<pi-name>` is the Pi's host name; the older `http://<pi-name>.local:8080/` works too).

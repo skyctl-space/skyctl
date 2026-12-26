@@ -26,7 +26,7 @@ pi_status() {
 }
 STATE="$(pi_status | python3 -c 'import sys,json; print(json.load(sys.stdin)["capture"]["state"])' 2>/dev/null || echo unknown)"
 echo "capture state on the Pi: $STATE"
-if [ "$STATE" = unknown ] && [ "$FORCE" != 1 ]; then echo "cannot read the capture state on the Pi (does the box answer, and may this user read /var/lib/skyctl/local-read-token with sudo?): fix that, or use --force (which also skips the recording guard)" >&2; exit 1; fi
+if [ "$STATE" = unknown ] && [ "$FORCE" != 1 ]; then echo "cannot read the capture state on the Pi (does the Pi answer, and may this user read /var/lib/skyctl/local-read-token with sudo?): fix that, or use --force (which also skips the recording guard)" >&2; exit 1; fi
 if [ "$STATE" != "idle" ] && [ "$FORCE" != 1 ]; then echo "not idle: stop the recording first, or use --force" >&2; exit 1; fi
 INSTALLED="$(ssh "$HOST" "dpkg-query -W -f '\${Package} \${Version}\n' 'skyctl-driver-*' skyctl-sky-colour 2>/dev/null" || true)"
 scp -q "$DEB" "$HOST:/tmp/sc-app.deb"
@@ -38,4 +38,4 @@ for e in "${EXTRA[@]}"; do
   i=$((i+1)); scp -q "$f" "$HOST:/tmp/sc-extra-$i.deb"; REMOTE="$REMOTE /tmp/sc-extra-$i.deb"; echo "copied: $name $ver"
 done
 ssh "$HOST" "sudo apt-get install -y --allow-downgrades -o Dpkg::Options::=--force-confold $REMOTE 2>&1 | tail -3; rm -f /tmp/sc-app.deb /tmp/sc-extra-*.deb; sleep 8; systemctl is-active skyctl"
-pi_status | python3 -c 'import sys,json; d=json.load(sys.stdin); print("camera:", d["camera"] and d["camera"]["name"], "| mount:", d["mount"] and d["mount"]["info"])' || echo "(the box did not answer after the install: see journalctl -u skyctl)"
+pi_status | python3 -c 'import sys,json; d=json.load(sys.stdin); print("camera:", d["camera"] and d["camera"]["name"], "| mount:", d["mount"] and d["mount"]["info"])' || echo "(the Pi did not answer after the install: see journalctl -u skyctl)"

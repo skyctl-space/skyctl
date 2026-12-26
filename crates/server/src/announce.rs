@@ -110,7 +110,7 @@ impl Announcer {
                 match step {
                     Step::Absent => {
                         if !said_absent {
-                            log::info!("announce: avahi is not running: the box is not announced on the network (it still answers at its address); will look again");
+                            log::info!("announce: avahi is not running: the computer is not announced on the network (it still answers at its address); will look again");
                             said_absent = true;
                         }
                         published = None;

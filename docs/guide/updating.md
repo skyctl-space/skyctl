@@ -17,9 +17,9 @@ There is no update command on the computer: it only changes when you install a p
 
 ## The colour sky picture is a package of its own
 
-The colour pictures of the sky map (about 83 MB) are not part of `skyctl`: they are the package `skyctl-sky-colour`, which changes a few times a year, so an update of the program does not download them again. `skyctl` depends on it (since 0.30.1: the pictures are part of the product), so `sudo apt install skyctl` and `sudo apt upgrade` always bring both. A box where the package is missing anyway (a development install, a forced removal) still works: the map draws the all-sky picture of its data pack instead, with one line in Settings > Sky that says how to add them: `sudo apt install skyctl-sky-colour`.
+The colour pictures of the sky map (about 83 MB) are not part of `skyctl`: they are the package `skyctl-sky-colour`, which changes a few times a year, so an update of the program does not download them again. `skyctl` depends on it (since 0.30.1: the pictures are part of the product), so `sudo apt install skyctl` and `sudo apt upgrade` always bring both. A computer where the package is missing anyway (a development install, a forced removal) still works: the map draws the all-sky picture of its data pack instead, with one line in Settings > Sky that says how to add them: `sudo apt install skyctl-sky-colour`.
 
-- **Updating from 0.30.0 or older** moves the pictures from one package to the other. With the repository, `sudo apt update && sudo apt upgrade` does it in one go. Plain `apt-get upgrade` keeps `skyctl` back for one round, because the update needs a package that is new to your box: use `sudo apt install skyctl` (or `apt-get dist-upgrade`).
+- **Updating from 0.30.0 or older** moves the pictures from one package to the other. With the repository, `sudo apt update && sudo apt upgrade` does it in one go. Plain `apt-get upgrade` keeps `skyctl` back for one round, because the update needs a package that is new to your computer: use `sudo apt install skyctl` (or `apt-get dist-upgrade`).
 - **With downloaded files** (no repository): the colour package is on its own release page, `sky-colour-<version>` on the [releases page](https://github.com/skyctl-space/skyctl/releases) (named like `skyctl-sky-colour_0.1.0.beta.5-1_all.deb`: it is the same file for a Pi and a computer). Install it with the program and the driver packages (below), all in ONE command: `sudo apt install ./skyctl_*_$(dpkg --print-architecture).deb ./skyctl-sky-colour_*_all.deb ./skyctl-driver-*_$(dpkg --print-architecture).deb`. The program needs them, so apt refuses it alone.
 - The pictures are for non-commercial use: [Sky](sky.md).
 
@@ -37,7 +37,7 @@ The first time you install SkyCtl with `sudo apt install` from a normal login, t
 ## Coming from RustFlare 0.24 or older <!-- rustflare-legacy -->
 
 <!-- rustflare-legacy:begin -->
-SkyCtl was called RustFlare up to version 0.24. Versions 0.25 and 0.26 moved a box over from the old name by themselves (the service account, `/var/lib/skyctl`, the settings, the apt line); **version 0.27 no longer does**. A box that still has the old package `rustflare` cannot install 0.27 directly (the package says so and changes nothing): go through 0.26 first, once, when no recording is running. On the [0.26.0 release page](https://github.com/skyctl-space/skyctl/releases/tag/v0.26.0) download `skyctl_0.26.0-1_<arch>.deb` (arm64 or amd64) **and** `rustflare_0.25.0-1_all.deb`, and install the two in one call:
+SkyCtl was called RustFlare up to version 0.24. Versions 0.25 and 0.26 moved a computer over from the old name by themselves (the service account, `/var/lib/skyctl`, the settings, the apt line); **version 0.27 no longer does**. A computer that still has the old package `rustflare` cannot install 0.27 directly (the package says so and changes nothing): go through 0.26 first, once, when no recording is running. On the [0.26.0 release page](https://github.com/skyctl-space/skyctl/releases/tag/v0.26.0) download `skyctl_0.26.0-1_<arch>.deb` (arm64 or amd64) **and** `rustflare_0.25.0-1_all.deb`, and install the two in one call:
 
 ```sh
 sudo apt install ./skyctl_0.26.0-1_$(dpkg --print-architecture).deb ./rustflare_0.25.0-1_all.deb
@@ -45,7 +45,7 @@ sudo apt install ./skyctl_0.26.0-1_$(dpkg --print-architecture).deb ./rustflare_
 
 Then check that `systemctl is-active skyctl` says `active` and that the page shows your drive, site and calibration, and update to the current version as usual. Your settings, calibrations and recordings are kept; a capture drive that has a `rustflare` folder keeps using it, for good, and nothing on it is moved.
 
-**What 0.27 removed:** the old `RUSTFLARE_*` setting names are no longer read (use `SKYCTL_*`: the package already copied the lines of an edited `/etc/default/rustflare` to `/etc/default/skyctl` in 0.25 and 0.26, and `/etc/default/rustflare` is no longer read either); a `rustflare.json` that was never copied to `skyctl.json` is no longer copied; the old commands `rustflare-diag`, `rustflare-user` and the others are gone (the package `rustflare`, which only held links to the new ones, can be removed with `sudo apt purge rustflare`); the `rustflare://` addresses of the MCP helper are not understood; and the hotspot profile `RustFlare-hotspot` is no longer found by itself (the Settings page offers to take it over: [Field networking](hotspot.md)). A box that still follows the old apt address (`ddompe.github.io/rustflare`) gets nothing newer than 0.26 from there: put the line of the [apt repository](#with-the-signed-apt-repository) in its place.
+**What 0.27 removed:** the old `RUSTFLARE_*` setting names are no longer read (use `SKYCTL_*`: the package already copied the lines of an edited `/etc/default/rustflare` to `/etc/default/skyctl` in 0.25 and 0.26, and `/etc/default/rustflare` is no longer read either); a `rustflare.json` that was never copied to `skyctl.json` is no longer copied; the old commands `rustflare-diag`, `rustflare-user` and the others are gone (the package `rustflare`, which only held links to the new ones, can be removed with `sudo apt purge rustflare`); the `rustflare://` addresses of the MCP helper are not understood; and the hotspot profile `RustFlare-hotspot` is no longer found by itself (the Settings page offers to take it over: [Field networking](hotspot.md)). A computer that still follows the old apt address (`ddompe.github.io/rustflare`) gets nothing newer than 0.26 from there: put the line of the [apt repository](#with-the-signed-apt-repository) in its place.
 <!-- rustflare-legacy:end -->
 
 ## Tracking and guiding after an update or a restart
@@ -66,13 +66,13 @@ A restart of the service (an update, `systemctl restart`, a crash, a reboot) kee
 | --- | --- |
 | Tracking on an **anchor** (a place you held, not a Sun or Moon disc or a planet) | not resumed: it needs a place; hold it again |
 | The camera's **binning and region (ROI)** | back to the full frame, unbinned (the binning typed into the optical setup is kept) |
-| **Still (long exposure) mode** | back to Video; the page sends its own mode again when it loads, and the box then takes that mode (the exposure it reports is never overwritten by a page that loads) |
+| **Still (long exposure) mode** | back to Video; the page sends its own mode again when it loads, and the computer then takes that mode (the exposure it reports is never overwritten by a page that loads) |
 | **Power off when done** (armed for one recording) | disarmed |
 | The faint-object stretch | off |
 
 **The session log and the cooler.** A session log you had on stays on: SkyCtl starts a new log file after the restart or the reboot (when the capture drive is not there yet, as soon as it is). Ejecting the drive, a failed write and the log's size limit switch it off, and then it stays off. When a camera's cooler was on before a restart of the service and is not on now, the status bar says so once. SkyCtl switches no cooler on because of that message and sends it nothing: switch it on again if you want it. A cooler that came back by itself (see [Camera](camera.md#cooler-cooled-cameras)) is not mentioned. The message waits up to two minutes for the camera to open. After a reboot or a power cycle there is no such message.
 
-Settings that a page keeps in its own browser (the exposure of each mode, the last screen) are not on the box: another phone starts from the box's values.
+Settings that a page keeps in its own browser (the exposure of each mode, the last screen) are not on the computer: another phone starts from the computer's values.
 
 ## With the signed apt repository
 
@@ -86,9 +86,9 @@ sudo apt update && sudo apt install skyctl
 
 After that, `sudo apt update && sudo apt upgrade` updates SkyCtl along with the system.
 
-**The address moved to skyctl.app (2026-12).** The repository is now at `https://apt.skyctl.app`. A box set up earlier with `https://skyctl.space/skyctl` keeps working with no action: the address is sent on to the new one, and the signature check does not depend on the address. To use the new address, replace the `deb` line in `/etc/apt/sources.list.d/skyctl.list` with the one above (the key file stays as it is).
+**The address moved to skyctl.app (2026-12).** The repository is now at `https://apt.skyctl.app`. A computer set up earlier with `https://skyctl.space/skyctl` keeps working with no action: the address is sent on to the new one, and the signature check does not depend on the address. To use the new address, replace the `deb` line in `/etc/apt/sources.list.d/skyctl.list` with the one above (the key file stays as it is).
 
-**If your box still uses `https://skyctl-space.github.io/skyctl`, change it: `apt update` fails on that address** (GitHub redirects it to plain `http`, which apt refuses). Run once:
+**If your computer still uses `https://skyctl-space.github.io/skyctl`, change it: `apt update` fails on that address** (GitHub redirects it to plain `http`, which apt refuses). Run once:
 
 ```sh
 sudo sed -i 's#https://skyctl-space.github.io/skyctl#https://apt.skyctl.app#' /etc/apt/sources.list.d/skyctl.list && sudo apt update

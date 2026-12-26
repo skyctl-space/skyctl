@@ -21,7 +21,7 @@ pub struct RunUnsafe {
 #[derive(Clone, Debug, PartialEq, Serialize, schemars::JsonSchema)]
 pub struct RunUnguided {
     pub reason: &'static str,
-    /// When the box first saw it (Unix seconds of the box's clock) and how long ago that is.
+    /// When the computer first saw it (Unix seconds of the computer's clock) and how long ago that is.
     pub since_unix: f64,
     pub seconds: u32,
 }

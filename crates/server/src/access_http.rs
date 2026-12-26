@@ -91,7 +91,7 @@ impl Principal {
         Principal { kind: PKind::Anonymous, role: None, id: None, label: String::new(), ambient: false }
     }
     pub fn open() -> Principal {
-        Principal { kind: PKind::Open, role: Some(Role::Admin), id: None, label: "open box".into(), ambient: false }
+        Principal { kind: PKind::Open, role: Some(Role::Admin), id: None, label: "open computer".into(), ambient: false }
     }
     fn from_identity(i: &Identity, ambient: bool) -> Principal {
         let kind = match i.kind {
@@ -148,19 +148,19 @@ pub struct Tls;
 pub struct AccessStatus {
     /// `open`: no password, everyone is an admin; `password`: sign-in is needed.
     pub mode: String,
-    /// Nobody is signed in yet and the page shows its reminder (the chip `No password · Set one`, the gear's dot): true while the box is open.
+    /// Nobody is signed in yet and the page shows its reminder (the chip `No password · Set one`, the gear's dot): true while the computer is open.
     pub reminder: bool,
     /// `mode == "open"`, for a page that wants a plain boolean.
     pub open: bool,
-    /// `auth.json` cannot be read: nobody can sign in until the password is reset at the box (`skyctl-server --reset-password`).
+    /// `auth.json` cannot be read: nobody can sign in until the password is reset at the computer (`skyctl-server --reset-password`).
     pub locked: bool,
-    /// Sign-in is being throttled: many wrong guesses from many addresses spent the box's budget, so it lets one try through every 5 seconds (a device that
+    /// Sign-in is being throttled: many wrong guesses from many addresses spent the computer's budget, so it lets one try through every 5 seconds (a device that
     /// already signed in during this run and the reset code are not held; loopback is). A signed-in device shows a notice ("sign-in is being throttled");
     /// a person who is locked out is told why in the 429 of `login` and `pair` (`error.access.throttled`).
     pub throttled: bool,
-    /// `SKYCTL_PASSWORD` is still set in the box's settings although the password was imported: delete the line from `/etc/default/skyctl`.
+    /// `SKYCTL_PASSWORD` is still set in the computer's settings although the password was imported: delete the line from `/etc/default/skyctl`.
     pub env_password_left: bool,
-    /// How many OTHER status sockets (`/api/ws`) are open now: other screens or tools watching this box. Only on the status a socket is sent; absent
+    /// How many OTHER status sockets (`/api/ws`) are open now: other screens or tools watching this computer. Only on the status a socket is sent; absent
     /// from `GET /api/status`. Two tabs of one browser count as two.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub watching: Option<u32>,
@@ -365,7 +365,7 @@ impl Access {
             return;
         }
         if marker.exists() {
-            log::info!("SKYCTL_PASSWORD is set but was imported before (and the box was reset or its password removed since): it is ignored");
+            log::info!("SKYCTL_PASSWORD is set but was imported before (and the computer was reset or its password removed since): it is ignored");
             return;
         }
         if check_policy(pw).is_err() {
@@ -375,7 +375,7 @@ impl Access {
             Ok(true) => {
                 let _ = skyctl_access::store::write_private(&marker, b"SKYCTL_PASSWORD has been imported: it is never imported again\n");
                 self.record("security.password_imported", None, None, json!({ "from": "SKYCTL_PASSWORD" }));
-                log::warn!("SKYCTL_PASSWORD was imported into the box's password file; delete the line from the settings file (the variable is ignored from now on)");
+                log::warn!("SKYCTL_PASSWORD was imported into the computer's password file; delete the line from the settings file (the variable is ignored from now on)");
             }
             Ok(false) => {}
             Err(e) => log::error!("SKYCTL_PASSWORD could not be imported: {e}"),
@@ -798,7 +798,7 @@ async fn authenticate(acc: &Arc<Access>, method: &Method, uri: &axum::http::Uri,
     if let Some(t) = auth.and_then(|a| a.strip_prefix("Bearer ")) {
         if t.trim().starts_with("sk_r_") {
             if acc.is_local_read(t.trim()) {
-                return Auth::Who(Principal { kind: PKind::LocalRead, role: Some(Role::Device), id: Some(acc.local_read_id()), label: "this box's tools (read only)".into(), ambient: false });
+                return Auth::Who(Principal { kind: PKind::LocalRead, role: Some(Role::Device), id: Some(acc.local_read_id()), label: "this computer's tools (read only)".into(), ambient: false });
             }
         } else if let Some(i) = acc.store.token_by_secret(t.trim(), now) {
             return Auth::Who(Principal::from_identity(&i, false));
@@ -956,7 +956,7 @@ fn remote_act(path: &str) -> Option<Act> {
     })
 }
 
-/// The last Start or Resume that came from another box's page, for this box's own screen (`status.remote_run`).
+/// The last Start or Resume that came from another computer's page, for this computer's own screen (`status.remote_run`).
 #[derive(Clone, Debug, serde::Serialize, schemars::JsonSchema)]
 pub struct RemoteRun {
     /// The page's address (`http://garden-pi.local:8080`).

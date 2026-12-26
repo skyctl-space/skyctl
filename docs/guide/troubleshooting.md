@@ -117,15 +117,15 @@ The Pi computes where the Sun is from its clock and your site. Without a network
 
 ## I forgot the password
 
-There is no email reset: you need to be next to the box. On the sign-in sheet choose **Forgot the password?** for the two ways (a command on the box, or an empty file named `skyctl-reset` in the card's boot folder). See [Passwords, devices and who can do what](passwords-and-devices.md#if-you-forget-the-password).
+There is no email reset: you need to be next to the computer. On the sign-in sheet choose **Forgot the password?** for the two ways (a command on the computer, or an empty file named `skyctl-reset` in the card's boot folder). See [Passwords, devices and who can do what](passwords-and-devices.md#if-you-forget-the-password).
 
 ## The page says the address is not allowed (421)
 
-Once the box has a password it answers only the names it knows: its host name, its `.local` name, `localhost` and any IP address. A name that points at the box from your router or a DNS entry is refused with a 421. Reach the box by its `.local` name or its IP address, or add the name to `SKYCTL_ALLOWED_HOSTS` in `/etc/default/skyctl` (a comma-separated list) and restart the service.
+Once the computer has a password it answers only the names it knows: its host name, its `.local` name, `localhost` and any IP address. A name that points at the computer from your router or a DNS entry is refused with a 421. Reach the computer by its `.local` name or its IP address, or add the name to `SKYCTL_ALLOWED_HOSTS` in `/etc/default/skyctl` (a comma-separated list) and restart the service.
 
 ## Location button does nothing
 
-This page is not a secure page, so the browser will not share this device's location, and SkyCtl does not offer the button (Aim's *Set your site first* and Settings > Site and clock say so and make **Type it in** the main action). Type the latitude and longitude, or open the box on its [Secure address](secure-address.md) or its [Tailscale address](remote-access.md): both are secure pages and the button works there. The first-run setup has its own way round it (a small page of the project asks the phone and brings the numbers back).
+This page is not a secure page, so the browser will not share this device's location, and SkyCtl does not offer the button (Aim's *Set your site first* and Settings > Site and clock say so and make **Type it in** the main action). Type the latitude and longitude, or open the computer on its [Secure address](secure-address.md) or its [Tailscale address](remote-access.md): both are secure pages and the button works there. The first-run setup has its own way round it (a small page of the project asks the phone and brings the numbers back).
 
 ## The camera or the drive keeps dropping off
 

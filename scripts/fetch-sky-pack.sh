@@ -86,7 +86,7 @@ done < <(printf '%s\n' "$LIST" | tail -n +2)
 
 if [ "$MISSING" != 0 ]; then
   if [ -n "${SKYCTL_SKY_PACK_OPTIONAL:-}" ]; then exit 3; fi
-  echo "the sky pack could not be fetched completely: a box without it says 'no sky data yet' (set SKYCTL_SKY_PACK_OPTIONAL=1 to build anyway)" >&2
+  echo "the sky pack could not be fetched completely: a computer without it says 'no sky data yet' (set SKYCTL_SKY_PACK_OPTIONAL=1 to build anyway)" >&2
   exit 3
 fi
 # the map loads every file the pack's own manifest lists (and cannot start without the required ones): a pin that leaves one out is a broken package

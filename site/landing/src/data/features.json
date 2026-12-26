@@ -401,7 +401,7 @@
       "group": "aim",
       "name": "Go to the Sun, the Moon and three planets",
       "benefit": "One button puts the target near the frame and starts tracking at the right rate.",
-      "hook": "Positions computed on the box from your site and clock; solar, lunar or sidereal rate set on arrival.",
+      "hook": "Positions computed on the computer from your site and clock; solar, lunar or sidereal rate set on arrival.",
       "docs": [
         "docs/guide/aim.md#go-to-sun"
       ]
@@ -602,7 +602,7 @@
         "docs/reference/tracking-and-guiding.md",
         "docs/adr/0013-partial-disc-first-tracking-and-optics.md"
       ],
-      "star": "It holds a Sun larger than the frame from its edge, on a headless box, with no star in sight."
+      "star": "It holds a Sun larger than the frame from its edge, on a headless computer, with no star in sight."
     },
     {
       "id": "one-model-of-where-the-sun-is",
@@ -790,7 +790,7 @@
       "group": "capture",
       "name": "A sequence that carries on by itself",
       "benefit": "A camera drop or an update does not end a day of bursts.",
-      "hook": "The plan is kept on the box's own disk; numbering continues; a Stop by you is never resumed.",
+      "hook": "The plan is kept on the computer's own disk; numbering continues; a Stop by you is never resumed.",
       "docs": [
         "docs/guide/record.md#a-sequence-that-carries-on-by-itself",
         "docs/adr/0034-persistent-sequences.md"
@@ -919,7 +919,7 @@
       "group": "capture",
       "name": "Local time outside, UTC inside",
       "benefit": "An evening session stays in one folder.",
-      "hook": "Names in the box's local time; every timestamp inside a file is UTC.",
+      "hook": "Names in the computer's local time; every timestamp inside a file is UTC.",
       "docs": [
         "docs/adr/0031-name-files-in-local-time.md"
       ]
@@ -1143,12 +1143,12 @@
       "group": "safety",
       "name": "A dead-man lease on the slew pad",
       "benefit": "Lose the Wi-Fi with a finger on the pad and the mount stops within about a second.",
-      "hook": "A held move must be renewed by the page; the box stops the axis when the lease runs out.",
+      "hook": "A held move must be renewed by the page; the computer stops the axis when the lease runs out.",
       "docs": [
         "docs/guide/screen.md#the-status-bar",
         "docs/adr/0057-the-box-never-depends-on-a-connected-client.md"
       ],
-      "star": "The box, not the page, ends a held move."
+      "star": "The computer, not the page, ends a held move."
     },
     {
       "id": "stops-that-are-confirmed",
@@ -1173,7 +1173,7 @@
     {
       "id": "the-box-never-depends-on-the-page",
       "group": "safety",
-      "name": "The box never depends on the page",
+      "name": "The computer never depends on the page",
       "benefit": "A bad link cannot send a Go to twice.",
       "hook": "Idempotency keys on every press, a keep-alive, a 20 s give-up.",
       "docs": [
@@ -1268,7 +1268,7 @@
       "group": "remote",
       "name": "Your phone is the control panel",
       "benefit": "Stand at the telescope; no laptop, no table.",
-      "hook": "A web page from the box; phone, tablet and desktop layouts; installs to the Home Screen.",
+      "hook": "A web page from the computer; phone, tablet and desktop layouts; installs to the Home Screen.",
       "docs": [
         "docs/guide/phone-setup.md",
         "docs/guide/screen.md"
@@ -1280,8 +1280,8 @@
       "group": "remote",
       "name": "A first-run setup on your phone",
       "needs": "0.26",
-      "benefit": "Open the box on your phone and a short sheet asks a few things: name it, check the time, say where you are. About two minutes, every step can be skipped.",
-      "hook": "Where the setup stands is kept on the box, so closing the page or switching phones picks up at the same step.",
+      "benefit": "Open the computer on your phone and a short sheet asks a few things: name it, check the time, say where you are. About two minutes, every step can be skipped.",
+      "hook": "Where the setup stands is kept on the computer, so closing the page or switching phones picks up at the same step.",
       "docs": [
         "docs/guide/first-run.md",
         "docs/adr/0060-a-box-has-a-name-and-a-first-run-setup-kept-on-the-box.md"
@@ -1291,10 +1291,10 @@
     {
       "id": "a-box-with-a-name",
       "group": "remote",
-      "name": "A box with a name",
+      "name": "A computer with a name",
       "needs": "0.26",
-      "benefit": "Type http://garden-scope.local, with no port number to remember. Two boxes on one network can tell each other apart.",
-      "hook": "The page answers on port 80 and on 8080; the box can take a unique network name, but only if you agree.",
+      "benefit": "Type http://garden-scope.local, with no port number to remember. Two computers on one network can tell each other apart.",
+      "hook": "The page answers on port 80 and on 8080; the computer can take a unique network name, but only if you agree.",
       "docs": [
         "docs/guide/phone-setup.md",
         "docs/adr/0063-the-box-answers-on-port-80-and-8080-and-has-a-unique-host-name.md"
@@ -1305,7 +1305,7 @@
       "group": "remote",
       "name": "Time and place from your phone",
       "needs": "0.26",
-      "benefit": "The box takes its time zone and, when its clock is wrong, its time from the phone, and your location from the phone too, or you type it.",
+      "benefit": "The computer takes its time zone and, when its clock is wrong, its time from the phone, and your location from the phone too, or you type it.",
       "hook": "The phone location goes through a small page on the project site and back; it needs the internet for a moment, and nothing is stored until you press Use this site.",
       "docs": [
         "docs/guide/first-run.md",
@@ -1366,7 +1366,7 @@
       "id": "a-field-hotspot",
       "group": "remote",
       "name": "A field hotspot",
-      "benefit": "No Wi-Fi in the field: the box makes its own.",
+      "benefit": "No Wi-Fi in the field: the computer makes its own.",
       "hook": "skyctl-hotspot, with a scheduled way back to the home network.",
       "docs": [
         "docs/guide/hotspot.md"
@@ -1377,7 +1377,7 @@
       "group": "remote",
       "name": "Works without the internet",
       "benefit": "Nothing in a session needs a cloud account.",
-      "hook": "Everything is served from the box.",
+      "hook": "Everything is served from the computer.",
       "docs": [
         "docs/guide/hotspot.md",
         "README.md"
@@ -1388,7 +1388,7 @@
       "group": "remote",
       "name": "An HTTP API for everything",
       "benefit": "Script a session, or build your own panel.",
-      "hook": "An OpenAPI 3.1 description served by the box, and a safety tag on every operation.",
+      "hook": "An OpenAPI 3.1 description served by the computer, and a safety tag on every operation.",
       "docs": [
         "docs/reference/api.md",
         "docs/reference/openapi.json",
@@ -1414,7 +1414,7 @@
       "needs": "0.26",
       "name": "Reach it from anywhere, with Tailscale",
       "benefit": "Check on the telescope from a hotel or a dark-sky site, with nothing opened on your router.",
-      "hook": "One switch in Settings gives the box a private https address on your Tailscale network. A person listed by their Tailscale login comes in without a password; anyone else needs the password or a code.",
+      "hook": "One switch in Settings gives the computer a private https address on your Tailscale network. A person listed by their Tailscale login comes in without a password; anyone else needs the password or a code.",
       "docs": [
         "docs/guide/remote-access.md"
       ]
@@ -1424,14 +1424,14 @@
       "group": "remote",
       "name": "A password, if you want one",
       "benefit": "Keep the neighbours off the mount.",
-      "hook": "HTTP Basic, set on the box.",
+      "hook": "HTTP Basic, set on the computer.",
       "docs": [
         "docs/guide/phone-setup.md#password"
       ],
       "when": {
         "security": {
           "name": "A password, and phones you pair",
-          "benefit": "Set a password on the box. Add a phone by scanning a QR code or typing six digits shown on the box, and sign any device out later.",
+          "benefit": "Set a password on the computer. Add a phone by scanning a QR code or typing six digits shown on the computer, and sign any device out later.",
           "hook": "Two roles: an admin (the password) and paired devices, which can fly the telescope but cannot change the password. The roles come from each route's safety tag.",
           "docs": [
             "docs/guide/phone-setup.md#password",
@@ -1533,7 +1533,7 @@
       "id": "settings-behind-one-gear",
       "group": "software",
       "name": "Settings behind one gear",
-      "benefit": "What belongs to the box is in one place, also while recording.",
+      "benefit": "What belongs to the computer is in one place, also while recording.",
       "hook": "Sections are registered, not hard-coded; a deep link opens one.",
       "docs": [
         "docs/guide/settings.md",

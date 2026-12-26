@@ -2,22 +2,22 @@
 
 *In the [Windows](windows.md#features) and [macOS](macos.md#features) apps some of this is not supported (Wi-Fi, computer name, clock and time zone, power off and battery stop, remote access).*
 
-The **gear** at the top right of every screen opens Settings: the things that belong to the box (the computer and what it is attached to) rather than to one imaging session. The things you set for a session (optical setup, stacking, plate solving, eclipse, sequences) stay in the [More tab](more.md).
+The **gear** at the top right of every screen opens Settings: the things that belong to the computer (the computer and what it is attached to) rather than to one imaging session. The things you set for a session (optical setup, stacking, plate solving, eclipse, sequences) stay in the [More tab](more.md).
 
 - On a **phone** Settings is a full-screen sheet in two levels: the list of sections first, then one section's page with a back arrow at the top left. The **X** closes it from anywhere.
-- On a **tablet or a computer** it is a dialog with the list of sections at its left and the page at its right, as tall as the window allows (up to 820 px). It always opens on the first section (**Box**); a link such as `#settings/storage` opens the section it names.
+- On a **tablet or a computer** it is a dialog with the list of sections at its left and the page at its right, as tall as the window allows (up to 820 px). It always opens on the first section (**Computer**); a link such as `#settings/storage` opens the section it names.
 - The browser's **Back** button closes it (on a phone, from a page it goes to the list first), and **Escape** closes it. The address has a hash, `#settings` or `#settings/storage`, so a link or a bookmark opens a section directly.
 - The live picture keeps running behind it, and a recording keeps running: **the gear always opens, also while recording**. A control that would disturb a recording (choosing another drive, the RAM buffer) is greyed with its reason written under it, and a small padlock in the list marks a section that has such controls. A red bar at the top of Settings shows the recording and has a **Stop** (it asks once).
 - **Hide controls** hides the header and so the gear. Settings can still open from a message in the status bar (a drive notice, for example) and closes back to the full-screen picture.
 
 | Section | What it holds |
 | --- | --- |
-| [Box](#box) | The box's name and mode, how to reach it, its time zone, its number, and the first-run setup. |
+| [Computer](#computer) | The computer's name and mode, how to reach it, its time zone, its number, and the first-run setup. |
 | [Security](#security) | The password, the devices that have access, Add a device (a code or a QR code), tokens for scripts and the security log. |
-| [Wi-Fi](#wi-fi) | The network the box joins, its own hotspot, the country, and the Keep or Go back window that undoes a change by itself. |
-| [Remote access](#remote-access) | Reaching the box from away with Tailscale: install, sign in, the secure address, who comes in, sharing it with a friend. |
+| [Wi-Fi](#wi-fi) | The network the computer joins, its own hotspot, the country, and the Keep or Go back window that undoes a change by itself. |
+| [Remote access](#remote-access) | Reaching the computer from away with Tailscale: install, sign in, the secure address, who comes in, sharing it with a friend. |
 | [Alerts](#alerts) | An alert on your phone (through the free ntfy app) when a run needs you: one at once and one more after 10 minutes, nothing after that. |
-| [Secure address](#secure-address) | A trusted https name for the box on your own network: it makes Safari on an iPhone or iPad fast and encrypts the password. |
+| [Secure address](#secure-address) | A trusted https name for the computer on your own network: it makes Safari on an iPhone or iPad fast and encrypts the password. |
 | [Language](#language) | The language of the page, on this phone. |
 | [Site and clock](#site-and-clock) | Your latitude and longitude, and whether the clock is synchronised. |
 | [Sky](#sky) | The star density of the map, slow mode for Safari on plain http, and the credits of the sky data. |
@@ -26,56 +26,56 @@ The **gear** at the top right of every screen opens Settings: the things that be
 | [Advanced](#advanced) | The RAM buffer and what happens at startup. |
 | [Help and records](#help-and-records) | Send diagnostics, the session log, folder names, the version and acknowledgements, and tips for this phone. |
 
-The sections are listed in three groups: **Box and access** (Box to Language), **Place and computer** (Site and clock to Advanced) and **Help**.
+The sections are listed in three groups: **Computer and access** (Computer to Language), **Place and computer** (Site and clock to Advanced) and **Help**.
 
-## Box
+## Computer
 
 Everything the [first-run setup](first-run.md) asked, and a little more.
 
 - **Name**: the name shows on every phone and in the header. Type a new one (1 to 40 characters) and press *Save*; *Discard what you typed* puts the old one back. Renaming works during a recording.
-- **Mode**: *Solar and planetary*. *Deep sky* is listed; on a box that does not offer it yet it is greyed with its reason (*Not supported yet*). A change of mode is refused while a recording runs.
-- **How to reach this box**: by name (`http://<name>.local/`), by address, and the box number. If the name does not open on a phone (some Android phones and some networks do not resolve `.local`), use the address. *Network name* changes the name phones find the box at; the page then reloads at the new name. It is greyed while a recording runs, with its reason.
-- **Time zone and clock**: the zone the box names its files in and whether the clock is synchronised to a time server. When this phone is in another zone, *Use this phone's time zone* sets the box's (greyed while a recording runs); when the clock is not synchronised and differs from the phone's by more than 2 seconds, *Set it from this phone* sets it.
-- **This box**: the box number (the same on every phone, it never changes) and the version.
-- **First-run setup**: *Finish setup* while the setup is not done (it continues at the step the box kept); *Run setup again* on a box that is done (nothing is erased).
+- **Mode**: *Solar and planetary*. *Deep sky* is listed; on a computer that does not offer it yet it is greyed with its reason (*Not supported yet*). A change of mode is refused while a recording runs.
+- **How to reach this computer**: by name (`http://<name>.local/`), by address, and the computer number. If the name does not open on a phone (some Android phones and some networks do not resolve `.local`), use the address. *Network name* changes the name phones find the computer at; the page then reloads at the new name. It is greyed while a recording runs, with its reason.
+- **Time zone and clock**: the zone the computer names its files in and whether the clock is synchronised to a time server. When this phone is in another zone, *Use this phone's time zone* sets the computer's (greyed while a recording runs); when the clock is not synchronised and differs from the phone's by more than 2 seconds, *Set it from this phone* sets it.
+- **This computer**: the computer number (the same on every phone, it never changes) and the version.
+- **First-run setup**: *Finish setup* while the setup is not done (it continues at the step the computer kept); *Run setup again* on a computer that is done (nothing is erased).
 
 ## Security
 
-Set or change the password, see which devices have access and sign one out, add a phone with a six-digit code or a QR code, make tokens for scripts, and read the security log. There are two roles: an **Admin** (the password) and a **Device** (an added phone or a token), and only an Admin can change anything here; a device sees the controls greyed with the reason. While the box has no password a chip on the picture, the dot on the gear and a status-bar advice say so. Everything is explained in [Passwords, devices and who can do what](passwords-and-devices.md).
+Set or change the password, see which devices have access and sign one out, add a phone with a six-digit code or a QR code, make tokens for scripts, and read the security log. There are two roles: an **Admin** (the password) and a **Device** (an added phone or a token), and only an Admin can change anything here; a device sees the controls greyed with the reason. While the computer has no password a chip on the picture, the dot on the gear and a status-bar advice say so. Everything is explained in [Passwords, devices and who can do what](passwords-and-devices.md).
 
 ## Wi-Fi
 
-The network the box joins and its own hotspot, for the Admin. A change is a draft until *Apply*; the box then waits for *Keep* (a banner and a status-bar message count down) and goes back by itself if nobody presses it. Everything is greyed with its reason during a recording. The whole page, step by step, is in [Field networking](hotspot.md).
+The network the computer joins and its own hotspot, for the Admin. A change is a draft until *Apply*; the computer then waits for *Keep* (a banner and a status-bar message count down) and goes back by itself if nobody presses it. Everything is greyed with its reason during a recording. The whole page, step by step, is in [Field networking](hotspot.md).
 
 ## Alerts
 
-For the Admin. When a run needs you (it waits for you to press Resume, the box would not go back to the plan by itself, a meridian flip asks what to do, the plan run stopped because of a problem, or the mount stopped answering for a minute during a run), the box can send **one alert to your phone at once and one more after 10 minutes** if nobody has read it on the box. Then nothing more. It is off until you turn it on.
+For the Admin. When a run needs you (it waits for you to press Resume, the computer would not go back to the plan by itself, a meridian flip asks what to do, the plan run stopped because of a problem, or the mount stopped answering for a minute during a run), the computer can send **one alert to your phone at once and one more after 10 minutes** if nobody has read it on the computer. Then nothing more. It is off until you turn it on.
 
 1. Install the free **ntfy** app (App Store or Google Play).
-2. In Settings, **Alerts**, turn on *Send alerts to my phone*. In the app add a subscription: scan the code on the page, or paste the **topic name**. The box made the topic name at random and it is the secret: anyone who knows it can read your alerts. *Make a new topic name* replaces it (and you subscribe again).
+2. In Settings, **Alerts**, turn on *Send alerts to my phone*. In the app add a subscription: scan the code on the page, or paste the **topic name**. The computer made the topic name at random and it is the secret: anyone who knows it can read your alerts. *Make a new topic name* replaces it (and you subscribe again).
 3. Press **Send a test alert**. It should arrive within a few seconds.
 
-Under *Server and access token* you can use your own ntfy server instead of the public ntfy.sh, and give an access token if that server is protected (the box keeps it and never shows it again). An alert leaves the box and goes to that server, then to your phone. It names this box and says what happened; it has no place, serial number, network name or target name, and it may show on a locked screen. It needs the box to have internet: if the send fails, it tries three times and then gives up (the run goes on).
+Under *Server and access token* you can use your own ntfy server instead of the public ntfy.sh, and give an access token if that server is protected (the computer keeps it and never shows it again). An alert leaves the computer and goes to that server, then to your phone. It names this computer and says what happened; it has no place, serial number, network name or target name, and it may show on a locked screen. It needs the computer to have internet: if the send fails, it tries three times and then gives up (the run goes on).
 
 !!! note "Status"
     Tested on the simulators and a stand-in server only. Delivery to a real iPhone and Android phone has not been checked yet.
 
 ## Remote access
 
-Reach the box from away (a field, a friend's house, mobile data) through **Tailscale**, a private network of your own devices. The section is listed only on a box that has it, and it needs a password first (Settings, Security): the page says so and has a button that goes there. The steps are in order and the page shows the next one: **Install Tailscale** (with the commands it runs, and a progress line while it works: it can take up to 15 minutes), **Sign in** (a link, and a QR code for the phone), turn on **HTTPS certificates** in your tailnet's DNS page (the page says that the machine's name then appears in public certificate logs, and suggests a neutral name first), then **Turn on remote access**, which shows the address `https://<box>.<your-tailnet>.ts.net` with a QR code and **Turn off remote access**. A Tailscale key that will expire is flagged with *Disable key expiry in the Tailscale admin console*. A funnel (a way to reach the box from the whole internet) is never turned on by SkyCtl; one found on is shown as a warning.
+Reach the computer from away (a field, a friend's house, mobile data) through **Tailscale**, a private network of your own devices. The section is listed only on a computer that has it, and it needs a password first (Settings, Security): the page says so and has a button that goes there. The steps are in order and the page shows the next one: **Install Tailscale** (with the commands it runs, and a progress line while it works: it can take up to 15 minutes), **Sign in** (a link, and a QR code for the phone), turn on **HTTPS certificates** in your tailnet's DNS page (the page says that the machine's name then appears in public certificate logs, and suggests a neutral name first), then **Turn on remote access**, which shows the address `https://<computer-name>.<your-tailnet>.ts.net` with a QR code and **Turn off remote access**. A Tailscale key that will expire is flagged with *Disable key expiry in the Tailscale admin console*. A funnel (a way to reach the computer from the whole internet) is never turned on by SkyCtl; one found on is shown as a warning.
 
-Below that, the list of **Tailscale logins** that come in without a password, each as a **Device** or an **Admin** (the login that signed the box in is offered as Admin), and a short text on **sharing the machine with a friend** instead of adding them to your tailnet. *Install* and *Sign in* are greyed with their reason while a recording runs (they change the network). The whole story, with the friend's steps, is in [Remote access with Tailscale](remote-access.md).
+Below that, the list of **Tailscale logins** that come in without a password, each as a **Device** or an **Admin** (the login that signed the computer in is offered as Admin), and a short text on **sharing the machine with a friend** instead of adding them to your tailnet. *Install* and *Sign in* are greyed with their reason while a recording runs (they change the network). The whole story, with the friend's steps, is in [Remote access with Tailscale](remote-access.md).
 
 ## Secure address
 
-**Settings, Secure address** gives the box a real `https://` name under `skyctl.link` that your phone trusts, with no app and no account. Safari on an iPhone or iPad runs the page about 20 times slower over plain `http://` (measured), so on those devices the status bar offers it. On other browsers it is only here, quietly.
+**Settings, Secure address** gives the computer a real `https://` name under `skyctl.link` that your phone trusts, with no app and no account. Safari on an iPhone or iPad runs the page about 20 times slower over plain `http://` (measured), so on those devices the status bar offers it. On other browsers it is only here, quietly.
 
-The page says where it stands (off, registering, ordering the certificate, ready, or the trouble with its reason and that the box tries again by itself), shows the address as text with a *Copy* button and a QR code, and checks from this device whether the address can be reached. **Open it yourself**: the plain page never redirects, because that does not make Safari fast; scan the QR code, type the name or tap *Open the secure address*, then add it to the Home Screen. Sign in again there: it is a different address, so the sign-in here does not carry over. The page also gives the day the certificate ends and the day the box asks for a new one (it needs the internet about once a month; without it the secure address stops opening and the plain address keeps working).
+The page says where it stands (off, registering, ordering the certificate, ready, or the trouble with its reason and that the computer tries again by itself), shows the address as text with a *Copy* button and a QR code, and checks from this device whether the address can be reached. **Open it yourself**: the plain page never redirects, because that does not make Safari fast; scan the QR code, type the name or tap *Open the secure address*, then add it to the Home Screen. Sign in again there: it is a different address, so the sign-in here does not carry over. The page also gives the day the certificate ends and the day the computer asks for a new one (it needs the internet about once a month; without it the secure address stops opening and the plain address keeps working).
 
-*More* explains why a name is needed: browsers trust only `https` names, the certificate comes from Let's Encrypt and its private key never leaves the box, the name points to the box's private address on your network, and the name and that address are visible in public DNS (the project's service holds no data of yours). *Forget this address* asks first, asks the service to remove the name and deletes the key and certificate; turning it on again makes a new name. Under *Advanced* a switch uses Let's Encrypt's test certificates, which no browser trusts: for diagnosis only. The gear's dot is never raised by this section. It needs an Admin.
+*More* explains why a name is needed: browsers trust only `https` names, the certificate comes from Let's Encrypt and its private key never leaves the computer, the name points to the computer's private address on your network, and the name and that address are visible in public DNS (the project's service holds no data of yours). *Forget this address* asks first, asks the service to remove the name and deletes the key and certificate; turning it on again makes a new name. Under *Advanced* a switch uses Let's Encrypt's test certificates, which no browser trusts: for diagnosis only. The gear's dot is never raised by this section. It needs an Admin.
 
 !!! note "Tested on simulators only"
-    The page was tested against stand-ins for the box's routes. Not yet run with a real certificate in a real browser, nor on an iPhone.
+    The page was tested against stand-ins for the computer's routes. Not yet run with a real certificate in a real browser, nor on an iPhone.
 
 ## Language
 
@@ -83,13 +83,13 @@ The language of the page: **Automatic** (the language of the browser on this dev
 
 Words about the sky and the camera (*stack*, *flat*, *dark*, *gain*, *seeing*...) stay in English in every language, in italics where the language has no word of its own of the same kind. A text that has not been translated yet shows in English. The Pi's logs, the files' notes, the session log and the API stay in English in every language. How the translations are made, and how to help: [Translating the interface](../project/translating.md).
 
-It is its own section because it is the one setting here that belongs to **this phone**, not to the box. The page says so first.
+It is its own section because it is the one setting here that belongs to **this phone**, not to the computer. The page says so first.
 
 ## Site and clock
 
 Type your latitude and longitude in degrees, east positive (a site west of Greenwich has a negative longitude), and save. It stays on the Pi and is used by **Go to Sun**. The section also shows whether the Pi's clock is synchronised to a time server, which Go to Sun needs.
 
-**Horizon.** Under the place, the horizon is shown as a picture: what you see from the telescope, all around from north to north. **Edit the horizon** (iPad or laptop) opens it: drag a point up to the top of a tree or a roof, tap the line to add one, name a stretch (*trees*, *roof*) so that messages can say it, or **Put it where the telescope points** (aim with the pad first; the page never moves the mount). Tonight's targets are drawn on it, dashed where the ground hides them. **List** shows the points as a table; **Import a file** reads "azimuth altitude" lines; the menu exports them or removes all. At most 72 points; one horizon per box. **Save the horizon** keeps it.
+**Horizon.** Under the place, the horizon is shown as a picture: what you see from the telescope, all around from north to north. **Edit the horizon** (iPad or laptop) opens it: drag a point up to the top of a tree or a roof, tap the line to add one, name a stretch (*trees*, *roof*) so that messages can say it, or **Put it where the telescope points** (aim with the pad first; the page never moves the mount). Tonight's targets are drawn on it, dashed where the ground hides them. **List** shows the points as a table; **Import a file** reads "azimuth altitude" lines; the menu exports them or removes all. At most 72 points; one horizon per computer. **Save the horizon** keeps it.
 
 *Use this device's location* works only on a secure page (browsers share a location only with HTTPS), so on the plain `http://` address the button is not offered and a line says so (in the window of the Mac app it is greyed: that window is never given the location): type the latitude and longitude (see [Phone setup](phone-setup.md)). On the [Secure address](secure-address.md) and on the [Tailscale address](remote-access.md) the button is there.
 

@@ -25,7 +25,7 @@ Cancel and Remove for it. It is kept in %LOCALAPPDATA%\app.skyctl.desktop\sky\co
 
 Use
 ---
-- The SkyCtl window shows the same page as on the Linux box. A phone on the same network opens
+- The SkyCtl window shows the same page as on the Linux computer. A phone on the same network opens
   http://<the computer's address>:8080.
 - Closing the window does NOT stop SkyCtl: it stays in the tray (near the clock). Click the icon to open it again.
 - "Quit SkyCtl" in the tray menu stops it. It is refused while a recording, a run, a flip or a Go to is going on.

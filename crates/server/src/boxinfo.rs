@@ -41,11 +41,11 @@ const ACTIVE_STEPS: [&str; 4] = ["name", "mode", "location", "done"];
 
 #[derive(Clone, Serialize, PartialEq, Debug, schemars::JsonSchema)]
 pub struct BoxStatus {
-    /// The box id (`b_...`), public by design.
+    /// The computer id (`b_...`), public by design.
     pub id: String,
-    /// The name people read (the page title, the header, Settings > Box).
+    /// The name people read (the page title, the header, Settings > Computer).
     pub name: String,
-    /// What kind of imaging the box is for, and so which screen it opens (`solar`, `deepsky`).
+    /// What kind of imaging the computer is for, and so which screen it opens (`solar`, `deepsky`).
     pub mode: String,
     /// The stored mode, when this box cannot offer it: `mode` is then `solar`. Absent otherwise.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -55,7 +55,7 @@ pub struct BoxStatus {
 
 #[derive(Clone, Serialize, PartialEq, Debug, schemars::JsonSchema)]
 pub struct SetupStatus {
-    /// The next step of the first-run setup to show (`name`, `mode`, `location`, `done`): where the box says the setup stands, the same for every client.
+    /// The next step of the first-run setup to show (`name`, `mode`, `location`, `done`): where the computer says the setup stands, the same for every client.
     pub step: String,
 }
 
@@ -269,7 +269,7 @@ pub fn migrate(file: &Path) -> bool {
     let b = BoxSettings { name, mode: default_mode(), setup: SetupSettings { step: "done".into(), done_at: Some(now_rfc3339()) } };
     match store(file, &b) {
         Ok(()) => {
-            log::info!("an existing box: the first-run setup counts as done");
+            log::info!("an existing computer: the first-run setup counts as done");
             true
         }
         Err(e) => {
