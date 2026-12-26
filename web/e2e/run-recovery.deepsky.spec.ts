@@ -134,7 +134,7 @@ test('the recovery is drawn from status.run_recovery: headline, what the box fou
   // nothing has to move: no Resume
   await expect(page.getByTestId('run-recovery-resume')).toHaveCount(0)
 
-  overlay.run_recovery = rec({ phase: 'checking', headline: 'The box restarted (power_cut). Checking before going on.', headline_key: 'run.recovery.checking', headline_params: { cause: 'power_cut' }, checks: [], will_move: [] })
+  overlay.run_recovery = rec({ phase: 'checking', headline: 'The computer restarted (power_cut). Checking before going on.', headline_key: 'run.recovery.checking', headline_params: { cause: 'power_cut' }, checks: [], will_move: [] })
   await expect(r.getByTestId('run-recovery-headline')).toHaveText('The computer restarted (power cut). Checking before going on.')
 
   overlay.run_recovery = undefined

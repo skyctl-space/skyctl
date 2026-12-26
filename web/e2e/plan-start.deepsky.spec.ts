@@ -240,7 +240,7 @@ test.describe('greyed with its reason', () => {
     const { plan } = { plan: (await activePlan(page)).id as string }
     await stubLock(page, plan, () => true)
     await page.goto('/'); await page.goto('/#/sequence')
-    await reason(page, 'This plan is being run by the box.')
+    await reason(page, 'This plan is being run by the computer.')
   })
   test('no target with frames', async ({ page }) => {
     await stubCheck(page)
