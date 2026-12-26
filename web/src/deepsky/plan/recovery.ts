@@ -24,6 +24,7 @@ const CHECKS: Record<string, string> = {
   'mount|passed': 'deepsky.recovery.check.mount_ok',
   'mount|failed|parked': 'deepsky.recovery.check.mount_parked',
   'mount|failed|at_home': 'deepsky.recovery.check.mount_at_home',
+  'mount|failed|position_untrusted': 'deepsky.recovery.check.mount_position_untrusted',
   'mount|failed|moving': 'deepsky.recovery.check.mount_moving',
   'mount|failed|not_tracking': 'deepsky.recovery.check.mount_not_tracking',
   'mount|failed|flip_due': 'deepsky.recovery.check.mount_flip_due',

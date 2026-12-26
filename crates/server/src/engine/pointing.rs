@@ -111,6 +111,7 @@ impl Engine {
         if self.site_time.site.is_none() { return Err(crate::msg::keyed("error.set_your_site_first_more_site", &[])); }
         if !self.mnt.mount.connected() { return Err(crate::msg::keyed("error.no_mount_connected", &[])); }
         if self.alt_az() { return Err(crate::msg::keyed("error.pointing.alt_az", &[])); }
+        self.require_position_trusted()?; // an offset learned from a model that is wrong would be kept (issue #600)
         let moving = self.mnt.state.slewing == Some(true) || self.goto.state.is_some() || self.flip.state.is_some() || self.guide.pulse.running()
             || self.guide.pulse.settling(now) || now < self.pad.manual_slew_until || matches!(self.guide.state, GuideState::Calibrating(_));
         if moving { return Err(crate::msg::keyed("error.the_mount_is_moving_learn_it", &[])); }

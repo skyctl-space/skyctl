@@ -111,7 +111,22 @@ impl Engine {
         if self.mnt.power_on_doubt == PowerOnDoubt::Position {
             self.mnt.power_on_doubt = PowerOnDoubt::HomeOnly;
             self.event("position_trusted_after_sync", json!({}));
+            // "sync it before a Go to" is not true any more; what is left to say is about Home
+            self.drop_power_on_notices();
+            self.notice_key("info", "notice.the_mount_is_synced_home_still_goes", &[]);
         }
+    }
+
+    /// The doubt is gone or smaller: the notices that said what it was leave the screen (they stay in the log).
+    pub(super) fn drop_power_on_notices(&mut self) {
+        self.out.status.notices.retain(|n| !matches!(n.key.as_deref(), Some("notice.the_mount_came_back_but_it_may" | "notice.the_mount_is_synced_home_still_goes")));
+    }
+
+    /// Whether the mount is at home, as far as anything may say or assume it: not known while the position it was switched on at is in doubt
+    /// (a mount without absolute encoders reads "home" wherever it was switched on, issue #600).
+    pub(super) fn mount_at_home(&self) -> Option<bool> {
+        if self.mnt.power_on_doubt != PowerOnDoubt::None { return None; }
+        self.mnt.state.at_home
     }
 
     pub(super) fn require_not_parked(&self) -> Result<(), String> {
@@ -323,7 +338,7 @@ impl Engine {
         if old.tracking.is_some() && st.tracking.is_some() && old.tracking != st.tracking {
             self.event("mount_tracking_changed", json!({ "tracking": st.tracking, "ours": self.goto.state.is_some() || self.flip.state.is_some() || self.guide.pulse.running() }));
         }
-        if old.at_home.is_some() && st.at_home.is_some() && old.at_home != st.at_home {
+        if self.mnt.power_on_doubt == PowerOnDoubt::None && old.at_home.is_some() && st.at_home.is_some() && old.at_home != st.at_home {
             self.event("mount_home_changed", json!({ "at_home": st.at_home }));
         }
     }
@@ -416,9 +431,15 @@ impl Engine {
         // a different kind of mount than the one that was lost: nothing to doubt; the same kind: the doubt stays until a sync or the owner's word
         if !m.position_starts_at_power_on() {
             self.mnt.power_on_doubt = PowerOnDoubt::None;
+            self.drop_power_on_notices();
         } else if self.mnt.power_on_doubt != PowerOnDoubt::None {
             self.event("mount_position_untrusted", json!({ "doubt": format!("{:?}", self.mnt.power_on_doubt) }));
-            self.notice_key("warning", "notice.the_mount_came_back_but_it_may", &[]);
+            self.drop_power_on_notices(); // one is enough, and it says what holds now
+            if self.mnt.power_on_doubt == PowerOnDoubt::Position {
+                self.notice_key("warning", "notice.the_mount_came_back_but_it_may", &[]);
+            } else {
+                self.notice_key("info", "notice.the_mount_is_synced_home_still_goes", &[]);
+            }
         }
         self.mnt.mount.attach(m);
         self.mnt.reconnect_log = Default::default(); // connected: what the automatic attempts counted starts over

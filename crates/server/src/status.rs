@@ -170,6 +170,7 @@ pub struct MountStatus {
     /// (`POST /api/mount/pointing-offset {"learn":true}`); None when nothing is asked.
     pub pointing_prompt: Option<String>,
     pub slewing: Option<bool>,
+    /// Null when the mount does not say, and while `power_on_doubt` is set (issue #600).
     pub at_home: Option<bool>,
     pub park: Option<skyctl_core::ParkState>,
     /// What park is on this mount (ADR 0074): whose it is, the position the box knows and why it cannot park, if it cannot.

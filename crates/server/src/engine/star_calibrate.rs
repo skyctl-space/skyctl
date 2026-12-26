@@ -216,7 +216,7 @@ impl Engine {
             if self.star.cal_ctx.as_ref().is_some_and(|c| *c != ctx) { self.star.cal = None; self.star.cal_info = None; self.star.cal_ctx = None; self.refresh_star_status(); } else { return; }
         }
         if self.star.restore_tried.as_ref() == Some(&ctx) { return; }
-        if self.out.status.mount.as_ref().is_some_and(|m| !crate::calstore::side_can_be_judged(m.at_home, matches!(m.park, Some(ParkState::Parked)))) { return; }
+        if !self.mount_side_can_be_judged() { return; }
         let waited = *self.star.restore_since.get_or_insert_with(Instant::now);
         let ha = self.mount_meridian().map(|v| v.0);
         let slewing = self.out.status.mount.as_ref().is_some_and(|m| m.slewing == Some(true));

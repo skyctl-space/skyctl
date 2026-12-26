@@ -146,7 +146,7 @@ impl Engine {
         let target = self.park_guard(native.is_some())?;
         self.stop_guiding_quietly();
         self.pad.stop_watch.disarm();
-        let at_home = self.mnt.state.at_home == Some(true);
+        let at_home = self.mount_at_home() == Some(true);
         let mut m = self.mnt.mount.port().ok_or("no mount connected")?;
         let stage = match (native, target) {
             (Some(n), _) if n.starts_from_home && !at_home => {
