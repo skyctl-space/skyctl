@@ -364,7 +364,7 @@ impl Power {
             Some(b) => {
                 log::info!("{} power outputs ({})", b.ports.len(), b.id);
                 let outputs = SysfsPwm::new(b.ports.iter().map(|p| (p.path.clone(), p.period_ns)).collect());
-                Power::start(b.ports, Box::new(outputs), PathBuf::from(boxfile::BOOT_CONFIG), config_file.to_path_buf(), status)
+                Power::start(b.ports, Box::new(outputs), boot::resolve(Path::new(boxfile::BOOT_CONFIG), Path::new(boxfile::BOOT_CONFIG_OLD)), config_file.to_path_buf(), status)
             }
             None => Power::default(),
         }

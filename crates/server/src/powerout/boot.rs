@@ -1,4 +1,4 @@
-//! What each port does when the box gets power, before SkyCtl has started: Nightbase's `/etc/nightbase/power.toml`, which its boot service applies.
+//! What each port does when the box gets power, before SkyCtl has started: Nightbase's `/etc/nightbase/power/power.toml`, which its boot service applies.
 //! SkyCtl only reads and edits it.
 //!
 //! ```toml
@@ -11,11 +11,20 @@
 
 use std::collections::BTreeMap;
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use toml_edit::{value, DocumentMut, Item, Table};
 
 /// The percent each port the file names starts at; 0 is off.
 pub type States = BTreeMap<String, u8>;
+
+/// The file to use: the new one, else the old path if only that exists (an older Nightbase), else the new one (to be created).
+pub fn resolve(new: &Path, old: &Path) -> PathBuf {
+    if new.exists() || !old.exists() {
+        new.to_path_buf()
+    } else {
+        old.to_path_buf()
+    }
+}
 
 fn document(path: &Path) -> Result<DocumentMut, String> {
     match std::fs::read_to_string(path) {
@@ -69,9 +78,17 @@ pub fn write(path: &Path, id: &str, percent: u8) -> Result<(), String> {
 /// Through a temporary file and a rename where the folder can be written; else (the box gives the service the file alone) in place. Synced either way:
 /// these boxes lose power without warning.
 fn save(path: &Path, text: &str) -> std::io::Result<()> {
+    // A symlink is written through to its target (the rename would replace the link itself).
+    let real = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let path = real.as_path();
     let tmp = path.with_extension("toml.tmp");
     let put = |to: &Path| -> std::io::Result<()> {
         let mut f = std::fs::File::create(to)?;
+        #[cfg(unix)]
+        if to == tmp {
+            use std::os::unix::fs::PermissionsExt;
+            f.set_permissions(std::fs::Permissions::from_mode(0o664))?;
+        }
         f.write_all(text.as_bytes())?;
         f.sync_all()
     };
@@ -103,6 +120,48 @@ mod tests {
         let text = std::fs::read_to_string(&f).unwrap();
         assert_eq!(text, "# mine\n[boot]\ndc1 = 40\ndc2 = \"on\" # the camera\ndc3 = \"off\"\ndc4 = \"nonsense\"\n");
         std::fs::remove_file(f).ok();
+    }
+
+    fn scratch(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("skyctl-boot-{name}-{}", std::process::id()));
+        std::fs::remove_dir_all(&d).ok();
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn the_new_path_is_used_and_the_old_one_only_when_it_alone_exists() {
+        let d = scratch("resolve");
+        let (new, old) = (d.join("power").join("power.toml"), d.join("power.toml"));
+        std::fs::create_dir_all(new.parent().unwrap()).unwrap();
+        assert_eq!(resolve(&new, &old), new, "neither exists: the new one is created");
+        std::fs::write(&old, "[boot]\ndc1 = \"on\"\n").unwrap();
+        assert_eq!(resolve(&new, &old), old, "an older Nightbase");
+        assert_eq!(read(&resolve(&new, &old)).unwrap()["dc1"], 100);
+        std::fs::write(&new, "[boot]\n").unwrap();
+        assert_eq!(resolve(&new, &old), new);
+        std::fs::remove_dir_all(d).ok();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_write_goes_to_the_real_file_with_mode_0664_and_never_replaces_the_symlink() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = scratch("link");
+        let dir = d.join("power");
+        std::fs::create_dir_all(&dir).unwrap();
+        let (real, link) = (dir.join("power.toml"), d.join("power.toml"));
+        std::fs::write(&real, "[boot]\ndc1 = \"off\"\n").unwrap();
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        // through the link (the old path) and through the real file
+        write(&link, "dc1", 100).unwrap();
+        write(&real, "dc2", 30).unwrap();
+        assert!(std::fs::symlink_metadata(&link).unwrap().file_type().is_symlink(), "the link is still a link");
+        assert_eq!(std::fs::read_link(&link).unwrap(), real);
+        assert_eq!(read(&real).unwrap(), States::from([("dc1".into(), 100), ("dc2".into(), 30)]));
+        assert_eq!(std::fs::metadata(&real).unwrap().permissions().mode() & 0o777, 0o664);
+        assert!(!dir.join("power.toml.tmp").exists());
+        std::fs::remove_dir_all(d).ok();
     }
 
     #[test]

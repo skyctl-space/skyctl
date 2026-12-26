@@ -35,6 +35,8 @@ configure)
     for g in dialout plugdev video; do
         getent group "$g" >/dev/null && adduser --quiet skyctl "$g" || true
     done
+    # power: on a Nightbase computer this group may write the power-on settings (/etc/nightbase/power/power.toml); never created here
+    getent group power >/dev/null && adduser --quiet skyctl power || true
     install -d -o skyctl -g skyctl -m 0755 /var/lib/skyctl /var/lib/skyctl/captures
     # First install via `sudo apt install`: run as the person installing, so USB drives that the desktop auto-mounts for that login are writable.
     # ONLY a real first install (dpkg gives $2, the version configured before, empty then): an upgrade, a reinstall or an unattended update keeps
