@@ -16,7 +16,7 @@ expect() { [ "$1" = "$2" ] || { echo "FAIL: $3 (expected '$2', got '$1')"; fail=
 f="$tmpd/a"; printf '# x\nSKYCTL_BIND=0.0.0.0:8080\nSKYCTL_DATA_DIR=/var/lib/skyctl/captures\n' > "$f"
 run "$f"; expect "$(active "$f")" 0 "old default is commented out"
 grep -q '^#SKYCTL_BIND=0.0.0.0:8080$' "$f" || { echo "FAIL: original line not kept as a comment"; fail=1; }
-grep -q 'commented out by the package: this was the old default; the box now answers on 80 and 8080 (ADR 0063); set SKYCTL_BIND to choose' "$f" || { echo "FAIL: marker missing"; fail=1; }
+grep -q 'commented out by the package: this was the old default; the computer now answers on 80 and 8080 (ADR 0063); set SKYCTL_BIND to choose' "$f" || { echo "FAIL: marker missing"; fail=1; }
 grep -q '^SKYCTL_DATA_DIR=/var/lib/skyctl/captures$' "$f" || { echo "FAIL: other lines changed"; fail=1; }
 cp "$f" "$tmpd/a1"; run "$f"; cmp -s "$f" "$tmpd/a1" || { echo "FAIL: second run changed the file"; fail=1; }
 # the person sets the same value again after the migration: left alone (the marker says it was done once)
