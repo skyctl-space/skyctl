@@ -12,7 +12,7 @@ import type { StepProps } from '../types'
  * (three steps for each of iPhone and Android) and a way to connect another phone. Setup on a computer: the pairing code and QR code at once, with the
  * Home Screen steps beside them. The words of the steps follow the current Safari and Chrome and are checked by the owner on real phones.
  */
-export function PhoneStep({ status, box, save, go, progress }: StepProps) {
+export function PhoneStep({ status, box, save, go, progress, offerColour }: StepProps) {
   const { me, open } = useAuth()
   const phone = onPhone()
   const [kind, setKind] = useState<'iphone' | 'android'>(isIphone() ? 'iphone' : 'android')
@@ -24,7 +24,8 @@ export function PhoneStep({ status, box, save, go, progress }: StepProps) {
   const steps = kind === 'iphone'
     ? [t('access.home_iphone_1'), t('access.home_iphone_2'), t('access.home_iphone_3')]
     : [t('access.home_android_1'), t('access.home_android_2'), t('access.home_android_3')]
-  const finish = () => act.run(async () => { await save({}, 'done'); go('done') })
+  // the box says done at the last step: the colour picture's, where this computer offers it
+  const finish = () => (offerColour ? go('colour') : act.run(async () => { await save({}, 'done'); go('done') }))
   return (
     <>
       <div className="modal-body" data-testid="setup-phone">
@@ -49,7 +50,7 @@ export function PhoneStep({ status, box, save, go, progress }: StepProps) {
           <button type="button" onClick={() => go('password')}>{t('setup.back')}</button>
           <span className="grow" />
           {!phone && <button type="button" className="quiet" data-tour="setup-skip" disabled={act.busy} onClick={finish}>{t('access.skip_later')}</button>}
-          <button type="button" className="primary" data-tour="setup-next" disabled={act.busy} onClick={finish}>{t('access.finish')}</button>
+          <button type="button" className="primary" data-tour="setup-next" disabled={act.busy} onClick={finish}>{offerColour ? t('setup.next') : t('access.finish')}</button>
         </div>
       </div>
     </>

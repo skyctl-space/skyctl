@@ -18,7 +18,8 @@ const setStep = (page: Page, step: string) => post(page, '/debug/sim-box-setup',
 const wizard = (page: Page) => page.getByRole('dialog', { name: 'Set up SkyCtl', exact: true })
 const boxState = async (page: Page) => (await (await page.request.get('/api/box')).json()) as { name: string; setup: { step: string } }
 
-test.beforeEach(async ({ page }) => { await resetSimulators(page); await put(page, '/ui', { key: 'ui.tour_seen', value: true }); await setStep(page, 'name') })
+// (on a Mac or Windows developer machine the server offers the colour sky picture's step: these walks are the Linux box's)
+test.beforeEach(async ({ page }) => { await resetSimulators(page); await page.route('**/api/sky/colour', (r) => r.fulfill({ json: { available: false } })); await put(page, '/ui', { key: 'ui.tour_seen', value: true }); await setStep(page, 'name') })
 // every other test file runs on a box that is done
 test.afterEach(async ({ page }) => { await setStep(page, 'done'); await put(page, '/site', { latitude: 40, longitude: -105 }) })
 

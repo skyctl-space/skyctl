@@ -14,7 +14,7 @@ export interface BoxInfo {
   version: string
 }
 
-export type StepId = 'welcome' | 'name' | 'mode' | 'location' | 'password' | 'phone' | 'done'
+export type StepId = 'welcome' | 'name' | 'mode' | 'location' | 'password' | 'phone' | 'colour' | 'done'
 /** The server's own steps that the wizard moves (`name` is the first and needs no move). */
 export type ServerStep = 'mode' | 'location' | 'password' | 'phone' | 'done'
 
@@ -32,4 +32,6 @@ export interface StepProps {
   ret: HopReturn | null
   onRetDone: () => void
   onClose: () => void
+  /** this computer can download the colour sky picture and does not have it: the setup has that step after the phone */
+  offerColour: boolean
 }

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { api, Status } from '../api'
 import { ErrorLine, Field, Switch, useAction } from '../components/ui'
-import { canLocate, locate, needsSecurePage } from '../components/SiteHelp'
+import { canLocate, inMacApp, locate, needsSecurePage } from '../components/SiteHelp'
 import { FolderTags } from '../components/FolderTags'
 import { SessionLog } from '../components/SessionLog'
 import { Diagnostics } from '../components/Diagnostics'
@@ -27,11 +27,11 @@ export function SiteSettings({ status }: { status: Status | null }) {
       <Field label={t('moretab.latitude_degrees_north_positive')}>{(id) => <input id={id} inputMode="decimal" value={lat} onChange={(e) => { setLat(e.target.value); setSaved(false) }} />}</Field>
       <Field label={t('moretab.longitude_degrees_east_positive')}>{(id) => <input id={id} inputMode="decimal" value={lon} onChange={(e) => { setLon(e.target.value); setSaved(false) }} />}</Field>
       <div className="btnrow tight">
-        {secure && <button type="button" onClick={here}>{t('moretab.use_this_device_s_location')}</button>}
+        {(secure || inMacApp()) && <button type="button" disabled={!secure} aria-describedby={secure ? undefined : 'why-no-location'} onClick={here}>{t('moretab.use_this_device_s_location')}</button>}
         <button type="button" className="grow" disabled={busy || isNaN(parseFloat(lat)) || isNaN(parseFloat(lon))} onClick={save}>{t('moretab.save')}</button>
       </div>
       {saved && <p className="hint-text" role="status">{t('moretab.saved')}</p>}
-      {!secure && <p className="hint-text" role="note">{needsSecurePage()}</p>}
+      {!secure && <p className="hint-text gate-why" id="why-no-location" role="note">{needsSecurePage()}</p>}
       <div className="hint-text">{t('moretab.clock_site', { state: ntp === true ? t('moretab.synchronised_to_a_time_server') : ntp === false ? t('moretab.not_synchronised_the_sun_position') : t('moretab.clock_unknown') })}</div>
       <ErrorLine error={err} />
     </div>

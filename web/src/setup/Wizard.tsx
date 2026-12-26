@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { api, Status } from '../api'
 import { Modal } from '../components/Modal'
 import { t } from '../i18n'
+import { ColourStep } from './steps/Colour'
 import { Done } from './steps/Done'
 import { Mode } from './steps/Mode'
 import { Name } from './steps/Name'
@@ -27,6 +28,7 @@ const LISTED: { id: StepId; label: () => string }[] = [
   { id: 'location', label: () => t('setup.step_place') },
   { id: 'password', label: () => t('setup.step_password') },
   { id: 'phone', label: () => t('setup.step_phone') },
+  { id: 'colour', label: () => t('setup.step_colour') },
   { id: 'done', label: () => t('setup.step_done') },
 ]
 
@@ -48,6 +50,9 @@ function Sheet({ status, ret, setRet, onTour, onCamera }: { status: Status; ret:
   const [rerun] = useState(() => start === 'done' && !isFinished())
   const [step, setStep] = useState<StepId>(() => (ret ? 'location' : isFinished() ? 'done' : rerun ? 'name' : start === 'mode' ? 'mode' : start === 'location' ? 'location' : start === 'password' ? 'password' : start === 'phone' ? 'phone' : 'welcome'))
   const [box, setBox] = useState<BoxInfo | null>(null)
+  // asked once: the step stays in the list after its download ends
+  const [offerColour, setOfferColour] = useState(false)
+  useEffect(() => { api<{ available: boolean; installed: string | null }>('GET', '/sky/colour').then((c) => setOfferColour(c.available && c.installed == null)).catch(() => { /* no step */ }) }, [])
   const server = useRef(start)
   const panel = useRef<HTMLDivElement>(null)
   const first = useRef(true)
@@ -87,16 +92,17 @@ function Sheet({ status, ret, setRet, onTour, onCamera }: { status: Status; ret:
     else dismissWizard(status.box?.id)
   }
   const finish = (to: 'tour' | 'camera') => { setRet(null); setFinished(false); if (to === 'tour') onTour(); else onCamera() }
-  const at = LISTED.findIndex((s) => s.id === step)
-  const steps = LISTED.length - 1 // the last screen is the summary, not a step
+  const listed = LISTED.filter((s) => s.id !== 'colour' || offerColour)
+  const at = listed.findIndex((s) => s.id === step)
+  const steps = listed.length - 1 // the last screen is the summary, not a step
   const progress = at >= 0 && at < steps ? <p className="wiz-progress" data-testid="setup-progress">{t('setup.progress', { n: at + 1, total: steps })}</p> : null
-  const props = { status, box, rerun, save, go: setStep, progress, ret, onRetDone: () => setRet(null), onClose: close }
+  const props = { status, box, rerun, save, go: setStep, progress, ret, onRetDone: () => setRet(null), onClose: close, offerColour }
 
   return (
     <Modal title={t('setup.title')} onClose={close} className="wizard">
       <div className="wiz" data-testid="setup-wizard" data-step={step} data-rerun={rerun ? 'true' : undefined}>
         <ol className="wiz-steps" aria-label={t('setup.steps')}>
-          {LISTED.map((s, i) => (
+          {listed.map((s, i) => (
             <li key={s.id} aria-current={s.id === step ? 'step' : undefined} className={i < at ? 'is-done' : ''}>
               <span className="wiz-n" aria-hidden="true">{i < at ? '✓' : i + 1}</span>
               <span>{s.label()}</span>
@@ -110,6 +116,7 @@ function Sheet({ status, ret, setRet, onTour, onCamera }: { status: Status; ret:
           {step === 'location' && <Place {...props} />}
           {step === 'password' && <PasswordStep {...props} />}
           {step === 'phone' && <PhoneStep {...props} />}
+          {step === 'colour' && <ColourStep {...props} />}
           {step === 'done' && <Done {...props} onFinish={finish} />}
         </div>
       </div>

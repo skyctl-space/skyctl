@@ -189,7 +189,11 @@ fn outside(url: &Url) {
 }
 
 fn window(app: &AppHandle, visible: bool) -> tauri::Result<WebviewWindow> {
-    WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+    let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()));
+    // the page greys what this window cannot do: WKWebView does not give a page the computer's location (a browser on the same Mac does)
+    #[cfg(target_os = "macos")]
+    let builder = builder.initialization_script("window.__SKYCTL_SHELL__ = 'macos'");
+    builder
         .title("SkyCtl")
         .inner_size(1280.0, 820.0)
         .min_inner_size(400.0, 500.0)
@@ -469,6 +473,12 @@ fn tray(app: &AppHandle, updates: bool) -> tauri::Result<()> {
             "quit" => quit(app.clone(), true),
             _ => {}
         });
+    // the menu bar wants a template picture (black and alpha, recoloured by macOS for a light or a dark bar); Windows keeps the app's own icon
+    #[cfg(target_os = "macos")]
+    {
+        tray = tray.icon(tauri::include_image!("icons/tray-macos.png")).icon_as_template(true);
+    }
+    #[cfg(not(target_os = "macos"))]
     if let Some(icon) = app.default_window_icon() {
         tray = tray.icon(icon.clone());
     }

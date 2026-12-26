@@ -791,6 +791,13 @@ impl Engine {
         }
     }
 
+    /// A capture folder that was deleted or moved was made again (`Storage::tend`): say it.
+    fn tend_capture_folder(&mut self) {
+        if let Some(path) = self.storage.tend() {
+            self.notice_key("warning", "notice.the_capture_folder_was_made_again", &[("path", path.display().to_string())]);
+        }
+    }
+
     fn require_idle(&self) -> Result<(), String> {
         if !matches!(self.capture.job, Job::Idle) {
             Err(crate::msg::keyed("error.a_capture_is_running", &[]))
