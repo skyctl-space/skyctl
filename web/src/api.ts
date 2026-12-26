@@ -311,7 +311,7 @@ export interface Status {
   /** A camera on the USB bus that cannot be used because the maker's library is missing or would not load, with what to do. */
   /** macOS only: this Mac is older than the macOS ZWO's EAF library needs (its major number). */
   eaf_needs_macos?: number
-  camera_sdk?: { driver: string; vendor: string; product: string; kind: 'missing' | 'cannot_load' | 'no_driver' | 'not_supported'; text: string; detail: string }[]
+  camera_sdk?: { driver: string; vendor: string; product: string; kind: 'missing' | 'cannot_load' | 'no_driver' | 'not_supported' | 'hid_unbound' | 'hid_no_node' | 'hid_no_access'; text: string; detail: string }[]
   /** The ToupTek SDK (libtoupcam) for the About block's acknowledgement: its version (the loaded library's, else the packaged one) and whether it is the bundled copy (ADR 0043, addendum). */
   toupcam_sdk?: { version: string | null; loaded: boolean; bundled: boolean }
   /** The QHY SDK (libqhyccd) for the About block's acknowledgement, the same way (ADR 0055). */

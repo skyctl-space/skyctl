@@ -197,6 +197,119 @@ fn zwo_problems(devices: &[UsbDevice], zwo: &SdkState, efw: &SdkState) -> Vec<Sd
     out
 }
 
+/// One HID interface of a ZWO accessory (the EAF focuser `03c3:1f10`, the EFW filter wheel `03c3:1f01`, the CAA rotator `03c3:1f20`) as the
+/// kernel shows it under `/sys/bus/usb/devices`.
+///
+/// ZWO's EAF, EFW and CAA libraries (Linux) contain hidapi's hidraw back end: they list the devices with libudev (subsystem `hidraw`) and open
+/// `/dev/hidrawN`; there is no libusb in them and nothing that detaches or binds a kernel driver (checked on the bundled 1.8.5 / 1.8.6 / 1.6.1
+/// libraries, 2026-12-26). So the accessory is listed only while the kernel's `usbhid` driver holds its HID interface (which makes the hidraw
+/// node) and the node is readable and writable by the app. A reporter's EAF sat on the bus with its interface held by nothing (`Driver=[none]`,
+/// no `/dev/hidraw*`): the SDK then lists nothing and the app offered only the simulator, without a word (issue #1204).
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(windows, allow(dead_code))]
+pub struct ZwoHid {
+    /// The interface's name in sysfs (`1-2.3:1.0`): what `/sys/bus/usb/drivers/usbhid/bind` takes.
+    pub interface: String,
+    pub product_id: u16,
+    /// The product string the device reports (`ZWO EFF` for an EAF), or empty.
+    pub product: String,
+    /// The kernel driver that holds the interface (`usbhid`), `None` when none does.
+    pub driver: Option<String>,
+    /// The hidraw nodes the kernel made for it (`hidraw0`).
+    pub hidraw: Vec<String>,
+}
+
+/// A name from sysfs that may be written into a shell command in a message: a USB interface (`1-2.3:1.0`) or a node (`hidraw0`).
+#[cfg_attr(windows, allow(dead_code))] // Linux reads sysfs; Windows has its own check
+fn sysfs_name_ok(s: &str) -> bool {
+    !s.is_empty() && s.len() <= 64 && s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '.' | ':'))
+}
+
+/// The HID interfaces (`bInterfaceClass` 03) of the ZWO devices below `dir` (`/sys/bus/usb/devices`). Reads files only; opens no device.
+#[cfg_attr(windows, allow(dead_code))] // Linux reads sysfs; Windows has its own check
+pub fn zwo_hid_interfaces(dir: &Path) -> Vec<ZwoHid> {
+    let read = |p: &Path| std::fs::read_to_string(p).map(|s| s.trim().to_string()).ok();
+    let mut out = vec![];
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let name = e.file_name().to_string_lossy().to_string();
+        let Some((device, _)) = name.split_once(':') else { continue };
+        if !sysfs_name_ok(&name) { continue; }
+        let iface = e.path();
+        let dev = dir.join(device);
+        if read(&dev.join("idVendor")).and_then(|v| u16::from_str_radix(&v, 16).ok()) != Some(ZWO) { continue; }
+        if read(&iface.join("bInterfaceClass")).as_deref() != Some("03") { continue; }
+        let driver = std::fs::read_link(iface.join("driver")).ok().and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_string()));
+        // the HID device under the interface (`0003:03C3:1F10.0001`) has a `hidraw` folder with the node's name in it
+        let mut hidraw: Vec<String> = std::fs::read_dir(&iface).into_iter().flatten().flatten()
+            .flat_map(|h| std::fs::read_dir(h.path().join("hidraw")).into_iter().flatten().flatten())
+            .map(|n| n.file_name().to_string_lossy().to_string())
+            .filter(|n| n.starts_with("hidraw") && sysfs_name_ok(n))
+            .collect();
+        hidraw.sort();
+        let product_id = read(&dev.join("idProduct")).and_then(|v| u16::from_str_radix(&v, 16).ok()).unwrap_or(0);
+        let product = read(&dev.join("product")).unwrap_or_default();
+        out.push(ZwoHid { interface: name, product_id, product, driver, hidraw });
+    }
+    out.sort_by(|a, b| a.interface.cmp(&b.interface));
+    out
+}
+
+/// Which accessory a ZWO HID device is: by product id, else by its product string.
+#[cfg_attr(windows, allow(dead_code))] // Linux reads sysfs; Windows has its own check
+fn zwo_hid_driver(h: &ZwoHid) -> &'static str {
+    let p = h.product.to_lowercase();
+    match h.product_id {
+        0x1f10 => "eaf",
+        0x1f01 => "efw",
+        0x1f20 => "caa",
+        _ if p.contains("eaf") || p.contains("eff") => "eaf",
+        _ if p.contains("efw") => "efw",
+        _ if p.contains("caa") => "caa",
+        _ => "zwo_hid",
+    }
+}
+
+/// What is wrong with the HID interfaces of ZWO accessories, one entry per interface: held by no driver (`hid_unbound`), held but with no hidraw
+/// node (`hid_no_node`), or a node this process may not read and write (`hid_no_access`). `usable` says whether this process may read and write
+/// a `/dev` node. Each case means ZWO's library cannot list or open the device, whatever else is right.
+#[cfg_attr(windows, allow(dead_code))] // Linux reads sysfs; Windows has its own check
+pub fn zwo_hid_problems(hids: &[ZwoHid], usable: &dyn Fn(&str) -> bool) -> Vec<SdkProblem> {
+    let mut out = vec![];
+    for h in hids {
+        let driver = zwo_hid_driver(h);
+        let noun = match driver { "eaf" => "ZWO EAF focuser", "efw" => "ZWO EFW filter wheel", "caa" => "ZWO CAA rotator", _ => "ZWO USB accessory" };
+        let what = if h.product.is_empty() { format!("{noun} (USB 03c3:{:04x})", h.product_id) } else { format!("{noun} ({}, USB 03c3:{:04x})", h.product, h.product_id) };
+        let i = &h.interface;
+        let report = format!("If it happens again, run `lsusb -t` and `sudo dmesg | grep -i -E 'usbhid|hid-generic|hidraw|{}'` before you replug, and add what they print (or a skyctl-diag bundle) to a bug report.", i.split(':').next().unwrap_or(i));
+        let (kind, text, detail) = match (&h.driver, h.hidraw.first()) {
+            (None, _) => ("hid_unbound", format!("{what} is plugged in, but no kernel driver holds it"),
+                format!("{what} is on the USB bus, but its HID interface {i} is held by no kernel driver, so there is no /dev/hidraw node for it and ZWO's library cannot list it. Unplug it and plug it in again, or give it back to the kernel's HID driver without unplugging: echo {i} | sudo tee /sys/bus/usb/drivers/usbhid/bind. Then press Rescan on the Focus tab (the Filters card for a wheel). {report}")),
+            (Some(d), None) => ("hid_no_node", format!("{what} is plugged in, but the kernel made no hidraw device for it"),
+                format!("{what} is on the USB bus and its HID interface {i} is held by the kernel driver {d}, but there is no /dev/hidraw node for it, so ZWO's library cannot list it. A kernel without hidraw (CONFIG_HIDRAW) or another driver that took the interface are the usual reasons. Unplug it and plug it in again; if that does not help, check `ls -l /dev/hidraw*` and `lsusb -t`. {report}")),
+            (Some(_), Some(node)) if !usable(&format!("/dev/{node}")) => ("hid_no_access", format!("{what} is plugged in, but SkyCtl may not open it"),
+                format!("{what} is /dev/{node}, which SkyCtl's service may not read and write, so ZWO's library cannot open it. SkyCtl's package installs a udev rule that gives ZWO's HID devices to the group plugdev (mode 0664) and puts the user skyctl in that group: check `ls -l /dev/{node}` (root plugdev, crw-rw-r--) and `id skyctl`, then run sudo udevadm control --reload-rules && sudo udevadm trigger --subsystem-match=hidraw, or unplug it and plug it in again, and restart the app (sudo systemctl restart skyctl).")),
+            _ => continue,
+        };
+        out.push(SdkProblem { driver: driver.into(), vendor: "ZWO".into(), product: h.product.clone(), kind: kind.into(), text, detail });
+    }
+    out
+}
+
+/// The interfaces seen in the same state at this look and at the one before (5 s earlier). A device being plugged in has its interface
+/// without a driver, and then its node without udev's group and mode, for a moment: only a state that lasted is judged.
+#[cfg_attr(windows, allow(dead_code))] // Linux reads sysfs; Windows has its own check
+pub fn zwo_hid_settled(now: &[ZwoHid], before: &[ZwoHid]) -> Vec<ZwoHid> {
+    now.iter().filter(|h| before.contains(h)).cloned().collect()
+}
+
+/// True when this process may read and write `path` (`access(2)` with the service's own user and groups).
+#[cfg(unix)]
+fn node_usable(path: &str) -> bool {
+    let Ok(c) = std::ffi::CString::new(path) else { return false };
+    // SAFETY: a valid NUL-terminated string; access(2) only reads it
+    unsafe { libc::access(c.as_ptr(), libc::R_OK | libc::W_OK) == 0 }
+}
+
 /// The state of the ZWO SDK (this process tries to load it once and keeps the answer).
 #[cfg(feature = "asi")]
 fn zwo_state() -> SdkState {
@@ -471,47 +584,55 @@ fn poa_camera_state() -> SdkState {
 pub fn spawn() -> Arc<Mutex<Vec<SdkProblem>>> {
     let shared: Arc<Mutex<Vec<SdkProblem>>> = Arc::new(Mutex::new(vec![]));
     let out = shared.clone();
-    let _ = std::thread::Builder::new().name("sdkcheck".into()).spawn(move || loop {
-        #[cfg(windows)]
-        {
-            let devices = crate::platform::devices::usb_devices();
-            // a library is loaded only when one of its maker's devices is on the bus
-            let ask = |vendor: u16, state: fn() -> SdkState| if devices.iter().any(|d| d.vendor == vendor) { state() } else { SdkState::Loaded };
-            let found = windows_problems(&devices, &WindowsSdks {
-                zwo: ask(ZWO, zwo_state),
-                efw: ask(ZWO, efw_state),
-                poa_camera: ask(PLAYER_ONE, poa_camera_state),
-                poa_wheel: ask(PLAYER_ONE, poa_wheel_state),
-                toup: ask(TOUPTEK, toup_state),
-                qhy: ask(QHY, qhy_state),
-                svbony: ask(SVBONY, svbony_state),
-            });
-            if let Ok(mut g) = out.lock() {
-                if *g != found {
-                    *g = found;
+    let _ = std::thread::Builder::new().name("sdkcheck".into()).spawn(move || {
+        #[cfg(not(windows))]
+        let mut hids_before: Vec<ZwoHid> = vec![];
+        loop {
+            #[cfg(windows)]
+            {
+                let devices = crate::platform::devices::usb_devices();
+                // a library is loaded only when one of its maker's devices is on the bus
+                let ask = |vendor: u16, state: fn() -> SdkState| if devices.iter().any(|d| d.vendor == vendor) { state() } else { SdkState::Loaded };
+                let found = windows_problems(&devices, &WindowsSdks {
+                    zwo: ask(ZWO, zwo_state),
+                    efw: ask(ZWO, efw_state),
+                    poa_camera: ask(PLAYER_ONE, poa_camera_state),
+                    poa_wheel: ask(PLAYER_ONE, poa_wheel_state),
+                    toup: ask(TOUPTEK, toup_state),
+                    qhy: ask(QHY, qhy_state),
+                    svbony: ask(SVBONY, svbony_state),
+                });
+                if let Ok(mut g) = out.lock() {
+                    if *g != found {
+                        *g = found;
+                    }
                 }
             }
-        }
-        #[cfg(not(windows))]
-        let dir = Path::new("/sys/bus/usb/devices");
-        #[cfg(not(windows))]
-        if dir.is_dir() {
-            let devices = usb_devices(dir);
-            let mut found = problems(&devices, &zwo_state(), &efw_state(), &toup_state(), &poa_wheel_state());
-            // asked only when a QHY device is on the bus: the library is not loaded for a computer that has none
-            if devices.iter().any(|d| d.vendor == QHY) {
-                found.extend(qhy_problems(&devices, &qhy_state()));
-            }
-            if devices.iter().any(|d| d.vendor == SVBONY) {
-                found.extend(svbony_problems(&devices, &svbony_state()));
-            }
-            if let Ok(mut g) = out.lock() {
-                if *g != found {
-                    *g = found;
+            #[cfg(not(windows))]
+            let dir = Path::new("/sys/bus/usb/devices");
+            #[cfg(not(windows))]
+            if dir.is_dir() {
+                let devices = usb_devices(dir);
+                let mut found = problems(&devices, &zwo_state(), &efw_state(), &toup_state(), &poa_wheel_state());
+                // asked only when a QHY device is on the bus: the library is not loaded for a computer that has none
+                if devices.iter().any(|d| d.vendor == QHY) {
+                    found.extend(qhy_problems(&devices, &qhy_state()));
+                }
+                if devices.iter().any(|d| d.vendor == SVBONY) {
+                    found.extend(svbony_problems(&devices, &svbony_state()));
+                }
+                // a ZWO focuser, wheel or rotator whose HID interface the SDK cannot reach (issue #1204)
+                let hids = zwo_hid_interfaces(dir);
+                found.extend(zwo_hid_problems(&zwo_hid_settled(&hids, &hids_before), &node_usable));
+                hids_before = hids;
+                if let Ok(mut g) = out.lock() {
+                    if *g != found {
+                        *g = found;
+                    }
                 }
             }
+            std::thread::sleep(Duration::from_secs(5));
         }
-        std::thread::sleep(Duration::from_secs(5));
     });
     shared
 }
@@ -617,6 +738,97 @@ mod tests {
         found.sort_by_key(|x| x.vendor);
         assert_eq!(found, vec![UsbDevice { vendor: 0x03c3, product_id: 0x0715, product: "ASI715MC".into(), no_driver: false }, dev(0x1d6b, "")]);
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// A sysfs-like tree: an EAF on `1-2.3` with its HID interface `1-2.3:1.0`, held by `driver` (a link, as in sysfs) with the nodes `hidraw`.
+    #[cfg(unix)]
+    fn eaf_tree(d: &Path, driver: Option<&str>, hidraw: &[&str]) {
+        let _ = std::fs::remove_dir_all(d);
+        let dev = d.join("1-2.3");
+        std::fs::create_dir_all(&dev).unwrap();
+        std::fs::write(dev.join("idVendor"), "03c3\n").unwrap();
+        std::fs::write(dev.join("idProduct"), "1f10\n").unwrap();
+        std::fs::write(dev.join("product"), "ZWO EFF\n").unwrap();
+        let iface = d.join("1-2.3:1.0");
+        std::fs::create_dir_all(&iface).unwrap();
+        std::fs::write(iface.join("bInterfaceClass"), "03\n").unwrap();
+        if let Some(name) = driver {
+            let target = d.join("drivers").join(name);
+            std::fs::create_dir_all(&target).unwrap();
+            std::os::unix::fs::symlink(&target, iface.join("driver")).unwrap();
+        }
+        for n in hidraw {
+            std::fs::create_dir_all(iface.join("0003:03C3:1F10.0001/hidraw").join(n)).unwrap();
+        }
+        // a ZWO camera's vendor-specific interface (class ff) and another maker's HID device: neither is looked at
+        std::fs::create_dir_all(d.join("2-1")).unwrap();
+        std::fs::write(d.join("2-1/idVendor"), "03c3\n").unwrap();
+        std::fs::create_dir_all(d.join("2-1:1.0")).unwrap();
+        std::fs::write(d.join("2-1:1.0/bInterfaceClass"), "ff\n").unwrap();
+        std::fs::create_dir_all(d.join("3-1")).unwrap();
+        std::fs::write(d.join("3-1/idVendor"), "046d\n").unwrap();
+        std::fs::create_dir_all(d.join("3-1:1.0")).unwrap();
+        std::fs::write(d.join("3-1:1.0/bInterfaceClass"), "03\n").unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_zwo_hid_interface_is_read_with_its_driver_and_hidraw_node_and_nothing_else_is() {
+        let d = std::env::temp_dir().join(format!("rf-sdkcheck-hid-{}", std::process::id()));
+        eaf_tree(&d, Some("usbhid"), &["hidraw0"]);
+        let found = zwo_hid_interfaces(&d);
+        assert_eq!(found, vec![ZwoHid { interface: "1-2.3:1.0".into(), product_id: 0x1f10, product: "ZWO EFF".into(), driver: Some("usbhid".into()), hidraw: vec!["hidraw0".into()] }]);
+        // the reporter's state: the interface held by nothing, no node
+        eaf_tree(&d, None, &[]);
+        let found = zwo_hid_interfaces(&d);
+        assert_eq!((found.len(), found[0].driver.as_ref(), found[0].hidraw.len()), (1, None, 0));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    fn eaf(driver: Option<&str>, hidraw: &[&str]) -> ZwoHid {
+        ZwoHid { interface: "1-2.3:1.0".into(), product_id: 0x1f10, product: "ZWO EFF".into(), driver: driver.map(String::from), hidraw: hidraw.iter().map(|s| s.to_string()).collect() }
+    }
+
+    #[test]
+    fn an_eaf_whose_hid_interface_has_no_driver_is_said_with_the_command_that_gives_it_back() {
+        let yes = |_: &str| true;
+        let p = zwo_hid_problems(&[eaf(None, &[])], &yes);
+        assert_eq!((p.len(), p[0].driver.as_str(), p[0].kind.as_str(), p[0].vendor.as_str()), (1, "eaf", "hid_unbound", "ZWO"), "{p:?}");
+        assert!(p[0].text.contains("EAF") && p[0].detail.contains("echo 1-2.3:1.0 | sudo tee /sys/bus/usb/drivers/usbhid/bind") && p[0].detail.contains("Rescan"), "{p:?}");
+        // held by the driver and with its node: nothing to say
+        assert!(zwo_hid_problems(&[eaf(Some("usbhid"), &["hidraw0"])], &yes).is_empty());
+        // held but no node (a kernel without hidraw)
+        assert_eq!(zwo_hid_problems(&[eaf(Some("usbhid"), &[])], &yes)[0].kind, "hid_no_node");
+        // a node the service may not open: the permissions, with the node's name
+        let p = zwo_hid_problems(&[eaf(Some("usbhid"), &["hidraw3"])], &|n: &str| n != "/dev/hidraw3");
+        assert_eq!(p[0].kind, "hid_no_access");
+        assert!(p[0].detail.contains("ls -l /dev/hidraw3") && p[0].detail.contains("plugdev"), "{p:?}");
+        // the wheel and the rotator by product id, with their own names
+        let wheel = ZwoHid { product_id: 0x1f01, product: "ZWO EFW".into(), ..eaf(None, &[]) };
+        let rotator = ZwoHid { product_id: 0x1f20, product: String::new(), interface: "1-4:1.0".into(), ..eaf(None, &[]) };
+        let p = zwo_hid_problems(&[wheel, rotator], &yes);
+        assert_eq!(p.iter().map(|x| x.driver.as_str()).collect::<Vec<_>>(), ["efw", "caa"]);
+        assert!(p[1].text.contains("CAA rotator (USB 03c3:1f20)"), "{p:?}");
+    }
+
+    #[test]
+    fn a_state_seen_once_while_a_device_is_being_plugged_in_is_not_judged() {
+        let plugging = eaf(None, &[]);
+        let bound = eaf(Some("usbhid"), &["hidraw0"]);
+        // first look: nothing before, nothing judged
+        assert!(zwo_hid_settled(&[plugging.clone()], &[]).is_empty());
+        // the driver took it at the next look: what is judged is only what lasted
+        assert!(zwo_hid_settled(&[bound.clone()], &[plugging.clone()]).is_empty());
+        // held by nothing two looks in a row: judged
+        assert_eq!(zwo_hid_settled(&[plugging.clone()], &[plugging.clone()]), vec![plugging]);
+    }
+
+    #[test]
+    fn a_sysfs_name_that_could_break_out_of_the_command_is_refused() {
+        assert!(sysfs_name_ok("1-2.3:1.0") && sysfs_name_ok("hidraw12"));
+        for bad in ["", "1-2;rm -rf /", "a b", "1-2.3:1.0`x`", "$(x)"] {
+            assert!(!sysfs_name_ok(bad), "{bad}");
+        }
     }
 
     #[test]

@@ -351,7 +351,54 @@ def usb_text():
             pass
     out["/dev/bus/usb device nodes"] = "\n".join(nodes) or "(none)"
     out["serial and hid device nodes"] = run(["sh", "-c", "ls -l /dev/serial/by-id /dev/ttyACM* /dev/ttyUSB* /dev/hidraw* 2>&1"])
+    out["interfaces of the astronomy devices: class, the kernel driver that holds each, hidraw nodes and their permissions"] = usb_interfaces_text()
     return "\n\n".join(f"===== {k}\n{v}" for k, v in out.items())
+
+
+# the makers whose devices the app talks to: ZWO, Player One, ToupTek, QHY, SVBONY
+ASTRO_VENDORS = ("03c3", "a0a0", "0547", "1618", "f266")
+
+
+def usb_interfaces_text(root="/sys/bus/usb/devices", dev="/dev"):
+    """Each interface of an astronomy device, from sysfs: its class, the kernel driver that holds it ("none" when nothing does) and, for a HID
+    interface, its hidraw nodes with mode, owner and group. ZWO's EAF, EFW and CAA libraries open /dev/hidrawN only: an interface held by no
+    driver has no node and the device is not listed (issue #1204), and a node the service's user may not open is listed but not opened."""
+    def read(path):
+        try:
+            with open(path, errors="replace") as f:
+                return f.read().strip()
+        except OSError:
+            return ""
+    lines = []
+    try:
+        names = sorted(os.listdir(root))
+    except OSError as e:
+        return f"(cannot read {root}: {e})"
+    for name in names:
+        if ":" not in name:
+            continue
+        device = name.split(":", 1)[0]
+        vid = read(os.path.join(root, device, "idVendor"))
+        if vid not in ASTRO_VENDORS:
+            continue
+        iface = os.path.join(root, name)
+        pid = read(os.path.join(root, device, "idProduct"))
+        cls = read(os.path.join(iface, "bInterfaceClass"))
+        drv = os.path.basename(os.readlink(os.path.join(iface, "driver"))) if os.path.islink(os.path.join(iface, "driver")) else "none"
+        line = f"{name}  {vid}:{pid} ({VENDORS.get(vid, '')} {read(os.path.join(root, device, 'product'))})  class {cls or '?'}  driver {drv}"
+        if cls == "03":
+            nodes = sorted(glob.glob(os.path.join(iface, "*", "hidraw", "hidraw*")))
+            if not nodes:
+                line += "  hidraw: none"
+            for n in nodes:
+                node = os.path.join(dev, os.path.basename(n))
+                try:
+                    st = os.stat(node)
+                    line += f"  {node} mode {oct(st.st_mode & 0o777)} uid {st.st_uid} gid {st.st_gid}"
+                except OSError as e:
+                    line += f"  {node} ({e.strerror})"
+        lines.append(line)
+    return "\n".join(lines) or "(no interface of a ZWO, Player One, ToupTek, QHY or SVBONY device)"
 
 
 def system_text():
@@ -373,7 +420,8 @@ def system_text():
         ("ZWO camera library (libASICamera2) that the app can load", "ldconfig -p 2>/dev/null | grep -i -E 'asi|playerone|usb-1.0'; ls -l /usr/lib/*/libASICamera2* /usr/lib/libASICamera2* /usr/local/lib/libASICamera2* /opt/skyctl/*.so* 2>&1"),
         ("udev rules about cameras", "ls -l /lib/udev/rules.d/*skyctl* /etc/udev/rules.d/*asi* /etc/udev/rules.d/*zwo* /lib/udev/rules.d/*asi* /lib/udev/rules.d/*zwo* /lib/udev/rules.d/*playerone* /etc/udev/rules.d/*playerone* 2>&1; grep -h -i -E '03c3|a0a0' /lib/udev/rules.d/*.rules /etc/udev/rules.d/*.rules 2>/dev/null | head -40"),
         ("services that grab serial ports (a mount that is not listed)", "systemctl is-active ModemManager brltty 2>&1; journalctl -b -u ModemManager --no-pager 2>/dev/null | tail -15"),
-        ("what is using the cameras and ports now", "lsof /dev/ttyACM* /dev/ttyUSB* 2>&1 | head; fuser -v /dev/bus/usb/*/* 2>&1 | head -20"),
+        ("what is using the cameras and ports now", "lsof /dev/ttyACM* /dev/ttyUSB* 2>&1 | head; fuser -v /dev/bus/usb/*/* /dev/hidraw* 2>&1 | head -30"),
+        ("kernel messages about HID devices and drivers taking or leaving a USB interface (a focuser or wheel that is not listed)", "dmesg -T 2>&1 | grep -i -E 'usbhid|hid-generic|hidraw|hiddev|probe .*failed|can.t add hid|usbfs' | tail -60"),
     ]
     return "\n\n".join(f"===== {name}\n{sh(cmd)}" for name, cmd in items)
 

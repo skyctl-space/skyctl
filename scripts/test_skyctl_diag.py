@@ -694,6 +694,51 @@ def validate(v, schema, root, path="$"):
     return bad
 
 
+class UsbInterfaces(unittest.TestCase):
+    def tree(self, root, driver, hidraw):
+        sysfs, dev = os.path.join(root, "sys"), os.path.join(root, "dev")
+        os.makedirs(os.path.join(sysfs, "1-2.3"))
+        os.makedirs(dev)
+        for f, v in (("idVendor", "03c3"), ("idProduct", "1f10"), ("product", "ZWO EFF")):
+            with open(os.path.join(sysfs, "1-2.3", f), "w") as fh:
+                fh.write(v + "\n")
+        iface = os.path.join(sysfs, "1-2.3:1.0")
+        os.makedirs(iface)
+        with open(os.path.join(iface, "bInterfaceClass"), "w") as fh:
+            fh.write("03\n")
+        if driver:
+            os.makedirs(os.path.join(root, "drivers", driver))
+            os.symlink(os.path.join(root, "drivers", driver), os.path.join(iface, "driver"))
+        if hidraw:
+            os.makedirs(os.path.join(iface, "0003:03C3:1F10.0001", "hidraw", hidraw))
+            with open(os.path.join(dev, hidraw), "w"):
+                pass
+            os.chmod(os.path.join(dev, hidraw), 0o664)
+        # another maker's HID device (a keyboard): not listed
+        os.makedirs(os.path.join(sysfs, "3-1:1.0"))
+        os.makedirs(os.path.join(sysfs, "3-1"))
+        with open(os.path.join(sysfs, "3-1", "idVendor"), "w") as fh:
+            fh.write("046d\n")
+        return sysfs, dev
+
+    def test_an_eaf_held_by_usbhid_shows_its_driver_and_node_with_the_permissions(self):
+        with tempfile.TemporaryDirectory() as t:
+            sysfs, dev = self.tree(t, "usbhid", "hidraw0")
+            text = d.usb_interfaces_text(sysfs, dev)
+            self.assertIn("1-2.3:1.0  03c3:1f10 (ZWO ZWO EFF)  class 03  driver usbhid", text)
+            self.assertIn(os.path.join(dev, "hidraw0") + " mode 0o664", text)
+            self.assertNotIn("046d", text)
+
+    def test_an_eaf_held_by_nothing_says_so(self):
+        with tempfile.TemporaryDirectory() as t:
+            sysfs, dev = self.tree(t, None, None)
+            text = d.usb_interfaces_text(sysfs, dev)
+            self.assertIn("driver none  hidraw: none", text)
+
+    def test_no_sysfs_is_said_and_never_raises(self):
+        self.assertIn("cannot read", d.usb_interfaces_text("/nonexistent/sys", "/nonexistent/dev"))
+
+
 class X86(unittest.TestCase):
     def test_the_system_file_has_what_a_small_x86_computer_needs_and_never_reads_serials(self):
         text = d.system_text()
