@@ -24,7 +24,10 @@ jobs:
           CARGO="$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version = "\(.*\)"/\1/p}' Cargo.toml | head -1)"
           echo "tag=$TAG cargo=$CARGO"
           [ "$TAG" = "$CARGO" ] || { echo "tag $TAG does not match Cargo.toml version $CARGO"; exit 1; }
+          # X.Y.Z or a beta such as X.Y.Z-beta1, and how the Debian package writes it (docs/project/development.md, "Cutting a beta")
+          python3 -I scripts/version.py check "$TAG"
           echo "version=$TAG" >> "$GITHUB_OUTPUT"
+          echo "deb=$(python3 -I scripts/version.py deb "$TAG")" >> "$GITHUB_OUTPUT"
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-unknown-linux-gnu,x86_64-unknown-linux-gnu
@@ -46,13 +49,13 @@ jobs:
           # a release also verifies skyview's build provenance, not only the pinned sha256 (issue #657)
           SKYCTL_SKYVIEW_ATTEST: '1'
           GH_TOKEN: ${{ github.token }}
-        run: scripts/build-deb.sh --arch arm64 --version "${{ steps.ver.outputs.version }}-1"
+        run: scripts/build-deb.sh --arch arm64 --version "${{ steps.ver.outputs.deb }}"
       - name: Build the x86-64 Linux package (amd64)
         env:
           # a release also verifies skyview's build provenance, not only the pinned sha256 (issue #657)
           SKYCTL_SKYVIEW_ATTEST: '1'
           GH_TOKEN: ${{ github.token }}
-        run: scripts/build-deb.sh --arch amd64 --skip-web --version "${{ steps.ver.outputs.version }}-1"
+        run: scripts/build-deb.sh --arch amd64 --skip-web --version "${{ steps.ver.outputs.deb }}"
       - name: Publish the colour picture package once (its own release, only when it does not exist yet)
         env:
           GH_TOKEN: ${{ github.token }}
@@ -101,5 +104,7 @@ jobs:
           # the notes are docs/release-notes/<tag>.md when that file exists (written and reviewed in the release pull request), else GitHub's generated list
           NOTES=(--generate-notes)
           [ -f "docs/release-notes/$GITHUB_REF_NAME.md" ] && NOTES=(--notes-file "docs/release-notes/$GITHUB_REF_NAME.md")
-          gh release create "$GITHUB_REF_NAME" dist/skyctl_*_arm64.deb dist/skyctl_*_amd64.deb dist/SHA256SUMS \
+          # NEVER --prerelease, a beta included: releases/latest, the apps' updaters (latest.json, latest-macos.json) and the manual skip a pre-release.
+          # --latest says so outright instead of leaving GitHub to compare the version numbers.
+          gh release create "$GITHUB_REF_NAME" --prerelease=false --latest dist/skyctl_*_arm64.deb dist/skyctl_*_amd64.deb dist/SHA256SUMS \
             --title "SkyCtl $GITHUB_REF_NAME" "${NOTES[@]}"

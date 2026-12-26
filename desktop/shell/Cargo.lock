@@ -3299,6 +3299,7 @@ dependencies = [
 name = "skyctl-shell-logic"
 version = "0.0.0"
 dependencies = [
+ "semver",
  "serde_json",
 ]
 

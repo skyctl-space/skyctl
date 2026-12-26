@@ -40,7 +40,8 @@ node web/scripts/precompress.mjs "$STAGE/sky/skyview"
 
 VERSION="$(sed -n '/^\[workspace.package\]/,/^\[/{s/^version = "\(.*\)"/\1/p;}' Cargo.toml | head -1)"
 cd desktop/shell
-echo "{\"version\":\"$VERSION\"}" > version.conf.json
+# CFBundleVersion takes digits and dots only, so a beta's "-betaN" is left out of it (scripts/version.py numeric)
+echo "{\"version\":\"$VERSION\",\"bundle\":{\"macOS\":{\"bundleVersion\":\"$(python3 -I ../../scripts/version.py numeric "$VERSION")\"}}}" > version.conf.json
 # CI=true: the .dmg is made without arranging its window with the Finder
 CI=true npx --yes "$TAURI_CLI" build --config version.conf.json "$@" -- --locked
 APP="${CARGO_TARGET_DIR:-target}/release/bundle/macos/SkyCtl.app"

@@ -20,7 +20,7 @@ CI (`.github/workflows/ci.yml`) has two tiers (owner's decision 2026-12-23, [dev
 
 **When an agent or a skill adds `ci:full`** (`gh pr create --label ci:full`, or `gh pr edit <n> --add-label ci:full`): a heavy refactor (wide, or touching shared code that many screens or tests use), a move of code between files or crates, and any change to concurrency (threads, tasks, locks, channels, timing) or to safety behaviour (mount motion, the Sun guard, limits, stops, parking, power, recovery after a crash or unplug), when the changed files would not already select the full suite. When in doubt, add it.
 
-A release is a pushed tag `vX.Y.Z` (`release.yml`); `scripts/pi-deploy.sh` installs a **local build** (version `X.Y.Z+dev...` with `X.Y.Z` never below 0.30.1, the first version with the split packages; shown as `(local <commit>)` in the status bar), together with the driver and colour packages the app depends on, in one apt command, and is not a release.
+A release is a pushed tag `vX.Y.Z`, a beta `vX.Y.Z-betaN` ([development.md](docs/project/development.md#cutting-a-beta)) (`release.yml`); `scripts/pi-deploy.sh` installs a **local build** (version `X.Y.Z+dev...` with `X.Y.Z` never below 0.30.1, the first version with the split packages; shown as `(local <commit>)` in the status bar), together with the driver and colour packages the app depends on, in one apt command, and is not a release.
 
 ## Rules that are easy to break
 

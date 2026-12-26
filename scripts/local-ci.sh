@@ -183,6 +183,7 @@ lane_docs() (
   bash scripts/test-fetch-skyview.sh
   python3 scripts/test_skyctl_mcp.py
   python3 scripts/test_skyctl_diag.py
+  python3 scripts/test_version.py
   python3 scripts/test_refactor_tools.py
 )
 lane_licences() { node scripts/check-licences.mjs --self-test && node scripts/check-licences.mjs; }

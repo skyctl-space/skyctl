@@ -4,7 +4,7 @@
 # Needs: the rustup target of the architecture, zig, cargo-zigbuild, cargo-deb, node+npm
 #   rustup target add aarch64-unknown-linux-gnu x86_64-unknown-linux-gnu
 #   cargo install --locked cargo-zigbuild cargo-deb      (zig: https://ziglang.org/download/ or `pip install ziglang`)
-# Usage: scripts/build-deb.sh [--arch arm64|amd64] [--skip-web] [--version X.Y.Z-N]
+# Usage: scripts/build-deb.sh [--arch arm64|amd64] [--skip-web] [--version X.Y.Z-N | X.Y.Z~betaM-N]  (scripts/version.py deb)
 # SHA256SUMS in dist/ covers every package there, so building both architectures into one folder gives one checksum file.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -191,12 +191,18 @@ if [ -z "$VERSION" ]; then
   WS=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
   SPLIT=$(python3 -I scripts/build-colour-deb.py --print splitversion)
   BASE=$(printf '%s\n%s\n' "$WS" "$SPLIT" | sort -V | tail -1)
-  VERSION="${BASE}+dev$(date +%Y%m%d%H%M).$(git rev-parse --short HEAD 2>/dev/null || echo nogit)"
+  # 1.0.0-beta1 is 1.0.0~beta1 to dpkg (before 1.0.0, not after it)
+  VERSION="$(python3 -I scripts/version.py upstream "$BASE")+dev$(date +%Y%m%d%H%M).$(git rev-parse --short HEAD 2>/dev/null || echo nogit)"
   echo "using dev version $VERSION"
 fi
 DEB_ARGS=(--no-build --no-strip --target "$TARGET" -p skyctl-server --output dist/)
 [ -n "$VERSION" ] && DEB_ARGS+=(--deb-version "$VERSION")
 cargo deb "${DEB_ARGS[@]}"
+# the FILE name of a beta's package has "-" where its version has "~" (scripts/version.py asset): GitHub rewrites "~" in asset names and the
+# apt host's redirect takes the release tag from the file name; dpkg and apt read the version from inside the package
+for f in dist/skyctl_*~*.deb; do
+  if [ -e "$f" ]; then mv -f "$f" "$(printf '%s' "$f" | tr '~' '-')"; fi
+done
 
 # the colour package: one file for every architecture, rebuilt only when the pinned picture changes (ADR 0089); the same bytes every time
 if [ -d "$COLOUR_STAGE" ] && [ -n "$(ls -A "$COLOUR_STAGE" 2>/dev/null)" ]; then
