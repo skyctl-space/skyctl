@@ -22,6 +22,7 @@ The **gear** at the top right of every screen opens Settings: the things that be
 | [Site and clock](#site-and-clock) | Your latitude and longitude, and whether the clock is synchronised. |
 | [Sky](#sky) | The star density of the map, slow mode for Safari on plain http, and the credits of the sky data. |
 | [Storage](#storage) | Where recordings go, free space, Eject drive. |
+| [Power outputs](power-outputs.md) | Only where the computer declares 12 V ports: names, uses and what each does at power-on. |
 | [Power and computer](#power-and-computer) | Only where the machine has a battery, a Pi supply reading or can sleep. |
 | [Advanced](#advanced) | The RAM buffer and what happens at startup. |
 | [Help and records](#help-and-records) | Send diagnostics, the session log, folder names, the version and acknowledgements, and tips for this phone. |

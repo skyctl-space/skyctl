@@ -29,6 +29,8 @@ caa = ["skyctl-rotator/caa"]
 ble = ["skyctl-mount/ble"]
 
 [dependencies]
+# the box's power boot file (`powerout/boot.rs`): edited keeping what a person wrote in it
+toml_edit = "0.25"
 skyctl-core.workspace = true
 skyctl-camera.workspace = true
 skyctl-mount.workspace = true

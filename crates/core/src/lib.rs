@@ -13,6 +13,7 @@ pub mod focuser;
 pub mod frame;
 pub mod geom;
 pub mod mount;
+pub mod powerout;
 pub mod rotator;
 pub mod serial;
 #[cfg(target_os = "macos")]
@@ -29,5 +30,6 @@ pub use focuser::{Focuser, FocuserDriver, FocuserInfo, FocuserSettings, FocuserS
 pub use frame::{BayerPattern, ChannelStats, Frame, FrameMeta, FrameStats, PixelFormat, SourceId};
 pub use geom::{Mat2, Vec2};
 pub use text::{clean_text, TextLimit};
+pub use powerout::{OutputState, PowerOutputs};
 pub use rotator::{Rotator, RotatorDriver, RotatorInfo, RotatorState};
 pub use mount::{pulse_speeds, GotoPreview, GotoSpeed, Axis, LinkInfo, Mount, MountNote, MountSiteTime, NativePark, MountState, ParkState, RadPerSec, SiteTime, SlewSpeed, TrackingRate, SIDEREAL_RATE};

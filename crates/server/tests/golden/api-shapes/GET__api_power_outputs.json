@@ -1,0 +1,10 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/power/outputs",
+  "route": "GET /api/power/outputs",
+  "shape": {
+    "boot_known": "bool",
+    "ports": []
+  },
+  "status": 200
+}

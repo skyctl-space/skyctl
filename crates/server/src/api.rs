@@ -61,6 +61,8 @@ pub struct Options {
     pub downloads: std::sync::Arc<crate::downloads::DownloadGovernor>,
     /// The box's Wi-Fi, through the root helper (`wifi/`, ADR 0081). The default has no helper: every Wi-Fi route answers "not available here".
     pub wifi: std::sync::Arc<crate::wifi::Wifi>,
+    /// The box's 12 V outputs (`powerout/`, ADR 0095). The default has none: nothing is shown and every change answers 404.
+    pub power: crate::powerout::Power,
     /// The person's plans (`planstore.rs`, `/api/plans`). The default is in memory only.
     pub plans: std::sync::Arc<crate::planstore::PlanStore>,
     /// The Secure address (`securename/`, ADR 0085). The default has no folder: it is off and does nothing, ever.
@@ -90,7 +92,7 @@ impl std::fmt::Debug for Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Options { ws_ping_interval: WS_PING_INTERVAL, ws_missed_pings: WS_MISSED_PINGS, test_routes: false, sky: Default::default(), skyview_dirs: Vec::new(), colour_dirs: Vec::new(), colour: Default::default(), deep_dirs: Vec::new(), night: Default::default(), downloads: Default::default(), wifi: Default::default(), plans: Default::default(), secure: Default::default(), notify: Default::default(), screens: Default::default(), cooler_history: Default::default(), fleet: false, windows: cfg!(windows), macos: cfg!(all(target_os = "macos", not(test))), reach: Default::default() }
+        Options { ws_ping_interval: WS_PING_INTERVAL, ws_missed_pings: WS_MISSED_PINGS, test_routes: false, sky: Default::default(), skyview_dirs: Vec::new(), colour_dirs: Vec::new(), colour: Default::default(), deep_dirs: Vec::new(), night: Default::default(), downloads: Default::default(), wifi: Default::default(), power: Default::default(), plans: Default::default(), secure: Default::default(), notify: Default::default(), screens: Default::default(), cooler_history: Default::default(), fleet: false, windows: cfg!(windows), macos: cfg!(all(target_os = "macos", not(test))), reach: Default::default() }
     }
 }
 
@@ -434,6 +436,9 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/notify", get(crate::notify::get).put(crate::notify::put))
         .route("/api/notify/test", post(crate::notify::test))
         .route("/api/notify/read", post(crate::notify::read))
+        .route("/api/power/outputs", get(crate::powerout::routes::get))
+        .route("/api/power/outputs/:id", put(crate::powerout::routes::switch))
+        .route("/api/power/outputs/:id/config", put(crate::powerout::routes::configure))
         .route("/api/wifi", get(crate::wifi::routes::get))
         .route("/api/network", get(crate::wifi::routes::network))
         .route("/api/wifi/scan", post(crate::wifi::routes::scan))
@@ -566,6 +571,7 @@ async fn status(State(st): State<AppState>) -> Json<Value> {
     st.access.stamp_remote_run(&mut s);
     crate::downloads::stamp(&mut s, &st.opts.downloads);
     crate::wifi::stamp(&mut s, &st.opts.wifi);
+    crate::powerout::stamp(&mut s, &st.opts.power);
     crate::securename::stamp(&mut s, &st.opts.secure);
     s.phone_blocked = st.opts.reach.get();
     crate::rig::stamp(&mut s, st.storage.config_file());
@@ -585,9 +591,10 @@ async fn ws(State(st): State<AppState>, axum::Extension(who): axum::Extension<cr
     let night = st.opts.night.clone();
     let downloads = st.opts.downloads.clone();
     let wifi = st.opts.wifi.clone();
+    let power = st.opts.power.clone();
     let secure = st.opts.secure.clone();
     let screens = st.opts.screens.clone();
-    up.on_upgrade(move |sock| ws_loop(sock, st.engine.clone(), st.storage.config_file().to_path_buf(), access, night, downloads, wifi, secure, st.opts.reach.clone(), screens, who, every, missed))
+    up.on_upgrade(move |sock| ws_loop(sock, st.engine.clone(), st.storage.config_file().to_path_buf(), access, night, downloads, wifi, power, secure, st.opts.reach.clone(), screens, who, every, missed))
 }
 
 /// `GET /api/events?since=<seq>&limit=<n>&epoch=<id>`: the journal (ADR 0054). Events after `since`, oldest first; `gap` when the ring no
@@ -607,7 +614,7 @@ async fn journal_events(State(st): State<AppState>, axum::extract::Query(q): axu
     Json(json!({ "box_id": j.box_id(), "epoch": j.epoch(), "head": page.head, "more": page.more, "events": events, "gap": gap }))
 }
 
-async fn ws_loop(mut sock: WebSocket, engine: crate::engine::Handle, config_file: PathBuf, access: std::sync::Arc<crate::access_http::Access>, night: std::sync::Arc<crate::night::Night>, downloads: std::sync::Arc<crate::downloads::DownloadGovernor>, wifi: std::sync::Arc<crate::wifi::Wifi>, secure: crate::securename::SecureName, reach: std::sync::Arc<crate::wifi::winnet::Reach>, screens: std::sync::Arc<crate::rig::Screens>, who: crate::access_http::Principal, ping_every: Duration, missed_pings: u32) {
+async fn ws_loop(mut sock: WebSocket, engine: crate::engine::Handle, config_file: PathBuf, access: std::sync::Arc<crate::access_http::Access>, night: std::sync::Arc<crate::night::Night>, downloads: std::sync::Arc<crate::downloads::DownloadGovernor>, wifi: std::sync::Arc<crate::wifi::Wifi>, power: crate::powerout::Power, secure: crate::securename::SecureName, reach: std::sync::Arc<crate::wifi::winnet::Reach>, screens: std::sync::Arc<crate::rig::Screens>, who: crate::access_http::Principal, ping_every: Duration, missed_pings: u32) {
     // keep-alive: a ping every `ping_every`; a client that has said nothing for `missed_pings` intervals is gone (a dead link that never closed)
     let mut ping = tokio::time::interval_at(tokio::time::Instant::now() + ping_every, ping_every);
     ping.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -635,6 +642,7 @@ async fn ws_loop(mut sock: WebSocket, engine: crate::engine::Handle, config_file
             access.stamp_remote_run(&mut now);
             crate::downloads::stamp(&mut now, &downloads);
             crate::wifi::stamp(&mut now, &wifi);
+            crate::powerout::stamp(&mut now, &power);
             crate::securename::stamp(&mut now, &secure);
             now.phone_blocked = reach.get();
             crate::rig::stamp(&mut now, &config_file);

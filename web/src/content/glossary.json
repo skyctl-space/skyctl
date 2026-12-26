@@ -418,5 +418,15 @@
     "id": "polar-alignment",
     "term": "Polar alignment",
     "short": "Pointing the mount's right ascension axis at the celestial pole. The closer it is, the less the stars drift in a long exposure and the less the guider has to correct. On a deep-sky night SkyCtl measures it from three plate-solved pictures and shows the error live in arcminutes while you turn the screws."
+  },
+  {
+    "id": "power-outputs",
+    "term": "Power outputs",
+    "short": "Switched 12 V ports that some computers have, for the mount, the camera or dew heaters. SkyCtl shows them under Power only when the computer declares them."
+  },
+  {
+    "id": "dew-heater",
+    "term": "Dew heater",
+    "short": "A warming band around the front of a telescope or a guide scope, so that dew does not form on the glass during the night."
   }
 ]

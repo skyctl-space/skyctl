@@ -58,6 +58,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 **Dead band**
 :   A small error the guider ignores, so it does not chase the seeing.
 
+**Dew heater**
+:   A warming band around the front of a telescope or a guide scope, so that dew does not form on the glass during the night.
+
 **Disc**
 :   The visible round face of the Sun or Moon.
 
@@ -192,6 +195,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 
 **Polar alignment**
 :   Pointing the mount's right ascension axis at the celestial pole. The closer it is, the less the stars drift in a long exposure and the less the guider has to correct. On a deep-sky night SkyCtl measures it from three plate-solved pictures and shows the error live in arcminutes while you turn the screws.
+
+**Power outputs**
+:   Switched 12 V ports that some computers have, for the mount, the camera or dew heaters. SkyCtl shows them under Power only when the computer declares them.
 
 **Profile**
 :   What you are imaging: the Sun, the Moon, a planet or something else. It changes the words, the target the tracker looks for and the file names.

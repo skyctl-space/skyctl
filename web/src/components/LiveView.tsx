@@ -16,6 +16,7 @@ import { GotoCard } from './GotoCard'
 import { SlewPad } from './SlewPad'
 import { FocusCard } from './FocusCard'
 import { RotatorCard } from './RotatorCard'
+import { PowerOutputsCard } from './PowerOutputsCard'
 import { getFramingMarker, subscribeFramingMarker } from '../flipTimeline'
 import { FilterWheelCard } from './FilterWheelCard'
 import { PlanetHelperCard } from './PlanetHelperCard'
@@ -114,7 +115,7 @@ export function LiveView({ storage, goto, status, display, setDisplay, resetDisp
       region={{ why: regionWhy(status), start: region.start }} />
   )
   const widgetsCard = <><WidgetsCard hud={hud} /><DisplayCard status={status} display={display} setDisplay={setDisplay} reset={resetDisplay} /></>
-  const cards = <><Stage opacity={hud.opacity}>{!!cam && !selecting && <HudLayer status={status} api={hud} previewFps={d.fps} />}<SolveOverlay status={status} /><GotoCard status={status} openMore={openMore} /><SlewPad status={status} /><FocusCard status={status} /><RotatorCard status={status} /><FilterWheelCard status={status} /><PlanetHelperCard status={status} /><FlatCoverCard status={status} />{widgetsCard}</Stage></>
+  const cards = <><Stage opacity={hud.opacity}>{!!cam && !selecting && <HudLayer status={status} api={hud} previewFps={d.fps} />}<SolveOverlay status={status} /><GotoCard status={status} openMore={openMore} /><SlewPad status={status} /><FocusCard status={status} /><RotatorCard status={status} /><FilterWheelCard status={status} /><PlanetHelperCard status={status} /><FlatCoverCard status={status} /><PowerOutputsCard status={status} />{widgetsCard}</Stage></>
   if (!cam) return <div className="live-row">{rail}<div className="live-main"><div className="placeholder"><div>{rich('liveview.no_camera_open')}<br />{tx('liveview.open_a_camera_to_see', { status: noun(profileOf(status)) })}</div></div>{cards}</div></div>
   const W = cam.width, H = cam.height
   const stroke = Math.max(1.5, W / 500) / d.zoom

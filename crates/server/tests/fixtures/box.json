@@ -1,0 +1,71 @@
+{
+  "$schema": "../../schema/box.schema.json",
+  "schema_version": 1,
+  "id": "asiair-plus-rk3568",
+  "name": "ZWO ASIAIR Plus (RK3568)",
+  "verified_on_hardware": false,
+  "notes": "Never booted. Pins and node names come from OpenAstro's hardware notes and its unbuilt mainline-style device tree; the device tree Nightbase will build does not exist yet.",
+  "soc": "rockchip,rk3568",
+  "partitions": {
+    "boot": "boot",
+    "root": "rootfs",
+    "seed": "swap",
+    "data": "asiair"
+  },
+  "seed": {
+    "partlabel": "swap",
+    "after_use": "mkswap"
+  },
+  "data": {
+    "partlabel": "asiair",
+    "fs_label": "data",
+    "filesystem": "ext4",
+    "mountpoint": "/srv/data"
+  },
+  "firmware": [
+    {
+      "seed_name": "fw_bcm43456c5_ag.bin",
+      "install_as": ["brcm/brcmfmac43456-sdio.bin"],
+      "for": "wifi",
+      "required": false
+    },
+    {
+      "seed_name": "nvram_ap6256.txt",
+      "install_as": ["brcm/brcmfmac43456-sdio.txt"],
+      "for": "wifi",
+      "required": false
+    },
+    {
+      "seed_name": "BCM4345C5.hcd",
+      "install_as": ["brcm/BCM4345C5.hcd"],
+      "for": "bluetooth",
+      "required": false
+    }
+  ],
+  "radio": {
+    "wifi_interface": "wlan0",
+    "wifi_chip": "AP6256 (Broadcom BCM43456, SDIO, brcmfmac)",
+    "bluetooth_chip": "AP6256 (Broadcom BCM4345C5, UART)",
+    "hotspot_bands": ["a", "bg"]
+  },
+  "power_outputs": [
+    {"id": "dc1", "name": "DC 1", "kind": "pwm", "of_node": "/pwm-dc1", "channel": 0, "can_dim": true, "period_ns": 10000000, "volts": 12, "pin": "GPIO4_C6"},
+    {"id": "dc2", "name": "DC 2", "kind": "pwm", "of_node": "/pwm-dc2", "channel": 0, "can_dim": true, "period_ns": 10000000, "volts": 12, "pin": "GPIO4_C5"},
+    {"id": "dc3", "name": "DC 3", "kind": "pwm", "of_node": "/pwm-dc3", "channel": 0, "can_dim": true, "period_ns": 10000000, "volts": 12, "pin": "GPIO4_C2"},
+    {"id": "dc4", "name": "DC 4", "kind": "pwm", "of_node": "/pwm-dc4", "channel": 0, "can_dim": true, "period_ns": 10000000, "volts": 12, "pin": "GPIO4_C3"}
+  ],
+  "leds": [
+    {"id": "power", "sysfs_name": "airplus:power", "pin": "GPIO0_D4"},
+    {"id": "activity", "sysfs_name": "airplus:activity", "pin": "GPIO0_D3"},
+    {"id": "network", "sysfs_name": "airplus:network", "pin": "GPIO0_D5"},
+    {"id": "status", "sysfs_name": "airplus:status", "pin": "GPIO0_D6"}
+  ],
+  "buzzer": {"of_node": "/pwm-buzzer", "pin": "GPIO0_B7"},
+  "button": {"key_code": "BTN_0", "pin": "GPIO0_A5"},
+  "usb_power": [
+    {"id": "usb1", "pin": "GPIO0_C2"},
+    {"id": "usb2", "pin": "GPIO0_A6"},
+    {"id": "usb3", "pin": "GPIO0_B0"},
+    {"id": "usb4", "pin": "GPIO0_C7"}
+  ]
+}

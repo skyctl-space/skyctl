@@ -59,6 +59,8 @@ const ROUTES: &[Route] = &[
     always("PUT", "/api/secure-address", ["error.windows.secure", "error.macos.secure"]),
     always("POST", "/api/secure-address/issue", ["error.windows.secure", "error.macos.secure"]),
     always("POST", "/api/secure-address/forget", ["error.windows.secure", "error.macos.secure"]),
+    always("PUT", "/api/power/outputs/:id", ["error.windows.power_outputs", "error.macos.power_outputs"]),
+    always("PUT", "/api/power/outputs/:id/config", ["error.windows.power_outputs", "error.macos.power_outputs"]),
     wifi("/api/wifi/scan"),
     wifi("/api/wifi/plan"),
     wifi("/api/wifi/apply"),

@@ -19,6 +19,7 @@ const ICON = {
   widgets: I(<><rect x="3" y="3" width="8" height="8" rx="1.5" /><rect x="13" y="3" width="8" height="8" rx="1.5" fill="currentColor" /><rect x="3" y="13" width="8" height="8" rx="1.5" fill="currentColor" /><rect x="13" y="13" width="8" height="8" rx="1.5" /></>),
   prominence: I(<><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="4.6" fill="currentColor" /></>),
   overlays: I(<><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z" /><circle cx="12" cy="12" r="3" fill="currentColor" /></>),
+  powerout: I(<><path d="M12 3v8" /><path d="M7 6.5a8 8 0 1 0 10 0" /></>),
   region: I(<><path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5" /><rect x="8" y="8" width="8" height="8" rx="1" fill="currentColor" /></>),
   tools: I(<><circle cx="6" cy="6" r="2" /><circle cx="18" cy="6" r="2" /><circle cx="6" cy="18" r="2" /><circle cx="18" cy="18" r="2" /><circle cx="12" cy="12" r="2" /></>),
   display: I(<><path d="M4 7h10M18 7h2M4 12h2M10 12h10M4 17h10M18 17h2" /><circle cx="16" cy="7" r="2" /><circle cx="8" cy="12" r="2" /><circle cx="16" cy="17" r="2" /></>),
@@ -45,7 +46,7 @@ function useNarrow() {
 }
 
 export function Rail({ status, zoom, zoomIn, zoomOut, stretch, toggleStretch, prominence, overlays, toggleOverlays, region }: { status: Status | null; zoom: number; zoomIn: () => void; zoomOut: () => void; stretch: boolean; toggleStretch: () => void; prominence: { on: boolean; why: string | null; toggle: () => void }; overlays: boolean; toggleOverlays: () => void; region: { why: string | null; start: () => void } }) {
-  const [displayOpen] = useCard('display'), [slewOpen] = useCard('slew'), [solveOpen] = useCard('solve'), [gotoOpen] = useCard('goto'), [focusOpen] = useCard('focus'), [widgetsOpen] = useCard('widgets'), [rotatorOpen] = useCard('rotator'), [wheelOpen] = useCard('filterwheel'), [coverOpen] = useCard('flatcover')
+  const [displayOpen] = useCard('display'), [slewOpen] = useCard('slew'), [solveOpen] = useCard('solve'), [gotoOpen] = useCard('goto'), [focusOpen] = useCard('focus'), [widgetsOpen] = useCard('widgets'), [rotatorOpen] = useCard('rotator'), [wheelOpen] = useCard('filterwheel'), [coverOpen] = useCard('flatcover'), [powerOpen] = useCard('powerout')
   const [note, setNote] = useState<string | null>(null)
   const narrow = useNarrow()
   const [toolsOpen, setToolsOpen] = useState(false)
@@ -78,6 +79,8 @@ export function Rail({ status, zoom, zoomIn, zoomOut, stretch, toggleStretch, pr
     { key: 'prominence', rare: true, label: tx('rail.prominence'), icon: ICON.prominence, tour: 'prominence', on: prominence.on, why: prominence.why, press: prominence.toggle },
     { key: 'overlays', rare: true, label: tx('rail.overlays'), icon: ICON.overlays, on: overlays, press: toggleOverlays },
     { key: 'region', rare: true, label: tx('rail.region'), name: 'Region…', icon: ICON.region, why: region.why, press: region.start },
+    // only on a box that declares 12 V ports: absent, not greyed, everywhere else (ADR 0095)
+    { key: 'powerout', rare: true, label: tx('rail.power'), name: tx('powerout.title'), icon: ICON.powerout, testId: 'powerout-open', tour: 'powerout-rail', on: powerOpen, hidden: !status?.power_outputs, why: null, press: toggle('powerout', powerOpen) },
     { key: 'display', rare: true, label: tx('rail.display'), icon: ICON.display, testId: 'display-open', on: displayOpen, press: toggle('display', displayOpen) },
     { key: 'widgets', rare: true, label: tx('rail.widgets'), name: 'Overlay widgets', icon: ICON.widgets, testId: 'widgets-open', tour: 'widgets', on: widgetsOpen, press: toggle('widgets', widgetsOpen) },
   ]
@@ -91,7 +94,7 @@ export function Rail({ status, zoom, zoomIn, zoomOut, stretch, toggleStretch, pr
     const ro = new ResizeObserver(measure)
     ro.observe(e)
     return () => ro.disconnect()
-  }, [solveApplies(status), !!status?.rotator, !!status?.filter_wheel, !!status?.flat_cover]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [solveApplies(status), !!status?.rotator, !!status?.filter_wheel, !!status?.flat_cover, !!status?.power_outputs]) // eslint-disable-line react-hooks/exhaustive-deps
   const visible = items.filter((i) => !i.hidden)
   const main = narrow ? visible.filter((i) => !i.rare) : visible
   const tools = narrow ? visible.filter((i) => i.rare) : []
@@ -105,7 +108,7 @@ export function Rail({ status, zoom, zoomIn, zoomOut, stretch, toggleStretch, pr
       data-testid={i.testId}
       data-tour={i.tour}
       aria-label={i.key === 'slew' ? tx('rail.slew_pad') : i.key === 'solve' ? tx('rail.plate_solve') : (i.name ?? i.label)}
-      aria-pressed={['slew', 'solve', 'goto', 'focus', 'rotator', 'filterwheel', 'flatcover', 'stretch', 'widgets', 'prominence', 'overlays'].includes(i.key) ? !!i.on : undefined}
+      aria-pressed={['slew', 'solve', 'goto', 'focus', 'rotator', 'filterwheel', 'flatcover', 'powerout', 'stretch', 'widgets', 'prominence', 'overlays'].includes(i.key) ? !!i.on : undefined}
       aria-disabled={i.why ? true : undefined}
       title={i.why ? `${i.label}: ${i.why}` : i.label}
       onClick={() => { if (i.why) setNote(tx('rail.label_is_off_why', { label: i.label, why: i.why })); else { i.press(); if (inMenu) setToolsOpen(false) } }}

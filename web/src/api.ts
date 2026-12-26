@@ -145,7 +145,14 @@ export interface LaneCalibration { lane: string | null; exposure_us: number | nu
 /** A dual-mode hotspot that is off for now and comes back by itself (the network is on a channel it cannot use, say). */
 export interface HotspotWaiting { reason: 'channel' | 'failed' | 'client' | 'restore'; channel: number | null }
 
+export type PowerRole = 'mount' | 'camera' | 'dew_heater' | 'other' | 'none'
+export type PowerLock = 'recording' | 'slewing' | 'guiding' | 'flip' | 'run'
+export interface PowerPort { id: string; number: number; name: string | null; role: PowerRole; on: boolean; duty: number; level: number; can_dim: boolean; available: boolean; boot_on: boolean; boot_duty: number; locked: PowerLock | null }
+export interface PowerOutputs { ports: PowerPort[]; boot_known: boolean }
+
 export interface Status {
+  /** The box's switched 12 V outputs (ADR 0095); absent on a computer whose box declares none. */
+  power_outputs?: PowerOutputs
   /** What the stacks of the running (or last) recording got from the library, per lane. */
   calibration?: { lanes: LaneCalibration[] }
   /** The deep-sky preview screen is switched on for review (`SKYCTL_DEEPSKY=1`); absent otherwise. */

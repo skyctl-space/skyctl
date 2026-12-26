@@ -12,6 +12,8 @@ pub enum Error {
     Rotator(String),
     #[error("flat cover: {0}")]
     Cover(String),
+    #[error("power output: {0}")]
+    Power(String),
     #[error("unsupported: {0}")]
     Unsupported(String),
     #[error("invalid argument: {0}")]
