@@ -197,8 +197,10 @@ Driver name `onstep` (Aim tab > Mount). Mounts whose controller runs OnStep or O
 
 Through the protocol: Go to (`:Sr`, `:Sd`, `:MS#`, with the controller's own refusal reasons shown), **Sync** (`:CM#`), tracking on and off at the sidereal, lunar and solar rates, the slew pad (rate presets), pulse guiding (`:Mg`), Send home (`:hC#`), the mount's status and position, and the site and time (the longitude is sent west positive, as OnStepX reads it).
 
-!!! note "Status: never tried on a real mount"
-    Written from the OnStepX command reference and checked against the OnStepX source (`Site.cpp`, `Goto.command.cpp`, `Guide.command.cpp`), tested against a mock port. Park and the pier side are not used yet. The first things to check on a real mount are the baud rate and the guide rate ([hardware checklist](../project/hardware-checklist.md)). The JUWEI-17 of one reported unit runs the older OnStep 4.24: the same command family.
+!!! note "Status: first trial on a real mount, partly checked"
+    A user's ML Astro SAL-33 (OnStepX) on an x86-64 Linux computer, over USB (the CP2102 adapter) at 9600 baud, connected, moved and did a Go to the Moon (reported 2026-12-26). No special driver was needed. Guiding, the tracking rates, Sync, Send home and sending site and time are **not** yet checked on a real mount.
+
+    Written from the OnStepX command reference and checked against the OnStepX source (`Site.cpp`, `Goto.command.cpp`, `Guide.command.cpp`), tested against a mock port. Park and the pier side are not used yet. The next thing to check on a real mount is the guide rate ([hardware checklist](../project/hardware-checklist.md)). The JUWEI-17 of one reported unit runs the older OnStep 4.24: the same command family.
 
 ## Sky-Watcher mounts
 
