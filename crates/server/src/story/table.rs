@@ -181,7 +181,7 @@ pub(super) const ROWS: &[Row] = &[
 #[cfg(test)]
 pub(super) const QUIET: &[&str] = &[
     // focus after a flip: its sweep is told by `autofocus_start` and `autofocus_end`, and the status bar says what it did
-    "autofocus_baseline", "autofocus_verify", "flip_autofocus_end", "flip_autofocus_settings", "flip_autofocus_skipped", "flip_autofocus_start",
+    "autofocus_baseline", "autofocus_exposure", "autofocus_verify", "flip_autofocus_end", "flip_autofocus_settings", "flip_autofocus_skipped", "flip_autofocus_start",
     "after_burst_set", "auto_flip_record_failed", "auto_flip_recorded", "auto_sync_site_time", "awake_off", "awake_on",
     "buffer_sized", "calibration_cut_short", "calibration_frames_discarded", "calibration_orphans_removed", "calibration_retry", "calibration_returning", "cooler_stop_recorded",
     "capture_stopped_after_drain", "capture_stopped_early", "dead_reckoning_end", "dead_reckoning_gave_up", "dead_reckoning_start", "direct_io_unavailable",

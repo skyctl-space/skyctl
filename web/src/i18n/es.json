@@ -8214,5 +8214,8 @@
   "untilstop.until_stop": "Hasta Detener",
   "untilstop.until_stop_short": "hasta Detener",
   "untilstop.until_you_press_stop": "Hasta que pulses Detener",
-  "untilstop.until_you_press_stop_lower": "hasta que pulses Detener"
+  "untilstop.until_you_press_stop_lower": "hasta que pulses Detener",
+  "focuserpanel.af_curve_label": "Puntuación de nitidez en {n} posiciones del enfocador",
+  "focuserpanel.af_curve_label_best": "Puntuación de nitidez en {n} posiciones del enfocador, mejor en {best}",
+  "focuserpanel.saved_word": "guardada"
 }

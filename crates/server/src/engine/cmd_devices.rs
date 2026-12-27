@@ -215,22 +215,29 @@ impl Engine {
         let mut moves = std::collections::VecDeque::new();
         if lo > 0 { moves.push_back(lo.saturating_sub(margin)); }
         moves.push_back(plan[0]);
-        if self.focus.state.is_none() {
-            let now = self.now();
-            self.focus.state = Some(FocusState { started: now, last_scored: now - Duration::from_secs(1), burst_started: now, burst: vec![], live: None, history: vec![], window: None });
-            self.out.status.focus = FocusStatus { enabled: true, ..Default::default() };
-        }
+        // a fresh scoring window at every start: the Sun may have moved since the score was switched on
+        self.fresh_focus_session();
         self.event("autofocus_start", json!({ "from": pos, "lo": plan[0], "hi": plan[plan.len() - 1], "points": plan.len() }));
-        self.focus.autofocus = Some(AutoFocus { start: pos, plan, idx: 0, phase: AfPhase::Moving, moves, points: vec![], t0: 0.0, phase_since: self.now(), best: None, message: "Moving to the start of the sweep".into(), bursts: bursts.map_or(AF_BURSTS, |b| (b as usize).clamp(1, 12)), gate: None });
+        self.focus.autofocus = Some(AutoFocus { start: pos, plan, idx: 0, phase: AfPhase::Moving, moves, points: vec![], t0: 0.0, phase_since: self.now(), best: None, message: String::new(), message_key: None, message_params: None, home: None, restore: None, hold_until: None, bursts: bursts.map_or(AF_BURSTS, |b| (b as usize).clamp(1, 12)), gate: None });
+        if let Some(mut a) = self.focus.autofocus.take() { a.set(say("autofocus.moving_to_start", &[])); self.take_reference_exposure(&mut a); self.focus.autofocus = Some(a); }
         self.focus.autofocus_result = None;
         self.refresh_focuser_status();
         self.publish();
         Ok(json!({}))
     }
+    /// Stop puts the focuser back where the run started (a second Stop, while it is on its way back, leaves it where it is).
     pub(super) fn cmd_autofocus_stop(&mut self) -> Reply {
-        if self.focus.autofocus.is_none() { return Err(crate::msg::keyed("error.autofocus_is_not_running", &[])); }
-        self.finish_autofocus("stopped", "Stopped; the focuser stays where it is.");
-        if let Some(f) = self.focus.focuser.as_mut() { let _ = f.dev.halt(); f.target = None; }
+        let Some(a) = self.focus.autofocus.take() else { return Err(crate::msg::keyed("error.autofocus_is_not_running", &[])) };
+        let here = self.focus.focuser.as_ref().map_or(a.start, |f| f.state.position);
+        let can_move = self.focus.focuser.as_ref().is_some_and(|f| !f.state.hand_control) && a.home.is_none();
+        if can_move {
+            let done = say("autofocus.stopped_back", &[("start", a.start.to_string())]);
+            self.go_home(a, "stopped", done);
+        } else {
+            if let Some(f) = self.focus.focuser.as_mut() { let _ = f.dev.halt(); f.target = None; }
+            self.focus.autofocus = Some(a);
+            self.finish_autofocus("stopped", say("autofocus.stopped_stays", &[("position", here.to_string())]));
+        }
         Ok(json!({}))
     }
     pub(super) fn cmd_focuser_move(&mut self, to: Option<u32>, by: Option<i32>) -> Reply {
@@ -253,7 +260,8 @@ impl Engine {
         Ok(json!({ "from": from, "target": target }))
     }
     pub(super) fn cmd_focuser_halt(&mut self) -> Reply {
-        if self.focus.autofocus.is_some() { self.finish_autofocus("stopped", "Stopped; the focuser stays where it is."); }
+        // the pad's Stop during an autofocus is the autofocus's Stop (it goes back to where it started)
+        if self.focus.autofocus.is_some() { return self.cmd_autofocus_stop(); }
         let f = self.focus.focuser.as_mut().ok_or("no focuser open")?;
         f.dev.halt().map_err(s)?;
         let (target, near) = (f.target.take(), f.state.position);

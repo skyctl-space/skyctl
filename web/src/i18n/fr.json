@@ -8214,5 +8214,8 @@
   "untilstop.until_stop": "Jusqu'à l'arrêt",
   "untilstop.until_stop_short": "jusqu'à l'arrêt",
   "untilstop.until_you_press_stop": "Jusqu'à ce que vous appuyiez sur Arrêter",
-  "untilstop.until_you_press_stop_lower": "jusqu'à l'arrêt"
+  "untilstop.until_you_press_stop_lower": "jusqu'à l'arrêt",
+  "focuserpanel.af_curve_label": "Score de netteté à {n} positions du focuseur",
+  "focuserpanel.af_curve_label_best": "Score de netteté à {n} positions du focuseur, meilleur à {best}",
+  "focuserpanel.saved_word": "enregistrée"
 }

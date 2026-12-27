@@ -881,6 +881,11 @@ pub struct AutofocusStatus {
     pub state: String,
     /// What it is doing, or what it found and why.
     pub message: String,
+    /// The key and parameters of `message` (ADR 0053).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message_key: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message_params: Option<serde_json::Map<String, serde_json::Value>>,
     pub step: usize,
     pub of: usize,
     /// (position, lucky score, its error) per point measured.
