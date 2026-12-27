@@ -114,13 +114,19 @@ impl Intent {
 
     /// One reading of the mount's slewing flag: a bounded record goes when the mount has finished moving (seen slewing and then not, or never seen
     /// slewing for 3 s: a mount that moved too little or too fast to be seen). A continuous record stays until our stop.
-    pub(super) fn observe_slewing(&mut self, slewing: Option<bool>) {
-        if !self.set.as_ref().is_some_and(|r| r.bounded) { return }
+    /// Returns the kind of the record that ended on this reading, if one did.
+    pub(super) fn observe_slewing(&mut self, slewing: Option<bool>) -> Option<String> {
+        if !self.set.as_ref().is_some_and(|r| r.bounded) { return None }
         match slewing {
             Some(true) => self.seen_moving = true,
-            Some(false) if self.seen_moving || self.begun.elapsed() >= Duration::from_secs(3) => self.end(),
+            Some(false) if self.seen_moving || self.begun.elapsed() >= Duration::from_secs(3) => {
+                let kind = self.set.as_ref().map(|r| r.kind.clone());
+                self.end();
+                return kind;
+            }
             _ => {}
         }
+        None
     }
 
     /// The writer did not land what it was given, or has not yet: the engine does not know whether a record exists on disk.

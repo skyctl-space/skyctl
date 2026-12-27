@@ -101,7 +101,7 @@ pub fn speed_test_reading(axis: Axis, multiple: u32, requested_s: f64, measured_
 const WAVE_150I_TYPE: u8 = 0x45;
 
 /// The fastest pad speed offered for a board, from its `:e1` answer: 400x on the Wave 150i, whose board runs 800x 2.24 times too fast and takes
-/// about 1.3 s to stop (the trial report); 800x elsewhere.
+/// about 1.3 s to stop (the trial report); 800x elsewhere. Measured with the debug speed test on 2026-12-27 (issue #367, refs #678; one unit, unloaded, short moves): RA is exact up to 700x (400.1, 450.0, 499.8, 600.2, 700.0 for 400 to 700x; fails at 750x), Dec is exact up to 600x (599.8; fails at 700x); above that the board ramps at about 1580x/s to its own fast rate of about 1795x (7.5 degrees per second). Stop overrun 0.22 degrees at 400x, 0.49 at 600x, 4.3 degrees from 7.5 degrees per second.
 fn top_speed(version: &str) -> f64 {
     let code = version.get(4..6).and_then(|c| u8::from_str_radix(c, 16).ok());
     if code == Some(WAVE_150I_TYPE) { 400.0 } else { 800.0 }

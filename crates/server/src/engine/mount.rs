@@ -236,7 +236,11 @@ impl Engine {
                     }
                 }
                 let changed = st != self.mnt.state;
-                self.mnt.intent.observe_slewing(st.slewing);
+                // Home and search home open a window (`pad.manual_slew_until`, 60 s and 120 s) because the mount reports "not tracking" while it goes; when the
+                // move is seen finished the window goes too, or the next move (a pad press, the speed test) is refused for the rest of it (issue #367).
+                if matches!(self.mnt.intent.observe_slewing(st.slewing).as_deref(), Some("home" | "search_home")) {
+                    self.pad.manual_slew_until = self.now();
+                }
                 if changed {
                     self.journal_mount_changes(&st);
                 }
