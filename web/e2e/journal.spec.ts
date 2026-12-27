@@ -98,6 +98,12 @@ test('a client that never sends a resume message gets the status and nothing els
 test('after a restart with nothing worth noting the entry says so and shows no empty list', async ({ page }) => {
   // a position from another run of the server: the server answers with an epoch change, the page says SkyCtl restarted
   await page.addInitScript(() => { if (!sessionStorage.getItem('rf.journal')) sessionStorage.setItem('rf.journal', JSON.stringify({ epoch: 'a-run-that-is-gone', seq: 1_000_000 })) })
+  // the server keeps older events of its own, so the events are held back: only the epoch change reaches the page
+  await page.routeWebSocket(/\/api\/ws/, (ws) => {
+    const server = ws.connectToServer()
+    server.onMessage((m) => { try { if (JSON.parse(String(m)).type === 'event') return } catch { /* not JSON: pass it on */ } ws.send(m) })
+    ws.onMessage((m) => server.send(m))
+  })
   await page.goto('/')
   const bar = page.locator('.sbar-btn')
   await expect(bar).toContainText('While you were away: SkyCtl restarted', { timeout: 15_000 })
