@@ -2,7 +2,20 @@
 
 For a clear day with the Sun, the Pi, the AM3 and the Apollo-M MINI. It serves the 1.0 gates in the [plan](plan-1.0.md). Tick what you did and write what you saw next to it; the `session-debrief` skill reads the logs afterwards and fills in the numbers. An item that passes goes to the issue as a comment; an item that fails becomes a bug with the log.
 
-## What the last session showed (2026-12-13)
+## What the last session showed (2026-12-27)
+
+1.0.0-beta2; H-alpha, Apollo-M MINI, Lunt with a 3x Barlow, ZWO EAF, AM3 over Bluetooth; a two-lane recording (disc 7.1 ms, prominence 56.9 ms masked) of 900 bursts of 250 frames, stack-only after each burst, 08:58 to 14:45 local; 0 dropped frames; session log on; the mount went home at the end. Read from the Pi's logs by the debrief.
+
+- Before you start: passed. Version shown, session log on, 199 GB free, no USB trouble, `get_throttled` 0x0, the mount's clock 1.4 s from the Pi's and its place within 0.0001 degrees.
+- 1, the first Go to: **failed**, but the rig had been set up again. The Go to used the offset saved on the east side on an earlier day (+0.024 RA, +0.099 Dec, marked old) and the Sun landed out of the frame. The owner found it with the pad in about a minute. The offset learned at 08:52 was +0.487 degrees RA (times cos dec) and +0.554 Dec, about 0.46 degrees from the saved one on each axis. The second Go to and *Clear* were not done.
+- 2, dark spells (natural, cloud from 13:45): 20 losses and 18 finds, 8 spells dead reckoned, none gave up. 160 guide corrections were sent on dead-reckoned positions while the picture was dark. That is how dead reckoning works (it feeds the guider the learned drift), but the *Passed when* line above says no pulse goes out while the picture is dark.
+- 3, the flip: **passed**. It started 1.0 minute past the mount's meridian (the mount reads the Sun 4.5 minutes of RA later than the ephemeris because of its pointing offset and the morning's guiding, not its clock). It took 312 s in all, against 178 s on 2026-12-24. The jump used (n=3: -0.46 RA, +1.72 Dec) was 1.1 degrees off in Dec, so the search found the Sun at look 16 (first seen at look 4, then 12 more looks to centre it). One nudge, a new calibration (residual 6.3 px), framed 16.8 px from the target (tolerance 30) and 22.2 px after re-centring. The west offset was learned by itself (+0.240, +1.372), the jump was re-learned as -0.61, +0.61 (n reset to 1), Focus after the flip moved 20393 to 20398, and the recording resumed after 6 min 48 s.
+- 4, Stop between bursts: not done.
+- 5: three pause and resume cycles of one recording (the flip and two by hand), and every burst was stacked (#380). Every stack has the flat dark applied (`FLATDARK = T`, #382). The stacker-while-streaming comparison (#90) was not done.
+- 6, end of session: the mount went home when the recording ended. The power-off was not armed.
+- 7a Sync and 7 polar alignment: not done. With guiding on, the mount's reported position moved about +0.13 degrees per hour in RA on the east side and +0.08 on the west (that is the drift the guider took out).
+
+## What the session before showed (2026-12-13)
 
 - The first Go to of the morning landed off; the app learned the first-side offset (+0.483 degrees RA times cos dec, -0.958 Dec). Guiding held 6 to 12 px for 30 minutes through light cloud once the calibration was right.
 - The automatic flip ran 1 minute after the meridian; the picture was black under cloud, so it ended after 20 s with the Sun not in view and the owner re-framed by hand. The app's turned-over calibration was wrong for the AM3's declination axis (fixed in 0.24.0) and no offset could be learned after the flip (fixed in 0.24.0).
