@@ -7,11 +7,12 @@ import { StarCurve } from './StarCurve'
 import { StillButton } from './StillButton'
 import { hasStars } from './StarSize'
 import { t, rich, tr } from '../i18n'
+import { formatTime } from '../timeofday'
 
 /** The step sizes of the - and + buttons. Steps are the focuser's own unit: what one step is in microns depends on the focus tube and the gearing. */
 const STEPS = ['10', '50', '200', '1000'] as const
 
-const clock = (unix: number) => new Date(unix * 1000).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+const clock = (unix: number) => formatTime(new Date(unix * 1000))
 const sameDay = (unix: number) => new Date(unix * 1000).toDateString() === new Date().toDateString()
 /** A Find focus looks this far either side of its wide pass's result in its fine pass (a quarter of the wide range, 25 to 200: the server's rule). */
 export const fineRange = (find: number) => Math.min(200, Math.max(25, Math.round(find / 4)))
