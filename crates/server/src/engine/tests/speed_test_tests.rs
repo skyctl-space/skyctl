@@ -31,7 +31,7 @@ impl Mount for M {
         let mut s = self.0.lock().unwrap();
         s.tests.push((axis, multiple, duration.as_secs_f64()));
         if s.fail { return Err(skyctl_core::Error::Mount("the speed test ended early: no reply".into())); }
-        Ok(skyctl_skywatcher_reading(axis, multiple, duration.as_secs_f64()))
+        Ok(a_reading(axis, multiple, duration.as_secs_f64()))
     }
     fn set_tracking(&mut self, _enabled: bool) -> skyctl_core::Result<()> { Ok(()) }
     fn set_tracking_rate(&mut self, _rate: TrackingRate) -> skyctl_core::Result<()> { Ok(()) }
@@ -42,7 +42,7 @@ impl Mount for M {
     fn stop(&mut self) -> skyctl_core::Result<()> { self.0.lock().unwrap().stops += 1; Ok(()) }
 }
 
-fn skyctl_skywatcher_reading(axis: Axis, multiple: u32, s: f64) -> SpeedTestReading {
+fn a_reading(axis: Axis, multiple: u32, s: f64) -> SpeedTestReading {
     skyctl_mount::skywatcher::speed_test_reading(axis, multiple, s, s, 0.001, &[(0.0, 0), (s / 2.0, 100), (s, 300)], Some(310))
 }
 
