@@ -100,6 +100,8 @@ fn request_for(method: &str, path: &str, dev: &Devices) -> (String, Option<Value
         // devices: the simulators this walk opened
         "POST /api/camera/open" => j(r#"{"driver":"simulator","id":"sim0"}"#),
         "POST /api/optics/drawing/check" => j(r#"{"text":"{}"}"#),
+        // a debug route that moves the mount: sent WITHOUT its `unloaded` word, so it answers 400 before anything is asked of the mount
+        "POST /api/debug/mount/speed-test" => j(r#"{"axis":"ra","multiple":500,"duration_s":1.0,"unloaded":false}"#),
         "POST /api/guide-camera/connect" => j(r#"{"driver":"simulator-guide","id":"simg0"}"#),
         "PUT /api/guide-camera/settings" => j(r#"{"exposure_s":0.5}"#),
         "POST /api/filter-wheel/open" => Some(json!({ "driver": "simulator", "id": dev.wheel })),

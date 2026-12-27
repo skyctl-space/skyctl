@@ -64,3 +64,5 @@ mod park_tests;
 #[cfg(test)]
 mod wheel_exposure_tests;
 mod until_stop_tests;
+#[cfg(test)]
+mod speed_test_tests;

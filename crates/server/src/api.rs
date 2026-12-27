@@ -244,6 +244,7 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/solver/settings", put(solver_settings))
         .route("/api/solver/download", post(solver_download))
         .route("/api/mount/slew", post(mount_slew))
+        .route("/api/debug/mount/speed-test", post(mount_speed_test))
         .route("/api/mount/stop", post(|s| run(s, Command::MountStop)))
         .route("/api/mount/home", post(mount_home))
         .route("/api/mount/search-home", post(|s, b| mount_motion(s, b, Command::MountSearchHome)))
@@ -1072,6 +1073,27 @@ async fn mount_scan() -> Res {
 struct TrackBody { enabled: Option<bool>, rate: Option<skyctl_core::TrackingRate> }
 async fn mount_tracking(s: State<AppState>, Json(b): Json<TrackBody>) -> Res {
     run(s, Command::MountTracking { enabled: b.enabled, rate: b.rate }).await
+}
+
+/// DEBUG ONLY (issue #367): the body is checked here for its shape and by the engine for its limits; every field is required.
+#[derive(Deserialize)]
+struct SpeedTestBody { /** `ra` or `dec` (`primary`, `secondary`) */ axis: String, /** whole number, 400 to 800 times sidereal */ multiple: i64, /** 0.5 to 3 */ duration_s: f64, /** must be `true` */ #[serde(default)] unloaded: bool }
+/// Runs one axis of a Sky-Watcher at a multiple of sidereal for a short time and answers what it counted. Not in the app. Refusals because of what the
+/// box is doing answer 409; a body outside the limits answers 400.
+async fn mount_speed_test(State(st): State<AppState>, Json(b): Json<SpeedTestBody>) -> Res {
+    let axis = match b.axis.as_str() {
+        "ra" | "primary" => Axis::Primary,
+        "dec" | "secondary" => Axis::Secondary,
+        _ => return (StatusCode::BAD_REQUEST, Json(json!({ "error": "axis must be \"ra\" or \"dec\"" }))).into_response(),
+    };
+    match st.engine.call(Command::MountSpeedTest { axis, multiple: b.multiple, duration_s: b.duration_s, unloaded: b.unloaded }).await {
+        Ok(v) => Json(v).into_response(),
+        Err(e) => {
+            let refused = crate::msg::lookup(&e).is_some_and(|(k, _)| matches!(k.as_str(), "error.speed_test.recording" | "error.speed_test.run" | "error.speed_test.guiding" | "error.speed_test.slewing"
+                | "error.speed_test.tracking_target" | "error.speed_test.parked" | "error.speed_test.doubt" | "error.speed_test.not_skywatcher" | "error.no_mount_connected"));
+            (if refused { StatusCode::CONFLICT } else { StatusCode::BAD_REQUEST }, Json(error_body(&e))).into_response()
+        }
+    }
 }
 
 #[derive(Deserialize)]

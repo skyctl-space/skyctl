@@ -1,0 +1,11 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/debug/mount/speed-test with a body of keys [\"axis\", \"duration_s\", \"multiple\", \"unloaded\"]",
+  "route": "POST /api/debug/mount/speed-test",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "params": {}
+  },
+  "status": 400
+}

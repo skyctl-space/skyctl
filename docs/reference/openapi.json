@@ -10963,6 +10963,50 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/debug/mount/speed-test": {
+      "post": {
+        "description": "Debug (issue #367). Body: `{\"axis\":\"ra\"|\"dec\",\"multiple\":400..800 (whole number),\"duration_s\":0.5..3,\"unloaded\":true}`. MOVES THE MOUNT: only with no telescope on it and clear of the pier. Refused (409) while recording, during a run or sequence, guiding, while the mount moves, while the app tracks a target, parked, while the position is in doubt, with no mount, or for a mount that is not a Sky-Watcher; 400 for a number outside its limits or without `unloaded: true`. The normal stop is always sent afterwards (also when the link drops) and confirmed like our other stops. Answers the counts before, at the stop and after, the requested and measured time, and the rate in degrees per second and as a multiple of sidereal (`steady_*` leaves the start-up out, `average_*` has it in)",
+        "operationId": "post_api_debug_mount_speed_test",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "DEBUG ONLY, not in the app: runs one axis of an UNLOADED Sky-Watcher at 400x to 800x sidereal for 0.5 to 3 s and answers the measured rate.",
+        "tags": [
+          "moves"
+        ],
+        "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
     "/api/debug/sim-box-setup": {
       "post": {
         "description": "Test hook, test routes only: {step: \"name\"|\"mode\"|\"location\"|\"done\"} sets the first-run setup step, backward too (the real route refuses that), and forgets the name unless the step is `done`. Answers like `GET /api/box`.",

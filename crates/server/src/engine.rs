@@ -738,6 +738,7 @@ impl Engine {
             Command::CaptureBursts { name, frames, seconds, interval_s, bursts, format, on_full, home_when_done, until_stopped, filter } => self.cmd_capture_bursts(name, frames, seconds, interval_s, bursts, format, on_full, home_when_done, until_stopped, filter),
             Command::CaptureLanes { name, kind, cycle_interval_s, lanes, cycles, format, on_full, home_when_done } => self.cmd_capture_lanes(name, kind, cycle_interval_s, lanes, cycles, format, on_full, home_when_done),
             Command::MountQuery { what } => self.cmd_mount_query(what),
+            Command::MountSpeedTest { axis, multiple, duration_s, unloaded } => self.cmd_mount_speed_test(axis, multiple, duration_s, unloaded),
             Command::SetDirectIo { enabled } => self.cmd_set_direct_io(enabled),
             Command::SetAfterBurst { patch } => self.cmd_set_after_burst(patch),
             Command::AckNotices { id } => self.cmd_ack_notices(id),

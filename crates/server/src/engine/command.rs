@@ -303,6 +303,8 @@ pub enum Command {
     SetDirectIo { enabled: bool },
     /// A read-only question to the mount (see `Mount::query`), for diagnosing it.
     MountQuery { what: String },
+    /// DEBUG ONLY (issue #367): one axis of a Sky-Watcher at a multiple of sidereal for a short time, to measure the board's real speed.
+    MountSpeedTest { axis: Axis, multiple: i64, duration_s: f64, unloaded: bool },
     AckNotices { id: Option<u64> },
     /// Reconnect the last camera and mount automatically at startup (and after a camera error).
     SetStartup { enabled: bool },

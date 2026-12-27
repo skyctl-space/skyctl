@@ -417,6 +417,13 @@
  },
  {
   "method": "POST",
+  "path": "/api/debug/mount/speed-test",
+  "tag": "moves",
+  "summary": "DEBUG ONLY, not in the app: runs one axis of an UNLOADED Sky-Watcher at 400x to 800x sidereal for 0.5 to 3 s and answers the measured rate.",
+  "description": "Debug (issue #367). Body: `{\"axis\":\"ra\"|\"dec\",\"multiple\":400..800 (whole number),\"duration_s\":0.5..3,\"unloaded\":true}`. MOVES THE MOUNT: only with no telescope on it and clear of the pier. Refused (409) while recording, during a run or sequence, guiding, while the mount moves, while the app tracks a target, parked, while the position is in doubt, with no mount, or for a mount that is not a Sky-Watcher; 400 for a number outside its limits or without `unloaded: true`. The normal stop is always sent afterwards (also when the link drops) and confirmed like our other stops. Answers the counts before, at the stop and after, the requested and measured time, and the rate in degrees per second and as a multiple of sidereal (`steady_*` leaves the start-up out, `average_*` has it in)"
+ },
+ {
+  "method": "POST",
   "path": "/api/mount/stop",
   "remote": "manage",
   "tag": "session",
