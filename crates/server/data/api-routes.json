@@ -265,8 +265,8 @@
   "method": "POST",
   "path": "/api/focuser/autofocus",
   "tag": "moves",
-  "summary": "Starts an autofocus sweep {span, points, bursts}; the status (focuser.autofocus) follows it.",
-  "description": "Starts an autofocus sweep {span, points, bursts}; the status (focuser.autofocus) follows it."
+  "summary": "Starts an autofocus {mode?, span?, points?, bursts?}: Find focus (wide, then fine), Refocus (narrow, keeps a place only if no worse) or a sweep.",
+  "description": "Starts an autofocus. `mode` `find` (the default for `{}`: a wide pass, a fine pass round its result, a check against where it started), `refocus` (measure here, sweep a narrow range, check, keep only a place that is no worse) or `sweep` (one plain sweep, the default when span, points or bursts is given without a mode). Stop and every failure put the focuser back where the run started. The status (focuser.autofocus) follows it."
  },
  {
   "method": "POST",
@@ -274,6 +274,20 @@
   "tag": "session",
   "summary": "Stops an autofocus sweep where it is.",
   "description": "Stops an autofocus sweep where it is."
+ },
+ {
+  "method": "POST",
+  "path": "/api/focuser/autofocus/undo",
+  "tag": "moves",
+  "summary": "Moves the focuser back to where it was before the last successful autofocus.",
+  "description": "Moves the focuser back to where it was before the last successful autofocus (status.focuser.undo_to); once."
+ },
+ {
+  "method": "PUT",
+  "path": "/api/focuser/autofocus/ranges",
+  "tag": "settings",
+  "summary": "Sets the ranges of Find focus and Refocus {find?, refocus?} (steps either side; 0 clears one).",
+  "description": "Sets the ranges of Find focus (50 to 2000, default 400) and Refocus (20 to 500; by default the width the last Find focus measured, else 100), steps either side of the focuser's position; 0 clears one. Read them in status.focuser.ranges."
  },
  {
   "method": "PUT",

@@ -196,7 +196,7 @@ async fn ensure(s: &Scn, want: &St, profile: &str, round: usize) {
             s.until(30.0, "the darks run", |st| st.capture.state == "flats").await;
         }
         Act::Autofocus => {
-            s.ok(Command::AutofocusStart { span: Some(5000), points: Some(21), bursts: Some(12) }).await;
+            s.ok(Command::AutofocusStart { span: Some(5000), points: Some(21), bursts: Some(12), mode: None }).await;
             s.until(15.0, "the sweep runs", |st| st.focuser.as_ref().is_some_and(|f| f.autofocus.as_ref().is_some_and(|a| a.state == "running"))).await;
         }
         Act::Pad => {

@@ -24,10 +24,34 @@ pub(super) struct AutoFocus {
     pub(super) restore: Option<(f64, Option<f64>)>,
     /// No frame counts before this: the exposure was changed, and frames already in flight carry the old one.
     pub(super) hold_until: Option<Instant>,
+    pub(super) mode: AfMode,
+    /// The pass it is in, of how many (a Find focus: wide, then fine round the result), and where in `points` the pass began.
+    pub(super) pass: u8,
+    pub(super) passes: u8,
+    pub(super) pass_from: usize,
+    /// Started by the automatic focus after a meridian flip (not by the person).
+    pub(super) from_flip: bool,
+    /// The fine pass of a Find focus: steps either side of the wide pass's result, and the bursts averaged at each point.
+    pub(super) fine_span: u32,
+    pub(super) fine_bursts: usize,
+    /// The score where the focuser started and at the place it chose.
+    pub(super) score_before: Option<f64>,
+    pub(super) score_after: Option<f64>,
     /// Focus bursts averaged at each point (more of them for a finer pass: seeing averages out).
     pub(super) bursts: usize,
     /// Set for the sweep started by itself after a meridian flip: what it adds to the person's sweep (`AfGate`).
     pub(super) gate: Option<AfGate>,
+}
+
+/// What a run does: one plain sweep (the API's old behaviour), Find focus (a wide pass, a fine pass round its result, a check against the start) or
+/// Refocus (the careful run: measure here, sweep a narrow range, check, keep only a place that is no worse).
+#[derive(Copy, Clone, PartialEq, Debug)]
+pub(super) enum AfMode { Sweep, Find, Refocus }
+
+impl AfMode {
+    pub(super) fn name(self) -> &'static str {
+        match self { AfMode::Sweep => "sweep", AfMode::Find => "find", AfMode::Refocus => "refocus" }
+    }
 }
 
 /// A message with its key and parameters (the English text, the key, the parameters).
@@ -62,14 +86,59 @@ pub(super) struct AfGate {
 #[derive(Copy, Clone, PartialEq, Debug)]
 pub(super) enum AfStage { Baseline, Sweep, Verify, Back }
 
-/// The automatic sweep after a flip: steps either side of the focuser's position (default), points, and bursts averaged at each point (one more
-/// than the person's sweep: seeing averages out).
-pub(super) const FLIP_AF_SPAN: u32 = 200;
-pub(super) const FLIP_AF_POINTS: usize = 7;
-pub(super) const FLIP_AF_BURSTS: usize = 3;
-/// The most time the whole automatic run may take (the recording waits for it); past it the focuser goes back to where it started.
-pub(super) const FLIP_AF_LIMIT: Duration = Duration::from_secs(300);
+/// Find focus: a wide pass (steps either side, points, bursts averaged at each), then a fine pass round its result.
+pub(super) const FIND_SPAN: u32 = 400;
+pub(super) const FIND_POINTS: usize = 9;
+pub(super) const FIND_BURSTS: usize = 2;
+pub(super) const FIND_FINE_POINTS: usize = 9;
+pub(super) const FIND_FINE_BURSTS: usize = 3;
+/// Refocus: the range before a Find focus has measured the bell's width, the points and the bursts (more of them: seeing averages out).
+pub(super) const REFOCUS_SPAN: u32 = 100;
+pub(super) const REFOCUS_POINTS: usize = 7;
+pub(super) const REFOCUS_BURSTS: usize = 4;
+/// The width a Refocus learns from a Find focus stays between these (steps either side).
+pub(super) const REFOCUS_MIN: u32 = 30;
+pub(super) const REFOCUS_MAX: u32 = 200;
+/// The most time a whole gated run may take (the recording waits for a Refocus after a flip); past it the focuser goes back to where it started.
+pub(super) const REFOCUS_LIMIT: Duration = Duration::from_secs(300);
+pub(super) const FIND_LIMIT: Duration = Duration::from_secs(900);
 
+/// The distance (steps) from the best position at which the score falls to 75 % of its peak, from the points of a Find focus: the mean of the
+/// two sides, or the one side that crosses. None when neither side falls that far.
+pub(super) fn bell_width(points: &[[f64; 3]], best: f64) -> Option<u32> {
+    let mut p: Vec<[f64; 3]> = without_outliers(points);
+    p.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    let peak = p.iter().map(|q| q[1]).fold(f64::MIN, f64::max);
+    if !(peak > 0.0) { return None; }
+    let level = 0.75 * peak;
+    let cross = |side: i32| -> Option<f64> {
+        let idx: Vec<usize> = (0..p.len()).filter(|&i| if side < 0 { p[i][0] < best } else { p[i][0] > best }).collect();
+        let order: Vec<usize> = if side < 0 { idx.into_iter().rev().collect() } else { idx };
+        let mut prev = (best, peak);
+        for i in order {
+            let q = p[i];
+            if q[1] <= level {
+                let t = (prev.1 - level) / (prev.1 - q[1]).max(1e-12);
+                return Some(((prev.0 + (q[0] - prev.0) * t) - best).abs());
+            }
+            prev = (q[0], q[1]);
+        }
+        None
+    };
+    let sides: Vec<f64> = [cross(-1), cross(1)].into_iter().flatten().collect();
+    if sides.is_empty() { return None; }
+    Some((sides.iter().sum::<f64>() / sides.len() as f64).round().max(1.0) as u32)
+}
+
+/// The reasons a gated run goes back, as the notice keys of the focus after a flip, in the words of any run (`autofocus.kept_*`).
+pub(super) fn kept_key(flip_key: &str) -> &'static str {
+    if flip_key.ends_with("_edge") { "autofocus.kept_edge" }
+    else if flip_key.ends_with("_noise") { "autofocus.kept_noise" }
+    else if flip_key.ends_with("_changed") { "autofocus.kept_changed" }
+    else if flip_key.ends_with("_worse") { "autofocus.kept_worse" }
+    else if flip_key.ends_with("_timeout") { "autofocus.kept_timeout" }
+    else { "autofocus.kept_no_peak" }
+}
 /// The points of a sweep without a single point that stands out from its neighbours: more than twice as high as both of them, measured with
 /// a very different noise (a frame taken at another exposure, a cloud edge). Such a point is never taken as the best.
 pub(super) fn without_outliers(points: &[[f64; 3]]) -> Vec<[f64; 3]> {
@@ -230,12 +299,15 @@ impl Engine {
             setup: self.cam.setups.active.clone(),
             setup_position: self.cam.setups.active_setup().and_then(|s| s.focuser_position),
             autofocus: self.autofocus_status(),
+            ranges: { let (r, src) = self.refocus_span(); crate::status::FocusRangesStatus { find: self.focus.range_find.unwrap_or(FIND_SPAN), find_set: self.focus.range_find.is_some(), refocus: r, refocus_set: src == "set", refocus_learned: src == "learned" } },
+            found: self.current_found(),
+            undo_to: self.focus.undo,
         });
     }
 
     pub(super) fn autofocus_status(&self) -> Option<AutofocusStatus> {
         match &self.focus.autofocus {
-            Some(a) => Some(AutofocusStatus { state: "running".into(), message: a.message.clone(), message_key: a.message_key.clone(), message_params: a.message_params.clone(), step: a.idx.min(a.plan.len()), of: a.plan.len(), points: a.points.clone(), best: a.best, start: a.start, after_flip: a.gate.is_some() }),
+            Some(a) => Some(AutofocusStatus { state: "running".into(), message: a.message.clone(), message_key: a.message_key.clone(), message_params: a.message_params.clone(), step: a.idx.min(a.plan.len()), of: a.plan.len(), points: a.points.clone(), best: a.best, start: a.start, mode: a.mode.name().into(), pass: a.pass, passes: a.passes, pass_from: a.pass_from, score_before: a.score_before, score_after: a.score_after, after_flip: a.from_flip }),
             None => self.focus.autofocus_result.clone(),
         }
     }
@@ -244,11 +316,12 @@ impl Engine {
     pub(super) fn finish_autofocus(&mut self, state: &str, message: Say) {
         if let Some(a) = self.focus.autofocus.take() {
             if let Some((us, gain)) = a.restore { self.set_exposure(us); if let Some(g) = gain { self.set_gain(g); } }
-            let after_flip = a.gate.is_some();
+            let after_flip = a.from_flip;
             let back = a.gate.as_ref().and_then(|g| g.back);
-            self.event("autofocus_end", json!({ "state": state, "message": message.0, "message_key": message.1, "best": a.best, "points": a.points, "after_flip": after_flip, "baseline": a.gate.as_ref().and_then(|g| g.baseline), "kept_why": back }));
+            if state == "done" { self.focus.undo = Some(a.start); self.record_found(&a); }
+            self.event("autofocus_end", json!({ "state": state, "message": message.0, "message_key": message.1, "best": a.best, "points": a.points, "after_flip": after_flip, "mode": a.mode.name(), "baseline": a.gate.as_ref().and_then(|g| g.baseline), "kept_why": back }));
             self.focus.last_back = back;
-            self.focus.autofocus_result = Some(AutofocusStatus { state: state.into(), message: message.0, message_key: message.1, message_params: message.2, step: a.points.len(), of: a.plan.len(), points: a.points, best: a.best, start: a.start, after_flip });
+            self.focus.autofocus_result = Some(AutofocusStatus { state: state.into(), message: message.0, message_key: message.1, message_params: message.2, step: a.points.len().saturating_sub(a.pass_from), of: a.plan.len(), points: a.points, best: a.best, start: a.start, mode: a.mode.name().into(), pass: a.pass, passes: a.passes, pass_from: a.pass_from, score_before: a.score_before, score_after: a.score_after, after_flip });
             self.refresh_focuser_status();
             self.publish();
         }
@@ -330,7 +403,7 @@ impl Engine {
                     a.phase = AfPhase::Returning;
                     a.phase_since = self.now();
                     a.best = None;
-                    a.set(say("notice.flip_autofocus_kept_timeout", &[("start", a.start.to_string())]));
+                    a.set(say("autofocus.kept_timeout", &[("start", a.start.to_string())]));
                     self.focus.autofocus = Some(a);
                     self.refresh_focuser_status();
                     self.publish();
@@ -412,6 +485,7 @@ impl Engine {
                             // where it starts is measured: now the sweep
                             let g = a.gate.as_mut().unwrap();
                             g.baseline = Some([here as f64, score, err]);
+                            a.score_before = Some(score);
                             g.stage = AfStage::Sweep;
                             a.moves = std::mem::take(&mut g.sweep_moves);
                             a.phase = AfPhase::Moving;
@@ -427,8 +501,10 @@ impl Engine {
                             let base = a.gate.as_ref().and_then(|g| g.baseline).unwrap_or([a.start as f64, 0.0, 0.0]);
                             let v = [here as f64, score, err];
                             self.event("autofocus_verify", json!({ "position": here, "score": score, "error": err, "baseline": base }));
+                            a.score_after = Some(score);
                             if verified(base, v) {
-                                let m = say("notice.flip_autofocus_done", &[("from", a.start.to_string()), ("to", here.to_string())]);
+                                let (key, delta) = (if a.mode == AfMode::Find { "autofocus.find_done" } else { "autofocus.refocus_done" }, here as i64 - a.start as i64);
+                                let m = say(key, &[("from", a.start.to_string()), ("to", here.to_string()), ("delta", format!("{delta:+}")), ("before", format!("{:.2}", base[1])), ("after", format!("{score:.2}"))]);
                                 self.focus.autofocus = Some(a);
                                 self.finish_autofocus("done", m);
                                 return;
@@ -441,7 +517,7 @@ impl Engine {
                             a.moves = approach(here, a.start, backlash);
                             a.phase = AfPhase::Returning;
                             a.phase_since = self.now();
-                            a.set(say("notice.flip_autofocus_kept_worse", &[("start", a.start.to_string())]));
+                            a.set(say("autofocus.kept_worse", &[("start", a.start.to_string())]));
                             self.focus.autofocus = Some(a);
                             self.refresh_focuser_status();
                             self.publish();
@@ -460,13 +536,40 @@ impl Engine {
                     } else {
                         // analysis: the sharpest point, refined by a parabola through it and its neighbours
                         let backlash = self.focus.focuser.as_ref().map_or(0, |f| f.settings.backlash);
-                        let (target, msg) = analyse_sweep(&a.points, a.start);
+                        let (target, msg) = analyse_sweep(&a.points[a.pass_from..], a.start);
                         let margin = backlash.max(100);
                         let from = self.focus.focuser.as_ref().map_or(0, |f| f.state.position);
-                        if let Some(g) = a.gate.as_mut() {
+                        if a.gate.is_some() {
                             // the automatic run moves only on a clear verdict, then checks it; else back to where it started
-                            let base = g.baseline.unwrap_or([a.start as f64, 0.0, 0.0]);
-                            match judge_auto_sweep(&a.points, a.start, base) {
+                            let base = a.gate.as_ref().and_then(|g| g.baseline).unwrap_or([a.start as f64, 0.0, 0.0]);
+                            let verdict = judge_auto_sweep(&a.points[a.pass_from..], a.start, base);
+                            if let (AfMode::Find, 1, Ok(t)) = (a.mode, a.pass, &verdict) {
+                                // the wide pass found the neighbourhood: the fine pass sweeps round its result, with more averaging
+                                let (max_step, _) = self.focus.focuser.as_ref().map_or((u32::MAX, 0), |f| (f.settings.max_step, 0));
+                                let fs = a.fine_span;
+                                let (lo, hi) = (t.saturating_sub(fs), (t + fs).min(max_step));
+                                if hi > lo {
+                                    let n = FIND_FINE_POINTS;
+                                    let mut plan: Vec<u32> = (0..n).map(|i| lo + ((hi - lo) as f64 * i as f64 / (n - 1) as f64).round() as u32).collect();
+                                    plan.dedup();
+                                    a.moves = approach(from, plan[0], backlash);
+                                    a.plan = plan;
+                                    a.idx = 0;
+                                    a.pass = 2;
+                                    a.pass_from = a.points.len();
+                                    a.bursts = a.fine_bursts;
+                                    a.phase = AfPhase::Moving;
+                                    a.phase_since = self.now();
+                                    a.set(say("autofocus.fine_pass", &[("center", t.to_string())]));
+                                    self.event("autofocus_pass", json!({ "pass": 2, "center": t, "lo": lo, "hi": hi }));
+                                    self.focus.autofocus = Some(a);
+                                    self.refresh_focuser_status();
+                                    self.publish();
+                                    return;
+                                }
+                            }
+                            let g = a.gate.as_mut().unwrap();
+                            match verdict {
                                 Ok(t) => {
                                     g.stage = AfStage::Verify;
                                     a.best = Some(t);
@@ -478,7 +581,7 @@ impl Engine {
                                     g.back = Some(why);
                                     a.best = None;
                                     a.moves = approach(from, a.start, backlash);
-                                    a.set(say(why, &[("start", a.start.to_string())]));
+                                    a.set(say(kept_key(why), &[("start", a.start.to_string())]));
                                 }
                             }
                             a.phase = AfPhase::Returning;
@@ -507,35 +610,109 @@ impl Engine {
         if changed { self.refresh_focuser_status(); self.publish(); }
     }
 
-    /// Starts the automatic sweep after a meridian flip (`FlipAutofocusStatus`): measure where the focuser is, sweep `span` steps either side of it,
-    /// check the chosen position and keep it only when it is no worse, else go back. Never during a recording; it moves the focuser only.
-    pub(super) fn start_flip_autofocus(&mut self, span: u32) -> Result<(), String> {
+    /// The range of Refocus (steps either side) and where it comes from: the one the person set, else the width the last Find focus measured for this
+    /// optical setup (between `REFOCUS_MIN` and `REFOCUS_MAX`), else `REFOCUS_SPAN`.
+    pub(super) fn refocus_span(&self) -> (u32, &'static str) {
+        if let Some(r) = self.focus.range_refocus { return (r, "set"); }
+        match self.current_found().and_then(|f| f.width) {
+            Some(w) => (w.clamp(REFOCUS_MIN, REFOCUS_MAX), "learned"),
+            None => (REFOCUS_SPAN, "default"),
+        }
+    }
+
+    /// The last focus found with the active optical setup, else since the app started.
+    pub(super) fn current_found(&self) -> Option<crate::setups::FocusFound> {
+        self.cam.setups.active_setup().map(|s| s.focus_found.clone()).unwrap_or_else(|| self.focus.found.clone())
+    }
+
+    /// Keeps what a successful Find focus or Refocus found: where, how sharp, and (a Find focus) the width of the bell.
+    pub(super) fn record_found(&mut self, a: &AutoFocus) {
+        let (Some(pos), true) = (self.focus.focuser.as_ref().map(|f| f.state.position), a.mode != AfMode::Sweep) else { return };
+        let before = self.current_found();
+        let width = if a.mode == AfMode::Find { bell_width(&a.points, a.best.map_or(pos as f64, |b| b as f64)) } else { None }.or(before.and_then(|f| f.width));
+        let found = crate::setups::FocusFound { at_unix: unix_now() as u64, position: pos, score: a.score_after.unwrap_or(0.0), width, mode: a.mode.name().into() };
+        self.event("autofocus_found", json!({ "position": found.position, "score": found.score, "width": found.width, "mode": found.mode }));
+        match self.cam.setups.active.clone() {
+            Some(name) => {
+                let mut next = self.cam.setups.clone();
+                if next.set_focus_found(&name, found).is_ok() && next.persist(self.storage.config_file()).is_ok() { self.cam.setups = next; }
+            }
+            None => self.focus.found = Some(found),
+        }
+    }
+
+    /// Starts a gated run (Find focus or Refocus): measure where the focuser is, sweep (Find focus: a wide pass, then a fine one round its result),
+    /// check the chosen position and keep it only when it is no worse, else go back to where it started. Never during a recording; it moves the
+    /// focuser only. `span`, `points` and `bursts` override the mode's own; `from_flip` marks the focus after a meridian flip.
+    pub(super) fn start_gated_autofocus(&mut self, mode: AfMode, span: Option<u32>, points: Option<u32>, bursts: Option<u32>, from_flip: bool) -> Result<(), String> {
         self.require_no_recording("autofocus does not start")?;
         if self.focus.autofocus.is_some() { return Err(crate::msg::keyed("error.autofocus_is_already_running", &[])); }
         if !self.cam.camera.is_open() { return Err(crate::msg::keyed("error.no_camera_open_autofocus_judges_the", &[])); }
+        let span = span.unwrap_or(if mode == AfMode::Find { self.focus.range_find.unwrap_or(FIND_SPAN) } else { self.refocus_span().0 }).clamp(20, 5000);
         let f = self.focus.focuser.as_mut().ok_or("no focuser open")?;
         if f.state.hand_control { return Err(crate::msg::keyed("error.the_focuser_is_being_turned_by", &[])); }
         let pos = f.dev.state().map_err(s)?.position;
-        let span = span.clamp(20, 5000);
         let lo = pos.saturating_sub(span);
         let hi = (pos + span).min(f.settings.max_step);
         if hi <= lo { return Err(crate::msg::keyed("error.there_is_no_room_to_sweep", &[])); }
-        let n = FLIP_AF_POINTS;
+        let n = points.map_or(if mode == AfMode::Find { FIND_POINTS } else { REFOCUS_POINTS }, |p| p.clamp(5, 21) as usize);
         let mut plan: Vec<u32> = (0..n).map(|i| lo + ((hi - lo) as f64 * i as f64 / (n - 1) as f64).round() as u32).collect();
         plan.dedup();
         let sweep_moves = approach(pos, plan[0], f.settings.backlash);
-        // a fresh focus session: its scoring window is placed on the target where it is framed now (after the flip), not where it was before
+        let first_bursts = bursts.map_or(if mode == AfMode::Find { FIND_BURSTS } else { REFOCUS_BURSTS }, |b| b.clamp(1, 12) as usize);
+        let fine_bursts = bursts.map_or(FIND_FINE_BURSTS, |b| b.clamp(1, 12) as usize);
+        // a fresh focus session: its scoring window is placed on the target where it is framed now (after a flip), not where it was before
         let now = self.now();
         self.fresh_focus_session();
-        self.event("autofocus_start", json!({ "from": pos, "lo": plan[0], "hi": plan[plan.len() - 1], "points": plan.len(), "after_flip": true }));
-        let gate = AfGate { stage: AfStage::Baseline, baseline: None, sweep_moves, deadline: now + FLIP_AF_LIMIT, back: None };
-        self.focus.autofocus = Some(AutoFocus { start: pos, plan, idx: 0, phase: AfPhase::Settling(now + AF_SETTLE), moves: Default::default(), points: vec![], t0: 0.0, phase_since: now,
-            best: None, message: String::new(), message_key: None, message_params: None, home: None, restore: None, hold_until: None, bursts: FLIP_AF_BURSTS, gate: Some(gate) });
-        if let Some(mut a) = self.focus.autofocus.take() { a.set(say("autofocus.measuring_start", &[("position", pos.to_string())])); self.take_reference_exposure(&mut a); self.focus.autofocus = Some(a); }
+        self.event("autofocus_start", json!({ "from": pos, "lo": plan[0], "hi": plan[plan.len() - 1], "points": plan.len(), "mode": mode.name(), "after_flip": from_flip }));
+        let limit = if mode == AfMode::Find { FIND_LIMIT } else { REFOCUS_LIMIT };
+        let gate = AfGate { stage: AfStage::Baseline, baseline: None, sweep_moves, deadline: now + limit, back: None };
+        let mut a = AutoFocus { start: pos, plan, idx: 0, phase: AfPhase::Settling(now + AF_SETTLE), moves: Default::default(), points: vec![], t0: 0.0, phase_since: now,
+            best: None, message: String::new(), message_key: None, message_params: None, home: None, restore: None, hold_until: None, mode,
+            pass: 1, passes: if mode == AfMode::Find { 2 } else { 1 }, pass_from: 0, from_flip, fine_span: (span / 4).clamp(25, 200), fine_bursts, score_before: None, score_after: None,
+            bursts: first_bursts, gate: Some(gate) };
+        a.set(say("autofocus.measuring_start", &[("position", pos.to_string())]));
+        self.take_reference_exposure(&mut a);
+        self.focus.autofocus = Some(a);
         self.focus.autofocus_result = None;
         self.refresh_focuser_status();
         self.publish();
         Ok(())
+    }
+
+    /// Goes back to where the focuser was before the last successful run.
+    pub(super) fn cmd_autofocus_undo(&mut self) -> Reply {
+        self.require_no_recording("the focuser does not move")?;
+        if self.focus.autofocus.is_some() { return Err(crate::msg::keyed("error.autofocus_is_running_stop_it_first", &[])); }
+        let to = self.focus.undo.ok_or_else(|| crate::msg::keyed("error.autofocus_nothing_to_undo", &[]))?;
+        let f = self.focus.focuser.as_mut().ok_or("no focuser open")?;
+        if f.state.hand_control { return Err(crate::msg::keyed("error.the_focuser_is_being_turned_by", &[])); }
+        let from = f.dev.state().map_err(s)?.position;
+        f.dev.move_to(to).map_err(s)?;
+        f.target = Some(to);
+        f.state.moving = true;
+        self.focus.undo = None;
+        self.event("autofocus_undo", json!({ "from": from, "to": to }));
+        self.focus.last_poll = self.now() - Duration::from_secs(10);
+        self.refresh_focuser_status();
+        self.publish();
+        Ok(json!({ "from": from, "target": to }))
+    }
+
+    /// The ranges of Find focus and Refocus (steps either side of where the focuser is); 0 clears one.
+    pub(super) fn cmd_set_focus_ranges(&mut self, find: Option<u32>, refocus: Option<u32>) -> Reply {
+        let check = |v: u32, lo: u32, hi: u32| -> Result<Option<u32>, String> {
+            if v == 0 { Ok(None) } else if (lo..=hi).contains(&v) { Ok(Some(v)) } else { Err(crate::msg::keyed("error.focus_range", &[("lo", lo.to_string()), ("hi", hi.to_string())])) }
+        };
+        let (mut f, mut r) = (self.focus.range_find, self.focus.range_refocus);
+        if let Some(v) = find { f = check(v, 50, 2000)?; }
+        if let Some(v) = refocus { r = check(v, 20, 500)?; }
+        crate::config::set(self.storage.config_file(), "focus_ranges", json!({ "find": f, "refocus": r }))?;
+        (self.focus.range_find, self.focus.range_refocus) = (f, r);
+        self.event("focus_ranges", json!({ "find": f, "refocus": r }));
+        self.refresh_focuser_status();
+        self.publish();
+        Ok(json!({ "find": f.unwrap_or(FIND_SPAN), "refocus": self.refocus_span().0 }))
     }
 
     /// Reads the focuser (four times a second while it moves, every two seconds otherwise) and publishes what changed. A focuser that stops
@@ -576,7 +753,8 @@ impl Engine {
     }
 }
 
-/// Builds a keyed message (kept last in this file: the catalog test scans the quoted keys after each `keyed(` call).
+/// The message of a key and its parameters, with the key and parameters next to the English text (last in the file: the key scanner of `msg::tests` reads the
+/// literals that follow a `keyed(` call).
 pub(super) fn say(key: &str, params: &[(&str, String)]) -> Say {
     (crate::msg::keyed(key, params), Some(key.to_string()), Some(crate::msg::params_object(params)))
 }

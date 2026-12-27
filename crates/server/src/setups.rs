@@ -17,6 +17,19 @@ pub const DRAWING_TYPES: [&str; 4] = ["refractor", "sct", "maksutov", "newtonian
 /// How a train is guided; with `oag` the guide camera looks through the telescope, so it guides at the setup's focal length.
 pub const GUIDING_KINDS: [&str; 3] = ["guide_scope", "oag", "none"];
 
+/// The last focus found with a train: when, where, how sharp, and the width of the bell (the distance in steps at which the score falls to 75 % of
+/// its peak, measured by the fine pass of a Find focus), from which Refocus takes its range.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, schemars::JsonSchema)]
+pub struct FocusFound {
+    pub at_unix: u64,
+    pub position: u32,
+    pub score: f64,
+    #[serde(default)]
+    pub width: Option<u32>,
+    /// `find` or `refocus`.
+    pub mode: String,
+}
+
 /// The tube of the drawing when the aperture and focal length make it look wrong.
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct DrawingSize {
@@ -51,6 +64,9 @@ pub struct OpticalSetup {
     /// Where the focuser was when this train was last in focus (steps): a button on the Focus tab goes back to it. Never applied by itself.
     #[serde(default)]
     pub focuser_position: Option<u32>,
+    /// The last focus found with this train (`FocusFound`): the width a Refocus sweeps comes from it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focus_found: Option<FocusFound>,
     /// The exposure and gain the dark was taken at, so re-selecting it through the setup still matches the camera.
     #[serde(default)]
     pub dark_exposure_us: Option<f64>,
@@ -265,6 +281,7 @@ impl Setups {
         m.insert("flat".into(), json!(cur.flat));
         // updating a setup keeps the focus position it had
         m.insert("focuser_position".into(), json!(kept.as_ref().and_then(|x| x.focuser_position)));
+        if let Some(f) = kept.as_ref().and_then(|x| x.focus_found.clone()) { m.insert("focus_found".into(), json!(f)); }
         m.insert("limits".into(), json!(kept.as_ref().and_then(|x| x.limits)));
         m.insert("guiding".into(), json!(kept.as_ref().and_then(|x| x.guiding.clone())));
         m.insert("drawing_type".into(), json!(kept.as_ref().and_then(|x| x.drawing_type.clone())));
@@ -304,6 +321,13 @@ impl Setups {
     pub fn set_focuser_position(&mut self, name: &str, position: u32) -> Result<(), String> {
         let s = self.list.iter_mut().find(|s| s.name == name).ok_or_else(|| format!("{NOT_FOUND} {name}"))?;
         s.focuser_position = Some(position);
+        Ok(())
+    }
+
+    /// Remembers the last focus found with the setup `name`.
+    pub fn set_focus_found(&mut self, name: &str, found: FocusFound) -> Result<(), String> {
+        let s = self.list.iter_mut().find(|s| s.name == name).ok_or_else(|| format!("{NOT_FOUND} {name}"))?;
+        s.focus_found = Some(found);
         Ok(())
     }
 

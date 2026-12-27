@@ -214,6 +214,13 @@
       "moving": "bool",
       "name": "string",
       "position": "int",
+      "ranges": {
+        "find": "int",
+        "find_set": "bool",
+        "refocus": "int",
+        "refocus_learned": "bool",
+        "refocus_set": "bool"
+      },
       "reverse": "bool",
       "setup": "null",
       "setup_position": "null",

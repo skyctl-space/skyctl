@@ -84,7 +84,11 @@ pub enum Command {
     /// Remember the focuser's position for the active optical setup.
     FocuserSavePosition,
     /// Sweep the focuser across `span` steps either side of where it is in `points` steps, score each with the focus assist and go to the peak.
-    AutofocusStart { span: Option<u32>, points: Option<u32>, bursts: Option<u32> },
+    AutofocusStart { span: Option<u32>, points: Option<u32>, bursts: Option<u32>, mode: Option<String> },
+    /// Goes back to where the focuser was before the last successful autofocus.
+    AutofocusUndo,
+    /// The ranges of Find focus and Refocus (steps either side); 0 clears one (back to the default, or what Find focus learned).
+    SetFocusRanges { find: Option<u32>, refocus: Option<u32> },
     AutofocusStop,
     /// Eclipse mode (`auto`, `off`, `force`) and the automatic eclipse trace.
     SetEclipse { mode: Option<String>, trace: Option<bool> },
