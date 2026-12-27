@@ -24,7 +24,7 @@ Five cells lie along the bottom edge of the picture on every tab, on a phone and
 
 ## Stats on the picture
 
-A small pill at the top right of the picture says the camera's frame rate, the frame size and the bit depth; on a wide screen also the drive's frame rate and MB/s while recording and the rate your screen is getting. Tap it to open the whole list: camera, disk, screen, frame, the region on the sensor (ROI) and the frames queued for the drive. When the drive falls behind the camera for more than two seconds the disk figure turns amber with a triangle. It steps below the warning chips when they reach across the picture. Switch it on and off with **Stats on the picture** in the **Display** card; this is remembered separately for a phone-sized and a wide screen.
+A small pill at the top right of the picture says the camera's frame rate, the frame size and the bit depth; on a wide screen also the drive's frame rate and MB/s while recording and the rate your screen is getting. Tap it to open the whole list: camera, disk, screen, frame, the region on the sensor (ROI) and the frames queued for the drive. The disk figure turns amber with a triangle only when frames are really at risk for more than two seconds: in a continuous recording when the drive is slower than the camera and frames pile up, and in a recording of bursts only when the RAM buffer is nearly full (85 %). In bursts a drive slower than the camera is normal: the buffer takes the burst and the drive empties it in the gap, also when only the stacks are kept. It steps below the warning chips when they reach across the picture. Switch it on and off with **Stats on the picture** in the **Display** card; this is remembered separately for a phone-sized and a wide screen.
 
 ## Overlays
 
