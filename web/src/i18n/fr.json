@@ -1612,6 +1612,7 @@
   "journal.lost_detail": "La page n'arrive pas à joindre SkyCtl. Tout ce qui est affiché est ce qu'elle a reçu en dernier et est atténué ; rien de ce que vous appuyez n'est envoyé. Elle se reconnecte toute seule puis liste ce qui s'est passé pendant son absence.",
   "journal.lost_text": "Connexion perdue : ce que vous voyez date de {seconds} s",
   "journal.restarted_intro": "SkyCtl a redémarré pendant votre absence : la numérotation de ses événements a donc recommencé. Ce qu'il a enregistré depuis :",
+  "journal.restarted_nothing": "SkyCtl a redémarré pendant votre absence : la numérotation de ses événements a donc recommencé. Rien à signaler depuis.",
   "lang.auto": "Automatique (langue du navigateur : {name})",
   "lang.hint": "La langue de la page sur cet appareil. Les termes qui restent en anglais (stack, flat, dark, gain...) sont écrits en anglais dans toutes les langues. Les journaux du serveur et l'API restent en anglais.",
   "lang.label": "Langue",

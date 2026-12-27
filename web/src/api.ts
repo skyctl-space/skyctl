@@ -348,10 +348,10 @@ export function reportError(e: unknown, what: string) {
   uiErrorAt = Date.now()
   uiErrorListeners.forEach((l) => l())
 }
-export function useUiError(): [string | null, () => void] {
+export function useUiError(): [string | null, () => void, number] {
   const [, force] = useState(0)
   useEffect(() => { const l = () => force((n) => n + 1); uiErrorListeners.add(l); return () => { uiErrorListeners.delete(l) } }, [])
-  return [uiError, () => { uiError = null; uiErrorListeners.forEach((l) => l()) }]
+  return [uiError, () => { uiError = null; uiErrorListeners.forEach((l) => l()) }, uiErrorAt]
 }
 
 /**

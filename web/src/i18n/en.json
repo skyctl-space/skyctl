@@ -2921,6 +2921,7 @@
   "journal.lost_detail": "The page cannot reach SkyCtl. Everything shown is the last it heard and is dimmed; nothing you press is sent. It reconnects by itself and then lists what happened while it was away.",
   "journal.lost_text": "Connection lost: what you see is {seconds} s old",
   "journal.restarted_intro": "SkyCtl was restarted while you were away, so its event numbers started again. What it has recorded since:",
+  "journal.restarted_nothing": "SkyCtl was restarted while you were away, so its event numbers started again. Nothing worth noting since then.",
   "lang.auto": "Automatic (the browser's language: {name})",
   "lang.hint": "The language of the page on this device. Terms that stay in English (stack, flat, dark, gain...) are written in English in every language. The server's logs and the API stay in English.",
   "lang.label": "Language",
