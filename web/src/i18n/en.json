@@ -8126,5 +8126,16 @@
   "untilstop.until_stop": "Until Stop",
   "untilstop.until_stop_short": "until Stop",
   "untilstop.until_you_press_stop": "Until you press Stop",
-  "untilstop.until_you_press_stop_lower": "until you press Stop"
+  "untilstop.until_you_press_stop_lower": "until you press Stop",
+  "srv.error.speed_test.unloaded": "the speed test moves the mount at up to 800 times sidereal: send {\"unloaded\": true} to say that no telescope is on it and that it is clear of the pier and everything else",
+  "srv.error.speed_test.multiple": "the speed must be a whole number from {min} to {max} times sidereal",
+  "srv.error.speed_test.duration": "the duration must be from {min} to {max} seconds",
+  "srv.error.speed_test.recording": "the speed test is not run while a recording is running",
+  "srv.error.speed_test.run": "the speed test is not run during a run or a sequence",
+  "srv.error.speed_test.guiding": "the speed test is not run while guiding",
+  "srv.error.speed_test.slewing": "the speed test is not run while the mount is moving (a Go to, a flip, the pad or a slew): press Stop first",
+  "srv.error.speed_test.tracking_target": "the speed test is not run while the app tracks a target: stop tracking first",
+  "srv.error.speed_test.parked": "the speed test is not run while the mount is parked",
+  "srv.error.speed_test.doubt": "the speed test is not run while the mount's position is in doubt: sync it or confirm that it was switched on at home first",
+  "srv.error.speed_test.not_skywatcher": "the speed test is for a Sky-Watcher motor controller only"
 }

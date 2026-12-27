@@ -1360,5 +1360,16 @@
   "notice.until_stop_recording_not_resumed": "A recording until Stop was running when the app ended. It is not started again; the file written so far is kept.",
   "storage.eject_done": "Safe to remove the drive.",
   "storage.eject_refused_macos": "macOS did not let go of the drive: close what uses it (a Finder window, a viewer) and try again, or eject it in the Finder",
-  "storage.eject_open_by_macos": "files on the drive are still open in {who}: close them and try again"
+  "storage.eject_open_by_macos": "files on the drive are still open in {who}: close them and try again",
+  "error.speed_test.unloaded": "the speed test moves the mount at up to 800 times sidereal: send {\"unloaded\": true} to say that no telescope is on it and that it is clear of the pier and everything else",
+  "error.speed_test.multiple": "the speed must be a whole number from {min} to {max} times sidereal",
+  "error.speed_test.duration": "the duration must be from {min} to {max} seconds",
+  "error.speed_test.recording": "the speed test is not run while a recording is running",
+  "error.speed_test.run": "the speed test is not run during a run or a sequence",
+  "error.speed_test.guiding": "the speed test is not run while guiding",
+  "error.speed_test.slewing": "the speed test is not run while the mount is moving (a Go to, a flip, the pad or a slew): press Stop first",
+  "error.speed_test.tracking_target": "the speed test is not run while the app tracks a target: stop tracking first",
+  "error.speed_test.parked": "the speed test is not run while the mount is parked",
+  "error.speed_test.doubt": "the speed test is not run while the mount's position is in doubt: sync it or confirm that it was switched on at home first",
+  "error.speed_test.not_skywatcher": "the speed test is for a Sky-Watcher motor controller only"
 }

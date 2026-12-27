@@ -32,4 +32,4 @@ pub use geom::{Mat2, Vec2};
 pub use text::{clean_text, TextLimit};
 pub use powerout::{OutputState, PowerOutputs};
 pub use rotator::{Rotator, RotatorDriver, RotatorInfo, RotatorState};
-pub use mount::{pulse_speeds, GotoPreview, GotoSpeed, Axis, LinkInfo, Mount, MountNote, MountSiteTime, NativePark, MountState, ParkState, RadPerSec, SiteTime, SlewSpeed, TrackingRate, SIDEREAL_RATE};
+pub use mount::{pulse_speeds, GotoPreview, GotoSpeed, Axis, LinkInfo, Mount, MountNote, MountSiteTime, NativePark, MountState, ParkState, RadPerSec, SpeedTestReading, SiteTime, SlewSpeed, TrackingRate, SIDEREAL_RATE};

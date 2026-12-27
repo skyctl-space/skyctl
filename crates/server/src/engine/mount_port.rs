@@ -36,6 +36,7 @@ impl Mounted {
     pub(super) fn why_not_tracking(&mut self) -> Option<String> { self.h.as_mut().and_then(|m| m.why_not_tracking()) }
     pub(super) fn read_site_time(&mut self) -> Option<Result<Option<skyctl_core::MountSiteTime>, MountError>> { self.h.as_mut().map(|m| m.read_site_time()) }
     /// A raw query (the debug route).
+    pub(super) fn can_speed_test(&self) -> bool { self.h.as_ref().is_some_and(|m| m.can_speed_test()) }
     pub(super) fn query(&mut self, what: &str) -> Option<Result<String, MountError>> { self.h.as_mut().map(|m| m.query(what)) }
 }
 
@@ -77,6 +78,8 @@ impl MountPort<'_> {
     pub(super) fn adopt_tracking_rate(&mut self, rate: TrackingRate) { self.m.adopt_tracking_rate(rate) }
     pub(super) fn guide(&mut self, axis1: RadPerSec, axis2: RadPerSec) -> Result<(), MountError> { self.m.guide(axis1, axis2) }
     pub(super) fn guide_for(&mut self, axis1: RadPerSec, axis2: RadPerSec, duration: Duration) -> Result<(), MountError> { self.m.guide_for(axis1, axis2, duration) }
+    /// DEBUG ONLY (issue #367): see `Mount::speed_test`.
+    pub(super) fn speed_test(&mut self, axis: Axis, multiple: u32, duration: Duration) -> Result<skyctl_core::SpeedTestReading, MountError> { self.m.speed_test(axis, multiple, duration) }
     pub(super) fn pulse_watch(&mut self, now: Instant) -> Vec<skyctl_core::MountNote> { self.m.pulse_watch(now) }
 }
 

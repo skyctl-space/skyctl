@@ -152,7 +152,43 @@ pub fn pulse_speeds(axis1_ms: i32, axis2_ms: i32, rate: RadPerSec) -> (RadPerSec
     (RadPerSec(r * axis1_ms.signum() as f64), RadPerSec(r * axis2_ms.signum() as f64))
 }
 
+/// What a debug speed test of one axis measured (`Mount::speed_test`, issue #367): counts are the driver's own, signed, as `j1`/`j2` read them.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct SpeedTestReading {
+    /// `primary` (RA) or `secondary` (Dec).
+    pub axis: Axis,
+    /// The multiple of sidereal that was asked.
+    pub requested_multiple: u32,
+    /// The length of the move that was asked, seconds.
+    pub requested_s: f64,
+    /// From the speed command to the stop command, seconds.
+    pub measured_s: f64,
+    /// Degrees per count of this axis.
+    pub deg_per_count: f64,
+    pub counts_before: i64,
+    /// The last reading taken before the stop was sent.
+    pub counts_at_stop: i64,
+    /// The reading after the axis was at rest again (`None` when the link did not answer).
+    pub counts_after: Option<i64>,
+    /// The speed from the first reading in the second half of the move to the last before the stop, which leaves the start-up out
+    /// (`None` when fewer than two readings, 0.2 s apart, fall there).
+    pub steady_deg_per_s: Option<f64>,
+    pub steady_multiple: Option<f64>,
+    /// The speed from the start to the last reading before the stop, start-up included.
+    pub average_deg_per_s: f64,
+    pub average_multiple: f64,
+    /// How far the axis went after the stop was sent (what it needed to stop), degrees.
+    pub stop_overrun_deg: Option<f64>,
+    /// Every reading: seconds since the speed command, and counts.
+    pub samples: Vec<(f64, i64)>,
+}
+
 pub trait Mount: Send {
+    /// Whether `speed_test` is offered (a Sky-Watcher motor controller only).
+    fn can_speed_test(&self) -> bool { false }
+    /// DEBUG ONLY (issue #367): runs one axis at a multiple of sidereal, 400 to 800 (whole numbers), for 0.5 to 3 s, ALWAYS ends with the driver's
+    /// normal stop (also when a read fails), and reports what the axis counted. The engine refuses it unless nothing else moves the mount.
+    fn speed_test(&mut self, _axis: Axis, _multiple: u32, _duration: std::time::Duration) -> Result<SpeedTestReading> { Err(crate::Error::Unsupported("speed test".into())) }
     /// Called by the engine on every turn with the clock: a driver whose mount may not end a guide pulse when told to confirms it here (reads
     /// the mount's own flag shortly after the stop, sends the stop again, then the mount's stop) and says what it found. Only moves of OURS are
     /// ever stopped. Default: nothing to watch.

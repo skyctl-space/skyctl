@@ -60,6 +60,43 @@ const SIDEREAL_DAY_S: f64 = 86_164.090_65;
 /// Manual slew speeds offered, as multiples of sidereal. The mount's top speed is not assumed.
 const SPEEDS: [f64; 8] = [1.0, 2.0, 8.0, 16.0, 64.0, 128.0, 400.0, 800.0];
 
+/// The debug speed test's limits (issue #367): whole multiples of sidereal between the pad's 400x and the 800x that runs too fast on a Wave, for
+/// half a second to three seconds.
+pub const SPEED_TEST_MIN: u32 = 400;
+pub const SPEED_TEST_MAX: u32 = 800;
+pub const SPEED_TEST_MIN_S: f64 = 0.5;
+pub const SPEED_TEST_MAX_S: f64 = 3.0;
+
+/// What a speed test measured, from the readings (`samples[0]` is the start: 0 s and the counts before; the last is the one before the stop).
+/// Rates are sizes (no sign); `after` is the reading once the axis was at rest.
+pub fn speed_test_reading(axis: Axis, multiple: u32, requested_s: f64, measured_s: f64, deg_per_count: f64, samples: &[(f64, i64)], after: Option<i64>) -> skyctl_core::SpeedTestReading {
+    let sidereal_deg_s = 360.0 / SIDEREAL_DAY_S;
+    let (t_first, c_first) = samples.first().copied().unwrap_or((0.0, 0));
+    let (t_last, c_last) = samples.last().copied().unwrap_or((0.0, 0));
+    let rate = |c_a: i64, t_a: f64, c_b: i64, t_b: f64| -> Option<f64> {
+        if t_b - t_a < 1e-6 { None } else { Some((c_b - c_a).abs() as f64 * deg_per_count / (t_b - t_a)) }
+    };
+    let average = rate(c_first, t_first, c_last, t_last).unwrap_or(0.0);
+    // the second half of the move leaves the start-up out
+    let steady = samples.iter().copied().find(|(t, _)| *t >= requested_s / 2.0).and_then(|(t_a, c_a)| if t_last - t_a >= 0.2 { rate(c_a, t_a, c_last, t_last) } else { None });
+    skyctl_core::SpeedTestReading {
+        axis,
+        requested_multiple: multiple,
+        requested_s,
+        measured_s,
+        deg_per_count,
+        counts_before: c_first,
+        counts_at_stop: c_last,
+        counts_after: after,
+        steady_deg_per_s: steady,
+        steady_multiple: steady.map(|d| d / sidereal_deg_s),
+        average_deg_per_s: average,
+        average_multiple: average / sidereal_deg_s,
+        stop_overrun_deg: after.map(|a| (a - c_last).abs() as f64 * deg_per_count),
+        samples: samples.to_vec(),
+    }
+}
+
 /// The mount type code (the last byte of the `:e1` answer) of the Wave 150i tried on 2026-12-09 and 10.
 const WAVE_150I_TYPE: u8 = 0x45;
 
@@ -402,6 +439,68 @@ impl<P: Port> SkyWatcher<P> {
     }
 
     /// Stops an axis and waits (up to two seconds) for it to be at rest: the controller wants a full stop before the mode is changed.
+    /// The sign of the counts for a pad move: primary positive is east (against the tracking direction of the counts); secondary positive is north,
+    /// which is away from the pole's side of the pier (the Dec counts grow by `DEC_SIGN` on the positive side and the other way on the other).
+    fn pad_counts_sign(&mut self, ch: u8, positive: bool) -> Result<f64> {
+        Ok(if ch == 1 {
+            let track = if TRACK_DIR == '0' { 1.0 } else { -1.0 };
+            if positive { -track } else { track }
+        } else {
+            let side = if DEC_SIGN * self.counts(2)? as f64 >= 0.0 { 1.0 } else { -1.0 };
+            let away = DEC_SIGN * side;
+            if positive { -away } else { away }
+        })
+    }
+
+    /// DEBUG ONLY (issue #367): one axis at `multiple` times sidereal, east (RA) or north (Dec) as the pad's press, for `duration`; reads the counts
+    /// every `poll`; ALWAYS ends with the board's stop and the driver's normal stop, whatever failed (a stop that could not be sent is said in the
+    /// error). The rate goes through `run_speed` as a pad press would (the advanced set: `:Xn02` with the velocity in steps per 1024 s; the classic
+    /// set: the timer preset, high speed mode above 128x), and never through the speed field of `:Xn04`, which stays 0.
+    fn speed_test_run(&mut self, axis: Axis, multiple: u32, duration: Duration, poll: Duration) -> Result<skyctl_core::SpeedTestReading> {
+        if !(SPEED_TEST_MIN..=SPEED_TEST_MAX).contains(&multiple) {
+            return Err(Error::Invalid(format!("the speed must be a whole number from {SPEED_TEST_MIN} to {SPEED_TEST_MAX} times sidereal")));
+        }
+        let ch = if axis == Axis::Primary { 1u8 } else { 2 };
+        // nothing moves until both reads worked
+        let sign = self.pad_counts_sign(ch, true)?;
+        let c0 = self.counts(ch)?;
+        let deg_s = multiple as f64 * 360.0 / SIDEREAL_DAY_S;
+        self.pad[ch as usize - 1] = true;
+        let t0 = Instant::now();
+        let mut samples = vec![(0.0, c0)];
+        let mut failure = self.run_speed(ch, deg_s * sign).err();
+        while failure.is_none() {
+            let left = duration.saturating_sub(t0.elapsed());
+            if left.is_zero() { break; }
+            std::thread::sleep(left.min(poll));
+            match self.counts(ch) {
+                Ok(c) => samples.push((t0.elapsed().as_secs_f64(), c)),
+                Err(e) => failure = Some(e),
+            }
+        }
+        let measured_s = t0.elapsed().as_secs_f64();
+        // the stop is sent unconditionally first (the normal stop only sends one to an axis it reads as running, which a dead link cannot say)
+        let first = self.send_stop(ch);
+        self.pad[ch as usize - 1] = false;
+        let second = self.stop();
+        let after = if first.is_ok() { let _ = self.wait_at_rest(ch); self.counts(ch).ok() } else { None };
+        // `stop` above swallows an axis it cannot read, so only the board's own stop says whether a stop was answered
+        let stops = match &first {
+            Ok(()) => "the stop was sent".to_string(),
+            Err(a) => format!("the stop was NOT answered ({a}): switch the mount off if it keeps moving"),
+        };
+        if let Some(e) = failure {
+            return Err(Error::Mount(format!("the speed test ended early: {e}; {stops}")));
+        }
+        if first.is_err() {
+            return Err(Error::Mount(format!("the speed test ran but {stops}")));
+        }
+        if let Err(e) = &second {
+            return Err(Error::Mount(format!("the speed test ran and the stop was sent, but the driver's stop failed: {e}")));
+        }
+        Ok(speed_test_reading(axis, multiple, duration.as_secs_f64(), measured_s, self.deg_per_count(ch), &samples, after))
+    }
+
     fn stop_axis(&mut self, ch: u8) -> Result<()> {
         if !self.status(ch)?.running { return Ok(()); }
         self.send_stop(ch)?;
@@ -725,18 +824,17 @@ impl<P: Port> Mount for SkyWatcher<P> {
         let mult = match speed { SlewSpeed::Max(_) => self.top, SlewSpeed::Specific(s) => (s.0 / SIDEREAL_RATE.0).abs() };
         if !self.speeds().iter().any(|s| (mult / s - 1.0).abs() <= 0.01) { return Err(Error::Unsupported("slewing speed".into())); }
         let deg_s = mult * 360.0 / SIDEREAL_DAY_S;
-        let counts_sign = if ch == 1 {
-            // east is against the tracking direction of the counts
-            let track = if TRACK_DIR == '0' { 1.0 } else { -1.0 };
-            if speed.positive() { -track } else { track }
-        } else {
-            // away from the pole the counts grow by DEC_SIGN on the positive side and the other way on the other side
-            let side = if DEC_SIGN * self.counts(2)? as f64 >= 0.0 { 1.0 } else { -1.0 };
-            let away = DEC_SIGN * side;
-            if speed.positive() { -away } else { away }
-        };
+        let counts_sign = self.pad_counts_sign(ch, speed.positive())?;
         self.pad[ch as usize - 1] = true;
         self.run_speed(ch, deg_s * counts_sign)
+    }
+
+    fn can_speed_test(&self) -> bool { true }
+    fn speed_test(&mut self, axis: Axis, multiple: u32, duration: Duration) -> Result<skyctl_core::SpeedTestReading> {
+        if !(SPEED_TEST_MIN_S..=SPEED_TEST_MAX_S).contains(&duration.as_secs_f64()) {
+            return Err(Error::Invalid(format!("the duration must be from {SPEED_TEST_MIN_S} to {SPEED_TEST_MAX_S} seconds")));
+        }
+        self.speed_test_run(axis, multiple, duration, Duration::from_millis(100))
     }
 
     /// Stops all motion and keeps the tracking the mount had (the trait's rule, issue #432): the board's stop ends the RA axis too, and its tracking is
@@ -1293,6 +1391,105 @@ mod tests {
         assert_eq!(hex32(-1), "FFFFFFFF");
         assert_eq!(hex64(-2), "FFFFFFFFFFFFFFFE");
         assert_eq!(parse_status_adv("00000041").map(|s| (s.running, s.initialised)), Some((true, true)));
+    }
+
+    // ---- the debug speed test (issue #367) ----
+
+    fn raw(c: i64) -> String { format!("={}\r", hex32((c + 123_456) * 4)) }
+
+    #[test]
+    fn the_measured_rate_is_the_counts_over_the_time_in_degrees_and_in_sidereal_multiples() {
+        let dpc = 360.0 / 3_878_400.0;
+        let sid = 360.0 / SIDEREAL_DAY_S;
+        // a board that runs 2.24 times too fast at a rate of 600x: 1344x of sidereal, after a start-up that covers less
+        let per_s = 600.0 * 2.24 * sid / dpc;
+        let at = |t: f64| -> (f64, i64) { (t, (per_s * (t - 0.2).max(0.0)).round() as i64) };
+        let samples = vec![at(0.0), at(0.5), at(1.0), at(1.5), at(2.0)];
+        let r = speed_test_reading(Axis::Primary, 600, 2.0, 2.02, dpc, &samples, Some(samples[4].1 + 1000));
+        assert_eq!((r.counts_before, r.counts_at_stop), (0, samples[4].1));
+        assert!((r.steady_multiple.unwrap() - 1344.0).abs() < 0.5, "{:?}", r.steady_multiple);
+        assert!((r.steady_deg_per_s.unwrap() - 1344.0 * sid).abs() < 0.01);
+        // the average has the start-up in it, so it is lower
+        assert!(r.average_multiple < 1344.0 && r.average_multiple > 1200.0, "{}", r.average_multiple);
+        assert!((r.stop_overrun_deg.unwrap() - 1000.0 * dpc).abs() < 1e-9);
+        assert_eq!((r.requested_multiple, r.requested_s, r.measured_s), (600, 2.0, 2.02));
+        // one reading only: no steady rate, the average is what there is; no time, no rate
+        let one = speed_test_reading(Axis::Secondary, 500, 1.0, 1.0, dpc, &[(0.0, 5), (0.9, 5 + 3000)], None);
+        assert!(one.steady_deg_per_s.is_none() && (one.average_deg_per_s - 3000.0 * dpc / 0.9).abs() < 1e-9 && one.stop_overrun_deg.is_none());
+        let none = speed_test_reading(Axis::Primary, 500, 1.0, 0.0, dpc, &[(0.0, 5)], None);
+        assert_eq!(none.average_deg_per_s, 0.0);
+        // a negative run (counts falling) reads as the same size
+        let down = speed_test_reading(Axis::Primary, 500, 1.0, 1.0, dpc, &[(0.0, 0), (1.0, -3000)], None);
+        assert!((down.average_deg_per_s - 3000.0 * dpc).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_speed_test_outside_its_limits_is_refused_and_sends_nothing() {
+        let mut m = wave("");
+        m.port.written.clear();
+        for bad in [0u32, 399, 801, 1000] {
+            assert!(matches!(m.speed_test(Axis::Primary, bad, Duration::from_secs(1)), Err(Error::Invalid(_))), "{bad}");
+        }
+        for bad in [0.0, 0.4, 3.1, 60.0] {
+            assert!(matches!(m.speed_test(Axis::Primary, 500, Duration::from_secs_f64(bad)), Err(Error::Invalid(_))), "{bad}");
+        }
+        assert_eq!(m.port.written, "", "nothing was sent");
+        assert!(m.can_speed_test());
+    }
+
+    #[test]
+    fn a_speed_test_sets_the_rate_as_a_pad_press_does_never_the_goto_speed_field_and_always_stops() {
+        let mut m = wave("");
+        // c0, the velocity, one reading, then the stops: the board stop, the driver's stop (RA reads as running, so it is sent again, then Dec), the wait, the last reading
+        m.port.replies = format!("{}=\r{}=\r=00000041\r=\r=00000040\r=00000040\r{}", raw(1_000), raw(1_000 - 4_000), raw(1_000 - 4_050)).bytes().collect();
+        m.port.written.clear();
+        let r = m.speed_test_run(Axis::Primary, 450, Duration::from_millis(40), Duration::from_millis(100)).unwrap();
+        // 450x east: against the tracking, the velocity of the pad's rate, in steps per 1024 s times the resolution factor
+        let v = (450.0 * 360.0 / SIDEREAL_DAY_S * 1024.0 * 3_878_400.0 / 360.0_f64).round() as i64 * 4;
+        assert_eq!(m.port.written, format!(":X10003\r:X102{}\r:X10003\r:X10504\r:X10001\r:X10504\r:X20001\r:X10001\r:X10003\r", hex64(-v)));
+        assert!(!m.port.written.contains(":X104"), "the Go to speed field is never involved");
+        assert_eq!((r.counts_before, r.counts_at_stop, r.counts_after), (1_000, -3_000, Some(-3_050)));
+        assert!(r.measured_s >= 0.04 && r.samples.len() == 2);
+        assert!(!m.pad[0], "the pad flag is cleared");
+    }
+
+    #[test]
+    fn the_stop_is_sent_when_the_link_drops_in_the_middle_of_the_move() {
+        let mut m = wave("");
+        // the first reading and the velocity worked; the next reading gets no answer, and neither does anything after it
+        m.port.replies = format!("{}=\r", raw(1_000)).bytes().collect();
+        m.port.written.clear();
+        let e = m.speed_test_run(Axis::Primary, 500, Duration::from_millis(40), Duration::from_millis(100)).unwrap_err().to_string();
+        assert!(e.contains("ended early") && e.contains("NOT answered"), "{e}");
+        let moved = m.port.written.find(":X102").expect("the move started");
+        let stop = m.port.written.rfind(":X10504").expect("a stop was sent");
+        assert!(stop > moved, "{}", m.port.written);
+        assert!(!m.pad[0]);
+    }
+
+    #[test]
+    fn the_stop_is_sent_when_the_speed_command_itself_is_refused_and_when_only_the_last_reading_fails() {
+        // the board refuses the velocity: nothing ran, the stop is still sent and the error says what happened
+        let mut m = wave("");
+        m.port.replies = format!("{}!3\r=\r=00000040\r=00000040\r{}", raw(1_000), raw(1_000)).bytes().collect();
+        m.port.written.clear();
+        let e = m.speed_test_run(Axis::Primary, 500, Duration::from_millis(40), Duration::from_millis(100)).unwrap_err().to_string();
+        assert!(e.contains("ended early") && e.contains("the stop was sent"), "{e}");
+        assert!(m.port.written.contains(":X10504\r"), "{}", m.port.written);
+        // everything worked but the reading after the stop: the reading is still given, without the stop's overrun
+        let mut m = wave("");
+        m.port.replies = format!("{}=\r{}=\r=00000040\r=00000040\r=00000040\r", raw(0), raw(2_000)).bytes().collect();
+        let r = m.speed_test_run(Axis::Primary, 500, Duration::from_millis(40), Duration::from_millis(100)).unwrap();
+        assert_eq!((r.counts_after, r.stop_overrun_deg), (None, None));
+    }
+
+    #[test]
+    fn a_dec_speed_test_picks_its_direction_from_the_side_of_the_pier_like_the_pad() {
+        let mut m = wave("");
+        // Dec at +500 counts: the sign is the one the pad's north press takes there (`slew` uses the same helper)
+        let expect = -(DEC_SIGN * if DEC_SIGN * 500.0 >= 0.0 { 1.0 } else { -1.0 });
+        m.port.replies = raw(500).bytes().collect();
+        assert_eq!(m.pad_counts_sign(2, true).unwrap(), expect);
     }
 
     #[test]

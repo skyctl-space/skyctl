@@ -297,7 +297,7 @@ impl Engine {
         match cmd {
             PolarTurn(_) | PolarStart(_) | PolarContinue | PolarReturn { .. } | PolarMeasureAgain { .. } | PolarUpdates { .. } | PolarFinish | PolarStop => true,
             MountSync { .. } | MountTracking { .. } | MountSlew { .. } | MountStop | MountHome { .. } | MountSearchHome | MountPark | MountUnpark | MountSetParkPosition | MountGoto { .. } | MountGotoSky(_) | ConnectMount { .. }
-            | DisconnectMount | SyncSiteTime | SimMountClock { .. } | StartFlip { .. } | FlipAnswer { .. } | ClearFlipJump | SolveSync { .. } | PointingOffset { .. } | MountQuery { .. }
+            | DisconnectMount | SyncSiteTime | SimMountClock { .. } | StartFlip { .. } | FlipAnswer { .. } | ClearFlipJump | SolveSync { .. } | PointingOffset { .. } | MountQuery { .. } | MountSpeedTest { .. }
             | StartTracking { .. } | StopTracking | Calibrate | StartGuiding { .. } | StopGuiding | StarGuideStart { .. } | StarGuideStop | StarGuideCalibrate | StarGuideDither { .. } | GuideAssistantStart { .. } | GuideAssistantStop | SetAutoFlip { .. } | CaptureStop | CloseCamera => true,
             ListCameras | GuideCameraList | GuideCameraConnect { .. } | GuideCameraDisconnect | GuideCameraSettings { .. } | SimGuideCameraDrop | StarGuideSettings(_) | GuideAssistant | ListFilterWheels | OpenFilterWheel { .. } | CloseFilterWheel | FilterWheelSelect { .. } | FilterWheelSettings { .. } | ListRotators
             | OpenRotator { .. } | CloseRotator | RotatorMove { .. } | RotatorHalt | RotatorSettings { .. } | RotatorSync { .. } | ListFlatCovers
@@ -628,6 +628,48 @@ impl Engine {
         let reply = self.mnt.mount.query(&what).ok_or("no mount connected")?.map_err(s)?;
         Ok(json!({ "what": what, "reply": reply }))
     }
+    /// DEBUG ONLY (issue #367, `POST /api/debug/mount/speed-test`, tag `moves`, not in the app): one axis of a Sky-Watcher at 400x to 800x sidereal for
+    /// 0.5 to 3 s, to measure the rate a board really gives (the Wave 150i's 800x runs 2.24 times too fast). It runs ON the engine thread (nothing else
+    /// can touch the mount meanwhile, the longest wait is the move plus the stop), and our stop is ALWAYS sent afterwards, success or not, through
+    /// `send_our_stop`, so the stop is confirmed as every other stop of ours (stopwatch.rs) and a mount still moving is stopped again.
+    pub(super) fn cmd_mount_speed_test(&mut self, axis: Axis, multiple: i64, duration_s: f64, unloaded: bool) -> Reply {
+        if !unloaded { return Err(crate::msg::keyed("error.speed_test.unloaded", &[])); }
+        if !(i64::from(skyctl_mount::skywatcher::SPEED_TEST_MIN)..=i64::from(skyctl_mount::skywatcher::SPEED_TEST_MAX)).contains(&multiple) {
+            return Err(crate::msg::keyed("error.speed_test.multiple", &[("min", skyctl_mount::skywatcher::SPEED_TEST_MIN.to_string()), ("max", skyctl_mount::skywatcher::SPEED_TEST_MAX.to_string())]));
+        }
+        if !(skyctl_mount::skywatcher::SPEED_TEST_MIN_S..=skyctl_mount::skywatcher::SPEED_TEST_MAX_S).contains(&duration_s) {
+            return Err(crate::msg::keyed("error.speed_test.duration", &[("min", skyctl_mount::skywatcher::SPEED_TEST_MIN_S.to_string()), ("max", skyctl_mount::skywatcher::SPEED_TEST_MAX_S.to_string())]));
+        }
+        if !self.mnt.mount.connected() { return Err(crate::msg::keyed("error.no_mount_connected", &[])); }
+        if let Some(key) = self.speed_test_facts().refusal() { return Err(crate::msg::keyed(key, &[])); }
+        if !self.mnt.mount.can_speed_test() { return Err(crate::msg::keyed("error.speed_test.not_skywatcher", &[])); }
+        self.event("speed_test_start", json!({ "axis": if axis == Axis::Primary { "ra" } else { "dec" }, "multiple": multiple, "duration_s": duration_s }));
+        // the engine's own bookkeeping says a move of ours runs (so a reading of the mount meanwhile is not "not ours"), and our stop ends it
+        self.pad.manual_slew_until = self.now() + Duration::from_secs_f64(duration_s + 10.0);
+        self.mnt.intent.begin("speed_test", false);
+        let result = self.mnt.mount.port().ok_or("no mount connected")?.speed_test(axis, multiple as u32, Duration::from_secs_f64(duration_s));
+        let stop = self.send_our_stop();
+        match (result, stop) {
+            (Ok(r), Ok(())) => {
+                self.event("speed_test_done", json!({ "steady_multiple": r.steady_multiple, "average_multiple": r.average_multiple, "counts_before": r.counts_before, "counts_at_stop": r.counts_at_stop, "counts_after": r.counts_after }));
+                Ok(serde_json::to_value(&r).map_err(s)?)
+            }
+            (Ok(_), Err(e)) => { self.event("speed_test_stop_failed", json!({ "error": e })); Err(format!("the speed test ran, but our final stop failed: {e}: switch the mount off if it keeps moving")) }
+            (Err(e), stop) => { self.event("speed_test_failed", json!({ "error": e.to_string(), "stop_error": stop.err() })); Err(s(e)) }
+        }
+    }
+    pub(super) fn speed_test_facts(&self) -> SpeedTestFacts {
+        SpeedTestFacts {
+            recording: !matches!(self.capture.job, Job::Idle) || self.capture.draining.is_some(),
+            run: self.plan.current.is_some() || self.plan.seq_pending.is_some() || self.plan.paused.is_some() || self.plan.resume_at.is_some(),
+            guiding: !matches!(self.guide.state, GuideState::Off) || !matches!(self.star.phase, star_guide::StarPhase::Off),
+            slewing: self.mnt.state.slewing == Some(true) || self.goto.state.is_some() || self.park.op.is_some() || self.flip.state.is_some()
+                || self.pad.axes.iter().any(|a| *a) || self.now() < self.pad.manual_slew_until || self.polar.turn.as_ref().is_some_and(|t| t.running()),
+            tracking_target: self.sun.tracker.is_some(),
+            parked: matches!(self.mnt.state.park, Some(ParkState::Parked) | Some(ParkState::Parking)),
+            doubt: self.mnt.power_on_doubt != PowerOnDoubt::None,
+        }
+    }
     pub(super) fn cmd_set_site(&mut self, latitude: f64, longitude: f64) -> Reply {
         if !(-90.0..=90.0).contains(&latitude) || !(-180.0..=180.0).contains(&longitude) {
             return Err(crate::msg::keyed("error.latitude_must_be_90_90_and", &[]));
@@ -665,5 +707,30 @@ impl Engine {
         self.event("auto_sync_site_time", json!({ "enabled": enabled }));
         self.publish();
         Ok(json!({}))
+    }
+}
+
+/// What keeps the debug speed test from moving the mount (issue #367): the first that holds gives its refusal, in this order.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct SpeedTestFacts {
+    pub(super) recording: bool,
+    pub(super) run: bool,
+    pub(super) guiding: bool,
+    pub(super) slewing: bool,
+    pub(super) tracking_target: bool,
+    pub(super) parked: bool,
+    pub(super) doubt: bool,
+}
+
+impl SpeedTestFacts {
+    pub(super) fn refusal(self) -> Option<&'static str> {
+        if self.recording { Some("error.speed_test.recording") }
+        else if self.run { Some("error.speed_test.run") }
+        else if self.guiding { Some("error.speed_test.guiding") }
+        else if self.slewing { Some("error.speed_test.slewing") }
+        else if self.tracking_target { Some("error.speed_test.tracking_target") }
+        else if self.parked { Some("error.speed_test.parked") }
+        else if self.doubt { Some("error.speed_test.doubt") }
+        else { None }
     }
 }
