@@ -303,6 +303,20 @@
             "description": "What it is doing, or what it found and why.",
             "type": "string"
           },
+          "message_key": {
+            "description": "The key and parameters of `message` (ADR 0053).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message_params": {
+            "additionalProperties": true,
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "of": {
             "format": "uint",
             "minimum": 0.0,

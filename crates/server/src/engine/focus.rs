@@ -33,10 +33,6 @@ pub(super) struct AutoFocus {
 /// A message with its key and parameters (the English text, the key, the parameters).
 pub(super) type Say = (String, Option<String>, Option<serde_json::Map<String, serde_json::Value>>);
 
-pub(super) fn say(key: &str, params: &[(&str, String)]) -> Say {
-    (crate::msg::keyed(key, params), Some(key.to_string()), Some(crate::msg::params_object(params)))
-}
-
 /// How a run that goes back to where it started ends there: its state (`stopped`, `failed`) and its last message.
 pub(super) struct Home {
     pub(super) state: &'static str,
@@ -578,4 +574,9 @@ impl Engine {
             }
         }
     }
+}
+
+/// Builds a keyed message (kept last in this file: the catalog test scans the quoted keys after each `keyed(` call).
+pub(super) fn say(key: &str, params: &[(&str, String)]) -> Say {
+    (crate::msg::keyed(key, params), Some(key.to_string()), Some(crate::msg::params_object(params)))
 }
