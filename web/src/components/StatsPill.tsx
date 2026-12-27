@@ -6,6 +6,8 @@ import { rich, t } from '../i18n'
 
 /** The disk is behind for this long before the pill says so: a single slow write is not news. */
 const BEHIND_MS = 2000
+/** The share of the RAM buffer that is queued before the drive is said to be in trouble (as the status bar's buffer message). */
+const BUFFER_HIGH = 0.85
 
 /** Frames a second the writer is getting onto the drive, and whether it is falling behind the camera. Null while nothing is being written. */
 function diskRate(status: Status): { fps: number | null; mbs: number | null; behind: boolean } {
@@ -16,8 +18,13 @@ function diskRate(status: Status): { fps: number | null; mbs: number | null; beh
   if (!cam || !writing || !frameBytes || !(c.disk_mb_s > 0)) return { fps: null, mbs: null, behind: false }
   const fps = (c.disk_mb_s * 1e6) / frameBytes
   const cap = c.buffer_capacity
-  // frames piling up in the buffer while the drive takes fewer than the camera makes, or a buffer that is all but full
-  const behind = c.state !== 'flushing' && ((fps < cam.fps * 0.9 && c.buffer_queued > Math.max(3, cap * 0.05)) || (cap > 0 && c.buffer_queued >= cap * 0.9))
+  // The rule (the status bar's `buffer.high` message uses the same 85 %):
+  // - a continuous recording ("sequence") has no gap for the drive to catch up in, so a drive slower than the camera with frames piling up is a real threat;
+  // - a burst or lane recording ("bursts") fills the RAM buffer during a burst and the drive empties it in the gap between bursts, so a drive slower than the camera is normal
+  //   (also when only the stacks are kept: the raw bursts are still written, then stacked and deleted). It warns only when the buffer is nearly full, where frames would be dropped.
+  const nearlyFull = cap > 0 && c.buffer_queued >= cap * BUFFER_HIGH
+  const piling = c.state === 'sequence' && fps < cam.fps * 0.9 && c.buffer_queued > Math.max(3, cap * 0.05)
+  const behind = c.state !== 'flushing' && (piling || nearlyFull)
   return { fps, mbs: c.disk_mb_s, behind }
 }
 
