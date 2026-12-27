@@ -631,7 +631,8 @@ mod tests {
         assert!(matches!(open_rotator(s.clone(), "9"), Err(Error::NotFound(_))));
         assert!(matches!(open_rotator(s.clone(), "x"), Err(Error::NotFound(_))));
         let e = open_rotator(s, "0").err().unwrap().to_string();
-        assert!(e.contains(if cfg!(windows) { "plugged in" } else { "udev rule" }) && e.contains("code 4"), "{e}");
+        let hint = if cfg!(target_os = "linux") { "udev rule" } else { "plugged in" }; // the udev rule is Linux only
+        assert!(e.contains(hint) && e.contains("code 4"), "{e}");
     }
 
     #[test]

@@ -25,6 +25,8 @@ interface Helper {
 interface Applied { before: { roi: Roi | null; exposure_us: number; gain: number }; after: { roi: Roi | null; exposure_us: number; gain: number } }
 
 const say = (m: Msg) => tr(m.key, m.params, m.text)
+// a gain a little under zero (the search steps by fractions) rounds to -0, which prints as "-0"; adding 0 turns it into 0
+const wholeGain = (g: number) => Math.round(g) + 0
 const ms = (us: number) => String(Math.round(us / 100) / 10)
 const size = (r: Roi | null) => (r ? `${r.width} × ${r.height}` : '-')
 function span(s: number): string {
@@ -143,7 +145,7 @@ export function PlanetHelperCard({ status }: { status: Status | null }) {
   const rows = tested ? [
     { title: t('planethelper.region'), value: tested.region ? t('planethelper.region_value', { width: tested.region.frame_width, height: tested.region.frame_height }) : '-', why: tested.region?.reasons.map(say) ?? [], ok: !!tested.region },
     { title: t('planethelper.rate_h'), value: tested.frame_rate ? t('planethelper.rate_value', { exposure_ms: ms(tested.frame_rate.exposure_us) }) : '-', why: tested.frame_rate?.reasons.map(say) ?? [], ok: !!tested.frame_rate && !linkLimited },
-    { title: t('planethelper.exposure_h'), value: tested.level ? t('planethelper.level_value', { exposure_ms: ms(tested.level.exposure_us), gain: Math.round(tested.level.gain) }) : '-', why: tested.level?.reasons.map(say) ?? [], ok: !!tested.level?.on_target },
+    { title: t('planethelper.exposure_h'), value: tested.level ? t('planethelper.level_value', { exposure_ms: ms(tested.level.exposure_us), gain: wholeGain(tested.level.gain) }) : '-', why: tested.level?.reasons.map(say) ?? [], ok: !!tested.level?.on_target },
     { title: t('planethelper.length_h'), value: tested.length ? t('planethelper.length_value', { recommended: span(tested.length.recommended_s), longest: span(tested.length.longest_s) }) : '-', why: tested.length ? [...tested.length.reasons.map(say), ...(tested.length.measured_fps ? [] : [t('planethelper.length_unmeasured', { fps: Math.round(tested.length.fps) })])] : [], ok: !!tested.length },
   ] : []
 
@@ -170,8 +172,8 @@ export function PlanetHelperCard({ status }: { status: Status | null }) {
 
         {stateName === 'result' && (
           <div data-testid="planet-helper-result">
-            {dim && tested?.level && <div className="ph-fail" role="alert" data-testid="planet-helper-dim">{t('planethelper.fail_dim', { gain: Math.round(tested.level.gain), exposure_ms: ms(tested.level.exposure_us), level: Math.round((tested.level.level ?? 0) * 100) })}</div>}
-            {bright && tested?.level && <div className="ph-fail" role="alert" data-testid="planet-helper-bright">{t('planethelper.fail_bright', { gain: Math.round(tested.level.gain), exposure_ms: ms(tested.level.exposure_us), level: Math.round((tested.level.level ?? 0) * 100) })}</div>}
+            {dim && tested?.level && <div className="ph-fail" role="alert" data-testid="planet-helper-dim">{t('planethelper.fail_dim', { gain: wholeGain(tested.level.gain), exposure_ms: ms(tested.level.exposure_us), level: Math.round((tested.level.level ?? 0) * 100) })}</div>}
+            {bright && tested?.level && <div className="ph-fail" role="alert" data-testid="planet-helper-bright">{t('planethelper.fail_bright', { gain: wholeGain(tested.level.gain), exposure_ms: ms(tested.level.exposure_us), level: Math.round((tested.level.level ?? 0) * 100) })}</div>}
             {linkLimited && <div className="ph-fail" role="alert" data-testid="planet-helper-fps">{tested?.frame_rate?.reasons.map(say).join(' ')}</div>}
             {rows.map((r) => (
               <div className="ph-step" key={r.title} data-testid="planet-helper-step">
@@ -179,7 +181,7 @@ export function PlanetHelperCard({ status }: { status: Status | null }) {
                 <div><div className="ph-t">{r.title}</div><div className="ph-v">{r.value}</div>{r.why.filter((_, i) => !(linkLimited && r.title === t('planethelper.rate_h') && i === 0)).map((w, i) => <p key={i} className="ph-note ph-r">{w}</p>)}</div>
               </div>
             ))}
-            {tested?.apply && <p className="ph-note">{t('planethelper.apply_sets', { region: tested.apply.region ? t('planethelper.region_value', { width: tested.region?.frame_width ?? 0, height: tested.region?.frame_height ?? 0 }) : t('planethelper.region_unchanged'), exposure_ms: tested.apply.exposure_us != null ? ms(tested.apply.exposure_us) : '-', gain: tested.apply.gain != null ? Math.round(tested.apply.gain) : '-' })}</p>}
+            {tested?.apply && <p className="ph-note">{t('planethelper.apply_sets', { region: tested.apply.region ? t('planethelper.region_value', { width: tested.region?.frame_width ?? 0, height: tested.region?.frame_height ?? 0 }) : t('planethelper.region_unchanged'), exposure_ms: tested.apply.exposure_us != null ? ms(tested.apply.exposure_us) : '-', gain: tested.apply.gain != null ? wholeGain(tested.apply.gain) : '-' })}</p>}
           </div>
         )}
 
@@ -189,7 +191,7 @@ export function PlanetHelperCard({ status }: { status: Status | null }) {
             <table className="ph-table"><thead><tr><th /><th>{t('planethelper.before')}</th><th>{t('planethelper.now')}</th></tr></thead><tbody>
               <tr><td>{t('planethelper.region')}</td><td>{size(applied.before.roi)}</td><td>{size(applied.after.roi)}</td></tr>
               <tr><td>{t('planethelper.exposure_name')}</td><td>{ms(applied.before.exposure_us)} ms</td><td>{ms(applied.after.exposure_us)} ms</td></tr>
-              <tr><td>{t('planethelper.gain_name')}</td><td>{Math.round(applied.before.gain)}</td><td>{Math.round(applied.after.gain)}</td></tr>
+              <tr><td>{t('planethelper.gain_name')}</td><td>{wholeGain(applied.before.gain)}</td><td>{wholeGain(applied.after.gain)}</td></tr>
             </tbody></table>
             <p className="ph-note">{t('planethelper.applied_not_changed', { length: tested?.length ? span(tested.length.recommended_s) : '-' })}</p>
           </div>
