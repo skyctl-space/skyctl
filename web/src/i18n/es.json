@@ -4373,6 +4373,7 @@
   "journal.lost_detail": "La página no puede comunicarse con SkyCtl. Todo lo que se muestra es lo último que supo y aparece atenuado; nada de lo que pulses se envía. Se reconecta sola y luego enumera lo que pasó mientras estuvo fuera.",
   "journal.lost_text": "Conexión perdida: lo que ves tiene {seconds} s",
   "journal.restarted_intro": "SkyCtl se reinició mientras estabas fuera, así que sus números de evento volvieron a empezar. Lo que ha registrado desde entonces:",
+  "journal.restarted_nothing": "SkyCtl se reinició mientras estabas fuera, así que sus números de evento volvieron a empezar. Nada digno de mención desde entonces.",
   "awaydigest.guiding_diverged_one": "El guiado perdió el objetivo y se detuvo (a las {first})",
   "awaydigest.guiding_diverged_other": "El guiado perdió el objetivo y se detuvo ({count} veces: primero a las {first}, última a las {last})",
   "awaydigest.guiding_started_one": "El guiado se inició (a las {first})",

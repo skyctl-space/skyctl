@@ -94,3 +94,16 @@ test('a client that never sends a resume message gets the status and nothing els
   expect(msgs.length).toBeGreaterThan(1)
   for (const m of msgs) { const v = JSON.parse(m); expect(v.type).toBeUndefined(); expect(v.version).toBeDefined() }
 })
+
+test('after a restart with nothing worth noting the entry says so and shows no empty list', async ({ page }) => {
+  // a position from another run of the server: the server answers with an epoch change, the page says SkyCtl restarted
+  await page.addInitScript(() => { if (!sessionStorage.getItem('rf.journal')) sessionStorage.setItem('rf.journal', JSON.stringify({ epoch: 'a-run-that-is-gone', seq: 1_000_000 })) })
+  await page.goto('/')
+  const bar = page.locator('.sbar-btn')
+  await expect(bar).toContainText('While you were away: SkyCtl restarted', { timeout: 15_000 })
+  await bar.click()
+  const detail = page.locator('.sbar-pop .sbar-detail').first()
+  await expect(detail).toContainText('SkyCtl was restarted while you were away')
+  await expect(detail).toContainText('Nothing worth noting since then.')
+  await expect(detail).not.toContainText('What it has recorded since:')
+})

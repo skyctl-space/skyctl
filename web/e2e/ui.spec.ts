@@ -775,8 +775,11 @@ test('a failed action is shown in the status bar until dismissed, never swallowe
   await page.getByRole('button', { name: /^Files ·/ }).click() // reads the storage state
   const bar = page.locator('.sbar')
   await expect(bar).toContainText('Reading the storage state failed: the drive is on fire')
-  await page.keyboard.press('Escape')
-  await bar.getByRole('button', { name: 'Dismiss' }).click()
+  // the page's own message carries the time it appeared, like the server's notices
+  await page.keyboard.press('Escape') // the Files sheet covers the bar
+  await bar.locator('.sbar-btn').click()
+  await expect(bar.locator('.sbar-pop p.error b')).toHaveText(/^\d{1,2}:\d{2}/)
+  await bar.locator('.sbar-pop').getByRole('button', { name: 'Dismiss' }).click()
   await expect(bar).not.toContainText('the drive is on fire')
 })
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, Status, StorageInfo, reportError, useUiError } from '../api'
 import { Message, messagesFor, Severity, useCalProblem, usePlanLaneProblem, useDismissed, usePlanProblem } from '../messages'
 import { Saved } from '../saved'
@@ -28,7 +28,9 @@ const RANK: Record<Severity, number> = { bad: 0, warn: 1, info: 2 }
  */
 export function StatusBar({ status, connected, storage, saved, onRecordTab, onAction, deepsky, night }: { status: Status | null; connected: boolean; storage: StorageInfo | null; saved: Saved | null; onRecordTab: boolean; onAction: (a: NonNullable<Message['action']>) => void; deepsky?: boolean; /** what the deep-sky bar says besides a message (deepsky/NightStatus.tsx) */ night?: { sentence: string | null; idle: ReactNode; end: ReactNode } }) {
   const [open, setOpen] = useState(false)
-  const [uiError, clearUiError] = useUiError()
+  const [uiError, clearUiError, uiErrorAt] = useUiError()
+  // the time each page message first appeared (the server's notices carry their own): kept while the message stays, forgotten when it goes
+  const seen = useRef(new Map<string, string>())
   const messages = messagesFor(status, storage, saved, usePlanProblem(), useCalProblem(), usePlanLaneProblem())
   const [dismissed, dismissMsg] = useDismissed(messages, !!status && !!storage)
   // things the user has to know about from the server stay until dismissed, newest first
@@ -45,15 +47,21 @@ export function StatusBar({ status, connected, storage, saved, onRecordTab, onAc
   const away: Entry[] = [
     ...(lost ? [{ key: 'conn.lost', tone: 'warn' as const, text: t('journal.lost_text', { seconds: staleS }), detail: t('journal.lost_detail'), dismiss: null }] : []),
     ...(hasMissed ? [{ key: 'conn.away', tone: (journal.restarted ? 'warn' : 'info') as Severity, text: journal.restarted ? t('journal.away_restarted') : t('journal.away_digest', { count: digest.length }),
-      detail: [journal.restarted ? t('journal.restarted_intro') : '', ...limitDigest(digest).shown.map(digestText), limitDigest(digest).more > 0 ? t('journal.and_n_more', { count: limitDigest(digest).more }) : ''].filter(Boolean).join('\n'),
+      detail: [journal.restarted ? t(digest.length > 0 ? 'journal.restarted_intro' : 'journal.restarted_nothing') : '', ...limitDigest(digest).shown.map(digestText), limitDigest(digest).more > 0 ? t('journal.and_n_more', { count: limitDigest(digest).more }) : ''].filter(Boolean).join('\n'),
       dismiss: dismissMissed }] : []),
   ]
-  const entries: Entry[] = [
+  const entries: Entry[] = ([
     ...away,
-    ...(uiError ? [{ key: 'ui', tone: 'bad' as const, text: uiError, dismiss: clearUiError }] : []),
+    ...(uiError ? [{ key: 'ui', tone: 'bad' as const, text: uiError, at: fmtTime(new Date(uiErrorAt)), dismiss: clearUiError }] : []),
     ...notices.map((n) => ({ key: `n${n.id}`, tone: (n.level === 'error' ? 'bad' : 'warn') as Severity, text: tr(n.key, n.params, n.text), at: serverTime(n.at), dismiss: () => void ack(n.id) })),
     ...messages.filter((m) => !dismissed(m) && (onRecordTab || !m.recordOnly)).map((m) => ({ key: m.id, tone: m.severity, text: m.text, detail: m.detail, action: m.action, dismiss: m.fixed ? null : () => dismissMsg(m) })),
-  ].sort((a, b) => RANK[a.tone] - RANK[b.tone])
+  ] as Entry[]).map((e) => {
+    if (e.at) return e
+    const at = seen.current.get(e.key) ?? fmtTime(new Date())
+    seen.current.set(e.key, at)
+    return { ...e, at }
+  }).sort((a, b) => RANK[a.tone] - RANK[b.tone])
+  for (const k of [...seen.current.keys()]) if (!entries.some((e) => e.key === k)) seen.current.delete(k)
   const first = entries[0]
   // the list closes with its last message: left open, the next message would open it by itself, over the page's buttons
   const empty = !first
