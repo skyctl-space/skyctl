@@ -81,20 +81,92 @@ async fn autofocus_sweeps_finds_the_peak_goes_there_from_below_and_refuses_what_
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A Stop, and a failure, put the focuser back where the run started, and say so (a key with its parameters, ADR 0053).
+#[tokio::test]
+async fn a_stopped_autofocus_goes_back_to_where_it_started() {
+    let (h, dir) = engine("af-stop");
+    h.call(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await.unwrap();
+    h.call(Command::ConnectMount { driver: "simulator".into(), device: None }).await.unwrap();
+    h.call(Command::MountTracking { enabled: Some(true), rate: None }).await.unwrap();
+    let _focus = crate::seq_tests::FOCUS_TURN.lock().await;
+    h.call(Command::OpenFocuser { driver: "simulator".into(), id: "sim_eaf".into() }).await.unwrap();
+    let start = settled(&h).await.position;
+    h.call(Command::AutofocusStart { span: Some(500), points: Some(9), bursts: None }).await.unwrap();
+    // wait until the sweep has moved the focuser away from where it started
+    for _ in 0..200 {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        if (status(&h).await.position as i64 - start as i64).abs() > 150 { break; }
+    }
+    assert!((status(&h).await.position as i64 - start as i64).abs() > 150, "the sweep moved the focuser");
+    h.call(Command::AutofocusStop).await.unwrap();
+    let mut last = None;
+    for _ in 0..300 {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let f = status(&h).await;
+        let a = f.autofocus.clone().unwrap();
+        if a.state != "running" { last = Some((f, a)); break; }
+    }
+    let (f, a) = last.expect("the stopped run ended");
+    assert_eq!(a.state, "stopped", "{}", a.message);
+    assert_eq!(f.position, start, "back where it started");
+    assert_eq!(a.message_key.as_deref(), Some("autofocus.stopped_back"));
+    assert_eq!(a.message_params.as_ref().and_then(|p| p["start"].as_str()), Some(start.to_string().as_str()));
+    assert!(a.message.contains(&start.to_string()), "{}", a.message);
+    // a Stop with nothing running is refused
+    assert!(h.call(Command::AutofocusStop).await.is_err());
+    h.call(Command::CloseFocuser).await.unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
+async fn a_failed_autofocus_goes_back_to_where_it_started_and_says_why() {
+    let (h, dir) = engine("af-fail");
+    h.call(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await.unwrap();
+    h.call(Command::ConnectMount { driver: "simulator".into(), device: None }).await.unwrap();
+    h.call(Command::MountTracking { enabled: Some(true), rate: None }).await.unwrap();
+    let _focus = crate::seq_tests::FOCUS_TURN.lock().await;
+    h.call(Command::OpenFocuser { driver: "simulator".into(), id: "sim_eaf".into() }).await.unwrap();
+    let start = settled(&h).await.position;
+    h.call(Command::AutofocusStart { span: Some(500), points: Some(9), bursts: None }).await.unwrap();
+    for _ in 0..200 {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        if (status(&h).await.position as i64 - start as i64).abs() > 150 { break; }
+    }
+    // the camera goes away part way through the sweep
+    h.call(Command::CloseCamera).await.unwrap();
+    let mut last = None;
+    for _ in 0..300 {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let f = status(&h).await;
+        let a = f.autofocus.clone().unwrap();
+        if a.state != "running" { last = Some((f, a)); break; }
+    }
+    let (f, a) = last.expect("the failed run ended");
+    assert_eq!(a.state, "failed", "{}", a.message);
+    assert_eq!(f.position, start, "back where it started");
+    assert_eq!(a.message_key.as_deref(), Some("autofocus.failed.camera_off"));
+    assert!(a.message.contains(&start.to_string()), "{}", a.message);
+    h.call(Command::CloseFocuser).await.unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn the_analysis_finds_a_peak_between_points_and_says_when_there_is_none() {
     // a parabola peaking at 4300, measured every 100 steps
     let pts: Vec<[f64; 3]> = (0..9).map(|i| { let x = 3900.0 + 100.0 * i as f64; [x, 10.0 - (x - 4310.0).powi(2) / 20_000.0, 0.1] }).collect();
     let (t, msg) = analyse_sweep(&pts, 4000);
+    let msg = msg.0;
     assert!((t.unwrap() as i64 - 4310).abs() <= 3, "{t:?} {msg}");
     // the peak at the end of the sweep says so
     let rising: Vec<[f64; 3]> = (0..9).map(|i| [3900.0 + 100.0 * i as f64, 1.0 + i as f64, 0.1]).collect();
     let (t, msg) = analyse_sweep(&rising, 4000);
+    let msg = msg.0;
     assert_eq!(t, Some(4700));
     assert!(msg.contains("end of the sweep"), "{msg}");
     // flat scores: no peak, back to the start
     let flat: Vec<[f64; 3]> = (0..9).map(|i| [3900.0 + 100.0 * i as f64, 5.0, 0.1]).collect();
     let (t, msg) = analyse_sweep(&flat, 4000);
+    let msg = msg.0;
     assert_eq!(t, None);
     assert!(msg.contains("No clear peak"), "{msg}");
 }
@@ -210,4 +282,53 @@ async fn stop_motion_halts_the_focuser_as_well_as_the_mount() {
     let held = settled(&h).await;
     assert!(held.position < 8000 && held.target.is_none(), "the focuser was halted at {}", held.position);
     let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A sweep never takes a single point that stands out from its neighbours with a very different noise (a frame at another exposure): the artefact of
+/// 2026-12-27, where the first point scored 3.2 against about 1 for the rest and the sweep "peaked at the end".
+#[test]
+fn a_lonely_point_with_another_noise_is_not_the_best() {
+    let mut pts: Vec<[f64; 3]> = (0..9).map(|i| { let x = 20_320.0 + 20.0 * i as f64; [x, 1.06 - (x - 20_410.0).powi(2) / 15_000.0, 0.05] }).collect();
+    pts[0] = [20_320.0, 3.20, 0.30];
+    pts[1][2] = 1.0;
+    pts[2][2] = 1.2;
+    let (t, msg) = analyse_sweep(&pts, 20_400);
+    let t = t.expect("a peak") as i64;
+    assert!((t - 20_410).abs() <= 25, "{t} {}", msg.0);
+    assert_ne!(msg.1.as_deref(), Some("autofocus.found_edge"), "{}", msg.0);
+    // a real peak, twice its neighbours with the same noise, is kept
+    let real: Vec<[f64; 3]> = vec![[0.0, 1.0, 0.1], [100.0, 1.2, 0.1], [200.0, 5.0, 0.1], [300.0, 1.1, 0.1], [400.0, 1.0, 0.1]];
+    assert_eq!(without_outliers(&real).len(), 5);
+}
+
+/// While a lane recording is paused the camera is left at its last lane's exposure: a sweep takes the shortest lane that is not masked, and puts the
+/// exposure back at the end.
+#[tokio::test]
+async fn an_autofocus_in_a_paused_lane_recording_takes_the_reference_lane_exposure_and_gives_it_back() {
+    let (h, dir) = engine("af-lanes");
+    h.call(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await.unwrap();
+    h.call(Command::ConnectMount { driver: "simulator".into(), device: None }).await.unwrap();
+    h.call(Command::MountTracking { enabled: Some(true), rate: None }).await.unwrap();
+    let _focus = crate::seq_tests::FOCUS_TURN.lock().await;
+    h.call(Command::OpenFocuser { driver: "simulator".into(), id: "sim_eaf".into() }).await.unwrap();
+    let t0 = Instant::now();
+    while !h.status.borrow().camera.as_ref().is_some_and(|c| c.width > 0) && t0.elapsed() < Duration::from_secs(20) { tokio::time::sleep(Duration::from_millis(50)).await; }
+    let lane = |name: &str, us: f64, mask: bool| LaneSpec { name: name.into(), exposure_us: us, gain: None, frames: Some(3), seconds: None, mask_disc: mask, filter: None };
+    let lanes = vec![lane("disc", 7114.0, false), lane("prominence", 56912.0, true)];
+    h.call(Command::CaptureLanes { name: Some("lanes".into()), kind: None, cycle_interval_s: None, lanes, cycles: None, format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false }).await.unwrap();
+    h.call(Command::CapturePause).await.unwrap();
+    // the camera is left at the last lane's exposure
+    h.call(Command::SetControl { id: CTRL_EXPOSURE_US.into(), value: 56912.0 }).await.unwrap();
+    let exposure = || h.status.borrow().camera.as_ref().and_then(|c| c.controls.iter().find(|c| c.id == CTRL_EXPOSURE_US).map(|c| c.value)).unwrap_or(0.0);
+    assert!((exposure() - 56912.0).abs() < 1.0);
+    h.call(Command::AutofocusStart { span: Some(80), points: Some(5), bursts: Some(1) }).await.unwrap();
+    assert!((exposure() - 7114.0).abs() < 1.0, "the sweep runs at the disc lane's exposure: {}", exposure());
+    h.call(Command::AutofocusStop).await.unwrap();
+    for _ in 0..300 {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        if status(&h).await.autofocus.as_ref().is_some_and(|a| a.state != "running") { break; }
+    }
+    assert!((exposure() - 56912.0).abs() < 1.0, "what was there is put back: {}", exposure());
+    h.call(Command::CloseFocuser).await.unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
 }

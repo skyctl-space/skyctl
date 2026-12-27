@@ -167,7 +167,7 @@ export function FocuserPanel({ status, part }: { status: Status | null; /** 'adv
         </p>
         <div className="btnrow tight">
           <button type="button" className="grow" disabled={!f.setup || f.moving} title={f.setup ? undefined : t('focuserpanel.choose_or_save_an_optical')} onClick={() => run(() => api('POST', '/focuser/save-position'))}>{t('focuserpanel.save_position_for_this_setup')}</button>
-          <button type="button" className="grow" disabled={!!off || f.setup_position == null || !differs} aria-describedby={off ? 'focuser-why' : f.setup_position == null || !differs ? 'focuser-setup-why' : undefined} onClick={() => move({ to: f.setup_position! })}>{t('focuserpanel.go_to')}{' '}{f.setup_position ?? 'saved'}</button>
+          <button type="button" className="grow" disabled={!!off || f.setup_position == null || !differs} aria-describedby={off ? 'focuser-why' : f.setup_position == null || !differs ? 'focuser-setup-why' : undefined} onClick={() => move({ to: f.setup_position! })}>{t('focuserpanel.go_to')}{' '}{f.setup_position ?? t('focuserpanel.saved_word')}</button>
         </div>
       </div>
       <div className="btnrow tight">
@@ -198,11 +198,11 @@ function AutofocusResult({ af }: { af: Autofocus }) {
   const X = (x: number) => P + (x1 > x0 ? ((x - x0) / (x1 - x0)) * (W - 2 * P) : (W - 2 * P) / 2)
   const Y = (y: number) => H - P - (y / y1) * (H - 2 * P)
   return (
-    <div className={t('focuserpanel.af_result_af_state', { state: af.state })} role="status" aria-live="polite">
+    <div className={`af-result af-${af.state}`} role="status" aria-live="polite">
       <p><b>{af.state === 'running' ? t('focuserpanel.autofocus_point_step_of_of', { step: Math.min(af.step + 1, af.of), of: af.of }) : af.state === 'done' ? t('focuserpanel.autofocus_done') : af.state === 'stopped' ? t('focuserpanel.autofocus_stopped') : af.state === 'kept' ? t('focuserpanel.autofocus_kept') : t('focuserpanel.autofocus_failed')}</b>{af.after_flip && <> {t('focuserpanel.after_the_flip')}</>}</p>
-      <p className="hint-text">{af.message}</p>
+      <p className="hint-text">{tr(af.message_key, af.message_params, af.message)}</p>
       {pts.length > 1 && (
-        <svg viewBox={`0 0 ${W} ${H}`} className="af-curve" role="img" aria-label={`Sharpness score at ${pts.length} focuser positions${af.best != null ? t('focuserpanel.best_at_best', { best: af.best }) : ''}`}>
+        <svg viewBox={`0 0 ${W} ${H}`} className="af-curve" role="img" aria-label={af.best != null ? t('focuserpanel.af_curve_label_best', { n: pts.length, best: af.best }) : t('focuserpanel.af_curve_label', { n: pts.length })}>
           <polyline points={pts.map((p) => `${X(p[0])},${Y(p[1])}`).join(' ')} fill="none" stroke="currentColor" strokeWidth="1.5" />
           {pts.map((p, i) => <circle key={i} cx={X(p[0])} cy={Y(p[1])} r="2.5" fill="currentColor" />)}
           {af.best != null && <line x1={X(af.best)} x2={X(af.best)} y1={P} y2={H - P} stroke="var(--accent)" strokeWidth="2" />}

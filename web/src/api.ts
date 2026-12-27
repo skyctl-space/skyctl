@@ -62,7 +62,7 @@ export interface MountSiteTime {
   time_ok: boolean | null; place_ok: boolean | null; ok: boolean; why: string
 }
 export interface Startup { enabled: boolean; camera: string | null; mount: string | null; retrying: boolean }
-export interface Autofocus { state: 'running' | 'done' | 'failed' | 'stopped' | 'kept'; message: string; step: number; of: number; points: [number, number, number][]; best: number | null; start: number; after_flip?: boolean }
+export interface Autofocus { state: 'running' | 'done' | 'failed' | 'stopped' | 'kept'; message: string; message_key?: string; message_params?: Record<string, string>; step: number; of: number; points: [number, number, number][]; best: number | null; start: number; after_flip?: boolean }
 
 /** The search round the aim after a flip (while `flip.phase` is "searching"): the whole grid, the look the mount is at, and the numbers that make the grid. */
 export interface FlipSearch { look: number; of: number; step_deg: number; radius_deg: number; radius_deg_now: number | null; offsets: [number, number][] }
