@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { api } from '../api'
 import { ErrorLine, Field, Segmented, useAction } from '../components/ui'
 import { t } from '../i18n'
@@ -24,6 +24,11 @@ export function BoxPage({ c }: { c: Ctx }) {
   const [saved, setSaved] = useState(false)
   const [host, setHost] = useState('')
   const [hostDirty, setHostDirty] = useState(false)
+  // `reload` is made once, so it must read the drafts' state through refs: a closure would always see 'not typed yet' and a late answer would wipe what was typed
+  const dirtyRef = useRef(false)
+  const hostDirtyRef = useRef(false)
+  dirtyRef.current = dirty
+  hostDirtyRef.current = hostDirty
   const rename = useAction()
   const hostAct = useAction()
   const zone = useAction()
@@ -37,8 +42,8 @@ export function BoxPage({ c }: { c: Ctx }) {
   const reload = useCallback(() => loaded.run(async () => {
     const b = await api<BoxInfo>('GET', '/box')
     setBox(b)
-    setName((cur) => (dirty ? cur : b.name))
-    setHost((cur) => (hostDirty ? cur : b.hostname ?? ''))
+    setName((cur) => (dirtyRef.current ? cur : b.name))
+    setHost((cur) => (hostDirtyRef.current ? cur : b.hostname ?? ''))
   }), []) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void reload() }, [reload])
   // the name arrives with the status too: show it until the person types

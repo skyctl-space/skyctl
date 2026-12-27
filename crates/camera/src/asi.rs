@@ -1095,7 +1095,10 @@ mod tests {
     #[test]
     fn not_found_at_all_is_the_install_hint() {
         let e = RealSdk::load_from(&["/nonexistent/a.so".into(), "/nonexistent/b.so".into()]).err().unwrap();
-        assert!(e.contains("sudo apt install libasi") && e.contains("ships with SkyCtl") && e.contains("SKYCTL_ASI_LIB"), "{e}");
+        assert!(e.contains("ships") && e.contains("SKYCTL_ASI_LIB"), "{e}"); // "ships with SkyCtl" on Linux, "SkyCtl ships it" elsewhere
+        // the apt hint is for Linux only: elsewhere the library is bundled in the app and the hint says to reinstall
+        assert_eq!(e.contains("sudo apt install libasi"), cfg!(target_os = "linux"), "{e}");
+        assert_eq!(e.contains("Reinstall SkyCtl"), !cfg!(target_os = "linux"), "{e}");
         assert!(e.contains("/nonexistent/a.so: ") && e.contains("/nonexistent/b.so: "), "{e}");
         // a missing dependency names the dependency, not the file: that is "found"
         assert!(!is_not_found("libASICamera2.so", "libusb-1.0.so.0: cannot open shared object file: No such file or directory"));
@@ -1109,7 +1112,9 @@ mod tests {
         std::env::set_var("SKYCTL_ASI_LIB", "/nonexistent/libASICamera2.so");
         // On a machine with libasi this succeeds; otherwise the message must carry the install hint.
         if let Err(e) = AsiDriver.open("0") {
-            assert!(e.to_string().contains("sudo apt install libasi"));
+            let e = e.to_string();
+            assert_eq!(e.contains("sudo apt install libasi"), cfg!(target_os = "linux"), "{e}");
+            assert_eq!(e.contains("Reinstall SkyCtl"), !cfg!(target_os = "linux"), "{e}");
         }
         assert!(AsiDriver.enumerate().is_ok());
     }

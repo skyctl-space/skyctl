@@ -480,7 +480,8 @@ mod tests {
         assert!(matches!(open_wheel(s.clone(), "9"), Err(Error::NotFound(_))));
         assert!(matches!(open_wheel(s.clone(), "x"), Err(Error::NotFound(_))));
         let e = open_wheel(s.clone(), "0").err().unwrap().to_string();
-        assert!(e.contains(if cfg!(windows) { "plugged in" } else { "udev rule" }) && e.contains("code 4"), "{e}");
+        let hint = if cfg!(target_os = "linux") { "udev rule" } else { "plugged in" }; // the udev rule is Linux only
+        assert!(e.contains(hint) && e.contains("code 4"), "{e}");
         with(|f| {
             f.removed = false;
             f.wheels[0].2 = 0;
@@ -507,7 +508,7 @@ mod tests {
     fn a_missing_library_lists_every_path_tried_with_the_install_hint() {
         let names = vec!["/nonexistent/libEFWFilter.so".to_string(), "libEFWFilter-not-here.so".to_string()];
         let e = Sdk::load_from(&names, None).err().unwrap();
-        assert!(e.contains("not found") && e.contains("libasi") && e.contains("/nonexistent/libEFWFilter.so") && e.contains("libEFWFilter-not-here.so"), "{e}");
+        assert!(e.contains("not found") && e.contains(if cfg!(target_os = "linux") { "libasi" } else { "Reinstall SkyCtl" }) && e.contains("/nonexistent/libEFWFilter.so") && e.contains("libEFWFilter-not-here.so"), "{e}");
         // a file that exists and is not a library is "found but could not be loaded", with no install hint
         let f = std::env::temp_dir().join(format!("rf-efw-{}.so", std::process::id()));
         std::fs::write(&f, b"not a library").unwrap();
