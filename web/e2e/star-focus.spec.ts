@@ -39,7 +39,7 @@ test.describe('star size and autofocus on stars', () => {
     await expect(page.getByTestId('star-size-measure')).toBeDisabled()
     await expect(page.getByText('Star size is measured on stars: choose the Other profile')).toBeVisible()
     await expect(page.getByRole('switch', { name: 'Then a finer pass' })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Start autofocus', exact: true })).toBeVisible()
+    await expect(page.getByTestId('find-focus')).toBeVisible()
   })
 
   test('the star size is a number with a count, and shows none where there are no stars', async ({ page }) => {
@@ -65,9 +65,8 @@ test.describe('star size and autofocus on stars', () => {
     test.setTimeout(300_000)
     await page.request.post('/api/focuser/open', { data: { driver: 'simulator', id: 'sim_eaf' } })
     await stars(page)
-    await expect(page.getByRole('switch', { name: 'Then a finer pass' })).toBeChecked()
-    await expect(page.getByTestId('autofocus-start'), await page.locator('#af-why').textContent({ timeout: 3000 }).catch(() => 'no reason line')).toBeEnabled({ timeout: 20_000 })
-    await page.getByTestId('autofocus-start').click()
+    await expect(page.getByTestId('find-focus'), await page.locator('#af-why').textContent({ timeout: 3000 }).catch(() => 'no reason line')).toBeEnabled({ timeout: 20_000 })
+    await page.getByTestId('find-focus').click()
     await expect(page.getByTestId('star-autofocus')).toBeVisible({ timeout: 30_000 })
     await expect.poll(async () => (await status(page)).star_focus?.phase, { timeout: 240_000 }).not.toBe('running')
     const s = (await status(page)).star_focus!

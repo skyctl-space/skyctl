@@ -12,6 +12,7 @@ import { useExposureMode } from '../exposureMode'
 import { t as tx, fmtNumber } from '../i18n'
 import { openSettings } from '../boxsettings/route'
 import { clockText, fileSize, roomTone, spanText } from '../untilStop'
+import { runWords } from './FocusOps'
 
 export type TabId = 'camera' | 'focus' | 'aim' | 'track' | 'record' | 'more'
 
@@ -75,6 +76,9 @@ export function chipsFor(status: Status | null): ChipSpec[] {
     chips.push({ key: 'eclipse', tone: ec.warning ? 'warn' : 'info', label, tab: 'more', title: [what, how, ec.warning ?? '', trace].filter(Boolean).join(' ') })
   }
   if (status.mount?.pointing_prompt) chips.push({ key: 'pointing', tone: 'info', label: tx('statusstrip.frame_the_status_then_tap', { status: noun(profileOf(status)).replace(/^./, (c) => c.toUpperCase()) }), tab: 'aim', action: 'pointing', title: tx('statusstrip.frame_the_status_in_the', { status: noun(profileOf(status)) }) })
+  // a Sun autofocus runs: on the picture of every tab, and a tap opens the Focus tab (its run block has the Stop)
+  const af = status.focuser?.autofocus
+  if (af?.state === 'running') chips.push({ key: 'autofocus', tone: 'info', label: runWords(af).chip, tab: 'focus', title: tx('focustab.chip_title', { start: af.start }) })
   if (g.state === 'calibrating') chips.push({ key: 'trk', tone: 'warn', label: tx('statusstrip.calibrating'), tab: 'track', title: tx('statusstrip.the_mount_is_moving_the') })
   return chips
 }

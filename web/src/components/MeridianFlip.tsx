@@ -19,7 +19,7 @@ export function flipSummary(status: Status): string {
 }
 
 /** Meridian flip assist: remembers where you pointed and where the Sun was, goes back there after the flip, and re-centres. */
-export function MeridianFlip({ status }: { status: Status }) {
+export function MeridianFlip({ status, openAuto }: { status: Status; /** the Focus tab's link: open the row that holds Focus after the flip */ openAuto?: boolean }) {
   const { err, busy, run } = useAction()
   const [ask, setAsk] = useState<null | 'flip' | 'restore'>(null)
   const sky = status.flip_target ?? status.sky_sun
@@ -65,7 +65,7 @@ export function MeridianFlip({ status }: { status: Status }) {
           {last.result && <> {last.result}</>}
         </div>
       )}
-      <Disclosure title={t('meridianflip.automatic_flip_and_turning')} summary={status.auto_flip?.enabled ? t('meridianflip.auto_on') : t('meridianflip.auto_off')}>
+      <Disclosure open={openAuto || undefined} title={t('meridianflip.automatic_flip_and_turning')} summary={status.auto_flip?.enabled ? t('meridianflip.auto_on') : t('meridianflip.auto_off')}>
         <AutoFlip status={status} off={!!offFlip} />
         <FlipAutofocus status={status} />
         <FlipRotation status={status} />

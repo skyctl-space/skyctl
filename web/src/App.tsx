@@ -237,7 +237,7 @@ export function App() {
         {region.active && <RegionPanel region={region} />}
         {!region.active && <RegionDone region={region} />}
         {!region.active && tab === 'camera' && <CameraTab status={status} region={region} openOptics={() => setOpticsOpen(true)} openCalibration={() => setCalOpen('flat')} />}
-        {!region.active && tab === 'focus' && <FocusTab status={status} />}
+        {!region.active && tab === 'focus' && <FocusTab status={status} openFlip={() => goto('aim', 'flip')} />}
         {!region.active && tab === 'aim' && <AimTab status={status} next={() => goto('track')} openMore={openMore} focus={aimFocus} onClockOpen={setClockOpen} />}
         {!region.active && tab === 'track' && <TrackTab status={status} anchorPick={anchorPick} setAnchorPick={setAnchorPick} goto={() => goto('aim')} next={() => goto('record')} toCamera={() => setTab('camera')} />}
         {!region.active && tab === 'record' && <RecordTab status={status} goto={(_t, f) => openMore(f)} openFiles={openFiles} toCamera={() => setTab('camera')} openCalibration={() => setCalOpen('flat')} />}

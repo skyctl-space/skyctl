@@ -103,6 +103,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 **Focus assist**
 :   On the Focus tab: a sharpness score of the Sun's surface detail (or of a planet's edge and bands) with its history, to focus by. On the deep-sky Monitor the same name is a switch that shows the star size (HFR) and star count of the last frame, with a short trend of the last 20 frames; that one is for stars and takes no extra exposure: it reads the frames the sequence already takes.
 
+**Focus score**
+:   The Focus tab's number: how sharp the Sun's surface detail (or a planet's edge and bands) is, from 0 up. Each point of its history is a burst of about 2.5 seconds that counts only its sharpest frames, so the seeing does not fool it; the grey band is how far a point could be off, and differences inside it are noise. Turn the focuser slowly and look for the broad top of the curve, then come back to the dashed best line (the peak of the smoothed curve). Sharper and Softer compare the last burst with the two before it, and pause while an autofocus runs, because its bursts are taken at different positions. The Sun is scored in a window that follows the Sun, so a Go to, a flip or a drift needs no reset; a planet is found in the frame by itself (keep it from clipping: a white, flat-topped planet scores lower than it should). Find focus sweeps wide, then fine round the peak, by itself, and checks the result before it keeps it. Refocus sweeps a narrow range round here, whose width it learns from the last Find focus, and keeps a new place only if it is no worse.
+
 **Frames per second**
 :   How many pictures the camera delivers each second. A smaller region or a shorter exposure raises it.
 

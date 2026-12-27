@@ -65,7 +65,7 @@ If the status bar says *ZWO focuser found: no kernel driver holds it*, the EAF i
 
 ### Autofocus ends with "No clear peak" or "at the end of the sweep"
 
-"No clear peak" means the score hardly changed over the sweep: the target is not in view, the cap is on, the exposure clips or is too dark, or the sweep is far from focus. "The sharpest point was at the end of the sweep" means the true focus is further that way: run it again from where it stopped, with a wider range. Autofocus does not run while a recording runs, and it stops if the camera closes.
+"No clear peak" means the score hardly changed over the sweep: the target is not in view, the cap is on, the exposure clips or is too dark, or the sweep is far from focus. "The sharpest point was at the end of the sweep" means the true focus is further that way: the focuser has gone back to where it started: run Find focus again from where you think focus is, or set a wider range under Setup > Autofocus. Autofocus does not run while a recording runs, and it stops if the camera closes.
 
 ## Tracking
 

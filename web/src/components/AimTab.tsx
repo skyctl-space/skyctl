@@ -681,6 +681,10 @@ export function AimTab({ status, openMore, focus, onClockOpen }: { status: Statu
   const m = status?.mount
   const sheet = useDatasheet('mount', status, m ? shortInfo(m.info) : null)
   const flipShown = useFlipShown(status)
+  // the Focus tab's link (Focus after the flip) opens the Meridian flip row
+  const [flipOpen, setFlipOpen] = useState(false)
+  const [flipLinked, setFlipLinked] = useState(false)
+  useEffect(() => { if (focus?.id === 'flip') { setFlipOpen(true); setFlipLinked(true) } }, [focus?.nonce]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!status) return <MountConnect />
   // no mount: the connect form first, then the controls that need one, greyed with their reason (ADR 0021)
   if (!m) return <MountConnect windows={onWindows(status)} />
@@ -695,8 +699,8 @@ export function AimTab({ status, openMore, focus, onClockOpen }: { status: Statu
       <SiteNeeds status={status} openMore={openMore} />
       <GoToLauncher status={status} parked={parked} />
       <PointingOffset status={status} block />
-      <Disclosure tour="flip" title={t('aimtab.meridian_flip')} summary={flipSummary(status)}>
-        <MeridianFlip status={status} />
+      <Disclosure tour="flip" title={t('aimtab.meridian_flip')} summary={flipSummary(status)} open={flipOpen || undefined} onToggle={(o) => { setFlipOpen(o); if (!o) setFlipLinked(false) }}>
+        <MeridianFlip status={status} openAuto={flipLinked} />
       </Disclosure>
       <SyncPanel status={status} disabled={parked || !!status.goto} />
       {!status.goto && <SkyEntry />}

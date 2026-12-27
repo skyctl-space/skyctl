@@ -2430,3 +2430,36 @@ h3.grp { margin: .8rem 0 .3rem; font-size: .95rem; }
 .po-port .switch.is-disabled input:checked + .sw-text + .sw-track { background: none; border-color: var(--control-line); }
 .po-port .switch.is-disabled input:checked + .sw-text + .sw-track .sw-knob { background: var(--disabled-fg); }
 .po-row:hover:not([aria-pressed="true"]) { border-left-color: transparent; }
+
+/* The Focus tab with a focuser (FocusOps.tsx): position and badge, the pad, the score, Find focus and Refocus, the run and the result */
+.focus-ops { display: flex; flex-direction: column; gap: .5rem; }
+.fo-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.fo-pos { font-size: 1.05rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.fo-badge { font-size: .72rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; padding: .2rem .6rem; border-radius: 999px; border: 1.5px solid var(--line); color: var(--muted); white-space: nowrap; }
+.fo-badge.ok { border-color: var(--ok); color: var(--ok); }
+.fo-badge.warn { border-color: var(--warn); color: var(--warn); }
+.fo-badge.live { border-color: var(--accent); color: var(--accent); }
+.fo-pad { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr) auto; gap: .4rem; align-items: stretch; }
+.fo-pad > * { min-height: 44px; min-width: 0; white-space: nowrap; }
+.fo-step { width: 100%; }
+.fo-score-num { display: flex; align-items: baseline; flex-wrap: wrap; gap: .1rem .6rem; }
+.fo-score-num b { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+.fo-score-num small { font-size: .8rem; font-weight: 600; color: var(--muted); }
+.fo-score-graph { max-width: 100%; }
+.fo-score-graph .focus-graph { max-height: 44px; }
+.fo-score.off { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.fo-actions { gap: .5rem; }
+.fo-act { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .1rem; min-height: 52px; line-height: 1.15; }
+.fo-act small { font-weight: 500; font-size: .75rem; opacity: .85; }
+.fo-run, .fo-result { border: 1.5px solid var(--accent); border-radius: 10px; padding: .6rem; display: flex; flex-direction: column; gap: .4rem; }
+.fo-result.af-failed, .fo-result.af-stopped, .fo-result.af-kept { border-color: var(--warn); }
+.fo-result.af-done { border-color: var(--ok); }
+.fo-run-title { margin: 0; }
+.fo-run-msg, .fo-result-msg { margin: 0; }
+.fo-prog { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; font-size: .78rem; color: var(--muted); }
+.fo-prog > div { display: flex; flex-direction: column; gap: .2rem; }
+.fo-prog > div > i, .fo-prog.single > div > i { display: block; height: 5px; border-radius: 3px; background: var(--accent); }
+.fo-prog.single { grid-template-columns: 1fr; }
+.fo-prog b.ok { color: var(--ok); }
+.fo-prog > div { background: linear-gradient(var(--raised), var(--raised)) bottom / 100% 5px no-repeat; padding-bottom: 0; }
+.fo-flip-row { margin-top: .5rem; }

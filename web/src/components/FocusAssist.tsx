@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api, Status } from '../api'
 import { ErrorLine, Switch, useAction } from './ui'
 import { t as tx } from '../i18n'
+import { Term } from './Term'
 
 const age = (s: number) => (s < 90 ? tx('focusassist.seconds_s_ago', { seconds: Math.round(s) }) : tx('focusassist.seconds_min_ago', { seconds: Math.round(s / 60) }))
 
@@ -32,6 +33,20 @@ export function Graph({ history, best, small }: { history: [number, number, numb
   )
 }
 
+type Score = NonNullable<Status['focus']>
+
+/** Sharper, softer or the same, from the last burst against the two before it: a change counts only when it is bigger than the noise of the bursts compared. */
+export function scoreVerdict(f: Score | undefined): { trend: number | null; text: string } {
+  const h = f?.history ?? []
+  const prev = h.slice(-3, -1)
+  const prevMean = prev.length ? prev.reduce((a, p) => a + p[1], 0) / prev.length : null
+  const prevErr = prev.length ? Math.sqrt(prev.reduce((a, p) => a + p[2] * p[2], 0)) / prev.length : 0
+  const diff = f?.lucky != null && prevMean != null ? f.lucky - prevMean : null
+  const noise = diff != null ? Math.hypot(f?.lucky_err ?? 0, prevErr) : 0
+  const trend = diff == null ? null : Math.abs(diff) <= noise ? 1 : diff > 0 ? 1.1 : 0.9
+  return { trend, text: trend == null ? '' : trend > 1 ? tx('focusassist.sharper') : trend < 1 ? tx('focusassist.softer') : tx('focusassist.same_within_noise') }
+}
+
 /** Focus assist: a sharpness score of short bursts (lucky imaging) for turning the focuser by hand. */
 export function FocusAssist({ status }: { status: Status | null }) {
   const { err, run } = useAction()
@@ -41,14 +56,7 @@ export function FocusAssist({ status }: { status: Status | null }) {
   if (!status?.camera) return <p className="hint-text">{tx('focusassist.open_the_camera_first')}</p>
   const on = want ?? !!f?.enabled
   const h = f?.history ?? []
-  // a change counts only when it is bigger than the noise of the two bursts compared
-  const prev = h.slice(-3, -1)
-  const prevMean = prev.length ? prev.reduce((a, p) => a + p[1], 0) / prev.length : null
-  const prevErr = prev.length ? Math.sqrt(prev.reduce((a, p) => a + p[2] * p[2], 0)) / prev.length : 0
-  const diff = f?.lucky != null && prevMean != null ? f.lucky - prevMean : null
-  const noise = diff != null ? Math.hypot(f?.lucky_err ?? 0, prevErr) : 0
-  const trend = diff == null ? null : Math.abs(diff) <= noise ? 1 : diff > 0 ? 1.1 : 0.9
-  const verdict = trend == null ? '' : trend > 1 ? tx('focusassist.sharper') : trend < 1 ? tx('focusassist.softer') : tx('focusassist.same_within_noise')
+  const { trend, text: verdict } = scoreVerdict(f)
   const atBest = f?.lucky != null && f.best != null && Math.abs(f.lucky - f.best) <= Math.hypot(f.lucky_err ?? 0, f.best_err ?? 0)
   return (
     <div>
@@ -62,10 +70,7 @@ export function FocusAssist({ status }: { status: Status | null }) {
           </div>
           <Graph history={h} best={f?.best ?? null} />
           {f?.note && <div className="warn-text" role="status">{f.note}</div>}
-          <div className="hint-text">{tx('focusassist.each_point_is_a_burst')}{' '}{status?.profile === 'planet'
-            ? tx('focusassist.the_planet_is_found_in')
-            : tx('focusassist.only_the_sun_s_surface')}</div>
-          <button type="button" onClick={() => run(() => api('PUT', '/focus', { enabled: true, reset: true }))}>{tx('focusassist.reset_history')}</button>
+          <div className="hint-text"><Term id="focus-score" /></div>
         </>
       )}
       <ErrorLine error={err} />
