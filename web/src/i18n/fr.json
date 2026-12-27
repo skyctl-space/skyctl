@@ -5954,6 +5954,7 @@
   "vitals.guide": "Guidage",
   "vitals.buffer": "Tampon",
   "vitals.drops": "Pertes",
+  "vitals.flip_done": "fait",
   "vitals.free": "Libre",
   "vitals.flip": "Bascule",
   "vitals.px": "{value} px",

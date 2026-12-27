@@ -7096,6 +7096,7 @@
   "vitals.calibrating": "calibrating",
   "vitals.cell_aria": "{label}: {value}. {why}",
   "vitals.drops": "Drops",
+  "vitals.flip_done": "done",
   "vitals.flip": "Flip",
   "vitals.flip_is_off": "Flip: the automatic flip is off (Aim tab)",
   "vitals.flip_needs_mount": "Flip: connect the mount first (Aim tab)",
