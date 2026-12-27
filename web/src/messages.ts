@@ -10,6 +10,7 @@ import { recoveryHeadline } from './deepsky/plan/recovery'
 import { grewOf } from './deepsky/limits/grew'
 import { isIos, secureAddress } from './boxsettings/secure/api'
 import { clockText, roomTone, spanText } from './untilStop'
+import { runWords } from './components/FocusOps'
 
 /**
  * The status bar's messages: advice or a warning about the equipment or the plan, short enough to read at arm's length, with the long form behind a tap.
@@ -144,6 +145,8 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
   if (c.frames_lost) out.push({ id: 'frames.lost', sig: c.frames_lost, severity: 'bad', text: c.frames_lost })
   const p = profileOf(status)
   const who = p === 'moon' ? 'moon' : p === 'planet' ? 'planet' : p === 'other' || p === 'deep_sky' ? 'other' : 'sun' // the noun of the profile; each wording is one whole sentence
+  const af = status.focuser?.autofocus
+  if (af?.state === 'running') out.push({ id: 'autofocus.running', sig: 'running', severity: 'info', fixed: true, text: runWords(af).bar, detail: tx('focustab.chip_title', { start: af.start }) })
   if (lost && status.guiding?.dead_reckoning) out.push({ id: 'target', sig: 'dead_reckoning', severity: 'warn', text: tx(who === 'sun' ? 'messages.target_not_visible_guiding_goes_sun' : who === 'moon' ? 'messages.target_not_visible_guiding_goes_moon' : who === 'planet' ? 'messages.target_not_visible_guiding_goes_planet' : 'messages.target_not_visible_guiding_goes_other') })
   else if (lost) out.push({ id: 'target', sig: held ? 'lost_held' : 'lost', severity: 'bad', text: held ? tx('messages.target_lost_guiding_is_paused') : tx('messages.target_lost_slew_it_back') })
   else if (held) out.push({ id: 'target', sig: 'held', severity: 'warn', text: tx('messages.guiding_is_paused_until_the') })
