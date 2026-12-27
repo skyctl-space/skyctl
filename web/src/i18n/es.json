@@ -5954,6 +5954,7 @@
   "vitals.guide": "Guiado",
   "vitals.buffer": "Búfer",
   "vitals.drops": "Pérdidas",
+  "vitals.flip_done": "hecho",
   "vitals.free": "Libre",
   "vitals.flip": "Giro",
   "vitals.px": "{value} px",

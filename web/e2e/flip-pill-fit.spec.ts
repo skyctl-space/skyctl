@@ -75,3 +75,42 @@ test('the question in the strip keeps its countdown at 320 px', async ({ page })
   const fit = await count.evaluate((e) => e.scrollWidth <= e.clientWidth)
   expect(fit).toBe(true)
 })
+
+// Seen on a real phone after a flip (1.0.0-beta2): the done pill ("Flip done", "17 px off") was drawn with its words broken one letter to a line and lay over the
+// Focus chip. The words stay whole and the pill stays clear of the other chips; the Flip cell of the status strip does not warn about a flip that is over.
+const done: Patch = (s) => {
+  s.flip = null
+  s.flip_target = { id: 'sun', name: 'Sun', ra_hours: 0, dec_deg: 0, hour_angle_h: 0.17, minutes_to_meridian: -10, rate: 'solar' }
+  s.auto_flip = { enabled: true, record_min: 5, flip_min: 1, stage: 'done', message: '', resume_pending: true }
+  s.last_flip = { result: 'done: centred', finished_unix: Date.now() / 1000 - 5, total_s: 280, framing: { target: [640, 480], achieved: [630, 470], error_px: 17, tolerance_px: 30, asked: false } }
+  if (s.mount?.pointing) s.mount = { ...s.mount, pointing: { ...s.mount.pointing, minutes_to_meridian: -10 } }
+  pausedForFlip(s)
+}
+
+for (const [w, h] of [[390, 844], [320, 640]] as const) {
+  test(`the done pill keeps its words whole and clear of the chips at ${w} px`, async ({ page }) => {
+    test.skip(!test.info().project.use.isMobile, 'a phone check')
+    await page.setViewportSize({ width: w, height: h })
+    await patchStatusLive(page, done)
+    await page.goto('/')
+    const pill = page.getByTestId('flip-strip')
+    const head = pill.locator('.fp-head')
+    await expect(head).toHaveText('Flip done')
+    const m = await head.evaluate((e) => ({ w: e.getBoundingClientRect().width, h: e.getBoundingClientRect().height, line: parseFloat(getComputedStyle(e).lineHeight) || parseFloat(getComputedStyle(e).fontSize) * 1.15 }))
+    expect(m.h).toBeLessThanOrEqual(m.line * 2.1) // at most two lines
+    expect(m.w).toBeGreaterThan(m.line * 3) // never a column of single letters
+    // the Flip cell of the strip: a flip that is over is not a warning, and its words fit
+    const cell = page.locator('.vitals [data-vital="flip"], [data-testid="vital-flip"]').first()
+    await expect(cell).toContainText('done')
+    expect(await cell.evaluate((e) => e.scrollWidth <= e.clientWidth + 1)).toBe(true)
+    await page.screenshot({ path: test.info().outputPath(`flip-done-${w}.png`) })
+    // no chip over the picture lies under the pill
+    const box = await pill.boundingBox()
+    for (const chip of await page.locator('.live .chip, .live [data-testid="size-label"]').all()) {
+      if (!(await chip.isVisible())) continue
+      const b = await chip.boundingBox()
+      if (!b || !box) continue
+      expect(b.x < box.x + box.width && box.x < b.x + b.width && b.y < box.y + box.height && box.y < b.y + b.height, await chip.innerText()).toBe(false)
+    }
+  })
+}

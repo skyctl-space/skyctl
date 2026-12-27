@@ -63,6 +63,7 @@ export function vitalsFor(status: Status, storage: StorageInfo | null | undefine
   else if (min == null) out.push({ id: 'flip', label: t('vitals.flip'), value: '–', tone: 'off', tab: 'aim', why: t('vitals.flip_no_meridian') })
   else if (!af?.enabled || af.stage === 'off') out.push({ id: 'flip', label: t('vitals.flip'), value: '–', tone: 'off', tab: 'aim', why: t('vitals.flip_is_off') })
   else if (af.stage === 'flipping') out.push({ id: 'flip', label: t('vitals.flip'), value: t('vitals.flipping'), tone: 'info', tab: 'aim' })
+  else if (af.stage === 'done') out.push({ id: 'flip', label: t('vitals.flip'), value: t('vitals.flip_done'), tone: 'ok', tab: 'aim' }) // the flip is over: being past the meridian is then where it should be, not a warning
   else if (af.stage === 'late') out.push({ id: 'flip', label: t('vitals.flip'), value: t('vitals.late'), tone: 'warn', tab: 'aim' })
   else out.push({ id: 'flip', label: t('vitals.flip'), value: min >= 0 ? spanText(min) : t('vitals.past', { value: spanText(min) }), tone: min >= 0 ? 'info' : 'warn', tab: 'aim' })
   return out
