@@ -44,10 +44,12 @@ impl Engine {
         }
         f.last_scored = now;
         let sun = self.out.status.sun.as_ref().map(|s| (s.pos.x, s.pos.y, s.radius));
-        // the window stays where the Sun was when the session began; it is placed again once, if the Sun was not known then
-        if f.window.map_or(true, |(_, had_sun)| !had_sun && sun.is_some()) {
+        // the window follows the one Sun model (`status.sun`), frame by frame: after a Go to, a flip or a drift it is where the Sun is; with no Sun
+        // known it is the middle of the frame, and it is placed again once the Sun is known
+        if sun.is_some() || f.window.is_none() {
+            let first = f.window.is_none();
             f.window = Some((skyctl_tracking::focus::Window::new(sun, frame.width, frame.height), sun.is_some()));
-            f.burst.clear();
+            if first { f.burst.clear(); }
         }
         let win = f.window.unwrap().0;
         let mut note = None;
@@ -59,7 +61,7 @@ impl Engine {
                 f.live = Some(f.live.map_or(sc, |l| 0.7 * l + 0.3 * sc));
             }
             None if planet => note = Some("No planet found in the frame: is it in view, the cap off, and the exposure short enough not to clip it?".into()),
-            None if sun.is_some() => note = Some(format!("The {noun} has moved out of the scoring window (a Go to, or a long drift): press Reset history.")),
+            None if sun.is_some() => note = Some(format!("The {noun} has nothing to judge in the scoring window: is it in view, the cap off and the exposure right?")),
             None => note = Some(format!("Nothing bright to judge: is the {noun} in view and the cap off?")),
         }
         if sun.is_none() && note.is_none() && !planet {

@@ -138,6 +138,13 @@ pub(super) struct FocusUnit {
     /// Why the last automatic sweep went back to where it started (the key of the notice), when it did.
     pub(super) last_back: Option<&'static str>,
     pub(super) state: Option<FocusState>,
+    /// The last focus found when no optical setup is active (with one, it is kept in the setup).
+    pub(super) found: Option<crate::setups::FocusFound>,
+    /// Where the focuser was before the last successful run: what Undo goes back to.
+    pub(super) undo: Option<u32>,
+    /// The ranges the person set (steps either side): Find focus's wide pass, Refocus. None: the default, or what the last Find focus learned.
+    pub(super) range_find: Option<u32>,
+    pub(super) range_refocus: Option<u32>,
 }
 
 pub(super) struct WheelUnit {
@@ -306,7 +313,8 @@ pub(super) struct FlipUnit {
     pub(super) aborted: bool,
     /// Focus after a flip (the saved setting `flip_autofocus`: on by default, and the steps either side of the focuser's position the sweep covers).
     pub(super) af_enabled: bool,
-    pub(super) af_span: u32,
+    /// An explicit width for the focus after a flip (None: the Refocus width, learned or set).
+    pub(super) af_span: Option<u32>,
     /// The focus after a flip is running: the recording paused for the flip waits for it. Whether focus assist was on before it (else it is
     /// switched off again afterwards).
     pub(super) af_after: Option<AfterFlipAf>,

@@ -4,7 +4,8 @@
   "route": "PUT /api/mount/flip-autofocus",
   "shape": {
     "enabled": "bool",
-    "span": "int"
+    "span": "int",
+    "span_set": "bool"
   },
   "status": 200
 }

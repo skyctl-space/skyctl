@@ -1390,5 +1390,17 @@
   "autofocus.failed_stays.recording": "A recording started: the focuser must not move under it. It stays at {position}.",
   "autofocus.failed_stays.hand_control": "The focuser is being turned with its hand controller; it stays at {position}.",
   "autofocus.failed_stays.timeout": "Timed out waiting for the focuser or for a score; the focuser stays at {position}.",
-  "autofocus.failed_stays.refused": "The focuser refused a move: {e}. It stays at {position}."
+  "autofocus.failed_stays.refused": "The focuser refused a move: {e}. It stays at {position}.",
+  "autofocus.fine_pass": "Fine pass round {center}",
+  "autofocus.find_done": "Focus found at {to}: moved {delta} from {from}. Score {after} (it was {before}).",
+  "autofocus.refocus_done": "Refocus moved {from} to {to} ({delta}). Score {after} at the new place, {before} before. Checked twice; kept.",
+  "autofocus.kept_no_peak": "The sweep showed no clear peak, so the focuser went back to {start}.",
+  "autofocus.kept_edge": "The sharpest point was at the end of the sweep, so the focuser went back to {start}. Run Find focus, which looks wider.",
+  "autofocus.kept_noise": "The differences were within the seeing, so the focuser went back to {start}.",
+  "autofocus.kept_changed": "The sharpness at the start changed during the sweep (seeing or cloud), so the focuser went back to {start}.",
+  "autofocus.kept_worse": "The chosen position was not sharper when checked again, so the focuser went back to {start}.",
+  "autofocus.kept_timeout": "No sharpness came in time (cloud, or the target out of view), so the focuser went back to {start}.",
+  "error.autofocus_mode": "autofocus mode \"{mode}\": use find, refocus or sweep",
+  "error.autofocus_nothing_to_undo": "there is no autofocus to undo",
+  "error.focus_range": "the range must be {lo} to {hi} steps (0 puts it back to the default)"
 }

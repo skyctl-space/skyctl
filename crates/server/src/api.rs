@@ -213,6 +213,8 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/eclipse/rehearsal", post(eclipse_rehearsal))
         .route("/api/focuser/autofocus", post(autofocus_start))
         .route("/api/focuser/autofocus/stop", post(|s| run(s, Command::AutofocusStop)))
+        .route("/api/focuser/autofocus/undo", post(|s| run(s, Command::AutofocusUndo)))
+        .route("/api/focuser/autofocus/ranges", put(focus_ranges))
         .route("/api/focuser/settings", put(focuser_settings))
         .route("/api/camera/close", post(|s| run(s, Command::CloseCamera)))
         .route("/api/camera/control", put(camera_control))
@@ -989,11 +991,20 @@ async fn eclipse_next(s: State<AppState>, axum::extract::Query(q): axum::extract
 }
 
 #[derive(Deserialize)]
-struct AutofocusBody { span: Option<u32>, points: Option<u32>, bursts: Option<u32> }
-/// Sweeps the focuser across `span` steps either side of where it is (default 400) in `points` steps (default 9), scores each position with the
-/// focus assist (`bursts` of them averaged at each, default 2, up to 12: a finer pass uses more) and goes to the peak. The status (`focuser.autofocus`) follows it. Send `{}` for the defaults.
+struct AutofocusBody { span: Option<u32>, points: Option<u32>, bursts: Option<u32>, mode: Option<String> }
+/// `mode` `find` (the default for `{}`): a wide pass, then a fine one round its result, then a check against where it started; `refocus`: a narrow
+/// careful run round here that keeps a new place only when it is no worse; `sweep` (the default when `span`, `points` or `bursts` is given and `mode` is
+/// not): one plain sweep across `span` steps either side of where the focuser is (default 400) in `points` positions (default 9), `bursts` scores
+/// averaged at each (default 2, up to 12), then to the peak. `span`, `points` and `bursts` override a mode's own. The status (`focuser.autofocus`) follows it.
 async fn autofocus_start(s: State<AppState>, Json(b): Json<AutofocusBody>) -> Res {
-    run(s, Command::AutofocusStart { span: b.span, points: b.points, bursts: b.bursts }).await
+    run(s, Command::AutofocusStart { span: b.span, points: b.points, bursts: b.bursts, mode: b.mode }).await
+}
+
+#[derive(Deserialize)]
+struct FocusRangesBody { find: Option<u32>, refocus: Option<u32> }
+/// The ranges of Find focus and Refocus (steps either side); 0 clears one.
+async fn focus_ranges(s: State<AppState>, Json(b): Json<FocusRangesBody>) -> Res {
+    run(s, Command::SetFocusRanges { find: b.find, refocus: b.refocus }).await
 }
 
 #[derive(Deserialize)]

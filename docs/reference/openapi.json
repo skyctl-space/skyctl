@@ -317,8 +317,28 @@
               "null"
             ]
           },
+          "mode": {
+            "description": "`find`, `refocus` or `sweep`, and the pass it is in of how many (a Find focus has two: wide, fine).",
+            "type": "string"
+          },
           "of": {
             "format": "uint",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "pass": {
+            "format": "uint8",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "pass_from": {
+            "description": "Where in `points` the pass in progress (or the last one) began: the points before it are the wide pass.",
+            "format": "uint",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "passes": {
+            "format": "uint8",
             "minimum": 0.0,
             "type": "integer"
           },
@@ -334,6 +354,21 @@
               "type": "array"
             },
             "type": "array"
+          },
+          "score_after": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "score_before": {
+            "description": "The score where the focuser started and at the place it chose (a Find focus and a Refocus measure both).",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
           },
           "start": {
             "format": "uint32",
@@ -353,7 +388,11 @@
         "required": [
           "after_flip",
           "message",
+          "mode",
           "of",
+          "pass",
+          "pass_from",
+          "passes",
           "points",
           "start",
           "state",
@@ -2221,17 +2260,22 @@
             "type": "boolean"
           },
           "span": {
-            "description": "Steps either side of the focuser's position the sweep covers.",
+            "description": "Steps either side of the focuser's position the sweep covers: the one set here, else the Refocus range.",
             "format": "uint32",
             "minimum": 0.0,
             "type": "integer"
+          },
+          "span_set": {
+            "description": "`span` was set (a Refocus range of its own for the flip); else it follows the Refocus range.",
+            "type": "boolean"
           }
         },
         "required": [
           "enabled",
           "focuser",
           "running",
-          "span"
+          "span",
+          "span_set"
         ],
         "type": "object"
       },
@@ -2579,6 +2623,77 @@
         ],
         "type": "object"
       },
+      "FocusFound": {
+        "description": "The last focus found with a train: when, where, how sharp, and the width of the bell (the distance in steps at which the score falls to 75 % of its peak, measured by the fine pass of a Find focus), from which Refocus takes its range.",
+        "properties": {
+          "at_unix": {
+            "format": "uint64",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "mode": {
+            "description": "`find` or `refocus`.",
+            "type": "string"
+          },
+          "position": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "score": {
+            "format": "double",
+            "type": "number"
+          },
+          "width": {
+            "default": null,
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "at_unix",
+          "mode",
+          "position",
+          "score"
+        ],
+        "type": "object"
+      },
+      "FocusRangesStatus": {
+        "properties": {
+          "find": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "find_set": {
+            "type": "boolean"
+          },
+          "refocus": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "refocus_learned": {
+            "description": "The Refocus range comes from the width the last Find focus measured (not set, not the default).",
+            "type": "boolean"
+          },
+          "refocus_set": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "find",
+          "find_set",
+          "refocus",
+          "refocus_learned",
+          "refocus_set"
+        ],
+        "type": "object"
+      },
       "FocusStatus": {
         "description": "Focus assist: live and lucky sharpness scores and their history while the user turns the focuser.",
         "properties": {
@@ -2689,6 +2804,17 @@
               "null"
             ]
           },
+          "found": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FocusFound"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last focus found with the active optical setup (else since the app started)."
+          },
           "hand_control": {
             "type": "boolean"
           },
@@ -2715,6 +2841,14 @@
             "format": "uint32",
             "minimum": 0.0,
             "type": "integer"
+          },
+          "ranges": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FocusRangesStatus"
+              }
+            ],
+            "description": "The ranges of Find focus and Refocus now (steps either side), and whether the person set them or they are learned or the default."
           },
           "reverse": {
             "type": "boolean"
@@ -2749,6 +2883,15 @@
               "number",
               "null"
             ]
+          },
+          "undo_to": {
+            "description": "Where Undo goes back to: the position before the last successful run.",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": [
+              "integer",
+              "null"
+            ]
           }
         },
         "required": [
@@ -2762,6 +2905,7 @@
           "moving",
           "name",
           "position",
+          "ranges",
           "reverse"
         ],
         "type": "object"
@@ -12970,7 +13114,7 @@
     },
     "/api/focuser/autofocus": {
       "post": {
-        "description": "Starts an autofocus sweep {span, points, bursts}; the status (focuser.autofocus) follows it.",
+        "description": "Starts an autofocus. `mode` `find` (the default for `{}`: a wide pass, a fine pass round its result, a check against where it started), `refocus` (measure here, sweep a narrow range, check, keep only a place that is no worse) or `sweep` (one plain sweep, the default when span, points or bursts is given without a mode). Stop and every failure put the focuser back where the run started. The status (focuser.autofocus) follows it.",
         "operationId": "post_api_focuser_autofocus",
         "requestBody": {
           "content": {
@@ -13003,11 +13147,55 @@
             "description": "Refused: the reason is in `error`."
           }
         },
-        "summary": "Starts an autofocus sweep {span, points, bursts}; the status (focuser.autofocus) follows it.",
+        "summary": "Starts an autofocus {mode?, span?, points?, bursts?}: Find focus (wide, then fine), Refocus (narrow, keeps a place only if no worse) or a sweep.",
         "tags": [
           "moves"
         ],
         "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/focuser/autofocus/ranges": {
+      "put": {
+        "description": "Sets the ranges of Find focus (50 to 2000, default 400) and Refocus (20 to 500; by default the width the last Find focus measured, else 100), steps either side of the focuser's position; 0 clears one. Read them in status.focuser.ranges.",
+        "operationId": "put_api_focuser_autofocus_ranges",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Sets the ranges of Find focus and Refocus {find?, refocus?} (steps either side; 0 clears one).",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings",
         "x-skyctl-public": false,
         "x-skyctl-role": "device"
       }
@@ -13052,6 +13240,50 @@
           "session"
         ],
         "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/focuser/autofocus/undo": {
+      "post": {
+        "description": "Moves the focuser back to where it was before the last successful autofocus (status.focuser.undo_to); once.",
+        "operationId": "post_api_focuser_autofocus_undo",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Moves the focuser back to where it was before the last successful autofocus.",
+        "tags": [
+          "moves"
+        ],
+        "x-safety": "moves",
         "x-skyctl-public": false,
         "x-skyctl-role": "device"
       }

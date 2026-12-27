@@ -197,7 +197,20 @@ impl Engine {
         self.publish();
         Ok(json!({ "setup": name, "position": pos }))
     }
-    pub(super) fn cmd_autofocus_start(&mut self, span: Option<u32>, points: Option<u32>, bursts: Option<u32>) -> Reply {
+    /// `mode` `find` (the default for `{}`), `refocus` or `sweep` (the plain single sweep; the default when `span`, `points` or `bursts` is given
+    /// without a mode, so the scripts that call it that way run as they did).
+    pub(super) fn cmd_autofocus_start(&mut self, span: Option<u32>, points: Option<u32>, bursts: Option<u32>, mode: Option<String>) -> Reply {
+        let mode = match mode.as_deref() {
+            None if span.is_some() || points.is_some() || bursts.is_some() => AfMode::Sweep,
+            None | Some("find") => AfMode::Find,
+            Some("refocus") => AfMode::Refocus,
+            Some("sweep") => AfMode::Sweep,
+            Some(other) => return Err(crate::msg::keyed("error.autofocus_mode", &[("mode", other.to_string())])),
+        };
+        if mode != AfMode::Sweep {
+            self.start_gated_autofocus(mode, span, points, bursts, false)?;
+            return Ok(json!({ "mode": mode.name() }));
+        }
         self.require_no_recording("autofocus does not start")?;
         if self.focus.autofocus.is_some() { return Err(crate::msg::keyed("error.autofocus_is_already_running", &[])); }
         if !self.cam.camera.is_open() { return Err(crate::msg::keyed("error.no_camera_open_autofocus_judges_the", &[])); }
@@ -218,12 +231,12 @@ impl Engine {
         // a fresh scoring window at every start: the Sun may have moved since the score was switched on
         self.fresh_focus_session();
         self.event("autofocus_start", json!({ "from": pos, "lo": plan[0], "hi": plan[plan.len() - 1], "points": plan.len() }));
-        self.focus.autofocus = Some(AutoFocus { start: pos, plan, idx: 0, phase: AfPhase::Moving, moves, points: vec![], t0: 0.0, phase_since: self.now(), best: None, message: String::new(), message_key: None, message_params: None, home: None, restore: None, hold_until: None, bursts: bursts.map_or(AF_BURSTS, |b| (b as usize).clamp(1, 12)), gate: None });
+        self.focus.autofocus = Some(AutoFocus { start: pos, plan, idx: 0, phase: AfPhase::Moving, moves, points: vec![], t0: 0.0, phase_since: self.now(), best: None, message: String::new(), message_key: None, message_params: None, home: None, restore: None, hold_until: None, mode: AfMode::Sweep, pass: 1, passes: 1, pass_from: 0, from_flip: false, fine_span: 0, fine_bursts: 0, score_before: None, score_after: None, bursts: bursts.map_or(AF_BURSTS, |b| (b as usize).clamp(1, 12)), gate: None });
         if let Some(mut a) = self.focus.autofocus.take() { a.set(say("autofocus.moving_to_start", &[])); self.take_reference_exposure(&mut a); self.focus.autofocus = Some(a); }
         self.focus.autofocus_result = None;
         self.refresh_focuser_status();
         self.publish();
-        Ok(json!({}))
+        Ok(json!({ "mode": "sweep" }))
     }
     /// Stop puts the focuser back where the run started (a second Stop, while it is on its way back, leaves it where it is).
     pub(super) fn cmd_autofocus_stop(&mut self) -> Reply {

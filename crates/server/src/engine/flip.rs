@@ -1312,10 +1312,10 @@ impl Engine {
             return false;
         }
         let focus_was_on = self.out.status.focus.enabled;
-        match self.start_flip_autofocus(self.flip.af_span) {
+        match self.start_gated_autofocus(AfMode::Refocus, self.flip.af_span, None, None, true) {
             Ok(()) => {
                 self.flip.af_after = Some(AfterFlipAf { focus_was_on });
-                self.event("flip_autofocus_start", json!({ "span": self.flip.af_span, "recording_waits": self.flip.resume_after_flip.is_some() }));
+                self.event("flip_autofocus_start", json!({ "span": self.flip.af_span.unwrap_or_else(|| self.refocus_span().0), "recording_waits": self.flip.resume_after_flip.is_some() }));
                 true
             }
             Err(e) => {
@@ -1357,15 +1357,18 @@ impl Engine {
         self.publish();
     }
 
+    /// `span` 0 puts the focus after a flip back on the Refocus range (learned, or set in the Focus tab).
     pub(super) fn cmd_set_flip_autofocus(&mut self, enabled: Option<bool>, span: Option<u32>) -> Reply {
         if let Some(sp) = span {
-            if !(20..=5000).contains(&sp) { return Err(crate::msg::keyed("error.flip_autofocus_span", &[])); }
-            self.flip.af_span = sp;
+            if sp == 0 { self.flip.af_span = None; }
+            else if !(20..=5000).contains(&sp) { return Err(crate::msg::keyed("error.flip_autofocus_span", &[])); }
+            else { self.flip.af_span = Some(sp); }
         }
         if let Some(on) = enabled { self.flip.af_enabled = on; }
         crate::config::set(self.storage.config_file(), "flip_autofocus", json!({ "enabled": self.flip.af_enabled, "span": self.flip.af_span }))?;
         self.event("flip_autofocus_settings", json!({ "enabled": self.flip.af_enabled, "span": self.flip.af_span }));
         self.publish();
-        Ok(json!({ "enabled": self.flip.af_enabled, "span": self.flip.af_span }))
+        let span = self.flip.af_span.unwrap_or_else(|| self.refocus_span().0);
+        Ok(json!({ "enabled": self.flip.af_enabled, "span": span, "span_set": self.flip.af_span.is_some() }))
     }
 }

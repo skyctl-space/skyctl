@@ -41,7 +41,7 @@ async fn the_mount_position_is_status_mount_pointing() {
 #[tokio::test]
 async fn autofocus_sweeps_finds_the_peak_goes_there_from_below_and_refuses_what_it_should() {
     let (h, dir) = engine("af");
-    assert!(h.call(Command::AutofocusStart { span: None, points: None, bursts: None }).await.is_err());
+    assert!(h.call(Command::AutofocusStart { span: None, points: None, bursts: None, mode: None }).await.is_err());
     h.call(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await.unwrap();
     // a tracking mount keeps the Sun in the scoring window (untracked, the simulated Sun drifts out of it in seconds)
     h.call(Command::ConnectMount { driver: "simulator".into(), device: None }).await.unwrap();
@@ -53,11 +53,11 @@ async fn autofocus_sweeps_finds_the_peak_goes_there_from_below_and_refuses_what_
     // gets three tries from 4000 and only fails when none of them finds the peak.
     let mut tries = vec![];
     let (a, best) = 'attempts: loop {
-        h.call(Command::AutofocusStart { span: Some(500), points: Some(9), bursts: None }).await.unwrap();
+        h.call(Command::AutofocusStart { span: Some(500), points: Some(9), bursts: None, mode: None }).await.unwrap();
         if tries.is_empty() {
             // while it runs, moving by hand is refused
             assert!(h.call(Command::FocuserMove { to: Some(4100), by: None }).await.unwrap_err().contains("autofocus is running"));
-            assert!(h.call(Command::AutofocusStart { span: None, points: None, bursts: None }).await.unwrap_err().contains("already running"));
+            assert!(h.call(Command::AutofocusStart { span: None, points: None, bursts: None, mode: None }).await.unwrap_err().contains("already running"));
         }
         let mut last = None;
         for _ in 0..600 {
@@ -91,7 +91,7 @@ async fn a_stopped_autofocus_goes_back_to_where_it_started() {
     let _focus = crate::seq_tests::FOCUS_TURN.lock().await;
     h.call(Command::OpenFocuser { driver: "simulator".into(), id: "sim_eaf".into() }).await.unwrap();
     let start = settled(&h).await.position;
-    h.call(Command::AutofocusStart { span: Some(500), points: Some(9), bursts: None }).await.unwrap();
+    h.call(Command::AutofocusStart { span: Some(500), points: Some(9), bursts: None, mode: None }).await.unwrap();
     // wait until the sweep has moved the focuser away from where it started
     for _ in 0..200 {
         tokio::time::sleep(Duration::from_millis(50)).await;
@@ -127,7 +127,7 @@ async fn a_failed_autofocus_goes_back_to_where_it_started_and_says_why() {
     let _focus = crate::seq_tests::FOCUS_TURN.lock().await;
     h.call(Command::OpenFocuser { driver: "simulator".into(), id: "sim_eaf".into() }).await.unwrap();
     let start = settled(&h).await.position;
-    h.call(Command::AutofocusStart { span: Some(500), points: Some(9), bursts: None }).await.unwrap();
+    h.call(Command::AutofocusStart { span: Some(500), points: Some(9), bursts: None, mode: None }).await.unwrap();
     for _ in 0..200 {
         tokio::time::sleep(Duration::from_millis(50)).await;
         if (status(&h).await.position as i64 - start as i64).abs() > 150 { break; }
@@ -321,7 +321,7 @@ async fn an_autofocus_in_a_paused_lane_recording_takes_the_reference_lane_exposu
     h.call(Command::SetControl { id: CTRL_EXPOSURE_US.into(), value: 56912.0 }).await.unwrap();
     let exposure = || h.status.borrow().camera.as_ref().and_then(|c| c.controls.iter().find(|c| c.id == CTRL_EXPOSURE_US).map(|c| c.value)).unwrap_or(0.0);
     assert!((exposure() - 56912.0).abs() < 1.0);
-    h.call(Command::AutofocusStart { span: Some(80), points: Some(5), bursts: Some(1) }).await.unwrap();
+    h.call(Command::AutofocusStart { span: Some(80), points: Some(5), bursts: Some(1), mode: None }).await.unwrap();
     assert!((exposure() - 7114.0).abs() < 1.0, "the sweep runs at the disc lane's exposure: {}", exposure());
     h.call(Command::AutofocusStop).await.unwrap();
     for _ in 0..300 {
@@ -329,6 +329,95 @@ async fn an_autofocus_in_a_paused_lane_recording_takes_the_reference_lane_exposu
         if status(&h).await.autofocus.as_ref().is_some_and(|a| a.state != "running") { break; }
     }
     assert!((exposure() - 56912.0).abs() < 1.0, "what was there is put back: {}", exposure());
+    h.call(Command::CloseFocuser).await.unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The width of the bell is where the score falls to 75 % of its peak: about 60 steps for the numbers of the real session of 2026-12-27.
+#[test]
+fn the_bell_width_is_where_the_score_falls_to_three_quarters() {
+    let bell = |x: f64| 0.66 + (1.14 - 0.66) * (-((x - 4282.0) / 67.0).powi(2)).exp();
+    let pts: Vec<[f64; 3]> = (-3..=3).map(|i| { let x = 4282.0 + 67.0 * i as f64; [x, bell(x), 0.03] }).collect();
+    let w = bell_width(&pts, 4282.0).expect("the score falls");
+    assert!((45..=75).contains(&w), "{w}");
+    // a flat curve never falls to it
+    let flat: Vec<[f64; 3]> = (0..7).map(|i| [4000.0 + 50.0 * i as f64, 1.0, 0.03]).collect();
+    assert_eq!(bell_width(&flat, 4150.0), None);
+}
+
+async fn simulated_rig(name: &str) -> (Handle, std::path::PathBuf, tokio::sync::MutexGuard<'static, ()>) {
+    let (h, dir) = engine(name);
+    h.call(Command::OpenCamera { driver: "simulator".into(), id: "sim0".into() }).await.unwrap();
+    h.call(Command::ConnectMount { driver: "simulator".into(), device: None }).await.unwrap();
+    h.call(Command::MountTracking { enabled: Some(true), rate: None }).await.unwrap();
+    let g = crate::seq_tests::FOCUS_TURN.lock().await;
+    h.call(Command::OpenFocuser { driver: "simulator".into(), id: "sim_eaf".into() }).await.unwrap();
+    (h, dir, g)
+}
+
+async fn run_to_the_end(h: &Handle) -> (crate::status::FocuserStatus, crate::status::AutofocusStatus) {
+    for _ in 0..2400 {
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        let f = status(h).await;
+        if let Some(a) = f.autofocus.clone() { if a.state != "running" && !f.moving { return (f, a); } }
+    }
+    panic!("the run did not end: {:?}", status(h).await.autofocus.map(|a| a.message));
+}
+
+/// Find focus: a wide pass, then a fine pass round its result, then a check; it learns the width, and Undo goes back to where it started.
+#[tokio::test]
+async fn find_focus_runs_two_passes_learns_the_width_and_can_be_undone() {
+    let (h, dir, _g) = simulated_rig("af-find").await;
+    let start = settled(&h).await.position;
+    // the simulated telescope is in focus at 4300; the focuser starts at 4000
+    h.call(Command::AutofocusStart { span: None, points: None, bursts: None, mode: None }).await.unwrap();
+    let a = status(&h).await.autofocus.unwrap();
+    assert_eq!((a.mode.as_str(), a.pass, a.passes), ("find", 1, 2));
+    let mut saw_fine = false;
+    let (f, a) = loop {
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        let f = status(&h).await;
+        let a = f.autofocus.clone().unwrap();
+        saw_fine |= a.pass == 2;
+        if a.state != "running" && !f.moving { break (f, a); }
+    };
+    assert!(saw_fine, "the fine pass ran by itself");
+    assert_eq!(a.state, "done", "{}", a.message);
+    assert_eq!(a.points.len(), 18, "nine points in each pass: {:?}", a.points);
+    assert!((f.position as i64 - 4300).abs() <= 60, "near the simulated focus: {}", f.position);
+    assert_eq!(a.message_key.as_deref(), Some("autofocus.find_done"));
+    assert!(a.score_before.is_some() && a.score_after.is_some());
+    let found = f.found.clone().expect("what was found is kept");
+    assert_eq!((found.mode.as_str(), found.position), ("find", f.position));
+    assert_eq!(f.undo_to, Some(start));
+    // Undo goes back to where it started, once
+    h.call(Command::AutofocusUndo).await.unwrap();
+    assert_eq!(settled(&h).await.position, start);
+    assert!(h.call(Command::AutofocusUndo).await.is_err());
+    h.call(Command::CloseFocuser).await.unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Refocus: the careful run with a narrow range; its range is the one set, else the width learned, else 100.
+#[tokio::test]
+async fn refocus_checks_its_result_and_takes_its_range_from_the_setting_the_width_or_the_default() {
+    let (h, dir, _g) = simulated_rig("af-refocus").await;
+    assert_eq!(status(&h).await.ranges.refocus, 100, "the default before a Find focus");
+    h.call(Command::SetFocusRanges { find: None, refocus: Some(60) }).await.unwrap();
+    let r = status(&h).await.ranges;
+    assert_eq!((r.refocus, r.refocus_set, r.find), (60, true, 400));
+    assert!(h.call(Command::SetFocusRanges { find: None, refocus: Some(5) }).await.is_err());
+    h.call(Command::SetFocusRanges { find: None, refocus: Some(0) }).await.unwrap();
+    h.call(Command::FocuserMove { to: Some(4280), by: None }).await.unwrap();
+    let _ = settled(&h).await;
+    h.call(Command::AutofocusStart { span: None, points: Some(5), bursts: Some(2), mode: Some("refocus".into()) }).await.unwrap();
+    let a = status(&h).await.autofocus.unwrap();
+    assert_eq!((a.mode.as_str(), a.passes), ("refocus", 1));
+    let (f, a) = run_to_the_end(&h).await;
+    assert!(a.state == "done" || a.state == "kept", "{}: {}", a.state, a.message);
+    assert!(a.score_before.is_some(), "it measured where it started first");
+    assert!((f.position as i64 - 4300).abs() <= 120, "never worse than it started: {}", f.position);
+    assert!(h.call(Command::AutofocusStart { span: None, points: None, bursts: None, mode: Some("nonsense".into()) }).await.unwrap_err().contains("autofocus mode"));
     h.call(Command::CloseFocuser).await.unwrap();
     let _ = std::fs::remove_dir_all(&dir);
 }

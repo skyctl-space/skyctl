@@ -873,6 +873,26 @@ pub struct FocuserStatus {
     pub setup_position: Option<u32>,
     /// The autofocus sweep: running, or how the last one ended (kept until the next).
     pub autofocus: Option<AutofocusStatus>,
+    /// The ranges of Find focus and Refocus now (steps either side), and whether the person set them or they are learned or the default.
+    pub ranges: FocusRangesStatus,
+    /// The last focus found with the active optical setup (else since the app started).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub found: Option<crate::setups::FocusFound>,
+    /// Where Undo goes back to: the position before the last successful run.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub undo_to: Option<u32>,
+}
+
+fn is_zero(n: &usize) -> bool { *n == 0 }
+
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct FocusRangesStatus {
+    pub find: u32,
+    pub find_set: bool,
+    pub refocus: u32,
+    pub refocus_set: bool,
+    /// The Refocus range comes from the width the last Find focus measured (not set, not the default).
+    pub refocus_learned: bool,
 }
 
 #[derive(Clone, Serialize, schemars::JsonSchema)]
@@ -893,6 +913,18 @@ pub struct AutofocusStatus {
     /// Where it went to (the fitted peak) when it is done.
     pub best: Option<u32>,
     pub start: u32,
+    /// `find`, `refocus` or `sweep`, and the pass it is in of how many (a Find focus has two: wide, fine).
+    pub mode: String,
+    pub pass: u8,
+    pub passes: u8,
+    /// Where in `points` the pass in progress (or the last one) began: the points before it are the wide pass.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub pass_from: usize,
+    /// The score where the focuser started and at the place it chose (a Find focus and a Refocus measure both).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub score_before: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub score_after: Option<f64>,
     /// Started by itself after a meridian flip (not by the person): it measures where it starts, sweeps, checks the result and goes back to
     /// where it started when in doubt (`kept`). Left out when false.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -1047,8 +1079,11 @@ pub struct FlipSearchStatus {
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 pub struct FlipAutofocusStatus {
     pub enabled: bool,
-    /// Steps either side of the focuser's position the sweep covers.
+    /// Steps either side of the focuser's position the sweep covers: the one set here, else the Refocus range.
     pub span: u32,
+    /// `span` was set (a Refocus range of its own for the flip); else it follows the Refocus range.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub span_set: bool,
     /// A focuser is connected (without one nothing runs).
     pub focuser: bool,
     /// The focus after a flip is running now (the recording waits for it).
@@ -1532,7 +1567,7 @@ impl Default for Status {
             flip_help: None,
             flip_abortable: false,
             auto_flip: AutoFlipStatus { enabled: false, record_min: 5.0, flip_min: 1.0, stage: "off", message: String::new(), clock: "sun", sun_min: None, mount_min: None, resume_pending: false },
-            flip_autofocus: FlipAutofocusStatus { enabled: true, span: 200, focuser: false, running: false },
+            flip_autofocus: FlipAutofocusStatus { enabled: true, span: 100, span_set: false, focuser: false, running: false },
             flip_rotation: FlipRotationStatus { rotate_recordings: false, rotate_live: false, active: false, flip_unix: None, turned_over_from: None },
             last_flip: None,
             startup: StartupStatus::default(),

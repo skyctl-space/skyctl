@@ -215,7 +215,7 @@ impl Engine {
             enabled: self.flip.auto.enabled, record_min: self.flip.auto.record_min, flip_min: self.flip.auto.flip_min,
             stage: flip_stage, message, clock: if self.flip.auto.enabled && mount_min.is_some() { "mount" } else { "sun" }, sun_min: if self.flip.auto.enabled { sun_min } else { None }, mount_min: if self.flip.auto.enabled { mount_min } else { None }, resume_pending: resume,
         };
-        self.out.status.flip_autofocus = crate::status::FlipAutofocusStatus { enabled: self.flip.af_enabled, span: self.flip.af_span, focuser: self.focus.focuser.is_some(), running: self.flip.af_after.is_some() };
+        self.out.status.flip_autofocus = crate::status::FlipAutofocusStatus { enabled: self.flip.af_enabled, span: self.flip.af_span.unwrap_or_else(|| self.refocus_span().0), span_set: self.flip.af_span.is_some(), focuser: self.focus.focuser.is_some(), running: self.flip.af_after.is_some() };
         self.out.status.flip_rotation = FlipRotationStatus {
             rotate_recordings: self.flip.rotate_recordings, rotate_live: self.flip.rotate_live,
             active: self.flip.rotation.is_some(), flip_unix: self.flip.rotation.map(|r| r.flip_unix),
