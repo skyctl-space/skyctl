@@ -563,7 +563,7 @@ async fn a_flip_without_a_focuser_or_with_the_option_off_does_not_focus() {
     assert!(l.get("autofocus").is_none() && !r.h.status.borrow().flip_autofocus.running);
     // switched off: kept in the settings, and no run (and nothing said) even with a focuser
     let v = r.h.call(Command::SetFlipAutofocus { enabled: Some(false), span: Some(150) }).await.unwrap();
-    assert_eq!(v, json!({ "enabled": false, "span": 150 }));
+    assert_eq!(v, json!({ "enabled": false, "span": 150, "span_set": true }));
     assert!(r.h.call(Command::SetFlipAutofocus { enabled: None, span: Some(5) }).await.unwrap_err().contains("20 to 5000"));
     assert_eq!(crate::config::read(&r.dir.join("cfg.json"))["flip_autofocus"], json!({ "enabled": false, "span": 150 }));
     r.h.call(Command::OpenFocuser { driver: "simulator".into(), id: "sim_eaf".into() }).await.unwrap();
