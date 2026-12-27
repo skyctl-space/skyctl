@@ -15,6 +15,9 @@ struct Script {
     /// Whether it is a Sky-Watcher at all.
     skywatcher: bool,
     dead: bool,
+    /// Readings of the state that still say "slewing" (a Go home that takes a few polls).
+    moving_polls: u32,
+    homes: u32,
 }
 
 struct M(Arc<Mutex<Script>>);
@@ -24,8 +27,12 @@ impl Mount for M {
     fn position_starts_at_power_on(&self) -> bool { true }
     fn state(&mut self) -> skyctl_core::Result<MountState> {
         if self.0.lock().unwrap().dead { return Err(skyctl_core::Error::Mount("no answer".into())); }
-        Ok(MountState { tracking: Some(false), slewing: Some(false), ..Default::default() })
+        let mut s = self.0.lock().unwrap();
+        let slewing = s.moving_polls > 0;
+        s.moving_polls = s.moving_polls.saturating_sub(1);
+        Ok(MountState { tracking: Some(false), slewing: Some(slewing), ..Default::default() })
     }
+    fn go_home(&mut self) -> skyctl_core::Result<()> { let mut s = self.0.lock().unwrap(); s.homes += 1; s.moving_polls = 3; Ok(()) }
     fn can_speed_test(&self) -> bool { self.0.lock().unwrap().skywatcher }
     fn speed_test(&mut self, axis: Axis, multiple: u32, duration: Duration) -> skyctl_core::Result<SpeedTestReading> {
         let mut s = self.0.lock().unwrap();
@@ -170,5 +177,33 @@ async fn an_accepted_test_runs_through_the_driver_and_our_stop_follows_whether_i
     assert_eq!(s.tests.len(), 2);
     assert_eq!(s.stops, 2, "the stop is sent after a test that failed too");
     drop(s);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Going home opens a window of 60 s in which the engine refuses other moves; it ends when the move is seen finished, not a minute later.
+#[tokio::test]
+async fn a_move_is_accepted_as_soon_as_home_has_finished_not_a_minute_later() {
+    let (h, dir) = engine("home");
+    let sc = Arc::new(Mutex::new(Script { skywatcher: true, ..Default::default() }));
+    connect(&h, "speed-test-home", &sc).await;
+    let key = |e: String| crate::msg::lookup(&e).map(|(k, _)| k);
+    h.call(Command::MountHome { switched_on_at_home: false }).await.unwrap();
+    assert_eq!(sc.lock().unwrap().homes, 1);
+    // right after the command the mount is going home: the speed test is refused
+    assert_eq!(key(h.call(test(500, 1.0, true)).await.unwrap_err()).as_deref(), Some("error.speed_test.slewing"));
+    // the mount arrives (the poll sees slewing, then not): the window goes with it, and the test runs well inside the 60 s of the window
+    let t0 = Instant::now();
+    loop {
+        match h.call(test(500, 1.0, true)).await {
+            Ok(_) => break,
+            Err(e) => {
+                assert_eq!(key(e).as_deref(), Some("error.speed_test.slewing"));
+                assert!(t0.elapsed().as_secs_f64() < 40.0 * test_slack(), "still refused long after the mount arrived");
+                tokio::time::sleep(Duration::from_millis(200)).await;
+            }
+        }
+    }
+    assert!(t0.elapsed().as_secs_f64() < 40.0 * test_slack());
+    assert_eq!(sc.lock().unwrap().tests.len(), 1);
     let _ = std::fs::remove_dir_all(&dir);
 }

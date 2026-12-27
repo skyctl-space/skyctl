@@ -25,9 +25,9 @@
 //! (towards the pole). The board turns motors, not sky directions, so north is worked out from the side of the pier: towards Dec count 0 (home, the pole).
 //! A press is given its direction when it starts: one that starts at the pole goes through it, as a hand controller's would.
 //!
-//! **On the Wave 150i, 800x runs 2.24 times too fast** on either command set (the value sent is twice the 400x one, which is right; GSS sends the
-//! same), and the board then takes about 1.3 s to stop. The cause is in the board, above a rate between 400x and 800x that has not been measured.
-//! So the pad stops at 400x on that board (mount type 0x45, [`top_speed`]); other boards keep 800x.
+//! **On the Wave 150i the board holds the asked rate exactly up to 700x** and above about 700x it runs its own fast slew (about 1795x, 2.24 times too
+//! fast at 800x), on either command set (the value sent is right; GSS sends the same), and it then takes about 1.3 s to stop. Measured with the debug
+//! speed test on 2026-12-27 (issue #367, see [`top_speed`]). So the pad stops at 700x on that board (mount type 0x45); other boards keep 800x.
 
 use crate::ioptron::Port;
 use skyctl_core::{Axis, Error, GotoPreview, GotoSpeed, LinkInfo, Mount, MountState, ParkState, RadPerSec, Result, SiteTime, SlewSpeed, TrackingRate, SIDEREAL_RATE};
@@ -100,11 +100,13 @@ pub fn speed_test_reading(axis: Axis, multiple: u32, requested_s: f64, measured_
 /// The mount type code (the last byte of the `:e1` answer) of the Wave 150i tried on 2026-12-09 and 10.
 const WAVE_150I_TYPE: u8 = 0x45;
 
-/// The fastest pad speed offered for a board, from its `:e1` answer: 400x on the Wave 150i, whose board runs 800x 2.24 times too fast and takes
-/// about 1.3 s to stop (the trial report); 800x elsewhere.
+/// The fastest pad speed offered for a board, from its `:e1` answer: 700x on the Wave 150i; 800x elsewhere. Why 700x: a contributor measured a
+/// real Wave 150i (firmware 3.66, RA unloaded, 1.0.0-beta2, 2026-12-27, issue #367) with the speed test: the rate we send via `:X102` is the hand
+/// pad's, and `steady_multiple` was 400.1, 450.0, 499.8, 600.2 and 700.0 for 400, 450, 500, 600 and 700x (stop overrun 0.22, 0.27, 0.34, 0.49 and
+/// 0.66 degrees). At 750x and 800x the board keeps accelerating to a plateau near 1795x (2.24 times too fast at 800x, a stop of about 1.3 s).
 fn top_speed(version: &str) -> f64 {
     let code = version.get(4..6).and_then(|c| u8::from_str_radix(c, 16).ok());
-    if code == Some(WAVE_150I_TYPE) { 400.0 } else { 800.0 }
+    if code == Some(WAVE_150I_TYPE) { 700.0 } else { 800.0 }
 }
 /// The speed argument of the advanced set's Go to (`:Xn04`) is ALWAYS 0, the board's own, exactly as 0.27.0 sent it. 0.28 added a setting that
 /// sent a speed there (0.29.0: 400x on a Wave 150i) and Home ran away on a real Wave 150i (issue #678, 2026-12-18): the board did not read the
@@ -657,7 +659,12 @@ impl<P: Port> Drop for SkyWatcher<P> {
 
 impl<P: Port> SkyWatcher<P> {
     /// The pad speeds this board is offered: [`SPEEDS`] up to its [`top_speed`].
-    fn speeds(&self) -> Vec<f64> { SPEEDS.iter().copied().filter(|s| *s <= self.top).collect() }
+    /// A board whose top is between two of them (the Wave's 700x) is offered that top as well.
+    fn speeds(&self) -> Vec<f64> {
+        let mut v: Vec<f64> = SPEEDS.iter().copied().filter(|s| *s <= self.top).collect();
+        if v.last().is_some_and(|l| *l < self.top) { v.push(self.top); }
+        v
+    }
 }
 
 impl<P: Port> Mount for SkyWatcher<P> {
@@ -1287,8 +1294,10 @@ mod tests {
         // the advanced position reading, scaled and shifted, gives the classic counts
         m.port.replies = format!("={}\r", hex32((5_000 + 123_456) * 4)).bytes().collect();
         assert_eq!(m.counts(1).unwrap(), 5_000);
-        // the pad stops at 400x on this board (800x runs 2.24 times too fast on it): 800x is neither offered nor taken, and nothing is sent
-        assert_eq!(m.slew_speeds().last(), Some(&400.0));
+        // the pad stops at 700x on this board (the board holds the rate up to 700x and runs its own fast slew above it): 800x is neither offered nor
+        // taken, and nothing is sent; 700x is offered
+        assert_eq!(m.slew_speeds().last(), Some(&700.0));
+        assert!(m.slewing_speed_supported(RadPerSec(700.0 * SIDEREAL_RATE.0)));
         assert!(!m.slewing_speed_supported(RadPerSec(800.0 * SIDEREAL_RATE.0)));
         m.port.written.clear();
         assert!(m.slew(Axis::Primary, SlewSpeed::Specific(RadPerSec(800.0 * SIDEREAL_RATE.0))).is_err());
