@@ -464,6 +464,8 @@ async fn the_automatic_flip_focuses_after_the_sun_is_framed_and_before_the_recor
     h.call(Command::FocuserMove { to: Some(4200), by: None }).await.unwrap();
     r.until(20.0, "the focuser is at 4200", |s| s.focuser.as_ref().is_some_and(|f| f.position == 4200 && !f.moving)).await;
     assert!(h.status.borrow().flip_autofocus.enabled && h.status.borrow().flip_autofocus.focuser, "on by default with a focuser");
+    // the simulated focus is at 4300, 100 steps from where it starts: the Refocus default of +-100 would find it on the edge, so the flip's own width is set to 200
+    h.call(Command::SetFlipAutofocus { enabled: None, span: Some(200) }).await.unwrap();
     h.call(Command::SetAutoFlip { enabled: true, record_min: 5.0, flip_min: 1.0 }).await.unwrap();
     r.until(20.0, "the position is recorded", |s| s.auto_flip.stage == "recorded").await;
     let since = h.journal.head();
