@@ -151,6 +151,10 @@ Each with the recommended option first.
 | D10 | The ten-line help paragraph | (a) **Behind the glossary term on "score"**. (b) As today. | **(a)**. |
 | D11 | The scoring window | (a) **Follows the one Sun model; "Reset history" goes.** (b) A fresh window at each autofocus only (S4's minimum). | (a); (b) at least, as part of the P0/P1 fixes. |
 
+### The owner's answers (2026-12-27)
+
+All eleven as recommended: D1 (a), D2 (a), D3 (a), D4 (a), D5 (a), D6 (a), D7 (a, built after the hourly experiment of 2026-12-27 is read), D8 (a), D9 (a, after measuring the score's CPU cost on the Pi during a recording), D10 (a), D11 (a).
+
 ## Suggested order of work
 
 1. **Fixes first (P0-1, P1-1, P2-5)**: back to the start on every failure and Stop; a fresh scoring window at each start; keyed messages. Small, no UI decision needed beyond D5.
