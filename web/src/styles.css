@@ -2507,10 +2507,10 @@ h3.grp { margin: .8rem 0 .3rem; font-size: .95rem; }
 .coll-scr { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; border: 1.5px solid var(--control-line); font-weight: 800; font-size: .8rem; flex: none; }
 .coll-scr.ok { border-color: var(--ok); color: var(--ok); } .coll-scr.pred { border-style: dashed; color: var(--muted); }
 .coll-band { position: relative; height: 22px; margin: .3rem 0 .1rem; border-radius: 4px; background: var(--line); }
-.coll-band .ok { position: absolute; top: 0; bottom: 0; border-radius: 4px; border: 1.5px solid var(--ok); background: rgba(98, 227, 143, .2); }
+.coll-band .ok { position: absolute; top: 0; bottom: 0; border-radius: 4px; border: 1.5px solid var(--ok); background: color-mix(in srgb, var(--ok) 20%, transparent); }
 .coll-band .me { position: absolute; top: -3px; bottom: -3px; width: 3px; background: var(--accent); border-radius: 2px; }
 .coll-ba { display: flex; gap: .5rem; margin: .4rem 0 0; }
-.coll-ba > div { flex: 1; border: 1px solid var(--line); border-radius: 8px; background: #000; padding: .2rem; text-align: center; font-size: .78rem; color: var(--muted); }
+.coll-ba > div { flex: 1; border: 1px solid var(--line); border-radius: 8px; background: var(--plot-bg); padding: .2rem; text-align: center; font-size: .78rem; color: var(--muted); }
 .coll-ba img { width: 100%; height: 78px; object-fit: contain; display: block; }
 .coll-ba b { display: block; color: var(--fg); font-size: .9rem; }
 .coll-field { display: flex; align-items: center; gap: .5rem; }

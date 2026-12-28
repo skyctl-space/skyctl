@@ -464,6 +464,7 @@ impl Engine {
         let mut all = crate::config::read(self.storage.config_file()).get("collimation").and_then(|v| v.as_object().cloned()).unwrap_or_default();
         all.insert(key, json!({ "learning": s.learning, "rotator_pa": s.sky_pa, "saved_unix": unix_now(), "last_pct": s.last_off.map(|o| round2(dist(o, (0.0, 0.0)))) }));
         if let Err(e) = crate::config::set(self.storage.config_file(), "collimation", Value::Object(all)) { log::warn!("collimation learning not saved: {e}"); }
+        self.collim_saved_cache = None;
     }
 
     /// What the Focus tab's row says when nothing runs: the active optical setup's learning, if it has one.
@@ -486,7 +487,12 @@ impl Engine {
         }
         if let Some(d) = turned { self.event("collimation_rotated", json!({ "deg": d })); self.save_learning(); }
         self.out.status.collimation = self.collim.as_ref().map(|s| s.status());
-        self.out.status.collimation_saved = if self.collim.is_some() { None } else { self.collim_saved() };
+        self.out.status.collimation_saved = if self.collim.is_some() { None } else {
+            // the config file is read once per optical setup, not on every publish
+            let key = self.collim_key();
+            if self.collim_saved_cache.as_ref().map(|c| &c.0) != Some(&key) { self.collim_saved_cache = Some((key, self.collim_saved())); }
+            self.collim_saved_cache.as_ref().and_then(|c| c.1.clone())
+        };
     }
 
     /// Every frame of the video, while a session runs.

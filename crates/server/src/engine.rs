@@ -144,6 +144,8 @@ pub struct Engine {
     focus: FocusUnit,
     /// The collimation aid's session, while one runs (`engine/collim.rs`).
     collim: Option<collim::Session>,
+    /// What the Focus tab's row says when nothing runs, read from the config file once per optical setup and again after a session saved (not on every publish).
+    collim_saved_cache: Option<(String, Option<crate::collim_status::CollimationSaved>)>,
     wheel: WheelUnit,
     rotator: RotatorUnit,
     cover: CoverUnit,
