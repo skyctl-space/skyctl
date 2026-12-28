@@ -158,14 +158,19 @@ def picture(svg, chips=''):
     return f'<div class="pic"><div class="img">{svg}<div class="chips">{chips}</div></div>{VITALS}</div>'
 
 
+# Start is greyed while collimation runs (owner, 2026-12-28): dashed, the reason on its second line (the strip stays 58 px)
+STRIP_OFF = ('<div class="strip"><div class="seg2"><span class="on">Video</span><span>Still</span></div>'
+             '<span class="btn grow dis two" aria-disabled="true">● Start<small>End collimation first</small></span><span class="btn">Snap</span></div>')
+
+
 def phone(cap, note, panel, svg, chips='', status='Ready to record', scls='', over=''):
     return (f'<div class="col"><p class="cap">{cap}<small>{note}</small></p><div class="dev phone">{g.header(False)}<div class="body">'
-            f'<div class="stagewrap">{g.rail(False, True)}{picture(svg, chips)}</div>{g.strip()}<div class="panel">{panel}</div>{g.tabs("Focus")}{g.sbar(status, scls)}</div>{over}</div></div>')
+            f'<div class="stagewrap">{g.rail(False, True)}{picture(svg, chips)}</div>{STRIP_OFF}<div class="panel">{panel}</div>{g.tabs("Focus")}{g.sbar(status, scls)}</div>{over}</div></div>')
 
 
 def desk(cap, panel, svg, chips='', status='Ready to record', scls=''):
     return (f'<div class="col"><p class="cap wide">{cap}</p><div class="dev desk">{g.header(True)}<div class="body">'
-            f'<div class="left"><div class="stagewrap">{g.rail(True, True)}{picture(svg, chips)}</div>{g.strip()}</div>'
+            f'<div class="left"><div class="stagewrap">{g.rail(True, True)}{picture(svg, chips)}</div>{STRIP_OFF}</div>'
             f'<div class="side">{g.tabs("Focus")}<div class="panel">{panel}</div></div></div>{g.sbar(status, scls)}</div></div>')
 
 

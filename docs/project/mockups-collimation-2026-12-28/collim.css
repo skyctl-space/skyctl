@@ -48,3 +48,4 @@
 .ba svg{height:78px}.ba div{padding:2px}.ba b{font-size:14px}
 .btnrow2 .btn.two{height:52px}
 .sb{width:390px;border:1px solid var(--line);border-radius:6px;overflow:hidden}.sb .sbar{border-top:0}
+.strip .btn.two{flex-direction:column;gap:0;line-height:1.15}.strip .btn.two small{font-weight:500;font-size:12.5px}

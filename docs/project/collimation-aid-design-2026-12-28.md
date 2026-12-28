@@ -1,6 +1,6 @@
 # Collimation aid: design and mockups (2026-12-28)
 
-**Status: a proposal for the owner, design only. Nothing here is built.** The idea is [issue #562](https://github.com/skyctl-space/skyctl/issues/562) by phil1789: a defocused star averaged over a short fast video, two circle fits, and a live arrow from the disc's centre to the secondary shadow's. The owner's emphasis (2026-12-28): *"One of the harder things with collimation is knowing what screw to turn."* So this design is built around **naming the screw, the direction and the amount**, with the arrow as the fallback.
+**Status: design approved by the owner on 2026-12-28 (decisions in section 8); nothing here is built.** The idea is [issue #562](https://github.com/skyctl-space/skyctl/issues/562) by phil1789: a defocused star averaged over a short fast video, two circle fits, and a live arrow from the disc's centre to the secondary shadow's. The owner's emphasis (2026-12-28): *"One of the harder things with collimation is knowing what screw to turn."* So this design is built around **naming the screw, the direction and the amount**, with the arrow as the fallback.
 
 Mockups: [mockups-collimation-2026-12-28/](mockups-collimation-2026-12-28/) (HTML and PNG; `gen.py` writes the HTML from the focus mockups' helpers and tokens, `render.mjs` the PNG).
 
@@ -20,7 +20,7 @@ Mockups: [mockups-collimation-2026-12-28/](mockups-collimation-2026-12-28/) (HTM
 | **Newtonian** | the **primary** (the secondary is set by day with a laser or a Cheshire, as #562 says: this is the fine step) | three collimation knobs at 120° on the back of the primary cell, with three **locking** screws between them; some cells are push-pull (six) | loosen the locks first, tighten them at the end, and that can move the mirror; on a star "it may be necessary to move at least two" screws |
 | **Schmidt-Cassegrain** | the **secondary** (the primary has no adjustment) | three screws on the secondary's housing at the front | turns of a tenth of a turn at most; the star moves when a screw is turned and must be re-centred, since off the axis the reading lies; never loosen all three |
 | **Refractor** | usually nothing (some lens cells have push-pull screws) | none, or a maker-specific cell | the measure still says whether the cone is tilted; no screw names are offered |
-| **Maksutov** | maker-specific (some have push-pull screws on the back) | varies | measure only until the person declares a layout (open question 7) |
+| **Maksutov** | maker-specific (some have push-pull screws on the back) | varies | measure only (owner, decision 7) |
 
 Sources: Sky at Night, [How to collimate a Newtonian telescope](https://www.skyatnightmagazine.com/diy/how-to-collimate-a-newtonian-telescope) and [How to collimate a Schmidt-Cassegrain](https://www.skyatnightmagazine.com/advice/how-to-collimate-your-telescope); Astronomy, [How to collimate your telescope](https://www.astronomy.com/observing/how-to-collimate-your-telescope/); Celestron, [How do I collimate my telescope by using the stars?](https://celestron.com/blogs/knowledgebase/how-do-i-collimate-my-telescope-by-using-the-stars-1), [SCT and EdgeHD collimation guide](https://www.celestron.com/blogs/knowledgebase/sct-edgehd-collimation-guide), [How do I collimate my SCT?](https://www.celestron.com/blogs/knowledgebase/how-do-i-collimate-my-schmidt-cassegrain-telescope-sct); Starizona, [Collimating a Schmidt-Cassegrain](https://starizona.com/blogs/tutorials/collimating-a-schmidt-cassegrain); the Orion and Meade manuals on ManualsLib (three collimation screws and three locks; the secondary's three tilt screws).
 
@@ -34,8 +34,8 @@ None of these sources gives a rule from "where the shadow is" to "which screw, w
 
 - **Why the Focus tab:** collimation is done with the focuser (the defocus), on the same picture and in the same step of a session, before the first focus. The Focus tab is where a person already is when they turn knobs by hand. A rail card would hide most of a phone's picture, which is the thing being judged, and the rail is already full (ui-guidelines: "a new rail button is not free"). The tab panel has the room for one big instruction and a tube drawing.
 - **Profiles (ADR 0021):** available on Planet, Moon, Deep sky and Other; on the **Sun profiles the row is greyed with its reason** written under it ("Collimation measures a defocused star. Pick the Planet, Moon, Deep sky or Other profile (More › Profile) to use it"), never hidden. The API refuses nothing because of the profile.
-- **During a recording:** greyed with its reason (it takes the camera for its own fast video).
-- **No mount and no focuser needed.** A manual focuser and an untracked mount work: the defocus hint is words and a size, the star is followed in the window by the per-frame recentring, and "re-centre" says to nudge by hand when there is no mount. With a mount the warning offers the slew pad; with a focuser the hint could offer "Defocus to 120 px" as a button (open question 5).
+- **During a recording:** greyed with its reason (it takes the camera for its own fast video). The other way round, **Start is greyed while collimation runs**, with "End collimation first" (decision 11).
+- **No mount and no focuser needed.** A manual focuser and an untracked mount work: the defocus hint is words and a size, the star is followed in the window by the per-frame recentring, and "re-centre" says to nudge by hand when there is no mount. With a mount the warning offers the slew pad; a "Defocus to 120 px" button for a motorised focuser comes later (decision 5).
 - **Fixed screen (ADR 0022):** nothing moves the controls. "Star off the axis", "defocus more" and "collimated" are chips on the picture and status-bar messages; the panel's block keeps its place and changes content.
 
 ## 3. The flow and its states
@@ -76,7 +76,7 @@ A turn that moved the shadow less than three times the noise is not trusted: the
 
 **How the next turn is chosen (G).** The offset now is an arrow *o*. For each screw, the turn *t* (in quarter turns, + is clockwise) that brings the offset closest to the centre is the projection of −*o* on the screw's vector: *t* = −(*o* · *v*) / (*v* · *v*). The leftover offset is *o* + *t v*. The app picks **the one screw whose leftover is smallest** (one screw at a time is what people can follow and what the check below needs), **caps the turn at a quarter turn** (small steps, measured each time) and rounds it to an eighth. It says the letter, the amount, clockwise or anticlockwise, tighten or loosen, and the offset to expect: "Turn B a quarter turn clockwise (tighten), then about 4.2 → 1.1 %". In the mockups these numbers come out of this rule (`gen.py`).
 
-With three screws at 120° any offset can be cancelled by tightening only, or loosening only, with two screws. That matters on an SCT (never loosen too far) and on a Newtonian with locks; whether to prefer "tighten" is open question 3.
+With three screws at 120° any offset can be cancelled by tightening only, or loosening only, with two screws. That matters on an SCT (never loosen too far) and on a Newtonian with locks; the owner decided tightening only on an SCT, both directions on a Newtonian (decision 3).
 
 **Every turn is checked (H).** After a turn settles, the app compares what it saw with what it predicted. Agreement makes the learning surer (the screw's vector is refined: a running average of what each turn showed, weighted by its size); a turn that did something else updates that screw's vector, and **two misses in a row** for the same screw say "Teach again". The badge says how sure it is: *learned · good* (the last three turns within 25 % of the prediction), *learned · unsure*, or *teach again*.
 
@@ -96,11 +96,11 @@ With three screws at 120° any offset can be cancelled by tightening only, or lo
 - **The averaged ring:** 1.5 s of frames (about 60 to 100), each **recentred on the disc** (the centroid of the bright pupil, then a sub-pixel shift) and averaged, which removes most of the seeing: the ring stops boiling and its edges become clean (#562 point 2, the same idea as the focus assist's aligned burst). **Rolling:** a new average every 0.5 s over the last 1.5 s, so a turn shows within a second and settles in two.
 - **Two circle fits:** the outer edge of the disc and the edge of the secondary's shadow, each from edge points around the ring with outliers dropped (RANSAC), the spider's vanes masked on a Newtonian. Outputs: both centres and radii.
 - **The offset:** the shadow's centre minus the disc's centre, as **% of the disc's radius**, with its noise (the scatter of the last few windows) shown as `± 0.3`.
-- **On the axis only:** the star's distance from the frame's centre; above a limit (default 60 px, or a fraction of the field: open question 6) the number is greyed with its reason and the next-turn instruction stops. Turning a screw moves the star, an SCT's especially.
+- **On the axis only:** the star's distance from the frame's centre; above a fixed 60 px (decision 6) the number is greyed with its reason and the next-turn instruction stops. Turning a screw moves the star, an SCT's especially.
 - **Defocus:** the ring's diameter against a band (default 100 to 160 px): "defocus more" or "defocus less", and "the shadow edge is too soft" when the fit is poor. A large ring is easy to measure but less sensitive; a smaller one is the fine check.
 - **Exposure:** a clipped ring is said ("Lower the gain or the exposure"), since a flat-topped ring moves the fitted edges.
 - **History:** the offset after each turn (the sparkline, a turn that made it worse is a yellow dot), the turns (screw, amount, seen against predicted) in the session log as events.
-- **Saved:** the averaged ring at the start ("before"), at Done ("after") and on **Save ring**, as FITS (float, with the offset, both fits, the screw learning and the setup in the header) and PNG, under `collimation/<local date>/<local time> before.fits` (names local, metadata UTC: ADR 0031). Raw frames are not kept (open question 8).
+- **Saved:** the averaged ring at the start ("before"), at Done ("after") and on **Save ring**, as FITS (float, with the offset, both fits, the screw learning and the setup in the header) and PNG, under `collimation/<local date>/<local time> before.fits` (names local, metadata UTC: ADR 0031). Raw frames are not kept (decision 8).
 
 ## 7. What it reuses
 
@@ -120,18 +120,20 @@ New: the ring's two-circle measure (a pure function, testable on synthetic rings
 
 Tests that can run without a sky: synthetic defocused rings (a disc, an offset shadow, vanes, seeing as a random shift and blur per frame, noise), a simulated "screw" that moves the shadow by a hidden vector per quarter turn (the simulator camera could serve them), and a closed loop that teaches and then reaches the goal in a bounded number of turns.
 
-## 8. Open questions for the owner
+## 8. Owner's decisions (2026-12-28)
 
-1. **Where:** the Focus tab row (proposed) or a rail item under Tools (a floating card)? The tab gives room for the instruction and the tube drawing; a card keeps the Focus tab as it is.
-2. **Teach two screws or three by default?** Proposed: two on a Newtonian (C predicted, checked on first use), three on an SCT.
-3. **Prefer tightening?** On an SCT the usual advice is to keep the screws snug; the rule could choose only tightening turns (two screws) when one screw alone would need loosening. Proposed: on an SCT yes, on a Newtonian no.
-4. **The size of a step:** at most a quarter turn, rounded to an eighth (proposed), or let the person choose (eighths only, for an SCT where a tenth of a turn is the advice)?
-5. **With a focuser:** should "Defocus to 120 px" be a button that moves the focuser (it would remember the in-focus position and return to it at End)? Proposed: yes, later; the first version only says it.
-6. **The on-axis limit:** a fixed 60 px, or a fraction of the field (it depends on the focal ratio and the pixel size)?
-7. **Maksutovs and refractors with push-pull cells:** offer "I have screws: teach them" for any type (the learning does not care what it turns), or keep them measure only?
-8. **Saved files:** only the averaged rings (proposed), or also the raw frames of each window, for someone who wants to check the measure later?
-9. **The goal:** 1 % of the radius by default, or should it depend on the ring's size (a smaller ring is the finer check, as #562 says)?
-10. **Kept learning:** reuse it in a later session after one checking turn (proposed), or always teach again?
-11. **Start during collimation:** the drawings leave the Start strip as it is. Collimation owns the camera's fast video, so Start should either be greyed with its reason ("End collimation first") or end collimation and record; proposed: greyed.
+The owner answered every open question of the first version of this page on 2026-12-28. They are binding for the build.
+
+1. **Where:** the **Focus tab row**, as drawn (not a rail item with a floating card).
+2. **How many screws are taught:** **two on a Newtonian** (C predicted as minus (A + B), checked the first time it is used) and **three on an SCT**. **"Teach C too" is always offered.**
+3. **Turn direction:** **tightening only on an SCT**, both directions on a Newtonian.
+4. **Turn size:** **at most a quarter turn per step, rounded to an eighth**, as designed.
+5. **With a motorised focuser:** a "Defocus to 120 px" button that moves it and returns at the end comes **later**. The first version only says "defocus more / less".
+6. **On the axis:** within a **fixed 60 px** of the centre; it can be made tunable later.
+7. **Maksutovs, and refractors with push-pull cells:** **measure only** for now.
+8. **Saved files:** **only the averaged rings** (before, after, Save ring), no raw frames.
+9. **The goal:** **under 1 % of the disc's radius**.
+10. **Kept learning:** reused in a later session **after one checking turn**.
+11. **Start during collimation:** **greyed**, with the reason "End collimation first" on the button (dashed, its second line; the strip stays 58 px). Pressing it does not end collimation. Every collimation state in the mockups shows it greyed.
 
 What was not tested: everything. These are drawings with made-up numbers; the measure, the learning and the screws' behaviour are untried on a real star and a real telescope.
