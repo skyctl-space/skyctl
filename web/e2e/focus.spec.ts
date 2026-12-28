@@ -17,6 +17,37 @@ test.describe('the Focus tab', () => {
     await page.getByRole('tab', { name: /^Focus/ }).click()
   }
 
+  test('Refocus during a recording: a line that keeps its place, off by default, set in Setup', async ({ page }) => {
+    const reset = { enabled: false, trigger: 'interval', interval_min: 60, softer_pct: 15 }
+    await page.request.put('/api/focuser/autofocus/during-recording', { data: reset })
+    await page.request.post('/api/focuser/open', { data: { driver: 'simulator', id: 'sim_eaf' } })
+    try {
+      await open(page)
+      const line = page.getByTestId('refocus-line')
+      await expect(line).toContainText('Refocus during a recording: off')
+      const before = await line.boundingBox()
+      await page.getByText('Refocus during a recording', { exact: true }).click()
+      await page.getByRole('switch', { name: 'Refocus while I record' }).click()
+      await expect(line).toContainText('Every 60 min, from the next recording')
+      await page.getByRole('radio', { name: '90 min' }).click()
+      await expect(line).toContainText('Every 90 min')
+      await page.getByRole('radio', { name: 'When the picture gets softer' }).click()
+      await page.getByRole('radio', { name: '25 %' }).click()
+      await expect(line).toContainText('softer by 25 %')
+      const st = async () => ((await (await page.request.get('/api/status')).json()) as { focuser: { refocus: { enabled: boolean; trigger: string; interval_min: number; softer_pct: number; state: string } } }).focuser.refocus
+      await expect.poll(async () => (await st()).softer_pct).toBe(25)
+      expect(await st()).toMatchObject({ enabled: true, trigger: 'softer', interval_min: 90, state: 'idle' })
+      // the screen does not move: the line takes the same space in every state
+      const after = await line.boundingBox()
+      expect(after!.height).toBeCloseTo(before!.height, 0)
+      // off again: the quiet line says so
+      await page.getByRole('switch', { name: 'Refocus while I record' }).click()
+      await expect(line).toContainText('Refocus during a recording: off')
+    } finally {
+      await page.request.put('/api/focuser/autofocus/during-recording', { data: reset })
+    }
+  })
+
   test('with no focuser the focus assist is there and the focuser section says so', async ({ page }) => {
     await open(page)
     await expect(page.getByRole('switch', { name: 'Show the score' })).toBeVisible()
