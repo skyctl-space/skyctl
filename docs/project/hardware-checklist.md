@@ -737,3 +737,16 @@ To check on a Mac (Apple silicon, macOS 15 or newer).
 - **An 8 GB Mac:** the buffer's size before a recording and the low-memory notice, against Activity Monitor.
 - **Drives:** *Eject* refused while a recording runs and while another program holds a file open; the drive plugged in again is found under its UUID.
 - **Network:** a phone on the same Wi-Fi reaches `http://<name>.local:8080`; with the macOS firewall on and SkyCtl refused, the warning appears.
+
+## Collimation aid (issue #562, 2026-12-28; simulators and synthetic rings only)
+
+To check on a real telescope at night, on a bright star out of focus (the measure, the learning and the turns have only met a made-up ring with a made-up telescope):
+
+- **The ring measure:** a real defocused star (spider vanes, seeing that boils the ring, a clipped centre) gives the same offset on repeated windows (the number's own noise is shown as ± and should stay under about 0.5 %); the dark shadow is found on a Newtonian and on an SCT; the band of 100 to 160 px suits a real camera's pixel size (it is a constant in `crates/tracking/src/collim.rs`).
+- **Learning:** a quarter turn of a real screw moves the shadow by a size the app can see over its noise; a Newtonian's third screw is predicted well enough from two; the direction words ("right, a little down") match the picture; a rotated camera or a diagonal that mirrors the picture is caught by the first turn (the flip and the two-miss rule).
+- **A real turn settles:** the app waits for 1.5 s of steady readings after a turn; a real mirror cell may creep for longer, which would make it judge too early.
+- **Off the axis:** the 60 px limit and the pause, with and without a mount (the slew pad button).
+- **The guess arrow (measure only)** against the real tube.
+- **Locking screws on a Newtonian** after the last turn: how far the offset moves when they are tightened.
+- **A Newtonian's two sides:** a real Newtonian reads about 3 % on one side when collimated (the reporter's measure); the average of inside and outside near zero, the ring-size tolerance (12 %) and how the shadow's move per turn differs on the two sides (about 1.8 % per mm on one, 5.9 % on the other), so the teach side and the correct side are the same; a sixteenth of a turn moves the axis less than the noise or more than the goal on a real cell.
+- **The Ritchey-Chrétien** as measure only, and the type question for a setup named only by its focal ratio.

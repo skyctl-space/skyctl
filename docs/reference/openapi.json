@@ -1188,6 +1188,28 @@
         ],
         "type": "object"
       },
+      "Circle": {
+        "properties": {
+          "r": {
+            "format": "double",
+            "type": "number"
+          },
+          "x": {
+            "format": "double",
+            "type": "number"
+          },
+          "y": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "r",
+          "x",
+          "y"
+        ],
+        "type": "object"
+      },
       "ClockPlace": {
         "description": "A site and a clock, either the mount's or the computer's. Fields are `None` when unknown (not reported, or no site saved).",
         "properties": {
@@ -1235,6 +1257,267 @@
         },
         "type": "object"
       },
+      "CollimationSaved": {
+        "description": "What an optical setup remembers of collimation, for the row of the Focus tab when nothing runs.",
+        "properties": {
+          "last_pct": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "learned_unix": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "setup": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "telescope": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "telescope"
+        ],
+        "type": "object"
+      },
+      "CollimationStatus": {
+        "properties": {
+          "adjusts": {
+            "description": "What the star test adjusts: `primary`, `secondary` or `none` (measure only).",
+            "type": "string"
+          },
+          "after": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SavedRing"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "before": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SavedRing"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "collimated": {
+            "type": "boolean"
+          },
+          "disc_px": {
+            "description": "The disc's diameter in pixels even when the shadow could not be fitted (what \"defocus more\" is judged by).",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "flow": {
+            "description": "`measure` (the first number, before a choice), `teach`, `live`, `measure_only`, `done`.",
+            "type": "string"
+          },
+          "frames": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "goal_pct": {
+            "format": "double",
+            "type": "number"
+          },
+          "has_screws": {
+            "type": "boolean"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/HistoryPoint"
+            },
+            "type": "array"
+          },
+          "last_turn": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LastTurn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "learning": {
+            "$ref": "#/components/schemas/LearningStatus"
+          },
+          "next": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NextTurn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "noise_pct": {
+            "format": "double",
+            "type": "number"
+          },
+          "notice": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NoticeStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A one-off thing that happened (`flipped`, `teach_again`, `rotated`), until the next one."
+          },
+          "offset": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OffsetStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "phase": {
+            "description": "What the panel leads with: `finding`, `defocus`, `measuring`, `teaching`, `live`, `off_axis`, `done`, `measure_only`.",
+            "type": "string"
+          },
+          "ref_disc_px": {
+            "description": "The ring size (pixels across) the readings were started at: a Newtonian's readings are only taken at the same size.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "ring": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RingStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ring_seq": {
+            "description": "Counts up with every new averaged ring: `GET /api/collimation/ring.png?seq=` is the picture of it.",
+            "format": "uint64",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "setup": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "side_check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SideCheckStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "star": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StarStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "started_unix": {
+            "format": "double",
+            "type": "number"
+          },
+          "teach": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TeachStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "telescope": {
+            "description": "The optical setup's type of telescope (`newtonian`, `sct`, `refractor`, `maksutov`, `other`) and the optical setup's name.",
+            "type": "string"
+          },
+          "turns": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "two_side": {
+            "description": "A Newtonian is taught and corrected on one side of focus and judged on the average of both (owner, 2026-12-28).",
+            "type": "boolean"
+          },
+          "warn": {
+            "description": "Something the person should fix: `no_star`, `no_shadow`, `clipped`, `soft`, `defocus_more`, `defocus_less`, `ring_size` (a Newtonian's ring is not the size the readings started at).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "window_px": {
+            "description": "The size of the window the ring picture covers (pixels, square).",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "windows": {
+            "description": "Windows measured so far and how many frames the last one averaged.",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "adjusts",
+          "collimated",
+          "flow",
+          "frames",
+          "goal_pct",
+          "has_screws",
+          "history",
+          "learning",
+          "noise_pct",
+          "phase",
+          "ring_seq",
+          "started_unix",
+          "telescope",
+          "turns",
+          "two_side",
+          "window_px",
+          "windows"
+        ],
+        "type": "object"
+      },
       "ColourStatus": {
         "properties": {
           "applied": {
@@ -1266,6 +1549,16 @@
           "r"
         ],
         "type": "object"
+      },
+      "Confidence": {
+        "enum": [
+          "none",
+          "learned",
+          "good",
+          "unsure",
+          "teach_again"
+        ],
+        "type": "string"
       },
       "ControlDesc": {
         "properties": {
@@ -3414,6 +3707,22 @@
         ],
         "type": "object"
       },
+      "HistoryPoint": {
+        "properties": {
+          "pct": {
+            "format": "double",
+            "type": "number"
+          },
+          "worse": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "pct",
+          "worse"
+        ],
+        "type": "object"
+      },
       "HotspotRun": {
         "properties": {
           "channel": {
@@ -3619,6 +3928,127 @@
           "at",
           "burst",
           "gap_s"
+        ],
+        "type": "object"
+      },
+      "LastTurn": {
+        "properties": {
+          "after_pct": {
+            "format": "double",
+            "type": "number"
+          },
+          "before_pct": {
+            "format": "double",
+            "type": "number"
+          },
+          "expected_pct": {
+            "description": "What the turn was expected to leave.",
+            "format": "double",
+            "type": "number"
+          },
+          "quarters": {
+            "format": "double",
+            "type": "number"
+          },
+          "screw": {
+            "type": "string"
+          },
+          "verdict": {
+            "description": "`as_learned`, `missed` or `first_use` (C of a Newtonian was a prediction until now).",
+            "type": "string"
+          },
+          "worse": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "after_pct",
+          "before_pct",
+          "expected_pct",
+          "quarters",
+          "screw",
+          "verdict",
+          "worse"
+        ],
+        "type": "object"
+      },
+      "LearningStatus": {
+        "properties": {
+          "confidence": {
+            "$ref": "#/components/schemas/Confidence"
+          },
+          "learned_unix": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "letters": {
+            "items": {
+              "$ref": "#/components/schemas/Letter"
+            },
+            "type": "array"
+          },
+          "reused": {
+            "description": "The learning came from an earlier session and has not been checked by a turn yet.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "confidence",
+          "letters",
+          "reused"
+        ],
+        "type": "object"
+      },
+      "Letter": {
+        "properties": {
+          "dir": {
+            "description": "Words for the direction a clockwise quarter turn pushes the shadow: `right`, `left`, `up`, `down`, and a second one when it is a diagonal.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "learned": {
+            "type": "boolean"
+          },
+          "mag_pct": {
+            "format": "double",
+            "type": "number"
+          },
+          "predicted": {
+            "type": "boolean"
+          },
+          "turns": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "vector": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "dir",
+          "id",
+          "learned",
+          "mag_pct",
+          "predicted",
+          "turns"
         ],
         "type": "object"
       },
@@ -4162,6 +4592,41 @@
         ],
         "type": "object"
       },
+      "NextTurn": {
+        "properties": {
+          "clockwise": {
+            "type": "boolean"
+          },
+          "expect_pct": {
+            "format": "double",
+            "type": "number"
+          },
+          "from_pct": {
+            "format": "double",
+            "type": "number"
+          },
+          "quarters": {
+            "description": "In quarter turns, positive clockwise.",
+            "format": "double",
+            "type": "number"
+          },
+          "screw": {
+            "type": "string"
+          },
+          "tighten": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "clockwise",
+          "expect_pct",
+          "from_pct",
+          "quarters",
+          "screw",
+          "tighten"
+        ],
+        "type": "object"
+      },
       "NightFlip": {
         "description": "The night's meridian flip (`status.filter_plan.flip`).",
         "properties": {
@@ -4288,6 +4753,30 @@
         ],
         "type": "object"
       },
+      "NoticeStatus": {
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "n": {
+            "description": "Counts up so the page can tell a new notice from the last one.",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "screw": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "n"
+        ],
+        "type": "object"
+      },
       "OccluderStatus": {
         "description": "The Moon's disc across the Sun's in an eclipse, in picture pixels.",
         "properties": {
@@ -4313,6 +4802,33 @@
           "r",
           "x",
           "y"
+        ],
+        "type": "object"
+      },
+      "OffsetStatus": {
+        "properties": {
+          "dx_pct": {
+            "format": "double",
+            "type": "number"
+          },
+          "dy_pct": {
+            "format": "double",
+            "type": "number"
+          },
+          "greyed": {
+            "description": "The number is not trusted now (off the axis, a soft edge): the page greys it.",
+            "type": "boolean"
+          },
+          "pct": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "dx_pct",
+          "dy_pct",
+          "greyed",
+          "pct"
         ],
         "type": "object"
       },
@@ -5661,6 +6177,59 @@
         },
         "type": "object"
       },
+      "RingStatus": {
+        "properties": {
+          "band": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "clipped": {
+            "type": "boolean"
+          },
+          "disc": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Circle"
+              }
+            ],
+            "description": "The two fitted circles, in the window's own pixels (the window is `window_px` square, the star in its middle)."
+          },
+          "disc_px": {
+            "format": "double",
+            "type": "number"
+          },
+          "shadow": {
+            "$ref": "#/components/schemas/Circle"
+          },
+          "shadow_px": {
+            "format": "double",
+            "type": "number"
+          },
+          "size": {
+            "$ref": "#/components/schemas/Size"
+          },
+          "softness": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "band",
+          "clipped",
+          "disc",
+          "disc_px",
+          "shadow",
+          "shadow_px",
+          "size",
+          "softness"
+        ],
+        "type": "object"
+      },
       "RoiLimits": {
         "description": "What a camera accepts for a region: the multiples its SDK wants and the smallest window it reads out.",
         "properties": {
@@ -6146,6 +6715,27 @@
         ],
         "type": "object"
       },
+      "SavedRing": {
+        "properties": {
+          "at_unix": {
+            "format": "double",
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pct": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "at_unix",
+          "name",
+          "pct"
+        ],
+        "type": "object"
+      },
       "SdkProblem": {
         "description": "One camera that is on the USB bus and cannot be used for want of its vendor library.",
         "properties": {
@@ -6338,6 +6928,53 @@
         ],
         "type": "object"
       },
+      "SideCheckStatus": {
+        "properties": {
+          "avg_pct": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "first": {
+            "description": "The two readings and their average, per cent of the radius in picture directions.",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": "array"
+          },
+          "goal_pct": {
+            "format": "double",
+            "type": "number"
+          },
+          "second": {
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "stage": {
+            "description": "`other_side` (defocus to the other side, then take the reading) or `back` (the average was not near zero: go back to the first side).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "first",
+          "goal_pct",
+          "stage"
+        ],
+        "type": "object"
+      },
       "SiteStatus": {
         "description": "Observer site (east-positive longitude), as saved on the Pi.",
         "properties": {
@@ -6414,6 +7051,15 @@
           "why"
         ],
         "type": "object"
+      },
+      "Size": {
+        "description": "Where the ring's size stands against the band: \"defocus more\", good, \"defocus less\".",
+        "enum": [
+          "small",
+          "good",
+          "large"
+        ],
+        "type": "string"
       },
       "SkySun": {
         "description": "Where the Sun is in the sky now, for the saved site (shown next to Go to Sun).",
@@ -7170,6 +7816,38 @@
         ],
         "type": "object"
       },
+      "StarStatus": {
+        "properties": {
+          "limit_px": {
+            "format": "double",
+            "type": "number"
+          },
+          "off_px": {
+            "format": "double",
+            "type": "number"
+          },
+          "on_axis": {
+            "type": "boolean"
+          },
+          "x": {
+            "description": "Where the star is in the camera's frame.",
+            "format": "double",
+            "type": "number"
+          },
+          "y": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "limit_px",
+          "off_px",
+          "on_axis",
+          "x",
+          "y"
+        ],
+        "type": "object"
+      },
       "StartupStatus": {
         "properties": {
           "camera": {
@@ -7293,6 +7971,28 @@
           },
           "clock": {
             "$ref": "#/components/schemas/ClockStatus"
+          },
+          "collimation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CollimationStatus"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The collimation aid while it runs (`POST /api/collimation/start`): the averaged ring, the two circles, the offset, the screws and the next turn."
+          },
+          "collimation_saved": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CollimationSaved"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the active optical setup remembers of collimation (when no session runs and a learning is kept): the Focus tab's row says it."
           },
           "colour": {
             "$ref": "#/components/schemas/ColourStatus"
@@ -8092,6 +8792,84 @@
         "required": [
           "id",
           "name"
+        ],
+        "type": "object"
+      },
+      "TeachStatus": {
+        "properties": {
+          "before": {
+            "description": "The offset before the turn and the shadow's trail since (per cent of the radius).",
+            "items": {
+              "format": "double",
+              "type": "number"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "kind": {
+            "description": "`mark`, `turn` or `learned`.",
+            "type": "string"
+          },
+          "moved_pct": {
+            "format": "double",
+            "type": "number"
+          },
+          "of": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "quarters": {
+            "description": "The turn asked for, in quarter turns (1 a quarter turn, 2 a half turn).",
+            "format": "double",
+            "type": "number"
+          },
+          "screw": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "small": {
+            "description": "The last turn moved it less than three times the noise: a half turn is asked.",
+            "type": "boolean"
+          },
+          "step": {
+            "description": "1 to 4 (mark, A, B, C), and 4.",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "trail": {
+            "items": {
+              "items": {
+                "format": "double",
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "watching": {
+            "description": "The shadow has moved and is settling: no button is needed.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "moved_pct",
+          "of",
+          "quarters",
+          "small",
+          "step",
+          "trail",
+          "watching"
         ],
         "type": "object"
       },
@@ -10796,6 +11574,424 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/collimation": {
+      "get": {
+        "description": "The collimation aid. `{running, collimation, saved}`: `collimation` is the session while one runs (the averaged ring's two fitted circles, the offset of the secondary's shadow in per cent of the disc's radius, the learned screws, the next turn), `saved` what the active optical setup remembers (when learned, the last offset).",
+        "operationId": "get_api_collimation",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "The collimation aid: the running session (the same as status.collimation) and what the active optical setup remembers.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/collimation/again": {
+      "post": {
+        "description": "Measure again after Done: back to collimating.",
+        "operationId": "post_api_collimation_again",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Measure again after Done: back to collimating.",
+        "tags": [
+          "session"
+        ],
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/collimation/live": {
+      "post": {
+        "description": "Starts collimating (needs the screws taught, or a learning kept for this optical setup): `status.collimation.next` names the screw, the amount (a quarter turn at most, in quarter, eighth or sixteenth turns) and whether to tighten or loosen (only tightening on an SCT); each turn is checked against what was predicted.",
+        "operationId": "post_api_collimation_live",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Starts collimating with the screws learned: names the screw to turn, the direction and the amount.",
+        "tags": [
+          "session"
+        ],
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/collimation/measure-only": {
+      "post": {
+        "description": "Measure only: the offset and its arrow in picture directions, no screw named.",
+        "operationId": "post_api_collimation_measure_only",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Measure only: the offset and its arrow, no screws named.",
+        "tags": [
+          "session"
+        ],
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/collimation/ring.png": {
+      "get": {
+        "description": "The averaged ring (the window round the star) as a grey PNG; poll it when status.collimation.ring_seq changes.",
+        "operationId": "get_api_collimation_ring_png",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "The averaged ring (the window round the star) as a grey PNG; poll it when status.collimation.ring_seq changes.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/collimation/save-ring": {
+      "post": {
+        "description": "Saves the averaged ring as a float FITS (the offset, both fitted circles and the screws in its header, UTC time inside) and a PNG, as `collimation/<local date>/<local time> ring.fits`. The first ring (before) and the last (after) are saved by themselves. Raw frames are never kept. Answers `{name, pct}`.",
+        "operationId": "post_api_collimation_save_ring",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Saves the averaged ring now (FITS and PNG) under collimation/<local date>/ on the capture drive.",
+        "tags": [
+          "session"
+        ],
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/collimation/side": {
+      "post": {
+        "description": "A Newtonian is taught and corrected on one side of focus and judged on the average of both sides (its secondary is offset on purpose, so one side never reads zero). `begin` (while collimating) asks the person to defocus to the other side at the same ring size, `take` measures that side (refused while the ring is not the right size, the star is off the axis or the reading still moves), the average then ends it (near zero: done) or sets where the first side should read and asks to go `back` to it; `cancel` leaves the check.",
+        "operationId": "post_api_collimation_side",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "A Newtonian's check on the other side of focus {step}: begin, take, back or cancel.",
+        "tags": [
+          "session"
+        ],
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/collimation/start": {
+      "post": {
+        "description": "Starts the collimation aid on the camera's live video (Video mode, a camera open, no recording, no autofocus): the star is found by itself, the ring is averaged over 1.5 s and measured. `telescope` is the optical setup's type (`newtonian` and `sct` have screws to teach; the others are measure only). Refused (400) while a recording runs and while collimation already runs. A recording cannot start while it runs.",
+        "operationId": "post_api_collimation_start",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Starts the collimation aid {telescope}: newtonian, sct, refractor, maksutov or other. Takes the camera's live video.",
+        "tags": [
+          "session"
+        ],
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/collimation/stop": {
+      "post": {
+        "description": "Ends the collimation aid. Keeps what was learned for the optical setup; moves nothing.",
+        "operationId": "post_api_collimation_stop",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Ends the collimation aid. The focuser and everything else stay as they are.",
+        "tags": [
+          "session"
+        ],
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/collimation/teach": {
+      "post": {
+        "description": "Teaching the screws. `begin` (or `again`, which forgets what was learned) starts it, `marked` says the screws are labelled A, B, C and asks for a quarter turn of the first, `turned` is the fallback when the shadow's move was too small to see by itself (it measures now), `back` returns to the labelling, `cancel` leaves, `teach_c` teaches the third screw of a Newtonian (it is predicted otherwise, and checked at its first use). Needs a measured ring.",
+        "operationId": "post_api_collimation_teach",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "One step of teaching the screws {step}: begin, again, marked, turned, back, cancel or teach_c.",
+        "tags": [
+          "session"
+        ],
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
     "/api/colour": {
       "put": {
         "description": "Colour: set. Body: `{\"mode\":\"off\"|\"auto\"|\"manual\",\"r\"?,\"b\"?}`: white balance of a colour camera's live view and debayered PNG (gains 0.25 to 4)",
@@ -11358,6 +12554,50 @@
           }
         },
         "summary": "Test hook, simulated camera only: it drops as if unplugged (used to test that tracking and guiding start again by themselves)",
+        "tags": [
+          "test"
+        ],
+        "x-safety": "test",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/debug/sim-collimation": {
+      "post": {
+        "description": "Test hook, simulated camera only (the camera's scene 5, a defocused star with the secondary's shadow in it): `screw` A, B or C turned by `quarters` quarter turns (clockwise positive), `star_x` and `star_y` the star's place in pixels from the middle of the frame, `reset` puts the telescope back as it was.",
+        "operationId": "post_api_debug_sim_collimation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Test hook, simulator only: turns a screw of the collimation scene's made-up telescope, moves its star or starts again.",
         "tags": [
           "test"
         ],

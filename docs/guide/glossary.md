@@ -43,6 +43,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 **Clipping**
 :   When the brightest pixels reach the sensor's maximum they turn pure white and their detail is lost. The histogram touching the right edge shows it.
 
+**Collimation**
+:   Lining up a telescope's mirrors (or lenses) so they share one axis. A star out of focus shows it: the dark shadow of the secondary sits in the middle of the bright ring when it is right.
+
 **Colour (Bayer) camera**
 :   A one-shot-colour camera puts a red, green or blue filter over each pixel. Raw recordings keep that mosaic and colour is built later. The stacker makes a colour stack from it: three planes, not white balanced.
 
@@ -178,6 +181,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 **Offset**
 :   A small constant added so the darkest pixels are not cut off at zero. It sets the black level.
 
+**On axis**
+:   The star is near the middle of the picture. Away from the middle the shadow is pushed aside even in a well collimated telescope, so collimation is measured only with the star on the axis.
+
 **Optical setup**
 :   A saved description of your telescope train: focal length, Barlow or reducer, and the profile, flat and dark that go with it.
 
@@ -228,6 +234,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 
 **Sampling**
 :   How many pixels fall across the smallest detail the telescope and the air allow. Two to three is what the detail needs; fewer loses detail (under-sampled), many more only makes a bigger, dimmer, noisier picture (over-sampled, which stacking absorbs). The Sampling report in More, Optical setup works it out for you.
+
+**Secondary shadow**
+:   The dark disc in the middle of a defocused star's ring: the shadow of the secondary mirror. How far it sits from the centre of the ring, as a share of the ring's radius, is the number the collimation aid shows.
 
 **Seeing**
 :   Blurring and wobble caused by the air above the telescope. It changes second to second, which is why you record many frames and keep the best.

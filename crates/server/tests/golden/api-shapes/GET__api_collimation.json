@@ -1,0 +1,11 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/collimation",
+  "route": "GET /api/collimation",
+  "shape": {
+    "collimation": "null",
+    "running": "bool",
+    "saved": "null"
+  },
+  "status": 200
+}

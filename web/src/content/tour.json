@@ -212,6 +212,14 @@
           "target": "[data-tour='focus']",
           "tab": "focus",
           "needs": "a camera is open"
+        },
+        {
+          "id": "collimation",
+          "title": "Collimation",
+          "text": "At night, on a bright star, it measures how far the [[secondary-shadow|shadow of the secondary]] sits from the middle of the defocused ring, and names the screw to turn. Teach it your three screws once; it keeps what it learned for this optical setup.",
+          "target": "[data-tour='collimation']",
+          "tab": "focus",
+          "needs": "a camera is open"
         }
       ]
     },

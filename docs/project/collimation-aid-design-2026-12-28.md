@@ -12,6 +12,7 @@ Mockups: [mockups-collimation-2026-12-28/](mockups-collimation-2026-12-28/) (HTM
 | [c04-phone-done.png](mockups-collimation-2026-12-28/c04-phone-done.png) | J: done, before and after, saved, the lock check. K: measure only, the arrow and a guessed one on the tube |
 | [c05-states.png](mockups-collimation-2026-12-28/c05-states.png) | L: the Focus tab row in each case (greyed on the Sun profiles and during a recording), the status-bar messages |
 | [c06-desktop.png](mockups-collimation-2026-12-28/c06-desktop.png) | M: desktop, the live view |
+| [c07-phone-sides.png](mockups-collimation-2026-12-28/c07-phone-sides.png) | N: the type question and the RC as measure only. O: a Newtonian's check on the other side of focus. P: the average is not near zero (back to the first side), and a ring of the wrong size (decisions 12 to 15) |
 
 ## 1. What collimation adjusts (research, and the assumptions taken)
 
@@ -58,7 +59,7 @@ Focus tab › Collimation row
 | **Done** (J) | the offset, before and after rings (saved), on a Newtonian the lock check and Measure again | the ring | `Collimation · 0.4 % · collimated` |
 | **Measure only** (K) | the arrow, a guessed tube arrow from the angle the person gives, the badge GUESS | the arrow | `Collimation · 9.8 %` |
 
-"Collimated" means under the goal (default 1 % of the radius, or the noise when that is larger) for three rolling windows in a row; it is a word on a badge, not a stop: the person decides when to end.
+"Collimated" means under the goal (default 1 % of the radius, or the noise when that is larger) for three rolling windows in a row; it is a word on a badge, not a stop: the person decides when to end. **A Newtonian is different** (decisions 12 to 14, section 9): its goal is judged on the average of the two sides of focus, never on one side.
 
 **End collimation** leaves the focuser and everything else as they are (the person refocuses with Find focus). It names its object (ui-guidelines: Stop is only for the recording).
 
@@ -84,7 +85,7 @@ With three screws at 120° any offset can be cancelled by tightening only, or lo
 - **The camera rotated in its holder**, a diagonal added or taken out: the app cannot know, so it asks "Did anything in the imaging train turn since?" when a kept learning is reused, and the first turn checks it anyway.
 - **A rotator moved:** the vectors are turned by the rotator's angle (the direction of the turn comes from the learned layout: A → B → C clockwise or anticlockwise on the picture tells whether the picture is mirrored), and the first turn checks it.
 - **The meridian flip** does not change it: the camera turns with the tube.
-- **The other side of focus** turns the defocused picture round, so all vectors point the other way. If two turns in a row both went the opposite way, the app flips the learning and says so ("Other side of focus? Learning flipped").
+- **The other side of focus** turns the defocused picture round, so on an **SCT** all vectors point the other way: if two turns in a row both went the opposite way, the app flips the learning and says so ("Other side of focus? Learning flipped"). **Not on a Newtonian** (decision 13): its shadow moves differently on the two sides (a reporter measured about 1.8 % per mm on one side and 5.9 % on the other), so "the vectors flip" does not hold; two turns the other way are two misses and it asks to teach again.
 
 ## 5. Without learning: the arrow, and a marked guess (K)
 
@@ -127,7 +128,7 @@ The owner answered every open question of the first version of this page on 2026
 1. **Where:** the **Focus tab row**, as drawn (not a rail item with a floating card).
 2. **How many screws are taught:** **two on a Newtonian** (C predicted as minus (A + B), checked the first time it is used) and **three on an SCT**. **"Teach C too" is always offered.**
 3. **Turn direction:** **tightening only on an SCT**, both directions on a Newtonian.
-4. **Turn size:** **at most a quarter turn per step, rounded to an eighth**, as designed.
+4. **Turn size:** **at most a quarter turn per step**; the finest step was an eighth, now a sixteenth (decision 14).
 5. **With a motorised focuser:** a "Defocus to 120 px" button that moves it and returns at the end comes **later**. The first version only says "defocus more / less".
 6. **On the axis:** within a **fixed 60 px** of the centre; it can be made tunable later.
 7. **Maksutovs, and refractors with push-pull cells:** **measure only** for now.
@@ -137,3 +138,16 @@ The owner answered every open question of the first version of this page on 2026
 11. **Start during collimation:** **greyed**, with the reason "End collimation first" on the button (dashed, its second line; the strip stays 58 px). Pressing it does not end collimation. Every collimation state in the mockups shows it greyed.
 
 What was not tested: everything. These are drawings with made-up numbers; the measure, the learning and the screws' behaviour are untried on a real star and a real telescope.
+
+## 9. Changes after the issue reporter's review, owner's decisions (2026-12-28, later the same day)
+
+The reporter of #562 pointed out four things about real Newtonians and RCs. The owner decided:
+
+12. **A Newtonian is done on the average of both sides** (decision 9 stands for the SCT and the rest). A well collimated Newtonian reads about 3 % on one side, not 0, because its secondary is offset on purpose. The "done" check is the **average of the inside-focus and outside-focus offsets** (picture directions, at the same ring size), and its goal is near zero (`Kind::two_side_goal_pct`, 1 % or the noise). "Collimated" on a Newtonian therefore comes only from that check. One side alone never says it.
+13. **A Newtonian is taught and corrected on ONE side of focus, at the same ring size.** Before every reading the ring size is checked against the size the readings started at (12 % tolerance); a reading at another size is not taken and the panel says "Bring the ring back to the same size" (warn `ring_size`). The other side is used only for the final two-side check: a button **Check the other side** (while collimating) asks to defocus to the other side at the same size, **Measure this side** takes the reading (refused while the ring is the wrong size, the star is off the axis or the reading still moves). If the average is not near zero the first side's goal moves (the first reading less the average: the secondary's own offset stays, the rest is the miscollimation), the panel says "Defocus back to the first side", and the person carries on turning there. "The vectors flip" is dropped for Newtonians.
+14. **Turn steps are a quarter, an eighth or a sixteenth of a turn**, picked from the learned sensitivity (`TURN_STEPS`, `Kind::snap_turn`): the nearest to what the screw needs, at most a quarter turn, nothing under half a sixteenth. Decision 4 (at most a quarter turn per step) stands; "rounded to an eighth" is replaced.
+15. **Ritchey-Chrétien is a type of its own, measure only** (many have both mirrors adjustable, so naming only the secondary's screws could mislead). **A type that was only guessed from the setup's name is asked about once** ("Is this a Ritchey-Chrétien?", one radio group of the six types), kept per optical setup, before anything is taught; a setup with an explicit drawing type is not asked.
+
+**The analysis comes from elsewhere.** The ring averaging, the two circle fits, the two-side average and the screw learning are the issue reporter's draft crate (`crates/collimation`). This branch builds everything around it (routes, the engine's session, the simulator, the page, the docs) against a small seam and carries a **stand-in** for the analysis: `crates/tracking/src/collim.rs` (the ring measure) and `collimlearn.rs` (the learning), which only `crates/server/src/engine/collim.rs` imports. Swapping means replacing those two modules' uses in that one file. The numbers that the owner's decisions move are parameters of `Kind` (goal, turn steps, the two-side goal), not constants in the flow.
+
+The mockups c01 to c06 are redrawn for 12 to 15 (c04 done on the average of two sides, c05 the type question and the ring-size message, c07 the type question, the other-side check, back to the first side); see `mockups-collimation-2026-12-28/`.

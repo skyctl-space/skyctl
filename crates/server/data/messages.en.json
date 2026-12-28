@@ -1414,5 +1414,21 @@
   "notice.refocus_recording_held_tracking": "Refocus held back: tracking or guiding has lost the target. Trying again at {time}.",
   "error.refocus_recording_trigger": "the trigger must be interval or softer",
   "error.refocus_recording_interval": "the interval must be 5 to 480 minutes",
-  "error.refocus_recording_softer": "the threshold must be 5 to 50 percent"
+  "error.refocus_recording_softer": "the threshold must be 5 to 50 percent",
+  "error.collimation_running": "collimation is running: end it first",
+  "error.collimation_not_running": "collimation is not running",
+  "error.collimation_unknown_telescope": "unknown type of telescope {telescope} (use newtonian, sct, refractor, maksutov or other)",
+  "error.collimation_needs_video": "collimation uses the live video: switch to Video first",
+  "error.collimation_focus_busy": "an autofocus is running: wait for it or stop it first",
+  "error.collimation_no_screws": "this telescope has no screws to teach here: use Measure only",
+  "error.collimation_no_measurement": "no ring has been measured yet: centre a star and defocus it first",
+  "error.collimation_not_teaching": "the screws are not being taught",
+  "error.collimation_bad_step": "unknown teaching step {step} (use begin, again, marked, turned, back, cancel or teach_c)",
+  "error.collimation_not_taught": "the screws are not taught yet: teach them first",
+  "error.collimation_nothing_to_save": "there is no averaged ring to save yet",
+  "error.collimation_one_side": "only a Newtonian is checked on both sides of focus",
+  "error.collimation_not_live": "start collimating first: the other side is checked once the screws are being turned",
+  "error.collimation_not_checking": "the other side is not being checked",
+  "error.collimation_ring_not_ready": "the ring is not the right size yet, or the star is off the axis: fix that first",
+  "error.collimation_not_steady": "the reading is still moving: wait a moment and try again"
 }

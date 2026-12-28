@@ -280,6 +280,8 @@ pub enum Command {
     SetColour { mode: String, r: f64, b: f64 },
     /// Focus assist on or off; `reset` clears the history and the best score.
     SetFocus { enabled: bool, reset: bool },
+    /// The collimation aid: start, teach the screws, collimate, end (`engine/collim.rs`).
+    Collimation(CollimCmd),
     /// Rebuild `catalog.json` in the recording folders under `path` (a day or one folder, relative to the storage folder; none: every day).
     RefreshCatalog { path: Option<String> },
     /// Copy the calibration files a folder's catalog names into the folder (`calibration/`) and point the catalog at the copies.

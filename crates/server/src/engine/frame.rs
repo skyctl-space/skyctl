@@ -110,6 +110,7 @@ impl Engine {
         self.wheel.spoiled = spoiled;
         if !spoiled {
             self.step_focus(&frame);
+            self.step_collim(&frame);
             self.refocus_sample(&frame);
         } else if let Some(f) = self.focus.state.as_mut() {
             f.burst.clear(); // a burst holds one filter only

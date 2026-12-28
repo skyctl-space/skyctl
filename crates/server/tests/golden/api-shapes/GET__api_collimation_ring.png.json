@@ -1,0 +1,11 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/collimation/ring.png",
+  "route": "GET /api/collimation/ring.png",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "params": {}
+  },
+  "status": 400
+}

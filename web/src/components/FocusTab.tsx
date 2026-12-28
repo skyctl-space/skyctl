@@ -6,6 +6,7 @@ import { AutofocusSetup, RefocusSetup } from './FocusSetup'
 import { Disclosure } from './ui'
 import { StarSize, hasStars } from './StarSize'
 import { DeviceCard } from './DeviceCard'
+import { CollimationRow } from './Collimation'
 import { useDatasheet } from '../datasheet'
 import { t } from '../i18n'
 
@@ -18,6 +19,9 @@ export function FocusTab({ status, openFlip }: { status: Status | null; /** open
   // the unit's own facts in the same card as the camera's and the mount's (model, firmware, position range, backlash, temperature)
   const sheet = useDatasheet('focuser', status, status?.focuser ? `${status.focuser.driver}/${status.focuser.id}` : null)
   const f = status?.focuser ?? null
+  // while it runs, collimation leads the tab (what the person does now); idle it is a closed row under the focus controls
+  const running = !!status?.collimation
+  const coll = <CollimationRow status={status} />
   const stars = (
     <Disclosure tour="starsize" open={hasStars(status)} title={t('focustab.star_size')} summary={hasStars(status) ? undefined : t('focustab.star_size_needs_stars')}>
       <StarSize status={status} />
@@ -27,7 +31,9 @@ export function FocusTab({ status, openFlip }: { status: Status | null; /** open
     const r = f.ranges
     return (
       <>
+        {running && coll}
         <FocusOps status={status} />
+        {!running && coll}
         <h3 className="grp" data-tour="focus-setup">{t('focustab.setup')}</h3>
         <Disclosure title={t('focustab.autofocus_row')} summary={r ? t('focustab.autofocus_row_sum', { find: r.find, fine: fineRange(r.find), refocus: r.refocus }) : undefined}>
           <AutofocusSetup status={status} openFlip={openFlip} />
@@ -50,10 +56,12 @@ export function FocusTab({ status, openFlip }: { status: Status | null; /** open
   }
   return (
     <>
+      {running && coll}
       <Disclosure tour="focus" open title={t('focustab.focus_assist')} summary={status?.focus?.enabled ? t('focustab.score_lucky', { lucky: status.focus.lucky?.toFixed(2) ?? '…' }) : undefined}>
         <FocusAssist status={status} />
       </Disclosure>
       {stars}
+      {!running && coll}
       <Disclosure tour="focuser" title={t('focustab.focuser')} summary={t('focustab.none_connected')}>
         <FocuserPanel status={status} />
       </Disclosure>

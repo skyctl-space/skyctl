@@ -188,7 +188,7 @@ impl Camera for SimCamera {
             c(CTRL_GAIN, "Gain", 0.0, 400.0, 1.0, self.gain, None, false),
             c(CTRL_OFFSET, "Offset", 0.0, 100.0, 1.0, self.offset, None, false),
             c(CTRL_HIGH_BIT_DEPTH, "16-bit output", 0.0, 1.0, 1.0, self.high_bit as u8 as f64, None, false),
-            c(CTRL_SCENE, "Sim scene (0 sun, 1 flat, 2 Moon, 3 planet, 4 stars)", 0.0, 4.0, 1.0, self.scene as f64, None, false),
+            c(CTRL_SCENE, "Sim scene (0 sun, 1 flat, 2 Moon, 3 planet, 4 stars, 5 defocused star for collimation)", 0.0, 5.0, 1.0, self.scene as f64, None, false),
             c(CTRL_ZOOM, "Sim disc size (×300 px)", 0.5, 4.0, 0.1, self.zoom, None, false),
             c(CTRL_DEFOCUS, "Sim defocus (px)", 0.0, 30.0, 0.5, self.defocus, None, false),
             c(CTRL_PHASE, "Sim Moon phase (0 new, 0.5 full)", 0.0, 1.0, 0.05, self.phase, None, false),
@@ -210,7 +210,7 @@ impl Camera for SimCamera {
             CTRL_OFFSET => self.offset = value.clamp(0.0, 100.0),
             CTRL_HIGH_BIT_DEPTH => self.high_bit = value >= 0.5,
             CTRL_SCENE => {
-                let scene = value.round().clamp(0.0, 4.0) as u8;
+                let scene = value.round().clamp(0.0, 5.0) as u8;
                 if (scene == 2 || scene == 3) && scene != self.scene { self.sky.recentre(); } // the Moon and the planet start in the middle of the frame
                 self.scene = scene;
             }
@@ -244,6 +244,15 @@ impl Camera for SimCamera {
             cx += self.noise() * self.seeing;
             cy += self.noise() * self.seeing;
         }
+        // scene 5: a defocused star (a disc with the secondary's shadow in it) that does not follow the sky's drift; the seeing boils it by 1.5 px and more
+        let ring = (self.scene == 5).then(|| {
+            let c = self.sky.collim();
+            let jitter = 1.5 + self.seeing;
+            let (jx, jy) = (self.noise() * jitter, self.noise() * jitter);
+            let r = 64.0 * self.zoom + 2.0 * (self.defocus + self.sky.focus_blur());
+            let (sx, sy) = c.shadow_pct();
+            (W as f64 / 2.0 + c.star.0 + jx, H as f64 / 2.0 + c.star.1 + jy, r, 0.3 * r, sx / 100.0 * r, sy / 100.0 * r)
+        });
         let level = self.level();
         let radius = if self.scene == 3 { PLANET_RADIUS * self.zoom } else { DISC_RADIUS * self.zoom };
         let full = if self.high_bit { 65535.0 } else { 255.0 };
@@ -259,6 +268,19 @@ impl Camera for SimCamera {
             for x in 0..W {
                 let signal = if let Some(st) = &stars {
                     st[y as usize * W as usize + x as usize] as f64
+                } else if let Some((rx, ry, r, rs, ox, oy)) = ring {
+                    let (px, py) = (x as f64 - rx, y as f64 - ry);
+                    let d = px.hypot(py);
+                    if d > r + 8.0 {
+                        0.002 * level
+                    } else {
+                        let edge = |dist: f64, rad: f64| 1.0 / (1.0 + ((dist - rad) / 0.6).exp());
+                        let ds = (px - ox).hypot(py - oy);
+                        let mut v = 0.9 * level * edge(d, r) * (1.0 - edge(ds, rs)) + 0.002 * level;
+                        // the spider's four vanes cross the shadow
+                        if ((px - ox).abs() < 1.2 || (py - oy).abs() < 1.2) && ds > rs && d < r { v *= 0.45; }
+                        v
+                    }
                 } else if self.scene >= 2 {
                     let (dx, dy) = (x as f64 - cx, y as f64 - cy);
                     if self.scene == 2 {

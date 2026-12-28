@@ -29,14 +29,15 @@ def best(o, cap=1.0):
     out = []
     for k, v in V.items():
         t = -(o[0] * v[0] + o[1] * v[1]) / (v[0] ** 2 + v[1] ** 2)
-        t = max(-cap, min(cap, round(t * 2) / 2))
+        a = abs(t)
+        t = 0.0 if a < 0.125 else min((1.0, 0.5, 0.25), key=lambda x: abs(x - min(a, cap))) * (1 if t > 0 else -1)   # a quarter, an eighth or a sixteenth of a turn
         r = (o[0] + t * v[0], o[1] + t * v[1])
         out.append((mag(r), k, t, r))
     return sorted(out)[0]
 
 
 def turn_words(t):
-    amount = {0.5: 'an eighth', 1.0: 'a quarter'}[abs(t)]
+    amount = {0.25: 'a sixteenth', 0.5: 'an eighth', 1.0: 'a quarter'}[abs(t)]
     return amount, ('clockwise' if t > 0 else 'anticlockwise'), ('tighten' if t > 0 else 'loosen')
 
 
@@ -282,7 +283,8 @@ def live(o, rec, prev_fb, hist, sub_extra=''):
             f'<div class="tx"><div class="big">Turn {k} {amt} turn {d}</div><div class="sub">({tl}) · then about <b>{mag(o):.1f} → {res:.1f} %</b>{sub_extra}</div></div></div></div>' +
             prev_fb +
             f'<div class="offs"><div><div class="n">{mag(o):.1f} % <small>± {NOISE}</small></div><div class="v">off centre, of the radius<br>goal: under 1 % (green band)</div></div>{spark(hist)}</div>'
-            '<div class="btnrow2"><span class="btn grow">Save this ring</span><span class="btn grow">End collimation</span></div>')
+            '<div class="btnrow2"><span class="btn grow">Check the other side</span><span class="btn grow">Save this ring</span><span class="btn grow">End collimation</span></div>'
+            '<p class="last">One side of focus, ring 128 px. The goal on this side is not zero: the secondary is offset on purpose.</p>')
 
 
 l1 = phone(f'G · Live: the screw, the direction and what to expect',
@@ -320,13 +322,13 @@ def mini(off, uid):
 
 
 done_panel = (head(SETUP_NAME, '<span class="badge ok">collimated</span>') +
-              '<div class="cbox ok"><div class="k">Done</div><div class="turn"><div class="tx"><div class="big">0.4 % off centre</div><div class="sub">Within the noise (± 0.3 %) · 7 turns, 6 min</div></div></div>'
+              '<div class="cbox ok"><div class="k">Done</div><div class="turn"><div class="tx"><div class="big">0.4 % off centre</div><div class="sub">The two sides average within the noise (± 0.3 %) · 7 turns, 6 min</div></div></div>'
               f'<div class="ba"><div>{mini((6.8, -7.0), "d1")}<b>9.8 %</b>before · 21:08 · saved</div><div>{mini((0.2, 0.35), "d2")}<b>0.4 %</b>after · 21:14 · saved</div></div></div>'
               '<p class="fb warn">Now tighten the <b>locking</b> screws gently: that can move the mirror. Then measure again.</p>'
               '<div class="btnrow2"><span class="btn pri grow">Measure again</span><span class="btn grow">End collimation</span></div>'
               '')
 d1 = phone('J · Done: before and after, saved, and the lock check',
-           'Under the goal for 3 rolling windows in a row is “collimated”. Both averaged rings are saved as FITS and PNG with the offset in the header and the file name in local time (ADR 0031). '
+           'A Newtonian is done on the average of the inside and the outside of focus (decision 12); an SCT on one side under the goal for 3 rolling windows in a row. Both averaged rings are saved as FITS and PNG with the offset in the header and the file name in local time (ADR 0031). '
            'On a Newtonian the locks come last and can undo the work, so it says so.',
            done_panel, sky(PW, PH, ring(196, 102, 60, (0.2, 0.35), uid='j', arrow=False, tags=['A', 'B', 'C'])),
            chips=chip('Collimation · 0.4 % · collimated', 'ok'), status='Collimation: 0.4 %, collimated')
@@ -367,6 +369,8 @@ st = ('<div class="col"><p class="cap">L · The Focus tab row in each case, and 
       sbx('Collimation: B did not do what it learned (2 misses). Teach again', 'warn') +
       sbx('Collimation: the turns all went the other way. Other side of focus? Learning flipped', 'warn') +
       sbx('Collimation: the camera was rotated 30°. Learning turned with it; check with one turn', 'busy') +
+      sbx('Collimation: the ring is not the size the readings started at. Defocus back to it', 'warn') +
+      sbx('Collimation: defocus to the other side of focus, then measure it', 'busy') +
       '</div></div>')
 page('c05-states.html', st)
 
@@ -385,4 +389,40 @@ dk = desk('M · Desktop: the same blocks; the picture is large enough to see the
           dk_panel, sky(DW, DH, ring(384, 280, 190, O1, uid='m', tags=['A', 'B', 'C'], hot=R1[1], scale=1.6), zone=None),
           chips=chip(f'Collimation · {mag(O1):.1f} % · turn {R1[1]}'), status=f'Collimation: turn {R1[1]} {amt1} {dir1}', scls='busy')
 page('c06-desktop.html', dk.replace('Solar camera · 1936×1096 · 12-bit', 'Planetary camera · 1936×1096 · 12-bit'))
+
+# ================================================================================================ c07: the Newtonian's two sides, the RC, the type question (owner, 2026-12-28)
+q_panel = ('<div class="cbox quiet"><div class="k">Collimation · telescope type</div><div class="turn"><div class="tx"><div class="big">Is this a Ritchey-Chrétien?</div>'
+           '<div class="sub">The type was guessed from the optical setup’s name (“RC 8”). Pick the right one before anything is taught.</div></div></div>'
+           '<div class="field"><div class="seg"><span>Newtonian</span><span>SCT</span><span class="on">Ritchey-Chrétien</span></div></div>'
+           '<div class="field"><div class="seg"><span>Maksutov</span><span>Refractor</span><span>Telescope</span></div></div></div>'
+           '<div class="btnrow2"><span class="btn pri grow">Yes, it is a Ritchey-Chrétien</span></div>'
+           '<p class="last">A Ritchey-Chrétien is <b>measure only</b>: many have both mirrors adjustable, so naming only the secondary’s screws could mislead.</p>')
+n1 = phone('N · The type question (a guessed type is asked about once), and the RC as measure only',
+           'Asked once per optical setup, before anything is taught; a setup with an explicit drawing type is not asked. An RC gets the arrow only, like a Maksutov.',
+           q_panel, sky(PW, PH, ring(196, 102, 60, (6.8, -7.0), uid='n1', kind='sct')), chips=chip('Collimation · 9.8 %'), status='Collimation: confirm the type of telescope', scls='busy')
+
+side_panel = (head(SETUP_NAME, '<span class="badge run">other side</span>') +
+              '<div class="cbox"><div class="k">Other side of focus</div><div class="turn">' + tube('newt', size=96, marked=False) +
+              '<div class="tx"><div class="big">Defocus to the other side of focus</div><div class="sub">Bring the ring to the <b>same size (128 px)</b>, then measure. The two sides are averaged: a Newtonian reads zero only on the average, because its secondary is offset on purpose.</div></div></div></div>'
+              '<div class="cbox quiet"><div class="k">Defocus</div><div class="turn"><div class="tx"><div class="big">Good size</div><div class="sub">The ring is <b>126 px</b> across; the readings started at <b>128 px</b>.</div></div></div>'
+              '<div class="dband"><div class="ok" style="left:40%;right:22%"></div><div class="me" style="left:58%"></div></div><div style="height:12px"></div></div>'
+              '<div class="offs"><div><div class="n">−2.9 % <small>± 0.3</small></div><div class="v">this side, averaged 1.5 s</div></div></div>'
+              '<div class="btnrow2"><span class="btn pri grow">Measure this side</span><span class="btn">Cancel</span></div>'
+              '<p class="last">First side read 3.1 and −0.2 % (right and down).</p>')
+o1 = phone('O · A Newtonian: the check on the other side of focus',
+           'The first side is where it was taught and corrected. The other side is used only here, at the same ring size; the ring size is checked before the reading (a wrong size greys the button and says so).',
+           side_panel, sky(PW, PH, ring(196, 102, 60, (-2.9, 0.2), uid='o1', arrow=False)), chips=chip('Collimation · other side'),
+           status='Collimation: defocus to the other side of focus, then measure it', scls='busy')
+
+back_panel = (head(SETUP_NAME, '<span class="badge run">step</span>').replace('step', 'learned · good') +
+              '<div class="cbox warn"><div class="k">Back to the first side</div><div class="turn">' + tube('newt', size=96, marked=False) +
+              '<div class="tx"><div class="big">Defocus back to the first side</div><div class="sub">The two sides average <b>2.4 %</b>, not near zero. The first side’s goal has moved: defocus back to it at <b>128 px</b> and carry on turning.</div></div></div></div>'
+              '<div class="cbox quiet"><div class="k">Defocus</div><div class="turn"><div class="tx"><div class="big">Bring the ring back to the same size</div><div class="sub">The ring is <b>164 px</b> across; the readings started at <b>128 px</b>. The shadow moves with the ring size, so a reading at another size would not match.</div></div></div>'
+              '<div class="dband"><div class="ok" style="left:40%;right:22%"></div><div class="me" style="left:66%"></div></div><div style="height:12px"></div></div>'
+              '<div class="btnrow2"><span class="btn pri grow">I am back on the first side</span><span class="btn grow">End collimation</span></div>')
+p1 = phone('P · The average is not near zero: the first side’s goal moves; and a ring of the wrong size',
+           'The first side should now read its first reading less the average (the secondary’s own offset stays). Nothing is measured at another ring size.',
+           back_panel, sky(PW, PH, ring(196, 102, 82, (3.1, -0.2), uid='p1', arrow=False)), chips=chip('Collimation · other side'),
+           status='Collimation: the ring is not the size the readings started at. Defocus back to it', scls='warn')
+page('c07-phone-sides.html', n1 + o1 + p1)
 print('ok')

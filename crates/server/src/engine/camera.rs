@@ -98,6 +98,7 @@ impl Engine {
         self.out.status.occluder = None;
         self.cam.camera.close();
         self.focus.state = None;
+        self.collim_close();
         self.out.status.focus = FocusStatus::default();
         self.out.status.roi = None;
         self.cam.pixel_um = None;

@@ -88,6 +88,8 @@ mod star_log;
 mod inbox;
 mod focus;
 mod refocus;
+mod collim;
+pub use collim::CollimCmd;
 mod publish;
 mod cmd_devices;
 mod cmd_mount;
@@ -140,6 +142,8 @@ pub(crate) fn crossed_meridian(then: f64, now: f64) -> bool {
 pub struct Engine {
     cam: CameraUnit,
     focus: FocusUnit,
+    /// The collimation aid's session, while one runs (`engine/collim.rs`).
+    collim: Option<collim::Session>,
     wheel: WheelUnit,
     rotator: RotatorUnit,
     cover: CoverUnit,
@@ -629,6 +633,7 @@ impl Engine {
             Command::SetTag { scope, full, tag } => self.cmd_set_tag(scope, full, tag),
             Command::ExportCatalog { path } => self.cmd_export_catalog(path),
             Command::SetFocus { enabled, reset } => self.cmd_set_focus(enabled, reset),
+            Command::Collimation(c) => self.cmd_collimation(c),
             Command::SetProfile { id } => self.cmd_set_profile(id),
             Command::SetColour { mode, r, b } => self.cmd_set_colour(mode, r, b),
             Command::SetCoronagraph { enabled, scale } => self.cmd_set_coronagraph(enabled, scale),
@@ -871,6 +876,7 @@ impl Engine {
             return Err(crate::msg::keyed("error.no_camera_open", &[]));
         }
         self.require_idle()?;
+        if self.collim.is_some() { return Err(crate::msg::keyed("error.collimation_running", &[])) }
         // the Guiding Assistant leaves the guider uncorrected and may move the mount: no frames are started under it
         if self.assist.run.is_some() { return Err(crate::msg::keyed("error.guide.assistant_running", &[])); }
         let dir = self.storage.ensure_ready()?;

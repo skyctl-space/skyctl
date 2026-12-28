@@ -1,0 +1,7 @@
+{
+  "content_type": "text/plain",
+  "request": "POST /api/collimation/side with a body of keys []",
+  "route": "POST /api/collimation/side",
+  "shape": "string",
+  "status": 422
+}

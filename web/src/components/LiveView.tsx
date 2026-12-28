@@ -12,6 +12,7 @@ import { RegionSelect } from './RegionSelect'
 import { RegionApi, regionWhy } from './RegionPanel'
 import { regionLabel } from '../region'
 import { SolveOverlay } from './SolveOverlay'
+import { CollimOverlay } from './CollimOverlay'
 import { GotoCard } from './GotoCard'
 import { SlewPad } from './SlewPad'
 import { FocusCard } from './FocusCard'
@@ -194,6 +195,7 @@ export function LiveView({ storage, goto, status, display, setDisplay, resetDisp
             )}
           </g>
         </svg>
+        <CollimOverlay status={status} W={W} H={H} />
       </div>
       {selecting && region.ready && region.sel && region.limits && region.sensor && (
         <RegionSelect rect={region.sel.rect} limits={region.limits} sensor={region.view ?? region.sensor} ratio={region.sel.ratio} onChange={region.update} onConfirm={region.apply} onCancel={region.cancel} />
