@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, Status } from '../api'
-import { ErrorLine, Field, Switch, useAction } from './ui'
+import { ErrorLine, Field, Segmented, Switch, useAction } from './ui'
 import { fineRange } from './FocusOps'
 import { t } from '../i18n'
 
@@ -36,6 +36,41 @@ export function AutofocusSetup({ status, openFlip }: { status: Status; openFlip?
         {fa?.enabled ? t('focustab.flip_on', { span: fa.span }) : t('focustab.flip_off')}
         {openFlip && <>{' '}<button type="button" className="linklike" onClick={openFlip}>{t('focustab.flip_link')}</button></>}
       </p>
+      <ErrorLine error={err} />
+    </div>
+  )
+}
+
+/** Setup > Refocus during a recording (D7): off by default; every N minutes (the default trigger) or when the picture gets softer. */
+export function RefocusSetup({ status }: { status: Status }) {
+  const { err, run } = useAction()
+  const r = status.focuser?.refocus
+  if (!r) return null
+  const put = (body: Record<string, unknown>) => run(() => api('PUT', '/focuser/autofocus/during-recording', body))
+  const off = r.enabled ? null : t('focustab.rf_off_reason')
+  return (
+    <div className="focus-refocus-setup" data-testid="refocus-setup">
+      <Switch label={t('focustab.rf_switch')} checked={r.enabled} onChange={(v) => put({ enabled: v })} hint={t('focustab.rf_switch_hint')} />
+      <p className="hint-text">{t('focustab.rf_when')}</p>
+      <Segmented label={t('focustab.rf_when')} value={r.trigger} onChange={(v) => put({ trigger: v })}
+        options={[{ id: 'interval', label: t('focustab.rf_trig_interval'), off }, { id: 'softer', label: t('focustab.rf_trig_softer'), off }]} />
+      {r.trigger === 'interval'
+        ? (
+          <>
+            <p className="hint-text">{t('focustab.rf_every')}</p>
+            <Segmented label={t('focustab.rf_every')} value={String(r.interval_min)} onChange={(v) => put({ interval_min: Number(v) })}
+              options={[30, 60, 90, 120].map((m) => ({ id: String(m), label: t('focustab.rf_min', { min: m }), off }))} />
+            <p className="hint-text">{t('focustab.rf_hint_interval')}</p>
+          </>
+        )
+        : (
+          <>
+            <p className="hint-text">{t('focustab.rf_softer_label')}</p>
+            <Segmented label={t('focustab.rf_softer_label')} value={String(r.softer_pct)} onChange={(v) => put({ softer_pct: Number(v) })}
+              options={[10, 15, 25].map((p) => ({ id: String(p), label: t('focustab.rf_pct', { pct: p }), off }))} />
+            <p className="hint-text">{t('focustab.rf_hint_softer')}</p>
+          </>
+        )}
       <ErrorLine error={err} />
     </div>
   )

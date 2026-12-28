@@ -87,6 +87,7 @@ mod star_dither;
 mod star_log;
 mod inbox;
 mod focus;
+mod refocus;
 mod publish;
 mod cmd_devices;
 mod cmd_mount;
@@ -214,6 +215,7 @@ impl Engine {
             self.step_flip();
             self.step_flip_afterwards();
             self.step_flip_autofocus();
+            self.step_refocus();
             self.step_auto_flip();
             self.step_resume();
             self.step_resume_after_drop();
@@ -554,6 +556,7 @@ impl Engine {
             Command::AutofocusStart { span, points, bursts, mode } => self.cmd_autofocus_start(span, points, bursts, mode),
             Command::AutofocusUndo => self.cmd_autofocus_undo(),
             Command::SetFocusRanges { find, refocus } => self.cmd_set_focus_ranges(find, refocus),
+            Command::SetRefocusRecording { enabled, trigger, interval_min, softer_pct, try_now } => self.cmd_set_refocus_recording(enabled, trigger, interval_min, softer_pct, try_now),
             Command::SetEclipse { mode, trace } => self.cmd_set_eclipse(mode, trace),
             Command::EclipseRehearsal { action, mode, totality_s, depth_pct, speed } => self.cmd_eclipse_rehearsal(action, mode, totality_s, depth_pct, speed),
             Command::SetPowerOff { enabled } => self.cmd_set_power_off(enabled),

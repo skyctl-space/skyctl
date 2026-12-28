@@ -43,7 +43,7 @@ IDLE = idle('Refocus during a recording: off')
 SHEET_HEAD = '<div class="scrim"></div><div class="sheet"><div class="sh"><b>Refocus during a recording</b><span class="btn">Done</span></div>'
 def sw(on):
     t = 'on' if on else 'off'
-    return (f'<div class="sw"><div class="tx"><b>Refocus while I record</b><small>Pauses the recording between two bursts, refocuses, goes on. Only when the Sun is tracked.</small></div><span class="swt {t}"></span></div>')
+    return (f'<div class="sw"><div class="tx"><b>Refocus while I record</b><small>Pauses the recording between two bursts, refocuses, goes on. Not while tracking or guiding has lost the target.</small></div><span class="swt {t}"></span></div>')
 
 # ---- sheet variants
 s_off = SHEET_HEAD + sw(False) + '<div class="dis-row">Trigger and timing apply once this is on.</div></div>'

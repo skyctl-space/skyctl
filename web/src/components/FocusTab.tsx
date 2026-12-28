@@ -2,7 +2,7 @@ import { Status } from '../api'
 import { FocusAssist } from './FocusAssist'
 import { FocuserPanel } from './FocuserPanel'
 import { FocusOps, fineRange } from './FocusOps'
-import { AutofocusSetup } from './FocusSetup'
+import { AutofocusSetup, RefocusSetup } from './FocusSetup'
 import { Disclosure } from './ui'
 import { StarSize, hasStars } from './StarSize'
 import { DeviceCard } from './DeviceCard'
@@ -32,6 +32,11 @@ export function FocusTab({ status, openFlip }: { status: Status | null; /** open
         <Disclosure title={t('focustab.autofocus_row')} summary={r ? t('focustab.autofocus_row_sum', { find: r.find, fine: fineRange(r.find), refocus: r.refocus }) : undefined}>
           <AutofocusSetup status={status} openFlip={openFlip} />
         </Disclosure>
+        {f.refocus && (
+          <Disclosure title={t('focustab.rf_row')} summary={!f.refocus.enabled ? t('focustab.rf_row_off') : f.refocus.trigger === 'softer' ? t('focustab.rf_row_softer', { pct: f.refocus.softer_pct }) : t('focustab.rf_row_interval', { min: f.refocus.interval_min })}>
+            <RefocusSetup status={status} />
+          </Disclosure>
+        )}
         <Disclosure title={t('focustab.saved_position')} summary={f.setup ? (f.setup_position != null ? t('focustab.saved_sum', { setup: f.setup, position: f.setup_position }) : t('focustab.saved_none', { setup: f.setup })) : t('focustab.saved_no_setup')}>
           <FocuserPanel status={status} part="saved" />
         </Disclosure>

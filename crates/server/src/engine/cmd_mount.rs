@@ -302,7 +302,7 @@ impl Engine {
             ListCameras | GuideCameraList | GuideCameraConnect { .. } | GuideCameraDisconnect | GuideCameraSettings { .. } | SimGuideCameraDrop | StarGuideSettings(_) | GuideAssistant | ListFilterWheels | OpenFilterWheel { .. } | CloseFilterWheel | FilterWheelSelect { .. } | FilterWheelSettings { .. } | ListRotators
             | OpenRotator { .. } | CloseRotator | RotatorMove { .. } | RotatorHalt | RotatorSettings { .. } | RotatorSync { .. } | ListFlatCovers
             | OpenFlatCover { .. } | CloseFlatCover | FlatCoverCap { .. } | FlatCoverLight { .. } | ListFocusers | OpenFocuser { .. } | CloseFocuser
-            | FocuserMove { .. } | FocuserHalt | FocuserSavePosition | AutofocusStart { .. } | AutofocusStop | AutofocusUndo | SetFocusRanges { .. } | SetEclipse { .. } | EclipseNext { .. }
+            | FocuserMove { .. } | FocuserHalt | FocuserSavePosition | AutofocusStart { .. } | AutofocusStop | AutofocusUndo | SetFocusRanges { .. } | SetRefocusRecording { .. } | SetEclipse { .. } | EclipseNext { .. }
             | PlateSolve { .. } | SolveCancel | SimSolveScale { .. } | SimSolveDelay { .. } | SimReset | SolverSettings { .. } | SolverDownload { .. } | SetPowerOff { .. } | PowerOffAfterRun
             | SetCoolerOffWhenDone { .. } | EclipseRehearsal { .. } | FocuserSettings { .. } | OpenCamera { .. } | SetControl { .. } | SetCooler { .. }
             | SetSite { .. } | SetAutoSiteSync { .. } | SetGotoSpeed { .. } | SimCameraDrop | SimCameraSilent { .. } | SetSequenceResume { .. } | CancelSequenceResume

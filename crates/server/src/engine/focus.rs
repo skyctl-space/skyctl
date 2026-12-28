@@ -302,6 +302,7 @@ impl Engine {
             ranges: { let (r, src) = self.refocus_span(); crate::status::FocusRangesStatus { find: self.focus.range_find.unwrap_or(FIND_SPAN), find_set: self.focus.range_find.is_some(), refocus: r, refocus_set: src == "set", refocus_learned: src == "learned" } },
             found: self.current_found(),
             undo_to: self.focus.undo,
+            refocus: self.refocus_status(),
         });
     }
 

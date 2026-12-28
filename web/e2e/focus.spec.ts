@@ -146,7 +146,7 @@ test.describe('the Focus tab', () => {
     await page.getByText('Autofocus', { exact: true }).click()
     await expect(page.getByText('Focus after the flip: on', { exact: false })).toBeVisible()
     // no points or bursts on the screen: they are for the API
-    await expect(page.getByText(/bursts/i)).toHaveCount(0)
+    await expect(page.locator('.focus-autofocus-setup').getByText(/bursts/i)).toHaveCount(0)
     await page.getByLabel('Find focus: steps either side').fill('300')
     await page.getByLabel('Refocus: steps either side').fill('80')
     await page.getByRole('button', { name: 'Apply the ranges' }).click()

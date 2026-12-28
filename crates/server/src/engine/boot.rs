@@ -151,6 +151,7 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
             undo: None,
             range_find: crate::config::read(storage.config_file()).get("focus_ranges").and_then(|v| v.get("find")).and_then(|v| v.as_u64()).map(|v| v as u32),
             range_refocus: crate::config::read(storage.config_file()).get("focus_ranges").and_then(|v| v.get("refocus")).and_then(|v| v.as_u64()).map(|v| v as u32),
+            periodic: refocus::Periodic::load(storage.config_file()),
         },
         wheel: WheelUnit {
             drivers: skyctl_filterwheel::drivers(),

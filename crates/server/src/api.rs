@@ -215,6 +215,7 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/focuser/autofocus/stop", post(|s| run(s, Command::AutofocusStop)))
         .route("/api/focuser/autofocus/undo", post(|s| run(s, Command::AutofocusUndo)))
         .route("/api/focuser/autofocus/ranges", put(focus_ranges))
+        .route("/api/focuser/autofocus/during-recording", put(refocus_recording))
         .route("/api/focuser/settings", put(focuser_settings))
         .route("/api/camera/close", post(|s| run(s, Command::CloseCamera)))
         .route("/api/camera/control", put(camera_control))
@@ -1005,6 +1006,13 @@ struct FocusRangesBody { find: Option<u32>, refocus: Option<u32> }
 /// The ranges of Find focus and Refocus (steps either side); 0 clears one.
 async fn focus_ranges(s: State<AppState>, Json(b): Json<FocusRangesBody>) -> Res {
     run(s, Command::SetFocusRanges { find: b.find, refocus: b.refocus }).await
+}
+
+#[derive(Deserialize)]
+struct RefocusRecordingBody { enabled: Option<bool>, trigger: Option<String>, interval_min: Option<u32>, softer_pct: Option<u32>, try_now: Option<bool> }
+/// Refocus during a recording: on or off, the trigger, the interval, the threshold.
+async fn refocus_recording(s: State<AppState>, Json(b): Json<RefocusRecordingBody>) -> Res {
+    run(s, Command::SetRefocusRecording { enabled: b.enabled, trigger: b.trigger, interval_min: b.interval_min, softer_pct: b.softer_pct, try_now: b.try_now }).await
 }
 
 #[derive(Deserialize)]
