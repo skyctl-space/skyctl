@@ -2,7 +2,7 @@
 
 <!-- rustflare-legacy:file: names the drive folder `rustflare/` that an older drive keeps for good (AGENTS.md, storage::capture_folder) -->
 
-Status: **proposal, for the owner's decisions**. Design only: nothing here is built, and nothing has run on a Nightbase box or a Pi. The mockups are in [mockups-fm-storage-2026-12-28/](mockups-fm-storage-2026-12-28/) (each screen at phone 390 x 844 and desktop 1180 x 820, made by `gen.py` and `render.mjs`). Every name, id, size and folder in them is invented.
+Status: **accepted by the owner on 2026-12-28** (decisions in section 6, rules in [ADR 0096](../adr/0096-copying-and-moving-between-drives-is-one-checked-server-job.md)). Design only: nothing here is built, and nothing has run on a Nightbase box or a Pi. The mockups are in [mockups-fm-storage-2026-12-28/](mockups-fm-storage-2026-12-28/) (each screen at phone 390 x 844 and desktop 1180 x 820, made by `gen.py` and `render.mjs`). Every name, id, size and folder in them is invented.
 
 What the owner asked for (2026-12-28): from the app, with no console, see every storage device and its free space; browse days and sessions; select recordings, stacks, darks and flats; **copy or move them to another device** with progress, a cancel and a check (size and checksum); free space checked first; FAT32's 4 GB limit handled; a safe eject at the end; nothing that deletes the source before its copy is checked; and change which device is the capture drive. SkyCtl will also run on Nightbase boxes (the ASIAIR Plus CM4 and RK3568, plain Raspberry Pis), which have an internal ext4 data partition at `/srv/data` (about 22 GB on a CM4) beside any USB drives.
 
@@ -77,7 +77,7 @@ The dialog asks the server for a **plan** (below); the checks and the numbers ar
 - Inside it, **the relative path is kept**: `2026-12-27/jupiter_ASI462MC_c8-barlow2x/burst_213405_001.ser` lands at the same path; stacks at `stacks/2026-12-27/...`; masters at `calibration/<camera>/darks|flats/...`. So `catalog.json` (`../../calibration/...`) and the stacker's manifest (paths relative to the storage root) stay right without being rewritten.
 - **Names are never changed.** Local names stay local, old `...Z` names stay as they are (ADR 0031): nothing parses or rewrites a time.
 - **Modification times are kept** (the stacker skips a recording whose stack exists and is newer; a copy that made the recording newer than its stack would make the stacker stack it again).
-- **The same path already on the destination:** same size and same checksum: skipped and counted (*1 stack is already there and identical: skipped*); different: that item is refused and listed, never overwritten, never renamed (Q2).
+- **The same path already on the destination:** same size and same checksum: skipped and counted (*1 stack is already there and identical: skipped*); different: that item is refused and listed, never overwritten, never renamed (decision 2).
 - **The stacker's manifest:** stacks that are copied get their entries added to the destination's `stacks/manifest.json` and `manifest.jsonl` through the stacker's own writer (`write_manifest`: temporary file, flush, rename, the log first); a move removes them from the source's after the stacks are deleted. A recording moved without its stacks leaves a stack whose source is gone, which the file manager already shows (`source_gone`).
 
 ### 2.6 Progress, cancel, done
@@ -94,7 +94,7 @@ The dialog asks the server for a **plan** (below); the checks and the numbers ar
 
 - In Files, **Copy to…** and **Move to…** are greyed, dashed, with the reason written under them: *Not while recording: a copy competes with the recorder for the drive and the USB bus.* Delete stays off as today. Download stays on, throttled as today ([06-recording-phone](mockups-fm-storage-2026-12-28/06-recording-phone.png)).
 - **A recording that starts while a job runs is never held back.** The job pauses itself between two blocks (the engine says a recording starts; the job checks before every block), and carries on by itself when the recording, its writing and its stacking are done (*Paused for the recording*). The same for a deep-sky run and a recording plan, and a Move asks first when a plan is due to start before the estimate ends (*none planned in the next 2 h*).
-- The stacker: the job runs at idle I/O priority beside it, and never edits the manifest while the stacker writes it (it asks the stacker, Q8).
+- The stacker: the job runs at idle I/O priority beside it, and never edits the manifest while the stacker writes it (it asks the stacker, decision 8).
 
 ### 2.8 The capture drive
 
@@ -161,12 +161,12 @@ Inside `running`, each file goes `waiting → copying → flushing → checking 
 5. Match: rename to the final name **without replacing** (`renameat2(RENAME_NOREPLACE)` where the filesystem supports it, otherwise check-then-rename under the job's lock: the job is the only writer of that folder while it runs), set the modification time, `fsync` the folder, write the state to the journal. Mismatch: delete the part file, copy once more; a second mismatch marks the file failed, keeps the source, and the job carries on with the next unit (the unit is not deleted from the source in a move). Done then reads *done_with_problems* and suggests another drive ([06-errors-desktop](mockups-fm-storage-2026-12-28/06-errors-desktop.png), *A copy did not match*).
 6. A move deletes a unit's source files only when **every** file of the unit is checked, then `fsync`s the source folder and journals it. Day and session folders left empty are removed; `stacks`, `calibration` and `logs` never.
 
-The checksum is BLAKE3 by default (Q4): cryptographic, fast on ARM with NEON, and checkable on a laptop with `b3sum`. Each finished job writes a record on the destination, `<folder>/logs/transfers/<local stamp>.json` (op, devices by id, each file with size and checksum, the result), and an event line.
+The checksum is BLAKE3 by default (decision 4): cryptographic, fast on ARM with NEON, and checkable on a laptop with `b3sum`. Each finished job writes a record on the destination, `<folder>/logs/transfers/<local stamp>.json` (op, devices by id, each file with size and checksum, the result), and an event line.
 
 ### 3.5 Persistence and restart
 
 - **The journal is on the box's own disk**, in the state folder beside the settings (not on either drive: a drive can be unplugged mid-job): `transfer/<id>.json`, written by temporary file, `fsync`, rename, after every state change of a file or a unit.
-- At start-up a job file that was `running` or `paused` becomes `interrupted`; nothing resumes by itself (Q6). The status bar says *A copy was interrupted by a restart* with **Open in Files**.
+- At start-up a job file that was `running` or `paused` becomes `interrupted`; nothing resumes by itself (decision 6). The status bar says *A copy was interrupted by a restart* with **Open in Files**.
 - **Resume** never trusts the journal alone: it checks both devices' identity, deletes any `.skyctl-part` file of this job, and **re-checks every file the journal says was checked but whose unit's source is not yet deleted** (hash the destination again) before deleting anything. Then it carries on from the first file not checked. A file is never resumed from an offset (simpler, and a cut write on FAT or exFAT is not trustworthy); a 4 GB file is simply copied again.
 - `.skyctl-part` files left by a job that was abandoned are swept by the next job on that drive, and are hidden from the file listing.
 
@@ -181,10 +181,10 @@ The checksum is BLAKE3 by default (Q4): cryptographic, fast on ARM with NEON, an
 | **The destination is unplugged mid-copy** | The write or `fsync` fails (EIO, ENODEV) or the mount's device is gone; the job stops at once, keeps the journal, pauses with `device_gone`. Nothing on the source was deleted for an unfinished unit. | *Paused: FIELD SSD was unplugged*; what is on it and checked; *the files not checked yet will be copied again*; Resume greyed with *Resume needs FIELD SSD plugged in* ([06-unplugged-phone](mockups-fm-storage-2026-12-28/06-unplugged-phone.png)). |
 | **The source is unplugged mid-move** | Same pause. Units whose source was already deleted are on the destination, checked; the others are untouched. | *Paused: OLD ARCHIVE was unplugged*, with the counts. |
 | **The drive comes back** | Found by its UUID whatever its new mount point; identity re-checked; the job stays paused until Resume (a person may have unplugged it on purpose). | *FIELD SSD is back: Resume*. |
-| **It comes back read-only** (a FAT or exFAT pulled without ejecting) | Detected from the mount options (`drive_trouble`); the job stays paused with `read_only`. | *FIELD SSD came back read-only: its filesystem needs a check*; how to check it; a *Check and repair* action if Q12 says yes. |
+| **It comes back read-only** (a FAT or exFAT pulled without ejecting) | Detected from the mount options (`drive_trouble`); the job stays paused with `read_only`. | *FIELD SSD came back read-only: its filesystem needs a check*; how to check it; a *Check and repair* action once its own issue is built (decision 12). |
 | **The destination fills up** (something else wrote to it, or cluster overhead) | ENOSPC: the part file is deleted, pause with `full` and the bytes still to copy. | *FIELD SSD is full*, what is left, *Open FIELD SSD* and *Resume*. |
-| **Not enough room before it starts** | The plan counts each file rounded up to the drive's cluster size, plus a margin (1 % or 256 MB, the larger), plus the reserve when the destination is an internal disk (`reserve_bytes`). | The destination is greyed in the dialog with *needs X, has Y*. |
-| **FAT32 and a file over 4 GiB − 1** | The plan refuses those units (`max_file_bytes`); nothing is split (Q3). | Greyed destination with the file named; *Leave it out* or another drive. |
+| **Not enough room before it starts** | The plan counts each file rounded up to the drive's cluster size, plus a margin (1 % or 256 MB, the larger), plus the reserve when the destination is an internal disk (`reserve_bytes`; 2 GB on Nightbase's `/srv/data`, decision 13). | The destination is greyed in the dialog with *needs X, has Y*. |
+| **FAT32 and a file over 4 GiB − 1** | The plan refuses those units (`max_file_bytes`); nothing is split (decision 3). | Greyed destination with the file named; *Leave it out* or another drive. |
 | **A recording starts** | Pause with `recording` between blocks; resumes by itself after the recording, its writing and its stacking. | *Paused for the recording*. |
 | **A power cut or a crash** | The journal says how far it was; at boot the job is `interrupted`; Resume re-checks (3.5). A FAT or exFAT destination may come back dirty or read-only: the read-only case above. | *The box restarted during a copy*: Resume or Stop. |
 | **A file changed or vanished since the plan** | Size or modification time differ: that unit is skipped and listed, never copied half-new. | In the Done list. |
@@ -203,34 +203,38 @@ The checksum is BLAKE3 by default (Q4): cryptographic, fast on ARM with NEON, an
 2. The transfer job for **copy** (plan, copy, cancel, journal, check, events, status), the dialog and the job line.
 3. **Move** (deleting sources per unit, the stacker's manifest on both drives).
 4. *Record to ...* with the library copy; Eject on the cards.
-5. An ADR for the transfer job's rules (the identity rule, check before delete, never during a recording, the landing rule), and `docs/guide/record.md` and `api.md` updated with each step.
+5. `docs/guide/record.md` and `api.md` updated with each step (the rules are [ADR 0096](../adr/0096-copying-and-moving-between-drives-is-one-checked-server-job.md), written before step 2).
 
 Tests: unit tests on a temporary folder for the plan (cluster rounding, FAT limit, same path identical or not), the landing rule (`rustflare/` kept, `skyctl/` made), the journal and resume (a part file left, a checked file whose destination was changed behind the job's back); a fake "device gone" by removing the destination folder mid-copy; Playwright on the simulators with two data folders standing in for two drives (a `test`-tagged route can make one "unplug"). Nothing here has run on a Nightbase box, a Pi or a real drive pulled mid-copy: those are hardware-checklist items.
 
-## 6. Open questions for the owner
+## 6. Decisions (owner, 2026-12-28)
 
-1. Where it lives: Files gains **Places**, Settings > Storage keeps the reserve and opens the same capture-drive sheet. **Recommend: yes.**
-2. Same path already on the destination with different contents: **recommend refuse that item and list it; never overwrite, never rename.**
-3. FAT32 and a file over 4 GB: **recommend refuse with the reason in the first version**; splitting into `_partN` (as the recorder does) later if asked.
-4. The checksum: BLAKE3, xxHash3 or SHA-256. **Recommend BLAKE3** (fast with NEON, cryptographic, `b3sum` on a laptop).
-5. Read every file back from the drive after writing (about half again the time): **recommend always; no "fast, unchecked" mode.**
-6. After a restart or a power cut, resume by itself or wait: **recommend wait for Resume, with a status-bar message.**
-7. A recording starts during a copy: **recommend the copy pauses itself and Start is never held back.**
-8. The stacker during a copy: **recommend run beside it at idle I/O priority, and edit its manifest only through the stacker (ask it to hold for that moment).**
-9. Darks and flats in a move: **recommend always copy, never move, while any recording left on the source still names them.**
-10. Stacks with their recordings: **recommend on by default, and moved with them in a move.**
-11. Cancel: **recommend keep what was checked on the destination (no rollback)**; removing a partial copy is a normal Delete afterwards.
-12. A drive that comes back read-only: **recommend a *Check and repair* action** (fsck through a narrow polkit helper, like the stacker's restart rule), as its own issue.
-13. The reserve on Nightbase's dedicated `/srv/data` partition (the system is elsewhere): **recommend keep a small reserve (2 GB) for logs, not today's 8 GB default.**
-14. More than one job: **recommend one at a time in the first version, no queue.**
-15. Logs: **recommend copy only (never move), and never today's open log files.**
-16. Day folders can be ticked for copy and move (today they cannot be selected): **recommend yes; Delete of a day keeps its own two-step button.**
-17. The active darks and flats per camera after the capture drive changes: **recommend checking how they are referenced; if by path, re-point them to the copied library in the same step.**
-18. NTFS: **recommend list it as the kernel mounts it (read-only means source only) and add no NTFS rule of our own.**
-19. The status bar during a job: **recommend one good-to-know line, *Copying to <drive>*, no percentage** (the job line in Files has it), per ADR 0078.
-20. A record of checksums on the destination (`logs/transfers/<stamp>.json`): **recommend yes**, so a laptop can check the files again.
-21. Network places (SMB or NFS): **recommend a separate design after the decision on serving files over SMB; not in this work.**
-22. An ADR for the transfer job once these are answered: **recommend yes, before step 2 is built.**
+The owner answered all 22 questions of the first version of this document on 2026-12-28 and took the recommendation on each. The rules of the job are recorded in [ADR 0096](../adr/0096-copying-and-moving-between-drives-is-one-checked-server-job.md). No question is open.
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | Where it lives | Files gains **Places**; Settings > Storage keeps the reserve and direct I/O and opens the same capture-drive sheet. |
+| 2 | Same path on the destination, different contents | **Refuse that item and list it**; never overwrite, never rename. An identical file (same size and checksum) is skipped and counted. |
+| 3 | FAT32 and a file over 4 GiB - 1 | **Refuse with the reason**; nothing is split. Splitting into `_partN` only if asked later. |
+| 4 | The checksum | **BLAKE3.** |
+| 5 | Read every file back after writing | **Always**, from the drive and not from memory; there is no unchecked mode. |
+| 6 | After a restart or a power cut | **Wait for Resume** (state `interrupted`, a status-bar message); nothing resumes by itself. |
+| 7 | A recording starts during a copy | The copy **pauses itself** and carries on after the recording, its writing and its stacking; Start is never held back. |
+| 8 | The stacker during a copy | **Side by side**, the job at idle I/O priority; the stacker's manifest is edited only through the stacker. |
+| 9 | Darks and flats in a move | **Copied, never moved**, while any recording left on the source names them. |
+| 10 | Stacks with their recordings | **On by default, and moved with them** in a move. |
+| 11 | Cancel | **Keeps what was checked** on the destination; no rollback. |
+| 12 | A drive that comes back read-only | A *Check and repair* action (fsck through a narrow helper) is **its own issue**; until then the job waits and says how to check the drive. |
+| 13 | The reserve on Nightbase's `/srv/data` | **2 GB.** |
+| 14 | More than one job | **One at a time**, no queue. |
+| 15 | Logs | **Copy only**, never move, never today's open log files. |
+| 16 | Day folders | **Can be ticked** for copy and move; Delete of a day keeps its own two-step button. |
+| 17 | The active darks and flats per camera after the capture drive changes | **Re-point them** to the copied library in the same step (check first how they are referenced). |
+| 18 | NTFS | **As the system mounts it** (read-only: a source only); no NTFS rule of our own. |
+| 19 | The status bar during a job | **One good-to-know line**, *Copying to <drive>*, no percentage (ADR 0078). |
+| 20 | A record of checksums on the destination | **Yes**: `<folder>/logs/transfers/<local stamp>.json`. |
+| 21 | Network places (SMB, NFS) | **Later**, a separate design after the decision on serving files over SMB. |
+| 22 | An ADR for the job's rules | **Yes, before the copy job is built**: [ADR 0096](../adr/0096-copying-and-moving-between-drives-is-one-checked-server-job.md). |
 
 ## Mockups
 
