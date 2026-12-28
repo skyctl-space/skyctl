@@ -1,0 +1,50 @@
+/* Collimation aid mockups 2026-12-28: additions on top of ../mockups-focus-2026-12-27/src/mock.css and focus.css (same tokens as web/src/styles.css, DESIGN.md). Not product code. */
+.pic .img svg.sky{position:absolute;inset:0;width:100%;height:100%;display:block}
+.chead{display:flex;align-items:center;gap:8px;min-height:36px}
+.chead b{font-size:16px}
+.chead .sub{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
+.scr{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:var(--raised);border:1.5px solid var(--control-line);font:800 13px/1 system-ui;color:var(--fg);flex:none}
+.scr.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.scr.ok{border-color:var(--ok);color:var(--ok);background:none}
+.scr.pred{border-style:dashed;color:var(--muted);background:none}
+.cbox{border:1.5px solid var(--accent);border-radius:9px;padding:8px 10px;background:var(--surface);margin:4px 0 6px}
+.cbox.warn{border-color:var(--warn)}.cbox.ok{border-color:var(--ok)}.cbox.quiet{border-color:var(--line)}
+.cbox .k{font:700 12px/1 system-ui;letter-spacing:.06em;text-transform:uppercase;color:var(--faint);display:flex;gap:6px;align-items:center}
+.cbox .k .badge{margin-left:auto}
+.turn{display:flex;align-items:center;gap:10px;margin:6px 0 2px}
+.turn .tx{flex:1;min-width:0}
+.turn .big{font:700 20px/1.2 system-ui}
+.turn .sub{font-size:13.5px;color:var(--muted);line-height:1.3;margin-top:2px}
+.turn .sub b{color:var(--fg)}
+.turn svg.tube{width:92px;height:92px;flex:none}
+.offs{display:flex;align-items:center;gap:10px;border-top:1px solid var(--line-soft);padding:6px 0 2px;margin-top:6px}
+.offs .n{font:700 24px/1.1 system-ui;font-variant-numeric:tabular-nums}.offs .n small{font-size:13px;color:var(--muted);font-weight:600}
+.offs .v{font-size:12.5px;color:var(--muted);line-height:1.25}
+.offs svg{margin-left:auto;width:118px;height:42px;flex:none}
+.offs.dis .n{color:var(--disabled)}
+.fb{font-size:13.5px;color:var(--muted);line-height:1.35;margin:2px 0}.fb b{color:var(--fg)}
+.fb.ok:before{content:'✓ ';color:var(--ok);font-weight:800}
+.fb.warn:before{content:'▲ ';color:var(--warn);font-size:11px}
+.btnrow2{display:flex;gap:8px;margin-top:6px}.btnrow2 .btn{height:44px;font-size:14.5px}
+.btnrow2 .btn small{display:block;font-weight:500;font-size:12px;opacity:.85}
+.btnrow2 .btn.two{flex-direction:column;gap:0;line-height:1.1}
+.steps{display:flex;gap:4px;margin:6px 0 4px}.steps i{flex:1;height:5px;border-radius:3px;background:var(--line-soft)}
+.steps i.d{background:var(--ok)}.steps i.r{background:var(--accent)}
+.lrn{display:flex;align-items:center;gap:8px;min-height:36px;border-top:1px solid var(--line-soft);font-size:13.5px;color:var(--muted)}
+.lrn:first-of-type{border-top:0}.lrn b{color:var(--fg)}.lrn .r{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--fg);font-weight:700}
+.dband{position:relative;height:22px;margin:4px 0 2px;border-radius:4px;background:var(--line-soft)}
+.dband .ok{position:absolute;top:0;bottom:0;border-radius:4px;background:#62e38f33;border:1.5px solid var(--ok)}
+.dband .me{position:absolute;top:-3px;bottom:-3px;width:3px;background:var(--accent);border-radius:2px}
+.dband span{position:absolute;top:26px;font-size:12px;color:var(--faint);transform:translateX(-50%)}
+.ba{display:flex;gap:8px;margin:6px 0}.ba div{flex:1;border:1px solid var(--line-soft);border-radius:8px;background:#000;padding:4px;text-align:center;font-size:12.5px;color:var(--muted)}
+.ba svg{width:100%;height:110px;display:block}.ba b{display:block;color:var(--fg);font-size:15px}
+.file2{font-size:12.5px;color:var(--muted);margin:4px 0 0;word-break:break-all}.file2 code{color:var(--fg)}
+.field{display:flex;align-items:center;gap:8px;margin:5px 0}.field .lb{font-size:13.5px;color:var(--muted);flex:1}
+.field .in{height:40px;width:96px;font-size:15px}
+.field .seg{flex:none}.field .seg span{height:40px;font-size:14px;padding:0 10px}
+.chip.warn .tri{color:var(--warn)}
+.cap.wide{max-width:1280px}
+.leg{font-size:12px;color:var(--faint);margin:2px 0 0}
+.ba svg{height:78px}.ba div{padding:2px}.ba b{font-size:14px}
+.btnrow2 .btn.two{height:52px}
+.sb{width:390px;border:1px solid var(--line);border-radius:6px;overflow:hidden}.sb .sbar{border-top:0}
