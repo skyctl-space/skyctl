@@ -26,6 +26,7 @@ impl Engine {
         self.publish_startup();
         self.publish_capture_buffer();
         self.publish_after_burst();
+        self.publish_collimation();
         self.out.status.seq += 1;
         self.hk.last_publish = self.now();
         self.publish_mount();

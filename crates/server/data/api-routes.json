@@ -2499,5 +2499,82 @@
   "tag": "read",
   "summary": "Computers heard on the local network (mDNS).",
   "description": "`{available, boxes: [{box_id, name, version, mode, origin}]}`; `available` is false where `avahi-browse` is not installed. Only with `SKYCTL_FLEET=1` (ADR 0093); otherwise 404."
+ },
+ {
+  "method": "GET",
+  "path": "/api/collimation",
+  "tag": "read",
+  "summary": "The collimation aid: the running session (the same as status.collimation) and what the active optical setup remembers.",
+  "description": "The collimation aid. `{running, collimation, saved}`: `collimation` is the session while one runs (the averaged ring's two fitted circles, the offset of the secondary's shadow in per cent of the disc's radius, the learned screws, the next turn), `saved` what the active optical setup remembers (when learned, the last offset)."
+ },
+ {
+  "method": "POST",
+  "path": "/api/collimation/start",
+  "tag": "session",
+  "summary": "Starts the collimation aid {telescope}: newtonian, sct, refractor, maksutov or other. Takes the camera's live video.",
+  "description": "Starts the collimation aid on the camera's live video (Video mode, a camera open, no recording, no autofocus): the star is found by itself, the ring is averaged over 1.5 s and measured. `telescope` is the optical setup's type (`newtonian` and `sct` have screws to teach; the others are measure only). Refused (400) while a recording runs and while collimation already runs. A recording cannot start while it runs."
+ },
+ {
+  "method": "POST",
+  "path": "/api/collimation/stop",
+  "tag": "session",
+  "summary": "Ends the collimation aid. The focuser and everything else stay as they are.",
+  "description": "Ends the collimation aid. Keeps what was learned for the optical setup; moves nothing."
+ },
+ {
+  "method": "POST",
+  "path": "/api/collimation/teach",
+  "tag": "session",
+  "summary": "One step of teaching the screws {step}: begin, again, marked, turned, back, cancel or teach_c.",
+  "description": "Teaching the screws. `begin` (or `again`, which forgets what was learned) starts it, `marked` says the screws are labelled A, B, C and asks for a quarter turn of the first, `turned` is the fallback when the shadow's move was too small to see by itself (it measures now), `back` returns to the labelling, `cancel` leaves, `teach_c` teaches the third screw of a Newtonian (it is predicted otherwise, and checked at its first use). Needs a measured ring."
+ },
+ {
+  "method": "POST",
+  "path": "/api/collimation/live",
+  "tag": "session",
+  "summary": "Starts collimating with the screws learned: names the screw to turn, the direction and the amount.",
+  "description": "Starts collimating (needs the screws taught, or a learning kept for this optical setup): `status.collimation.next` names the screw, the amount (a quarter turn at most, in quarter, eighth or sixteenth turns) and whether to tighten or loosen (only tightening on an SCT); each turn is checked against what was predicted."
+ },
+ {
+  "method": "POST",
+  "path": "/api/collimation/side",
+  "tag": "session",
+  "summary": "A Newtonian's check on the other side of focus {step}: begin, take, back or cancel.",
+  "description": "A Newtonian is taught and corrected on one side of focus and judged on the average of both sides (its secondary is offset on purpose, so one side never reads zero). `begin` (while collimating) asks the person to defocus to the other side at the same ring size, `take` measures that side (refused while the ring is not the right size, the star is off the axis or the reading still moves), the average then ends it (near zero: done) or sets where the first side should read and asks to go `back` to it; `cancel` leaves the check."
+ },
+ {
+  "method": "POST",
+  "path": "/api/collimation/measure-only",
+  "tag": "session",
+  "summary": "Measure only: the offset and its arrow, no screws named.",
+  "description": "Measure only: the offset and its arrow in picture directions, no screw named."
+ },
+ {
+  "method": "POST",
+  "path": "/api/collimation/again",
+  "tag": "session",
+  "summary": "Measure again after Done: back to collimating.",
+  "description": "Measure again after Done: back to collimating."
+ },
+ {
+  "method": "POST",
+  "path": "/api/collimation/save-ring",
+  "tag": "session",
+  "summary": "Saves the averaged ring now (FITS and PNG) under collimation/<local date>/ on the capture drive.",
+  "description": "Saves the averaged ring as a float FITS (the offset, both fitted circles and the screws in its header, UTC time inside) and a PNG, as `collimation/<local date>/<local time> ring.fits`. The first ring (before) and the last (after) are saved by themselves. Raw frames are never kept. Answers `{name, pct}`."
+ },
+ {
+  "method": "GET",
+  "path": "/api/collimation/ring.png",
+  "tag": "read",
+  "summary": "The averaged ring (the window round the star) as a grey PNG; poll it when status.collimation.ring_seq changes.",
+  "description": "The averaged ring (the window round the star) as a grey PNG; poll it when status.collimation.ring_seq changes."
+ },
+ {
+  "method": "POST",
+  "path": "/api/debug/sim-collimation",
+  "tag": "test",
+  "summary": "Test hook, simulator only: turns a screw of the collimation scene's made-up telescope, moves its star or starts again.",
+  "description": "Test hook, simulated camera only (the camera's scene 5, a defocused star with the secondary's shadow in it): `screw` A, B or C turned by `quarters` quarter turns (clockwise positive), `star_x` and `star_y` the star's place in pixels from the middle of the frame, `reset` puts the telescope back as it was."
  }
 ]

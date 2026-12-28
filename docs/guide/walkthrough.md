@@ -40,6 +40,7 @@ Exposure, focus, frame rate and bit depth. Needs level 1.
 4. **The vitals strip.** Five readouts lie along the bottom of the picture on every tab: Guide (the guiding error), Buffer, Drops, Free (space on the drive) and Flip (minutes to the meridian flip). A cell that is not well changes its mark and its word; tap it to open the tab that fixes it. A cell that does not apply is grey, and a tap says why.
 5. **USB speed.** If the camera is on a slow link, a note appears here, in the status bar: use a blue USB 3 port and the camera's own cable.
 6. **Focus assist.** It scores the sharpness of the Sun's surface detail or a planet's edges while you turn the focuser. Pass the peak and come back to the dashed best line.
+7. **Collimation.** At night, on a bright star, it measures how far the shadow of the secondary sits from the middle of the defocused ring, and names the screw to turn. Teach it your three screws once; it keeps what it learned for this optical setup.
 
 ## 3. Point and follow
 

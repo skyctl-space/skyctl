@@ -1,0 +1,11 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/collimation/save-ring with a body of keys []",
+  "route": "POST /api/collimation/save-ring",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "params": {}
+  },
+  "status": 400
+}

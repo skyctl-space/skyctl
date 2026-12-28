@@ -79,6 +79,19 @@ export function chipsFor(status: Status | null): ChipSpec[] {
   // a Sun autofocus runs: on the picture of every tab, and a tap opens the Focus tab (its run block has the Stop)
   const af = status.focuser?.autofocus
   if (af?.state === 'running') chips.push({ key: 'autofocus', tone: 'info', label: runWords(af).chip, tab: 'focus', title: tx('focustab.chip_title', { start: af.start }) })
+  const co = status.collimation
+  if (co) {
+    const o = co.offset && !co.offset.greyed ? co.offset.pct.toFixed(1) : null
+    const label = co.phase === 'off_axis' ? '' : co.collimated || co.flow === 'done' ? tx('collimation.chip_collimated', { pct: o ?? '0.0' })
+      : co.flow === 'teach' && co.teach ? (co.teach.kind === 'learned' ? tx('collimation.chip_learned') : tx('collimation.chip_teaching', { n: co.teach.step, of: co.teach.of }))
+      : co.flow === 'live' && co.next ? tx('collimation.chip_turn', { pct: o ?? '0.0', screw: co.next.screw })
+      : co.flow === 'check' ? tx('collimation.chip_other_side')
+      : co.phase === 'finding' ? tx('collimation.chip_no_star')
+      : co.phase === 'defocus' || !o ? tx(co.warn === 'defocus_less' ? 'collimation.chip_defocus_less' : 'collimation.chip_defocus_more')
+      : tx('collimation.chip_pct', { pct: o })
+    if (label) chips.push({ key: 'collimation', tone: co.collimated || co.flow === 'done' ? 'ok' : 'info', label, tab: 'focus', title: tx('collimation.chip_title') })
+    if (co.phase === 'off_axis') chips.push({ key: 'collimation_axis', tone: 'warn', label: tx('collimation.chip_off_axis'), tab: 'focus', title: tx('collimation.chip_off_axis_title') })
+  }
   if (g.state === 'calibrating') chips.push({ key: 'trk', tone: 'warn', label: tx('statusstrip.calibrating'), tab: 'track', title: tx('statusstrip.the_mount_is_moving_the') })
   return chips
 }
@@ -119,6 +132,7 @@ export function StatusStrip({ status, storage, goto, onStop, hide = [], clockOpe
   const [mode] = useExposureMode()
   const expProgress = useExposureProgress(status)
   const exposing = !!status?.camera?.exposing
+  const collimating = !!status?.collimation
   const longExpose = mode === 'long' && !!status?.camera?.manual_exposure
   const expSeconds = status?.camera?.controls.find((c) => c.id === 'exposure_us')?.value
   const quick = !!status?.camera && status.capture.state === 'idle' && !status.capture.paused && !status.capture.stopping && !noQuick
@@ -239,11 +253,11 @@ export function StatusStrip({ status, storage, goto, onStop, hide = [], clockOpe
               </span>
             </button>
           ) : (
-          <button type="button" title={tx('statusstrip.start_value_value2_text', { value: recipeLabel(savedRecipe()), value2: quickSize(savedRecipe()), text: keep.text })} className={`quick-rec ${keep.warn && !calibrating ? 'warn' : ''}`} disabled={calibrating} aria-describedby={calibrating ? 'start-why' : undefined} onClick={startQuick}>
+          <button type="button" title={tx('statusstrip.start_value_value2_text', { value: recipeLabel(savedRecipe()), value2: quickSize(savedRecipe()), text: keep.text })} className={`quick-rec ${keep.warn && !calibrating ? 'warn' : ''}`} disabled={calibrating || collimating} aria-describedby={calibrating || collimating ? 'start-why' : undefined} onClick={startQuick}>
             <RecordGlyph />
             <span className="qr-text">
               <span className="qr-main">{tx('statusstrip.start')}{' '}<span className="muted">{narrow && quickSize(savedRecipe()) ? quickSize(savedRecipe()).trim() : `${recipeLabel(savedRecipe())}${quickSize(savedRecipe())}`}</span></span>
-              <span className="qr-keep" id={calibrating ? 'start-why' : undefined}>{calibrating ? tx('statusstrip.calibrating_the_mount_is_moving') : keep.text}</span>
+              <span className="qr-keep" id={calibrating || collimating ? 'start-why' : undefined}>{collimating ? tx('collimation.start_off') : calibrating ? tx('statusstrip.calibrating_the_mount_is_moving') : keep.text}</span>
             </span>
           </button>
           )}

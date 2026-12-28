@@ -56,6 +56,39 @@ struct State {
     alt_az: Option<SimAltAz>,
     /// Where the altitude gears sit in their play, 0 to `backlash_px`.
     play: f64,
+    /// The simulated defocused star of scene 5 (collimation): see [`CollimSim`].
+    collim: CollimSim,
+}
+
+/// What the simulated collimation scene needs from outside the camera: where the secondary's shadow sits in the pupil (per cent of the disc's radius)
+/// is a start value plus, for each of three screws, the move a quarter turn makes times the quarter turns made so far (a test or a hand turns them
+/// through a route that exists only with `SKYCTL_TEST_ROUTES`). The vectors are made up: the app has to learn them.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct CollimSim {
+    pub base: (f64, f64),
+    pub vectors: [(f64, f64); 3],
+    pub turns: [f64; 3],
+    /// Where the star is, in pixels from the middle of the frame.
+    pub star: (f64, f64),
+    /// A Newtonian's secondary is offset on purpose: a collimated one reads `side * intent` (per cent of the radius), the sign following the side of focus (+1 inside, -1 outside).
+    pub intent: (f64, f64),
+    pub side: f64,
+}
+
+impl Default for CollimSim {
+    fn default() -> Self {
+        // A + B + C is about nothing, as on a real cell
+        CollimSim { base: (7.0, -4.0), vectors: [(2.8, 0.9), (-2.6, 1.5), (-0.2, -2.4)], turns: [0.0; 3], star: (0.0, 0.0), intent: (3.0, 0.0), side: 1.0 }
+    }
+}
+
+impl CollimSim {
+    /// The shadow's centre against the disc's centre, per cent of the radius, as the screws stand.
+    pub fn shadow_pct(&self) -> (f64, f64) {
+        let (mut x, mut y) = (self.base.0 + self.side * self.intent.0, self.base.1 + self.side * self.intent.1);
+        for i in 0..3 { x += self.turns[i] * self.vectors[i].0; y += self.turns[i] * self.vectors[i].1; }
+        (x, y)
+    }
 }
 
 impl State {
@@ -93,6 +126,10 @@ impl SimSky {
         self.0.lock().unwrap().focus.map_or(0.0, |p| ((p as i64 - SIM_BEST_FOCUS).abs() as f64 * SIM_BLUR_PER_STEP).min(30.0))
     }
 
+    /// The simulated collimation scene's screws and star (tests and the simulator route).
+    pub fn collim(&self) -> CollimSim { self.0.lock().unwrap().collim }
+    pub fn set_collim(&self, f: impl FnOnce(&mut CollimSim)) { f(&mut self.0.lock().unwrap().collim) }
+
     pub fn new() -> SimSky {
         static NEXT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         SimSky(Arc::new(Mutex::new(State {
@@ -107,6 +144,7 @@ impl SimSky {
             still: false,
             alt_az: None,
             play: 0.0,
+            collim: CollimSim::default(),
         })), NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
     }
 

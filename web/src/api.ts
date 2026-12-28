@@ -61,6 +61,34 @@ export interface MountSiteTime {
   time_diff_s: number | null; place_diff_deg: number | null
   time_ok: boolean | null; place_ok: boolean | null; ok: boolean; why: string
 }
+export interface CollimCircle { x: number; y: number; r: number }
+export interface CollimLetter { id: string; vector: [number, number] | null; mag_pct: number; dir: string[]; learned: boolean; predicted: boolean; turns: number }
+export interface Collimation {
+  flow: 'measure' | 'teach' | 'live' | 'measure_only' | 'check' | 'done'
+  phase: 'finding' | 'defocus' | 'measuring' | 'teaching' | 'live' | 'off_axis' | 'side_check' | 'done' | 'measure_only'
+  telescope: string; setup: string | null; adjusts: 'primary' | 'secondary' | 'none'; has_screws: boolean
+  windows: number; frames: number
+  warn: 'no_star' | 'no_shadow' | 'clipped' | 'soft' | 'defocus_more' | 'defocus_less' | 'ring_size' | null
+  ring: { disc: CollimCircle; shadow: CollimCircle; disc_px: number; shadow_px: number; size: 'small' | 'good' | 'large'; band: [number, number]; softness: number; clipped: boolean } | null
+  disc_px: number | null
+  star: { x: number; y: number; off_px: number; limit_px: number; on_axis: boolean } | null
+  offset: { pct: number; dx_pct: number; dy_pct: number; greyed: boolean } | null
+  noise_pct: number; goal_pct: number; collimated: boolean
+  teach: { step: number; of: number; kind: 'mark' | 'turn' | 'learned'; screw: string | null; quarters: number; watching: boolean; moved_pct: number; small: boolean; before: [number, number] | null; trail: [number, number][] } | null
+  learning: { letters: CollimLetter[]; confidence: 'none' | 'learned' | 'good' | 'unsure' | 'teach_again'; reused: boolean; learned_unix: number | null }
+  next: { screw: string; quarters: number; clockwise: boolean; tighten: boolean; from_pct: number; expect_pct: number } | null
+  last_turn: { screw: string; quarters: number; before_pct: number; after_pct: number; expected_pct: number; verdict: 'as_learned' | 'missed' | 'first_use'; worse: boolean } | null
+  history: { pct: number; worse: boolean }[]
+  turns: number
+  before: { name: string; pct: number; at_unix: number } | null
+  after: { name: string; pct: number; at_unix: number } | null
+  ring_seq: number; window_px: number; started_unix: number
+  /** A Newtonian is taught and corrected on one side of focus and judged on the average of both sides. */
+  two_side: boolean
+  ref_disc_px: number | null
+  side_check: { stage: 'other_side' | 'back' | 'done'; first: [number, number]; second: [number, number] | null; avg_pct: number | null; goal_pct: number } | null
+  notice: { key: 'flipped' | 'teach_again' | 'rotated' | 'collimated'; screw: string | null; n: number } | null
+}
 export interface Startup { enabled: boolean; camera: string | null; mount: string | null; retrying: boolean }
 export interface Autofocus { state: 'running' | 'done' | 'failed' | 'stopped' | 'kept'; message: string; message_key?: string; message_params?: Record<string, string>; step: number; of: number; points: [number, number, number][]; best: number | null; start: number; /** `find`, `refocus` or `sweep` */ mode?: string; /** the pass it is in, of how many (a Find focus has two: wide, fine) */ pass?: number; passes?: number; /** where in `points` the pass in progress (or the last one) began */ pass_from?: number; score_before?: number; score_after?: number; after_flip?: boolean }
 /** The last focus found with the active optical setup. */
@@ -283,6 +311,10 @@ export interface Status {
   /** The re-centre loop on a catalogue object: Go to, solve, sync, Go to again until the picture is centred. */
   recentre?: { phase: 'running' | 'done' | 'stopped' | 'failed'; stage: '' | 'goto' | 'exposing' | 'syncing'; message: string; message_key?: string; message_params?: Record<string, string>; object_id: string; round: number; max_rounds: number; tolerance_arcmin: number; offsets_arcmin: number[]; started_unix: number; ended_unix: number | null } | null
   /** The autofocus on stars: the half-flux radius at each position of the sweep, and where it went. */
+  /** The collimation aid while it runs (`engine/collim.rs`): the averaged ring, its two fitted circles, the offset, the learned screws and the next turn. */
+  collimation?: Collimation | null
+  /** What the active optical setup remembers of collimation (only while none runs). */
+  collimation_saved?: { setup: string | null; telescope: string; learned_unix: number | null; last_pct: number | null } | null
   star_focus?: { phase: 'running' | 'done' | 'stopped' | 'failed'; message: string; message_key?: string; message_params?: Record<string, string>; points: [number, number, number][]; planned: number; pass: number; passes: number; best: number | null; best_hfr_px: number | null; fit?: { dropped: number; rms_px: number; slope_px_per_step: number }; recentred: boolean; backlash: number; started_unix: number; ended_unix: number | null } | null
   /** Downloads from the file manager that run or wait; `throttled`: a capture slows them (absent when none). */
   downloads?: { active: number; waiting: number; throttled: boolean }

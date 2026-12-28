@@ -138,6 +138,8 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
         star: star_guide::StarGuideUnit::new(),
         assist: Default::default(),
         star_log: None,
+        collim: None,
+        collim_saved_cache: None,
         focus: FocusUnit {
             drivers: skyctl_focuser::drivers(),
             focuser: None,

@@ -1540,6 +1540,12 @@ pub struct Status {
     /// The autofocus on stars (`POST /api/night/autofocus`): the half-flux radius at each position of the sweep, and where it went. Set by the HTTP side.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub star_focus: Option<crate::starfocus::StarFocusStatus>,
+    /// The collimation aid while it runs (`POST /api/collimation/start`): the averaged ring, the two circles, the offset, the screws and the next turn.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub collimation: Option<crate::collim_status::CollimationStatus>,
+    /// What the active optical setup remembers of collimation (when no session runs and a learning is kept): the Focus tab's row says it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub collimation_saved: Option<crate::collim_status::CollimationSaved>,
     /// Set when the camera opened but gave no picture several times in a row and the app stopped reconnecting it (issue #329); cleared by opening the camera by hand.
     pub camera_gave_up: Option<CameraGaveUpStatus>,
     /// Cameras that are plugged in but cannot be used because the maker's library is not installed (or would not load), with what to do about it: said in the status bar instead of a camera that is silently not listed.
@@ -1649,6 +1655,8 @@ impl Default for Status {
             remote_run: None,
             recentre: None,
             star_focus: None,
+            collimation: None,
+            collimation_saved: None,
             wifi: None,
             power_outputs: None,
             secure_address: None,

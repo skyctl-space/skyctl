@@ -16,6 +16,8 @@ mod roi_tests;
 #[cfg(test)]
 mod focuser_tests;
 #[cfg(test)]
+mod collimation_tests;
+#[cfg(test)]
 mod refocus_recording_tests;
 #[cfg(test)]
 mod poweroff_tests;

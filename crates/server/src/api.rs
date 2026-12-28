@@ -1,6 +1,6 @@
 //! HTTP/WebSocket API. Handlers are thin: they translate JSON to [`Command`]s.
 
-use crate::engine::{Command, Handle};
+use crate::engine::{Command, CollimCmd, Handle};
 use axum::body::Body;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::State;
@@ -126,6 +126,7 @@ pub const TEST_ROUTES: &[&str] = &[
     "/api/debug/sim-reset",
     "/api/debug/sim-power",
     "/api/debug/sim-box-setup",
+    "/api/debug/sim-collimation",
 ];
 
 fn test_routes() -> Router<AppState> {
@@ -139,6 +140,7 @@ fn test_routes() -> Router<AppState> {
         .route("/api/debug/sim-polar", put(sim_polar))
         .route("/api/debug/sim-power", post(sim_power))
         .route("/api/debug/sim-box-setup", post(crate::boxinfo::sim_box_setup))
+        .route("/api/debug/sim-collimation", post(sim_collimation))
 }
 
 async fn test_route_off() -> Res {
@@ -212,6 +214,16 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/eclipse/next", get(eclipse_next))
         .route("/api/eclipse/rehearsal", post(eclipse_rehearsal))
         .route("/api/focuser/autofocus", post(autofocus_start))
+        .route("/api/collimation", get(collim_get))
+        .route("/api/collimation/start", post(collim_start))
+        .route("/api/collimation/stop", post(|s| run(s, Command::Collimation(CollimCmd::Stop))))
+        .route("/api/collimation/teach", post(collim_teach))
+        .route("/api/collimation/side", post(collim_side))
+        .route("/api/collimation/live", post(|s| run(s, Command::Collimation(CollimCmd::Live))))
+        .route("/api/collimation/measure-only", post(|s| run(s, Command::Collimation(CollimCmd::MeasureOnly))))
+        .route("/api/collimation/again", post(|s| run(s, Command::Collimation(CollimCmd::Again))))
+        .route("/api/collimation/save-ring", post(|s| run(s, Command::Collimation(CollimCmd::SaveRing))))
+        .route("/api/collimation/ring.png", get(collim_ring))
         .route("/api/focuser/autofocus/stop", post(|s| run(s, Command::AutofocusStop)))
         .route("/api/focuser/autofocus/undo", post(|s| run(s, Command::AutofocusUndo)))
         .route("/api/focuser/autofocus/ranges", put(focus_ranges))
@@ -1377,6 +1389,48 @@ async fn sim_solve_delay(s: State<AppState>, Json(b): Json<SimSolveDelay>) -> Re
 async fn sim_reset(s: State<AppState>) -> Res {
     s.opts.night.forget_results();
     run(s, Command::SimReset).await
+}
+#[derive(Deserialize)]
+struct CollimStart { telescope: String }
+/// `GET /api/collimation`: the session while one runs, else what the active optical setup remembers.
+async fn collim_get(State(st): State<AppState>) -> Res {
+    let s = st.engine.status_now();
+    Json(json!({ "running": s.collimation.is_some(), "collimation": s.collimation, "saved": s.collimation_saved })).into_response()
+}
+/// `POST /api/collimation/start {telescope}`: starts the collimation aid on the camera's live video.
+async fn collim_start(s: State<AppState>, Json(b): Json<CollimStart>) -> Res {
+    run(s, Command::Collimation(CollimCmd::Start { telescope: b.telescope })).await
+}
+#[derive(Deserialize)]
+struct CollimTeach { step: String }
+/// `POST /api/collimation/teach {step}`: one step of teaching the screws.
+async fn collim_teach(s: State<AppState>, Json(b): Json<CollimTeach>) -> Res {
+    run(s, Command::Collimation(CollimCmd::Teach { step: b.step })).await
+}
+#[derive(Deserialize)]
+struct CollimSide { step: String }
+/// `POST /api/collimation/side {step}`: a Newtonian's check on the other side of focus (`begin`, `take`, `back`, `cancel`).
+async fn collim_side(s: State<AppState>, Json(b): Json<CollimSide>) -> Res {
+    run(s, Command::Collimation(CollimCmd::Side { step: b.step })).await
+}
+/// `GET /api/collimation/ring.png`: the averaged ring (the window round the star) as a grey PNG.
+async fn collim_ring(State(st): State<AppState>) -> Res {
+    use base64::Engine as _;
+    match st.engine.call(Command::Collimation(CollimCmd::Ring)).await {
+        Ok(v) => match v["png"].as_str().and_then(|p| base64::engine::general_purpose::STANDARD.decode(p).ok()) {
+            Some(bytes) => ([(header::CONTENT_TYPE, "image/png"), (header::CACHE_CONTROL, "no-store")], bytes).into_response(),
+            None => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": "no picture" }))).into_response(),
+        },
+        Err(e) => (StatusCode::BAD_REQUEST, Json(error_body(&e))).into_response(),
+    }
+}
+#[derive(Deserialize)]
+struct SimCollim { screw: Option<String>, quarters: Option<f64>, star_x: Option<f64>, star_y: Option<f64>, side: Option<f64>, reset: Option<bool> }
+/// For tests and the simulator: turn a screw of the made-up telescope of the collimation scene, move its star or start again.
+async fn sim_collimation(s: State<AppState>, Json(b): Json<SimCollim>) -> Res {
+    let screw = b.screw.as_deref().and_then(|l| ["A", "B", "C"].iter().position(|x| *x == l));
+    let star = match (b.star_x, b.star_y) { (Some(x), Some(y)) => Some((x, y)), _ => None };
+    run(s, Command::Collimation(CollimCmd::SimTurn { screw, quarters: b.quarters.unwrap_or(0.0), star_px: star, side: b.side, reset: b.reset.unwrap_or(false) })).await
 }
 /// Stops the plate solve that is running.
 async fn solve_cancel(s: State<AppState>) -> Res {

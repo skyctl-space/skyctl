@@ -6,6 +6,8 @@
 
 pub mod aggressiveness;
 pub mod bodies;
+pub mod collim;
+pub mod collimlearn;
 pub mod eclipse;
 pub mod ephemeris;
 pub mod flip;

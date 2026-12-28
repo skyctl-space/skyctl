@@ -6,6 +6,7 @@ mod access_http;
 #[cfg(test)]
 mod access_tests;
 mod api;
+mod collim_status;
 mod openapi;
 mod platesolve;
 mod progress;

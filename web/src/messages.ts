@@ -147,6 +147,16 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
   const who = p === 'moon' ? 'moon' : p === 'planet' ? 'planet' : p === 'other' || p === 'deep_sky' ? 'other' : 'sun' // the noun of the profile; each wording is one whole sentence
   const af = status.focuser?.autofocus
   if (af?.state === 'running') out.push({ id: 'autofocus.running', sig: 'running', severity: 'info', fixed: true, text: runWords(af).bar, detail: tx('focustab.chip_title', { start: af.start }) })
+  const co = status.collimation
+  if (co) {
+    const px = Math.round(co.disc_px ?? 0)
+    const o = co.offset && !co.offset.greyed ? co.offset.pct.toFixed(1) : null
+    if (co.phase === 'off_axis') out.push({ id: 'collimation', sig: 'off_axis', severity: 'warn', fixed: true, text: tx('collimation.msg_off_axis') })
+    else if (co.flow === 'check') out.push({ id: 'collimation', sig: 'check', severity: 'info', fixed: true, text: tx('collimation.msg_other_side') })
+    else if (co.warn) out.push({ id: 'collimation', sig: co.warn, severity: 'warn', fixed: true, text: tx(`collimation.msg_${co.warn}`, { px }) })
+    else if (co.notice && co.notice.key !== 'collimated') out.push({ id: 'collim.notice', sig: `${co.notice.key}${co.notice.n}`, severity: co.notice.key === 'rotated' ? 'info' : 'warn', text: tx(`collimation.msg_notice_${co.notice.key}`, { screw: co.notice.screw ?? '' }) })
+    else out.push({ id: 'collimation', sig: 'running', severity: 'info', fixed: true, text: co.next ? tx('collimation.msg_turn', { screw: co.next.screw }) : o ? tx('collimation.msg_pct', { pct: o }) : tx('collimation.msg_running') })
+  }
   if (lost && status.guiding?.dead_reckoning) out.push({ id: 'target', sig: 'dead_reckoning', severity: 'warn', text: tx(who === 'sun' ? 'messages.target_not_visible_guiding_goes_sun' : who === 'moon' ? 'messages.target_not_visible_guiding_goes_moon' : who === 'planet' ? 'messages.target_not_visible_guiding_goes_planet' : 'messages.target_not_visible_guiding_goes_other') })
   else if (lost) out.push({ id: 'target', sig: held ? 'lost_held' : 'lost', severity: 'bad', text: held ? tx('messages.target_lost_guiding_is_paused') : tx('messages.target_lost_slew_it_back') })
   else if (held) out.push({ id: 'target', sig: 'held', severity: 'warn', text: tx('messages.guiding_is_paused_until_the') })
