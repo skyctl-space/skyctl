@@ -453,11 +453,12 @@ function PausedBar({ status, onStop }: { status: Status; onStop: () => void }) {
   const [why, setWhy] = useState(false)
   const byYou = c.paused_reason === 'paused by you'
   const forFlip = c.paused_reason === 'paused for the meridian flip'
+  const forRefocus = c.paused_reason === 'paused for refocus'
   const burst = c.burst != null ? (c.bursts_total ? `${c.burst}/${c.bursts_total}` : String(c.burst)) : ''
   const needs = forFlip && !!status.flip_help
-  const title = needs ? tx('statusstrip.paused_flip_needs_title') : forFlip ? tx('statusstrip.paused_flip_title') : burst ? tx('statusstrip.paused_burst', { burst }) : tx('statusstrip.paused')
-  const sub = needs ? (burst ? tx('statusstrip.paused_flip_needs_sub', { burst }) : tx('statusstrip.paused_flip_needs_sub_nb')) : forFlip ? (burst ? tx('statusstrip.paused_flip_sub', { burst }) : tx('statusstrip.paused_flip_sub_nb')) : byYou ? tx('statusstrip.paused_by_you_sub') : (c.paused_reason ?? '')
-  const reason = forFlip ? tx('statusstrip.paused_flip_why') : byYou ? tx('statusstrip.paused_by_you_why') : (c.paused_reason ?? '')
+  const title = needs ? tx('statusstrip.paused_flip_needs_title') : forRefocus ? tx('statusstrip.paused_refocus_title') : forFlip ? tx('statusstrip.paused_flip_title') : burst ? tx('statusstrip.paused_burst', { burst }) : tx('statusstrip.paused')
+  const sub = needs ? (burst ? tx('statusstrip.paused_flip_needs_sub', { burst }) : tx('statusstrip.paused_flip_needs_sub_nb')) : forRefocus ? (burst ? tx('statusstrip.paused_refocus_sub', { burst }) : tx('statusstrip.paused_refocus_sub_nb')) : forFlip ? (burst ? tx('statusstrip.paused_flip_sub', { burst }) : tx('statusstrip.paused_flip_sub_nb')) : byYou ? tx('statusstrip.paused_by_you_sub') : (c.paused_reason ?? '')
+  const reason = forRefocus ? tx('statusstrip.paused_refocus_why') : forFlip ? tx('statusstrip.paused_flip_why') : byYou ? tx('statusstrip.paused_by_you_why') : (c.paused_reason ?? '')
   return (
     <div className="recbar paused" role="status">
       <button type="button" className="t2 t2-tap" aria-expanded={why} aria-label={tx('statusstrip.paused_why_button', { title })} onClick={() => setWhy(!why)}>

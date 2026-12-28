@@ -1402,5 +1402,17 @@
   "autofocus.kept_timeout": "No sharpness came in time (cloud, or the target out of view), so the focuser went back to {start}.",
   "error.autofocus_mode": "autofocus mode \"{mode}\": use find, refocus or sweep",
   "error.autofocus_nothing_to_undo": "there is no autofocus to undo",
-  "error.focus_range": "the range must be {lo} to {hi} steps (0 puts it back to the default)"
+  "error.focus_range": "the range must be {lo} to {hi} steps (0 puts it back to the default)",
+  "notice.refocus_recording_moved": "Refocus during the recording: moved from {from} to {to} (score {after}, was {before}). The recording goes on.",
+  "notice.refocus_recording_kept": "Refocus during the recording: kept {position}, the new place was not better ({after} against {before}). The recording goes on.",
+  "notice.refocus_recording_held_picture": "Refocus during the recording held back: the picture gave no clear peak (low light, cloud or seeing). Nothing moved, the focuser is at {position}. Trying again at {time}.",
+  "notice.refocus_recording_failed": "Refocus during the recording failed. The focuser is at {position}. Trying again at {time}.",
+  "notice.refocus_recording_stopped": "Refocus stopped for this recording after two failures in a row. The focuser is at {position}; check the focus by hand.",
+  "notice.refocus_recording_stopped_by_you": "Refocus during the recording stopped. The focuser is back at {position}. The recording goes on.",
+  "notice.refocus_recording_skipped_last": "Refocus skipped: only the last bursts of the recording remain.",
+  "notice.refocus_recording_held_flip": "Refocus held back: the meridian flip is near, and the focus after the flip will do it. Trying again at {time}.",
+  "notice.refocus_recording_held_tracking": "Refocus held back: tracking or guiding has lost the target. Trying again at {time}.",
+  "error.refocus_recording_trigger": "the trigger must be interval or softer",
+  "error.refocus_recording_interval": "the interval must be 5 to 480 minutes",
+  "error.refocus_recording_softer": "the threshold must be 5 to 50 percent"
 }

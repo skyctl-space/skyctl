@@ -2850,6 +2850,14 @@
             ],
             "description": "The ranges of Find focus and Refocus now (steps either side), and whether the person set them or they are learned or the default."
           },
+          "refocus": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RefocusStatus"
+              }
+            ],
+            "description": "Refocus during a recording (decision D7): the setting and where it stands."
+          },
           "reverse": {
             "type": "boolean"
           },
@@ -2906,6 +2914,7 @@
           "name",
           "position",
           "ranges",
+          "refocus",
           "reverse"
         ],
         "type": "object"
@@ -5342,6 +5351,110 @@
           "stage",
           "started_unix",
           "tolerance_arcmin"
+        ],
+        "type": "object"
+      },
+      "RefocusLast": {
+        "properties": {
+          "at_unix": {
+            "format": "uint64",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "from": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "outcome": {
+            "description": "\"moved\", \"kept\" (the new place was not better: went back), \"held\", \"failed\", \"stopped\".",
+            "type": "string"
+          },
+          "to": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "at_unix",
+          "from",
+          "outcome",
+          "to"
+        ],
+        "type": "object"
+      },
+      "RefocusStatus": {
+        "description": "Refocus during a recording: off by default; every N minutes or when the picture gets softer. It waits for the end of a burst, pauses the recording (plan kept), runs the Refocus and resumes it.",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "failures": {
+            "description": "Failures in a row in this recording.",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "hold": {
+            "description": "Why the last one was held back or skipped: \"flat\", \"noisy\", \"changed\", \"flip\", \"tracking\", \"last_bursts\" or \"failed\", with its key suffix.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "interval_min": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "last": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RefocusLast"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "next_unix": {
+            "description": "When the next one is due (Unix seconds): the interval's end, or the retry after a hold. Absent when no time applies.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "softer_now_pct": {
+            "description": "The softer trigger: how much softer the last bursts are than right after the last focus (percent), once there are enough of them.",
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "softer_pct": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "state": {
+            "description": "\"off\", \"idle\" (on, no recording), \"waiting\", \"held\" (held back, trying again), \"running\", \"stopped\" (stopped for this recording after two failures).",
+            "type": "string"
+          },
+          "trigger": {
+            "description": "\"interval\" or \"softer\".",
+            "type": "string"
+          }
+        },
+        "required": [
+          "enabled",
+          "failures",
+          "interval_min",
+          "softer_pct",
+          "state",
+          "trigger"
         ],
         "type": "object"
       },
@@ -13152,6 +13265,50 @@
           "moves"
         ],
         "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/focuser/autofocus/during-recording": {
+      "put": {
+        "description": "Refocus during a recording, off by default. trigger is interval (every interval_min minutes, 5 to 480, default 60) or softer (when the sharpness of several bursts in a row falls softer_pct percent, 5 to 50, default 15, below the value right after the last focus). When due, between two bursts and with the last one saved, the recording is paused with its plan kept, the Refocus of the focus after a flip runs, and the recording is resumed. Held back, with a retry in 10 minutes, when the curve is flat or noisy, when tracking or guiding lost the target or when a meridian flip is near; skipped when only the last two bursts remain; stopped for the recording after two failures in a row. try_now true clears a stop and refocuses at the next gap between bursts. Read the setting and where it stands in status.focuser.refocus.",
+        "operationId": "put_api_focuser_autofocus_during_recording",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Sets Refocus during a recording {enabled?, trigger?, interval_min?, softer_pct?, try_now?}.",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings",
         "x-skyctl-public": false,
         "x-skyctl-role": "device"
       }

@@ -221,6 +221,14 @@
         "refocus_learned": "bool",
         "refocus_set": "bool"
       },
+      "refocus": {
+        "enabled": "bool",
+        "failures": "int",
+        "interval_min": "int",
+        "softer_pct": "int",
+        "state": "string",
+        "trigger": "string"
+      },
       "reverse": "bool",
       "setup": "null",
       "setup_position": "null",

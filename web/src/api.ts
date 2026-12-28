@@ -65,6 +65,7 @@ export interface Startup { enabled: boolean; camera: string | null; mount: strin
 export interface Autofocus { state: 'running' | 'done' | 'failed' | 'stopped' | 'kept'; message: string; message_key?: string; message_params?: Record<string, string>; step: number; of: number; points: [number, number, number][]; best: number | null; start: number; /** `find`, `refocus` or `sweep` */ mode?: string; /** the pass it is in, of how many (a Find focus has two: wide, fine) */ pass?: number; passes?: number; /** where in `points` the pass in progress (or the last one) began */ pass_from?: number; score_before?: number; score_after?: number; after_flip?: boolean }
 /** The last focus found with the active optical setup. */
 export interface FocusFound { at_unix: number; position: number; score: number; width?: number | null; mode: string }
+export interface FocusRefocus { enabled: boolean; trigger: 'interval' | 'softer'; interval_min: number; softer_pct: number; state: 'off' | 'idle' | 'waiting' | 'held' | 'running' | 'stopped'; next_unix?: number; hold?: string; softer_now_pct?: number; failures: number; last?: { at_unix: number; outcome: 'moved' | 'kept' | 'held' | 'failed' | 'stopped'; from: number; to: number } }
 export interface FocusRanges { find: number; find_set: boolean; refocus: number; refocus_set: boolean; refocus_learned: boolean }
 
 /** The search round the aim after a flip (while `flip.phase` is "searching"): the whole grid, the look the mount is at, and the numbers that make the grid. */
@@ -239,7 +240,7 @@ export interface Status {
   rotator?: { driver: string; id: string; name: string; label: string | null; identity: string | null; firmware: string | null; angle_deg: number; sky_pa_deg: number; offset_deg: number; target_deg: number | null; moving: boolean; hand_control: boolean; stuck: boolean; min_deg: number; max_deg: number; reverse: boolean | null } | null
   flat_cover?: { driver: string; id: string; name: string; cap: 'closed' | 'open' | 'moving' | 'stuck' | 'unknown'; target_open: boolean | null; has_light: boolean; light_on: boolean; brightness: number | null; brightness_max: number } | null
   /** The focuser, when one is open. */
-  focuser?: { driver: string; id: string; name: string; firmware: string | null; position: number; target: number | null; moving: boolean; hand_control: boolean; temperature_c: number | null; max_step: number; hardware_max_step: number; backlash: number; reverse: boolean; beep: boolean; setup: string | null; setup_position: number | null; autofocus: Autofocus | null; ranges?: FocusRanges; found?: FocusFound; undo_to?: number } | null
+  focuser?: { driver: string; id: string; name: string; firmware: string | null; position: number; target: number | null; moving: boolean; hand_control: boolean; temperature_c: number | null; max_step: number; hardware_max_step: number; backlash: number; reverse: boolean; beep: boolean; setup: string | null; setup_position: number | null; autofocus: Autofocus | null; ranges?: FocusRanges; found?: FocusFound; undo_to?: number; refocus?: FocusRefocus } | null
   /** The guide camera (ADR 0083), a second camera that only guides; absent while none is open. */
   guide_camera?: GuideCameraStatus
   /** The star guider; absent while no guide camera is open and it is off. */

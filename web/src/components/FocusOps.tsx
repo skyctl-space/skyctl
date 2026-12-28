@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { api, Autofocus, Status } from '../api'
 import { ErrorLine, useAction } from './ui'
 import { Term } from './Term'
@@ -188,6 +188,7 @@ export function FocusOps({ status }: { status: Status }) {
       )}
       {!running && (
         <>
+          {!stars && <RefocusLine f={f} run={run} />}
           <div className="btnrow fo-actions">
             <button type="button" className={`grow fo-act${refocusFirst ? '' : ' primary'}`} data-testid="find-focus" disabled={!!why} aria-describedby={why ? 'af-why' : undefined} onClick={find}><b>{t('focustab.find_focus')}</b><small>{t('focustab.find_sub')}</small></button>
             <button type="button" className={`grow fo-act${refocusFirst ? ' primary' : ''}`} data-testid="refocus" disabled={!!refocusWhy} aria-describedby={refocusWhy ? 'af-why' : undefined} onClick={refocus}><b>{t('focustab.refocus')}</b><small>{t('focustab.refocus_sub')}</small></button>
@@ -198,6 +199,48 @@ export function FocusOps({ status }: { status: Status }) {
         </>
       )}
       <ErrorLine error={err} />
+    </div>
+  )
+}
+
+/**
+ * Refocus during a recording (D7): the space between the pad and the buttons that is always there (the screen does not move, ADR 0022). With no recording
+ * it holds one quiet line; while one runs it says when the next refocus is, why one was held back, or that it stopped for this recording.
+ */
+export function RefocusLine({ f, run }: { f: NonNullable<Status['focuser']>; run: ReturnType<typeof useAction>['run'] }) {
+  const r = f.refocus
+  if (!r) return null
+  const soft = r.trigger === 'softer'
+  const last = r.last && (r.last.outcome === 'moved' ? t('focustab.rf_last_moved', { time: clock(r.last.at_unix), from: r.last.from, to: r.last.to }) : r.last.outcome === 'kept' ? t('focustab.rf_last_kept', { time: clock(r.last.at_unix), to: r.last.to }) : null)
+  let cls = 'quiet', label: string | null = null, big: string | null = null, sub: string | null = null, action: ReactNode = null
+  if (r.state === 'off') big = t('focustab.rf_line_off')
+  else if (r.state === 'idle') big = soft ? t('focustab.rf_line_idle_softer', { pct: r.softer_pct }) : t('focustab.rf_line_idle_interval', { min: r.interval_min })
+  else if (r.state === 'held') {
+    cls = 'hold'; label = t('focustab.rf_held')
+    big = r.next_unix ? t('focustab.rf_held_big', { time: clock(r.next_unix) }) : null
+    sub = r.hold ? t(`focustab.rf_hold_${r.hold}`) : null
+  } else if (r.state === 'stopped') {
+    cls = 'warn'; label = t('focustab.rf_stopped'); big = t('focustab.rf_stopped_big'); sub = t('focustab.rf_stopped_sub')
+    action = <button type="button" onClick={() => run(() => api('PUT', '/focuser/autofocus/during-recording', { try_now: true }))}>{t('focustab.rf_try_now')}</button>
+  } else {
+    label = t('focustab.rf_next')
+    if (soft) {
+      big = t('focustab.rf_softer_big', { pct: r.softer_pct })
+      sub = r.softer_now_pct != null ? t('focustab.rf_softer_now', { now: r.softer_now_pct }) : t('focustab.rf_softer_watching')
+    } else if (r.next_unix) {
+      big = t('focustab.rf_next_at', { time: clock(r.next_unix), min: Math.max(0, Math.round((r.next_unix * 1000 - Date.now()) / 60000)) })
+      sub = t('focustab.rf_next_sub')
+    }
+  }
+  if (r.state === 'waiting' || r.state === 'stopped') sub = [sub, last].filter(Boolean).join(' ') || null
+  return (
+    <div className={`fo-refocus ${cls}`} data-testid="refocus-line" data-state={r.state} role="status" aria-live="polite">
+      <div className="fo-rf-text">
+        {label && <small className="fo-rf-label">{label}</small>}
+        {big && <b className="fo-rf-big">{big}</b>}
+        {sub && <span className="hint-text">{sub}</span>}
+      </div>
+      {action}
     </div>
   )
 }

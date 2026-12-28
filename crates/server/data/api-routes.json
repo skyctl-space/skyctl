@@ -284,6 +284,13 @@
  },
  {
   "method": "PUT",
+  "path": "/api/focuser/autofocus/during-recording",
+  "tag": "settings",
+  "summary": "Sets Refocus during a recording {enabled?, trigger?, interval_min?, softer_pct?, try_now?}.",
+  "description": "Refocus during a recording, off by default. trigger is interval (every interval_min minutes, 5 to 480, default 60) or softer (when the sharpness of several bursts in a row falls softer_pct percent, 5 to 50, default 15, below the value right after the last focus). When due, between two bursts and with the last one saved, the recording is paused with its plan kept, the Refocus of the focus after a flip runs, and the recording is resumed. Held back, with a retry in 10 minutes, when the curve is flat or noisy, when tracking or guiding lost the target or when a meridian flip is near; skipped when only the last two bursts remain; stopped for the recording after two failures in a row. try_now true clears a stop and refocuses at the next gap between bursts. Read the setting and where it stands in status.focuser.refocus."
+ },
+ {
+  "method": "PUT",
   "path": "/api/focuser/autofocus/ranges",
   "tag": "settings",
   "summary": "Sets the ranges of Find focus and Refocus {find?, refocus?} (steps either side; 0 clears one).",

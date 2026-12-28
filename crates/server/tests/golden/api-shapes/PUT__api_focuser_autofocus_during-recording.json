@@ -1,0 +1,9 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/focuser/autofocus/during-recording with a body of keys []",
+  "route": "PUT /api/focuser/autofocus/during-recording",
+  "shape": {
+    "enabled": "bool"
+  },
+  "status": 200
+}

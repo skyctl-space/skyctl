@@ -145,6 +145,8 @@ pub(super) struct FocusUnit {
     /// The ranges the person set (steps either side): Find focus's wide pass, Refocus. None: the default, or what the last Find focus learned.
     pub(super) range_find: Option<u32>,
     pub(super) range_refocus: Option<u32>,
+    /// Refocus during a recording (decision D7): the setting and what it is doing in this recording.
+    pub(super) periodic: refocus::Periodic,
 }
 
 pub(super) struct WheelUnit {

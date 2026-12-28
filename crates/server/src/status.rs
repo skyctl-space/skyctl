@@ -881,6 +881,43 @@ pub struct FocuserStatus {
     /// Where Undo goes back to: the position before the last successful run.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub undo_to: Option<u32>,
+    /// Refocus during a recording (decision D7): the setting and where it stands.
+    pub refocus: RefocusStatus,
+}
+
+/// Refocus during a recording: off by default; every N minutes or when the picture gets softer. It waits for the end of a burst, pauses the recording
+/// (plan kept), runs the Refocus and resumes it.
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct RefocusStatus {
+    pub enabled: bool,
+    /// "interval" or "softer".
+    pub trigger: &'static str,
+    pub interval_min: u32,
+    pub softer_pct: u32,
+    /// "off", "idle" (on, no recording), "waiting", "held" (held back, trying again), "running", "stopped" (stopped for this recording after two failures).
+    pub state: &'static str,
+    /// When the next one is due (Unix seconds): the interval's end, or the retry after a hold. Absent when no time applies.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_unix: Option<f64>,
+    /// Why the last one was held back or skipped: "flat", "noisy", "changed", "flip", "tracking", "last_bursts" or "failed", with its key suffix.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hold: Option<&'static str>,
+    /// The softer trigger: how much softer the last bursts are than right after the last focus (percent), once there are enough of them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub softer_now_pct: Option<f64>,
+    /// Failures in a row in this recording.
+    pub failures: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last: Option<RefocusLast>,
+}
+
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct RefocusLast {
+    pub at_unix: u64,
+    /// "moved", "kept" (the new place was not better: went back), "held", "failed", "stopped".
+    pub outcome: &'static str,
+    pub from: u32,
+    pub to: u32,
 }
 
 fn is_zero(n: &usize) -> bool { *n == 0 }

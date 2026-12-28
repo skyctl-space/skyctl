@@ -90,6 +90,8 @@ pub enum Command {
     /// The ranges of Find focus and Refocus (steps either side); 0 clears one (back to the default, or what Find focus learned).
     SetFocusRanges { find: Option<u32>, refocus: Option<u32> },
     AutofocusStop,
+    /// Refocus during a recording: on or off, the trigger ("interval" or "softer"), the interval in minutes, the threshold in percent.
+    SetRefocusRecording { enabled: Option<bool>, trigger: Option<String>, interval_min: Option<u32>, softer_pct: Option<u32>, /** clear a stop and refocus at the next gap between bursts */ try_now: Option<bool> },
     /// Eclipse mode (`auto`, `off`, `force`) and the automatic eclipse trace.
     SetEclipse { mode: Option<String>, trace: Option<bool> },
     /// The next eclipse of the Sun at the site within `days` that is above the horizon at its middle, with its contact times (good to about a minute).

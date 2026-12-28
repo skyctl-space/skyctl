@@ -144,7 +144,7 @@ impl Engine {
             _ => None,
         };
         self.out.status.capture.paused = self.plan.paused.is_some() || self.flip.resume_after_flip.is_some();
-        self.out.status.capture.paused_reason = if self.plan.paused.is_some() { Some(if self.flip.paused_for_flip { "paused for the meridian flip" } else { "paused by you" }.into()) } else if self.flip.resume_after_flip.is_some() { Some("paused for the meridian flip".into()) } else { None };
+        self.out.status.capture.paused_reason = if self.plan.paused.is_some() { Some(if self.flip.paused_for_flip { "paused for the meridian flip" } else if self.focus.periodic.run.is_some() { "paused for refocus" } else { "paused by you" }.into()) } else if self.flip.resume_after_flip.is_some() { Some("paused for the meridian flip".into()) } else { None };
     }
 
     /// Status fragment: the last flip, the automatic flip and the flip rotation (reads `flip_target` of the previous publish, so it comes before `publish_sky`).

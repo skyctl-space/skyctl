@@ -13,6 +13,7 @@ function sessionText(status: Status | null, deepsky = false): string {
   if (!status || !c) return t('statusbar.ready')
   if (c.state === 'flushing') return t('statusbar.session_saving')
   if (c.paused && c.paused_reason === 'paused for the meridian flip') return t('statusbar.session_paused_flip')
+  if (c.paused && c.paused_reason === 'paused for refocus') return t('statusbar.session_paused_refocus')
   if (c.paused) return t('statusbar.session_paused')
   if (c.state !== 'idle') return t('statusbar.session_recording')
   return status.camera ? t(deepsky ? 'statusbar.session_ready_night' : 'statusbar.session_ready') : t('statusbar.session_no_camera')
