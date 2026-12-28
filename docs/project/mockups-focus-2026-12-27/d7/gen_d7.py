@@ -11,6 +11,7 @@ CSS = '''<style>
 .nxt .tx{flex:1;min-width:0}.nxt .k{font:700 12px/1 system-ui;letter-spacing:.06em;text-transform:uppercase;color:var(--faint)}
 .nxt .big{font:700 18px/1.25 system-ui;font-variant-numeric:tabular-nums}.nxt .sub{font-size:13px;color:var(--muted);line-height:1.3}
 .nxt.run{border-color:var(--accent)}.nxt.warn{border-color:var(--warn)}.nxt.hold{border-style:dashed}
+.nxt{min-height:84px;box-sizing:border-box}.nxt.quiet{border-color:var(--line-soft);background:none;align-items:center}.nxt.quiet .sub{font-size:14px}
 .nxt .btn{height:40px;font-size:14px;flex:none}
 .sheet .lbl{display:block;margin:8px 0 4px;font-size:13.5px;color:var(--muted)}
 .sheet .seg span{height:42px}
@@ -36,7 +37,9 @@ def setup(val):
 def nxt(cls, k, big, sub, btn=''):
     return f'<div class="nxt {cls}"><div class="tx"><div class="k">{k}</div><div class="big">{big}</div><div class="sub">{sub}</div></div>{btn}</div>'
 
-IDLE = g.fhead(4282, '<span class="badge ok">in focus 15:04</span>') + g.PAD + g.afbtns('refocus')
+def quiet(text): return '<div class="nxt quiet"><div class="tx"><div class="sub">' + text + '</div></div></div>'
+def idle(text): return g.fhead(4282, '<span class="badge ok">in focus 15:04</span>') + g.PAD + quiet(text) + g.afbtns('refocus')
+IDLE = idle('Refocus during a recording: off')
 SHEET_HEAD = '<div class="scrim"></div><div class="sheet"><div class="sh"><b>Refocus during a recording</b><span class="btn">Done</span></div>'
 def sw(on):
     t = 'on' if on else 'off'
@@ -51,11 +54,11 @@ s_soft = (SHEET_HEAD + sw(True) + '<span class="lbl">When</span><div class="seg"
           '<span class="lbl">Softer than the last focus by</span><div class="seg"><span>10 %</span><span class="on">15 %</span><span>25 %</span></div>'
           '<p class="hintbox">Watches the sharpness of each burst’s stack against the value right after the last focus. It acts only when several bursts in a row are softer, never on one.</p></div>')
 
-a = g.phone('A · Setup row, closed (off by default)', 'A fourth row in Focus › Setup. Off: says "off". On: says the trigger and, while recording, when the next one is.',
+a = g.phone('A · Setup row, closed (off by default)', 'A fourth row in Focus › Setup. The space between the pad and the buttons is always there (the screen does not move): with no recording it holds one quiet line, and the “Next refocus” box takes its place while one runs.',
             IDLE + setup('Off'))
 b = g.phone('B · Row opened: off', 'The row opens the same sheet as Autofocus. Off, the rest is dashed with its reason (greyed, never hidden).', IDLE + setup('Off'), over=s_off)
-c = g.phone('C · Row opened: every N minutes (the default trigger)', 'Interval 30 / 60 / 90 / 120, default 60.', IDLE + setup('Every 60 min'), over=s_int)
-d = g.phone('D · Row opened: when the picture gets softer', 'Threshold 10 / 15 / 25 %, default 15 %. Sustained drop only.', IDLE + setup('Softer by 15 %'), over=s_soft)
+c = g.phone('C · Row opened: every N minutes (the default trigger)', 'Interval 30 / 60 / 90 / 120, default 60.', idle('Every 60 min, from the next recording') + setup('Every 60 min'), over=s_int)
+d = g.phone('D · Row opened: when the picture gets softer', 'Threshold 10 / 15 / 25 %, default 15 %. Sustained drop only.', idle('When the picture gets softer by 15 %, from the next recording') + setup('Softer by 15 %'), over=s_soft)
 page('d7-01-phone-setup.html', a + b + c + d)
 
 REC = ('12 of 30 bursts', 'Burst 60 s · next in 2 min')
