@@ -10,8 +10,8 @@
 //! **The mount is dropped, which stops it** (as it was before this guard: every driver stops its motion when it is dropped, one `:Q#` on a ZWO
 //! mount, so a flip's slew is cut short). Nothing else is sent: the engine's state after a panic is not to be trusted, tracking is not switched
 //! back on from here, and the next start moves nothing by itself, it only says so in a notice (the person checks the pointing and the tracking).
-//! A continuous move of ours that the stop did not reach is found by the next start through the motion-intent record (`intent.rs`). Letting a
-//! bounded move such as the flip's slew arrive instead of stopping it is a possible later choice (the owner's decision), not made here.
+//! A continuous move of ours that the stop did not reach is found by the next start through the motion-intent record (`intent.rs`). The owner decided on 2026-12-29 that a crash
+//! during a flip stops our own move (this), and that the restart shows a notice and moves nothing.
 use super::*;
 use std::any::Any;
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
@@ -74,9 +74,10 @@ impl Engine {
         record(self.storage.config_file(), message);
         // the journal's line, when it can still be written; a failure here must not keep the frames in RAM from the drive
         let _ = catch_unwind(AssertUnwindSafe(|| self.event("engine_panicked", json!({ "message": message }))));
-        crate::shutdown::start_watchdog(); // what follows is bounded like a clean stop: a call that hangs cannot keep the process alive
+        if !cfg!(test) { crate::shutdown::start_watchdog(); } // (not in a test: the watchdog would end the whole test binary)
+        // what follows is bounded like a clean stop: a call that hangs cannot keep the process alive
         // What the engine did before this guard existed, and still does: the mount is dropped, and every driver stops its motion when it is dropped
-        // (one `:Q#` on a ZWO mount). Whether to let a flip's slew finish instead is the owner's decision, not made here.
+        // (one `:Q#` on a ZWO mount). The owner decided (2026-12-29): on a crash during a flip our own move is stopped, and after the restart only a notice is shown.
         crate::shutdown::step("detaching the mount", || { let _ = catch_unwind(AssertUnwindSafe(|| self.mnt.mount.detach())); });
         crate::shutdown::step(crate::shutdown::FLUSH_STEP, || { let _ = catch_unwind(AssertUnwindSafe(|| self.capture.draining = None)); });
     }
