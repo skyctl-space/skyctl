@@ -183,6 +183,9 @@ impl SimSky {
         s.tracking = on;
     }
 
+    /// The rates the mount drives the two axes at now (a test reads whether the mount was stopped).
+    pub fn axis_rates(&self) -> [f64; 2] { self.0.lock().unwrap().axis_rate }
+
     pub fn set_axis_rates(&self, primary: f64, secondary: f64) {
         let mut s = self.0.lock().unwrap();
         Self::advance(&mut s);

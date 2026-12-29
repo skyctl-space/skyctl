@@ -262,6 +262,8 @@ impl Engine {
 
     /// Stamps the heartbeat. A gap of more than the stall threshold since the last stamp means a device call held the engine: the log and the events say how long.
     fn beat(&self) {
+        #[cfg(test)]
+        if panic_guard::take_test_panic() { panic!("a panic put on this engine thread by a test"); }
         let gap = self.hk.heartbeat.beat();
         if gap >= crate::heartbeat::STALL_AFTER {
             self.hk.heartbeat.recovered();

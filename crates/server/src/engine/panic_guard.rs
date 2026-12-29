@@ -7,12 +7,11 @@
 //! 3. the recording buffer is written to the drive (the same step as a clean stop, under the same watchdog, so a hang cannot keep the process alive);
 //! 4. the process exits with code 70, and systemd (`Restart=on-failure`) starts it again.
 //!
-//! **The mount is NOT touched here.** The engine's state after a panic is not to be trusted, and a command sent from it could be the wrong one (ADR 0030:
-//! nothing of ours is assumed running that we cannot show). What covers the mount is the motion-intent record (`intent.rs`), which was written before
-//! the move began: a CONTINUOUS move of ours (the pad) is stopped by the next start, confirmed inside ADR 0030's window; a BOUNDED one (a Go to, the
-//! flip's slew) ends by itself on the mount, and the next start reports it (`motion_intent_bounded_found`) without sending anything, because stopping a
-//! flip half-way would leave the pointing worse than letting it arrive. Tracking, which the flip turned off, is not switched back on from here either:
-//! the person is told in the notice, and the resume after a restart (`resume_after_drop`) puts it back once the camera and the target are found.
+//! **The mount is dropped, which stops it** (as it was before this guard: every driver stops its motion when it is dropped, one `:Q#` on a ZWO
+//! mount, so a flip's slew is cut short). Nothing else is sent: the engine's state after a panic is not to be trusted, tracking is not switched
+//! back on from here, and the next start moves nothing by itself, it only says so in a notice (the person checks the pointing and the tracking).
+//! A continuous move of ours that the stop did not reach is found by the next start through the motion-intent record (`intent.rs`). Letting a
+//! bounded move such as the flip's slew arrive instead of stopping it is a possible later choice (the owner's decision), not made here.
 use super::*;
 use std::any::Any;
 use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
@@ -41,6 +40,18 @@ pub(super) fn guard<T>(target: &mut T, run: impl FnOnce(&mut T), on_panic: impl 
     }
 }
 
+#[cfg(test)]
+static TEST_PANIC: std::sync::Mutex<Vec<std::thread::ThreadId>> = std::sync::Mutex::new(Vec::new());
+/// A test: the engine thread `id` panics at its next turn.
+#[cfg(test)]
+pub(super) fn panic_thread(id: std::thread::ThreadId) { TEST_PANIC.lock().unwrap().push(id); }
+#[cfg(test)]
+pub(super) fn take_test_panic() -> bool {
+    let me = std::thread::current().id();
+    let mut l = TEST_PANIC.lock().unwrap();
+    match l.iter().position(|i| *i == me) { Some(p) => { l.remove(p); true } None => false }
+}
+
 /// Writes the record the next start reads.
 pub(super) fn record(config_file: &std::path::Path, message: &str) {
     let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
@@ -63,7 +74,10 @@ impl Engine {
         record(self.storage.config_file(), message);
         // the journal's line, when it can still be written; a failure here must not keep the frames in RAM from the drive
         let _ = catch_unwind(AssertUnwindSafe(|| self.event("engine_panicked", json!({ "message": message }))));
-        crate::shutdown::start_watchdog(); // the flush below is bounded like the one of a clean stop
+        crate::shutdown::start_watchdog(); // what follows is bounded like a clean stop: a call that hangs cannot keep the process alive
+        // What the engine did before this guard existed, and still does: the mount is dropped, and every driver stops its motion when it is dropped
+        // (one `:Q#` on a ZWO mount). Whether to let a flip's slew finish instead is the owner's decision, not made here.
+        crate::shutdown::step("detaching the mount", || { let _ = catch_unwind(AssertUnwindSafe(|| self.mnt.mount.detach())); });
         crate::shutdown::step(crate::shutdown::FLUSH_STEP, || { let _ = catch_unwind(AssertUnwindSafe(|| self.capture.draining = None)); });
     }
 
@@ -140,6 +154,46 @@ mod tests {
         let (h, jh) = start();
         tokio::time::sleep(Duration::from_millis(600)).await;
         assert!(!h.status.borrow().notices.iter().any(|n| n.key.as_deref() == Some("notice.engine_stopped_unexpectedly")));
+        drop(h);
+        jh.join().unwrap();
+    }
+
+    /// A panic in the middle of a move of ours stops the mount (one stop, by the drop of the driver), ends the thread with the record on file, and
+    /// the next start moves nothing: it only says so.
+    #[tokio::test]
+    async fn a_panic_during_a_move_stops_the_mount_and_the_restart_moves_nothing() {
+        let dir = std::env::temp_dir().join(format!("skyctl-panic-move-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let start = |sky: SimSky| {
+            let storage = Arc::new(Storage::load(dir.join("cfg.json"), dir.join("data")));
+            spawn_with_sky(storage, Arc::new(std::sync::atomic::AtomicBool::new(false)), Arc::new(preview::Demand::default()), sky)
+        };
+        let sky = SimSky::new();
+        let (h, jh) = start(sky.clone());
+        h.call(Command::ConnectMount { driver: "simulator".into(), device: None }).await.unwrap();
+        h.call(Command::MountSlew { axis: skyctl_core::Axis::Primary, speed: 4.0, lease_ms: Some(5_000), renew: false }).await.unwrap();
+        assert!(sky.axis_rates()[0] != 0.0, "the mount moves");
+        panic_thread(jh.thread().id());
+        let t0 = Instant::now();
+        while !jh.is_finished() {
+            assert!(t0.elapsed().as_secs_f64() < 10.0 * test_slack(), "the engine thread did not end");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        assert!(jh.join().is_err(), "the thread ended by the panic");
+        assert_eq!(sky.axis_rates(), [0.0, 0.0], "the mount was stopped");
+        assert!(crate::config::read(&dir.join("cfg.json")).get(KEY).is_some(), "the record is on file");
+        drop(h);
+        // the service starts again: a notice, and nothing moves
+        let sky2 = SimSky::new();
+        let (h, jh) = start(sky2.clone());
+        let t0 = Instant::now();
+        while !h.status.borrow().notices.iter().any(|n| n.key.as_deref() == Some("notice.engine_stopped_unexpectedly")) {
+            assert!(t0.elapsed().as_secs_f64() < 10.0 * test_slack(), "no notice");
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        assert_eq!(sky2.axis_rates(), [0.0, 0.0], "nothing moves the mount by itself");
+        assert!(h.status.borrow().mount.is_none() || h.status.borrow().mount.as_ref().is_some_and(|m| m.slewing != Some(true)), "nothing slews");
         drop(h);
         jh.join().unwrap();
     }
