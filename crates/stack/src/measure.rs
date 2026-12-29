@@ -102,7 +102,8 @@ fn blur_box2x2(w: usize, h: usize, data: &[f32]) -> Vec<f32> {
 /// Measures a stack given as rows top-down. `None` only when the size does not fit the data; a stack with no light or no disc at all is
 /// measured as black (level 0, noise 1000), so it grades `dark`.
 pub fn measure(w: usize, h: usize, data: &[f32], kept_brightness_rel: Option<f64>, masked: bool) -> Option<Measure> {
-    if data.len() != w * h || w < 4 * EDGE || h < 4 * EDGE {
+    // the noise block (BLOCK wide, one pixel in from the edge) must fit: a smaller picture would give `clamp` bounds that cross
+    if data.len() != w * h || w < 4 * EDGE || h < 4 * EDGE || w < BLOCK + 2 || h < BLOCK + 2 {
         return None;
     }
     let black = Some(Measure { level: 0.0, sharp: 0.0, noise: 1000.0, gradient: 0.0, masked, kept_brightness_rel, quilt: None, quilt_raw: None, quilt_img: None, border: None, grid: None, border_img: None });
@@ -621,6 +622,9 @@ mod tests {
         let black = measure(100, 80, &vec![0.0; 8000], None, false).unwrap();
         assert_eq!((black.level, black.noise), (0.0, 1000.0));
         assert!(measure(100, 80, &vec![1.0; 100], None, false).is_none(), "the size does not fit the data");
+        for (w, h) in [(40usize, 40usize), (65, 200), (200, 65), (33, 33)] {
+            assert!(measure(w, h, &vec![1.0; w * h], None, false).is_none(), "{w}x{h} is too small for the noise block and has no `clamp` panic");
+        }
     }
 
     #[test]

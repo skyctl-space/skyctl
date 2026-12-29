@@ -61,11 +61,13 @@ pub fn sharpness(frame: &Frame, win: Window, sun: Option<(f64, f64, f64)>) -> Op
     let (w, h) = ((frame.width as i64) / scale, (frame.height as i64) / scale);
     let (cx, cy) = ((win.cx as i64) / scale, (win.cy as i64) / scale);
     let half = win.half / scale;
-    let x0 = (cx - half).clamp(0, w - 2);
-    let y0 = (cy - half).clamp(0, h - 2);
-    let x1 = (cx + half).clamp(x0 + 2, w - 1);
-    let y1 = (cy + half).clamp(y0 + 2, h - 1);
-    if x1 - x0 < 8 || y1 - y0 < 8 {
+    // The part of the window that lies in the frame. The Sun may be anywhere the model puts it (during a flip it can be off the frame), so a
+    // window at or past an edge has nothing to judge: `None`, never a `clamp` whose bounds cross (that panicked the engine thread, 2026-12-29).
+    let x0 = cx.saturating_sub(half).max(0);
+    let y0 = cy.saturating_sub(half).max(0);
+    let x1 = cx.saturating_add(half).min(w - 1);
+    let y1 = cy.saturating_add(half).min(h - 1);
+    if x1.saturating_sub(x0) < 8 || y1.saturating_sub(y0) < 8 {
         return None;
     }
     let inside = |x: i64, y: i64| match sun {
@@ -215,10 +217,12 @@ pub fn planet_sharpness(frame: &Frame) -> Option<f64> {
     let scale = if frame.bayer.is_some() { 2 } else { 1 };
     let (w, h) = ((frame.width as usize / scale) as i64, (frame.height as usize / scale) as i64);
     let m = (0.25 * b.half_w.max(b.half_h)).max(8.0);
-    let x0 = ((b.cx - b.half_w - m) as i64).clamp(1, w - 3);
-    let x1 = ((b.cx + b.half_w + m) as i64).clamp(x0 + 2, w - 2);
-    let y0 = ((b.cy - b.half_h - m) as i64).clamp(1, h - 3);
-    let y1 = ((b.cy + b.half_h + m) as i64).clamp(y0 + 2, h - 2);
+    // the planet's box cut to what the loops below may read (one pixel in from every edge, and one more to the right and below)
+    let (x0, x1) = (((b.cx - b.half_w - m) as i64).max(1), ((b.cx + b.half_w + m) as i64).min(w - 2));
+    let (y0, y1) = (((b.cy - b.half_h - m) as i64).max(1), ((b.cy + b.half_h + m) as i64).min(h - 2));
+    if x1 <= x0 || y1 <= y0 {
+        return None;
+    }
     let q = |x: i64, y: i64| (lum(frame, x as usize, y as usize) - b.sky).max(0.0);
     let lo = 0.1 * b.level;
     let (mut sum_g2, mut n, mut sum_bright, mut nb) = (0.0f64, 0u64, 0.0f64, 0u64);
@@ -380,6 +384,93 @@ mod tests {
         assert_eq!(sharpness(&f, Window::new(None, 800, 800), None), None);
         let win = Window::new(Some((400.0, 400.0, R)), 900, 800);
         assert_eq!(sharpness(&disc(400.0, 1.0, 1.0, 1.0), win, Some((880.0, 400.0, 20.0))), None);
+    }
+
+    /// A bright, textured frame of any size (mono, or Bayer with the mosaic twice as big as the 2x2 grid).
+    fn bright(w: u32, h: u32, bayer: bool) -> Frame {
+        let mut d = Vec::with_capacity((w * h * 2) as usize);
+        for y in 0..h {
+            for x in 0..w {
+                d.extend_from_slice(&(20000 + ((x * 7 + y * 13) % 5000) as u16).to_le_bytes());
+            }
+        }
+        let mut f = Frame::new(w, h, PixelFormat::Mono16, d);
+        if bayer {
+            f.bayer = Some(skyctl_core::BayerPattern::Rggb);
+        }
+        f
+    }
+
+    /// Every window position, from far outside to far inside, on every side, must give a score or `None`, never a panic.
+    #[test]
+    fn a_window_at_or_past_any_edge_is_none_and_never_a_panic() {
+        for bayer in [false, true] {
+            for (w, h) in [(1944u32, 1472u32), (1, 1), (2, 2), (3, 900), (900, 3), (7, 7), (9, 9), (16, 400), (64, 64)] {
+                let f = bright(w, h, bayer);
+                let (fw, fh) = (w as f64, h as f64);
+                let xs = [-5000.0, -320.0, -1.0, 0.0, 1.0, fw / 2.0, fw - 2.0, fw - 1.0, fw, fw + 1.0, fw + 320.0, 1e9, f64::MAX, f64::NAN, f64::NEG_INFINITY];
+                for half in [-5, 0, 1, 4, 24, 320, i64::MAX, i64::MIN] {
+                    for &cx in &xs {
+                        for &cy in &xs {
+                            let win = Window { cx, cy, half };
+                            let _ = sharpness(&f, win, None);
+                            let _ = sharpness(&f, win, Some((cx, cy, 100.0)));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_window_wholly_outside_the_frame_has_no_score_and_one_that_overlaps_it_has() {
+        let f = bright(900, 800, false);
+        for (cx, cy) in [(1100.0, 400.0), (-100.0, 400.0), (450.0, 1000.0), (450.0, -100.0), (1100.0, 1000.0)] {
+            assert_eq!(sharpness(&f, Window { cx, cy, half: 100 }, None), None, "({cx}, {cy})");
+        }
+        // half in the frame, half out: the part that lies in the frame is judged
+        for (cx, cy) in [(850.0, 400.0), (50.0, 400.0), (450.0, 750.0), (450.0, 50.0), (870.0, 770.0)] {
+            assert!(sharpness(&f, Window { cx, cy, half: 100 }, None).is_some(), "({cx}, {cy})");
+        }
+        // a window with only a few pixels of it in the frame is too thin to judge
+        assert_eq!(sharpness(&f, Window { cx: 899.0, cy: 400.0, half: 3 }, None), None);
+    }
+
+    #[test]
+    fn a_frame_smaller_than_the_window_is_scored_whole_and_a_tiny_one_has_none() {
+        assert!(sharpness(&bright(64, 64, false), Window { cx: 32.0, cy: 32.0, half: 320 }, None).is_some());
+        assert!(sharpness(&bright(64, 64, true), Window { cx: 32.0, cy: 32.0, half: 320 }, None).is_some());
+        for (w, h) in [(0, 0), (1, 100), (100, 1), (2, 2), (5, 5)] {
+            assert_eq!(sharpness(&bright(w, h, false), Window::new(None, w, h), None), None, "{w}x{h}");
+        }
+    }
+
+    #[test]
+    fn a_bayer_window_at_the_edge_is_cut_on_the_half_size_grid() {
+        let f = bright(1944, 1472, true);
+        assert_eq!(sharpness(&f, Window { cx: 2200.0, cy: 700.0, half: 200 }, None), None);
+        assert!(sharpness(&f, Window { cx: 1900.0, cy: 700.0, half: 200 }, None).is_some());
+        assert!(sharpness(&f, Window { cx: 700.0, cy: 1450.0, half: 200 }, None).is_some());
+        assert_eq!(sharpness(&f, Window { cx: 700.0, cy: 1700.0, half: 200 }, None), None);
+    }
+
+    #[test]
+    fn the_planet_score_survives_a_planet_at_every_edge_and_a_tiny_frame() {
+        for (w, h) in [(5u32, 5u32), (3, 3), (200, 200)] {
+            let _ = planet_sharpness(&bright(w, h, false));
+        }
+        for (px, py) in [(2.0, 100.0), (197.0, 100.0), (100.0, 2.0), (100.0, 197.0), (198.0, 198.0), (1.0, 1.0)] {
+            let mut d = vec![0u8; 200 * 200 * 2];
+            for y in 0..200i32 {
+                for x in 0..200i32 {
+                    let r = (((x as f64 - px).powi(2) + (y as f64 - py).powi(2)) as f64).sqrt();
+                    let v: u16 = if r < 12.0 { 30000 } else { 300 };
+                    let i = ((y * 200 + x) * 2) as usize;
+                    d[i..i + 2].copy_from_slice(&v.to_le_bytes());
+                }
+            }
+            let _ = planet_sharpness(&Frame::new(200, 200, PixelFormat::Mono16, d));
+        }
     }
 
     #[test]

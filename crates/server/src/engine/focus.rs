@@ -250,7 +250,9 @@ pub(super) fn analyse_sweep(points: &[[f64; 3]], start: u32) -> (Option<u32>, Sa
         let c2 = det([[s0, s1, t0], [s1, s2, t1], [s2, s3, t2]]) / d;
         if c2 < 0.0 {
             let v = x0 + (-c1 / (2.0 * c2)) * 100.0;
-            best = v.clamp(w[0][0], w[w.len() - 1][0]);
+            // the window's two ends in either order (a sweep may run downwards): `clamp` panics when its bounds cross
+            let (a, b) = (w[0][0], w[w.len() - 1][0]);
+            best = v.max(a.min(b)).min(a.max(b));
         }
     }
     let target = best.round().max(0.0) as u32;

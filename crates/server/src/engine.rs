@@ -55,6 +55,7 @@ mod cooler_restore;
 pub(crate) use cooler_restore::boot_id;
 pub use cooler_restore::record_service_stop;
 mod after_restart;
+mod panic_guard;
 mod afterburst;
 mod events;
 mod calframes;
@@ -185,7 +186,7 @@ fn sanitize(name: &str) -> String {
 
 
 impl Engine {
-    fn run(mut self, rx: Receiver<Input>) {
+    fn run(&mut self, rx: Receiver<Input>) {
         // saved settings (site, flat, guiding) are in the status from the first request, not only after the first event
         self.load_solver_settings();
         self.sweep_calibration_orphans();
