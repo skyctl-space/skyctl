@@ -45,7 +45,7 @@ pub struct Device {
     pub problem: Option<String>,
     /// The capture drive now.
     pub capture: bool,
-    /// The name of the SkyCtl folder the drive has (`skyctl` or `rustflare`), null when it has none yet.
+    /// The name of the SkyCtl folder the drive has (`skyctl` or `rustflare`), null when it has none yet. // rustflare-legacy
     pub folder: Option<String>,
     pub folder_used: Option<u64>,
     pub max_file_bytes: Option<u64>,
@@ -63,7 +63,7 @@ pub struct Device {
     /// Where the filesystem is mounted now. Never serialised: it names the user, and is not the identity.
     #[serde(skip)]
     pub mount: PathBuf,
-    /// The folder the drive's captures are in, or are made in: `<mount>/rustflare`, `<mount>/skyctl` or, for the internal disk, its data folder.
+    /// The folder the drive's captures are in, or are made in: `<mount>/rustflare`, `<mount>/skyctl` or, for the internal disk, its data folder. // rustflare-legacy
     #[serde(skip)]
     pub root: PathBuf,
 }

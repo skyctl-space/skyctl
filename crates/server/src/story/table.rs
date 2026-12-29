@@ -180,6 +180,8 @@ pub(super) const ROWS: &[Row] = &[
 /// Kinds that are never a sentence (debugging detail: the page shows them only with the event names).
 #[cfg(test)]
 pub(super) const QUIET: &[&str] = &[
+    // a copy or move between drives (ADR 0096): the status bar and the Files job line say it; the events carry the detail
+    "transfer_planned", "transfer_started", "transfer_paused", "transfer_resumed", "transfer_interrupted", "transfer_file_mismatch", "transfer_unit_moved", "transfer_cancelled", "transfer_failed",
     // focus after a flip: its sweep is told by `autofocus_start` and `autofocus_end`, and the status bar says what it did
     "autofocus_baseline", "refocus_start", "refocus_end", "refocus_held", "refocus_skipped", "refocus_settings", "autofocus_exposure", "autofocus_found", "autofocus_pass", "autofocus_undo", "focus_ranges", "autofocus_verify", "flip_autofocus_end", "flip_autofocus_settings", "flip_autofocus_skipped", "flip_autofocus_start",
     "collimation_start", "collimation_end", "collimation_rotated", "collimation_ring_saved",

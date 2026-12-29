@@ -1,0 +1,11 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/transfer/plan with a body of keys [\"from\", \"op\", \"to\"]",
+  "route": "POST /api/transfer/plan",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "params": {}
+  },
+  "status": 404
+}

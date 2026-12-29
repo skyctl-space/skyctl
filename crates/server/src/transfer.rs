@@ -607,7 +607,7 @@ impl Hub {
             let text = crate::msg::render(key, &params);
             checks.push(json!({ "key": key, "level": level, "params": crate::msg::params_object(&params), "text": text }));
         }
-        // the destination's folder: its own, per the folder rule (a drive that has `rustflare/` keeps it)
+        // the destination's folder: its own, per the folder rule (a drive that has `rustflare/` keeps it) // rustflare-legacy
         let dst_root = dst.root.clone();
         let lands = dst_root.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
 
