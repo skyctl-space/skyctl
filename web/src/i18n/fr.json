@@ -3279,7 +3279,7 @@
   "srv.notice.the_computer_could_not_be_powered": "L'ordinateur n'a pas pu être éteint : {e}",
   "srv.notice.the_cooler_was_switched_back_on_at": "Le refroidissement de la caméra a été rallumé à {target} °C après le redémarrage.",
   "srv.notice.restart_left_cooler_off": "Le refroidissement de la caméra était allumé avant le redémarrage. Il ne l'est plus.",
-  "srv.notice.engine_stopped_unexpectedly": "Le moteur s'est arrêté de façon inattendue à {when} et SkyCtl l'a relancé. Un enregistrement ou un mouvement de la monture en cours a été interrompu : vérifiez la position de la monture et que le suivi est activé.",
+  "srv.notice.engine_stopped_unexpectedly": "Le moteur s'est arrêté de façon inattendue à {when} et SkyCtl l'a relancé. Un enregistrement ou un mouvement de la monture en cours a été interrompu : vérifiez la position de la monture et que le suivi est activé.",
   "srv.notice.the_eclipse_trace_could_not_start": "La trace de l'éclipse n'a pas pu démarrer : {e}. Le disque est-il en place ?",
   "srv.notice.the_filter_wheel_has_not_said": "La roue à filtres ({name}) n'a pas indiqué qu'elle était arrivée après {wheel_move_limit} s. Déconnectez-la puis reconnectez-la : elle retrouve sa référence et les filtres peuvent de nouveau être choisis.",
   "srv.notice.mount_back_tracking_off": "La monture est de retour. Le suivi est arrêté : activez-le avant de résoudre ou de faire une longue pose, sinon les étoiles seront filées.",
