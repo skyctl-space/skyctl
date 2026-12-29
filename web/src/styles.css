@@ -987,8 +987,9 @@ summary { min-height: 44px; }
 
 /* Aim keeps its picture: as big as the width allows (a 4:3 frame cannot be taller than width / 1.33), fixed for every state */
 /* the picture has a height of its own (as big as the width allows, never taller than its share of the screen); the strip under it takes what it needs and the PANEL gives way,
-   so a wider font, a second line on Start or a recording bar never changes the picture's size */
-@media (max-width: 699px) and (orientation: portrait) {
+   so a wider font, a second line on Start or a recording bar never changes the picture's size.
+   Up to 899 px: a tablet held upright has this same one-column layout (the wide one starts at 900 px); without a height here its panel took everything and the picture was 0 px tall */
+@media (max-width: 899px) and (orientation: portrait) {
   .app { grid-template-rows: auto auto minmax(0, 1fr) auto auto; --pic-h: calc(34dvh - 58px); }
   .app[data-tab='camera'] { --pic-h: min(36dvh, 75vw); }
   .app[data-tab='aim'] { --pic-h: min(40dvh, 75vw); }
