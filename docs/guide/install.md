@@ -25,6 +25,8 @@ From a blank memory card to the SkyCtl screen on your phone, about twenty minute
 
 Both install the same program from the same apt repository, and the rest of the guide is shared. Where the paths differ, the step says so.
 
+**SkyCtl OS** (the ready-to-use system image for an ASIAIR Plus CM4 or a Raspberry Pi, written with SkyCtl Imager) needs none of these steps. Its box answers at `http://<name>.local` (and still at `http://<name>.local:8080`); in the field, over its own hotspot, at `http://10.42.0.1`. The plain package installed as below also answers on port 80 when it can, and on 8080 always.
+
 ## What you need
 
 - **Path A:** a **Raspberry Pi 5** (a Pi 4 works; 8 GB is best if you will stack) with the official 27 W power supply and a fan or active cooler.
