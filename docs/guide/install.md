@@ -9,6 +9,8 @@ SkyCtl installs on four kinds of computer. Pick the one that will be at the tele
 | **Mac** (Apple silicon, macOS 15 or newer) | [SkyCtl on macOS](macos.md#install-it) |
 | **Windows** 10 or 11, 64-bit (only two cameras and one mount on one PC tried) | [SkyCtl on Windows](windows.md#install-it). **First install your camera maker's Windows driver** ([links](windows.md#install-it)) |
 
+**A ready system instead (beta).** Besides installing the package, a Raspberry Pi and an ASIAIR Plus can get **SkyCtl OS**: an image with SkyCtl already installed, on top of the plain Nightbase Linux. [SkyCtl Imager](https://skyctl.app/imager/) writes it from another computer onto the Pi's SD card or into the ASIAIR Plus, and reads it back to check it. On the ASIAIR Plus built on a CM4 the case is opened once and a backup of the factory system is kept; the one built on an RK3568 is flash only, with no way back to the factory system through SkyCtl Imager. It is a beta: the CM4 path has been tried on one unit, a Pi 5 and the RK3568 not yet. SkyCtl Imager is not made by or affiliated with ZWO or Raspberry Pi. Its code and releases: [skyctl-imager](https://github.com/skyctl-space/skyctl-imager), [skyctl-os](https://github.com/skyctl-space/skyctl-os), [nightbase](https://github.com/skyctl-space/nightbase).
+
 The rest of this page is for Linux, which is what SkyCtl is made and tested on.
 
 From a blank memory card to the SkyCtl screen on your phone, about twenty minutes. You do this once. Everything runs on a computer at the telescope, usually a **Raspberry Pi**; you control it from a phone, tablet or computer on the same network.
