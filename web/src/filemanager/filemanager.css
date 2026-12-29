@@ -113,7 +113,7 @@ button.fmx-card { width: 100%; cursor: pointer; min-height: 0; }
 .fmx-sheet.narrow .fmx-card { margin: .3rem 0 .2rem; }
 
 /* the browse screen: Show chips, selection footer */
-.fmx-show { display: flex; gap: .4rem; align-items: center; padding: .3rem 1rem; flex: none; overflow-x: auto; scrollbar-width: none; font-size: .8rem; color: var(--faint); }
+.fmx-show { display: flex; gap: .4rem; align-items: center; padding: .1rem 1rem; flex: none; overflow-x: auto; scrollbar-width: none; font-size: .8rem; color: var(--faint); }
 .fmx-show > * { flex: none; }
 .fmx-show button { min-height: 30px; padding: 0 .7rem; border-radius: 99px; border: 1px solid var(--control-line); background: none; color: var(--fg); font-size: .8rem; }
 .fmx-show button[aria-pressed='true'] { border-color: var(--accent); color: var(--accent); }
