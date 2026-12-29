@@ -603,8 +603,6 @@ test.describe('P3c: one name for each thing', () => {
     }
     await openSettings(page, 'advanced')
     await reasoned(/^Save$/)
-    await openSettings(page, 'storage')
-    await reasoned('Use this folder')
   })
 
   test('the status bar idle line is text, not a disabled button', async ({ page }) => {

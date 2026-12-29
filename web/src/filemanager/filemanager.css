@@ -85,7 +85,7 @@ button.fmx-card { width: 100%; cursor: pointer; min-height: 0; }
 .fmx-scrim { position: fixed; inset: 0; z-index: var(--z-dialog); background: rgba(0, 0, 0, .62); display: flex; align-items: flex-end; justify-content: center; }
 .fmx-sheet { width: 100%; max-height: calc(100% - 40px); display: flex; flex-direction: column; background: var(--surface); border-radius: 14px 14px 0 0; box-shadow: 0 -12px 30px rgba(0, 0, 0, .55); padding-bottom: env(safe-area-inset-bottom); }
 .fmx-sh { display: flex; align-items: center; gap: .6rem; padding: .7rem .9rem .4rem; }
-.fmx-sh h3 { margin: 0; font-size: 1.05rem; flex: 1; min-width: 0; }
+.fmx-sh h3 { text-transform: none; letter-spacing: 0; margin: 0; font-size: 1.05rem; flex: 1; min-width: 0; }
 .fmx-x { width: 40px; height: 40px; min-height: 40px; padding: 0; flex: none; }
 .fmx-sb { padding: 0 .9rem .4rem; overflow-y: auto; flex: 1; min-height: 0; }
 .fmx-sf { padding: .6rem .9rem .8rem; border-top: 1px solid var(--line-soft); }
