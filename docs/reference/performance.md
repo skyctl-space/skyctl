@@ -27,6 +27,10 @@ At full rate (57 fps, 1944x1472) the whole program uses about a third of one of 
 
 Profiling notes for developers: [Performance audit](../project/performance-audit.md).
 
+## Stacking
+
+A 100-frame burst is stacked in about 5 s on a Pi 5 (2 threads) and about 24 s on an ASIAIR Plus (CM4), which has slower cores and memory: [CM4 benchmark](../project/stacker-cm4-bench-2026-12-29.md), [Pi 5 spike](../project/stacker-simd-gpu-spike-2026-11-22.md).
+
 ## Stalls at full rate (issue #86)
 
 On a Pi 5 recording a full frame at 82 fps to a FAT32 USB stick, gaps of 1 to 2.4 s with no frame were seen (2026-11-22, before the frame ring). The likely cause is the kernel collecting gigabytes of written frames in memory and then writing them out in one flood, which starves the camera's USB transfers and the rest of the machine. Since 0.6.1 the SER writer smooths this: every 64 MB it starts writing that chunk to the drive without waiting, waits for the chunk before it and drops that one from the page cache (`sync_file_range` and `posix_fadvise`). On 2026-11-23 it was measured on the Pi in four runs: the stick is the bottleneck, there was no direct reclaim, and gaps over 0.25 s still happened in two of four runs (up to 0.47 s), well short of 1 to 2.4 s; the long stalls were not reproduced (see the [stall baseline](../project/stall-baseline-2026-11-23.md)). Direct writes (`O_DIRECT`, Settings > Storage) did not change the stalls and are not the default. To check on your own Pi: record at full rate for a few minutes and look in `logs/<date>/events.jsonl` for `frame_gap` events. `waiting_for_camera_ms` large and `prev_frame_work_ms` small means the camera's USB transfer stalled (bus contention with the stick); a large `prev_frame_work_ms` means the engine itself was slow. If gaps remain, lowering the kernel's dirty limits is the next thing to try on the Pi: `sudo sysctl vm.dirty_background_bytes=67108864 vm.dirty_bytes=268435456`.
