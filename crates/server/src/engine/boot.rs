@@ -477,7 +477,7 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
             lane_darks: Default::default(),
         },
     };
-    let jh = std::thread::Builder::new().name("engine".into()).spawn(move || { skyctl_core::clock::set_thread_offset_s(clock_offset_s); crate::threadprio::raise_guiding_thread(crate::threadprio::Which::Engine); engine.run(rx); log::info!("shutdown: the engine thread ended") }).expect("spawn engine");
+    let jh = std::thread::Builder::new().name("engine".into()).spawn(move || { skyctl_core::clock::set_thread_offset_s(clock_offset_s); crate::threadprio::raise_guiding_thread(crate::threadprio::Which::Engine); let mut engine = engine; engine.run_guarded(rx); log::info!("shutdown: the engine thread ended") }).expect("spawn engine");
     (Handle { tx, _alive: alive, stop, status: status_rx, preview: jpeg_rx, guide_preview: guide_jpeg_rx, heartbeat, journal, guide_samples }, jh)
 }
 

@@ -7168,6 +7168,7 @@
   "srv.notice.refocus_recording_stopped_by_you": "Refocus during the recording stopped. The focuser is back at {position}. The recording goes on.",
   "srv.notice.remote.funnel_on": "Tailscale Funnel is on for this computer: anyone on the internet can reach it. SkyCtl never turns it on; turn it off with the command tailscale funnel 443 off",
   "srv.notice.restart_left_cooler_off": "The camera's cooler was on before the restart. It is not on now.",
+  "srv.notice.engine_stopped_unexpectedly": "The engine stopped unexpectedly at {when} and SkyCtl started it again. A recording or a move of the mount that was running was interrupted: check the mount's position and that tracking is on.",
   "srv.notice.secure_address_rate_limited": "The weekly certificate limit was reached; the Secure address is tried again about {when}.",
   "srv.notice.sixteen_bit_on_for_deep_sky": "16-bit output was switched on for Deep sky.",
   "srv.notice.stacks_are_made_without_a_dark": "Stacks are made without a dark or flat: the library has none for this camera. Take them in the Camera tab to calibrate stacks.",
