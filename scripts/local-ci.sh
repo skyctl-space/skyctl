@@ -182,6 +182,7 @@ lane_docs() (
   sh scripts/test-skyctl-wifi.sh
   bash scripts/test-fetch-skyview.sh
   python3 scripts/test_skyctl_mcp.py
+  python3 scripts/test_skyctl_connector.py
   python3 scripts/test_skyctl_diag.py
   python3 scripts/test_version.py
   python3 scripts/test_refactor_tools.py

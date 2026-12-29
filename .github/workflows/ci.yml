@@ -185,6 +185,8 @@ jobs:
         run: scripts/test-check-skyview-install.sh
       - name: The MCP server for agents (against a mock Pi that serves the committed API description)
         run: python3 scripts/test_skyctl_mcp.py
+      - name: The Claude connector (its tool list against the API description, its questions, the packages)
+        run: python3 scripts/test_skyctl_connector.py
       - name: The diagnostic collector (what it removes, that a bare machine still gives a bundle)
         run: python3 scripts/test_skyctl_diag.py
       - name: The version's forms (Debian package and order, asset names, apt redirect, updater files; a beta included)

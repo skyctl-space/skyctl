@@ -1,0 +1,54 @@
+{
+  "name": "skyctl",
+  "displayName": "SkyCtl",
+  "version": "1.0.0",
+  "description": "Watch and run your SkyCtl telescope from a conversation: see what the camera sees, find out why a recording stopped, plan a night, and, when you allow it, record and point the mount.",
+  "author": { "name": "SkyCtl contributors", "url": "https://skyctl.app" },
+  "homepage": "https://skyctl.app",
+  "repository": "https://github.com/skyctl-space/skyctl",
+  "license": "MIT",
+  "keywords": ["astronomy", "telescope", "astrophotography", "solar", "raspberry-pi"],
+  "icon": "./icon.png",
+  "documentationUrl": "https://skyctl.app/skyctl/manual/guide/claude/",
+  "supportUrl": "https://github.com/skyctl-space/skyctl/issues",
+  "privacyPolicyUrl": "https://skyctl.app/skyctl/manual/guide/claude-privacy/",
+  "userConfig": {
+    "url": {
+      "type": "string",
+      "title": "SkyCtl address",
+      "description": "The address in the browser when SkyCtl's page is open, for example http://skyctl.local:8080",
+      "required": true
+    },
+    "token": {
+      "type": "string",
+      "title": "Token",
+      "description": "Needed when SkyCtl has a password. SkyCtl makes one in Settings, Security, For scripts and the MCP server. It starts with sk_d_",
+      "sensitive": true,
+      "required": false
+    },
+    "allow_settings": {
+      "type": "boolean",
+      "title": "Allow changing settings",
+      "description": "The imaging profile, the optical setup in use, observing plans. Nothing is interrupted.",
+      "default": false
+    },
+    "allow_session": {
+      "type": "boolean",
+      "title": "Allow running a session",
+      "description": "Start and stop recordings, connect the camera and the mount, change the exposure.",
+      "default": false
+    },
+    "allow_moves": {
+      "type": "boolean",
+      "title": "Allow moving the telescope",
+      "description": "Go to targets, guide, focus, turn the filter wheel, park, run a plan, set the camera cooler. Only with someone who can see the telescope, and a solar filter fitted for the Sun.",
+      "default": false
+    },
+    "allow_destructive": {
+      "type": "boolean",
+      "title": "Allow deleting recordings and powering off",
+      "description": "Delete files from the capture drive for good, and switch the SkyCtl computer off after a recording.",
+      "default": false
+    }
+  }
+}

@@ -23,6 +23,7 @@ scripts/sim/<name>.sh
 | `disc-mask.sh` | prominence lane with the coronagraph: frames stay raw, disc positions are saved, the stacker finds the disc in the stack and draws the black disc only if asked, Re-stack remakes a stack |
 | `focus.sh` | focus assist: sharp scores higher than defocused |
 | `plan-run-control.sh` | a plan run is paused and resumed (frames kept), a target skipped, the night ended and the mount parked |
+| `claude-connector.py [server]` | the packaged Claude connector: every tool over MCP against three simulators, the questions before a move, refusals in words, what is off stays off. Exits non-zero on a wrong answer or a tool never run |
 | `mask.sh` | the coronagraph mask only affects the prominence lane |
 
 The simulators (`skyctl-core::sim`, `skyctl-camera::simulator`, `skyctl-mount::simulator`) have tunable drift and a defocus and zoom control; the mock-I/O tests for the real protocols are in the mount crate.
