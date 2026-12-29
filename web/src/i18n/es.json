@@ -3210,6 +3210,7 @@
   "srv.error.wifi.no_helper": "el Wi-Fi no se puede gestionar aquí: este equipo no tiene el ayudante de Wi-Fi (forma parte del paquete SkyCtl para Raspberry Pi y equipos Linux)",
   "srv.error.wifi.no_hotspot": "todavía no hay punto de acceso: cree uno primero",
   "srv.error.wifi.no_radio": "este equipo no tiene una radio Wi-Fi que SkyCtl pueda gestionar",
+  "srv.error.wifi.radio_blocked": "El Wi-Fi está desactivado en este equipo (rfkill). Si el país está indicado, SkyCtl lo activa solo: indique el país en los ajustes de Wi-Fi y vuelva a buscar redes. A mano: sudo rfkill unblock wifi",
   "srv.error.wifi.no_run_dir": "el Wi-Fi no se puede gestionar aquí: falta la carpeta de peticiones del ayudante (reinstale el paquete SkyCtl)",
   "srv.error.wifi.no_trial": "no hay ningún cambio esperando confirmación (puede que haya pasado el tiempo y el equipo haya vuelto atrás)",
   "srv.error.wifi.not_editable": "SkyCtl no puede cambiar eso: {detail}",

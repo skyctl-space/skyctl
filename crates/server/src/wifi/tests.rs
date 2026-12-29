@@ -323,7 +323,7 @@ async fn what_the_helper_refuses_is_a_keyed_message_that_the_catalog_has() {
     let codes = [
         ("trial_pending", 409), ("no_trial", 409), ("not_up", 409), ("client_not_up", 409), ("no_hotspot", 409), ("no_duration", 409), ("hotspot_on", 409),
         ("country_unset", 409), ("would_lock_out", 422), ("dual_not_available", 422), ("ap_channel_not_allowed", 422), ("no_ap_mode", 422), ("tools_missing", 422),
-        ("no_radio", 422), ("not_editable", 422), ("helper_unavailable", 503), ("no_request_dir", 503), ("timed_out", 504), ("no_answer", 502), ("io", 502),
+        ("no_radio", 422), ("radio_blocked", 409), ("not_editable", 422), ("helper_unavailable", 503), ("no_request_dir", 503), ("timed_out", 504), ("no_answer", 502), ("io", 502),
         ("command_failed", 502), ("something_new", 502),
     ];
     let cat: HashMap<String, String> = serde_json::from_str(include_str!("../../data/messages.en.json")).unwrap();
@@ -346,7 +346,7 @@ fn every_message_key_the_module_can_say_is_in_the_catalog_with_its_parameters() 
     let cat: HashMap<String, String> = serde_json::from_str(include_str!("../../data/messages.en.json")).unwrap();
     let mut keys = vec!["error.wifi.refused_while_recording", Unavailable::NoHelper.key(), Unavailable::NoRunDir.key()];
     let mut all = Vec::new();
-    for code in ["invalid", "trial_pending", "no_trial", "not_up", "no_hotspot", "no_duration", "hotspot_on", "country_unset", "would_lock_out", "dual_not_available", "ap_channel_not_allowed", "no_ap_mode", "tools_missing", "no_radio", "not_editable", "helper_unavailable", "no_request_dir", "timed_out", "no_answer", "other"] {
+    for code in ["invalid", "trial_pending", "no_trial", "not_up", "no_hotspot", "no_duration", "hotspot_on", "country_unset", "would_lock_out", "dual_not_available", "ap_channel_not_allowed", "no_ap_mode", "tools_missing", "no_radio", "radio_blocked", "not_editable", "helper_unavailable", "no_request_dir", "timed_out", "no_answer", "other"] {
         let (_, key, params) = routes::failure(&HelperFail::new(code, "d"));
         all.push((key, params.into_iter().map(|p| p.0).collect::<Vec<_>>()));
     }

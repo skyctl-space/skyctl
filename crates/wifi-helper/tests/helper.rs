@@ -525,6 +525,34 @@ fn the_supplicants_refusal_is_turned_into_our_error() {
 }
 
 #[test]
+fn a_blocked_radio_with_a_country_is_switched_on_by_the_start_and_the_scan() {
+    let x = t("rfk");
+    x.fake.w.borrow_mut().rfkill_soft = true;
+    assert_eq!(x.run_bare("status").unwrap()["radio_blocked"], true);
+    x.run_bare("boot").unwrap();
+    assert!(!x.fake.w.borrow().rfkill_soft, "boot switched it on (country FR)");
+    assert_eq!(x.run_bare("status").unwrap()["radio_blocked"], false);
+    x.fake.w.borrow_mut().rfkill_soft = true;
+    assert!(x.run_bare("scan").is_ok(), "a scan switches it on too");
+    assert!(!x.fake.w.borrow().rfkill_soft);
+}
+
+#[test]
+fn a_blocked_radio_without_a_country_stays_blocked_and_the_scan_says_so() {
+    let x = t("rfk2");
+    x.fake.w.borrow_mut().rfkill_soft = true;
+    x.fake.w.borrow_mut().country = "00".into();
+    x.run_bare("boot").unwrap();
+    assert!(x.fake.w.borrow().rfkill_soft, "no country, no guess");
+    assert_eq!(x.run_bare("scan").unwrap_err().code, "radio_blocked");
+    // a hardware switch is never touched
+    let y = t("rfk3");
+    y.fake.w.borrow_mut().rfkill_soft = true;
+    y.fake.w.borrow_mut().rfkill_hard = true;
+    assert_eq!(y.run_bare("scan").unwrap_err().code, "radio_blocked");
+}
+
+#[test]
 fn the_hotspot_needs_a_country() {
     let x = t("cc");
     x.fake.w.borrow_mut().country = "00".into();

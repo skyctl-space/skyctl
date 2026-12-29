@@ -268,6 +268,18 @@ pub fn phy_info(ctx: &Ctx, radio: &Radio) -> Option<String> {
     }
 }
 
+/// `rfkill list wifi`: (soft blocked, hard blocked) when any Wi-Fi switch says yes.
+pub fn parse_rfkill(text: &str) -> (bool, bool) {
+    let yes = |label: &str| text.lines().any(|l| l.trim().strip_prefix(label).is_some_and(|v| v.trim() == "yes"));
+    (yes("Soft blocked:"), yes("Hard blocked:"))
+}
+
+/// Whether the Wi-Fi radio is switched off by rfkill: `Some((soft, hard))`, `None` when rfkill is not there (nothing to say then).
+pub fn rfkill_state(ctx: &Ctx) -> Option<(bool, bool)> {
+    let o = ctx.run("rfkill", &["list", "wifi"], None);
+    o.ok().then(|| parse_rfkill(&o.stdout))
+}
+
 pub fn country(ctx: &Ctx) -> Option<String> {
     let o = ctx.run("iw", &["reg", "get"], None);
     if o.ok() {
@@ -341,6 +353,14 @@ mod tests {
         assert!(phy_supports_ap(one_job));
         assert!(!phy_allows_client_and_ap(one_job));
         assert!(!phy_supports_ap("\tSupported interface modes:\n\t\t * managed\n\tvalid interface combinations:\n"));
+    }
+
+    #[test]
+    fn rfkill_lists() {
+        assert_eq!(parse_rfkill("0: phy0: Wireless LAN\n\tSoft blocked: yes\n\tHard blocked: no\n"), (true, false));
+        assert_eq!(parse_rfkill("0: phy0: Wireless LAN\n\tSoft blocked: no\n\tHard blocked: yes\n"), (false, true));
+        assert_eq!(parse_rfkill("0: phy0: Wireless LAN\n\tSoft blocked: no\n\tHard blocked: no\n"), (false, false));
+        assert_eq!(parse_rfkill(""), (false, false));
     }
 
     #[test]

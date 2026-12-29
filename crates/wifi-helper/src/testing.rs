@@ -31,6 +31,9 @@ pub struct World {
     pub no_builtin: bool,
     /// `nft` and `dnsmasq` are not installed.
     pub missing_tools: bool,
+    /// `rfkill` says the Wi-Fi radio is soft / hard blocked (`rfkill unblock wifi` clears the soft one).
+    pub rfkill_soft: bool,
+    pub rfkill_hard: bool,
     /// `nmcli device set ap0 autoconnect no` was given for the `ap0` that exists.
     pub ap0_no_autoconnect: bool,
     /// Another saved network NetworkManager joins on an idle `ap0` (as on the owner's Pi, 2026-12-25); a client brought up beside it crashes the firmware.
@@ -90,6 +93,8 @@ impl Fake {
                 raspi_config: false,
                 no_builtin: false,
                 missing_tools: false,
+                rfkill_soft: false,
+                rfkill_hard: false,
                 ap0_no_autoconnect: false,
                 spare_network: false,
                 crash_next_client_up: None,
@@ -376,7 +381,16 @@ impl Runner for Fake {
                 w.nft_table = false;
                 out(0, "", "")
             }
-            ("rfkill", ["unblock", "wifi"]) => out(0, "", ""),
+            ("rfkill", ["unblock", "wifi"]) => {
+                if !w.rfkill_hard {
+                    w.rfkill_soft = false;
+                }
+                out(0, "", "")
+            }
+            ("rfkill", ["list", "wifi"]) => {
+                let yn = |b: bool| if b { "yes" } else { "no" };
+                out(0, &format!("0: phy0: Wireless LAN\n\tSoft blocked: {}\n\tHard blocked: {}\n", yn(w.rfkill_soft), yn(w.rfkill_hard)), "")
+            }
             ("raspi-config", rest) => {
                 if w.raspi_config {
                     w.country = rest.last().unwrap_or(&"").to_string();

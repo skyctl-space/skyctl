@@ -24123,7 +24123,7 @@
     },
     "/api/wifi/scan": {
       "post": {
-        "description": "No body. Answers `{networks: [{ssid, signal, security, channel, freq}]}`; the names are made safe text. 409 `error.wifi.hotspot_on` while the radio serves the hotspot. Admin only (tag `security`: the root helper cannot tell who is calling, so the server decides) and audited; refused with 409 `error.wifi.refused_while_recording` while a recording runs.",
+        "description": "No body. Answers `{networks: [{ssid, signal, security, channel, freq}]}`; the names are made safe text. 409 `error.wifi.hotspot_on` while the radio serves the hotspot, 409 `error.wifi.radio_blocked` when rfkill has Wi-Fi switched off (the helper switches it on first when a country is set; `GET /api/wifi` carries `radio_blocked`). Admin only (tag `security`: the root helper cannot tell who is calling, so the server decides) and audited; refused with 409 `error.wifi.refused_while_recording` while a recording runs.",
         "operationId": "post_api_wifi_scan",
         "requestBody": {
           "content": {

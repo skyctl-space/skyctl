@@ -863,6 +863,7 @@ fn restore_now(ctx: &Ctx, w: &Suspended) {
 
 /// The boot check, before NetworkManager reads its files: a trial left from another boot is "not kept". The hotspot of the last boot is not running now.
 fn boot(ctx: &Ctx) -> Result<Value> {
+    unblock_if_country(ctx);
     let _ = std::fs::create_dir_all(ctx.paths.dhcp_dir());
     let st = load_state(&ctx.paths);
     let mut reverted = false;
@@ -889,6 +890,7 @@ fn boot(ctx: &Ctx) -> Result<Value> {
 
 /// After NetworkManager is up: the hotspot that starts by itself, or the rescue.
 fn start(ctx: &Ctx) -> Result<Value> {
+    unblock_if_country(ctx);
     start_by_config(ctx)
 }
 
@@ -1205,7 +1207,24 @@ fn country(ctx: &Ctx, cc: Option<String>) -> Result<Value> {
     Ok(json!({"ok": true, "country": cc}))
 }
 
+/// The radio is switched off by rfkill (a fresh Raspberry Pi OS keeps Wi-Fi blocked until a country is set) and a country IS set: switch it on.
+/// Without a country nothing is done (the person or the system sets one first). Returns whether the radio is still blocked.
+fn unblock_if_country(ctx: &Ctx) -> bool {
+    let Some((soft, hard)) = radio::rfkill_state(ctx) else { return false };
+    if soft && !hard {
+        let set = radio::country(ctx).is_some_and(|c| c != "00");
+        if set && ctx.run("rfkill", &["unblock", "wifi"], None).ok() {
+            ctx.log("wifi_unblocked: the radio was switched off by rfkill and a country is set; switched on");
+            return radio::rfkill_state(ctx).is_some_and(|(s, h)| s || h);
+        }
+    }
+    soft || hard
+}
+
 fn scan(ctx: &Ctx) -> Result<Value> {
+    if unblock_if_country(ctx) {
+        return Err(HelperError::new("radio_blocked", "Wi-Fi is switched off on this computer (rfkill)"));
+    }
     let radio = need_radio(ctx)?;
     if let Some(h) = load_state(&ctx.paths).hotspot {
         if h.iface != AP_IFACE {
@@ -1307,6 +1326,7 @@ fn status(ctx: &Ctx) -> Result<Value> {
         "other_radios": others,
         "dual": dual,
         "country": country_code,
+        "radio_blocked": radio::rfkill_state(ctx).is_some_and(|(s, h)| s || h),
         "client_channel": channel,
         "config": cfg,
         "trial": st.trial.as_ref().map(|t| json!({"id": t.id, "seconds_left": seconds_left(ctx, t), "summary": t.summary})),
