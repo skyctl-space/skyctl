@@ -33,6 +33,9 @@ pub struct ListQuery {
     /// Archive only: a token from `POST /api/files/archive`.
     #[serde(default)]
     token: String,
+    /// A storage device (`GET /api/storage/devices`): the listing, search or download is of that drive's folder instead of the capture drive's.
+    #[serde(default)]
+    device: Option<String>,
 }
 
 fn rel_ok(p: &str) -> bool {
@@ -487,7 +490,11 @@ fn search(root: &Path, q: &str, totals: &Totals, limit: &SearchLimit) -> Result<
 }
 
 #[derive(Deserialize)]
-pub struct SearchQuery { q: String }
+pub struct SearchQuery {
+    q: String,
+    #[serde(default)]
+    device: Option<String>,
+}
 
 fn answer_response(r: Option<Result<Value, String>>) -> Response {
     match r {
@@ -508,7 +515,10 @@ fn busy_fn(st: &AppState) -> Arc<dyn Fn() -> bool + Send + Sync> {
 /// (the last answer for the same text comes back marked `stale` with its `age_s`), looks through the drive for a limited time and says
 /// `partial` when it stopped early.
 pub async fn files_search(State(st): State<AppState>, Query(q): Query<SearchQuery>) -> Response {
-    let root = st.storage.dir();
+    let root = match crate::transferapi::root_for(&st, q.device.as_deref()).await {
+        Ok(r) => r.unwrap_or_else(|| st.storage.dir()),
+        Err(r) => return r,
+    };
     let b = shared().clone();
     let busy = busy_fn(&st);
     let capturing = busy();
@@ -527,7 +537,10 @@ pub async fn files_search(State(st): State<AppState>, Query(q): Query<SearchQuer
 /// that records is never walked for them), and the answer never waits on the drive for more than 1.5 s: the last list of the same folder comes
 /// back marked `stale` with its `age_s`.
 pub async fn files_list(State(st): State<AppState>, Query(q): Query<ListQuery>) -> Response {
-    let root = st.storage.dir();
+    let root = match crate::transferapi::root_for(&st, q.device.as_deref()).await {
+        Ok(r) => r.unwrap_or_else(|| st.storage.dir()),
+        Err(r) => return r,
+    };
     let rel = q.path.trim_matches('/').to_string();
     if !rel_ok(&rel) {
         return (StatusCode::BAD_REQUEST, Json(json!({ "error": "invalid path" }))).into_response();
@@ -647,7 +660,7 @@ fn build_items(tops: &[(PathBuf, String)]) -> Result<Vec<Item>, String> {
 }
 
 /// Everything that can be refused before the first byte of a tar is sent.
-async fn plan_archive(st: &AppState, path: &str, names: Option<Vec<String>>) -> Result<Plan, Failure> {
+async fn plan_archive(st: &AppState, device: Option<PathBuf>, path: &str, names: Option<Vec<String>>) -> Result<Plan, Failure> {
     let bad = |c: StatusCode, e: &str| -> Failure { (c, e.to_string()) };
     let folder = path.trim_matches('/').to_string();
     let rels: Vec<String> = match names {
@@ -655,12 +668,12 @@ async fn plan_archive(st: &AppState, path: &str, names: Option<Vec<String>>) -> 
         Some(v) if v.iter().all(|n| !n.is_empty() && !n.contains('/')) => v.into_iter().map(|n| if folder.is_empty() { n } else { format!("{folder}/{n}") }).collect(),
         Some(_) => return Err(bad(StatusCode::BAD_REQUEST, "names are file or folder names inside the folder, without a path")),
     };
-    plan_rels(st, rels, false).await
+    plan_rels(st, device, rels, false).await
 }
 
 /// The plan of the items `rels` (below the capture folder). `keep_paths`: each keeps its whole path inside the tar (two nights' folders of one
 /// name stay apart); without it an item is called by its own name.
-async fn plan_rels(st: &AppState, rels: Vec<String>, keep_paths: bool) -> Result<Plan, Failure> {
+async fn plan_rels(st: &AppState, device: Option<PathBuf>, rels: Vec<String>, keep_paths: bool) -> Result<Plan, Failure> {
     let bad = |c: StatusCode, e: &str| -> Failure { (c, e.to_string()) };
     if rels.is_empty() || rels.iter().any(|r| r.is_empty() || !rel_ok(r)) {
         return Err(bad(StatusCode::BAD_REQUEST, "choose a folder to download"));
@@ -673,7 +686,11 @@ async fn plan_rels(st: &AppState, rels: Vec<String>, keep_paths: bool) -> Result
     let mut tops: Vec<(PathBuf, String)> = vec![];
     for r in &rels {
         // the one door: the path stays under the capture folder (links resolved) and is not one of the box's own files
-        let p = st.storage.capture_path(r).map_err(|e| bad(StatusCode::BAD_REQUEST, &e))?;
+        let p = match &device {
+            None => st.storage.capture_path(r),
+            Some(root) => crate::devices::path_under(root, r).and_then(|p| if st.storage.is_protected(&p) { Err("this belongs to the computer itself and is not a capture".into()) } else { Ok(p) }),
+        }
+        .map_err(|e| bad(StatusCode::BAD_REQUEST, &e))?;
         if std::fs::symlink_metadata(&p).is_ok_and(|m| m.file_type().is_symlink()) {
             return Err(bad(StatusCode::BAD_REQUEST, "invalid path"));
         }
@@ -736,6 +753,8 @@ pub struct ArchiveBody {
     /// Folders anywhere below the capture folder (a night's frames); with them `path` and `names` are not read.
     #[serde(default)]
     folders: Vec<String>,
+    #[serde(default)]
+    device: Option<String>,
 }
 
 /// `POST /api/files/archive {path, names}`: checks everything the download checks, keeps the plan for ten minutes and answers
@@ -745,7 +764,11 @@ pub async fn files_archive_prepare(State(st): State<AppState>, Json(b): Json<Arc
         return (StatusCode::BAD_REQUEST, Json(json!({ "error": format!("too many items selected (at most {NAMES_MAX}): download the folder instead") }))).into_response();
     }
     let names = if b.names.is_empty() { None } else { Some(b.names) };
-    let planned = if b.folders.is_empty() { plan_archive(&st, &b.path, names).await } else { plan_rels(&st, b.folders, true).await };
+    let device = match crate::transferapi::root_for(&st, b.device.as_deref()).await {
+        Ok(r) => r,
+        Err(r) => return r,
+    };
+    let planned = if b.folders.is_empty() { plan_archive(&st, device, &b.path, names).await } else { plan_rels(&st, device, b.folders, true).await };
     match planned {
         Ok(plan) => {
             let (size, files) = (plan.length(), plan.items.iter().filter(|i| !i.dir).count());
@@ -773,7 +796,11 @@ pub async fn files_archive(State(st): State<AppState>, Query(q): Query<ListQuery
                 Err(e) => return bad(StatusCode::BAD_REQUEST, format!("names must be a JSON array of names: {e}")),
             }
         };
-        match plan_archive(&st, &q.path, names).await {
+        let device = match crate::transferapi::root_for(&st, q.device.as_deref()).await {
+            Ok(r) => r,
+            Err(r) => return r,
+        };
+        match plan_archive(&st, device, &q.path, names).await {
             Ok(p) => p,
             Err((c, e)) => return bad(c, e),
         }

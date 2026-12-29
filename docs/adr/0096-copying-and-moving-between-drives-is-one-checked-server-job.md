@@ -2,7 +2,7 @@
 
 <!-- rustflare-legacy:file: names the drive folder `rustflare/` that an older drive keeps for good (AGENTS.md, storage::capture_folder) -->
 
-- Status: Accepted (design only: nothing is built; the owner's decisions of 2026-12-28)
+- Status: Accepted (the server side is built: devices, plan, job and routes; the page follows; the owner's decisions of 2026-12-28)
 - Date: 2026-12-28
 - Design: [file-manager-storage-2026-12-28.md](../project/file-manager-storage-2026-12-28.md) and its mockups (the flow, the routes, the states, the failure table, the 22 decisions)
 - Related: [0011](0011-storage-selection-and-safety.md) (storage and FAT32), [0018](0018-storage-by-uuid.md) (the capture drive by its UUID), [0031](0031-name-files-in-local-time.md) (names are local), [0033](0033-keep-only-the-master-of-flats-and-darks.md) (masters), [0059](0059-rename-to-skyctl-and-move-to-the-skyctl-space-organization.md) (the drive folder kept for good), [0078](0078-tabs-lead-with-operational-controls-what-the-record-tab-and-the-status-bar-say-during-a-recording.md) (the status bar)

@@ -159,6 +159,8 @@ fn fleet_routes(engine: &Handle) -> Router<AppState> {
 }
 
 pub fn router(state: AppState, web_dir: PathBuf) -> Router {
+    // the transfer hub (copy and move between drives) reads the journal of an unfinished job now, so that a restart shows it as interrupted
+    crate::transferapi::attach(&state);
     let index = web_dir.join("index.html");
     // the package carries `.br` and `.gz` beside the page's files (web/scripts/precompress.mjs, run by build-deb.sh): a browser that takes them is sent
     // them, with the same type and the same headers; nothing is compressed on the box
@@ -326,6 +328,13 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/storage", get(storage_get).put(storage_put))
         .route("/api/storage/reserve", put(storage_reserve))
         .route("/api/storage/eject", post(storage_eject))
+        .route("/api/storage/devices", get(crate::transferapi::devices_get))
+        .route("/api/transfer", get(crate::transferapi::get))
+        .route("/api/transfer/plan", post(crate::transferapi::plan))
+        .route("/api/transfer/copy", post(crate::transferapi::copy))
+        .route("/api/transfer/move", post(crate::transferapi::move_))
+        .route("/api/transfer/cancel", post(crate::transferapi::cancel))
+        .route("/api/transfer/resume", post(crate::transferapi::resume))
         .route("/api/flats/applied", put(flats_applied))
         .route("/api/calibration", get(|s| run(s, Command::CalibrationLibrary)))
         .route("/api/calibration/check", post(calibration_check))
@@ -586,6 +595,7 @@ async fn status(State(st): State<AppState>) -> Json<Value> {
     crate::night::stamp(&mut s, &st.opts.night);
     st.access.stamp_remote_run(&mut s);
     crate::downloads::stamp(&mut s, &st.opts.downloads);
+    crate::transfer::stamp(&mut s, st.storage.config_file());
     crate::wifi::stamp(&mut s, &st.opts.wifi);
     crate::powerout::stamp(&mut s, &st.opts.power);
     crate::securename::stamp(&mut s, &st.opts.secure);
@@ -657,6 +667,7 @@ async fn ws_loop(mut sock: WebSocket, engine: crate::engine::Handle, config_file
             crate::night::stamp(&mut now, &night);
             access.stamp_remote_run(&mut now);
             crate::downloads::stamp(&mut now, &downloads);
+            crate::transfer::stamp(&mut now, &config_file);
             crate::wifi::stamp(&mut now, &wifi);
             crate::powerout::stamp(&mut now, &power);
             crate::securename::stamp(&mut now, &secure);
@@ -1339,8 +1350,18 @@ async fn download(State(st): State<AppState>, axum::extract::Path(path): axum::e
     if path.split('/').any(|c| c == ".." || c.is_empty() || c.starts_with('.')) {
         return StatusCode::BAD_REQUEST.into_response();
     }
+    // `?device=<id>`: a file of another drive's folder (the file manager's Places)
+    let device_id = axum::extract::Query::<std::collections::HashMap<String, String>>::try_from_uri(req.uri()).ok().and_then(|q| q.0.get("device").cloned());
+    let device = match crate::transferapi::root_for(&st, device_id.as_deref()).await {
+        Ok(r) => r,
+        Err(r) => return r,
+    };
     // never the box's own files, whatever the capture folder is or links to
-    if st.storage.capture_path(&path).is_err() {
+    let allowed = match &device {
+        None => st.storage.capture_path(&path).is_ok(),
+        Some(root) => crate::devices::path_under(root, &path).is_ok_and(|p| !st.storage.is_protected(&p)),
+    };
+    if !allowed {
         return StatusCode::NOT_FOUND.into_response();
     }
     let (mut parts, body) = req.into_parts();
@@ -1350,7 +1371,8 @@ async fn download(State(st): State<AppState>, axum::extract::Path(path): axum::e
     };
     // a download waits for its turn and gives way to a capture (downloads.rs)
     let ticket = st.opts.downloads.admit().await;
-    match ServeDir::new(st.storage.dir()).oneshot(axum::http::Request::from_parts(parts, body)).await {
+    let serve_root = device.unwrap_or_else(|| st.storage.dir());
+    match ServeDir::new(serve_root).oneshot(axum::http::Request::from_parts(parts, body)).await {
         Ok(r) => {
             let (head, body) = r.into_parts();
             let rx = st.engine.status.clone();
@@ -1563,15 +1585,44 @@ async fn storage_get(State(st): State<AppState>) -> Response {
 }
 
 #[derive(Deserialize)]
-struct StoragePath { path: String }
-async fn storage_put(State(st): State<AppState>, axum::Extension(who): axum::Extension<crate::access_http::Principal>, Json(b): Json<StoragePath>) -> Res {
+struct StoragePath {
+    #[serde(default)]
+    path: String,
+    /// A device of `GET /api/storage/devices` instead of a path: its own SkyCtl folder is used (ADR 0096, the folder rule).
+    #[serde(default)]
+    device: Option<String>,
+    /// With `device`: copy the darks and flats library of the capture drive to the new one right after the switch (one transfer job).
+    #[serde(default)]
+    with_calibration: bool,
+}
+async fn storage_put(State(st): State<AppState>, axum::Extension(who): axum::Extension<crate::access_http::Principal>, Json(mut b): Json<StoragePath>) -> Res {
     if st.engine.status.borrow().capture.state != "idle" {
         return (StatusCode::CONFLICT, Json(json!({ "error": "a capture is running" }))).into_response();
     }
+    let mut old_capture: Option<String> = None;
+    if let Some(id) = b.device.clone() {
+        let st2 = st.clone();
+        let found = tokio::task::spawn_blocking(move || crate::devices::discover(&st2.storage)).await.unwrap_or_default();
+        let Some(d) = found.iter().find(|d| d.id == id) else { return (StatusCode::NOT_FOUND, Json(crate::api::error_body(&crate::msg::keyed("error.transfer.unknown_device", &[])))).into_response() };
+        if d.read_only || d.duplicate_id {
+            return (StatusCode::BAD_REQUEST, Json(crate::api::error_body(&d.problem.clone().unwrap_or_else(|| crate::msg::keyed("transfer.check.read_only", &[("drive", d.label.clone())]))))).into_response();
+        }
+        old_capture = found.iter().find(|x| x.capture).map(|x| x.id.clone());
+        b.path = d.root.display().to_string();
+    }
     let s = st.storage.clone();
     let admin = who.is_admin();
+    let (want_library, new_device) = (b.with_calibration, b.device.clone());
     match tokio::task::spawn_blocking(move || s.select_as(std::path::Path::new(&b.path), admin)).await {
-        Ok(Ok(info)) => Json(json!(info)).into_response(),
+        Ok(Ok(info)) => {
+            let mut v = json!(info);
+            if want_library {
+                if let (Some(from), Some(to)) = (old_capture, new_device) {
+                    v["library_copy"] = crate::transferapi::start_library_copy(&st, &from, &to).await;
+                }
+            }
+            Json(v).into_response()
+        }
         Ok(Err(e)) => (if e.starts_with("only an admin") { StatusCode::FORBIDDEN } else { StatusCode::BAD_REQUEST }, Json(json!({ "error": e }))).into_response(),
         Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e.to_string() }))).into_response(),
     }
@@ -1907,10 +1958,22 @@ async fn flats_applied(s: State<AppState>, Json(b): Json<FlatApplied>) -> Res {
 }
 
 #[derive(Deserialize)]
-struct PathQuery { path: String }
+struct PathQuery {
+    path: String,
+    #[serde(default)]
+    device: Option<String>,
+}
 /// Header, timing and brightness statistics of one SER file, with a "mostly dark" flag.
 async fn file_stats(State(st): State<AppState>, axum::extract::Query(q): axum::extract::Query<PathQuery>) -> Res {
-    let p = match st.storage.capture_path(&q.path) {
+    let device = match crate::transferapi::root_for(&st, q.device.as_deref()).await {
+        Ok(r) => r,
+        Err(r) => return r,
+    };
+    let p = match &device {
+        None => st.storage.capture_path(&q.path),
+        Some(root) => crate::devices::path_under(root, &q.path),
+    };
+    let p = match p {
         Ok(p) => p,
         Err(e) => return (StatusCode::BAD_REQUEST, Json(json!({ "error": e }))).into_response(),
     };
@@ -1943,9 +2006,23 @@ async fn file_delete(State(st): State<AppState>, Json(b): Json<DeleteBody>) -> R
 }
 
 #[derive(Deserialize)]
-struct EjectBody { mount_point: String }
+struct EjectBody {
+    #[serde(default)]
+    mount_point: String,
+    /// A device of `GET /api/storage/devices`: refused while anything uses it (`in_use_by`).
+    #[serde(default)]
+    device: Option<String>,
+}
 /// Flush, unmount and power off a removable drive. Refused while anything is being recorded or written.
-async fn storage_eject(State(st): State<AppState>, Json(b): Json<EjectBody>) -> Res {
+async fn storage_eject(State(st): State<AppState>, Json(mut b): Json<EjectBody>) -> Res {
+    if let Some(id) = b.device.clone() {
+        let devices = crate::transferapi::devices_with_use(&st).await;
+        let Some(d) = devices.iter().find(|d| d.id == id) else { return (StatusCode::NOT_FOUND, Json(error_body(&crate::msg::keyed("error.transfer.unknown_device", &[])))).into_response() };
+        if !d.in_use_by.is_empty() {
+            return (StatusCode::CONFLICT, Json(error_body(&crate::msg::keyed("error.transfer.eject_in_use", &[("drive", d.label.clone()), ("by", d.in_use_by.join(", "))])))).into_response();
+        }
+        b.mount_point = d.mount.display().to_string();
+    }
     if st.engine.status.borrow().capture.state != "idle" {
         return (StatusCode::CONFLICT, Json(json!({ "error": "not now: a recording is running, or frames are still being written or stacked. Wait until it finishes (or stop it), then eject." }))).into_response();
     }

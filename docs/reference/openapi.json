@@ -8623,6 +8623,9 @@
               }
             ]
           },
+          "transfer": {
+            "description": "The copy or move between drives that runs, waits or finished a moment ago (`transfer.rs`). Absent when none. Set by the HTTP side."
+          },
           "usb_trouble": {
             "anyOf": [
               {
@@ -22989,6 +22992,39 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/storage/devices": {
+      "get": {
+        "description": "Every storage device the file manager can browse and copy between: `{devices:[{id, label, kind, fstype, total, free, read_only, problem, capture, folder, folder_used, max_file_bytes, link_mbps, removable, in_use_by, identity:{uuid, size, usb_serial}, duplicate_id, reserve_bytes, cluster}], reserve_bytes}`. `id` is the filesystem UUID (or `path:<folder>:<device number>` for a folder of the computer's own disk), never the mount point; two drives with one id are both `duplicate_id` and refused by a plan. `kind` is `internal`, `sd_card`, `usb` or `fixed`; `folder` is `skyctl`, `rustflare` or null. The Nightbase data partition `/srv/data` is listed when present, with a 2 GB reserve. A drive that does not answer in time gives the last answer back with `stale` and `age_s`. The file routes (`/api/files/list`, `search`, `archive`, `stats`, `/files/<path>`) take `?device=<id>` (the archive and its prepare body `device`)",
+        "operationId": "get_api_storage_devices",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Every storage device: identity, filesystem, free space, 4 GB limit, read-only, what uses it",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
     "/api/storage/eject": {
       "post": {
         "description": "Storage: eject. Body: `{\"mount_point\"}`: flush, unmount and power off a removable drive; refused while capturing or writing",
@@ -23232,6 +23268,259 @@
           }
         },
         "summary": "Tracking: stop",
+        "tags": [
+          "session"
+        ],
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/transfer": {
+      "get": {
+        "description": "`{job, last:[...]}`: state (`running`, `paused`, `interrupted`, `done`, `done_with_problems`, `cancelled`, `failed`), `reason` (`recording`, `device_gone`, `read_only`, `full`, `restart`, `identity_changed`), counters, the units with their state, the files that failed or were refused, `record` (the checksum record on the destination)",
+        "operationId": "get_api_transfer",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "The copy or move job in full, and the last finished ones",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/transfer/cancel": {
+      "post": {
+        "description": "Removes the unfinished file, keeps every file already checked on the destination, deletes nothing that a move had not already moved",
+        "operationId": "post_api_transfer_cancel",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Stop the job after the current block; what was checked stays",
+        "tags": [
+          "session"
+        ],
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/transfer/copy": {
+      "post": {
+        "description": "Body `{token}`. Starts the job on a worker thread of its own; 409 while a recording or plan runs, while another job exists, or when the plan is stale. Every file is written, flushed, read back from the drive and compared by BLAKE3 before it counts; nothing is overwritten",
+        "operationId": "post_api_transfer_copy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Start the planned copy",
+        "tags": [
+          "session"
+        ],
+        "x-safety": "session",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/transfer/move": {
+      "post": {
+        "description": "Body `{token, confirm: true}`. As a copy; then a recording (with its note and parts) or a stack is deleted from the source only when every one of its files is checked on the destination. Darks, flats and logs are copied, never moved",
+        "operationId": "post_api_transfer_move",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Start the planned move: the originals are deleted only after their copy is read back and matches",
+        "tags": [
+          "destructive"
+        ],
+        "x-safety": "destructive",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/transfer/plan": {
+      "post": {
+        "description": "Body `{op: \"copy\"|\"move\", from: {device, paths: [...]}, to: {device}, with_stacks, with_calibration}` (paths are relative to the SkyCtl folder of the source). Answers `{token, op, units, files, bytes, needed_bytes, free, free_after, reserve_bytes, lands_in, skipped, refused, checks:[{key, level: ok|warn|block, params, text}], estimate_s, can_start}`: room (cluster size, a margin, the internal reserve), FAT32 files over 4 GiB - 1 (refused with the reason), same-path clashes (identical: skipped; different: refused and listed), whether something records or a plan runs. The token is valid for 10 minutes and only while the sources and the destination's free space are as planned",
+        "operationId": "post_api_transfer_plan",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Plan a copy or move between drives; changes nothing",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/transfer/resume": {
+      "post": {
+        "description": "Checks that both drives are there and are the planned ones (else 409 with the reason), removes the job's part files, checks again every file that was checked and whose original is not yet deleted, and carries on. Nothing resumes by itself after a restart",
+        "operationId": "post_api_transfer_resume",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Resume a paused or interrupted job",
         "tags": [
           "session"
         ],
