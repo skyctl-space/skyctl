@@ -1900,6 +1900,7 @@ fieldset.locked:disabled { opacity: .55; }
 .cb-why { color: var(--muted); }
 .cb-detail { border: 1.5px solid var(--control-line); border-radius: var(--radius); background: var(--bg); padding: .6rem .75rem .75rem; margin-top: .4rem; min-width: 0; overflow-wrap: anywhere; }
 .cb-detail p { margin: .3rem 0; }
+@media (prefers-reduced-motion: no-preference) { .cb-flash { animation: cb-flash 1.2s ease-out; } @keyframes cb-flash { 0%, 35% { box-shadow: 0 0 0 3px var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--bg)); } 100% { box-shadow: 0 0 0 0 transparent; } } }
 .cb-hands { margin: .25rem 0 .5rem; padding-left: 1.3rem; }
 .cb-hands li { margin: .25rem 0; }
 .cb-gauge progress, .cb-detail-in > progress { width: 100%; height: .8rem; }

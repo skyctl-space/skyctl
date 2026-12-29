@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useState } from 'react'
+import { ReactNode, useEffect, useRef, useState } from 'react'
 import { api, Status } from '../api'
 import { Field, useAction, ErrorLine } from './ui'
 import { Modal } from './Modal'
@@ -257,6 +257,27 @@ function Choose({ s, lib, flatFile, settings, plan, setPlan, onClose }: { s: Ste
   )
 }
 
+/** When a panel or the progress of a box appears, bring it into view inside the sheet's own scroller (the page never scrolls, ADR 0022), put the keyboard on its first control and flash it once, so a press never looks like it did nothing. */
+function useReveal<T extends HTMLElement>(on: boolean) {
+  const ref = useRef<T>(null)
+  useEffect(() => {
+    const el = ref.current
+    if (!on || !el) return
+    const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+    el.scrollIntoView({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' })
+    const first = el.querySelector<HTMLElement>('input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), [tabindex="0"]')
+    ;(first ?? el).focus({ preventScroll: true })
+    if (!calm) { el.classList.add('cb-flash'); const id = window.setTimeout(() => el.classList.remove('cb-flash'), 1300); return () => window.clearTimeout(id) }
+  }, [on])
+  return ref
+}
+
+/** The panel under a box (Take new or Choose). */
+function Detail({ kind, children }: { kind: Kind; children: ReactNode }) {
+  const ref = useReveal<HTMLDivElement>(true)
+  return <div className="cb-detail" data-detail={kind} ref={ref}>{children}</div>
+}
+
 type Panel = { kind: Kind; mode: 'take' | 'choose' }
 
 /** One box of the line: number, name, state (a shape and a word), what it will apply, and Take new, Choose, Skip. */
@@ -290,6 +311,7 @@ function StepBox({ s, n, lib, status, profile, flat, lanes, panel, setPanel, ski
   const why = whyTake ?? whyChoose
   const whyId = `cal-why-${s.kind}`
   const planetDefault = profile === 'planet' && s.kind === 'flat' && s.state === 'skipped' && s.defaulted
+  const progressRef = useReveal<HTMLDivElement>(running)
   const primary = list ? lacking > 0 : s.state === 'todo' || s.state === 'no_longer_fits'
   return (
     <div className={`cb cb-${running || !listState ? s.state : listState}${list ? ' cb-lanes' : ''}`} style={{ ['--col' as string]: n }} data-step={s.kind} data-state={running || !listState ? s.state : listState}>
@@ -324,7 +346,7 @@ function StepBox({ s, n, lib, status, profile, flat, lanes, panel, setPanel, ski
           </div>
         )}
         {why && !running && <p className="hint-text cb-why" id={whyId}>{why}</p>}
-        {running && (series ? <SeriesProgress status={status} /> : <Progress s={s} status={status} />)}
+        {running && <div className="cb-progress-in" ref={progressRef} tabIndex={-1}>{series ? <SeriesProgress status={status} /> : <Progress s={s} status={status} />}</div>}
       </section>
       {children}
     </div>
@@ -387,11 +409,11 @@ export function DarksFlatsBody({ status, level, setLevel, onDone }: { status: St
                 {steps.map((s, i) => (
                   <StepBox key={s.kind} s={s} n={i + 1} lib={lib} status={status} profile={profile} flat={flatEntry} lanes={lanes} panel={panel} setPanel={setPanel} skip={(k, on) => line.setPlan(k, on ? 'skip' : 'auto')} putBack={putBack}>
                     {panel?.kind === s.kind && (
-                      <div className="cb-detail" data-detail={s.kind}>
+                      <Detail kind={s.kind}>
                         {panel.mode === 'take'
                           ? (s.kind === 'dark' && lanes ? <TakeSeries status={status} list={lanes} onClose={() => setPanel(null)} /> : <Take s={s} status={status} profile={profile} flat={flatEntry} onClose={() => setPanel(null)} />)
                           : <Choose s={s} lib={lib} flatFile={flatFile} settings={settings} plan={plan[s.kind]} setPlan={(c) => line.setPlan(s.kind, c)} onClose={() => setPanel(null)} />}
-                      </div>
+                      </Detail>
                     )}
                   </StepBox>
                 ))}
