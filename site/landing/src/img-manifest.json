@@ -186,47 +186,5 @@
     "height": 894
    }
   ]
- },
- "imager-window": {
-  "w": 1100,
-  "h": 760,
-  "widths": [
-   {
-    "width": 720,
-    "height": 497
-   },
-   {
-    "width": 1100,
-    "height": 760
-   }
-  ]
- },
- "imager-cm4-board": {
-  "w": 900,
-  "h": 1024,
-  "widths": [
-   {
-    "width": 480,
-    "height": 546
-   },
-   {
-    "width": 900,
-    "height": 1024
-   }
-  ]
- },
- "imager-cm4-pads": {
-  "w": 840,
-  "h": 900,
-  "widths": [
-   {
-    "width": 480,
-    "height": 514
-   },
-   {
-    "width": 840,
-    "height": 900
-   }
-  ]
  }
 }

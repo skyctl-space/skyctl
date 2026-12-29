@@ -26,11 +26,6 @@ const jobs = [
   ['app-saturn', 'app-saturn-phone.jpg', [390, 780], { left: 0, top: 0, width: 1206, height: 2030 }], // Saturn recording on a phone in the red theme (2026-12-15); the status bar with the version is cut off
   ['moon-app', 'moon-app.webp', [720, 1240, 1860]], // a Moon calibration in the red night theme (2026-12-15), the whole screen
   ['skymap-demo', 'skymap-demo.jpg', [640, 960, 1430]], // the sky map demo in a browser (the original capture is lost: this is the published 1430 px picture, re-encoded here)
-  // The SkyCtl Imager page (/imager/). The window is the built window with its test data (skyctl-imager docs/screens/library-window/L02-connect.png);
-  // the two board photos are skyctl-imager's ui-assets/cm4/ (the owner's own unit, serial sticker blurred, no metadata).
-  ['imager-window', 'imager-window-connect.png', [720, 1100]],
-  ['imager-cm4-board', 'imager-cm4-board.jpg', [480, 900]],
-  ['imager-cm4-pads', 'imager-cm4-pads.jpg', [480, 840]],
 ];
 const manifest = {};
 for (const [name, file, widths, crop] of jobs) {

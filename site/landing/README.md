@@ -44,7 +44,6 @@ Home presents SkyCtl as open-source automation for astrophotography (the owner's
 | `/planetary/` | Planets | dark, gold |
 | `/deep-sky/` | Coming, not available | dark, lavender |
 | `/install/` | Install: Raspberry Pi, Linux computer, macOS, Windows (`#pi`, `#linux`, `#macos`, `#windows`; the visitor's system is preselected); try it without hardware | dark |
-| `/imager/` | SkyCtl Imager (beta, not yet published): the three boxes it writes, the two systems, opening the case-open ASIAIR Plus with the board photos, the closed kind is flash only, where it runs, downloads (GitHub Releases), who makes it. Its own few rules are in `src/imager.css`, loaded by that page only. Linked from Install (`#ready-image`) | dark |
 | `/hardware/` | What you need: kinds of gear, a link to the manual's list | dark |
 | `/404.html` | "RustFlare is now SkyCtl", migration and rollback commands; `noindex` | dark |
 
