@@ -46,3 +46,28 @@ test('the setup shows the name another device can open, not this device\'s own a
   await expect(page.getByTestId('setup-host')).toHaveText(/^(skybox\.local|\d+\.\d+\.\d+\.\d+)(:\d+)?$/)
   await expect(page.getByTestId('setup-host')).not.toHaveText(/^127\./)
 })
+
+test.describe('connecting another phone from the iPhone app', () => {
+  test.use({ userAgent: `${IPHONE} SkyCtlApp/0.1.0` })
+  test('names the box\'s address, not 127.0.0.1', async ({ page }) => {
+    // the app sends the box's own name as the Host, so that is what the box writes into the code (`access_tests.rs` pins that the code follows the Host)
+    const json = (body: unknown) => ({ contentType: 'application/json', body: JSON.stringify(body) })
+    await page.route('**/api/hello', (r) => r.fulfill(json({ box_id: 'b7k2x9', name: 'Garden scope', version: '0.0.0', api: 1, auth: 'password' })))
+    await page.route('**/api/auth/me', (r) => r.fulfill(json({ role: 'admin', kind: 'session', label: 'iPhone' })))
+    await page.route('**/api/auth/pairing', (r) => r.fulfill(json({ id: 'p1', code: '123456', qr_url: 'http://garden.local:8080/#pair=p1.secret', expires_at: Date.now() + 5 * 60_000 })))
+    await page.route('**/api/auth/pairing/*', (r) => (r.request().method() === 'DELETE' ? r.fulfill({ status: 204 }) : r.fulfill(json({ state: 'waiting' }))))
+    await setStep(page, 'location')
+    await page.goto('/')
+    await page.getByRole('button', { name: 'Skip', exact: true }).click()
+    // this box has its password already
+    await page.locator('[data-step="password"] [data-tour="setup-next"]').click()
+    await expect(page.getByTestId('setup-phone')).toBeVisible()
+    // a wide screen shows the panel at once, a phone after the button
+    const another = page.getByTestId('connect-another')
+    await expect(another.or(page.getByTestId('pair-panel'))).toBeVisible()
+    if (await another.isVisible()) await another.click()
+    await expect(page.getByTestId('pair-digits')).toHaveText('123 456')
+    await expect(page.getByTestId('pair-panel')).toContainText('garden.local:8080')
+    await expect(page.getByTestId('pair-panel')).not.toContainText('127.0.0.1')
+  })
+})
