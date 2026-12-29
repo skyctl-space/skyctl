@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, Status } from '../api'
 import { ErrorLine } from '../components/ui'
 import { t } from '../i18n'
-import { hostToShare } from '../platform'
 import { useAuth } from './auth'
 import { QrCode } from './QrCode'
 import { clock, useCountdown } from './useCountdown'
@@ -96,8 +95,8 @@ export function PairPanel({ status, onSetPassword, large }: { status?: Status | 
     )
   }
   const dead = shown !== 'waiting'
-  // the Windows app's window is `localhost`: the box puts its number in the code, and the words below say the same; so does the iPhone app's page
-  const host = (hello?.platform === 'windows' || hello?.platform === 'macos') && pairing ? new URL(pairing.qr_url).host : hostToShare(pairing?.qr_url)
+  // the Windows app's window is `localhost`: the box puts its number in the code, and the words below say the same
+  const host = (hello?.platform === 'windows' || hello?.platform === 'macos') && pairing ? new URL(pairing.qr_url).host : window.location.host
   return (
     <div className="pair-panel" data-testid="pair-panel" data-state={shown}>
       <ErrorLine error={err} />

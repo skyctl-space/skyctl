@@ -1,10 +1,9 @@
 import { t } from '../../i18n'
-import { hostToShare } from '../../platform'
 import type { StepProps } from '../types'
 
 /** S0: a calm first sight. You are in the right place and it takes two minutes. */
 export function Welcome({ box, go, onClose }: StepProps) {
-  const host = hostToShare(box?.addresses?.[0])
+  const host = window.location.host
   return (
     <>
       <div className="modal-body" data-testid="setup-welcome">
