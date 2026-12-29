@@ -31,10 +31,21 @@ pub struct Real {
 impl Real {
     /// The helper of this machine, or the reason there is none.
     pub fn detect() -> Box<dyn Backend> {
-        let r = Real::at(PathBuf::from("/"), Env::system(), Now::system);
+        Self::detect_at(PathBuf::from("/"), Env::system(), Now::system)
+    }
+
+    #[cfg(test)]
+    pub fn detect_for_tests(root: PathBuf, env: Env) -> Box<dyn Backend> {
+        Self::detect_at(root, env, || Now { boot_id: "b".into(), mono_ms: 0 })
+    }
+
+    fn detect_at(root: PathBuf, env: Env, now: fn() -> Now) -> Box<dyn Backend> {
+        let r = Real::at(root, env, now);
+        // Only a missing helper is settled for good (the package is not installed). A missing request folder is looked at again at every call
+        // (`unavailable`), because it can appear after the app started: deciding once at start left Wi-Fi "not available" until a restart.
         match r.unavailable() {
-            None => Box::new(r),
-            Some(why) => Box::new(super::Absent(why)),
+            Some(why @ Unavailable::NoHelper) => Box::new(super::Absent(why)),
+            _ => Box::new(r),
         }
     }
 
