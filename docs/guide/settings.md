@@ -106,6 +106,7 @@ Pick the drive for captures under **Save to** (a USB stick appears automatically
 
 - A removed drive is never silently replaced by the SD card: recording refuses to start until it is back.
 - FAT32 sticks work, but a file cannot exceed 4 GB, so long recordings continue in `_part2`, `_part3` files.
+- **On SkyCtl OS** (and Nightbase) a card or a stick is mounted by the box itself when you plug it in, under `/media/astro/<label>` (a second drive with the same label gets a number), and appears in this list within a few seconds. FAT32, exFAT, NTFS and ext4 are mounted; a drive the system says is not clean is mounted read-only, with the reason shown, so you can copy the files off. The internal disk and the data partition are never offered as a card. Eject works as above; the box does not power a port off, so the message says *Unmounted: safe to remove the drive*.
 - Use a USB 3 (blue) port for the stick and a different blue port for a USB 3 camera, so they do not share a controller.
 - **Eject** moved to the drive's card in Files > Places (**Eject…**): it flushes and unmounts the stick (and powers it off) before you pull it, and the card then says *Safe to unplug*.
 
