@@ -126,6 +126,17 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
   if (status.access?.throttled) out.push({ id: 'security.throttled', sig: 'throttled', severity: 'warn', text: tx('access.msg_throttled'), detail: tx('access.msg_throttled_detail'), action: { label: tx('access.msg_open_action'), go: 'security' } })
   if (status.access?.env_password_left) out.push({ id: 'security.env_password_left', sig: 'env', severity: 'info', text: tx('access.msg_env_left'), detail: tx('access.msg_env_left_detail') })
   if (status.error && !(lost && /^tracking lost/i.test(status.error))) out.push({ id: 'error', sig: status.error, severity: 'bad', text: explainStatus(status.error, status.error_key, status.error_params) })
+  // a copy or move between drives (ADR 0096; ADR 0078: one sentence, no percentage): good to know while it runs, then a word on how it ended
+  const tf = status.transfer
+  if (tf) {
+    const act = { label: tx('messages.open_in_files'), go: 'files' as const, path: '@transfer' }
+    const move = tf.op === 'move'
+    if (tf.state === 'running') out.push({ id: 'transfer.running', sig: tf.id, severity: 'info', text: tx(move ? 'messages.transfer_moving' : 'messages.transfer_copying', { to: tf.to_label }), action: act })
+    else if (tf.state === 'paused') out.push({ id: 'transfer.paused', sig: `${tf.id}|${tf.reason_key}`, severity: tf.reason_key === 'recording' ? 'info' : 'warn', text: tx(tf.reason_key === 'recording' ? 'messages.transfer_paused_recording' : 'messages.transfer_paused', { drive: tf.to_label }), action: act })
+    else if (tf.state === 'interrupted') out.push({ id: 'transfer.interrupted', sig: tf.id, severity: 'warn', text: tx(move ? 'messages.transfer_interrupted_move' : 'messages.transfer_interrupted'), action: act })
+    else if (tf.state === 'done') out.push({ id: 'transfer.done', sig: tf.id, severity: 'info', text: tx(move ? 'messages.transfer_done_move' : 'messages.transfer_done', { size: sizeText(tf.bytes_total), to: tf.to_label }), action: act })
+    else if (tf.state === 'done_with_problems') out.push({ id: 'transfer.problem', sig: tf.id, severity: 'warn', text: tx('messages.transfer_problem', { to: tf.to_label }), action: act })
+  }
   // a camera that is plugged in and cannot be listed for want of its library: the worst kind of silent failure, so it is first
   for (const p of status.camera_sdk ?? []) {
     // ToupTek's cameras and wheels share one library: name what is on the bus

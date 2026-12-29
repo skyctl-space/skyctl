@@ -2,9 +2,18 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, Status } from '../api'
 import { ErrorLine } from './ui'
 import { Modal } from './Modal'
-import { useStorage } from './Storage'
-import { t as tx } from '../i18n'
+import { rich, t as tx } from '../i18n'
 import { formatTime, serverTime } from '../timeofday'
+import '../filemanager/filemanager.css'
+import { forgetEjected, readEjected, rememberEjected, useDevices, useJob, type Ejected } from '../filemanager/hooks'
+import { Places, PlacesColumn } from '../filemanager/Places'
+import { JobLine } from '../filemanager/JobLine'
+import { JobPage } from '../filemanager/JobPage'
+import { TransferDialog } from '../filemanager/TransferDialog'
+import { CaptureSheet } from '../filemanager/CaptureSheet'
+import { EjectDialog } from '../filemanager/EjectDialog'
+import { bytes as fmBytes, clock, jobActive } from '../filemanager/format'
+import type { Device } from '../filemanager/types'
 
 interface StackInfo { frames: number | null; kept: number | null; seconds: number | null; dark: boolean | null; flat: boolean | null; dark_note?: string | null; flat_note?: string | null; colour?: boolean; bayer?: string | null }
 /** How good a burst was (ADR 0050): the stacker's own ranking of its frames, summarised. `rel` is `top_mean` over the median of the folder's bursts of the same exposure and gain. */
@@ -110,7 +119,7 @@ const PLURALS: Record<string, (count: number) => string> = {
 }
 const plural = (n: number, w: string) => PLURALS[w]?.(n) ?? `${n} ${w}${n === 1 ? '' : 's'}`
 
-function useListing(path: string, refreshKey: unknown, enabled = true) {
+function useListing(path: string, refreshKey: unknown, enabled = true, device: string | null = null) {
   const [data, setData] = useState<Listing | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [gone, setGone] = useState(false) // the server said the folder is not there (404), nothing else may say that
@@ -122,7 +131,7 @@ function useListing(path: string, refreshKey: unknown, enabled = true) {
   const load = useCallback(() => {
     if (!enabled) { setLoading(false); return Promise.resolve() }
     setLoading(true)
-    return api<Listing>('GET', `/files/list?path=${encodeURIComponent(path)}`)
+    return api<Listing>('GET', `/files/list?path=${encodeURIComponent(path)}${device ? `&device=${encodeURIComponent(device)}` : ''}`)
       .then((d) => {
         lastOk.current = { at: Date.now(), path, serverAge: d.stale ? (d.age_s ?? 0) : 0 }
         setData(d); setError(null); setGone(false); setSlow(false); setBehind(Math.round(lastOk.current.serverAge))
@@ -138,7 +147,7 @@ function useListing(path: string, refreshKey: unknown, enabled = true) {
         setData(null); setSlow(false); setGone(status === 404); setError(e instanceof Error ? e.message : String(e))
       })
       .finally(() => setLoading(false))
-  }, [path, enabled])
+  }, [path, enabled, device])
   useEffect(() => { load() }, [load, refreshKey])
   // totals still being counted, or a list that is the last one read: ask again in a moment
   const again = slow || (!!data && ((!!data.totals_pending && !data.totals_paused) || !!data.stale))
@@ -163,14 +172,14 @@ export function FileManagerButton({ status, onOpen }: { status: Status | null; o
 }
 
 /** Folder tree for wide screens: the drive's folders, opened on demand. */
-function Tree({ cwd, go, refreshKey }: { cwd: string; go: (p: string) => void; refreshKey: unknown }) {
-  return <nav className="fm-tree" aria-label={tx('filemanager.folders')}><TreeNode path="" name="Captures" cwd={cwd} go={go} depth={0} refreshKey={refreshKey} /></nav>
+function Tree({ cwd, go, refreshKey, device, rootName }: { cwd: string; go: (p: string) => void; refreshKey: unknown; device: string | null; rootName: string }) {
+  return <nav className="fm-tree" aria-label={tx('filemanager.folders')}><TreeNode path="" name={rootName} cwd={cwd} go={go} depth={0} refreshKey={refreshKey} device={device} /></nav>
 }
-function TreeNode({ path, name, cwd, go, depth, refreshKey }: { path: string; name: string; cwd: string; go: (p: string) => void; depth: number; refreshKey: unknown }) {
+function TreeNode({ path, name, cwd, go, depth, refreshKey, device }: { path: string; name: string; cwd: string; go: (p: string) => void; depth: number; refreshKey: unknown; device: string | null }) {
   const onPath = cwd === path || cwd.startsWith(path ? path + '/' : '')
   const [open, setOpen] = useState(depth === 0)
   const expanded = open || onPath
-  const { data } = useListing(path, refreshKey, expanded)
+  const { data } = useListing(path, refreshKey, expanded, device)
   const dirs = expanded && data && data.path === path ? data.entries.filter((e) => e.dir) : []
   // `stacks` first, `logs` last, days newest first
   dirs.sort((a, b) => rank(a) - rank(b) || (a.type === 'day' ? b.name.localeCompare(a.name) : a.name.localeCompare(b.name)))
@@ -180,10 +189,12 @@ function TreeNode({ path, name, cwd, go, depth, refreshKey }: { path: string; na
         <button type="button" className="fm-tog" aria-label={`${expanded ? tx('filemanager.collapse') : tx('filemanager.expand')} ${name}`} aria-expanded={expanded} onClick={() => setOpen(!expanded)}><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" style={{ transform: expanded ? 'rotate(90deg)' : undefined }}><path d="M4 2l4.5 4L4 10" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg></button>
         <button type="button" className="fm-tname" aria-current={cwd === path ? 'page' : undefined} onClick={() => go(path)}>{name}</button>
       </div>
-      {expanded && dirs.map((d) => <TreeNode key={d.path} path={d.path} name={d.name} cwd={cwd} go={go} depth={depth + 1} refreshKey={refreshKey} />)}
+      {expanded && dirs.map((d) => <TreeNode key={d.path} path={d.path} name={d.name} cwd={cwd} go={go} depth={depth + 1} refreshKey={refreshKey} device={device} />)}
     </div>
   )
 }
+/** The Show chips: what a listed item is, for choosing a selection of one kind in two taps. */
+const kindOf = (e: Entry): 'stacks' | 'cal' | 'logs' | 'recordings' => (e.type === 'stacks' || e.type === 'stack' || e.path.startsWith('stacks/') ? 'stacks' : e.path === 'calibration' || e.path.startsWith('calibration/') || /^(dark|flat)_/.test(e.name) ? 'cal' : e.type === 'logs' ? 'logs' : 'recordings')
 const rank = (e: Entry) => (e.type === 'stacks' ? 0 : e.type === 'logs' ? 2 : 1)
 
 /** Full-screen file manager: a breadcrumb path and one folder at a time (a folder tree beside it on wide screens). */
@@ -191,9 +202,27 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
   const busy = !!status && status.capture.state !== 'idle'
   const [bump, setBump] = useState(0) // raised after an export so the listing is read again
   const [cwd, setCwd] = useState(() => sessionStorage.getItem('rf-fm-cwd') ?? '')
-  const refreshKey = `${status?.capture.last_file}|${busy}|${status?.after_burst?.stacked}|${bump}`
-  const { data, error, gone, slow, loading, load, behind } = useListing(cwd, refreshKey)
-  const { data: storage } = useStorage()
+  // Places (ADR 0096): the device being browsed (null: the capture drive, as before) and what the screen shows: the places, the folders of a device, or the copy or move job
+  const [device, setDevice] = useState<string | null>(() => sessionStorage.getItem('rf-fm-dev'))
+  const [screen, setScreen] = useState<'places' | 'browse' | 'job'>('browse')
+  const { devices, load: loadDevices } = useDevices()
+  const [ejected, setEjected] = useState<Ejected[]>(() => readEjected())
+  const [ejectNote, setEjectNote] = useState<{ title: string; sub: string } | null>(null)
+  const [xfer, setXfer] = useState<'copy' | 'move' | null>(null)
+  const [capFor, setCapFor] = useState<Device | null>(null)
+  const [ejFor, setEjFor] = useState<Device | null>(null)
+  const [show, setShow] = useState<'all' | 'recordings' | 'stacks' | 'cal'>('all')
+  const [seen, setSeen] = useState<string | null>(() => sessionStorage.getItem('rf-fm-job-seen'))
+  const { job: tjob, load: loadTjob } = useJob(status?.transfer)
+  const st = status?.transfer ?? null
+  const shownJob = st && (jobActive(st) || st.id !== seen) ? st : null
+  const dq = device && (!devices || devices.some((d) => d.id === device)) ? device : null
+  const cur = devices?.find((d) => d.id === (dq ?? '')) ?? devices?.find((d) => d.capture) ?? null
+  const captureDev = devices?.find((d) => d.capture)
+  const refreshKey = `${status?.capture.last_file}|${busy}|${status?.after_burst?.stacked}|${bump}|${status?.transfer?.state}`
+  const { data, error, gone, slow, loading, load, behind } = useListing(cwd, refreshKey, screen === 'browse', dq)
+  const devQ = dq ? `&device=${encodeURIComponent(dq)}` : ''
+  const devParam = dq ? `?device=${encodeURIComponent(dq)}` : ''
   const [stats, setStats] = useState<Record<string, StatsOrError>>({})
   const [sel, setSel] = useState<Set<string>>(new Set())
   const [sort, setSort] = useState<SortKey>('name')
@@ -214,13 +243,19 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
   const [err, setErr] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
   const [dl, setDl] = useState(false)
+  useEffect(() => { const v = sessionStorage.getItem('rf-fm-view'); if (v === 'job' || v === 'places') { sessionStorage.removeItem('rf-fm-view'); setScreen(v) } }, [])
+  // a remembered device that is not there any more: back to the capture drive
+  useEffect(() => { if (devices && device && !devices.some((d) => d.id === device)) { setDevice(null); sessionStorage.removeItem('rf-fm-dev') } }, [devices, device])
+  // a drive that came back is no longer ejected
+  useEffect(() => { if (devices && ejected.some((e) => devices.some((d) => d.id === e.id))) { forgetEjected(devices.map((d) => d.id)); setEjected(readEjected()) } }, [devices]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!ejectNote) return; const id = window.setTimeout(() => setEjectNote(null), 20000); return () => window.clearTimeout(id) }, [ejectNote])
   const saveAs = (href: string) => { const a = document.createElement('a'); a.href = href; a.download = ''; document.body.appendChild(a); a.click(); a.remove() }
   // The names of a big selection do not fit in a URL (HTTP/2 refuses about 16 KB), so the server checks them first and answers a short token, or the reason.
   const downloadSelection = async () => {
     setErr(null); setDl(true)
     try {
-      if (cwd !== '' && selEntries.length === entries.length) { saveAs(`/api/files/archive?path=${encodeURIComponent(cwd)}`); return }
-      const r = await api<{ token: string }>('POST', '/files/archive', { path: cwd, names: selEntries.map((e) => e.name) })
+      if (cwd !== '' && selEntries.length === entries.length) { saveAs(`/api/files/archive?path=${encodeURIComponent(cwd)}${devQ}`); return }
+      const r = await api<{ token: string }>('POST', '/files/archive', { path: cwd, names: selEntries.map((e) => e.name), ...(dq ? { device: dq } : {}) })
       saveAs(`/api/files/archive?token=${encodeURIComponent(r.token)}`)
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)) } finally { setDl(false) }
   }
@@ -239,15 +274,17 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
   const closeRef = useRef<HTMLButtonElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
 
-  const go = (p: string) => { setHour(null); setFound(null); setLimit(120); setPeek(null); setCwd(p); setSel(new Set()); setAsk(false); setDayDel(null); setErr(null); setQ(''); sessionStorage.setItem('rf-fm-cwd', p); listRef.current?.scrollTo(0, 0) }
+  const go = (p: string) => { setScreen('browse'); setHour(null); setFound(null); setLimit(120); setPeek(null); setCwd(p); setSel(new Set()); setAsk(false); setDayDel(null); setErr(null); setQ(''); sessionStorage.setItem('rf-fm-cwd', p); listRef.current?.scrollTo(0, 0) }
 
+
+  const openDevice = (d: Device, path = '') => { setDevice(d.id); sessionStorage.setItem('rf-fm-dev', d.id); go(path) }
 
   // a remembered folder that no longer exists (deleted, other drive): say so, and go back to the top
   useEffect(() => { if (gone && cwd) { setNote(tx('filemanager.cwd_is_not_on_the', { cwd })); setCwd(''); sessionStorage.removeItem('rf-fm-cwd') } }, [gone, cwd])
 
   const entries = data?.entries ?? []
   const shown = useMemo(() => {
-    const f = entries.filter((e) => (!q || e.name.toLowerCase().includes(q.toLowerCase())) && (hour == null || (e.modified != null && new Date(e.modified * 1000).getHours() === hour)))
+    const f = entries.filter((e) => (!q || e.name.toLowerCase().includes(q.toLowerCase())) && (hour == null || (e.modified != null && new Date(e.modified * 1000).getHours() === hour)) && (show === 'all' || kindOf(e) === show))
     const dates = entries.filter((e) => e.dir).length > 0 && entries.filter((e) => e.dir).every((e) => /^\d{4}-\d\d-\d\d$/.test(e.name))
     const mixed = mixedClocks(entries.map((e) => e.name)) // old UTC names and new local ones side by side: by the file time, the same clock for both
     const byRank = (a: Entry, b: Entry) => {
@@ -257,10 +294,12 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
     }
     const by = (a: Entry, b: Entry) => (QUALITY_SORTS.includes(sort) ? byRank(a, b) : sort === 'big' ? b.size - a.size : sort === 'new' ? (b.modified ?? 0) - (a.modified ?? 0) : mixed && !a.dir && !b.dir ? (a.modified ?? 0) - (b.modified ?? 0) || a.name.localeCompare(b.name) : cwd === '' || (dates && a.dir && b.dir) ? b.name.localeCompare(a.name) : a.name.localeCompare(b.name, undefined, { numeric: true }))
     return f.sort((a, b) => (cwd === '' ? rank(a) - rank(b) : Number(b.dir) - Number(a.dir)) || by(a, b))
-  }, [entries, q, sort, bestFirst, cwd, hour])
+  }, [entries, q, sort, bestFirst, cwd, hour, show])
 
   const stacksShown = useMemo(() => shown.filter((e) => e.type === 'stack'), [shown])
-  const grid = view === 'grid' && stacksShown.length > 0
+  // the thumbnail route knows only the capture drive's stacks: another device shows its stacks as a list
+  const thumbOk = !dq || !!cur?.capture
+  const grid = view === 'grid' && stacksShown.length > 0 && thumbOk
   const visible = shown.slice(0, limit)
   useEffect(() => { setLimit(120) }, [q, sort, bestFirst, hour])
   const hours = useMemo(() => {
@@ -272,11 +311,11 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
   }, [entries])
   const search = async () => {
     setSearching(true); setErr(null)
-    try { setFound(await api('GET', `/files/search?q=${encodeURIComponent(q.trim())}`)) } catch (e) { if (!found) setErr((e as Error).message) } // a late drive leaves the last result on the screen
+    try { setFound(await api('GET', `/files/search?q=${encodeURIComponent(q.trim())}${devQ}`)) } catch (e) { if (!found) setErr((e as Error).message) } // a late drive leaves the last result on the screen
     setSearching(false)
   }
   const check = async (p: string) => {
-    try { const s = await api<Stats>('GET', `/files/stats?path=${encodeURIComponent(p)}`); setStats((x) => ({ ...x, [p]: s })) }
+    try { const s = await api<Stats>('GET', `/files/stats?path=${encodeURIComponent(p)}${devQ}`); setStats((x) => ({ ...x, [p]: s })) }
     catch (e) { setStats((x) => ({ ...x, [p]: { error: e instanceof Error ? e.message : String(e) } })) }
   }
   const recs = shown.filter((e) => e.type === 'recording')
@@ -358,12 +397,14 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
   const okStat = (p: string) => { const s = stats[p]; return s && !('error' in s) ? s : undefined }
   const dark = entries.filter((f) => okStat(f.path)?.mostly_dark)
   const cut = entries.filter((f) => okStat(f.path) && !okStat(f.path)!.complete)
-  const selectable = shown.filter((e) => cwd !== '' || !['stacks', 'logs', 'day'].includes(e.type))
+  const selectable = shown
   const selEntries = entries.filter((e) => sel.has(e.path))
+  // a day folder, the stacks and the logs at the top have buttons of their own for deleting: a selection that holds one is copied or moved, never deleted from here
+  const noDelete = selEntries.some((e) => cwd === '' && ['stacks', 'logs', 'day'].includes(e.type))
   const selSize = selEntries.reduce((a, f) => a + f.size, 0)
   const selFiles = selEntries.reduce((a, f) => a + f.files, 0)
   const total = entries.reduce((a, f) => a + f.size, 0)
-  const free = storage?.current.free
+  const free = cur?.free ?? undefined
   const crumbs = cwd ? cwd.split('/') : []
   const crumbsRef = useRef<HTMLElement>(null)
   useEffect(() => { crumbsRef.current?.scrollTo({ left: 9999 }) }, [cwd])
@@ -409,13 +450,13 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
     const st = stats[f.path]
     const s = okStat(f.path)
     const info = f.from?.info ?? f.stack?.info
-    const protectedTop = inSearch || (cwd === '' && ['stacks', 'logs', 'day'].includes(f.type))
+    const protectedTop = inSearch
     return (
       <li key={f.path} className={`fm-row ${sel.has(f.path) ? 'sel' : ''} ${protectedTop ? 'nocheck' : ''} ${f.type === 'stacks' ? 'hero' : ''}`} data-type={f.type}>
         {protectedTop ? null : <label className="fm-check"><input type="checkbox" checked={sel.has(f.path)} onChange={() => toggle(f.path)} aria-label={tx('filemanager.select_name', { name: f.name })} /></label>}
         <div className="fm-main">
           <div className="fm-head">
-            {f.type === 'stack' && <img className="fm-thumb" loading="lazy" alt="" src={`/api/stack/thumb/${f.path.replace(/^stacks\//, '')}`} />}
+            {f.type === 'stack' && thumbOk && <img className="fm-thumb" loading="lazy" alt="" src={`/api/stack/thumb/${f.path.replace(/^stacks\//, '')}`} />}
             {f.dir
               ? <button type="button" className="fm-open" onClick={() => go(f.path)}><svg className="fm-ico" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M4 2l4.5 4L4 10" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>{f.type === 'stacks' ? tx('filemanager.stacked_images') : f.name}</button>
               : <span className="fm-name">{f.name}</span>}
@@ -442,8 +483,8 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
           {f.path.startsWith('stacks/') && f.files > 0 && !busy && <button type="button" className="small" onClick={() => { setRs(f); setErr(null) }}>{tx('filemanager.re_stack')}</button>}
           {f.type === 'recording' && <button type="button" className="small" onClick={() => check(f.path)}>{st ? tx('filemanager.re_check') : tx('filemanager.check')}</button>}
           {f.dir
-            ? (f.counted !== false && f.files === 0 ? <span className="muted">{tx('filemanager.empty')}</span> : <a className="btn small" href={`/api/files/archive?path=${encodeURIComponent(f.path)}`} download aria-label={tx('filemanager.download_name_as_one_tar', { name: f.name, size: sizeOf(f) })}>{f.counted === false ? tx('filemanager.download_all') : tx('filemanager.download_all_size', { size: size(f.size) })}</a>)
-            : <a className="btn small" href={`/files/${f.path}`} download>{tx('filemanager.download')}</a>}
+            ? (f.counted !== false && f.files === 0 ? <span className="muted">{tx('filemanager.empty')}</span> : <a className="btn small" href={`/api/files/archive?path=${encodeURIComponent(f.path)}${devQ}`} download aria-label={tx('filemanager.download_name_as_one_tar', { name: f.name, size: sizeOf(f) })}>{f.counted === false ? tx('filemanager.download_all') : tx('filemanager.download_all_size', { size: size(f.size) })}</a>)
+            : <a className="btn small" href={`/files/${f.path}${devParam}`} download>{tx('filemanager.download')}</a>}
         </div>
       </li>
     )
@@ -454,7 +495,7 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
       <header className="fm-top">
         <h2>{tx('filemanager.files_2')}</h2>
         <div className="fm-summary muted">
-          {slow && !data ? <span role="status" data-testid="files-busy">{tx('filemanager.drive_busy')}</span> : loading && !data ? tx('filemanager.loading') : <>{plural(entries.length, 'item')}{data?.totals_pending ? '' : ` · ${size(total)}`}{free != null ? tx('filemanager.free_free_on_the_drive', { free: size(free) }) : ''}</>}
+          {slow && !data ? <span role="status" data-testid="files-busy">{tx('filemanager.drive_busy')}</span> : loading && !data ? tx('filemanager.loading') : screen === 'places' ? tx('fm.places_summary', { count: devices?.length ?? 0, free: fmBytes((devices ?? []).reduce((a, d) => a + (d.free ?? 0), 0)) }) : <>{cur?.label ?? ''}{free != null ? ` · ${tx('fm.free_plain', { free: fmBytes(free) })}` : ''}</>}
           {data?.totals_pending && <> · <span data-testid="files-sizes">{data.totals_paused ? tx('filemanager.sizes_wait_for_the_recording') : tx('filemanager.counting_folder_sizes')}</span></>}
           {behind >= 10 && <> · <span data-testid="files-age" role="status">{tx('filemanager.updated_ago', { seconds: behind })}</span></>}
           {dark.length > 0 && <> · <b className="warn-text">{tx('filemanager.length_mostly_dark', { length: dark.length })}</b></>}
@@ -462,16 +503,27 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
         </div>
         <button ref={closeRef} type="button" className="fm-close" onClick={onClose} aria-label={tx('filemanager.close_files')}><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg></button>
       </header>
+      {busy && <div className="fmx-recbar" role="status" data-testid="fm-recbar"><i /><b>{tx('fm.recording')}</b><span>{status?.capture.total != null ? tx('fm.recording_progress', { done: status.capture.done, total: status.capture.total }) : ''}{status?.capture.total != null ? ' · ' : ''}{tx('fm.recording_stop_main')}</span></div>}
+      <JobLine job={shownJob ? tjob : null} st={shownJob} capture={captureDev} status={status} devices={devices} note={ejectNote} onOpenJob={() => setScreen('job')} />
 
       <nav className="fm-crumbs" aria-label={tx('filemanager.folder_path')} ref={crumbsRef}>
-        {cwd && <button type="button" className="fm-up" onClick={() => go(parentOf(cwd))} aria-label={tx('filemanager.up_one_folder')}><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 13V3M3.5 7.5L8 3l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg></button>}
-        <button type="button" className="fm-crumb" aria-current={cwd === '' ? 'page' : undefined} onClick={() => go('')}>{tx('filemanager.captures')}</button>
-        {crumbs.map((c, i) => {
+        {screen === 'browse' && cwd && <button type="button" className="fm-up" onClick={() => go(parentOf(cwd))} aria-label={tx('filemanager.up_one_folder')}><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 13V3M3.5 7.5L8 3l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg></button>}
+        <button type="button" className="fm-crumb" aria-current={screen === 'places' ? 'page' : undefined} onClick={() => setScreen('places')}>{tx('fm.places')}</button>
+        {screen === 'job' && <span className="fm-crumbwrap"><span aria-hidden="true">›</span><button type="button" className="fm-crumb" aria-current="page">{tjob ? tx(tjob.op === 'move' ? 'fm.crumb_move' : 'fm.crumb_copy', { to: tjob.to_label }) : tx('fm.crumb_job')}</button></span>}
+        {screen === 'browse' && <span className="fm-crumbwrap"><span aria-hidden="true">›</span><button type="button" className="fm-crumb" aria-current={cwd === '' ? 'page' : undefined} onClick={() => go('')}>{cur?.label ?? tx('filemanager.captures')}</button></span>}
+        {screen === 'browse' && crumbs.map((c, i) => {
           const p = crumbs.slice(0, i + 1).join('/')
           return <span key={p} className="fm-crumbwrap"><span aria-hidden="true">›</span><button type="button" className="fm-crumb" aria-current={i === crumbs.length - 1 ? 'page' : undefined} onClick={() => go(p)}>{c}</button></span>
         })}
       </nav>
 
+      {screen === 'browse' && (
+        <div className="fmx-show" role="group" aria-label={tx('fm.show_label')}>
+          <span>{tx('fm.show_label')}</span>
+          {(['all', 'recordings', 'stacks', 'cal'] as const).map((k) => <button type="button" key={k} aria-pressed={show === k} onClick={() => setShow(k)}>{tx(`fm.show_${k}`)}</button>)}
+        </div>
+      )}
+      {screen === 'browse' && <>
       {/^\d{4}-\d\d-\d\d$/.test(cwd) && tagChips(entries).map((g) => (
         <div className="fm-chips" key={g.label} role="group" aria-label={tx('filemanager.filter_by_label', { label: g.label.toLowerCase() })}>
           <span className="muted">{g.label}</span>
@@ -502,15 +554,22 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
         {recs.length > 0 && <button type="button" disabled={checking || busy} onClick={checkAll}>{checking ? tx('filemanager.checking') : `Check ${plural(recs.length, 'recording')}`}</button>}
         {total > 1e9 && cwd !== '' && <div className="hint-text fm-big">{tx('filemanager.total_is_a_long_download', { total: size(total) })}</div>}
         {dark.length > 0 && <button type="button" onClick={() => setSel(new Set(dark.map((f) => f.path)))}>{tx('filemanager.select_dark_length', { length: dark.length })}</button>}
-        {cwd !== '' && total > 0 && <a className="btn" href={`/api/files/archive?path=${encodeURIComponent(cwd)}`} download>{tx('filemanager.download_this_folder_total', { total: size(total) })}</a>}
+        {cwd !== '' && total > 0 && <a className="btn" href={`/api/files/archive?path=${encodeURIComponent(cwd)}${devQ}`} download>{tx('filemanager.download_this_folder_total', { total: size(total) })}</a>}
         {cwd !== '' && entries.some((e) => e.name === 'catalog.json') && <button type="button" disabled={busy} title={tx('filemanager.copies_the_darks_and_flats')} onClick={() => exportCal()}>{tx('filemanager.export_with_calibration')}</button>}
         {status?.downloads?.throttled && <div className="hint-text fm-slowed" role="status">{tx('filemanager.downloads_are_slowed_while_recording')}</div>}
         {note && <div className="hint-text" role="status">{note}</div>}
         {error && !gone && <div className="err" role="alert">{error}</div>}
       </div>
+      </>}
 
       <div className="fm-body" style={{ ['--fm-tree-w' as string]: `${treeW}px` }}>
-        <Tree cwd={cwd} go={go} refreshKey={refreshKey} />
+        <aside className="fm-side" aria-label={tx('fm.places')}>
+          <PlacesColumn devices={devices ?? []} ejected={ejected} selectedId={screen === 'places' ? null : cur?.id ?? null} recording={busy} onOpen={(d) => openDevice(d)} />
+          {screen === 'browse' && cur && <>
+            <div className="fmx-lbl">{cur.label.toUpperCase()}</div>
+            <Tree cwd={cwd} go={go} refreshKey={refreshKey} device={dq} rootName={cur.folder ?? 'skyctl'} />
+          </>}
+        </aside>
         <div
           className="fm-divider" role="separator" aria-orientation="vertical" aria-label={tx('filemanager.resize_the_folder_tree')} aria-valuemin={150} aria-valuemax={520} aria-valuenow={treeW} tabIndex={0}
           onPointerDown={(e) => { drag.current = { x: e.clientX, w: treeW }; e.currentTarget.setPointerCapture(e.pointerId) }}
@@ -521,6 +580,11 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
           onKeyDown={(e) => { if (e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); setW(treeW - 20) } else if (e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); setW(treeW + 20) } else if (e.key === 'Home') { e.preventDefault(); setW(240) } }}
         />
         <div className="fm-list" ref={listRef}>
+          {screen === 'places' && <Places devices={devices ?? []} ejected={ejected} recording={busy} onOpen={(d) => openDevice(d)} onUse={(d) => setCapFor(d)} onEject={(d) => setEjFor(d)} />}
+          {screen === 'job' && (tjob
+            ? <JobPage job={tjob} devices={devices} recording={busy} onBack={() => { if (jobActive(tjob)) setScreen('browse'); else { sessionStorage.setItem('rf-fm-job-seen', tjob.id); setSeen(tjob.id); setScreen('browse') } }} onChanged={() => { loadTjob(); loadDevices() }} onShow={(id, path) => { const d = devices?.find((x) => x.id === id); if (d) openDevice(d, path) }} onEject={(d) => setEjFor(d)} />
+            : <div className="empty">{tx('fm.no_job')}</div>)}
+          {screen === 'browse' && <>
           {found && (
             <>
               <div className="hint-text" role="status">{found.entries.length === 0 ? tx('filemanager.nothing_on_the_drive_has', { query: found.query }) : `${plural(found.entries.length, 'match')} for “${found.query}” in all folders${found.capped ? tx('filemanager.the_newest_are_shown') : ''}, newest first.`}{found.partial && <> <span data-testid="files-search-partial">{tx('filemanager.search_stopped_early')}</span></>}{found.stale && <> <span data-testid="files-search-age">{tx('filemanager.updated_ago', { seconds: Math.round(found.age_s ?? 0) })}</span></>} <button type="button" className="linklike" onClick={() => setFound(null)}>{tx('filemanager.back_to_this_folder')}</button></div>
@@ -585,12 +649,13 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
             </ul>
           )}
           {shown.length > limit && <button type="button" className="wide" onClick={() => setLimit(limit + 120)}>{tx('filemanager.show_value_more_length_not', { value: Math.min(120, shown.length - limit), length: shown.length - limit })}</button>}
+          </>}
         </div>
       </div>
 
-      {peek != null && stacksShown[peek] && <Peek items={stacksShown} index={peek} setIndex={setPeek} />}
+      {screen === 'browse' && peek != null && stacksShown[peek] && <Peek items={stacksShown} index={peek} setIndex={setPeek} />}
 
-      <footer className="fm-foot">
+      {screen === 'browse' && <footer className="fm-foot">
         <ErrorLine error={err} />
         {rsMsg && <div className="hint-text" role="status">{rsMsg}</div>}
         {rs && (
@@ -620,12 +685,21 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
             </div>
           </div>
         )}
-        {busy && <div className="hint-text">{tx('filemanager.deleting_is_disabled_while_recording')}</div>}
-        {sel.size > 0 && !ask && <button type="button" className="wide" disabled={dl} aria-busy={dl} onClick={downloadSelection}>{dl ? tx('filemanager.preparing_the_download') : tx('filemanager.download_size_selsize_tar', { size: plural(sel.size, tx('filemanager.selected_item')), selSize: size(selSize) })}</button>}
-        {!ask ? (selectable.length === 0 ? null : <button type="button" className="danger wide" disabled={sel.size === 0 || busy} onClick={() => setAsk(true)}>
-            {sel.size === 0 ? tx('filemanager.select_items_to_delete') : `Delete ${plural(sel.size, 'item')} (${size(selSize)})…`}
-          </button>
-        ) : (
+        {busy && sel.size === 0 && <div className="hint-text">{tx('filemanager.deleting_is_disabled_while_recording')}</div>}
+        {sel.size > 0 && !ask && (
+          <div className="fmx-sel" data-testid="fm-selection">
+            <div className="fmx-line">{rich('fm.sel_summary', { selected: sel.size, size: fmBytes(selSize), count: selFiles })}</div>
+            <div className="fmx-btns">
+              <button type="button" className={busy ? 'fmx-dis' : 'primary'} disabled={busy || !cur} aria-describedby={busy ? 'fm-why-copy' : undefined} data-testid="fm-copy-to" onClick={() => setXfer('copy')}>{tx('fm.copy_to')}</button>
+              <button type="button" className={busy ? 'fmx-dis' : ''} disabled={busy || !cur} aria-describedby={busy ? 'fm-why-copy' : undefined} data-testid="fm-move-to" onClick={() => setXfer('move')}>{tx('fm.move_to')}</button>
+              {busy && <p className="fmx-why fmx-span" id="fm-why-copy">{tx('fm.not_while_recording')}</p>}
+              <button type="button" disabled={dl} aria-busy={dl} aria-label={tx('filemanager.download_size_selsize_tar', { size: plural(sel.size, tx('filemanager.selected_item')), selSize: size(selSize) })} onClick={downloadSelection}>{dl ? tx('filemanager.preparing_the_download') : tx('fm.download_tar')}</button>
+              <button type="button" className={busy || noDelete ? 'fmx-dis' : 'danger'} disabled={busy || noDelete} aria-describedby={busy || noDelete ? 'fm-why-del' : undefined} aria-label={tx('fm.delete_aria', { items: plural(sel.size, 'item'), size: size(selSize) })} onClick={() => setAsk(true)}>{tx('fm.delete_dots')}</button>
+              {(busy || noDelete) && <p className="fmx-why fmx-span" id="fm-why-del">{busy ? tx('fm.download_delete_recording') : tx('fm.delete_not_here')}</p>}
+            </div>
+          </div>
+        )}
+        {ask && (
           <div className="confirm" role="alertdialog" aria-label={tx('filemanager.confirm_delete')}>
             <p className="fm-names">{selEntries.slice(0, 3).map((e) => e.name).join(', ')}{selEntries.length > 3 ? tx('filemanager.and_length_more', { length: selEntries.length - 3 }) : ''}</p>
             {selEntries.some((e) => e.type === 'recording' && !e.stack) && <p className="warn">{plural(selEntries.filter((e) => e.type === 'recording' && !e.stack).length, 'recording')} {selEntries.filter((e) => e.type === 'recording' && !e.stack).length === 1 ? 'has' : 'have'}{' '}{tx('filemanager.not_been_stacked_the_raw')}</p>}
@@ -636,7 +710,10 @@ export function FileManagerScreen({ status, onClose }: { status: Status | null; 
             </div>
           </div>
         )}
-      </footer>
+      </footer>}
+      {xfer && cur && <TransferDialog ask={{ device: cur, paths: selEntries.map((e) => e.path), folders: selEntries.filter((e) => e.dir).length }} devices={devices ?? []} initialOp={xfer} onClose={() => setXfer(null)} onStarted={() => { setXfer(null); setSel(new Set()); setSeen(null); sessionStorage.removeItem('rf-fm-job-seen'); loadTjob(); setScreen('job'); loadDevices() }} />}
+      {capFor && <CaptureSheet device={capFor} devices={devices ?? []} recording={busy} onClose={() => setCapFor(null)} onDone={(lib) => { setCapFor(null); loadDevices(); if (lib) { setSeen(null); sessionStorage.removeItem('rf-fm-job-seen'); setScreen('job') } }} />}
+      {ejFor && <EjectDialog device={ejFor} recording={busy} onClose={() => setEjFor(null)} onDone={() => { rememberEjected(ejFor); setEjected(readEjected()); setEjectNote({ title: tx('fm.ejected_note_title', { name: ejFor.label }), sub: tx('fm.ejected_note_sub', { time: clock(Math.floor(Date.now() / 1000)) }) }); setEjFor(null); loadDevices(); setScreen('places') }} />}
     </Modal>
   )
 }

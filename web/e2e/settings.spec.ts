@@ -153,7 +153,7 @@ test('during a recording the gear opens, a Recording bar with Stop stays on top,
   await expect(page.getByTestId('settings-rec')).toContainText('Recording')
   await expect(page.getByTestId('settings-row-storage').getByRole('img', { name: 'Some controls are off while a recording runs' })).toBeVisible()
   await openSettings(page, 'storage')
-  const use = page.getByRole('button', { name: 'Use this drive' })
+  const use = page.getByRole('button', { name: 'Use this folder' })
   await expect(use).toBeDisabled()
   const why = await use.getAttribute('aria-describedby')
   await expect(page.locator(`#${why}`)).toContainText("Can't change storage while capturing or writing")

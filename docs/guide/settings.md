@@ -21,7 +21,7 @@ The **gear** at the top right of every screen opens Settings: the things that be
 | [Language](#language) | The language of the page, on this phone. |
 | [Site and clock](#site-and-clock) | Your latitude and longitude, and whether the clock is synchronised. |
 | [Sky](#sky) | The star density of the map, slow mode for Safari on plain http, and the credits of the sky data. |
-| [Storage](#storage) | Where recordings go, free space, Eject drive. |
+| [Storage](#storage) | Where recordings go, free space; the drive list opens the same *Use for captures…* sheet as Files. |
 | [Power outputs](power-outputs.md) | Only where the computer declares 12 V ports: names, uses and what each does at power-on. |
 | [Power and computer](#power-and-computer) | Only where the machine has a battery, a Pi supply reading or can sleep. |
 | [Advanced](#advanced) | The RAM buffer and what happens at startup. |
@@ -107,7 +107,7 @@ Pick the drive for captures under **Save to** (a USB stick appears automatically
 - A removed drive is never silently replaced by the SD card: recording refuses to start until it is back.
 - FAT32 sticks work, but a file cannot exceed 4 GB, so long recordings continue in `_part2`, `_part3` files.
 - Use a USB 3 (blue) port for the stick and a different blue port for a USB 3 camera, so they do not share a controller.
-- **Eject drive** (beside the drive's name) flushes and unmounts the stick (and powers it off) before you pull it.
+- **Eject** moved to the drive's card in Files > Places (**Eject…**): it flushes and unmounts the stick (and powers it off) before you pull it, and the card then says *Safe to unplug*.
 
 ## Power and computer
 
