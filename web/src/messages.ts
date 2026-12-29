@@ -3,7 +3,6 @@ import { explainStatus, LaneCalibration, Status, StorageInfo } from './api'
 import { Saved, sizeText } from './saved'
 import { fmtNumber, t as tx, tr } from './i18n'
 import { listText, wordText } from './calline'
-import { inPhoneApp } from './platform'
 import { noun, profileOf } from './profile'
 import { offFraming } from './flipTimeline'
 import { formatTime } from './timeofday'
@@ -113,8 +112,7 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
     detail: tx('messages.a_device_call_is_not') })
   // set to a mode this box does not offer: it works as a solar box and says why
   // Safari runs this page much slower over plain http (measured 20x): on an iPhone or iPad the Secure address is offered here, loudly; other browsers get only the Settings section
-  // (not in the SkyCtl app: it passes the page through the phone itself, where it runs at full speed)
-  if (window.location.protocol === 'http:' && isIos() && !inPhoneApp()) {
+  if (window.location.protocol === 'http:' && isIos()) {
     const sa = status.secure_address
     const addr = sa?.enabled && sa.state === 'issued' ? secureAddress(sa) : null
     if (addr) out.push({ id: 'safari.secure_open', sig: addr, severity: 'warn', text: tx('messages.secure_open'), detail: tx('messages.secure_open_detail', { address: addr }), action: { label: tx('messages.secure_action'), go: 'secure' } })
