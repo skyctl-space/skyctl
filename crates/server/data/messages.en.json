@@ -345,6 +345,7 @@
   "error.wifi.windows": "Windows manages this computer's network: use Settings > Network and internet in Windows",
   "error.wifi.no_hotspot": "there is no hotspot yet: make one first",
   "error.wifi.no_radio": "this computer has no Wi-Fi radio that SkyCtl can manage",
+  "error.wifi.radio_blocked": "Wi-Fi is switched off on this computer (rfkill). If the country is set, SkyCtl switches it on by itself: set the country in the Wi-Fi settings, then scan again. To do it by hand: sudo rfkill unblock wifi",
   "error.wifi.no_run_dir": "Wi-Fi cannot be managed here: the helper's request folder is missing (reinstall the SkyCtl package)",
   "error.wifi.no_trial": "there is no change waiting to be kept (the time may have passed, and the computer went back)",
   "error.wifi.not_editable": "that is not something SkyCtl can change: {detail}",
