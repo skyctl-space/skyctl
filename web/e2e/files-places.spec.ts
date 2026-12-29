@@ -1,3 +1,4 @@
+// rustflare-legacy:file (the drive folder from before the rename stays in use, so the page names it)
 import { expect, Page, test } from '@playwright/test'
 import { resetSimulators, stopCapture } from './reset'
 import { DEVS, GB, job, mockPlaces, newMock, openFiles, statusOf, type Mock } from './fm-mocks'

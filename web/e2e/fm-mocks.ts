@@ -1,3 +1,4 @@
+// rustflare-legacy:file (the drive folder from before the rename stays in use, so the page names it)
 import type { Page, Route } from '@playwright/test'
 
 // Synthetic storage devices, listings, plans and jobs for the file manager's browser tests (ADR 0096). The test server has one device only, so the

@@ -1,3 +1,4 @@
+// rustflare-legacy:file (the drive folder from before the rename stays in use, so the page names it)
 // What the server (ADR 0096) sends for the file manager's storage devices and for a copy or move between them.
 
 export interface Device {

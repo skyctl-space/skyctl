@@ -1,3 +1,4 @@
+// rustflare-legacy:file (the drive folder from before the rename stays in use, so the page names it)
 import { rich, t } from '../i18n'
 import { bytes, clock, kindWords, shortId } from './format'
 import type { Device } from './types'

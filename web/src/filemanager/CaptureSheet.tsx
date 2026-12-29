@@ -1,3 +1,4 @@
+// rustflare-legacy:file (the drive folder from before the rename stays in use, so the page names it)
 import { useEffect, useState } from 'react'
 import './filemanager.css'
 import { api } from '../api'
