@@ -17,8 +17,9 @@ test('the computer\'s own storage is offered by name when another place is in us
     const pg = await openSettings(page, 'storage')
     const use = pg.getByTestId('use-internal')
     await expect(use).toBeEnabled()
-    await expect(pg.locator('#use-internal-what')).toContainText('free')
+    await expect(use.locator('xpath=ancestor::li')).toContainText('free')
     await use.click()
+    await page.getByTestId('fm-capture-go').click() // the sheet every way to another drive goes through
     await expect(use).toHaveCount(0)
     // the placeholder is a folder that works, not one the service is refused
     await expect(pg.getByPlaceholder(own.path)).toBeVisible()

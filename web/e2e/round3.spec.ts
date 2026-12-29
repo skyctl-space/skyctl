@@ -584,11 +584,11 @@ test.describe('P3c: one name for each thing', () => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/')
     await openSettings(page, 'storage')
-    await expect(page.getByLabel('Save to')).toBeVisible()
+    await expect(page.getByTestId('storage-open-places')).toBeVisible()
     await expect(page.getByLabel('Used')).toBeVisible()
     await page.keyboard.press('Escape')
     await page.getByRole('button', { name: 'Files: recordings and stacks' }).click()
-    await expect(page.getByRole('button', { name: 'Captures' }).first()).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Places', exact: true })).toBeVisible()
   })
 
   test('greyed buttons point at their reason (aria-describedby)', async ({ page }) => {
@@ -603,8 +603,6 @@ test.describe('P3c: one name for each thing', () => {
     }
     await openSettings(page, 'advanced')
     await reasoned(/^Save$/)
-    await openSettings(page, 'storage')
-    await reasoned('Use this drive')
   })
 
   test('the status bar idle line is text, not a disabled button', async ({ page }) => {

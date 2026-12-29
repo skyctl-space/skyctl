@@ -71,7 +71,7 @@ export function App() {
     return () => window.removeEventListener('rf:calibration', open)
   }, [])
   // Files opens in the folder it was last in, or in `path` when a screen sends you to one (the stacks)
-  const openFiles = (path?: string) => { if (typeof path === 'string') sessionStorage.setItem('rf-fm-cwd', path); closeSettings(); setFilesOpen(true) }
+  const openFiles = (path?: string) => { if (path === '@transfer' || path === '@places') sessionStorage.setItem('rf-fm-view', path === '@places' ? 'places' : 'job'); else if (typeof path === 'string') sessionStorage.setItem('rf-fm-cwd', path); closeSettings(); setFilesOpen(true) }
   // Files and Settings are never open at once (opening one replaces the other)
   const settingsHash = useSettingsHash()
   const settingsOpen = parseHash(settingsHash) !== null

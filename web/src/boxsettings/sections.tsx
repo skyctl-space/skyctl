@@ -82,8 +82,8 @@ export function registerSolarSections(): void {
     safeDuringRecording: 'partly', keywords: ['drive', 'folder', 'eject', 'usb', 'disk', 'free space'],
     // the deep-sky screen counts frames, and its file manager opens from here (its Review is not one)
     render: (c) => c.mode === 'deepsky'
-      ? <><p><button type="button" data-testid="storage-manage-files" onClick={() => c.openFiles()}>{t('deepsky.review.manage')}</button></p><StorageSettings status={c.status} deepSky /></>
-      : <StorageSettings status={c.status} />,
+      ? <><p><button type="button" data-testid="storage-manage-files" onClick={() => c.openFiles()}>{t('deepsky.review.manage')}</button></p><StorageSettings status={c.status} deepSky openFiles={c.openFiles} /></>
+      : <StorageSettings status={c.status} openFiles={c.openFiles} />,
   })
   registerPowerOutputsSection()
   registerSection({

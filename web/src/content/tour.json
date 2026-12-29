@@ -120,7 +120,7 @@
         {
           "id": "files",
           "title": "Your files",
-          "text": "Files shows the drive. Open a folder to download it, or copy the whole drive to your computer.",
+          "text": "Files shows your drives under Places. Open one to browse it, tick recordings and press Copy to… to put them, with their stacks and darks and flats, on another drive.",
           "target": ".hfiles"
         },
         {

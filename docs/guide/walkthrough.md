@@ -23,7 +23,7 @@ All you need to record: the camera and a drive. No mount, no optics. Needs a cam
 4. **What to record.** On the Record tab pick frames or seconds. This records a raw SER video.
 5. **Start.** Start is always on screen. Its second line says what the recording keeps. While it records, this place becomes the recording bar on every tab: the ring stops it (after asking), Pause is beside it.
 6. **Messages.** Warnings and advice (USB trouble that was seen, a stacker that is off, frames lost) appear here, short. Tap the bar to read all of it; Dismiss hides one until it changes.
-7. **Your files.** Files shows the drive. Open a folder to download it, or copy the whole drive to your computer.
+7. **Your files.** Files shows your drives under Places. Open one to browse it, tick recordings and press Copy to… to put them, with their stacks and darks and flats, on another drive.
 8. **Help is always here.** The ? opens these guides again, from the simplest to the most advanced, and a glossary. A word with a small i after it opens a one-sentence meaning.
 9. **Settings.** The gear opens Settings: the computer's name, mode and address (and the first-run setup, to run again), security, language, where it saves, the site and the clock, power, and help and records. Things that change what a recording does are greyed while one runs.
 10. **Language.** The language of the page, kept on this device: English, Spanish or French. Words about the sky and the camera (stack, flat, dark, gain) stay in English. The server's logs and the API stay in English. It is in Settings, Language.
