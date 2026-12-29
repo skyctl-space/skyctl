@@ -989,11 +989,8 @@ summary { min-height: 44px; }
 /* the picture has a height of its own (as big as the width allows, never taller than its share of the screen); the strip under it takes what it needs and the PANEL gives way,
    so a wider font, a second line on Start or a recording bar never changes the picture's size */
 @media (max-width: 699px) and (orientation: portrait) {
-  .app { grid-template-rows: auto auto minmax(0, 1fr) auto auto; --pic-h: calc(34dvh - 58px); }
-  .app[data-tab='camera'] { --pic-h: min(36dvh, 75vw); }
-  .app[data-tab='aim'] { --pic-h: min(40dvh, 75vw); }
-  .app[data-tab='track'] { --pic-h: calc(36dvh - 58px); }
-  .app[data-tab='record'], .app[data-tab='more'] { --pic-h: calc(30dvh - 58px); }
+  /* one size and place on every tab (ADR 0022 point 2, addendum 2026-12-29): as big as the width allows, never taller than 36 % of the screen; a tab whose controls need more scrolls inside its own panel */
+  .app { grid-template-rows: auto auto minmax(0, 1fr) auto auto; --pic-h: min(36dvh, 75vw); }
   .app[data-nocam] { --pic-h: 16dvh; }
   .live-slot { flex: none; height: var(--pic-h); }
   .app[data-full] .live-slot { flex: 1 1 0; height: auto; } /* Hide controls: the picture has the whole screen, and so do the widgets */
