@@ -645,6 +645,17 @@ impl Rig {
 }
 
 #[test]
+fn a_request_folder_that_appears_after_the_app_started_makes_wifi_available() {
+    // the beta.2 box: the app started when /run/skyctl-wifi was not there yet; it must not stay "not available" for good
+    let r = rig("late-dir", true, false);
+    let w = Wifi::new(helper::Real::detect_for_tests(r.base.join("root"), crate::remote::helper::Env::with_path(&r.bin())));
+    assert_eq!(w.backend_name(), "helper");
+    assert!(w.unavailable().is_some(), "no folder yet");
+    std::fs::create_dir_all(r.run_dir()).unwrap();
+    assert!(w.unavailable().is_none(), "the folder is looked at again at every call");
+}
+
+#[test]
 fn the_real_path_writes_one_request_starts_the_unit_reads_the_answer_and_leaves_nothing_behind() {
     let r = rig("real", true, true);
     assert_eq!(r.real.unavailable(), None);
