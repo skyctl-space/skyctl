@@ -1,0 +1,11 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/transfer/move with a body of keys [\"confirm\", \"token\"]",
+  "route": "POST /api/transfer/move",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "params": {}
+  },
+  "status": 409
+}

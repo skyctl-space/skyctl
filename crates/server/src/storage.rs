@@ -54,19 +54,19 @@ pub fn parse_mounts(text: &str) -> Vec<Mount> {
 }
 
 #[cfg(target_os = "linux")]
-fn read_mounts() -> Vec<Mount> {
+pub(crate) fn read_mounts() -> Vec<Mount> {
     std::fs::read_to_string("/proc/mounts").map(|t| parse_mounts(&t)).unwrap_or_default()
 }
 
 #[cfg(windows)]
-fn read_mounts() -> Vec<Mount> { crate::platform::storage::read_mounts() }
+pub(crate) fn read_mounts() -> Vec<Mount> { crate::platform::storage::read_mounts() }
 
 #[cfg(target_os = "macos")]
-fn read_mounts() -> Vec<Mount> { crate::platform::storage::read_mounts() }
+pub(crate) fn read_mounts() -> Vec<Mount> { crate::platform::storage::read_mounts() }
 
 /// Any other system says nothing about its drives.
 #[cfg(not(any(target_os = "linux", windows, target_os = "macos")))]
-fn read_mounts() -> Vec<Mount> { Vec::new() }
+pub(crate) fn read_mounts() -> Vec<Mount> { Vec::new() }
 
 /// A filesystem that is memory or the kernel's own, never a drive a person plugged in: on Ubuntu 26.04 `/tmp` is a tmpfs, and a folder below it
 /// was taken for a removable drive (the internal disk was not recognised, 14 tests failed, a drive "not mounted" could be reported for it).
@@ -105,10 +105,10 @@ pub fn max_file_bytes(fstype: &str) -> Option<u64> {
 }
 
 #[cfg(windows)]
-fn space(path: &Path) -> Option<(u64, u64)> { crate::platform::storage::space(path) }
+pub(crate) fn space(path: &Path) -> Option<(u64, u64)> { crate::platform::storage::space(path) }
 
 #[cfg(unix)]
-fn space(path: &Path) -> Option<(u64, u64)> {
+pub(crate) fn space(path: &Path) -> Option<(u64, u64)> {
     use std::os::unix::ffi::OsStrExt;
     let c = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
     let mut s: libc::statvfs = unsafe { std::mem::zeroed() };
@@ -186,17 +186,17 @@ struct State {
 
 /// Filesystem UUID of a block device, from `/dev/disk/by-uuid`.
 #[cfg(target_os = "linux")]
-fn uuid_of(device: &str) -> Option<String> {
+pub(crate) fn uuid_of(device: &str) -> Option<String> {
     let dev = std::fs::canonicalize(device).ok()?;
     std::fs::read_dir("/dev/disk/by-uuid").ok()?.flatten().find(|e| std::fs::canonicalize(e.path()).ok().as_deref() == Some(dev.as_path())).map(|e| e.file_name().to_string_lossy().to_string())
 }
 
 #[cfg(windows)]
-fn uuid_of(device: &str) -> Option<String> { crate::platform::storage::uuid_of(device) }
+pub(crate) fn uuid_of(device: &str) -> Option<String> { crate::platform::storage::uuid_of(device) }
 #[cfg(target_os = "macos")]
-fn uuid_of(device: &str) -> Option<String> { crate::platform::storage::uuid_of(device) }
+pub(crate) fn uuid_of(device: &str) -> Option<String> { crate::platform::storage::uuid_of(device) }
 #[cfg(not(any(target_os = "linux", windows, target_os = "macos")))]
-fn uuid_of(_device: &str) -> Option<String> { None }
+pub(crate) fn uuid_of(_device: &str) -> Option<String> { None }
 
 /// Where the drive with `uuid` is mounted now, and the stored folder on it: (directory, mount point).
 pub fn resolve_uuid(uuid: &str, rel: &Path, mounts: &[Mount], uuid_of: &dyn Fn(&str) -> Option<String>) -> Option<(PathBuf, PathBuf)> {
@@ -426,6 +426,11 @@ impl Storage {
             }
         }
         false
+    }
+
+    /// The computer's own data folder (the default capture folder).
+    pub fn internal_dir(&self) -> &Path {
+        &self.internal_dir
     }
 
     pub fn config_file(&self) -> &Path {
@@ -1000,7 +1005,7 @@ pub(crate) fn lower_thread_priority() {
 }
 
 /// Where a drive somebody plugged in is mounted.
-fn is_removable_mount(point: &Path) -> bool {
+pub(crate) fn is_removable_mount(point: &Path) -> bool {
     #[cfg(windows)]
     if crate::platform::storage::is_removable(point) {
         return true;

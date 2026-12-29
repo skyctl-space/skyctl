@@ -2576,5 +2576,54 @@
   "tag": "test",
   "summary": "Test hook, simulator only: turns a screw of the collimation scene's made-up telescope, moves its star or starts again.",
   "description": "Test hook, simulated camera only (the camera's scene 5, a defocused star with the secondary's shadow in it): `screw` A, B or C turned by `quarters` quarter turns (clockwise positive), `star_x` and `star_y` the star's place in pixels from the middle of the frame, `reset` puts the telescope back as it was."
+ },
+ {
+  "method": "GET",
+  "path": "/api/storage/devices",
+  "tag": "read",
+  "summary": "Every storage device: identity, filesystem, free space, 4 GB limit, read-only, what uses it",
+  "description": "Every storage device the file manager can browse and copy between: `{devices:[{id, label, kind, fstype, total, free, read_only, problem, capture, folder, folder_used, max_file_bytes, link_mbps, removable, in_use_by, identity:{uuid, size, usb_serial}, duplicate_id, reserve_bytes, cluster}], reserve_bytes}`. `id` is the filesystem UUID (or `path:<folder>:<device number>` for a folder of the computer's own disk), never the mount point; two drives with one id are both `duplicate_id` and refused by a plan. `kind` is `internal`, `sd_card`, `usb` or `fixed`; `folder` is `skyctl`, the folder name used before the rename, or null. The Nightbase data partition `/srv/data` is listed when present, with a 2 GB reserve. A drive that does not answer in time gives the last answer back with `stale` and `age_s`. The file routes (`/api/files/list`, `search`, `archive`, `stats`, `/files/<path>`) take `?device=<id>` (the archive and its prepare body `device`)"
+ },
+ {
+  "method": "POST",
+  "path": "/api/transfer/plan",
+  "tag": "read",
+  "summary": "Plan a copy or move between drives; changes nothing",
+  "description": "Body `{op: \"copy\"|\"move\", from: {device, paths: [...]}, to: {device}, with_stacks, with_calibration}` (paths are relative to the SkyCtl folder of the source). Answers `{token, op, units, files, bytes, needed_bytes, free, free_after, reserve_bytes, lands_in, skipped, refused, checks:[{key, level: ok|warn|block, params, text}], estimate_s, can_start}`: room (cluster size, a margin, the internal reserve), FAT32 files over 4 GiB - 1 (refused with the reason), same-path clashes (identical: skipped; different: refused and listed), whether something records or a plan runs. The token is valid for 10 minutes and only while the sources and the destination's free space are as planned"
+ },
+ {
+  "method": "POST",
+  "path": "/api/transfer/copy",
+  "tag": "session",
+  "summary": "Start the planned copy",
+  "description": "Body `{token}`. Starts the job on a worker thread of its own; 409 while a recording or plan runs, while another job exists, or when the plan is stale. Every file is written, flushed, read back from the drive and compared by BLAKE3 before it counts; nothing is overwritten"
+ },
+ {
+  "method": "POST",
+  "path": "/api/transfer/move",
+  "tag": "destructive",
+  "summary": "Start the planned move: the originals are deleted only after their copy is read back and matches",
+  "description": "Body `{token, confirm: true}`. As a copy; then a recording (with its note and parts) or a stack is deleted from the source only when every one of its files is checked on the destination. Darks, flats and logs are copied, never moved"
+ },
+ {
+  "method": "GET",
+  "path": "/api/transfer",
+  "tag": "read",
+  "summary": "The copy or move job in full, and the last finished ones",
+  "description": "`{job, last:[...]}`: state (`running`, `paused`, `interrupted`, `done`, `done_with_problems`, `cancelled`, `failed`), `reason` (`recording`, `device_gone`, `read_only`, `full`, `restart`, `identity_changed`), counters, the units with their state, the files that failed or were refused, `record` (the checksum record on the destination)"
+ },
+ {
+  "method": "POST",
+  "path": "/api/transfer/cancel",
+  "tag": "session",
+  "summary": "Stop the job after the current block; what was checked stays",
+  "description": "Removes the unfinished file, keeps every file already checked on the destination, deletes nothing that a move had not already moved"
+ },
+ {
+  "method": "POST",
+  "path": "/api/transfer/resume",
+  "tag": "session",
+  "summary": "Resume a paused or interrupted job",
+  "description": "Checks that both drives are there and are the planned ones (else 409 with the reason), removes the job's part files, checks again every file that was checked and whose original is not yet deleted, and carries on. Nothing resumes by itself after a restart"
  }
 ]

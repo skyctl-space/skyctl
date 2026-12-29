@@ -1528,6 +1528,9 @@ pub struct Status {
     /// Downloads from the file manager that run or wait, and whether a capture slows them (`downloads.rs`). Absent when none. Set by the HTTP side.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub downloads: Option<crate::downloads::DownloadsStatus>,
+    /// The copy or move between drives that runs, waits or finished a moment ago (`transfer.rs`). Absent when none. Set by the HTTP side.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub transfer: Option<serde_json::Value>,
     /// The computer's Wi-Fi as the root helper keeps it (ADR 0081): the mode, the base station and hotspot names, the hotspot's countdown, the change that waits for Keep and how the last one ended. Absent on a computer where Wi-Fi control is not available. Set by the HTTP side.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub wifi: Option<crate::wifi::WifiStatus>,
@@ -1661,6 +1664,7 @@ impl Default for Status {
             power_outputs: None,
             secure_address: None,
             downloads: None,
+            transfer: None,
             camera_gave_up: None,
             camera_sdk: vec![],
             eaf_needs_macos: crate::sdkcheck::eaf_needs_macos(),

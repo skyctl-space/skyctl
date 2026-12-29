@@ -52,6 +52,7 @@ mod eclipse_tests;
 #[cfg(test)]
 mod scenarios_flip_search_unattended_tests;
 mod browse;
+mod devices;
 mod downloads;
 mod dayfolders;
 mod diag;
@@ -152,6 +153,8 @@ mod stackbridge;
 mod platform;
 mod status;
 mod storage;
+mod transfer;
+mod transferapi;
 mod sunmodel;
 mod webheaders;
 #[cfg(test)]

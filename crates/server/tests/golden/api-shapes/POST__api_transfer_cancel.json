@@ -1,0 +1,11 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/transfer/cancel with a body of keys []",
+  "route": "POST /api/transfer/cancel",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "params": {}
+  },
+  "status": 409
+}

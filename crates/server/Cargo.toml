@@ -81,6 +81,7 @@ sha2 = "0.10"
 # the colour sky picture's zip on Windows (skycolour.rs); already in the tree for the diagnostics zip
 zip = { version = "2", default-features = false, features = ["deflate"] }
 x509-parser = "0.18"
+blake3 = "1.8.9"
 
 # Windows and macOS (ADR 0094): the diagnostics zip and the crash record, shared with the app's shell
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
