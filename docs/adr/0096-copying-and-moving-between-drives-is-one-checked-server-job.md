@@ -43,6 +43,7 @@ A copy that a page drives (one request per file, as the selection delete does to
 
 - A person can empty a Nightbase box onto a USB drive, or change the capture drive and take the darks and flats library along, from a phone, with no console, and see on the destination a record that a laptop can check again.
 - New routes go in `crates/server/data/api-routes.json` with the tags above, and `docs/reference/openapi.json`, `docs/reference/api.md` and `docs/guide/record.md` are updated as each step is built (the build order is in the design).
+- Darks, flats and logs are always copied in a move and never deleted from the source (owner, 2026-12-28, after the build: stricter than waiting until no recording left behind names them).
 - Every copy reads each file twice on the destination and once on the source: about half again the time of a plain copy.
 - Files the job leaves behind after a crash are hidden part files in their final folders; the next job on that drive sweeps them, and the listing hides them.
 - A drive that comes back read-only cannot be repaired from the app until the *Check and repair* action (its own issue) exists; until then the job says how to check it.
