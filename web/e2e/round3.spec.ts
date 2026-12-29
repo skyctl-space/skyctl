@@ -90,7 +90,7 @@ test.describe('P1b: the Aim picture keeps its size', () => {
       const before = await live()
       const s = await status(page)
       const ar = s.camera.width / s.camera.height
-      expect(before.height, 'picture height: at least 40% of the screen, or the full width of a 4:3 frame beside the rail').toBeGreaterThanOrEqual(Math.min(v.h * 0.4, (v.w - 84) / ar) - 2)
+      expect(before.height, 'picture height: as big as the one size on every tab allows (36% of the screen, or the full width of a 4:3 frame beside the rail, less the vitals strip)').toBeGreaterThanOrEqual(Math.min(v.h * 0.36 - 45, (v.w - 84) / ar) - 2)
       // a mount clock that differs brings a note; sending it clears it
       await post(page, '/debug/sim-mount-clock', { time_offset_s: 600, latitude_deg: 40, longitude_east_deg: -105 })
       await expect(page.locator('.chip.notes')).toBeVisible()
@@ -112,6 +112,27 @@ test.describe('P1b: the Aim picture keeps its size', () => {
       await page.keyboard.press('Escape')
       expect((await live()).height, 'picture height with the pad open and closed').toBeCloseTo(before.height, 0)
       await put(page, '/mount/auto-site-time', { enabled: true })
+    })
+  }
+})
+
+test.describe('the picture has one size and place on every portrait phone tab (ADR 0022 point 2, 2026-12-29)', () => {
+  for (const v of [{ w: 390, h: 844 }, { w: 430, h: 932 }, { w: 375, h: 667 }]) {
+    test(`${v.w}x${v.h}: the same box on Camera, Focus, Aim, Track, Record and More; the page never scrolls`, async ({ page }) => {
+      await page.setViewportSize({ width: v.w, height: v.h })
+      await page.goto('/')
+      await expect(page.locator('.live')).toBeVisible()
+      let first: { x: number; y: number; width: number; height: number } | null = null
+      for (const t of ['Camera', 'Focus', 'Aim', 'Track', 'Record', 'More']) {
+        await tab(page, t)
+        await expect(page.getByRole('tab', { name: new RegExp('^' + t), selected: true })).toBeVisible()
+        const box = await page.locator('.live').boundingBox()
+        expect(box, t).not.toBeNull()
+        if (!first) first = box!
+        for (const k of ['x', 'y', 'width', 'height'] as const) expect(box![k], `${t}: picture ${k}`).toBeCloseTo(first[k], 0)
+        const overflow = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)
+        expect(overflow, `${t}: the page does not scroll`).toBeLessThanOrEqual(1)
+      }
     })
   }
 })
