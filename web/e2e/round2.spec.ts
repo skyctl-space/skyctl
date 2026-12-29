@@ -188,10 +188,10 @@ test.describe('compact profile picker and what-is-this (P1a, P2a)', () => {
 })
 
 test.describe('panel room on a phone (P1a)', () => {
-  test('the panel keeps at least 330 px on every tab and more on the ones that need it', async ({ page }) => {
+  test('the panel keeps at least 330 px on every tab (one picture size on every tab, so a long tab scrolls inside its panel)', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto('/')
-    const want: Record<string, number> = { Camera: 330, Aim: 330, Track: 380, Record: 430, More: 430 }
+    const want: Record<string, number> = { Camera: 330, Focus: 330, Aim: 330, Track: 330, Record: 330, More: 330 }
     for (const [t, min] of Object.entries(want)) {
       await tab(page, t)
       const h = (await page.locator('.panel').boundingBox())!.height

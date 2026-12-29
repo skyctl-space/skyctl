@@ -23,3 +23,7 @@ Early versions let the whole page scroll. On a phone the live picture, the Start
 - Layout is a constraint on every new control: it must fit the panel, say why it is greyed, and put anything that comes and goes on the picture as a chip, not above or below it.
 - The Playwright tests (`web/e2e/round2.spec.ts`, `round3.spec.ts`) check the sizes and the clipping at several phone and desktop viewports, with a wide font as well; changing the layout means changing them.
 - The manual screenshots in `docs/img/manual/` predate this layout and were not regenerated.
+
+## Addendum 2026-12-29: one picture size on every portrait phone tab
+
+Point 2 said the picture's height is "a share of the screen, set per tab". Measured on a 390 x 844 phone it was 330 x 248 on Camera and Aim, 268 x 201 on Track, 245 x 184 on Focus and 200 x 150 on Record, and its left edge moved 59 to 124 px between tabs (see [the landscape phone study](../project/landscape-phone-study-2026-12-29.md), section 1). The owner decided (2026-12-29) that the picture keeps **one size and place on every tab**. On a phone in portrait `--pic-h` is `min(36dvh, 75vw)` for all tabs (the Camera tab's old size); a tab whose controls need more room than that leaves scrolls inside its own panel, never the page. Tablets, desktop and the phone landscape layout are unchanged by this addendum. `web/e2e/round3.spec.ts` pins the picture's box on all six tabs.

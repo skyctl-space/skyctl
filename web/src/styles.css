@@ -990,11 +990,8 @@ summary { min-height: 44px; }
    so a wider font, a second line on Start or a recording bar never changes the picture's size.
    Up to 899 px: a tablet held upright has this same one-column layout (the wide one starts at 900 px); without a height here its panel took everything and the picture was 0 px tall */
 @media (max-width: 899px) and (orientation: portrait) {
-  .app { grid-template-rows: auto auto minmax(0, 1fr) auto auto; --pic-h: calc(34dvh - 58px); }
-  .app[data-tab='camera'] { --pic-h: min(36dvh, 75vw); }
-  .app[data-tab='aim'] { --pic-h: min(40dvh, 75vw); }
-  .app[data-tab='track'] { --pic-h: calc(36dvh - 58px); }
-  .app[data-tab='record'], .app[data-tab='more'] { --pic-h: calc(30dvh - 58px); }
+  /* one size and place on every tab (ADR 0022 point 2, addendum 2026-12-29): as big as the width allows, never taller than 36 % of the screen; a tab whose controls need more scrolls inside its own panel */
+  .app { grid-template-rows: auto auto minmax(0, 1fr) auto auto; --pic-h: min(36dvh, 75vw); }
   .app[data-nocam] { --pic-h: 16dvh; }
   .live-slot { flex: none; height: var(--pic-h); }
   .app[data-full] .live-slot { flex: 1 1 0; height: auto; } /* Hide controls: the picture has the whole screen, and so do the widgets */
