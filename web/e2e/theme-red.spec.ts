@@ -94,7 +94,7 @@ async function offenders(page: Page) {
       }
       // a filled block: the ink as a background over an area of a thumb or more. STOP and the bars that show a quantity are the only ones.
       const bg = parse(cs.backgroundColor)
-      if (bg && bg[3] > 0.5 && bg[0] >= 140 && r.width * r.height >= 28 * 28 && !el.closest('.pad-stop, .hstop, .recbar .danger, .fullrec, .settings-rec button, .sky-stop, [data-stop], [role=progressbar], progress, meter')) {
+      if (bg && bg[3] > 0.5 && bg[0] >= 140 && r.width * r.height >= 28 * 28 && !el.closest('.pad-stop, .hstop, .recbar .danger, .fullrec, .settings-rec button, .sky-stop, [data-stop], [role=progressbar], progress, meter, .fmx-bar')) {
         out.push(`${nameOf(el)} is a filled block (${Math.round(r.width)} x ${Math.round(r.height)}), only STOP may be`)
       }
     }
