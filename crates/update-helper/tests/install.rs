@@ -109,7 +109,7 @@ impl Runner for Sim {
         w.calls.push(call);
         let ok = |s: String| Output { status: 0, stdout: s, ..Default::default() };
         match (prog, args.first().copied()) {
-            ("dpkg-query", _) => ok(w.installed.iter().map(|(p, v)| format!("{p} {v} ii \n")).collect()),
+            ("dpkg-query", _) => ok(w.installed.iter().map(|(p, v)| format!("{p} {v} {} \n", if w.holds.contains(p) { "hi" } else { "ii" })).collect()),
             ("apt-cache", Some("madison")) => {
                 let p = args[1];
                 let mut s = String::new();

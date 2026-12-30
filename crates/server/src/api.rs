@@ -469,6 +469,9 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/audit", get(crate::access_http::audit_get))
         .route("/api/updates", get(crate::updates::routes::get))
         .route("/api/updates/check", post(crate::updates::routes::check))
+        .route("/api/updates/install", post(crate::updates::routes::install).delete(crate::updates::routes::dismiss))
+        .route("/api/updates/go-back", post(crate::updates::routes::go_back))
+        .route("/api/updates/pin", put(crate::updates::routes::put_pin).delete(crate::updates::routes::delete_pin))
         .route("/api/updates/settings", put(crate::updates::routes::put_settings))
         .route("/api/updates/versions/:version", put(crate::updates::routes::put_version))
         .route("/api/notify", get(crate::notify::get).put(crate::notify::put))
@@ -521,6 +524,7 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         // innermost: what Windows does not have (ADR 0094), after the caller has been let in
         .layer(axum::middleware::from_fn_with_state(state.opts.desktop(), crate::unsupported::layer))
         .layer(axum::middleware::from_fn(no_stale_pages))
+        .layer(axum::middleware::from_fn_with_state(state.opts.updates.clone(), crate::updates::lock_layer))
         .layer(axum::middleware::from_fn_with_state(crate::idempotency::Store::default(), crate::idempotency::layer))
         // outside the idempotency layer: who is calling is decided before any stored answer can be replayed (ADR 0064, decision 8)
         .layer(axum::middleware::from_fn_with_state(state.access.clone(), crate::access_http::layer))

@@ -2593,6 +2593,7 @@ dependencies = [
  "skyctl-mount",
  "skyctl-ring",
  "skyctl-rotator",
+ "skyctl-shell-logic",
  "skyctl-sky",
  "skyctl-stack",
  "skyctl-tracking",
@@ -2610,6 +2611,14 @@ dependencies = [
  "x509-parser",
  "zbus",
  "zip",
+]
+
+[[package]]
+name = "skyctl-shell-logic"
+version = "0.0.0"
+dependencies = [
+ "semver",
+ "serde_json",
 ]
 
 [[package]]

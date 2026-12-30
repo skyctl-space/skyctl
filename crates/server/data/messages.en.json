@@ -1485,5 +1485,12 @@
   "error.updates.invalid": "the update setting {field} is not valid",
   "error.updates.unknown_version": "this version is not in the list of versions on this box",
   "error.updates.already_looking": "the box is already looking for updates",
-  "error.updates.not_here": "this computer cannot look for updates from here"
+  "error.updates.not_here": "this computer cannot look for updates from here",
+  "error.updates.locked": "an update is being installed: not now",
+  "error.updates.pinned": "the app is pinned to this version: unpin it first",
+  "error.updates.busy": "not now: {reason}",
+  "error.updates.already_installing": "an update is already being installed",
+  "error.updates.wrong_direction": "an update goes to a newer version and going back to an older one",
+  "error.updates.below_floor": "versions before 1.0.0-beta5 have no Updates page, so going back to them is done from a terminal",
+  "error.updates.helper_failed": "the update helper could not do that ({code})"
 }

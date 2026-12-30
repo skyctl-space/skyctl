@@ -475,7 +475,7 @@ jobs:
     if: always() && (github.event.action != 'labeled' || github.event.label.name == 'ci:full')
     # every job but the quarantine is listed, "changes" and "build" too: a job that failed makes the jobs that need it "skipped", so a green "CI passed" must
     # also see the failure itself.
-    needs: [changes, docs, licences, unit, build, eclipse, smoke, browser, browser-changed, package-arm64, package-amd64, install-amd64]
+    needs: [changes, docs, licences, unit, build, eclipse, smoke, browser, browser-changed, package-arm64, package-amd64, install-amd64, update-apt]
     runs-on: ubuntu-latest
     steps:
       # skipped is not a failure: a check nothing in the change can affect is not run (see the top of this file); failure and cancelled are
@@ -680,6 +680,22 @@ jobs:
           name: skyctl-amd64-deb
           path: dist/
           retention-days: 7
+
+  # The update helper against the real apt and dpkg in a clean container (ADR 0098): update, go back with the settings copy, pin and the hold, refusals,
+  # and a new version that does not answer being replaced by the old one. The app is a stand-in; about 8 minutes (the health check waits for real).
+  update-apt:
+    name: The update helper against real apt (Ubuntu 24.04 container, the runner's own glibc)
+    needs: changes
+    if: needs.changes.outputs.install == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build the helper (the container has the runner's glibc, so the binary runs in it)
+        run: cargo build --release -p skyctl-update-helper
+      - name: Install, go back, pin and the automatic way back
+        run: sh scripts/test-update-apt.sh "$PWD/target/release/skyctl-update-helper" ghcr.io/skyctl-space/ci-ubuntu-24-04@sha256:2cdbdced2e493da98397988c0b9d4da21e8d4e4294a9bda51ee17d2df95e246a
 
   # The closest thing to a laptop in CI: the amd64 package installed in clean Debian and Ubuntu containers (built against glibc 2.35, so Ubuntu 22.04 is
   # the proof of the floor), then the end-to-end smoke test on the simulators with the installed binary. A container has no systemd: the installer's

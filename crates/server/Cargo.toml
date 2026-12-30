@@ -29,6 +29,8 @@ caa = ["skyctl-rotator/caa"]
 ble = ["skyctl-mount/ble"]
 
 [dependencies]
+# the one list of what must not be interrupted by an update (the desktop shell reads it too, ADR 0098)
+skyctl-shell-logic = { path = "../../desktop/shell/logic" }
 # the box's power boot file (`powerout/boot.rs`): edited keeping what a person wrote in it
 toml_edit = "0.25"
 skyctl-core.workspace = true

@@ -1,0 +1,11 @@
+{
+  "content_type": "application/json",
+  "request": "DELETE /api/updates/pin",
+  "route": "DELETE /api/updates/pin",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "params": {}
+  },
+  "status": 503
+}

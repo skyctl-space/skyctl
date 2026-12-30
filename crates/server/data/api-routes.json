@@ -624,7 +624,7 @@
    "path": "/api/debug/sim-updates",
    "tag": "test",
    "summary": "Simulators only: what the simulated update repository offers.",
-   "description": "Test routes only (`SKYCTL_TEST_ROUTES=1`; 404 otherwise) and `SKYCTL_UPDATE_SIM=1` (503 without it). Body `{reset?: true, online?: bool, versions?: [version], notes?: {version: markdown}, fail?: helper error code|null}` (`reset` forgets the last look and empties the repository first): the versions the repository lists, whether the network is reachable, the release notes it serves and an error the next look fails with. Answers the page's state."
+   "description": "Test routes only (`SKYCTL_TEST_ROUTES=1`; 404 otherwise) and `SKYCTL_UPDATE_SIM=1` (503 without it). Body `{reset?: true, running?: version, progress?: object|null, held?: bool, copies?: object, install_fail?: code|null, online?: bool, versions?: [version], notes?: {version: markdown}, fail?: helper error code|null}` (`reset` forgets the last look and empties the repository first): the versions the repository lists, whether the network is reachable, the release notes it serves and an error the next look fails with. Answers the page's state."
  },
  {
   "method": "POST",
@@ -1810,7 +1810,7 @@
    "path": "/api/updates",
    "tag": "read",
    "summary": "The versions this box ran, whether an update is available, the release notes of each, your notes and Marked good.",
-   "description": "`{version, local_build, platform: linux|windows|macos, floor, state: local|unknown|up_to_date|available, check: {can, backend, state: idle|checking, last_at, last_result: online|offline|failed|null, last_error, auto, latest, available, latest_notes: {version, in_short, before}|null}, versions: [{version, running, good, note, first_seen, left, hours, starts, in_short, before}]}`, newest first. The list is the running version and the versions from `floor` (the first release with the Updates page) that the package has release notes for or that this box ran. `in_short` and `before` are the two parts of a release note (`## In short`, `## Before you update`), as plain text. `local_build` is true for a build that was not installed from the repository (the page then offers nothing). `check` says what the last look found: apt's own signed list, read without root; `latest` is the newest version it lists above the running one. Nothing secret: the same for every device."
+   "description": "`{version, local_build, platform: linux|windows|macos, floor, state: local|unknown|up_to_date|available, check: {can, backend, state: idle|checking, last_at, last_result: online|offline|failed|null, last_error, auto, latest, available, latest_notes: {version, in_short, before}|null}, can_install, install: {id, mode, phase, from, to, started_at, ended_at, result: done|went_back|failed|refused, reason, back_ok, journal}|null, pin: {on, at}, go_back: version|null, busy: {code, text}|null, versions: [{version, running, good, note, first_seen, left, hours, starts, in_short, before, installable, kept, failed: {at, reason, went_back}|null, undo: {taken_at, files, sections}|null}]}`, newest first. The list is the running version and the versions from `floor` (the first release with the Updates page) that the package has release notes for or that this box ran. `in_short` and `before` are the two parts of a release note (`## In short`, `## Before you update`), as plain text. `local_build` is true for a build that was not installed from the repository (the page then offers nothing). `check` says what the last look found: apt's own signed list, read without root; `latest` is the newest version it lists above the running one. Nothing secret: the same for every device."
  },
  {
    "method": "POST",
@@ -1818,6 +1818,45 @@
    "tag": "settings",
    "summary": "Look for updates now.",
    "description": "No body. Runs the update helper's `apt-get update` for the SkyCtl source alone (apt checks the repository's signature) and answers at once, 202, with the page's state, `check.state: checking`; ask `GET /api/updates` until it is `idle`. Offline is a normal answer (`check.last_result: offline`: apt exits 0 when it cannot reach the network, so the helper reads its output) and shows what the box knew at the last look. 409 `error.updates.already_looking`; 503 `error.updates.not_here` on a computer with no helper (a local build, a Mac, a Windows PC). Allowed during a recording: it only reads the repository, it installs nothing."
+ },
+ {
+   "method": "POST",
+   "path": "/api/updates/install",
+   "tag": "destructive",
+   "min_role": "admin",
+   "summary": "Update to a newer version.",
+   "description": "Body `{version}`: a version newer than the running one that the repository lists (as of the last look) or whose installer is kept on the box. 202 with the page's state at once: the update helper copies the settings, keeps the installer of the running set, installs, and the new version has four minutes to answer `/api/hello` and stay up for 60 seconds, or the previous version and its settings come back by itself (`install.result: went_back`). Admin only and audited; send an `Idempotency-Key`. 409 while a recording, run, flip, Go to, centring, live stack, tracking or guiding is running (`error.updates.busy`), while an install runs, and while pinned. From the press until the new version answers, starting a recording, a run or a Go to is refused (`error.updates.locked`). 503 where this computer cannot install (a local build, a Mac, a Windows PC)."
+ },
+ {
+   "method": "POST",
+   "path": "/api/updates/go-back",
+   "tag": "destructive",
+   "min_role": "admin",
+   "summary": "Go back to an older version.",
+   "description": "Body `{version, settings: copy|keep}`: a version older than the running one, from 1.0.0-beta5 on, that the repository lists or whose installer is kept. `copy` puts back the settings copy taken when that version was left (what that undoes is `versions[].undo` of `GET /api/updates`), `keep` keeps today's settings; today's are copied first either way. The same checks, answers and lock as install; apt refuses a version whose packages would have to be removed (`needs_removal`). Recordings, calibration frames, logs and the notes are never touched."
+ },
+ {
+   "method": "PUT",
+   "path": "/api/updates/pin",
+   "tag": "settings",
+   "min_role": "admin",
+   "summary": "Pin the app and its packages to the running version.",
+   "description": "No body. `apt-mark hold` of `skyctl`, the installed `skyctl-driver-*` packages and `skyctl-sky-colour`, so `apt upgrade` and unattended upgrades leave the set alone. While pinned, install and go back answer 409 `error.updates.pinned`. A hand-typed `apt install skyctl=<version>` still overrides a hold (apt's behaviour). Admin only; refused while something runs that an update would interrupt."
+ },
+ {
+   "method": "DELETE",
+   "path": "/api/updates/pin",
+   "tag": "settings",
+   "min_role": "admin",
+   "summary": "Release the pin.",
+   "description": "No body. `apt-mark unhold` of the same packages. Admin only."
+ },
+ {
+   "method": "DELETE",
+   "path": "/api/updates/install",
+   "tag": "settings",
+   "summary": "Dismiss how the last install ended.",
+   "description": "No body. The notice of a finished install (done, went back, failed) goes away from the page; the history of the version keeps the line."
  },
  {
    "method": "PUT",

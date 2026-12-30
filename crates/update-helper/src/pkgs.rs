@@ -42,8 +42,8 @@ pub fn installed(ctx: &Ctx) -> Vec<(String, String)> {
         .filter_map(|l| {
             let mut it = l.split_whitespace();
             let (p, v, st) = (it.next()?, it.next()?, it.next()?);
-            // `ii`: installed and configured
-            (is_package(p) && st.starts_with("ii") && is_version(v)).then(|| (p.to_string(), v.to_string()))
+            // `ii`: installed and configured; `hi`: the same, held (a pinned set is still installed)
+            (is_package(p) && (st.starts_with("ii") || st.starts_with("hi")) && is_version(v)).then(|| (p.to_string(), v.to_string()))
         })
         .collect()
 }
