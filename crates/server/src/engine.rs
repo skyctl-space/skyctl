@@ -914,6 +914,7 @@ impl Engine {
     fn open_camera(&mut self, driver: &str, id: &str) -> Result<(), String> {
         if self.guide_camera_holds(driver, id) { return Err(crate::msg::keyed("error.guide_camera.is_open_as_the_guide_camera", &[])); }
         self.close_camera();
+        self.out.status.camera_closed_cooler_on = None; // a camera is open again: the warning about the one left cold is over
         let d = self.cam.drivers.iter().find(|d| d.name() == driver).ok_or(format!("unknown driver {driver}"))?.clone();
         // What opening needs, owned: it runs on the camera thread when there is one (a vendor library then sees one thread for the whole life of a handle).
         let (id, saved, dir, sky) = (id.to_string(), self.cam.controls.clone(), self.storage.dir(), self.cam.sky.clone());

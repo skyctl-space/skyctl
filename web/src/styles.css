@@ -2668,3 +2668,39 @@ h3.grp { margin: .8rem 0 .3rem; font-size: .95rem; }
   .app[data-full] .view { display: flex; }
   .app[data-full] .live-slot { padding: 0; }
 }
+
+/* warm up a cooled camera (ADR 0099): the action beside the cooler switch, its sheet, the progress box and what is left after it */
+.warm-action { margin: .35rem 0 .5rem; }
+.warm-action-row { display: flex; align-items: center; gap: .75rem; }
+.warm-action-row button { flex: none; }
+.warm-action-row .hint-text { margin: 0; }
+.warm-action button:disabled { border-style: dashed; }
+.warm-box { background: var(--surface); border: 1.5px solid var(--accent); border-radius: var(--radius); padding: .65rem .75rem; margin: .5rem 0 .75rem; }
+.warm-box.cancelled, .warm-box.stopped { border-color: var(--info); }
+.warm-box.stopped { border-color: var(--warn); }
+.warm-box p { margin: .3rem 0 0; }
+.warm-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.warm-badge { border: 1.5px solid var(--accent); color: var(--accent); border-radius: 999px; padding: 0 .55rem; font-size: .75rem; font-weight: 800; letter-spacing: .04em; }
+.warm-box.cancelled .warm-badge { border-color: var(--info); color: var(--info); }
+.warm-box.stopped .warm-badge { border-color: var(--warn); color: var(--warn); }
+.warm-left { color: var(--muted); font-size: .9rem; }
+.warm-big { margin: .35rem 0; }
+.warm-big b { font-size: 1.7rem; font-variant-numeric: tabular-nums; }
+.warm-big span { color: var(--muted); }
+.warm-bar { height: 8px; background: var(--raised); border-radius: 4px; overflow: hidden; }
+.warm-bar i { display: block; height: 100%; background: var(--accent); transition: width .6s linear; }
+.warm-bar-note { display: flex; justify-content: space-between; gap: .5rem; color: var(--muted); font-size: .8rem; margin: .2rem 0 .1rem; }
+.warm-box > button { width: 100%; margin-top: .4rem; }
+.warm-left-cold { border: 1px dashed var(--warn); border-radius: var(--radius); padding: .6rem .75rem; margin: .5rem 0; }
+.warm-left-cold p { margin: .2rem 0 0; color: var(--muted); }
+.warm-sheet h3.grp { margin: .9rem 0 .35rem; font-size: .8rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+/* a phone: the sheet rises from the foot and covers only what it needs */
+@media (max-width: 899px), (max-height: 599px) {
+  .modal-back:has(.warm-sheet) { background: color-mix(in srgb, var(--bg) 45%, transparent); display: flex; align-items: flex-end; }
+  .modal-panel.warm-sheet { position: relative; inset: auto; width: 100%; height: auto; max-height: 88dvh; border-radius: 14px 14px 0 0; border-top: 1px solid var(--line); }
+}
+@media (min-width: 900px) and (min-height: 600px) { .modal-panel.warm-sheet { height: auto; max-height: 88vh; width: min(30rem, 92vw); } }
+.confirm .btnrow.col { flex-direction: column; align-items: stretch; }
+.confirm .btnrow.col .grow { flex: none; }
+.warm-bar-note { flex-wrap: wrap; }
+.warm-bar-note span { white-space: nowrap; }

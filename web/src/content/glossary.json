@@ -262,7 +262,7 @@
   {
     "id": "cooler",
     "term": "Cooler",
-    "short": "A cooled camera holds its sensor at a set temperature to reduce noise. Switching it off is immediate; if the maker recommends a gradual warm-up, raise the target in steps by hand first."
+    "short": "A cooled camera holds its sensor at a set temperature to reduce noise. Switching it off is immediate; if the maker recommends a gradual warm-up, press Warm up: the target rises 1 °C at a time and the cooler is switched off when it has nothing left to do."
   },
   {
     "id": "hcg",

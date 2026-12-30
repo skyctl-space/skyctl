@@ -50,7 +50,7 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 :   A one-shot-colour camera puts a red, green or blue filter over each pixel. Raw recordings keep that mosaic and colour is built later. The stacker makes a colour stack from it: three planes, not white balanced.
 
 **Cooler**
-:   A cooled camera holds its sensor at a set temperature to reduce noise. Switching it off is immediate; if the maker recommends a gradual warm-up, raise the target in steps by hand first.
+:   A cooled camera holds its sensor at a set temperature to reduce noise. Switching it off is immediate; if the maker recommends a gradual warm-up, press Warm up: the target rises 1 °C at a time and the cooler is switched off when it has nothing left to do.
 
 **Copy and check**
 :   A copy to another drive reads every file back from the destination and compares its checksum before it counts; a move deletes an original only after that. It runs on the box, so you can close the page.

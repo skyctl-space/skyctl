@@ -64,6 +64,7 @@
     "picture_ready": true,
     "width": 1280
   },
+  "camera_closed_cooler_on": null,
   "camera_gave_up": null,
   "capture": {
     "achieved_interval_s": "float",
