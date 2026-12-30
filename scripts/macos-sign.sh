@@ -4,6 +4,7 @@
 #
 #   scripts/macos-sign.sh sign   <App.app> <identity | -> [--entitlements FILE] [--entitlements-for NAME=FILE]...
 #   scripts/macos-sign.sh verify <App.app> [--signed]
+#   scripts/macos-sign.sh sign-file <binary> <identity | ->      one bare command line program (it can be notarized, not stapled)
 #
 # <identity> is a Developer ID Application identity (a name, or the SHA-1 of the certificate) in the keychain that SKYCTL_KEYCHAIN names
 # (default: the keychains on the search list). `-` is an ad hoc signature: no hardened runtime, no timestamp, which is what the app has
@@ -131,10 +132,22 @@ cmd_verify() {
   echo "verify: $n Mach-O files and the bundle are signed${signed:+ with the hardened runtime and a timestamp}"
 }
 
+cmd_sign_file() {
+  [ -f "$1" ] || die "no such file: $1"
+  sign_one "$1" "$2" ""
+  codesign --verify --strict "$1"
+  if [ "$2" != - ]; then
+    local info; info="$(codesign -dvv "$1" 2>&1)"
+    grep -Eq 'flags=0x[0-9a-f]+\([^)]*runtime' <<<"$info" || die "no hardened runtime on $1"
+    grep -q '^Timestamp=' <<<"$info" || die "no secure timestamp on $1"
+  fi
+}
+
 [ $# -ge 2 ] || die "usage: macos-sign.sh sign <App.app> <identity|-> [options] | verify <App.app> [--signed]"
 mode="$1"; shift
 case "$mode" in
   sign) [ $# -ge 2 ] || die "sign needs an app and an identity"; cmd_sign "$@" ;;
   verify) cmd_verify "$@" ;;
+  sign-file) [ $# -eq 2 ] || die "sign-file needs a file and an identity"; cmd_sign_file "$@" ;;
   *) die "unknown command $mode" ;;
 esac

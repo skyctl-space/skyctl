@@ -38,6 +38,9 @@ echo "== ad hoc"
 if "$here/macos-sign.sh" verify "$app" --signed 2>/dev/null; then echo "an ad hoc app passed the signed check" >&2; exit 1; fi
 echo "(an ad hoc app is refused by the signed check, as it must be)"
 
+cp "$app/Contents/MacOS/sidecar" "$work/bare"
+"$here/macos-sign.sh" sign-file "$work/bare" -
+
 echo "== self-signed, hardened runtime and timestamp"
 if ! curl -sfI -m 10 http://timestamp.apple.com/ts01 >/dev/null 2>&1 && ! curl -sI -m 10 http://timestamp.apple.com/ts01 >/dev/null 2>&1; then
   echo "::notice::timestamp.apple.com is not reachable: the self-signed part is skipped"; exit 0
@@ -71,6 +74,7 @@ for f in "$app/Contents/MacOS/sidecar" "$app/Contents/Resources/lib/sub/libfake.
   grep -q '^Timestamp=' <<<"$info" || { echo "no timestamp on $f"; exit 1; }
 done
 codesign --verify --deep --strict "$app"
+SKYCTL_KEYCHAIN="$kc" "$here/macos-sign.sh" sign-file "$work/bare" "$hash"
 # a self-signed certificate has no Team ID, so `verify --signed` is told apart only by what it can check here
 res="$("$here/macos-sign.sh" verify "$app" --signed 2>&1 || true)"
 grep -q "no Team ID" <<<"$res" || { echo "the signed check missed the missing Team ID"; exit 1; }
