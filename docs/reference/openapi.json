@@ -12039,6 +12039,171 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/computer": {
+      "get": {
+        "description": "`{model, box_id, verified_on_hardware, memory_mb, is_pi, usb3, wifi_radio, bluetooth, antenna, temperature_c, nightbase, kernel, debian, uptime_s, actions, simulated}`. Everything is read from files the system keeps readable (Nightbase's `box.json`, the kernel); a fact the system does not give is `null`. `usb3` is `ok`, `no_firmware` or `not_working`; `antenna` is `{options, choice, default, pending_restart, can_set}` (`options` empty on a Raspberry Pi that has only its own antenna, `antenna` null where there is no such thing); `actions` is `{restart, shutdown, reason, locked, ports_on, has_ports}` (`locked`: `recording`, `slewing`, `guiding`, `flip` or `run`).",
+        "operationId": "get_api_computer",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "What this computer is: model, USB 3 and Wi-Fi state, antenna choice, temperature, versions, and whether it may restart.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/computer/antenna": {
+      "put": {
+        "description": "Body `{choice: \"internal\"|\"external\"}`. Written by Nightbase's helper to the box's boot file, read back, and effective at the next start (`antenna.pending_restart`). 409 `error.computer.no_antenna_choice` (this box has no such choice) or `error.computer.no_helper` (an image without the helper); 502 `error.computer.antenna_not_saved`. Answers like `GET /api/computer`.",
+        "operationId": "put_api_computer_antenna",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Chooses the Wi-Fi antenna of a box that has the choice; it takes effect after a restart.",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/computer/restart": {
+      "post": {
+        "description": "No body. 202 `{ok, action: \"restart\"}`, and the computer restarts about a second and a half later (`systemctl reboot`). Refused with 409 while a recording, a run, a flip, a slew or guiding is going (`error.computer.locked_*`) and where the permission is missing (`error.computer.not_available`).",
+        "operationId": "post_api_computer_restart",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Restarts the computer. Ends everything that runs; the 12 V ports go off while it restarts.",
+        "tags": [
+          "destructive"
+        ],
+        "x-safety": "destructive",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/computer/shutdown": {
+      "post": {
+        "description": "Body `{ports_off_first?: bool}` (default false: the ports are left as they are). With it true, every 12 V port that is on is switched off first, one at a time; a port that will not switch off stops the shut down (502 `error.computer.ports_off_failed`). 202 `{ok, action: \"shutdown\", ports_off_first}`, then `systemctl poweroff` about a second and a half later. Same refusals as restart.",
+        "operationId": "post_api_computer_shutdown",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Powers the computer off. Optionally switches the 12 V ports off first. It will not come back until it is powered on by hand.",
+        "tags": [
+          "destructive"
+        ],
+        "x-safety": "destructive",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
     "/api/cooler-off-when-done": {
       "put": {
         "description": "Cooler off when done: set. Body: `{\"enabled\": bool}`: arm or disarm switching the camera's cooler off (at once) when a recording finishes by itself, without powering the Pi off (an error when the camera has no cooler); `status.cooler_off_when_done`. Armed for one recording, a day at most; a stop leaves the cooler as it is",
@@ -12601,6 +12766,50 @@
           }
         },
         "summary": "Test hook, simulator only: turns a screw of the collimation scene's made-up telescope, moves its star or starts again.",
+        "tags": [
+          "test"
+        ],
+        "x-safety": "test",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/debug/sim-computer": {
+      "post": {
+        "description": "Test hook, test routes and a simulated computer only: {kind: \"asiair\"|\"pi\", verified_on_hardware, usb3, wifi_radio, helper, actions, antenna}. Answers `{last_action, pending, facts}`; a restart or a shut down is written down and never run.",
+        "operationId": "post_api_debug_sim_computer",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Test hook (SKYCTL_COMPUTER_SIM): changes the simulated computer and says what was last asked of it.",
         "tags": [
           "test"
         ],

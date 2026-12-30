@@ -7,6 +7,7 @@ import { ToneIcon } from '../components/ui'
 import type { StorageData } from '../components/Storage'
 import { t } from '../i18n'
 import { SectionIcon } from './icons'
+import { RENAMED_SECTIONS } from './moved'
 import { Ctx, groupTitle, titleOf, useRegistry, visibleGroups, Visible } from './registry'
 import { closeSettings, isSheet, openSettings, parseHash, upInSettings, useSettingsHash } from './route'
 
@@ -77,6 +78,9 @@ function Open({ route, mode, status, storage, openFiles, role }: { route: NonNul
   const titleRef = useRef<HTMLHeadingElement>(null)
   const recording = !!status && status.capture.state !== 'idle'
   const c: Ctx = useMemo(() => ({ status, mode, role, recording, storage, openFiles, openSettings: (id, task) => openSettings(id, task) }), [status, mode, role, recording, storage, openFiles])
+  // a section that was merged into another: its old link opens the new one (the old address is replaced, so Back does not return to it)
+  const renamed = route.id ? RENAMED_SECTIONS[route.id] : undefined
+  useEffect(() => { if (renamed) openSettings(renamed, route.task, { replace: true }) }, [renamed, route.task])
   const groups = visibleGroups(c)
   const all = groups.flatMap((g) => g.items)
   // an id nobody registered (a link from a later version, a deep-sky id on a solar box) opens the list and says nothing

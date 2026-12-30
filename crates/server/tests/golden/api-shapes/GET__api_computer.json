@@ -1,0 +1,31 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/computer",
+  "route": "GET /api/computer",
+  "shape": {
+    "actions": {
+      "has_ports": "bool",
+      "locked": "null",
+      "ports_on": "int",
+      "reason": "string",
+      "restart": "bool",
+      "shutdown": "bool"
+    },
+    "antenna": "null",
+    "bluetooth": "null",
+    "box_id": "null",
+    "debian": "null",
+    "is_pi": "bool",
+    "kernel": "null",
+    "memory_mb": "null",
+    "model": "null",
+    "nightbase": "null",
+    "simulated": "bool",
+    "temperature_c": "null",
+    "uptime_s": "null",
+    "usb3": "null",
+    "verified_on_hardware": "null",
+    "wifi_radio": "null"
+  },
+  "status": 200
+}

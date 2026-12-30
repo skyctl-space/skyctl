@@ -2394,6 +2394,16 @@ h3.grp { margin: .8rem 0 .3rem; font-size: .95rem; }
 .strip { grid-template-columns: minmax(0, 1fr); }
 .strip > .recbar { min-width: 0; max-width: 100%; }
 
+/* ---------- Settings > Computer (the box, its connections, restart and shut down) ---------- */
+.computer .cmp-id { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); padding: .6rem .75rem; margin: 0 0 .75rem; display: flex; flex-direction: column; gap: .15rem; }
+.computer .cmp-id b { font-size: 1.05rem; }
+.computer .cmp-row { display: grid; gap: .1rem; padding: .45rem 0; border-top: 1px solid var(--line); min-width: 0; }
+.computer .cmp-row:first-of-type { border-top: 0; }
+.computer .cmp-label { font-size: .75rem; color: var(--muted); }
+.computer .cmp-row b { overflow-wrap: anywhere; display: flex; align-items: center; gap: .35rem; }
+.computer .cmp-row small { margin: 0; }
+.computer .confirm { margin: 0 0 .5rem; }
+
 /* ---------- the 12 V outputs (ADR 0095): the card on the picture and Settings > Power outputs ---------- */
 .po-card { width: 16.5rem; max-width: 100%; }
 .po-head { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; border-bottom: 1px solid var(--line-soft); padding-bottom: .3rem; }

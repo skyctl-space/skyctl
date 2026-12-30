@@ -1,0 +1,11 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/computer/restart with a body of keys []",
+  "route": "POST /api/computer/restart",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "params": {}
+  },
+  "status": 409
+}

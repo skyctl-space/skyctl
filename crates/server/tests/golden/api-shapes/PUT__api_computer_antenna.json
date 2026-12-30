@@ -1,0 +1,9 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/computer/antenna with a body of keys []",
+  "route": "PUT /api/computer/antenna",
+  "shape": {
+    "error": "string"
+  },
+  "status": 400
+}

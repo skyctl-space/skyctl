@@ -607,6 +607,13 @@
  },
  {
   "method": "POST",
+  "path": "/api/debug/sim-computer",
+  "tag": "test",
+  "summary": "Test hook (SKYCTL_COMPUTER_SIM): changes the simulated computer and says what was last asked of it.",
+  "description": "Test hook, test routes and a simulated computer only: {kind: \"asiair\"|\"pi\", verified_on_hardware, usb3, wifi_radio, helper, actions, antenna}. Answers `{last_action, pending, facts}`; a restart or a shut down is written down and never run."
+ },
+ {
+  "method": "POST",
   "path": "/api/debug/sim-power",
   "tag": "test",
   "summary": "Test hook (simulated camera only): what the power readings say.",
@@ -1819,6 +1826,34 @@
    "tag": "session",
    "summary": "Says that what needs you has been read: the one repeat after 10 minutes is not sent.",
    "description": "No body. Answers `{read: n}`, the number of waiting alerts marked read. A run that needs you sends one alert at once and one more after 10 minutes unless this was called or the situation ended."
+ },
+ {
+  "method": "GET",
+  "path": "/api/computer",
+  "tag": "read",
+  "summary": "What this computer is: model, USB 3 and Wi-Fi state, antenna choice, temperature, versions, and whether it may restart.",
+  "description": "`{model, box_id, verified_on_hardware, memory_mb, is_pi, usb3, wifi_radio, bluetooth, antenna, temperature_c, nightbase, kernel, debian, uptime_s, actions, simulated}`. Everything is read from files the system keeps readable (Nightbase's `box.json`, the kernel); a fact the system does not give is `null`. `usb3` is `ok`, `no_firmware` or `not_working`; `antenna` is `{options, choice, default, pending_restart, can_set}` (`options` empty on a Raspberry Pi that has only its own antenna, `antenna` null where there is no such thing); `actions` is `{restart, shutdown, reason, locked, ports_on, has_ports}` (`locked`: `recording`, `slewing`, `guiding`, `flip` or `run`)."
+ },
+ {
+  "method": "PUT",
+  "path": "/api/computer/antenna",
+  "tag": "settings",
+  "summary": "Chooses the Wi-Fi antenna of a box that has the choice; it takes effect after a restart.",
+  "description": "Body `{choice: \"internal\"|\"external\"}`. Written by Nightbase's helper to the box's boot file, read back, and effective at the next start (`antenna.pending_restart`). 409 `error.computer.no_antenna_choice` (this box has no such choice) or `error.computer.no_helper` (an image without the helper); 502 `error.computer.antenna_not_saved`. Answers like `GET /api/computer`."
+ },
+ {
+  "method": "POST",
+  "path": "/api/computer/restart",
+  "tag": "destructive",
+  "summary": "Restarts the computer. Ends everything that runs; the 12 V ports go off while it restarts.",
+  "description": "No body. 202 `{ok, action: \"restart\"}`, and the computer restarts about a second and a half later (`systemctl reboot`). Refused with 409 while a recording, a run, a flip, a slew or guiding is going (`error.computer.locked_*`) and where the permission is missing (`error.computer.not_available`)."
+ },
+ {
+  "method": "POST",
+  "path": "/api/computer/shutdown",
+  "tag": "destructive",
+  "summary": "Powers the computer off. Optionally switches the 12 V ports off first. It will not come back until it is powered on by hand.",
+  "description": "Body `{ports_off_first?: bool}` (default false: the ports are left as they are). With it true, every 12 V port that is on is switched off first, one at a time; a port that will not switch off stops the shut down (502 `error.computer.ports_off_failed`). 202 `{ok, action: \"shutdown\", ports_off_first}`, then `systemctl poweroff` about a second and a half later. Same refusals as restart."
  },
  {
   "method": "GET",
