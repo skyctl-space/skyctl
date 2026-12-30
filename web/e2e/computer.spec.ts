@@ -8,6 +8,13 @@ import { openSettings } from './reset'
  */
 const sim = async (page: Page, body: Record<string, unknown> = {}) => (await (await page.request.post('/api/debug/sim-computer', { data: body })).json()) as { last_action: { action: string; ports_off_first?: boolean; choice?: string } | null; pending: boolean }
 const ports = async (page: Page) => ((await (await page.request.get('/api/power/outputs')).json()).ports as { id: string; on: boolean }[])
+/** The Wi-Fi page's Network row (a phone starts with its rows closed). */
+async function networkRow(page: Page) {
+  const box = page.getByTestId('wifi-network')
+  const d = box.locator('details')
+  if (!(await d.evaluate((e) => (e as HTMLDetailsElement).open))) await d.locator('summary').click()
+  return box
+}
 const put = (page: Page, path: string, data: unknown) => page.request.put(`/api${path}`, { data })
 
 test.beforeEach(async ({ page }) => {
@@ -71,7 +78,8 @@ test('the antenna is External by default with the choice visible, a change waits
 test('when a scan finds nothing on a box with an antenna choice, Wi-Fi says to check the antenna', async ({ page }) => {
   await page.route('**/api/wifi/scan', (r) => r.fulfill({ json: { ok: true, networks: [] } }))
   await page.goto('/')
-  const pg = await openSettings(page, 'wifi')
+  await openSettings(page, 'wifi')
+  const pg = await networkRow(page)
   await pg.getByTestId('wifi-scan').click()
   await expect(pg.getByTestId('wifi-antenna-hint')).toContainText('check the antenna, or choose Inside the case in Computer')
   await pg.getByTestId('wifi-antenna-hint').getByRole('button', { name: 'Open Computer' }).click()
@@ -79,7 +87,8 @@ test('when a scan finds nothing on a box with an antenna choice, Wi-Fi says to c
   // a Raspberry Pi has no such choice: only the plain line
   await sim(page, { kind: 'pi' })
   await page.goto('/')
-  const wifi = await openSettings(page, 'wifi')
+  await openSettings(page, 'wifi')
+  const wifi = await networkRow(page)
   await wifi.getByTestId('wifi-scan').click()
   await expect(wifi.getByTestId('wifi-networks')).toContainText('No network seen')
   await expect(wifi.getByTestId('wifi-antenna-hint')).toHaveCount(0)
