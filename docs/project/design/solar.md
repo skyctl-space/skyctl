@@ -37,8 +37,16 @@ The tokens and the three themes (night, day, strict red), the system font, the e
 | Device absent | A rail item for a device most setups lack is absent, not greyed (rotator, wheel, cover); Plate solve hidden on the Sun profiles | `Rail.tsx` ([ADR 0045](../../adr/0045-rotators.md), [0021](../../adr/0021-use-profiles.md)) |
 | Moves | A mount move asks first in place (`.confirm`, red border, a named danger button); STOP (capitals) only for the mount, Stop for the recording | `AimTab.tsx` (`SendHome`) |
 | Sections | Separated by space and a hairline, never nested cards; collapsed blocks are `Disclosure` with a one-line summary | `ui.tsx` (`Section`, `Disclosure`) |
+| Version corner | The status bar's version is a button to Settings > Updates with one badge; on a portrait phone the badge stays visible and the message shortens first; in phone landscape the badge sits in the foot row after the gear | `StatusBar.tsx` ([ADR 0098](../../adr/0098-updates-go-back-pin-and-notes-from-the-app.md)) |
+| Status bar notices | A server notice keeps the tone of its level; `ok` leaves once seen; a notice that ends a state clears the one that began it | `StatusBar.tsx` |
 | Sky sheet | The sky as a full-screen layer at `#sky`, a bottom sheet over the map; the solar and planetary screens only (deep sky uses its map component) | `web/src/sky/` |
+
+## State words (solar)
+
+The same word everywhere for the same state (DESIGN.md, State badges). Recording, Paused, Saving, Ready to record. Guiding, Guiding by drift, Off target, Guiding paused, Lost. Warming up, Cancelled, Stopped (a warm-up; the action is *Warm up*). Running, Good, Kept, Pinned, Available, Installing, Went back, Failed (a version). All are shown by the one `Badge` component.
 
 ## Known open items
 
 The 2026-12-12 consistency critique scored the solar UI 29/40 and lists its open findings with file and line ([ui-consistency-critique-2026-12-12.md](../ui-consistency-critique-2026-12-12.md)); the places where the UI does not follow its own principle are the last section of ui-guidelines.md, for the owner to decide item by item. Where the two products draw or name the same thing differently, see the second list of [design-gap-2026-12-22.md](../design-gap-2026-12-22.md).
+
+*Owner's decisions of 2026-12-30:* the machine is the *computer* on screen; one `Badge`; one cold-camera ask; notices keep the tone of their level; the flat in use is a readout on the Camera line.

@@ -53,7 +53,7 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 :   A cooled camera holds its sensor at a set temperature to reduce noise. Switching it off is immediate; if the maker recommends a gradual warm-up, press Warm up: the target rises 1 °C at a time and the cooler is switched off when it has nothing left to do.
 
 **Copy and check**
-:   A copy to another drive reads every file back from the destination and compares its checksum before it counts; a move deletes an original only after that. It runs on the box, so you can close the page.
+:   A copy to another drive reads every file back from the destination and compares its checksum before it counts; a move deletes an original only after that. It runs on the computer, so you can close the page.
 
 **Coronagraph mask**
 :   Blocking out the bright disc so faint things beside it show. Here it only changes the display and the optional mask lane.
@@ -192,6 +192,9 @@ The words the app uses, in the same wording as the **i** bubbles in the app (the
 
 **Pairing code**
 :   Six digits, or a QR code, that connect a phone or tablet to the computer without the password. The code works once, for 5 minutes. Add a device, in Settings, Security, makes a new one.
+
+**Pin**
+:   Stay on this version: in Settings, Updates, a pinned version is not replaced by a newer one, and the version button shows it. Unpin to follow the updates again.
 
 **Pixel size**
 :   The size of one sensor pixel in micrometres. With the focal length it gives the image scale.
