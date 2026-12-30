@@ -54,7 +54,7 @@ Written when a burst ends. Keys: `kind` (`burst`, `sequence`, `lane`, `flat`, `d
 | `details` key | Meaning |
 |---|---|
 | `name`, `burst`, `of`, `frames`, `format` | what was asked for and how many frames were captured |
-| `dropped_frames`, `stopped_early`, `duration_s` | losses and why a recording ended early (null when fine) |
+| `dropped_frames`, `stopped_early`, `duration_s` | losses and why a recording ended early (null when fine); `duration_s` runs from the start of the first frame's exposure (a one-frame 10 s recording says about 10, not the 0.05 s after the frame arrived) to the last frame |
 | `filter`, `filter_turn_s`, `lane` | the filter the wheel was at (read back) and the seconds the wheel took to turn to it before the burst (null when it did not turn); a lane's name. `filter` is also at the top level of the note, with `filter_wheel` (model, slot, slots), and in `calibration_key` |
 | `stack` | when the burst was stacked from memory: the stack's file and numbers |
 | `disc_track` | prominence lane with the coronagraph: one `[x, y, radius]` per frame, in pixels of the recorded frame, from the Sun model; radius 0 where the Sun was not in view. Frame *i* of the SER is entry *i* |

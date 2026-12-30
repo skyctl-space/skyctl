@@ -275,7 +275,13 @@ impl Engine {
                 self.plan.seq_pending = None;
                 self.plan.last_resume = Some(LastResumeStatus { at: now_unix, after, gap_s: gap, burst: first });
                 self.event("sequence_resumed", json!({ "after": after, "gap_s": gap, "burst": first, "of": plan.bursts_total, "resumes_in_hour": resumes.len() }));
-                self.notice("info", format!("{} was started again after {}: burst {first}{}.", Self::plan_what(&plan), if after == "camera_drop" { "the camera dropped" } else { "the app restarted" }, plan.bursts_total.map(|t| format!(" of {t}")).unwrap_or_default()));
+                let why_again = if after == "camera_drop" { "the camera dropped" } else { "the app restarted" };
+                if plan.is_single() {
+                    // one take has no next burst: it is recorded again from its first frame, as a new file
+                    self.notice("info", format!("{} was started again after {why_again}, from its first frame (a single take is recorded again in full, as a new file).", Self::plan_what(&plan)));
+                } else {
+                    self.notice("info", format!("{} was started again after {why_again}: burst {first}{}.", Self::plan_what(&plan), plan.bursts_total.map(|t| format!(" of {t}")).unwrap_or_default()));
+                }
             }
             Err(e) => {
                 self.plan.resume_start = None;
