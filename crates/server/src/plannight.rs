@@ -734,7 +734,9 @@ pub fn dry_run(f: &Facts) -> Dry {
 
     // ---- the end of the plan
     if totals.imaged > 0 {
-        if form.end.cooler_off {
+        if let Some(m) = form.end.warm_min {
+            line(&mut d, last_end, "warm_camera", None, "plan.dry.warm_camera", &[("minutes", m.to_string())], false);
+        } else if form.end.cooler_off {
             line(&mut d, last_end, "cooler_off", None, "plan.dry.cooler_off", &[], false);
         }
         let key = match form.end.then.as_str() {

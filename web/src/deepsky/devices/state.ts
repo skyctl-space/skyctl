@@ -11,7 +11,7 @@ export const exposing = (st: Status) => !!st.camera && (st.camera.exposing || st
 export function deviceState(id: string, st: Status, tight = false): DeviceState | null {
   switch (id) {
     case 'optics': return st.optics?.setup?.active ? s('info', 'in_use') : s('warn', 'no_setup')
-    case 'camera': return !st.camera ? off() : exposing(st) ? s('rec', 'exposing') : s('ok', 'ready')
+    case 'camera': return !st.camera ? off() : exposing(st) ? s('rec', 'exposing') : st.camera.cooler?.warmup ? s('warn', 'warming') : s('ok', 'ready')
     case 'guide_camera': return !st.guide_camera ? off() : st.guide?.state === 'guiding' ? s('rec', 'guiding') : s('ok', 'ready')
     case 'mount': return !st.mount ? off() : st.mount.slewing ? s('rec', 'slewing') : st.mount.park === 'parked' ? s('off', 'parked') : st.mount.tracking ? s('rec', 'tracking') : s('ok', 'ready')
     case 'focuser': return !st.focuser ? off() : st.focuser.moving ? s('rec', 'moving') : s('ok', 'ready')

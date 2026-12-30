@@ -2,6 +2,7 @@
 // switched on (D4), and the gain and offset against the dark that is applied. The same route as the solar screen's cooler; the cooler stays the person's.
 import { useEffect, useRef, useState } from 'react'
 import { api, type Cooler, type Status } from '../../api'
+import { startWarmup, warmupDefault, WarmupEnded, WarmupProgress, WarmupSheet } from '../../components/Warmup'
 import { ErrorLine, Switch, ToneIcon, useAction } from '../../components/ui'
 import { t } from '../../i18n'
 import { formatTime } from '../../timeofday'
@@ -42,8 +43,10 @@ function Curve({ h }: { h: History }) {
   )
 }
 
-export function CoolerCard({ cooler, temp }: { cooler: Cooler; temp: number | null }) {
+export function CoolerCard({ cooler, temp, recording = false }: { cooler: Cooler; temp: number | null; recording?: boolean }) {
   const { err, run } = useAction()
+  const [sheet, setSheet] = useState(false)
+  const warming = cooler.warmup ?? null
   const lo = cooler.target_min_c ?? -30, hi = cooler.target_max_c ?? 30
   const clamp = (v: number) => Math.min(hi, Math.max(lo, Math.round(v)))
   const [target, setTarget] = useState(cooler.target_c != null ? Math.round(cooler.target_c) : clamp(0))
@@ -84,8 +87,52 @@ export function CoolerCard({ cooler, temp }: { cooler: Cooler; temp: number | nu
           </div>
         </div>
       </div>
+      {cooler.on && !warming && (
+        <div className="warm-action">
+          <button type="button" data-testid="warmup-open" disabled={recording} aria-describedby={recording ? 'warm-why' : undefined} onClick={() => setSheet(true)}>{t('coolerpanel.warm_up')}</button>
+          {recording && <p className="hint-text gate-why" id="warm-why">{t('coolerpanel.warm_up_not_recording')}</p>}
+        </div>
+      )}
+      {warming && <WarmupProgress cooler={cooler} warmup={warming} />}
+      {!warming && <WarmupEnded cooler={cooler} />}
       {history && <Curve h={history} />}
       {!cooler.on && now != null && now < 15 && <p className="hint-text">{t('coolerpanel.the_sensor_is_still_cold')}</p>}
+      <ErrorLine error={err} />
+      {sheet && <WarmupSheet cooler={cooler} onClose={() => setSheet(false)} />}
+    </div>
+  )
+}
+
+/**
+ * Disconnect, in the camera's Inspector (ADR 0099): a camera with its cooler on is not let go without a word. Three answers: warm it up and then disconnect (the
+ * default length, no second sheet), disconnect now (the cooler is left as it is), keep it connected. The same words and routes as the solar screen's Camera tab.
+ */
+export function CameraDisconnect({ status }: { status: Status }) {
+  const { err, run } = useAction()
+  const [asking, setAsking] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (asking) box.current?.scrollIntoView({ block: 'nearest' }) }, [asking])
+  const cam = status.camera!
+  const c = cam.cooler
+  const busy = status.capture.state !== 'idle' || status.guiding.state !== 'off'
+  const cold = !!c?.available && c.on
+  const close = () => { setAsking(false); void run(() => api('POST', '/camera/close')) }
+  return (
+    <div data-testid="eq-camera-disconnect">
+      {!asking && <button type="button" className="quiet" disabled={busy} aria-describedby={busy ? 'ds-why-camera' : undefined} onClick={() => (cold ? setAsking(true) : close())}>{t('deepsky.devices.disconnect')}</button>}
+      {busy && <p id="ds-why-camera" className="gate-why hint-text" role="note">{t('deepsky.devices.in_use')}</p>}
+      {asking && c && (
+        <div className="cool-ask" ref={box} role="alertdialog" aria-label={t('cameratab.disconnect_the_camera')} data-testid="cooler-ask">
+          <h4>{t('cameratab.disconnect_the_camera')}</h4>
+          <p>{c.power_pct != null ? t('cameratab.cooler_on_ask', { temp: c.temp_c != null ? c.temp_c.toFixed(1) : '?', power: Math.round(c.power_pct) }) : t('cameratab.cooler_on_ask_nopower', { temp: c.temp_c != null ? c.temp_c.toFixed(1) : '?' })}</p>
+          {cam.driver === 'qhy' && <p>{t('cameratab.cooler_on_qhy')}</p>}
+          <div className="btnrow col">
+            {!c.warmup && <button type="button" className="primary grow" data-testid="warm-then-disconnect" onClick={() => { setAsking(false); void run(() => startWarmup(warmupDefault(c), 'disconnect')) }}>{t('cameratab.warm_up_then_disconnect')}</button>}
+            <button type="button" className="grow" onClick={close}>{t('cameratab.disconnect_now')}</button>
+            <button type="button" className="grow" onClick={() => setAsking(false)}>{t('cameratab.keep_the_camera_connected')}</button>
+          </div>
+        </div>
+      )}
       <ErrorLine error={err} />
     </div>
   )

@@ -42,6 +42,7 @@ export function EndPane({ status, doc, check, off, edit }: Pane) {
   const e = doc.form.end ?? {}
   const endRec = (f: PlanForm) => rec<NonNullable<PlanForm['end']>>(f, 'end')
   const then = e.then ?? 'none'
+  const cooler = e.warm_min != null ? 'warm' : e.cooler_off !== false ? 'off' : 'leave'
   const dark = check?.dark ? serverTime(check.dark.end.t_local) : null
   const flats = !!e.panel_flats || !!e.sky_flats
   const powerWhy = !status?.power_off_available ? t('seq.why.no_power_off') : then !== 'park' && then !== 'home' ? t('seq.why.power_needs_park') : null
@@ -54,7 +55,19 @@ export function EndPane({ status, doc, check, off, edit }: Pane) {
         <TimeIn id="end_at" label={t('seq.insp.or_at')} value={e.at_local ?? null} disabled={off} onSet={(v) => edit((f) => { endRec(f).at_local = v })} />
       </div>
       <Sel id="then" label={t('seq.insp.then')} value={then} disabled={off} options={['park', 'home', 'tracking_off', 'none'].map((v) => ({ value: v, label: thenOption(v) }))} onChange={(v) => edit((f) => { endRec(f).then = v })} />
-      <Toggle id="cooler_off" label={t('seq.insp.cooler_off')} checked={e.cooler_off !== false} disabled={off} onChange={(v) => edit((f) => { endRec(f).cooler_off = v })} />
+      <Sel id="cooler_end" label={t('seq.insp.cooler_end')} value={cooler} disabled={off} options={[
+        { value: 'off', label: t('seq.insp.cooler_end_off') },
+        { value: 'warm', label: t('seq.insp.cooler_end_warm') },
+        { value: 'leave', label: t('seq.insp.cooler_end_leave') },
+      ]} onChange={(v) => edit((f) => {
+        const r = endRec(f)
+        r.cooler_off = v === 'off'
+        if (v === 'warm') r.warm_min = e.warm_min ?? 10; else delete r.warm_min
+      })} />
+      {cooler === 'warm' && (
+        <Sel id="warm_min" label={t('seq.insp.warm_min')} value={String(e.warm_min ?? 10)} disabled={off} options={[5, 10, 20].map((m) => ({ value: String(m), label: t('warmup.minutes', { minutes: m }) }))} onChange={(v) => edit((f) => { endRec(f).warm_min = Number(v) })} />
+      )}
+      {cooler === 'warm' && <p className="hint-text" data-testid="insp-warm-hint">{t('seq.insp.warm_hint')}</p>}
       <Toggle id="cover_close" label={t('seq.insp.cover_close')} checked={!!doc.form.rules?.cover_close} disabled={off} why={status?.flat_cover ? null : t('seq.why.no_cover')} link={equipment()} onChange={(v) => edit((f) => { rules(f).cover_close = v })} />
       <details className="seq-advanced" data-testid="insp-advanced">
         <summary>{t('seq.insp.advanced')}<small data-testid="insp-advanced-list">{summary}</small></summary>

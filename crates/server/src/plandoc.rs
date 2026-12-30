@@ -322,6 +322,9 @@ pub struct PlanEnd {
     pub then: String,
     #[serde(default = "t")]
     pub cooler_off: bool,
+    /// Warm the camera up over this many minutes (5 to 30) instead of switching the cooler off at once (ADR 0099); it wins over `cooler_off`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warm_min: Option<u32>,
     /// Take flats with the cover's light panel at the end (nothing without a panel).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub panel_flats: bool,
@@ -343,7 +346,7 @@ pub struct PlanEnd {
 
 impl Default for PlanEnd {
     fn default() -> Self {
-        PlanEnd { when_sun_above_deg: -12.0, at_local: None, then: "tracking_off".into(), cooler_off: true, panel_flats: false, sky_flats: false, flats_frames: None, sky_flats_wait_min: None, power_off: false, extra: Map::new() }
+        PlanEnd { when_sun_above_deg: -12.0, at_local: None, then: "tracking_off".into(), cooler_off: true, warm_min: None, panel_flats: false, sky_flats: false, flats_frames: None, sky_flats_wait_min: None, power_off: false, extra: Map::new() }
     }
 }
 

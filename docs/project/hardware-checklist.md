@@ -186,6 +186,7 @@ Nothing here has run on a real cooled camera. Say the camera, the SDK version an
 | new | QHY: does raising the target in automatic mode lower the power smoothly? If a QHY tester sees a jump or frost, the power ramp for QHY (`CONTROL_MANULPWM`) comes next |
 | new | The time cap: with a camera whose power never reads 3 % or less, the cooler is switched off after twice the chosen length and the warning says so |
 | new | A new target or Off during a warm-up cancels it at once; Cancel holds the target it reached |
+| new | Deep sky: a plan whose End says *Warm the camera* (5 minutes first): the mount parks, the ramp runs, the cooler goes off, and only then does a *power off after the park* act. Cancel the warm-up from the Inspector in the middle: the night ends there with the target held |
 | new | Shut down with *Warm the camera up first* and the 12 V ports switched off, on a box that powers the camera from a port (built in the Shut down slice) |
 
 ## ZWO camera night (mono ASI174MM Mini and a colour ASI)
