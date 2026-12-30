@@ -9,7 +9,7 @@ Documentation=https://github.com/skyctl-space/skyctl
 Type=oneshot
 ExecStart=/usr/lib/skyctl/skyctl-update-helper %i
 # an install downloads and unpacks several packages; the app waits for the answer file, not for this limit
-TimeoutStartSec=1800
+TimeoutStartSec=3600
 NoNewPrivileges=yes
 ProtectHome=yes
 PrivateTmp=yes

@@ -10,6 +10,9 @@ import { UpdatesPage } from './UpdatesPage'
 function summary(c: Ctx): Summary {
   const i = lastUpdates()
   if (i?.local_build) return { text: t('updates.summary_local') }
+  if (i?.install && i.install.phase !== 'ended') return { text: t('updates.summary_installing', { version: i.install.to ?? '' }) }
+  if (i?.install?.result === 'went_back') return { text: t('updates.summary_went_back', { version: i.install.from ?? '' }) }
+  if (i?.pin.on) return { text: t('updates.summary_pinned', { version: i.version }) }
   if (i?.state === 'available' && i.check.latest) return { text: t('updates.summary_available', { latest: i.check.latest }), tag: t('updates.tag_new') }
   if (i?.state === 'up_to_date') return { text: t('updates.summary_up_to_date', { version: i.version }) }
   return { text: t('updates.summary_running', { version: i?.version ?? c.status?.version ?? '' }) }

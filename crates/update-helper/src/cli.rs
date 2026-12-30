@@ -32,6 +32,7 @@ pub fn main() {
     } else {
         (None, None)
     };
+    ctx.owner = owner;
     let result = run_verb(&ctx, &verb, req.as_ref());
     finish(&ctx, if app_verb { owner } else { None }, result);
 }

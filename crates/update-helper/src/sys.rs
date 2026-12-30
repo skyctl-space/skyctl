@@ -29,6 +29,10 @@ pub trait Runner {
     /// Runs `prog` (found on the helper's fixed PATH) with `args` and a clean environment (`LC_ALL=C`, no questions asked); a program that is missing is
     /// an `Output` with status 127. The run is stopped after `limit`.
     fn run(&self, prog: &str, args: &[&str], limit: Duration) -> Output;
+    /// The same in a folder (`apt-get download` writes into the working folder). A runner that has no folders runs it where it is.
+    fn run_in(&self, _dir: &Path, prog: &str, args: &[&str], limit: Duration) -> Output {
+        self.run(prog, args, limit)
+    }
 }
 
 pub const HELPER_PATH: &str = "/usr/sbin:/usr/bin:/sbin:/bin";
@@ -37,7 +41,19 @@ pub struct RealRunner;
 
 impl Runner for RealRunner {
     fn run(&self, prog: &str, args: &[&str], limit: Duration) -> Output {
+        self.go(None, prog, args, limit)
+    }
+    fn run_in(&self, dir: &Path, prog: &str, args: &[&str], limit: Duration) -> Output {
+        self.go(Some(dir), prog, args, limit)
+    }
+}
+
+impl RealRunner {
+    fn go(&self, dir: Option<&Path>, prog: &str, args: &[&str], limit: Duration) -> Output {
         let mut cmd = Command::new(prog);
+        if let Some(d) = dir {
+            cmd.current_dir(d);
+        }
         cmd.args(args)
             .env_clear()
             .env("PATH", HELPER_PATH)
@@ -104,18 +120,112 @@ impl Paths {
     pub fn apt_sources(&self) -> PathBuf {
         self.p("etc/apt/sources.list.d")
     }
+    /// The app's state folder (`StateDirectory=skyctl`): what a settings copy is taken from and put back into.
+    pub fn app_state(&self) -> PathBuf {
+        self.p("var/lib/skyctl")
+    }
+    /// Root's: one folder per copy of the settings, `<version>-<time>`.
+    pub fn settings_dir(&self) -> PathBuf {
+        self.state_dir().join("settings")
+    }
+    /// Root's: the installers of versions that ran, and the sha-256 recorded when each was downloaded.
+    pub fn keep_dir(&self) -> PathBuf {
+        self.state_dir().join("keep")
+    }
+    /// What an install is doing now (the service account's, in the tmpfs folder: the app reads it).
+    pub fn progress(&self) -> PathBuf {
+        self.run_dir().join("progress.json")
+    }
+    /// What the last install ended with and what a power cut left half done (root's folder, readable by all: it holds no secret).
+    pub fn last(&self) -> PathBuf {
+        self.state_dir().join("last.json")
+    }
+    pub fn pending(&self) -> PathBuf {
+        self.state_dir().join("pending.json")
+    }
+    /// The manifests of the settings copies, readable by the app (names and hashes, no contents): what going back would undo.
+    pub fn copies_index(&self) -> PathBuf {
+        self.state_dir().join("copies.json")
+    }
 }
+
+/// How long an install waits: the new version has `answer` to say it is there and then must stay up for `stable`; the check looks every `poll`.
+#[derive(Debug, Clone, Copy)]
+pub struct Timing {
+    pub answer: Duration,
+    pub stable: Duration,
+    pub poll: Duration,
+}
+
+impl Timing {
+    /// The owner's answer (ADR 0098, decision 4): 4 minutes, and 60 seconds of staying up.
+    pub const REAL: Timing = Timing { answer: Duration::from_secs(240), stable: Duration::from_secs(60), poll: Duration::from_secs(2) };
+}
+
+/// What the helper asks the running system after an install: is the app there, which version is it, is its unit up and has it restarted.
+pub trait Probe {
+    /// The version `GET /api/hello` answers (as the app writes it), `None` when it does not answer.
+    fn hello_version(&self) -> Option<String>;
+    /// `(active, restarts)` of `skyctl.service`.
+    fn unit(&self, runner: &dyn Runner) -> (bool, u32);
+    fn sleep(&self, d: Duration) {
+        std::thread::sleep(d);
+    }
+    fn now(&self) -> Instant {
+        Instant::now()
+    }
+}
+
+pub struct RealProbe;
+
+impl Probe for RealProbe {
+    fn hello_version(&self) -> Option<String> {
+        use std::io::Read;
+        for port in [8080u16, 80] {
+            let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
+            let Ok(mut c) = std::net::TcpStream::connect_timeout(&addr, Duration::from_secs(2)) else { continue };
+            let _ = c.set_read_timeout(Some(Duration::from_secs(3)));
+            let _ = c.set_write_timeout(Some(Duration::from_secs(3)));
+            if c.write_all(b"GET /api/hello HTTP/1.0\r\nHost: localhost\r\nConnection: close\r\n\r\n").is_err() {
+                continue;
+            }
+            let mut body = String::new();
+            let _ = (&mut c).take(64 * 1024).read_to_string(&mut body);
+            let Some((head, json)) = body.split_once("\r\n\r\n") else { continue };
+            if !head.starts_with("HTTP/1.0 200") && !head.starts_with("HTTP/1.1 200") {
+                continue;
+            }
+            if let Some(v) = serde_json::from_str::<serde_json::Value>(json).ok().and_then(|j| j.get("version").and_then(|v| v.as_str().map(str::to_string))) {
+                return Some(v);
+            }
+        }
+        None
+    }
+    fn unit(&self, runner: &dyn Runner) -> (bool, u32) {
+        let o = runner.run("systemctl", &["show", "skyctl.service", "-p", "ActiveState", "-p", "NRestarts"], Duration::from_secs(10));
+        let t = o.stdout;
+        let active = t.lines().any(|l| l.trim() == "ActiveState=active");
+        let restarts = t.lines().find_map(|l| l.trim().strip_prefix("NRestarts=")).and_then(|n| n.parse().ok()).unwrap_or(0);
+        (active, restarts)
+    }
+}
+
+static REAL_PROBE: RealProbe = RealProbe;
 
 pub struct Ctx<'a> {
     pub paths: Paths,
     pub runner: &'a dyn Runner,
+    pub probe: &'a dyn Probe,
+    pub timing: Timing,
+    /// the uid of the app's account: it owns what the app must read (the progress file) and what is put back into its state folder
+    pub owner: Option<u32>,
     /// print what the helper does to the journal (the real helper does)
     pub echo: bool,
 }
 
 impl<'a> Ctx<'a> {
     pub fn new(paths: Paths, runner: &'a dyn Runner) -> Ctx<'a> {
-        Ctx { paths, runner, echo: false }
+        Ctx { paths, runner, probe: &REAL_PROBE, timing: Timing::REAL, owner: None, echo: false }
     }
     pub fn say(&self, text: &str) {
         if self.echo {

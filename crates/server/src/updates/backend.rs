@@ -29,6 +29,21 @@ pub enum Refreshed {
     Offline,
 }
 
+/// What an install asks of the helper: an update to a newer version, or going back to an older one (with the settings of that version, or today's).
+#[derive(Clone, Debug, PartialEq)]
+pub struct InstallRequest {
+    pub id: String,
+    /// `update` or `go_back`
+    pub mode: &'static str,
+    /// the running version, as the page writes it
+    pub from: String,
+    pub version: Ver,
+    /// going back: `copy` or `keep`
+    pub restore: Option<&'static str>,
+    /// the versions the person marked good: their installers are kept
+    pub good: Vec<Ver>,
+}
+
 pub trait Backend: Send + Sync {
     fn name(&self) -> &'static str;
     /// Can this computer look for updates (and, later, install them)?
@@ -39,6 +54,31 @@ pub trait Backend: Send + Sync {
     fn versions(&self) -> Vec<Ver>;
     /// The text of a version's release note (`notes/<version>.md` on the apt host), when it can be read.
     fn fetch_notes(&self, v: &Ver) -> Option<String>;
+    /// Can this computer install and go back (the helper is there)?
+    fn can_install(&self) -> bool {
+        false
+    }
+    /// Asks the helper to install, and waits for it. On a real box the app is replaced while the helper works, so this call may never return: the end is
+    /// read from [`Backend::progress`] by the new process.
+    fn install(&self, _r: &InstallRequest) -> Result<(), Fail> {
+        Err(Fail::new("helper_unavailable", "this computer has no update helper"))
+    }
+    /// `apt-mark hold` (true) or `unhold` of the SkyCtl packages.
+    fn pin(&self, _on: bool) -> Result<(), Fail> {
+        Err(Fail::new("helper_unavailable", "this computer has no update helper"))
+    }
+    /// Is the app held back by apt?
+    fn held(&self) -> bool {
+        false
+    }
+    /// What an install is doing, or how the last one ended (the helper's progress file, else its `last.json`).
+    fn progress(&self) -> Option<Value> {
+        None
+    }
+    /// The index of the settings copies and kept installers (`copies.json`): names, sizes and hashes, no contents.
+    fn copies(&self) -> Value {
+        Value::Null
+    }
 }
 
 pub struct Absent;
@@ -94,10 +134,14 @@ impl Real {
 
     /// One request file, one `systemctl start`, one answer file (the same way as the Wi-Fi helper, `wifi/helper.rs`).
     fn call(&self, verb: &str, limit: Duration) -> Result<Value, Fail> {
+        self.call_with(verb, json!({"v": 1, "verb": verb}), limit)
+    }
+
+    fn call_with(&self, verb: &str, body: Value, limit: Duration) -> Result<Value, Fail> {
         if !self.run_dir().is_dir() {
             return Err(Fail::new("no_request_dir", "the update helper's request folder is missing"));
         }
-        let text = json!({"v": 1, "verb": verb}).to_string();
+        let text = body.to_string();
         let _one = self.lock.lock().unwrap_or_else(|e| e.into_inner());
         let dir = self.run_dir();
         let answer_file = dir.join("answer.json");
@@ -179,6 +223,47 @@ impl Backend for Real {
         let ran = self.env.run("apt-cache", &["madison", "skyctl"], Duration::from_secs(30));
         if ran.ok() { parse_madison(&ran.out) } else { Vec::new() }
     }
+    fn can_install(&self) -> bool {
+        self.available()
+    }
+    fn install(&self, r: &InstallRequest) -> Result<(), Fail> {
+        let mut body = json!({"v": 1, "verb": "install", "id": r.id, "mode": r.mode, "targets": [{"package": "skyctl", "version": super::version::deb(&r.version)}],
+            "good": r.good.iter().map(super::version::deb).collect::<Vec<_>>()});
+        if let Some(x) = r.restore {
+            body["restore"] = json!(x);
+        }
+        // an install downloads and unpacks several packages and waits for the new version: the limit is the unit's own (an hour)
+        let v = self.call_with("install", body, Duration::from_secs(3600))?;
+        match v["result"].as_str() {
+            Some("went_back") | Some("failed") => Err(Fail::new(v["reason"].as_str().unwrap_or("failed"), "the new version did not come up")),
+            _ => Ok(()),
+        }
+    }
+    fn pin(&self, on: bool) -> Result<(), Fail> {
+        let verb = if on { "pin" } else { "unpin" };
+        self.call(verb, Duration::from_secs(120)).map(|_| ())
+    }
+    fn held(&self) -> bool {
+        let ran = self.env.run("apt-mark", &["showhold"], Duration::from_secs(10));
+        ran.ok() && ran.out.lines().any(|l| l.trim() == "skyctl")
+    }
+    fn progress(&self) -> Option<Value> {
+        let read = |p: PathBuf| -> Option<Value> {
+            let md = std::fs::symlink_metadata(&p).ok()?;
+            if !md.is_file() || md.len() > 64 * 1024 {
+                return None;
+            }
+            serde_json::from_str(&std::fs::read_to_string(p).ok()?).ok()
+        };
+        read(self.run_dir().join("progress.json")).or_else(|| read(self.root.join("var/lib/skyctl-updates/last.json"))).filter(|v| v["v"] == 1)
+    }
+    fn copies(&self) -> Value {
+        let p = self.root.join("var/lib/skyctl-updates/copies.json");
+        match std::fs::symlink_metadata(&p) {
+            Ok(m) if m.is_file() && m.len() <= 4 * 1024 * 1024 => std::fs::read_to_string(&p).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null),
+            _ => Value::Null,
+        }
+    }
     fn fetch_notes(&self, v: &Ver) -> Option<String> {
         let url = format!("{NOTES_HOST}/{v}.md");
         let ran = self.env.run("curl", &["--fail", "--silent", "--location", "--proto", "=https", "--max-time", "15", "--max-filesize", "262144", &url], Duration::from_secs(20));
@@ -201,11 +286,19 @@ pub struct SimState {
     /// what a refresh answers instead of working: a helper failure code
     pub fail: Option<String>,
     pub refreshes: u32,
+    /// what an install shows: set by the test (`progress`), and by an install itself (phase `installing`)
+    pub progress: Option<Value>,
+    pub held: bool,
+    pub copies: Value,
+    /// every install and pin the page asked for, in order
+    pub asked: Vec<Value>,
+    /// an install or pin that fails with this helper code
+    pub install_fail: Option<String>,
 }
 
 impl Sim {
     pub fn new() -> Sim {
-        Sim { s: Mutex::new(SimState { online: true, versions: Vec::new(), notes: Default::default(), fail: None, refreshes: 0 }) }
+        Sim { s: Mutex::new(SimState { online: true, versions: Vec::new(), notes: Default::default(), fail: None, refreshes: 0, progress: None, held: false, copies: Value::Null, asked: Vec::new(), install_fail: None }) }
     }
     pub fn set(&self, b: &Value) {
         let mut s = self.s.lock().unwrap_or_else(|e| e.into_inner());
@@ -220,6 +313,18 @@ impl Sim {
         }
         if b.get("fail").is_some() {
             s.fail = b["fail"].as_str().map(str::to_string);
+        }
+        if b.get("progress").is_some() {
+            s.progress = b["progress"].is_object().then(|| b["progress"].clone());
+        }
+        if let Some(h) = b["held"].as_bool() {
+            s.held = h;
+        }
+        if b.get("copies").is_some() {
+            s.copies = b["copies"].clone();
+        }
+        if b.get("install_fail").is_some() {
+            s.install_fail = b["install_fail"].as_str().map(str::to_string);
         }
     }
 }
@@ -247,6 +352,36 @@ impl Backend for Sim {
     }
     fn versions(&self) -> Vec<Ver> {
         self.s.lock().unwrap_or_else(|e| e.into_inner()).versions.clone()
+    }
+    fn can_install(&self) -> bool {
+        true
+    }
+    fn install(&self, r: &InstallRequest) -> Result<(), Fail> {
+        let mut s = self.s.lock().unwrap_or_else(|e| e.into_inner());
+        s.asked.push(json!({"verb": "install", "mode": r.mode, "version": r.version.to_string(), "restore": r.restore, "good": r.good.iter().map(|v| v.to_string()).collect::<Vec<_>>()}));
+        if let Some(code) = s.install_fail.clone() {
+            return Err(Fail::new(&code, "the simulated helper refused"));
+        }
+        s.progress = Some(json!({"v": 1, "id": r.id, "mode": r.mode, "phase": "installing", "from": r.from, "to": r.version.to_string()}));
+        Ok(())
+    }
+    fn pin(&self, on: bool) -> Result<(), Fail> {
+        let mut s = self.s.lock().unwrap_or_else(|e| e.into_inner());
+        s.asked.push(json!({"verb": if on { "pin" } else { "unpin" }}));
+        if let Some(code) = s.install_fail.clone() {
+            return Err(Fail::new(&code, "the simulated helper refused"));
+        }
+        s.held = on;
+        Ok(())
+    }
+    fn held(&self) -> bool {
+        self.s.lock().unwrap_or_else(|e| e.into_inner()).held
+    }
+    fn progress(&self) -> Option<Value> {
+        self.s.lock().unwrap_or_else(|e| e.into_inner()).progress.clone()
+    }
+    fn copies(&self) -> Value {
+        self.s.lock().unwrap_or_else(|e| e.into_inner()).copies.clone()
     }
     fn fetch_notes(&self, v: &Ver) -> Option<String> {
         let s = self.s.lock().unwrap_or_else(|e| e.into_inner());

@@ -13,11 +13,13 @@ hasnt "$pk/skyctl-update@.service" '^\[Install\]' "the template is never enabled
 has "$pk/skyctl-update@.service" '^NoNewPrivileges=yes' "the helper cannot gain privileges"
 has "$pk/skyctl.service" '^RuntimeDirectory=skyctl-wifi skyctl-update$' "skyctl.service makes /run/skyctl-update"
 # the polkit rule names exactly the app verbs of the helper, and only "start"
-verbs="$(sed -n '/^pub const APP_VERBS/,/;$/p' "$here/../crates/update-helper/src/model.rs" | grep -o '"[a-z-]*"' | tr -d '"' | sort | tr '\n' ' ')"
+verbs="$(grep '^pub const APP_VERBS' "$here/../crates/update-helper/src/model.rs" | grep -o '"[a-z-]*"' | tr -d '"' | sort | tr '\n' ' ')"
 rule="$(sed -n '/UPDATE_RULE=/,/^RULE$/p' "$pk/skyctl-user" | grep -o 'var verbs = \[.*\]' | grep -o '"[a-z-]*"' | tr -d '"' | sort | tr '\n' ' ')"
 [ "$verbs" = "$rule" ] || { echo "FAIL: the polkit rule's verbs ($rule) are not the helper's app verbs ($verbs)"; fail=1; }
 has "$pk/skyctl-user" 'action.lookup\("verb"\) == "start" &&' "the rule allows start only"
-for a in 'target/release/skyctl-update-helper", "usr/lib/skyctl/", "755"' 'skyctl-update@.service", "lib/systemd/system/", "644"'; do
+has "$pk/skyctl-update-boot.service" '^ExecStart=/usr/lib/skyctl/skyctl-update-helper boot-check$' "the boot unit runs the helper's boot-check"
+has "$pk/postinst" 'systemctl enable skyctl-update-boot.service' "postinst enables the boot check (never starts it)"
+for a in 'skyctl-update-boot.service", "lib/systemd/system/", "644"' 'target/release/skyctl-update-helper", "usr/lib/skyctl/", "755"' 'skyctl-update@.service", "lib/systemd/system/", "644"'; do
   grep -q "$a" "$here/../crates/server/Cargo.toml" || { echo "FAIL: Cargo.toml does not install $a"; fail=1; }
 done
 has "$here/build-deb.sh" 'cargo zigbuild --release -p skyctl-update-helper' "build-deb.sh builds the helper"

@@ -729,6 +729,7 @@ button.linklike { background: none; border: 0; padding: 0; color: var(--info, #6
 .sbar-ver-badge { border: 1.5px solid var(--control-line); border-radius: 7px; padding: .1rem .5rem; font-weight: 700; font-size: .78rem; color: var(--muted); }
 .sbar-ver-badge.info { border-color: var(--info); color: var(--info); }
 .sbar-ver-badge.bad { border-color: var(--bad); color: var(--bad); }
+.sbar-ver-badge.warn { border-color: var(--warn); color: var(--warn); }
 .sbar-ver-badge.run { border-color: var(--accent); color: var(--accent); }
 /* on a phone the corner is the badge alone when there is one */
 @media (max-width: 699px) { .sbar-ver-btn[data-badge] .sbar-ver-num { display: none; } }
@@ -764,6 +765,25 @@ button.linklike { background: none; border: 0; padding: 0; color: var(--info, #6
 .upd-facts { display: grid; grid-template-columns: auto 1fr; gap: .15rem .75rem; font-size: .85rem; margin: .3rem 0; }
 .upd-facts dt { color: var(--faint); } .upd-facts dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 .upd-text { margin: .1rem 0; font-size: .88rem; line-height: 1.4; white-space: pre-line; color: var(--muted); }
+.upd-badge.bad { border-color: var(--bad); color: var(--bad); }
+.upd-act { margin-top: .6rem; }
+.upd-ask { margin: .1rem 0 .6rem; border-color: var(--accent); }
+.upd-ask p { margin: 0 0 .5rem; font-size: 1.05rem; }
+.upd-choice { border: 0; margin: 0 0 .5rem; padding: 0; display: grid; gap: .4rem; }
+.upd-choice label { display: flex; gap: .6rem; align-items: flex-start; border: 1.5px solid var(--line); border-radius: 9px; padding: .45rem .6rem; min-height: var(--tap); cursor: pointer; }
+.upd-choice label:has(input:checked) { border-color: var(--accent); }
+.upd-choice label span { display: flex; flex-direction: column; font-size: .9rem; } .upd-choice small { color: var(--muted); font-size: .82rem; line-height: 1.35; }
+.upd-facts-list { list-style: none; margin: 0 0 .5rem; padding: 0; font-size: .88rem; display: grid; gap: .25rem; }
+.upd-facts-list li { color: var(--fg); }
+.upd-facts-list li::before { content: '\2713'; color: var(--ok); font-weight: 900; margin-right: .5rem; }
+.upd-facts-list li.warn::before { content: '\25B2'; color: var(--warn); font-size: .75rem; }
+.upd-steps { list-style: none; margin: .5rem 0; padding: 0; display: grid; gap: .3rem; font-size: .92rem; }
+.upd-step { display: inline-block; width: .9rem; height: .9rem; border-radius: 50%; border: 2px solid var(--line); margin-right: .55rem; vertical-align: -.1rem; box-sizing: border-box; }
+.upd-step.done { background: var(--ok); border-color: var(--ok); }
+.upd-step.now { border-color: var(--accent); border-top-color: transparent; animation: upd-spin 1s linear infinite; }
+@keyframes upd-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .upd-step.now { animation: none; border-top-color: var(--accent); } }
+.upd-journal { margin-top: .4rem; font-size: .82rem; } .upd-journal pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 10rem; overflow: auto; }
 .upd-editor textarea { width: 100%; box-sizing: border-box; min-height: 4.2rem; border: 1.5px solid var(--control-line); border-radius: 8px; background: var(--bg); color: var(--fg); padding: .5rem .6rem; font: inherit; font-size: .92rem; resize: vertical; }
 
 /* a long device name wraps inside its box: a grid item would otherwise grow to its content and push the box past the column */

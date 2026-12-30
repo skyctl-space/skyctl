@@ -16,9 +16,22 @@ export function rememberUpdates(info: UpdatesInfo): void {
   emit()
 }
 
+let lost = false
+let seenVersion: string | null = null
+
+/** True while the box does not answer (it is restarting after an install). */
+export const updatesLost = (): boolean => lost
+
 export async function refreshUpdates(): Promise<UpdatesInfo | null> {
   const i = await getUpdates()
-  if (i) rememberUpdates(i)
+  const was = lost
+  lost = !i
+  if (i) {
+    // the box came back as another version: load the new page (the old one belongs to the old version)
+    if (seenVersion && i.version !== seenVersion && typeof window !== 'undefined') { window.location.reload(); return i }
+    seenVersion = i.version
+    rememberUpdates(i)
+  } else if (!was) emit()
   return i
 }
 
@@ -26,7 +39,7 @@ let timer: number | null = null
 let users = 0
 function tick() {
   if (!document.hidden) void refreshUpdates()
-  timer = window.setTimeout(tick, last?.check.state === 'checking' ? 3000 : 60_000)
+  timer = window.setTimeout(tick, last?.check.state === 'checking' || (last?.install && last.install.phase !== 'ended') ? 3000 : 60_000)
 }
 
 function subscribeWith(poll: boolean) {
@@ -49,4 +62,9 @@ const subscribePolling = subscribeWith(true)
 /** The shared state, and the polling while a component uses it. */
 export function useUpdates(poll = false): UpdatesInfo | null {
   return useSyncExternalStore(poll ? subscribePolling : subscribePlain, () => last)
+}
+
+/** Whether the box is not answering right now. */
+export function useUpdatesLost(): boolean {
+  return useSyncExternalStore((f) => { listeners.add(f); return () => { listeners.delete(f) } }, () => lost)
 }

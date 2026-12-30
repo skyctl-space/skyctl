@@ -23,6 +23,16 @@ pub struct Entry {
     pub seconds: u64,
     #[serde(default)]
     pub starts: u32,
+    /// An install of this version that did not come up (UTC, the helper's reason, whether the old version is back)
+    #[serde(default)]
+    pub failed: Option<Failed>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct Failed {
+    pub at: String,
+    pub reason: String,
+    pub went_back: bool,
 }
 
 /// The last time the box looked for updates (what apt knew then stays in apt's own lists).
@@ -50,13 +60,22 @@ pub struct File {
     pub look_daily: bool,
     #[serde(default)]
     pub check: Option<Check>,
+    /// the id of the last install whose end was written into the versions below (it is written once)
+    #[serde(default)]
+    pub last_install: String,
+    /// when the set was pinned (UTC), while it is
+    /// the id of the last install whose end the person dismissed
+    #[serde(default)]
+    pub dismissed_install: String,
+    #[serde(default)]
+    pub pinned_at: Option<String>,
     #[serde(default)]
     pub versions: BTreeMap<String, Entry>,
 }
 
 impl Default for File {
     fn default() -> Self {
-        File { v: 0, look_daily: true, check: None, versions: BTreeMap::new() }
+        File { v: 0, look_daily: true, check: None, last_install: String::new(), dismissed_install: String::new(), pinned_at: None, versions: BTreeMap::new() }
     }
 }
 
@@ -113,6 +132,33 @@ impl History {
     pub fn forget_check(&mut self) {
         self.data.check = None;
         self.data.look_daily = true;
+        self.save();
+    }
+
+    /// Writes the end of an install once: `failed` on the version that did not come up.
+    pub fn record_install(&mut self, id: &str, target: &Ver, failed: Option<Failed>) {
+        if self.data.last_install == id {
+            return;
+        }
+        self.data.last_install = id.to_string();
+        if let Some(f) = failed {
+            self.data.versions.entry(target.to_string()).or_default().failed = Some(f);
+        } else if let Some(e) = self.data.versions.get_mut(&target.to_string()) {
+            e.failed = None;
+        }
+        self.data.v = 1;
+        self.save();
+    }
+
+    pub fn set_dismissed(&mut self, id: &str) {
+        self.data.dismissed_install = id.to_string();
+        self.data.v = 1;
+        self.save();
+    }
+
+    pub fn set_pinned(&mut self, at: Option<String>) {
+        self.data.pinned_at = at;
+        self.data.v = 1;
         self.save();
     }
 

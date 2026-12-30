@@ -1,0 +1,13 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/updates/install with a body of keys []",
+  "route": "POST /api/updates/install",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "params": {
+      "field": "string"
+    }
+  },
+  "status": 400
+}

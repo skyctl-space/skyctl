@@ -90,6 +90,8 @@ configure)
     # come from `skyctl-user --write-rules` above.
     systemctl enable skyctl-wifi-boot.service >/dev/null 2>&1 || true
     systemctl enable skyctl-wifi-start.service >/dev/null 2>&1 || true
+    # the update helper's boot check (ADR 0098): ENABLED only; it does nothing unless an install was cut short by a power loss
+    systemctl enable skyctl-update-boot.service >/dev/null 2>&1 || true
     # ZWO's libraries (camera, filter wheel, EAF) are in /opt/skyctl/lib (ADR 0043): nothing to install by hand. A package for another
     # architecture than ZWO's SDK covers would lack them; the app then says so in its status bar.
     if [ ! -e /opt/skyctl/lib/libASICamera2.so ]; then
