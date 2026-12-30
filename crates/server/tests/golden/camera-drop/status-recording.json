@@ -59,7 +59,10 @@
       "power_pct": "float",
       "target_c": "float",
       "target_max_c": "float",
-      "target_min_c": "float"
+      "target_min_c": "float",
+      "warmup": null,
+      "warmup_last": null,
+      "warmup_minutes": null
     },
     "driver": "simulator",
     "exposing": false,
