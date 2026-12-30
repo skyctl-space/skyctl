@@ -1,4 +1,5 @@
 //! The helper against a fake `apt-get` (a Runner that answers from a script), in a temporary folder.
+#![cfg(unix)]
 
 use skyctl_update_helper::model::Request;
 use skyctl_update_helper::sys::{Ctx, Output, Paths, Runner};

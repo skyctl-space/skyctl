@@ -7,6 +7,9 @@
 //!
 //! Exit codes: 0 done; 2 refused (the answer file says why); 3 the system failed; 64 not a verb; 77 not run as root.
 
+#![cfg(unix)]
+
+
 pub mod error;
 pub mod model;
 pub mod refresh;
