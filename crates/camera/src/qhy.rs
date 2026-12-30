@@ -1481,6 +1481,9 @@ impl Camera for QhyCam {
         let held = Some(a.get(h, ctl::COOLER)).filter(|t| t.is_finite() && t.abs() < 150.0);
         let target_c = if self.cool_on { held.or(self.cool_target) } else { self.cool_target.or(held) };
         let (lo, hi) = self.cooler_limits();
+        // a target the SDK holds from before that lies outside the camera's own range (a real miniCam8M held -100 with a range of -50 to 50) is not a
+        // target anybody chose: it is shown as 0 C (kept in range), so switching on does not send a value the slider cannot show
+        let target_c = target_c.map(|t| if t < lo || t > hi { 0f64.clamp(lo, hi) } else { t });
         let heater = self.caps.heater.map(|(min, max, _)| { let v = a.get(h, ctl::HEATINGBOARD); v > min && v <= max });
         Some(CoolerStatus {
             on: self.cool_on || power_pct.is_some_and(|p| p > 0.5),

@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { api, Cooler } from '../api'
-import { Disclosure, ErrorLine, RangeField, Snow, Switch, useAction } from './ui'
+import { Disclosure, ErrorLine, Snow, Switch, useAction } from './ui'
 import { t as tx } from '../i18n'
 
 type Sample = { t: number; temp: number | null; power: number | null }
@@ -34,10 +34,14 @@ export function CoolerPanel({ cooler }: { cooler: Cooler }) {
   const [, tick] = useState(0)
   const lastPush = useRef(0)
   const lo = cooler.target_min_c ?? -30, hi = cooler.target_max_c ?? 30
-  const [target, setTarget] = useState(cooler.target_c ?? Math.min(hi, Math.max(lo, 0)))
+  const inRange = (v: number) => Math.min(hi, Math.max(lo, v))
+  // a target outside the range the camera gives (a stored value nobody chose) is shown at the nearest end of it, never off the slider
+  const [target, setTarget] = useState(inRange(cooler.target_c ?? 0))
+  const [typed, setTyped] = useState<string | null>(null)
+  const targetId = useId()
   const dragging = useRef(false)
   const timer = useRef<number>()
-  useEffect(() => { if (!dragging.current && cooler.target_c != null) setTarget(cooler.target_c) }, [cooler.target_c])
+  useEffect(() => { if (!dragging.current && cooler.target_c != null) setTarget(inRange(cooler.target_c)) }, [cooler.target_c, lo, hi])  // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const now = Date.now() / 1000
     if (now - lastPush.current < 2.5) return
@@ -64,7 +68,19 @@ export function CoolerPanel({ cooler }: { cooler: Cooler }) {
         onChange={(on) => put(on ? { on, target_c: Math.round(target) } : { on })}
         hint={cooler.on ? tx('coolerpanel.holding_the_sensor_at_the') : tx('coolerpanel.off_switching_on_cools_the')}
       />
-      <RangeField label={tx('coolerpanel.target_temperature')} value={target} min={lo} max={hi} step={1} show={`${Math.round(target)} °C`} onChange={changeTarget} />
+      <div className="ctl">
+        <div className="ctl-head">
+          <label htmlFor={targetId}>{tx('coolerpanel.target_temperature')}</label>
+          {/* the slider's value can be typed: the server brings a number outside the range into it and says so in the status bar */}
+          <input type="number" className="ctl-num" data-testid="cooler-target-typed" aria-label={tx('coolerpanel.target_temperature_typed', { lo, hi })} min={lo} max={hi} step={1}
+            value={typed ?? String(Math.round(target))}
+            onFocus={(e) => e.currentTarget.select()}
+            onChange={(e) => setTyped(e.target.value)}
+            onBlur={() => { const v = parseFloat(typed ?? ''); setTyped(null); if (Number.isFinite(v)) { setTarget(inRange(Math.round(v))); void put({ target_c: Math.round(v) }) } }}
+            onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }} />
+        </div>
+        <input id={targetId} type="range" min={lo} max={hi} step={1} value={target} onChange={(e) => changeTarget(parseFloat(e.target.value))} />
+      </div>
       <dl className="specs">
         <div><dt>{tx('coolerpanel.sensor')}</dt><dd data-testid="cooler-temp">{cooler.temp_c != null ? `${cooler.temp_c.toFixed(1)} °C` : 'n/a'}</dd></div>
         {cooler.power_pct != null && <div><dt>{tx('coolerpanel.cooler_power')}</dt><dd data-testid="cooler-power">{Math.round(cooler.power_pct)} %</dd></div>}

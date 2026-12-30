@@ -252,6 +252,38 @@ async fn a_camera_drop_mid_sequence_carries_on_with_the_numbering() {
 }
 
 #[tokio::test]
+async fn an_interrupted_recording_keeps_the_filter_it_began_with_in_its_note() {
+    let (h, dir) = engine_in("dropfilter", |_| {});
+    open(&h).await;
+    open_wheel_named(&h).await;
+    let cmd = || Command::CaptureBursts { name: Some("ha".into()), frames: None, seconds: Some(30.0), interval_s: Some(40.0), bursts: Some(5), format: Some("ser".into()), on_full: Some("drop".into()), home_when_done: false, until_stopped: false, filter: Some("Ha".into()) };
+    start(&h, cmd).await;
+    until(&h, 40.0, "frames in the first burst", |s| s.capture.state == "bursts" && s.capture.done >= 3).await;
+    // the wheel is gone when the note is written (it hangs on the camera that dropped), then the camera drops
+    h.call(Command::CloseFilterWheel).await.unwrap();
+    assert!(h.status.borrow().filter_wheel.is_none());
+    h.call(Command::SimCameraDrop).await.unwrap();
+    until(&h, 30.0, "the recording to be cut", |s| !matches!(s.capture.state, "bursts" | "sequence")).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    fn top(d: &std::path::Path, out: &mut Vec<Value>) {
+        for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
+            let p = e.path();
+            if p.is_dir() { top(&p, out); }
+            else if p.extension().is_some_and(|x| x == "json") {
+                if let Some(v) = std::fs::read(&p).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()).filter(|v| v["details"]["stopped_early"] == json!("camera error")) { out.push(v); }
+            }
+        }
+    }
+    let mut cut = vec![];
+    top(&dir.join("data"), &mut cut);
+    assert_eq!(cut.len(), 1, "one burst was cut: {cut:?}");
+    assert_eq!(cut[0]["filter"], json!("Ha"), "the filter it began with, not null");
+    assert_eq!(cut[0]["filter_wheel"]["slots"], json!(5));
+    assert!(cut[0]["details"]["duration_s"].as_f64().is_some_and(|d| d > 0.0));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[tokio::test]
 async fn a_user_stop_is_never_resumed_and_the_switch_and_cancel_work() {
     let (h, dir) = engine_in("stop", |_| {});
     open(&h).await;
