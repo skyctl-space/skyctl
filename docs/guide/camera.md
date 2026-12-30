@@ -36,7 +36,7 @@ The mode is a screen choice, remembered in this browser; the server follows it. 
 
 A camera with a thermoelectric cooler (for example the ZWO ASI533MC Pro) gets a **Cooler** section. It has:
 
-- the **Cooler** switch and a **Target temperature** slider (the range comes from the camera), with the sensor temperature, the **cooler power** in percent and a short history graph (about ten minutes, dashed line is the power);
+- the **Cooler** switch and a **Target temperature** slider (the range comes from the camera) with a box to type the number (a number outside the range is brought into it, and the status bar says so), with the sensor temperature, the **cooler power** in percent and a short history graph (about ten minutes, dashed line is the power);
 - **Fan** and **Anti-dew heater** switches, shown only when the camera has them.
 
 Cooling helps long exposures; for the few milliseconds of a Sun or planet frame it changes little, so leaving it off is fine. Set the target first, then switch on: the camera needs a few minutes to get there and the power readout settles when it has.

@@ -54,6 +54,7 @@ use inbox::Input;
 mod cooler_restore;
 mod cooler_warmup;
 pub(crate) use cooler_restore::boot_id;
+pub(crate) use camera_thread::{is_camera_busy, BUSY_MARK};
 pub use cooler_restore::record_service_stop;
 pub(crate) use cooler_warmup::WarmThen;
 mod after_restart;
@@ -1268,16 +1269,29 @@ impl Engine {
     }
 
     fn sidecar(&self, kind: &str, extra: Value) -> Value {
+        self.sidecar_for(kind, extra, None)
+    }
+
+    /// The filter wheel as a note: name, slot and slots (`None` without a wheel).
+    pub(super) fn wheel_note(&self) -> Option<Value> {
+        self.wheel.wheel.as_ref().map(|w| json!({ "name": w.dev.name(), "slot": w.position, "slots": w.dev.slots() }))
+    }
+
+    /// The note beside a recording. A burst gives the filter and wheel it began with (`at_start`): written at the end, they would be lost when the wheel
+    /// dropped before it (an interrupted recording said `filter: null` although the wheel was on L, issue #1300).
+    fn sidecar_for(&self, kind: &str, extra: Value, at_start: Option<&WheelAtStart>) -> Value {
         let cam = self.out.status.camera.as_ref();
         let (sensor_temp_c, set_temp_c) = self.sensor_temps();
+        let filter = at_start.and_then(|a| a.filter.clone()).or_else(|| self.current_filter());
+        let wheel = at_start.and_then(|a| a.wheel.clone()).or_else(|| self.wheel_note());
         json!({
             "sensor_temp_c": sensor_temp_c,
             "cooler_target_c": set_temp_c,
             "kind": kind,
             "written_utc": chrono::Utc::now().to_rfc3339(),
             "calibration_key": self.cal_key(),
-            "filter": self.current_filter(),
-            "filter_wheel": self.wheel.wheel.as_ref().map(|w| json!({ "name": w.dev.name(), "slot": w.position, "slots": w.dev.slots() })),
+            "filter": filter,
+            "filter_wheel": wheel,
             "rotator": self.rotator_note(),
             "camera": cam.map(|c| &c.name),
             "controls": cam.map(|c| c.controls.iter().map(|c| (c.id.clone(), c.value)).collect::<std::collections::BTreeMap<_, _>>()),
