@@ -76,27 +76,34 @@ A flaky test costs everyone a re-run, and a test that is re-run until it passes 
 
 ### CI tiers and the merge queue
 
-The owner's decision of 2026-12-23. It replaces the arrangement of 2026-12-18 (two of four browser shards on a pull request, packages and installs only on main). The job *Which checks are needed* reads the changed files with `scripts/ci-scope.sh` (sample cases: `scripts/test-ci-scope.sh`, run by the job *Docs, translations and script checks*). A change of documents only builds nothing in either tier. When you add a file that a check reads, add it to the scope script and its test.
+The owner's decisions of 2026-12-23 and 2026-12-30 (the second after measuring the runs since 2026-12-28: a full run fanned out to about 20 jobs and took about an hour, the free plan runs about 20 jobs at once, so one full run filled the pool and every other pull request queued for 30 to 60 minutes; most pull requests touched camera or engine files and so started the full suite; 37 of 92 runs were cancelled by a newer push). The job *Which checks are needed* reads the changed files with `scripts/ci-scope.sh` (sample cases: `scripts/test-ci-scope.sh`, run by the job *Docs, translations and script checks*). A change of documents only builds nothing in either tier. When you add a file that a check reads, add it to the scope script and its test.
 
-| Lane | Fast gate (pull request) | Full suite (merge group, main, tag, nightly; a sensitive or `ci:full` pull request) |
+**A pull request runs the fast gate and nothing else, whatever files it changes** (the engine, the drivers, the packaging and the workflows no longer select the full suite). Two jobs join the gate by path only:
+
+- the **eclipse simulations** and the slow unit scenarios (flip search, the profile matrix), when tracking, guiding, the simulators or the sun model change (`simpat` in `scripts/ci-scope.sh`);
+- the **update helper against real apt** (`update-apt`, about 11 minutes), when `crates/update-helper`, the update code in the server, the packaging or the two scripts that test them change (`updatepat`).
+
+| Lane | Fast gate (pull request) | Full suite (main, merge group, nightly, `ci:full`, a release tag) |
 |---|---|---|
-| Docs checks | yes | yes |
-| Unit tests (server in 4 parts, other crates in 1) | yes, without the flip-search and profile-matrix scenarios | all |
+| Docs checks (and, for a change to the workflows or the scope script, that the workflows parse and the scope cases pass) | yes | yes |
+| Unit tests (server in 4 parts, other crates in 1) | yes, without the slow scenarios unless the simulations run | all |
 | App build, smoke test | when the change can affect them | yes |
-| Browser tests | areas touched, one viewport per app, plus changed specs on all projects | 4 shards, every project |
-| Eclipse simulations | no | yes |
-| Licence check, arm64 and amd64 packages, install tests | no | yes |
+| Browser tests | areas touched, one viewport per app (3 solar jobs, 1 deep-sky job), plus changed specs on all projects | 4 shards, every project |
+| Eclipse simulations | only on a path above | nightly, a release tag, `ci:full`; **not** on a push to main |
+| Update helper against real apt | only on a path above | yes |
+| Licence check, arm64 and amd64 packages | no | yes |
+| Install tests (Debian 12, Ubuntu 22.04, Ubuntu 24.04, one job, in turn) | no | yes |
 | Quarantined tests | no | main and nightly only |
 
-**Browser areas of the fast gate.** Changes only under `web/src/deepsky` (and its specs): the deep-sky specs on the desktop. `web/src/sky` or its specs: the sky specs on the phone and the deep-sky specs. Anything shared (shell, drawing, components, styles, any Rust or script file, the deep-sky modules the solar screen imports, which `scripts/check-ci-areas.py` keeps current): all areas, that is the solar app on the phone (with its security, Wi-Fi and remote-access projects) in 4 jobs and deep sky on the desktop in 2. The other viewport is caught by the full suite.
+**When the full suite runs.** On every push to main (once per push; a newer push replaces a run still waiting, and the diff rule below makes the next release cover it anyway), nightly (also the eclipse simulations; it opens an issue when it fails), in the merge queue, and on a pull request that carries the label `ci:full`. A broken main is acceptable (people pull releases); a release is not, see [Cutting a beta](#cutting-a-beta).
 
-**Sensitive files** (a pull request runs the full suite): `crates/server/src/engine*`, server files with `guid`, `track`, `flip`, `access`, `security`, `webheaders` or `auth` in the name, `securename/`, `remote/`, `wifi/`, the crates `tracking`, `mount`, `camera`, `core`, `access`, `wifi-helper`, `packaging/`, `vendor/`, the manifests and lockfile, the workflows, and the scripts that run the tests. About 45 % of the last 68 merged non-documentation changes on main touched one of these (a third touched the engine), so many pull requests run the full suite. If that is too slow, narrow `sensitivepat` in `scripts/ci-scope.sh`; the merge queue still runs everything.
+**Browser areas of the fast gate.** Changes only under `web/src/deepsky` (and its specs): the deep-sky specs on the desktop. `web/src/sky` or its specs: the sky specs on the phone and the deep-sky specs. Anything shared (shell, drawing, components, styles, any Rust or script file, the deep-sky modules the solar screen imports, which `scripts/check-ci-areas.py` keeps current): all areas, that is the solar app on the phone (with its security, Wi-Fi and remote-access projects) in 3 jobs and deep sky on the desktop in 1. The other viewport is caught by the full suite. The jobs are few and long on purpose: each Playwright project shares one simulator server between its tests, so a shard runs its tests one at a time (`workers: 1`); more workers would need a server each.
 
-**The label `ci:full`** asks for the full suite on any pull request; adding it starts a new run (and cancels the fast one). Other labels start a run whose jobs are all skipped and whose last job is called *Label ignored*, so it cannot stand in for *CI passed*. When agents add it: see `AGENTS.md`.
+**The label `ci:full`** asks for the full suite, the eclipse simulations included, on a pull request; adding it starts a new run (and cancels the fast one). Other labels start a run whose jobs are all skipped and whose last job is called *Label ignored*, so it cannot stand in for *CI passed*. Add it only for real safety work (mount motion, the Sun guard, limits, stops, parking, power, recovery) or a change to the workflows and install tests, which the fast gate cannot run; see `AGENTS.md`. Agents batch small, low-risk fixes from one lane into one pull request.
+
+**Cancelling.** A newer push to a pull request cancels the run in progress. A run on main is never cancelled once it runs; a newer push only replaces the run still *waiting* behind it (those show as cancelled with no job started). A tag has its own run.
 
 **The unit test split.** `scripts/ci-test-parts.sh run K 4` lists the server's tests and gives part K every fourth name of the sorted list, as exact filters to one `cargo test`, so the engine's `real_time_turn()` still limits the wall-clock tests (cargo-nextest runs one process per test and would lose that). Each part fails if it did not run exactly the tests it was given, and *CI passed* checks that the four lists add up to the whole list, none twice. Its job summary lists the 20 slowest server tests; each part's summary has its own.
-
-**Main.** A run on main is never cancelled once it runs; a newer push only replaces the run still *waiting* behind it (those show as cancelled with no job started) and checks its commits too.
 
 **Times** (measured on the two runs of the pull request that made this, 2026-12-24 UTC, with a warm cache; both waited for runners behind other runs):
 
@@ -275,8 +282,9 @@ The components are in `crates/server/src/platform/macos/` ([ADR 0094](../adr/009
 
 ### Cutting a beta
 
-A beta is a release like any other, with `X.Y.Z-betaN` as its version (`1.0.0-beta1`; also `-alphaN` and `-rcN`). Steps 1 and 2 above, unchanged, with that text everywhere: `Cargo.toml`, `openapi.json`, `docs/release-notes/v1.0.0-beta1.md`, the tag `v1.0.0-beta1`.
+A beta is a release like any other (the tag's CI run is its gate, below), with `X.Y.Z-betaN` as its version (`1.0.0-beta1`; also `-alphaN` and `-rcN`). Steps 1 and 2 above, unchanged, with that text everywhere: `Cargo.toml`, `openapi.json`, `docs/release-notes/v1.0.0-beta1.md`, the tag `v1.0.0-beta1`.
 
+- **The tag's full run is the gate.** The tag push starts `ci.yml` (and `release.yml`, whose first job *Wait for the CI run of this tag* polls that run and fails the release when it does not pass; the packages are built and published only after it). The CI run of a tag does not repeat what main already passed (owner's decision of 2026-12-30): `scripts/ci-tag-covered.py find` looks for the newest commit at or before the tag whose CI run on main (a push) succeeded with the full set of jobs (unit tests, app, browser, both packages, install); `decide` diffs it against the tag. When every changed file is on the allowlist (`docs/`, any Markdown file, the version line of `Cargo.toml`, the version of our own `skyctl*` crates in `Cargo.lock` and nothing else in it, the version field of `web/package.json`, its lock and a `tauri.conf.json`), main's pass covers the tag and **only the jobs main skips run: the eclipse simulations**. Anything else changed (or no such run: missing, failed, replaced by a newer push), and the tag runs the complete suite, the eclipse simulations included. The job summary of *Which checks are needed* says which path was taken, the base commit and the changed files; *CI passed* is the result of whichever ran. A usual release commit (version, `openapi.json`, release notes) is covered; a bump with a code change is not. Samples: `scripts/test-ci-tag-covered.sh`. So cut the release from a commit whose main run is green: wait for it, or expect the full run (about an hour).
 - **The notes start with `## In short`** (ADR 0098, from 1.0.0-beta5 on): the first `## ` heading of `docs/release-notes/vX.Y.Z-betaN.md` is `## In short`, one to three lines, and when updating needs a warning (a settings section whose format changes, so that going back resets it to the copy) the second is `## Before you update`. The page Settings > Updates shows exactly these two parts. `scripts/check-release-notes.py` checks every note from beta5 on (CI, job *Docs*), and `release.yml` stops a tag whose note is missing or has the wrong shape.
 - **Never delete a release from 1.0.0 on.** The Updates page offers every version from 1.0.0 on, and apt installs them from the release assets (`apt.skyctl.app/pool/...` answers 302 to them). The Site workflow pages through every release (not the first 300) and fails when a release that has notes under `docs/release-notes/` from 1.0.0-beta1 on is missing from the pool (`scripts/check-pool-keeps-versions.py`).
 - **N is 1 to 9.** The apps' updaters compare as SemVer, which sorts `beta10` before `beta2`. After beta9 comes rc1. No dot (`beta.1`).

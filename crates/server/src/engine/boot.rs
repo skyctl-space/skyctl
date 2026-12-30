@@ -425,6 +425,7 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
             mem_event_at: None,
             catalog_written: Default::default(),
             catalog_pending: Default::default(),
+            usb_fw_checked: None,
             drive_link: None,
             usb_events: Vec::new(),
             last_publish: Instant::now(),
@@ -477,6 +478,8 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
             pending_at: Instant::now(),
             camera: None,
             no_library_noted: false,
+            flat_filter: None,
+            flat_auto_off: false,
             lane_darks: Default::default(),
         },
     };

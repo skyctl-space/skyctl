@@ -25,15 +25,15 @@ would need the same click.
 
 ## Where the pins live
 
-The install job's matrix in `.github/workflows/ci.yml` is a list of `{name, image}`, and each `image` is `ghcr.io/skyctl-space/ci-...@sha256:...`: the digest sits
-there and nowhere else. A copy that is overwritten under `latest` cannot change a CI run by itself.
+The install job runs `scripts/ci/install-all.sh`, whose list of `name image` pairs holds each `ghcr.io/skyctl-space/ci-...@sha256:...`; the update-helper job
+(`update-apt`) names the Ubuntu 24.04 one in `.github/workflows/ci.yml`. The digest sits there and nowhere else. A copy that is overwritten under `latest` cannot change a CI run by itself.
 
 ## Refresh
 
 1. Run the workflow: Actions, "Mirror the CI base images", Run workflow (or `gh workflow run mirror-ci-images.yml`). It also runs every Monday to keep the
    copies fresh; that changes nothing CI uses.
 2. Read the new digests from the job summaries (`pin in ci.yml: ghcr.io/skyctl-space/ci-...@sha256:...`; the source digest of Docker Hub is logged too).
-3. One pull request replaces the three digests in the matrix. The install job is its test.
+3. One pull request replaces the digests in `scripts/ci/install-all.sh` (and the one in the `update-apt` job). The install job is its test.
 
 The first mirror was run on 2026-12-16 and the three packages are public.
 
