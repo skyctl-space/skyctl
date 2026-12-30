@@ -732,8 +732,7 @@ impl Engine {
                 if let Some((driver, id)) = self.cam.startup.focuser.clone() {
                     // a Gemini focuser sits on an adapter with no serial number: it is found by what it answers, also on another port (`port_probe.rs`)
                     let opened = if driver == "gemini" { self.reconnect_gemini_focuser(&id) } else { self.open_focuser(&driver, &id).is_ok() };
-                    if opened { self.publish(); }
-                    if self.open_focuser(&driver, &id).is_ok() {
+                    if opened {
                         let name = self.focus.focuser.as_ref().map(|f| f.dev.name()).unwrap_or_default();
                         self.say_device_back("focuser", name);
                         self.publish();
