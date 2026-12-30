@@ -82,7 +82,7 @@ export function calibrationLine(status: Status | null): string {
   const f = status?.flats, d = status?.darks
   const dv = darkView(status)
   const parts: string[] = []
-  parts.push(f?.available ? (f.applied ? t('calibrationmodal.flat_applied') : t('calibrationmodal.flat_off')) : t('calibrationmodal.no_flat'))
+  parts.push(f?.available ? (f.applied ? (status?.filter_wheel?.filter ? t('calibrationmodal.flat_applied_for', { filter: status.filter_wheel.filter }) : t('calibrationmodal.flat_applied')) : t('calibrationmodal.flat_off')) : t('calibrationmodal.no_flat'))
   // an uncooled camera whose dark differs only in temperature: applied, the difference stated (the green tone is the row's, in the Camera tab)
   parts.push(d?.available ? (d.applied ? (dv.temp ? t('calibrationmodal.dark_applied_temp', { difference: darkDeltaText(dv.temp.delta) }) : t('calibrationmodal.dark_applied')) : t('calibrationmodal.dark_off')) : t('calibrationmodal.no_dark'))
   const bad: string[] = []

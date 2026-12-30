@@ -247,6 +247,7 @@
 .lv-top > .lv-info { flex: 0 1 auto; }
 .lv-chip { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .lv-chip-target { border: 1px solid var(--accent); }
+.lv-flat { color: var(--muted); font-size: .92em; }
 .lv-chip.warn { color: var(--warn); }
 .lv-chips { align-items: center; }
 .lv-ring { flex: none; transform: rotate(-90deg); }

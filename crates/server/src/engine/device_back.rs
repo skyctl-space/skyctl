@@ -31,6 +31,12 @@ impl Engine {
             "wheel" => "notice.the_filter_wheel_is_back",
             _ => "notice.the_focuser_is_back",
         };
+        // the earlier "stopped answering" notice is over: it must not lead the bar while the device is back
+        self.ack_notices_with_prefix(match what {
+            "camera" => "notice.camera_stopped_answering",
+            "wheel" => "notice.the_filter_wheel_stopped_answering_it",
+            _ => "notice.the_focuser_stopped_answering_it_is",
+        });
         self.notice_key("info", key, &[("name", name)]);
     }
 }

@@ -1490,6 +1490,9 @@ fieldset.locked:disabled { opacity: .55; }
 /* Status bar: an information message (calmer than a warning), the action next to Dismiss, and the opened list. */
 .sbar.info { background: #12303a; border-top-color: #2e8fa8; } .sbar.info .sbar-btn, .sbar.info .sbar-dismiss { color: #cfeff7; }
 :root[data-theme='day'] .sbar.info, :root[data-theme='day'] .sbar.info .sbar-pop { background: #dff2f7; } :root[data-theme='day'] .sbar.info .sbar-btn, :root[data-theme='day'] .sbar.info .sbar-dismiss { color: #0f3b47; }
+.sbar.ok { background: #123222; border-top-color: var(--ok); } .sbar.ok .sbar-btn, .sbar.ok .sbar-dismiss { color: #d5f3df; }
+:root[data-theme='day'] .sbar.ok, :root[data-theme='day'] .sbar.ok .sbar-pop { background: #def3e4; } :root[data-theme='day'] .sbar.ok .sbar-btn, :root[data-theme='day'] .sbar.ok .sbar-dismiss { color: #11401f; }
+.sbar-pop p.ok b { color: #9fe0b4; }
 .sbar-action { font-weight: 800; }
 .sbar-msg { padding: .15rem 0 .2rem; } .sbar-msg + .sbar-msg { border-top: 1px solid #fff3; padding-top: .55rem; }
 .sbar-pop p.note b { color: #9fd6e6; }
@@ -1795,15 +1798,16 @@ fieldset.locked:disabled { opacity: .55; }
 :root[data-theme='red'] .banner { background: var(--raised); color: var(--fg); border-bottom: 3px solid var(--fg); }
 :root[data-theme='red'] .sbar.bad, :root[data-theme='red'] .sbar.bad .sbar-pop { background: var(--raised); }
 :root[data-theme='red'] .sbar.warn, :root[data-theme='red'] .sbar.warn .sbar-pop { background: var(--raised); }
-:root[data-theme='red'] .sbar.info, :root[data-theme='red'] .sbar.info .sbar-pop { background: var(--surface); }
+:root[data-theme='red'] .sbar.info, :root[data-theme='red'] .sbar.info .sbar-pop, :root[data-theme='red'] .sbar.ok, :root[data-theme='red'] .sbar.ok .sbar-pop { background: var(--surface); }
+:root[data-theme='red'] .sbar.ok { border-top: 2px solid var(--fg); }
 :root[data-theme='red'] .sbar.bad { border-top: 4px solid var(--fg); }
 :root[data-theme='red'] .sbar.warn { border-top: 4px dashed var(--fg); }
 :root[data-theme='red'] .sbar.info { border-top: 2px dotted var(--fg); }
-:root[data-theme='red'] .sbar.bad .sbar-btn, :root[data-theme='red'] .sbar.warn .sbar-btn, :root[data-theme='red'] .sbar.info .sbar-btn,
-:root[data-theme='red'] .sbar.bad .sbar-dismiss, :root[data-theme='red'] .sbar.warn .sbar-dismiss, :root[data-theme='red'] .sbar.info .sbar-dismiss { color: var(--fg); }
+:root[data-theme='red'] .sbar.bad .sbar-btn, :root[data-theme='red'] .sbar.warn .sbar-btn, :root[data-theme='red'] .sbar.info .sbar-btn, :root[data-theme='red'] .sbar.ok .sbar-btn,
+:root[data-theme='red'] .sbar.bad .sbar-dismiss, :root[data-theme='red'] .sbar.warn .sbar-dismiss, :root[data-theme='red'] .sbar.info .sbar-dismiss, :root[data-theme='red'] .sbar.ok .sbar-dismiss { color: var(--fg); }
 :root[data-theme='red'] .sbar-dismiss { border-left-color: var(--control-line); background: transparent; }
 :root[data-theme='red'] .sbar-msg + .sbar-msg { border-top-color: var(--line); }
-:root[data-theme='red'] .sbar-pop p.error b, :root[data-theme='red'] .sbar-pop p.warning b, :root[data-theme='red'] .sbar-pop p.note b { color: var(--fg); }
+:root[data-theme='red'] .sbar-pop p.error b, :root[data-theme='red'] .sbar-pop p.warning b, :root[data-theme='red'] .sbar-pop p.note b, :root[data-theme='red'] .sbar-pop p.ok b { color: var(--fg); }
 :root[data-theme='red'] .sbar-pop p.error b { text-decoration: underline; }
 :root[data-theme='red'] .chip.info, :root[data-theme='red'] .tag.info, :root[data-theme='red'] .recbar.stopping { border-color: var(--control-line); }
 :root[data-theme='red'] .tag.info { color: var(--fg); }

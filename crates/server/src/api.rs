@@ -604,7 +604,9 @@ async fn run(State(st): State<AppState>, cmd: Command) -> Res {
 
 /// 503 with `Retry-After`: the camera is busy in its driver; try the same request again in a few seconds.
 fn engine_busy(e: &str) -> Response {
-    let mut r = (StatusCode::SERVICE_UNAVAILABLE, Json(error_body(e))).into_response();
+    // the text is the keyed message without the "camera: " prefix the error type adds, so the page can translate it
+    let text = crate::msg::keyed(if e.contains("did not answer in time") { "error.camera_busy_timeout" } else { "error.camera_busy" }, &[]);
+    let mut r = (StatusCode::SERVICE_UNAVAILABLE, Json(error_body(&text))).into_response();
     r.headers_mut().insert(header::RETRY_AFTER, axum::http::HeaderValue::from_static("3"));
     r
 }

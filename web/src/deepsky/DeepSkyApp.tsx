@@ -151,7 +151,7 @@ export function DeepSkyApp() {
       attention={status?.plan_run?.hfr_rise && !grewOf(status)?.silenced ? ['monitor'] : []}
       kit={<Kit ctx={ctx} panel={at.at === 'kit' ? at.panel : null} />}
       statusBar={managed ? <div className="sbar" role="status"><span className="sbar-btn"><span className="sbar-idle" data-testid="fleet-served">{keyWhy ?? t('fleet.served_by', { name: managed.name })}</span></span></div> : <StatusBar status={status} connected={connected} storage={storage?.current ?? null} saved={saved} onRecordTab={false} deepsky night={night}
-        onAction={(a) => { if (a.go === 'files') openFiles(); else if (a.go === 'calibration') setCalOpen(true); else if (a.go === 'security' || a.go === 'storage') openSettings(a.go); else if (a.go === 'secure') openSettings('secure-address'); else if (a.go === 'monitor') goTo('#/monitor'); else openSettings('box') }} />}
+        onAction={(a) => { if (a.go === 'files') openFiles(); else if (a.go === 'calibration') setCalOpen(true); else if (a.go === 'security' || a.go === 'storage') openSettings(a.go); else if (a.go === 'secure') openSettings('secure-address'); else if (a.go === 'monitor') goTo('#/monitor'); else if (a.go === 'camera') goTo('#/equipment'); else if (a.go === 'wifi' || a.go === 'computer') openSettings(a.go); else openSettings('box') }} />}
       overlays={<>
         {managed && screen.size === 'phone' && !stays && <NarrowChoice name={managed.name} onStay={() => setStays(true)} />}
         {!managed && <DroppedNotice />}

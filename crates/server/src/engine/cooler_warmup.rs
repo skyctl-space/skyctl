@@ -117,6 +117,7 @@ impl Engine {
         };
         // the first target is the sensor's temperature now: a cooler pulling hard towards a low target drops at once to what holding it costs (ADR 0099)
         self.cam.warmup = Some(w);
+        self.ack_notices_with_prefix("notice.cooler_warmup_cancelled"); // a new warm-up: the one that was cancelled is history
         // a QHY camera whose cooler the library switched on by itself is not "on in the app": the start sends the switch too, so the keep-alive follows the ramp
         let sent = self.apply_cooler(skyctl_core::CoolerRequest { on: Some(true), target_c: Some(from), fan: None, heater: None });
         if let Err(e) = sent { self.cam.warmup = None; return Err(e); }
