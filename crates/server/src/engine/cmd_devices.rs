@@ -13,6 +13,7 @@ impl Engine {
     }
     pub(super) fn cmd_open_camera(&mut self, driver: String, id: String) -> Reply {
         self.require_idle()?;
+        self.forget_device_lost("camera");
         self.open_camera(&driver, &id)?;
         // opened by hand: the count of empty openings starts again, and reconnecting by itself is allowed again
         self.cam.empty_opens = 0;
@@ -33,6 +34,7 @@ impl Engine {
             self.out.status.camera_closed_cooler_on = Some(left);
         }
         self.close_camera();
+        self.forget_device_lost("camera");
         self.cam.startup.camera = None; // closing on purpose: do not reopen it by itself
         self.save_startup();
         Ok(json!({}))
@@ -194,6 +196,7 @@ impl Engine {
         Ok(json!({ "read_mode": index }))
     }
     pub(super) fn cmd_list_focusers(&mut self) -> Reply {
+        self.warn_shared_adapters(); // two adapters with one name are told apart by their port and by what they answer
         let mut list = vec![];
         for d in &self.focus.drivers {
             match d.enumerate() {
@@ -205,6 +208,7 @@ impl Engine {
     }
     pub(super) fn cmd_open_focuser(&mut self, driver: String, id: String) -> Reply {
         self.close_focuser();
+        self.forget_device_lost("focuser");
         self.open_focuser(&driver, &id)?;
         if driver != "simulator" {
             self.cam.startup.focuser = Some((driver, id));

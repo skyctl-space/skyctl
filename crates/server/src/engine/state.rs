@@ -531,6 +531,10 @@ pub(super) struct Housekeeping {
     pub(super) catalog_pending: std::collections::HashSet<PathBuf>,
     /// When the USB bus was last looked at for a QHY camera waiting for its firmware (`usb_firmware.rs`).
     pub(super) usb_fw_checked: Option<Instant>,
+    /// The searches for a Gemini focuser or flip-flat on another serial port (`port_probe.rs`).
+    pub(super) port_searches: port_probe::PortSearches,
+    /// Devices that stopped answering and are looked for again (`device_back.rs`): `camera`, `wheel`, `focuser`.
+    pub(super) lost_devices: Vec<&'static str>,
     /// The recording drive's USB link speed, read at most every 30 s.
     pub(super) drive_link: Option<(Instant, Option<u32>)>,
     /// USB trouble seen (unix seconds, `camera` or `drive`): the status carries the counts, the last hour apart.

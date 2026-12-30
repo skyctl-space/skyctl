@@ -277,6 +277,8 @@ mod tests {
         assert!(GeminiCover::new(mock(0, "")).err().unwrap().to_string().contains("Gemini flat panel's serial port"));
         assert!(GeminiCover::new(mock(0, "*HGeminiFlatPanelLite#")).err().unwrap().to_string().contains("no cap"));
         assert!(GeminiCover::new(mock(0, "*P99OOO#")).is_err());
+        // a port that holds the focuser (it answers `F<firmware>#` and `c1#`): the flip-flat handshake refuses it
+        assert!(GeminiCover::new(mock(0, "F291#c1#F291#c1#")).is_err());
         // a revision 2 reads its own state layout
         let mut c = GeminiCover::new(mock(0, "*HGeminiFlatPanel#*V402#*J10#*S99012#")).unwrap();
         let s = c.state().unwrap();

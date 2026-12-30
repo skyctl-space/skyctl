@@ -191,6 +191,7 @@ impl Engine {
             if reconnect && resume.is_some() { "It is being reconnected; tracking and guiding start again by themselves once the picture is back and the target is found." } else if reconnect { "It is being reconnected; start what you need again once the picture is back." } else { "Connect it again (Camera tab); automatic reconnecting is off." },
         );
         self.note_usb_trouble("camera", &format!("{e}"));
+        if reconnect { self.note_device_lost("camera"); }
         self.seq_after_drop();
         self.abort_job("camera error");
         self.close_camera();

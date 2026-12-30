@@ -2696,7 +2696,7 @@ h3.grp { margin: .8rem 0 .3rem; font-size: .95rem; }
 .warm-sheet h3.grp { margin: .9rem 0 .35rem; font-size: .8rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 /* a phone: the sheet rises from the foot and covers only what it needs */
 @media (max-width: 899px), (max-height: 599px) {
-  .modal-back:has(.warm-sheet) { background: rgba(0, 0, 0, .55); display: flex; align-items: flex-end; }
+  .modal-back:has(.warm-sheet) { background: color-mix(in srgb, var(--bg) 45%, transparent); display: flex; align-items: flex-end; }
   .modal-panel.warm-sheet { position: relative; inset: auto; width: 100%; height: auto; max-height: 88dvh; border-radius: 14px 14px 0 0; border-top: 1px solid var(--line); }
 }
 @media (min-width: 900px) and (min-height: 600px) { .modal-panel.warm-sheet { height: auto; max-height: 88vh; width: min(30rem, 92vw); } }
