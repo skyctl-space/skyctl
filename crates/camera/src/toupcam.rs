@@ -29,16 +29,25 @@ pub(crate) const TOUPCAM_MAX: usize = 128;
 // TOUPCAM_FLAG_xxx (toupcam.h)
 pub(crate) const FLAG_ROI_HARDWARE: u64 = 0x0000_0008;
 pub(crate) const FLAG_MONO: u64 = 0x0000_0010;
+pub(crate) const FLAG_TEC: u64 = 0x0000_0080;
 pub(crate) const FLAG_GETTEMPERATURE: u64 = 0x0000_0400;
 pub(crate) const FLAG_RAW10: u64 = 0x0000_1000;
 pub(crate) const FLAG_RAW12: u64 = 0x0000_2000;
 pub(crate) const FLAG_RAW14: u64 = 0x0000_4000;
 pub(crate) const FLAG_RAW16: u64 = 0x0000_8000;
 pub(crate) const FLAG_BLACKLEVEL: u64 = 0x0040_0000;
+pub(crate) const FLAG_FAN: u64 = 0x0001_0000;
+pub(crate) const FLAG_TEC_ONOFF: u64 = 0x0002_0000;
 pub(crate) const FLAG_FILTERWHEEL: u64 = 0x0000_1000_0000_0000;
 // TOUPCAM_OPTION_xxx
 pub(crate) const OPTION_RAW: u32 = 0x04;
 pub(crate) const OPTION_BITDEPTH: u32 = 0x06;
+pub(crate) const OPTION_FAN: u32 = 0x07;
+pub(crate) const OPTION_TEC: u32 = 0x08;
+pub(crate) const OPTION_TECTARGET: u32 = 0x0f;
+pub(crate) const OPTION_TEC_VOLTAGE: u32 = 0x20;
+pub(crate) const OPTION_TEC_VOLTAGE_MAX: u32 = 0x21;
+pub(crate) const OPTION_TECTARGET_RANGE: u32 = 0x6d;
 pub(crate) const OPTION_TRIGGER: u32 = 0x0b;
 pub(crate) const OPTION_BLACKLEVEL: u32 = 0x15;
 pub(crate) const OPTION_FILTERWHEEL_SLOT: u32 = 0x48;
@@ -831,6 +840,64 @@ impl Camera for ToupCam {
         // tenths of a degree
         self.sdk.temperature(self.h).ok().map(|t| t as f64 / 10.0)
     }
+
+    /// The thermoelectric cooler (TOUPCAM_FLAG_TEC), read with `Toupcam_get_Option` and never written from here until the person asks (like QHY and ZWO, ADR 0055).
+    /// The power is the TEC voltage over its maximum, which is the closest thing the SDK gives to a power ratio; a camera that answers neither says none.
+    fn cooler(&mut self) -> Option<CoolerStatus> {
+        if self.dev.flag & FLAG_TEC == 0 {
+            return None;
+        }
+        let opt = |o: u32| self.sdk.get_option(self.h, o).ok();
+        // a camera whose TEC cannot be switched (no TEC_ONOFF flag) is always on
+        let on = if self.dev.flag & FLAG_TEC_ONOFF != 0 { opt(OPTION_TEC).map_or(false, |v| v != 0) } else { true };
+        // tenths of a degree, whole degrees on the screen
+        let target_c = opt(OPTION_TECTARGET).filter(|t| *t > -2730).map(|t| (t as f64 / 10.0).round());
+        let (lo, hi) = match opt(OPTION_TECTARGET_RANGE) {
+            Some(v) => (((v & 0xffff) as u16 as i16) as f64 / 10.0, (((v >> 16) & 0xffff) as u16 as i16) as f64 / 10.0),
+            None => (-40.0, 30.0),
+        };
+        let power_pct = if on {
+            match (opt(OPTION_TEC_VOLTAGE), opt(OPTION_TEC_VOLTAGE_MAX)) {
+                (Some(v), Some(m)) if m > 0 => Some((v as f64 / m as f64 * 100.0).clamp(0.0, 100.0).round()),
+                _ => None,
+            }
+        } else {
+            Some(0.0)
+        };
+        let fan = (self.dev.flag & FLAG_FAN != 0).then(|| opt(OPTION_FAN).map_or(false, |v| v != 0));
+        Some(CoolerStatus { on, target_c, target_min_c: Some(lo.min(hi)), target_max_c: Some(lo.max(hi)), power_pct, fan, heater: None })
+    }
+
+    /// The target first, then the switches (the same order as the other drivers). The target is sent in tenths of a degree, brought into the camera's own range.
+    fn set_cooler(&mut self, req: &CoolerRequest) -> Result<()> {
+        if self.dev.flag & FLAG_TEC == 0 {
+            return Err(Error::Unsupported("cooler on this camera".into()));
+        }
+        if let Some(t) = req.target_c.filter(|t| t.is_finite()) {
+            let (lo, hi) = self.cooler().map_or((-400, 300), |c| ((c.target_min_c.unwrap_or(-40.0) * 10.0) as i32, (c.target_max_c.unwrap_or(30.0) * 10.0) as i32));
+            let tenths = ((t * 10.0).round() as i32).clamp(lo, hi);
+            self.sdk.put_option(self.h, OPTION_TECTARGET, tenths).map_err(|c| err("cooler target", c))?;
+        }
+        if let Some(on) = req.on {
+            if self.dev.flag & FLAG_TEC_ONOFF == 0 && !on {
+                return Err(Error::Unsupported("switching this camera's cooler off".into()));
+            }
+            if self.dev.flag & FLAG_TEC_ONOFF != 0 {
+                self.sdk.put_option(self.h, OPTION_TEC, on as i32).map_err(|c| err("cooler switch", c))?;
+            }
+        }
+        if let Some(fan) = req.fan {
+            if self.dev.flag & FLAG_FAN == 0 {
+                return Err(Error::Unsupported("the fan of this camera".into()));
+            }
+            // -1 is the model's own default speed
+            self.sdk.put_option(self.h, OPTION_FAN, if fan { -1 } else { 0 }).map_err(|c| err("cooler fan", c))?;
+        }
+        if req.heater.is_some() {
+            return Err(Error::Unsupported("an anti-dew heater on this camera".into()));
+        }
+        Ok(())
+    }
 }
 
 
@@ -1251,6 +1318,82 @@ mod tests {
         assert!(cam.set_roi(Roi { x: 10, y: 0, width: 8, height: 8 }).is_err());
         cam.set_roi(Roi { x: 0, y: 0, width: 16, height: 12 }).unwrap();
         assert_eq!(f.state.lock().unwrap().roi, (0, 0, 0, 0));
+    }
+
+    /// A cooled model (TEC with a switch and a fan), its options as the SDK would answer them (the fake of this file; never a real camera).
+    fn open_cooled() -> (Arc<Fake>, ToupCam) {
+        let mut d = g290m();
+        d.flag |= FLAG_TEC | FLAG_TEC_ONOFF | FLAG_FAN;
+        let f = Fake::new(vec![d.clone()]);
+        {
+            let mut s = f.state.lock().unwrap();
+            s.options.insert(OPTION_TEC, 0);
+            s.options.insert(OPTION_TECTARGET, -100);
+            // -40.0 to +30.0 degrees: the low 16 bits are the minimum, the high 16 bits the maximum
+            s.options.insert(OPTION_TECTARGET_RANGE, ((300i32) << 16) | (-400i32 & 0xffff));
+            s.options.insert(OPTION_TEC_VOLTAGE, 30);
+            s.options.insert(OPTION_TEC_VOLTAGE_MAX, 120);
+            s.options.insert(OPTION_FAN, 3);
+        }
+        let cam = open_with(f.clone(), &d.id).unwrap();
+        (f, cam)
+    }
+
+    #[test]
+    fn a_camera_without_a_cooler_flag_has_none_and_refuses_to_set_one() {
+        let (f, mut cam) = open_fake();
+        assert!(cam.cooler().is_none());
+        assert!(cam.set_cooler(&CoolerRequest { on: Some(true), ..Default::default() }).is_err());
+        assert!(f.state.lock().unwrap().options.get(&OPTION_TEC).is_none(), "nothing was sent");
+    }
+
+    #[test]
+    fn the_cooler_is_read_never_written_on_open_and_the_power_is_the_voltage_ratio() {
+        let (f, mut cam) = open_cooled();
+        assert_eq!(f.state.lock().unwrap().options.get(&OPTION_TEC), Some(&0), "opening switched nothing on");
+        let c = cam.cooler().unwrap();
+        assert!(!c.on);
+        assert_eq!((c.target_c, c.target_min_c, c.target_max_c), (Some(-10.0), Some(-40.0), Some(30.0)));
+        assert_eq!(c.power_pct, Some(0.0), "off: no power");
+        assert_eq!((c.fan, c.heater), (Some(true), None));
+        f.state.lock().unwrap().options.insert(OPTION_TEC, 1);
+        let c = cam.cooler().unwrap();
+        assert!(c.on);
+        assert_eq!(c.power_pct, Some(25.0), "3.0 V of 12.0 V");
+    }
+
+    #[test]
+    fn set_cooler_sends_the_target_in_tenths_inside_the_range_then_the_switch_and_the_fan() {
+        let (f, mut cam) = open_cooled();
+        cam.set_cooler(&CoolerRequest { on: Some(true), target_c: Some(-15.0), fan: Some(false), heater: None }).unwrap();
+        {
+            let s = f.state.lock().unwrap();
+            assert_eq!((s.options.get(&OPTION_TECTARGET), s.options.get(&OPTION_TEC), s.options.get(&OPTION_FAN)), (Some(&-150), Some(&1), Some(&0)));
+        }
+        // outside the range it is brought into it (the engine says so; the driver never sends a value the camera would refuse)
+        cam.set_cooler(&CoolerRequest { target_c: Some(-80.0), ..Default::default() }).unwrap();
+        assert_eq!(f.state.lock().unwrap().options.get(&OPTION_TECTARGET), Some(&-400));
+        cam.set_cooler(&CoolerRequest { fan: Some(true), ..Default::default() }).unwrap();
+        assert_eq!(f.state.lock().unwrap().options.get(&OPTION_FAN), Some(&-1), "the model's own speed");
+        // off is immediate and sends nothing else
+        cam.set_cooler(&CoolerRequest { on: Some(false), ..Default::default() }).unwrap();
+        assert_eq!(f.state.lock().unwrap().options.get(&OPTION_TEC), Some(&0));
+        assert!(cam.set_cooler(&CoolerRequest { heater: Some(true), ..Default::default() }).is_err());
+    }
+
+    #[test]
+    fn a_tec_without_a_switch_is_always_on_and_cannot_be_switched_off() {
+        let mut d = g290m();
+        d.flag |= FLAG_TEC;
+        let f = Fake::new(vec![d.clone()]);
+        f.state.lock().unwrap().options.insert(OPTION_TECTARGET, 50);
+        let mut cam = open_with(f.clone(), &d.id).unwrap();
+        let c = cam.cooler().unwrap();
+        assert!(c.on);
+        assert_eq!(c.target_c, Some(5.0));
+        assert!(cam.set_cooler(&CoolerRequest { on: Some(false), ..Default::default() }).is_err());
+        cam.set_cooler(&CoolerRequest { target_c: Some(2.0), ..Default::default() }).unwrap();
+        assert_eq!(f.state.lock().unwrap().options.get(&OPTION_TECTARGET), Some(&20));
     }
 
     #[test]
