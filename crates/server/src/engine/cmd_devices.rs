@@ -176,6 +176,7 @@ impl Engine {
         Ok(json!({ "read_mode": index }))
     }
     pub(super) fn cmd_list_focusers(&mut self) -> Reply {
+        self.warn_shared_adapters(); // two adapters with one name are told apart by their port and by what they answer
         let mut list = vec![];
         for d in &self.focus.drivers {
             match d.enumerate() {

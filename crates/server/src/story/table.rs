@@ -187,6 +187,7 @@ pub(super) const QUIET: &[&str] = &[
     // a device that came back, found again or reached by the hot-plug: the notice says it, the event carries the detail
     "qhy_firmware_uploaded",
     "flat_follows_filter", "flat_stopped_for_filter",
+    "serial_adapters_share_a_name", "focuser_found_on_another_port", "flat_cover_found_on_another_port",
     "collimation_start", "collimation_end", "collimation_rotated", "collimation_ring_saved",
     "after_burst_set", "auto_flip_record_failed", "auto_flip_recorded", "auto_sync_site_time", "awake_off", "awake_on",
     "buffer_sized", "calibration_cut_short", "calibration_frames_discarded", "calibration_orphans_removed", "calibration_retry", "calibration_returning", "cooler_stop_recorded",

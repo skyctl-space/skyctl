@@ -36,6 +36,7 @@ fn reconnected_detail(driver: &str, after: Option<(u32, u64)>) -> Value {
 mod solve;
 mod wheel;
 mod usb_firmware;
+mod port_probe;
 mod rotator;
 #[cfg(test)]
 mod rotator_tests;
