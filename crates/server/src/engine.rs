@@ -37,6 +37,7 @@ mod solve;
 mod wheel;
 mod usb_firmware;
 mod port_probe;
+mod device_back;
 mod rotator;
 #[cfg(test)]
 mod rotator_tests;
@@ -988,7 +989,12 @@ impl Engine {
         if !self.cam.camera.is_open() && !self.cam.camera_gave_up {
             if let Some((driver, id)) = self.cam.startup.camera.clone() {
                 match self.open_camera(&driver, &id) {
-                    Ok(()) => { log::info!("reconnected camera {driver}/{id}"); changed = true; }
+                    Ok(()) => {
+                        log::info!("reconnected camera {driver}/{id}");
+                        let name = self.out.status.camera.as_ref().map(|c| c.name.clone()).unwrap_or_else(|| id.clone());
+                        self.say_device_back("camera", name);
+                        changed = true;
+                    }
                     Err(e) => log::debug!("auto camera {driver}/{id}: {e}"),
                 }
             }

@@ -172,6 +172,7 @@ impl Engine {
         // is looked for by its identity
         let want = self.wheel.wheel.as_ref().filter(|w| w.driver == driver && w.id == id).and_then(|w| w.dev.identity());
         self.close_wheel();
+        self.forget_device_lost("wheel");
         self.open_wheel_matching(&driver, &id, want.as_deref())?;
         self.remember_wheel();
         Ok(json!({}))
@@ -440,6 +441,8 @@ impl Engine {
                     let want = self.cam.startup.filter_wheel_identity.clone();
                     if self.open_wheel_matching(&driver, &id, want.as_deref()).is_ok() {
                         self.remember_wheel(); // it may have another id now
+                        let name = self.wheel.wheel.as_ref().map(|w| w.dev.name()).unwrap_or_default();
+                        self.say_device_back("wheel", name);
                         self.publish();
                     }
                 }
@@ -482,6 +485,7 @@ impl Engine {
             Err(e) => {
                 let name = w.dev.name();
                 self.close_wheel();
+                self.note_device_lost("wheel");
                 self.notice_key("error", "notice.the_filter_wheel_stopped_answering_it", &[("name", name.to_string()), ("e", e.to_string())]);
                 self.publish();
             }

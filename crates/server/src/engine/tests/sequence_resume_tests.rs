@@ -252,6 +252,7 @@ async fn a_camera_drop_mid_sequence_carries_on_with_the_numbering() {
 }
 
 #[tokio::test]
+<<<<<<< HEAD
 async fn an_interrupted_recording_keeps_the_filter_it_began_with_in_its_note() {
     let (h, dir) = engine_in("dropfilter", |_| {});
     open(&h).await;
@@ -280,6 +281,25 @@ async fn an_interrupted_recording_keeps_the_filter_it_began_with_in_its_note() {
     assert_eq!(cut[0]["filter"], json!("Ha"), "the filter it began with, not null");
     assert_eq!(cut[0]["filter_wheel"]["slots"], json!(5));
     assert!(cut[0]["details"]["duration_s"].as_f64().is_some_and(|d| d > 0.0));
+=======
+async fn a_camera_that_comes_back_by_itself_says_so_and_one_opened_by_hand_does_not() {
+    let (h, dir) = engine_in("camback", |d| {
+        crate::config::set(&d.join("cfg.json"), "startup", json!({ "enabled": true, "camera": ["simulator", "sim_cooled"] })).unwrap();
+    });
+    until(&h, 40.0, "the remembered camera opens by itself", |s| s.camera.as_ref().is_some_and(|c| c.width > 0)).await;
+    let told = |h: &Handle, key: &str| h.status.borrow().notices.iter().filter(|n| n.key.as_deref() == Some(key)).count();
+    assert_eq!(told(&h, "notice.the_camera_is_back"), 0, "the first opening after a start is not a return");
+    h.call(Command::SimCameraDrop).await.unwrap();
+    until(&h, 30.0, "the drop", |s| s.camera.is_none()).await;
+    until(&h, 60.0, "the camera is looked for and found again", |s| s.notices.iter().any(|n| n.key.as_deref() == Some("notice.the_camera_is_back"))).await;
+    assert_eq!(told(&h, "notice.the_camera_is_back"), 1);
+    // opened by hand after a drop: nothing to say
+    h.call(Command::SimCameraDrop).await.unwrap();
+    until(&h, 30.0, "the second drop", |s| s.camera.is_none()).await;
+    open(&h).await;
+    until(&h, 30.0, "the camera is open again", |s| s.camera.as_ref().is_some_and(|c| c.width > 0)).await;
+    assert_eq!(told(&h, "notice.the_camera_is_back"), 1, "a person's own Open is not announced");
+>>>>>>> 01846de8 (Say when a camera, filter wheel or focuser that stopped answering is back (#1300, item 5))
     let _ = std::fs::remove_dir_all(&dir);
 }
 

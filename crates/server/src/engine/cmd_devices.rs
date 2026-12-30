@@ -13,6 +13,7 @@ impl Engine {
     }
     pub(super) fn cmd_open_camera(&mut self, driver: String, id: String) -> Reply {
         self.require_idle()?;
+        self.forget_device_lost("camera");
         self.open_camera(&driver, &id)?;
         // opened by hand: the count of empty openings starts again, and reconnecting by itself is allowed again
         self.cam.empty_opens = 0;
@@ -27,6 +28,7 @@ impl Engine {
     pub(super) fn cmd_close_camera(&mut self) -> Reply {
         self.require_idle()?;
         self.close_camera();
+        self.forget_device_lost("camera");
         self.cam.startup.camera = None; // closing on purpose: do not reopen it by itself
         self.save_startup();
         Ok(json!({}))
@@ -200,6 +202,7 @@ impl Engine {
     }
     pub(super) fn cmd_open_focuser(&mut self, driver: String, id: String) -> Reply {
         self.close_focuser();
+        self.forget_device_lost("focuser");
         self.open_focuser(&driver, &id)?;
         if driver != "simulator" {
             self.cam.startup.focuser = Some((driver, id));
