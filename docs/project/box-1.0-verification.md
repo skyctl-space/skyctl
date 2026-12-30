@@ -13,7 +13,7 @@ The plan to finish and verify the **box products** for 1.0 on real hardware: Sky
 | SkyCtl Imager | [skyctl-space/skyctl-imager](https://github.com/skyctl-space/skyctl-imager) | The command line and the window that write the images: the CM4's eMMC through rpiboot, a Pi's card, the library of backups and firmware per unit | none yet |
 | The box parts of SkyCtl | [skyctl-space/skyctl](https://github.com/skyctl-space/skyctl) | Wi-Fi and hotspot ([ADR 0081](../adr/0081-the-box-manages-its-wi-fi-through-a-root-helper-with-confirm-or-revert.md)), Power and Computer settings ([#1283](https://github.com/skyctl-space/skyctl/pull/1283)), updates and going back ([ADR 0098](../adr/0098-updates-go-back-pin-and-notes-from-the-app.md)), eject and the drives Nightbase mounts ([#1269](https://github.com/skyctl-space/skyctl/pull/1269)) | 1.0.0-beta4 |
 
-**Out of 1.0:** the ASIAIR Plus with the RK3568 board. Its image has never booted and the Imager's path for it is flash only, with no way back to the factory system; it stays analysis only, with no jailbreak, ever, and Maskrom used only by the `rescue` command. It is the owner's decision below (D3).
+**Out of 1.0:** the ASIAIR Plus with the RK3568 board. Its image has never booted and the Imager's path for it is flash only, with no way back to the factory system; it stays analysis only, with no jailbreak, ever, and Maskrom used only by the `rescue` command. The owner decided on 2026-12-29 to hide it in the Imager until it is tested (D3).
 
 ## What is done, with evidence
 
@@ -36,7 +36,7 @@ The plan to finish and verify the **box products** for 1.0 on real hardware: Sky
 
 ### Raspberry Pi 5 and Pi 4
 
-Nothing of SkyCtl OS or Nightbase has run on a Pi. What has: SkyCtl itself on the owner's Pi 5 rig on Raspberry Pi OS, including the Wi-Fi hotspot and the home network as a client (2026-12-21, [hardware checklist](hardware-checklist.md)). The owner's Pi 5 is not to be reflashed without his word; the plan uses a spare card for it (D1).
+Nothing of SkyCtl OS or Nightbase has run on a Pi. What has: SkyCtl itself on the owner's Pi 5 rig on Raspberry Pi OS, including the Wi-Fi hotspot and the home network as a client (2026-12-21, [hardware checklist](hardware-checklist.md)). The owner's Pi 5 is not to be reflashed without his word; the plan uses a spare card in it (D1, decided).
 
 ## What is left to build before 1.0
 
@@ -47,8 +47,9 @@ Nothing of SkyCtl OS or Nightbase has run on a Pi. What has: SkyCtl itself on th
 | Updates, going back, pin and the automatic way back: slices 2 to 5 of ADR 0098 (slice 1 is [#1285](https://github.com/skyctl-space/skyctl/pull/1285)) | skyctl | ADR 0098; checked by [#1290](https://github.com/skyctl-space/skyctl/issues/1290) |
 | SkyCtl OS's own version in Settings > Computer | skyctl | [#1291](https://github.com/skyctl-space/skyctl/issues/1291) |
 | The Imager's first release, with the window installers for macOS, Windows and Linux | skyctl-imager | [imager#40](https://github.com/skyctl-space/skyctl-imager/issues/40) |
-| Signed image manifests, if the owner wants them (D4) | skyctl-imager, nightbase, skyctl-os | [imager#42](https://github.com/skyctl-space/skyctl-imager/issues/42) |
+| Signed image manifests, Ed25519 (D4, decided; the owner adds the key) | skyctl-imager, nightbase, skyctl-os | [imager#42](https://github.com/skyctl-space/skyctl-imager/issues/42) |
 | The docs and `verified_on_hardware` say what ran | nightbase, skyctl-imager | [nightbase#28](https://github.com/skyctl-space/nightbase/issues/28), [imager#41](https://github.com/skyctl-space/skyctl-imager/issues/41) |
+| The RK3568 hidden in the Imager (D3) | skyctl-imager | [imager#43](https://github.com/skyctl-space/skyctl-imager/issues/43) |
 | 1.0.0 releases of Nightbase, SkyCtl OS and the Imager, together with SkyCtl 1.0.0 (D5) | all four | [skyctl-os#20](https://github.com/skyctl-space/skyctl-os/issues/20) is the acceptance run |
 
 ## What is to verify, per board
@@ -121,19 +122,21 @@ Passwordless `sudo` set up by hand on the test box for testing goes away with ea
 6. **The Imager wrote the CM4 from macOS and from at least one of Windows and Linux, and a Pi card from all three**; any system that was not tried is said in its release notes.
 7. **The 12 V ports are mapped to the sockets and the poweroff behaviour is measured and written down.**
 8. **The docs say what ran:** no "never booted" line for a booted box, `verified_on_hardware` true where the checks passed (so SkyCtl stops saying "not checked on a real unit"), and a field-test report per session.
-9. **No open issue in the 1.0 milestones of nightbase, skyctl-os and skyctl-imager**, and none of the box issues of skyctl's 1.0 milestone; what is left out is listed as a known limitation (the RK3568, signatures if D4 is "no").
-10. **The owner's decisions D1 to D6 below are made.**
+9. **No open issue in the 1.0 milestones of nightbase, skyctl-os and skyctl-imager**, and none of the box issues of skyctl's 1.0 milestone; what is left out is listed as a known limitation (the RK3568, hidden in the Imager).
+10. **The manifests are signed (D4) and the RK3568 is hidden in the Imager (D3)**; the StellaVita box is tested on a unit, or hidden or marked "not tried" (D7).
 
-## Decisions for the owner
+## Decisions (the owner, 2026-12-29)
 
-| # | Question | Recommendation |
+| # | Question | Decided |
 |---|---|---|
-| D1 | How to test the Raspberry Pi image without reflashing the Pi 5 rig | Boot the rig's Pi 5 from a **spare card**, the rig's own system drive set aside, on a day without a session; the owner does the swap. A second Pi 5 is the alternative. |
-| D2 | Is the Pi 4 a 1.0 board? | Only if a Pi 4 is at hand before the release; otherwise ship it labelled "not tried on real hardware". |
-| D3 | The RK3568 ASIAIR Plus | Out of 1.0: its image is not booted and the path is flash only with no way back; the Imager lists it as experimental. |
-| D4 | Signed image manifests ([imager#42](https://github.com/skyctl-space/skyctl-imager/issues/42)) | Yes for 1.0: an Ed25519 key held as a release secret, the manifests signed by both image repositories, the public key in the Imager. |
-| D5 | Version numbers | SkyCtl OS 1.0.0 is SkyCtl 1.0.0 on Nightbase 1.0.0, released together with Imager 1.0.0. |
-| D6 | The box issues in skyctl's milestone *1.0*, which so far held only the app's gates | Keep them there (SkyCtl OS 1.0 ships SkyCtl 1.0, so the box checks are gates of both); the app's Sun gate [#129](https://github.com/skyctl-space/skyctl/issues/129) is unchanged. |
+| D1 | How to test the Raspberry Pi image without reflashing the Pi 5 rig | A **spare card in the rig's Pi 5**: on a day without a session the owner swaps the card; the rig's own card and drive stay untouched. |
+| D2 | Is the Pi 4 a 1.0 board? | Only if a Pi 4 is at hand before the release; otherwise it ships labelled "not tried on real hardware". |
+| D3 | The RK3568 ASIAIR Plus | **Hidden in the Imager until it is tested**: not offered at all, not even as experimental ([imager#43](https://github.com/skyctl-space/skyctl-imager/issues/43)). |
+| D4 | Signed image manifests ([imager#42](https://github.com/skyctl-space/skyctl-imager/issues/42)) | **Yes, Ed25519**: the private key is a release secret in both image repositories (nightbase, skyctl-os), which sign the manifests; the public key is built into the Imager. The owner creates the key and adds the secret himself; no agent generates or handles the private key. |
+| D5 | Version numbers | **One 1.0 day**: SkyCtl OS 1.0.0 is SkyCtl 1.0.0 on Nightbase 1.0.0, released together with Imager 1.0.0. |
+| D6 | The box issues in skyctl's milestone *1.0* | They stay there; the app's Sun gate [#129](https://github.com/skyctl-space/skyctl/issues/129) is unchanged. |
+| D7 | The original ToupTek StellaVita (CM4), becoming the Nightbase box `touptek-stellavita-cm4` (built by another agent, marked not verified) | **Part of 1.0 only if a unit is tested**; otherwise it ships hidden or marked "not tried on real hardware". |
+
 
 ## Issues
 
@@ -141,7 +144,7 @@ Passwordless `sudo` set up by hand on the test box for testing goes away with ea
 |---|---|
 | nightbase | [#21](https://github.com/skyctl-space/nightbase/issues/21) ports, [#22](https://github.com/skyctl-space/nightbase/issues/22) ports after poweroff, [#23](https://github.com/skyctl-space/nightbase/issues/23) buzzer, [#24](https://github.com/skyctl-space/nightbase/issues/24) radios, [#25](https://github.com/skyctl-space/nightbase/issues/25) cards and sticks, [#26](https://github.com/skyctl-space/nightbase/issues/26) every boot, [#27](https://github.com/skyctl-space/nightbase/issues/27) antenna verbs, [#28](https://github.com/skyctl-space/nightbase/issues/28) docs and `verified_on_hardware` |
 | skyctl-os | [#16](https://github.com/skyctl-space/skyctl-os/issues/16) CM4 first boot, [#17](https://github.com/skyctl-space/skyctl-os/issues/17) CM4 capture session, [#18](https://github.com/skyctl-space/skyctl-os/issues/18) Pi 5, [#19](https://github.com/skyctl-space/skyctl-os/issues/19) Pi 4, [#20](https://github.com/skyctl-space/skyctl-os/issues/20) release candidate |
-| skyctl-imager | [#35](https://github.com/skyctl-space/skyctl-imager/issues/35) CM4 from macOS, [#36](https://github.com/skyctl-space/skyctl-imager/issues/36) factory restore, [#37](https://github.com/skyctl-space/skyctl-imager/issues/37) Windows, [#38](https://github.com/skyctl-space/skyctl-imager/issues/38) Linux, [#39](https://github.com/skyctl-space/skyctl-imager/issues/39) Pi cards, [#40](https://github.com/skyctl-space/skyctl-imager/issues/40) first release, [#41](https://github.com/skyctl-space/skyctl-imager/issues/41) README, [#42](https://github.com/skyctl-space/skyctl-imager/issues/42) signatures |
+| skyctl-imager | [#35](https://github.com/skyctl-space/skyctl-imager/issues/35) CM4 from macOS, [#36](https://github.com/skyctl-space/skyctl-imager/issues/36) factory restore, [#37](https://github.com/skyctl-space/skyctl-imager/issues/37) Windows, [#38](https://github.com/skyctl-space/skyctl-imager/issues/38) Linux, [#39](https://github.com/skyctl-space/skyctl-imager/issues/39) Pi cards, [#40](https://github.com/skyctl-space/skyctl-imager/issues/40) first release, [#41](https://github.com/skyctl-space/skyctl-imager/issues/41) README, [#42](https://github.com/skyctl-space/skyctl-imager/issues/42) signatures, [#43](https://github.com/skyctl-space/skyctl-imager/issues/43) hide the RK3568 |
 | skyctl | [#1287](https://github.com/skyctl-space/skyctl/issues/1287) Wi-Fi, [#1288](https://github.com/skyctl-space/skyctl/issues/1288) Power and Computer, [#1289](https://github.com/skyctl-space/skyctl/issues/1289) eject, [#1290](https://github.com/skyctl-space/skyctl/issues/1290) updates, [#1291](https://github.com/skyctl-space/skyctl/issues/1291) SkyCtl OS version; open pull requests [#1260](https://github.com/skyctl-space/skyctl/pull/1260) and [#1285](https://github.com/skyctl-space/skyctl/pull/1285) |
 
 Keep this page current after each session: tick the rows in *What is done*, move the evidence there, and update the issue list.
