@@ -163,6 +163,10 @@ jobs:
         run: node --test scripts/test-location-hop.mjs
       - name: No text of the old name where it is not allowed (ADR 0059)
         run: scripts/rename-to-skyctl.sh --check
+      - name: Release notes from 1.0.0-beta5 on start with "In short" (ADR 0098)
+        run: |
+          scripts/test-check-release-notes.sh
+          python3 -I scripts/check-release-notes.py
       - name: The filters that decide which checks a pull request runs (sample cases)
         run: scripts/test-ci-scope.sh
       - name: Which release the site's manual shows (sample cases)
@@ -703,6 +707,9 @@ jobs:
         with:
           name: skyctl-amd64-deb
           path: dist
+      - name: The package depends on adduser (its postinst calls it; a minimal Debian 13 has none, issue #1282)
+        run: |
+          dpkg-deb -f dist/skyctl_*_amd64.deb Depends | tr ',' '\n' | sed 's/^ *//; s/ .*//' | grep -qx adduser
       - name: The package holds no path of the old name
         run: |
           # (a path left behind is a rename that was missed)

@@ -88,7 +88,8 @@ jobs:
           # The pool "all" holds the colour sky picture (skyctl-sky-colour, Architecture: all, ADR 0089): its own releases (tag sky-colour-<version>) carry it, and
           # every architecture's Packages file lists it (below).
           mkdir -p site/pool/main/arm64 site/pool/main/amd64 site/pool/main/all
-          for tag in $(gh release list --limit 300 --json tagName -q '.[].tagName'); do
+          # every release, not the first 300 (the driver and colour releases count too): the Updates page offers every version from 1.0.0 on (ADR 0098, decision 10)
+          for tag in $(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '.[].tag_name'); do
             case "$tag" in
               sky-colour-*) gh release download "$tag" --pattern "skyctl-sky-colour_*_all.deb" --dir "site/pool/main/all" || true ;;
               # the vendor driver packages (ADR 0090): one release each, both architectures' files, Architecture arm64 or amd64
@@ -97,6 +98,8 @@ jobs:
             esac
           done
           ls -la site/pool/main/*
+          # a release from 1.0.0 on is never deleted (ADR 0098): every version that has release notes must be in the pool
+          python3 -I scripts/check-pool-keeps-versions.py site/pool/main
       - name: Build and sign the repository
         env:
           GPG_PASSPHRASE: ${{ secrets.APT_GPG_PASSPHRASE }}

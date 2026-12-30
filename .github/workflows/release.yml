@@ -26,6 +26,8 @@ jobs:
           [ "$TAG" = "$CARGO" ] || { echo "tag $TAG does not match Cargo.toml version $CARGO"; exit 1; }
           # X.Y.Z or a beta such as X.Y.Z-beta1, and how the Debian package writes it (docs/project/development.md, "Cutting a beta")
           python3 -I scripts/version.py check "$TAG"
+          # from 1.0.0-beta5 on the notes exist and start with "## In short" (ADR 0098): the Updates page shows them
+          python3 -I scripts/check-release-notes.py --tag "$GITHUB_REF_NAME"
           echo "version=$TAG" >> "$GITHUB_OUTPUT"
           echo "deb=$(python3 -I scripts/version.py deb "$TAG")" >> "$GITHUB_OUTPUT"
       - uses: dtolnay/rust-toolchain@stable
