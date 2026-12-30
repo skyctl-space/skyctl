@@ -4,6 +4,7 @@
 
 mod server;
 mod shlog;
+mod upd;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -144,6 +145,8 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     open_in(handle.clone(), !hidden);
     watch(handle.clone());
     if updates {
+        upd::start(&handle);
+        let handle = handle.clone();
         std::thread::spawn(move || loop {
             std::thread::sleep(Duration::from_secs(20));
             check_for_update(&handle, false);
@@ -367,6 +370,9 @@ fn install(app: &AppHandle, update: tauri_plugin_updater::Update) {
         busy(&s.server.status(), Stop::Update).map_or(Ok(()), |why| Err(why.to_string()))
     };
     let not_now = |why: String| info(app, MessageDialogKind::Warning, format!("The update waits: {why}."));
+    if skyctl_shell_logic::updates::pinned(&skyctl_shell_logic::updates::dir(&s.server.state)) {
+        return not_now("this version is pinned (Settings > Updates > Stay on this version)".into());
+    }
     if let Err(why) = idle() {
         return not_now(why);
     }
