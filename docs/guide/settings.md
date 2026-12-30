@@ -12,7 +12,7 @@ The **gear** at the top right of every screen opens Settings: the things that be
 
 | Section | What it holds |
 | --- | --- |
-| [Box](#box) | The box's name and mode, how to reach it, its time zone, its number, and the first-run setup. |
+| [Name and mode](#box) | The computer's name and mode, how to reach it, its time zone, its number, and the first-run setup. |
 | [Security](#security) | The password, the devices that have access, Add a device (a code or a QR code), tokens for scripts and the security log. |
 | [Wi-Fi](#wi-fi) | The network the computer joins, its own hotspot, the country, and the Keep or Go back window that undoes a change by itself. |
 | [Remote access](#remote-access) | Reaching the computer from away with Tailscale: install, sign in, the secure address, who comes in, sharing it with a friend. |
@@ -23,14 +23,16 @@ The **gear** at the top right of every screen opens Settings: the things that be
 | [Sky](#sky) | The star density of the map, slow mode for Safari on plain http, and the credits of the sky data. |
 | [Storage](#storage) | Where recordings go, free space; the drive list opens the same *Use for captures…* sheet as Files. |
 | [Power](#power) | The supply (a Pi's voltage, a battery, keeping the computer awake) and, where the computer declares them, the [12 V ports](power-outputs.md). Absent where there is nothing to show. |
-| [Computer](#computer) | What the computer is, whether its USB 3 and Wi-Fi work, the Wi-Fi antenna of a box that has the choice, the temperature, where recordings go, the versions, Restart and Shut down. On every computer. |
+| [Computer](#computer) | What the computer is, whether its USB 3 and Wi-Fi work, the Wi-Fi antenna of a computer that has the choice, the temperature, where recordings go, the versions, Restart and Shut down. On every computer. |
 | Updates | The version you run, a newer one and what it changes, Install, Go back, Stay on this version (pin), and your notes on each version: see [Updating](updating.md). |
 | [Advanced](#advanced) | The RAM buffer and what happens at startup. |
 | [Help and records](#help-and-records) | Send diagnostics, the session log, folder names, the version and acknowledgements, and tips for this phone. |
 
-The sections are listed in three groups: **Box and access** (Box to Language), **Place and computer** (Site and clock to Advanced) and **Help**.
+The sections are listed in three groups: **Access** (Name and mode to Language), **Place and computer** (Site and clock to Advanced) and **Help**.
 
-## Box
+## Name and mode
+
+<a id="box"></a>
 
 Everything the [first-run setup](first-run.md) asked, and a little more.
 
@@ -107,7 +109,7 @@ Pick the drive for captures under **Save to** (a USB stick appears automatically
 
 - A removed drive is never silently replaced by the SD card: recording refuses to start until it is back.
 - FAT32 sticks work, but a file cannot exceed 4 GB, so long recordings continue in `_part2`, `_part3` files.
-- **On SkyCtl OS** (and Nightbase) a card or a stick is mounted by the box itself when you plug it in, under `/media/astro/<label>` (a second drive with the same label gets a number), and appears in this list within a few seconds. FAT32, exFAT, NTFS and ext4 are mounted; a drive the system says is not clean is mounted read-only, with the reason shown, so you can copy the files off. The internal disk and the data partition are never offered as a card. Eject works as above; the box does not power a port off, so the message says *Unmounted: safe to remove the drive*.
+- **On SkyCtl OS** (and Nightbase) a card or a stick is mounted by the computer itself when you plug it in, under `/media/astro/<label>` (a second drive with the same label gets a number), and appears in this list within a few seconds. FAT32, exFAT, NTFS and ext4 are mounted; a drive the system says is not clean is mounted read-only, with the reason shown, so you can copy the files off. The internal disk and the data partition are never offered as a card. Eject works as above; the computer does not power a port off, so the message says *Unmounted: safe to remove the drive*.
 - Use a USB 3 (blue) port for the stick and a different blue port for a USB 3 camera, so they do not share a controller.
 - **Eject** moved to the drive's card in Files > Places (**Eject…**): it flushes and unmounts the stick (and powers it off) before you pull it, and the card then says *Safe to unplug*.
 
@@ -123,9 +125,9 @@ Two parts. **Supply** is shown where the machine has something to show: a **Rasp
 
 The same section on every computer, an ASIAIR running SkyCtl OS and a Raspberry Pi included. Reading it is always possible; Restart and Shut down are greyed, with their reason written under them, while a recording, a run, a meridian flip, a move of the mount or guiding goes on, and where the system does not give SkyCtl the permission.
 
-- **What it is.** The model and the memory. While the box's own description says it was **not checked on a real unit**, one line says so; it goes away by itself when that changes.
-- **Connections** (only on a box whose description lists them). **USB 3 ports**: *Working*, or *Not working* with the reason (the controller's firmware file is missing: install SkyCtl OS again with your backup in SkyCtl Imager). **Wi-Fi radio**: *Working*, or *Not working* when the radio is not there (the box can neither scan nor make its hotspot). **Bluetooth**: on or off, read only.
-- **Wi-Fi antenna** (a box that has the choice, such as the ASIAIR Plus): *Inside the case* or *External socket*. The default is **External socket**, ZWO's own setting; with nothing screwed on the socket, Wi-Fi is weak or finds nothing, so choose *Inside the case*. It takes effect after a restart, and the page says so until then. A Raspberry Pi has only its own antenna: the choice is shown greyed, with that reason. If a Wi-Fi scan finds nothing on a box with the choice, the Wi-Fi section says so and points here.
+- **What it is.** The model and the memory. While the computer's own description says it was **not checked on a real unit**, one line says so; it goes away by itself when that changes.
+- **Connections** (only on a computer whose description lists them). **USB 3 ports**: *Working*, or *Not working* with the reason (the controller's firmware file is missing: install SkyCtl OS again with your backup in SkyCtl Imager). **Wi-Fi radio**: *Working*, or *Not working* when the radio is not there (the computer can neither scan nor make its hotspot). **Bluetooth**: on or off, read only.
+- **Wi-Fi antenna** (a computer that has the choice, such as the ASIAIR Plus): *Inside the case* or *External socket*. The default is **External socket**, ZWO's own setting; with nothing screwed on the socket, Wi-Fi is weak or finds nothing, so choose *Inside the case*. It takes effect after a restart, and the page says so until then. A Raspberry Pi has only its own antenna: the choice is shown greyed, with that reason. If a Wi-Fi scan finds nothing on a computer with the choice, the Wi-Fi section says so and points here.
 - **Temperature.** The processor's temperature, and whether it has been slowed down to cool off. While recording, a slowdown is also said once in the status bar; nothing is added to the picture.
 - **Recordings.** Where they are saved and how much room is left, with a button to the Storage section.
 - **System.** SkyCtl's version, Nightbase's (SkyCtl OS only), Debian and the kernel, and how long the computer has been running.

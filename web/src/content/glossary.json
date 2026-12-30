@@ -457,6 +457,11 @@
   {
     "id": "copy-checked",
     "term": "Copy and check",
-    "short": "A copy to another drive reads every file back from the destination and compares its checksum before it counts; a move deletes an original only after that. It runs on the box, so you can close the page."
+    "short": "A copy to another drive reads every file back from the destination and compares its checksum before it counts; a move deletes an original only after that. It runs on the computer, so you can close the page."
+  },
+  {
+    "id": "pin",
+    "term": "Pin",
+    "short": "Stay on this version: in Settings, Updates, a pinned version is not replaced by a newer one, and the version button shows it. Unpin to follow the updates again."
   }
 ]

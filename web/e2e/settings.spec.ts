@@ -54,7 +54,7 @@ test('the list has the box and place sections and Help; Power is absent where th
   await page.goto('/#settings')
   await expect(dialog(page)).toBeVisible()
   const list = page.getByTestId('settings-list')
-  for (const [id, title] of [['box', 'Box'], ['security', 'Security'], ['language', 'Language'], ['site', 'Site and clock'], ['storage', 'Storage'], ['advanced', 'Advanced'], ['help', 'Help and records']]) {
+  for (const [id, title] of [['box', 'Name and mode'], ['security', 'Security'], ['language', 'Language'], ['site', 'Site and clock'], ['storage', 'Storage'], ['advanced', 'Advanced'], ['help', 'Help and records']]) {
     await expect(list.getByTestId(`settings-row-${id}`), title).toContainText(title)
   }
   await expect(list.getByTestId('settings-row-power')).toHaveCount(0)

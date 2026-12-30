@@ -95,19 +95,19 @@ Settings that a page keeps in its own browser (the exposure of each mode, the la
 
 ## Looking for updates from the app
 
-On a SkyCtl installed from the apt repository, **Settings > Updates** says which version runs, whether a newer one exists and what changes in it (a short "In short", and "Before you update" when something needs your attention). The box looks once a day by itself when it has internet (the switch "Look for updates by itself" turns that off) and never installs anything by itself. **Look for updates** asks now. With no internet the page says so calmly and shows what the box knew at the last look.
+On a SkyCtl installed from the apt repository, **Settings > Updates** says which version runs, whether a newer one exists and what changes in it (a short "In short", and "Before you update" when something needs your attention). The computer looks once a day by itself when it has internet (the switch "Look for updates by itself" turns that off) and never installs anything by itself. **Look for updates** asks now. With no internet the page says so calmly and shows what the computer knew at the last look.
 
 The version in the status bar's corner is a button that opens this page; when a newer version exists it carries a short "available" badge. A build made on your own computer (`(local ...)` in the status bar) is not installed from the repository, so the page offers nothing for it.
 
-The page also lists the versions this box has run, from 1.0.0-beta5 on. Write a note on any of them, and mark one **good**: notes and marks stay on the box through updates.
+The page also lists the versions this computer has run, from 1.0.0-beta5 on. Write a note on any of them, and mark one **good**: notes and marks stay on the computer through updates.
 
 ## Installing, going back and pinning from the app
 
-When a newer version exists, **Settings > Updates** shows **Install**. It asks once and says what will happen: your settings are copied first, the version you run stays on the box, SkyCtl restarts (about a minute without the page, on every phone and computer), and until it is back nobody can start a recording, a run or a Go to. Install is greyed, with the reason written under it, while a recording, a run, a Go to, tracking or guiding is going, and while the version is pinned. Only an admin can use it.
+When a newer version exists, **Settings > Updates** shows **Install**. It asks once and says what will happen: your settings are copied first, the version you run stays on the computer, SkyCtl restarts (about a minute without the page, on every phone and computer), and until it is back nobody can start a recording, a run or a Go to. Install is greyed, with the reason written under it, while a recording, a run, a Go to, tracking or guiding is going, and while the version is pinned. Only an admin can use it.
 
-**If the new version does not start**, the box notices: when it does not answer within 4 minutes, or stops again in its first minute, the box puts the previous version back with the settings it had, by itself, and the page says so in a red box that stays until you read it (the status bar's corner says "went back"). Nothing tries that version again by itself.
+**If the new version does not start**, the computer notices: when it does not answer within 4 minutes, or stops again in its first minute, the computer puts the previous version back with the settings it had, by itself, and the page says so in a red box that stays until you read it (the status bar's corner says "went back"). Nothing tries that version again by itself.
 
-**Going back to an older version** works the same way: pick it in the list and press **Go back**. You choose the settings: the copy taken when you left that version (the default; the page lists what that undoes), or today's settings. Today's are copied first either way. An older version reads what it knows of newer settings and starts a section it does not understand from its defaults, which is why the copy is the default. Recordings, calibration frames, logs, your notes and the "good" marks are never touched. The versions you can go back to start at 1.0.0-beta5; older ones are done from a terminal (see below). The box keeps the installers of the last three versions it ran and of every version you marked good, so going back works in a field with no internet; other versions are downloaded.
+**Going back to an older version** works the same way: pick it in the list and press **Go back**. You choose the settings: the copy taken when you left that version (the default; the page lists what that undoes), or today's settings. Today's are copied first either way. An older version reads what it knows of newer settings and starts a section it does not understand from its defaults, which is why the copy is the default. Recordings, calibration frames, logs, your notes and the "good" marks are never touched. The versions you can go back to start at 1.0.0-beta5; older ones are done from a terminal (see below). The computer keeps the installers of the last three versions it ran and of every version you marked good, so going back works in a field with no internet; other versions are downloaded.
 
 **Stay on this version (pin)** holds the app together with its camera-library and sky-picture packages (`apt-mark hold`): neither the app nor `apt upgrade` changes them until you turn the pin off. Install and Go back are greyed while it is on.
 
@@ -115,7 +115,7 @@ On a computer where a package tool cannot take a version away without removing s
 
 ## Going back from a terminal
 
-Versions before 1.0.0-beta5 have no Updates page, so going back to one is done with apt, from a terminal on the box. Take a copy of `/var/lib/skyctl` first (without `captures`), stop the service, install the version, and start it again:
+Versions before 1.0.0-beta5 have no Updates page, so going back to one is done with apt, from a terminal on the computer. Take a copy of `/var/lib/skyctl` first (without `captures`), stop the service, install the version, and start it again:
 
 ```sh
 apt-cache madison skyctl                                   # the versions the repository has
