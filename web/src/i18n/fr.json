@@ -2897,12 +2897,9 @@
   "srv.error.power.none": "cet ordinateur n’a pas de sorties d’alimentation",
   "srv.error.power.stopped": "les sorties d’alimentation ne répondent pas",
   "srv.error.power.unknown_port": "ce port n’existe pas",
-<<<<<<< HEAD
   "srv.notice.cooler_target_limited": "La consigne du refroidisseur, {asked} °C, est hors de ce que cette caméra accepte ; elle a été réglée à {applied} °C.",
-=======
   "srv.notice.flat_follows_filter": "La vue en direct utilise maintenant le flat du filtre {filter} : {rel}.",
   "srv.notice.flat_stopped_for_filter": "Aucun flat ne correspond au filtre {filter} : la vue en direct est affichée sans flat. Prenez un flat pour ce filtre.",
->>>>>>> 6beea792 (The live view's flat follows the filter wheel (#1300, item 1))
   "srv.notice.memory_is_running_low": "La mémoire s'épuise : {available} libres ; l'enregistreur occupe {recorder}, l'empileur {stacker}, le tampon d'images {ring}. Le noyau peut arrêter l'empileur, ou l'enregistreur, pour récupérer de la mémoire. Arrêtez l'enregistrement et relancez-le pour libérer de la mémoire, ou réduisez le tampon RAM dans Réglages, Avancé.",
   "srv.notice.memory_is_running_low_windows": "La mémoire s'épuise : {available} libres ; l'enregistreur occupe {recorder}, l'empileur {stacker}, le tampon d'images {ring}. Windows peut tout ralentir, ou l'empileur ou l'enregistreur peuvent s'arrêter. Arrêtez l'enregistrement et relancez-le pour libérer de la mémoire, ou réduisez le tampon RAM dans Réglages, Avancé.",
   "srv.notice.qhy_firmware_uploaded": "Une caméra QHY a été branchée et son firmware a été chargé. Elle apparaît maintenant dans la recherche de caméras.",
