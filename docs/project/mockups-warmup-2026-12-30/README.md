@@ -1,6 +1,6 @@
 # Warm up and disconnect: design (2026-12-30)
 
-A draft for the owner's review: nothing here is built. The decision text is [ADR 0099](../../adr/0099-warm-up-a-cooled-camera-when-the-person-asks.md) (Proposed). The request is issue #1300, item 3: a QHY miniCam8M unplugged with its cooler on keeps cooling with no regulation; QHY advises ramping the cooler down before cutting its power; the tester asks for a *Warm up and disconnect* action and a warning when disconnecting with the cooler on.
+The owner accepted this design as drawn on 2026-12-30. The decision text is [ADR 0099](../../adr/0099-warm-up-a-cooled-camera-when-the-person-asks.md) (Accepted); the build follows the slices below. The request is issue #1300, item 3: a QHY miniCam8M unplugged with its cooler on keeps cooling with no regulation; QHY advises ramping the cooler down before cutting its power; the tester asks for a *Warm up and disconnect* action and a warning when disconnecting with the cooler on.
 
 The owner's rules this keeps: the cooler is the person's (the app never changes it on its own); switching off stays immediate (ADR 0040); plans may cool and warm.
 
