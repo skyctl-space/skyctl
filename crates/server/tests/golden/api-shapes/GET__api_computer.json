@@ -21,6 +21,7 @@
     "model": "null",
     "nightbase": "null",
     "simulated": "bool",
+    "skyctl_os": "null",
     "temperature_c": "null",
     "uptime_s": "null",
     "usb3": "null",

@@ -123,6 +123,7 @@ export function ComputerPage({ c }: { c: Ctx }) {
       )}
       <Section title={t('computer.system')}>
         <Row testid="cmp-skyctl" label={t('computer.skyctl')} value={c.status?.version ?? ''} />
+        {f.skyctl_os && <Row testid="cmp-skyctl-os" label={t('computer.skyctl_os')} value={f.skyctl_os} />}
         {f.nightbase && <Row testid="cmp-nightbase" label={t('computer.nightbase')} value={f.nightbase} />}
         {(f.debian || f.kernel) && <Row testid="cmp-os" label={t('computer.debian_kernel')} value={t('computer.debian_kernel_value', { debian: f.debian ?? '?', kernel: f.kernel ?? '?' })} />}
         {f.uptime_s != null && <Row testid="cmp-uptime" label={t('computer.uptime')} value={hours(f.uptime_s)} />}

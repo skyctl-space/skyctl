@@ -1096,6 +1096,7 @@
   "computer.locked_slewing": "The mount is moving. Wait for it to stop.",
   "computer.memory": "{gb} GB memory",
   "computer.nightbase": "Nightbase",
+  "computer.skyctl_os": "SkyCtl OS",
   "computer.no_actions_here": "Restart and Shut down are not offered on this computer.",
   "computer.no_actions_permission": "This system does not allow SkyCtl to restart or shut down the computer: update SkyCtl.",
   "computer.not_checked": "This box is described from other people's notes; the description has not been checked on a real unit yet.",
