@@ -24,6 +24,7 @@ The **gear** at the top right of every screen opens Settings: the things that be
 | [Storage](#storage) | Where recordings go, free space; the drive list opens the same *Use for captures…* sheet as Files. |
 | [Power](#power) | The supply (a Pi's voltage, a battery, keeping the computer awake) and, where the computer declares them, the [12 V ports](power-outputs.md). Absent where there is nothing to show. |
 | [Computer](#computer) | What the computer is, whether its USB 3 and Wi-Fi work, the Wi-Fi antenna of a box that has the choice, the temperature, where recordings go, the versions, Restart and Shut down. On every computer. |
+| Updates | The version you run, a newer one and what it changes, Install, Go back, Stay on this version (pin), and your notes on each version: see [Updating](updating.md). |
 | [Advanced](#advanced) | The RAM buffer and what happens at startup. |
 | [Help and records](#help-and-records) | Send diagnostics, the session log, folder names, the version and acknowledgements, and tips for this phone. |
 
@@ -160,6 +161,6 @@ An opt-in log of what the tracker and guider saw, plus small frames. Useful when
 
 ### Version and acknowledgements
 
-There is no Updates section: SkyCtl does not update itself. The installed version is shown at the right of the status bar at the bottom of every screen. See [Updating](updating.md).
+The installed version is shown at the right of the status bar at the bottom of every screen; pressing it opens **Settings > Updates**, which looks for a newer version once a day (it never installs by itself), installs one when you say so, goes back to an older one and can pin the version. See [Updating](updating.md); this is not yet tried on a real Pi.
 
 The block **Version and acknowledgements** shows the version and the **acknowledgements**. Today there are two: *ToupTek SDK (libtoupcam), version 60.33015.20261024, (c) ToupTek, used to drive ToupTek and compatible cameras.* ToupTek's library ships in its own package, `skyctl-driver-toupcam`, which also says the version it holds (so the version shown follows that package, not the program); ToupTek asked for this acknowledgement and for the version, and the version shown is the one of the library actually loaded (the packaged one before it is loaded). The licences and notices of the libraries are in `/usr/share/doc/skyctl/` and, for each maker, in `/usr/share/doc/skyctl-driver-<maker>/` on the computer. The second is *QHY SDK (libqhyccd), version 26.07.28, (c) QHYCCD, used to drive QHY cameras (not yet tried on a real QHY camera).* QHY's SDK has no licence text; its library and firmware ship in the package anyway ([Hardware](../reference/hardware.md#qhy-cameras)), and the same line names the version of the library actually loaded.

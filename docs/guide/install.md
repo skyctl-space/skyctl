@@ -127,6 +127,6 @@ At a dark site with no Wi-Fi, use the Pi's own hotspot: [Field networking](hotsp
 
 ## Updating, and when something is wrong
 
-- Update with `sudo apt update && sudo apt install skyctl` (or, with [downloaded packages](updating.md#with-a-downloaded-package), newer ones), with the Pi idle: [Updating](updating.md). Your settings and recordings stay.
+- Update with `sudo apt update && sudo apt install skyctl` (or, with [downloaded packages](updating.md#with-a-downloaded-package), newer ones), with the Pi idle: [Updating](updating.md). Your settings and recordings stay. From 1.0.0-beta5 the app also does this itself: **Settings > Updates** installs a newer version, goes back to an older one with your settings as they were, and can pin the version (tested on simulators only, not yet on a real Pi).
 - The address does not open: check `systemctl status skyctl` on the Pi, and see [Troubleshooting](troubleshooting.md). The log is `journalctl -u skyctl -e`.
 - Remove it with `sudo apt remove skyctl`; `sudo apt purge skyctl` also deletes `/etc/default/skyctl` (the password and addresses you set there). Your settings, what is in `/var/lib/skyctl`, and the recordings on your drive, are deliberately kept either way.

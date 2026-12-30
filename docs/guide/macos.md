@@ -69,7 +69,7 @@ The map's data is in the app. The colour sky picture (about 80 MB, for non-comme
 
 ## Updating
 
-In a release made with the project's update key, **Settings > Updates** is the same page as on Linux and Windows: the version you run, what the new one changes, **Install**, **Go back** (needs internet: the app keeps no installer), **Stay on this version (pin)**, and your notes and "good" marks on each version from 1.0.0-beta5 on. SkyCtl copies your settings first, checks the signature of the download, replaces the app in place and starts it again; if the new version does not start within 4 minutes it asks whether to go back.
+In a release made with the project's update key, **Settings > Updates** is the same page as on Linux and Windows: the version you run, what the new one changes, **Install**, **Go back** (needs internet: the app keeps no installer), **Stay on this version (pin)**, and your notes and "good" marks on each version from 1.0.0-beta5 on. SkyCtl copies your settings first, checks the signature of the download, replaces the app in place and starts it again; if the new version does not start within 4 minutes it asks whether to go back. This has not been tried on a real macOS install yet (simulators and tests only); for a version before 1.0.0-beta5, download its installer from the releases page and run it.
 
 The menu bar menu has *Check for updates*. SkyCtl looks once a day and installs only when you say yes and nothing is running. If there is no such item, download the new disk image, quit SkyCtl and replace the app.
 
