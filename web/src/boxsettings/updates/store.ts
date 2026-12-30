@@ -29,9 +29,9 @@ function tick() {
   timer = window.setTimeout(tick, last?.check.state === 'checking' ? 3000 : 60_000)
 }
 
-/** The shared state, and the polling while a component uses it. */
-export function useUpdates(poll = false): UpdatesInfo | null {
-  const v = useSyncExternalStore((f) => {
+function subscribeWith(poll: boolean) {
+  // one function for the life of the module: a new one on every render would unsubscribe and subscribe again each time, and each subscribe looks once more
+  return (f: () => void) => {
     listeners.add(f)
     if (poll) {
       users++
@@ -41,6 +41,12 @@ export function useUpdates(poll = false): UpdatesInfo | null {
       listeners.delete(f)
       if (poll) { users--; if (users === 0 && timer != null) { window.clearTimeout(timer); timer = null } }
     }
-  }, () => last)
-  return v
+  }
+}
+const subscribePlain = subscribeWith(false)
+const subscribePolling = subscribeWith(true)
+
+/** The shared state, and the polling while a component uses it. */
+export function useUpdates(poll = false): UpdatesInfo | null {
+  return useSyncExternalStore(poll ? subscribePolling : subscribePlain, () => last)
 }
