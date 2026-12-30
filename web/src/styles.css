@@ -2524,7 +2524,7 @@ h3.grp { margin: .8rem 0 .3rem; font-size: .95rem; }
 :root[data-theme='red'] .coll-overlay circle[style*='fill'] { fill: none !important; }
 
 /* ==============================================================================================================
-   Phone landscape (study #1263, owner's decision 2026-12-29; ADR 0022 point 2 addendum): the picture has the whole height above a foot row, one size and place
+   Phone landscape (the landscape study, owner's decision 2026-12-29; ADR 0022 point 2 addendum): the picture has the whole height above a foot row, one size and place
    on every tab. Left to right: the rail, the picture (the vitals strip over its foot, the chips on its top left), and a 296 px column with the tab icons on top,
    the tab panel scrolling inside itself, and the Start strip, the recording bar or, while the mount moves, STOP at its foot. The header's buttons and the status
    line share the foot row under the picture; there is no wordmark. Everything sits inside the safe areas. Tablets and desktop never match (they are taller).
@@ -2555,8 +2555,7 @@ h3.grp { margin: .8rem 0 .3rem; font-size: .95rem; }
   .sbar-btn { min-height: var(--foot-h); padding: 0 .5rem; }
   .sbar-ver { display: none; }
   /* the vitals strip lies over the picture's foot (ADR 0078: "on the picture"), translucent, and takes no height from it */
-  .live-slot > .vitals { position: absolute; left: calc(.4rem + var(--rail-w) + .4rem); right: .4rem; bottom: 0; z-index: 4; border-top: 0; background: rgba(14, 12, 11, .78); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); grid-template-rows: 40px; }
-  :root[data-theme='day'] .live-slot > .vitals { background: rgba(246, 243, 239, .85); }
+  .live-slot > .vitals { position: absolute; left: calc(.4rem + var(--rail-w) + .4rem); right: .4rem; bottom: 0; z-index: 4; border-top: 0; background: color-mix(in srgb, var(--bg) 78%, transparent); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); grid-template-rows: 40px; }
   :root[data-theme='red'] .live-slot > .vitals { background: var(--bg); }
   .live-slot > .vitals .vt { height: 40px; min-height: 40px; }
   .live-slot { min-height: 0; }
