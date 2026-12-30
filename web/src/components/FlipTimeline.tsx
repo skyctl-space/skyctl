@@ -284,12 +284,13 @@ export function useFlipShown(status: Status | null): boolean {
 }
 
 /** The Aim tab while a flip runs (decision 15): the steps first, and the flip's own settings under them. */
-export function FlipAim({ status }: { status: Status }) {
+export function FlipAim({ status, open, onToggle, openAuto, onAutoToggle }: { status: Status; open?: boolean; onToggle?: (o: boolean) => void; openAuto?: boolean; onAutoToggle?: (o: boolean) => void }) {
+  // the Aim tab owns the open state of the two rows: switching the automatic flip on can bring the steps in, and the rows being edited must stay open
   return (
     <>
       <FlipSteps status={status} />
-      <Disclosure tour="flip" title={tx('aimtab.meridian_flip')} summary={flipSummary(status)}>
-        <MeridianFlip status={status} />
+      <Disclosure tour="flip" title={tx('aimtab.meridian_flip')} summary={flipSummary(status)} open={open || undefined} onToggle={onToggle}>
+        <MeridianFlip status={status} openAuto={openAuto} onAutoToggle={onAutoToggle} />
       </Disclosure>
     </>
   )

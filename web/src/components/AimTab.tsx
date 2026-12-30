@@ -684,13 +684,14 @@ export function AimTab({ status, openMore, focus, onClockOpen }: { status: Statu
   // the Focus tab's link (Focus after the flip) opens the Meridian flip row
   const [flipOpen, setFlipOpen] = useState(false)
   const [flipLinked, setFlipLinked] = useState(false)
+  const [autoOpen, setAutoOpen] = useState(false)
   useEffect(() => { if (focus?.id === 'flip') { setFlipOpen(true); setFlipLinked(true) } }, [focus?.nonce]) // eslint-disable-line react-hooks/exhaustive-deps
   if (!status) return <MountConnect />
   // no mount: the connect form first, then the controls that need one, greyed with their reason (ADR 0021)
   if (!m) return <MountConnect windows={onWindows(status)} />
   const parked = m.park === 'parked' || m.park === 'parking'
   const homeOff = parked || status.capture.state !== 'idle'
-  if (flipShown) return <FlipAim status={status} /> // a flip that runs, ended badly or needs you: the six steps first
+  if (flipShown) return <FlipAim status={status} open={flipOpen} onToggle={(o) => { setFlipOpen(o); if (!o) setFlipLinked(false) }} openAuto={flipLinked || autoOpen} onAutoToggle={setAutoOpen} /> // a flip that runs, ended badly or needs you: the six steps first
   return (
     <>
       {parked && <div className="warn" role="alert">{m.park === 'parking' ? t('aimtab.the_mount_is_parking_motion') : t('aimtab.parked_on_the_mount_motion')}</div>}
@@ -700,7 +701,7 @@ export function AimTab({ status, openMore, focus, onClockOpen }: { status: Statu
       <GoToLauncher status={status} parked={parked} />
       <PointingOffset status={status} block />
       <Disclosure tour="flip" title={t('aimtab.meridian_flip')} summary={flipSummary(status)} open={flipOpen || undefined} onToggle={(o) => { setFlipOpen(o); if (!o) setFlipLinked(false) }}>
-        <MeridianFlip status={status} openAuto={flipLinked} />
+        <MeridianFlip status={status} openAuto={flipLinked || autoOpen} onAutoToggle={setAutoOpen} />
       </Disclosure>
       <SyncPanel status={status} disabled={parked || !!status.goto} />
       {!status.goto && <SkyEntry />}
