@@ -596,6 +596,39 @@ fn the_qhy_driver_against_the_fake_library() {
     f.plug("1-3", "0585", 21); // plugged in again: a new device number
     assert!(drv.enumerate().unwrap().is_empty());
     assert_eq!(uploads(&f), 1, "a new plug-in gets a new try");
+    // ---- K2: the hot-plug step (issue #1300): the loader appears and nobody asks for a camera search; the same upload happens, never under an open camera
+    f.reset();
+    f.log();
+    f.unplug_all();
+    assert!(!qhy::firmware_wanted(), "nothing waits");
+    assert!(!qhy::firmware_on_hotplug());
+    f.plug("1-3", "0585", 40); // the loader appears
+    f.set("needs_firmware", 1.0);
+    assert!(qhy::firmware_wanted(), "a loader waits");
+    assert!(qhy::firmware_on_hotplug(), "the firmware was uploaded");
+    assert!(f.log().iter().any(|x| x.starts_with("OSXInitQHYCCDFirmware ")), "the upload happened with no search asked for");
+    // a QHY camera that is open is not touched, even with a second loader on the bus
+    f.set("needs_firmware", 0.0);
+    let id = drv.enumerate().unwrap().into_iter().next().expect("a camera is listed").id;
+    let open = drv.open(&id).unwrap();
+    f.log();
+    f.plug("1-5", "0585", 41);
+    assert!(!qhy::firmware_wanted(), "an open camera is never touched");
+    assert!(!qhy::firmware_on_hotplug());
+    assert!(f.log().is_empty(), "nothing at all was called: {:?}", f.log());
+    drop(open);
+    // a loader that was tried twice is left alone until it is plugged in again
+    f.reset();
+    f.unplug_all();
+    f.plug("1-6", "0585", 50);
+    f.set("needs_firmware", 2.0); // the upload "works" but no camera comes up
+    assert!(qhy::firmware_on_hotplug());
+    assert!(qhy::firmware_on_hotplug());
+    assert!(!qhy::firmware_wanted(), "two tries, then it is left alone");
+    f.plug("1-6", "0585", 51); // plugged in again
+    assert!(qhy::firmware_wanted());
+    f.set("needs_firmware", 0.0);
+    f.unplug_all();
     // a computer without the firmware folder says so and uploads nothing
     std::env::set_var("SKYCTL_QHY_FIRMWARE", f.tmp.join("no-such-folder"));
     f.plug("1-4", "c268", 30);

@@ -35,6 +35,7 @@ fn reconnected_detail(driver: &str, after: Option<(u32, u64)>) -> Value {
 
 mod solve;
 mod wheel;
+mod usb_firmware;
 mod rotator;
 #[cfg(test)]
 mod rotator_tests;
@@ -204,6 +205,7 @@ impl Engine {
             self.poll_mount();
             self.poll_focuser();
             self.poll_wheel();
+            self.poll_usb_firmware(); // a QHY camera plugged in as a blank loader gets its firmware without a camera search
             self.cam.camera.housekeeping(); // the driver's small regular chores (the QHY cooler's once-a-second call)
             self.poll_rotator();
             self.step_guide_camera();
