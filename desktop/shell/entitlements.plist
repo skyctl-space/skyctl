@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  The entitlements of every program in SkyCtl.app (the shell, skyctl-server, skyctl-stack), used only when the app is signed with a Developer
+  ID (scripts/macos-sign.sh): empty on purpose, the hardened runtime needs none of them. Why each usual one is NOT here
+  (docs/releasing-macos-signing.md):
+    com.apple.security.get-task-allow                       never: it lets any process attach to the app, and notarization refuses it
+    com.apple.security.cs.disable-library-validation        not needed: the makers' libraries are signed again with our identity, so the
+                                                            loader accepts them from Contents/Resources/lib
+    com.apple.security.cs.allow-jit / allow-unsigned-executable-memory   no JIT here (the web view's own process is Apple's)
+    Bluetooth, USB: App Sandbox entitlements; the app is not sandboxed, the Bluetooth question comes from Info.plist
+-->
+<plist version="1.0">
+<dict/>
+</plist>
