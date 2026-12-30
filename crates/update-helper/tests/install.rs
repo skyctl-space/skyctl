@@ -1,4 +1,5 @@
 //! The install, the way back, pin and the boot check against a fake apt and a fake system, on a virtual clock (nothing waits for real time).
+#![cfg(unix)]
 
 use skyctl_update_helper::keep;
 use skyctl_update_helper::model::Request;
