@@ -725,7 +725,7 @@
   "coolerpanel.on_target_target_c": "encendido, objetivo {target} °C",
   "coolerpanel.sensor": "Sensor",
   "coolerpanel.sensor_temperature_history_now_last": "Historial de la temperatura del sensor, ahora {last} grados, de {lo} a {hi}",
-  "coolerpanel.switching_the_cooler_off_is": "Apagar el enfriador es inmediato. Si el fabricante de tu cámara recomienda calentar el sensor poco a poco, sube antes la temperatura objetivo por pasos a mano. Enfriar sirve de poco en exposiciones cortas de planetas o del Sol (unos milisegundos), así que puedes dejarlo apagado para ellas.",
+  "coolerpanel.switching_the_cooler_off_is": "Apagar el enfriador es inmediato. Si el fabricante de tu cámara recomienda calentar el sensor poco a poco, pulsa antes Calentar. Enfriar sirve de poco en exposiciones cortas de planetas o del Sol (unos milisegundos), así que puedes dejarlo apagado para ellas.",
   "coolerpanel.target_temperature": "Temperatura objetivo",
   "coolerpanel.temperature_history_collecting": "Historial de temperatura: recopilando",
   "coolerpanel.the_sensor_is_still_cold": "El sensor sigue frío: deja que llegue a la temperatura ambiente antes de abrir la carcasa o taparlo, o la ventana se empañará.",

@@ -725,7 +725,7 @@
   "coolerpanel.on_target_target_c": "allumé, consigne {target} °C",
   "coolerpanel.sensor": "Capteur",
   "coolerpanel.sensor_temperature_history_now_last": "Historique de la température du capteur, actuellement {last} degrés, de {lo} à {hi}",
-  "coolerpanel.switching_the_cooler_off_is": "L'extinction du refroidissement est immédiate. Si le fabricant de votre caméra recommande de réchauffer le capteur progressivement, remontez d'abord la consigne par paliers, à la main. Le refroidissement apporte peu pour les courtes expositions du Soleil ou des planètes (quelques millisecondes) : vous pouvez le laisser éteint.",
+  "coolerpanel.switching_the_cooler_off_is": "L'extinction du refroidissement est immédiate. Si le fabricant de votre caméra recommande de réchauffer le capteur progressivement, appuyez d'abord sur Réchauffer. Le refroidissement apporte peu pour les courtes expositions du Soleil ou des planètes (quelques millisecondes) : vous pouvez le laisser éteint.",
   "coolerpanel.target_temperature": "Température de consigne",
   "coolerpanel.temperature_history_collecting": "Historique de température : collecte",
   "coolerpanel.the_sensor_is_still_cold": "Le capteur est encore froid : laissez-le atteindre la température ambiante avant d'ouvrir le boîtier ou de le couvrir, sinon la vitre s'embuera.",
