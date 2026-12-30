@@ -461,6 +461,10 @@ pub(super) struct CameraUnit {
     pub(super) sim_silent: bool,
     pub(super) last_frame_at: Option<Instant>,
     pub(super) last_temp: Instant,
+    /// A warm-up the person started (ADR 0099, `cooler_warmup.rs`), how the last one ended, and the duration chosen per camera (`driver/id`).
+    pub(super) warmup: Option<super::cooler_warmup::Warmup>,
+    pub(super) warmup_last: Option<crate::status::WarmupEnd>,
+    pub(super) warm_minutes: serde_json::Map<String, Value>,
     pub(super) fps_ema: f64,
     pub(super) rate_meter: crate::ratemeter::RateMeter,
     pub(super) last_preview: Instant,

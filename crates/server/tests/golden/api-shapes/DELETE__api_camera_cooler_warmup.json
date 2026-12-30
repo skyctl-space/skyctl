@@ -1,0 +1,11 @@
+{
+  "content_type": "application/json",
+  "request": "DELETE /api/camera/cooler/warmup",
+  "route": "DELETE /api/camera/cooler/warmup",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "params": {}
+  },
+  "status": 400
+}

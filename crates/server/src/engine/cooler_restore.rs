@@ -66,6 +66,12 @@ impl Engine {
 
     /// The engine is shutting down: says when and on which boot, for the next start.
     pub(super) fn mark_service_stopped(&mut self) {
+        // ADR 0099: a warm-up ends where it is (the camera keeps the last step's target), and a cooler left on is written down, so a later report can say what the camera was left doing
+        if self.cam.warmup.is_some() { self.stop_warmup("service_stop"); }
+        if let Some(c) = self.out.status.camera.as_ref().filter(|c| c.cooler.available && c.cooler.on) {
+            log::info!("the service stops with the cooler of {}/{} on ({:?} C, {:?} % power)", c.driver, c.id, c.temperature_c, c.cooler.power_pct);
+            self.event("cooler_left_on_at_stop", json!({ "camera": format!("{}/{}", c.driver, c.id), "driver": c.driver, "temp_c": c.temperature_c, "power_pct": c.cooler.power_pct }));
+        }
         let at = record_service_stop(self.storage.config_file());
         // said only when a cooler is kept: the next start's event can then be read against it (a stop with no such line was not a clean one)
         let saved: Vec<String> = crate::config::read(self.storage.config_file()).get(SAVED).and_then(|v| v.as_object()).map(|m| m.keys().cloned().collect()).unwrap_or_default();

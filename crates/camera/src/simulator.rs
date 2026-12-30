@@ -91,6 +91,8 @@ impl SimCooler {
 
     fn power(&self) -> f64 {
         if !self.on { return 0.0; }
+        // a target above the sensor leaves the cooler idle: the sensor drifts up by itself (the power falls when a warm-up raises the target)
+        if self.target > self.temp + 0.5 { return 0.0; }
         // the further the sensor is below ambient, the harder the cooler works to hold it
         (((SIM_AMBIENT_C - self.temp) / 35.0).clamp(0.0, 1.0) * 100.0).round()
     }

@@ -244,6 +244,7 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/camera/control", put(camera_control))
         .route("/api/camera/cooler", put(camera_cooler))
         .route("/api/camera/cooler/history", get(crate::coolerhistory::get))
+        .route("/api/camera/cooler/warmup", post(camera_warmup).delete(camera_warmup_cancel))
         .route("/api/mount/ports", get(mount_ports))
         .route("/api/mount/detect", get(mount_detect))
         .route("/api/mount/scan", get(mount_scan))
@@ -594,7 +595,7 @@ async fn run(State(st): State<AppState>, cmd: Command) -> Res {
     match st.engine.call(cmd).await {
         Ok(v) => Json(v).into_response(),
         // a refusal because a dark or flat run holds the camera's settings is a conflict with the state of the box, not a bad request
-        Err(e) if crate::msg::lookup(&e).is_some_and(|(k, _)| k == "error.not_while_a_dark_or_flat_is_being_taken") => (StatusCode::CONFLICT, Json(error_body(&e))).into_response(),
+        Err(e) if crate::msg::lookup(&e).is_some_and(|(k, _)| matches!(k.as_str(), "error.not_while_a_dark_or_flat_is_being_taken" | "error.cooler_warming_up" | "error.warmup_running" | "error.warmup_not_while_recording" | "error.warmup_cooler_is_off")) => (StatusCode::CONFLICT, Json(error_body(&e))).into_response(),
         // a camera stuck for a moment inside its driver is not a bad request: the same one is accepted a few seconds later (issue #1300)
         Err(e) if crate::engine::is_camera_busy(&e) => engine_busy(&e),
         Err(e) => (StatusCode::BAD_REQUEST, Json(error_body(&e))).into_response(),
@@ -1097,6 +1098,27 @@ async fn camera_cooler(s: State<AppState>, Json(b): Json<CoolerBody>) -> Res {
     let req = skyctl_core::CoolerRequest { on: b.on, target_c: b.target_c, fan: b.fan, heater: b.heater };
     run(s, Command::SetCooler { req }).await
 }
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct WarmupBody {
+    minutes: Option<u32>,
+    then: Option<String>,
+}
+/// Warm the camera up (ADR 0099): `{minutes?: 5..30, then?: "stay" | "disconnect"}`. A refusal because of a recording or a warm-up already running is a 409.
+async fn camera_warmup(s: State<AppState>, body: Option<Json<WarmupBody>>) -> Res {
+    let b = body.map(|j| j.0).unwrap_or_default();
+    let then = match b.then.as_deref() {
+        None => crate::engine::WarmThen::Stay,
+        Some(t) => match crate::engine::WarmThen::parse(t).filter(|t| *t != crate::engine::WarmThen::Shutdown) {
+            Some(t) => t,
+            None => return (StatusCode::BAD_REQUEST, Json(json!({ "error": "then must be \"stay\" or \"disconnect\"" }))).into_response(),
+        },
+    };
+    run(s, Command::WarmUp { minutes: b.minutes, then, by: "person" }).await
+}
+/// Cancels a warm-up: the cooler holds the target it reached.
+async fn camera_warmup_cancel(s: State<AppState>) -> Res { run(s, Command::CancelWarmUp).await }
 
 #[derive(Deserialize)]
 struct MountConnect { driver: String, device: Option<String>, transport: Option<String> }

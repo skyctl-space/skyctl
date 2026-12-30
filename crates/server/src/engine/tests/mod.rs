@@ -45,6 +45,8 @@ mod calibration_load_and_stop_tests;
 #[cfg(test)]
 mod cooler_restore_tests;
 #[cfg(test)]
+mod cooler_warmup_tests;
+#[cfg(test)]
 mod awb_restart_tests;
 mod controls_saved_tests;
 mod deep_sky_camera_tests;
