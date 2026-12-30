@@ -153,6 +153,25 @@ polkit.addRule(function (action, subject) {
 RULE
         chmod 644 "$WIFI_RULE"
         mv -f "$WIFI_RULE" $RULES_DIR/50-skyctl-wifi.rules
+        # lets the recorder start the update helper's app verbs (ADR 0098), only "start", and nothing else. The helper reads one validated request file from
+        # /run/skyctl-update and runs apt-get itself: the app never gets apt, a shell or a package name of its own.
+        UPDATE_RULE=$(mktemp $RULES_DIR/.50-skyctl-update.XXXXXX)
+        cat > "$UPDATE_RULE" <<RULE
+// Lets the recorder (account "$RUN_USER") start the update helper's app verbs (refresh), and nothing else.
+polkit.addRule(function (action, subject) {
+    var verbs = ["refresh"];
+    var unit = action.lookup("unit");
+    if (action.id == "org.freedesktop.systemd1.manage-units" &&
+        action.lookup("verb") == "start" &&
+        subject.user == "$RUN_USER" &&
+        typeof unit == "string" &&
+        verbs.some(function (v) { return unit == "skyctl-update@" + v + ".service"; })) {
+        return polkit.Result.YES;
+    }
+});
+RULE
+        chmod 644 "$UPDATE_RULE"
+        mv -f "$UPDATE_RULE" $RULES_DIR/50-skyctl-update.rules
 }
 # rules:end
 RESTART=1

@@ -620,6 +620,13 @@
   "description": "Test hook, simulated camera only: {battery_percent, charging, on_ac, undervoltage, input_v, can_sleep, has_lid} instead of the machine's own readings; {clear: true} goes back to them."
  },
  {
+   "method": "POST",
+   "path": "/api/debug/sim-updates",
+   "tag": "test",
+   "summary": "Simulators only: what the simulated update repository offers.",
+   "description": "Test routes only (`SKYCTL_TEST_ROUTES=1`; 404 otherwise) and `SKYCTL_UPDATE_SIM=1` (503 without it). Body `{reset?: true, online?: bool, versions?: [version], notes?: {version: markdown}, fail?: helper error code|null}` (`reset` forgets the last look and empties the repository first): the versions the repository lists, whether the network is reachable, the release notes it serves and an error the next look fails with. Answers the page's state."
+ },
+ {
   "method": "POST",
   "path": "/api/tracking/start",
   "tag": "session",
@@ -1799,18 +1806,32 @@
   "description": "Query `since` (a seq) and `limit`. `{box_id, epoch, head, events, gap, more}` in the journal's shape. No record holds a password, hash, cookie, token, pairing code or secret."
  },
  {
-    "method": "GET",
-    "path": "/api/updates",
-    "tag": "read",
-    "summary": "The versions this box ran, the release notes of each, your notes and Marked good.",
-    "description": "`{version, local_build, platform: linux|windows|macos, floor, versions: [{version, running, good, note, first_seen, left, hours, starts, in_short, before}]}`, newest first. The list is the running version and the versions from `floor` (the first release with the Updates page) that the package has release notes for or that this box ran. `in_short` and `before` are the two parts of a release note (`## In short`, `## Before you update`), as plain text. `local_build` is true for a build that was not installed from the repository (the page then offers nothing). Nothing secret: the same for every device."
+   "method": "GET",
+   "path": "/api/updates",
+   "tag": "read",
+   "summary": "The versions this box ran, whether an update is available, the release notes of each, your notes and Marked good.",
+   "description": "`{version, local_build, platform: linux|windows|macos, floor, state: local|unknown|up_to_date|available, check: {can, backend, state: idle|checking, last_at, last_result: online|offline|failed|null, last_error, auto, latest, available, latest_notes: {version, in_short, before}|null}, versions: [{version, running, good, note, first_seen, left, hours, starts, in_short, before}]}`, newest first. The list is the running version and the versions from `floor` (the first release with the Updates page) that the package has release notes for or that this box ran. `in_short` and `before` are the two parts of a release note (`## In short`, `## Before you update`), as plain text. `local_build` is true for a build that was not installed from the repository (the page then offers nothing). `check` says what the last look found: apt's own signed list, read without root; `latest` is the newest version it lists above the running one. Nothing secret: the same for every device."
  },
  {
-    "method": "PUT",
-    "path": "/api/updates/versions/:version",
-    "tag": "settings",
-    "summary": "Write a note on a version, or mark it good.",
-    "description": "Body `{note?: text, good?: bool}` (at least one). The note is cleaned (`clean_text`) and cut to 500 characters, and is only ever shown as text. 404 `error.updates.unknown_version` for a version that is not in `GET /api/updates`; 400 `error.updates.invalid` names the field. Notes and Marked good are kept on the box in `updates/history.json`, outside every settings copy, so an update or going back never loses them. Allowed at any time, also during a recording. Answers the list as `GET /api/updates` does."
+   "method": "POST",
+   "path": "/api/updates/check",
+   "tag": "settings",
+   "summary": "Look for updates now.",
+   "description": "No body. Runs the update helper's `apt-get update` for the SkyCtl source alone (apt checks the repository's signature) and answers at once, 202, with the page's state, `check.state: checking`; ask `GET /api/updates` until it is `idle`. Offline is a normal answer (`check.last_result: offline`: apt exits 0 when it cannot reach the network, so the helper reads its output) and shows what the box knew at the last look. 409 `error.updates.already_looking`; 503 `error.updates.not_here` on a computer with no helper (a local build, a Mac, a Windows PC). Allowed during a recording: it only reads the repository, it installs nothing."
+ },
+ {
+   "method": "PUT",
+   "path": "/api/updates/settings",
+   "tag": "settings",
+   "summary": "Look for updates by itself once a day, on or off.",
+   "description": "Body `{look_daily: bool}` (default on). The box looks once a day (a failed or offline look is repeated after an hour) and only says what it found: it never installs by itself. Answers the page's state as `GET /api/updates`."
+ },
+ {
+   "method": "PUT",
+   "path": "/api/updates/versions/:version",
+   "tag": "settings",
+   "summary": "Write a note on a version, or mark it good.",
+   "description": "Body `{note?: text, good?: bool}` (at least one). The note is cleaned (`clean_text`) and cut to 500 characters, and is only ever shown as text. 404 `error.updates.unknown_version` for a version that is not in `GET /api/updates`; 400 `error.updates.invalid` names the field. Notes and Marked good are kept on the box in `updates/history.json`, outside every settings copy, so an update or going back never loses them. Allowed at any time, also during a recording. Answers the list as `GET /api/updates` does."
  },
  {
    "method": "GET",

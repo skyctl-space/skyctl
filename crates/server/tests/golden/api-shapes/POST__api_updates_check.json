@@ -1,0 +1,11 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/updates/check with a body of keys []",
+  "route": "POST /api/updates/check",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "params": {}
+  },
+  "status": 503
+}

@@ -1,0 +1,20 @@
+[package]
+name = "skyctl-update-helper"
+publish = false
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The root helper that looks for, installs, goes back to and pins SkyCtl's own packages (ADR 0098): run as skyctl-update@<verb>.service, reads one validated request file, runs apt-get. No network of its own, no async."
+
+[lib]
+name = "skyctl_update_helper"
+path = "src/lib.rs"
+
+[[bin]]
+name = "skyctl-update-helper"
+path = "src/main.rs"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+libc = "0.2"

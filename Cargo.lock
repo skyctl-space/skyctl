@@ -2649,6 +2649,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "skyctl-update-helper"
+version = "1.0.0-beta5"
+dependencies = [
+ "libc",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "skyctl-wifi-helper"
 version = "1.0.0-beta5"
 dependencies = [

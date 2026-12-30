@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Switch } from '../../components/ui'
-import { fmtDate, t } from '../../i18n'
+import { fmtDate, fmtTime, t } from '../../i18n'
 import { manualUrl } from '../../shell/helpTopics'
 import type { Ctx } from '../registry'
-import { getUpdates, putVersion, type UpdatesInfo, type UpdateVersion } from './api'
-import { rememberUpdates } from './section'
+import { postCheck, putSettings, putVersion, type UpdatesInfo, type UpdateVersion } from './api'
+import { refreshUpdates, rememberUpdates, useUpdates } from './store'
 
 const NOTE_MAX = 500
 
@@ -21,15 +21,38 @@ function facts(v: UpdateVersion): string {
  */
 export function UpdatesPage({ c }: { c: Ctx }) {
   void c
-  const [info, setInfo] = useState<UpdatesInfo | null>(null)
+  const info = useUpdates()
+  const [looking, setLooking] = useState(false)
   const [sel, setSel] = useState<string | null>(null)
   const [draft, setDraft] = useState<{ version: string; text: string } | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const alive = useRef(true)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
 
-  const take = useCallback((i: UpdatesInfo) => { setInfo(i); rememberUpdates(i) }, [])
-  useEffect(() => { void getUpdates().then((i) => { if (alive.current && i) take(i) }) }, [take])
+  const take = useCallback((i: UpdatesInfo) => { rememberUpdates(i) }, [])
+  useEffect(() => { void refreshUpdates() }, [])
+  // while a look runs (this page started it, or the daily one) the box is asked every few seconds until it is idle
+  const checking = info?.check.state === 'checking'
+  useEffect(() => {
+    if (!checking) return
+    const id = window.setInterval(() => { void refreshUpdates() }, 2000)
+    return () => window.clearInterval(id)
+  }, [checking])
+  const look = async () => {
+    setErr(null); setLooking(true)
+    const r = await postCheck()
+    if (!alive.current) return
+    setLooking(false)
+    if (!r.ok) { setErr(r.message ?? t('updates.no_answer')); return }
+    if (r.info) take(r.info)
+  }
+  const setAuto = async (look_daily: boolean) => {
+    setErr(null)
+    const r = await putSettings({ look_daily })
+    if (!alive.current) return
+    if (!r.ok) { setErr(r.message ?? t('updates.no_answer')); return }
+    if (r.info) take(r.info)
+  }
 
   if (!info) return <div data-testid="updates-page" data-state="loading"><p className="hint-text" role="status">{t('updates.loading')}</p></div>
 
@@ -47,13 +70,12 @@ export function UpdatesPage({ c }: { c: Ctx }) {
   }
 
   return (
-    <div data-testid="updates-page" data-state={info.local_build ? 'local' : 'running'} className="upd">
+    <div data-testid="updates-page" data-state={info.state} className="upd">
       {err && <p className="field-err" role="alert" data-testid="updates-error">{err}</p>}
-      <div className={`upd-state ${info.local_build ? 'warn' : 'ok'}`} data-testid="updates-state">
-        <div className="upd-state-k"><span className={`upd-ico ${info.local_build ? 'warn' : 'ok'}`} aria-hidden="true" />
-          <b>{info.local_build ? t('updates.state_local_title') : t('updates.state_running_title', { version: info.version })}</b></div>
-        <p>{info.local_build ? t('updates.state_local_text', { version: info.version }) : t('updates.state_running_text')}</p>
-      </div>
+      <StateBox info={info} busy={looking || checking} onLook={() => void look()} />
+      {!info.local_build && (
+        <Switch checked={info.check.auto} disabled={!info.check.can} label={t('updates.auto')} hint={t('updates.auto_hint')} onChange={(on) => void setAuto(on)} />
+      )}
 
       <h2 className="subhead">{t('updates.versions_title')}</h2>
       {info.versions.length === 0
@@ -106,6 +128,54 @@ export function UpdatesPage({ c }: { c: Ctx }) {
             )}
           </div>
         )}
+    </div>
+  )
+}
+
+/** When the box last looked, in words the person reads. */
+function when(at: string | null): string {
+  if (!at) return ''
+  const d = new Date(at)
+  const today = new Date()
+  const same = d.toDateString() === today.toDateString()
+  return same ? t('updates.when_today', { time: fmtTime(d) }) : t('updates.when_date', { date: fmtDate(d, { day: 'numeric', month: 'short' }), time: fmtTime(d) })
+}
+
+const KNOWN_ERRORS = ['bad_signature', 'no_source', 'busy', 'timed_out', 'helper_unavailable', 'no_request_dir', 'no_answer']
+
+/** The box at the top of the page: one state, its words, and the button that looks again (board u01, u02, u10). */
+function StateBox({ info, busy, onLook }: { info: UpdatesInfo; busy: boolean; onLook: () => void }) {
+  const c = info.check
+  const at = when(c.last_at)
+  let tone: 'ok' | 'warn' | 'info' | 'bad' | 'run' = 'ok'
+  let title: string
+  let text: string | null = null
+  if (info.local_build) { tone = 'warn'; title = t('updates.state_local_title'); text = t('updates.state_local_text', { version: info.version }) }
+  else if (busy) { tone = 'run'; title = t('updates.state_looking_title'); text = t('updates.state_looking_text') }
+  else if (c.last_result === 'failed' && !c.available) {
+    tone = 'bad'; title = t('updates.state_failed_title')
+    text = t(`updates.err_${c.last_error && KNOWN_ERRORS.includes(c.last_error) ? c.last_error : 'other'}`)
+  }
+  else if (info.state === 'available' && c.latest) { tone = 'info'; title = t('updates.state_available_title', { latest: c.latest }); text = t('updates.state_available_text', { version: info.version }) }
+  else if (c.last_result === 'offline') { tone = 'warn'; title = t('updates.state_offline_title'); text = t('updates.state_offline_text', { when: at }) }
+  else if (info.state === 'up_to_date') { title = t('updates.state_up_title', { version: info.version }); text = t('updates.state_up_text', { when: at }) }
+  else if (!c.can) { tone = 'info'; title = t('updates.state_running_title', { version: info.version }); text = t('updates.state_cannot_text') }
+  else { tone = 'info'; title = t('updates.state_running_title', { version: info.version }); text = t('updates.state_unknown_text') }
+  return (
+    <div className={`upd-state ${tone}`} data-testid="updates-state" data-tone={tone} role="status">
+      <div className="upd-state-k"><span className={`upd-ico ${tone === 'run' ? 'info' : tone}`} aria-hidden="true" /><b>{title}</b></div>
+      {text && <p>{text}</p>}
+      {!info.local_build && info.state === 'available' && c.latest_notes && (c.latest_notes.in_short || c.latest_notes.before) && (
+        <div className="upd-notes" data-testid="updates-latest-notes">
+          {c.latest_notes.in_short && <><div className="upd-h">{t('updates.in_short')}</div><p className="upd-text">{c.latest_notes.in_short}</p></>}
+          {c.latest_notes.before && <><div className="upd-h warn">{t('updates.before')}</div><p className="upd-text">{c.latest_notes.before}</p></>}
+        </div>
+      )}
+      {!info.local_build && c.can && (
+        <div className="btnrow">
+          <button type="button" data-testid="updates-look" disabled={busy} onClick={onLook}>{busy ? t('updates.looking') : c.last_at ? t('updates.look_again') : t('updates.look')}</button>
+        </div>
+      )}
     </div>
   )
 }

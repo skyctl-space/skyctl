@@ -13,7 +13,7 @@ has() { grep -q -- "$2" "$1" || { echo "FAIL: $3"; fail=1; }; }
 hasnt() { grep -q -- "$2" "$1" && { echo "FAIL: $3"; fail=1; }; return 0; }
 
 # 0. the app's unit makes the request folder itself (the helper trusts its owner: root-set, the account's, 0700), besides the tmpfiles line
-has "$pk/skyctl.service" '^RuntimeDirectory=skyctl-wifi$' "skyctl.service makes /run/skyctl-wifi"
+has "$pk/skyctl.service" '^RuntimeDirectory=skyctl-wifi skyctl-update$' "skyctl.service makes /run/skyctl-wifi"
 has "$pk/skyctl.service" '^RuntimeDirectoryMode=0700$' "the request folder is closed to others"
 has "$pk/skyctl.service" '^RuntimeDirectoryPreserve=yes$' "a restart of the app keeps the request folder"
 if command -v systemd-analyze >/dev/null 2>&1; then

@@ -1483,5 +1483,7 @@
   "transfer.check.verify_move": "The originals are deleted one recording at a time, only after its copy is read back and matches.",
   "transfer.check.estimate": "{files} files, about {minutes} min.",
   "error.updates.invalid": "the update setting {field} is not valid",
-  "error.updates.unknown_version": "this version is not in the list of versions on this box"
+  "error.updates.unknown_version": "this version is not in the list of versions on this box",
+  "error.updates.already_looking": "the box is already looking for updates",
+  "error.updates.not_here": "this computer cannot look for updates from here"
 }

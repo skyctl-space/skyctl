@@ -131,6 +131,7 @@ pub const TEST_ROUTES: &[&str] = &[
     "/api/debug/sim-reset",
     "/api/debug/sim-power",
     "/api/debug/sim-computer",
+    "/api/debug/sim-updates",
     "/api/debug/sim-box-setup",
     "/api/debug/sim-collimation",
 ];
@@ -146,6 +147,7 @@ fn test_routes() -> Router<AppState> {
         .route("/api/debug/sim-polar", put(sim_polar))
         .route("/api/debug/sim-power", post(sim_power))
         .route("/api/debug/sim-computer", post(crate::computer::sim_hook))
+        .route("/api/debug/sim-updates", post(crate::updates::routes::sim))
         .route("/api/debug/sim-box-setup", post(crate::boxinfo::sim_box_setup))
         .route("/api/debug/sim-collimation", post(sim_collimation))
 }
@@ -466,6 +468,8 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/security", get(crate::access_http::security_get).put(crate::access_http::security_put))
         .route("/api/audit", get(crate::access_http::audit_get))
         .route("/api/updates", get(crate::updates::routes::get))
+        .route("/api/updates/check", post(crate::updates::routes::check))
+        .route("/api/updates/settings", put(crate::updates::routes::put_settings))
         .route("/api/updates/versions/:version", put(crate::updates::routes::put_version))
         .route("/api/notify", get(crate::notify::get).put(crate::notify::put))
         .route("/api/notify/test", post(crate::notify::test))

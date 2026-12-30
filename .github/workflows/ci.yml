@@ -183,6 +183,8 @@ jobs:
         run: sh scripts/test-skyctl-remote.sh
       - name: The Wi-Fi helper's units, polkit rule and package scripts (ADR 0081; installing changes no network, the rule lists only the app's verbs)
         run: sh scripts/test-skyctl-wifi.sh
+      - name: The update helper's unit, polkit rule and package parts (ADR 0098)
+        run: sh scripts/test-skyctl-update.sh
       - name: The skyview pin (the fetch script refuses placeholders, a changed file and a changed archive; the pin script writes a manifest from a release)
         run: bash scripts/test-fetch-skyview.sh
       - name: The install check of the skyview component accepts what the package build writes and nothing else (the install jobs run on main only)
@@ -768,6 +770,9 @@ jobs:
           test -x /usr/lib/skyctl/skyctl-wifi-helper && test -e /lib/systemd/system/skyctl-wifi@.service && test -e /lib/systemd/system/skyctl-wifi-boot.service
           rc=0; /usr/lib/skyctl/skyctl-wifi-helper not-a-verb >/dev/null 2>&1 || rc=$?; test "$rc" = 64
           test ! -e /var/lib/skyctl-wifi/config.json
+          # the update helper (ADR 0098): present, refusing any verb but its own
+          test -x /usr/lib/skyctl/skyctl-update-helper && test -e /lib/systemd/system/skyctl-update@.service
+          rc=0; /usr/lib/skyctl/skyctl-update-helper not-a-verb >/dev/null 2>&1 || rc=$?; test "$rc" = 64
           # not a Raspberry Pi: no core pinning out of the box
           test ! -e /etc/systemd/system/skyctl-stack.service.d/10-cpu-pinning.conf
           # the missing library of the Player One SDK or libusb would show here

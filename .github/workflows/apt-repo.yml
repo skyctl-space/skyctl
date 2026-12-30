@@ -164,6 +164,9 @@ jobs:
           rm -rf apt-out && mkdir apt-out
           # no pool/: the packages are release assets (see the header of this file)
           cp -r site/dists site/skyctl.gpg site/skyctl.asc site/index.html apt-out/
+          # the release notes of every version, for the box that looks for updates (ADR 0098): notes/<version>.md, read as text only, fetched over https
+          mkdir -p apt-out/notes
+          for f in docs/release-notes/v*.md; do n=$(basename "$f"); cp "$f" "apt-out/notes/${n#v}"; done
           printf '%s\n' "$APT_DOMAIN" > apt-out/CNAME
           touch apt-out/.nojekyll
           cd apt-out

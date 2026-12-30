@@ -13126,6 +13126,50 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/debug/sim-updates": {
+      "post": {
+        "description": "Test routes only (`SKYCTL_TEST_ROUTES=1`; 404 otherwise) and `SKYCTL_UPDATE_SIM=1` (503 without it). Body `{reset?: true, online?: bool, versions?: [version], notes?: {version: markdown}, fail?: helper error code|null}` (`reset` forgets the last look and empties the repository first): the versions the repository lists, whether the network is reachable, the release notes it serves and an error the next look fails with. Answers the page's state.",
+        "operationId": "post_api_debug_sim_updates",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Simulators only: what the simulated update repository offers.",
+        "tags": [
+          "test"
+        ],
+        "x-safety": "test",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
     "/api/debug/snapshot": {
       "post": {
         "description": "saves the latest full frame and a note; returns their URLs",
@@ -23815,7 +23859,7 @@
     },
     "/api/updates": {
       "get": {
-        "description": "`{version, local_build, platform: linux|windows|macos, floor, versions: [{version, running, good, note, first_seen, left, hours, starts, in_short, before}]}`, newest first. The list is the running version and the versions from `floor` (the first release with the Updates page) that the package has release notes for or that this box ran. `in_short` and `before` are the two parts of a release note (`## In short`, `## Before you update`), as plain text. `local_build` is true for a build that was not installed from the repository (the page then offers nothing). Nothing secret: the same for every device.",
+        "description": "`{version, local_build, platform: linux|windows|macos, floor, state: local|unknown|up_to_date|available, check: {can, backend, state: idle|checking, last_at, last_result: online|offline|failed|null, last_error, auto, latest, available, latest_notes: {version, in_short, before}|null}, versions: [{version, running, good, note, first_seen, left, hours, starts, in_short, before}]}`, newest first. The list is the running version and the versions from `floor` (the first release with the Updates page) that the package has release notes for or that this box ran. `in_short` and `before` are the two parts of a release note (`## In short`, `## Before you update`), as plain text. `local_build` is true for a build that was not installed from the repository (the page then offers nothing). `check` says what the last look found: apt's own signed list, read without root; `latest` is the newest version it lists above the running one. Nothing secret: the same for every device.",
         "operationId": "get_api_updates",
         "responses": {
           "200": {
@@ -23837,11 +23881,99 @@
             "description": "Refused: the reason is in `error`."
           }
         },
-        "summary": "The versions this box ran, the release notes of each, your notes and Marked good.",
+        "summary": "The versions this box ran, whether an update is available, the release notes of each, your notes and Marked good.",
         "tags": [
           "read"
         ],
         "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/updates/check": {
+      "post": {
+        "description": "No body. Runs the update helper's `apt-get update` for the SkyCtl source alone (apt checks the repository's signature) and answers at once, 202, with the page's state, `check.state: checking`; ask `GET /api/updates` until it is `idle`. Offline is a normal answer (`check.last_result: offline`: apt exits 0 when it cannot reach the network, so the helper reads its output) and shows what the box knew at the last look. 409 `error.updates.already_looking`; 503 `error.updates.not_here` on a computer with no helper (a local build, a Mac, a Windows PC). Allowed during a recording: it only reads the repository, it installs nothing.",
+        "operationId": "post_api_updates_check",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Look for updates now.",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/updates/settings": {
+      "put": {
+        "description": "Body `{look_daily: bool}` (default on). The box looks once a day (a failed or offline look is repeated after an hour) and only says what it found: it never installs by itself. Answers the page's state as `GET /api/updates`.",
+        "operationId": "put_api_updates_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Look for updates by itself once a day, on or off.",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings",
         "x-skyctl-public": false,
         "x-skyctl-role": "device"
       }

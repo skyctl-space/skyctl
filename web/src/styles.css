@@ -725,6 +725,13 @@ button.linklike { background: none; border: 0; padding: 0; color: var(--info, #6
 .sbar-ver-btn:focus-visible { box-shadow: var(--focus); }
 /* the Stop strip of the sky sheet (a go to in progress) has nothing tappable within 12 px of it: on a phone the version button waits (ADR 0098, ui-guidelines) */
 @media (max-width: 699px) { body:has([data-testid=sky-strip]) .sbar-ver-btn { display: none; } }
+.sbar-ver-btn { display: inline-flex; align-items: center; gap: .4rem; }
+.sbar-ver-badge { border: 1.5px solid var(--control-line); border-radius: 7px; padding: .1rem .5rem; font-weight: 700; font-size: .78rem; color: var(--muted); }
+.sbar-ver-badge.info { border-color: var(--info); color: var(--info); }
+.sbar-ver-badge.bad { border-color: var(--bad); color: var(--bad); }
+.sbar-ver-badge.run { border-color: var(--accent); color: var(--accent); }
+/* on a phone the corner is the badge alone when there is one */
+@media (max-width: 699px) { .sbar-ver-btn[data-badge] .sbar-ver-num { display: none; } }
 
 /* Settings > Updates (ADR 0098; boards u01 to u13 of docs/project/mockups-updates-2026-12-29) */
 .upd-state { border: 1.5px solid var(--line); border-radius: 9px; background: var(--surface); padding: .6rem .75rem; margin: .1rem 0 .6rem; }

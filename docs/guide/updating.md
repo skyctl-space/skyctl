@@ -74,6 +74,14 @@ A restart of the service (an update, `systemctl restart`, a crash, a reboot) kee
 
 Settings that a page keeps in its own browser (the exposure of each mode, the last screen) are not on the computer: another phone starts from the computer's values.
 
+## Looking for updates from the app
+
+On a SkyCtl installed from the apt repository, **Settings > Updates** says which version runs, whether a newer one exists and what changes in it (a short "In short", and "Before you update" when something needs your attention). The box looks once a day by itself when it has internet (the switch "Look for updates by itself" turns that off) and never installs anything by itself. **Look for updates** asks now. With no internet the page says so calmly and shows what the box knew at the last look.
+
+The version in the status bar's corner is a button that opens this page; when a newer version exists it carries a short "available" badge. A build made on your own computer (`(local ...)` in the status bar) is not installed from the repository, so the page offers nothing for it.
+
+The page also lists the versions this box has run, from 1.0.0-beta5 on. Write a note on any of them, and mark one **good**: notes and marks stay on the box through updates.
+
 ## With the signed apt repository
 
 With the repository, the Pi installs and upgrades SkyCtl with plain `apt`, and every package is checked against the project's signature. Set it up once on each Pi:

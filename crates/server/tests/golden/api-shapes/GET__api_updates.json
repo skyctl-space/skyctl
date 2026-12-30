@@ -3,9 +3,22 @@
   "request": "GET /api/updates",
   "route": "GET /api/updates",
   "shape": {
+    "check": {
+      "auto": "bool",
+      "available": "bool",
+      "backend": "string",
+      "can": "bool",
+      "last_at": "null",
+      "last_error": "null",
+      "last_result": "null",
+      "latest": "null",
+      "latest_notes": "null",
+      "state": "string"
+    },
     "floor": "string",
     "local_build": "bool",
     "platform": "string",
+    "state": "string",
     "version": "string",
     "versions": [
       {
