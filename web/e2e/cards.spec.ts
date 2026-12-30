@@ -36,7 +36,8 @@ const dragBy = async (page: Page, card: Locator, dx: number, dy: number) => {
 const room = (page: Page) => page.evaluate(() => {
   const r = (s: string) => { const e = document.querySelector(s)?.getBoundingClientRect(); return e && e.width > 0 ? e : null }
   const top = r('.top'), tabs = r('.tabs'), sbar = r('.sbar')
-  let t = top?.bottom ?? 0, b = window.innerHeight
+  let t = 0, b = window.innerHeight
+  if (top) { if (top.top < window.innerHeight / 2) t = top.bottom; else b = Math.min(b, top.top) } // the header is the foot row on a phone held on its side
   if (tabs) { if (tabs.top < window.innerHeight / 2) t = Math.max(t, tabs.bottom); else b = Math.min(b, tabs.top) }
   if (sbar) b = Math.min(b, sbar.top)
   return { t, b, w: document.documentElement.clientWidth }

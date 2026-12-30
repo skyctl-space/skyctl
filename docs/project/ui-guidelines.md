@@ -33,7 +33,7 @@ One person at a telescope in bright daylight, mostly on an iPhone held in one ha
 +---------------------------------------------------------+
 ```
 
-On a wide screen the picture and the rail are on the left and the tab panel and tab bar on the right; in phone landscape the tab bar goes to the right edge. The page never scrolls. Only the tab panel, a card's own content and a sheet scroll.
+On a wide screen the picture and the rail are on the left and the tab panel and tab bar on the right; in phone landscape (at most 520 px tall) the picture has the whole height above a foot row: rail, picture with the vitals over its foot, and a 296 px column with the tab icons on top, the panel and, at its foot, the Start strip, the recording bar or (while the mount moves) STOP; the header's buttons and the status line share the foot row and there is no wordmark ([ADR 0022](../adr/0022-fixed-view-and-overlay-chips.md), addendum 2026-12-29). The page never scrolls. Only the tab panel, a card's own content and a sheet scroll.
 
 | Part | Code | What it holds, and what it does not |
 | --- | --- | --- |

@@ -137,6 +137,84 @@ test.describe('the picture has one size and place on every portrait phone tab (A
   }
 })
 
+test.describe('a phone held on its side: the picture has the whole height and one size and place on every tab (study #1263, 2026-12-29)', () => {
+  for (const v of [{ w: 844, h: 390 }, { w: 932, h: 430 }]) {
+    for (const recording of [false, true]) {
+      test(`${v.w}x${v.h}${recording ? ' during a recording' : ''}: the same box on all six tabs, nothing scrolls, no wordmark, the header buttons in the foot row`, async ({ page }) => {
+        if (recording) await patchStatus(page, (s) => { Object.assign(s.capture, { state: 'bursts', burst: 2, bursts_total: 6, done: 84, total: 200, next_in_s: 12, eta_s: 540 }) })
+        await page.setViewportSize({ width: v.w, height: v.h })
+        await page.goto('/')
+        await expect(page.locator('.live')).toBeVisible()
+        let first: { x: number; y: number; width: number; height: number } | null = null
+        for (const t of ['Camera', 'Focus', 'Aim', 'Track', 'Record', 'More']) {
+          await tab(page, t)
+          await expect(page.getByRole('tab', { name: new RegExp('^' + t), selected: true })).toBeVisible()
+          const box = (await page.locator('.live').boundingBox())!
+          if (!first) first = box
+          for (const k of ['x', 'y', 'width', 'height'] as const) expect(box[k], `${t}: picture ${k}`).toBeCloseTo(first[k], 0)
+          const over = await page.evaluate(() => [document.documentElement.scrollHeight - innerHeight, document.documentElement.scrollWidth - innerWidth])
+          expect(over[0], `${t}: the page does not scroll down`).toBeLessThanOrEqual(1)
+          expect(over[1], `${t}: the page does not scroll sideways`).toBeLessThanOrEqual(1)
+        }
+        // the whole height above the foot row: the picture is at least 60 % of the screen's height and 2.5 times today's 245 x 184 on a 844 x 390 phone
+        expect(first!.height, 'the picture has the height').toBeGreaterThanOrEqual(v.h * 0.6)
+        expect(first!.width * first!.height, 'the picture is much larger than before').toBeGreaterThan(245 * 184 * 1.9)
+        // no wordmark: the brand's text is not visible (it stays for a screen reader)
+        const h1 = (await page.locator('.top h1').boundingBox())!
+        expect(h1.width, 'the wordmark is hidden').toBeLessThanOrEqual(2)
+        // the five header buttons and the status line share the foot row, under the picture
+        const live = (await page.locator('.live').boundingBox())!
+        for (const name of [/^Guides/, /^Files/, /^Switch to the/, /^Settings/, /^Hide controls/]) {
+          const b = (await page.getByRole('button', { name }).first().boundingBox())!
+          expect(b.y, `${name} is under the picture`).toBeGreaterThanOrEqual(live.y + live.height - 1)
+          expect(b.y + b.height, `${name} is inside the screen`).toBeLessThanOrEqual(v.h + 1)
+        }
+        // the Start strip (or the recording bar) is at the foot of the right column, under the tab panel
+        const strip = (await page.locator('.strip').boundingBox())!
+        const panel = (await page.locator('#panel').boundingBox())!
+        expect(strip.y, 'the strip is under the panel').toBeGreaterThanOrEqual(panel.y + panel.height - 1)
+        expect(strip.x, 'the strip is in the right column').toBeGreaterThanOrEqual(panel.x - 1)
+        expect(strip.y + strip.height).toBeLessThanOrEqual(v.h + 1)
+      })
+    }
+
+    test(`${v.w}x${v.h}: while the mount slews, STOP takes the place of Start at the foot of the right column and stops it`, async ({ page }) => {
+      await patchStatus(page, (s) => { s.goto = { target: 'sun', phase: 'slewing', ra_hours: 1, dec_deg: 2, from_ra_hours: 3, from_dec_deg: 4, distance_deg: 12.4, attempt: 0 }; s.mount.slewing = true })
+      await page.setViewportSize({ width: v.w, height: v.h })
+      await page.goto('/')
+      await tab(page, 'Camera')
+      const stop = page.getByTestId('strip-mount-stop')
+      await expect(stop).toBeVisible()
+      await expect(stop).toHaveText('STOP')
+      await expect(page.getByRole('button', { name: /^Start/ })).toHaveCount(0)
+      const sb = (await stop.boundingBox())!
+      const panel = (await page.locator('#panel').boundingBox())!
+      expect(sb.y, 'STOP is under the panel').toBeGreaterThanOrEqual(panel.y + panel.height - 1)
+      expect(sb.y + sb.height).toBeLessThanOrEqual(v.h + 1)
+      expect(sb.width, 'STOP has the column\'s width').toBeGreaterThan(200)
+      // it is the same place on every tab, and the picture does not move
+      const live = (await page.locator('.live').boundingBox())!
+      for (const t of ['Aim', 'Record']) {
+        await tab(page, t)
+        const again = (await stop.boundingBox())!
+        expect(again.y).toBeCloseTo(sb.y, 0)
+        const l2 = (await page.locator('.live').boundingBox())!
+        expect(l2.width).toBeCloseTo(live.width, 0)
+      }
+      const req = page.waitForRequest((r) => r.url().endsWith('/api/mount/stop') && r.method() === 'POST')
+      await stop.click()
+      await req
+    })
+  }
+
+  test('in portrait there is no STOP in the strip (the Aim tab has its own)', async ({ page }) => {
+    await patchStatus(page, (s) => { s.goto = { target: 'sun', phase: 'slewing', ra_hours: 1, dec_deg: 2, from_ra_hours: 3, from_dec_deg: 4, distance_deg: 12.4, attempt: 0 }; s.mount.slewing = true })
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/')
+    await expect(page.getByTestId('strip-mount-stop')).toHaveCount(0)
+  })
+})
+
 test.describe('P2b: location needs a secure page', () => {
   const insecure = (page: Page) => page.addInitScript(() => { Object.defineProperty(window, 'isSecureContext', { value: false, configurable: true }) })
 

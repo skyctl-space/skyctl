@@ -27,7 +27,7 @@ function room() {
   const vw = document.documentElement.clientWidth, vh = window.innerHeight
   let t = 0, b = vh
   const top = rectOf('.top'), tabs = rectOf('.tabs'), sbar = rectOf('.sbar')
-  if (top) t = Math.max(t, top.bottom)
+  if (top) { if (top.top < vh / 2) t = Math.max(t, top.bottom); else b = Math.min(b, top.top) } // the header is the foot row on a phone held on its side
   if (tabs) { if (tabs.top < vh / 2) t = Math.max(t, tabs.bottom); else b = Math.min(b, tabs.top) }
   if (sbar) b = Math.min(b, sbar.top)
   return { l: 0, r: vw, t, b: Math.max(b, t + 120) }

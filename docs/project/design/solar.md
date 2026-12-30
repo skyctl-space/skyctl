@@ -17,7 +17,7 @@ tabs: Camera  Focus  Aim  Track  Record  More
 status bar: one line
 ```
 
-On a wide screen the picture and rail are left, the tab panel and tabs right; on a phone in landscape the tabs go to the right edge. Anatomy, code and what each part holds: [ui-guidelines.md, Screen anatomy](../ui-guidelines.md#screen-anatomy).
+On a wide screen the picture and rail are left, the tab panel and tabs right; on a phone in landscape the picture has the whole height, the tabs (icons only) and panel are a column at the right, and the Start strip, recording bar or STOP is at that column's foot. Anatomy, code and what each part holds: [ui-guidelines.md, Screen anatomy](../ui-guidelines.md#screen-anatomy).
 
 ## What it shares with deep sky (DESIGN.md)
 

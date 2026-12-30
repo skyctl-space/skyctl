@@ -128,6 +128,11 @@ const NARROW = '(max-width: 440px)'
 const subscribeNarrow = (cb: () => void) => { const m = matchMedia(NARROW); m.addEventListener('change', cb); return () => m.removeEventListener('change', cb) }
 const useNarrow = () => useSyncExternalStore(subscribeNarrow, () => matchMedia(NARROW).matches, () => false)
 
+/** A phone held on its side (a short, landscape screen): the strip is at the foot of the right column, and while the mount moves its STOP takes the place of Start. */
+const PHONE_LANDSCAPE = '(max-height: 520px) and (orientation: landscape)'
+const subscribeLandscape = (cb: () => void) => { const m = matchMedia(PHONE_LANDSCAPE); m.addEventListener('change', cb); return () => m.removeEventListener('change', cb) }
+const usePhoneLandscape = () => useSyncExternalStore(subscribeLandscape, () => matchMedia(PHONE_LANDSCAPE).matches, () => false)
+
 export function StatusStrip({ status, storage, goto, onStop, hide = [], clockOpen, noQuick }: { status: Status | null; storage?: StorageInfo | null; goto: (t: TabId, focus?: string) => void; onStop: () => void; hide?: string[]; /** the Mount time and place section on Aim is open: it has the Send control */ clockOpen?: boolean; noQuick?: boolean }) {
   const [mode] = useExposureMode()
   const expProgress = useExposureProgress(status)
@@ -182,6 +187,7 @@ export function StatusStrip({ status, storage, goto, onStop, hide = [], clockOpe
     const alerts = chips.filter((x) => x.tone === 'bad').map((x) => `${x.value ?? ''} ${x.label}`.trim()).join('. ')
   const calibrating = status?.guiding.state === 'calibrating'
   const narrow = useNarrow()
+  const mountMoving = usePhoneLandscape() && (!!status?.goto || !!status?.mount?.slewing)
   const keep = quick ? keepText(status!, storage) : null
   const sendWhy = status ? sendReason(status) : null
   // the notes chip is as serious as its most serious note and leads with the key words ("Clock off 3 min"), not with a count
@@ -241,7 +247,10 @@ export function StatusStrip({ status, storage, goto, onStop, hide = [], clockOpe
         </div>
       )}
       {qerr && <div className="err" role="alert">{qerr}</div>}
-      {quick && keep && (
+      {mountMoving && (
+        <button type="button" className="danger mount-stop" data-testid="strip-mount-stop" onClick={() => api('POST', '/mount/stop').catch((e) => reportError(e, tx('aimtab.stop')))}>{tx('aimtab.stop')}</button>
+      )}
+      {quick && keep && !mountMoving && (
         <div className="quick" role="group" aria-label={tx('statusstrip.quick_capture')}>
           <ModeSwitch status={status} />
           {longExpose ? (
