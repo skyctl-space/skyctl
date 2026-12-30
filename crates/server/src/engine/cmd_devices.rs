@@ -26,6 +26,12 @@ impl Engine {
     }
     pub(super) fn cmd_close_camera(&mut self) -> Reply {
         self.require_idle()?;
+        // ADR 0099: closing a camera with its cooler on leaves the cooler as it is (the app never changes it on its own) and says so, until a camera opens
+        if let Some(c) = self.out.status.camera.as_ref().filter(|c| c.cooler.available && c.cooler.on) {
+            let left = crate::status::CoolerLeftOn { at_unix_ms: unix_now() * 1000, temp_c: c.temperature_c, driver: c.driver.clone() };
+            self.event("camera_disconnected_cooler_on", json!({ "camera": format!("{}/{}", c.driver, c.id), "driver": c.driver, "temp_c": c.temperature_c, "power_pct": c.cooler.power_pct }));
+            self.out.status.camera_closed_cooler_on = Some(left);
+        }
         self.close_camera();
         self.cam.startup.camera = None; // closing on purpose: do not reopen it by itself
         self.save_startup();

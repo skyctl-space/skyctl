@@ -111,6 +111,14 @@ pub struct CoolerView {
     pub warmup_minutes: Option<u32>,
 }
 
+/// A camera that was disconnected with its cooler on and left so.
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct CoolerLeftOn {
+    pub at_unix_ms: u64,
+    pub temp_c: Option<f64>,
+    pub driver: String,
+}
+
 /// A running warm-up: the target rises 1 degree at a time and the cooler is switched off when it has nothing left to do (ADR 0099).
 #[derive(Clone, Serialize, schemars::JsonSchema)]
 pub struct WarmupView {
@@ -1439,6 +1447,8 @@ pub struct Status {
     pub power_off_available: bool,
     /// Switch the camera's cooler off when a recording finishes by itself, without powering the Pi off.
     pub cooler_off_when_done: bool,
+    /// The person disconnected a camera whose cooler was on and left it so (ADR 0099): a warning stays until a camera opens.
+    pub camera_closed_cooler_on: Option<CoolerLeftOn>,
     /// A rehearsal of an eclipse on the simulated camera, while one runs.
     pub rehearsal: Option<RehearsalStatus>,
     pub guide_params: GuideParamsStatus,
@@ -1622,6 +1632,7 @@ impl Default for Status {
             power: PowerStatus::default(),
             power_off_available: false,
             cooler_off_when_done: false,
+            camera_closed_cooler_on: None,
             eclipse_settings: EclipseSettings { mode: "auto", trace: true, trace_running: false, keyframes: 0 },
             session_log: SessionLogStatus { lost_frames: true, lost_saved: 0, enabled: false, lines: 0, frames: 0, bytes: 0, file: None },
             roi: None,

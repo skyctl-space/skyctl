@@ -6,7 +6,11 @@ import { requestSignIn, setBoxLocked } from './access/auth'
 import { managed, peerSocketUrl } from './fleet/managed'
 
 export interface Control { id: string; label: string; min: number; max: number; step: number; value: number; unit: string | null; log: boolean }
-export interface Cooler { available: boolean; on: boolean; target_c: number | null; target_min_c: number | null; target_max_c: number | null; power_pct: number | null; temp_c: number | null; fan: boolean | null; heater: boolean | null }
+/** A warm-up the person started (ADR 0099): the target rises 1 degree at a time, then the cooler is switched off. */
+export interface Warmup { started_unix_ms: number; from_c: number; target_c: number; end_estimate_c: number; minutes: number; then: 'stay' | 'disconnect' | 'shutdown'; by: 'person' | 'plan' | 'shutdown'; remaining_s: number }
+/** How the last warm-up ended: `done`, `cancelled` or `stopped`. */
+export interface WarmupEnd { ended_by: 'done' | 'cancelled' | 'stopped'; temp_c: number | null; target_c: number | null; at_unix_ms: number; then: string }
+export interface Cooler { available: boolean; on: boolean; target_c: number | null; target_min_c: number | null; target_max_c: number | null; power_pct: number | null; temp_c: number | null; fan: boolean | null; heater: boolean | null; warmup?: Warmup | null; warmup_last?: WarmupEnd | null; /** the length chosen last for this camera */ warmup_minutes?: number | null }
 export interface Choice { id: string; label: string; options: string[]; value: number }
 export interface CameraStatus { driver: string; id: string; name: string; controls: Control[]; choices?: Choice[]; temperature_c: number | null; cooler?: Cooler; width: number; height: number; bits: number; binning?: number; binning_modes?: number[]; frames?: number; manual_exposure?: boolean; exposing?: boolean; picture_ready?: boolean; bayer?: string | null; /** Deep sky: gain or offset was last set under another profile */ gain_unchecked?: boolean; fps: number; mean: number; saturated: number; peak?: number; histogram: number[]; histogram_rgb?: number[][]; saturated_rgb?: number[]; usb?: { speed_mbps: number; slow: boolean }; /** with the camera thread only: the camera has not answered for this many seconds (stuck inside its driver); absent while it answers */ stalled_s?: number }
 export interface Tracking { mode: string; x: number; y: number; radius: number | null; lost: boolean }
@@ -222,6 +226,8 @@ export interface Status {
   }
   /** Switch the camera's cooler off when a recording finishes by itself. */
   cooler_off_when_done?: boolean
+  /** The person disconnected a camera whose cooler was on and left it so: a warning stays until a camera opens. */
+  camera_closed_cooler_on?: { at_unix_ms: number; temp_c: number | null; driver: string } | null
   eclipse_settings?: { mode: 'auto' | 'off' | 'force'; trace: boolean; trace_running: boolean; keyframes: number }
   occluder?: { x: number; y: number; r: number; predicted: boolean } | null
   sky_sun?: { altitude_deg: number; azimuth_deg: number; ra_hours: number; dec_deg: number; hour_angle_h: number; minutes_to_meridian: number } | null

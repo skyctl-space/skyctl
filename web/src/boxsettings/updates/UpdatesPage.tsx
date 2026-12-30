@@ -3,6 +3,7 @@ import { Switch } from '../../components/ui'
 import { fmtDate, fmtTime, t } from '../../i18n'
 import { manualUrl } from '../../shell/helpTopics'
 import type { Ctx } from '../registry'
+import { useStatus } from '../../api'
 import { dismissInstall, postCheck, postGoBack, postInstall, putPin, putSettings, putVersion, type InstallInfo, type UpdatesInfo, type UpdateVersion } from './api'
 import { refreshUpdates, rememberUpdates, useUpdates, useUpdatesLost } from './store'
 
@@ -299,6 +300,9 @@ function ConfirmSheet({ info, ask, keepToday, setKeepToday, busy, onCancel, onCo
   const desktop = info.platform !== 'linux'
   const first = useRef<HTMLButtonElement>(null)
   useEffect(() => { first.current?.focus() }, [])
+  const { status } = useStatus()
+  const cooler = status?.camera?.cooler
+  const coolerOn = !!cooler?.available && cooler.on // ADR 0099: the cooler is left alone by a restart; this line says what to expect
   return (
     <div className="confirm upd-ask" role="alertdialog" aria-label={t(back ? 'updates.ask_back_title' : 'updates.ask_title', { version: ask.version })} data-testid="updates-ask">
       <p>{t(back ? 'updates.ask_back_title' : 'updates.ask_title', { version: ask.version })}</p>
@@ -322,6 +326,7 @@ function ConfirmSheet({ info, ask, keepToday, setKeepToday, busy, onCancel, onCo
         <li className="ok">{t('updates.ask_untouched')}</li>
         <li className="warn">{t(desktop ? 'updates.ask_desktop_restart' : 'updates.ask_restart')}</li>
         <li className="warn">{t('updates.ask_lock')}</li>
+        {coolerOn && !desktop && <li className="warn" data-testid="updates-cooler">{t(status?.camera?.driver === 'qhy' ? 'updates.ask_cooler_qhy' : 'updates.ask_cooler')}</li>}
         <li className="ok">{t(desktop ? 'updates.ask_desktop_back' : 'updates.ask_auto_back', { version: info.version })}</li>
       </ul>
       <div className="btnrow tight">
