@@ -137,8 +137,14 @@ test('an update is available: the notes say what changes, the button in the stat
     check: { last_at: AT, last_result: 'online', latest: '1.0.2', available: true, latest_notes: { version: '1.0.2', in_short: 'The flip waits for the focuser.', before: 'Stop tracking before you update.' } },
   })
   await page.goto('/')
-  await expect(page.getByTestId('sbar-version-badge')).toHaveText('1.0.2 available')
-  await page.getByTestId('sbar-version').click()
+  // below 480 px a status message takes the bar and the version button waits (#283): then the page is reached from Settings
+  await expect(page.getByTestId('sbar-version-badge').or(page.locator('.sbar.has-msg'))).toBeAttached()
+  if ((page.viewportSize()?.width ?? 0) <= 480 && (await page.locator('.sbar.has-msg').count()) > 0) {
+    await openSettings(page, 'updates')
+  } else {
+    await expect(page.getByTestId('sbar-version-badge')).toHaveText('1.0.2 available')
+    await page.getByTestId('sbar-version').click()
+  }
   await expect(page.getByTestId('updates-page')).toHaveAttribute('data-state', 'available')
   await expect(page.getByTestId('updates-state')).toContainText('SkyCtl 1.0.2 is available')
   await expect(page.getByTestId('updates-latest-notes')).toContainText('The flip waits for the focuser.')
@@ -187,7 +193,7 @@ test('the simulated repository: look, find 1.0.2 with its notes, go offline, and
     await expect(page.getByTestId('updates-page')).toHaveAttribute('data-state', 'available')
     await expect(page.getByTestId('updates-latest-notes')).toContainText('The flip is steadier.')
     await expect(page.getByTestId('updates-latest-notes')).toContainText('Stop tracking first.')
-    await expect(page.getByTestId('sbar-version-badge')).toHaveText('1.0.2 available')
+    if (!((page.viewportSize()?.width ?? 0) <= 480 && (await page.locator('.sbar.has-msg').count()) > 0)) await expect(page.getByTestId('sbar-version-badge')).toHaveText('1.0.2 available')
     // no network now: the look says offline and the box keeps what it knew
     await sim({ online: false })
     await page.getByTestId('updates-look').click()
