@@ -56,7 +56,7 @@ pub async fn put_settings(State(st): State<AppState>, body: Result<Json<Value>, 
 
 /// `POST /api/debug/sim-updates` (test routes only, `SKYCTL_UPDATE_SIM=1`): `{online?, versions?, notes?, fail?}` says what the simulated repository offers.
 pub async fn sim(State(st): State<AppState>, body: Result<Json<Value>, axum::extract::rejection::JsonRejection>) -> Response {
-    let Some(s) = st.opts.updates.sim() else { return deny(StatusCode::NOT_FOUND, "error.updates.not_here", &[]) };
+    let Some(s) = st.opts.updates.sim() else { return deny(StatusCode::SERVICE_UNAVAILABLE, "error.updates.not_here", &[]) };
     let Ok(Json(b)) = body else { return deny(StatusCode::BAD_REQUEST, "error.updates.invalid", &[("field", "body".into())]) };
     if b["reset"] == true {
         st.opts.updates.sim_reset();

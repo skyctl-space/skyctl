@@ -13128,7 +13128,7 @@
     },
     "/api/debug/sim-updates": {
       "post": {
-        "description": "Test routes only (`SKYCTL_TEST_ROUTES=1`) and `SKYCTL_UPDATE_SIM=1`; 404 otherwise. Body `{reset?: true, online?: bool, versions?: [version], notes?: {version: markdown}, fail?: helper error code|null}` (`reset` forgets the last look and empties the repository first): the versions the repository lists, whether the network is reachable, the release notes it serves and an error the next look fails with. Answers the page's state.",
+        "description": "Test routes only (`SKYCTL_TEST_ROUTES=1`; 404 otherwise) and `SKYCTL_UPDATE_SIM=1` (503 without it). Body `{reset?: true, online?: bool, versions?: [version], notes?: {version: markdown}, fail?: helper error code|null}` (`reset` forgets the last look and empties the repository first): the versions the repository lists, whether the network is reachable, the release notes it serves and an error the next look fails with. Answers the page's state.",
         "operationId": "post_api_debug_sim_updates",
         "requestBody": {
           "content": {
