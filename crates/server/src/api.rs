@@ -71,6 +71,8 @@ pub struct Options {
     pub secure: crate::securename::SecureName,
     /// Alerts to the owner's phone when a run needs them (`notify.rs`). The default is in memory and off.
     pub notify: std::sync::Arc<crate::notify::Notify>,
+    /// The versions this box ran, with notes and Marked good, and the release notes (`updates/`, ADR 0098). The default is in memory and knows no notes.
+    pub updates: std::sync::Arc<crate::updates::Updates>,
     /// The open status sockets (`rig.rs`, `status.access.watching`).
     pub screens: std::sync::Arc<crate::rig::Screens>,
     /// The cooler's history, filled from the status by a task (`coolerhistory.rs`). The default is empty.
@@ -94,7 +96,7 @@ impl std::fmt::Debug for Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Options { ws_ping_interval: WS_PING_INTERVAL, ws_missed_pings: WS_MISSED_PINGS, test_routes: false, sky: Default::default(), skyview_dirs: Vec::new(), colour_dirs: Vec::new(), colour: Default::default(), deep_dirs: Vec::new(), night: Default::default(), downloads: Default::default(), wifi: Default::default(), power: Default::default(), computer: Default::default(), plans: Default::default(), secure: Default::default(), notify: Default::default(), screens: Default::default(), cooler_history: Default::default(), fleet: false, windows: cfg!(windows), macos: cfg!(all(target_os = "macos", not(test))), reach: Default::default() }
+        Options { ws_ping_interval: WS_PING_INTERVAL, ws_missed_pings: WS_MISSED_PINGS, test_routes: false, sky: Default::default(), skyview_dirs: Vec::new(), colour_dirs: Vec::new(), colour: Default::default(), deep_dirs: Vec::new(), night: Default::default(), downloads: Default::default(), wifi: Default::default(), power: Default::default(), computer: Default::default(), plans: Default::default(), secure: Default::default(), notify: Default::default(), updates: Default::default(), screens: Default::default(), cooler_history: Default::default(), fleet: false, windows: cfg!(windows), macos: cfg!(all(target_os = "macos", not(test))), reach: Default::default() }
     }
 }
 
@@ -463,6 +465,8 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/auth/tokens/:id", axum::routing::delete(crate::access_http::token_delete))
         .route("/api/security", get(crate::access_http::security_get).put(crate::access_http::security_put))
         .route("/api/audit", get(crate::access_http::audit_get))
+        .route("/api/updates", get(crate::updates::routes::get))
+        .route("/api/updates/versions/:version", put(crate::updates::routes::put_version))
         .route("/api/notify", get(crate::notify::get).put(crate::notify::put))
         .route("/api/notify/test", post(crate::notify::test))
         .route("/api/notify/read", post(crate::notify::read))

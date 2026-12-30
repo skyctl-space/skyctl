@@ -91,6 +91,7 @@ mod runedit;
 mod runsignals;
 mod bgtasks;
 mod unattended;
+mod updates;
 mod runfs;
 mod runstore;
 mod runrec;
@@ -341,6 +342,9 @@ async fn run() -> std::io::Result<()> {
     }
     let _secure_task = opts.secure.spawn();
     wifi::watch(opts.wifi.clone(), journal.clone());
+    // what the box keeps about each version it ran: notes, Marked good, hours (ADR 0098)
+    opts.updates = std::sync::Arc::new(updates::Updates::open(&state_dir, opts.desktop()));
+    opts.updates.spawn_clock();
     opts.notify = std::sync::Arc::new(notify::Notify::open(&state_dir));
     notify::watch(opts.notify.clone(), handle.status.clone(), handle.journal.clone(), config_file.clone(), opts.night.clone());
     // the persistent run (S3): what a power cut left of a night is read, its frames are counted once and it is decided whether it can go on; the

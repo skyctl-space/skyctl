@@ -1799,6 +1799,20 @@
   "description": "Query `since` (a seq) and `limit`. `{box_id, epoch, head, events, gap, more}` in the journal's shape. No record holds a password, hash, cookie, token, pairing code or secret."
  },
  {
+    "method": "GET",
+    "path": "/api/updates",
+    "tag": "read",
+    "summary": "The versions this box ran, the release notes of each, your notes and Marked good.",
+    "description": "`{version, local_build, platform: linux|windows|macos, floor, versions: [{version, running, good, note, first_seen, left, hours, starts, in_short, before}]}`, newest first. The list is the running version and the versions from `floor` (the first release with the Updates page) that the package has release notes for or that this box ran. `in_short` and `before` are the two parts of a release note (`## In short`, `## Before you update`), as plain text. `local_build` is true for a build that was not installed from the repository (the page then offers nothing). Nothing secret: the same for every device."
+ },
+ {
+    "method": "PUT",
+    "path": "/api/updates/versions/:version",
+    "tag": "settings",
+    "summary": "Write a note on a version, or mark it good.",
+    "description": "Body `{note?: text, good?: bool}` (at least one). The note is cleaned (`clean_text`) and cut to 500 characters, and is only ever shown as text. 404 `error.updates.unknown_version` for a version that is not in `GET /api/updates`; 400 `error.updates.invalid` names the field. Notes and Marked good are kept on the box in `updates/history.json`, outside every settings copy, so an update or going back never loses them. Allowed at any time, also during a recording. Answers the list as `GET /api/updates` does."
+ },
+ {
    "method": "GET",
    "path": "/api/notify",
    "tag": "read",

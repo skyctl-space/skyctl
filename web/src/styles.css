@@ -719,6 +719,46 @@ button.linklike { background: none; border: 0; padding: 0; color: var(--info, #6
 /* the software version, in the corner of the status bar */
 .sbar-ver { flex: none; align-self: center; padding: 0 .75rem; font-size: .72rem; color: var(--faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
 
+/* the version corner is a button that opens Settings > Updates (ADR 0098); the badge beside it says one short thing when there is something to say */
+.sbar-ver-btn { appearance: none; background: none; border: 0; border-radius: 6px; min-height: 44px; min-width: 44px; cursor: pointer; font-family: inherit; }
+.sbar-ver-btn:hover { color: var(--fg); text-decoration: underline; }
+.sbar-ver-btn:focus-visible { box-shadow: var(--focus); }
+/* the Stop strip of the sky sheet (a go to in progress) has nothing tappable within 12 px of it: on a phone the version button waits (ADR 0098, ui-guidelines) */
+@media (max-width: 699px) { body:has([data-testid=sky-strip]) .sbar-ver-btn { display: none; } }
+
+/* Settings > Updates (ADR 0098; boards u01 to u13 of docs/project/mockups-updates-2026-12-29) */
+.upd-state { border: 1.5px solid var(--line); border-radius: 9px; background: var(--surface); padding: .6rem .75rem; margin: .1rem 0 .6rem; }
+.upd-state.ok { border-color: var(--ok); } .upd-state.warn { border-color: var(--warn); } .upd-state.info { border-color: var(--info); } .upd-state.bad { border-color: var(--bad); } .upd-state.run { border-color: var(--accent); }
+.upd-state-k { display: flex; align-items: center; gap: .5rem; font-size: 1rem; }
+.upd-state p { margin: .3rem 0 0; font-size: .9rem; color: var(--muted); line-height: 1.35; }
+.upd-ico::before { font-weight: 900; }
+.upd-ico.ok::before { content: '\2713'; color: var(--ok); } .upd-ico.warn::before { content: '\25B2'; color: var(--warn); font-size: .75rem; }
+.upd-ico.bad::before { content: '\25C6'; color: var(--bad); } .upd-ico.info::before { content: '\25CF'; color: var(--info); font-size: .7rem; }
+.upd-cols { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: .75rem; align-items: start; }
+@media (max-width: 899px) { .upd-cols { grid-template-columns: minmax(0, 1fr); } }
+.upd-rows { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line-soft); border-radius: 9px; overflow: hidden; }
+.upd-rows li + li { border-top: 1px solid var(--line-soft); }
+.upd-row { display: flex; width: 100%; align-items: flex-start; gap: .6rem; min-height: 52px; padding: .45rem .65rem; text-align: left; background: none; border: 0; border-radius: 0; color: var(--fg); cursor: pointer; font: inherit; }
+.upd-row.on { box-shadow: inset 3px 0 0 var(--accent); background: var(--surface); }
+.upd-row:focus-visible { box-shadow: var(--focus); }
+.upd-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.upd-row-main b { font-size: .95rem; font-variant-numeric: tabular-nums; }
+.upd-row-main small { font-size: .8rem; color: var(--muted); }
+.upd-row-note { font-size: .85rem; font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.upd-row-badges { display: flex; gap: .25rem; flex-wrap: wrap; justify-content: flex-end; }
+.upd-badge { display: inline-flex; align-items: center; font-size: .7rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; border: 1px solid var(--line); color: var(--muted); border-radius: 99px; padding: .2rem .5rem; white-space: nowrap; }
+.upd-badge.ok { border-color: var(--ok); color: var(--ok); } .upd-badge.run { border-color: var(--accent); color: var(--accent); }
+.upd-older { font-size: .82rem; color: var(--faint); padding: .5rem .65rem; line-height: 1.35; }
+.upd-older a { color: var(--link); }
+.upd-editor { border: 1px solid var(--line); border-radius: 9px; background: var(--surface); padding: .6rem .75rem .75rem; }
+.upd-h { font-size: .74rem; font-weight: 750; letter-spacing: .05em; text-transform: uppercase; color: var(--faint); margin: .6rem 0 .2rem; display: block; }
+.upd-h.warn { color: var(--warn); }
+.upd-vt { display: flex; align-items: center; gap: .5rem; font-size: 1.1rem; margin: .1rem 0 .3rem; }
+.upd-facts { display: grid; grid-template-columns: auto 1fr; gap: .15rem .75rem; font-size: .85rem; margin: .3rem 0; }
+.upd-facts dt { color: var(--faint); } .upd-facts dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.upd-text { margin: .1rem 0; font-size: .88rem; line-height: 1.4; white-space: pre-line; color: var(--muted); }
+.upd-editor textarea { width: 100%; box-sizing: border-box; min-height: 4.2rem; border: 1.5px solid var(--control-line); border-radius: 8px; background: var(--bg); color: var(--fg); padding: .5rem .6rem; font: inherit; font-size: .92rem; resize: vertical; }
+
 /* a long device name wraps inside its box: a grid item would otherwise grow to its content and push the box past the column */
 .mount-found { grid-template-columns: minmax(0, 1fr); }
 .mount-found li { min-width: 0; }

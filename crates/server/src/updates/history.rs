@@ -1,0 +1,100 @@
+//! What the box keeps about each version it has run (ADR 0098, decision 9): the person's note, *Marked good*, and what the server records by itself (when it
+//! first ran, when it was left, how long it ran, how many times it started). One file in the state folder (`updates/history.json`, written by a temporary name
+//! and a rename), outside every settings copy, so going back never loses a note, and in no package, so an update never touches it.
+
+use super::version::Ver;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct Entry {
+    #[serde(default)]
+    pub note: String,
+    #[serde(default)]
+    pub good: bool,
+    /// UTC, `2027-01-10T21:40:03Z`
+    #[serde(default)]
+    pub first_seen: Option<String>,
+    #[serde(default)]
+    pub left: Option<String>,
+    /// seconds the server ran as this version
+    #[serde(default)]
+    pub seconds: u64,
+    #[serde(default)]
+    pub starts: u32,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct File {
+    #[serde(default)]
+    pub v: u32,
+    #[serde(default)]
+    pub versions: BTreeMap<String, Entry>,
+}
+
+pub struct History {
+    path: Option<PathBuf>,
+    pub data: File,
+}
+
+impl History {
+    /// The file of `<state>/updates/history.json`, or an empty history in memory (`None`). A file that cannot be read is an empty history and is
+    /// left where it is until the first change, which writes a new one.
+    pub fn open(path: Option<PathBuf>) -> History {
+        let data = path.as_ref().and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice::<File>(&b).ok()).unwrap_or_default();
+        History { path, data }
+    }
+
+    pub fn entry(&self, v: &Ver) -> Entry {
+        self.data.versions.get(&v.to_string()).cloned().unwrap_or_default()
+    }
+
+    pub fn versions(&self) -> Vec<Ver> {
+        self.data.versions.keys().filter_map(|k| Ver::parse(k)).collect()
+    }
+
+    pub fn edit(&mut self, v: &Ver, f: impl FnOnce(&mut Entry)) {
+        f(self.data.versions.entry(v.to_string()).or_default());
+        self.data.v = 1;
+        self.save();
+    }
+
+    /// The server started as `current`: it has been seen, it started once more, and every other version that was running is left.
+    pub fn started(&mut self, current: &Ver, now: &str) {
+        let key = current.to_string();
+        for (k, e) in self.data.versions.iter_mut() {
+            if *k != key && e.first_seen.is_some() && e.left.is_none() {
+                e.left = Some(now.to_string());
+            }
+        }
+        let e = self.data.versions.entry(key).or_default();
+        e.first_seen.get_or_insert_with(|| now.to_string());
+        e.left = None;
+        e.starts = e.starts.saturating_add(1);
+        self.data.v = 1;
+        self.save();
+    }
+
+    pub fn add_seconds(&mut self, current: &Ver, s: u64) {
+        if let Some(e) = self.data.versions.get_mut(&current.to_string()) {
+            e.seconds = e.seconds.saturating_add(s);
+        }
+        self.save();
+    }
+
+    fn save(&self) {
+        let Some(p) = &self.path else { return };
+        let write = || -> std::io::Result<()> {
+            if let Some(d) = p.parent() {
+                std::fs::create_dir_all(d)?;
+            }
+            let tmp = p.with_extension("json.tmp");
+            std::fs::write(&tmp, serde_json::to_vec_pretty(&self.data).unwrap_or_default())?;
+            std::fs::rename(&tmp, p)
+        };
+        if let Err(e) = write() {
+            log::warn!("updates: the history could not be written: {e}");
+        }
+    }
+}

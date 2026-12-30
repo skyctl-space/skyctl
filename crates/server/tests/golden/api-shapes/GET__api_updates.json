@@ -1,0 +1,26 @@
+{
+  "content_type": "application/json",
+  "request": "GET /api/updates",
+  "route": "GET /api/updates",
+  "shape": {
+    "floor": "string",
+    "local_build": "bool",
+    "platform": "string",
+    "version": "string",
+    "versions": [
+      {
+        "before": "string",
+        "first_seen": "null",
+        "good": "bool",
+        "hours": "float",
+        "in_short": "string",
+        "left": "null",
+        "note": "string",
+        "running": "bool",
+        "starts": "int",
+        "version": "string"
+      }
+    ]
+  },
+  "status": 200
+}

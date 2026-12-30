@@ -1481,5 +1481,7 @@
   "transfer.check.clashes": "{skipped} skipped (identical), {refused} refused (same name, other contents).",
   "transfer.check.no_clashes": "No file of that name is there yet.",
   "transfer.check.verify_move": "The originals are deleted one recording at a time, only after its copy is read back and matches.",
-  "transfer.check.estimate": "{files} files, about {minutes} min."
+  "transfer.check.estimate": "{files} files, about {minutes} min.",
+  "error.updates.invalid": "the update setting {field} is not valid",
+  "error.updates.unknown_version": "this version is not in the list of versions on this box"
 }

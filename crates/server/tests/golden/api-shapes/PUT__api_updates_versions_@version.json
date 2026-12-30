@@ -1,0 +1,13 @@
+{
+  "content_type": "application/json",
+  "request": "PUT /api/updates/versions/:version with a body of keys []",
+  "route": "PUT /api/updates/versions/:version",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "params": {
+      "field": "string"
+    }
+  },
+  "status": 400
+}
