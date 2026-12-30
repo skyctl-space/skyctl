@@ -1,5 +1,6 @@
 // The camera in the Inspector, picture first (visual/03-equipment): the cooler as a ring with its switch and target, the temperature since the cooler was
 // switched on (D4), and the gain and offset against the dark that is applied. The same route as the solar screen's cooler; the cooler stays the person's.
+import { ColdCameraAsk } from '../../components/ColdCameraAsk'
 import { useEffect, useRef, useState } from 'react'
 import { api, type Cooler, type Status } from '../../api'
 import { startWarmup, warmupDefault, WarmupEnded, WarmupProgress, WarmupSheet } from '../../components/Warmup'
@@ -122,16 +123,8 @@ export function CameraDisconnect({ status }: { status: Status }) {
       {!asking && <button type="button" className="quiet" disabled={busy} aria-describedby={busy ? 'ds-why-camera' : undefined} onClick={() => (cold ? setAsking(true) : close())}>{t('deepsky.devices.disconnect')}</button>}
       {busy && <p id="ds-why-camera" className="gate-why hint-text" role="note">{t('deepsky.devices.in_use')}</p>}
       {asking && c && (
-        <div className="cool-ask" ref={box} role="alertdialog" aria-label={t('cameratab.disconnect_the_camera')} data-testid="cooler-ask">
-          <h4>{t('cameratab.disconnect_the_camera')}</h4>
-          <p>{c.power_pct != null ? t('cameratab.cooler_on_ask', { temp: c.temp_c != null ? c.temp_c.toFixed(1) : '?', power: Math.round(c.power_pct) }) : t('cameratab.cooler_on_ask_nopower', { temp: c.temp_c != null ? c.temp_c.toFixed(1) : '?' })}</p>
-          {cam.driver === 'qhy' && <p>{t('cameratab.cooler_on_qhy')}</p>}
-          <div className="btnrow col">
-            {!c.warmup && <button type="button" className="primary grow" data-testid="warm-then-disconnect" onClick={() => { setAsking(false); void run(() => startWarmup(warmupDefault(c), 'disconnect')) }}>{t('cameratab.warm_up_then_disconnect')}</button>}
-            <button type="button" className="grow" onClick={close}>{t('cameratab.disconnect_now')}</button>
-            <button type="button" className="grow" onClick={() => setAsking(false)}>{t('cameratab.keep_the_camera_connected')}</button>
-          </div>
-        </div>
+        <ColdCameraAsk boxRef={box} cooler={{ temp: c.temp_c ?? null, power: c.power_pct ?? null, qhy: cam.driver === 'qhy' }} warmable={!c.warmup}
+          onWarm={() => { setAsking(false); void run(() => startWarmup(warmupDefault(c), 'disconnect')) }} onNow={close} onKeep={() => setAsking(false)} />
       )}
       <ErrorLine error={err} />
     </div>

@@ -459,7 +459,7 @@ export function newRequestKey(): string {
  */
 export async function api<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown, timeoutMs: number = timeoutFor(path)): Promise<T> {
   const changes = method !== 'GET'
-  const key = changes ? newRequestKey() : null
+  let key = changes ? newRequestKey() : null
   const send = async (): Promise<Response> => {
     const ctl = new AbortController()
     const timer = window.setTimeout(() => ctl.abort(), timeoutMs)
@@ -479,6 +479,14 @@ export async function api<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'DELETE'
     } catch (e) {
       if (!changes || (e as Error).name === 'AbortError') throw e
       r = await send() // a network failure on a state-changing call: once more, with the same key
+    }
+    // a camera stuck for a moment in its driver answers 503 with Retry-After: an idempotent PUT is sent once more, quietly, after that wait (at most 5 s);
+    // a second 503 shows the server's own sentence (`error.camera_busy`), which says to try again in a few seconds
+    if (r.status === 503 && method === 'PUT') {
+      const wait = Math.min(5, Math.max(1, Number(r.headers.get('Retry-After')) || 3))
+      await new Promise((done) => window.setTimeout(done, wait * 1000))
+      key = newRequestKey() // the first answer may be remembered under the first key
+      r = await send()
     }
   } catch (e) {
     throw new Error((e as Error).name === 'AbortError' ? t(changes ? 'api.timed_out' : 'api.read_timed_out', { seconds: Math.round(timeoutMs / 1000) }) : t(changes ? 'api.no_answer' : 'api.read_no_answer'))

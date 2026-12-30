@@ -127,8 +127,3 @@
 /* ADR 0099: Warm up under the target, and the question when the camera is let go with the cooler on (mockups-warmup-2026-12-30, w01 and w04) */
 .cool .warm-action { display: flex; flex-direction: column; gap: 4px; }
 .cool .warm-action button { align-self: flex-start; min-height: 44px; }
-.cool-ask { border: 1.5px solid var(--bad); border-radius: var(--radius); background: var(--surface); padding: 12px; display: flex; flex-direction: column; gap: 8px; }
-.cool-ask h4 { margin: 0; font-size: var(--font-body, 1rem); }
-.cool-ask p { margin: 0; font-size: var(--font-small); }
-.cool-ask .btnrow.col { display: flex; flex-direction: column; gap: 8px; }
-.cool-ask .btnrow.col button { width: 100%; min-height: 44px; }

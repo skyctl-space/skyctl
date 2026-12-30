@@ -263,7 +263,7 @@ export function StatusStrip({ status, storage, goto, onStop, hide = [], clockOpe
               </span>
             </button>
           ) : (
-          <button type="button" title={tx('statusstrip.start_value_value2_text', { value: recipeLabel(savedRecipe()), value2: quickSize(savedRecipe()), text: keep.text })} className={`quick-rec ${keep.warn && !calibrating ? 'warn' : ''}`} disabled={calibrating || collimating || warming} aria-describedby={calibrating || collimating || warming ? 'start-why' : undefined} onClick={startQuick}>
+          <button type="button" title={tx('statusstrip.start_value_value2_text', { value: recipeLabel(savedRecipe()), value2: quickSize(savedRecipe()), text: keep.text })} className={`quick-rec ${keep.warn && !calibrating ? 'warn' : ''}${warming ? ' warming' : ''}`} disabled={calibrating || collimating || warming} aria-describedby={calibrating || collimating || warming ? 'start-why' : undefined} onClick={startQuick}>
             <RecordGlyph />
             <span className="qr-text">
               <span className="qr-main">{tx('statusstrip.start')}{' '}<span className="muted">{narrow && quickSize(savedRecipe()) ? quickSize(savedRecipe()).trim() : `${recipeLabel(savedRecipe())}${quickSize(savedRecipe())}`}</span></span>

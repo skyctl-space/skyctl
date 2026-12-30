@@ -101,7 +101,7 @@ test('Disconnect with the cooler on asks with three answers; Keep leaves it, War
   await equipment(page)
   const p = await expand(page, 'camera')
   await p.getByRole('button', { name: 'Disconnect' }).click()
-  const ask = p.getByTestId('cooler-ask')
+  const ask = p.getByTestId('cold-camera-ask')
   await expect(ask).toBeVisible()
   await expect(ask.getByRole('button')).toHaveCount(3)
   await ask.getByRole('button', { name: 'Keep the camera connected' }).click()

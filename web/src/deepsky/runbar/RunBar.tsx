@@ -1,3 +1,4 @@
+import { Badge, runTone } from '../../components/Badge'
 import { clock } from '../../sky/skyCard'
 import { useBehindNow, useHorizonEnd } from '../limits/LimitLine'
 import { useEffect, useState } from 'react'
@@ -116,7 +117,7 @@ export function RunBar({ c }: { c: PanelCtx }) {
 
   return (
     <div className="runbar" role="region" aria-label={t('runbar.label')} data-testid="runbar" data-state={state}>
-      <span className={`runbar-badge ${state}`} data-testid="runbar-badge">{t(c.phone && (state === 'ready' || state === 'cannot') ? 'runbar.state_idle' : `runbar.state_${state}`)}</span>
+      <Badge tone={runTone(state)} data-testid="runbar-badge">{t(c.phone && (state === 'ready' || state === 'cannot') ? 'runbar.state_idle' : `runbar.state_${state}`)}</Badge>
       {managed && <span className="runbar-scope" data-testid="runbar-scope">{scopeName() && scopeName() !== managed.name ? t('fleet.runbar_on', { scope: scopeName()!, box: managed.name }) : t('fleet.on_box', { name: managed.name })}</span>}
       {!managed && planRun && status?.remote_run && <span className="runbar-scope" data-testid="runbar-remote">{t('fleet.started_from', { page: status.remote_run.origin.replace(/^https?:\/\//, '') })}</span>}
       {keyWhy ? (

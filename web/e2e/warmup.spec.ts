@@ -44,10 +44,10 @@ test.describe('warm up a cooled camera', () => {
     await sheet.getByRole('radio', { name: '5 min' }).click()
     await sheet.getByRole('button', { name: 'Warm up', exact: true }).click()
     await expect(page.getByTestId('warmup-progress')).toBeVisible()
-    await expect(page.getByTestId('warmup-progress')).toContainText('WARMING UP')
+    await expect(page.getByTestId('warmup-progress')).toContainText('Warming up')
     await expect(page.getByRole('button', { name: /^Start/ })).toBeDisabled()
     await expect(page.getByText('Cancel warm-up first').first()).toBeVisible()
-    await expect(page.locator('.sbar')).toContainText('Warming the camera up')
+    await expect(page.locator('.sbar')).toContainText('Warming up')
     // the engine ends it when the cooler has nothing left to do
     await expect.poll(async () => (await cooler(page))?.on, { timeout: 60_000 }).toBe(false)
     expect((await cooler(page))?.warmup).toBeNull()

@@ -1,3 +1,4 @@
+import { Badge } from '../../components/Badge'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Switch } from '../../components/ui'
 import { fmtDate, fmtTime, t } from '../../i18n'
@@ -134,10 +135,10 @@ export function UpdatesPage({ c }: { c: Ctx }) {
                       {v.note && <span className="upd-row-note">{v.note}</span>}
                     </span>
                     <span className="upd-row-badges">
-                      {v.running && <span className="upd-badge run">{t('updates.badge_running')}</span>}
-                      {v.good && <span className="upd-badge ok">{t('updates.badge_good')}</span>}
-                      {v.kept && !v.running && <span className="upd-badge">{t('updates.badge_kept')}</span>}
-                      {v.failed && <span className="upd-badge bad">{t('updates.badge_failed')}</span>}
+                      {v.running && <Badge tone="run">{t('updates.badge_running')}</Badge>}
+                      {v.good && <Badge tone="ok">{t('updates.badge_good')}</Badge>}
+                      {v.kept && !v.running && <Badge>{t('updates.badge_kept')}</Badge>}
+                      {v.failed && <Badge tone="bad">{t('updates.badge_failed')}</Badge>}
                     </span>
                   </button>
                 </li>
@@ -148,7 +149,7 @@ export function UpdatesPage({ c }: { c: Ctx }) {
             {shown && (
               <section className="upd-editor" data-testid="updates-editor" aria-label={t('updates.editor_title', { version: shown.version })}>
                 <div className="upd-h">{t('updates.editor_h')}</div>
-                <div className="upd-vt"><b>{shown.version}</b>{shown.good && <span className="upd-badge ok">{t('updates.badge_good')}</span>}</div>
+                <div className="upd-vt"><b>{shown.version}</b>{shown.good && <Badge tone="ok">{t('updates.badge_good')}</Badge>}</div>
                 <dl className="upd-facts">
                   <dt>{t('updates.fact_first')}</dt><dd>{shown.first_seen ? fmtDate(new Date(shown.first_seen), { dateStyle: 'medium' }) : t('updates.fact_none')}</dd>
                   <dt>{t('updates.fact_ran')}</dt><dd>{t('updates.fact_hours', { hours: shown.hours, count: shown.starts })}</dd>

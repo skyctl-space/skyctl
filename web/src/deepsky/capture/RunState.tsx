@@ -105,12 +105,13 @@ export function RunState({ c }: { c: PanelCtx }) {
             <button type="button" className={motionNow(status) ? 'rescue stop' : 'rescue'} data-testid="ds-stop-motion" onClick={() => { void act.run(() => api('POST', '/mount/stop')) }}>{t('deepsky.stop_motion')}</button>
             {planRun
               ? <PlanPause status={status} />
-              : <button type="button" className="rescue" data-testid="ds-pause" disabled={!pausable} onClick={() => (spoils ? setAsking('pause') : pause())}>{t(paused ? 'deepsky.resume_run' : 'deepsky.pause_run')}</button>}
+              : <button type="button" className="rescue" data-testid="ds-pause" disabled={!pausable} aria-describedby={!pausable ? 'ds-rescue-why' : undefined} onClick={() => (spoils ? setAsking('pause') : pause())}>{t(paused ? 'deepsky.resume_run' : 'deepsky.pause_run')}</button>}
             {place?.panel && <button type="button" className="rescue" data-testid="run-skip-panel" disabled={!!planRun?.pending} onClick={() => setAsking('skip_panel')}>{t('mosaic.skip_panel')}</button>}
             {/* Park, Skip and Refocus are not drawn until their engine exists (owner's decision of 2026-12-21) */}
-            <button type="button" className={running || paused ? 'rescue stop' : 'rescue why-in'} data-testid="ds-abort" disabled={!running && !paused} onClick={() => (status && stopAsks(status) && !paused ? setAsking('abort') : stop())}>{t('deepsky.abort')}{!running && !paused && <small>{t('deepsky.abort_idle')}</small>}</button>
+            <button type="button" className={running || paused ? 'rescue stop' : 'rescue'} data-testid="ds-abort" disabled={!running && !paused} aria-describedby={!running && !paused ? 'ds-rescue-why' : undefined} onClick={() => (status && stopAsks(status) && !paused ? setAsking('abort') : stop())}>{t('deepsky.abort')}</button>
           </div>
         )}
+        {!running && !paused && <p className="hint-text gate-why" id="ds-rescue-why" role="note" data-testid="ds-rescue-why">{t('deepsky.rescue_idle')}</p>}
       <ErrorLine error={act.err} />
     </div>
   )
