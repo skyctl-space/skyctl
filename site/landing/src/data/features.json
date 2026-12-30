@@ -1218,7 +1218,7 @@
       "benefit": "A weak supply or an emptying battery does not cost the recording.",
       "hook": "Under-voltage noted in every recording; stop and save at a battery level; keep awake while recording.",
       "docs": [
-        "docs/guide/settings.md#power-and-computer"
+        "docs/guide/settings.md#power"
       ]
     },
     {
@@ -1494,6 +1494,17 @@
         "docs/guide/updating.md",
         "docs/project/apt-repository.md",
         "docs/adr/0010-debian-package-and-updates.md"
+      ]
+    },
+    {
+      "id": "updates-go-back",
+      "group": "software",
+      "name": "Updates you can undo",
+      "benefit": "Install an update from the app, go back to an earlier version with your settings as they were, or pin a version. In the beta, tested on simulators only.",
+      "hook": "Settings are copied before every update; on Linux a version that does not start is replaced by the previous one by itself.",
+      "docs": [
+        "docs/guide/updating.md",
+        "docs/adr/0098-updates-go-back-pin-and-notes-from-the-app.md"
       ]
     },
     {
