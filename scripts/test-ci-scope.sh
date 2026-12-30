@@ -14,7 +14,7 @@ scope "false false false" docs/guide/index.md README.md
 scope "false false false" docs/project/plan-1.0.md assets/brand/mark.svg mkdocs.yml .github/ISSUE_TEMPLATE/bug_report.md
 scope "false false false" .github/pull_request_template.md CONTRIBUTING.md AGENTS.md
 scope "false false false" scripts/ci-scope.sh scripts/test-ci-scope.sh
-scope "false false false" scripts/local-playwright.sh
+scope "false false false" scripts/local-playwright.sh scripts/ci-tag-covered.py scripts/test-ci-tag-covered.sh scripts/check-workflows.sh
 # the Secure address relay is its own small job (.github/workflows/relay.yml): it starts none of the app checks
 scope "false false false" relay/src/handler.ts relay/package-lock.json relay/test-vectors.json
 scope "false false false" ""
@@ -72,40 +72,24 @@ lic false docs/guide/index.md README.md
 lic false crates/server/src/engine.rs
 lic false ""
 scope "false false false" scripts/check-licences.mjs scripts/licences.json
-# the full suite on a pull request
-sens() { # expected true|false, then the changed files
-  local want="$1"; shift
-  local got; got="$(printf '%s\n' "$@" | "$here/ci-scope.sh" | sed -n 's/^sensitive=//p')"
-  if [ "$got" != "$want" ]; then echo "FAIL: sensitive expected [$want], got [$got] for: $*"; fail=1; fi
+# the eclipse simulations on a pull request: tracking, guiding, the simulators, the sun model; a driver, the engine in general or the workflows do not select them
+key() { # key name, expected true|false, then the changed files
+  local k="$1" want="$2"; shift 2
+  local got; got="$(printf '%s\n' "$@" | "$here/ci-scope.sh" | sed -n "s/^$k=//p")"
+  if [ "$got" != "$want" ]; then echo "FAIL: $k expected [$want], got [$got] for: $*"; fail=1; fi
 }
-sens true crates/server/src/engine.rs
-sens true crates/server/src/engine/guiding.rs
-sens true crates/server/src/trackguard.rs
-sens true crates/server/src/runguide.rs
-sens true crates/server/src/flipsearch.rs
-sens true crates/server/src/access_http.rs
-sens true crates/server/src/security.rs
-sens true crates/server/src/webheaders.rs
-sens true crates/server/src/securename/tls.rs
-sens true crates/server/src/remote/mod.rs
-sens true crates/tracking/src/guiding.rs
-sens true crates/mount/src/zwo.rs
-sens true crates/camera/src/qhy.rs
-sens true crates/core/src/lib.rs
-sens true crates/access/src/lib.rs
-sens true packaging/skyctl.postinst
-sens true Cargo.lock
-sens true vendor/sdk-manifest.json
-sens true .github/workflows/ci.yml
-sens false scripts/ci-scope.sh
-sens true scripts/ci-test-parts.sh
-sens true docs/guide/index.md crates/server/src/engine.rs
-sens false crates/server/src/api.rs
-sens false crates/stack/src/lib.rs
-sens false web/src/App.tsx
-sens false web/src/shell/Shell.tsx
-sens false docs/guide/index.md README.md
-sens false ""
+for f in crates/tracking/src/guiding.rs crates/server/src/sunmodel.rs crates/server/src/trackguard.rs crates/server/src/runguide.rs crates/server/src/flipsearch.rs \
+  crates/server/src/engine/guiding.rs crates/server/src/engine/star_guide.rs crates/mount/src/simulator.rs crates/camera/src/simulator.rs crates/server/src/eclipse_tests.rs \
+  crates/server/src/engine/scenarios/cases.rs; do key sim true "$f"; done
+for f in crates/server/src/engine.rs crates/server/src/engine/capture.rs crates/mount/src/zwo.rs crates/camera/src/qhy.rs crates/core/src/lib.rs packaging/skyctl.postinst \
+  .github/workflows/ci.yml crates/server/src/api.rs web/src/App.tsx docs/guide/index.md scripts/ci-scope.sh; do key sim false "$f"; done
+key sim false ""
+# the update helper's test against real apt
+for f in crates/update-helper/src/refresh.rs crates/server/src/updates/backend.rs packaging/skyctl-update@.service scripts/test-update-apt.sh; do key update true "$f"; done
+for f in crates/server/src/engine.rs crates/camera/src/qhy.rs web/src/App.tsx docs/guide/index.md .github/workflows/ci.yml Cargo.lock; do key update false "$f"; done
+key update false ""
+# a sensitive file no longer asks for the full suite: there is no such key
+if printf 'crates/server/src/engine.rs\n' | "$here/ci-scope.sh" | grep -q '^sensitive='; then echo "FAIL: ci-scope.sh still prints sensitive="; fail=1; fi
 # the browser areas of the fast gate
 areas() { # expected, then the changed files
   local want="$1"; shift

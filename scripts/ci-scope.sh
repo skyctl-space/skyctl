@@ -9,14 +9,17 @@
 #   packaging  install the amd64 package in clean containers and run the install tests: the package, how it is built, the lockfile and the
 #              manifests, the vendor libraries, or the workflows
 #   licences   the licence check (scripts/check-licences.mjs): a lockfile or manifest, vendor/, bundled data (crates/*/data, web/public/devices), NOTICE.md or the check itself
-#   sensitive  a pull request runs the FULL suite (as a merge group and main do), not the fast gate: the engine, tracking and guiding, the mount and camera
-#              drivers and their traits, access and security, the packaging (the `packaging` list too) and the workflows and test-running scripts
+#   sim        the eclipse simulations and the slow unit scenarios run on a pull request: tracking, guiding, the simulators, the sun model (and the tests that
+#              play them). Nothing else selects them on a pull request; main skips the eclipse simulations (the nightly run and a release tag run them).
+#   update     the update helper's test against real apt (a container, about 11 minutes) runs on a pull request: the helper, the update code in the server, the
+#              packaging and the two scripts that test them. Main and the nightly run always run it.
 #   areas      which browser tests the fast gate of a pull request runs: empty (none but the specs the pull request changes), `deepsky`, `sky deepsky`,
 #              or `all`. Anything shared (the shell, drawing, the server, anything not listed) is `all`; scripts/check-ci-areas.py proves the list of
 #              deep-sky files that the solar screen also imports
 #
 # The fast gate of a pull request builds no package, installs none and runs no licence check, whatever `packaging` and `licences` say; the full suite (a merge
-# group, a sensitive or `ci:full` pull request, main, tags, nightly) runs everything (the workflow's job "Which checks are needed" decides). `packaging` and
+# group, a pull request with the label `ci:full`, main, tags, nightly) runs everything but the eclipse simulations on main (the workflow's job "Which checks
+# are needed" decides). A sensitive file (engine, drivers, packaging, workflows) no longer selects the full suite: the label does (owner's decision 2026-12-30). `packaging` and
 # `licences` also tell a merge group or a push to main whether only documents changed.
 #
 # The docs checks (guide pages, translations, the old name) and the job "CI passed" always run. A push to main runs everything unless this says nothing at all
@@ -26,13 +29,15 @@ files="$(cat)"
 
 # desktop/ is the Windows and macOS app, a workspace of its own that no Linux job builds (windows-app.yml and macos-app.yml check it)
 # the files a Rust test or the build reads that look like documents: the API description (test `openapi`)
-lowrisk='^(docs/|windows/|desktop/|scripts/windows-(app-check\.sh|latest-json\.py|updater-key-check\.py)$|relay/|assets/brand/|\.github/ISSUE_TEMPLATE/|[^/]+\.md$|mkdocs\.yml$|LICENSE|\.github/(pull_request_template\.md|FUNDING\.yml)$|scripts/(ci-scope|test-ci-scope|test-ci-test-parts|local-playwright|local-ci|test-local-ci)\.sh$|scripts/check-ci-areas\.py$|scripts/(check-licences\.mjs|licences\.json)$)'
+lowrisk='^(docs/|windows/|desktop/|scripts/windows-(app-check\.sh|latest-json\.py|updater-key-check\.py)$|relay/|assets/brand/|\.github/ISSUE_TEMPLATE/|[^/]+\.md$|mkdocs\.yml$|LICENSE|\.github/(pull_request_template\.md|FUNDING\.yml)$|scripts/(ci-scope|test-ci-scope|test-ci-test-parts|test-ci-tag-covered|check-workflows|local-playwright|local-ci|test-local-ci)\.sh$|scripts/(check-ci-areas|ci-tag-covered)\.py$|scripts/(check-licences\.mjs|licences\.json)$)'
 webonly='^web/'
 packaging='^(packaging/|vendor/|scripts/(build-deb|test-skyctl-remote|test-skyctl-wifi|test-skyctl-update|fetch-vendor-sdks|update-vendor-sdks|fetch-sky-pack|fetch-skyview|update-skyview-pin|test-fetch-skyview|fetch-sky-colour|smoke-colour)\.sh$|scripts/build-colour-deb\.py$|Cargo\.(toml|lock)$|crates/[^/]+/(Cargo\.toml|build\.rs)$|crates/(wifi|update)-helper/|\.github/workflows/(ci|release)\.yml$)'
 
 licencepat='^(Cargo\.(toml|lock)$|crates/[^/]+/Cargo\.toml$|web/package(-lock)?\.json$|vendor/|crates/[^/]+/data/|web/public/devices/|NOTICE\.md$|scripts/(check-licences\.mjs|licences\.json)$|\.github/workflows/ci\.yml$)'
-# FULL suite on a pull request (the owner's decision of 2026-12-23); the `packaging` pattern counts too
-sensitivepat='^(crates/server/src/(engine(\.rs$|/)|[^/]*(guid|track|flip|access|security|webheaders|auth)[^/]*|securename/|remote/|wifi/)|crates/(tracking|mount|camera|core|access|wifi-helper|update-helper)/|packaging/|\.github/workflows/|scripts/(ci-rust-tests|ci-test-parts)\.sh$)'
+# the eclipse simulations and the slow scenarios on a pull request (owner's decision of 2026-12-30): tracking, guiding, the simulators and the sun model
+simpat='^(crates/tracking/|crates/(mount|camera)/src/sim[^/]*$|crates/server/src/(sunmodel|eclipse_tests|seq_tests|night|simdisk|simguidecam|polar_sim_tests)\.rs$|crates/server/src/[^/]*(guid|track|flip)[^/]*$|crates/server/src/engine/(guid[^/]*|star_[^/]*|eclipse|cmd_eclipse|simulator|flip|scenarios/.*)$|scripts/(ci-rust-tests|ci-test-parts)\.sh$)'
+# the update helper's real-apt test
+updatepat='^(crates/update-helper/|crates/server/src/updates/|packaging/|scripts/(test-update-apt|test-skyctl-update)\.sh$)'
 
 # Browser areas. Text catalogs go with whatever uses them: alone they are `all`, with other files they add nothing.
 catalogpat='^web/src/(i18n/[^/]+\.json|content/)'
@@ -44,7 +49,7 @@ skypat='^(web/src/sky/|web/e2e/(sky-[^/]*|skyview[^/]*)\.ts$)'
 # a spec of the solar app changed: the job for changed specs runs it, no area is needed
 specpat='^web/e2e/[^/]+\.spec\.ts$'
 
-app=false; rust=false; pack=false; lic=false; sens=false
+app=false; rust=false; pack=false; lic=false; sim=false; upd=false
 all=false; deep=false; sky=false; cat=false; other=false
 has() { printf '%s\n' "$1" | grep -Eq "$2"; }
 while IFS= read -r f; do
@@ -53,8 +58,9 @@ while IFS= read -r f; do
     app=true
     if ! printf '%s\n' "$f" | grep -Eq "$webonly" || printf '%s\n' "$f" | grep -Eq '^web/public/devices/'; then rust=true; fi
   fi
-  if has "$f" "$packaging"; then pack=true; sens=true; fi
-  if has "$f" "$sensitivepat"; then sens=true; fi
+  if has "$f" "$packaging"; then pack=true; fi
+  if has "$f" "$simpat"; then sim=true; fi
+  if has "$f" "$updatepat"; then upd=true; fi
   if printf '%s\n' "$f" | grep -Eq "$licencepat"; then lic=true; fi
   if [ "$f" != docs/reference/openapi.json ] && has "$f" "$lowrisk"; then continue; fi
   if has "$f" "$catalogpat"; then cat=true
@@ -71,7 +77,8 @@ echo "app=$app"
 echo "rust=$rust"
 echo "packaging=$pack"
 echo "licences=$lic"
-echo "sensitive=$sens"
+echo "sim=$sim"
+echo "update=$upd"
 if [ "$cat" = true ] && [ "$other" = false ]; then all=true; fi
 if [ "$all" = true ]; then areas=all
 elif [ "$sky" = true ]; then areas="sky deepsky"
