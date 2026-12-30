@@ -150,6 +150,7 @@ impl Engine {
             self.out.status.calibration.lanes.clear();
             self.cal.camera = Some(ident);
         }
+        self.cal.flat_filter = None; // judged again for the filter the wheel is on, once the saved flat is in
         let cfg = crate::config::read(self.storage.config_file());
         let saved = cfg.get("calibration").and_then(|c| c.get(&key)).cloned();
         let mut migrated = false;
@@ -183,6 +184,63 @@ impl Engine {
         }
         if migrated {
             self.save_flat_choice();
+        }
+    }
+
+    /// The live view's flat goes with the filter wheel (issue #1300): when the filter in the light path changes (and the first time it is known after a
+    /// camera opens, so after a reconnect or a restart too), the flat the library chooses for it (the one `/api/calibration` marks `chosen`, an exact
+    /// match) is loaded. When none fits, the flat stays loaded but is no longer applied and one notice says why; the Camera tab's line already says what
+    /// differs. A person's own choice is left alone between filter changes: nothing happens while the filter stays the same, and a flat the person
+    /// switched off is not switched on. Recordings are raw; only the live view is affected.
+    pub(super) fn follow_filter_flat(&mut self) {
+        let Some(filter) = self.current_filter() else { return }; // no wheel, or it is turning
+        if self.cal.flat_filter.as_deref() == Some(filter.as_str()) || matches!(self.capture.job, Job::Flats(_)) {
+            return;
+        }
+        let Some(now) = self.cal_key() else { return };
+        self.cal.flat_filter = Some(filter.clone());
+        let (have, enabled, live) = { let s = self.cal.flat.lock().unwrap(); (s.field.is_some(), s.enabled, s.name.clone()) };
+        if !have && !self.cal.flat_auto_off && self.cal.pending.iter().all(|p| p.kind != "flat") {
+            // no flat loaded: take one that fits only when the library has one for this very filter and nothing was loaded yet for the camera
+            return;
+        }
+        let lib: Vec<_> = self.scan_library().into_iter().filter(|f| f.key.camera == now.camera).collect();
+        let (_, flat, _) = crate::catalog::choose_all(&lib, &now, &self.calibration_plans(), self.profile.as_str());
+        let fits = flat.file.as_ref().filter(|_| flat.quality == "exact").cloned();
+        match fits {
+            Some(rel) => {
+                let picture = format!("{}_master.png", crate::calmaster::lib_stem(&rel));
+                let was_off = self.cal.flat_auto_off;
+                if live.as_deref() == Some(picture.as_str()) && have {
+                    if was_off {
+                        self.cal.flat.lock().unwrap().enabled = true;
+                        self.cal.flat_auto_off = false;
+                        self.save_flat_choice();
+                        self.notice_key("info", "notice.flat_follows_filter", &[("filter", filter.clone()), ("rel", picture)]);
+                        self.publish();
+                    }
+                    return;
+                }
+                let key = self.cal.camera.clone().unwrap_or_default();
+                let enable = enabled || was_off;
+                self.try_load_master(PendingCal { kind: "flat", rel: picture.clone(), enabled: enable, ..Default::default() }, &key);
+                if self.cal.flat.lock().unwrap().name.as_deref() == Some(picture.as_str()) {
+                    self.cal.flat_auto_off = false;
+                    self.save_flat_choice();
+                    self.event("flat_follows_filter", json!({ "filter": filter, "master": picture }));
+                    self.notice_key("info", "notice.flat_follows_filter", &[("filter", filter), ("rel", picture)]);
+                }
+                self.publish();
+            }
+            None => {
+                if have && enabled {
+                    self.cal.flat.lock().unwrap().enabled = false;
+                    self.cal.flat_auto_off = true; // not saved: after a restart the saved flat loads and this is judged again
+                    self.event("flat_stopped_for_filter", json!({ "filter": filter, "master": live }));
+                    self.notice_key("warning", "notice.flat_stopped_for_filter", &[("filter", filter)]);
+                    self.publish();
+                }
+            }
         }
     }
 

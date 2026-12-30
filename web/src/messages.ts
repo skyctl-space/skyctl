@@ -159,6 +159,13 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
   const p = profileOf(status)
   const who = p === 'moon' ? 'moon' : p === 'planet' ? 'planet' : p === 'other' || p === 'deep_sky' ? 'other' : 'sun' // the noun of the profile; each wording is one whole sentence
   const af = status.focuser?.autofocus
+  const wu = cam?.cooler?.warmup
+  if (wu) {
+    const vals = { temp: cam?.cooler?.temp_c != null ? cam.cooler.temp_c.toFixed(1) : '?', power: cam?.cooler?.power_pct != null ? Math.round(cam.cooler.power_pct) : '?', minutes: Math.max(1, Math.round(wu.remaining_s / 60)) }
+    out.push({ id: 'cooler.warming', sig: wu.started_unix_ms.toString(), severity: 'info', fixed: true, text: tx(wu.then === 'shutdown' ? 'messages.cooler_warming_shutdown' : 'messages.cooler_warming', vals), detail: tx('messages.cooler_warming_detail'), action: { label: tx('messages.cooler_warming_open'), go: 'camera' } })
+  }
+  const cold = status.camera_closed_cooler_on
+  if (cold && !cam) out.push({ id: 'camera.disconnected_cooler_on', sig: String(cold.at_unix_ms), severity: 'warn', text: tx('messages.camera_disconnected_cooler_on', { temp: cold.temp_c != null ? cold.temp_c.toFixed(0) : '?' }), detail: tx('messages.camera_disconnected_cooler_on_detail'), action: { label: tx('messages.cooler_warming_open'), go: 'camera' } })
   if (af?.state === 'running') out.push({ id: 'autofocus.running', sig: 'running', severity: 'info', fixed: true, text: runWords(af).bar, detail: tx('focustab.chip_title', { start: af.start }) })
   const co = status.collimation
   if (co) {

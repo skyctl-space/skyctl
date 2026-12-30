@@ -13,7 +13,41 @@ permissions:
   contents: write
 
 jobs:
+  # The release publishes only after the CI run of this very tag passed (the complete suite, or the part of it that main's run did not cover: see the top of
+  # ci.yml and docs/project/development.md, "Cutting a beta"). The packages below are built only after this job passes.
+  wait-for-ci:
+    name: Wait for the CI run of this tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: The CI run of this tag passes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # the run of ci.yml for this tag push (it may take a moment to appear); its conclusion is the one of its job "CI passed" and of every other job
+          for i in $(seq 1 30); do
+            run="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=push&head_sha=$GITHUB_SHA&per_page=20" \
+              --jq "[.workflow_runs[] | select(.head_branch == \"$GITHUB_REF_NAME\")] | sort_by(.created_at) | last | \"\(.id) \(.status) \(.conclusion)\"" || true)"
+            case "$run" in ""|"null "*) echo "no CI run for $GITHUB_REF_NAME yet"; sleep 20;; *) break;; esac
+          done
+          case "$run" in ""|"null "*) echo "::error::no CI run for the tag $GITHUB_REF_NAME was found"; exit 1;; esac
+          id="${run%% *}"
+          echo "CI run $id: https://github.com/$GITHUB_REPOSITORY/actions/runs/$id"
+          while :; do
+            st="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" --jq '"\(.status) \(.conclusion)"')"
+            echo "$(date -u +%H:%M:%S) $st"
+            case "$st" in
+              "completed success") echo "CI passed on the tag: the release goes on"; exit 0;;
+              completed*) echo "::error::the CI run of the tag did not pass ($st): nothing is published"; exit 1;;
+            esac
+            sleep 60
+          done
+
   release:
+    needs: wait-for-ci
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

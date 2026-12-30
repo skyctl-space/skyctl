@@ -13,6 +13,7 @@ impl Engine {
     }
     pub(super) fn cmd_open_camera(&mut self, driver: String, id: String) -> Reply {
         self.require_idle()?;
+        self.forget_device_lost("camera");
         self.open_camera(&driver, &id)?;
         // opened by hand: the count of empty openings starts again, and reconnecting by itself is allowed again
         self.cam.empty_opens = 0;
@@ -26,7 +27,14 @@ impl Engine {
     }
     pub(super) fn cmd_close_camera(&mut self) -> Reply {
         self.require_idle()?;
+        // ADR 0099: closing a camera with its cooler on leaves the cooler as it is (the app never changes it on its own) and says so, until a camera opens
+        if let Some(c) = self.out.status.camera.as_ref().filter(|c| c.cooler.available && c.cooler.on) {
+            let left = crate::status::CoolerLeftOn { at_unix_ms: unix_now() * 1000, temp_c: c.temperature_c, driver: c.driver.clone() };
+            self.event("camera_disconnected_cooler_on", json!({ "camera": format!("{}/{}", c.driver, c.id), "driver": c.driver, "temp_c": c.temperature_c, "power_pct": c.cooler.power_pct }));
+            self.out.status.camera_closed_cooler_on = Some(left);
+        }
         self.close_camera();
+        self.forget_device_lost("camera");
         self.cam.startup.camera = None; // closing on purpose: do not reopen it by itself
         self.save_startup();
         Ok(json!({}))
@@ -62,6 +70,14 @@ impl Engine {
         Ok(json!({}))
     }
     pub(super) fn cmd_set_cooler(&mut self, req: skyctl_core::CoolerRequest) -> Reply {
+        // a new target or Off is the person taking over from a warm-up (ADR 0099)
+        if self.cam.warmup.is_some() && (req.on.is_some() || req.target_c.is_some()) {
+            self.cancel_warmup(if req.on == Some(false) { "off" } else { "new_target" });
+        }
+        self.apply_cooler(req)
+    }
+    /// The cooler request itself: the person's, the restore's or a step of a warm-up.
+    pub(super) fn apply_cooler(&mut self, req: skyctl_core::CoolerRequest) -> Reply {
         self.cam.camera.ensure_open()?;
         let now = self.cam.camera.cooler().ok_or("this camera has no cooler")?;
         // a target outside the range the camera gives is never sent: it is brought into the range and the person is told (the reply and a notice)
@@ -75,14 +91,18 @@ impl Engine {
             }
         }
         let temp = self.cam.camera.temperature_c();
+        let before = self.out.status.camera.as_ref().map(|c| (c.cooler.on, c.cooler.power_pct));
         self.cam.camera.set_cooler(&req).map_err(s)?;
+        if let (Some((was_on, power)), Some(true)) = (before, req.on) { self.remember_uncooled_temperature(was_on, temp, power); }
         if let Some((asked, applied)) = clamped {
             self.notice_key("info", "notice.cooler_target_limited", &[("asked", format!("{asked:.0}")), ("applied", format!("{applied:.0}"))]);
         }
         if let Some(c) = self.out.status.camera.as_mut() { c.temperature_c = temp.or(c.temperature_c); }
         self.refresh_cooler();
-        self.remember_cooler();
-        if let Some(on) = self.out.status.camera.as_ref().map(|c| c.cooler.on) { self.remember_cooler_on(on); }
+        if self.cam.warmup.is_none() { // a step of a warm-up is not a target to put back after a restart
+            self.remember_cooler();
+            if let Some(on) = self.out.status.camera.as_ref().map(|c| c.cooler.on) { self.remember_cooler_on(on); }
+        }
         Ok(match clamped {
             Some((asked, applied)) => json!({ "target_clamped": { "asked_c": asked, "applied_c": applied } }),
             None => json!({}),
@@ -176,6 +196,7 @@ impl Engine {
         Ok(json!({ "read_mode": index }))
     }
     pub(super) fn cmd_list_focusers(&mut self) -> Reply {
+        self.warn_shared_adapters(); // two adapters with one name are told apart by their port and by what they answer
         let mut list = vec![];
         for d in &self.focus.drivers {
             match d.enumerate() {
@@ -187,6 +208,7 @@ impl Engine {
     }
     pub(super) fn cmd_open_focuser(&mut self, driver: String, id: String) -> Reply {
         self.close_focuser();
+        self.forget_device_lost("focuser");
         self.open_focuser(&driver, &id)?;
         if driver != "simulator" {
             self.cam.startup.focuser = Some((driver, id));

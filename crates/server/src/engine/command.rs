@@ -134,6 +134,10 @@ pub enum Command {
     SetControl { id: String, value: f64 },
     /// Cooler on/off, target temperature, fan, anti-dew heater. Switching off is immediate.
     SetCooler { req: skyctl_core::CoolerRequest },
+    /// Warm the camera up (ADR 0099): the target rises 1 degree at a time over `minutes` and the cooler is switched off at the end. `then` is what follows.
+    WarmUp { minutes: Option<u32>, then: cooler_warmup::WarmThen, by: &'static str },
+    /// Cancel a warm-up: the cooler holds the target it reached.
+    CancelWarmUp,
     ConnectMount { driver: String, device: Option<String> },
     DisconnectMount,
     /// `enabled: None` with a rate changes the rate only and leaves tracking as it is (on or off)

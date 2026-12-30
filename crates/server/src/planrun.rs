@@ -1478,7 +1478,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_cooled_camera_is_cooled_to_the_plans_target_else_its_own_unless_the_plan_says_not() {
-        let cam = |target_c| crate::status::CoolerView { available: true, on: false, target_c, target_min_c: Some(-20.0), target_max_c: Some(30.0), power_pct: None, temp_c: None, fan: None, heater: None };
+        let cam = |target_c| crate::status::CoolerView { available: true, on: false, target_c, target_min_c: Some(-20.0), target_max_c: Some(30.0), power_pct: None, temp_c: None, fan: None, heater: None, ..Default::default() };
         let plan = |target_c, off| plandoc::Cool { target_c, off, extra: Map::new() };
         assert_eq!(cool_target(&plan(Some(-5.0), false), Some(&cam(Some(0.0)))), Some(-5.0));
         assert_eq!(cool_target(&plan(None, false), Some(&cam(Some(0.0)))), Some(0.0));

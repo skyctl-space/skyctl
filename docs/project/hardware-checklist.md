@@ -173,6 +173,21 @@ On Windows the tester runs `tools/svbony-probe` and sends `svbony-report.txt`; o
 | new | Cooled: the cooler switches on and off, the target and temperature are right (not ten times off), the fan keeps running while recording and after changing settings, what happens at disconnect and after a restart of the service |
 | new | SC715C, SC571CC, SC432M: whether this SDK sees them at all |
 
+## Warm up a cooled camera ([ADR 0099](../adr/0099-warm-up-a-cooled-camera-when-the-person-asks.md); built and run on the simulated cooled camera only)
+
+Nothing here has run on a real cooled camera. Say the camera, the SDK version and the room temperature with each result.
+
+| Issue | Check |
+|---|---|
+| new | After SkyCtl closes the camera (Disconnect, USB still connected) with the cooler on: does it hold its target, run free, or stop? Per vendor: ZWO, Player One, QHY, ToupTek, SVBONY |
+| new | The same after a stop of the service (`systemctl stop skyctl`), and after a USB unplug (the event `cooler_left_on_at_stop` says what the camera was left doing) |
+| new | Does the cooler power read fall to 0 % when the target is above the sensor? (This is the end condition: 3 % or less for 30 s.) Note the reading each minute of a warm-up |
+| new | A whole warm-up from about -10 °C over 10 min on a ZWO, a Player One and a QHY: the time it took, the power curve, the temperature at the end, any frost or condensation on the window afterwards |
+| new | QHY: does raising the target in automatic mode lower the power smoothly? If a QHY tester sees a jump or frost, the power ramp for QHY (`CONTROL_MANULPWM`) comes next |
+| new | The time cap: with a camera whose power never reads 3 % or less, the cooler is switched off after twice the chosen length and the warning says so |
+| new | A new target or Off during a warm-up cancels it at once; Cancel holds the target it reached |
+| new | Shut down with *Warm the camera up first* and the 12 V ports switched off, on a box that powers the camera from a port (built in the Shut down slice) |
+
 ## ZWO camera night (mono ASI174MM Mini and a colour ASI)
 
 | Issue | Check |

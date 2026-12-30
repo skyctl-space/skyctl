@@ -69,7 +69,10 @@
         "power_pct": "null",
         "target_c": "null",
         "target_max_c": "null",
-        "target_min_c": "null"
+        "target_min_c": "null",
+        "warmup": "null",
+        "warmup_last": "null",
+        "warmup_minutes": "null"
       },
       "driver": "string",
       "exposing": "bool",
@@ -81,6 +84,7 @@
       "picture_ready": "bool",
       "width": "int"
     },
+    "camera_closed_cooler_on": "null",
     "camera_gave_up": "null",
     "capture": {
       "auto_resume": {

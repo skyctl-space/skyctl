@@ -1606,6 +1606,31 @@
         ],
         "type": "object"
       },
+      "CoolerLeftOn": {
+        "description": "A camera that was disconnected with its cooler on and left so.",
+        "properties": {
+          "at_unix_ms": {
+            "format": "uint64",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "driver": {
+            "type": "string"
+          },
+          "temp_c": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "at_unix_ms",
+          "driver"
+        ],
+        "type": "object"
+      },
       "CoolerProgress": {
         "properties": {
           "target_c": {
@@ -1678,6 +1703,37 @@
             "format": "double",
             "type": [
               "number",
+              "null"
+            ]
+          },
+          "warmup": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WarmupView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A warm-up the person started is running (ADR 0099), or `None`."
+          },
+          "warmup_last": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WarmupEnd"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How the last warm-up of this camera ended, until the next one starts or the camera closes."
+          },
+          "warmup_minutes": {
+            "description": "The duration the person chose last for this camera (5, 10 or 20), `None` before the first.",
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": [
+              "integer",
               "null"
             ]
           }
@@ -7948,6 +8004,17 @@
               }
             ]
           },
+          "camera_closed_cooler_on": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoolerLeftOn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The person disconnected a camera whose cooler was on and left it so (ADR 0099): a warning stays until a camera opens."
+          },
           "camera_gave_up": {
             "anyOf": [
               {
@@ -9057,6 +9124,97 @@
         "required": [
           "x",
           "y"
+        ],
+        "type": "object"
+      },
+      "WarmupEnd": {
+        "description": "How a warm-up ended: `done` (the cooler is off), `cancelled`, `stopped` (the camera stopped answering, or the service stopped).",
+        "properties": {
+          "at_unix_ms": {
+            "format": "uint64",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "ended_by": {
+            "type": "string"
+          },
+          "target_c": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "temp_c": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "then": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at_unix_ms",
+          "ended_by",
+          "then"
+        ],
+        "type": "object"
+      },
+      "WarmupView": {
+        "description": "A running warm-up: the target rises 1 degree at a time and the cooler is switched off when it has nothing left to do (ADR 0099).",
+        "properties": {
+          "by": {
+            "description": "Who started it: `person`, `plan` or `shutdown`.",
+            "type": "string"
+          },
+          "end_estimate_c": {
+            "description": "Only used to pace the steps and to say how long it takes.",
+            "format": "double",
+            "type": "number"
+          },
+          "from_c": {
+            "description": "The sensor's temperature when it began (the first target, rounded up).",
+            "format": "double",
+            "type": "number"
+          },
+          "minutes": {
+            "format": "uint32",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "remaining_s": {
+            "description": "An estimate; it may grow while a step waits for the sensor.",
+            "format": "uint64",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "started_unix_ms": {
+            "format": "uint64",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "target_c": {
+            "description": "The present target of the ramp.",
+            "format": "double",
+            "type": "number"
+          },
+          "then": {
+            "description": "What follows: `stay`, `disconnect` or `shutdown`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "by",
+          "end_estimate_c",
+          "from_c",
+          "minutes",
+          "remaining_s",
+          "started_unix_ms",
+          "target_c",
+          "then"
         ],
         "type": "object"
       },
@@ -10484,6 +10642,81 @@
           "read"
         ],
         "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/camera/cooler/warmup": {
+      "delete": {
+        "description": "Cancel the warm-up of `POST /api/camera/cooler/warmup`; the cooler stays on at the target it reached (`status.camera.cooler.warmup_last.ended_by` is `cancelled`). `400` when none runs. A Shut down that was waiting for the warm-up is cancelled with it.",
+        "operationId": "delete_api_camera_cooler_warmup",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Cancel a warm-up: the cooler holds the target it reached.",
+        "tags": [
+          "moves"
+        ],
+        "x-safety": "moves",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      },
+      "post": {
+        "description": "Warm up (ADR 0099). Body `{minutes?: 5..30, then?: \"stay\" | \"disconnect\"}` (all optional: `minutes` is the length the person chose for this camera last time, 10 the first time; `then` is `stay`). The engine raises the target 1 degree at a time from the sensor's temperature (rounded up) over `minutes` (a step waits while the sensor is more than 2 degrees below the target) and switches the cooler off, at once, when its power has stayed at 3 percent or less for 30 s with the target at or above the sensor; a cap of twice `minutes` (at least 10) ends it too and says so. The same for every camera brand. With `then` `disconnect` the camera is closed when the cooler is off. Answers `{from_c, end_estimate_c, minutes, then}`; the progress is `status.camera.cooler.warmup` (`from_c`, `target_c`, `end_estimate_c`, `minutes`, `then`, `by`, `remaining_s`) and how the last one ended `status.camera.cooler.warmup_last`. `400` without a camera, without a cooler or with `minutes` out of range; `409` while a recording, a dark or flat run or a run's frames go, with the cooler off, or when a warm-up is already running. While it runs, starting a recording, a burst series, a dark or flat run or a plan run is refused with `409` (`error.cooler_warming_up`). A new target or Off (`PUT /api/camera/cooler`) cancels it. A stop of the service ends it where it is; it is not resumed. Never started by the app on its own: only this route, a plan's `warm_camera` step or Shut down with `warm_camera_first`.",
+        "operationId": "post_api_camera_cooler_warmup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Warm the camera up: the cooler's target rises 1 degree at a time, then the cooler is switched off. Ask first.",
+        "tags": [
+          "moves"
+        ],
+        "x-safety": "moves",
         "x-skyctl-public": false,
         "x-skyctl-role": "device"
       }

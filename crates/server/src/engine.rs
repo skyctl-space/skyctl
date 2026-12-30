@@ -35,6 +35,9 @@ fn reconnected_detail(driver: &str, after: Option<(u32, u64)>) -> Value {
 
 mod solve;
 mod wheel;
+mod usb_firmware;
+mod port_probe;
+mod device_back;
 mod rotator;
 #[cfg(test)]
 mod rotator_tests;
@@ -52,9 +55,11 @@ use state::*;
 use camera_port::CameraPort;
 use inbox::Input;
 mod cooler_restore;
+mod cooler_warmup;
 pub(crate) use cooler_restore::boot_id;
 pub(crate) use camera_thread::{is_camera_busy, BUSY_MARK};
 pub use cooler_restore::record_service_stop;
+pub(crate) use cooler_warmup::WarmThen;
 mod after_restart;
 mod panic_guard;
 mod afterburst;
@@ -204,7 +209,10 @@ impl Engine {
             self.poll_mount();
             self.poll_focuser();
             self.poll_wheel();
+            self.poll_usb_firmware(); // a QHY camera plugged in as a blank loader gets its firmware without a camera search
+            self.follow_filter_flat(); // the live view's flat goes with the filter in the light path
             self.cam.camera.housekeeping(); // the driver's small regular chores (the QHY cooler's once-a-second call)
+            self.step_warmup();
             self.poll_rotator();
             self.step_guide_camera();
             self.step_star_guide();
@@ -581,6 +589,8 @@ impl Engine {
             Command::CloseCamera => self.cmd_close_camera(),
             Command::SetControl { id, value } => self.cmd_set_control(id, value),
             Command::SetCooler { req } => self.cmd_set_cooler(req),
+            Command::WarmUp { minutes, then, by } => self.cmd_warm_up(minutes, then, by),
+            Command::CancelWarmUp => self.cmd_cancel_warm_up(),
             Command::ConnectMount { driver, device } => self.cmd_connect_mount(driver, device),
             Command::DisconnectMount => self.cmd_disconnect_mount(),
             Command::SetStartup { enabled } => self.cmd_set_startup(enabled),
@@ -881,6 +891,7 @@ impl Engine {
         if !self.cam.camera.is_open() {
             return Err(crate::msg::keyed("error.no_camera_open", &[]));
         }
+        if self.cam.warmup.is_some() { return Err(crate::msg::keyed("error.cooler_warming_up", &[])); } // ADR 0099: Cancel the warm-up first
         self.require_idle()?;
         if self.collim.is_some() { return Err(crate::msg::keyed("error.collimation_running", &[])) }
         // the Guiding Assistant leaves the guider uncorrected and may move the mount: no frames are started under it
@@ -903,6 +914,7 @@ impl Engine {
     fn open_camera(&mut self, driver: &str, id: &str) -> Result<(), String> {
         if self.guide_camera_holds(driver, id) { return Err(crate::msg::keyed("error.guide_camera.is_open_as_the_guide_camera", &[])); }
         self.close_camera();
+        self.out.status.camera_closed_cooler_on = None; // a camera is open again: the warning about the one left cold is over
         let d = self.cam.drivers.iter().find(|d| d.name() == driver).ok_or(format!("unknown driver {driver}"))?.clone();
         // What opening needs, owned: it runs on the camera thread when there is one (a vendor library then sees one thread for the whole life of a handle).
         let (id, saved, dir, sky) = (id.to_string(), self.cam.controls.clone(), self.storage.dir(), self.cam.sky.clone());
@@ -978,7 +990,12 @@ impl Engine {
         if !self.cam.camera.is_open() && !self.cam.camera_gave_up {
             if let Some((driver, id)) = self.cam.startup.camera.clone() {
                 match self.open_camera(&driver, &id) {
-                    Ok(()) => { log::info!("reconnected camera {driver}/{id}"); changed = true; }
+                    Ok(()) => {
+                        log::info!("reconnected camera {driver}/{id}");
+                        let name = self.out.status.camera.as_ref().map(|c| c.name.clone()).unwrap_or_else(|| id.clone());
+                        self.say_device_back("camera", name);
+                        changed = true;
+                    }
                     Err(e) => log::debug!("auto camera {driver}/{id}: {e}"),
                 }
             }

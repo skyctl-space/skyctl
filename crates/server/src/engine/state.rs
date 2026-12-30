@@ -413,6 +413,10 @@ pub(super) struct CalLibrary {
     pub(super) camera: Option<String>,
     /// Whether the "library has none" note was given.
     pub(super) no_library_noted: bool,
+    /// The filter the live view's flat was last matched for (`follow_filter_flat`); `None` until the wheel has a filter and a camera is open, and again after a camera opens.
+    pub(super) flat_filter: Option<String>,
+    /// The flat was switched off by `follow_filter_flat` because none fits the filter (and is switched on again when one does); a person's own switch clears it.
+    pub(super) flat_auto_off: bool,
 }
 
 pub(super) struct CameraUnit {
@@ -457,6 +461,10 @@ pub(super) struct CameraUnit {
     pub(super) sim_silent: bool,
     pub(super) last_frame_at: Option<Instant>,
     pub(super) last_temp: Instant,
+    /// A warm-up the person started (ADR 0099, `cooler_warmup.rs`), how the last one ended, and the duration chosen per camera (`driver/id`).
+    pub(super) warmup: Option<super::cooler_warmup::Warmup>,
+    pub(super) warmup_last: Option<crate::status::WarmupEnd>,
+    pub(super) warm_minutes: serde_json::Map<String, Value>,
     pub(super) fps_ema: f64,
     pub(super) rate_meter: crate::ratemeter::RateMeter,
     pub(super) last_preview: Instant,
@@ -521,6 +529,12 @@ pub(super) struct Housekeeping {
     pub(super) catalog_written: std::collections::HashMap<PathBuf, Instant>,
     /// Folders whose catalog is out of date because a burst finished within 30 s of the last write: written when the drive is done or 30 s have passed.
     pub(super) catalog_pending: std::collections::HashSet<PathBuf>,
+    /// When the USB bus was last looked at for a QHY camera waiting for its firmware (`usb_firmware.rs`).
+    pub(super) usb_fw_checked: Option<Instant>,
+    /// The searches for a Gemini focuser or flip-flat on another serial port (`port_probe.rs`).
+    pub(super) port_searches: port_probe::PortSearches,
+    /// Devices that stopped answering and are looked for again (`device_back.rs`): `camera`, `wheel`, `focuser`.
+    pub(super) lost_devices: Vec<&'static str>,
     /// The recording drive's USB link speed, read at most every 30 s.
     pub(super) drive_link: Option<(Instant, Option<u32>)>,
     /// USB trouble seen (unix seconds, `camera` or `drive`): the status carries the counts, the last hour apart.

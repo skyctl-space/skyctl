@@ -264,7 +264,12 @@ pub(super) fn analyse_sweep(points: &[[f64; 3]], start: u32) -> (Option<u32>, Sa
 impl Engine {
     pub(super) fn open_focuser(&mut self, driver: &str, id: &str) -> Result<(), String> {
         let d = self.focus.drivers.iter().find(|d| d.name() == driver).ok_or_else(|| format!("no focuser driver {driver}"))?;
-        let mut dev = d.open(id).map_err(s)?;
+        let dev = d.open(id).map_err(s)?;
+        self.adopt_focuser(driver, id, dev)
+    }
+
+    /// Takes a focuser that was opened (by `open_focuser`, or by the search of `port_probe.rs` on a thread of its own) as the open one.
+    pub(super) fn adopt_focuser(&mut self, driver: &str, id: &str, mut dev: Box<dyn skyctl_core::Focuser>) -> Result<(), String> {
         let settings = dev.settings().map_err(s)?;
         let state = dev.state().map_err(s)?;
         log::info!("focuser {driver}/{id} open: {} at {}", dev.name(), state.position);
@@ -725,7 +730,13 @@ impl Engine {
             if self.cam.startup.enabled && self.focus.last_try.elapsed() >= Duration::from_secs(5) {
                 self.focus.last_try = self.now();
                 if let Some((driver, id)) = self.cam.startup.focuser.clone() {
-                    if self.open_focuser(&driver, &id).is_ok() { self.publish(); }
+                    // a Gemini focuser sits on an adapter with no serial number: it is found by what it answers, also on another port (`port_probe.rs`)
+                    let opened = if driver == "gemini" { self.reconnect_gemini_focuser(&id) } else { self.open_focuser(&driver, &id).is_ok() };
+                    if opened {
+                        let name = self.focus.focuser.as_ref().map(|f| f.dev.name()).unwrap_or_default();
+                        self.say_device_back("focuser", name);
+                        self.publish();
+                    }
                 }
             }
             return;
@@ -749,6 +760,7 @@ impl Engine {
             Err(e) => {
                 let name = f.dev.name();
                 self.close_focuser();
+                self.note_device_lost("focuser");
                 self.notice_key("error", "notice.the_focuser_stopped_answering_it_is", &[("name", name.to_string()), ("e", e.to_string())]);
                 self.publish();
             }

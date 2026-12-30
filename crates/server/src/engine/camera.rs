@@ -72,11 +72,13 @@ impl Engine {
     /// Reads the cooler into the status (an uncooled camera gets `available: false`).
     pub(super) fn refresh_cooler(&mut self) {
         let st = self.cam.camera.cooler();
+        let (warmup, last, minutes) = (self.warmup_view(), self.cam.warmup_last.clone(), self.warmup_minutes_for_camera());
         let Some(c) = self.out.status.camera.as_mut() else { return };
         c.cooler = match st {
             Some(s) => CoolerView {
                 available: true, on: s.on, target_c: s.target_c, target_min_c: s.target_min_c, target_max_c: s.target_max_c,
                 power_pct: s.power_pct, temp_c: c.temperature_c, fan: s.fan, heater: s.heater,
+                warmup, warmup_last: last, warmup_minutes: minutes,
             },
             None => CoolerView::default(),
         };
@@ -96,6 +98,8 @@ impl Engine {
         self.sun.model.reset();
         self.eclipse.occluder.reset();
         self.out.status.occluder = None;
+        if self.cam.warmup.is_some() { self.stop_warmup("camera_closed"); }
+        self.cam.warmup_last = None;
         self.cam.camera.close();
         self.focus.state = None;
         self.collim_close();
@@ -187,6 +191,7 @@ impl Engine {
             if reconnect && resume.is_some() { "It is being reconnected; tracking and guiding start again by themselves once the picture is back and the target is found." } else if reconnect { "It is being reconnected; start what you need again once the picture is back." } else { "Connect it again (Camera tab); automatic reconnecting is off." },
         );
         self.note_usb_trouble("camera", &format!("{e}"));
+        if reconnect { self.note_device_lost("camera"); }
         self.seq_after_drop();
         self.abort_job("camera error");
         self.close_camera();
