@@ -178,7 +178,7 @@ test('Shut down with the switch off leaves the ports; Restart has no such switch
   await page.goto('/')
   const again = await openSettings(page, 'computer')
   await again.getByTestId('cmp-restart').click()
-  await expect(again.getByTestId('cmp-ask')).toContainText('Restart the box?')
+  await expect(again.getByTestId('cmp-ask')).toContainText('Restart the computer?')
   await expect(again.getByRole('switch')).toHaveCount(0)
   expect((await sim(page)).last_action).toBeNull()
   await again.getByTestId('cmp-confirm').click()
