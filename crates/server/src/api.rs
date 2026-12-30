@@ -595,8 +595,17 @@ async fn run(State(st): State<AppState>, cmd: Command) -> Res {
         Ok(v) => Json(v).into_response(),
         // a refusal because a dark or flat run holds the camera's settings is a conflict with the state of the box, not a bad request
         Err(e) if crate::msg::lookup(&e).is_some_and(|(k, _)| k == "error.not_while_a_dark_or_flat_is_being_taken") => (StatusCode::CONFLICT, Json(error_body(&e))).into_response(),
+        // a camera stuck for a moment inside its driver is not a bad request: the same one is accepted a few seconds later (issue #1300)
+        Err(e) if crate::engine::is_camera_busy(&e) => engine_busy(&e),
         Err(e) => (StatusCode::BAD_REQUEST, Json(error_body(&e))).into_response(),
     }
+}
+
+/// 503 with `Retry-After`: the camera is busy in its driver; try the same request again in a few seconds.
+fn engine_busy(e: &str) -> Response {
+    let mut r = (StatusCode::SERVICE_UNAVAILABLE, Json(error_body(e))).into_response();
+    r.headers_mut().insert(header::RETRY_AFTER, axum::http::HeaderValue::from_static("3"));
+    r
 }
 
 /// `{"error": "<English>"}`, and `key` and `params` next to it when the error has a key (ADR 0053): the page translates by key.
@@ -2275,6 +2284,23 @@ async fn mount_motion(s: State<AppState>, body: Option<Json<Confirm>>, cmd: Comm
         return (StatusCode::BAD_REQUEST, Json(json!({ "error": "this moves the mount: send {\"confirm\": true}" }))).into_response();
     }
     run(s, cmd).await
+}
+
+#[cfg(test)]
+mod busy_camera_tests {
+    use super::*;
+
+    #[test]
+    fn a_camera_stuck_in_its_driver_is_a_retryable_503_not_a_400() {
+        let stuck = skyctl_core::Error::Camera(format!("the camera is not answering ({}); try again in a few seconds", crate::engine::BUSY_MARK)).to_string();
+        assert!(crate::engine::is_camera_busy(&stuck));
+        let r = engine_busy(&stuck);
+        assert_eq!(r.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(r.headers().get(header::RETRY_AFTER).and_then(|v| v.to_str().ok()), Some("3"));
+        // an ordinary refusal of the request is not mistaken for it
+        assert!(!crate::engine::is_camera_busy("camera: the value is out of range"));
+        assert!(!crate::engine::is_camera_busy("no camera open"));
+    }
 }
 
 #[cfg(test)]

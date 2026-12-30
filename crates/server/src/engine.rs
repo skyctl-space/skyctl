@@ -53,6 +53,7 @@ use camera_port::CameraPort;
 use inbox::Input;
 mod cooler_restore;
 pub(crate) use cooler_restore::boot_id;
+pub(crate) use camera_thread::{is_camera_busy, BUSY_MARK};
 pub use cooler_restore::record_service_stop;
 mod after_restart;
 mod panic_guard;
