@@ -186,6 +186,7 @@ Nothing here has run on a real cooled camera. Say the camera, the SDK version an
 | new | QHY: does raising the target in automatic mode lower the power smoothly? If a QHY tester sees a jump or frost, the power ramp for QHY (`CONTROL_MANULPWM`) comes next |
 | new | The time cap: with a camera whose power never reads 3 % or less, the cooler is switched off after twice the chosen length and the warning says so |
 | new | A new target or Off during a warm-up cancels it at once; Cancel holds the target it reached |
+| new | Settings > Power and computer > Shut down with a cooler on (*Warm up and shut down*): the order is the ramp, the cooler off, the ports off, then the power off; Cancel in the middle leaves the box on with the cooler at its target; unplug the camera's USB in the middle and the box says why and still shuts down. On a real box (never run on one): does the camera lose its cooler power at the instant of the shut down, and does a port keep it? |
 | new | Deep sky: a plan whose End says *Warm the camera* (5 minutes first): the mount parks, the ramp runs, the cooler goes off, and only then does a *power off after the park* act. Cancel the warm-up from the Inspector in the middle: the night ends there with the target held |
 | new | Shut down with *Warm the camera up first* and the 12 V ports switched off, on a box that powers the camera from a port (built in the Shut down slice) |
 

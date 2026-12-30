@@ -318,6 +318,8 @@ pub enum Command {
     /// DEBUG ONLY (issue #367): one axis of a Sky-Watcher at a multiple of sidereal for a short time, to measure the board's real speed.
     MountSpeedTest { axis: Axis, multiple: i64, duration_s: f64, unloaded: bool },
     AckNotices { id: Option<u64> },
+    /// A notice from outside the engine (the shut down that waits for a warm-up, ADR 0099): a key of `messages.en.json` and its parameters.
+    PostNotice { level: &'static str, key: &'static str, params: Vec<(&'static str, String)> },
     /// Reconnect the last camera and mount automatically at startup (and after a camera error).
     SetStartup { enabled: bool },
     CaptureFlats { name: Option<String>, frames: u32, level: Option<f64> },

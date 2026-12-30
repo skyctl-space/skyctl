@@ -311,7 +311,7 @@ impl Engine {
             | SetBinning { .. } | SetReadMode { .. } | SetManualExposure { .. } | Expose | SaveLastExposure { .. } | SetSessionLog { .. } | CaptureProminence { .. }
             | CaptureDarks { .. } | CaptureDarkSeries { .. } | CaptureFlatDarks { .. } | SetDarkApplied { .. } | SetCoronagraph { .. } | SetProfile { .. } | SetColour { .. }
             | SetFocus { .. } | Collimation(_) | RefreshCatalog { .. } | ExportCatalog { .. } | GetTags { .. } | SetTag { .. } | SetGuideParams { .. } | SetFlatApplied { .. }
-            | CaptureSingle { .. } | CaptureLanes { .. } | CaptureBursts { .. } | SetBuffer { .. } | SetAfterBurst { .. } | SetDirectIo { .. } | AckNotices { .. }
+            | CaptureSingle { .. } | CaptureLanes { .. } | CaptureBursts { .. } | SetBuffer { .. } | SetAfterBurst { .. } | SetDirectIo { .. } | AckNotices { .. } | PostNotice { .. }
             | SetStartup { .. } | CaptureFlats { .. } | CapturePause | CaptureResume | SetOptics { .. } | ListSetups | OpticsSampling { .. } | SaveSetup { .. }
             | DeleteSetup { .. } | SaveDrawing { .. } | ResetDrawing { .. } | ApplySetup { .. } => false,
             #[cfg(test)]

@@ -1941,7 +1941,7 @@
   "path": "/api/computer/shutdown",
   "tag": "destructive",
   "summary": "Powers the computer off. Optionally switches the 12 V ports off first. It will not come back until it is powered on by hand.",
-  "description": "Body `{ports_off_first?: bool}` (default false: the ports are left as they are). With it true, every 12 V port that is on is switched off first, one at a time; a port that will not switch off stops the shut down (502 `error.computer.ports_off_failed`). 202 `{ok, action: \"shutdown\", ports_off_first}`, then `systemctl poweroff` about a second and a half later. Same refusals as restart."
+  "description": "Body `{ports_off_first?: bool, warm_camera_first?: bool}` (both default false: the ports are left as they are, the cooler is not touched). With `warm_camera_first` true and a camera whose cooler is on, the camera is warmed up first (ADR 0099, the same ramp as `POST /api/camera/cooler/warmup` with `then: \"shutdown\"`): the answer is 202 `{ok, action: \"shutdown\", ports_off_first, warming_up: true}` at once, the ramp switches the cooler off when it is done, then the ports go off and then the power; `DELETE /api/camera/cooler/warmup` cancels the shut down too (a notice says so), a camera that stops answering is said in a notice and the box still shuts down, a warm-up that cannot start is said and the box shuts down at once. Ignored when no cooler is on. With `ports_off_first` true, every 12 V port that is on is switched off first, one at a time; a port that will not switch off stops the shut down (502 `error.computer.ports_off_failed`). 202 `{ok, action: \"shutdown\", ports_off_first}`, then `systemctl poweroff` about a second and a half later. Same refusals as restart."
  },
  {
   "method": "GET",

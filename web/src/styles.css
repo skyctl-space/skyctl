@@ -2704,3 +2704,12 @@ h3.grp { margin: .8rem 0 .3rem; font-size: .95rem; }
 .confirm .btnrow.col .grow { flex: none; }
 .warm-bar-note { flex-wrap: wrap; }
 .warm-bar-note span { white-space: nowrap; }
+
+/* ADR 0099: the shut down that waits for a warm-up (Settings > Power and computer) */
+.warm-steps { list-style: none; margin: .25rem 0 .75rem; padding: 0; display: flex; flex-direction: column; gap: .4rem; }
+.warm-steps li { display: flex; align-items: center; gap: .5rem; color: var(--muted); }
+.warm-steps li.on { color: var(--text); }
+.warm-steps li::before { content: ''; flex: none; width: .8rem; height: .8rem; border: 2px solid var(--line); border-radius: 50%; box-sizing: border-box; }
+.warm-steps li.on::before { border-color: var(--accent); border-top-color: transparent; }
+.warm-steps .warm-ring { display: none; }
+.warm-meanwhile { margin: .5rem 0 0; padding-left: 1.1rem; }
