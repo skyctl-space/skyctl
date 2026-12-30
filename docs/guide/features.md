@@ -49,7 +49,7 @@ SkyCtl is a small observatory computer for the Sun, the Moon and the planets. It
 
 - **Settings** (the gear in the header): site and clock, storage, power, language, advanced and help. It always opens, also during a recording. [Settings](settings.md)
 - **Languages.** The interface is offered in English, Spanish and French (the translations are by machine and not yet reviewed). [Settings](settings.md#language), [Translating the interface](../project/translating.md)
-- **Power and computer.** A Pi's supply is watched, a laptop's battery is watched and a recording is stopped and saved before it runs flat, and the computer is kept awake while recording. [Settings](settings.md#power-and-computer)
+- **Power and computer.** A Pi's supply is watched, a laptop's battery is watched and a recording is stopped and saved before it runs flat, and the computer is kept awake while recording. [Settings](settings.md#power)
 - **Updates and network.** Signed apt updates, a field Wi-Fi hotspot with a way back to the previous network, an optional password, and a Home Screen app on a phone. [Updating](updating.md), [Hotspot](hotspot.md), [Phone setup](phone-setup.md)
 - **When something goes wrong.** Plain-language messages in a status bar you can open, recovery after a camera, mount or USB drop, a session log, and one diagnostics file to send us. [Troubleshooting](troubleshooting.md), [Sending diagnostics](sending-diagnostics.md)
 

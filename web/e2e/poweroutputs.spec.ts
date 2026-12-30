@@ -63,7 +63,7 @@ test('while recording the mount and camera ports are locked, on the screen and b
 
 test('Settings keeps the names, uses and power-on states', async ({ page }) => {
   await page.goto('/')
-  const pg = await openSettings(page, 'power-outputs')
+  const pg = await openSettings(page, 'power')
   await expect(pg).toContainText('Every port is off at power-on unless you set it On here.')
   await pg.getByTestId('port-row-dc1').click()
   const editor = pg.getByTestId('port-editor')

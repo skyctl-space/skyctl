@@ -15,6 +15,7 @@ mod polarrun;
 mod polarsaved;
 #[cfg(test)]
 mod polar_sim_tests;
+mod computer;
 mod power;
 mod powerout;
 mod remote;

@@ -56,9 +56,9 @@ polkit.addRule(function (action, subject) {
 RULE
         chmod 644 $RULES_DIR/50-skyctl-stack.rules
         # lets the recorder power the Pi off, for a recording that finished by itself with the owner's "Power off the Pi" switched on, and nothing else:
-        # not a reboot, not any other unit. The app only shows the switch when this file is there.
+        # not any other unit. The app only shows the switch when this file is there.
         cat > $RULES_DIR/50-skyctl-poweroff.rules <<RULE
-// Lets the recorder (account "$RUN_USER") power the Pi off (the owner asks for it in the Record tab), and nothing else: no reboot, no other action.
+// Lets the recorder (account "$RUN_USER") power the Pi off (the owner asks for it in the Record tab), and nothing else (a restart has its own rule, 50-skyctl-computer.rules).
 polkit.addRule(function (action, subject) {
     if ((action.id == "org.freedesktop.login1.power-off" ||
          action.id == "org.freedesktop.login1.power-off-multiple-sessions") &&
@@ -68,6 +68,25 @@ polkit.addRule(function (action, subject) {
 });
 RULE
         chmod 644 $RULES_DIR/50-skyctl-poweroff.rules
+        # lets the recorder restart the computer (Settings > Computer > Restart) and choose the Wi-Fi antenna of a box that has the choice: Nightbase's two
+        # units nightbase-box@antenna-internal and nightbase-box@antenna-external, and nothing else
+        cat > $RULES_DIR/50-skyctl-computer.rules <<RULE
+// Lets the recorder (account "$RUN_USER") restart the computer and start the two antenna units of Nightbase's box helper, and nothing else.
+polkit.addRule(function (action, subject) {
+    if ((action.id == "org.freedesktop.login1.reboot" ||
+         action.id == "org.freedesktop.login1.reboot-multiple-sessions") &&
+        subject.user == "$RUN_USER") {
+        return polkit.Result.YES;
+    }
+    if (action.id == "org.freedesktop.systemd1.manage-units" &&
+        (action.lookup("unit") == "nightbase-box@antenna-internal.service" || action.lookup("unit") == "nightbase-box@antenna-external.service") &&
+        action.lookup("verb") == "start" &&
+        subject.user == "$RUN_USER") {
+        return polkit.Result.YES;
+    }
+});
+RULE
+        chmod 644 $RULES_DIR/50-skyctl-computer.rules
         # lets the recorder start the two diagnostic collections behind the app's Send diagnostics button (they run as root and read the kernel
         # log, the USB devices and the journal), and nothing else
         cat > $RULES_DIR/50-skyctl-diag.rules <<RULE

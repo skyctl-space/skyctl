@@ -18,7 +18,7 @@ import { runWords } from './components/FocusOps'
  * A chip on the picture is about what you are looking at; a message is about the setup. See docs/project/proposal-record-tab.md.
  */
 export type Severity = 'bad' | 'warn' | 'info'
-export type MessageGo = 'storage' | 'stacking' | 'files' | 'camera' | 'calibration' | 'security' | 'box' | 'wifi' | 'secure' | 'monitor'
+export type MessageGo = 'storage' | 'stacking' | 'files' | 'camera' | 'calibration' | 'security' | 'box' | 'wifi' | 'secure' | 'monitor' | 'computer'
 export interface Message {
   /** Stable and readable (`drive.usb3`), never derived from the wording. */
   id: string
@@ -237,6 +237,9 @@ export function messagesFor(status: Status | null, storage: StorageInfo | null, 
     out.push({ id: 'usb.trouble', sig: `${ut.camera_drops}|${ut.drive_losses}`, severity: 'warn', text: tx('messages.usb_trouble_parts_in_the', { parts: parts.join(', ') }),
       detail: tx('messages.seen_at_value_last_what', { value: formatTime(new Date(ut.last_at * 1000), { hour: 'numeric', minute: '2-digit', second: '2-digit' }), last_what: ut.last_what, drive_link_mbps: speed(ut.drive_link_mbps), camera_link_mbps: speed(ut.camera_link_mbps) }), action: { label: tx('messages.storage'), go: 'storage' } })
   }
+  // the processor was slowed down to cool off while recording: shown only while it lasts (nothing on the picture; Settings > Computer has the temperature)
+  const hot = status.power?.pi
+  if (c.state !== 'idle' && hot && (hot.soft_temp_limit_now || (hot.freq_capped_now && !hot.undervoltage_now))) out.push({ id: 'computer-throttled', sig: 'hot', severity: 'warn', text: tx('statusstrip.throttled_recording'), detail: tx('statusstrip.throttled_recording_detail'), action: { label: tx('computer.title'), go: 'computer' } })
   const busy = c.state !== 'idle'
   if (busy && c.buffer_capacity > 0 && c.buffer_queued / c.buffer_capacity >= 0.85) {
     const dropping = (c.dropped ?? 0) > 0

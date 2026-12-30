@@ -63,6 +63,8 @@ pub struct Options {
     pub wifi: std::sync::Arc<crate::wifi::Wifi>,
     /// The box's 12 V outputs (`powerout/`, ADR 0095). The default has none: nothing is shown and every change answers 404.
     pub power: crate::powerout::Power,
+    /// Settings > Computer: the box's facts, the antenna, restart and shut down (`computer.rs`).
+    pub computer: std::sync::Arc<crate::computer::Computer>,
     /// The person's plans (`planstore.rs`, `/api/plans`). The default is in memory only.
     pub plans: std::sync::Arc<crate::planstore::PlanStore>,
     /// The Secure address (`securename/`, ADR 0085). The default has no folder: it is off and does nothing, ever.
@@ -92,7 +94,7 @@ impl std::fmt::Debug for Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Options { ws_ping_interval: WS_PING_INTERVAL, ws_missed_pings: WS_MISSED_PINGS, test_routes: false, sky: Default::default(), skyview_dirs: Vec::new(), colour_dirs: Vec::new(), colour: Default::default(), deep_dirs: Vec::new(), night: Default::default(), downloads: Default::default(), wifi: Default::default(), power: Default::default(), plans: Default::default(), secure: Default::default(), notify: Default::default(), screens: Default::default(), cooler_history: Default::default(), fleet: false, windows: cfg!(windows), macos: cfg!(all(target_os = "macos", not(test))), reach: Default::default() }
+        Options { ws_ping_interval: WS_PING_INTERVAL, ws_missed_pings: WS_MISSED_PINGS, test_routes: false, sky: Default::default(), skyview_dirs: Vec::new(), colour_dirs: Vec::new(), colour: Default::default(), deep_dirs: Vec::new(), night: Default::default(), downloads: Default::default(), wifi: Default::default(), power: Default::default(), computer: Default::default(), plans: Default::default(), secure: Default::default(), notify: Default::default(), screens: Default::default(), cooler_history: Default::default(), fleet: false, windows: cfg!(windows), macos: cfg!(all(target_os = "macos", not(test))), reach: Default::default() }
     }
 }
 
@@ -109,6 +111,7 @@ impl Options {
         }
         o.downloads = std::sync::Arc::new(crate::downloads::DownloadGovernor::from_env());
         o.wifi = std::sync::Arc::new(crate::wifi::Wifi::from_env());
+        o.computer = std::sync::Arc::new(crate::computer::Computer::from_env());
         o.fleet = crate::fleet::flag(std::env::var("SKYCTL_FLEET").ok().as_deref());
         o.test_routes = std::env::var("SKYCTL_TEST_ROUTES").is_ok_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
         o
@@ -125,6 +128,7 @@ pub const TEST_ROUTES: &[&str] = &[
     "/api/debug/sim-solve-delay",
     "/api/debug/sim-reset",
     "/api/debug/sim-power",
+    "/api/debug/sim-computer",
     "/api/debug/sim-box-setup",
     "/api/debug/sim-collimation",
 ];
@@ -139,6 +143,7 @@ fn test_routes() -> Router<AppState> {
         .route("/api/debug/sim-reset", post(sim_reset))
         .route("/api/debug/sim-polar", put(sim_polar))
         .route("/api/debug/sim-power", post(sim_power))
+        .route("/api/debug/sim-computer", post(crate::computer::sim_hook))
         .route("/api/debug/sim-box-setup", post(crate::boxinfo::sim_box_setup))
         .route("/api/debug/sim-collimation", post(sim_collimation))
 }
@@ -461,6 +466,10 @@ pub fn router(state: AppState, web_dir: PathBuf) -> Router {
         .route("/api/notify", get(crate::notify::get).put(crate::notify::put))
         .route("/api/notify/test", post(crate::notify::test))
         .route("/api/notify/read", post(crate::notify::read))
+        .route("/api/computer", get(crate::computer::get))
+        .route("/api/computer/antenna", put(crate::computer::antenna))
+        .route("/api/computer/restart", post(crate::computer::restart))
+        .route("/api/computer/shutdown", post(crate::computer::shutdown))
         .route("/api/power/outputs", get(crate::powerout::routes::get))
         .route("/api/power/outputs/:id", put(crate::powerout::routes::switch))
         .route("/api/power/outputs/:id/config", put(crate::powerout::routes::configure))
