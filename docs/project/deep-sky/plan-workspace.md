@@ -74,7 +74,7 @@ plans/<uuid>.json
     "format": "fits"
   },
   "start": { "when_sun_below_deg": -12, "cool": { "target_c": null } },
-  "end": { "when_sun_above_deg": -12, "at_local": null, "then": "park", "cooler_off": true },
+  "end": { "when_sun_above_deg": -12, "at_local": null, "then": "park", "cooler_off": true, "warm_min": null },
   "flip": { "after_min": 5, "recentre": true, "settle_s": 10 },
   "targets": [
     {
@@ -139,7 +139,7 @@ Plan-level fields:
 | each enabled target | a `target` container with `constraints`, then: `wait_until` its start rule; `acquire` (`slew_center` or `slew`, then `rotate` when an angle is set and a rotator is connected); `autofocus` when `at_start`; a `loop` of its blocks in `order` for `rounds`, each block a `switch_filter` and an `expose` of `count`; its `until` from `end` |
 | target `dither`, `autofocus.every_frames` | the target's own triggers |
 | `flip` | the global `meridian_flip` trigger |
-| `end` | End area: `cooler_off`, `park` or `home`, `notify` |
+| `end` | End area: `cooler_off` (or `warm_min`: a `warm_camera` node with `minutes`, run after the park, ADR 0099), `park` or `home`, `notify` |
 
 **Stable ids.** A generated node's id is made from the ids it comes from: `tgt_X.wait`, `tgt_X.acquire`, `tgt_X.blk_Y.expose`. So an edit that does not remove a block keeps every id, and the run journal's lines (`frame_accepted` names its node) stay true across edits while running. A removed block's frames stay in the journal and on the drive; only the count left goes.
 

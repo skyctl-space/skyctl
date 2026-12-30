@@ -70,7 +70,7 @@ export function nodeLine(n: TreeNode, parent?: TreeNode): string {
   switch (n.kind) {
     case 'unpark': return t('seq.node.unpark')
     case 'cool_camera': return t('seq.node.cool_camera', { target: fmt(num(f.target_c) ?? 0) })
-    case 'warm_camera': return f.cooler_off ? t('seq.node.cooler_off') : t('seq.node.warm_camera')
+    case 'warm_camera': return f.cooler_off ? t('seq.node.cooler_off') : num(f.minutes) != null ? t('seq.node.warm_camera_min', { minutes: fmt(num(f.minutes) ?? 0) }) : t('seq.node.warm_camera')
     case 'wait_until': {
       const rule = str(f.rule)
       if (rule === 'sun_below') return t('seq.node.wait_dark', { deg: fmt(Math.abs(num(f.deg) ?? 0)) })

@@ -13,6 +13,7 @@
 //! chooses), changes nothing on the machine, and a restart or a shut down is only written down (`last_action`), never run.
 
 use crate::api::AppState;
+use crate::engine::Command;
 use crate::powerout::{lock_of, Lock, Switch};
 use axum::extract::rejection::JsonRejection;
 use axum::extract::State;
@@ -465,7 +466,7 @@ pub async fn antenna(State(st): State<AppState>, body: Result<Json<AntennaBody>,
     }
 }
 
-async fn power_action(st: AppState, verb: &'static str, ports_off: bool) -> Response {
+async fn power_action(st: AppState, verb: &'static str, ports_off: bool, warm_first: bool) -> Response {
     let s = status_of(&st);
     let (c, cfg, power) = (st.opts.computer.clone(), st.storage.config_file().to_path_buf(), st.opts.power.clone());
     let facts = {
@@ -483,6 +484,22 @@ async fn power_action(st: AppState, verb: &'static str, ports_off: bool) -> Resp
     if let Some(l) = facts.actions.locked {
         return refused(409, lock_key(l), &[]);
     }
+    // ADR 0099: with a cooler on, the camera is warmed up first (when the person asked), then the cooler is off, then the ports, then the power. The answer is
+    // given at once and a task of its own waits; Cancel (the warm-up's) cancels the shut down too.
+    if warm_first && verb == "poweroff" {
+        let cooler_on = s.camera.as_ref().is_some_and(|c| c.cooler.available && c.cooler.on);
+        if cooler_on {
+            match st.engine.call(Command::WarmUp { minutes: None, then: crate::engine::WarmThen::Shutdown, by: "shutdown" }).await {
+                Ok(_) => {
+                    let st2 = st.clone();
+                    tokio::spawn(async move { shut_down_after_warmup(st2, c, ports_off).await });
+                    return (StatusCode::ACCEPTED, Json(json!({ "ok": true, "action": "shutdown", "ports_off_first": ports_off, "warming_up": true }))).into_response();
+                }
+                // it could not start: say why and shut down as asked
+                Err(e) => { let _ = st.engine.call(Command::PostNotice { level: "warning", key: "notice.shutdown_not_warmed", params: vec![("why", e)] }).await; }
+            }
+        }
+    }
     // the ports first, one at a time, before anything is powered off: a port that will not switch off stops the shut down (the person asked for the ports off)
     if ports_off && verb == "poweroff" {
         if let Some(v) = power.view(&s) {
@@ -498,8 +515,51 @@ async fn power_action(st: AppState, verb: &'static str, ports_off: bool) -> Resp
     (StatusCode::ACCEPTED, Json(json!({ "ok": true, "action": if verb == "reboot" { "restart" } else { "shutdown" }, "ports_off_first": ports_off && verb == "poweroff" }))).into_response()
 }
 
+/// The rest of a shut down that began with a warm-up: wait for the ramp, then the ports and the power. The cooler is switched off by the ramp itself.
+/// A Cancel ends everything and leaves the box on; a camera that stops answering is said, and the box shuts down anyway (the person asked for it).
+async fn shut_down_after_warmup(st: AppState, c: std::sync::Arc<Computer>, ports_off: bool) {
+    let started = Instant::now();
+    // the engine ends a ramp by itself (twice its length at most); this is only a ceiling against a stuck status
+    let ceiling = Duration::from_secs(90 * 60);
+    loop {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let s = st.engine.status_now();
+        let cooler = s.camera.as_ref().map(|c| &c.cooler);
+        if cooler.is_some_and(|k| k.warmup.is_some()) {
+            if started.elapsed() > ceiling { break; }
+            continue;
+        }
+        let last = cooler.and_then(|k| k.warmup_last.clone());
+        match last.as_ref().map(|w| w.ended_by) {
+            Some("cancelled") => {
+                let target = last.as_ref().and_then(|w| w.target_c).map_or_else(|| "?".to_string(), |t| format!("{t:.0}"));
+                let _ = st.engine.call(Command::PostNotice { level: "info", key: "notice.shutdown_warmup_cancelled", params: vec![("target", target)] }).await;
+                return;
+            }
+            Some("stopped") | None => {
+                let temp = last.as_ref().and_then(|w| w.temp_c).map_or_else(|| "?".to_string(), |t| format!("{t:.1}"));
+                let _ = st.engine.call(Command::PostNotice { level: "warning", key: "notice.shutdown_camera_silent", params: vec![("temp", temp)] }).await;
+            }
+            _ => {}
+        }
+        break;
+    }
+    if ports_off {
+        let s = st.engine.status_now();
+        if let Some(v) = st.opts.power.view(&s) {
+            for p in v.ports.iter().filter(|p| p.on) {
+                if let Err(r) = st.opts.power.switch(p.id.clone(), Switch { on: Some(false), duty: None }).await {
+                    let _ = st.engine.call(Command::PostNotice { level: "error", key: "notice.shutdown_ports_failed", params: vec![("message", crate::msg::render(r.key, &r.params))] }).await;
+                    return;
+                }
+            }
+        }
+    }
+    c.power_command("poweroff", ports_off);
+}
+
 pub async fn restart(State(st): State<AppState>) -> Response {
-    power_action(st, "reboot", false).await
+    power_action(st, "reboot", false, false).await
 }
 
 #[derive(Deserialize, Default)]
@@ -508,6 +568,9 @@ pub struct ShutdownBody {
     /// Switch every 12 V port that is on off before powering off (default: leave them).
     #[serde(default)]
     pub ports_off_first: bool,
+    /// With a cooler on, warm the camera up first (ADR 0099): the box shuts down when the ramp has ended. Ignored when no cooler is on.
+    #[serde(default)]
+    pub warm_camera_first: bool,
 }
 
 pub async fn shutdown(State(st): State<AppState>, body: Result<Json<ShutdownBody>, JsonRejection>) -> Response {
@@ -517,7 +580,7 @@ pub async fn shutdown(State(st): State<AppState>, body: Result<Json<ShutdownBody
         Err(JsonRejection::MissingJsonContentType(_)) => ShutdownBody::default(),
         Err(e) => return bad_body(e),
     };
-    power_action(st, "poweroff", b.ports_off_first).await
+    power_action(st, "poweroff", b.ports_off_first, b.warm_camera_first).await
 }
 
 #[derive(Deserialize, Default)]
@@ -712,5 +775,74 @@ mod tests {
         assert_eq!((a.choice.as_deref(), a.pending_restart), (Some("internal"), true));
         let pi = Computer { mode: Mode::Sim(Mutex::new(Sim { facts: sim_facts("pi"), last_action: None, pending: false })) };
         assert_eq!(pi.write_antenna("internal", &cfg).unwrap_err().0, 409);
+    }
+
+    // ADR 0099: Shut down with a cooler on, on the simulated cooled camera and a simulated computer (nothing here powers anything off)
+    async fn warm_rig(name: &str) -> (AppState, std::sync::Arc<Computer>) {
+        let dir = std::env::temp_dir().join(format!("skyctl-computer-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("data")).unwrap();
+        let storage = std::sync::Arc::new(crate::storage::Storage::load(dir.join("cfg.json"), dir.join("data")));
+        let (h, _t) = crate::engine::spawn(storage.clone(), Default::default(), Default::default());
+        let computer = std::sync::Arc::new(Computer { mode: Mode::Sim(Mutex::new(Sim { facts: sim_facts("asiair"), last_action: None, pending: false })) });
+        let opts = crate::api::Options { computer: computer.clone(), ..Default::default() };
+        let st = AppState { engine: h.clone(), storage, stretch: Default::default(), demand: Default::default(), access: crate::access_http::Access::temp(), opts };
+        let t0 = Instant::now();
+        loop {
+            match h.call(Command::OpenCamera { driver: "simulator".into(), id: "sim_cooled".into() }).await {
+                Ok(_) => break,
+                Err(e) if e.contains("still writing") && t0.elapsed().as_secs() < 20 => tokio::time::sleep(Duration::from_millis(100)).await,
+                Err(e) => panic!("opening the camera: {e}"),
+            }
+        }
+        h.call(Command::SetCooler { req: skyctl_core::CoolerRequest { on: Some(true), target_c: Some(15.0), fan: None, heater: None } }).await.unwrap();
+        // the simulated sensor moves when it is read
+        while h.status_now().camera.as_ref().and_then(|c| c.temperature_c).is_none_or(|t| t > 16.5) {
+            assert!(t0.elapsed().as_secs() < 40, "the cooler never cooled");
+            let _ = h.call(Command::SetCooler { req: skyctl_core::CoolerRequest { on: Some(true), target_c: Some(15.0), fan: None, heater: None } }).await;
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+        (st, computer)
+    }
+    fn last_action(c: &Computer) -> Option<Value> { match &c.mode { Mode::Sim(s) => s.lock().unwrap_or_else(|e| e.into_inner()).last_action.clone(), _ => None } }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_shut_down_with_a_cooler_on_warms_the_camera_up_first_and_powers_off_after_the_cooler_is_off() {
+        let (st, c) = warm_rig("warm").await;
+        let r = power_action(st.clone(), "poweroff", false, true).await;
+        assert_eq!(r.status(), StatusCode::ACCEPTED);
+        assert!(st.engine.status_now().camera.unwrap().cooler.warmup.is_some_and(|w| w.then == "shutdown"), "the ramp runs, to end in a shut down");
+        assert!(last_action(&c).is_none(), "nothing is powered off while it warms");
+        let t0 = Instant::now();
+        while last_action(&c).is_none() {
+            assert!(t0.elapsed().as_secs() < 90 * crate::engine::test_slack() as u64, "never powered off");
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+        let k = st.engine.status_now().camera.unwrap().cooler;
+        assert!(!k.on, "the cooler was off before the power");
+        assert_eq!(last_action(&c).unwrap()["action"], "poweroff");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn cancelling_the_warm_up_cancels_the_shut_down_and_says_so() {
+        let (st, c) = warm_rig("warm-cancel").await;
+        assert_eq!(power_action(st.clone(), "poweroff", false, true).await.status(), StatusCode::ACCEPTED);
+        st.engine.call(Command::CancelWarmUp).await.unwrap();
+        let t0 = Instant::now();
+        while !st.engine.status_now().notices.iter().any(|n| n.key.as_deref() == Some("notice.shutdown_warmup_cancelled")) {
+            assert!(t0.elapsed().as_secs() < 20 * crate::engine::test_slack() as u64, "no notice");
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        assert!(last_action(&c).is_none(), "nothing was powered off");
+        assert!(st.engine.status_now().camera.unwrap().cooler.on, "the cooler holds its target");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_shut_down_without_the_warm_up_flag_powers_off_at_once() {
+        let (st, c) = warm_rig("warm-flag-off").await;
+        assert_eq!(power_action(st.clone(), "poweroff", false, false).await.status(), StatusCode::ACCEPTED);
+        assert_eq!(last_action(&c).unwrap()["action"], "poweroff");
+        assert!(st.engine.status_now().camera.unwrap().cooler.warmup.is_none());
     }
 }

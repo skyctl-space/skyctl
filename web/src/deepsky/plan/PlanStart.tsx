@@ -47,7 +47,7 @@ function Plain({ status, doc, check, cooling }: { status: Status | null; doc: Pl
         <dt>{t('plan.run.ask.row_room')}</dt><dd data-testid="plan-start-room">{room == null ? t('plan.run.ask.room_unknown') : t('plan.run.ask.room', { count: room })}</dd>
         <dt>{t('plan.run.ask.row_moves')}</dt><dd>{moves}</dd>
       </dl>
-      <p className="hint-text">{cool != null ? t('plan.run.ask.cools', { target_c: cool }) : t('plan.run.ask.no_cooling')}{doc.form.end?.cooler_off !== false && (cool != null || cooler?.on) ? ` ${t('plan.run.ask.end_cooler_off')}` : ''}</p>
+      <p className="hint-text">{cool != null ? t('plan.run.ask.cools', { target_c: cool }) : t('plan.run.ask.no_cooling')}{doc.form.end?.warm_min != null ? ` ${t('plan.run.ask.end_warm', { minutes: doc.form.end.warm_min })}` : doc.form.end?.cooler_off !== false && (cool != null || cooler?.on) ? ` ${t('plan.run.ask.end_cooler_off')}` : ''}</p>
       {warm && <p className="plan-run-warn" data-testid="plan-start-warm"><ToneIcon tone="warn" size={14} /> {t('plan.run.ask.warm', { temp: String(Math.round(temp)) })}</p>}
       {warn.length > 0 && <p className="plan-run-warn" data-testid="plan-start-warn"><ToneIcon tone="warn" size={14} /> {t('seq.night.warnings', { count: warn.length })}: {issueText(warn[0])}</p>}
     </>

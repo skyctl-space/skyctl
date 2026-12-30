@@ -131,7 +131,9 @@ pub fn compile(form: &Form, name: &str, revision: u64) -> Document {
     end.insert("when_sun_above_deg".into(), json!(form.end.when_sun_above_deg));
     end.insert("at_local".into(), json!(form.end.at_local));
     d.end.push(node("end.dawn", "annotation", Value::Object(end)));
-    if form.end.cooler_off {
+    if let Some(m) = form.end.warm_min {
+        d.end.push(node("end.warm", "warm_camera", json!({ "minutes": m })));
+    } else if form.end.cooler_off {
         d.end.push(node("end.cooler_off", "warm_camera", json!({ "cooler_off": true })));
     }
     match form.end.then.as_str() {

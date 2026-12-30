@@ -768,6 +768,7 @@ impl Engine {
             Command::SetDirectIo { enabled } => self.cmd_set_direct_io(enabled),
             Command::SetAfterBurst { patch } => self.cmd_set_after_burst(patch),
             Command::AckNotices { id } => self.cmd_ack_notices(id),
+            Command::PostNotice { level, key, params } => { let p: Vec<(&str, String)> = params.into_iter().collect(); self.notice_key(level, key, &p); Ok(json!({})) }
             Command::SetBuffer { mb } => self.cmd_set_buffer(mb),
             Command::CaptureFlats { name, frames, level } => self.cmd_capture_flats(name, frames, level),
             Command::SetOptics { focal_length_mm, focal_multiplier, pixel_size_um, binning } => self.cmd_set_optics(focal_length_mm, focal_multiplier, pixel_size_um, binning),

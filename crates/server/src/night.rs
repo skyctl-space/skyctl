@@ -74,6 +74,10 @@ pub struct PlanRequest {
     /// Switch the camera's cooler off after the plan ends by itself (done, dawn, low or time). Never after Stop or a failure. Default false.
     #[serde(default)]
     pub cooler_off: bool,
+    /// Warm the camera up over this many minutes (5 to 30) after the mount is parked or home, instead of switching the cooler off at once
+    /// (ADR 0099). Takes the place of `cooler_off`; the End waits for the warm-up to finish. Left out: none.
+    #[serde(default)]
+    pub warm_min: Option<u32>,
     /// The target (`dso:`, `star:` or `user:` id): the meridian flip goes to it again, and re-centres on it.
     pub object_id: Option<String>,
     /// The meridian flip for a night target: when the mount is this many minutes past its meridian (0 to 15), the plan pauses between frames, goes to the
@@ -585,6 +589,31 @@ pub(crate) fn take_mount_fault(night: &Night) -> Option<&'static str> {
 }
 
 pub(crate) async fn end_area(engine: &Handle, night: &Night, req: &PlanRequest, why: End) {
+    end_area_mount(engine, night, req, why).await;
+    // the warm-up comes last, after the mount is parked or home (ADR 0099, ADR 0074): the box stays up until it is over, so a power-off after it is safe
+    if let Some(m) = req.warm_min { warm_at_end(engine, night, m).await }
+}
+
+/// Start the ramp and wait for it to end (it ends by itself: power, time cap, or a person's Cancel). A camera that is gone or a cooler that is off says so in the journal.
+async fn warm_at_end(engine: &Handle, night: &Night, minutes: u32) {
+    let on = engine.status_now().camera.as_ref().is_some_and(|c| c.cooler.available && c.cooler.on);
+    if !on {
+        crate::nightrun::note(night, "warm_camera", serde_json::json!({"ok": false, "why": "cooler_not_on"}));
+        return;
+    }
+    let r = engine.call(Command::WarmUp { minutes: Some(minutes), then: crate::engine::WarmThen::Stay, by: "plan" }).await;
+    crate::nightrun::note(night, "warm_camera", serde_json::json!({"ok": r.is_ok(), "minutes": minutes}));
+    if r.is_err() { return; }
+    // the ramp is at most twice its length (the engine's own cap); wait a little longer than that, then leave it to the engine
+    let t0 = std::time::Instant::now();
+    let cap = std::time::Duration::from_secs(u64::from(minutes) * 120 + 120);
+    while t0.elapsed() < cap {
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        if engine.status_now().camera.as_ref().is_none_or(|c| c.cooler.warmup.is_none()) { break; }
+    }
+}
+
+async fn end_area_mount(engine: &Handle, night: &Night, req: &PlanRequest, why: End) {
     let then = req.then.as_deref().unwrap_or("tracking_off");
     let fault = matches!(why, End::MountFault(_));
     // the decision first, on the disk: what this End will do and what it will not, and why
@@ -663,6 +692,9 @@ pub fn check(req: &PlanRequest) -> Result<Flat, String> {
     }
     if req.end_when_sun_above_deg.is_some_and(|d| !(-30.0..=0.0).contains(&d)) || req.end_when_below_deg.is_some_and(|d| !(0.0..=80.0).contains(&d)) {
         return Err(crate::msg::keyed("error.night.plan_limits", &[]));
+    }
+    if req.warm_min.is_some_and(|m| !(5..=30).contains(&m)) {
+        return Err(crate::msg::keyed("error.night.plan_warm_min", &[]));
     }
     if !matches!(req.then.as_deref(), None | Some("none") | Some("tracking_off") | Some("home") | Some("park")) {
         return Err(crate::msg::keyed("error.night.plan_then", &[]));
@@ -1487,7 +1519,7 @@ mod tests {
     use super::*;
 
     fn req(steps: Vec<PlanStep>) -> PlanRequest {
-        PlanRequest { name: Some("M 31".into()), steps, rounds: None, format: None, on_full: None, home_when_done: false, end_when_sun_above_deg: None, end_when_below_deg: None, then: None, end_at_unix: None, cooler_off: false, object_id: None, flip_after_min: None, flip_recentre: None, flip_settle_s: None, allow_unsynced_clock: false, dither: None, loop_for_s: None, autofocus: None, reconnect_camera: None, start_nodes: vec![], end_nodes: vec![], run: Default::default() }
+        PlanRequest { name: Some("M 31".into()), steps, rounds: None, format: None, on_full: None, home_when_done: false, end_when_sun_above_deg: None, end_when_below_deg: None, then: None, end_at_unix: None, cooler_off: false, warm_min: None, object_id: None, flip_after_min: None, flip_recentre: None, flip_settle_s: None, allow_unsynced_clock: false, dither: None, loop_for_s: None, autofocus: None, reconnect_camera: None, start_nodes: vec![], end_nodes: vec![], run: Default::default() }
     }
     fn step(f: Option<&str>, n: u32) -> PlanStep {
         PlanStep { filter: f.map(String::from), frames: n, exposure_s: Some(30.0), gain: None, offset: None, bin: None, disabled: false }
@@ -1873,6 +1905,21 @@ mod tests {
         let n = Arc::new(Night::default());
         n.set_runs(dir.join("state"), dir.join("data"));
         (h, dir, n, r)
+    }
+
+    /// ADR 0099: a plan that says "warm the camera" parks first, then ramps the target and waits for the cooler to be switched off by the ramp (simulated cooled camera).
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_plan_that_warms_the_camera_parks_first_and_ends_with_the_cooler_off() {
+        let (h, dir, n, mut r) = end_rig("end-warm", Some("park")).await;
+        r.cooler_off = false;
+        r.warm_min = Some(5);
+        end_area(&h, &n, &r, End::Normal).await;
+        until_mount(&h, "never parked", |s| s.mount.as_ref().and_then(|m| m.park) == Some(skyctl_core::ParkState::Parked)).await;
+        let s = h.status_now();
+        let c = s.camera.as_ref().unwrap();
+        assert!(!c.cooler.on && c.cooler.warmup.is_none(), "the ramp switched the cooler off and is over");
+        assert!(c.cooler.warmup_last.as_ref().is_some_and(|w| w.ended_by == "done"), "ended by the ramp itself");
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[tokio::test(flavor = "multi_thread")]

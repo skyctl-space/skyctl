@@ -24,7 +24,7 @@ import { calibration, cameraExtras, cover, optics } from './index'
 import { liveView } from '../real'
 import { BeforeNight, useTaskBadges } from './BeforeNight'
 import { useBox } from './box'
-import { DarksMatch } from './CameraInspector'
+import { CameraDisconnect, DarksMatch } from './CameraInspector'
 import { deviceCount, drawingName, Rig } from './Rig'
 import { useRigSpec } from './rigSpec'
 import { deviceState } from './state'
@@ -244,7 +244,7 @@ function Camera({ c }: { c: PanelCtx }) {
       <DarksMatch status={s} />
       <DeepSkyProfile s={s} />
       <CameraAdvanced s={s} />
-      <Device kind={KINDS.camera} status={s} bare noState />
+      <CameraDisconnect status={s} />
     </>
   )
 }

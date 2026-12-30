@@ -147,7 +147,7 @@ impl TargetRun {
 
 /// The request template of the run's own limits: dawn and the end time, nothing else.
 pub fn blank_request() -> PlanRequest {
-    PlanRequest { name: None, steps: vec![], rounds: None, format: None, on_full: None, home_when_done: false, end_when_sun_above_deg: None, end_when_below_deg: None, then: None, end_at_unix: None, cooler_off: false, object_id: None, flip_after_min: None, flip_recentre: None, flip_settle_s: None, allow_unsynced_clock: false, dither: None, loop_for_s: None, autofocus: None, reconnect_camera: None, start_nodes: vec![], end_nodes: vec![], run: Default::default() }
+    PlanRequest { name: None, steps: vec![], rounds: None, format: None, on_full: None, home_when_done: false, end_when_sun_above_deg: None, end_when_below_deg: None, then: None, end_at_unix: None, cooler_off: false, warm_min: None, object_id: None, flip_after_min: None, flip_recentre: None, flip_settle_s: None, allow_unsynced_clock: false, dither: None, loop_for_s: None, autofocus: None, reconnect_camera: None, start_nodes: vec![], end_nodes: vec![], run: Default::default() }
 }
 
 /// `binned`: some block of the plan asks for more than 1x1, so every block says its binning (else the camera's own is left as it is).
@@ -1118,7 +1118,8 @@ pub async fn execute(st: AppState, plan: PlanDoc, run_id: Option<String>, target
     if matches!(over.phase, "done" | "ended" | "failed") && stalled.is_none() && policy.is_none() {
         x.show("finishing", x.targets_total.load(Ordering::Relaxed) as usize, None, None, say("run.finishing", &[]));
         let mut req = blank_request();
-        req.cooler_off = plan.form.end.cooler_off;
+        req.cooler_off = plan.form.end.cooler_off && plan.form.end.warm_min.is_none();
+        req.warm_min = plan.form.end.warm_min;
         req.then = Some(plan.form.end.then.clone());
         // the cover closes with the End, except after an interruption nobody answered (its arm is a move)
         if plan.form.rules.cover_close && x.opts.end_now != Some(false) {
@@ -1321,6 +1322,9 @@ pub async fn start(State(st): State<AppState>, bound: Option<axum::extract::Exte
     }
     if status.capture.state != "idle" {
         return refuse(StatusCode::CONFLICT, "error.a_recording_is_running", &[]);
+    }
+    if status.camera.as_ref().is_some_and(|c| c.cooler.warmup.is_some()) {
+        return refuse(StatusCode::CONFLICT, "error.cooler_warming_up", &[]);
     }
     if let Some(r) = st.opts.plans.running_run(&plan.id) {
         return refuse(StatusCode::CONFLICT, "error.plan.running", &[("run_id", r)]);

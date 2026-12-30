@@ -29,13 +29,15 @@ export const devices: Partial<PanelSpec> = {
 /** The camera's cooler, the solar screen's own section (switch, target, power, history, fan, anti-dew); the person's controls, never sent from code. */
 export const cameraExtras: Partial<PanelSpec> = {
   data: { status: ['camera.cooler', 'camera.name'] },
-  actions: [{ id: 'cooler', route: 'PUT /api/camera/cooler', tag: 'moves', confirm: 'none' }],
-  summary: (c) => { const k = c.status?.camera?.cooler; return k?.available ? { text: { key: k.on ? 'deepsky.camera_extras_on' : 'deepsky.camera_extras_off' } } : { text: { key: 'deepsky.camera_extras_none' } } },
+  actions: [{ id: 'cooler', route: 'PUT /api/camera/cooler', tag: 'moves', confirm: 'none' },
+    { id: 'warm_up', route: 'POST /api/camera/cooler/warmup', tag: 'moves', confirm: 'none' },
+    { id: 'warm_up_cancel', route: 'DELETE /api/camera/cooler/warmup', tag: 'moves', confirm: 'none' }],
+  summary: (c) => { const k = c.status?.camera?.cooler; return k?.available ? { text: { key: k.warmup ? 'deepsky.camera_extras_warming' : k.on ? 'deepsky.camera_extras_on' : 'deepsky.camera_extras_off' } } : { text: { key: 'deepsky.camera_extras_none' } } },
   render: (c) => {
     const k = c.status?.camera?.cooler
     if (!c.status?.camera) return <p className="hint-text" data-why="">{t('deepsky.camera_extras_no_camera')}</p>
     if (!k?.available) return <p className="hint-text" data-why="">{t('deepsky.camera_extras_none')}</p>
-    return <CoolerCard key={c.status.camera.id} cooler={k} temp={c.status.camera.temperature_c} />
+    return <CoolerCard key={c.status.camera.id} cooler={k} temp={c.status.camera.temperature_c} recording={c.status.capture.state !== 'idle'} />
   },
 }
 

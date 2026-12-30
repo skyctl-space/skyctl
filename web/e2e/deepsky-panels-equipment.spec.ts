@@ -72,6 +72,46 @@ test('the cooler is the person\'s: the state shows, the switch and the target ca
   await expect(p.getByTestId('cooler-temp')).toBeVisible()
 })
 
+// ADR 0099: Warm up in the camera's Inspector, on the simulated cooled camera (1 degree a second)
+const coolTo12 = async (page: Page) => {
+  await openCooled(page)
+  expect((await put(page, '/camera/cooler', { on: true, target_c: 12 })).ok()).toBe(true)
+  // the simulated sensor moves when it is read, and a still-only deep-sky camera reads it only when asked: asking again is a read
+  await expect.poll(async () => { await put(page, '/camera/cooler', { on: true, target_c: 12 }); return (await status(page)).camera?.temperature_c ?? 99 }, { timeout: 30_000 }).toBeLessThan(13.5)
+}
+
+test('Warm up is under the target: the sheet starts a ramp, the camera says Warming, Cancel ends it', async ({ page }) => {
+  await coolTo12(page)
+  await equipment(page)
+  const p = await expand(page, 'camera')
+  await p.getByTestId('warmup-open').click()
+  const sheet = page.getByRole('dialog', { name: 'Warm up the camera' })
+  await expect(sheet).toBeVisible()
+  await sheet.getByRole('button', { name: 'Warm up', exact: true }).click()
+  await expect(p.getByTestId('warmup-progress')).toBeVisible()
+  await expect(page.getByTestId('eq-row-camera')).toContainText('Warming up')
+  expect((await status(page)).camera.cooler.warmup).not.toBeNull()
+  await p.getByTestId('warmup-progress').getByRole('button', { name: 'Cancel warm-up' }).click()
+  await expect.poll(async () => (await status(page)).camera.cooler.warmup).toBeNull()
+  await expect(p.getByTestId('warmup-cancelled')).toBeVisible()
+})
+
+test('Disconnect with the cooler on asks with three answers; Keep leaves it, Warm up then disconnect ends with the camera closed and the cooler off', async ({ page }) => {
+  await coolTo12(page)
+  await equipment(page)
+  const p = await expand(page, 'camera')
+  await p.getByRole('button', { name: 'Disconnect' }).click()
+  const ask = p.getByTestId('cooler-ask')
+  await expect(ask).toBeVisible()
+  await expect(ask.getByRole('button')).toHaveCount(3)
+  await ask.getByRole('button', { name: 'Keep the camera connected' }).click()
+  await expect(ask).toHaveCount(0)
+  expect((await status(page)).camera).not.toBeNull()
+  await p.getByRole('button', { name: 'Disconnect' }).click()
+  await p.getByTestId('warm-then-disconnect').click()
+  await expect.poll(async () => (await status(page)).camera, { timeout: 40_000 }).toBeNull()
+})
+
 test('a camera without a cooler says so, and nothing is sent', async ({ page }) => {
   await equipment(page)
   const p = await expand(page, 'camera')
