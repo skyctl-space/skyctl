@@ -103,6 +103,41 @@ pub struct CoolerView {
     pub temp_c: Option<f64>,
     pub fan: Option<bool>,
     pub heater: Option<bool>,
+    /// A warm-up the person started is running (ADR 0099), or `None`.
+    pub warmup: Option<WarmupView>,
+    /// How the last warm-up of this camera ended, until the next one starts or the camera closes.
+    pub warmup_last: Option<WarmupEnd>,
+    /// The duration the person chose last for this camera (5, 10 or 20), `None` before the first.
+    pub warmup_minutes: Option<u32>,
+}
+
+/// A running warm-up: the target rises 1 degree at a time and the cooler is switched off when it has nothing left to do (ADR 0099).
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct WarmupView {
+    pub started_unix_ms: u64,
+    /// The sensor's temperature when it began (the first target, rounded up).
+    pub from_c: f64,
+    /// The present target of the ramp.
+    pub target_c: f64,
+    /// Only used to pace the steps and to say how long it takes.
+    pub end_estimate_c: f64,
+    pub minutes: u32,
+    /// What follows: `stay`, `disconnect` or `shutdown`.
+    pub then: &'static str,
+    /// Who started it: `person`, `plan` or `shutdown`.
+    pub by: &'static str,
+    /// An estimate; it may grow while a step waits for the sensor.
+    pub remaining_s: u64,
+}
+
+/// How a warm-up ended: `done` (the cooler is off), `cancelled`, `stopped` (the camera stopped answering, or the service stopped).
+#[derive(Clone, Serialize, schemars::JsonSchema)]
+pub struct WarmupEnd {
+    pub ended_by: &'static str,
+    pub temp_c: Option<f64>,
+    pub target_c: Option<f64>,
+    pub at_unix_ms: u64,
+    pub then: &'static str,
 }
 
 #[derive(Clone, Serialize, schemars::JsonSchema)]

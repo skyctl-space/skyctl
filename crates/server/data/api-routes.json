@@ -325,6 +325,20 @@
   "description": "any of `{\"on\":bool,\"target_c\":number,\"fan\":bool,\"heater\":bool}`; 400 when nothing is given, the camera has no cooler, or the control is missing. Switching **off** is immediate (no warm-up); a body that still carries the retired `immediate` field is accepted and the field is ignored."
  },
  {
+  "method": "POST",
+  "path": "/api/camera/cooler/warmup",
+  "tag": "moves",
+  "summary": "Warm the camera up: the cooler's target rises 1 degree at a time, then the cooler is switched off. Ask first.",
+  "description": "Warm up (ADR 0099). Body `{minutes?: 5..30, then?: \"stay\" | \"disconnect\"}` (all optional: `minutes` is the length the person chose for this camera last time, 10 the first time; `then` is `stay`). The engine raises the target 1 degree at a time from the sensor's temperature (rounded up) over `minutes` (a step waits while the sensor is more than 2 degrees below the target) and switches the cooler off, at once, when its power has stayed at 3 percent or less for 30 s with the target at or above the sensor; a cap of twice `minutes` (at least 10) ends it too and says so. The same for every camera brand. With `then` `disconnect` the camera is closed when the cooler is off. Answers `{from_c, end_estimate_c, minutes, then}`; the progress is `status.camera.cooler.warmup` (`from_c`, `target_c`, `end_estimate_c`, `minutes`, `then`, `by`, `remaining_s`) and how the last one ended `status.camera.cooler.warmup_last`. `400` without a camera, without a cooler or with `minutes` out of range; `409` while a recording, a dark or flat run or a run's frames go, with the cooler off, or when a warm-up is already running. While it runs, starting a recording, a burst series, a dark or flat run or a plan run is refused with `409` (`error.cooler_warming_up`). A new target or Off (`PUT /api/camera/cooler`) cancels it. A stop of the service ends it where it is; it is not resumed. Never started by the app on its own: only this route, a plan's `warm_camera` step or Shut down with `warm_camera_first`."
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/camera/cooler/warmup",
+  "tag": "moves",
+  "summary": "Cancel a warm-up: the cooler holds the target it reached.",
+  "description": "Cancel the warm-up of `POST /api/camera/cooler/warmup`; the cooler stays on at the target it reached (`status.camera.cooler.warmup_last.ended_by` is `cancelled`). `400` when none runs. A Shut down that was waiting for the warm-up is cancelled with it."
+ },
+ {
   "method": "GET",
   "path": "/api/camera/cooler/history",
   "tag": "read",

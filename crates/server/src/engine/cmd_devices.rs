@@ -62,14 +62,26 @@ impl Engine {
         Ok(json!({}))
     }
     pub(super) fn cmd_set_cooler(&mut self, req: skyctl_core::CoolerRequest) -> Reply {
+        // a new target or Off is the person taking over from a warm-up (ADR 0099)
+        if self.cam.warmup.is_some() && (req.on.is_some() || req.target_c.is_some()) {
+            self.cancel_warmup(if req.on == Some(false) { "off" } else { "new_target" });
+        }
+        self.apply_cooler(req)
+    }
+    /// The cooler request itself: the person's, the restore's or a step of a warm-up.
+    pub(super) fn apply_cooler(&mut self, req: skyctl_core::CoolerRequest) -> Reply {
         self.cam.camera.ensure_open()?;
         self.cam.camera.cooler().ok_or("this camera has no cooler")?;
         let temp = self.cam.camera.temperature_c();
+        let before = self.out.status.camera.as_ref().map(|c| (c.cooler.on, c.cooler.power_pct));
         self.cam.camera.set_cooler(&req).map_err(s)?;
+        if let (Some((was_on, power)), Some(true)) = (before, req.on) { self.remember_uncooled_temperature(was_on, temp, power); }
         if let Some(c) = self.out.status.camera.as_mut() { c.temperature_c = temp.or(c.temperature_c); }
         self.refresh_cooler();
-        self.remember_cooler();
-        if let Some(on) = self.out.status.camera.as_ref().map(|c| c.cooler.on) { self.remember_cooler_on(on); }
+        if self.cam.warmup.is_none() { // a step of a warm-up is not a target to put back after a restart
+            self.remember_cooler();
+            if let Some(on) = self.out.status.camera.as_ref().map(|c| c.cooler.on) { self.remember_cooler_on(on); }
+        }
         Ok(json!({}))
     }
     pub(super) fn cmd_set_roi(&mut self, fraction: Option<f64>, region: Option<skyctl_core::Roi>) -> Reply {

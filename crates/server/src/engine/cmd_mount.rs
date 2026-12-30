@@ -304,7 +304,7 @@ impl Engine {
             | OpenFlatCover { .. } | CloseFlatCover | FlatCoverCap { .. } | FlatCoverLight { .. } | ListFocusers | OpenFocuser { .. } | CloseFocuser
             | FocuserMove { .. } | FocuserHalt | FocuserSavePosition | AutofocusStart { .. } | AutofocusStop | AutofocusUndo | SetFocusRanges { .. } | SetRefocusRecording { .. } | SetEclipse { .. } | EclipseNext { .. }
             | PlateSolve { .. } | SolveCancel | SimSolveScale { .. } | SimSolveDelay { .. } | SimReset | SolverSettings { .. } | SolverDownload { .. } | SetPowerOff { .. } | PowerOffAfterRun
-            | SetCoolerOffWhenDone { .. } | EclipseRehearsal { .. } | FocuserSettings { .. } | OpenCamera { .. } | SetControl { .. } | SetCooler { .. }
+            | SetCoolerOffWhenDone { .. } | EclipseRehearsal { .. } | FocuserSettings { .. } | OpenCamera { .. } | SetControl { .. } | SetCooler { .. } | WarmUp { .. } | CancelWarmUp
             | SetSite { .. } | SetAutoSiteSync { .. } | SetGotoSpeed { .. } | SimCameraDrop | SimCameraSilent { .. } | SetSequenceResume { .. } | CancelSequenceResume
             | SimPower { .. } | SetPowerSettings { .. } | DebugState
             | CalibrationLibrary | CalibrationCheck { .. } | DebugSnapshot | LastFrame(_) | SetLostFrames { .. } | SetKeepCalibrationFrames { .. } | SetFlipRotation { .. } | SetFlipAutofocus { .. } | SetRoi { .. }
