@@ -35,13 +35,32 @@ wait_for() { # <seconds> <what> <command...>
   fail "timed out: $what"
 }
 
+# What the signature is: ad hoc, or a Developer ID one that must be what notarization wants (hardened runtime and timestamp on every Mach-O) and
+# that Gatekeeper accepts as notarized, stapled on the app and on the disk image. `signed_checks <app> <dmg>`
+SIGN_CHECKS="$(cd "$(dirname "$0")" && pwd)/macos-sign.sh"
+is_adhoc() { codesign -dv "$1" 2>&1 | grep -q 'Signature=adhoc'; }
+signed_checks() {
+  local app="$1" dmg="$2"
+  if is_adhoc "$app"; then
+    echo "== signed ad hoc (no Developer ID): checking every Mach-O is signed, inside out"
+    "$SIGN_CHECKS" verify "$app" || return 1
+    return 0
+  fi
+  echo "== signed with a Developer ID: hardened runtime, timestamp, notarization"
+  "$SIGN_CHECKS" verify "$app" --signed || return 1
+  spctl -a -vv -t exec "$app" 2>&1 | tee /dev/stderr | grep -q 'source=Notarized Developer ID' || { echo "Gatekeeper does not call the app notarized" >&2; return 1; }
+  xcrun stapler validate "$app" || return 1
+  spctl -a -vv -t open --context context:primary-signature "$dmg" 2>&1 | tee /dev/stderr | grep -q 'source=Notarized Developer ID' || { echo "Gatekeeper does not call the disk image notarized" >&2; return 1; }
+  xcrun stapler validate "$dmg" || return 1
+}
+
 # it installs, starts and stops the app of the account it runs in, and deletes its settings and recordings: never on a computer somebody uses.
 # A self-hosted runner (MAC_RUNNER) is somebody's Mac: there the disk image is checked and nothing is installed, started or deleted.
 [ "${CI:-}" = true ] || { echo "only on a CI runner" >&2; exit 2; }
 if [ "${RUNNER_ENVIRONMENT:-}" != github-hosted ]; then
   M="$(mktemp -d)"
   hdiutil attach "$DMG" -nobrowse -readonly -mountpoint "$M" >/dev/null || { echo "FAIL: the disk image does not attach" >&2; exit 1; }
-  codesign --verify --deep --strict "$M/SkyCtl.app"; rc=$?
+  codesign --verify --deep --strict "$M/SkyCtl.app" && signed_checks "$M/SkyCtl.app" "$DMG"; rc=$?
   hdiutil detach "$M" >/dev/null
   [ $rc = 0 ] || { echo "FAIL: the app's signature does not verify" >&2; exit 1; }
   echo "::warning::not a GitHub runner: the app was built and its signature checked, but not installed or started"
@@ -58,6 +77,7 @@ for f in .DS_Store .background.tiff Applications; do
 done
 hdiutil detach "$MOUNT" >/dev/null
 codesign --verify --deep --strict "$APP" || fail "the app's signature does not verify"
+signed_checks "$APP" "$DMG" || fail "the signature is not what it should be (see above)"
 for f in MacOS/SkyCtl MacOS/skyctl-server MacOS/skyctl-stack Resources/lib/libusb-1.0.0.dylib Resources/web/index.html Resources/notices/LICENSE Resources/sky/pack/manifest.json; do
   [ -f "$APP/Contents/$f" ] || fail "not in the app: $f"
 done

@@ -1,6 +1,7 @@
 name: macOS app
 
-# The macOS app (the Tauri shell in desktop/shell/ around the server, ADR 0094; docs/project/macos-app.md), Apple silicon only, signed ad hoc.
+# The macOS app (the Tauri shell in desktop/shell/ around the server, ADR 0094; docs/project/macos-app.md), Apple silicon only. Signed ad hoc until the Apple secrets exist; with them signed with the Developer ID, hardened runtime, notarized and stapled
+# (docs/releasing-macos-signing.md).
 # A workflow of its own on purpose, as the Windows one: it runs AFTER the Release workflow and only ADDS assets to that release.
 #
 #   after a release (tag v*)   build, install it on the runner and check it, attach the .dmg (and, with the update key, latest-macos.json)
@@ -75,6 +76,8 @@ jobs:
         id: has
         run: |
           if [ -f desktop/shell/tauri.macos.conf.json ]; then echo yes=true >> "$GITHUB_OUTPUT"; else echo "::notice::this version has no macOS app"; fi
+          # a release from before the signing scripts is built as it always was
+          if [ -f scripts/macos-ci-signing.sh ]; then echo signing=true >> "$GITHUB_OUTPUT"; fi
       - uses: dtolnay/rust-toolchain@stable
         if: steps.has.outputs.yes
       - uses: Swatinem/rust-cache@v2
@@ -92,6 +95,23 @@ jobs:
       - name: The shell's own tests
         if: steps.has.outputs.yes
         run: cargo test --locked --manifest-path desktop/shell/Cargo.toml -p skyctl-shell-logic
+      - name: The signing scripts, tried on a small fake app (ad hoc, and a throwaway self-signed certificate made here)
+        if: steps.has.outputs.yes && steps.has.outputs.signing
+        run: scripts/test-macos-sign.sh
+      # Developer ID signing and notarization: only when ALL the Apple secrets are set (none: a warning, and the ad hoc build as before). They are
+      # named here and nowhere else; the build steps get SKYCTL_* names from this step, because Tauri would act on APPLE_* itself.
+      - name: Apple signing (a temporary keychain; none without the secrets)
+        id: sign
+        if: steps.has.outputs.yes && steps.has.outputs.signing
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: scripts/macos-ci-signing.sh setup
       - name: Build the app and the disk image (with updater artifacts only when the update key is set)
         if: steps.has.outputs.yes
         env:
@@ -133,6 +153,9 @@ jobs:
           name: macos-app
           path: out
           retention-days: 14
+      - name: Remove the keychain and the key file
+        if: always() && steps.has.outputs.yes && steps.has.outputs.signing
+        run: scripts/macos-ci-signing.sh cleanup
       # what a person sees on opening the disk image, for a look by eye (runs without a tag)
       - name: Screenshots of the disk image's window
         if: steps.has.outputs.yes && needs.plan.outputs.tag == ''
