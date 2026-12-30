@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install SkyCtl: Raspberry Pi, Linux, macOS or Windows</title>
+<meta name="description" content="Install SkyCtl on a Raspberry Pi, a Linux computer, a Mac with Apple silicon or a Windows PC, then open it on that computer or your phone.">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0E0C0B">
+<link rel="canonical" href="https://skyctl.app/install/">
+<link rel="icon" href="/favicon.svg?v=20fa7f0e61" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preload" href="/fonts/newsreader-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/hanken-grotesk-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="SkyCtl">
+<meta property="og:title" content="Install SkyCtl: Raspberry Pi, Linux, macOS or Windows">
+<meta property="og:description" content="Install SkyCtl on a Raspberry Pi, a Linux computer, a Mac with Apple silicon or a Windows PC, then open it on that computer or your phone.">
+<meta property="og:url" content="https://skyctl.app/install/">
+<meta property="og:image" content="https://skyctl.app/og-image.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="SkyCtl: open-source automation for astrophotography. Next to a screenshot of the app guiding on the Sun.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Install SkyCtl: Raspberry Pi, Linux, macOS or Windows">
+<meta name="twitter:description" content="Install SkyCtl on a Raspberry Pi, a Linux computer, a Mac with Apple silicon or a Windows PC, then open it on that computer or your phone.">
+<meta name="twitter:image" content="https://skyctl.app/og-image.jpg">
+<link rel="stylesheet" href="/site.css?v=214410e710">
+
+
+</head>
+<body class="t-dark">
+<a class="skip" href="#main">Skip to the content</a>
+<header class="hd"><div class="w"><a class="brand" href="/" aria-label="SkyCtl, home"><img src="/favicon.svg?v=20fa7f0e61" width="28" height="28" alt=""><span>SkyCtl</span></a><nav class="modes" aria-label="Modes"><a class="chip" href="/solar/">Sun</a><a class="chip" href="/moon/">Moon</a><a class="chip" href="/planetary/">Planets</a><a class="chip" href="/deep-sky/">Deep sky</a></nav><nav class="main-nav" aria-label="Main"><a href="/features/">Features</a><a href="/how-it-works/">How it works</a><a href="/#sky">Sky map</a><a href="/tinkerers/">For tinkerers</a><a href="/contact/">Contact</a></nav><a class="btn inst" href="/install/" aria-current="page">Install</a></div></header>
+<main id="main">
+<section class="sec"><div class="w read"><h1>Install SkyCtl</h1><p class="lead" style="margin-top:20px">SkyCtl runs on the computer at your telescope, and your phone can be its screen. Choose that computer, or <a class="lk" href="#ready-image">start from a ready system</a> on a Raspberry Pi or an ASIAIR Plus. Not sure you have the right gear? See <a class="lk" href="/hardware/">what you need</a>.</p>
+<nav class="tabs choose" aria-label="Choose your computer"><a class="chip" href="#pi" data-tab="pi">Raspberry Pi</a><a class="chip" href="#linux" data-tab="linux">Linux computer</a><a class="chip" href="#macos" data-tab="macos">macOS</a><a class="chip" href="#windows" data-tab="windows">Windows</a></nav>
+
+<div id="pi" class="panel" data-panel="pi">
+<h2 class="ph2">On a Raspberry Pi</h2>
+<p class="need"><strong>You need:</strong> a Raspberry Pi 5 (a Pi 4 works) with its official power supply and cooling, a microSD card of 32 GB or more, a USB stick or SSD for the recordings, and another computer to prepare the card. About half an hour.</p>
+<p class="need">Rather start from a ready card, with nothing to type? <a class="lk" href="#ready-image">SkyCtl OS</a> is a beta image with SkyCtl already installed.</p>
+<ol class="steps">
+<li><div><h3>Prepare the card</h3><p class="actions dl"><a class="btn" href="https://www.raspberrypi.com/software/">Get Raspberry Pi Imager</a></p><p>In Imager choose your Pi and Raspberry Pi OS (64-bit). Under <em>Edit settings</em>, give it a name such as <code class="ic">astropi</code>, a user and password, your Wi-Fi and Wi-Fi country, and turn SSH on.</p></div></li>
+<li><div><h3>Log in and update once</h3><pre class="cmd"><code>ssh &lt;user&gt;@astropi.local
+sudo apt update &amp;&amp; sudo apt full-upgrade -y</code></pre></div></li>
+<li><div><h3>Download and install SkyCtl</h3><p>These lines add SkyCtl’s signed apt repository and install the package. It starts by itself, now and at every boot.</p><pre class="cmd"><code>curl -fsSL https://apt.skyctl.app/skyctl.gpg | sudo tee /usr/share/keyrings/skyctl-archive-keyring.gpg &gt;/dev/null
+echo "deb [signed-by=/usr/share/keyrings/skyctl-archive-keyring.gpg arch=$(dpkg --print-architecture)] https://apt.skyctl.app stable main" | sudo tee /etc/apt/sources.list.d/skyctl.list
+sudo apt update &amp;&amp; sudo apt install skyctl</code></pre><p><a class="lk" href="https://skyctl.app/skyctl/manual/guide/updating/#with-a-downloaded-package">Install from downloaded packages instead</a></p></div></li>
+<li><div><h3>Open it</h3><p>The Pi needs no screen of its own. From a phone or computer on the same Wi-Fi, open <code class="ic">http://astropi.local/</code> (your own name in place of astropi; if that does not open, add :8080). The first time, a short setup sheet asks you to name the computer, check the time and say where you are. No camera plugged in yet? Choose the simulated solar camera in the Camera tab and look around.</p><p>SkyCtl starts without a password. Set one in Settings before you use it on a network that is not yours.</p></div></li>
+<li><div><h3>Update</h3><p>With nothing recording, run:</p><pre class="cmd"><code>sudo apt update &amp;&amp; sudo apt install skyctl</code></pre><p>Your settings and recordings are kept. A computer set up earlier with a <code class="ic">skyctl.space</code> line keeps working; to use the new address, use the repository line above in its place.</p><p>Still using <code class="ic">https://skyctl-space.github.io/skyctl</code>? <code class="ic">apt update</code> fails on that address. Run this once (if your file is <code class="ic">skyctl.sources</code>, put that name in the command):</p><pre class="cmd"><code>sudo sed -i 's#https://skyctl-space.github.io/skyctl#https://apt.skyctl.app#' /etc/apt/sources.list.d/skyctl.list &amp;&amp; sudo apt update</code></pre></div></li>
+</ol>
+<p class="more"><a class="lk" href="https://skyctl.app/skyctl/manual/guide/install/">The long version, with the drive, the field hotspot and troubleshooting</a></p>
+</div>
+
+<div id="linux" class="panel" data-panel="linux">
+<h2 class="ph2">On a Linux computer</h2>
+<p class="need"><strong>You need:</strong> an x86-64 mini PC, old laptop or virtual machine that stays at the telescope, with Debian 12 or newer or Ubuntu 22.04 or newer. The package is tested in clean containers with the simulators; no camera or mount has been tried on an x86 computer yet.</p>
+<ol class="steps">
+<li><div><h3>Prepare the computer</h3><p>Put it on your network, give it a name such as <code class="ic">astropi</code>, and update it once.</p><pre class="cmd"><code>sudo apt update &amp;&amp; sudo apt full-upgrade -y
+sudo apt install avahi-daemon bluez</code></pre><p><code class="ic">avahi-daemon</code> gives the <code class="ic">.local</code> address, <code class="ic">bluez</code> is for a Bluetooth mount.</p></div></li>
+<li><div><h3>Download and install SkyCtl</h3><p>These lines add SkyCtl’s signed apt repository and install the package. It starts by itself, now and at every boot.</p><pre class="cmd"><code>curl -fsSL https://apt.skyctl.app/skyctl.gpg | sudo tee /usr/share/keyrings/skyctl-archive-keyring.gpg &gt;/dev/null
+echo "deb [signed-by=/usr/share/keyrings/skyctl-archive-keyring.gpg arch=$(dpkg --print-architecture)] https://apt.skyctl.app stable main" | sudo tee /etc/apt/sources.list.d/skyctl.list
+sudo apt update &amp;&amp; sudo apt install skyctl</code></pre><p><a class="lk" href="https://skyctl.app/skyctl/manual/guide/updating/#with-a-downloaded-package">Install from downloaded packages instead</a></p></div></li>
+<li><div><h3>Open it</h3><p>On the computer itself, open <code class="ic">http://localhost:8080/</code>. From a phone or computer on the same Wi-Fi, open <code class="ic">http://astropi.local/</code> (your own name in place of astropi; if that does not open, add :8080). The first time, a short setup sheet asks you to name the computer, check the time and say where you are. No camera plugged in yet? Choose the simulated solar camera in the Camera tab and look around.</p><p>SkyCtl starts without a password. Set one in Settings before you use it on a network that is not yours.</p></div></li>
+<li><div><h3>Update</h3><p>With nothing recording, run:</p><pre class="cmd"><code>sudo apt update &amp;&amp; sudo apt install skyctl</code></pre><p>Your settings and recordings are kept. A computer set up earlier with a <code class="ic">skyctl.space</code> line keeps working; to use the new address, use the repository line above in its place.</p><p>Still using <code class="ic">https://skyctl-space.github.io/skyctl</code>? <code class="ic">apt update</code> fails on that address. Run this once (if your file is <code class="ic">skyctl.sources</code>, put that name in the command):</p><pre class="cmd"><code>sudo sed -i 's#https://skyctl-space.github.io/skyctl#https://apt.skyctl.app#' /etc/apt/sources.list.d/skyctl.list &amp;&amp; sudo apt update</code></pre></div></li>
+</ol>
+<p class="more"><a class="lk" href="https://skyctl.app/skyctl/manual/guide/linux-computer/">What differs from a Raspberry Pi: firewall, laptop battery, virtual machines</a></p>
+</div>
+
+<div id="macos" class="panel" data-panel="macos">
+<h2 class="ph2">On a Mac</h2>
+<p class="need"><strong>You need:</strong> an Apple silicon Mac with macOS 15 or newer. Intel Macs are not supported. A ZWO EAF focuser needs macOS 27. The camera makers’ libraries are inside the app.</p>
+<ol class="steps">
+<li><div><h3>Download</h3><p class="actions dl"><a class="btn" href="https://github.com/skyctl-space/skyctl/releases/latest">Download for macOS</a></p><p>Take <code class="ic">SkyCtl-macOS_&lt;version&gt;_arm64.dmg</code>. The macOS files are added a little after a release is published.</p></div></li>
+<li><div><h3>Install</h3><p>Open the disk image and drag <em>SkyCtl</em> to <em>Applications</em>. With an account that is not an administrator, use the <em>Applications</em> folder in your home folder, so that updates can replace the app.</p></div></li>
+<li><div><h3>Open it the first time</h3><p>SkyCtl is not notarised by Apple, so macOS refuses to open it. Open <em>System Settings &gt; Privacy &amp; Security</em>, scroll to <em>Security</em>, choose <em>Open Anyway</em> beside SkyCtl, and confirm. If macOS says the app is damaged instead, download it again.</p><p>Allow what macOS asks for: removable volumes (to record to a USB drive), Bluetooth (a ZWO mount) and, with the firewall on, incoming connections for <code class="ic">skyctl-server</code>.</p></div></li>
+<li><div><h3>Use it here or from a phone</h3><p>On the Mac the screen is in SkyCtl’s own window. A phone or tablet on the same network opens <code class="ic">http://&lt;the Mac’s name&gt;.local:8080</code> (the name is in <em>System Settings &gt; General &gt; Sharing</em>). Closing the window leaves SkyCtl running in the menu bar.</p></div></li>
+<li><div><h3>Update</h3><p>SkyCtl looks once a day, and the menu bar menu has <em>Check for updates</em>. It installs only when you say yes and nothing is running. If there is no such menu item, download the new disk image, quit SkyCtl and replace the app.</p></div></li>
+</ol>
+<p class="mu">Not on a Mac: plate solving, Wi-Fi and hotspot setup, power off and remote access.</p>
+<p class="more"><a class="lk" href="https://skyctl.app/skyctl/manual/guide/macos/">What is and is not supported on macOS</a></p>
+</div>
+
+<div id="windows" class="panel" data-panel="windows">
+<h2 class="ph2">On Windows</h2>
+<p class="need"><strong>You need:</strong> Windows 10 or 11, 64-bit. Only two cameras and one mount on one PC have been tried with it, and there is no promise that it does what the Linux version does. Do not rely on it for an event you cannot repeat.</p>
+<div class="warn"><p><strong>First install your camera’s Windows driver</strong>, before you plug the camera in and before you install SkyCtl. SkyCtl does not include it.</p></div>
+<ol class="steps">
+<li><div><h3>Install the camera driver</h3><p>Get it from the maker’s own site:</p><ul class="drivers"><li><a class="lk" href="https://www.zwoastro.com/software/camera-driver/">ZWO</a>: the camera driver</li><li><a class="lk" href="https://player-one-astronomy.com/service/software/">Player One</a>: the camera native driver</li><li><a class="lk" href="https://www.touptek-astro.com/downloads/">ToupTek</a>: the Windows driver, which comes with ToupSky</li><li><a class="lk" href="https://www.qhyccd.com/download/">QHY</a>: the camera driver package, which also brings the camera firmware</li><li><a class="lk" href="https://www.svbony.com/downloads/software-driver">SVBONY</a>: the camera driver for your model</li></ul><p>With SkyCtl, only the ZWO and Player One drivers have been used, with one camera each.</p></div></li>
+<li><div><h3>Download SkyCtl</h3><p class="actions dl"><a class="btn" href="https://github.com/skyctl-space/skyctl/releases/latest">Download for Windows</a></p><p>Take <code class="ic">SkyCtl-Windows_&lt;version&gt;_x64-setup.exe</code>. The Windows files are added a little after a release is published.</p></div></li>
+<li><div><h3>Install it</h3><p>The installer is not code signed, so Windows warns you. The browser may ask you to <em>Keep</em> the file. On <em>Windows protected your PC</em>, choose <em>More info</em>, then <em>Run anyway</em>. If Smart App Control blocks it, there is no <em>Run anyway</em>: <a class="lk" href="https://skyctl.app/skyctl/manual/guide/windows/#install-it">read this first</a>. It installs for your user only, with no administrator password.</p><p>A ZWO filter wheel or rotator, or an SVBONY camera, also needs a Microsoft Visual C++ redistributable: <a class="lk" href="https://skyctl.app/skyctl/manual/guide/windows/#the-microsoft-runtimes">which one, and where to get it</a>. The installer offers the download when it is missing.</p></div></li>
+<li><div><h3>Start it and let the phone in</h3><p>Start SkyCtl. When Windows Firewall asks about <code class="ic">skyctl-server</code>, tick <em>Private networks</em> only and leave <em>Public networks</em> unticked.</p></div></li>
+<li><div><h3>Use it here or from a phone</h3><p>On the computer the screen is in SkyCtl’s own window. A phone or tablet on the same network opens <code class="ic">http://&lt;the computer’s address&gt;:8080</code>. If it cannot connect, set that network to <em>Private</em> in Windows’ network settings. Closing the window leaves SkyCtl running near the clock.</p></div></li>
+<li><div><h3>Update</h3><p>SkyCtl looks once a day, and the tray menu has <em>Check for updates</em>. It installs only when you say yes and nothing is running. If there is no such menu item, quit SkyCtl, download the new installer and run it.</p></div></li>
+</ol>
+<p class="more"><a class="lk" href="https://skyctl.app/skyctl/manual/guide/windows/">What is and is not supported on Windows</a></p>
+</div>
+<div id="ready-image" style="margin-top:48px;border-top:1px solid var(--rule);padding-top:6px"><h2 class="ph2">Or start from a ready system: SkyCtl OS</h2><p>Besides installing the package, a Raspberry Pi and an ASIAIR Plus can get <strong>SkyCtl OS</strong>: a ready image with SkyCtl already installed. SkyCtl Imager writes it from another computer onto the Pi’s SD card or into the ASIAIR Plus, and checks it. The window walks you through every step; there are no commands to type. It is a beta, and not every box has been tried yet.</p><p class="actions dl"><a class="btn" href="https://skyctl.space/imager/">SkyCtl Imager</a></p><p class="mu">SkyCtl is an independent project, not affiliated with or endorsed by the makers of the products it works with. All product names and trademarks belong to their owners.</p></div>
+<p class="more">New to SkyCtl? <a class="lk" href="https://skyctl.app/skyctl/manual/guide/getting-started/">Getting started</a> walks through a first session. Coming from a version before 0.25? <a class="lk" href="/404.html">Read the move notes</a>.</p></div></section>
+<section class="sec band" id="try"><div class="w read"><h2>Try it without hardware</h2><p>An installed SkyCtl always lists a simulated camera and a simulated mount, so you can learn the screen indoors. To run it from the source on any computer:</p>
+<pre class="cmd"><code>git clone https://github.com/skyctl-space/skyctl &amp;&amp; cd skyctl
+cd web &amp;&amp; npm install &amp;&amp; npm run build &amp;&amp; cd ..
+cargo run --release -p skyctl-server        # http://localhost:8080</code></pre></div></section>
+<section class="sec" id="report"><div class="w read"><h2>Something not working?</h2><p>Gather what we need into one file: on a Raspberry Pi or Linux run <code class="ic">skyctl-diag</code>; on macOS or Windows choose <em>Save diagnostics...</em> in the SkyCtl menu in the menu bar or near the clock. Then <a class="lk" href="https://github.com/skyctl-space/skyctl/issues/new">tell us on GitHub</a>.</p></div></section>
+</main>
+<footer class="ft"><div class="w"><div class="fgrid">
+<div><a class="brand" href="/" aria-label="SkyCtl, home"><img src="/favicon.svg?v=20fa7f0e61" width="26" height="26" alt=""><span>SkyCtl</span></a><p class="mu" style="margin-top:10px;font-size:.95rem;max-width:22em">Open-source software for imaging the Sun, the deep sky, the Moon and the planets.</p></div>
+<nav aria-label="Modes (footer)"><h2>Modes</h2><ul><li><a href="/solar/">Sun</a></li><li><a href="/moon/">Moon</a></li><li><a href="/planetary/">Planets</a></li><li><a href="/deep-sky/">Deep sky (preview)</a></li></ul></nav>
+<nav aria-label="Learn"><h2>Learn</h2><ul><li><a href="/features/">Features</a></li><li><a href="/how-it-works/">How it works</a></li><li><a href="/#sky">Sky map</a></li><li><a href="/hardware/">What you need</a></li><li><a href="/install/">Install</a></li><li><a href="https://skyctl.app/skyctl/manual/">The manual</a></li></ul></nav>
+<nav aria-label="Project"><h2>Project</h2><ul><li><a href="/tinkerers/">For tinkerers</a></li><li><a href="https://github.com/skyctl-space/skyctl">GitHub</a></li><li><a href="https://github.com/skyctl-space/skyctl/releases">Release notes</a></li><li><a href="https://github.com/skyctl-space/skyctl/issues/new/choose">Report a problem</a></li><li><a href="/contact/">Contact</a></li><li><a href="https://github.com/sponsors/skyctl-space">Sponsor on GitHub</a></li></ul></nav></div>
+<div class="fine">
+<p>SkyCtl is MIT licensed (<a class="lk" href="https://github.com/skyctl-space/skyctl/blob/main/docs/adr/0086-the-whole-project-is-mit.md">the decision</a>, <a class="lk" href="https://github.com/skyctl-space/skyctl/blob/main/LICENSE">the licence</a>). The camera libraries and the sky data that come with it keep their own licences: see the <a class="lk" href="https://github.com/skyctl-space/skyctl/blob/main/NOTICE.md">notices</a>.</p>
+<p>Some features have so far run only on the simulators that come with SkyCtl; <a class="lk" href="https://skyctl.app/skyctl/manual/project/hardware-checklist/">the manual’s checklist</a> says what has been tried on real equipment.</p>
+<p>It ships with camera libraries from ZWO, Player One, ToupTek (libtoupcam, © ToupTek), QHY (libqhyccd, © QHYCCD) and SVBONY, and builds on ideas and code from Vidoxide. The notices have the details. SkyCtl is an independent project, not affiliated with or endorsed by the makers of the products it works with. All product names and trademarks belong to their owners. The fonts on this site are used under the <a class="lk" href="/fonts/OFL.txt">SIL Open Font Licence</a>.</p>
+<p>The app speaks English, Spanish and French. The Spanish and French are machine translations, and <a class="lk" href="https://github.com/skyctl-space/skyctl/issues">corrections are welcome</a>. This site and the manual are in English.</p></div>
+</div></footer>
+<script src="/site.js?v=bcba73c9dd" defer></script>
+</body>
+</html>
