@@ -138,7 +138,7 @@ test('an update is available: the notes say what changes, the button in the stat
   })
   await page.goto('/')
   // below 480 px a status message takes the bar and the version button waits (#283): then the page is reached from Settings
-  await expect(page.getByTestId('sbar-version-badge').or(page.locator('.sbar.has-msg'))).toBeAttached()
+  await expect(page.getByTestId('sbar-version-badge').or(page.locator('.sbar.has-msg')).first()).toBeAttached()
   if ((page.viewportSize()?.width ?? 0) <= 480 && (await page.locator('.sbar.has-msg').count()) > 0) {
     await openSettings(page, 'updates')
   } else {
@@ -264,7 +264,7 @@ test('Install asks once with what will happen, then shows the steps and the lock
   await expect(page.getByTestId('updates-install-box')).toHaveAttribute('data-phase', 'installing')
   await expect(page.getByTestId('updates-steps')).toContainText('Checking that 1.0.2 answers')
   await expect(page.getByTestId('updates-install-box')).toContainText('locked until 1.0.2 answers')
-  await expect(page.getByTestId('sbar-version-badge').or(page.locator('.sbar.has-msg'))).toBeAttached()
+  await expect(page.getByTestId('sbar-version-badge').or(page.locator('.sbar.has-msg')).first()).toBeAttached()
   expect(asked).toEqual([{ path: '/api/updates/install', method: 'POST', body: { version: '1.0.2' } }])
   expect((await overflowing(page)).filter((o) => !o.clippedBy)).toEqual([])
 })
@@ -332,7 +332,7 @@ test('a version that did not start: the box went back by itself, says why, and t
   await box.getByText('Show what went wrong').click()
   await expect(page.getByTestId('updates-journal')).toContainText('1.0.2 did not answer')
   await expect(page.getByTestId('updates-row-1.0.2')).toContainText('failed')
-  await expect(page.getByTestId('sbar-version-badge').or(page.locator('.sbar.has-msg'))).toBeAttached()
+  await expect(page.getByTestId('sbar-version-badge').or(page.locator('.sbar.has-msg')).first()).toBeAttached()
   await page.getByTestId('updates-dismiss').click()
   await expect(page.getByTestId('updates-install-box')).toHaveCount(0)
 })
