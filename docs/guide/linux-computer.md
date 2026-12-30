@@ -56,4 +56,4 @@ It works as far as the equipment can reach it: a virtual machine sees **no camer
 
 ## Updating
 
-`sudo apt update && sudo apt install skyctl`, with nothing recording. See [Updating](updating.md).
+`sudo apt update && sudo apt install skyctl`, with nothing recording. See [Updating](updating.md). From 1.0.0-beta5, **Settings > Updates** can install, go back and pin from the app (not yet tried on a real computer).
