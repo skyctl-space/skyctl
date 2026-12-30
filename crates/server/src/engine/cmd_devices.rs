@@ -77,18 +77,34 @@ impl Engine {
     /// The cooler request itself: the person's, the restore's or a step of a warm-up.
     pub(super) fn apply_cooler(&mut self, req: skyctl_core::CoolerRequest) -> Reply {
         self.cam.camera.ensure_open()?;
-        self.cam.camera.cooler().ok_or("this camera has no cooler")?;
+        let now = self.cam.camera.cooler().ok_or("this camera has no cooler")?;
+        // a target outside the range the camera gives is never sent: it is brought into the range and the person is told (the reply and a notice)
+        let mut req = req;
+        let mut clamped = None;
+        if let (Some(t), Some(lo), Some(hi)) = (req.target_c.filter(|t| t.is_finite()), now.target_min_c, now.target_max_c) {
+            let applied = t.round().clamp(lo, hi);
+            if (applied - t.round()).abs() > 0.0 {
+                clamped = Some((t.round(), applied));
+                req.target_c = Some(applied);
+            }
+        }
         let temp = self.cam.camera.temperature_c();
         let before = self.out.status.camera.as_ref().map(|c| (c.cooler.on, c.cooler.power_pct));
         self.cam.camera.set_cooler(&req).map_err(s)?;
         if let (Some((was_on, power)), Some(true)) = (before, req.on) { self.remember_uncooled_temperature(was_on, temp, power); }
+        if let Some((asked, applied)) = clamped {
+            self.notice_key("info", "notice.cooler_target_limited", &[("asked", format!("{asked:.0}")), ("applied", format!("{applied:.0}"))]);
+        }
         if let Some(c) = self.out.status.camera.as_mut() { c.temperature_c = temp.or(c.temperature_c); }
         self.refresh_cooler();
         if self.cam.warmup.is_none() { // a step of a warm-up is not a target to put back after a restart
             self.remember_cooler();
             if let Some(on) = self.out.status.camera.as_ref().map(|c| c.cooler.on) { self.remember_cooler_on(on); }
         }
-        Ok(json!({}))
+        Ok(match clamped {
+            Some((asked, applied)) => json!({ "target_clamped": { "asked_c": asked, "applied_c": applied } }),
+            None => json!({}),
+        })
     }
     pub(super) fn cmd_set_roi(&mut self, fraction: Option<f64>, region: Option<skyctl_core::Roi>) -> Reply {
         self.require_idle()?;

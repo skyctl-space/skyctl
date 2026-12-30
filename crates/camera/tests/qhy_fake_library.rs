@@ -266,6 +266,14 @@ fn the_qhy_driver_against_the_fake_library() {
     assert!(f.log().iter().all(|x| !x.starts_with("SetQHYCCDParam 18") && !x.starts_with("SetQHYCCDParam 16") && !x.starts_with("SetQHYCCDParam 94")), "reading the cooler writes nothing");
     assert_eq!(c.bayer(), None);
     drop(c);
+    // a stored target outside the camera's range (a real one held -100 with a range of -45 to 25) is shown as 0 C, in range, and nothing is written
+    f.set("stored_target", -100.0);
+    let mut c = drv.open(&id268).unwrap();
+    f.log();
+    assert_eq!(c.cooler().unwrap().target_c, Some(0.0), "an out-of-range stored target shows as 0 C");
+    assert!(f.log().iter().all(|x| !x.starts_with("SetQHYCCDParam 18")), "showing it writes nothing");
+    drop(c);
+    f.set("stored_target", 15.0);
     // a camera whose cooler runs after opening although we sent nothing (the library's own default): said, as information
     f.set("force_pwm", 102.0);
     let c = drv.open(&id268).unwrap();

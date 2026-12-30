@@ -179,7 +179,11 @@ impl Engine {
         let resume = self.out.status.tracking.as_ref().filter(|t| t.mode != "anchor").map(|t| {
             ResumeAfterDrop { since: self.now(), mode: t.mode, radius: t.radius, guide: self.guide_was_centred(), last_try: self.now() }
         });
-        let seq_note = if matches!(self.capture.job, Job::Capture(_)) && self.plan.current.is_some() && self.plan.seq_on { " The sequence starts again by itself (the next burst, the numbering carried on) once the camera is back." } else { "" };
+        // a schedule of bursts goes on with the next burst; a single take (one burst, no interval) has no next one and is recorded again whole, as a new file
+        let single = matches!(self.plan.last_capture, Some(ResumeSpec::Bursts { interval_s: None, .. }));
+        let seq_note = if matches!(self.capture.job, Job::Capture(_)) && self.plan.current.is_some() && self.plan.seq_on {
+            if single { " The sequence starts again by itself from its first frame (a single take is recorded again in full, as a new file) once the camera is back." } else { " The sequence starts again by itself (the next burst, the numbering carried on) once the camera is back." }
+        } else { "" };
         if give_up { return self.camera_given_up(e, &stopped); }
         let text = format!(
             "The camera stopped answering ({e}).{}{seq_note} {}",

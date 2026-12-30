@@ -1804,6 +1804,23 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
+    async fn a_cooler_target_outside_the_range_is_brought_into_it_and_said() {
+        let (h, dir) = engine("coolclamp");
+        ready(&h).await;
+        let r = h.call(Command::SetCooler { req: skyctl_core::CoolerRequest { on: Some(true), target_c: Some(-100.0), fan: None, heater: None } }).await.unwrap();
+        let lo = h.status_now().camera.unwrap().cooler.target_min_c.unwrap();
+        assert_eq!(r["target_clamped"]["asked_c"], -100.0);
+        assert_eq!(r["target_clamped"]["applied_c"], lo);
+        let st = h.status_now();
+        assert_eq!(st.camera.unwrap().cooler.target_c, Some(lo), "the camera got the limit, not -100");
+        assert!(st.notices.iter().any(|n| n.key.as_deref() == Some("notice.cooler_target_limited")), "{:?}", st.notices.iter().map(|n| n.text.clone()).collect::<Vec<_>>());
+        // a target inside the range is answered with nothing to say
+        let r = h.call(Command::SetCooler { req: skyctl_core::CoolerRequest { on: None, target_c: Some(lo + 5.0), fan: None, heater: None } }).await.unwrap();
+        assert!(r.get("target_clamped").is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
     async fn a_plan_ends_at_its_time_keeps_its_frames_and_switches_the_cooler_off() {
         let (h, dir) = engine("time");
         ready(&h).await;
