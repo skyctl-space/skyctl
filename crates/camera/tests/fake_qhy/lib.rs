@@ -154,6 +154,9 @@ unsafe fn put(dst: *mut c_char, s: &str) {
     *dst.add(s.len()) = 0;
 }
 
+/// The cooler target the SDK holds after an `InitQHYCCD` (bits of an f64; 15.0 until a test sets it).
+static STORED_TARGET: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0x402E000000000000);
+
 /// The defaults `InitQHYCCD` puts back.
 fn defaults(c: &mut Cam) {
     c.params.clear();
@@ -164,7 +167,7 @@ fn defaults(c: &mut Cam) {
     c.params.insert(SPEED, 1.0);
     c.params.insert(CURTEMP, 21.5);
     c.params.insert(CURPWM, 0.0);
-    c.params.insert(COOLER, 15.0);
+    c.params.insert(COOLER, f64::from_bits(STORED_TARGET.load(std::sync::atomic::Ordering::Relaxed)));
     c.bin = 1;
     c.roi = (0, 0, c.w, c.h);
     c.bits = 8;
@@ -197,6 +200,8 @@ pub unsafe extern "C" fn fakeqhy_set(name: *const c_char, v: f64) {
         "no_read_modes" => s.no_read_modes = v != 0.0,
         "bad_read_mode" => s.bad_read_mode = v as i32,
         "fail_cooler" => s.fail_cooler = v != 0.0,
+        // the target the SDK holds for the 268M's cooler before anybody touched it (a real miniCam8M held -100, outside its range)
+        "stored_target" => STORED_TARGET.store(v.to_bits(), std::sync::atomic::Ordering::Relaxed),
         // a wheel with this many slots in the 268M's CFW port (0: none, 99: the SDK answers nonsense)
         "cfw" => { s.cams[1].cfw_slots = v as u32; s.cams[1].cfw_pos = 0; s.cams[1].cfw_target = None; }
         "cfw_plug_after" => s.cfw_plug_after = v as u32,
