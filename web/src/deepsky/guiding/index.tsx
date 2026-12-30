@@ -1,3 +1,4 @@
+import { Badge } from '../../components/Badge'
 import { useEffect, useId, useState } from 'react'
 import { api, GuideCameraStatus, Status, StarGuideStatus } from '../../api'
 import { InlineConfirm } from '../../components/InlineConfirm'
@@ -191,7 +192,7 @@ function GuidingBody({ c }: { c: PanelCtx }) {
   const lost = state === 'lost' ? <p className="hint-text" role="status" data-testid="ds-guide-lost">{t('deepsky.guiding.lost_line')}</p> : null
   const stateLine = (
     <p className="ds-guide-state">
-      <span className={`runbar-badge ${tone(state)}`} data-testid="ds-guide-state" data-state={state}>{t(`deepsky.guiding.state_${state}`)}</span>
+      <Badge tone={tone(state) === 'ok' ? 'ok' : tone(state) === 'off' ? 'plain' : 'warn'} data-testid="ds-guide-state" data-state={state}>{t(`deepsky.guiding.state_${state}`)}</Badge>
       {calibrating && g?.calibrating && <span className="hint-text" role="status"> {t('deepsky.guiding.cal_progress', { steps: g.calibrating.steps })}</span>}
     </p>
   )

@@ -490,7 +490,8 @@ export function PointingOffset({ status, block }: { status: Status; block?: bool
   const learnNow = (
     <button type="button" className="grow" disabled={busy || altAz} aria-describedby={altAz ? 'why-offset' : undefined} onClick={() => { setSaid(null); run(async () => { const r = await api<{ message?: string }>('POST', '/mount/pointing-offset', { learn: true }); setSaid(r.message ?? null) }) }}>{t('aimtab.learn_now')}</button>
   )
-  const forget = <button type="button" className="grow" disabled={busy || !o} onClick={() => run(() => api('POST', '/mount/pointing-offset', { clear: true }))}>{t('aimtab.forget')}</button>
+  const whyForget = !o ? <p className="hint-text gate-why" id="why-forget" role="note">{t('aimtab.nothing_to_forget')}</p> : null
+  const forget = <button type="button" className="grow" disabled={busy || !o} aria-describedby={!o ? 'why-forget' : undefined} onClick={() => run(() => api('POST', '/mount/pointing-offset', { clear: true }))}>{t('aimtab.forget')}</button>
   if (block) {
     const ex = status.mount as NonNullable<Status['mount']> & MountExtras
     const jump = ex.flip_jump ?? null
@@ -510,6 +511,7 @@ export function PointingOffset({ status, block }: { status: Status; block?: bool
         <p className="ob-nums">{o ? <>{t('aimtab.offset_across_up', { dra: deg(o.dra_deg), ddec: deg(o.ddec_deg) })}{o.derived && other && <span className="mut">{' · '}{t('aimtab.from_the_side', { side: sideWord(other) })}</span>}</> : <span className="mut">{t('aimtab.no_offset_yet')}</span>}</p>
         {(!o || o.derived || o.old) && <p className="hint-text">{t('aimtab.frame_then_learn', { word })}</p>}
         <div className="btnrow tight">{learnNow}{forget}</div>
+        {whyForget}
         {whyOffset}
         {said && <div className="hint-text" role="status">{said}</div>}
         <dl className="ob-sides">
@@ -545,6 +547,7 @@ export function PointingOffset({ status, block }: { status: Status; block?: bool
           )
         })()}
         <div className="btnrow tight">{learnNow}{forget}</div>
+        {whyForget}
         {whyOffset}
         {said && <div className="hint-text" role="status">{said}</div>}
         <div className="hint-text">{t('aimtab.frame_the_object_as_you')}</div>

@@ -171,6 +171,7 @@ h3, .subhead { font-size: .8rem; text-transform: uppercase; letter-spacing: .06e
 .ctl-head { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
 .ctl-head label { font-weight: 700; }
 .ctl-num { width: 5.5rem; min-height: 44px; text-align: right; }
+.ctl-head .ctl-num { flex: none; }
 .ctl-val { font-size: 1.35rem; font-weight: 750; font-variant-numeric: tabular-nums; }
 input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 44px; background: transparent; margin: .15rem 0; touch-action: pan-y; }
 input[type=range]::-webkit-slider-runnable-track { height: 10px; border-radius: 5px; background: var(--track); }
@@ -724,13 +725,8 @@ button.linklike { background: none; border: 0; padding: 0; color: var(--info, #6
 .sbar-ver-btn:hover { color: var(--fg); text-decoration: underline; }
 .sbar-ver-btn:focus-visible { box-shadow: var(--focus); }
 /* the Stop strip of the sky sheet (a go to in progress) has nothing tappable within 12 px of it: on a phone the version button waits (ADR 0098, ui-guidelines) */
-@media (max-width: 699px) { body:has([data-testid=sky-strip]) .sbar-ver-btn { display: none; } }
+@media (max-width: 699px) { body:has([data-testid=sky-strip]) .sbar-ver-btn:not([data-badge]) { display: none; } }
 .sbar-ver-btn { display: inline-flex; align-items: center; gap: .4rem; }
-.sbar-ver-badge { border: 1.5px solid var(--control-line); border-radius: 7px; padding: .1rem .5rem; font-weight: 700; font-size: .78rem; color: var(--muted); }
-.sbar-ver-badge.info { border-color: var(--info); color: var(--info); }
-.sbar-ver-badge.bad { border-color: var(--bad); color: var(--bad); }
-.sbar-ver-badge.warn { border-color: var(--warn); color: var(--warn); }
-.sbar-ver-badge.run { border-color: var(--accent); color: var(--accent); }
 /* on a phone the corner is the badge alone when there is one */
 @media (max-width: 699px) { .sbar-ver-btn[data-badge] .sbar-ver-num { display: none; } }
 
@@ -754,8 +750,6 @@ button.linklike { background: none; border: 0; padding: 0; color: var(--info, #6
 .upd-row-main small { font-size: .8rem; color: var(--muted); }
 .upd-row-note { font-size: .85rem; font-style: italic; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .upd-row-badges { display: flex; gap: .25rem; flex-wrap: wrap; justify-content: flex-end; }
-.upd-badge { display: inline-flex; align-items: center; font-size: .7rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; border: 1px solid var(--line); color: var(--muted); border-radius: 99px; padding: .2rem .5rem; white-space: nowrap; }
-.upd-badge.ok { border-color: var(--ok); color: var(--ok); } .upd-badge.run { border-color: var(--accent); color: var(--accent); }
 .upd-older { font-size: .82rem; color: var(--faint); padding: .5rem .65rem; line-height: 1.35; }
 .upd-older a { color: var(--link); }
 .upd-editor { border: 1px solid var(--line); border-radius: 9px; background: var(--surface); padding: .6rem .75rem .75rem; }
@@ -765,7 +759,6 @@ button.linklike { background: none; border: 0; padding: 0; color: var(--info, #6
 .upd-facts { display: grid; grid-template-columns: auto 1fr; gap: .15rem .75rem; font-size: .85rem; margin: .3rem 0; }
 .upd-facts dt { color: var(--faint); } .upd-facts dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 .upd-text { margin: .1rem 0; font-size: .88rem; line-height: 1.4; white-space: pre-line; color: var(--muted); }
-.upd-badge.bad { border-color: var(--bad); color: var(--bad); }
 .upd-act { margin-top: .6rem; }
 .upd-ask { margin: .1rem 0 .6rem; border-color: var(--accent); }
 .upd-ask p { margin: 0 0 .5rem; font-size: 1.05rem; }
@@ -1589,7 +1582,8 @@ fieldset.locked:disabled { opacity: .55; }
 /* ---------- narrow phones: three small defects of the Record tab (#283) ---------- */
 @media (max-width: 480px) {
   /* the status bar: while a message is showing it gets the room; the version comes back when the bar is idle (and in More) */
-  .sbar.has-msg .sbar-ver { display: none; }
+  .sbar.has-msg .sbar-ver-btn:not([data-badge]) { display: none; } /* the number goes while a message shows; a badge stays and the message shortens first */
+  .sbar.has-msg .sbar-ver-btn[data-badge] { flex: none; padding: 0 .4rem; }
   .sbar-dismiss { padding: 0 .65rem; }
   .sbar-btn { padding: 0 .7rem; gap: .4rem; }
   .chips-wrap .chip .cl { white-space: nowrap; }
@@ -2634,7 +2628,13 @@ h3.grp { margin: .8rem 0 .3rem; font-size: .95rem; }
   .hlbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .sbar { grid-area: sbar; height: auto; min-height: var(--foot-h); padding-bottom: 0; }
   .sbar-btn { min-height: var(--foot-h); padding: 0 .5rem; }
+  /* the version number has no room here; its badge (an update, a pin) is the corner's way to Updates: first in the status cell, right after the header buttons */
   .sbar-ver { display: none; }
+  .sbar .sbar-ver-btn[data-badge] { display: inline-flex; order: -1; min-width: 0; padding: 0 .25rem 0 .4rem; }
+  .sbar .sbar-ver-btn[data-badge] .sbar-ver-num { display: none; }
+  /* the message keeps at least 40 % of the row; the action (Almacenamiento, Descartar in Spanish) is in the opened list, so only the chevron stays */
+  .sbar-btn { min-width: 40%; }
+  .sbar.has-msg .sbar-action { display: none; }
   /* the vitals strip lies over the picture's foot (ADR 0078: "on the picture"), translucent, and takes no height from it */
   .live-slot > .vitals { position: absolute; left: calc(.4rem + var(--rail-w) + .4rem); right: .4rem; bottom: 0; z-index: 4; border-top: 0; background: color-mix(in srgb, var(--bg) 78%, transparent); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); grid-template-rows: 40px; }
   :root[data-theme='red'] .live-slot > .vitals { background: var(--bg); }
@@ -2655,6 +2655,7 @@ h3.grp { margin: .8rem 0 .3rem; font-size: .95rem; }
   .strip .quick-rec .rec-glyph { width: 32px; height: 32px; }
   .strip .quick-rec .qr-main { font-size: .85rem; }
   .strip .quick-rec .qr-main .muted { display: none; }
+  .strip .quick-rec .qr-main, .strip .quick-rec .qr-keep { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; } /* one line each: a warm-up's reason never makes the strip taller (the whole reason is read through aria-describedby) */
   .strip .quick > button:not(.quick-rec) { flex: none; padding: 0 .5rem; min-height: 44px; }
   .strip .recbar { padding: .2rem .35rem .2rem .4rem; gap: .3rem; min-height: 52px; }
   .strip .recbar .rec-stop { width: 44px; height: 44px; min-height: 44px; }
@@ -2684,9 +2685,6 @@ h3.grp { margin: .8rem 0 .3rem; font-size: .95rem; }
 .warm-box.stopped { border-color: var(--warn); }
 .warm-box p { margin: .3rem 0 0; }
 .warm-head { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
-.warm-badge { border: 1.5px solid var(--accent); color: var(--accent); border-radius: 999px; padding: 0 .55rem; font-size: .75rem; font-weight: 800; letter-spacing: .04em; }
-.warm-box.cancelled .warm-badge { border-color: var(--info); color: var(--info); }
-.warm-box.stopped .warm-badge { border-color: var(--warn); color: var(--warn); }
 .warm-left { color: var(--muted); font-size: .9rem; }
 .warm-big { margin: .35rem 0; }
 .warm-big b { font-size: 1.7rem; font-variant-numeric: tabular-nums; }
@@ -2717,3 +2715,12 @@ h3.grp { margin: .8rem 0 .3rem; font-size: .95rem; }
 .warm-steps li.on::before { border-color: var(--accent); border-top-color: transparent; }
 .warm-steps .warm-ring { display: none; }
 .warm-meanwhile { margin: .5rem 0 0; padding-left: 1.1rem; }
+
+/* One Badge for both products (DESIGN.md, State badges; components/Badge.tsx): an uppercase word (the catalog is in sentence case) in a pill, coloured border and ink, no fill */
+.badge { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 1px 9px; border: 1px solid var(--control-line); border-radius: 999px; color: var(--muted); font-size: .6875rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; line-height: 1.5; white-space: nowrap; vertical-align: middle; }
+.badge-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.badge.ok { border-color: var(--ok); color: var(--ok); }
+.badge.warn { border-color: var(--warn); color: var(--warn); }
+.badge.bad { border-color: var(--bad); color: var(--bad); }
+.badge.info { border-color: var(--info); color: var(--info); }
+.badge.run { border-color: var(--accent); color: var(--accent); }

@@ -117,14 +117,14 @@ const cool = async (page: Page) => {
   await expect.poll(async () => { await put(page, '/camera/cooler', { on: true, target_c: 12 }); return ((await (await page.request.get('/api/status')).json()).camera?.temperature_c as number | undefined) ?? 99 }, { timeout: 30_000 }).toBeLessThan(13.5)
 }
 
-test('Shut down with the cooler on offers Warm the camera up first, on; the box shuts down after the ramp, with the cooler off and the ports off before the power', async ({ page }) => {
+test('Shut down with the cooler on offers Warm up the camera first, on; the box shuts down after the ramp, with the cooler off and the ports off before the power', async ({ page }) => {
   expect((await put(page, '/power/outputs/dc1', { on: true })).ok()).toBe(true)
   await cool(page)
   await page.goto('/')
   const pg = await openSettings(page, 'computer')
   await pg.getByTestId('cmp-shutdown').click()
   const ask = pg.getByTestId('cmp-ask')
-  await expect(ask.getByRole('switch', { name: 'Warm the camera up first' })).toBeChecked()
+  await expect(ask.getByRole('switch', { name: 'Warm up the camera first' })).toBeChecked()
   await ask.getByTestId('cmp-confirm').click()
   await expect(pg.getByTestId('cmp-warming')).toBeVisible()
   expect((await sim(page)).last_action).toBeNull()
@@ -158,7 +158,7 @@ test('Shut down with the warm-up switch off powers off at once as before', async
   await page.goto('/')
   const pg = await openSettings(page, 'computer')
   await pg.getByTestId('cmp-shutdown').click()
-  await pg.getByRole('switch', { name: 'Warm the camera up first' }).uncheck()
+  await pg.getByRole('switch', { name: 'Warm up the camera first' }).uncheck()
   await pg.getByTestId('cmp-confirm').click()
   await expect.poll(async () => (await sim(page)).last_action).toMatchObject({ action: 'poweroff' })
   await put(page, '/camera/cooler', { on: false })

@@ -1,3 +1,4 @@
+import { ColdCameraAsk } from './ColdCameraAsk'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Term } from './Term'
 import { ProfilePicker } from './Profile'
@@ -7,7 +8,7 @@ import { ChoiceControl } from './ChoiceControl'
 import { Disclosure, ErrorLine, Section, Switch, useAction, useAgainWhileEmpty } from './ui'
 import { useSetting } from '../settings'
 import { calibrationLine } from './CalibrationModal'
-import { darkView } from '../calline'
+import { darkView, listText } from '../calline'
 import { Histogram } from './Histogram'
 import { DeviceCard } from './DeviceCard'
 import { RoiControl } from './RoiControl'
@@ -117,7 +118,7 @@ export function Slider({ c, marks, run: calRun }: { c: Control; marks?: { v: num
         disabled={held}
         aria-describedby={held ? whyId : undefined}
         inputMode="decimal"
-        aria-label={`${controlLabel(c.id, c.label)}${c.unit ? t('cameratab.in_unit', { unit: c.unit }) : ''}, type a value`}
+        aria-label={c.unit ? t('cameratab.type_a_value_unit', { label: controlLabel(c.id, c.label), unit: c.unit }) : t('cameratab.type_a_value', { label: controlLabel(c.id, c.label) })}
         value={text ?? String(Math.round(value))}
         onFocus={(e) => { setText(String(Math.round(value))); e.currentTarget.select() }}
         onChange={(e) => setText(e.target.value)}
@@ -315,20 +316,10 @@ export function CameraTab({ status, region, openOptics, openCalibration }: { sta
       <DeviceCard kind="camera" data={sheet} />
       </div>
       {askClose && (
-        <div className="confirm" role="alertdialog" ref={askBox} aria-label={t('cameratab.disconnect_the_camera')}>
-          {running.length > 0 && <p>{t('cameratab.disconnecting_the_camera_ends')}{' '}{running.join(' and ')}.</p>}
-          {coolerAsk && (
-            <>
-              <p data-testid="cooler-ask">{coolerAsk.power != null ? t('cameratab.cooler_on_ask', { temp: coolerAsk.temp != null ? coolerAsk.temp.toFixed(1) : '?', power: Math.round(coolerAsk.power) }) : t('cameratab.cooler_on_ask_nopower', { temp: coolerAsk.temp != null ? coolerAsk.temp.toFixed(1) : '?' })}</p>
-              {coolerAsk.qhy && <p>{t('cameratab.cooler_on_qhy')}</p>}
-            </>
-          )}
-          <div className="btnrow col">
-            {coolerAsk?.warmable && <button type="button" className="primary grow" data-testid="warm-then-disconnect" onClick={() => { setAskClose(false); run(async () => { if (cam.cooler) await startWarmup(warmupDefault(cam.cooler), 'disconnect') }) }}>{t('cameratab.warm_up_then_disconnect')}</button>}
-            <button type="button" className="danger grow" onClick={() => { setAskClose(false); run(closeNow) }}>{coolerAsk ? t('cameratab.disconnect_now') : t('cameratab.disconnect_the_camera')}</button>
-            <button type="button" className="grow" onClick={() => setAskClose(false)}>{t('cameratab.keep_the_camera_connected')}</button>
-          </div>
-        </div>
+        <ColdCameraAsk boxRef={askBox} intro={running.length > 0 ? <p>{t('cameratab.disconnecting_ends', { list: listText(running) })}</p> : undefined}
+          cooler={coolerAsk ? { temp: coolerAsk.temp, power: coolerAsk.power, qhy: coolerAsk.qhy } : null} warmable={!!coolerAsk?.warmable}
+          onWarm={() => { setAskClose(false); run(async () => { if (cam.cooler) await startWarmup(warmupDefault(cam.cooler), 'disconnect') }) }}
+          onNow={() => { setAskClose(false); run(closeNow) }} onKeep={() => setAskClose(false)} />
       )}
       <div className="btnrow end">
         <button type="button" className="quiet" onClick={askClosing}>{t('cameratab.disconnect_camera')}</button>

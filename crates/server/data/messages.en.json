@@ -556,7 +556,7 @@
   "solve.warn_small_field": "The field is only {field} arcmin wide. A solve rarely works under about {limit} arcmin because so few stars fit: remove the multiplier (Barlow), or take a longer still exposure, and solve again.",
   "story.cooler_warmup_cancelled": "Warm-up cancelled at {temp} °C.",
   "story.cooler_warmup_done": "Camera warmed up ({temp} °C), cooler off.",
-  "story.cooler_warmup_started": "Warming the camera up from {from} °C over {minutes} min.",
+  "story.cooler_warmup_started": "Warming up from {from} °C over {minutes} min.",
   "story.cooler_warmup_stopped": "Warm-up stopped at {temp} °C ({reason}).",
   "term.camera": "camera",
   "term.camera.the": "the camera",
