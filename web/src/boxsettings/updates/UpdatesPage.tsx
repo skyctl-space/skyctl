@@ -29,6 +29,8 @@ export function UpdatesPage({ c }: { c: Ctx }) {
   const [ask, setAsk] = useState<{ mode: 'update' | 'go_back'; version: string } | null>(null)
   const [keepToday, setKeepToday] = useState(false)
   const [sending, setSending] = useState(false)
+  // Install or Go back was accepted and the helper has not written its first progress yet: the box is asked every second until it does (not once a minute)
+  const [pressed, setPressed] = useState(false)
   const lost = useUpdatesLost()
   const alive = useRef(true)
   useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
@@ -64,6 +66,14 @@ export function UpdatesPage({ c }: { c: Ctx }) {
     const id = window.setInterval(() => { void refreshUpdates() }, 2000)
     return () => window.clearInterval(id)
   }, [installing])
+  const waitingForHelper = pressed && !info?.install
+  useEffect(() => {
+    if (!waitingForHelper) return
+    const id = window.setInterval(() => { void refreshUpdates() }, 1000)
+    const stop = window.setTimeout(() => setPressed(false), 60_000)
+    return () => { window.clearInterval(id); window.clearTimeout(stop) }
+  }, [waitingForHelper])
+  useEffect(() => { if (pressed && info?.install) setPressed(false) }, [pressed, info?.install])
   const act = async (r: Promise<{ ok: boolean; message?: string; info?: UpdatesInfo }>) => {
     setErr(null); setSending(true)
     const x = await r
@@ -72,7 +82,10 @@ export function UpdatesPage({ c }: { c: Ctx }) {
     if (!x.ok) { setErr(x.message ?? t('updates.no_answer')); return }
     if (x.info) take(x.info)
   }
-  const confirm = () => { if (ask) void act(ask.mode === 'update' ? postInstall(ask.version) : postGoBack(ask.version, keepToday ? 'keep' : 'copy')) }
+  const confirm = () => {
+    if (!ask) return
+    void act((ask.mode === 'update' ? postInstall(ask.version) : postGoBack(ask.version, keepToday ? 'keep' : 'copy')).then((x) => { if (x.ok && alive.current) setPressed(true); return x }))
+  }
 
   if (!info) return <div data-testid="updates-page" data-state="loading"><p className="hint-text" role="status">{t('updates.loading')}</p></div>
 
