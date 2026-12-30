@@ -188,6 +188,9 @@ pub(super) const QUIET: &[&str] = &[
     "transfer_planned", "transfer_started", "transfer_paused", "transfer_resumed", "transfer_interrupted", "transfer_file_mismatch", "transfer_unit_moved", "transfer_cancelled", "transfer_failed",
     // focus after a flip: its sweep is told by `autofocus_start` and `autofocus_end`, and the status bar says what it did
     "autofocus_baseline", "refocus_start", "refocus_end", "refocus_held", "refocus_skipped", "refocus_settings", "autofocus_exposure", "autofocus_found", "autofocus_pass", "autofocus_undo", "focus_ranges", "autofocus_verify", "flip_autofocus_end", "flip_autofocus_settings", "flip_autofocus_skipped", "flip_autofocus_start",
+    // a device that came back, found again or reached by the hot-plug: the notice says it, the event carries the detail
+    "qhy_firmware_uploaded",
+    "flat_follows_filter", "flat_stopped_for_filter",
     "collimation_start", "collimation_end", "collimation_rotated", "collimation_ring_saved",
     "after_burst_set", "auto_flip_record_failed", "auto_flip_recorded", "auto_sync_site_time", "awake_off", "awake_on",
     "buffer_sized", "calibration_cut_short", "calibration_frames_discarded", "calibration_orphans_removed", "calibration_retry", "calibration_returning", "cooler_stop_recorded", "cooler_left_on_at_stop", "camera_disconnected_cooler_on",

@@ -1803,6 +1803,42 @@ mod tests {
         assert_eq!(nudge_speed(&[]), 2.0);
     }
 
+    /// Waits until `cond` holds of the status (a deadline scaled to the machine).
+    async fn status_until(h: &Handle, what: &str, cond: impl Fn(&crate::status::Status) -> bool) {
+        let t0 = Instant::now();
+        while !cond(&h.status_now()) { assert!(t0.elapsed().as_secs() < 90, "waited for {what}"); tokio::time::sleep(Duration::from_millis(100)).await; }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_live_views_flat_follows_the_filter_wheel_and_stops_when_none_fits() {
+        let (h, dir) = engine("flatfollow");
+        ready(&h).await;
+        h.call(Command::SetControl { id: "sim_scene".into(), value: 1.0 }).await.unwrap(); // the simulator's flat field
+        h.call(Command::SetControl { id: "exposure_us".into(), value: 300.0 }).await.unwrap();
+        // a flat for each of two filters (L, then R)
+        let mut names: Vec<String> = Vec::new();
+        for (slot, filter) in [(0u32, "L"), (4u32, "R")] {
+            h.call(Command::FilterWheelSelect { slot: Some(slot), name: None }).await.unwrap();
+            status_until(&h, "the wheel", |s| s.filter_wheel.as_ref().is_some_and(|w| w.position == Some(slot))).await;
+            h.call(Command::CaptureFlats { name: Some(filter.to_lowercase()), frames: 3, level: Some(0.5) }).await.unwrap();
+            status_until(&h, "the flats", |s| s.capture.state == "idle" && s.flats.available && s.flats.name.as_deref().is_some_and(|n| !names.contains(&n.to_string()))).await;
+            names.push(h.status_now().flats.name.unwrap());
+        }
+        // back to L: the L flat is the live one again
+        h.call(Command::FilterWheelSelect { slot: Some(0), name: None }).await.unwrap();
+        status_until(&h, "the L flat", |s| s.flats.name.as_deref() == Some(names[0].as_str()) && s.flats.applied).await;
+        // a filter with no flat: not applied, and the status bar says why
+        h.call(Command::FilterWheelSelect { slot: Some(1), name: None }).await.unwrap();
+        status_until(&h, "the flat to stop", |s| s.filter_wheel.as_ref().is_some_and(|w| w.position == Some(1)) && !s.flats.applied).await;
+        let st = h.status_now();
+        assert!(st.notices.iter().any(|n| n.key.as_deref() == Some("notice.flat_stopped_for_filter")), "{:?}", st.notices.iter().map(|n| n.text.clone()).collect::<Vec<_>>());
+        assert!(st.flats.available && st.flats.differs.contains(&"filter"), "the line says what differs: {:?}", st.flats.differs);
+        // a filter that has one switches it on again
+        h.call(Command::FilterWheelSelect { slot: Some(4), name: None }).await.unwrap();
+        status_until(&h, "the R flat", |s| s.flats.name.as_deref() == Some(names[1].as_str()) && s.flats.applied).await;
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[tokio::test(flavor = "multi_thread")]
     async fn a_cooler_target_outside_the_range_is_brought_into_it_and_said() {
         let (h, dir) = engine("coolclamp");

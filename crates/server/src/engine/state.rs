@@ -413,6 +413,10 @@ pub(super) struct CalLibrary {
     pub(super) camera: Option<String>,
     /// Whether the "library has none" note was given.
     pub(super) no_library_noted: bool,
+    /// The filter the live view's flat was last matched for (`follow_filter_flat`); `None` until the wheel has a filter and a camera is open, and again after a camera opens.
+    pub(super) flat_filter: Option<String>,
+    /// The flat was switched off by `follow_filter_flat` because none fits the filter (and is switched on again when one does); a person's own switch clears it.
+    pub(super) flat_auto_off: bool,
 }
 
 pub(super) struct CameraUnit {
@@ -525,6 +529,8 @@ pub(super) struct Housekeeping {
     pub(super) catalog_written: std::collections::HashMap<PathBuf, Instant>,
     /// Folders whose catalog is out of date because a burst finished within 30 s of the last write: written when the drive is done or 30 s have passed.
     pub(super) catalog_pending: std::collections::HashSet<PathBuf>,
+    /// When the USB bus was last looked at for a QHY camera waiting for its firmware (`usb_firmware.rs`).
+    pub(super) usb_fw_checked: Option<Instant>,
     /// The recording drive's USB link speed, read at most every 30 s.
     pub(super) drive_link: Option<(Instant, Option<u32>)>,
     /// USB trouble seen (unix seconds, `camera` or `drive`): the status carries the counts, the last hour apart.

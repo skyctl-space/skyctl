@@ -140,7 +140,7 @@ if [ "$LISTONLY" = 1 ]; then
   exit 0
 fi
 if [ "$RISKS" = 1 ]; then cat <<'RISKS'
-CI lanes the fast gate of a pull request does NOT run (they run in the full suite: merge queue, main, tags, nightly, sensitive or ci:full pull requests; see development.md):
+CI lanes the fast gate of a pull request does NOT run (they run in the full suite: merge queue, main, tags, nightly, ci:full pull requests; see development.md):
   slow (eclipse simulations, flip-search scenarios)  Catches: tracking and guiding regressions over a simulated eclipse.
   packages arm64 + amd64 build   Catches: a Cargo, vendor or packaging change that breaks the .deb.
   install tests (3 images)       Catches: postinst, polkit rules and a library that does not load on Debian 12 or Ubuntu.
