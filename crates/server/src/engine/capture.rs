@@ -5,6 +5,16 @@ pub(super) enum CapPhase {
     Capturing { stem: PathBuf, started: Instant, taken: u32 },
 }
 
+/// The filter and the wheel as they were when a burst began, for its note (the wheel may have dropped by the time the note is written).
+#[derive(Clone, Debug, Default)]
+pub(super) struct WheelAtStart {
+    pub(super) filter: Option<String>,
+    pub(super) wheel: Option<Value>,
+    /// The exposure (s) of the frame that opened the burst: it was exposed before the burst was timed, so the burst's `duration_s` adds it (a one-frame
+    /// 10 s recording said 0.048 s).
+    pub(super) lead_s: f64,
+}
+
 /// A sequence (one burst) or a schedule of bursts. Frames go through `sink`: a RAM buffer drained to disk
 /// by a writer thread, so slow storage never throttles the camera (ADR 0012).
 /// One HDR bracket lane: an exposure setting captured into its own directory.
@@ -74,6 +84,8 @@ pub(super) struct CaptureJob {
     pub(super) burst_time_sum: f64,
     /// This run carries on an earlier one (`camera_drop`, `restart`, `pause`) and the gap before it: written into each burst's note.
     pub(super) resumed: Option<(&'static str, f64)>,
+    /// The filter and wheel when the burst being captured began.
+    pub(super) at_start: Option<WheelAtStart>,
     /// The filter of a burst or sequence recording (a lane has its own in its spec); the wheel is turned to it before every burst.
     pub(super) filter: Option<String>,
     /// This burst's frames are turned 180 degrees before they reach the disk (issue #81): decided when the burst
@@ -385,10 +397,10 @@ impl Engine {
             }
             Job::Capture(job) => {
                 self.restore_lanes(&job);
-                let CaptureJob { sink, sink_no, phase, kind, name, burst_no, resumed, flip_rotation, .. } = *job;
+                let CaptureJob { sink, sink_no, phase, kind, name, burst_no, resumed, flip_rotation, at_start, .. } = *job;
                 if let CapPhase::Capturing { stem, taken, started } = phase {
                     sink.end();
-                    let sc = self.sidecar(if kind == "burst" { "burst" } else { "sequence" }, json!({ "name": name, "burst": burst_no, "frames": taken, "duration_s": started.elapsed().as_secs_f64(), "stopped_early": why, "resumed_after": resumed.map(|r| r.0), "gap_s": resumed.map(|r| r.1), "flip_rotation": flip_rotation.clone() }));
+                    let sc = self.sidecar_for(if kind == "burst" { "burst" } else { "sequence" }, json!({ "name": name, "burst": burst_no, "frames": taken, "duration_s": started.elapsed().as_secs_f64() + at_start.as_ref().map_or(0.0, |a| a.lead_s), "stopped_early": why, "resumed_after": resumed.map(|r| r.0), "gap_s": resumed.map(|r| r.1), "flip_rotation": flip_rotation.clone() }), at_start.as_ref());
                     self.write_sidecar(&stem, &sc);
                     self.note_turned_drops(flip_rotation.is_some(), sink.dropped(), burst_no);
                 }
@@ -576,6 +588,7 @@ impl Engine {
             self.out.status.capture.done = 0;
             self.out.status.capture.file = Some(rel(&self.data_dir(), &stem));
             job.disc_track.clear();
+            job.at_start = Some(WheelAtStart { filter: self.current_filter(), wheel: self.wheel_note(), lead_s: (self.exposure() / 1e6).max(0.0) });
             job.phase = CapPhase::Capturing { stem, started: now, taken: 0 };
             job.rotate180 = rotation.is_some();
             job.flip_rotation = rotation.map(|r| r.sidecar());
@@ -691,17 +704,18 @@ impl Engine {
         }
         let dropped = job.sink.dropped();
         self.note_turned_drops(job.rotate180, dropped, job.burst_no);
-        let sc = self.sidecar(
+        let sc = self.sidecar_for(
             if job.kind == "burst" { "burst" } else { "sequence" },
             json!({ "name": job.name, "burst": job.burst_no, "of": job.total_bursts, "frames": taken,
                     "format": match job.format { Format::Png => "png", Format::Fits => "fits", Format::Ser => "ser" },
                     "dropped_frames": dropped,
-                    "duration_s": started.elapsed().as_secs_f64(), "stopped_early": stop.clone().or_else(|| full.then(|| "drive full".into())),
+                    "duration_s": started.elapsed().as_secs_f64() + job.at_start.as_ref().map_or(0.0, |a| a.lead_s), "stopped_early": stop.clone().or_else(|| full.then(|| "drive full".into())),
                     "resumed_after": job.resumed.map(|r| r.0), "gap_s": job.resumed.map(|r| r.1),
                     "flip_rotation": job.flip_rotation,
-                    "filter": self.current_filter(), "filter_turn_s": job.turn_s,
+                    "filter": job.at_start.as_ref().and_then(|a| a.filter.clone()).or_else(|| self.current_filter()), "filter_turn_s": job.turn_s,
                     "lane": job.lanes.as_ref().map(|l| l.specs[l.current].name.clone()),
                     "disc_track": if job.disc_track.is_empty() { Value::Null } else { json!(job.disc_track) } }),
+            job.at_start.as_ref(),
         );
         self.write_sidecar(&stem, &sc);
         if let Some(why) = stop {
