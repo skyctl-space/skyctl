@@ -732,7 +732,11 @@ impl Engine {
                 if let Some((driver, id)) = self.cam.startup.focuser.clone() {
                     // a Gemini focuser sits on an adapter with no serial number: it is found by what it answers, also on another port (`port_probe.rs`)
                     let opened = if driver == "gemini" { self.reconnect_gemini_focuser(&id) } else { self.open_focuser(&driver, &id).is_ok() };
-                    if opened { self.publish(); }
+                    if opened {
+                        let name = self.focus.focuser.as_ref().map(|f| f.dev.name()).unwrap_or_default();
+                        self.say_device_back("focuser", name);
+                        self.publish();
+                    }
                 }
             }
             return;
@@ -756,6 +760,7 @@ impl Engine {
             Err(e) => {
                 let name = f.dev.name();
                 self.close_focuser();
+                self.note_device_lost("focuser");
                 self.notice_key("error", "notice.the_focuser_stopped_answering_it_is", &[("name", name.to_string()), ("e", e.to_string())]);
                 self.publish();
             }
