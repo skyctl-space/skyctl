@@ -206,6 +206,7 @@ impl Engine {
             self.poll_focuser();
             self.poll_wheel();
             self.poll_usb_firmware(); // a QHY camera plugged in as a blank loader gets its firmware without a camera search
+            self.follow_filter_flat(); // the live view's flat goes with the filter in the light path
             self.cam.camera.housekeeping(); // the driver's small regular chores (the QHY cooler's once-a-second call)
             self.poll_rotator();
             self.step_guide_camera();
