@@ -422,6 +422,7 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
             mem_event_at: None,
             catalog_written: Default::default(),
             catalog_pending: Default::default(),
+            usb_fw_checked: None,
             drive_link: None,
             usb_events: Vec::new(),
             last_publish: Instant::now(),
