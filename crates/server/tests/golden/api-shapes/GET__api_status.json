@@ -84,6 +84,7 @@
       "picture_ready": "bool",
       "width": "int"
     },
+    "camera_closed_cooler_on": "null",
     "camera_gave_up": "null",
     "capture": {
       "auto_resume": {

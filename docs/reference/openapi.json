@@ -1606,6 +1606,31 @@
         ],
         "type": "object"
       },
+      "CoolerLeftOn": {
+        "description": "A camera that was disconnected with its cooler on and left so.",
+        "properties": {
+          "at_unix_ms": {
+            "format": "uint64",
+            "minimum": 0.0,
+            "type": "integer"
+          },
+          "driver": {
+            "type": "string"
+          },
+          "temp_c": {
+            "format": "double",
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "at_unix_ms",
+          "driver"
+        ],
+        "type": "object"
+      },
       "CoolerProgress": {
         "properties": {
           "target_c": {
@@ -7978,6 +8003,17 @@
                 "type": "null"
               }
             ]
+          },
+          "camera_closed_cooler_on": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoolerLeftOn"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The person disconnected a camera whose cooler was on and left it so (ADR 0099): a warning stays until a camera opens."
           },
           "camera_gave_up": {
             "anyOf": [
