@@ -178,6 +178,21 @@ fn ch340_ports_sysfs() -> Vec<(String, String)> {
     choose_ports(links("/dev/serial/by-id"), by_path)
 }
 
+/// Do two or more CH340/CH341 adapters share one `/dev/serial/by-id` name (they have no serial number, so udev gives the name to only one of them)?
+/// Then each is offered by its place on the bus, and a device is told from the other by what it answers, not by the port (issue #1300).
+pub fn adapters_share_a_name() -> bool {
+    #[cfg(any(windows, target_os = "macos"))]
+    return false;
+    #[cfg(not(any(windows, target_os = "macos")))]
+    share_a_name(&ch340_ports())
+}
+
+/// More than one port, and every one offered by its place on the bus (the by-id names were not enough to tell them apart).
+#[cfg_attr(any(windows, target_os = "macos"), allow(dead_code))]
+fn share_a_name(ports: &[(String, String)]) -> bool {
+    ports.len() > 1 && ports.iter().all(|(p, _)| p.contains("/by-path/"))
+}
+
 /// From the `(name, tty)` links of `/dev/serial/by-id` and the CH340 ones of `/dev/serial/by-path`, the `(path, label)` of each CH340 port once.
 #[cfg_attr(any(windows, target_os = "macos"), allow(dead_code))]
 fn choose_ports(by_id: Vec<(String, String)>, by_path: Vec<(String, String)>) -> Vec<(String, String)> {
@@ -237,6 +252,7 @@ mod tests {
 
     struct Mock { written: String, replies: VecDeque<u8> }
     impl Line for Mock {}
+    impl<T: Line> Line for &mut T {}
     impl Read for Mock {
         fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
             match self.replies.pop_front() {
@@ -292,6 +308,25 @@ mod tests {
             s("/dev/serial/by-path/pci-0000:00:15.0-usb-0:4.1:1.0-port0", "USB port 4.1"),
             s("/dev/serial/by-path/pci-0000:00:15.0-usb-0:4.3.2:1.0-port0", "USB port 4.3.2"),
         ]);
+    }
+
+    #[test]
+    fn the_flip_flats_answers_are_not_a_focuser_and_nothing_is_sent_but_the_read_only_handshake() {
+        // a port that holds the flip-flat (it answers `*H...#`): the focuser handshake refuses it, and only `:03#` was ever sent
+        let mut m = Mock { written: String::new(), replies: "*HGeminiFlatPanelPro#".bytes().collect() };
+        let e = Gemini::new(&mut m, "mock").err().expect("a flip-flat is not a focuser");
+        assert!(e.to_string().contains("answers :03#"), "{e}");
+        assert!(m.written.chars().all(|c| c != '5'), "no move command (:05) was sent: {}", m.written);
+        assert!(m.written.starts_with(":03#") && !m.written.contains(":05") && !m.written.contains(":31"), "{}", m.written);
+    }
+
+    #[test]
+    fn two_adapters_that_are_offered_by_their_place_share_a_name_and_one_or_by_id_ones_do_not() {
+        let p = |a: &str| (a.to_string(), "x".to_string());
+        assert!(share_a_name(&[p("/dev/serial/by-path/a-usb-0:3.1:1.0-port0"), p("/dev/serial/by-path/b-usb-0:3.2:1.0-port0")]));
+        assert!(!share_a_name(&[p("/dev/serial/by-path/a-usb-0:3.1:1.0-port0")]), "one adapter has a name of its own");
+        assert!(!share_a_name(&[p("/dev/serial/by-id/usb-1a86_A"), p("/dev/serial/by-id/usb-1a86_B")]), "two with their own names are told apart already");
+        assert!(!share_a_name(&[]));
     }
 
     /// A board still starting after the port opened: it hears nothing for the first `deaf` questions, then answers like `Mock`.
