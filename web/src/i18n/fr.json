@@ -8710,6 +8710,7 @@
   "computer.system": "Système",
   "computer.skyctl": "SkyCtl",
   "computer.nightbase": "Nightbase",
+  "computer.skyctl_os": "SkyCtl OS",
   "computer.debian_kernel": "Système",
   "computer.debian_kernel_value": "Debian {debian} · noyau {kernel}",
   "computer.uptime": "Allumé depuis",

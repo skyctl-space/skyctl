@@ -16,6 +16,7 @@ export interface ComputerFacts {
   antenna: Antenna | null
   temperature_c: number | null
   nightbase: string | null
+  skyctl_os: string | null
   kernel: string | null
   debian: string | null
   uptime_s: number | null

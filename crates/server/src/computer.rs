@@ -82,6 +82,8 @@ pub struct Facts {
     pub antenna: Option<Antenna>,
     pub temperature_c: Option<f64>,
     pub nightbase: Option<String>,
+    /// The SkyCtl OS release (the image the box was made from), from `/etc/skyctl-os/release`; null on any other install.
+    pub skyctl_os: Option<String>,
     pub kernel: Option<String>,
     pub debian: Option<String>,
     pub uptime_s: Option<u64>,
@@ -135,6 +137,12 @@ fn usb3_of(root: &Path, boxd: &Value) -> Option<&'static str> {
     Some(if have { "not_working" } else { "no_firmware" })
 }
 
+/// What Nightbase recorded at this start (`nightbase-box-boot.service`): the antenna the running firmware uses. Null when the file is missing or unreadable.
+fn running_antenna(root: &Path) -> Option<String> {
+    let v: Value = serde_json::from_str(&std::fs::read_to_string(root.join("run/nightbase/boot-config.json")).ok()?).ok()?;
+    v.get("antenna")?.as_str().map(str::to_string)
+}
+
 fn antenna_of(root: &Path, boxd: Option<&Value>, is_pi: bool, helper: bool, pending: bool) -> Option<Antenna> {
     let opts = boxd.and_then(|b| b.pointer("/boot_config/options/antenna")).and_then(Value::as_object);
     let Some(opts) = opts else { return is_pi.then(Antenna::default) };
@@ -154,7 +162,10 @@ fn antenna_of(root: &Path, boxd: Option<&Value>, is_pi: bool, helper: bool, pend
             .cloned()
             .or_else(|| default.clone())
     });
-    Some(Antenna { options, choice: choice.flatten(), default, pending_restart: pending, can_set: helper })
+    let choice = choice.flatten();
+    // the boot file says one thing and the running system started with another: a restart is pending, whoever changed the file (Nightbase's record, when there is one, is the truth)
+    let differs = matches!((running_antenna(root), choice.as_ref()), (Some(r), Some(c)) if options.contains(&r) && &r != c);
+    Some(Antenna { options, choice, default, pending_restart: pending || differs, can_set: helper })
 }
 
 /// Everything the page shows, read from the system under `root` (a test gives a folder of fake files).
@@ -168,6 +179,8 @@ pub fn read_facts(root: &Path, box_file: &Path, pending_antenna: bool) -> Facts 
     let wifi_radio = radio.and_then(|r| r.get("wifi_interface")).and_then(Value::as_str).filter(|i| !i.is_empty() && i.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')).map(|i| if root.join("sys/class/net").join(i).exists() { "ok" } else { "not_working" });
     let bluetooth = radio.and_then(|r| r.get("bluetooth_chip")).map(|_| if std::fs::read_dir(root.join("sys/class/bluetooth")).is_ok_and(|mut d| d.next().is_some()) { "on" } else { "off" });
     let nb = read_trim(&root.join("etc/nightbase/release")).and_then(|t| key_value(&t, "NIGHTBASE_VERSION"));
+    // SkyCtl OS's own file; any other install has none, and a file with no version in it says nothing
+    let os = read_trim(&root.join("etc/skyctl-os/release")).and_then(|t| key_value(&t, "SKYCTL_OS_VERSION")).filter(|v| v != "unknown");
     Facts {
         model,
         box_id: boxd.as_ref().and_then(|b| b.get("id")).and_then(Value::as_str).map(|s| short(s.to_string())),
@@ -180,6 +193,7 @@ pub fn read_facts(root: &Path, box_file: &Path, pending_antenna: bool) -> Facts 
         antenna: antenna_of(root, boxd.as_ref(), is_pi, helper, pending_antenna),
         temperature_c: read_trim(&root.join("sys/class/thermal/thermal_zone0/temp")).and_then(|t| t.parse::<f64>().ok()).map(|m| (m / 100.0).round() / 10.0),
         nightbase: nb.map(short),
+        skyctl_os: os.map(short),
         kernel: read_trim(&root.join("proc/sys/kernel/osrelease")).map(short),
         debian: read_trim(&root.join("etc/debian_version")).map(short),
         uptime_s: read_trim(&root.join("proc/uptime")).and_then(|t| t.split_whitespace().next()?.parse::<f64>().ok()).map(|s| s as u64),
@@ -607,6 +621,37 @@ mod tests {
         assert_eq!((a.options.as_slice(), a.choice.as_deref(), a.can_set), (&["internal".to_string(), "external".to_string()][..], Some("internal"), false));
         // what the system does not say is null
         assert_eq!((f.kernel, f.debian, f.uptime_s), (None, None, None));
+    }
+
+    #[test]
+    fn the_skyctl_os_version_is_read_when_there_is_one_and_is_null_otherwise() {
+        let root = tmp("os");
+        put(&root, "box.json", BOX);
+        assert_eq!(read_facts(&root, &root.join("box.json"), false).skyctl_os, None);
+        put(&root, "etc/skyctl-os/release", "SKYCTL_OS_VERSION=0.1.0-beta.4\nSKYCTL_VERSION=1.0.0~beta5-1\n");
+        assert_eq!(read_facts(&root, &root.join("box.json"), false).skyctl_os.as_deref(), Some("0.1.0-beta.4"));
+        put(&root, "etc/skyctl-os/release", "SKYCTL_OS_VERSION=unknown\n");
+        assert_eq!(read_facts(&root, &root.join("box.json"), false).skyctl_os, None);
+        put(&root, "etc/skyctl-os/release", "\u{0}garbage\n");
+        assert_eq!(read_facts(&root, &root.join("box.json"), false).skyctl_os, None);
+    }
+
+    #[test]
+    fn a_restart_is_pending_when_the_boot_file_differs_from_what_nightbase_recorded_at_start() {
+        let root = tmp("running");
+        put(&root, "box.json", BOX);
+        put(&root, "boot/firmware/nightbase-user.txt", "dtparam=ant1\n");
+        // no record (an older Nightbase): nothing is claimed
+        assert!(!read_facts(&root, &root.join("box.json"), false).antenna.unwrap().pending_restart);
+        put(&root, "run/nightbase/boot-config.json", r#"{"antenna":"internal"}"#);
+        assert!(!read_facts(&root, &root.join("box.json"), false).antenna.unwrap().pending_restart);
+        put(&root, "run/nightbase/boot-config.json", r#"{"antenna":"external"}"#);
+        assert!(read_facts(&root, &root.join("box.json"), false).antenna.unwrap().pending_restart);
+        // a record that is not one of the box's choices, or not JSON, is ignored
+        put(&root, "run/nightbase/boot-config.json", r#"{"antenna":"both"}"#);
+        assert!(!read_facts(&root, &root.join("box.json"), false).antenna.unwrap().pending_restart);
+        put(&root, "run/nightbase/boot-config.json", "{");
+        assert!(!read_facts(&root, &root.join("box.json"), false).antenna.unwrap().pending_restart);
     }
 
     #[test]
