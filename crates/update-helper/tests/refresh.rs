@@ -77,7 +77,7 @@ fn only_known_verbs_run_and_a_request_is_a_closed_schema() {
     let d = root("verbs");
     let f = Fake { out: Output::default(), calls: Default::default() };
     let ctx = Ctx::new(Paths { root: d.clone() }, &f);
-    assert_eq!(run_verb(&ctx, "install", Some(&req())).unwrap_err().code, "not_a_verb");
+    assert_eq!(run_verb(&ctx, "format-disk", Some(&req())).unwrap_err().code, "not_a_verb");
     assert_eq!(run_verb(&ctx, "refresh; rm -rf /", None).unwrap_err().code, "not_a_verb");
     // an unknown key, a wrong verb and a bad id are refused before anything runs
     assert!(serde_json::from_str::<Request>(r#"{"v":1,"verb":"refresh","cmd":"x"}"#).is_err());

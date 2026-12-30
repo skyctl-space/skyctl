@@ -151,6 +151,7 @@ assets = [
   # the update helper (ADR 0098): a root helper started as skyctl-update@<verb>.service by the app's account (the polkit rule of skyctl-user); nothing is run on install
   ["target/release/skyctl-update-helper", "usr/lib/skyctl/", "755"],
   ["../../packaging/skyctl-update@.service", "lib/systemd/system/", "644"],
+  ["../../packaging/skyctl-update-boot.service", "lib/systemd/system/", "644"],
   ["../../scripts/skyctl-diag", "usr/bin/", "755"],
   ["../../packaging/skyctl-diag-watch.service", "lib/systemd/system/", "644"],
   ["../../packaging/skyctl-diag-collect.service", "lib/systemd/system/", "644"],

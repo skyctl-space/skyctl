@@ -157,9 +157,9 @@ RULE
         # /run/skyctl-update and runs apt-get itself: the app never gets apt, a shell or a package name of its own.
         UPDATE_RULE=$(mktemp $RULES_DIR/.50-skyctl-update.XXXXXX)
         cat > "$UPDATE_RULE" <<RULE
-// Lets the recorder (account "$RUN_USER") start the update helper's app verbs (refresh), and nothing else.
+// Lets the recorder (account "$RUN_USER") start the update helper's app verbs (refresh, install, pin, unpin), and nothing else.
 polkit.addRule(function (action, subject) {
-    var verbs = ["refresh"];
+    var verbs = ["refresh", "install", "pin", "unpin"];
     var unit = action.lookup("unit");
     if (action.id == "org.freedesktop.systemd1.manage-units" &&
         action.lookup("verb") == "start" &&
