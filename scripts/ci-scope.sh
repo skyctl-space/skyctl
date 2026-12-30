@@ -28,11 +28,11 @@ files="$(cat)"
 # the files a Rust test or the build reads that look like documents: the API description (test `openapi`)
 lowrisk='^(docs/|windows/|desktop/|scripts/windows-(app-check\.sh|latest-json\.py|updater-key-check\.py)$|relay/|assets/brand/|\.github/ISSUE_TEMPLATE/|[^/]+\.md$|mkdocs\.yml$|LICENSE|\.github/(pull_request_template\.md|FUNDING\.yml)$|scripts/(ci-scope|test-ci-scope|test-ci-test-parts|local-playwright|local-ci|test-local-ci)\.sh$|scripts/check-ci-areas\.py$|scripts/(check-licences\.mjs|licences\.json)$)'
 webonly='^web/'
-packaging='^(packaging/|vendor/|scripts/(build-deb|test-skyctl-remote|test-skyctl-wifi|fetch-vendor-sdks|update-vendor-sdks|fetch-sky-pack|fetch-skyview|update-skyview-pin|test-fetch-skyview|fetch-sky-colour|smoke-colour)\.sh$|scripts/build-colour-deb\.py$|Cargo\.(toml|lock)$|crates/[^/]+/(Cargo\.toml|build\.rs)$|crates/wifi-helper/|\.github/workflows/(ci|release)\.yml$)'
+packaging='^(packaging/|vendor/|scripts/(build-deb|test-skyctl-remote|test-skyctl-wifi|test-skyctl-update|fetch-vendor-sdks|update-vendor-sdks|fetch-sky-pack|fetch-skyview|update-skyview-pin|test-fetch-skyview|fetch-sky-colour|smoke-colour)\.sh$|scripts/build-colour-deb\.py$|Cargo\.(toml|lock)$|crates/[^/]+/(Cargo\.toml|build\.rs)$|crates/(wifi|update)-helper/|\.github/workflows/(ci|release)\.yml$)'
 
 licencepat='^(Cargo\.(toml|lock)$|crates/[^/]+/Cargo\.toml$|web/package(-lock)?\.json$|vendor/|crates/[^/]+/data/|web/public/devices/|NOTICE\.md$|scripts/(check-licences\.mjs|licences\.json)$|\.github/workflows/ci\.yml$)'
 # FULL suite on a pull request (the owner's decision of 2026-12-23); the `packaging` pattern counts too
-sensitivepat='^(crates/server/src/(engine(\.rs$|/)|[^/]*(guid|track|flip|access|security|webheaders|auth)[^/]*|securename/|remote/|wifi/)|crates/(tracking|mount|camera|core|access|wifi-helper)/|packaging/|\.github/workflows/|scripts/(ci-rust-tests|ci-test-parts)\.sh$)'
+sensitivepat='^(crates/server/src/(engine(\.rs$|/)|[^/]*(guid|track|flip|access|security|webheaders|auth)[^/]*|securename/|remote/|wifi/)|crates/(tracking|mount|camera|core|access|wifi-helper|update-helper)/|packaging/|\.github/workflows/|scripts/(ci-rust-tests|ci-test-parts)\.sh$)'
 
 # Browser areas. Text catalogs go with whatever uses them: alone they are `all`, with other files they add nothing.
 catalogpat='^web/src/(i18n/[^/]+\.json|content/)'

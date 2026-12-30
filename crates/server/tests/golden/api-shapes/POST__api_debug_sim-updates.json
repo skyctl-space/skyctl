@@ -1,0 +1,11 @@
+{
+  "content_type": "application/json",
+  "request": "POST /api/debug/sim-updates with a body of keys []",
+  "route": "POST /api/debug/sim-updates",
+  "shape": {
+    "error": "string",
+    "key": "string",
+    "params": {}
+  },
+  "status": 404
+}

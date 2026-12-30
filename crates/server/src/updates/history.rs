@@ -25,12 +25,39 @@ pub struct Entry {
     pub starts: u32,
 }
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+/// The last time the box looked for updates (what apt knew then stays in apt's own lists).
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct Check {
+    /// UTC
+    pub at: String,
+    /// `online`, `offline` or `failed`
+    pub result: String,
+    /// the helper's code for `failed`
+    #[serde(default)]
+    pub error: Option<String>,
+}
+
+fn yes() -> bool {
+    true
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct File {
     #[serde(default)]
     pub v: u32,
+    /// Look for updates by itself once a day (owner's answer 2026-12-29: on by default). It only looks; it never installs.
+    #[serde(default = "yes")]
+    pub look_daily: bool,
+    #[serde(default)]
+    pub check: Option<Check>,
     #[serde(default)]
     pub versions: BTreeMap<String, Entry>,
+}
+
+impl Default for File {
+    fn default() -> Self {
+        File { v: 0, look_daily: true, check: None, versions: BTreeMap::new() }
+    }
 }
 
 pub struct History {
@@ -72,6 +99,25 @@ impl History {
         e.first_seen.get_or_insert_with(|| now.to_string());
         e.left = None;
         e.starts = e.starts.saturating_add(1);
+        self.data.v = 1;
+        self.save();
+    }
+
+    pub fn set_look_daily(&mut self, on: bool) {
+        self.data.look_daily = on;
+        self.data.v = 1;
+        self.save();
+    }
+
+    /// Forgets the last look and puts the switch back to its default (the browser tests' reset).
+    pub fn forget_check(&mut self) {
+        self.data.check = None;
+        self.data.look_daily = true;
+        self.save();
+    }
+
+    pub fn set_check(&mut self, c: Check) {
+        self.data.check = Some(c);
         self.data.v = 1;
         self.save();
     }
