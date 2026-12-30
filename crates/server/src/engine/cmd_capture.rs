@@ -478,6 +478,7 @@ impl Engine {
             }
             s.enabled = enabled;
         }
+        self.cal.flat_auto_off = false; // the person decided
         self.save_flat_choice();
         Ok(json!({}))
     }

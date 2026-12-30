@@ -475,6 +475,8 @@ pub fn spawn_with_camera_thread(storage: Arc<Storage>, stretch: Arc<std::sync::a
             pending_at: Instant::now(),
             camera: None,
             no_library_noted: false,
+            flat_filter: None,
+            flat_auto_off: false,
             lane_darks: Default::default(),
         },
     };

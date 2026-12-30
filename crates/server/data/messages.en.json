@@ -379,6 +379,8 @@
   "flip.status_past_meridian_now": "{noun_The} is past the meridian; the mount flips when it reaches its own, now.",
   "flip.waiting_for_target": "{noun_The} has not been in view for {seconds} seconds after the flip: guiding and the recording go on by themselves, at its framing, when it is back in view (up to {minutes} minutes), or put it back by hand and press Start guiding (the recording stays paused: Resume continues it)",
   "notice.cooler_target_limited": "The cooler target {asked} °C is outside what this camera accepts; it was set to {applied} °C.",
+  "notice.flat_follows_filter": "The live view now uses the flat for filter {filter}: {rel}.",
+  "notice.flat_stopped_for_filter": "No flat fits filter {filter}, so the live view is shown without one. Take a flat for this filter.",
   "notice.memory_is_running_low": "Memory is running low: {available} free; the recorder holds {recorder}, the stacker {stacker}, the frame buffer {ring}. The kernel may stop the stacker, or the recorder, to get memory back. Stop the recording and start it again to give memory back, or lower the RAM buffer in Settings, Advanced.",
   "notice.memory_is_running_low_windows": "Memory is running low: {available} free; the recorder holds {recorder}, the stacker {stacker}, the frame buffer {ring}. Windows may slow everything down, or the stacker or the recorder may stop. Stop the recording and start it again to give memory back, or lower the RAM buffer in Settings, Advanced.",
   "notice.qhy_firmware_uploaded": "A QHY camera was plugged in and its firmware was loaded. It is listed in the camera search now.",
