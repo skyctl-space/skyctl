@@ -216,7 +216,6 @@ impl Engine {
                         self.cal.flat.lock().unwrap().enabled = true;
                         self.cal.flat_auto_off = false;
                         self.save_flat_choice();
-                        self.notice_key("info", "notice.flat_follows_filter", &[("filter", filter.clone()), ("rel", picture)]);
                         self.publish();
                     }
                     return;
@@ -228,7 +227,6 @@ impl Engine {
                     self.cal.flat_auto_off = false;
                     self.save_flat_choice();
                     self.event("flat_follows_filter", json!({ "filter": filter, "master": picture }));
-                    self.notice_key("info", "notice.flat_follows_filter", &[("filter", filter), ("rel", picture)]);
                 }
                 self.publish();
             }

@@ -1095,7 +1095,7 @@ test('USB trouble that was seen is a short message in the status bar with what w
   const bar = page.locator('.sbar')
   await expect(bar).toContainText('USB trouble: the camera dropped 2 times in the last hour')
   await bar.locator('.sbar-btn').click()
-  await expect(page.locator('.sbar-pop')).toContainText('timeout waiting for frame')
+  await expect(page.locator('.sbar-pop')).toContainText('Last seen at')
   await expect(page.locator('.sbar-pop')).toContainText('try another USB 3 port')
   await bar.locator('.sbar-btn').click()
   await bar.getByRole('button', { name: 'Dismiss' }).click()

@@ -50,6 +50,7 @@ export function TopChips({ c }: { c: PanelCtx }) {
       <span className="lv-chip" data-chip="filter" data-testid="ds-follow" role="progressbar" aria-label={t('deepsky.follow_label')} aria-valuemin={0} aria-valuemax={follow ? Math.round(follow.each * 10) / 10 : 1} aria-valuenow={follow ? Math.round(follow.into * 10) / 10 : 0}>
         <svg className="lv-ring" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><circle cx="10" cy="10" r="7" /><circle className="on" cx="10" cy="10" r="7" pathLength="100" strokeDasharray={`${Math.round(ring * 100)} 100`} /></svg>
         {filter && <FilterMark name={filter} />}
+        {filter && status?.flats?.applied && <span className="lv-flat" data-testid="ds-chip-flat" title={t('deepsky.chip_flat_title', { filter })}>{t('deepsky.chip_flat')}</span>}
         <span>{secs != null ? t('deepsky.mon.frames_exposure', { frames: count, seconds: String(Math.round(secs * 100) / 100) }) : count}</span>
       </span>
       <span className="lv-spring" />

@@ -149,11 +149,11 @@ impl ThreadCam {
     /// Runs `f` on the camera thread between two captures and returns what it returned; an error when the thread does not answer in time (and at once when it
     /// is known to be stalled: a hung camera must not make every call of the engine wait).
     pub(super) fn call<R: Send + 'static>(&self, f: impl FnOnce(&mut dyn Camera) -> R + Send + 'static) -> Result<R, Error> {
-        if self.stalled_s().is_some() { return Err(Error::Camera(format!("the camera is not answering ({BUSY_MARK}); try again in a few seconds"))) }
+        if self.stalled_s().is_some() { return Err(Error::Camera(crate::msg::keyed("error.camera_busy", &[]))) }
         let (rtx, rrx) = mpsc::sync_channel::<R>(1);
         self.tx.send(CamMsg::Call(Box::new(move |c| { let _ = rtx.send(f(c)); }))).map_err(|_| Error::Camera("the camera thread has stopped".into()))?;
         rrx.recv_timeout(self.tuning.call_deadline).map_err(|e| match e {
-            mpsc::RecvTimeoutError::Timeout => Error::Camera(format!("the camera did not answer in time ({BUSY_MARK}); try again in a few seconds")),
+            mpsc::RecvTimeoutError::Timeout => Error::Camera(crate::msg::keyed("error.camera_busy_timeout", &[])),
             mpsc::RecvTimeoutError::Disconnected => Error::Camera("the camera thread has stopped".into()),
         })
     }

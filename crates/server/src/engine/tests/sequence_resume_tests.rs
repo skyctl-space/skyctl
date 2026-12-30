@@ -295,6 +295,14 @@ async fn a_camera_that_comes_back_by_itself_says_so_and_one_opened_by_hand_does_
     until(&h, 30.0, "the drop", |s| s.camera.is_none()).await;
     until(&h, 60.0, "the camera is looked for and found again", |s| s.notices.iter().any(|n| n.key.as_deref() == Some("notice.the_camera_is_back"))).await;
     assert_eq!(told(&h, "notice.the_camera_is_back"), 1);
+    // the drop is one entry, with its own key, and it is cleared by the notice that ends it (owner, 2026-12-30)
+    let (lost, open_lost): (Vec<_>, Vec<_>) = {
+        let st = h.status.borrow();
+        let l: Vec<_> = st.notices.iter().filter(|n| n.key.as_deref().is_some_and(|k| k.starts_with("notice.camera_stopped_answering"))).map(|n| n.acked).collect();
+        (l.clone(), l.into_iter().filter(|a| !a).collect())
+    };
+    assert_eq!(lost.len(), 1, "one drop, one notice");
+    assert!(open_lost.is_empty(), "the camera is back: the 'stopped answering' notice is acknowledged");
     // opened by hand after a drop: nothing to say
     h.call(Command::SimCameraDrop).await.unwrap();
     until(&h, 30.0, "the second drop", |s| s.camera.is_none()).await;

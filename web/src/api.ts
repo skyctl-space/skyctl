@@ -375,7 +375,7 @@ export interface Status {
 }
 export interface UsbTrouble { camera_drops: number; camera_drops_hour: number; drive_losses: number; drive_losses_hour: number; last_at: number; last_what: string; drive_link_mbps?: number | null; camera_link_mbps?: number | null }
 /** Something to know about, shown until dismissed. */
-export interface Notice { id: number; level: 'error' | 'warning' | 'info'; text: string; /** the message's stable name and parameters (ADR 0053): the page translates by key and shows `text` otherwise */ key?: string; params?: Params; at: string; acked: boolean }
+export interface Notice { id: number; level: 'error' | 'warning' | 'info' | 'ok'; text: string; /** the message's stable name and parameters (ADR 0053): the page translates by key and shows `text` otherwise */ key?: string; params?: Params; at: string; acked: boolean }
 export type AfterMode = 'video' | 'video_stack' | 'stack_only' | 'best_frames'
 /** What happens after each burst, and whether the stacker is there to do it. */
 export interface AfterBurst { mode: AfterMode; stack_keep_percent: number; raw_keep_percent: number; margin: number; stacker_connected: boolean; stacking: number; stacked: number; last: string | null; stack_s_per_frame: number; /** seconds the stacker is expected to need for the bursts handed to it (null: none is being stacked) */ stack_left_s?: number | null; /** frames of those bursts */ stack_frames?: number | null }

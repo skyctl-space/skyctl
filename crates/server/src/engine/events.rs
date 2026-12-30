@@ -33,6 +33,14 @@ impl Engine {
         }
     }
 
+    /// The notice that ended a state clears the one that began it (owner, 2026-12-30): every notice whose key starts with `prefix` is acknowledged.
+    /// A state is said once: "the camera is back" leaves nothing of "stopped answering" at the top of the bar.
+    pub(super) fn ack_notices_with_prefix(&mut self, prefix: &str) {
+        for n in self.out.status.notices.iter_mut().filter(|n| !n.acked && n.key.as_deref().is_some_and(|k| k.starts_with(prefix))) {
+            n.acked = true;
+        }
+    }
+
     /// Always-on event log (and the journal, ADR 0054): one JSON line per tracking, guiding, exposure or flip event in `<storage>/logs/<date>/events.jsonl`
     /// (small: events, not frames). Explains afterwards what the software did and when. Capped at 20 MB a day.
     pub(super) fn event(&self, kind: &str, detail: Value) {
