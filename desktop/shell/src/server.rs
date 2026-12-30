@@ -54,6 +54,11 @@ impl Server {
         Self::get("/api/hello", None).is_some_and(|v| skyctl_shell_logic::is_skyctl(&v))
     }
 
+    /// The version the answering server says it is (`/api/hello`).
+    pub fn hello_version() -> Option<String> {
+        Self::get("/api/hello", None).filter(skyctl_shell_logic::is_skyctl).and_then(|v| v["version"].as_str().map(str::to_string))
+    }
+
     /// `GET /api/status`, with the box's own read-only token (written by the server next to its settings) when a password is set.
     pub fn status(&self) -> Value {
         let token = std::fs::read_to_string(self.state.join("local-read-token")).ok();

@@ -1,5 +1,6 @@
 pub mod backend;
 pub mod copies;
+pub mod desktop;
 pub mod history;
 pub mod install;
 pub mod notes;
@@ -85,8 +86,8 @@ impl Updates {
         let (backend, sim): (Arc<dyn Backend>, Option<Arc<backend::Sim>>) = if std::env::var("SKYCTL_UPDATE_SIM").is_ok_and(|v| v == "1" || v.eq_ignore_ascii_case("true")) {
             let s = Arc::new(backend::Sim::new());
             (s.clone(), Some(s))
-        } else if desktop.is_some() {
-            (Arc::new(backend::Absent), None)
+        } else if let Some(system) = desktop {
+            (Arc::new(desktop::Desktop::detect(state_dir, system)), None)
         } else {
             (Arc::from(backend::Real::detect()), None)
         };

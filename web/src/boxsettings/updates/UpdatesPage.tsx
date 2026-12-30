@@ -231,7 +231,7 @@ function whyNot(info: UpdatesInfo): string | null {
   return null
 }
 
-const REASONS = ['no_answer', 'crashed', 'unstable', 'power_cut', 'apt_failed', 'offline', 'needs_removal', 'unknown_version', 'same_version', 'not_installed']
+const REASONS = ['no_answer', 'crashed', 'unstable', 'power_cut', 'apt_failed', 'offline', 'needs_removal', 'unknown_version', 'same_version', 'not_installed', 'download_failed', 'install_failed', 'copy_failed', 'restore_failed', 'no_copy', 'pinned', 'busy']
 function reasonKey(r: string | undefined): string { return r && REASONS.includes(r) ? r : 'other' }
 
 function ActionRow({ info, v, onGoBack, onInstall }: { info: UpdatesInfo; v: UpdateVersion; onGoBack: () => void; onInstall: () => void }) {
@@ -296,6 +296,7 @@ function ConfirmSheet({ info, ask, keepToday, setKeepToday, busy, onCancel, onCo
   const v = info.versions.find((x) => x.version === ask.version)
   const back = ask.mode === 'go_back'
   const undo = v?.undo
+  const desktop = info.platform !== 'linux'
   const first = useRef<HTMLButtonElement>(null)
   useEffect(() => { first.current?.focus() }, [])
   return (
@@ -316,11 +317,12 @@ function ConfirmSheet({ info, ask, keepToday, setKeepToday, busy, onCancel, onCo
       )}
       <ul className="upd-facts-list">
         <li className="ok">{t('updates.ask_copied')}</li>
-        {!back && <li className="ok">{t('updates.ask_kept', { version: info.version })}</li>}
+        {!back && !desktop && <li className="ok">{t('updates.ask_kept', { version: info.version })}</li>}
+        {desktop && <li className="ok">{t('updates.ask_desktop_download', { version: ask.version })}</li>}
         <li className="ok">{t('updates.ask_untouched')}</li>
-        <li className="warn">{t('updates.ask_restart')}</li>
+        <li className="warn">{t(desktop ? 'updates.ask_desktop_restart' : 'updates.ask_restart')}</li>
         <li className="warn">{t('updates.ask_lock')}</li>
-        <li className="ok">{t('updates.ask_auto_back', { version: info.version })}</li>
+        <li className="ok">{t(desktop ? 'updates.ask_desktop_back' : 'updates.ask_auto_back', { version: info.version })}</li>
       </ul>
       <div className="btnrow tight">
         <button type="button" className="grow" ref={first} onClick={onCancel}>{t('confirm.cancel')}</button>

@@ -371,3 +371,14 @@ test('the simulated box: install 1.0.2, the helper is asked, and a recording ref
     await sim({ reset: true })
   }
 })
+
+test('the Windows app: the same page, and the sheet says it downloads, installs through the app and asks before going back', async ({ page }) => {
+  const f = await fake(page, { version: '1.0.1', versions: three(), state: 'available', check: avail, can_install: true })
+  f.state.platform = 'windows'
+  await open(page)
+  await page.getByTestId('updates-install').click()
+  const ask = page.getByTestId('updates-ask')
+  await expect(ask).toContainText('downloads 1.0.2 now and checks its signature')
+  await expect(ask).toContainText('this app asks whether to go back to 1.0.1')
+  await expect(ask).not.toContainText('kept on this box')
+})

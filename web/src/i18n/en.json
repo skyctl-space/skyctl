@@ -9050,5 +9050,14 @@
   "updates.go_back_restart": "Go back and restart",
   "updates.summary_installing": "Installing {version}...",
   "updates.summary_went_back": "Went back to {version}",
-  "updates.summary_pinned": "{version} · pinned"
+  "updates.summary_pinned": "{version} · pinned",
+  "updates.ask_desktop_download": "SkyCtl downloads {version} now and checks its signature. Going back later needs internet.",
+  "updates.ask_desktop_restart": "SkyCtl closes, installs and starts again: phones and other computers lose the connection for a moment. Tracking and guiding stop and come back by themselves.",
+  "updates.ask_desktop_back": "If it does not start within 4 minutes, this app asks whether to go back to {version}.",
+  "updates.why_download_failed": "the download failed or its signature did not match",
+  "updates.why_install_failed": "the installer did not run",
+  "updates.why_copy_failed": "the settings could not be copied",
+  "updates.why_restore_failed": "the settings could not be put back",
+  "updates.why_no_copy": "there is no settings copy of that version",
+  "updates.why_busy": "something was running"
 }

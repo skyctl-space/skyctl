@@ -8883,5 +8883,14 @@
   "updates.go_back_restart": "Volver y reiniciar",
   "updates.summary_installing": "Instalando {version}...",
   "updates.summary_went_back": "Volvió a {version}",
-  "updates.summary_pinned": "{version} · fijada"
+  "updates.summary_pinned": "{version} · fijada",
+  "updates.ask_desktop_download": "SkyCtl descarga ahora {version} y comprueba su firma. Volver atrás más tarde necesita internet.",
+  "updates.ask_desktop_restart": "SkyCtl se cierra, instala y vuelve a abrirse: los móviles y otros ordenadores pierden la conexión un momento. El seguimiento y el guiado se detienen y vuelven solos.",
+  "updates.ask_desktop_back": "Si no arranca en 4 minutos, esta aplicación pregunta si volver a {version}.",
+  "updates.why_download_failed": "falló la descarga o su firma no coincidía",
+  "updates.why_install_failed": "el instalador no se ejecutó",
+  "updates.why_copy_failed": "no se pudieron copiar los ajustes",
+  "updates.why_restore_failed": "no se pudieron restaurar los ajustes",
+  "updates.why_no_copy": "no hay copia de ajustes de esa versión",
+  "updates.why_busy": "algo estaba en marcha"
 }

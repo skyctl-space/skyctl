@@ -5,6 +5,8 @@
 
 use serde_json::Value;
 
+pub mod updates;
+
 /// Why the server is to be stopped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stop {
