@@ -6,6 +6,7 @@ import { fmtTime, t, tr } from '../i18n'
 import { digestText, dismissMissed, isLost, useJournal, useStaleSeconds } from '../journal'
 import { digestMissed, limitDigest } from '../journalDigest'
 import { serverTime } from '../timeofday'
+import { openSettings } from '../boxsettings/route'
 
 /** The idle text of the bar (ADR 0078, section 4): the one sentence for the session, no countdown and nothing the strip or the vitals already say. A warning replaces it. */
 function sessionText(status: Status | null, deepsky = false): string {
@@ -84,7 +85,7 @@ export function StatusBar({ status, connected, storage, saved, onRecordTab, onAc
         </button>
       ) : <span className="sbar-btn"><span className="sbar-idle">{night?.sentence ?? sessionText(status, deepsky)}</span>{night?.idle}</span>}
       {night?.end}
-      {status?.version && <span className="sbar-ver" title={t('statusbar.skyctl_version')}>v{status.version}</span>}
+      {status?.version && <button type="button" className="sbar-ver sbar-ver-btn" data-testid="sbar-version" title={t('updates.corner_title')} aria-label={t('updates.corner_label', { version: status.version })} onClick={() => openSettings('updates')}>v{status.version}</button>}
       {first?.action && <button type="button" className="sbar-dismiss sbar-action" onClick={act(first.action)}>{first.action.label}</button>}
       {first?.dismiss && <button type="button" className="sbar-dismiss" title={t('statusbar.hide_this_message_it_comes')} onClick={done(first.dismiss)}>{t('statusbar.dismiss')}</button>}
       {open && first && (

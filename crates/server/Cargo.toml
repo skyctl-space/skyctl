@@ -156,6 +156,8 @@ assets = [
   ["../../scripts/pi-enable-memory-cgroup.sh", "usr/bin/skyctl-memcg", "755"],
   ["../../LICENSE", "usr/share/doc/skyctl/", "644"],
   ["../../NOTICE.md", "usr/share/doc/skyctl/", "644"],
+  # the release notes of this version and every older one: Settings > Updates shows them with no internet (ADR 0098), as text only
+  ["../../docs/release-notes/*.md", "usr/share/doc/skyctl/release-notes/", "644"],
   ["../../LICENSE.vidoxide", "usr/share/doc/skyctl/", "644"],
   ["../../packaging/licenses/PlayerOne-SDK-LICENSE.txt", "usr/share/doc/skyctl/", "644"],
   # (the vendors' licence texts and acknowledgements, ZWO's, Player One's wheel, ToupTek's and QHY's, travel with their libraries in /usr/share/doc/skyctl-driver-<vendor>/, ADR 0090)

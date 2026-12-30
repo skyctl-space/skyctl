@@ -10,6 +10,7 @@ import { startRemoteSection } from './remote/section'
 import { registerSecureSection } from './secure/section'
 import { registerWifiSection } from './wifi/section'
 import { registerAlertsSection } from './alerts/section'
+import { registerUpdatesSection } from './updates/section'
 import { SkyPage } from '../sky/SkySettings'
 import { HorizonBlock, HorizonEditor } from '../deepsky/limits/HorizonEditor'
 import { horizonDrawn } from '../deepsky/limits/horizon'
@@ -87,6 +88,7 @@ export function registerSolarSections(): void {
   })
   registerPowerSection()
   registerComputerSection()
+  registerUpdatesSection()
   registerSection({
     id: 'advanced', title: () => t('moretab.advanced'), icon: 'sliders', group: 'place', order: 40, scope: 'box',
     summary: (c) => ({ text: `RAM buffer ${c.status?.capture ? t('moretab.buffer_mb_mb', { buffer_mb: c.status.capture.buffer_mb }) : 'automatic'} · ${c.status?.startup.enabled ?? true ? t('moretab.reconnects_at_startup') : t('moretab.manual_startup')}` }),

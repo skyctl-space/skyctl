@@ -23813,6 +23813,93 @@
         "x-skyctl-role": "device"
       }
     },
+    "/api/updates": {
+      "get": {
+        "description": "`{version, local_build, platform: linux|windows|macos, floor, versions: [{version, running, good, note, first_seen, left, hours, starts, in_short, before}]}`, newest first. The list is the running version and the versions from `floor` (the first release with the Updates page) that the package has release notes for or that this box ran. `in_short` and `before` are the two parts of a release note (`## In short`, `## Before you update`), as plain text. `local_build` is true for a build that was not installed from the repository (the page then offers nothing). Nothing secret: the same for every device.",
+        "operationId": "get_api_updates",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "The versions this box ran, the release notes of each, your notes and Marked good.",
+        "tags": [
+          "read"
+        ],
+        "x-safety": "read",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
+    "/api/updates/versions/{version}": {
+      "put": {
+        "description": "Body `{note?: text, good?: bool}` (at least one). The note is cleaned (`clean_text`) and cut to 500 characters, and is only ever shown as text. 404 `error.updates.unknown_version` for a version that is not in `GET /api/updates`; 400 `error.updates.invalid` names the field. Notes and Marked good are kept on the box in `updates/history.json`, outside every settings copy, so an update or going back never loses them. Allowed at any time, also during a recording. Answers the list as `GET /api/updates` does.",
+        "operationId": "put_api_updates_versions_version",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "A JSON object; the description of the operation says which fields it takes.",
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "JSON; the description says what it holds."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Refused: the reason is in `error`."
+          }
+        },
+        "summary": "Write a note on a version, or mark it good.",
+        "tags": [
+          "settings"
+        ],
+        "x-safety": "settings",
+        "x-skyctl-public": false,
+        "x-skyctl-role": "device"
+      }
+    },
     "/api/wifi": {
       "get": {
         "description": "Admin only (it names the saved networks). `{available, backend, recording, radio, other_radios, dual, country, client_channel, config, trial, hotspot, last, adoptable}` from the root helper's `status`; the radio's MAC address is left out and no password is ever in it. A computer without the helper (a computer that does not run the package) answers 200 `{available: false, backend, reason: {key, text}}`: Wi-Fi is not available here. `status.wifi` carries the short form (mode, names, countdowns) for everyone.",
